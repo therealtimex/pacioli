@@ -63,15 +63,23 @@ async function books(method: Any, sold = 0, used = 0, inside?: Any) {
         },
       ]);
   };
-  const entry = async (amount: number, date = Y26, cost = '632') => {
+  /** `cost`: the account, or what each one gets. */
+  const entry = async (
+    amount: number,
+    date = Y26,
+    cost: string | Record<string, number> = '632',
+    remark = `for ${r.name as string}`
+  ) => {
     const d = g.fyo.doc.getNewDoc('JournalEntry', {
       entryType: 'Journal Entry',
       date: day(date),
-      userRemark: `for ${r.name as string}`,
+      userRemark: remark,
     }) as Any;
     for (const [code, n] of [
       ['3389', amount],
-      [cost, -amount],
+      ...(typeof cost === 'string'
+        ? ([[cost, -amount]] as const)
+        : Object.entries(cost)),
     ] as const)
       await d.append('accounts', {
         account: g.acc(code),
@@ -227,17 +235,88 @@ for (const method of METHODS)
     }
   });
 
-test('357: two cost accounts: both named, and not to do it twice', async (t) => {
+test('two cost accounts: both named, shared in one entry', async (t) => {
   const x = await books('FIFO', 1, 2);
   const [y26, y27] = [(await x.list())!, (await x.list(Y27))!];
   t.equal(y26.lines[0].cost.length, 2, 'December: its own two');
   t.match(y27.lines[0].words.en, /Cost account: (6422.*, 632|632.*, 6422)/);
   for (const l of [y26, y27]) {
-    t.match(l.advice!.en, /stays even then, so don't make the entries again/);
-    t.match(l.advice!.vi, /vẫn còn, nên đừng lập lại các bút toán/);
-    t.match(l.advice!.pl, /pozostaje, więc nie rób tych zapisów ponownie/);
+    t.match(l.advice!.en, /shares the amount between them in that one entry/);
+    t.match(l.advice!.vi, /phân bổ số tiền giữa hai tài khoản đó ngay trong/);
+    t.match(l.advice!.pl, /rozdziela kwotę między nie w tym jednym zapisie/);
   }
 });
+
+for (const method of METHODS)
+  test(`two cost accounts, ${method}: the line ends once each is right`, async (t) => {
+    const RIGHT = { 632: 10000, 6422: 20000 };
+    for (const [what, date, cost, remark, state] of [
+      ['shared rightly', Y26, RIGHT, undefined, 'corrected'],
+      ['in January', JAN, RIGHT, undefined, 'correctedLater'],
+      [
+        'the wrong way round',
+        Y26,
+        { 632: 20000, 6422: 10000 },
+        undefined,
+        'open',
+      ],
+      ['all on one', Y26, { 632: 30000 }, undefined, 'open'],
+      ['without the number', Y26, RIGHT, 'a correction', 'possible'],
+      [
+        'with an account that isn’t named',
+        Y26,
+        { 632: 10000, 6422: 10000, 6421: 10000 },
+        undefined,
+        'not one',
+      ],
+    ] as const) {
+      const x = await books(method, 1, 2);
+      await x.outAndIn('3389');
+      const before = await x.mine();
+      t.deepEqual(
+        before.cost.map((c) => [c.account, Number(c.amount)]).sort(),
+        [
+          [x.g.acc('632'), -10000],
+          [x.g.acc('6422'), -20000],
+        ].sort(),
+        `${what}: what each is off by`
+      );
+      await x.entry(-30000, date, cost, remark);
+      t.equal(await x.off(), 0, `${what}: 3389 is right`);
+      const l = await x.mine();
+      const isIt = state === 'corrected' || state === 'correctedLater';
+      t.deepEqual(
+        [l.state, l.entries.length, l.possible.length],
+        [
+          isIt ? state : 'open',
+          isIt || state === 'open' ? 1 : 0,
+          state === 'possible' ? 1 : 0,
+        ],
+        what
+      );
+      t.equal((await x.list())!.count, state === 'corrected' ? 0 : 1, what);
+      if (date !== JAN) continue;
+      const next = (await x.list(Y27))!;
+      t.deepEqual(
+        [
+          next.count,
+          next.lines[0].state,
+          next.lines[0].cost.map((c) => [c.account, Number(c.amount)]).sort(),
+        ],
+        [
+          0,
+          'correctsEarlier',
+          [
+            [x.g.acc('632'), 10000],
+            [x.g.acc('6422'), 20000],
+          ].sort(),
+        ],
+        'January’s year says what the entry did to each'
+      );
+      t.match(next.lines[0].words.en, /632.* is 10,000.* too high/);
+      t.match(next.lines[0].words.en, /6422.* is 20,000.* too high/);
+    }
+  });
 
 test('357: two goods, one put right in January', async (t) => {
   const a = await books('FIFO');

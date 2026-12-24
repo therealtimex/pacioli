@@ -3,9 +3,11 @@
  * no stock is part of: goods went back to the supplier, and the cost of goods
  * sold and "goods received, not yet invoiced" (3389) are off by the same sum.
  * Pacioli doesn't make such an entry, so it is told by three things: it is
- * posted, it moves exactly that sum between the two accounts and nothing
- * else, and it carries the number of the receipt, the bill or the debit note.
- * One without the number is only a possible one.
+ * posted, it moves exactly that sum between 3389 and the line's cost accounts
+ * (one, or several that share it) and nothing else, and it carries the number
+ * of the receipt, the bill or the debit note. One without the number is only
+ * a possible one. How the accounts share it is checked at the end: the line is
+ * done when each of them is right.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -17,9 +19,8 @@ import type { WrongAmounts } from './wrongAmounts';
 export interface Correction {
   name: string;
   date: string;
-  /** What it does to the cost: below 0 it lowers it. */
-  account: string;
-  amount: Money;
+  /** What it does to each cost account: below 0 it lowers it. */
+  cost: { account: string; amount: Money }[];
 }
 export interface Corrected {
   /** All of the line's amounts are taken back by `entries`. */
@@ -113,23 +114,27 @@ export function correctedBy(
   const cost = new Map<string, number>();
   for (const c of line.cost)
     cost.set(c.account, (cost.get(c.account) ?? 0) + c.amount.float);
+  const othersOf = (e: Entry) =>
+    [...e.net].filter(([a, n]) => a !== account && !isZero(n));
   const free: Entry[] = [...entries];
   const { length } = line.open;
   for (const { amount } of line.open) {
     const fits: Entry[] = free.filter((e) => {
-      const others = [...e.net].filter(([a, n]) => a !== account && !isZero(n));
+      const others = othersOf(e);
       return (
-        others.length === 1 &&
-        cost.has(others[0][0]) &&
+        others.length > 0 &&
+        others.every(([a]) => cost.has(a)) &&
         isZero((e.net.get(account) ?? 0) + amount.float) &&
-        isZero(others[0][1] - amount.float)
+        isZero(others.reduce((sum, [, n]) => sum + n, 0) - amount.float)
       );
     });
-    const pick = ({ name, date, net }: Entry): Correction => ({
-      name,
-      date,
-      account: [...net].find(([a, n]) => a !== account && !isZero(n))![0],
-      amount,
+    const pick = (e: Entry): Correction => ({
+      name: e.name,
+      date: e.date,
+      cost: othersOf(e).map(([a, n]) => ({
+        account: a,
+        amount: fyo.pesa(n.toFixed(decimalsOf(fyo))),
+      })),
     });
     const its: Entry | undefined = fits.find((e) =>
       documents.some((d) => names(e.text, d))

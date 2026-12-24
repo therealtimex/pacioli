@@ -242,9 +242,9 @@ const ASK_OPEN_ALONE: HouseholdWords = {
   pl: 'Aby skorygować 3389, zrób zapis między kontem kosztów podanym wyżej (632, jeśli żadnego nie podano) a 3389, na kwotę podaną dla 3389.',
 };
 const ASK_OPEN: HouseholdWords = {
-  en: "If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant has to share the amounts between them. The line stays even then, so don't make the entries again.",
-  vi: 'Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phải phân bổ số tiền giữa hai tài khoản đó. Dù vậy dòng này vẫn còn, nên đừng lập lại các bút toán.',
-  pl: 'Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy musi rozdzielić kwoty między nie. Pozycja mimo to pozostaje, więc nie rób tych zapisów ponownie.',
+  en: "If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant shares the amount between them in that one entry. The line ends once each account is right.",
+  vi: 'Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phân bổ số tiền giữa hai tài khoản đó ngay trong một bút toán này. Dòng này hết khi từng tài khoản đều đúng.',
+  pl: 'Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy rozdziela kwotę między nie w tym jednym zapisie. Pozycja znika, gdy każde z tych kont jest prawidłowe.',
 };
 const ASK_OPEN_ALL: HouseholdWords = {
   en: 'The line changes only when all the entries are in.',
@@ -502,7 +502,7 @@ export async function wrongAmountList(
     if (by.done && inTime.length === by.entries.length) {
       const here = inTime.filter((e) => e.date >= yearStart);
       if (!here.length) continue;
-      const its = here.map(({ account, amount }) => ({ account, amount }));
+      const its = here.flatMap((e) => e.cost);
       lines.push({
         ...base,
         state: cost.length ? 'corrected' : 'correctsEarlier',
