@@ -44,6 +44,7 @@ import {
   postedEntryValues,
   postingPreviewOf,
 } from './valuation';
+import type { LineValues } from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { allocateToLines } from './lineAllocation';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
@@ -307,7 +308,10 @@ export abstract class StockTransfer extends Transfer {
     // Pacioli (Spike 03 / WP1.1): a return's amount is negative and is posted
     // in the reversed direction below, so post its magnitude. Upstream posted
     // the negative amount, which read signed repeats the original movement.
-    let amount = await this.getPostingAmount();
+    // Valued once for all parts of the posting.
+    let valued: Promise<LineValues[]> | undefined;
+    const values = () => (valued ??= this.valuedLines());
+    let amount = await this.getPostingAmount(values);
     if (this.isReturn && amount.isNegative()) {
       amount = amount.neg();
     }
@@ -321,7 +325,7 @@ export abstract class StockTransfer extends Transfer {
 
       // #42 P2: the cost of sales by the lines' cost centres and projects
       // (one part, undimensioned, when no line has any: as before).
-      const parts = await this.costByDimensions(amount);
+      const parts = await this.costByDimensions(amount, values);
       if (this.isReturn) {
         await posting.debit(stockInHand, amount);
         for (const p of parts) {
@@ -353,7 +357,7 @@ export abstract class StockTransfer extends Transfer {
 
       if (this.isReturn) {
         // Issue 346: what they carried of a bill goes to the goods it is for.
-        const carried = await this.carriedOn(stockReceivedButNotBilled);
+        const carried = await this.carriedOn(stockReceivedButNotBilled, values);
         await posting.debit(
           stockReceivedButNotBilled,
           carried.reduce((a, x) => a.sub(x.amount), amount)
@@ -397,7 +401,8 @@ export abstract class StockTransfer extends Transfer {
    * shipment read back: its rows, and their reversal, are already stored).
    */
   async costByDimensions(
-    amount: Money
+    amount: Money,
+    valued = () => this.valuedLines()
   ): Promise<{ amount: Money; dims?: Dimensions }[]> {
     const rows = this.items ?? [];
     const whole = [{ amount }];
@@ -408,9 +413,7 @@ export abstract class StockTransfer extends Transfer {
     if (posted.complete || (this.submitted && !this._lineValues)) {
       return whole;
     }
-    const values =
-      this._lineValues ??
-      (await documentLineValues(this, this._getTransferDetails()));
+    const values = await valued();
     const outward = this.isSales !== !!this.isReturn;
     const zero = this.fyo.pesa(0);
     const parts = new Map<string, { amount: Money; dims: Dimensions }>();
@@ -438,7 +441,10 @@ export abstract class StockTransfer extends Transfer {
    * Issue 346: what a goods return puts on goods sold or used, by account. Of
    * a posted one, what it posted there.
    */
-  async carriedOn(receivedNotBilled: string): Promise<IssuedAmount[]> {
+  async carriedOn(
+    receivedNotBilled: string,
+    valued = () => this.valuedLines()
+  ): Promise<IssuedAmount[]> {
     const { fyo } = this;
     const settings = fyo.singles.InventorySettings;
     if (this.submitted && !this._lineValues) {
@@ -468,9 +474,7 @@ export abstract class StockTransfer extends Transfer {
             .sub(fyo.pesa(String(r.credit ?? 0))),
         }));
     }
-    const values =
-      this._lineValues ??
-      (await documentLineValues(this, this._getTransferDetails()));
+    const values = await valued();
     const out: IssuedAmount[] = [];
     const zero = fyo.pesa(0);
     for (const p of values.flatMap((v) => v.carried ?? [])) {
@@ -490,7 +494,15 @@ export abstract class StockTransfer extends Transfer {
     return out.filter((x) => !x.amount.isZero());
   }
 
-  async getPostingAmount(): Promise<Money> {
+  /** Its lines' values: on submit those it posts, else as posting would. */
+  private async valuedLines(): Promise<LineValues[]> {
+    return (
+      this._lineValues ??
+      (await documentLineValues(this, this._getTransferDetails()))
+    );
+  }
+
+  async getPostingAmount(valued = () => this.valuedLines()): Promise<Money> {
     const zero = this.fyo.pesa(0);
     const posted = await postedEntryValues(this);
     const outward = this.isSales !== !!this.isReturn;
@@ -504,9 +516,7 @@ export abstract class StockTransfer extends Transfer {
       }
       return await getShipmentCOGSAmountFromSLEs(this);
     }
-    const values =
-      this._lineValues ??
-      (await documentLineValues(this, this._getTransferDetails()));
+    const values = await valued();
     // Issue 346: less what goes back on goods in stock (signed as a credit).
     const onStock = values
       .flatMap((v) => v.carried ?? [])
