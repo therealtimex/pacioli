@@ -50,7 +50,7 @@ import {
   samePrincipal,
 } from '../agent-tools/selfApproval';
 import { AgentToolError } from '../agent-tools/errors';
-import { idsNamed, recordRevoke, revokeHolds } from '../agent-tools/approvalRules';
+import { idsNamed, recordRevoke, revokeHolds, rulesNaming } from '../agent-tools/approvalRules';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
@@ -97,6 +97,14 @@ const FIELDS = [
   'revokeReason',
 ];
 
+interface ListedCredential extends CredentialRow {
+  openApprovals: string[];
+  /** Issue 359: the approval rules that name it, only where there are any. */
+  rules?: string[];
+  /** Those of them that would have nobody left if it were revoked now. */
+  rulesLeftEmpty?: string[];
+}
+
 /**
  * The company's credentials, oldest first: never a digest. #95 r94
  * (ui-dev's contract E, Product/UX S4 4): each row says what would lapse
@@ -105,13 +113,14 @@ const FIELDS = [
  */
 export async function listCredentials(
   fyo: Fyo
-): Promise<(CredentialRow & { openApprovals: string[] })[]> {
+): Promise<ListedCredential[]> {
+  const naming = await rulesNaming(fyo);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
     fields: FIELDS,
     orderBy: 'name',
     order: 'asc',
   })) as Record<string, unknown>[];
-  const out: (CredentialRow & { openApprovals: string[] })[] = [];
+  const out: ListedCredential[] = [];
   for (const row of rows.map(rowOf))
     out.push({
       ...row,
@@ -119,6 +128,7 @@ export async function listCredentials(
         row.kind === 'approver' && !row.revokedAt
           ? (await openApprovalsOf(fyo, row.id)).map((a) => a.id)
           : [],
+      ...(row.revokedAt ? {} : naming.get(row.id)),
     });
   return out;
 }

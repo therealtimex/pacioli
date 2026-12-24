@@ -817,7 +817,7 @@ export function approvalHash(doc: Doc, action: ApprovalAction): string {
 }
 
 /** Why `action` does not apply to `doc` in its current state; null if it does. */
-function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
+export function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
   // Issue 233 round 2: only a draft budget is made official, by confirm.
   if (doc.schemaName === BUDGET)
     return action === 'confirm'

@@ -5,29 +5,10 @@
 import { ModelNameEnum } from 'models/types';
 import { POSTABLE_SCHEMAS } from './approvals';
 import { AgentToolError } from './errors';
+import type { ApprovalRule, RuleAction, RuleKind } from './ruleViewTypes';
 import { canonical } from './store';
 
-export type RuleAction = 'submit' | 'cancel' | 'confirm';
-
-export interface RuleKind {
-  /** A document type, or `any`. */
-  schemaName: string;
-  action: RuleAction;
-  /** Payments only: money in (`receive`) or out (`pay`); absent for both. */
-  paymentType?: 'pay' | 'receive';
-}
-
-export interface ApprovalRule {
-  /** R1, R2, …: what a refusal and the page call it. */
-  id: string;
-  kinds: RuleKind[];
-  /** Applies above this, in the company's currency; null: to any amount. */
-  above: string | null;
-  /** `owner`, and named approvers' ids. One of them has to decide. */
-  approvers: string[];
-  /** Adds up a party's documents within so many days; 0: each by itself. */
-  together: number;
-}
+export type { ApprovalRule, RuleAction, RuleKind };
 
 export const OWNER = 'owner';
 export const DEFAULT_TOGETHER = 7;

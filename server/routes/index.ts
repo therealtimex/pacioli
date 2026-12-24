@@ -7,6 +7,7 @@
 import type { Router } from '../http';
 import * as agentAccess from './agentAccess';
 import * as agentTools from './agentTools';
+import * as approvalRules from './approvalRules';
 import * as approvals from './approvals';
 import * as cardClearing from './cardClearing';
 import * as cashiers from './cashiers';
@@ -30,6 +31,8 @@ export function registerRoutes(router: Router) {
   // #95: before approvals, whose /api/approvals/:id would read "whoami"
   // and "credentials" as ids.
   credentials.register(router);
+  // Issue 359: the same, for "rules".
+  approvalRules.register(router);
   approvals.register(router);
   companies.register(router);
   till.register(router);

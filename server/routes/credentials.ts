@@ -46,7 +46,7 @@ import {
 import type { ApproverAct } from '../cashiers';
 import { RouteContext, Router, sendJson } from '../http';
 
-async function fyoOf() {
+export async function fyoOf() {
   const fyo = await fyoOrSetupRequired(companyFyo);
   if (!fyo)
     throw new AgentToolError(
@@ -56,7 +56,7 @@ async function fyoOf() {
   return fyo;
 }
 
-function answer(
+export function answer(
   handler: (ctx: RouteContext) => Promise<{ status?: number; body: object }>
 ) {
   return async (ctx: RouteContext) => {
@@ -75,12 +75,12 @@ function answer(
   };
 }
 
-const bodyOf = (ctx: RouteContext) =>
+export const bodyOf = (ctx: RouteContext) =>
   ctx.body && typeof ctx.body === 'object'
     ? (ctx.body as Record<string, unknown>)
     : {};
 
-function fieldRefused(field: string, message: string): AgentToolError {
+export function fieldRefused(field: string, message: string): AgentToolError {
   return new AgentToolError('VALIDATION_ERROR', `${field}: ${message}`, {
     field,
     issues: [{ field, message }],
@@ -88,7 +88,7 @@ function fieldRefused(field: string, message: string): AgentToolError {
 }
 
 /** Who acts (recorded): approverId and reason required, kind human or delegate. */
-function actOf(body: Record<string, unknown>): ApproverAct {
+export function actOf(body: Record<string, unknown>): ApproverAct {
   const text = (k: string) =>
     typeof body[k] === 'string' ? (body[k] as string).trim() : '';
   const approverId = text('approverId');
@@ -114,7 +114,7 @@ const KNOWN = {
   revoke: ['approverId', 'approverKind', 'reason'],
 };
 
-function onlyKnown(body: Record<string, unknown>, known: string[]): void {
+export function onlyKnown(body: Record<string, unknown>, known: string[]): void {
   const extra = Object.keys(body).filter((k) => !known.includes(k));
   if (extra.length)
     throw fieldRefused(extra[0], `unknown field (known: ${known.join(', ')})`);

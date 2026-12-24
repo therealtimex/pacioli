@@ -69,12 +69,7 @@ import {
 } from 'models/posting/approvalRulesNamed';
 import { ModelNameEnum } from 'models/types';
 import { Version } from 'utils/version';
-import {
-  ApprovalRule,
-  OWNER,
-  parseRules,
-  savedRules,
-} from './approvalRuleShape';
+import { OWNER, parseRules, savedRules } from './approvalRuleShape';
 import {
   AGENT_APPROVAL,
   APPROVAL_SIGNED_FIELDS,
@@ -101,6 +96,19 @@ import {
   recordApproverAction,
 } from './selfApproval';
 import { countRequests } from './ruleTogether';
+import type {
+  ApprovalRule,
+  ApprovedWithoutRules,
+  MayBeNamed,
+  NamedPerson,
+  OfferedVersion,
+  RulesHistoryEntry,
+  RulesToConfirmView,
+  Took,
+  UnverifiedWhy,
+  VersionCause,
+  VersionRef,
+} from './ruleViewTypes';
 import { signInRows, signInVerifies } from './signInSignature';
 import { canonical } from './store';
 
@@ -121,30 +129,7 @@ const isVersion = (v: unknown): v is number =>
 /* A version, its hash and its signature                               */
 /* ------------------------------------------------------------------ */
 
-/**
- * Why the rules can't be trusted:
- * - `changed`: a version is missing, doubled, altered, or not signed with
- *   today's key although something later or earlier is;
- * - `cannot_check`: today's key verifies nothing that belongs to the rules.
- *   The key was replaced, or somebody else wrote them: Pacioli can't tell;
- * - `older`: the versions are whole, but something names one that the file
- *   doesn't have, or Pacioli last ran with one (the copy beside the file);
- * - `copy_unreadable`: the versions are whole, but that copy can't be read;
- * - `unknown_rule`: the head is whole, but this version of Pacioli doesn't
- *   know all it asks for.
- */
-export type UnverifiedWhy =
-  | 'changed'
-  | 'cannot_check'
-  | 'older'
-  | 'copy_unreadable'
-  | 'unknown_rule';
-
-/**
- * `set`: saved in the ordinary way; `revoke`: a person's sign-in was revoked,
- * the rules are as before; else why the owner had to confirm.
- */
-export type VersionCause = 'set' | 'revoke' | UnverifiedWhy;
+export type { NamedPerson, VersionRef };
 
 /**
  * What a version says. All of it is signed, and nothing else of a row (its
@@ -170,11 +155,6 @@ const STORED_COLUMNS = [...SIGNED_COLUMNS, 'signature'] as const;
 /** A stored row and its hash: of all it says, and its signature. */
 type Row = Stored & { hash: string };
 
-/** A version is always meant by its number and its hash. */
-export interface VersionRef {
-  version: number;
-  hash: string;
-}
 /** Who a named approver is, as a version signs it. */
 export interface SignedPerson {
   id: string;
@@ -183,13 +163,6 @@ export interface SignedPerson {
   /** Never undone, and never dropped from the list. */
   revokedAt?: string;
 }
-/** Where a confirmed version's rules came from. */
-export type Took =
-  | { from: 'file' | 'copy'; version: number; hash: string }
-  | {
-      from: 'typed';
-    };
-
 /**
  * The values as they are stored, with their types: `null` left out, so a
  * column added later changes neither the hash nor the signature of the rows
@@ -349,42 +322,8 @@ async function anyNamingRowVerifies(fyo: Fyo, token: string): Promise<boolean> {
 /* The rules in force                                                  */
 /* ------------------------------------------------------------------ */
 
-/**
- * A named approver's sign-in against what the version signed: the `same`;
- * `changed` (another name or token under this id); `revoked`, by the version
- * or the sign-in; or it is `gone`. `ends`: the owner's confirmation ends it.
- */
-export type SignInState = 'same' | 'changed' | 'revoked' | 'gone' | 'ends';
-
-export interface NamedPerson {
-  id: string;
-  name: string;
-  signIn: SignInState;
-  /**
-   * Whether today's key signed the sign-in as it is now. Not with a key
-   * replaced since, nor from before sign-ins were signed: then nothing can
-   * tell whether a revoke of it was taken out.
-   */
-  checked: boolean;
-  revokedAt: string | null;
-}
-
 /** Versions offered at once: a page has to stay readable. */
 export const MAX_OFFERED = 20;
-
-/** A version the owner may confirm. */
-export interface OfferedVersion extends VersionRef {
-  /** The company file, or the copy that Pacioli last ran with. */
-  from: 'file' | 'copy';
-  rules: ApprovalRule[];
-  /** Whom it names, and whether their sign-in is still that one. */
-  people: NamedPerson[];
-  /** Who it says set it, and when: checked only if `checked`. */
-  setBy: string;
-  setAt: string;
-  /** Signed with today's key. */
-  checked: boolean;
-}
 
 export type RulesState =
   | { state: 'none' }
@@ -425,20 +364,7 @@ export type RulesState =
 type Unverified = Extract<RulesState, { state: 'unverified' }>;
 
 /** What the owner is shown when they have to confirm the rules. */
-export type RulesToConfirm = Unverified & {
-  why: UnverifiedWhy;
-  /** What the owner can choose from, besides typing the rules in. */
-  offered: OfferedVersion[];
-  /** How many more there are, not shown. */
-  more: number;
-  /**
-   * Whose sign-ins a confirmation ends, whatever is chosen: nothing says
-   * whose they are. These people need new ones.
-   */
-  endsSignIns: { id: string; name: string }[];
-  /** What the owner was shown: sent back with the confirmation. */
-  seen: string;
-};
+export type RulesToConfirm = Unverified & RulesToConfirmView;
 
 interface Reading {
   state: RulesState;
@@ -896,6 +822,61 @@ export async function namedPeople(
   return signed.map((p) => namedPerson(p, now));
 }
 
+/**
+ * Whom a rule can name now, and why not the others who have a sign-in, so
+ * that the owner reads it before writing a rule (`rulesAndPeople` refuses).
+ */
+export async function mayBeNamed(fyo: Fyo): Promise<MayBeNamed[]> {
+  const { state, ...reading } = await read(fyo);
+  const known = new Map(
+    (state.state === 'inForce'
+      ? state.people
+      : peopleOf(null, vouchedFor({ state, ...reading }))
+    ).map((p) => [p.id, p])
+  );
+  const now = await signInsOf(fyo);
+  return [...now.values()].flatMap((p): MayBeNamed[] => {
+    const before = known.get(p.id);
+    if (p.revokedAt || before?.revokedAt) return [];
+    const not = before
+      ? namedPerson(before, now).signIn === 'same'
+        ? null
+        : 'changed'
+      : p.verified
+      ? null
+      : 'unchecked';
+    return [{ id: p.id, name: before?.name ?? p.name, not }];
+  });
+}
+
+/**
+ * By sign-in: the rules in force that name it (`rules`), and those that would
+ * have nobody left if it were revoked now (`rulesLeftEmpty`), as nobody else
+ * they name can approve either. Empty while no rules can be trusted.
+ */
+export async function rulesNaming(
+  fyo: Fyo
+): Promise<Map<string, { rules: string[]; rulesLeftEmpty: string[] }>> {
+  const { state } = await read(fyo);
+  const out = new Map<string, { rules: string[]; rulesLeftEmpty: string[] }>();
+  if (state.state !== 'inForce') return out;
+  const able = new Set([
+    OWNER,
+    ...(await namedPeople(fyo, state.people))
+      .filter((p) => p.signIn === 'same')
+      .map((p) => p.id),
+  ]);
+  for (const { id: rule, approvers } of state.rules)
+    for (const id of approvers.filter((a) => a !== OWNER)) {
+      const its = out.get(id) ?? { rules: [], rulesLeftEmpty: [] };
+      its.rules.push(rule);
+      if (!approvers.some((a) => a !== id && able.has(a)))
+        its.rulesLeftEmpty.push(rule);
+      out.set(id, its);
+    }
+  return out;
+}
+
 const signInRefused = (id: string, reason: string, words: string) =>
   new AgentToolError('VALIDATION_ERROR', `${words} Nothing was saved.`, {
     field: 'approvalRules',
@@ -1055,19 +1036,6 @@ export const unverifiedRules = (s: Unverified) =>
     { reason: s.why }
   );
 
-/** A decision of an older Pacioli, which didn't know of the rules. */
-export interface ApprovedWithoutRules {
-  kind: 'approval' | 'batch';
-  id: string;
-  /** The document; null for a batch. */
-  schemaName: string | null;
-  name: string | null;
-  approverId: string;
-  decidedAt: string;
-  /** Its signature says so; if not, only that no version is named. */
-  checked: boolean;
-}
-
 /**
  * What was approved without the rules since the company has some: this
  * Pacioli names a version in every decision, so an older one was run on the
@@ -1126,27 +1094,6 @@ export async function approvedWithoutRules(
     decisions: found.slice(0, MAX_OFFERED),
     more: Math.max(0, found.length - MAX_OFFERED),
   };
-}
-
-/** One version for the owner's history. */
-export interface RulesHistoryEntry {
-  version: number | null;
-  hash: string;
-  rules: ApprovalRule[] | null;
-  people: { id: string; name: string }[];
-  setBy: string;
-  setAt: string;
-  cause: string;
-  reason: string;
-  took: Took | null;
-  /**
-   * `checked`: vouched for by the rules in force, or, without any, signed
-   * with today's key. `unchecked`: it couldn't be checked, at the latest when
-   * the owner confirmed the rules (`confirmedAt`). `setAside`: that
-   * confirmation put it aside.
-   */
-  standing: 'checked' | 'unchecked' | 'setAside';
-  confirmedAt: string | null;
 }
 
 /** Every version in the file, the highest number first. */
@@ -1322,12 +1269,21 @@ async function write(
  */
 export async function saveApprovalRules(
   fyo: Fyo,
-  act: OwnersAct & { rules: unknown }
+  act: OwnersAct & {
+    rules: unknown;
+    /** The version that the owner changed; null: there were none. */
+    from?: VersionRef | null;
+  }
 ): Promise<{ changed: boolean; actionId: string | null }> {
   const saved = await withDbTransaction(fyo, async () => {
     assertOwner(act);
     const { state, chain } = await read(fyo);
     if (state.state === 'unverified') throw unverifiedRules(state);
+    if (
+      act.from !== undefined &&
+      act.from?.hash !== (state.state === 'inForce' ? state.hash : undefined)
+    )
+      throw changedSinceShown();
     const [before, had] =
       state.state === 'inForce' ? [state.rules, state.people] : [[], []];
     const { rules, people } = rulesAndPeople(
@@ -1379,10 +1335,7 @@ export async function confirmRulesHere(
       );
     const { version, hash } = state;
     if (act.shown.version !== version || act.shown.hash !== hash)
-      throw new AgentToolError(
-        'CONFLICT',
-        'The approval rules in the file changed since they were shown. Look at them again. Nothing was saved.'
-      );
+      throw changedSinceShown();
     return recordApproverAction(
       fyo,
       {
@@ -1403,6 +1356,13 @@ export async function confirmRulesHere(
   if (!(await keepWhatApplies(fyo))) throw notKept();
   return { actionId };
 }
+
+const changedSinceShown = () =>
+  new AgentToolError(
+    'CONFLICT',
+    'The approval rules in the file changed since they were shown. Look at them again. Nothing was saved.',
+    { reason: 'RULES_CHANGED' }
+  );
 
 const notKept = () =>
   new AgentToolError(
@@ -1494,11 +1454,7 @@ export async function confirmApprovalRules(
     const { rows, byHash, signed, copy } = reading;
     const vouched = vouchedFor(reading);
     const state = await toConfirm(fyo, reading);
-    if (act.seen !== state.seen)
-      throw new AgentToolError(
-        'CONFLICT',
-        'The approval rules in the file changed since they were shown. Look at them again. Nothing was saved.'
-      );
+    if (act.seen !== state.seen) throw changedSinceShown();
     const { choice } = act;
     const heads = signed.length ? headsOf(signed) : [];
     const chosen =

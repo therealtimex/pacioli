@@ -208,7 +208,7 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
 const labelOf = (j: Judgement) => `${j.of.schemaName} ${j.of.name}`;
 
 /** Who can approve all of these. */
-const whoCanApproveAll = (js: Judgement[]) =>
+export const whoCanApproveAll = (js: Judgement[]) =>
   (js[0]?.whoCanApprove ?? []).filter((p) =>
     js.every((j) => j.whoCanApprove.some((q) => q.id === p.id))
   );

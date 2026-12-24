@@ -768,7 +768,7 @@ function parseTill(value: unknown): TillHeader | null {
   }
 }
 
-function rowToItem(row: Record<string, unknown>): BatchItem {
+export function rowToItem(row: Record<string, unknown>): BatchItem {
   let snapshot: Record<string, unknown> = {};
   try {
     snapshot = JSON.parse(row.snapshot as string) as Record<string, unknown>;

@@ -244,7 +244,7 @@ withCopy('359: on another computer', async (t, c) => {
   );
   t.equal(
     await told(() => here({ shown: { ...shown, version: 2 } })),
-    'CONFLICT',
+    'CONFLICT RULES_CHANGED',
     'only what was shown'
   );
   const { actionId } = await here();

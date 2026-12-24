@@ -32,6 +32,10 @@ export interface Credential {
    * posted, which a revoke would lapse; left out by an older server.
    */
   openApprovals?: string[];
+  /** Issue 359: the approval rules that name it; absent: none. */
+  rules?: string[];
+  /** Those of them that would have nobody left after a revoke. */
+  rulesLeftEmpty?: string[];
 }
 
 /**
