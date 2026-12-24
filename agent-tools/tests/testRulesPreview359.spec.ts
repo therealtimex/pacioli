@@ -5,6 +5,7 @@
  * rule 9).
  */
 import { recordApprovalEvent } from '../approvalEvents';
+import { setRulesMemory } from '../keptRules';
 import { previewRules, rulesPage } from '../ruleSettings';
 import type { RulesPreview } from '../ruleViewTypes';
 import type { Company } from './rulesCompany359';
@@ -124,6 +125,47 @@ withCompany('359: each document once in the look back', async (t, c) => {
     [1, 1],
     'asked twice counts once, a rejected batch not at all'
   );
+});
+
+withCompany('359: a preview leaves nothing behind', async (t, c) => {
+  const id = await c.ask(await c.sale(900));
+  const copies: string[] = [];
+  setRulesMemory({
+    read: () => copies.at(-1) ?? null,
+    write: (_, text) => void copies.push(text),
+  });
+  try {
+    const left = async () => {
+      const count = async (table: string) => (await c.knex(table)).length;
+      const [request] = await c.knex('AgentApproval').where({ name: id });
+      return {
+        need: await c
+          .knex('SingleValue')
+          .where({ fieldname: 'minAppVersion' })
+          .select('value'),
+        needHere: c.fyo.singles.SystemSettings?.minAppVersion || null,
+        copies: copies.length,
+        versions: await count('ApprovalRuleSet'),
+        actions: await count('ApproverAction'),
+        countedFor: request.countedFor || null,
+      };
+    };
+    const before = await left();
+    t.deepEqual(
+      [before.needHere, before.copies, before.versions, before.countedFor],
+      [null, 0, 0, null]
+    );
+    const big = rule([c.lan], '500');
+    t.equal((await look(c, big)).lookBack.documents, 1);
+    t.deepEqual(await left(), before, 'as it was');
+    await c.rules(big);
+    const saved = await left();
+    t.ok(saved.needHere && saved.need.length, 'saving asks for the version');
+    t.deepEqual([saved.copies, saved.versions], [1, 1], 'and keeps a copy');
+    t.ok(saved.actions > before.actions && saved.countedFor, 'and the rest');
+  } finally {
+    setRulesMemory(null);
+  }
 });
 
 withCompany('359: a batch that new rules would stop', async (t, c) => {
