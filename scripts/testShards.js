@@ -10,8 +10,9 @@
  * - **Groups** are balanced by each file's measured time
  *   (tests/shardTimes.json; a file not in it counts as DEFAULT_SECONDS):
  *   the longest first, each into the shard with the least so far.
- * - **The shards run in parallel**, each as test.sh runs one
- *   (`scripts/runner.sh tape -r tests/harness/isolate.ts <files>`), with
+ * - **The shards run in parallel**, at most as many at once as
+ *   `shardCount` says; the others start as one of them ends (`groupCount`).
+ *   Each runs as test.sh runs one (`scripts/runner.sh tape -r tests/harness/isolate.ts <files>`), with
  *   its own PTY holder folder (`REALTIMEX_PTY_HOLDER_DIR`) and
  *   `PACIOLI_TEST_SHARD`. Ports are each spec's own (port 0) and temp
  *   folders the harness's own per process (pacioli-run-*), as before.
@@ -51,6 +52,9 @@ const MAX_DEFAULT_SHARDS = 4;
  * finished tests hold (item 21), a shard of about 160 files peaks at 0.8 to
  * 1.1 GB of heap, and the 479 files took 631 and 772 s there in 3 shards,
  * against 1,099 to 1,298 s in 2 (GitHub runs 48969525497, 48976436160).
+ * The files outgrew that: 1,171 in 3 shards is 390 each, and a shard died at
+ * its 1.5 GB (run 51584451480). So there can be more shards than run at once
+ * (`groupCount`), and none holds more than this.
  */
 const MAX_FILES_PER_SHARD = 160;
 const MB = 2 ** 20;
@@ -119,6 +123,16 @@ function shardCount(
     MEMORY_PER_SHARD / GB
   } GB a shard), ${fileCount} files (at most ${MAX_FILES_PER_SHARD} a shard), at most ${MAX_DEFAULT_SHARDS}`;
   return { n, why };
+}
+
+/**
+ * How many shards the files are divided into when `n` run at once: so many
+ * that none holds more than MAX_FILES_PER_SHARD files on average, and a
+ * multiple of `n`, so that no slot is empty at the end. As asked, if asked.
+ */
+function groupCount(asked, n, fileCount) {
+  if (asked) return n;
+  return n * Math.max(1, Math.ceil(fileCount / MAX_FILES_PER_SHARD / n));
 }
 
 /**
@@ -408,18 +422,36 @@ function stopAll(signal) {
   process.exit(130);
 }
 
+/** `run` for each item, at most `n` at once, in order; the results in order. */
+async function atMost(n, items, run) {
+  const results = [];
+  let next = 0;
+  const slot = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await run(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: n }, slot));
+  return results;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const asked = Number(process.env.PACIOLI_TEST_SHARDS_ASKED || 0);
   const files = specFiles(args);
   const { n, why } = shardCount(asked, files.length);
-  const shards = plan(files, Math.min(n, files.length), readTimes());
+  const groups = groupCount(asked, n, files.length);
+  const shards = plan(files, Math.min(groups, files.length), readTimes());
+  const atOnce = Math.min(n, shards.length);
   const nodeOptions = shardNodeOptions(
-    shards.length,
+    atOnce,
     availableMemory(),
     process.env.NODE_OPTIONS ?? ''
   );
-  log(`${shards.length} shards (${why}), each with ${nodeOptions}:`);
+  log(
+    `${shards.length} shards (${why}), ${atOnce} at once, each with ${nodeOptions}:`
+  );
   for (const [i, s] of shards.entries())
     log(
       `  shard ${i + 1}: ${s.files.length} files, about ${s.seconds.toFixed(
@@ -433,8 +465,8 @@ async function main() {
     fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-shard-times-')),
     'times.jsonl'
   );
-  const results = await Promise.all(
-    shards.map((s, i) => runShard(i, s, timesFile, nodeOptions))
+  const results = await atMost(atOnce, shards, (s, i) =>
+    runShard(i, s, timesFile, nodeOptions)
   );
   const joined = joinTap(results);
   // The files this run was given (a spec may run tape on fixtures of its own).
@@ -457,7 +489,14 @@ async function main() {
   process.exit(joined.failed || shardFailed || specCode ? 1 : 0);
 }
 
-module.exports = { plan, joinTap, shardCount, shardNodeOptions };
+module.exports = {
+  atMost,
+  groupCount,
+  joinTap,
+  plan,
+  shardCount,
+  shardNodeOptions,
+};
 
 if (require.main === module) {
   main().catch((e) => {
