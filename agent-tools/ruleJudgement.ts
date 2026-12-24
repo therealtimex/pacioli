@@ -21,7 +21,6 @@
 import type { Fyo } from 'fyo';
 import { hasApprovalRules } from 'models/posting/approvalRulesNamed';
 import { getPostingGate } from 'models/posting/gate';
-import { ModelNameEnum } from 'models/types';
 import { WHATIF_GATE_ID } from 'models/whatif/trace';
 import type { ApprovalRule } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
@@ -80,7 +79,16 @@ const exceeds = (counted: Counted, above: string | null) => {
  * (ruleTogether.ts) where the answer can't change it:
  * - made under the rules in force, it was judged with what came before it,
  *   and its signature says so. Since then that can only have become less;
- * - made by somebody whom the rule names, it meets the rule either way.
+ * - made under any rules by somebody whom the rule names, it meets the rule.
+ *
+ * "Only less" holds as long as nothing that stopped counting can count again.
+ * Whoever changes one of these has to add up here too:
+ * - a replaced request is never decided, and only a waiting one is replaced;
+ * - a batch is replaced while it waits, or by its till session, and then
+ *   never posts; a lapse ends the whole batch;
+ * - `rulesVersion` and `rulesHash` are signed, so nobody can claim the skip;
+ * - the gate refuses an invoice's automatic payment;
+ * - an account changes its name or type only while it has no entries.
  */
 export async function judge(
   fyo: Fyo,
@@ -101,7 +109,7 @@ export async function judge(
   const addsUp = (r: ApprovalRule) =>
     r.together > 0 &&
     !(
-      decision &&
+      decision?.rulesVersion &&
       ((decision.rulesVersion === version && decision.rulesHash === hash) ||
         inList(r, decision))
     );
@@ -450,6 +458,9 @@ export async function rulesView(
   const once = <T>(all: T[], key: (v: T) => string) => [
     ...new Map(all.map((v) => [key(v), v])).values(),
   ];
+  // A batch names each rule once: with what was added up, if it was for any
+  // document, and of those the last one.
+  const added = (r: RuleApplied) => Number(!!r.together);
   const changed = once(
     applying.flatMap((j) => j.signInsChanged),
     (p) => p.id
@@ -458,12 +469,14 @@ export async function rulesView(
     ...(applying.length
       ? {
           rulesApply: once(
-            applying.flatMap((j) =>
-              // In a batch, whose sum it is: the last one's is the largest.
-              j.applies.map((a) =>
-                a.together && documents.length > 1 ? { ...a, of: j.of } : a
+            applying
+              .flatMap((j) =>
+                // In a batch, whose sum it is.
+                j.applies.map((a) =>
+                  a.together && documents.length > 1 ? { ...a, of: j.of } : a
+                )
               )
-            ),
+              .sort((a, b) => added(a) - added(b)),
             (r) => r.rule
           ),
           // One document's; in a batch each has its own.

@@ -1723,6 +1723,7 @@ export async function requestBatchApproval(
   if (args.resumeId) {
     const batch = await getBatch(fyo, args.resumeId);
     if (batch && batch.batchHash === batchHash && sameOrigin(batch)) {
+      await assertApprovable(judged);
       await writeMissingItems(fyo, batch.id, planned, rules ? judged : null);
       return {
         batch,

@@ -16,8 +16,10 @@
  * - **Whose:** the party's. A document without one goes by each bank or cash
  *   account in it, a stock movement by each item, always with its whole
  *   amount. An entry that touches no bank or cash account isn't added up.
- * - **The till's walk-in customer** (a POS profile's) is many people: left out
- *   for money coming in, but not for money going out.
+ * - **The till's walk-in customer** is many people. What a till sold to its own
+ *   (the sale, its return, shipment and receipt) isn't added up. All else on
+ *   that party is: what no till made, and money paid to it. Which it is, is
+ *   kept with the request, so naming another customer later changes nothing.
  * - More than `MAX_TOGETHER_DOCUMENTS` count as above every limit.
  *
  * What a request counts, and for whom, is kept beside it (`counted…`), so that
@@ -36,7 +38,7 @@ import type { ApprovalRule } from './approvalRuleShape';
 import type { ApprovalAction } from './approvals';
 import { documentContentOf, POSTABLE_SCHEMAS } from './approvals';
 import type { Units } from './decimal';
-import { formatUnits, parseUnits, ZERO } from './decimal';
+import { formatUnits, parseUnits } from './decimal';
 import type { PostingLine } from './postingPreview';
 import type { Asked, Judged } from './ruleCounted';
 import {
@@ -67,7 +69,7 @@ type Raw = Record<string, unknown>;
 
 /** Beside a request; null in one made while the company had no rules. */
 export interface CountedColumns {
-  /** JSON: `party:…`, or each `account:…` or `item:…`. */
+  /** JSON: `party:…` or `till:…`, or each `account:…` or `item:…`. */
   countedFor: string;
   countedAmount: string | null;
   countedDate: string;
@@ -89,11 +91,15 @@ async function bankAccounts(fyo: Fyo): Promise<Set<string>> {
   return new Set(rows.map((r) => r.name));
 }
 
-function keysOf(d: Judged, banks: Set<string>): string[] {
+/** What a till sold to its walk-in customer: added up with nothing. */
+const TILL = 'till:';
+
+function keysOf(d: Judged, banks: Set<string>, tillSold: boolean): string[] {
   const content = documentContentOf(d.content);
   const { party } = content;
-  if (party) return [`party:${String(party)}`];
-  const rows = (v: unknown) => (Array.isArray(v) ? (v as Raw[]) : []);
+  if (party) return [`${tillSold ? TILL : 'party:'}${String(party)}`];
+  const rows = (v: unknown) =>
+    (Array.isArray(v) ? (v as unknown[]) : []).filter(isObject);
   if (d.schemaName === ModelNameEnum.StockMovement)
     return unique(rows(content.items).map((r) => r.item)).map(
       (item) => `item:${item}`
@@ -107,17 +113,113 @@ function keysOf(d: Judged, banks: Set<string>): string[] {
     .map((account) => `account:${account}`);
 }
 
+/**
+ * Which of these a till sold to its own walk-in customer. Only the till's own
+ * writes set `tillSession` (agent-tools/till/tillWall.ts); being on a till's
+ * customer isn't enough, since an agent may name one.
+ */
+async function soldAtTill(
+  fyo: Fyo,
+  documents: (Pick<Other, 'schemaName' | 'name' | 'action' | 'paymentType'> & {
+    party: unknown;
+  })[]
+): Promise<Set<string>> {
+  const sold = new Set<string>();
+  const may = documents.filter((d) => d.party && comesIn(d));
+  const at: { doc: string; party: unknown; session: string }[] = [];
+  for (const schemaName of unique(may.map((d) => d.schemaName))) {
+    const parties = new Map(
+      may
+        .filter((d) => d.schemaName === schemaName)
+        .map((d) => [d.name, d.party])
+    );
+    for (const r of await rowsOf(
+      fyo,
+      schemaName,
+      'name',
+      [...parties.keys()],
+      ['name', 'tillSession']
+    ))
+      if (r.tillSession)
+        at.push({
+          doc: docKey({ schemaName, name: String(r.name) }),
+          party: parties.get(String(r.name)),
+          session: String(r.tillSession),
+        });
+  }
+  if (!at.length) return sold;
+  const tills = new Map(
+    (
+      await rowsOf(
+        fyo,
+        ModelNameEnum.TillSession,
+        'name',
+        unique(at.map((a) => a.session)),
+        ['name', 'till']
+      )
+    ).map((s) => [s.name, s.till])
+  );
+  const walkIn = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+        fields: ['name', 'posCustomer'],
+      })) as Raw[]
+    ).map((p) => [p.name, p.posCustomer])
+  );
+  for (const { doc, party, session } of at)
+    if (walkIn.get(tills.get(session)) === party) sold.add(doc);
+  return sold;
+}
+
+const forTill = (d: Judged) => {
+  const { party, paymentType } = documentContentOf(d.content);
+  return { ...d, party, paymentType: typeOf(paymentType) };
+};
+
+/** Whose each document is: as kept with its request, if it has one. */
+async function keysFor(
+  fyo: Fyo,
+  documents: Judged[],
+  banks: Set<string>
+): Promise<Map<Judged, string[]>> {
+  const kept = new Map<string, unknown>();
+  const asked = documents.filter((d) => d.asked && comesIn(forTill(d)));
+  for (const table of asked.length ? TABLES : [])
+    for (const r of await rowsOf(
+      fyo,
+      table,
+      'name',
+      asked.map((d) => d.asked!.id),
+      ['name', 'countedFor']
+    ))
+      if (r.countedFor) kept.set(String(r.name), read(r.countedFor));
+  const had = (d: Judged) => d.asked && kept.get(d.asked.id);
+  const sold = await soldAtTill(
+    fyo,
+    documents.filter((d) => !had(d)).map(forTill)
+  );
+  return new Map(
+    documents.map((d) => {
+      const of = had(d);
+      const tillSold = of
+        ? Array.isArray(of) && of.some((k) => String(k).startsWith(TILL))
+        : sold.has(docKey(d));
+      return [d, keysOf(d, banks, tillSold)];
+    })
+  );
+}
+
 /** What to keep beside the requests for these documents. */
 export async function countedColumns(
   fyo: Fyo,
   documents: Judged[]
 ): Promise<CountedColumns[]> {
-  const banks = await bankAccounts(fyo);
+  const keys = await keysFor(fyo, documents, await bankAccounts(fyo));
   const out: CountedColumns[] = [];
   for (const d of documents) {
     const { date, paymentType } = documentContentOf(d.content);
     out.push({
-      countedFor: JSON.stringify(keysOf(d, banks)),
+      countedFor: JSON.stringify(keys.get(d)),
       countedAmount: (await countedOf(fyo, d)).amount,
       countedDate: String(date ?? NO_DATE),
       countedAs: paymentType ? typeOf(paymentType) : '',
@@ -128,7 +230,9 @@ export async function countedColumns(
 
 /**
  * Requests without what they count: made before the company had rules, or by
- * a Pacioli from before issue 359. Worked out from what they say.
+ * a Pacioli from before issue 359. Worked out from what they say. One that
+ * can't be read never stops the others, nor the owner who saves the rules: its
+ * amount is empty, which counts as above every limit.
  */
 async function notCounted(
   fyo: Fyo,
@@ -157,11 +261,10 @@ async function notCounted(
         schemaName: String(r.referenceType),
         name: String(r.referenceName),
         action: (r.action ?? 'submit') as ApprovalAction,
-        content: read(r.snapshot) ?? {},
+        content: contentIn(r.snapshot),
         // One from before postings were kept: it can't be counted.
         posting: () =>
-          (read(r.posting) as PostingLine[] | null) ??
-          ([{ debit: '?' }] as PostingLine[]),
+          linesIn(r.posting) ?? ([{ debit: '?' }] as PostingLine[]),
         asked: null,
       }))
     );
@@ -179,6 +282,19 @@ function read(json: unknown): Raw | null {
     return null;
   }
 }
+
+const isObject = (v: unknown): v is Raw =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const contentIn = (json: unknown): Raw => {
+  const v = read(json);
+  return isObject(v) && isObject(documentContentOf(v)) ? v : {};
+};
+const linesIn = (json: unknown): PostingLine[] | null => {
+  const v = read(json) as unknown;
+  return Array.isArray(v) && v.every(isObject)
+    ? (v as unknown as PostingLine[])
+    : null;
+};
 
 function* inParts<T>(all: T[]): Generator<T[]> {
   for (let i = 0; i < all.length; i += AT_ONCE) yield all.slice(i, i + AT_ONCE);
@@ -240,7 +356,7 @@ const dayOf = (date: string | null) =>
   date === null ? NaN : Date.parse(`${date}T00:00:00Z`) / DAY;
 const dateOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 
-/** Money that comes in, as far as the walk-in customer goes. */
+/** What a till may make for a customer, but for the money it pays back. */
 const comesIn = (d: Pick<Other, 'schemaName' | 'action' | 'paymentType'>) =>
   d.action === 'submit' &&
   (d.schemaName === ModelNameEnum.SalesInvoice ||
@@ -268,16 +384,16 @@ export async function addUp(
     ])
   );
   const timeOf = (a: Asked) => (a.at === NOW ? now : Date.parse(a.at));
-  const walkIns = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
-        fields: ['posCustomer'],
-      })) as { posCustomer: unknown }[]
-    ).map((r) => `party:${String(r.posCustomer)}`)
+  const keysIn = await keysFor(
+    fyo,
+    all.map(({ d }) => d),
+    banks
   );
+  const keysAdded = (d: Judged) =>
+    keysIn.get(d)!.filter((k) => !k.startsWith(TILL));
 
   const others = await othersOf(fyo, {
-    keys: unique(adding.flatMap(({ d }) => keysOf(d, banks))),
+    keys: unique(adding.flatMap(({ d }) => keysAdded(d))),
     days: Math.max(...adding.flatMap((a) => a.rules.map((r) => r.together))),
     dates: adding.map(({ d }) => dayOf(dateIn(d))),
     since: Math.min(...adding.map(({ d }) => timeOf(place.get(d)!))),
@@ -292,7 +408,7 @@ export async function addUp(
       list.filter((o) => !askingNow.has(docKey(o)))
     );
   for (const { d, counted } of asking)
-    for (const key of counted ? keysOf(d, banks) : [])
+    for (const key of counted ? keysAdded(d) : [])
       others.of.get(key)?.push({
         schemaName: d.schemaName,
         name: d.name,
@@ -312,11 +428,7 @@ export async function addUp(
     const had = held.get(at);
     if (had) return had;
     const list = (others.of.get(key) ?? [])
-      .filter(
-        (o) =>
-          !(walkIns.has(key) && comesIn(o)) &&
-          rule.kinds.some((k) => covers(k, o, o.paymentType))
-      )
+      .filter((o) => rule.kinds.some((k) => covers(k, o, o.paymentType)))
       .map((o) => ({
         o,
         doc: docKey(o),
@@ -328,17 +440,12 @@ export async function addUp(
   };
 
   for (const { d, counted, rules } of adding) {
-    const mine = {
-      ...d,
-      paymentType: typeOf(documentContentOf(d.content).paymentType),
-    };
     const at = place.get(d)!;
     const day = dayOf(dateIn(d));
     const time = timeOf(at);
     const doc = docKey(d);
     for (const rule of rules)
-      for (const key of keysOf(d, banks)) {
-        if (walkIns.has(key) && comesIn(mine)) continue;
+      for (const key of keysAdded(d)) {
         const counts = (h: Held) =>
           before(h.o.asked, at) &&
           (Math.abs(h.day - day) <= rule.together ||
@@ -445,6 +552,9 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
         found.set(String(row.name), { table, row, keys: mine });
     };
     const oneByOne = keys.length <= KEYS_ONE_BY_ONE;
+    // `countedFor` is a list, matched by LIKE with a leading `%`, which no
+    // index can find. So the indexes start with the day or the time, and the
+    // LIKE is checked inside them. One key per row would turn that round.
     const windows: QueryFilter[] = [{ created: ['>=', since] }];
     if (dated) windows.push({ countedDate: ['>=', dated[0], '<=', dated[1]] });
     for (const key of oneByOne ? keys : [null])
@@ -459,6 +569,8 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
           },
           ...(key === null ? {} : { limit: MAX_TOGETHER_DOCUMENTS + 1 }),
         })) as Raw[];
+        // Counted before `take` leaves out what only looks alike (LIKE takes
+        // `_` for any letter): with rows cut off, nobody knows what is missing.
         if (key !== null && rows.length > MAX_TOGETHER_DOCUMENTS)
           others.tooMany.add(key);
         rows.forEach(take);
@@ -719,8 +831,19 @@ async function addPosted(
             const name = String(r.referenceName);
             debits.set(name, [...(debits.get(name) ?? []), r]);
           }
+        const sold = await soldAtTill(
+          fyo,
+          rows.map((r) => ({
+            schemaName,
+            name: String(r.name),
+            action,
+            paymentType: typeOf(r.paymentType),
+            party: r.party,
+          }))
+        );
         for (const r of rows) {
           const name = String(r.name);
+          if (sold.has(docKey({ schemaName, name }))) continue;
           const counted = amount
             ? positive(String(r[amount]))
             : debitsOf((debits.get(name) ?? []) as { debit: unknown }[]);

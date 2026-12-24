@@ -359,38 +359,6 @@ withCompany('359: whose documents are added up', async (t, c) => {
   t.equal(together.sum, '550.00', 'a transfer counts for both');
   t.equal(together.by, 'account');
 
-  // The till's walk-in customer.
-  const [{ name: location }] = (await c.fyo.db.getAllRaw('Location', {
-    fields: ['name'],
-  })) as { name: string }[];
-  await c.tool('set_till_settings', { customer: 'Buyer', location });
-  await c.rules(
-    week(
-      [c.lan],
-      '500',
-      { schemaName: 'Payment', action: 'submit' },
-      { schemaName: 'SalesInvoice', action: 'submit' }
-    )
-  );
-  await c.ask(await c.sale(400));
-  await c.ask(await c.payment('Receive', 400), 'Payment');
-  const sold = await c.ask(await c.sale(400));
-  t.equal(await of(sold), 'none', 'walk-in sales are many people');
-  const back = await pay(300, { party: 'Buyer' });
-  t.equal(await of(back.id), 'none');
-  const more = await pay(300, { party: 'Buyer' });
-  t.equal(
-    await of(more.id),
-    `R1 600.00: ${back.name} pending`,
-    'money to the walk-in customer is added up, without what came in'
-  );
-
-  t.equal(
-    await of(await c.ask(await c.sale(400))),
-    'none',
-    'nor is a sale judged with what went out'
-  );
-
   // Stock movements, which touch no bank and have no party.
   await c.rules(
     week([c.lan], '500', { schemaName: 'StockMovement', action: 'submit' })

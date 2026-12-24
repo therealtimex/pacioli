@@ -602,7 +602,7 @@ An amount that can't be read counts as above every limit.
 - **In order of request.** A document is never judged with a later one, so nothing approved lapses because of what comes after. A document asked for again after a change is the later one. A batch's documents count in their order.
 - **What counts:** posted, approved and waiting. Not what was rejected, replaced, discarded, lapsed, cancelled or deleted. A document counts once, with the most it was asked for.
 - **Without a party:** a journal entry goes by each bank or cash account in it, a stock movement by each item, always with its whole amount. **An entry that touches no bank or cash account isn't added up.**
-- **The till's walk-in customer** (a POS profile's) is many people: left out for sales, their returns, shipments and receipts. Money paid to it is added up.
+- **The till's walk-in customer** is many people. What a till sold to its own walk-in customer (the sale, its return, shipment and receipt) isn't added up. Everything else on that party is: invoices, credit notes, shipments and receipts that no till made, and all money paid to it. Which of the two it is, is kept with the request, so another default customer later changes nothing.
 - **Without a request:** a purchase order confirmed below the sign-off threshold counts from its confirm. What was posted before the company asked for approvals counts by its date.
 - **More than 10,000** (`TOGETHER_TOO_MANY`) count as above the amount: the rule's own approvers decide.
 - **What stays possible:** splitting over several parties or accounts, or over more days by both date and request.
