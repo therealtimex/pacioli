@@ -339,18 +339,54 @@ export async function openAtPrices(
   receipt: string,
   key: string
 ): Promise<{ price: number; units: number }[] | null> {
+  const its = await countAtPrices(fyo, receipt, key);
+  return (
+    its?.map((x) => ({
+      price: x.price,
+      units: units(x.came - x.back - x.billed + x.noted),
+    })) ?? null
+  );
+}
+
+/** Units of a receipt's goods at one of its prices, by its documents. */
+export interface CountAtPrice {
+  price: number;
+  came: number;
+  back: number;
+  billed: number;
+  noted: number;
+}
+
+/** What `openAtPrices` counts; `except`: a bill to leave out. */
+async function countAtPrices(
+  fyo: Fyo,
+  receipt: string,
+  key: string,
+  except?: string
+): Promise<(CountAtPrice & { told: number })[] | null> {
   const account = receivedNotBilledAccount(fyo);
   const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
   const least = 10 ** -decimalsOf(fyo);
-  const open = byPrice(received, least);
+  const open = byPrice(received, least).map((p) => ({
+    price: p.price,
+    told: p.told,
+    came: p.units,
+    back: 0,
+    billed: 0,
+    noted: 0,
+  }));
   /** False when the receipt doesn't have that price. */
-  const take = (price: number, units: number, sign = 1) => {
+  const take = (
+    price: number,
+    units: number,
+    as: 'back' | 'billed' | 'noted'
+  ) => {
     const its = open.find(
       (p) =>
         isAtPrice(p.price, price, p.told, least) ||
         isAtPrice(p.price, price, units, least)
     );
-    if (its) its.units -= sign * units;
+    if (its) its[as] += units;
     return Boolean(its);
   };
   const linesOf = (doc: Doc) =>
@@ -371,10 +407,11 @@ export async function openAtPrices(
     for (const i of linesOf(doc)) {
       const { rate, quantity } = (doc.items as Doc[])[i];
       const units = Math.abs(Number(quantity));
-      if (!take((rate as Money | undefined)?.float ?? 0, units)) return null;
+      if (!take((rate as Money | undefined)?.float ?? 0, units, 'back'))
+        return null;
     }
   }
-  const { bills, notes } = await othersOf(fyo, receipt);
+  const { bills, notes } = await othersOf(fyo, receipt, except);
   const priced = async (doc: Invoice) => {
     const { lines } = await amountsOf(doc);
     const byIndex = new Map(lines.map((l) => [l.index, l]));
@@ -417,9 +454,72 @@ export async function openAtPrices(
       ...notes.filter((n) => n.returnAgainst === bill.name),
     ])
       for (const l of await priced(doc))
-        if (!take(priceOf[way ?? only](l), l.units, doc.isReturn ? -1 : 1))
+        if (
+          !take(
+            priceOf[way ?? only](l),
+            l.units,
+            doc.isReturn ? 'noted' : 'billed'
+          )
+        )
           return null;
-  return open.map(({ price, units: n }) => ({ price, units: units(n) }));
+  return open;
+}
+
+/**
+ * Issue 371: per price of the receipt, what `invoice` is for of `key` beside
+ * what the other documents have; once for each way its lines fit the receipt's
+ * prices, without its VAT and with it. Empty when a price can't be told.
+ */
+export async function askedAtPrices(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<(CountAtPrice & { asked: number })[][]> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  const counts = await countAtPrices(fyo, receipt, key, invoice.name);
+  if (!account || !counts) return [];
+  const lines = (await linesAt(invoice, account, key)).filter((l) => l.units);
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const fits = await atLinePrices(fyo, received, lines, null, true);
+  const least = 10 ** -decimalsOf(fyo);
+  return (['net', 'withVat'] as Way[])
+    .filter((way) => fits?.[way])
+    .map((way) => {
+      const at = counts.map((x) => ({ ...x, asked: 0 }));
+      for (const l of lines) {
+        const its = at.find(
+          (p) =>
+            isAtPrice(p.price, priceOf[way](l), p.told, least) ||
+            isAtPrice(p.price, priceOf[way](l), l.units, least)
+        );
+        if (its) its.asked += l.units;
+      }
+      return at;
+    });
+}
+
+/** A bill's lines of `key`, with their VAT, in the company's currency. */
+async function linesAt(
+  invoice: Invoice,
+  account: string,
+  key: string
+): Promise<PricedLine[]> {
+  const byIndex = new Map(
+    (await amountsOf(invoice)).lines.map((l): [number, ReceiptLineDiscount] => [
+      l.index,
+      l,
+    ])
+  );
+  const its = (invoice.items ?? []).flatMap((l, i) =>
+    l.account === account &&
+    `${String(l.item)}\u0000${(l.batch as string) || ''}` === key
+      ? [i]
+      : []
+  );
+  const base = (m: Money) =>
+    toBooks(m, invoice.exchangeRate || 1, decimalsOf(invoice.fyo));
+  return pricedLines(invoice, byIndex, its, base);
 }
 
 /**
@@ -434,25 +534,11 @@ export async function areNeverBilled(
   const { fyo } = invoice;
   const account = receivedNotBilledAccount(fyo);
   if (!account) return false;
-  const byIndex = new Map(
-    (await amountsOf(invoice)).lines.map((l): [number, ReceiptLineDiscount] => [
-      l.index,
-      l,
-    ])
-  );
-  const its = (invoice.items ?? []).flatMap((l, i) =>
-    l.account === account &&
-    `${String(l.item)}\u0000${(l.batch as string) || ''}` === key
-      ? [i]
-      : []
-  );
-  const base = (m: Money) =>
-    toBooks(m, invoice.exchangeRate || 1, decimalsOf(fyo));
   const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
   const fits = await atLinePrices(
     fyo,
     received,
-    pricedLines(invoice, byIndex, its, base),
+    await linesAt(invoice, account, key),
     async () =>
       (await billedAt(invoice, receipt, account, key)).filter((l) => !l.isBack)
   );

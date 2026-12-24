@@ -377,7 +377,7 @@ test('an item the receipt has at two prices is refused, with what to do', async 
   const bill = await x.g.billOf(x.r, '2026-12-02', { [x.a]: {} });
   await x.g.noteOf(bill, '2026-12-05', { [x.a]: 2 });
   const why = await said(x.draft);
-  t.ok(/don't all have the same VAT or discount/.test(why), why);
+  t.ok(/has it at more than one price/.test(why), why);
   t.ok(/don't receive the goods again/.test(why));
 });
 
@@ -434,7 +434,7 @@ test('an item that a new bill can’t be for is left out, and the draft says it'
   t.equal(d.notBilled?.length, 1, 'and it says what it left out');
   t.ok(
     String(d.notBilled?.[0]).startsWith(
-      `${x.b}: debit notes took some of these goods off ${x.r.name!}'s bills`
+      `${x.b}: ${x.r.name!} has it at more than one price`
     ),
     d.notBilled?.[0]
   );

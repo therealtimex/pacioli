@@ -33,6 +33,8 @@ import {
   setLineDimensions,
 } from '../lineDimensions';
 import { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { furtherBillProblem } from 'models/inventory/billedAgain';
 import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
@@ -2161,6 +2163,14 @@ export const updateDraftInvoice: WriteTool = {
       if (after.length) {
         throw coreChanged(after, 'while saving; the draft is unchanged');
       }
+      // Issue 371: as for a new draft of another bill of a receipt.
+      const why = await furtherBillProblem(fyo, stored as Invoice);
+      if (why)
+        throw fieldError(
+          'items',
+          `${input.name} can't be changed so: ${why}. The draft is unchanged.`,
+          'BUSINESS_RULE_VIOLATION'
+        );
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items);
       await assertSaleInCut(stored, {

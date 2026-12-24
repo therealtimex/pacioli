@@ -24,7 +24,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
-import { anotherBillProblem } from './billedAgain';
+import { anotherBillProblem, furtherBillProblem } from './billedAgain';
 import { dimensionKey } from './lineAllocation';
 import { isShort, leftToTransfer } from './quantities';
 
@@ -176,6 +176,14 @@ export async function postedInvoicesFrom(
   })) as { name: string }[];
   return rows.map((r) => r.name);
 }
+
+/** Why a draft made from a receipt or shipment can't be posted now, or null. */
+export const invoiceDraftProblem = async (
+  fyo: Fyo,
+  doc: Doc
+): Promise<string | null> =>
+  (await furtherBillProblem(fyo, doc as Invoice)) ??
+  (await invoiceSourceProblem(fyo, doc));
 
 /** An invoice made from a receipt or shipment that is no longer posted. */
 export async function invoiceSourceProblem(

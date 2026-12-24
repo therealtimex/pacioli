@@ -9,13 +9,19 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  cannotDeductVatOn,
+  vatDayOf,
+} from 'models/baseModels/Invoice/vatInCost';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { companyToday } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
 import { inPartsUnknown, isByUnits, severalPrices } from './billInParts';
 import { keptGoods } from './keptVat';
 import {
+  askedAtPrices,
   openAtPrices,
   receiptDiscountParts,
   receiptLineDiscounts,
@@ -149,6 +155,107 @@ async function documentsOf(fyo: Fyo, receipt: string, except?: string) {
   return { bills, notes };
 }
 
+/**
+ * Whether bills of `receipt` can put VAT or a discount on `key`: a company that
+ * can't deduct the VAT, or one of `bills` with a discount on these goods.
+ */
+async function putsOnGoods(
+  fyo: Fyo,
+  bills: Invoice[],
+  key: string,
+  date: string
+): Promise<boolean> {
+  if (await cannotDeductVatOn(fyo, date)) return true;
+  for (const bill of bills)
+    for (const l of await receiptLineDiscounts(bill))
+      if (keyOf(bill.items?.[l.index] ?? {}) === key) return true;
+  return false;
+}
+
+const billsOf = (fyo: Fyo, names: string[]) =>
+  Promise.all(names.map((n) => fyo.doc.getDoc(type, n) as Promise<Invoice>));
+
+/**
+ * Issue 371: why no new bill is taken for goods that the receipt has at several
+ * prices, or some for free, while a debit note of them stands.
+ */
+const besideNote = (receipt: string, item: string, notes: string[]) =>
+  `${item}: ${receipt} has it at more than one price, and ${notes.join(
+    ', '
+  )} took some of it off a bill, so Pacioli can't tell which units a new bill is for. Is this bill for goods that no bill was for yet, and were none of these goods sold or used since the first bill? Then cancel ${notes.join(
+    ', '
+  )} (first the goods return, if there is one), enter this bill, then the debit note and the goods return again. If Pacioli refuses to cancel one of them, enter again those you cancelled. In all other cases enter this bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced`;
+
+/** `TOO_MANY` for these goods: a debit note entered first would stop the bill. */
+const TOO_MANY_AT_PRICE =
+  "If the quantity or the price isn't what the supplier's bill says, correct it. If these goods are billed already, discard the draft. If a debit note took goods off an earlier bill, or the supplier billed more than came in, don't post it for less: ask the supplier or the accountant";
+
+/** Those of `notes` that have these goods. */
+async function notesWith(
+  fyo: Fyo,
+  notes: string[],
+  key: string,
+  account: string
+): Promise<string[]> {
+  const its: string[] = [];
+  for (const name of notes)
+    if ((await unitsIn(fyo, [name], type, account)).has(key)) its.push(name);
+  return its;
+}
+
+/**
+ * Issue 371: why a draft can't be a further bill of its receipt, for goods that
+ * the receipt has at several prices or some of them for free, where bills put
+ * VAT or a discount on the goods. Null when it can.
+ *
+ * While a debit note of them stands, no bill can: which units it is for isn't
+ * told. Without one, a bill for no more units at a price than still wait for
+ * one at that price: the others don't wait for this bill.
+ *
+ * Asked for a new draft, a changed one, its approval and its posting; never of
+ * what posted already.
+ */
+export async function furtherBillProblem(
+  fyo: Fyo,
+  invoice: Invoice
+): Promise<string | null> {
+  const receipt = invoice.backReference;
+  const account = receivedNotBilledAccount(fyo);
+  if (invoice.schemaName !== type || invoice.returnAgainst) return null;
+  if (!receipt || !account || !isVietnamCompany(fyo)) return null;
+  const { bills, notes } = await documentsOf(fyo, receipt, invoice.name);
+  if (!bills.length) return null;
+  const several = await severalPrices(fyo, receipt);
+  const mine = (invoice.items ?? []).filter((l) => l.account === account);
+  const keys = [...new Set(mine.map(keyOf))].filter((k) => several.has(k));
+  if (!keys.length) return null;
+  const date = vatDayOf(invoice) ?? '';
+  const billed = await unitsIn(fyo, bills, type, account);
+  const all = [invoice, ...(await billsOf(fyo, bills))];
+  for (const key of keys) {
+    if (!billed.has(key) || !(await putsOnGoods(fyo, all, key, date))) continue;
+    const item = itemOf(key);
+    const its = await notesWith(fyo, notes, key, account);
+    if (its.length) return `it can't post: ${besideNote(receipt, item, its)}`;
+    const why = (await askedAtPrices(invoice, receipt, key)).map((at) => {
+      const over = at.find((x) => units(x.asked) > units(x.came - x.billed));
+      if (!over?.asked) return null;
+      const left = Math.max(0, units(over.came - over.billed));
+      const price = fyo.format(fyo.pesa(over.price), 'Currency');
+      return `it bills ${units(
+        over.asked
+      )} of ${item} at ${price}, and ${receipt} has ${left} left to bill at that price: ${
+        over.came
+      } came in, and ${over.billed} are billed by ${bills.join(
+        ', '
+      )}. ${TOO_MANY_AT_PRICE}`;
+    });
+    // Where its price fits two ways, one that is right is enough.
+    if (why.length && why.every(Boolean)) return why[0];
+  }
+  return null;
+}
+
 /** What a new bill of a receipt can be for (`billableAgain`). */
 export interface BillableAgain {
   /** Units by item and batch (`item\u0000batch`). */
@@ -236,6 +343,8 @@ export async function billableAgain(
   const { bills, notes } = await documentsOf(fyo, receipt);
   const noted = await unitsIn(fyo, notes, type, account);
   const mixed = await mixedIn(fyo, bills, account);
+  const posted = await billsOf(fyo, bills);
+  const today = await companyToday(fyo);
   for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
     const n = open.get(key) ?? 0;
     if (!(n > 0)) continue;
@@ -245,6 +354,11 @@ export async function billableAgain(
     }
     if (!several.has(key)) {
       out.units.set(key, n);
+      continue;
+    }
+    if (noted.has(key) && (await putsOnGoods(fyo, posted, key, today))) {
+      const its = await notesWith(fyo, notes, key, account);
+      out.refused.push(besideNote(receipt, itemOf(key), its));
       continue;
     }
     const at = (await openAtPrices(fyo, receipt, key))?.map((x) => ({

@@ -9,7 +9,7 @@ import { AgentToolError, FieldIssue } from './errors';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { leftToTransfer } from 'models/inventory/quantities';
 import {
-  invoiceSourceProblem as coreInvoiceSourceProblem,
+  invoiceDraftProblem as coreInvoiceDraftProblem,
   postedInvoicesFrom,
   transferPastInvoiceProblems,
 } from 'models/inventory/stockLinkChecks';
@@ -192,7 +192,7 @@ export async function invoiceSourceProblem(
   fyo: Fyo,
   doc: Doc
 ): Promise<string | null> {
-  const problem = await coreInvoiceSourceProblem(fyo, doc);
+  const problem = await coreInvoiceDraftProblem(fyo, doc);
   if (!problem) return null;
   return problem.startsWith('it ')
     ? `${String(doc.name)} ${problem.slice(3)}`

@@ -98,7 +98,8 @@ for (const method of METHODS)
     await closeAll();
   });
 
-test('units that a debit note took off are billed again, each at its price', async (t) => {
+// Until issue 371 is solved: which units a new bill is for isn't told.
+test('no new bill while a debit note of these goods stands', async (t) => {
   for (const method of METHODS) {
     const c = await delivery(method, TWO);
     await c.run(['bill', TWO]);
@@ -110,17 +111,9 @@ test('units that a debit note took off are billed again, each at its price', asy
         [1, 120],
       ],
     ]);
-    const d = await draft(c, [1, 2]);
-    t.deepEqual(
-      await linesOf(c, d.name),
-      [
-        [2, 100],
-        [1, 120],
-      ],
-      method
-    );
-    await submit(c, d.name);
-    t.deepEqual(await c.now(), [1210, 0, 0], 'as with the first bill alone');
+    const why = await refused(() => draft(c, [1, 2]));
+    t.match(why, /took some of it off a bill/, method);
+    t.match(why, /which units a new bill is for/);
     await closeAll();
   }
 });

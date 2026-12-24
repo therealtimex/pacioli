@@ -7,7 +7,7 @@
  * - RETURN_PAST_INVOICE: it returns more than is still unreturned
  *   (Invoice.validateReturnQuantities), say after another credit note posted.
  * - INVOICE_SOURCE_GONE: the receipt or shipment it was made from is
- *   cancelled, or isn't posted (invoiceSourceProblem). No tool drafts an
+ *   cancelled, or isn't posted (invoiceDraftProblem). No tool drafts an
  *   invoice from a draft one; if one ever does, asking for the invoice alone
  *   is refused until its source posts.
  *
@@ -31,7 +31,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { DiscountAccountMissingError } from 'models/baseModels/Invoice/discountAccount';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
+import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
 import { notPostable } from './outflowsPostable';
@@ -113,7 +113,7 @@ export async function invoiceRefusal(
 }
 
 async function sourceProblem(doc: Doc, earlier?: EarlierDrafts) {
-  const problem = await invoiceSourceProblem(doc.fyo, doc);
+  const problem = await invoiceDraftProblem(doc.fyo, doc);
   if (!problem || !earlier) return problem;
   // A draft that posts before it: not posted yet, but it will be.
   const source = {
