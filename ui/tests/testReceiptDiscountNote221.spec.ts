@@ -444,3 +444,29 @@ test('issue 302: a discount on goods used, made into others, and sold', async (t
       t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
     }
 });
+
+test('issue 337: a debit note for another line than the goods sent back', async (t) => {
+  const note = { ...base, vat: true as const, kind: 'note' as const, rows: [] };
+  const less = await said({ ...note, otherLine: '-20000.00' });
+  t.ok(/cost \D*20,000\D* less/.test(less), less);
+  t.ok(less.startsWith('This debit note is for goods received'), less);
+  const more = await said({ ...note, otherLine: '20000.00' });
+  t.ok(/cost \D*20,000\D* more/.test(more), more);
+  t.notOk((await said(note)).includes('another line'), 'only then');
+  const back = { ...note, kind: 'return' as const };
+  const sent = await said({ ...back, otherLine: '-20000.00' });
+  t.ok(/not enough of those.*cost \D*20,000\D* less/.test(sent), sent);
+  t.notOk(sent.includes('Pacioli took them'), 'not the words of a note');
+  const dearer = await said({ ...back, otherLine: '20000.00' });
+  t.ok(/not enough of those.*cost \D*20,000\D* more/.test(dearer), dearer);
+  for (const lang of ['vi', 'pl'] as const)
+    for (const [kind, otherLine] of [
+      ['note', '-20000.00'],
+      ['note', '20000.00'],
+      ['return', '-20000.00'],
+      ['return', '20000.00'],
+    ] as const) {
+      const other = await said({ ...note, kind, otherLine }, lang);
+      t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
+    }
+});

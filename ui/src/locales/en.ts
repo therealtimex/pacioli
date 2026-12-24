@@ -8041,6 +8041,14 @@ export default language({
       '{noted} of its units were still in stock when it posted. They keep their value there until they go back to the supplier, and goods received not yet invoiced (3389) holds that value until then.',
     'receiptDiscount.noteAtNet':
       "{atNet} of its units went back to the supplier at the price less the discount already, so they are taken back at that price.",
+    'receiptDiscount.otherLineMore':
+      'When the goods went back, Pacioli took them from another line of the bill than this note is for. So the goods you kept, sold or used cost {amount} more.',
+    'receiptDiscount.otherLineLess':
+      'When the goods went back, Pacioli took them from another line of the bill than this note is for. So the goods you kept, sold or used cost {amount} less.',
+    'receiptDiscount.returnLineMore':
+      'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} more.',
+    'receiptDiscount.returnLineLess':
+      'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} less.',
     'receiptDiscount.whereStock':
       "{inStock} onto the goods still in stock",
     'receiptDiscount.whereSold':

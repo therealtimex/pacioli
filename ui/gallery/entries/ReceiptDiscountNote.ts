@@ -84,6 +84,30 @@ export default defineEntry({
         ]),
     },
     {
+      id: 'other-line',
+      kind: 'other',
+      label: 'A debit note for another line than the goods sent back',
+      render: () =>
+        note({ vat: true, kind: 'note', otherLine: '-20000.00' }, []),
+    },
+    {
+      id: 'return-other-line',
+      kind: 'other',
+      label: 'Goods go back after a debit note for another line',
+      render: () =>
+        note({ vat: true, kind: 'return', otherLine: '-20000.00' }, [
+          {
+            ...row,
+            units: 2,
+            left: 0,
+            unbilled: 0,
+            billed: 2,
+            rate: '100000.00',
+            net: '105000.00',
+          } as typeof row,
+        ]),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'Long names (wraps at 390)',

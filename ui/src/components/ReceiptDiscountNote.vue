@@ -24,6 +24,9 @@
  *
  * Issue 346: goods that no bill was for carry a part of one that is for units
  * the company keeps. When some of those are gone, it goes to their cost.
+ *
+ * Issue 337: a debit note can be for another line than the one whose goods
+ * went back first. It says what the goods the company kept change by.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -224,6 +227,20 @@ const lead = computed(() => {
           }}
         </li>
       </ul>
+      <p
+        v-if="discount.otherLine"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-other-line"
+      >
+        {{
+          t(
+            `receiptDiscount.${
+              discount.kind === 'return' ? 'returnLine' : 'otherLine'
+            }${discount.otherLine.startsWith('-') ? 'Less' : 'More'}`,
+            { amount: amt(discount.otherLine.replace(/^-/, ''), currency) }
+          )
+        }}
+      </p>
       <p
         v-if="discount.kind === 'return' && discount.carried"
         class="mt-1 text-sm"

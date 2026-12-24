@@ -8488,6 +8488,14 @@ export default language({
       'Jednostki z tej faktury korygującej, które przy jej księgowaniu były jeszcze w magazynie: {noted}. Zachowują tam swoją wartość, dopóki nie wrócą do dostawcy, a do tego czasu konto towarów otrzymanych, a niezafakturowanych (3389) wykazuje tę wartość.',
     'receiptDiscount.noteAtNet':
       "{atNet} jej jednostek wróciło już do dostawcy po cenie pomniejszonej o rabat, więc są przyjmowane z powrotem po tej cenie.",
+    'receiptDiscount.otherLineMore':
+      'Gdy towary wróciły do dostawcy, Pacioli pobrało je z innej pozycji faktury niż ta, której dotyczy ta korekta. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
+    'receiptDiscount.otherLineLess':
+      'Gdy towary wróciły do dostawcy, Pacioli pobrało je z innej pozycji faktury niż ta, której dotyczy ta korekta. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
+    'receiptDiscount.returnLineMore':
+      'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
+    'receiptDiscount.returnLineLess':
+      'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
     'receiptDiscount.whereStock':
       "{inStock} do towarów wciąż w magazynie",
     'receiptDiscount.whereSold':
