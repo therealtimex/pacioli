@@ -24,6 +24,7 @@ import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
 import { companyRefusal, whileCompaniesOpen } from './companies';
+import { setAsideKeptRules } from './rulesMemory';
 import { openCompanyFolders } from './companyFolders';
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { runInCompany } from '../agent-tools/companyContext';
@@ -352,6 +353,7 @@ export async function createCompanyFromSetup(
     // main's file, as at a start with a company (server/app.ts), so the
     // owner can make one without a restart.
     if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
+    setAsideKeptRules(mainCompany().id);
     // Milestone v0.4.4 note 2 (agent r173): the new company's key id stored
     // when it is made, as each start does (server/app.ts).
     await noteApproverKeys();

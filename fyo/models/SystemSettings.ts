@@ -20,20 +20,30 @@ export default class SystemSettings extends Doc {
   darkMode?: boolean;
   displayTermsAndConditions?: boolean;
   agentKeyAlways?: string;
+  minAppVersion?: string;
 
   /**
    * Issue 363: `agentKeyAlways` is the owner's, set by one act of theirs
    * (agent-tools/agentKeyAlways.ts), which writes it past this model. Any
    * other change of it is refused here, so no later tool can loosen it.
+   * Issue 359: the same for `minAppVersion`, which Pacioli itself writes
+   * (agent-tools/approvalRules.ts).
    */
   async beforeSync() {
-    const rows = await this.fyo.db.getSingleValues({
-      fieldname: 'agentKeyAlways',
-      parent: this.schemaName,
-    });
-    if ((this.agentKeyAlways || null) !== (rows[0]?.value || null))
+    const differs = async (fieldname: 'agentKeyAlways' | 'minAppVersion') => {
+      const rows = await this.fyo.db.getSingleValues({
+        fieldname,
+        parent: this.schemaName,
+      });
+      return (this[fieldname] || null) !== (rows[0]?.value || null);
+    };
+    if (await differs('agentKeyAlways'))
       throw new ValidationError(
         t`Only the owner changes whether agents always need their key, on Connect your agent.`
+      );
+    if (await differs('minAppVersion'))
+      throw new ValidationError(
+        t`Only Pacioli itself changes which version this company file needs.`
       );
   }
 

@@ -89,6 +89,8 @@ function found(evidence: WhatIfEvidence): string {
  */
 export class WhatIfFileError extends Error {
   readonly code = 'WHATIF_FILE_NOT_BOOKS';
+  /** For the company list and the routes. */
+  readonly shownAs = 'whatif_copy' as const;
   readonly reason: WhatIfReason;
   readonly wayOut: string;
   constructor(readonly file: string, readonly evidence: WhatIfEvidence) {

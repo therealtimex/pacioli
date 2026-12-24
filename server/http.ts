@@ -236,14 +236,14 @@ export class Router {
                 'No company yet: the Human creates it on the setup page (GET /api/setup/company)'
               );
             }
-            // Issue 234: main's file was refused (a what-if copy): why, and
-            // the way out, never a wait.
+            // Issue 234: main's file was refused (a what-if copy; issue 359:
+            // or it needs a later Pacioli): why, and the way out, never a wait.
             const refused =
               company.id === mainCompany().id ? mainRefusal() : null;
             if (refused)
               throw new HttpError(
                 409,
-                'whatif_copy',
+                refused.shownAs,
                 refused.message,
                 refused.details
               );

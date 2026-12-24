@@ -16,6 +16,7 @@ import {
 import { pruneBackups } from './backupRetention';
 import { keepSourcesWithBackups } from './backupSources';
 import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
+import { refuseNewerFile } from './neededVersion';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
 import DatabaseCore from './core';
@@ -61,6 +62,8 @@ export class DatabaseManager extends DatabaseDemuxBase {
   }
 
   async _connect(dbPath: string, countryCode?: string) {
+    // Issue 359: before anything is written, a backup or a patch included.
+    refuseNewerFile(dbPath);
     this.backupPath = undefined;
     this.openedAt = new Date().toISOString();
     // Pacioli (Spike 04 r2, lead item 7): a reconnect during the first

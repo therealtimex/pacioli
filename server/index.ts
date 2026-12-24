@@ -6,6 +6,7 @@
  * against PACIOLI_DB and serves HTTP on 127.0.0.1:PACIOLI_PORT.
  */
 import { startServer } from './app';
+import { mainRefusal } from './companies';
 import { readConfig } from './config';
 
 async function main() {
@@ -16,6 +17,10 @@ async function main() {
       `[pacioli] no company at ${config.dbPath}: waiting for the setup page ` +
         `(POST /api/setup/company)`
     );
+  } else if (mainRefusal()) {
+    // Issue 234, issue 359: the reason is logged already. The server stays, at
+    // the company list, which says it too; the other companies are open.
+    console.log('[pacioli] no main company is open');
   } else {
     const { core } = running;
     console.log(

@@ -62,7 +62,7 @@ function health(ctx: RouteContext) {
   // (the reason only: no path or evidence without a token).
   const refused = mainRefusal();
   if (refused && !companiesOpening()) {
-    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, mainRefused: { code: 'whatif_copy', reason: refused.reason }, ...(companies().length > 1 ? { companies: companies().length } : {}), approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, mainRefused: { code: refused.shownAs, reason: refused.reason }, ...(companies().length > 1 ? { companies: companies().length } : {}), approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
     return;
   }
   if (!isCoreReady()) {

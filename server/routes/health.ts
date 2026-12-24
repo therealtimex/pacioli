@@ -18,7 +18,7 @@ export function register(router: Router) {
       if (refused && !companiesOpening())
         return {
           ok: true,
-          mainRefused: { code: 'whatif_copy', reason: refused.reason },
+          mainRefused: { code: refused.shownAs, reason: refused.reason },
           ...(companies().length > 1 ? { companies: companies().length } : {}),
         };
       if (!isCoreReady()) {

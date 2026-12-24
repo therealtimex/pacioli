@@ -624,6 +624,17 @@ An amount that can't be read counts as above every limit.
 
 **While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on. If today's key verifies no version at all, the confirmation also ends every named sign-in that this key didn't sign, as nothing says whose it is: those people need new ones.
 
+**An older company file put back** has older rules, or none. So Pacioli keeps the version it last ran a company with beside the company file (`approval-rules.json`, readable by the owner's account only, no key in it; `agent-tools/keptRules.ts`, `server/rulesMemory.ts`). When the file doesn't have that version, or the copy can't be read, the rules are unverified as above.
+- **The owner chooses** the file's version, the copy's, or types them in. The choice becomes a new version of the file, and then the new copy. If the copy can't be written (`RULES_COPY_NOT_WRITTEN`), nothing is approved yet, and the owner is asked again.
+- **The copy is checked with the approver key** like a version in the file. One that the key didn't sign gives its rules only if the owner chooses them, never a sign-in.
+- **People stay known.** Whoever the later rules named keeps the sign-in they were named with, and stays revoked, also when the owner chooses the older rules.
+- **On another computer** there is no copy. The file's rules apply when the key verifies them, and the state says that they haven't been confirmed on this computer (`confirmedHere`) until the owner does so or saves rules.
+- **A company made where another one was** isn't held to the other's rules: its copy is moved aside (`approval-rules.before-<time>.json`).
+
+**An older Pacioli** doesn't know the rules and would let anybody approve. From its first rules on, the company file names the oldest version that may open it (`minAppVersion`, only ever raised). A Pacioli that finds a later version there than its own doesn't open the file and writes nothing into it (`FILE_NEEDS_NEWER_PACIOLI`, `newer_file`): no patch runs. The other companies open. (The launcher may copy the file to `backups/` first, as whenever another build starts.) The versions before 0.4.54 don't ask. What one of them approved is listed for the owner (`approvedWithoutRules`), as its decisions name no version of the rules. Opening the file, it also drops the columns it doesn't know. The rules themselves stay. But what was approved under them and isn't posted yet has to be asked for again, and nobody they name can approve any more: the owner makes each of them a new sign-in and names it in the rules. Until then a document that needs one of them can't be approved.
+
+**What stays possible:** somebody who can write into the company's folder can remove the copy together with putting back an older file. The file then counts as one that came to another computer, and the owner is told that its rules haven't been confirmed there.
+
 **An app without the gate** refuses every posting of a company that has rules, or a decision naming some (`POSTING_GATE_MISSING`), whatever `requirePostingApproval` says. That stays so when the owner takes all the rules away again.
 
 **In a what-if copy** nothing is approved, and the rules aren't judged.

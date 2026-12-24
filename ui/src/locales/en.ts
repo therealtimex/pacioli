@@ -9903,6 +9903,8 @@ export default language({
       'its folder holds the same key as another folder, so it wasn’t opened: move all but one aside',
     'companies.broken.whatif_copy':
       'its file is a what-if copy, which never opens as a company’s books: put the company’s own file back, or restore it from a backup (backups/)',
+    'companies.broken.newer_file':
+      'its file needs a later version of Pacioli: install the newest one, and it opens. Nothing in the file was changed',
     'companies.made': '{name} is made.',
     'companies.token.approverToken': 'Its approver key',
     'companies.token.approverTokenHelp':
@@ -10025,6 +10027,8 @@ export default language({
       'Another folder holds this company’s keys too, so nothing was opened. Move the copy aside, then unarchive again.',
     'companies.refused.whatIfCopy':
       'This company’s file is a what-if copy, which never opens as a company’s books, so nothing was opened. Put the company’s own file back, then unarchive again.',
+    'companies.refused.newerFile':
+      'This company’s file needs a later version of Pacioli, so nothing was opened or changed. Install the newest one, then unarchive again.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'That isn’t a workspace name Pacioli can keep: use letters, digits, dots, dashes or underscores, at most 100 characters.',

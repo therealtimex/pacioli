@@ -27,6 +27,10 @@ import { serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
 import {
+  NewerFileError,
+  refuseNewerFile,
+} from '../backend/database/neededVersion';
+import {
   clearRefusedTokens,
   companies,
   CompanyError,
@@ -381,6 +385,12 @@ export async function unarchiveCompany(
       `Company ${id} was not opened: ${refused.message} Then unarchive ${id} again.`,
       refused.details
     );
+  }
+  try {
+    refuseNewerFile(path.join(dir, COMPANY_FILE));
+  } catch (e) {
+    if (!(e instanceof NewerFileError)) throw e;
+    throw new CompanyError(409, e.shownAs, e.message, e.details);
   }
   // tools r122 (lead r121 S3): unarchived, it holds no workspace (the owner
   // links it). A workspace.json that outlived the archive (a failed delete)

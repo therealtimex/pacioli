@@ -33,6 +33,7 @@ import {
 } from '../agent-tools/personCredential';
 import { getFyo, isCoreReady } from './core';
 import type { WhatIfFileError } from '../agent-tools/whatif/check';
+import type { NewerFileError } from '../backend/database/neededVersion';
 import {
   bindingOf,
   bindWorkspace,
@@ -115,14 +116,16 @@ export function mainCompany(): CompanyContext {
  * what-if copy. The server runs on with main not open: the other companies
  * open, the owner's company list names main's refusal (file, reason,
  * evidence, way out), and main's routes answer 409 `whatif_copy` with it.
+ * Issue 359: the same for a file that needs a later Pacioli, `newer_file`.
  */
-let mainRefused: WhatIfFileError | null = null;
+export type RefusedFile = WhatIfFileError | NewerFileError;
+let mainRefused: RefusedFile | null = null;
 
-export function mainRefusal(): WhatIfFileError | null {
+export function mainRefusal(): RefusedFile | null {
   return mainRefused;
 }
 
-export function setMainRefusal(refusal: WhatIfFileError | null): void {
+export function setMainRefusal(refusal: RefusedFile | null): void {
   mainRefused = refusal;
 }
 
@@ -523,6 +526,6 @@ export function companyFyo(): Fyo | null {
 }
 
 /** The refusal of the request's company's file, if it is main's (issue 234). */
-export function companyRefusal(): WhatIfFileError | null {
+export function companyRefusal(): RefusedFile | null {
   return (currentCompany() ?? main).id === MAIN_COMPANY ? mainRefused : null;
 }

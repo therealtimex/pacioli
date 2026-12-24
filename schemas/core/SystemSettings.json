@@ -143,6 +143,14 @@
       "hidden": true
     },
     {
+      "fieldname": "minAppVersion",
+      "label": "Oldest Pacioli",
+      "fieldtype": "Data",
+      "description": "The oldest Pacioli that may open this company file, for example 0.4.54. Unset: any. Set by Pacioli itself when the file holds something an older version would ignore, such as approval rules (issue 359).",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "instanceId",
       "label": "Instance Id",
       "fieldtype": "Data",

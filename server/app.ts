@@ -2,11 +2,14 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
-import { companies, setMainRefusal, whileCompaniesOpen } from './companies';
+import { MAIN_COMPANY } from '../agent-tools/companyContext';
+import { mainRefusal, setMainRefusal, whileCompaniesOpen } from './companies';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
+import { NewerFileError } from '../backend/database/neededVersion';
 import { noteApproverKeys } from './approverKeys';
 import { expireWhatIfCopies } from './whatifOnOpen';
 import { keepAgentKeyMemory } from './agentKeyMemory';
+import { keepRulesMemory, setAsideKeptRules } from './rulesMemory';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -91,6 +94,8 @@ export async function startServer(
 
   // Issue 363: what the owner chose about the agent key, beside each file.
   keepAgentKeyMemory();
+  // Issue 359: and the approval rules it last ran with.
+  keepRulesMemory();
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.
@@ -120,13 +125,19 @@ export async function startServer(
             newCompany: config.newCompany,
           });
         } catch (error) {
-          if (!(error instanceof WhatIfFileError)) throw error;
+          if (
+            !(error instanceof WhatIfFileError) &&
+            !(error instanceof NewerFileError)
+          )
+            throw error;
           setMainRefusal(error);
           console.error(`[pacioli] main company not opened: ${error.message}`);
         }
         // #46 P2: the further companies, one folder each beside main's file.
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
+        if (!mainRefusal() && getCoreInfo().created)
+          setAsideKeptRules(MAIN_COMPANY);
         // #87 3c (lead r170): a replaced approver key, in each company's log.
         await noteApproverKeys();
         // Issue 234: what-if copies not used for the TTL go.

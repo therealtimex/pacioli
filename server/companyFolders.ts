@@ -31,6 +31,7 @@ import {
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { noteCompanyApproverKey } from './approverKeys';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
+import { NewerFileError } from '../backend/database/neededVersion';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
 
@@ -45,7 +46,8 @@ let root: string | null = null;
  * - `company_limit`: the cap (PACIOLI_MAX_OPEN_COMPANIES) was reached;
  * - `open_failed`: its file didn't open (the error is in the log);
  * - `whatif_copy`: its file is a what-if copy (issue 234), which never
- *   opens as books.
+ *   opens as books;
+ * - `newer_file`: its file needs a later Pacioli (issue 359).
  *
  * (#46 r49 2b's `approved_unposted_from_main_signing` went in P3: each
  * company's decisions are signed with its own token, so a decision copied
@@ -56,9 +58,10 @@ export type BrokenReason =
   | 'company_limit'
   | 'open_failed'
   | 'duplicate_tokens'
-  | 'whatif_copy';
+  | 'whatif_copy'
+  | 'newer_file';
 const broken = new Map<string, BrokenReason>();
-/** Issue 234: a folder refused as a what-if copy: file, reason, evidence, way out. */
+/** Why a refused file isn't opened, in words, and the way out. */
 const brokenWhy = new Map<string, string>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
@@ -400,11 +403,10 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       await openCompanyFolder(id, approver, agent);
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
-      broken.set(
-        id,
-        e instanceof WhatIfFileError ? 'whatif_copy' : 'open_failed'
-      );
-      if (e instanceof WhatIfFileError) brokenWhy.set(id, e.message);
+      const refused =
+        e instanceof WhatIfFileError || e instanceof NewerFileError;
+      broken.set(id, refused ? e.shownAs : 'open_failed');
+      if (refused) brokenWhy.set(id, e.message);
       logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
     }

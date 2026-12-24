@@ -249,7 +249,7 @@ async function list(ctx: RouteContext) {
           ? [
               {
                 id: MAIN_COMPANY,
-                reason: 'whatif_copy',
+                reason: mainRefusal()?.shownAs,
                 message: mainRefusal()?.message,
               },
             ]

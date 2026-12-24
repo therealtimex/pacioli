@@ -10416,6 +10416,8 @@ export default language({
       'folder ma ten sam klucz co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
     'companies.broken.whatif_copy':
       'jej plik to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy: odłóż własny plik firmy na miejsce albo przywróć go z kopii zapasowej (backups/)',
+    'companies.broken.newer_file':
+      'jej plik wymaga nowszej wersji Pacioli: zainstaluj najnowszą, a się otworzy. W pliku nic nie zmieniono',
     'companies.made': 'Utworzono {name}.',
     'companies.token.approverToken': 'Jej klucz zatwierdzającego',
     'companies.token.approverTokenHelp':
@@ -10538,6 +10540,8 @@ export default language({
       'Inny folder też ma klucze tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
     'companies.refused.whatIfCopy':
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy, więc nic nie otwarto. Odłóż własny plik firmy na miejsce i przywróć ponownie.',
+    'companies.refused.newerFile':
+      'Plik tej firmy wymaga nowszej wersji Pacioli, więc niczego nie otwarto ani nie zmieniono. Zainstaluj najnowszą i przywróć ponownie.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'Pacioli nie może zapisać takiej nazwy obszaru roboczego: użyj liter, cyfr, kropek, myślników lub podkreśleń, najwyżej 100 znaków.',
