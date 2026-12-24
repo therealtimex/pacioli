@@ -56,6 +56,10 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
+import {
+  NamedPair,
+  namedRulesVersions,
+} from 'models/posting/approvalRulesNamed';
 import { ModelNameEnum } from 'models/types';
 import {
   ApprovalRule,
@@ -152,14 +156,9 @@ type Stored = Content & { signature: unknown };
 type Row = Stored & { hash: string };
 
 /** A version is always meant by its number and its hash. */
-interface VersionRef {
+export interface VersionRef {
   version: number;
   hash: string;
-}
-/** A version as something names it, which may be no version at all. */
-interface NamedPair {
-  version: unknown;
-  hash: unknown;
 }
 /** Who a named approver is, as a version signs it. */
 export interface SignedPerson {
@@ -271,20 +270,8 @@ const namingTables = () => [
 async function namedOthers(fyo: Fyo, chain: Row[]): Promise<NamedPair[]> {
   const inChain = new Set(chain.map((r) => pairKey(pairOf(r))));
   const found = new Map<string, NamedPair>();
-  for (const table of namingTables()) {
-    const pairs = (await fyo.db.getAllRaw(table, {
-      fields: ['rulesVersion', 'rulesHash'],
-      groupBy: ['rulesVersion', 'rulesHash'],
-      orderBy: ['rulesVersion', 'rulesHash'],
-      order: 'asc',
-    })) as { rulesVersion: unknown; rulesHash: unknown }[];
-    for (const { rulesVersion: version, rulesHash: hash } of pairs) {
-      // A row that names none has 0, or nothing if it is older than the column.
-      if (!version && hash === null) continue;
-      const key = pairKey({ version, hash });
-      if (!inChain.has(key)) found.set(key, { version, hash });
-    }
-  }
+  for (const pair of await namedRulesVersions(fyo))
+    if (!inChain.has(pairKey(pair))) found.set(pairKey(pair), pair);
   return [...found.keys()].sort().map((key) => found.get(key)!);
 }
 

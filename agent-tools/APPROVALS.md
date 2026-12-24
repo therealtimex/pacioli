@@ -555,7 +555,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 **Confirming.** The core's `confirmOrder` asks the gate (action `confirm`), so every path that confirms meets it.
 - **Above the threshold:** it needs a current, approved, verifying approval of the same origin (#11). Without one it's refused: `APPROVAL_REQUIRED`, `APPROVAL_PENDING`, `APPROVAL_STALE` when the draft changed, and so on.
 - **No gate registered:** refused (`POSTING_GATE_MISSING`, fail closed).
-- **Below it, or none set:** confirmed as before. A current approval that exists anyway is still used.
+- **Below it, or none set:** confirmed as before, unless an approval rule asks for it (below). A current approval that exists anyway is still used.
 - **Either way,** the approval used is marked used, in the same transaction, and named in the `OrderConfirmed` audit record (`note.approval`).
 - **A threshold changed while approvals are open:** the setting at the confirm decides.
 
@@ -568,7 +568,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
   - the rate it was signed at;
   - a `companyTotal` not above the approved one, read from the approval's stored content.
   Anything else is refused with `AMEND_NEEDS_SIGNOFF`, naming what changed and both totals.
-- **An order confirmed without one** may be amended up to the threshold.
+- **An order confirmed without one** may be amended up to the threshold, or to where an approval rule applies.
 - **The way out** is a second purchase order for the extra.
 
 **Lapsed.**
@@ -576,6 +576,47 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 - **An approval requested before its order was made** (an earlier order of the same name) confirms nothing either.
 
 **Not in batches:** one approval per order (`request_batch_approval` takes postable drafts only).
+
+## Approval rules (issue 359)
+
+The owner can say who has to approve what. Without rules, everything is as before: nothing more is read, signed or answered.
+
+**A rule** has `kinds` (document type and action, for example a payment going out, any cancel, or a purchase order's confirm), `above` (an amount in the company currency; null for any amount) and `approvers` (`owner` and named approvers).
+- **Every rule that applies has to be met by one person,** who is in the list of each. The owner meets only rules that name the owner. A Delegate meets none.
+- **Exactly at the amount,** a rule doesn't apply.
+- **Everybody who may decide may still reject.**
+
+**What is counted,** always as a positive number in the company currency:
+
+| Document | Amount |
+|---|---|
+| Invoice, credit or debit note | Its base grand total |
+| Payment | The amount, with any write-off |
+| Purchase order (confirm) | Its `companyTotal` |
+| Journal entry, shipment, receipt, stock movement | The debits it posts, which netting can't make smaller |
+| Any cancel | The same of the posted document (debits read from the ledger) |
+
+An amount that can't be read counts as above every limit.
+
+**Held against a document three times** (`agent-tools/ruleJudgement.ts`):
+- **Asking.** The answer has `rulesApply`, `counted` and `whoCanApprove`. When nobody could approve it, asking is refused (`NOBODY_CAN_APPROVE`). For a batch one person has to be able to approve all of it (`NOBODY_CAN_APPROVE_ALL` says who can approve which).
+- **Deciding.** Approving is refused for anybody else (`RULE_NOT_MET`, 403), and the request goes on waiting. The approval signs the version of the rules it was judged under (`rulesVersion`, `rulesHash`).
+- **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now. Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
+  - `NOT_MET`: approved by somebody the rules don't ask for (they changed since);
+  - `BEFORE_RULES`: approved before there were rules, and one applies now;
+  - `PUT_ASIDE`: approved under a version that the owner put aside when confirming the rules;
+  - `SIGN_IN_REVOKED`: decided with a sign-in after it was revoked.
+  Asking again then makes a new request.
+
+**A purchase order** a rule applies to needs a sign-off below the threshold too, or with none set. An order confirmed without one can't be amended to where a rule applies.
+
+**A sign-in the rules know.** Whoever a rule has ever named is held to the sign-in it was named with, for every document. If the row was changed outside Pacioli, that person decides nothing (`FORBIDDEN`, `SIGN_IN_CHANGED`) until the owner revokes it and makes a new one. Everybody else goes on.
+
+**While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on.
+
+**An app without the gate** refuses every posting of a company that has rules, or a decision naming some (`POSTING_GATE_MISSING`), whatever `requirePostingApproval` says.
+
+**The agent** reads the rules (`get_company_context`, `approvalRules`). No tool writes them.
 
 ## Budget approvals (issue 233)
 

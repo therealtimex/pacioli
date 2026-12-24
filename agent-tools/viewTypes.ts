@@ -628,7 +628,41 @@ export interface DistributionCheckView {
   details: Record<string, unknown>;
 }
 
-export interface ApprovalView {
+/** What of a document is held against a rule's amount. */
+export interface Counted {
+  what: 'total' | 'payment' | 'orderTotal' | 'debits';
+  /** In the company's currency; null: it couldn't be read. */
+  amount: string | null;
+}
+
+export interface RuleApplied {
+  rule: string;
+  /** Applies above this; null: to any amount. */
+  above: string | null;
+  /** Who can approve under it: `owner` and named approvers' ids. */
+  approvers: string[];
+}
+
+export interface PersonRef {
+  id: string;
+  name: string | null;
+}
+
+/** What asking for an approval, and reading one, says about the rules. */
+export interface RulesView {
+  rulesApply?: RuleApplied[];
+  counted?: Counted;
+  /** Who is in the list of every rule that applies and can sign in now. */
+  whoCanApprove?: PersonRef[];
+  /** Named by such a rule, but this sign-in isn't the one it knows. */
+  signInsChanged?: PersonRef[];
+  /** Approved, but posting would refuse it under the rules as they are now. */
+  rulesNotMet?: string;
+  /** The rules can't be trusted: nothing can be approved or posted. */
+  rulesUnverified?: string;
+}
+
+export interface ApprovalView extends RulesView {
   id: string;
   schemaName: string;
   name: string;
@@ -1827,7 +1861,7 @@ export interface CostsNothingRow {
   posted: boolean;
 }
 
-export interface BatchView {
+export interface BatchView extends RulesView {
   id: string;
   kind: 'batch';
   action: 'submit';

@@ -102,6 +102,8 @@ export type AgentToolErrorCode =
   | 'APPROVAL_STALE'
   | 'APPROVAL_INVALID'
   | 'APPROVAL_RULES_UNVERIFIED'
+  | 'APPROVAL_RULES_NOT_MET'
+  | 'RULE_NOT_MET'
   | 'APPROVER_SURFACE_DISABLED'
   | 'SELF_APPROVAL_REFUSED'
   | 'SECOND_APPROVER_REQUIRED'
@@ -177,6 +179,7 @@ const APPROVAL_CODES = [
   'APPROVAL_STALE',
   'APPROVAL_INVALID',
   'APPROVAL_RULES_UNVERIFIED',
+  'APPROVAL_RULES_NOT_MET',
   'APPROVER_SURFACE_DISABLED',
   'SECOND_APPROVER_REQUIRED',
   'CONFLICT',
@@ -211,6 +214,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_PENDING':
     case 'APPROVAL_REJECTED':
     case 'APPROVAL_STALE':
+    case 'APPROVAL_RULES_NOT_MET':
     case 'POSTING_REFUSED':
     case 'PERIOD_LOCKED':
     case 'ACCOUNT_DISABLED':
@@ -219,6 +223,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
       return 428;
     case 'APPROVAL_INVALID':
     case 'APPROVAL_RULES_UNVERIFIED':
+    case 'RULE_NOT_MET':
     case 'SELF_APPROVAL_REFUSED':
     case 'SECOND_APPROVER_REQUIRED':
       return 403;

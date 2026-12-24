@@ -188,6 +188,19 @@ import {
   replacementFacts,
 } from './approvalOverview';
 import { refundChecks } from './refunds';
+import {
+  assertMeetsRules,
+  assertSignInKnown,
+  assertSomebodyCanApprove,
+  decisionRefused,
+  judge,
+  Judged,
+  Judgement,
+  rulesInForce,
+  RulesInForce,
+  rulesView,
+} from './ruleJudgement';
+import type { RulesView } from './viewTypes';
 import { assertRefundNotTied } from 'models/baseModels/JournalEntry/journalRefunds';
 import type {
   ApprovalView,
@@ -1762,6 +1775,8 @@ export async function describeApproval(
   let distributionStale: DistributionStaleView | null = null;
   // core2 r169 (#90 P5): what a release does, for its card (the page only).
   let restrictionRelease: RestrictionReleaseFacts | null = null;
+  // Issue 359: which approval rules apply, and who can approve it.
+  let byRules: RulesView = {};
   // #104 P2 (core-dev-2): a transfer between an association's funds, for
   // its card (Product/UX words-104 W4).
   let fundTransfer: FundTransfer | null = null;
@@ -1814,6 +1829,16 @@ export async function describeApproval(
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = documentStatusOf(doc);
+    if (
+      checkPosting &&
+      !a.consumedAt &&
+      (a.status === 'pending' || a.status === 'approved')
+    )
+      byRules = await rulesView(
+        fyo,
+        [judgedOf(a, doc)],
+        a.status === 'approved' ? a : null
+      );
     if (
       checkPosting &&
       current &&
@@ -2028,6 +2053,7 @@ export async function describeApproval(
     // task d113: why posting would refuse this distribution; only then.
     ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
+    ...byRules,
     ...(fundTransfer ? { fundTransfer } : {}),
     ...(because ? { staleCause: because } : {}),
     ...((invoiceRefused || entryRefused || refusedNow) && !events.lapsed
@@ -2535,7 +2561,7 @@ export async function requestApproval(
   if (action === 'confirm')
     await (doc.schemaName === BUDGET
       ? assertBudgetRequestable(fyo, doc)
-      : assertConfirmRequestable(doc));
+      : assertConfirmRequestable(fyo, doc));
   const replacement = args.replacement ?? null;
   if (replacement) await assertReplacement(fyo, doc, action, replacement);
 
@@ -2665,6 +2691,18 @@ export async function requestApproval(
       name: args.name,
     });
   const contentHash = contentHashOf(content);
+  // Issue 359: refused now if nobody could approve it. While the rules can't
+  // be trusted, asking goes on: only approving and posting wait.
+  const judged: Judged = {
+    schemaName: args.schemaName,
+    name: args.name,
+    action,
+    content,
+    posting: () => posting ?? postingOf(doc),
+  };
+  const rules = await trustedRules(fyo);
+  const judgement = rules && (await judge(fyo, rules, judged));
+  if (judgement) assertSomebodyCanApprove(fyo, [judgement], 'name');
   // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
   // with the request; null for any other document. Imported here, not at
   // the top: the tool's module reaches the journal tools, which import this.
@@ -2722,7 +2760,13 @@ export async function requestApproval(
       // #95 P2: a pending request stands only if drafted for the same one.
       ((a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
         (a.status === 'approved' &&
-          !(token && passedOverOnRequest(approvalSignatureCheck(token, a)))))
+          !(token && passedOverOnRequest(approvalSignatureCheck(token, a))) &&
+          // Issue 359: nor one that the approval rules don't let post.
+          !(
+            rules &&
+            judgement &&
+            decisionRefused(fyo, rules, judgement, a)
+          )))
   );
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
@@ -2847,7 +2891,7 @@ export async function firstDrafter(
  * (#61), and a rate for a foreign order while a threshold is set
  * (RATE_REQUIRED). Refusals on `name`, keeping the core's code.
  */
-async function assertConfirmRequestable(doc: Doc): Promise<void> {
+async function assertConfirmRequestable(fyo: Fyo, doc: Doc): Promise<void> {
   const order = doc as Order;
   const label = `${doc.schemaName} ${String(doc.name)}`;
   if (!order.items?.length) {
@@ -2893,7 +2937,9 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
   // that isn't needed would still be used at the confirm (D4) and then lock
   // the order to reductions (change B). A pending request stays valid if the
   // threshold moves later: only the request is judged here.
-  if (!requirement.required) {
+  // Issue 359: an approval rule can ask for it below the threshold too. While
+  // the rules can't be trusted, asking works: they may ask for it.
+  if (!requirement.required && !(await ruleMayAskSignOff(fyo, doc))) {
     throw new AgentToolError(
       'CONFLICT',
       `name: ${label} needs no sign-off: its total is ${
@@ -3080,6 +3126,14 @@ export async function decideApproval(
       );
   }
 
+  // Issue 359: rejecting works for everybody who may decide, and while the
+  // rules can't be trusted; approving doesn't.
+  const rules =
+    input.decision === 'approve'
+      ? await rulesInForce(fyo)
+      : await trustedRules(fyo);
+  if (rules) assertSignInKnown(rules, credential);
+
   const doc = await loadProjected(
     fyo,
     approval.schemaName,
@@ -3243,6 +3297,18 @@ export async function decideApproval(
   if (input.decision === 'approve' && approval.action !== 'cancel')
     await assertVatSideApprovable(doc, 'id');
 
+  // Issue 359: by somebody that every rule that applies asks for, with the
+  // amount and the posting that are signed.
+  if (input.decision === 'approve' && rules)
+    assertMeetsRules(
+      fyo,
+      [await judge(fyo, rules, judgedOf(approval, doc))],
+      {
+        approverKind: input.approverKind,
+        approverCredential: credential === 'owner' ? null : credential,
+      }
+    );
+
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
   const selfApproved = await selfApprovalOf(fyo, approval, input, credential);
@@ -3252,6 +3318,8 @@ export async function decideApproval(
   // key's decision stores none, so it signs byte for byte as before #95
   // (v2–v5), and reads as the owner's (credentialOfDecision).
   const storedCredential = credential === 'owner' ? null : credential;
+  // Issue 359: an approval signs the rules it was judged under.
+  const under = rulesOfDecision(input.decision === 'approve' ? rules : null);
   const signed = {
     ...approval,
     status: target as ApprovalStatus,
@@ -3261,6 +3329,7 @@ export async function decideApproval(
     decidedAt,
     selfApproved,
     approverCredential: storedCredential,
+    ...under,
   };
 
   // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
@@ -3277,6 +3346,7 @@ export async function decideApproval(
       signature: sign(token, signed),
       keyId: keyIdFor(token),
       approverCredential: storedCredential,
+      ...under,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     // Issue 233 round 2: approving a budget makes it official now (the one
@@ -3548,6 +3618,8 @@ export async function findCurrentApproval(
     postingNow: () => Promise<PostingLine[]>;
     /** Issue 273: the document, for what else changed what it posts. */
     doc?: Doc;
+    /** Issue 359: why the approval rules don't let a decision post. */
+    refusedByRules?: (a: ApprovalRecord) => AgentToolError | null;
   }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentContent } = args;
@@ -3680,6 +3752,7 @@ export async function findCurrentApproval(
   // (a newer request may be pending or approved), and refused below with
   // words to approve it again if nothing else posts.
   let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
+  let rulesNotMet: AgentToolError | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
     const check = signatureCheckOf(token, candidate.keyId, (t) =>
@@ -3701,6 +3774,11 @@ export async function findCurrentApproval(
       );
     }
     await assertSelfApprovalAllowed(fyo, candidate, base);
+    const refused = args.refusedByRules?.(candidate);
+    if (refused) {
+      rulesNotMet ??= refused;
+      continue;
+    }
     if (candidate.posting) {
       now ??= await args.postingNow();
       const difference = postingDifference(candidate.posting, now, (a) =>
@@ -3741,6 +3819,8 @@ export async function findCurrentApproval(
       }
     );
   }
+
+  if (rulesNotMet) throw rulesNotMet;
 
   if (postsDifferently) {
     throw postsDifferentlyError({
@@ -3832,6 +3912,61 @@ export async function findCurrentApproval(
     }
   );
 }
+
+/** The rules in force; null without any, or while they can't be trusted. */
+export async function trustedRules(fyo: Fyo): Promise<RulesInForce | null> {
+  try {
+    return await rulesInForce(fyo);
+  } catch (error) {
+    if (
+      error instanceof AgentToolError &&
+      error.code === 'APPROVAL_RULES_UNVERIFIED'
+    )
+      return null;
+    throw error;
+  }
+}
+
+/** Issue 359: whether a rule asks for this order's sign-off, or could. */
+export async function ruleMayAskSignOff(fyo: Fyo, doc: Doc): Promise<boolean> {
+  let rules: RulesInForce | null;
+  try {
+    rules = await rulesInForce(fyo);
+  } catch (error) {
+    if (!(error instanceof AgentToolError)) throw error;
+    return true;
+  }
+  return !!rules && (await judgeOrder(fyo, rules, doc)).applies.length > 0;
+}
+
+const judgeOrder = (
+  fyo: Fyo,
+  rules: RulesInForce,
+  doc: Doc
+): Promise<Judgement> =>
+  judge(fyo, rules, {
+    schemaName: doc.schemaName,
+    name: String(doc.name),
+    action: 'confirm',
+    content: approvalContent(doc, 'confirm'),
+    posting: () => [],
+  });
+
+/** An approval as the rules judge it: what is signed, its posting too. */
+const judgedOf = (a: ApprovalRecord, doc: Doc): Judged => ({
+  schemaName: a.schemaName,
+  name: a.name,
+  action: a.action,
+  content: a.snapshot,
+  // One stored before postings were signed has none.
+  posting: () => a.posting ?? postingOf(doc),
+});
+
+/** The version of the rules an approval names; none in a company without. */
+export const rulesOfDecision = (rules: RulesInForce | null) =>
+  rules
+    ? { rulesVersion: rules.rules.version, rulesHash: rules.rules.hash }
+    : {};
 
 /** findCurrentApproval for `doc` as it is in memory. */
 export async function requireCurrentApproval(

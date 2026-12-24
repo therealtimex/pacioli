@@ -35,6 +35,7 @@ import {
   disabledAccountsMessage,
   disabledPostingAccounts,
 } from './disabledAccounts';
+import { hasApprovalRules } from './approvalRulesNamed';
 import { ModelNameEnum } from 'models/types';
 import {
   contentHashOf,
@@ -132,6 +133,22 @@ export interface PostingGate {
     order: { schemaName: string; name: string },
     how: 'cancelled' | 'deleted'
   ): Promise<void>;
+  /**
+   * Issue 359: whether an approval rule asks for a sign-off of this purchase
+   * order as it is in memory, whatever the threshold says.
+   */
+  signOffAsked?(fyo: Fyo, order: Doc): Promise<boolean>;
+}
+
+/**
+ * Issue 359: whether an approval rule asks for a sign-off of `order`. The
+ * rules are the gate's; without one, any rule at all counts.
+ */
+export async function ruleAsksSignOff(order: Doc): Promise<boolean> {
+  const gate = getPostingGate(order.fyo);
+  return gate?.signOffAsked
+    ? await gate.signOffAsked(order.fyo, order)
+    : await hasApprovalRules(order.fyo);
 }
 
 export class PostingRefusedError extends ValidationError {
@@ -370,7 +387,8 @@ export async function checkPostingGate(
 
   const gate = getPostingGate(fyo);
   if (!gate) {
-    if (await requiresPostingApproval(fyo)) {
+    // Issue 359: or it has approval rules, whatever the setting says.
+    if ((await requiresPostingApproval(fyo)) || (await hasApprovalRules(fyo))) {
       refuse(
         doc,
         action,
@@ -544,14 +562,19 @@ export async function checkConfirmGate(
   const contentHash = contentHashOf({ action, document: content });
   const gate = getPostingGate(doc.fyo);
   if (!gate) {
-    if (!required) {
+    const rules = !required && (await hasApprovalRules(doc.fyo));
+    if (!required && !rules) {
       return null;
     }
     refuse(
       doc,
       action,
       'POSTING_GATE_MISSING',
-      `${label} was not confirmed: its total is above the purchase order sign-off threshold, which needs an approval, and no approval gate is registered in this app.`,
+      `${label} was not confirmed: ${
+        rules
+          ? 'this company has approval rules'
+          : 'its total is above the purchase order sign-off threshold, which needs an approval'
+      }, and no approval gate is registered in this app.`,
       contentHash,
       null
     );

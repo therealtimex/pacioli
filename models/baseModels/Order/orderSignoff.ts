@@ -27,6 +27,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { ruleAsksSignOff } from 'models/posting/gate';
 import { moneyString, orderCompanyTotal } from 'models/posting/postingContent';
 import type { Money } from 'pesa';
 import type { Order } from './Order';
@@ -171,6 +172,13 @@ export async function assertAmendCovered(
   const label = order.name!;
   const approval = await confirmApprovalOf(fyo, order);
   if (!approval) {
+    // Issue 359: nor above what an approval rule lets through.
+    if (await ruleAsksSignOff(order)) {
+      throw new OrderError(
+        'AMEND_NEEDS_SIGNOFF',
+        fyo.t`Purchase order ${label} was confirmed without an approval; amended, the company's approval rules ask for one. Nothing was changed; order the rest on a second purchase order.`
+      );
+    }
     const threshold = await signOffThreshold(fyo);
     if (!threshold) {
       return;

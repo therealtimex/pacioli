@@ -80,7 +80,21 @@ import {
   distributionStaleView,
   notDraftedAgain,
   refundParts,
+  rulesOfDecision,
+  trustedRules,
 } from './approvals';
+import {
+  assertMeetsRules,
+  assertSignInKnown,
+  assertSomebodyCanApprove,
+  decisionRefused,
+  judge,
+  Judged,
+  Judgement,
+  rulesInForce,
+  RulesInForce,
+  rulesView,
+} from './ruleJudgement';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import {
   countSettled,
@@ -1689,6 +1703,12 @@ export async function requestBatchApproval(
   }
 
   const batchHash = batchHashOf(planned);
+  // Issue 359: refused now if no one person could approve all of it.
+  const rules = await trustedRules(fyo);
+  const judgements = rules
+    ? await judgeItems(fyo, rules, planned, (p) => p.posting)
+    : [];
+  assertSomebodyCanApprove(fyo, judgements, 'documents');
 
   if (args.resumeId) {
     const batch = await getBatch(fyo, args.resumeId);
@@ -1715,7 +1735,9 @@ export async function requestBatchApproval(
   // key (invalid) is passed over the same way: it posts nothing either.
   const stands = (b: BatchRecord) =>
     b.status === 'pending' ||
-    !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
+    (!(token && passedOverOnRequest(batchSignatureCheck(token, b))) &&
+      // Issue 359: nor one that the approval rules don't let post.
+      !(rules && judgements.some((j) => decisionRefused(fyo, rules, j, b))));
   // #95 (lead r93 answer 1): a lapsed batch (its named approver revoked
   // before it posted) posts nothing, so it doesn't stand either.
   const lapsedBatch = async (b: BatchRecord) =>
@@ -2331,7 +2353,20 @@ export async function describeBatch(
     : null;
   const summary = summarizeBatch(items);
   const rounded = await batchRoundedApart(fyo, items, summary);
+  // Issue 359: which approval rules apply, and who can approve all of it.
+  const waiting = items.filter((i) => !i.consumedAt);
+  const byRules =
+    waiting.length &&
+    !batch.supersededBy &&
+    (batch.status === 'pending' || batch.status === 'approved')
+      ? await rulesView(
+          fyo,
+          waiting.map((i) => judgedItem(i, () => itemPosting(fyo, i))),
+          batch.status === 'approved' ? batch : null
+        )
+      : {};
   return {
+    ...byRules,
     id: batch.id,
     kind: 'batch',
     action: batch.action,
@@ -3875,6 +3910,12 @@ export async function decideBatch(
     );
   }
 
+  // Issue 359: rejecting works for everybody who may decide, and while the
+  // rules can't be trusted; approving doesn't.
+  const rules =
+    target === 'approved' ? await rulesInForce(fyo) : await trustedRules(fyo);
+  if (rules) assertSignInKnown(rules, credential);
+
   if (target === 'approved') {
     // Task gb1 (os1 FU 1): nor a batch holding a document that doesn't
     // balance as it would post (as at request); its snapshots hash, above.
@@ -4160,6 +4201,20 @@ export async function decideBatch(
     }
   }
 
+  // Issue 359: by somebody that every rule that applies asks for, for all of
+  // its documents, with the amounts and postings that are signed.
+  if (target === 'approved' && rules)
+    assertMeetsRules(
+      fyo,
+      await judgeItems(fyo, rules, items, (i) => itemPosting(fyo, i)),
+      {
+        approverKind: input.approverKind,
+        approverCredential: credential === 'owner' ? null : credential,
+      },
+      id
+    );
+  const under = rulesOfDecision(target === 'approved' ? rules : null);
+
   // #11: the drafter approving their own UI batch.
   const selfApproved = await selfApprovalOf(fyo, batch, input, credential);
 
@@ -4175,6 +4230,7 @@ export async function decideBatch(
     // #95: stored for a named approver only; the owner key's decision
     // signs byte for byte as before (batch-1/2/3).
     approverCredential: credential === 'owner' ? null : credential,
+    ...under,
   };
   const decided = await withDbTransaction(fyo, async () => {
     await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
@@ -4186,6 +4242,7 @@ export async function decideBatch(
       signature: sign(token, signed),
       keyId: keyIdFor(token),
       approverCredential: signed.approverCredential,
+      ...under,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     const row = (await getBatch(fyo, id))!;
@@ -4220,6 +4277,42 @@ export async function rowsUnchanged(
   return (
     (await sourceHashOf(fyo, item.schemaName, item.name)) === item.sourceHash
   );
+}
+
+/** What an item posts; one stored before batches had previews has none. */
+const itemPosting = async (fyo: Fyo, i: BatchItem) =>
+  i.posting ?? postingOf(await loadProjected(fyo, i.schemaName, i.name));
+
+const judgedItem = (
+  i: Pick<BatchItem, 'schemaName' | 'name' | 'snapshot'>,
+  posting: Judged['posting']
+): Judged => ({
+  schemaName: i.schemaName,
+  name: i.name,
+  action: 'submit',
+  content: i.snapshot,
+  posting,
+});
+
+/** Issue 359: each document of a batch under the rules. */
+async function judgeItems<
+  T extends Pick<BatchItem, 'schemaName' | 'name' | 'snapshot'>
+>(
+  fyo: Fyo,
+  rules: RulesInForce,
+  items: T[],
+  posting: (item: T) => Promise<PostingLine[]> | PostingLine[]
+): Promise<Judgement[]> {
+  const out: Judgement[] = [];
+  for (const i of items)
+    out.push(
+      await judge(
+        fyo,
+        rules,
+        judgedItem(i, () => posting(i))
+      )
+    );
+  return out;
 }
 
 /** The first line where a stock document's signed `posting` moved. */
@@ -4274,8 +4367,12 @@ export async function findBatchItemFor(
     postingNow?: () => Promise<PostingLine[]>;
     /** #21 (lead r11 C1): only items of this batch (a till session's current one). */
     batchId?: string;
+    /** Issue 359: why the approval rules don't let a decision post. */
+    refusedByRules?: (b: BatchRecord) => AgentToolError | null;
   }
 ): Promise<{
+  /** Issue 359: approved, but not as the approval rules ask. */
+  rulesNotMet: AgentToolError | null;
   item: BatchItem | null;
   pending: string[];
   invalid: string[];
@@ -4332,8 +4429,10 @@ export async function findBatchItemFor(
     cause: StaleCause | null;
   }[] = [];
   let now: PostingLine[] | null = null;
+  let rulesNotMet: AgentToolError | null = null;
   if (!rows.length)
     return {
+      rulesNotMet,
       item: null,
       pending,
       invalid,
@@ -4414,6 +4513,11 @@ export async function findBatchItemFor(
       documentName: args.name,
       batchId: batch.id,
     });
+    const refused = args.refusedByRules?.(batch);
+    if (refused) {
+      rulesNotMet ??= refused;
+      continue;
+    }
     // #21 (lead r11 item 7): after the lapse (agent-dev's discard rule),
     // the preview: an item whose document posts differently now is skipped.
     if (item.posting && args.postingNow) {
@@ -4427,6 +4531,7 @@ export async function findBatchItemFor(
       }
     }
     return {
+      rulesNotMet,
       item,
       pending,
       invalid,
@@ -4440,6 +4545,7 @@ export async function findBatchItemFor(
     };
   }
   return {
+    rulesNotMet,
     item: null,
     pending,
     invalid,

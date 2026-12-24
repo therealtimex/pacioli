@@ -68,6 +68,7 @@ import {
   getApproval,
   listApprovalRecords,
   projectForPosting,
+  ruleMayAskSignOff,
 } from '../approvals';
 import {
   AgentToolError,
@@ -234,6 +235,8 @@ export async function signOffOf(fyo: Fyo, o: Order) {
     threshold = t[0]?.value ? moneyToString(fyo.pesa(String(t[0].value))) : null;
   }
   if (threshold !== null) threshold = moneyToString(fyo.pesa(threshold));
+  // Issue 359: an approval rule can ask for it below the threshold too.
+  if (required === false && (await ruleMayAskSignOff(fyo, o))) required = true;
   let approval: { id: string; status: string } | null = null;
   const used =
     (o.status ?? 'draft') === 'draft' ? null : await confirmApprovalOf(fyo, o);

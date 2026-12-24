@@ -9,6 +9,7 @@
  * when something made from it has posted, to close it and order the rest.
  */
 import type { Fyo } from 'fyo';
+import { ruleAsksSignOff } from 'models/posting/gate';
 import { moneyString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Order } from './Order';
@@ -55,7 +56,9 @@ export async function zeroLinesOf(
   let needsApproval: boolean | null = null;
   if (order.schemaName === ModelNameEnum.PurchaseOrder) {
     try {
-      needsApproval = (await signOffRequirement(order)).required;
+      needsApproval =
+        (await signOffRequirement(order)).required ||
+        (await ruleAsksSignOff(order));
     } catch {
       needsApproval = null;
     }

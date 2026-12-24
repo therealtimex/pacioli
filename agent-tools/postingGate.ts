@@ -29,6 +29,10 @@
  *   invoice that still has posted payments.
  * - Document types the approval store does not cover (any posting type
  *   outside POSTABLE_SCHEMAS; since #18 the stock documents are covered).
+ * - Issue 359: everything while the company's approval rules can't be
+ *   trusted; and a document that a rule covers, unless somebody in the list
+ *   of each such rule decided it, under the rules in force or the versions
+ *   before them (agent-tools/ruleJudgement.ts).
  *
  * Where no gate is registered (the desktop app), the core refuses every
  * posting while AccountingSettings.requirePostingApproval is on (fail closed).
@@ -57,6 +61,7 @@ import {
   tillSessionDocumentError,
   uncheckableWords,
   directionCorrectedSentence,
+  ruleMayAskSignOff,
 } from './approvals';
 import type { DirectionCorrected, SignatureCheck } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
@@ -64,7 +69,10 @@ import { AgentToolError } from './errors';
 import { StaleCause, staleCauseWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
+import type { PostingLine } from './postingPreview';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
+import type { Decided } from './ruleJudgement';
+import { decisionRefused, judge, rulesInForce } from './ruleJudgement';
 import type { ReturnsMoved } from './returnsMoved';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
@@ -98,6 +106,38 @@ function refused(
   );
 }
 
+interface RulesNow {
+  /** Whether a rule applies, so that somebody has to decide it. */
+  asked: boolean;
+  /** Why the rules in force don't let this decision post. */
+  refuses?: (decision: Decided) => AgentToolError | null;
+}
+
+/**
+ * Issue 359: the approval rules on what is about to be written. Throws while
+ * they can't be trusted.
+ */
+async function judgeNow(
+  fyo: Fyo,
+  request: PostingRequest,
+  posting: () => Promise<PostingLine[]>
+): Promise<RulesNow> {
+  const inForce = await rulesInForce(fyo);
+  if (!inForce) return { asked: false };
+  const { schemaName, name, action } = request;
+  const judgement = await judge(fyo, inForce, {
+    schemaName,
+    name,
+    action,
+    content: approvalContentOf(request.content, action),
+    posting,
+  });
+  return {
+    asked: judgement.applies.length > 0,
+    refuses: (decision) => decisionRefused(fyo, inForce, judgement, decision),
+  };
+}
+
 /**
  * #53 (lead r52): a purchase order's `confirm`. Only a PurchaseOrder; allowed
  * by a current, approved, verifying `confirm` approval of the same origin
@@ -116,19 +156,29 @@ async function confirmDecision(
       `${request.schemaName} ${request.name}: only a purchase order is confirmed with an approval. Nothing was confirmed.`
     );
   }
+  let rules: RulesNow;
+  try {
+    // A confirm posts nothing: no posting is stored, compared or counted.
+    rules = await judgeNow(fyo, request, () => Promise.resolve([]));
+  } catch (error) {
+    // Whatever the threshold says: the rules may ask for a sign-off.
+    if (!(error instanceof AgentToolError)) throw error;
+    return deny(request, error);
+  }
   try {
     const approval = await findCurrentApproval(fyo, {
       schemaName: request.schemaName,
       name: request.name,
       action: 'confirm',
       currentContent: approvalContentOf(request.content, 'confirm'),
-      // A confirm posts nothing: no posting is stored or compared.
       postingNow: () => Promise.resolve([]),
+      refusedByRules: rules.refuses,
     });
     return { allow: true, ref: approval.id };
   } catch (error) {
     if (!(error instanceof AgentToolError)) throw error;
-    if (!request.required) return { allow: true, ref: SIGN_OFF_NOT_REQUIRED };
+    if (!request.required && !rules.asked)
+      return { allow: true, ref: SIGN_OFF_NOT_REQUIRED };
     return deny(request, error);
   }
 }
@@ -165,6 +215,8 @@ export const approvalsPostingGate: PostingGate = {
       });
     }
   },
+  /** Issue 359: an approval rule asks for it, or can't be trusted. */
+  signOffAsked: ruleMayAskSignOff,
   async check(request: PostingRequest, fyo: Fyo): Promise<PostingDecision> {
     refusals.delete(request.doc);
     const label = `${request.schemaName} ${request.name}`;
@@ -232,6 +284,17 @@ export const approvalsPostingGate: PostingGate = {
     const currentContent = approvalContentOf(request.content, action);
     const currentHash =
       action === 'submit' ? request.contentHash : contentHashOf(currentContent);
+    // Lead r13 item 1: what it posts, worked out once however many approvals
+    // and rules are held against it.
+    let posting: Promise<PostingLine[]> | null = null;
+    const postingNow = () => (posting ??= postingOf(request.doc));
+    let refusedByRules: RulesNow['refuses'];
+    try {
+      refusedByRules = (await judgeNow(fyo, request, postingNow)).refuses;
+    } catch (error) {
+      if (!(error instanceof AgentToolError)) throw error;
+      return deny(request, error);
+    }
 
     // #21 (lead r11 C1): a till session's document posts only through its
     // session's current batch: no single approval (even one granted before
@@ -257,7 +320,8 @@ export const approvalsPostingGate: PostingGate = {
             schemaName: request.schemaName,
             name: request.name,
             currentContent,
-            postingNow: () => postingOf(request.doc as Doc),
+            postingNow,
+            refusedByRules,
             batchId: current,
           });
         } catch (batchError) {
@@ -267,6 +331,7 @@ export const approvalsPostingGate: PostingGate = {
         }
       }
       if (batch?.item) return { allow: true, ref: batch.item.id };
+      if (batch?.rulesNotMet) return deny(request, batch.rulesNotMet);
       if (batch?.postsDifferently[0]) {
         return deny(
           request,
@@ -335,7 +400,8 @@ export const approvalsPostingGate: PostingGate = {
         action,
         currentContent,
         // Lead r13 item 1: a single approval signs what it posts, too.
-        postingNow: () => postingOf(request.doc as Doc),
+        postingNow,
+        refusedByRules,
         doc: request.doc,
       });
       return { allow: true, ref: approval.id };
@@ -352,7 +418,8 @@ export const approvalsPostingGate: PostingGate = {
           schemaName: request.schemaName,
           name: request.name,
           currentContent,
-          postingNow: () => postingOf(request.doc as Doc),
+          postingNow,
+          refusedByRules,
         });
       } catch (batchError) {
         // #11: a self-approved batch while a second approver is required.
@@ -361,6 +428,9 @@ export const approvalsPostingGate: PostingGate = {
         throw batchError;
       }
       if (batch.item) return { allow: true, ref: batch.item.id };
+      // Issue 359: unless a newer batch waits, which is named below.
+      if (batch.rulesNotMet && !batch.pending.length)
+        return deny(request, batch.rulesNotMet);
       // #21 (lead r11 item 7): what is approved is what posts, to the
       // account. An approved batch whose preview this document no longer
       // posts (findBatchItemFor, postingNow) is refused, naming the first
@@ -385,7 +455,8 @@ export const approvalsPostingGate: PostingGate = {
             schemaName: request.schemaName,
             name: request.name,
             currentContent,
-            postingNow: () => postingOf(request.doc),
+            postingNow,
+            refusedByRules,
             batchId: submittingBatch,
           });
         } catch (batchError) {

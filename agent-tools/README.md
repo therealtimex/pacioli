@@ -46,6 +46,9 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `BUSINESS_RULE_VIOLATION` | 422 | A rule in `models/` refused the operation (core message kept verbatim) |
 | `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
 | `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected / covers different content than the draft has now |
+| `APPROVAL_RULES_NOT_MET` | 409 | Approved, but not as the company's approval rules ask now (`reason`): request approval again |
+| `RULE_NOT_MET` | 403 | This person can't approve it under the approval rules; `whoCanApprove` says who can |
+| `APPROVAL_RULES_UNVERIFIED` | 403 | The approval rules can't be trusted: nothing is approved or posted until the owner confirms them |
 | `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |
 | `POSTING_REFUSED` | 409 | The posting gate refused for a reason other than the approval: a derived posting, `makeAutoPayment`/`makeAutoStockTransfer` on, a document type the approval store does not cover, or a core refusal such as `POSTING_GATE_MISSING` (`details.postingCode`) |
 | `PERIOD_LOCKED` | 409 | The document is dated in a closed period (on or before the lock date): it cannot be approved, posted or cancelled. `details.lockDate`, `details.date`. An approver can reopen the period (APPROVALS.md, closing a period) |
