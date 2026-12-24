@@ -342,6 +342,35 @@ test("another item's debit note doesn't count", async (t) => {
   t.doesNotMatch(many, BESIDE, 'the note is for another item');
 });
 
+test('a changed draft keeps a line for each price', async (t) => {
+  const c = await company('FIFO', 0);
+  const { name } = await c.draft();
+  const { items } = await c.g.fyo.doc.getDoc(PI, name);
+  const { item } = items[0];
+  const change = (lines: [number, number][]) =>
+    c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name, party: 'NCC', date: '2026-12-11' },
+      items: lines.map(([quantity, rate]) => ({
+        ...{ item, quantity, tax: VAT },
+        rate: String(rate * K),
+      })),
+    });
+  await change([
+    [1, 0],
+    [7, 100],
+  ]);
+  t.equal(await c.quantity(name), '1,7');
+  const same = await refused(() =>
+    change([
+      [3, 100],
+      [4, 100],
+    ])
+  );
+  t.match(same, /line 1 already at the same price.*combine the lines/, same);
+  await c.post(PI, name);
+  t.equal(await c.open(), -300, 'three of the paid ones wait');
+});
+
 for (const method of METHODS)
   test(`${method}: with VAT deducted nothing is refused that wasn't`, async (t) => {
     const c = await company(method, 80, 2, 'tt133');
