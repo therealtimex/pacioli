@@ -8,11 +8,13 @@ import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import {
   associationKindRefusal,
+  creditNoteFacts,
   FUND_ROW_KEYS,
   FUND_TOTAL_COLUMN,
   fundsOf,
   fundActivityRows,
   fundPositionRows,
+  isCredit,
   notBalancedWords,
   shareOk,
   sharesTotalOff,
@@ -280,6 +282,33 @@ const LEDGER = (ties: boolean): UnitLedgerAnswer =>
       },
     ],
   } as Any);
+
+test('issue 356: what the amounts below zero on a credit note mean', (t) => {
+  const facts = (paid: string, outstanding: string, returnAgainst = 'S-1') =>
+    creditNoteFacts({
+      returnAgainst: returnAgainst || null,
+      paid,
+      outstanding,
+    }).map((f) => [f.key.split('.')[1], f.amount]);
+  t.deepEqual(facts('0.00', '-300.00'), [['notMatched', '300.00']], 'open');
+  t.deepEqual(facts('-300.00', '0.00'), [['paidBack', '300.00']], 'paid back');
+  t.deepEqual(
+    facts('-100.00', '-200.00'),
+    [
+      ['paidBack', '100.00'],
+      ['notMatched', '200.00'],
+    ],
+    'in part: both'
+  );
+  t.deepEqual(facts('0.00', '0.00'), [], 'set off against its invoice: none');
+  t.deepEqual(facts('-5.00', '-5.00', ''), [], 'an invoice: none');
+  t.deepEqual(
+    ['-0.01', '-1,000.00', '0.00', '-0.00', '20.00'].map(isCredit),
+    [true, true, false, false, false],
+    'below zero only'
+  );
+  t.end();
+});
 
 /* ---------------- 1. Statements by fund ---------------- */
 
@@ -914,6 +943,19 @@ test('ui r186 4: a unit’s ledger: owner words, credit note, the tie under “A
           page.text('unit-ledger-credit-note'),
           tt('unitLedger.creditNote', { invoice: 'SINV-0999' }),
           `${lang}: a credit note names its invoice`
+        );
+        t.deepEqual(
+          page.byTest('unit-ledger-credit-fact').map((n: Any) => flat(n)),
+          [tt('unitLedger.notMatched', { amount: amt('20.00') })],
+          `${lang}: only the credit note says what its sign means`
+        );
+        t.equal(
+          page.text('unit-ledger-outstanding'),
+          tt('unitLedger.creditBalance', {
+            unit: 'Unit 101',
+            amount: amt('20.00'),
+          }),
+          `${lang}: a total below zero is a credit balance`
         );
         const x = LEDGER(ties).tie[0];
         t.equal(

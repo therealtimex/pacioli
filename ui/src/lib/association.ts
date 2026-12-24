@@ -826,3 +826,26 @@ export function splitAround(
 /** Whether a unit's late fees are none (shown as "—"). */
 export const noFees = (u: DelinquentUnit) =>
   (toUnits(u.lateFeesCharged) ?? 0n) === 0n;
+
+/** Issue 356: an amount below zero is on the unit owner's side. */
+export const isCredit = (amount: string) => /^-.*[1-9]/.test(amount);
+export const unsigned = (amount: string) => amount.replace(/^-/, '');
+
+/**
+ * Issue 356 (Product/UX): what the signs on a credit note's row mean. Nothing
+ * says that money is still due: it may have been paid back by an entry that
+ * doesn't name the note.
+ */
+export function creditNoteFacts(line: {
+  returnAgainst: string | null;
+  paid: string;
+  outstanding: string;
+}): { key: string; amount: string }[] {
+  if (!line.returnAgainst) return [];
+  return [
+    { key: 'unitLedger.paidBack', amount: line.paid },
+    { key: 'unitLedger.notMatched', amount: line.outstanding },
+  ]
+    .filter((f) => isCredit(f.amount))
+    .map((f) => ({ ...f, amount: unsigned(f.amount) }));
+}

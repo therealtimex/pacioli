@@ -27,10 +27,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
+  creditNoteFacts,
+  isCredit,
   ownerHistory,
   ownerWords,
   splitAround,
   tieWords,
+  unsigned,
   withdrawnStillBilled,
   type PropertyUnitsAnswer,
   type UnitLedgerAnswer,
@@ -243,10 +246,12 @@ const stillBilled = computed(() =>
         </section>
         <p class="text-figure" data-test="unit-ledger-outstanding">
           {{
-            t('unitLedger.outstanding', {
-              unit,
-              amount: money(data.outstanding),
-            })
+            t(
+              isCredit(data.outstanding)
+                ? 'unitLedger.creditBalance'
+                : 'unitLedger.outstanding',
+              { unit, amount: money(unsigned(data.outstanding)) }
+            )
           }}
         </p>
         <p v-if="!data.lines.length" data-test="unit-ledger-none">
@@ -307,6 +312,13 @@ const stillBilled = computed(() =>
                             invoice: l.returnAgainst,
                           })
                         "
+                    /></span>
+                    <span
+                      v-for="f in creditNoteFacts(l)"
+                      :key="f.key"
+                      class="block text-sm text-text-muted"
+                      data-test="unit-ledger-credit-fact"
+                      ><WholeText :text="t(f.key, { amount: money(f.amount) })"
                     /></span>
                   </td>
                   <td
