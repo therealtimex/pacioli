@@ -230,3 +230,44 @@ test('360: a passkey doesn’t come back without its revoke', (t) => {
   }
   t.end();
 });
+
+test('360: whichever column of a row was changed', (t) => {
+  const other: Partial<StoredPasskey> = {
+    ...new Device().key,
+    algorithm: -257,
+    approverCredential: 'APC-0001',
+    chain: 'chain-9',
+    rpId: 'other.example',
+    addedAt: time(49).toISOString(),
+    addedWith: 'code',
+  };
+  for (const [column, value] of Object.entries(other)) {
+    const { f, copy, laptop } = company();
+    Object.assign(f.row('laptop'), { [column]: value });
+    const { chain, names } = back(f, copy);
+    t.deepEqual(names, ['laptop'], column);
+    t.ok(usable(chain!, laptop.key.credentialId, NOW));
+  }
+  t.end();
+});
+
+test('360: at the end, only what the file’s own row says it was', (t) => {
+  const revoked = () => {
+    const f = new PasskeyFile();
+    const phone = f.first('phone', newCode());
+    f.revoke('phone', f.added('laptop', phone, 1), 2);
+    const copy = copyOf(f);
+    f.acts[0].statement = '{';
+    return { f, copy };
+  };
+  const as = (own: string, copys: string) => {
+    const { f, copy } = revoked();
+    f.acts[0].action = own;
+    copy.acts[0].action = copys;
+    return back(f, copy).names.length;
+  };
+  t.equal(as('passkey_revoke', 'passkey_revoke'), 1);
+  t.equal(as('recovery_code_new', 'passkey_revoke'), 0, 'another kind');
+  t.equal(as('rules_save', 'rules_save'), 0, 'neither a revoke nor a code');
+  t.end();
+});

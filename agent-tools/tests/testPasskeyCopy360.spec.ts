@@ -202,6 +202,50 @@ withCompany('360: an older file, with a copy that has more', async (t, c) => {
   setPasskeysMemory(null);
 });
 
+withCompany('360: the count and the revoke, each alone', async (t, c) => {
+  const { beside, owner, laptop, row, back } = await company(c);
+  owner.counts.set(laptop, 7);
+  await owner.another(laptop, 'Tablet');
+  const good = beside.text;
+  const putBackWith = async (deviceName: string, edit: object) => {
+    const copy = parsed(good);
+    Object.assign(
+      copy.passkeys.find((p) => p.deviceName === deviceName)!,
+      edit
+    );
+    beside.text = JSON.stringify(copy);
+    await row(deviceName).clone().delete();
+    await back();
+    return (await row(deviceName).clone())[0];
+  };
+  t.equal((await putBackWith('Laptop', { signCount: 0 })).signCount, 7);
+  t.equal((await putBackWith('Laptop', { signCount: 9 })).signCount, 9);
+  const phone = await putBackWith('Phone', { revokedAt: null });
+  t.ok(phone.revokedAt, 'the signed revoke says it alone');
+  setPasskeysMemory(null);
+});
+
+withCompany('360: at a fork nothing gets into the copy', async (t, c) => {
+  const { beside, owner, laptop, row, back } = await company(c);
+  const tables = [PASSKEYS, ACTIONS];
+  const older = await Promise.all(tables.map((x) => all(c, x)));
+  await owner.another(laptop, 'Tablet');
+  const [tablet] = await row('Tablet').clone();
+  for (const [i, table] of tables.entries()) {
+    await c.knex(table).delete();
+    for (const r of older[i]) await c.knex(table).insert(r);
+  }
+  const before = beside.text;
+  await owner.another(laptop, 'Watch');
+  await c.knex(PASSKEYS).insert(tablet);
+  t.ok((await readPasskeys(c.fyo)).fork);
+  beside.text = before;
+  t.equal(await keepPasskeys(c.fyo), true);
+  t.equal(beside.text, before, 'nobody knows yet which branch is the one');
+  t.equal(await told(back), 'NOTHING_TO_PUT_BACK');
+  setPasskeysMemory(null);
+});
+
 withCompany('360: a copy that somebody changed', async (t, c) => {
   const { beside, row, revoke, back, owner, laptop } = await company(c);
   const good = beside.text;

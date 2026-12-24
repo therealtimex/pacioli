@@ -196,9 +196,7 @@ async function highestCount(fyo: Fyo, credentialId: string): Promise<number> {
   for (const { addProof } of await fyo.db.getAllRaw(PASSKEYS, {
     fields: ['addProof'],
   })) {
-    const proof = parsed(addProof);
-    look(proof?.assertion);
-    look((proof?.before as { assertion?: unknown } | undefined)?.assertion);
+    look(parsed(addProof)?.assertion);
   }
   return highest;
 }
