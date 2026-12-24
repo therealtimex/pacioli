@@ -1786,6 +1786,8 @@ export default language({
       'Decyzja podjęta wcześniejszym kluczem zatwierdzającego, wymienionym od tego czasu: Pacioli nie może sprawdzić tego podpisu dzisiejszym kluczem.',
     'decision.signatureNoKey':
       'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
+    'decision.signatureRulesDropped':
+      'Tę decyzję podjęto według reguł zatwierdzania, ale nie podaje już ich wersji: starsza wersja Pacioli otworzyła plik tej firmy i ją usunęła. Pacioli nie może sprawdzić podpisu.',
     'decision.approveAgain':
       'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
     'decision.approveAgainAgent':
@@ -6002,7 +6004,7 @@ export default language({
     'own.draftedBy': 'Przygotowane w interfejsie zatwierdzeń przez: {name}',
     'own.reasonLabel': 'Podane uzasadnienie',
     'own.requestAgainText':
-      'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+      'Przygotowano tutaj, ale Pacioli nie może już sprawdzić tego zatwierdzenia: w tej postaci nic nie zostanie zaksięgowane. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'own.twoMakers':
       'Ten pakiet przygotowały obie te osoby.',
@@ -6011,6 +6013,8 @@ export default language({
     'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
     'own.earlierKey':
       '{id} zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+    'own.earlierRulesDropped':
+      '{id} zatwierdzono według reguł zatwierdzania, ale starsza wersja Pacioli usunęła numer ich wersji.',
     'own.earlierInvalid':
       '{id} zatwierdzono, ale jego podpis nie potwierdza się dzisiejszym kluczem.',
     'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',

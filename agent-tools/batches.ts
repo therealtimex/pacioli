@@ -57,6 +57,7 @@ import {
   unbalancedAtDecision,
   unbalancedWords,
   keyIdFor,
+  checkedWithRules,
   signatureCheckOf,
   rulesSigned,
   signatureValidOf,
@@ -681,6 +682,16 @@ export function batchSignatureCheck(
   if (!b.decidedAt) return null;
   return signatureCheckOf(token, b.keyId, (t) => batchSignatureValid(t, b));
 }
+
+/** The same, telling what an older Pacioli dropped (`rulesDropped`). */
+export const batchCheckOf = async (
+  fyo: Fyo,
+  token: string,
+  b: BatchRecord
+): Promise<SignatureCheck | null> =>
+  checkedWithRules(fyo, batchSignatureCheck(token, b), b, (named) =>
+    batchSignatureValid(token, { ...b, ...named })
+  );
 
 export const itemSnapshotValid = (i: BatchItem) =>
   contentHashOf(i.snapshot) === i.contentHash;
@@ -2068,7 +2079,7 @@ export async function describeBatch(
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
   const token = approverToken();
-  const signatureCheck = token ? batchSignatureCheck(token, batch) : null;
+  const signatureCheck = token ? await batchCheckOf(fyo, token, batch) : null;
   const posted = items.filter((i) => i.consumedAt).length;
 
   let stale: NotCurrentItem[] | null = null;
@@ -2684,7 +2695,7 @@ export async function batchAskedAgain(
     earlier: {
       id: earlier.id,
       status: earlier.status,
-      signatureCheck: token ? batchSignatureCheck(token, earlier) : null,
+      signatureCheck: token ? await batchCheckOf(fyo, token, earlier) : null,
     },
   };
 }
@@ -4511,7 +4522,7 @@ export async function findBatchItemFor(
       pending.push(batch.id);
       continue;
     }
-    const check = batchSignatureCheck(token, batch);
+    const check = await batchCheckOf(fyo, token, batch);
     const integrity = await storedBatchProblem(fyo, batch);
     if (check && uncheckable(check) && !integrity) {
       uncheckableBatches.push({ batchId: batch.id, check });

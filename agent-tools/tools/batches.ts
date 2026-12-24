@@ -28,7 +28,7 @@ import {
   BatchItem,
   MAX_BATCH_DOCUMENTS,
   batchIntegrityProblem,
-  batchSignatureCheck,
+  batchCheckOf,
   consumeApprovalRef,
   describeBatch,
   getBatch,
@@ -336,7 +336,7 @@ export async function postApprovedBatch(
   // Lead r42: verified with this company's token only (refused otherwise).
   assertApproverCompany(fyo);
   const token = approverToken();
-  const check = token ? batchSignatureCheck(token, batch) : null;
+  const check = token ? await batchCheckOf(fyo, token, batch) : null;
   const integrity = batchIntegrityProblem(batch, items);
   // #87 (lead r164): decided with a key today's can't check. Refused as
   // before (the gate is unchanged), in words that say why and to ask again.

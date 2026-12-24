@@ -265,10 +265,18 @@ export interface DecisionView {
   /**
    * #87 (lead r164): `valid`; `invalid` (fails under the key it names,
    * today's); `earlierKey` (names a key replaced since: today's can't
-   * check it); `noKey` (names none, and today's doesn't verify it). null
+   * check it); `noKey` (names none, and today's doesn't verify it); `rulesDropped`
+   * (issue 359: made under approval rules, and an older Pacioli dropped
+   * their version from it). null
    * when no approver token is configured. Only `valid` posts.
    */
-  signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+  signatureCheck:
+    | 'valid'
+    | 'invalid'
+    | 'earlierKey'
+    | 'noKey'
+    | 'rulesDropped'
+    | null;
   /**
    * #95: the credential that decided: `owner` (the company's approver key,
    * every decision before #95 included) or a named approver's `APC-…`.
@@ -722,7 +730,13 @@ export interface ApprovalView extends RulesView {
     earlier: {
       id: string;
       status: string;
-      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+      signatureCheck:
+        | 'valid'
+        | 'invalid'
+        | 'earlierKey'
+        | 'noKey'
+        | 'rulesDropped'
+        | null;
     };
   } | null;
   /** #87 S3-4: a newer request for the same document and action. */
@@ -1936,7 +1950,13 @@ export interface BatchView extends RulesView {
     earlier: {
       id: string;
       status: string;
-      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+      signatureCheck:
+        | 'valid'
+        | 'invalid'
+        | 'earlierKey'
+        | 'noKey'
+        | 'rulesDropped'
+        | null;
     };
   } | null;
   selfApproved: boolean;

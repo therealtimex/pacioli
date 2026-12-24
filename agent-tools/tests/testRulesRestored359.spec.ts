@@ -20,6 +20,7 @@ import {
   RULES_NEED,
   rulesToConfirm,
 } from '../approvalRules';
+import { describeBatch, getBatch } from '../batches';
 import { setRulesMemory } from '../keptRules';
 import type { Company } from './rulesCompany359';
 import {
@@ -439,6 +440,15 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
   await c.decide(asked, c.lan);
   const small = await c.sale(300);
   await c.ask(small);
+  const done = await c.sale(6000);
+  const used = await c.ask(done);
+  await c.decide(used, c.lan);
+  await c.post(done);
+  const changed = await c.ask(await c.sale(7000));
+  await c.decide(changed, c.lan);
+  const inBatch = await c.sale(8000);
+  const batch = (await c.askAll(inBatch)).id as string;
+  await c.decideAll(batch, c.lan);
   const gone = {
     AgentApproval: ['rulesVersion', 'rulesHash'],
     AgentApprovalBatch: ['rulesVersion', 'rulesHash'],
@@ -453,6 +463,43 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
       .update(Object.fromEntries(all.map((x) => [x, null as string | null])));
   }
   t.equal(await c.now(), 'in force 1: 500', 'the rules are as they were');
+  await c
+    .knex('AgentApproval')
+    .where({ name: changed })
+    .update({ decisionReason: 'something else' });
+  const shown = (v: Any) => [
+    v.effectiveStatus,
+    v.decision.signatureCheck,
+    v.decision.signatureValid,
+  ];
+  t.deepEqual(
+    shown(await c.view(used)),
+    ['posted', 'rulesDropped', null],
+    'posted: not called changed'
+  );
+  t.deepEqual(shown(await c.view(asked)), [
+    'unverifiable',
+    'rulesDropped',
+    null,
+  ]);
+  t.deepEqual(
+    shown(await c.view(changed)),
+    ['invalid', 'invalid', false],
+    'one that was changed still is'
+  );
+  const record = (await getBatch(c.fyo, batch))!;
+  t.deepEqual(shown(await describeBatch(c.fyo, record)), [
+    'unverifiable',
+    'rulesDropped',
+    null,
+  ]);
+  for (const name of [left, inBatch]) {
+    const e = await refusal(() => c.post(name));
+    t.equal(e.code, 'APPROVAL_INVALID');
+    t.match(e.message, /a Pacioli from before the approval rules drops it/);
+    t.match(e.message, /It needs approving again/);
+    t.notOk(await c.posted(name));
+  }
   t.equal(
     await told(() => c.post(left)),
     'APPROVAL_INVALID',

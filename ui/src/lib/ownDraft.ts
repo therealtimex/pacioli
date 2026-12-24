@@ -442,6 +442,8 @@ export function askedAgainWords(
     g.earlier.status === 'approved' &&
     (check === 'earlierKey' || check === 'noKey')
       ? t('own.earlierKey', { id: g.earlier.id })
+      : g.earlier.status === 'approved' && check === 'rulesDropped'
+      ? t('own.earlierRulesDropped', { id: g.earlier.id })
       : g.earlier.status === 'approved' && check === 'invalid'
       ? t('own.earlierInvalid', { id: g.earlier.id })
       : '';

@@ -743,6 +743,12 @@ const refOf = (r: Row): VersionRef => ({
   hash: r.hash,
 });
 
+/** The versions that today's key signed, for a decision that names none. */
+export async function signedVersions(fyo: Fyo): Promise<VersionRef[]> {
+  const { chain, signed } = await read(fyo);
+  return (chain.length ? chain : signed).map(refOf);
+}
+
 /* ------------------------------------------------------------------ */
 /* Who the named approvers are                                         */
 /* ------------------------------------------------------------------ */

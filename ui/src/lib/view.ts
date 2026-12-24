@@ -57,7 +57,7 @@ export interface Decision {
    * earlierKey and noKey can't be checked with it: neither valid nor
    * called tampered, and they post nothing (approved again).
    */
-  signatureCheck?: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+  signatureCheck?: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | 'rulesDropped' | null;
   /**
    * #11: the approver drafted it themselves in the UI and approved it
    * (stored by the approval core and covered by its signature).

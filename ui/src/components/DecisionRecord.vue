@@ -63,13 +63,10 @@ const self = computed(() => props.decision.selfApproved === true);
  */
 const uncheckableText = computed(() => {
   const check = props.decision.signatureCheck;
-  if (check !== 'earlierKey' && check !== 'noKey') return '';
-  const words = t(
-    check === 'earlierKey'
-      ? 'decision.signatureEarlierKey'
-      : 'decision.signatureNoKey'
-  );
-  return words;
+  if (check === 'earlierKey') return t('decision.signatureEarlierKey');
+  if (check === 'noKey') return t('decision.signatureNoKey');
+  // Issue 359: an older Pacioli has had the company file open.
+  return check === 'rulesDropped' ? t('decision.signatureRulesDropped') : '';
 });
 /**
  * #87 S2: the sentence after it, for an approved one not posted under such

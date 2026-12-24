@@ -199,6 +199,7 @@ import {
   RulesInForce,
   rulesView,
 } from './ruleJudgement';
+import { signedVersions } from './approvalRules';
 import type { Asked, Judged } from './ruleCounted';
 import { countedColumns } from './ruleTogether';
 import type { RulesView } from './viewTypes';
@@ -1300,12 +1301,21 @@ export function signatureValid(token: string, a: ApprovalRecord): boolean {
  *   today's key nor another open company's verifies it. Which key signed
  *   it can't be told, so it is unchecked, not tampered.
  *
+ * - `rulesDropped` (issue 359, `checkedWithRules`): it names no version of
+ *   the approval rules, but verifies with one of them. An older Pacioli
+ *   that opened the file drops that from every decision.
+ *
  * Only `valid` posts: the gates check under today's key and refuse the
- * rest (earlierKey and noKey with words to approve it again). `keyId` is
+ * rest (those that can't be checked with words to approve it again). `keyId` is
  * not signed, so a row edited to name some other key reads `earlierKey`
  * rather than `invalid`: it still posts nothing.
  */
-export type SignatureCheck = 'valid' | 'invalid' | 'earlierKey' | 'noKey';
+export type SignatureCheck =
+  | 'valid'
+  | 'invalid'
+  | 'earlierKey'
+  | 'noKey'
+  | 'rulesDropped';
 
 export function signatureCheckOf(
   token: string,
@@ -1321,9 +1331,34 @@ export function signatureCheckOf(
   return others.some((t) => verifiesWith(t)) ? 'invalid' : 'noKey';
 }
 
-/** #87: signed with a key today's can't check (earlierKey or noKey). */
+/**
+ * #87: signed with a key today's can't check (earlierKey or noKey), or what
+ * was signed isn't all there any more (rulesDropped).
+ */
 export function uncheckable(check: SignatureCheck | null): boolean {
-  return check === 'earlierKey' || check === 'noKey';
+  return (
+    check === 'earlierKey' || check === 'noKey' || check === 'rulesDropped'
+  );
+}
+
+/**
+ * Issue 359: `invalid` may be what an older Pacioli left of a decision made
+ * under the approval rules. It posts nothing either way; only the words
+ * differ. The version isn't put back: the file could have been changed too.
+ */
+export async function checkedWithRules(
+  fyo: Fyo,
+  check: SignatureCheck | null,
+  a: Parameters<typeof rulesSigned>[0],
+  verifiesWith: (named: { rulesVersion: number; rulesHash: string }) => boolean
+): Promise<SignatureCheck | null> {
+  if (check !== 'invalid' || a.rulesVersion || a.rulesHash) return check;
+  const versions = await signedVersions(fyo);
+  return versions.some((v) =>
+    verifiesWith({ rulesVersion: v.version, rulesHash: v.hash })
+  )
+    ? 'rulesDropped'
+    : check;
 }
 
 /**
@@ -1345,6 +1380,16 @@ export function approvalSignatureCheck(
   return signatureCheckOf(token, a.keyId, (t) => signatureValid(t, a));
 }
 
+/** The same, telling what an older Pacioli dropped (`rulesDropped`). */
+export const approvalCheckOf = async (
+  fyo: Fyo,
+  token: string,
+  a: ApprovalRecord
+): Promise<SignatureCheck | null> =>
+  checkedWithRules(fyo, approvalSignatureCheck(token, a), a, (named) =>
+    signatureValid(token, { ...a, ...named })
+  );
+
 /**
  * #87: the decision view's `signatureValid`: true or false only when
  * today's key can tell; null when it can't (no key configured, or signed
@@ -1361,6 +1406,8 @@ export function signatureValidOf(check: SignatureCheck | null): boolean | null {
  * today's key can't check.
  */
 export function uncheckableWords(check: SignatureCheck): string {
+  if (check === 'rulesDropped')
+    return 'was decided under approval rules, but the decision no longer names their version (a Pacioli from before the approval rules drops it when it opens the company file), so its signature is no longer complete';
   return check === 'earlierKey'
     ? "was decided with an earlier approver key, replaced since, so Pacioli can't check its signature with today's key"
     : "records no approver key with its decision and today's key doesn't verify it, so Pacioli can't check its signature";
@@ -1672,7 +1719,7 @@ async function requestChain(
               id: earlier.id,
               status: earlier.status,
               signatureCheck: token
-                ? approvalSignatureCheck(token, earlier)
+                ? await approvalCheckOf(fyo, token, earlier)
                 : null,
             },
           }
@@ -1951,7 +1998,7 @@ export async function describeApproval(
   }
 
   const token = approverToken();
-  const signatureCheck = token ? approvalSignatureCheck(token, a) : null;
+  const signatureCheck = token ? await approvalCheckOf(fyo, token, a) : null;
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);
@@ -3770,10 +3817,15 @@ export async function findCurrentApproval(
   let rulesNotMet: AgentToolError | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
-    const check = signatureCheckOf(token, candidate.keyId, (t) =>
-      signatureValid(t, candidate)
+    const check = await checkedWithRules(
+      fyo,
+      signatureCheckOf(token, candidate.keyId, (t) =>
+        signatureValid(t, candidate)
+      ),
+      candidate,
+      (named) => signatureValid(token, { ...candidate, ...named })
     );
-    if (uncheckable(check) && snapshotValid(candidate)) {
+    if (check && uncheckable(check) && snapshotValid(candidate)) {
       uncheckableApproval ??= { id: candidate.id, check };
       continue;
     }

@@ -1625,6 +1625,8 @@ export default language({
       'Quyết định bằng một mã người duyệt trước đây, đã được thay: Pacioli không thể kiểm tra chữ ký này bằng mã hiện tại.',
     'decision.signatureNoKey':
       'Quyết định này không ghi mã người duyệt, và mã hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
+    'decision.signatureRulesDropped':
+      'Quyết định này được đưa ra theo quy tắc duyệt nhưng không còn ghi phiên bản quy tắc: một bản Pacioli cũ đã mở tệp công ty này và xóa thông tin đó. Pacioli không thể kiểm tra chữ ký.',
     'decision.approveAgain':
       'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
     'decision.approveAgainAgent':
@@ -5556,7 +5558,7 @@ export default language({
     'own.draftedBy': 'Do {name} lập trên giao diện duyệt',
     'own.reasonLabel': 'Lý do',
     'own.requestAgainText':
-      'Lập tại đây và được duyệt bằng mã người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
+      'Được soạn tại đây nhưng Pacioli không còn kiểm tra được lần duyệt này: chứng từ chưa thể ghi sổ. Hãy xin duyệt lại rồi duyệt yêu cầu mới.',
     'own.requestAgain': 'Xin duyệt lại',
     'own.twoMakers':
       'Cả hai người cùng lập lô này.',
@@ -5564,6 +5566,8 @@ export default language({
       '{by} đã xin duyệt lại lúc {at}, cho bản nháp của {drafter}.',
     'own.askedAgainBy': '{by} đã xin duyệt lại lúc {at}.',
     'own.earlierKey': '{id} đã được duyệt bằng mã người duyệt trước đây.',
+    'own.earlierRulesDropped':
+      '{id} đã được duyệt theo quy tắc duyệt, nhưng một bản Pacioli cũ đã xóa phiên bản quy tắc.',
     'own.earlierInvalid':
       '{id} đã được duyệt, nhưng chữ ký không xác minh được bằng mã hiện tại.',
     'own.requestedAgain': 'Đã xin duyệt lại:',

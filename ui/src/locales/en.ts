@@ -1671,6 +1671,8 @@ export default language({
       "Decided with an earlier approver key, replaced since: Pacioli can't check this signature with today's key.",
     'decision.signatureNoKey':
       "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
+    'decision.signatureRulesDropped':
+      "This decision was made under approval rules, but no longer says which: an older Pacioli has opened this company file and dropped that. Pacioli can't check the signature.",
     'decision.approveAgain':
       "It doesn't post as it stands: request approval again, and approve the new request.",
     'decision.approveAgainAgent':
@@ -5684,13 +5686,15 @@ export default language({
     'own.draftedBy': 'Drafted in the approval UI by {name}',
     'own.reasonLabel': 'Reason given',
     'own.requestAgainText':
-      "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+      "Drafted here, but Pacioli can't check its approval any more: it doesn't post as it stands. Ask for approval again, then approve the new request.",
     'own.requestAgain': 'Ask for approval again',
     'own.twoMakers':
       'Both of them made this batch.',
     'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
     'own.askedAgainBy': 'Asked again by {by} at {at}.',
     'own.earlierKey': '{id} was approved with an earlier approver key.',
+    'own.earlierRulesDropped':
+      '{id} was approved under approval rules, but an older Pacioli dropped their version.',
     'own.earlierInvalid':
       '{id} was approved, but its signature doesn’t verify under today’s key.',
     'own.requestedAgain': 'Asked for approval again:',

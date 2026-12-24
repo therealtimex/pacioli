@@ -339,7 +339,8 @@ const mismatch = computed(() => {
     (d !== null &&
       (d.signatureValid === false ||
         d.signatureCheck === 'earlierKey' ||
-        d.signatureCheck === 'noKey'))
+        d.signatureCheck === 'noKey' ||
+        d.signatureCheck === 'rulesDropped'))
   );
 });
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
