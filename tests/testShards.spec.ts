@@ -17,6 +17,9 @@
  * - imac-shard-plan: at most 160 files a shard and at least 1.5 GB of heap,
  *   so today's macOS runner (479 files, 3 cores, 4.2 GB) takes 3 shards of
  *   1.5 GB each, measured faster than 2 of 3 GB.
+ * - More shards than run at once when the files outgrow 160 each: 1,171 files
+ *   on that runner are 9 shards, 3 at once, where 3 of 390 files ran out of
+ *   memory.
  */
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -48,6 +51,12 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
     mem?: number
   ) => { n: number; why: string };
   shardNodeOptions: (n: number, mem?: number, given?: string) => string;
+  groupCount: (asked: number, n: number, fileCount: number) => number;
+  atMost: <T, R>(
+    n: number,
+    items: T[],
+    run: (item: T, i: number) => Promise<R>
+  ) => Promise<R[]>;
 };
 const GB = 2 ** 30;
 
@@ -140,6 +149,36 @@ test('tools r193: the shard count by files as well as memory; each shard’s hea
     ],
     'at least 1.5 GB, else the shard’s share; a given ceiling is kept'
   );
+  t.end();
+});
+
+test('more shards than run at once, so none holds more than 160 files', async (t) => {
+  const g = shards.groupCount;
+  t.deepEqual(
+    [g(0, 3, 1171), g(0, 4, 1171), g(0, 3, 480), g(0, 3, 481), g(0, 1, 451)],
+    [9, 8, 3, 6, 3],
+    'a multiple of how many run at once'
+  );
+  t.deepEqual([g(0, 1, 1), g(0, 1, 160)], [1, 1], 'a small run is one shard');
+  t.deepEqual([g(12, 12, 1171), g(2, 2, 1171)], [12, 2], 'as asked');
+  const files = Array.from({ length: 1171 }, (_, i) => `f${i}.spec.ts`);
+  const most = Math.max(
+    ...shards.plan(files, g(0, 3, 1171), {}).map((s) => s.files.length)
+  );
+  t.ok(most <= 160, `the largest has ${most}`);
+
+  let running = 0;
+  let peak = 0;
+  const order: number[] = [];
+  const got = await shards.atMost(3, [30, 5, 5, 5, 5, 5, 5], async (ms, i) => {
+    order.push(i);
+    peak = Math.max(peak, ++running);
+    await new Promise((r) => setTimeout(r, ms));
+    running--;
+    return i;
+  });
+  t.deepEqual(got, [0, 1, 2, 3, 4, 5, 6], 'every result, in the order given');
+  t.deepEqual([peak, order], [3, got], 'three at once, started in order');
   t.end();
 });
 
