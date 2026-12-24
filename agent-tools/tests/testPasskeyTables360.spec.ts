@@ -53,20 +53,27 @@ const ROWS: Record<string, Record<string, string | number | boolean>> = {
   },
 };
 const MAY: Record<string, Record<string, string | number | boolean>> = {
-  ApproverPasskey: {
-    signCount: 4,
-    backupState: true,
-    revokedAt: AT,
-    revokedBy: 'Owner (synthetic)',
-  },
-  ApproverChange: {
-    status: 'done',
-    decidedAt: AT,
-    passkey: 'PK-0001',
-    passkeyStatement: '{}',
-    passkeyAssertion: '{}',
-  },
-  PasskeyChallenge: { usedAt: AT },
+  ApproverPasskey: { backupState: true },
+  ApproverChange: {},
+  PasskeyChallenge: {},
+};
+/** Once, from empty to a value. */
+const ONCE: Record<string, [string, Record<string, string>]> = {
+  ApproverPasskey: [
+    'revokedAt',
+    { revokedAt: AT, revokedBy: 'Owner (synthetic)' },
+  ],
+  ApproverChange: [
+    'decidedAt',
+    {
+      decidedAt: AT,
+      status: 'done',
+      passkey: 'PK-0001',
+      passkeyStatement: '{}',
+      passkeyAssertion: '{}',
+    },
+  ],
+  PasskeyChallenge: ['usedAt', { usedAt: AT }],
 };
 
 withCompany('360: what can change in the passkey tables', async (t, c) => {
@@ -104,6 +111,42 @@ withCompany('360: what can change in the passkey tables', async (t, c) => {
     for (const [f, v] of Object.entries(MAY[table]))
       t.equal(String(now[f]), String(v === true ? 1 : v), `${table}.${f}`);
 
+    const [field, values] = ONCE[table];
+    t.equal(await c.fyo.db.updateOneWay(table, 'OTHER', field, values), false);
+    for (const wrong of [
+      { ...values, name: 'OTHER' },
+      { ...values, created: AT },
+      { ...values, [field]: '' },
+    ])
+      t.match(
+        String(
+          await refusal(() => c.fyo.db.updateOneWay(table, name, field, wrong))
+        ),
+        /isn't set this way/
+      );
+    t.match(
+      String(
+        await refusal(() =>
+          c.fyo.db.updateOneWay(table, name, 'createdBy', { createdBy: 'x' })
+        )
+      ),
+      /isn't set this way/
+    );
+    t.deepEqual(await read(), now, `${table}: nothing was written`);
+    t.equal(await c.fyo.db.updateOneWay(table, name, field, values), true);
+    const set = await read();
+    for (const [f, v] of Object.entries(values)) t.equal(set[f], v, f);
+    const later = { ...values, [field]: '2027-01-01T00:00:00.000Z' };
+    t.equal(await c.fyo.db.updateOneWay(table, name, field, later), false);
+    for (const f of Object.keys(values))
+      for (const v of [null, '', 'pending'])
+        t.match(
+          String(await refusal(() => c.fyo.db.update(table, { name, [f]: v }))),
+          /Refused to update/,
+          `${table}.${f} isn't set back to ${String(v)}`
+        );
+    t.deepEqual(await read(), set, `${table}: it stands`);
+
     const gone = String(await refusal(() => c.fyo.db.delete(table, name)));
     if (table === 'PasskeyChallenge') t.notOk(await read(), 'cleared away');
     else {
@@ -115,6 +158,41 @@ withCompany('360: what can change in the passkey tables', async (t, c) => {
       t.ok(await read(), `${table}: still there`);
     }
   }
+});
+
+withCompany('360: how often a passkey signed only goes up', async (t, c) => {
+  const row = ROWS.ApproverPasskey;
+  const name = String(row.name);
+  await c.fyo.doc.getNewDoc('ApproverPasskey', row, false).sync();
+  const to = (signCount: number) =>
+    c.fyo.db.updateOneWay('ApproverPasskey', name, 'signCount', { signCount });
+  const is = async () =>
+    (await c.knex('ApproverPasskey').where({ name }).first()).signCount;
+  t.deepEqual([await to(7), await is()], [true, 7]);
+  for (const count of [7, 6]) t.equal(await to(count), false, `${count}`);
+  t.match(String(await refusal(() => to(0))), /isn't set this way/);
+  t.match(
+    String(
+      await refusal(() =>
+        c.fyo.db.update('ApproverPasskey', { name, signCount: 1 })
+      )
+    ),
+    /Refused to update/
+  );
+  t.deepEqual([await is(), await to(8), await is()], [7, true, 8]);
+});
+
+withCompany('360: a table that names no such field', async (t, c) => {
+  t.match(
+    String(
+      await refusal(() =>
+        c.fyo.db.updateOneWay('Party', 'x', 'email', {
+          email: 'a@example.test',
+        })
+      )
+    ),
+    /isn't set this way/
+  );
 });
 
 withCompany('360: the settings of the passkeys', async (t, c) => {

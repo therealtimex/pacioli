@@ -277,6 +277,43 @@ export class DatabaseHandler extends DatabaseBase {
     this.observer.trigger(`update:${schemaName}`, docValueMap);
   }
 
+  /**
+   * Issue 360: a field that goes one way: a text from empty to a value, once
+   * (a passkey is revoked, a challenge is used, a change is decided), a
+   * number only up (how often a passkey signed). The model names it, with the
+   * fields that are set beside it (`static oneWay`), and its guard refuses
+   * them in an ordinary update, which can't see the row that it changes.
+   * False: the row says as much or more already, and nothing was written.
+   */
+  async updateOneWay(
+    schemaName: string,
+    name: string,
+    field: string,
+    values: Record<string, string | number>
+  ): Promise<boolean> {
+    const model = this.#fyo.doc?.models?.[schemaName] as
+      | { oneWay?: Record<string, string[]> }
+      | undefined;
+    const beside = model?.oneWay?.[field];
+    const other = Object.keys(values).filter(
+      (f) => f !== field && !beside?.includes(f)
+    );
+    if (!beside || other.length || !values[field])
+      throw new ValueError(
+        `${schemaName}.${field} isn't set this way (${other.join(', ')})`
+      );
+    const rows = await this.#demux.callBespoke(
+      'updateOneWay',
+      schemaName,
+      name,
+      field,
+      values
+    );
+    if (rows !== 1) return false;
+    this.observer.trigger(`update:${schemaName}`, { name, ...values });
+    return true;
+  }
+
   // Delete
   async delete(
     schemaName: string,

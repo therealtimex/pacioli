@@ -3,6 +3,12 @@
  * challenge are written once. Afterwards only what is named here can change,
  * so a row can't be turned into another person's or another key's.
  *
+ * What goes one way (a revoke, a challenge that was used, a decided change)
+ * isn't in an ordinary update at all: the guard doesn't see the old row, so
+ * it couldn't tell a revoke from its undoing. `fyo.db.updateOneWay` sets
+ * these where the field is still empty, or the count still lower, and says
+ * whether it did.
+ *
  * As with the other guards this holds for writes through `fyo.db`. Whoever
  * writes the file itself is met by the proofs in the rows: each passkey is
  * signed by one before it (agent-tools/passkeyStatements.ts).
@@ -29,33 +35,35 @@ export function guardPasskeyWrite(
     throw new ControlRecordImmutableError(
       `Refused to ${op} a ${schemaName}` +
         (other.length ? ` (${other.join(', ')})` : '') +
-        `: only ${mayChange.join(', ')} can change. Nothing was written.`
+        `: ${
+          mayChange.length
+            ? `only ${mayChange.join(', ')} can change`
+            : 'nothing in it changes this way'
+        }. Nothing was written.`
     );
   };
 }
 
 /** A revoked passkey stays: what it signed has to be checkable. */
 export class ApproverPasskey extends Doc {
-  static guardWrite = guardPasskeyWrite('ApproverPasskey', [
-    'signCount',
-    'backupState',
-    'revokedAt',
-    'revokedBy',
-  ]);
+  static guardWrite = guardPasskeyWrite('ApproverPasskey', ['backupState']);
+  static oneWay = { revokedAt: ['revokedBy'], signCount: ['backupState'] };
 }
 
 /** A change that waits for the owner's passkey, and what became of it. */
 export class ApproverChange extends Doc {
-  static guardWrite = guardPasskeyWrite('ApproverChange', [
-    'status',
-    'decidedAt',
-    'passkey',
-    'passkeyStatement',
-    'passkeyAssertion',
-  ]);
+  static guardWrite = guardPasskeyWrite('ApproverChange', []);
+  static oneWay = {
+    decidedAt: ['status', 'passkey', 'passkeyStatement', 'passkeyAssertion'],
+  };
 }
 
-/** Used once. Old ones are cleared away, as nothing refers to them. */
+/**
+ * Used once, and cleared away later. So nothing that is checked afterwards
+ * may need this row: the random bytes are in what was signed, and the rest of
+ * the challenge is the statement's hash (`checkStoredAssertion`).
+ */
 export class PasskeyChallenge extends Doc {
-  static guardWrite = guardPasskeyWrite('PasskeyChallenge', ['usedAt'], true);
+  static guardWrite = guardPasskeyWrite('PasskeyChallenge', [], true);
+  static oneWay = { usedAt: [] as string[] };
 }

@@ -62,9 +62,33 @@ export class BespokeQueries {
       "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = '__pacioli_whatif'"
     )) as unknown[];
     if (!table.length) return [];
-    return (await db.knex!.raw(
-      'SELECT * FROM "__pacioli_whatif"'
-    )) as Record<string, unknown>[];
+    return (await db.knex!.raw('SELECT * FROM "__pacioli_whatif"')) as Record<
+      string,
+      unknown
+    >[];
+  }
+
+  /**
+   * Issue 360: sets `values` where `field` is still empty, or still lower,
+   * in one statement; how many rows that hit (fyo/core/dbHandler.ts
+   * `updateOneWay`).
+   */
+  static async updateOneWay(
+    db: DatabaseCore,
+    schemaName: string,
+    name: string,
+    field: string,
+    values: Record<string, string | number>
+  ): Promise<number> {
+    const value = values[field];
+    return await db.knex!(schemaName)
+      .where({ name })
+      .where((q) =>
+        typeof value === 'number'
+          ? void q.whereNull(field).orWhere(field, '<', value)
+          : void q.whereNull(field).orWhere(field, '')
+      )
+      .update(values);
   }
 
   static async getLastInserted(
