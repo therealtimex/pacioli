@@ -69,6 +69,7 @@ import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import {
   EARLIER_PERIOD_CHANGED,
   EARLIER_PERIOD_CHANGED_WORDS,
+  countedBefore,
   earlierPeriodChanged,
   earlierSplitAnew,
   salesSplitAnew,
@@ -1217,7 +1218,11 @@ export const getVatReturnTool: ReadTool = {
 
     const split =
       splitUntil && p.fromDate < splitUntil
-        ? salesSplitAnew(sales, changes, money)
+        ? salesSplitAnew(
+            await countedBefore(fyo, sales.splitAnew),
+            changes,
+            money
+          )
         : null;
     if (split) issues.push(split);
 

@@ -300,12 +300,15 @@ async function againOf(
     bills.map((b) => b.name)
   );
   const can = await billableAgain(fyo, transfer);
-  if (!can.units.size) throw refuse(can.refused.join('. '));
-  if (drafts.length)
+  const draft = `Post or discard the draft debit note ${drafts.join(
+    ', '
+  )} first: it changes what a new bill can be for`;
+  if (!can.units.size || drafts.length)
     throw refuse(
-      `Post or discard the draft debit note ${drafts.join(
-        ', '
-      )} first: it changes what a new bill can be for`
+      [
+        ...(can.units.size ? [] : can.refused),
+        ...(drafts.length ? [draft] : []),
+      ].join('. ')
     );
   return { ...can, refuse };
 }

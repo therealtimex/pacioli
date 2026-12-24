@@ -134,6 +134,17 @@ const OPEN_LESS: HouseholdWords = {
   vi: 'Hàng đã nhận, chưa có hóa đơn (3389) thiếu {amount} bên Nợ đối với {receipt}.',
   pl: 'Towary otrzymane, jeszcze niezafakturowane (3389) mają o {amount} za mało po stronie Wn dla {receipt}.',
 };
+// Issue 357: this year's list doesn't name an earlier year's cost.
+const EARLIER_COST: HouseholdWords = {
+  en: 'The goods were sold or used in an earlier year. Cost account: {accounts}.',
+  vi: 'Hàng đã được bán hoặc sử dụng trong năm trước. Tài khoản chi phí: {accounts}.',
+  pl: 'Towar sprzedano lub zużyto we wcześniejszym roku. Konto kosztów: {accounts}.',
+};
+const OPEN_NOT_TODAY: HouseholdWords = {
+  en: "3389 isn't off by this amount today, so make no entry for it here. The list for today says what is still wrong, if anything.",
+  vi: 'Hiện 3389 không còn lệch số tiền này nên không lập bút toán cho số tiền này. Danh sách của ngày hôm nay cho biết còn sai gì không.',
+  pl: 'Dziś 3389 nie różni się już o tę kwotę, więc nie rób tu dla niej zapisu. Lista na dziś pokazuje, czy coś jest jeszcze błędne.',
+};
 const CORRECTED: HouseholdWords = {
   en: 'Goods of {receipts}: part of the VAT or discount on {documents} was in the wrong place in the books, and {entries} has corrected it.',
   vi: 'Hàng của {receipts}: một phần thuế GTGT hoặc chiết khấu trên {documents} từng ghi sai chỗ trong sổ, đã được sửa bằng {entries}.',
@@ -215,9 +226,30 @@ const ASK: HouseholdWords = {
   pl: 'Zapytaj księgowego. Jeśli już to skorygował w tym okresie, nie trzeba nic więcej robić.',
 };
 const ASK_STOCK: HouseholdWords = {
-  en: "To correct the stock, the goods go out and in again on one day, in at the right value. A journal entry on the stock account doesn't change what they cost when they are sold.",
-  vi: 'Để sửa hàng tồn kho, hãy xuất rồi nhập lại số hàng đó trong cùng một ngày, nhập theo giá trị đúng. Bút toán trên tài khoản hàng tồn kho không làm thay đổi giá vốn khi bán.',
-  pl: 'Aby skorygować zapas, towar wydaje się i przyjmuje ponownie tego samego dnia, po prawidłowej wartości. Zapis na koncie zapasów nie zmienia kosztu przy sprzedaży.',
+  en: "To correct the stock, the goods go out and in again on one day, in at the right value. The other account is the cost account named above, or 632 if none is named. A journal entry on the stock account doesn't change what they cost when they are sold.",
+  vi: 'Để sửa hàng tồn kho, hãy xuất rồi nhập lại số hàng đó trong cùng một ngày, nhập theo giá trị đúng. Tài khoản đối ứng là tài khoản chi phí nêu trên, hoặc 632 nếu không nêu tài khoản nào. Bút toán trên tài khoản hàng tồn kho không làm thay đổi giá vốn khi bán.',
+  pl: 'Aby skorygować zapas, towar wydaje się i przyjmuje ponownie tego samego dnia, po prawidłowej wartości. Konto przeciwstawne to konto kosztów podane wyżej albo 632, jeśli żadnego nie podano. Zapis na koncie zapasów nie zmienia kosztu przy sprzedaży.',
+};
+// Issue 357: 3389, after the stock, or by itself.
+const ASK_OPEN_AFTER: HouseholdWords = {
+  en: 'To correct 3389, make a journal entry between the same cost account and 3389, after the stock and on the same day, for the amount given for 3389.',
+  vi: 'Để sửa 3389, hãy lập một bút toán giữa chính tài khoản chi phí đó và 3389, sau khi sửa hàng tồn kho và trong cùng ngày, theo số tiền nêu cho 3389.',
+  pl: 'Aby skorygować 3389, zrób zapis między tym samym kontem kosztów a 3389, po korekcie zapasu i tego samego dnia, na kwotę podaną dla 3389.',
+};
+const ASK_OPEN_ALONE: HouseholdWords = {
+  en: 'To correct 3389, make a journal entry between the cost account named above (632 if none is named) and 3389, for the amount given for 3389.',
+  vi: 'Để sửa 3389, hãy lập một bút toán giữa tài khoản chi phí nêu trên (632 nếu không nêu tài khoản nào) và 3389, theo số tiền nêu cho 3389.',
+  pl: 'Aby skorygować 3389, zrób zapis między kontem kosztów podanym wyżej (632, jeśli żadnego nie podano) a 3389, na kwotę podaną dla 3389.',
+};
+const ASK_OPEN: HouseholdWords = {
+  en: "If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant has to share the amounts between them. The line stays even then, so don't make the entries again.",
+  vi: 'Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phải phân bổ số tiền giữa hai tài khoản đó. Dù vậy dòng này vẫn còn, nên đừng lập lại các bút toán.',
+  pl: 'Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy musi rozdzielić kwoty między nie. Pozycja mimo to pozostaje, więc nie rób tych zapisów ponownie.',
+};
+const ASK_OPEN_ALL: HouseholdWords = {
+  en: 'The line changes only when all the entries are in.',
+  vi: 'Dòng này chỉ thay đổi khi đã có đủ các bút toán.',
+  pl: 'Pozycja zmieni się dopiero, gdy będą wszystkie zapisy.',
 };
 const ASK_LOTS: HouseholdWords = {
   en: 'Goods of different cost go in on lines of their own, the oldest first, each at its own right cost. Together they make the right amount above.',
@@ -279,7 +311,9 @@ function amountWords(
   line: Pick<WrongAmounts, 'stock' | 'open' | 'moved'>,
   cost: { account: string; amount: Money }[],
   yearStart: string,
-  toDate: string
+  toDate: string,
+  /** The cost accounts of earlier years that `cost` doesn't name. */
+  earlier: string[] = []
 ): HouseholdWords[] {
   const year = yearWords(yearStart);
   const text = (m: Money) => amountIn(fyo, m.abs());
@@ -307,6 +341,9 @@ function amountWords(
         ? [fillReturnWords(LOTS, { list: lotWords(fyo, s.lots) })]
         : []),
     ]),
+    ...(earlier.length
+      ? [fillReturnWords(EARLIER_COST, { accounts: earlier.join(', ') })]
+      : []),
     ...line.open.map((o) =>
       fillReturnWords(o.amount.isNegative() ? OPEN_LESS : OPEN_MORE, {
         amount: text(o.amount),
@@ -384,6 +421,8 @@ export async function wrongAmountList(
   let isLots = false;
   let isNoneLeft = false;
   let isShared = false;
+  let isOpen = false;
+  let isOpenMany = false;
   // Stock that is wrong here can be right by now: it isn't corrected twice.
   let today: WrongAmounts[] | null = null;
   /** Goods can have come in since, and then go out and in themselves. */
@@ -394,12 +433,24 @@ export async function wrongAmountList(
         (x) =>
           x.item === s.item && x.location === s.location && x.batch === s.batch
       )?.units ?? s.units;
-  const isRightToday = async (f: WrongAmounts) => {
+  const itsToday = async (f: WrongAmounts) => {
     today ??= await wrongAmounts(fyo, undefined, options.gone);
-    return !today.some(
-      (x) =>
-        x.receipts.some((r) => f.receipts.includes(r)) &&
-        (x.cant || x.stock.length)
+    return today.filter((x) => x.receipts.some((r) => f.receipts.includes(r)));
+  };
+  const isRightToday = async (f: WrongAmounts) =>
+    !(await itsToday(f)).some((x) => x.cant || x.stock.length);
+  /**
+   * Issue 357: whether 3389 is off by the same today. If not, an entry for
+   * this period's amount would make it wrong.
+   */
+  const isOpenToday = async (f: WrongAmounts) => {
+    const its = (await itsToday(f)).filter(
+      (x) => !x.cant && !correctedBy(fyo, x, entries).done
+    );
+    return f.open.every((o) =>
+      its.some((x) =>
+        x.open.some((y) => y.receipt === o.receipt && y.amount.eq(o.amount))
+      )
     );
   };
 
@@ -511,6 +562,16 @@ export async function wrongAmountList(
         }
       isLots ||= f.stock.some((s) => s.lots.length);
     }
+    const isOpenStill =
+      state === 'open' && f.open.length > 0 && (await isOpenToday(f));
+    isOpen ||= isOpenStill;
+    isOpenMany ||= isOpenStill && f.open.length > 1;
+    const earlier =
+      state === 'open'
+        ? f.cost
+            .map((c) => c.account)
+            .filter((a) => !cost.some((c) => c.account === a))
+        : [];
     const [inPeriod, after] = [true, false].map((x) =>
       by.possible.filter((e) => e.date <= toDate === x)
     );
@@ -554,13 +615,16 @@ export async function wrongAmountList(
           }
         ),
         ...(isCancelled ? [WITHOUT] : []),
-        ...amountWords(fyo, f, cost, yearStart, toDate),
+        ...amountWords(fyo, f, cost, yearStart, toDate, [...new Set(earlier)]),
         ...(by.done
           ? [fillReturnWords(CORRECTED_LATER, { entries: named(by.entries) })]
           : isEvened
           ? [EVENED, ONLY_TOGETHER]
           : [
               ...(isStockRight ? [STOCK_RIGHT_LATER] : []),
+              ...(state === 'open' && f.open.length && !isOpenStill
+                ? [OPEN_NOT_TODAY]
+                : []),
               ...(inPeriod.length
                 ? [fillReturnWords(POSSIBLE, { entries: named(inPeriod) })]
                 : []),
@@ -613,6 +677,13 @@ export async function wrongAmountList(
     ],
     isStock ? [ASK_STOCK, ...(isLots ? [ASK_LOTS] : [])] : [],
     isNoneLeft ? [ASK_NONE_LEFT, ...(isShared ? [ASK_SHARED] : [])] : [],
+    isOpen
+      ? [
+          isStock ? ASK_OPEN_AFTER : ASK_OPEN_ALONE,
+          ASK_OPEN,
+          ...(isOpenMany ? [ASK_OPEN_ALL] : []),
+        ]
+      : [],
     valuationMethodOf(fyo) === ValuationMethod.MovingAverage
       ? [AVERAGE]
       : (await hasMixedReturn(fyo, toDate))

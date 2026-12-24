@@ -174,6 +174,19 @@ test('a receipt billed in part: the rest, also beside a note; a draft note: refu
       await said(() => x.draft())
     )
   );
+
+  // The only note is the draft: nothing can be billed before it is posted.
+  const only = await start('FIFO');
+  const first = (await only.bill.getReturnDoc()) as Invoice;
+  await first.set('returnReason', 'mẫu');
+  await first.sync();
+  t.match(
+    await said(() => only.draft()),
+    new RegExp(
+      `is invoiced already by ${only.bill
+        .name!}\\. Post or discard the draft debit note ${first.name!} first`
+    )
+  );
 });
 
 for (const method of METHODS) {

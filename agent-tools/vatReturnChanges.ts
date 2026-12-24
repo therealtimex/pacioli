@@ -26,6 +26,7 @@ import type {
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { namedDocuments } from './vatReturnSides';
+import { postedAt } from 'models/inventory/receiptBilling';
 
 /**
  * The last published version that shows the return by the old rules (0.4.43
@@ -284,6 +285,16 @@ export function vatReturnChanges(
   return { ...out, message: messageOf(out) };
 }
 
+/** The moment this file began to count by `rules`, or null. */
+async function updatedTo(fyo: Fyo, rules: string): Promise<Date | null> {
+  const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
+    fields: ['created'],
+    filters: { name: rules },
+  })) as { created?: string }[];
+  const updated = run?.created ? new Date(run.created) : null;
+  return updated && !Number.isNaN(updated.getTime()) ? updated : null;
+}
+
 /**
  * The first day after the periods an earlier version can have shown: those
  * that began before `updated`, by months or by quarters.
@@ -309,12 +320,8 @@ export async function shownBeforeUntil(
   quarterly: boolean,
   rules = VAT_RETURN_RULES
 ): Promise<string | null> {
-  const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
-    fields: ['created'],
-    filters: { name: rules },
-  })) as { created?: string }[];
-  const updated = run?.created ? new Date(run.created) : null;
-  if (!updated || Number.isNaN(updated.getTime())) return null;
+  const updated = await updatedTo(fyo, rules);
+  if (!updated) return null;
   const [first] = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['created'],
     orderBy: 'created',
@@ -401,18 +408,39 @@ export async function earlierPeriodChanged(
 }
 
 /**
+ * The sales of `splitAnew` posted before this file was updated to issue 299's
+ * rule: no earlier version counted one that was posted since.
+ */
+export async function countedBefore(
+  fyo: Fyo,
+  splitAnew: SplitAnew[] | undefined
+): Promise<SplitAnew[]> {
+  if (!splitAnew?.length) return [];
+  const updated = await updatedTo(fyo, VAT_SPLIT_RULES);
+  if (!updated) return [];
+  const posted = await postedAt(
+    fyo,
+    splitAnew.map((s) => s.invoice)
+  );
+  return splitAnew.filter(
+    (s) => new Date(posted.get(s.invoice) ?? '') < updated
+  );
+}
+
+/**
  * Issue 299: the sales that versions before it counted wrongly in this return,
  * with what their lines in it were and are. Those that `changes` names are told
  * there: its lines hold their difference. Null: none, or their figures come to
  * the same on every line (a sale and its credit note).
  */
 export function salesSplitAnew(
-  sales: VatListResult,
+  /** By `countedBefore`. */
+  before: SplitAnew[],
   changes: VatReturnChanges | null,
   money: (v: Units) => string = formatUnits
 ) {
   const told = new Set(changes?.causes.flatMap((c) => c.documents));
-  const rows = (sales.splitAnew ?? []).filter((s) => !told.has(s.invoice));
+  const rows = before.filter((s) => !told.has(s.invoice));
   if (!movedLines(rows)) return null;
   const total = (key: 'netBefore' | 'vatBefore' | 'net' | 'vat') =>
     money(rows.flatMap((s) => s.lines).reduce((n, l) => n + u(l[key]), ZERO));
@@ -506,7 +534,7 @@ export async function earlierSplitAnew(
     only,
   });
   // Each by itself: a sale and its credit note can be in two returns.
-  return splitAnew.some(
+  return (await countedBefore(fyo, splitAnew)).some(
     (s) =>
       s.lines.reduce((n, l) => n + u(l.vat) - u(l.vatBefore), ZERO) !== ZERO
   );

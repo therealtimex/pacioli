@@ -63,6 +63,8 @@ test('wrong amounts: each line in the server’s words, its documents as links',
   t.deepEqual(links, [
     'PurchaseReceipt/PREC-1012',
     'PurchaseInvoice/PINV-1031',
+    // #357: again, beside the amount on 3389
+    'PurchaseReceipt/PREC-1012',
     'PurchaseReceipt/PREC-1015',
     'PurchaseInvoice/PINV-1036',
     'PurchaseReceipt/PREC-1018',

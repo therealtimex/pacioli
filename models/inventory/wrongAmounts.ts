@@ -237,7 +237,7 @@ export async function wrongAmounts(
     rightOf(r, average ? null : walked);
     putNotesRight(r, walked, average);
   }
-  return result(fyo, receipts, walked, average);
+  return result(fyo, receipts, walked, average, account);
 }
 
 /**
@@ -307,7 +307,8 @@ function result(
   fyo: Fyo,
   receipts: Map<string, Receipt>,
   walked: Walked,
-  average: boolean
+  average: boolean,
+  account: string
 ): WrongAmounts[] {
   const decimals = decimalsOf(fyo);
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -404,13 +405,13 @@ function result(
       out.push(line);
       continue;
     }
-    const byDay = offBy(mine, (r) => r.right, slack);
+    const byDay = offBy(mine, (r) => r.right, slack, account);
     if (Math.abs(byDay.sum) > slack) {
       out.push({ ...line, cant: 'unclear' });
       continue;
     }
     if (byDay.isRight) continue;
-    const whole = offBy(mine, (r) => r.whole, slack);
+    const whole = offBy(mine, (r) => r.whole, slack, account);
     if (whole.isRight) continue;
     if (Math.abs(whole.sum) > slack || !isSame(byDay, whole, slack)) {
       out.push({ ...line, cant: 'twoAverages' });
@@ -466,7 +467,7 @@ function joinPlaces(
   const wrong = new Set<string>();
   for (const mine of groups.values()) {
     const slack = slackOf(mine);
-    for (const [place, x] of offBy(mine, (r) => r.right, slack).stock) {
+    for (const [place, x] of offBy(mine, (r) => r.right, slack, null).stock) {
       if (Math.abs(x.has - x.amount) <= slack) continue;
       put(place, mine[0].name);
       if (!mine.some((r) => r.cant)) wrong.add(place);
@@ -498,11 +499,50 @@ interface Off {
   isRight: boolean;
 }
 
-/** Booked less what is right, for these receipts together. */
+/**
+ * Issue 357: what goods that went out and in with 3389 as the other account
+ * put there is part of what is open on it, not a cost. The goods don't say of
+ * which receipt they are: when 3389 is right in all, nothing is open. If not,
+ * it goes first against what is open the other way round, the rest on the
+ * first receipt.
+ */
+function foldOpen(
+  cost: Map<string, number>,
+  open: Map<string, number>,
+  account: string,
+  slack: number
+): void {
+  let rest = 0;
+  for (const [k, n] of [...cost]) {
+    if (k.split('\u0000')[0] !== account) continue;
+    rest += n;
+    cost.delete(k);
+  }
+  if (!rest) return;
+  const inAll = [...open.values()].reduce((a, n) => a + n, rest);
+  if (Math.abs(inAll) <= slack) {
+    for (const receipt of open.keys()) open.set(receipt, 0);
+    rest = inAll;
+  }
+  for (const [receipt, n] of open) {
+    if (n * rest >= 0) continue;
+    const taken = Math.abs(n) < Math.abs(rest) ? -n : rest;
+    open.set(receipt, n + taken);
+    rest -= taken;
+  }
+  const [first] = open.keys();
+  if (rest) add(open, first, rest);
+}
+
+/**
+ * Booked less what is right, for these receipts together. `account`: 3389,
+ * null where only the stock is asked.
+ */
 function offBy(
   receipts: Receipt[],
   rightOf: (r: Receipt) => Right,
-  slack: number
+  slack: number,
+  account: string | null
 ): Off {
   const cost = new Map<string, number>();
   const stock: Off['stock'] = new Map();
@@ -523,6 +563,7 @@ function offBy(
     }
     open.set(r.name, r.open - r.rightOpen);
   }
+  if (account) foldOpen(cost, open, account, slack);
   const all = [
     ...cost.values(),
     ...[...stock.values()].map((x) => x.has - x.amount),
