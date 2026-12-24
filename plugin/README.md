@@ -18,6 +18,7 @@ plugin/
   manifest.json          → realtimex.plugin.json (the build fills in the artifact map)
   skills/pacioli/SKILL.md  the skill; its references/ are copied in at build time
   build.mjs              builds this platform's archive (and, locally, the plugin)
+  checkStart.mjs         starts a built archive as the host does (issue 374)
   assemble.mjs           makes the plugin from every platform's archive
   LISTING.md, listing/   the Marketplace listing draft and its screenshots
   README.md              this file
@@ -92,6 +93,7 @@ The released plugin is named "Pacioli" and uses port 7430.
    - `darwin_x64` on macos-15-intel (GitHub's last x64 image; macos-13 never gets a runner);
    - `linux_x64` on ubuntu-22.04 (the oldest glibc);
    - `win32_x64` on windows-latest.
+   Each job then starts its archive the way the host does, twice (`node plugin/checkStart.mjs <archive>`): healthy within 30 s, with the right version, and without the compiler. It prints the seconds and the memory.
 2. One job assembles the plugin with `--release` and fails if a target is missing. On a tag, it also checks that the tag is `v<pacioliVersion>`.
 3. Everything is uploaded as workflow artifacts.
 

@@ -116,6 +116,56 @@ test("374: an error's trace names the lines of the source", (t) => {
   t.end();
 });
 
+test("374: the real error comes through when the pack can't be read", (t) => {
+  const { dir, put, run, start } = app(t);
+  const pack = path.join(dir, 'translated', 'pack.txt');
+  put(
+    'server/index.ts',
+    `import fs from 'fs';
+import { fails } from 'utils/twice';
+if (process.env.GONE) fs.renameSync(process.env.GONE, process.env.GONE + '.x');
+try {
+  fails();
+} catch (error) {
+  console.log((error as Error).stack);
+}
+`
+  );
+  t.equal(run(['server/translate.js']).status, 0);
+  t.match(start().out, /^Error: made up\n.*twice\.ts:11:/, 'its lines');
+  const gone = start({ GONE: pack });
+  t.match(gone.out, /^Error: made up\n.*twice\.ts:\d+/, 'the pack is gone');
+  t.equal(gone.err, '');
+
+  // One byte of a map changed: that map is left out.
+  t.equal(run(['server/translate.js']).status, 0);
+  const index = JSON.parse(
+    fs.readFileSync(path.join(dir, 'translated', 'index.json'), 'utf8')
+  ) as { files: Record<string, { map: [number, number, string] }> };
+  const bytes = fs.readFileSync(pack);
+  const [at, length] = index.files['utils/twice.ts'].map;
+  bytes[at + Math.floor(length / 2)] ^= 1;
+  fs.writeFileSync(pack, bytes);
+  const [error, inFile, caller] = start().out.split('\n');
+  t.deepEqual([error, inFile], gone.out.split('\n').slice(0, 2), 'no map');
+  t.match(caller, /index\.ts:5:/, "the other file's lines are right");
+  const check = run(['server/translate.js', '--check']);
+  t.match(check.err, /isn't as the build wrote it/, 'and no build ships it');
+  t.end();
+});
+
+test("374: a builder's settings for ts-node change nothing", (t) => {
+  const { dir, run } = app(t);
+  const pack = path.join(dir, 'translated', 'pack.txt');
+  const before = fs.readFileSync(pack, 'utf8');
+  t.match(before, /const doubled/);
+  run(['server/translate.js'], {
+    TS_NODE_COMPILER_OPTIONS: '{"target":"es5","module":"commonjs"}',
+  });
+  t.equal(fs.readFileSync(pack, 'utf8'), before);
+  t.end();
+});
+
 test('374: a translation is never older than its source', (t) => {
   const { dir, put, run, start } = app(t);
   put('utils/twice.ts', FILES['utils/twice.ts'].replace('n * 2', 'n * 3'));
@@ -124,7 +174,7 @@ test('374: a translation is never older than its source', (t) => {
   t.match(changed.err, /utils\/twice\.ts wasn't translated by the build/);
   const check = run(['server/translate.js', '--check']);
   t.equal(check.status, 1, 'and no build ships it');
-  t.match(check.err, /still loads the compiler, for utils\/twice\.ts/);
+  t.match(check.err, /translation of utils\/twice\.ts isn't of this source/);
 
   put('utils/twice.ts', FILES['utils/twice.ts']);
   t.equal(start().out, `${RIGHT}\nno compiler`, 'the same bytes again');
@@ -133,13 +183,26 @@ test('374: a translation is never older than its source', (t) => {
   put('server/plain.js', `exports.says = require('./later').says;\n`);
   put('server/later.ts', `export const says: string = 'later';\n`);
   t.equal(start().out, '42 own later function\ncompiler');
+  const late = run(['server/translate.js', '--check']);
+  t.match(late.err, /translation of server\/plain\.js/);
   put('server/plain.js', FILES['server/plain.js']);
 
-  // Other compiler options, or half a pack: none of it is used.
+  // One digit changed in the pack, at the same length.
   const pack = path.join(dir, 'translated', 'pack.txt');
   const whole = fs.readFileSync(pack);
+  const text = whole.toString('utf8');
+  t.equal(text.split('n * 2').length, 2);
+  fs.writeFileSync(pack, text.replace('n * 2', 'n * 9'));
+  const edited = start();
+  t.equal(edited.out, `${RIGHT}\ncompiler`, 'other code is never served');
+  t.match(edited.err, /utils\/twice\.ts wasn't translated by the build/);
+  t.equal(run(['server/translate.js', '--check']).status, 1);
+
+  // Other compiler options, or half a pack: none of it is used.
   fs.writeFileSync(pack, whole.subarray(0, whole.length - 1));
-  t.equal(start().out, `${RIGHT}\ncompiler`, 'a short pack');
+  const short = start();
+  t.equal(short.out, `${RIGHT}\ncompiler`, 'a short pack');
+  t.match(short.err, /translated by the build is not used/, 'and it says so');
   t.equal(run(['server/translate.js', '--check']).status, 1);
   fs.writeFileSync(pack, whole);
   t.equal(start().out, `${RIGHT}\nno compiler`);

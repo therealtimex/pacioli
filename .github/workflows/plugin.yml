@@ -59,6 +59,10 @@ jobs:
         run: |
           test -f dist/artifacts/pacioli-*-$(echo '${{ matrix.target }}' | tr _ -).tar.gz.json
 
+      - name: Start the archive as the host does (issue 374)
+        # Healthy within the host's 30 s, twice, without the compiler.
+        run: node plugin/checkStart.mjs dist/artifacts
+
       - name: Upload the archive
         uses: actions/upload-artifact@v4
         with:

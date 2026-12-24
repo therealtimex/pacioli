@@ -4,17 +4,22 @@
  * the result instead of the compiler.
  *
  *   node server/translate.js           translates
- *   node server/translate.js --check   loads the server from it: fails if
- *                                      any file still needs the compiler
+ *   node server/translate.js --check   checks every part of it, and loads the
+ *                                      server from it: fails if any file
+ *                                      still needs the compiler
  *
- * It writes translated/index.json, which names each source with its SHA-256,
- * and translated/pack.txt: the code, and the map of its lines to the
- * source's. The compiler and its options are the ones a start without them
- * uses (ts-node's own service), so what runs is the same code.
+ * It writes translated/pack.txt, the code and the map of its lines to the
+ * source's, and translated/index.json, which has the SHA-256 of each source
+ * and of both its parts in the pack. The compiler and its options are the
+ * ones a start without them uses (ts-node's own service), so what runs is the
+ * same code.
  */
 /* eslint-disable */
 const fs = require('fs');
 const path = require('path');
+// A builder's own settings for ts-node don't change what is shipped.
+for (const name of Object.keys(process.env))
+  if (name.startsWith('TS_NODE_')) delete process.env[name];
 const register = require('./register');
 const { COMPILER, FOLDER, INDEX, PACK, nameOf, root, sha256 } = register;
 
@@ -46,7 +51,7 @@ function translate() {
     const part = Buffer.from(text, 'utf8');
     parts.push(part);
     bytes += part.length;
-    return [bytes - part.length, part.length];
+    return [bytes - part.length, part.length, sha256(part)];
   };
   const files = {};
   for (const file of sources(root)) {
@@ -82,6 +87,12 @@ function translate() {
 function check() {
   if (!register.usesTranslated)
     throw new Error(`${INDEX} isn't there, or isn't for these files`);
+  for (const [name, entry] of Object.entries(register.readIndex().files)) {
+    const source = fs.readFileSync(path.join(root, name));
+    if (register.translationOf(entry, source) === null)
+      throw new Error(`the translation of ${name} isn't of this source`);
+    register.readPack(entry.map);
+  }
   require(path.join(root, 'server', 'app.ts'));
   const compiler = Object.keys(require.cache).filter((file) =>
     file.includes(`${path.sep}node_modules${path.sep}typescript${path.sep}`)
