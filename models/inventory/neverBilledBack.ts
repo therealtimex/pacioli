@@ -22,11 +22,9 @@ import { isAsPlaced, partsOf } from './billInParts';
 import { BillParts } from './billParts';
 import type { UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
-import {
-  receiptDiscountParts,
-  receivedNotBilledAccount,
-} from './receiptDiscount';
+import { receivedNotBilledAccount } from './receiptDiscount';
 import type { ReceiptDiscountPart } from './receiptDiscount';
+import type { PostedNotes } from './receiptBilling';
 import { receiptEvents, stockPlace } from './receiptEvents';
 import { unitsGone } from './receiptUnits';
 import type { UnitsGone } from './receiptUnits';
@@ -80,7 +78,8 @@ export class NeverBilled {
   constructor(
     private readonly doc: Doc,
     private readonly receipt: string,
-    private readonly items: string[]
+    private readonly items: string[],
+    private readonly notes: PostedNotes
   ) {}
 
   /**
@@ -185,6 +184,7 @@ export class NeverBilled {
       await receiptEvents(fyo, this.receipt, [item], {
         except: this.doc.name,
         notes: true,
+        read: this.notes,
       })
     ).get(key);
     const bills = (events ?? []).flatMap((e) =>
@@ -197,13 +197,12 @@ export class NeverBilled {
     for (const name of bills) {
       const bill = await load(name);
       if ((await keptGoods(bill, this.receipt)).has(key)) return null;
-      for (const p of await receiptDiscountParts(bill))
+      for (const p of await this.notes.bill(bill))
         if (`${p.item}\u0000${p.batch}` === key)
           all = all.sub(p.discount).add(p.back);
     }
     if (all.isZero()) return null;
-    const stored = async (name: string) =>
-      receiptDiscountParts(await load(name));
+    const stored = async (name: string) => this.notes.bill(await load(name));
     if (!(await isAsPlaced(fyo, events, key, stored))) return null;
     const { parts } = BillParts.of(valuationMethodOf(fyo), events);
     const sum = (kind: UnitEvent['kind']) =>

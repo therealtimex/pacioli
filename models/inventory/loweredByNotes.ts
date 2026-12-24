@@ -7,7 +7,7 @@
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
-import { noteBackParts, postedAt } from './receiptBilling';
+import { PostedNotes, postedAt } from './receiptBilling';
 import { receiptDiscountParts } from './receiptDiscount';
 import { unitsGone } from './receiptUnits';
 import type { IssuedAmount, IssuedTo, UnitsGone } from './receiptUnits';
@@ -27,7 +27,8 @@ export async function loweredByNotes(
   receipt: string,
   items: string[],
   gone: UnitsGone,
-  except?: string
+  except?: string,
+  notesRead = new PostedNotes(fyo)
 ): Promise<UnitsGone | null> {
   const standing = { submitted: true, cancelled: false };
   const bills = (
@@ -75,7 +76,7 @@ export async function loweredByNotes(
   };
   for (const name of notes) {
     const note = await read(name);
-    for (const p of await noteBackParts(note))
+    for (const p of await notesRead.parts(note))
       for (const x of p.issued ?? [])
         if (!p.extra.isZero())
           add(

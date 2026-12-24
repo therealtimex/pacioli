@@ -186,7 +186,9 @@ export async function receiptBilling(
    * the replays nested for one reading share it, and each note's
    * draft-state replay runs once: linear in the notes, not doubling.
    */
-  splits: Map<string, NoteRead> = new Map()
+  splits: Map<string, NoteRead> = new Map(),
+  /** What its notes posted, as far as the caller read it. */
+  known = new PostedNotes(fyo)
 ): Promise<Map<string, ReceiptBilling>> {
   replayRuns.count++;
   const out = new Map<string, ReceiptBilling>();
@@ -332,7 +334,7 @@ export async function receiptBilling(
       }
       seen?.invoices.set(e.name, beyond);
     } else {
-      const lines = await noteLines(fyo, e.name);
+      const lines = await known.lines(e.name);
       const read = splits.get(e.name) ?? (await noteSplit(e, lines));
       splits.set(e.name, read);
       seen?.notes.set(e.name, read.rated);
@@ -384,7 +386,8 @@ export async function receiptBilling(
       { schemaName: ModelNameEnum.PurchaseInvoice, name: e.name },
       undefined,
       e.posted,
-      splits
+      splits,
+      known
     );
   }
 
@@ -415,7 +418,7 @@ export async function receiptBilling(
   }
 
   async function noteSplit(e: Event, lines: NoteLine[]): Promise<NoteRead> {
-    const done = await notePosted(fyo, e.name);
+    const done = await known.posted(e.name);
     const here = new Map(done.noted);
     const noted = lines.map((l) => {
       const n = Math.min(l.units, here.get(l.key) ?? 0);
@@ -542,7 +545,8 @@ export async function postedAt(
  */
 export async function notePosted(
   fyo: Fyo,
-  name: string
+  name: string,
+  read: PostedNotes
 ): Promise<{
   stock: Map<string, number>;
   sales: number;
@@ -581,7 +585,7 @@ export async function notePosted(
   }
   // Issues 287, 302: a note may post to the accounts the goods were issued to
   // as well. `sales`: all of it but the stock.
-  const split = await noteSplitPosted(fyo, name);
+  const split = await read.split(name);
   if (split.vat) return { stock, sales: split.total.float - inStock, noted };
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold as string;
   const sales = (
@@ -768,7 +772,68 @@ export interface NoteBackPart {
   made?: MadeAmount[];
 }
 
-export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
+/**
+ * What a receipt's posted debit notes posted, each read once for one question:
+ * its replays go through all of them, and which units a note is for is read by
+ * a replay. Only as long as nothing posts; what it gives isn't to be changed.
+ */
+export class PostedNotes {
+  private readonly all = new Map<string, Promise<unknown>>();
+
+  constructor(private readonly fyo: Fyo) {}
+
+  /** What the replay of all of `receipt`'s documents worked out. */
+  replay(receipt: string): Promise<ReplaySeen> {
+    return this.once('replay', receipt, async () => {
+      const seen: ReplaySeen = { notes: new Map(), invoices: new Map() };
+      await receiptBilling(
+        this.fyo,
+        receipt,
+        EVERY_DAY,
+        undefined,
+        seen,
+        undefined,
+        undefined,
+        this
+      );
+      return seen;
+    });
+  }
+
+  lines(note: string): Promise<NoteLine[]> {
+    return this.once('lines', note, () => noteLines(this.fyo, note));
+  }
+
+  posted(note: string): ReturnType<typeof notePosted> {
+    return this.once('posted', note, () => notePosted(this.fyo, note, this));
+  }
+
+  split(note: string): ReturnType<typeof noteSplitPosted> {
+    return this.once('split', note, () => noteSplitPosted(this.fyo, note));
+  }
+
+  /** `noteBackParts` of a posted note. */
+  parts(note: Invoice): Promise<NoteBackPart[]> {
+    return this.once('parts', note.name!, () => noteBackParts(note, this));
+  }
+
+  /** `receiptDiscountParts` of a posted bill. */
+  bill(bill: Invoice): ReturnType<typeof receiptDiscountParts> {
+    return this.once('bill', bill.name!, () => receiptDiscountParts(bill));
+  }
+
+  private once<T>(what: string, name: string, read: () => Promise<T>) {
+    const key = `${what}\u0000${name}`;
+    const own = (this.all.get(key) as Promise<T> | undefined) ?? read();
+    this.all.set(key, own);
+    return own;
+  }
+}
+
+export async function noteBackParts(
+  note: Invoice,
+  read = new PostedNotes(note.fyo)
+): Promise<NoteBackPart[]> {
   const fyo = note.fyo;
   if (note.schemaName !== ModelNameEnum.PurchaseInvoice) return [];
   if (!note.isReturn || !note.returnAgainst) return [];
@@ -780,14 +845,21 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
   )) as Invoice;
   const receipt = await receiptOf(invoice);
   if (!receipt) return [];
-  const billParts = await receiptDiscountParts(invoice);
+  const billParts = await read.bill(invoice);
   if (!billParts.length) return [];
-  if (note.submitted || note.cancelled) return storedNoteBack(note, receipt);
+  if (note.submitted || note.cancelled)
+    return storedNoteBack(note, receipt, read);
 
-  const billing = await receiptBilling(fyo, receipt, EVERY_DAY, {
-    schemaName: note.schemaName,
-    name: note.name,
-  });
+  const billing = await receiptBilling(
+    fyo,
+    receipt,
+    EVERY_DAY,
+    { schemaName: note.schemaName, name: note.name },
+    undefined,
+    undefined,
+    undefined,
+    read
+  );
   const discounts = await receiptLineDiscounts(note);
   // Issues 287, 302: it goes back to where the goods are now, if the bill
   // took it from there. One posted before that took it off the cost of goods
@@ -797,7 +869,7 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
   const follow = discounts.some((d) => d.raised || onGoods)
     ? await unitsGone(fyo, receipt, items)
     : null;
-  const from = follow && new NoteFrom(note, receipt, follow, items);
+  const from = follow && new NoteFrom(note, receipt, follow, items, read);
   const decimals = decimalsOf(fyo);
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
   const zero = fyo.pesa(0);
@@ -957,7 +1029,8 @@ function asTheBill(
 /** A posted note's: its value-only stock entries and its debit to sales. */
 async function storedNoteBack(
   note: Invoice,
-  receipt: string
+  receipt: string,
+  read: PostedNotes
 ): Promise<NoteBackPart[]> {
   const fyo = note.fyo;
   const zero = fyo.pesa(0);
@@ -1003,7 +1076,7 @@ async function storedNoteBack(
     (e) => !madeLots.has(lotsOf(e)[0]?.source) && !stays.includes(e)
   );
   // Issues 287, 302: and the accounts its units were issued to.
-  const posted = await noteSplitPosted(fyo, note.name!);
+  const posted = await read.split(note.name!);
   if (posted.vat)
     sales = entries.reduce(
       (a, e) => a.sub(fyo.pesa(String(e.value ?? 0))),
@@ -1014,9 +1087,8 @@ async function storedNoteBack(
       (a, x) => a.add(x.amount),
       sales
     );
-  const lines = await noteLines(fyo, note.name!);
-  const seen: ReplaySeen = { notes: new Map(), invoices: new Map() };
-  await receiptBilling(fyo, receipt, '9999-12-31', undefined, seen);
+  const lines = await read.lines(note.name!);
+  const seen = await read.replay(receipt);
   const split = seen.notes.get(note.name!) ?? lines.map(() => 0);
   const rated = lines.map(
     (l, i) => [l.key, l.units, split[i] ?? 0] as [string, number, number]

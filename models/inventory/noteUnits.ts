@@ -11,8 +11,8 @@ import { isAsPlaced, onlyPlaced } from './billInParts';
 import { BillParts } from './billParts';
 import type { UnitEvent } from './billParts';
 import { goneSince, loweredByNotes } from './loweredByNotes';
-import { noteBackParts } from './receiptBilling';
-import { receiptDiscountParts } from './receiptDiscount';
+import { PostedNotes } from './receiptBilling';
+import type { NoteBackPart } from './receiptBilling';
 import { issuedPlace, receiptEvents } from './receiptEvents';
 import type { UnitsGone } from './receiptUnits';
 import { valuationMethodOf } from './valuation';
@@ -31,18 +31,19 @@ export interface NoteUnits {
   unknown: boolean;
 }
 
-type Parts = Awaited<ReturnType<typeof noteBackParts>>;
+type Parts = NoteBackPart[];
 
 /** Per `item\u0000batch`, the units of a posted note, from what it posted. */
 export async function noteUnits(
   fyo: Fyo,
-  name: string
+  name: string,
+  read: PostedNotes
 ): Promise<Map<string, NoteUnits>> {
   const note = (await fyo.doc.getDoc(
     ModelNameEnum.PurchaseInvoice,
     name
   )) as Invoice;
-  return unitsTold(await noteBackParts(note), (index) => {
+  return unitsTold(await read.parts(note), (index) => {
     const line = note.items?.[index];
     return `${String(line?.item ?? '')}\u0000${(line?.batch as string) || ''}`;
   });
@@ -105,7 +106,9 @@ export class NoteFrom {
     private readonly receipt: string,
     /** Where the receipt's units went. */
     private readonly gone: UnitsGone,
-    private readonly items: string[]
+    private readonly items: string[],
+    /** The other notes. */
+    private readonly others = new PostedNotes(note.fyo)
   ) {}
 
   /** `gone`, with only the units of `key` that this line of it is for. */
@@ -132,7 +135,8 @@ export class NoteFrom {
       this.receipt,
       this.items,
       this.gone,
-      this.note.name
+      this.note.name,
+      this.others
     );
     if (!lowered) return this.gone;
     return { ...goneSince(this.gone, lowered), made: this.gone.made };
@@ -145,11 +149,12 @@ export class NoteFrom {
       await receiptEvents(fyo, this.receipt, [item], {
         except: this.note.name,
         notes: true,
+        read: this.others,
       })
     ).get(key);
     if (!events) return null;
     const stored = async (name: string) =>
-      receiptDiscountParts(
+      this.others.bill(
         (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
       );
     if (!(await isAsPlaced(fyo, events, key, stored))) return null;

@@ -12,7 +12,7 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { madePlace, SOLD } from './billParts';
 import type { UnitEvent } from './billParts';
-import { billedOf, postedAt } from './receiptBilling';
+import { billedOf, PostedNotes, postedAt } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { issuedOf, movementsOf } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
@@ -54,6 +54,8 @@ export async function receiptEvents(
     toDate?: string;
     /** Issue 348: with its debit notes, instead of not telling. */
     notes?: boolean;
+    /** What the caller read of them already. */
+    read?: PostedNotes;
   } = {}
 ): Promise<Map<string, UnitEvent[]>> {
   const account = receivedNotBilledAccount(fyo);
@@ -63,6 +65,7 @@ export async function receiptEvents(
   const standing = { submitted: true, cancelled: false };
   const type = ModelNameEnum.PurchaseInvoice;
   const unknown = new Set<string>();
+  const read = opts.read ?? new PostedNotes(fyo);
   const days = new Map<string, string>();
   const bills = (
     (await fyo.db.getAllRaw(type, {
@@ -164,7 +167,7 @@ export async function receiptEvents(
     steps.push({
       at: times.get(name) ?? '',
       run: async () => {
-        const told = await noteUnits(fyo, name);
+        const told = await noteUnits(fyo, name, read);
         // Of a bill that put nothing on the goods, it posted nothing there.
         for (const [key] of await billedOf(fyo, name, account))
           if (!told.has(key)) unknown.add(key);

@@ -28,7 +28,7 @@ import { ModelNameEnum } from 'models/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { goneByRule, hasOtherBill } from './billInParts';
-import { noteBackParts, postedAt } from './receiptBilling';
+import { PostedNotes, postedAt } from './receiptBilling';
 import {
   receiptDiscountParts,
   receiptDiscountPerUnit,
@@ -149,13 +149,14 @@ export async function goneGoodsAmounts(
 ): Promise<GoneGoodsAmount[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
-  const all = await documentsOf(fyo, account);
+  const notes = new PostedNotes(fyo);
+  const all = await documentsOf(fyo, account, notes);
   const inTime = (d: string) => d >= fromDate && d <= toDate;
   const receipts = new Set(
     all.filter((d) => inTime(d.date)).map((d) => d.receipt)
   );
   if (!receipts.size) return [];
-  return (await walk(fyo, all, receipts))
+  return (await walk(fyo, all, receipts, notes))
     .filter((p) => inTime(p.date) && inTime(p.out.date))
     .map((p) => ({
       referenceType: p.referenceType,
@@ -179,17 +180,19 @@ export async function gonePartsOf(
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
   const receipts = typeof receipt === 'string' ? new Set([receipt]) : receipt;
-  const all = await documentsOf(fyo, account, receipts);
-  return await walk(fyo, all, receipts, returns);
+  const notes = new PostedNotes(fyo);
+  const all = await documentsOf(fyo, account, notes, receipts);
+  return await walk(fyo, all, receipts, notes, returns);
 }
 
 /** The same for every receipt of the company. */
 export async function allGoneParts(fyo: Fyo): Promise<GonePart[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
-  const all = await documentsOf(fyo, account);
+  const notes = new PostedNotes(fyo);
+  const all = await documentsOf(fyo, account, notes);
   if (!all.length) return [];
-  return await walk(fyo, all, new Set(all.map((d) => d.receipt)));
+  return await walk(fyo, all, new Set(all.map((d) => d.receipt)), notes);
 }
 
 /** What each document of these receipts put on units gone, by outflow. */
@@ -206,6 +209,7 @@ async function walk(
   fyo: Fyo,
   all: Found[],
   receipts: Set<string>,
+  notes: PostedNotes,
   returns?: Map<string, string>
 ): Promise<GonePart[]> {
   // Nothing to walk: the stock isn't read.
@@ -243,7 +247,12 @@ async function walk(
       const byRule = alone ? undefined : d.bill ?? d.back ?? d.note;
       // Of all its goods: the next document may be for others.
       if (byRule)
-        rule ??= await goneByRule(fyo, receipt, await itemsOf(fyo, receipt));
+        rule ??= await goneByRule(
+          fyo,
+          receipt,
+          await itemsOf(fyo, receipt),
+          notes
+        );
       // Issue 330: posted as before, it is read as before.
       const kept =
         d.bill && byRule
@@ -626,6 +635,7 @@ interface InvoiceRead {
 async function documentsOf(
   fyo: Fyo,
   account: string,
+  notesRead: PostedNotes,
   /** Only those of these receipts; default all. */
   receipts?: Set<string>
 ): Promise<Found[]> {
@@ -761,8 +771,8 @@ async function documentsOf(
           note: Boolean(i.returnAgainst),
         };
         if (!head.note)
-          return { ...head, parts: billParts(await receiptDiscountParts(doc)) };
-        const back = await noteBackParts(doc);
+          return { ...head, parts: billParts(await notesRead.bill(doc)) };
+        const back = await notesRead.parts(doc);
         return {
           ...head,
           parts: back

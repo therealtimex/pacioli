@@ -14,7 +14,7 @@ import { keptGoods } from './keptVat';
 import type { PlacedBill, UnitEvent } from './billParts';
 import { issuedPlace, receiptEvents, stockPlaceOf } from './receiptEvents';
 import { billUnits, EVERY_DAY, receiptBilling } from './receiptBilling';
-import type { ReceiptBilling } from './receiptBilling';
+import type { PostedNotes, ReceiptBilling } from './receiptBilling';
 import {
   receiptDiscountParts,
   receiptLineDiscounts,
@@ -397,9 +397,13 @@ export async function isByUnits(
 export async function goneByRule(
   fyo: Fyo,
   receipt: string,
-  items: string[]
+  items: string[],
+  read: PostedNotes
 ): Promise<Map<string, Map<string, Map<string, number>>>> {
-  const events = await receiptEvents(fyo, receipt, items, { notes: true });
+  const events = await receiptEvents(fyo, receipt, items, {
+    notes: true,
+    read,
+  });
   const out = new Map<string, Map<string, Map<string, number>>>();
   for (const [key, own] of events) {
     const parts = new BillParts(valuationMethodOf(fyo));

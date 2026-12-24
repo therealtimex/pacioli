@@ -58,7 +58,12 @@ import {
 } from './stockOrder';
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { NeverBilled, lessItsPlace } from './neverBilledBack';
-import { EVERY_DAY, receiptBilling, shareOff } from './receiptBilling';
+import {
+  EVERY_DAY,
+  PostedNotes,
+  receiptBilling,
+  shareOff,
+} from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
 import type { ReceiptDiscountPart } from './receiptDiscount';
 import { billedSince } from './returnedGoods';
@@ -1732,15 +1737,22 @@ export async function documentLineValues(
   };
   // Issue 221 S3: per receipt, its units at this date without this
   // document (receiptBilling); its earlier lines move them.
+  const notesRead = new PostedNotes(fyo);
   const billings = new Map<string, Map<string, ReceiptBilling>>();
   const billingOf = async (receipt: string) => {
     if (!billings.has(receipt))
       billings.set(
         receipt,
-        await receiptBilling(fyo, receipt, date, {
-          schemaName: doc.schemaName,
-          name: doc.name,
-        })
+        await receiptBilling(
+          fyo,
+          receipt,
+          date,
+          { schemaName: doc.schemaName, name: doc.name },
+          undefined,
+          undefined,
+          undefined,
+          notesRead
+        )
       );
     return billings.get(receipt)!;
   };
@@ -1751,10 +1763,16 @@ export async function documentLineValues(
     if (!notes.has(receipt))
       notes.set(
         receipt,
-        await receiptBilling(fyo, receipt, EVERY_DAY, {
-          schemaName: doc.schemaName,
-          name: doc.name,
-        })
+        await receiptBilling(
+          fyo,
+          receipt,
+          EVERY_DAY,
+          { schemaName: doc.schemaName, name: doc.name },
+          undefined,
+          undefined,
+          undefined,
+          notesRead
+        )
       );
     return notes.get(receipt)!;
   };
@@ -1762,7 +1780,8 @@ export async function documentLineValues(
   const neverBilled = new Map<string, NeverBilled>();
   const neverBilledOf = (receipt: string) => {
     const own =
-      neverBilled.get(receipt) ?? new NeverBilled(doc, receipt, items);
+      neverBilled.get(receipt) ??
+      new NeverBilled(doc, receipt, items, notesRead);
     neverBilled.set(receipt, own);
     return own;
   };

@@ -850,20 +850,24 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await ship(y, '2026-09-03', 20);
     const docs: Doc[] = [r, i];
     let slowest = 0;
+    let replays = 0;
     let wrong = 0;
     for (let n = 1; n <= 20; n++) {
       const note = withReturnReason((await i.getReturnDoc()) as Invoice);
       await note.set('date', day(`2026-09-${String(3 + n).padStart(2, '0')}`));
       for (const l of note.items as Doc[]) await l.set('quantity', -1);
       await note.sync();
+      replayRuns.count = 0;
       const start = Date.now();
       await asBefore323(note).submit();
       slowest = Math.max(slowest, Date.now() - start);
+      replays = Math.max(replays, replayRuns.count);
       docs.push(note);
       const g = await gl(note.name!);
       if (g['3389'] !== -200000 || g['632'] !== 20000) wrong++;
     }
     t.equal(wrong, 0, 'each note: 3389 −200,000 (2 at the rate), 632 +20,000');
+    t.ok(replays <= 2, `posting a note replays the receipt ${replays} times`);
     replayRuns.count = 0;
     const start = Date.now();
     const v = await receiptBilling(fyo, r.name!, '2026-12-31');

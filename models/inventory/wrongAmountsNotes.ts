@@ -10,7 +10,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { BillParts, SOLD } from './billParts';
 import type { UnitEvent } from './billParts';
-import { receiptBilling } from './receiptBilling';
+import { PostedNotes, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
 import { receiptEvents } from './receiptEvents';
 import { valuationMethodOf } from './valuation';
@@ -35,12 +35,22 @@ export async function readNotes(
       : place.startsWith('["issued"')
       ? (JSON.parse(place) as string[])[1]
       : null;
+  const notes = new PostedNotes(fyo);
   for (const r of receipts.values()) {
     const mine = [...r.goods].filter(([, g]) => needsNotes(g));
     if (!mine.length) continue;
-    const billing = await receiptBilling(fyo, r.name, toDate);
+    const billing = await receiptBilling(
+      fyo,
+      r.name,
+      toDate,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      notes
+    );
     const items = [...new Set(mine.map(([, g]) => g.item))];
-    const story = { toDate, notes: true };
+    const story = { toDate, notes: true, read: notes };
     const events = await receiptEvents(fyo, r.name, items, story);
     for (const [key, g] of mine) {
       const now = billing.get(key);
