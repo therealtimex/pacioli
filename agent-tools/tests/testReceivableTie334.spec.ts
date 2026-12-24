@@ -399,6 +399,117 @@ test('issue 334: what was posted, and what the check says', async (t) => {
   t.end();
 });
 
+/** What was posted → the unit's rows: [billed, paid, outstanding]. */
+const ROWS: [string, (c: Books) => Promise<unknown>, string[][]][] = [
+  [
+    'not paid, then credited in full',
+    (c) => c.credit(),
+    [
+      ['300.00', '0.00', '0.00'],
+      ['-300.00', '0.00', '0.00'],
+    ],
+  ],
+  [
+    'paid, credited, and paid back by an entry that names no note',
+    async (c) => {
+      await c.pay(false, c.inv);
+      await c.credit();
+      await c.entry([
+        [c.ar, 300, c.ROBIN],
+        [c.cash, -300],
+      ]);
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '0.00', '-300.00'],
+    ],
+  ],
+  [
+    'paid, credited, and paid back by a payment that names the note',
+    async (c) => {
+      await c.pay(false, c.inv);
+      await c.pay(true, await c.credit());
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '-300.00', '0.00'],
+    ],
+  ],
+  [
+    'the same, by an entry that names it',
+    async (c) => {
+      await c.pay(false, c.inv);
+      await c.entry([
+        [c.ar, 300, c.ROBIN, await c.credit()],
+        [c.cash, -300],
+      ]);
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '-300.00', '0.00'],
+    ],
+  ],
+  [
+    'the same, matched with the note in part afterwards',
+    async (c) => {
+      await c.pay(false, c.inv);
+      const note = await c.credit();
+      await c.settle(note, '120.00', await c.pay(true, null));
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '-120.00', '-180.00'],
+    ],
+  ],
+  [
+    'paid in part, then credited in full',
+    async (c) => {
+      const own = [
+        [c.cash, 120],
+        [c.ar, -120, c.ROBIN, c.inv],
+      ];
+      await c.entry(own);
+      await c.credit();
+    },
+    [
+      ['300.00', '120.00', '0.00'],
+      ['-300.00', '0.00', '-120.00'],
+    ],
+  ],
+  [
+    'paid back, and that payment cancelled',
+    async (c) => {
+      await c.pay(false, c.inv);
+      await (await c.pay(true, await c.credit())).cancel();
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '0.00', '-300.00'],
+    ],
+  ],
+];
+
+test('issue 356: what was paid on an invoice with a credit note', async (t) => {
+  for (const [what, post, rows] of ROWS) {
+    const c = await books();
+    await post(c);
+    const { lines, outstanding, check } = await c.ledger();
+    t.deepEqual(
+      lines.map((l: Any) => [l.billed, l.paid, l.outstanding]),
+      rows,
+      what
+    );
+    const sum = (k: string) =>
+      lines.reduce((x: number, l: Any) => x + Number(l[k]), 0);
+    t.deepEqual(
+      [sum('billed') - sum('paid'), check.ties],
+      [Number(outstanding), true],
+      `${what}: billed less paid is what the unit owes`
+    );
+  }
+  t.end();
+});
+
 test('issue 334: the words', async (t) => {
   const c = await books();
   await c.pay(false, null, { amount: c.fyo.pesa(250) });

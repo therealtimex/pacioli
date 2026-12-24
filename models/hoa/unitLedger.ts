@@ -58,38 +58,104 @@ async function postedInvoices(fyo: Fyo): Promise<InvoiceRow[]> {
   })) as unknown as InvoiceRow[];
 }
 
+const billedOf = (fyo: Fyo, r: InvoiceRow) =>
+  fyo.pesa(String(r.baseGrandTotal ?? 0));
+/** In the books' currency, so a foreign invoice needs no rate (issue 334). */
+const outstandingOf = (fyo: Fyo, r: InvoiceRow) =>
+  fyo.pesa(String(r.outstandingAmount ?? 0));
+
 /**
- * Billed, paid and outstanding. A credit note's own row shows what it
- * credits (billed, negative) and nothing paid; its invoice's paid leaves
- * out what credit notes took. So over a unit's rows, billed − paid =
- * outstanding. The core keeps the outstanding amount in the books' currency,
- * so a foreign invoice's needs no rate here either (issue 334).
+ * Issue 356: what was paid back on each of these credit notes: the posted
+ * payments and journal lines that name it.
  */
-function figures(fyo: Fyo, r: InvoiceRow, credited?: Money) {
-  const billed = fyo.pesa(String(r.baseGrandTotal ?? 0));
-  const outstanding = fyo.pesa(String(r.outstandingAmount ?? 0));
-  if (r.returnAgainst) return { billed, outstanding, paid: fyo.pesa(0) };
-  return {
-    billed,
-    outstanding,
-    paid: billed.sub(outstanding).sub(credited ?? fyo.pesa(0)),
-  };
+async function paidBack(
+  fyo: Fyo,
+  notes: string[]
+): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  const zero = fyo.pesa(0);
+  const money = (v: unknown) => fyo.pesa(String(v ?? 0));
+  for (const [parentSchema, table, fields] of [
+    [ModelNameEnum.Payment, ModelNameEnum.PaymentFor, ['amount']],
+    [
+      ModelNameEnum.JournalEntry,
+      ModelNameEnum.JournalEntryAccount,
+      ['debit', 'credit'],
+    ],
+  ] as const) {
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < notes.length; i += 500)
+      rows.push(
+        ...((await fyo.db.getAllRaw(table, {
+          fields: ['parent', 'referenceName', ...fields],
+          filters: {
+            referenceType: ModelNameEnum.SalesInvoice,
+            referenceName: ['in', notes.slice(i, i + 500)],
+          },
+        })) as Record<string, unknown>[])
+      );
+    if (!rows.length) continue;
+    const posted = new Set(
+      (
+        (await fyo.db.getAllRaw(parentSchema, {
+          fields: ['name'],
+          filters: { submitted: true, cancelled: false },
+        })) as { name: string }[]
+      ).map((d) => d.name)
+    );
+    for (const r of rows) {
+      if (!posted.has(String(r.parent))) continue;
+      const amount =
+        table === ModelNameEnum.PaymentFor
+          ? money(r.amount)
+          : money(r.debit).sub(money(r.credit));
+      const note = String(r.referenceName);
+      out.set(note, (out.get(note) ?? zero).add(amount));
+    }
+  }
+  return out;
 }
 
+/**
+ * Billed, paid and outstanding, a row each. A credit note takes off its
+ * invoice only what was still owed on it; the rest is owed back, on the
+ * note's own row (Invoice._applyReturnToOriginal). So an invoice's paid is
+ * less what its notes took, not less their totals (issue 356), and a note's
+ * paid is what was paid back on it, below 0. Over a unit's rows, billed −
+ * paid = outstanding.
+ */
 export async function unitLedger(
   fyo: Fyo,
   unit: string
 ): Promise<{ lines: UnitLedgerLine[]; outstanding: Money }> {
   const all = await postedInvoices(fyo);
+  const mine = new Set(
+    all.filter((r) => r.propertyUnit === unit).map((r) => r.name)
+  );
+  const notes = all.filter(
+    (r) => r.returnAgainst && (mine.has(r.name) || mine.has(r.returnAgainst))
+  );
+  const zero = fyo.pesa(0);
+  const back = await paidBack(
+    fyo,
+    notes.map((n) => n.name)
+  );
   const credited = new Map<string, Money>();
-  for (const r of all)
-    if (r.returnAgainst)
-      credited.set(
-        r.returnAgainst,
-        (credited.get(r.returnAgainst) ?? fyo.pesa(0)).sub(
-          fyo.pesa(String(r.baseGrandTotal ?? 0))
-        )
-      );
+  for (const n of notes)
+    credited.set(
+      n.returnAgainst!,
+      (credited.get(n.returnAgainst!) ?? zero).add(
+        outstandingOf(fyo, n)
+          .sub(billedOf(fyo, n))
+          .sub(back.get(n.name) ?? zero)
+      )
+    );
+  const paidOn = (r: InvoiceRow) =>
+    r.returnAgainst
+      ? (back.get(r.name) ?? zero).neg()
+      : billedOf(fyo, r)
+          .sub(outstandingOf(fyo, r))
+          .sub(credited.get(r.name) ?? zero);
   const lines = all
     .filter((r) => r.propertyUnit === unit)
     .map((r) => ({
@@ -97,7 +163,9 @@ export async function unitLedger(
       date: isoDay(r.date),
       unitOwner: r.party,
       returnAgainst: r.returnAgainst || null,
-      ...figures(fyo, r, credited.get(r.name)),
+      billed: billedOf(fyo, r),
+      outstanding: outstandingOf(fyo, r),
+      paid: paidOn(r),
     }))
     .sort((a, b) =>
       a.date === b.date
@@ -211,7 +279,7 @@ export async function receivableTie(
   let unitsOutstanding = zero;
   let noUnitOutstanding = zero;
   for (const r of all) {
-    const { outstanding } = figures(fyo, r);
+    const outstanding = outstandingOf(fyo, r);
     if (r.propertyUnit) unitsOutstanding = unitsOutstanding.add(outstanding);
     else noUnitOutstanding = noUnitOutstanding.add(outstanding);
   }
