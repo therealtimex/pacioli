@@ -145,6 +145,7 @@ async function leftAfterBills(fyo: Fyo, toDate: string): Promise<AfterBills[]> {
       withGoods: amount,
       isToCome: false,
       hasFreeBack: false,
+      waitsFor: null,
       isBack,
     });
   }

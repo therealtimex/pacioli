@@ -129,7 +129,9 @@ export async function walk(
   entries: ValuedEntry[],
   receipts: Map<string, Receipt>,
   later: (a: string, b: string) => Promise<string>,
-  average: boolean
+  average: boolean,
+  /** Receipts whose own documents say what their goods returns left. */
+  told: Set<string> = new Set()
 ): Promise<Walked> {
   const out: Walked = { gone: [], left: [], joint: [], costs: [] };
   const at = new Map<string, Piece[]>();
@@ -982,6 +984,8 @@ export async function walk(
     if (average) return wentAverage(e, pieces, value, sign, account, pair);
     const least = 10 ** -decimalsOf(fyo) * (pieces.length + 1);
     if (!of.size && Math.abs(extra) <= least) return;
+    // Issue 368: it is on 3389 for that receipt, not for others of the goods.
+    if (!of.size && account === null && e.lot && told.has(e.lot)) return;
     const shares = of.size ? split(of, extra) : behind(place, goods, extra);
     if (!of.size && !shares) {
       // Before v0.4.48 a debit note for goods that had left could take its

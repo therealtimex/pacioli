@@ -77,6 +77,15 @@ export interface WrongAmounts {
   isUnchecked: boolean;
   /** Free goods went back, and no debit note has them. */
   hasFreeBack: boolean;
+  /**
+   * For `waits`, when it is for others: receipts of the same goods that some
+   * went back of, and what is to come for each.
+   */
+  waitsFor: { receipt: string; missing: 'bill' | 'note' | 'both' }[];
+  /** Other receipts of the same goods: an entry for one can be for these. */
+  kin: string[];
+  /** Only the documents say it: listed where an entry for its `kin` is. */
+  isApart: boolean;
 }
 
 export const near = (n: number) => Math.round(n * 1e6) / 1e6;

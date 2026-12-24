@@ -29,11 +29,13 @@ export async function start(
     discount = 0,
     inside,
     other,
-  }: { discount?: number; inside?: Any; other?: Line } = {}
+    of,
+  }: { discount?: number; inside?: Any; other?: Line; of?: string } = {}
 ) {
   const g = inside ?? ((await goods(method, who)) as Any);
   const { fyo } = g;
-  const item = (await g.item()) as string;
+  // `of`: the same goods as another receipt's.
+  const item = of ?? ((await g.item()) as string);
   let n = 0;
   const next = () => `2026-12-${String(++n).padStart(2, '0')}`;
   const receipt = await g.receive(

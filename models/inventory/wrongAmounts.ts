@@ -101,6 +101,24 @@ export async function wrongAmounts(
 ): Promise<WrongAmounts[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
+  const left = await leftByDocuments(fyo, toDate);
+  const { read, out } = await afterBills(fyo, toDate, account, left, gone);
+  // Issue 368: those with nothing on their goods, for an entry of others'.
+  for (const x of left)
+    if (!read.has(x.receipt) && x.withGoods && !x.withGoods.isZero())
+      out.push({ ...asLine(x), isApart: true });
+  await addKin(fyo, out);
+  return out;
+}
+
+/** Those of the receipts with a bill that put something on goods. */
+async function afterBills(
+  fyo: Fyo,
+  toDate: string,
+  account: string,
+  left: LeftOpen[],
+  gone?: GonePart[]
+): Promise<{ read: { has(receipt: string): boolean }; out: WrongAmounts[] }> {
   const invoices = (
     (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
       fields: [
@@ -159,7 +177,7 @@ export async function wrongAmounts(
     names.add(name);
     for (const item of x.items) items.add(item);
   }
-  if (!names.size) return [];
+  if (!names.size) return { read: names, out: [] };
 
   const receipts = new Map<string, Receipt>();
   for (const name of names)
@@ -207,7 +225,8 @@ export async function wrongAmounts(
   );
   await readLines(fyo, receipts, items, byName, yearOf, average);
   await readNotes(fyo, receipts, entries, toDate, yearOf);
-  const walked = await walk(fyo, entries, receipts, later, average);
+  const told = new Set(left.map((x) => x.receipt));
+  const walked = await walk(fyo, entries, receipts, later, average, told);
 
   // What the bills and notes put on goods gone, where those left.
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
@@ -258,8 +277,38 @@ export async function wrongAmounts(
     r.isRight = await isProvenRight(fyo, r, entries, stock, account, toDate);
     if (!r.isRight) r.cant ??= 'returned';
   }
-  const left = await leftByDocuments(fyo, toDate);
-  return result(fyo, receipts, walked, average, account, left);
+  const out = result(fyo, receipts, walked, average, account, left);
+  return { read: receipts, out };
+}
+
+/**
+ * The other receipts of the same goods, where some that have several prices
+ * went back. Elsewhere an entry for another receipt is for that one (366).
+ */
+async function addKin(fyo: Fyo, lines: WrongAmounts[]): Promise<void> {
+  const its = lines.filter((l) => l.open.length && l.byDocuments.length);
+  if (!its.length) return;
+  const read = async (filters: Record<string, unknown>) =>
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+      fields: ['parent', 'item'],
+      filters: filters as Record<string, string>,
+    })) as { parent: string; item: string }[];
+  const own = await read({ parent: ['in', its.flatMap((l) => l.receipts)] });
+  const all = await read({
+    item: ['in', [...new Set(own.map((r) => r.item))]],
+  });
+  const having = new Map<string, Set<string>>();
+  for (const { item, parent } of all)
+    having.set(item, (having.get(item) ?? new Set<string>()).add(parent));
+  const itemsOf = new Map<string, Set<string>>();
+  for (const { item, parent } of own)
+    itemsOf.set(parent, (itemsOf.get(parent) ?? new Set<string>()).add(item));
+  for (const l of its) {
+    const kin = l.receipts.flatMap((r) =>
+      [...(itemsOf.get(r) ?? [])].flatMap((i) => [...having.get(i)!])
+    );
+    l.kin = [...new Set(kin)].filter((r) => !l.receipts.includes(r));
+  }
 }
 
 /**
@@ -487,6 +536,32 @@ function result(
       ...partOf(line, rest, { ...none, open: its, isUnchecked: true }),
     ];
   };
+  const held = left.flatMap(({ receipt, items, amount, waitsFor }) =>
+    !amount && waitsFor ? [{ receipt, items, missing: waitsFor }] : []
+  );
+  /**
+   * While another receipt of the same goods had some sent back and waits for a
+   * document, an amount that no document says can be that one's.
+   */
+  const withoutHeld = (line: WrongAmounts): WrongAmounts[] => {
+    const unsure = line.receipts.filter((n) => !line.byDocuments.includes(n));
+    if (line.cant || !line.open.some((o) => unsure.includes(o.receipt)))
+      return [line];
+    const has = (item: string) =>
+      unsure.some((n) =>
+        [...receipts.get(n)!.goods.values()].some((g) => g.item === item)
+      );
+    const waitsFor = held
+      .filter((x) => !unsure.includes(x.receipt) && x.items.some(has))
+      .map(({ receipt, missing }) => ({ receipt, missing }));
+    if (!waitsFor.length) return [line];
+    const none = { cost: [], stock: [], moved: [] };
+    const open = line.open.filter((o) => !unsure.includes(o.receipt));
+    return [
+      ...partOf(line, unsure, { ...none, open: [], cant: 'waits', waitsFor }),
+      ...partOf(line, line.byDocuments, { ...none, open, isUnchecked: true }),
+    ];
+  };
   const out: WrongAmounts[] = [];
   for (const top of receipts.keys()) {
     if (root(top) !== top) continue;
@@ -518,6 +593,9 @@ function result(
       returns: [],
       isUnchecked: false,
       hasFreeBack: false,
+      waitsFor: [],
+      kin: [],
+      isApart: false,
     };
     if (mine.every((r) => r.isRight)) continue;
     // Beside one that is right, the walk's amounts aren't for all of them.
@@ -569,7 +647,7 @@ function result(
     const { open } = offBy(mine, (r) => r.right, slack, account, saidOf);
     out.push(...agreedLines(line, byDay.open, open, slack));
   }
-  return out;
+  return out.flatMap(withoutHeld);
 }
 
 /**

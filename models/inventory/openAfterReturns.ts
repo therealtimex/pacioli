@@ -44,9 +44,13 @@ export interface LeftOpen extends Omit<OpenAfterReturn, 'amount'> {
   withGoods: Money | null;
   /** Free goods went back, and no debit note has them. */
   hasFreeBack: boolean;
+  /** Which document is still to come, while one is. */
+  waitsFor: Missing | null;
 }
 
 type Row = Record<string, string | number | null>;
+/** `both`: one of them, or another document. */
+export type Missing = 'bill' | 'note' | 'both';
 
 const near = (n: number) => Math.round(n * 1e6) / 1e6;
 const keyOf = (r: Row) => `${String(r.item)}\u0000${String(r.batch ?? '')}`;
@@ -112,6 +116,9 @@ export function asLine(x: LeftOpen): WrongAmounts {
     byDocuments: [x.receipt],
     isUnchecked: true,
     hasFreeBack: x.hasFreeBack,
+    waitsFor: [],
+    kin: [],
+    isApart: false,
   };
 }
 
@@ -239,6 +246,18 @@ export async function leftAfterReturns(
           )
       )
     );
+    const missingOf = (all: Set<string>): Missing => {
+      const is = { bill: false, note: false };
+      for (const key of all) {
+        const kept = near(
+          units(came, [r], key, true) - units(sent, mine.back, key, true)
+        );
+        const billed = units(invoiced, mine.bills, key, true);
+        is.bill ||= billed < kept;
+        is.note ||= near(billed - units(invoiced, its, key, true)) > kept;
+      }
+      return is.bill === is.note ? 'both' : is.bill ? 'bill' : 'note';
+    };
     const prices = pricesOf(came, r);
     const items = [...prices.keys()].filter(
       (key) => units(sent, mine.back, key) > 0
@@ -271,8 +290,8 @@ export async function leftAfterReturns(
         return near(got - back_) !== near(billed - noted);
       });
     });
-    const isTold =
-      mine.bills.length > 0 && isClosed && !isToCome && isAtPrices(mine.bills);
+    // Without a bill it is closed when all went back: none is to come.
+    const isTold = isClosed && !isToCome && isAtPrices(mine.bills);
     const papers = [
       { schemaName: PurchaseReceipt, name: String(r.name) },
       ...mine.back.map((x) => ({
@@ -294,6 +313,7 @@ export async function leftAfterReturns(
       amount,
       withGoods: amount,
       isToCome,
+      waitsFor: isClosed && !isToCome ? null : missingOf(keys),
       hasFreeBack: items.some((key) => {
         const free = (rows: Row[], of: Row[]) =>
           near(units(rows, of, key) - units(rows, of, key, true));

@@ -197,9 +197,9 @@ const CORRECTED_LATER: HouseholdWords = {
 };
 // Its entries don't clear 3389: the line's own amounts would be wrong to name.
 const ENTRIES_OFF: HouseholdWords = {
-  en: "Entries that name {named} move 3389: {entries}. Counting them, 3389 has {amount} too much on its {side} side. Ask your accountant to check them: an entry may be in twice or be for something else, or an entry that takes another back may lack the receipt's number. Make no further entry on 3389 for this receipt before that.",
-  vi: 'Các bút toán có ghi {named} làm thay đổi 3389: {entries}. Tính cả các bút toán này, 3389 đang thừa {amount} bên {side}. Hãy nhờ kế toán kiểm tra: có thể một bút toán bị ghi hai lần hoặc ghi cho việc khác, hoặc bút toán đảo thiếu số phiếu nhập. Trước khi kiểm tra xong, đừng lập thêm bút toán trên 3389 cho phiếu nhập này.',
-  pl: 'Zapisy, które podają {named}, zmieniają 3389: {entries}. Po ich uwzględnieniu 3389 ma o {amount} za dużo po stronie {side}. Poproś księgowego o ich sprawdzenie: zapis może być podwójny lub dotyczyć czegoś innego albo zapis cofający inny może nie mieć numeru przyjęcia. Do tego czasu nie rób kolejnych zapisów na 3389 dla tego przyjęcia.',
+  en: "Entries that name {named} move 3389: {entries}. Counting them, 3389 has {amount} too much on its {side} side. Ask your accountant to check them: an entry may be in twice or be for something else, or an entry that takes another back may lack the receipt's number. Make no further entry on 3389 for {receipts} before that.",
+  vi: 'Các bút toán có ghi {named} làm thay đổi 3389: {entries}. Tính cả các bút toán này, 3389 đang thừa {amount} bên {side}. Hãy nhờ kế toán kiểm tra: có thể một bút toán bị ghi hai lần hoặc ghi cho việc khác, hoặc bút toán đảo thiếu số phiếu nhập. Trước khi kiểm tra xong, đừng lập thêm bút toán trên 3389 cho {receipts}.',
+  pl: 'Zapisy, które podają {named}, zmieniają 3389: {entries}. Po ich uwzględnieniu 3389 ma o {amount} za dużo po stronie {side}. Poproś księgowego o ich sprawdzenie: zapis może być podwójny lub dotyczyć czegoś innego albo zapis cofający inny może nie mieć numeru przyjęcia. Do tego czasu nie rób kolejnych zapisów na 3389 dla {receipts}.',
 };
 /** Issue 368: the same, where the documents can have left an amount too. */
 const OR_DOCUMENTS: HouseholdWords = {
@@ -211,15 +211,15 @@ const DEBIT_SIDE: HouseholdWords = { en: 'debit', vi: 'Nợ', pl: 'Wn' };
 const CREDIT_SIDE: HouseholdWords = { en: 'credit', vi: 'Có', pl: 'Ma' };
 // Issue 366: one with the number, and one of the same amount without it.
 const TWICE: HouseholdWords = {
-  en: "Goods of {receipts}: the correction may be in twice. Counting {entries}, 3389 is right. {possible} has the same amount, but not the receipt's number. If it is a correction too, 3389 has {amount} too much on its {side} side, and one of them has to be taken back. If it is for something else, nothing is left to do. Ask your accountant, and make no further entry on 3389 for this receipt before that. The line stays in this list also when it is for something else.",
-  vi: 'Hàng của {receipts}: có thể bút toán sửa đã bị ghi hai lần. Tính cả {entries}, 3389 đã đúng. {possible} có cùng số tiền nhưng không ghi số phiếu nhập. Nếu đó cũng là bút toán sửa thì 3389 đang thừa {amount} bên {side} và phải hủy hoặc đảo một bút toán. Nếu bút toán đó dành cho việc khác thì không cần làm gì thêm. Hãy hỏi kế toán, và trước đó đừng lập thêm bút toán trên 3389 cho phiếu nhập này. Dòng này vẫn còn trong danh sách kể cả khi bút toán đó dành cho việc khác.',
-  pl: 'Towar z {receipts}: korekta może być zapisana dwa razy. Z uwzględnieniem {entries} 3389 jest prawidłowe. {possible} ma tę samą kwotę, ale bez numeru przyjęcia. Jeśli to też korekta, 3389 ma o {amount} za dużo po stronie {side} i jeden z zapisów trzeba cofnąć. Jeśli dotyczy czegoś innego, nie trzeba nic więcej robić. Zapytaj księgowego i do tego czasu nie rób kolejnych zapisów na 3389 dla tego przyjęcia. Ten wiersz zostaje na liście także wtedy, gdy zapis dotyczy czegoś innego.',
+  en: "Goods of {receipts}: the correction may be in twice. Counting {entries}, 3389 is right. {possible} has the same amount, but not the receipt's number. If it is a correction too, 3389 has {amount} too much on its {side} side, and one of them has to be taken back. If it is for something else, nothing is left to do. Ask your accountant, and make no further entry on 3389 for {receipts} before that. The line stays in this list also when it is for something else.",
+  vi: 'Hàng của {receipts}: có thể bút toán sửa đã bị ghi hai lần. Tính cả {entries}, 3389 đã đúng. {possible} có cùng số tiền nhưng không ghi số phiếu nhập. Nếu đó cũng là bút toán sửa thì 3389 đang thừa {amount} bên {side} và phải hủy hoặc đảo một bút toán. Nếu bút toán đó dành cho việc khác thì không cần làm gì thêm. Hãy hỏi kế toán, và trước đó đừng lập thêm bút toán trên 3389 cho {receipts}. Dòng này vẫn còn trong danh sách kể cả khi bút toán đó dành cho việc khác.',
+  pl: 'Towar z {receipts}: korekta może być zapisana dwa razy. Z uwzględnieniem {entries} 3389 jest prawidłowe. {possible} ma tę samą kwotę, ale bez numeru przyjęcia. Jeśli to też korekta, 3389 ma o {amount} za dużo po stronie {side} i jeden z zapisów trzeba cofnąć. Jeśli dotyczy czegoś innego, nie trzeba nic więcej robić. Zapytaj księgowego i do tego czasu nie rób kolejnych zapisów na 3389 dla {receipts}. Ten wiersz zostaje na liście także wtedy, gdy zapis dotyczy czegoś innego.',
 };
 /** One with the number, and later its exact opposite without it. */
 const MAYBE_BACK: HouseholdWords = {
-  en: "Goods of {receipts}: the correction may have been taken back. Counting {entries}, 3389 is right. {back} is the exact opposite of a correction, but doesn't have the receipt's number. If it takes the correction back, 3389 has {amount} too much on its {side} side, and {names} has to be cancelled, or taken back by an entry that gives the number {names} and not the receipt's. If it is for something else, nothing is left to do. Ask your accountant, and make no further entry on 3389 for this receipt before that. The line stays in this list also when it is for something else.",
-  vi: 'Hàng của {receipts}: có thể bút toán sửa đã bị đảo lại. Tính cả {entries}, 3389 đã đúng. {back} ngược hoàn toàn với một bút toán sửa nhưng không ghi số phiếu nhập. Nếu đó là bút toán đảo thì 3389 đang thừa {amount} bên {side} và phải hủy {names}, hoặc đảo bằng một bút toán ghi số {names} và không ghi số phiếu nhập. Nếu bút toán đó dành cho việc khác thì không cần làm gì thêm. Hãy hỏi kế toán, và trước đó đừng lập thêm bút toán trên 3389 cho phiếu nhập này. Dòng này vẫn còn trong danh sách kể cả khi bút toán đó dành cho việc khác.',
-  pl: 'Towar z {receipts}: korekta mogła zostać cofnięta. Z uwzględnieniem {entries} 3389 jest prawidłowe. {back} to dokładna odwrotność korekty, ale bez numeru przyjęcia. Jeśli cofa korektę, 3389 ma o {amount} za dużo po stronie {side} i trzeba anulować {names} albo cofnąć zapisem, który podaje numer {names}, a nie numer przyjęcia. Jeśli dotyczy czegoś innego, nie trzeba nic więcej robić. Zapytaj księgowego i do tego czasu nie rób kolejnych zapisów na 3389 dla tego przyjęcia. Ten wiersz zostaje na liście także wtedy, gdy zapis dotyczy czegoś innego.',
+  en: "Goods of {receipts}: the correction may have been taken back. Counting {entries}, 3389 is right. {back} is the exact opposite of a correction, but doesn't have the receipt's number. If it takes the correction back, 3389 has {amount} too much on its {side} side, and {names} has to be cancelled, or taken back by an entry that gives the number {names} and not the receipt's. If it is for something else, nothing is left to do. Ask your accountant, and make no further entry on 3389 for {receipts} before that. The line stays in this list also when it is for something else.",
+  vi: 'Hàng của {receipts}: có thể bút toán sửa đã bị đảo lại. Tính cả {entries}, 3389 đã đúng. {back} ngược hoàn toàn với một bút toán sửa nhưng không ghi số phiếu nhập. Nếu đó là bút toán đảo thì 3389 đang thừa {amount} bên {side} và phải hủy {names}, hoặc đảo bằng một bút toán ghi số {names} và không ghi số phiếu nhập. Nếu bút toán đó dành cho việc khác thì không cần làm gì thêm. Hãy hỏi kế toán, và trước đó đừng lập thêm bút toán trên 3389 cho {receipts}. Dòng này vẫn còn trong danh sách kể cả khi bút toán đó dành cho việc khác.',
+  pl: 'Towar z {receipts}: korekta mogła zostać cofnięta. Z uwzględnieniem {entries} 3389 jest prawidłowe. {back} to dokładna odwrotność korekty, ale bez numeru przyjęcia. Jeśli cofa korektę, 3389 ma o {amount} za dużo po stronie {side} i trzeba anulować {names} albo cofnąć zapisem, który podaje numer {names}, a nie numer przyjęcia. Jeśli dotyczy czegoś innego, nie trzeba nic więcej robić. Zapytaj księgowego i do tego czasu nie rób kolejnych zapisów na 3389 dla {receipts}. Ten wiersz zostaje na liście także wtedy, gdy zapis dotyczy czegoś innego.',
 };
 /** After both TWICE and MAYBE_BACK, when their amounts add up to nothing. */
 const BACK_AND_NEW: HouseholdWords = {
@@ -427,6 +427,35 @@ const WAITS: HouseholdWords = {
   en: "Goods of {receipts} went back, and not everything is billed yet, the debit note isn't in yet, or the bill has other prices than the receipt. Until then Pacioli can't tell what is off on 3389: make no entry for it. Look here again after the debit note, or ask your accountant.",
   vi: 'Hàng của {receipts} đã trả lại nhà cung cấp, nhưng chưa có đủ hóa đơn, chưa có chứng từ trả lại hàng mua, hoặc hóa đơn có giá khác phiếu nhập. Khi chưa xong các việc đó, Pacioli không xác định được 3389 lệch bao nhiêu: đừng lập bút toán cho số tiền này. Hãy xem lại ở đây sau khi có chứng từ trả lại hàng mua, hoặc hỏi kế toán.',
   pl: 'Towar z {receipts} wrócił do dostawcy, ale nie wszystko jest jeszcze zafakturowane, nie ma jeszcze faktury korygującej albo faktura ma inne ceny niż przyjęcie. Do tego czasu Pacioli nie może stwierdzić, jaka kwota na 3389 jest błędna: nie rób dla niej zapisu. Sprawdź tu ponownie po fakturze korygującej albo zapytaj księgowego.',
+};
+/** Another receipt of the same goods waits: an amount here can be that one's. */
+const WAITS_FOR: HouseholdWords = {
+  en: "Pacioli can't tell yet whether 3389 is right for {receipts}. Some of the same goods went back to the supplier from {others}, and this isn't in yet: {missing}. Make no entry on 3389 for {receipts} before that. Then look here again.",
+  vi: 'Pacioli chưa xác định được 3389 đã đúng đối với {receipts} hay chưa. Một phần hàng cùng loại của {others} đã trả lại nhà cung cấp, và còn thiếu: {missing}. Trước khi có đủ, đừng lập bút toán trên 3389 cho {receipts}. Sau đó hãy xem lại ở đây.',
+  pl: 'Pacioli nie może jeszcze stwierdzić, czy 3389 jest prawidłowe dla {receipts}. Część takiego samego towaru z {others} wróciła do dostawcy, a brakuje jeszcze: {missing}. Do tego czasu nie rób zapisu na 3389 dla {receipts}. Potem sprawdź tu ponownie.',
+};
+const MISSING: Record<'bill' | 'note' | 'both', HouseholdWords> = {
+  bill: {
+    en: 'the bill for {receipt}',
+    vi: 'hóa đơn mua hàng của {receipt}',
+    pl: 'faktura do {receipt}',
+  },
+  note: {
+    en: 'the debit note for {receipt}',
+    vi: 'chứng từ trả lại hàng mua của {receipt}',
+    pl: 'faktura korygująca do {receipt}',
+  },
+  both: {
+    en: 'a bill or the debit note for {receipt}',
+    vi: 'hóa đơn mua hàng hoặc chứng từ trả lại hàng mua của {receipt}',
+    pl: 'faktura lub faktura korygująca do {receipt}',
+  },
+};
+/** An entry for another receipt of the same goods, of another amount. */
+const FOR_KIN: HouseholdWords = {
+  en: '{entries} is for another goods receipt with the same goods, and may have corrected 3389 for {receipt} too. Make no further entry on 3389 for {receipt} before your accountant has looked.',
+  vi: '{entries} được lập cho phiếu nhập khác có cùng loại hàng, và có thể đã sửa luôn 3389 cho {receipt}. Đừng lập thêm bút toán trên 3389 cho {receipt} trước khi kế toán xem lại.',
+  pl: '{entries} dotyczy innego przyjęcia z takim samym towarem i mógł już skorygować 3389 także dla {receipt}. Nie rób kolejnych zapisów na 3389 dla {receipt}, zanim księgowy tego nie sprawdzi.',
 };
 /** After it, on a return. */
 const COST_UNKNOWN: HouseholdWords = {
@@ -786,7 +815,7 @@ export async function wrongAmountList(
   toDate: string,
   options: WrongAmountOptions = {}
 ): Promise<WrongAmountList | null> {
-  const found = await wrongAmounts(fyo, toDate, options.gone);
+  let found = await wrongAmounts(fyo, toDate, options.gone);
   if (!found.length) return null;
   const yearStart = await costYearStart(fyo, toDate);
   // Issue 369: one entry of its own puts these right, 3389 included. Month end
@@ -796,6 +825,11 @@ export async function wrongAmountList(
   const year = yearWords(yearStart);
   let entries = await entriesOnOpenGoods(fyo, '9999-12-31');
   let withAll = correctedAll(fyo, found, entries);
+  // The others of these are in Month end's list of goods returns.
+  found = found.filter((f) => {
+    const { possible, again, kin } = withAll.get(f)!;
+    return !f.isApart || [...possible, ...again, ...kin].some((o) => o.isKin);
+  });
   // 3389 is right and a cost account isn't.
   const isSplitBy = (f: WrongAmounts, by: Corrected) =>
     !f.cant &&
@@ -948,7 +982,17 @@ export async function wrongAmountList(
                   }),
                 ]
               : []),
-            fillReturnWords(WAITS, fill),
+            f.waitsFor.length
+              ? fillReturnWords(WAITS_FOR, {
+                  receipts: fill.receipts,
+                  others: f.waitsFor.map((x) => x.receipt).join(', '),
+                  missing: listOf(
+                    f.waitsFor.map(({ receipt, missing }) =>
+                      fillReturnWords(MISSING[missing], { receipt })
+                    )
+                  ),
+                })
+              : fillReturnWords(WAITS, fill),
             ...(options.isReturn && isHere
               ? [fillReturnWords(COST_UNKNOWN, { year })]
               : []),
@@ -1123,6 +1167,7 @@ export async function wrongAmountList(
               ]
             : []),
           fillReturnWords(ENTRIES_OFF, {
+            receipts: fill.receipts,
             named: by.off.documents.join(', '),
             entries: named(by.off.entries),
             ...sideOf(fyo, by.off.amount),
@@ -1191,7 +1236,16 @@ export async function wrongAmountList(
     );
     const isMaybe = (receipt: string) =>
       possible.some((o) => o.receipt === receipt);
-    const isAsked = isOpenStill && inTime.open.some((o) => !isMaybe(o.receipt));
+    const kin = by.kin.filter(
+      (o) =>
+        !isMaybe(o.receipt) && inTime.open.some((x) => x.receipt === o.receipt)
+    );
+    const isAsked =
+      isOpenStill &&
+      inTime.open.some(
+        ({ receipt }) =>
+          !isMaybe(receipt) && !kin.some((o) => o.receipt === receipt)
+      );
     isOpen ||= isAsked;
     // An account that is off in two years needs one amount: both together.
     const before = f.cost.filter((c) => c.yearStart !== yearStart);
@@ -1259,8 +1313,14 @@ export async function wrongAmountList(
         amount: moneyToString(o.amount),
       })),
       entries: nameAndDate(by.entries),
-      possible: offersIn([...possible, ...again, ...undone]),
+      possible: offersIn([...possible, ...kin, ...again, ...undone]),
       words: joinWords([
+        ...[...new Set(kin.map((o) => o.receipt))].map((receipt) =>
+          fillReturnWords(FOR_KIN, {
+            entries: offered(kin.filter((o) => o.receipt === receipt)),
+            receipt,
+          })
+        ),
         ...inTime.open.flatMap(({ receipt, amount }) =>
           isMaybe(receipt)
             ? maybeWords(

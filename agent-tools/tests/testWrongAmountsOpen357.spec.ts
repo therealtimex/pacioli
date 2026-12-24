@@ -282,9 +282,9 @@ for (const method of METHODS)
   });
 
 const OFF = {
-  en: /Entries that name PREC-\d+ move 3389: .* Counting them, 3389 has [\d,]+ .* too much on its (debit|credit) side.*may be in twice .* Make no further entry on 3389 for this receipt before that\./,
-  vi: /Các bút toán có ghi PREC-\d+ làm thay đổi 3389: .* 3389 đang thừa [\d.]+ .* bên (Nợ|Có).* đừng lập thêm bút toán trên 3389 cho phiếu nhập này\./,
-  pl: /Zapisy, które podają PREC-\d+, zmieniają 3389: .* ma o [\d\s]+.* za dużo po stronie (Wn|Ma).* nie rób kolejnych zapisów na 3389 dla tego przyjęcia\./,
+  en: /Entries that name PREC-\d+ move 3389: .* Counting them, 3389 has [\d,]+ .* too much on its (debit|credit) side.*may be in twice .* Make no further entry on 3389 for PREC-\d+(, PREC-\d+)* before that\./,
+  vi: /Các bút toán có ghi PREC-\d+ làm thay đổi 3389: .* 3389 đang thừa [\d.]+ .* bên (Nợ|Có).* đừng lập thêm bút toán trên 3389 cho PREC-\d+(, PREC-\d+)*\./,
+  pl: /Zapisy, które podają PREC-\d+, zmieniają 3389: .* ma o [\d\s]+.* za dużo po stronie (Wn|Ma).* nie rób kolejnych zapisów na 3389 dla PREC-\d+(, PREC-\d+)*\./,
 };
 /** 1 sold on 632 and 2 used on 6422, or 3 used on 6422 alone. */
 const TWO = { 632: 10000, 6422: 20000 };

@@ -38,6 +38,8 @@ export interface Offer extends Correction {
   then: { account: string; amount: Money }[];
   /** Other receipts it fits: it corrects one of them at most. */
   also: string[];
+  /** It names another receipt of the same goods (issue 368). */
+  isKin: boolean;
 }
 /** An entry without a number that is the exact opposite of a correction. */
 export interface Undone extends Correction {
@@ -68,6 +70,12 @@ export interface Corrected {
   undone: Undone[];
   /** Entries that take another one back, so that neither counts. */
   back: Correction[];
+  /**
+   * Issue 368: entries that name another receipt of the same goods, and that
+   * its own amount doesn't explain. Here those of another amount; one of the
+   * same is in `possible` or `again`.
+   */
+  kin: Offer[];
   /** `entries` leave 3389 off by this, and the documents those on it name. */
   off: { amount: Money; documents: string[]; entries: Correction[] } | null;
 }
@@ -269,7 +277,10 @@ function withoutTakenBack(
   const back: Entry[] = [];
   const isFor = (b: Entry, e: Entry) => {
     const named = b.numbers.filter((x) => names.has(x));
-    return !named.length || named.includes(e.name);
+    if (named.length) return named.includes(e.name);
+    // Each for a document, and not the same one.
+    const [x, y] = [b.documents, e.documents];
+    return !x.length || !y.length || x.some((d) => y.includes(d));
   };
   for (const e of entries) {
     if (!left.includes(e)) continue;
@@ -287,7 +298,9 @@ function ofLine(
   fyo: Fyo,
   line: WrongAmounts,
   entries: Entry[],
-  all: WrongAmounts[]
+  all: WrongAmounts[],
+  /** Those for others of its goods: see `Corrected.kin`. */
+  kin: Entry[] = []
 ) {
   const out: Corrected = {
     done: false,
@@ -300,6 +313,7 @@ function ofLine(
     againBy: [],
     undone: [],
     back: [],
+    kin: [],
     off: null,
   };
   const fits = new Map<string, Offer[]>();
@@ -458,11 +472,11 @@ function ofLine(
       met.every((x) => !x.documents.length)
     );
   };
-  const bare = free.filter(
+  const bare = entries.filter(
     (e) =>
       ![...its, ...evened].includes(e) &&
-      !has(e, [...own, ...shared]) &&
-      isForThese(e)
+      (kin.includes(e) ||
+        (free.includes(e) && !has(e, [...own, ...shared]) && isForThese(e)))
   );
   const { left, back } = withoutTakenBack(bare, byName, isZero);
   out.back = [...withoutTakenBack(evened, byName, isZero).back, ...back]
@@ -489,25 +503,38 @@ function ofLine(
     !line.isUnchecked &&
     isZero(off + on(e, account)) &&
     !totalWith([...its, e]).length;
+  const offer = (e: Entry, receipt: string): Offer => ({
+    ...pick(e),
+    receipt,
+    text: e.text,
+    exact: isRightWith(e),
+    then:
+      line.stock.length || !isZero(off + on(e, account))
+        ? []
+        : shownWith([...its, e]),
+    also: [],
+    isKin: kin.includes(e),
+  });
   for (const { receipt, amount } of line.open)
     fits.set(
       receipt,
       left
         .filter((e) => fitsOpen(e, amount.float))
-        .map((e) => ({
-          ...pick(e),
-          receipt,
-          text: e.text,
-          exact: isRightWith(e),
-          then:
-            line.stock.length || !isZero(off + on(e, account))
-              ? []
-              : shownWith([...its, e]),
-          also: [],
-        }))
+        .map((e) => offer(e, receipt))
     );
-  if (!out.off)
+  if (!out.off) {
     out.possible = out.open.flatMap((o) => fits.get(o.receipt) ?? []);
+    out.kin = out.open.flatMap(({ receipt, amount }) =>
+      left
+        .filter(
+          (e) =>
+            kin.includes(e) &&
+            !fitsOpen(e, amount.float) &&
+            on(e, account) * amount.float < 0
+        )
+        .map((e) => offer(e, receipt))
+    );
+  }
   return { out, fits };
 }
 
@@ -517,10 +544,36 @@ export function correctedAll(
   all: WrongAmounts[],
   entries: Entry[]
 ): Map<WrongAmounts, Corrected> {
-  const each = all.map((line) => ({
+  const first = all.map((line) => ({
     line,
     ...ofLine(fyo, line, entries, all),
   }));
+  // Those that clear a line's own amount are for that one alone.
+  const used = new Set(
+    first.flatMap(({ line, out }) =>
+      line.open.length && !out.off ? out.entries.map((e) => e.name) : []
+    )
+  );
+  const names = new Set(entries.map((e) => e.name));
+  const isZero = (n: number) => Math.abs(n) < 10 ** -decimalsOf(fyo) / 2;
+  const each = first.map((x) => {
+    const its = entries.filter(
+      (e) =>
+        !used.has(e.name) &&
+        !x.out.entries.some((y) => y.name === e.name) &&
+        e.documents.some((d) => x.line.kin.includes(d))
+    );
+    // With those that name one of them: "takes back JV-1001".
+    const more = entries.filter(
+      (e) => !its.includes(e) && its.some((y) => namesDocument(e.text, y.name))
+    );
+    const all_ = [...its, ...more].sort(byDate);
+    const { left } = withoutTakenBack(all_, names, isZero);
+    const kin = its.filter((e) => left.includes(e));
+    return kin.length
+      ? { line: x.line, ...ofLine(fyo, x.line, entries, all, kin) }
+      : x;
+  });
   const wanted = each.flatMap((x) => x.out.possible);
   for (const { line, out, fits } of each) {
     for (const p of out.possible)
