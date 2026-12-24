@@ -331,19 +331,20 @@ async function billedAt(
  * Issue 355: how many units of `key` no bill of `receipt` is for now, by the
  * receipt's prices: what came in at each, less what went back and what is
  * billed but for what debit notes took off. Less than none: a debit note is to
- * come. Null when a document says a price that the receipt doesn't have, such
+ * come. `never`: that no bill was for at all. Null when a document says a price that the receipt doesn't have, such
  * as a bill at the average.
  */
 export async function openAtPrices(
   fyo: Fyo,
   receipt: string,
   key: string
-): Promise<{ price: number; units: number }[] | null> {
+): Promise<{ price: number; units: number; never: number }[] | null> {
   const its = await countAtPrices(fyo, receipt, key);
   return (
     its?.map((x) => ({
       price: x.price,
       units: units(x.came - x.back - x.billed + x.noted),
+      never: units(x.came - x.billed),
     })) ?? null
   );
 }

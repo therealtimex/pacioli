@@ -10,7 +10,7 @@
  */
 import { BillParts, rankOfGone } from './billParts';
 import type { BillOn, PlacedBill, PlacedRun, UnitEvent } from './billParts';
-import { isAtPrice, placesInOrder, unplaced } from './lineUnits';
+import { isAsDelivered, isAtPrice, placesInOrder, unplaced } from './lineUnits';
 import type { UnitsNow } from './lineUnits';
 import type { UnitsAt } from './valuation';
 
@@ -631,9 +631,12 @@ export class LineStory {
     );
     const open = total(lists.flat());
     const asked = round(lines.reduce((a, l) => a + l.units, 0));
-    // A first bill for just those that didn't go back says which did.
+    // A first bill for just those that didn't go back says which did, unless it
+    // is for what was delivered.
     const here = round(open - total(lists[lists.length - 1]));
-    if (!this.ranges.length && (asked >= open || asked === here)) return null;
+    if (!this.ranges.length && asked >= open) return null;
+    if (!this.ranges.length && asked === here && !this.isDelivered(lines))
+      return null;
     const own = lines.map((_, n) =>
       [...(posted.get(n) ?? [])].flatMap(([place, runs]) =>
         takeOut(
@@ -666,7 +669,8 @@ export class LineStory {
 
   /**
    * Issue 355: with this bill each unit that came in is billed or went back. So
-   * what the bills leave out is what went back, whatever the returns said. Not
+   * what the bills leave out is what went back, whatever the returns said; not
+   * when they are for what was delivered (`isAsDelivered`). Not
    * of units that had a bill then: those wait for their debit note. Nor where
    * an earlier version's bill is on others than its own: what has no bill then
    * doesn't say it.
@@ -695,7 +699,34 @@ export class LineStory {
     const never = (u: Units) => u.line === undefined;
     const all = this.sent.flatMap((s) => s.its);
     const isIt = rest && rest === total(all.filter(never));
-    return isIt ? this.sentAs(open, never) : [];
+    return isIt && !this.isDelivered(lines) ? this.sentAs(open, never) : [];
+  }
+
+  /** `isAsDelivered` for these lines of a bill and the bills before it. */
+  private isDelivered(lines: { units: number; price?: number }[]): boolean {
+    if (this.sent.some((s) => !s.atPrice || !s.atOwn)) return false;
+    const sent = this.sent.flatMap((s) => s.its);
+    const isOpen = (u: Units) => u.line === undefined;
+    const its = [...new Set(this.came.map((c) => c.price))].map((price) => {
+      const all = this.came.filter((c) => c.price === price);
+      const at = (list: Units[]) =>
+        total(list.filter((u) => isOpen(u) && this.isAt(u, price)));
+      return {
+        price,
+        came: round(all.reduce((a, c) => a + c.units, 0)),
+        left: at(this.lists().flat()),
+        back: at(sent),
+      };
+    });
+    for (const { units, price } of lines) {
+      const own = this.came.find((c) =>
+        isAtPrice(c.price, price ?? NaN, c.units, this.least)
+      );
+      const x = its.find((i) => i.price === own?.price);
+      if (!x) return false;
+      x.left = round(x.left - units);
+    }
+    return isAsDelivered(its);
   }
 
   /**

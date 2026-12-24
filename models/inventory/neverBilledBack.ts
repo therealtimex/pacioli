@@ -180,7 +180,14 @@ export class NeverBilled {
     const { noted, never, billed } = line;
     const at = line.at ? { at: line.at } : {};
     return [
-      { kind: 'billedBack', units: noted, noted: true, ...at, ...from },
+      {
+        kind: 'billedBack',
+        units: noted,
+        noted: true,
+        ...(line.own ? { linePrice: line.own.price } : {}),
+        ...at,
+        ...from,
+      },
       {
         kind: 'returned',
         units: never,
@@ -323,7 +330,8 @@ export class NeverBilled {
       parts,
       open: round(sum('in') - sum('returned') - sum('bill') + again),
       reopened: round(sum('note') - again),
-      each: all.div(String(sum('bill'))),
+      // None is billed where the bills were for goods that had gone back.
+      each: all.div(String(sum('bill') || 1)),
       byLine:
         valuationMethodOf(fyo) === 'FIFO' &&
         (await isBilledByLine(fyo, key, events)),

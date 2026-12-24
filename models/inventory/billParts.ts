@@ -29,7 +29,11 @@ import type { UnitsAt } from './valuation';
  */
 export type UnitEvent = {
   day?: string;
-  /** Issue 355, at average cost: units kept whose bill was for others. */
+  /**
+   * Issue 355, at average cost: units kept whose bill was for others. Issue
+   * 371: or whose bill was for units that a debit note took off it and that
+   * went back with this, where the note itself changed nothing on the goods.
+   */
   freed?: number;
 } & (
   | /** `price`: of each, as it came in. */
@@ -86,6 +90,8 @@ export type UnitEvent = {
       /** Issue 355: told by the price of the return's line, and that. */
       byLine?: boolean;
       price?: string;
+      /** Issue 371: of `noted` ones, the price of the return's line. */
+      linePrice?: string;
     }
   /**
    * `of`: the bill's name. `again`: of its units, those that a debit note took

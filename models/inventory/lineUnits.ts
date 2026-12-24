@@ -178,3 +178,20 @@ function addRun(out: PlacedBill, place: string, p: Piece, n: number) {
     });
   out.stock.set(place, at);
 }
+
+/** Units of one price: all that came in, those left out by bills, and back. */
+export interface AtPrice {
+  came: number;
+  left: number;
+  back: number;
+}
+
+/**
+ * Whether the bills are for what the supplier delivered, not for what was kept
+ * (issue 371): of each price for all that came in or for none, and what they
+ * leave out isn't what the goods returns say went back. Then the returns are
+ * right, and goods on the bills that went back wait for their debit note.
+ */
+export const isAsDelivered = (its: AtPrice[]): boolean =>
+  its.some((x) => x.left !== x.back) &&
+  its.every((x) => x.left === 0 || x.left === x.came);

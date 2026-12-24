@@ -98,8 +98,7 @@ for (const method of METHODS)
     await closeAll();
   });
 
-// Until issue 371 is solved: which units a new bill is for isn't told.
-test('no new bill while a debit note of these goods stands', async (t) => {
+test('no new bill for goods that a debit note took off a bill', async (t) => {
   for (const method of METHODS) {
     const c = await delivery(method, TWO);
     await c.run(['bill', TWO]);
@@ -113,7 +112,7 @@ test('no new bill while a debit note of these goods stands', async (t) => {
     ]);
     const why = await refused(() => draft(c, [1, 2]));
     t.match(why, /took some of it off a bill/, method);
-    t.match(why, /which units a new bill is for/);
+    t.match(why, /only be for goods that no bill was for yet/);
     await closeAll();
   }
 });

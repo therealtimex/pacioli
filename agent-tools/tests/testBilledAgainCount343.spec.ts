@@ -433,9 +433,9 @@ test('an item that a new bill can’t be for is left out, and the draft says it'
   );
   t.equal(d.notBilled?.length, 1, 'and it says what it left out');
   t.ok(
-    String(d.notBilled?.[0]).startsWith(
-      `${x.b}: ${x.r.name!} has it at more than one price`
-    ),
+    /^.*: PINV-\d+ took some of it off a bill, and .* has it at more than/.test(
+      String(d.notBilled?.[0])
+    ) && String(d.notBilled?.[0]).startsWith(`${x.b}: `),
     d.notBilled?.[0]
   );
 });

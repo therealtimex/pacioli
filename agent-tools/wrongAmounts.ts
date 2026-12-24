@@ -1018,6 +1018,11 @@ export async function wrongAmountList(
         const sum = open
           .filter((r) => f.receipts.includes(r.receipt))
           .reduce((a, r) => a.add(r.open), fyo.pesa(0));
+        // Issue 371: "0 is open" says nothing.
+        if (sum.isZero()) {
+          cant.push(f);
+          continue;
+        }
         lines.push({
           ...base,
           state: 'price',

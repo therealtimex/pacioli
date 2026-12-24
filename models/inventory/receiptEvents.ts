@@ -11,7 +11,7 @@ import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
-import { OpenByPrice } from './averagePrices';
+import { isAllBack, OpenByPrice } from './averagePrices';
 import { madePlace, SOLD, withoutThose } from './billParts';
 import type { BillOn, UnitEvent } from './billParts';
 import {
@@ -325,7 +325,8 @@ export async function receiptEvents(
             (opts.byLine && out.get(key)?.some(isByLine)) ||
             out.get(key)?.some(isBackByLine) ||
             (hasPrices(out.get(key) ?? []) &&
-              !(await isOnGoods(fyo, name, key)))
+              (isAllBack(out.get(key)!, eachOf(key).each, least) ||
+                !(await isOnGoods(fyo, name, key))))
           )
             tell(key, {
               kind: 'note',
@@ -487,7 +488,7 @@ export async function receiptEvents(
           kind: 'billedBack',
           units: noted,
           noted: true,
-          ...(price === undefined ? {} : { byLine: true }),
+          ...(price === undefined ? {} : { byLine: true, linePrice: price }),
           ...(its ? { at: its } : {}),
           ...from,
         });
@@ -559,9 +560,15 @@ export async function receiptEvents(
       const story = new OpenByPrice(least);
       const isMixed = hasPrices(own);
       const came = own.reduce((a, x) => (x.kind === 'in' ? a + x.units : a), 0);
+      /** Freed by goods going back: a bill can be for as many more now. */
+      let more = 0;
       for (const [i, e] of own.entries()) {
         if (e.kind !== 'bill') {
           const freed = story.add(e);
+          if (freed && e.kind === 'returned' && isMixed) {
+            e.freed = freed;
+            more = round(more + freed);
+          }
           // Units still in stock keep their part, unless it posted other lines'.
           if (freed && e.kind === 'note' && e.of) {
             const load = fyo.doc.getDoc(type, e.of);
@@ -572,6 +579,11 @@ export async function receiptEvents(
         const { back } = story.bill(e.each ?? []);
         const n = back.reduce((a, x) => a + x, 0);
         const asked = e.asked ?? e.units;
+        const extra = Math.min(more, round(asked - e.units));
+        if (extra > 0) {
+          more = round(more - extra);
+          Object.assign(e, { units: round(e.units + extra), asked });
+        }
         if (n > 0 && asked < came)
           Object.assign(e, {
             units: Math.min(e.units, round(asked - n)),

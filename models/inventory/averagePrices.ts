@@ -10,7 +10,7 @@
  * same way when one bill is for all that came in: each line has its own.
  */
 import { BillParts } from './billParts';
-import { isAtPrice } from './lineUnits';
+import { isAsDelivered, isAtPrice } from './lineUnits';
 import type { PlacedBill, UnitEvent } from './billParts';
 
 /** Goods of one price, with the same VAT or discount from their bill. */
@@ -48,6 +48,8 @@ type PricedUnits = { units: number; price?: number }[];
 export interface BilledSome {
   /** Of each of its lines, how many went back to the supplier before it. */
   back: number[];
+  /** Of `back`: as many that a debit note took off a bill were kept instead. */
+  again: number[];
 }
 
 /**
@@ -61,6 +63,12 @@ export class OpenByPrice {
     told: number;
     open: number;
     billed: number;
+    /** Of `billed`: a debit note took them off, and none had gone back. */
+    noted: number;
+    /** Of `noted`: their note changed nothing on the goods (its `units`: 0). */
+    silent: number;
+    /** Those of them that went back then: nothing more comes for them. */
+    settled: number;
     openBack: number;
     billedBack: number;
   }[] = [];
@@ -69,9 +77,12 @@ export class OpenByPrice {
 
   constructor(private readonly least: number) {}
 
-  /** How many units kept have no bill any more; only a debit note does that. */
+  /**
+   * How many units kept have no bill any more: a debit note does that, or goods
+   * going back that a `silent` one took off their bill.
+   */
   add(e: UnitEvent): number {
-    if (e.kind === 'note') return this.note(e.each ?? []);
+    if (e.kind === 'note') return this.note(e.each ?? [], !(e.units > 0));
     if (!(e.units > 0)) return 0;
     if (e.kind === 'in') {
       const same = this.all.find((c) => c.price === e.price);
@@ -82,37 +93,68 @@ export class OpenByPrice {
           told: e.units,
           open: e.units,
           billed: 0,
+          noted: 0,
+          silent: 0,
+          settled: 0,
           openBack: 0,
           billedBack: 0,
         });
     }
-    if (e.kind === 'returned' || (e.kind === 'billedBack' && !e.noted)) {
-      const price = e.kind === 'returned' ? e.own?.price : e.price;
+    if (e.kind === 'returned' || e.kind === 'billedBack') {
+      const price =
+        e.kind === 'returned' ? e.own?.price : e.price ?? e.linePrice;
       const its = price === undefined ? null : this.at(+price, e.units);
       if (!its) this.isTold = false;
       // More than came in at its price: those are of the others.
       let more = e.units;
-      for (const c of its ? [its, ...this.all] : []) more = this.send(c, more);
+      const silent = () => this.all.reduce((a, c) => a + c.silent, 0);
+      const was = silent();
+      for (const c of its ? [its, ...this.all] : [])
+        more = this.send(c, more, e.kind === 'billedBack' && !!e.noted);
+      if (e.kind === 'returned') return round(was - silent());
     }
     return 0;
   }
 
   bill(lines: PricedUnits): BilledSome {
     if (!this.isTold || this.all.length < 2)
-      return { back: lines.map(() => 0) };
+      return { back: lines.map(() => 0), again: lines.map(() => 0) };
     this.closeWith(lines);
+    const again: number[] = [];
     const back = lines.map(({ units, price }) => {
       const c = this.at(price, units);
-      if (!c) return 0;
+      if (!c) {
+        again.push(0);
+        return 0;
+      }
       const here = Math.min(units, c.open);
       const gone = Math.min(round(units - here), c.openBack);
+      const kept = Math.min(gone, c.noted);
+      again.push(kept);
+      c.noted = round(c.noted - kept);
+      c.silent = Math.min(c.silent, c.noted);
       c.open = round(c.open - here);
       c.billed = round(c.billed + here);
       c.openBack = round(c.openBack - gone);
       c.billedBack = round(c.billedBack + gone);
       return gone;
     });
-    return { back };
+    return { back, again };
+  }
+
+  /**
+   * Issue 371: whether a debit note for `lines` is only for goods that had gone
+   * back and that a bill was for: it changes nothing on the goods then.
+   */
+  isAllBack(lines: PricedUnits): boolean {
+    if (!this.isTold || !lines.length) return false;
+    const left = new Map(this.all.map((c) => [c, c.billedBack]));
+    return lines.every(({ units, price }) => {
+      const c = this.at(price, units);
+      if (!c || left.get(c)! < units) return false;
+      left.set(c, round(left.get(c)! - units));
+      return true;
+    });
   }
 
   private at(price: number | undefined, units: number) {
@@ -123,7 +165,22 @@ export class OpenByPrice {
     );
   }
 
-  private send(c: OpenByPrice['all'][number], units: number): number {
+  /** `isTold`: their note took them off the goods, so not the `silent` ones. */
+  private send(
+    c: OpenByPrice['all'][number],
+    asked: number,
+    isTold: boolean
+  ): number {
+    // Those that a debit note took off a bill first: their note is in.
+    const noted = Math.min(c.noted, asked);
+    c.silent = Math.min(
+      c.silent,
+      round(isTold ? c.noted - noted : Math.max(0, c.silent - noted))
+    );
+    c.noted = round(c.noted - noted);
+    c.settled = round(c.settled + noted);
+    c.billed = round(c.billed - noted);
+    const units = round(asked - noted);
     const open = Math.min(c.open, units);
     const billed = Math.min(c.billed, round(units - open));
     c.open = round(c.open - open);
@@ -133,7 +190,7 @@ export class OpenByPrice {
     return round(units - open - billed);
   }
 
-  private note(lines: PricedUnits): number {
+  private note(lines: PricedUnits, isSilent: boolean): number {
     let freed = 0;
     for (const { units, price } of lines) {
       const c = this.at(price, units);
@@ -145,6 +202,9 @@ export class OpenByPrice {
       c.openBack = round(c.openBack - open);
       c.billed = round(c.billed - open);
       c.open = round(c.open + open);
+      const kept = Math.min(round(units - billed - open), c.billed - c.noted);
+      c.noted = round(c.noted + kept);
+      if (isSilent) c.silent = round(c.silent + kept);
       freed = round(freed + open);
     }
     return freed;
@@ -152,7 +212,7 @@ export class OpenByPrice {
 
   /**
    * As `LineStory.closeWith`: what this bill and those before it leave out is
-   * what went back, whatever the returns said.
+   * what went back, whatever the returns said; not when it is as delivered.
    */
   private closeWith(lines: PricedUnits) {
     const rest = new Map(this.all.map((c) => [c, round(c.open + c.openBack)]));
@@ -166,6 +226,13 @@ export class OpenByPrice {
     const left = sum(rest.values());
     const open = sum(this.all.map((c) => c.openBack));
     if (!left || left !== open) return;
+    const its = this.all.map((c) => ({
+      came: round(c.open + c.openBack + c.billed + c.billedBack + c.settled),
+      // Credited: a bill for them again doesn't bill others.
+      left: round(rest.get(c)! + c.noted + c.settled),
+      back: c.openBack,
+    }));
+    if (isAsDelivered(its)) return;
     for (const c of this.all) {
       const n = rest.get(c)!;
       c.open = round(c.open + c.openBack - n);
@@ -180,11 +247,24 @@ export function billedSome(
   lines: PricedUnits,
   least: number
 ): BilledSome {
+  return storyOf(events, least).bill(lines);
+}
+
+/** Issue 371: `OpenByPrice.isAllBack` after `events`. */
+export function isAllBack(
+  events: UnitEvent[],
+  lines: PricedUnits,
+  least: number
+): boolean {
+  return storyOf(events, least).isAllBack(lines);
+}
+
+function storyOf(events: UnitEvent[], least: number): OpenByPrice {
   const story = new OpenByPrice(least);
   for (const e of events)
     if (e.kind === 'bill') story.bill(e.each ?? []);
     else story.add(e);
-  return story.bill(lines);
+  return story;
 }
 
 /** Units of a line, where parts of units were taken off it. */
