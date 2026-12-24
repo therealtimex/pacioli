@@ -6079,6 +6079,25 @@ export default language({
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
+    'close.openAfterReturns.title':
+      'Số phiếu nhập có hàng đã trả lại nhà cung cấp mà tài khoản hàng đã nhận, chưa có hóa đơn vẫn còn số tiền: {count}. Bạn vẫn làm tiếp được.',
+    'close.openAfterReturns.why':
+      'Các phiếu nhập này có cùng một mặt hàng với nhiều giá, hoặc có một phần là hàng tặng, và một phần đã trả lại. Tất cả hàng đã có hóa đơn hoặc đã trả lại, và chứng từ trả lại hàng mua đã đủ. Số tiền dưới đây sẽ không tự hết.',
+    'close.openAfterReturns.more':
+      '{receipt} ({party}), {items}: giá vốn của hàng còn lại, đã bán hoặc đã dùng đang thiếu {amount}.',
+    'close.openAfterReturns.less':
+      '{receipt} ({party}), {items}: giá vốn của hàng còn lại, đã bán hoặc đã dùng đang thừa {amount}.',
+    'close.openAfterReturns.ask':
+      'Hãy nhờ kế toán lập một bút toán cho mỗi phiếu nhập và cho họ xem phần chi tiết bên dưới. Nếu đã có bút toán, hãy nhờ họ kiểm tra bút toán đó trước khi lập thêm.',
+    'close.openAfterReturns.details': 'Chi tiết cho kế toán',
+    'close.openAfterReturns.debitCost':
+      '{receipt}: ghi Nợ {cost}, ghi Có {account}, {amount}.',
+    'close.openAfterReturns.creditCost':
+      '{receipt}: ghi Nợ {account}, ghi Có {cost}, {amount}.',
+    'close.openAfterReturns.rule':
+      'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Nếu đã có bút toán đúng nhưng không ghi số hoặc ghi ngày muộn hơn, đừng lập lại: phiếu nhập có thể vẫn còn trong danh sách, nhưng không cần làm gì thêm.',
+    'close.openAfterReturns.stock':
+      'Nếu còn hàng trong kho hoặc có hàng đã dùng, sau đó kế toán phân bổ số tiền này. Hàng trong kho được xuất rồi nhập lại trong cùng một ngày, nhập theo giá trị đúng, với tài khoản đối ứng là {cost}, không phải {account}. Phần của hàng đã dùng được ghi vào tài khoản chi phí của số hàng đó.',
     'close.heldVat.title': 'Số hóa đơn có thuế GTGT chờ thanh toán đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.row': '{invoice}: các lần thanh toán và bút toán đã chuyển {moved} thuế GTGT từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
     'close.heldVat.first': 'Nếu trước đây đã có bút toán điều chỉnh việc này mà không liên kết với hóa đơn, hãy hủy bút toán đó trước. Nếu tháng của bút toán đó đã khóa, kế toán ghi một bút toán đảo lại, cũng không liên kết.',
@@ -7583,6 +7602,8 @@ export default language({
       'Chiết khấu của hóa đơn mua hàng trên hàng còn tồn kho',
     'stock.entry.notedInStock':
       'Chứng từ trả lại hàng mua cho hàng còn tồn kho: hàng giữ nguyên giá trị',
+    'stock.entry.otherLineInStock':
+      'Chênh lệch giá của hàng đã trả lại nhà cung cấp',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',
@@ -7888,6 +7909,18 @@ export default language({
       'Chứng từ trả lại hàng mua là cho hàng của một dòng khác trên hóa đơn, mà ở đây không còn đủ hàng của dòng đó. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
     'receiptDiscount.returnLineLess':
       'Chứng từ trả lại hàng mua là cho hàng của một dòng khác trên hóa đơn, mà ở đây không còn đủ hàng của dòng đó. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn thấp hơn {amount}.',
+    'receiptDiscount.returnFor':
+      'Phiếu trả hàng này trả lại hàng nhận theo {receipt}.',
+    'receiptDiscount.returnForPosted':
+      'Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}.',
+    'receiptDiscount.billFor':
+      'Hóa đơn này dành cho hàng nhận theo {receipt}.',
+    'receiptDiscount.billForPosted':
+      'Hóa đơn này đã ghi cho hàng nhận theo {receipt}.',
+    'receiptDiscount.billLineMore':
+      'Hàng đã được trả lại nhà cung cấp trước khi có hóa đơn này, theo giá khác với giá của số hàng mà hóa đơn này không tính. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
+    'receiptDiscount.billLineLess':
+      'Hàng đã được trả lại nhà cung cấp trước khi có hóa đơn này, theo giá khác với giá của số hàng mà hóa đơn này không tính. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn thấp hơn {amount}.',
     'receiptDiscount.whereStock':
       "{inStock} vào hàng còn tồn kho",
     'receiptDiscount.whereSold':

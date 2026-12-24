@@ -470,3 +470,38 @@ test('issue 337: a debit note for another line than the goods sent back', async 
       t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
     }
 });
+
+test('issue 358: with only a difference in price, nothing of Vietnamese rules', async (t) => {
+  const start = {
+    return: 'This return',
+    note: 'This debit note',
+    bill: 'This bill',
+  };
+  for (const kind of ['return', 'note', 'bill'] as const)
+    for (const posted of [false, true])
+      for (const otherLine of ['40000.00', '-40000.00']) {
+        const its = {
+          receipt: 'PREC-SYN-1',
+          posted,
+          rows: [],
+          otherLine,
+          ...(kind === 'bill' ? {} : { kind }),
+        } as ReceiptDiscount;
+        const en = await said(its);
+        t.ok(
+          en.startsWith(start[kind]) &&
+            en.includes('PREC-SYN-1') &&
+            /40,000/.test(en) &&
+            !en.includes('-40,000') &&
+            en.includes(otherLine.startsWith('-') ? 'less' : 'more'),
+          en
+        );
+        for (const lang of ['en', 'vi', 'pl'] as const) {
+          const text = await said(its, lang);
+          t.notOk(
+            /receiptDiscount\.|VN-Q12|Vietnam|[{}]/.test(text),
+            `${lang}: ${text}`
+          );
+        }
+      }
+});

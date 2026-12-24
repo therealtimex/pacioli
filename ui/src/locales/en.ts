@@ -6224,6 +6224,25 @@ export default language({
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
     'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
+    'close.openAfterReturns.title':
+      'Receipts with goods sent back to the supplier, and an amount left on goods received, not yet invoiced: {count}. It stops nothing here.',
+    'close.openAfterReturns.why':
+      'These receipts have the same goods at several prices, or some of them for free, and some went back. Everything is billed or sent back, and the debit notes are in. The amount below won’t clear by itself.',
+    'close.openAfterReturns.more':
+      '{receipt} ({party}), {items}: the goods you kept, sold or used cost too little by {amount}.',
+    'close.openAfterReturns.less':
+      '{receipt} ({party}), {items}: the goods you kept, sold or used cost too much by {amount}.',
+    'close.openAfterReturns.ask':
+      'Ask your accountant for one journal entry for each receipt, and show them the details below. If there is an entry already, have it checked before another one is made.',
+    'close.openAfterReturns.details': 'Details for your accountant',
+    'close.openAfterReturns.debitCost':
+      '{receipt}: debit {cost}, credit {account}, {amount}.',
+    'close.openAfterReturns.creditCost':
+      '{receipt}: debit {account}, credit {cost}, {amount}.',
+    'close.openAfterReturns.rule':
+      'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or a bill’s or debit note’s, count here, and only from their date on. If the right entry is in already, but without a number or with a later date, don’t make it again: the receipt can stay listed, but nothing is left to do.',
+    'close.openAfterReturns.stock':
+      'If some of these goods are still in stock or were used, your accountant then shares the amount. Goods in stock go out and in again on one day, in at their right value, with {cost} as the other account, not {account}. For goods used, it goes to the account they were used on.',
     'close.heldVat.title': 'Invoices whose payments moved the wrong amount of held VAT: {count}. It stops nothing here.',
     'close.heldVat.row': '{invoice}: its payments and entries moved {moved} of VAT from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
     'close.heldVat.first': 'If an entry was made for this already without a link to the invoice, cancel that entry first. If its month is locked, your accountant reverses it with a new entry, also without a link.',
@@ -7753,6 +7772,8 @@ export default language({
       "The purchase invoice's discount on goods still in stock",
     'stock.entry.notedInStock':
       'A debit note for goods still in stock: they keep their value',
+    'stock.entry.otherLineInStock':
+      'A difference in price for goods that went back to the supplier',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
@@ -8059,6 +8080,18 @@ export default language({
       'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} more.',
     'receiptDiscount.returnLineLess':
       'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} less.',
+    'receiptDiscount.returnFor':
+      'This return sends back goods received with {receipt}.',
+    'receiptDiscount.returnForPosted':
+      'This return sent back goods received with {receipt}.',
+    'receiptDiscount.billFor':
+      'This bill is for goods received with {receipt}.',
+    'receiptDiscount.billForPosted':
+      'This bill was for goods received with {receipt}.',
+    'receiptDiscount.billLineMore':
+      'Goods went back to the supplier before this bill came, at another price than the goods that this bill leaves out. So the goods you kept, sold or used cost {amount} more.',
+    'receiptDiscount.billLineLess':
+      'Goods went back to the supplier before this bill came, at another price than the goods that this bill leaves out. So the goods you kept, sold or used cost {amount} less.',
     'receiptDiscount.whereStock':
       "{inStock} onto the goods still in stock",
     'receiptDiscount.whereSold':

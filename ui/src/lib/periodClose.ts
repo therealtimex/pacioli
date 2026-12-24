@@ -165,6 +165,8 @@ export interface PeriodCloseCheck {
   lateBills?: { count: number; bills: LateBill[] };
   /** Receipts with a bill's part in the wrong place; a reminder. */
   wrongAmounts?: WrongAmountList;
+  /** Issue 358: an amount left after goods went back; a reminder. */
+  openAfterReturns?: OpenAfterReturns;
   /** Issue 353: invoices whose payments moved held VAT wrongly; a reminder. */
   heldTaxWrong?: { count: number; invoices: HeldTaxWrong[] };
   /**
@@ -282,9 +284,28 @@ export function readFirst(c: PeriodCloseCheck): boolean {
   const { notes, ask } = yearStartNotes(c);
   return (
     !!c.wrongAmounts?.count ||
+    !!c.openAfterReturns?.count ||
     !!c.heldTaxWrong?.count ||
     notes.length + ask.length > 0
   );
+}
+
+/** models/inventory/openAfterReturns.ts; the amounts as text. */
+export interface OpenAfterReturns {
+  count: number;
+  /** Goods received, not yet invoiced. */
+  account: string;
+  /** Cost of goods sold. */
+  cost: string;
+  receipts: {
+    receipt: string;
+    date: string;
+    party: string;
+    items: string[];
+    documents: { schemaName: string; name: string }[];
+    /** Above 0: on its debit side, so the goods cost too little. */
+    amount: string;
+  }[];
 }
 
 /** agent-tools/heldTaxWrong.ts; the amounts as text. */

@@ -23,9 +23,10 @@ export interface StockLedgerEntry {
   referenceName: string;
   /**
    * Issue 221: a purchase invoice's discount on goods still in stock. Issue
-   * 323: a debit note for units still in stock, which keep their value.
+   * 323: a debit note for units still in stock, which keep their value. Issue
+   * 358: goods of another line went back than a document names.
    */
-  what?: 'discountInStock' | 'notedInStock';
+  what?: 'discountInStock' | 'notedInStock' | 'otherLineInStock';
 }
 
 export interface StockLedgerView {

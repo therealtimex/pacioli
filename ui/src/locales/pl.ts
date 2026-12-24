@@ -6604,6 +6604,25 @@ export default language({
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
     'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
+    'close.openAfterReturns.title':
+      'Przyjęcia z towarem odesłanym do dostawcy, po których na koncie towarów otrzymanych, jeszcze niezafakturowanych została kwota: {count}. Niczego tu nie blokuje.',
+    'close.openAfterReturns.why':
+      'Te przyjęcia mają ten sam towar po kilku cenach albo częściowo za darmo, a część wróciła do dostawcy. Wszystko jest zafakturowane albo odesłane, a faktury korygujące już są. Kwota poniżej nie zniknie sama.',
+    'close.openAfterReturns.more':
+      '{receipt} ({party}), {items}: towary zatrzymane, sprzedane lub zużyte kosztują za mało o {amount}.',
+    'close.openAfterReturns.less':
+      '{receipt} ({party}), {items}: towary zatrzymane, sprzedane lub zużyte kosztują za dużo o {amount}.',
+    'close.openAfterReturns.ask':
+      'Poproś księgowego o jeden zapis dla każdego przyjęcia i przekaż szczegóły poniżej. Jeśli zapis już jest, trzeba go sprawdzić, zanim powstanie kolejny.',
+    'close.openAfterReturns.details': 'Szczegóły dla księgowego',
+    'close.openAfterReturns.debitCost':
+      '{receipt}: Wn {cost}, Ma {account}, {amount}.',
+    'close.openAfterReturns.creditCost':
+      '{receipt}: Wn {account}, Ma {cost}, {amount}.',
+    'close.openAfterReturns.rule':
+      'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem faktury lub faktury korygującej, i dopiero od ich daty. Jeśli prawidłowy zapis już jest, ale bez numeru albo z późniejszą datą, nie rób go ponownie: przyjęcie może zostać na liście, ale nie trzeba nic więcej robić.',
+    'close.openAfterReturns.stock':
+      'Jeśli część tych towarów jest jeszcze w magazynie lub została zużyta, księgowy dzieli potem tę kwotę. Towary w magazynie wydaje się i przyjmuje ponownie tego samego dnia, po prawidłowej wartości, z kontem przeciwstawnym {cost}, a nie {account}. Część dotycząca towarów zużytych trafia na konto, na które je zużyto.',
     'close.heldVat.title': 'Faktury, w których płatności błędnie przeniosły VAT wstrzymany do zapłaty: {count}. Niczego tu nie blokuje.',
     'close.heldVat.row': '{invoice}: płatności i zapisy przeniosły {moved} VAT z {held} na {account}, a prawidłowa kwota to {right}. Zapis, jeśli jest potrzebny: {amount}, Wn {debit}, Ma {credit}.',
     'close.heldVat.first': 'Jeśli wprowadzono już zapis korygujący bez powiązania z fakturą, najpierw go anuluj. Jeśli jego miesiąc jest zablokowany, księgowy odwraca go nowym zapisem, też bez powiązania.',
@@ -8195,6 +8214,8 @@ export default language({
       'Rabat z faktury zakupu na towar nadal w magazynie',
     'stock.entry.notedInStock':
       'Faktura korygująca zakupu za towar nadal w magazynie: zachowuje on swoją wartość',
+    'stock.entry.otherLineInStock':
+      'Różnica ceny towarów, które wróciły do dostawcy',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
@@ -8506,6 +8527,18 @@ export default language({
       'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
     'receiptDiscount.returnLineLess':
       'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
+    'receiptDiscount.returnFor':
+      'Ten zwrot odsyła towary otrzymane z {receipt}.',
+    'receiptDiscount.returnForPosted':
+      'Ten zwrot odesłał towary otrzymane z {receipt}.',
+    'receiptDiscount.billFor':
+      'Ta faktura dotyczy towarów otrzymanych z {receipt}.',
+    'receiptDiscount.billForPosted':
+      'Ta faktura dotyczyła towarów otrzymanych z {receipt}.',
+    'receiptDiscount.billLineMore':
+      'Zanim przyszła ta faktura, do dostawcy wróciły towary po innej cenie niż te, które faktura pomija. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
+    'receiptDiscount.billLineLess':
+      'Zanim przyszła ta faktura, do dostawcy wróciły towary po innej cenie niż te, które faktura pomija. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
     'receiptDiscount.whereStock':
       "{inStock} do towarów wciąż w magazynie",
     'receiptDiscount.whereSold':

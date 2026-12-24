@@ -22,6 +22,7 @@
  */
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
+import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
 import YearStartNotice from '../components/YearStartNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
@@ -618,6 +619,11 @@ const owner = computed(hasOwnerMenu);
               <WrongAmountsNotice
                 v-if="check.data.value.wrongAmounts"
                 :list="check.data.value.wrongAmounts"
+              />
+              <OpenAfterReturnsNotice
+                v-if="check.data.value.openAfterReturns"
+                :list="check.data.value.openAfterReturns"
+                :currency="check.data.value.currency"
               />
               <HeldTaxWrongNotice
                 v-if="check.data.value.heldTaxWrong"

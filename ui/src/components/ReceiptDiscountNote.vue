@@ -27,6 +27,9 @@
  *
  * Issue 337: a debit note can be for another line than the one whose goods
  * went back first. It says what the goods the company kept change by.
+ *
+ * Issue 358: a bill can leave out other goods than went back, too. That is so
+ * in every country, so with no rows it says nothing of Vietnam's rules.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -111,7 +114,15 @@ const soldOf = (r: ReceiptDiscount['rows'][number]) =>
 const backAmount = computed(() =>
   amt(back.value.replace(/^-/, ''), props.currency)
 );
+/** Issue 358: it only moves an amount between the goods of its lines. */
+const onlyMoves = computed(
+  () => Boolean(props.discount.otherLine) && !props.discount.rows.length
+);
 const lead = computed(() => {
+  if (onlyMoves.value)
+    return t(`receiptDiscount.${props.discount.kind ?? 'bill'}For${posted()}`, {
+      receipt: props.discount.receipt,
+    });
   if (props.discount.kind === 'return')
     return t(
       `receiptDiscount.${
@@ -235,7 +246,11 @@ const lead = computed(() => {
         {{
           t(
             `receiptDiscount.${
-              discount.kind === 'return' ? 'returnLine' : 'otherLine'
+              discount.kind === 'return'
+                ? 'returnLine'
+                : discount.kind === 'note'
+                ? 'otherLine'
+                : 'billLine'
             }${discount.otherLine.startsWith('-') ? 'Less' : 'More'}`,
             { amount: amt(discount.otherLine.replace(/^-/, ''), currency) }
           )
@@ -317,7 +332,7 @@ const lead = computed(() => {
       >
         {{ t('receiptDiscount.notExpense', { account }) }}
       </p>
-      <template v-if="!discount.vat">
+      <template v-if="!discount.vat && !onlyMoves">
         <p class="mt-1 text-sm" data-test="receipt-discount-why">
           {{ t('receiptDiscount.why') }}
         </p>
