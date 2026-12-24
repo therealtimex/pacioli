@@ -50,7 +50,7 @@ async function shown(list: WrongAmountList) {
 
 test('wrong amounts: each line in the server’s words, its documents as links', async (t) => {
   const { links, text, items, html } = await shown(WRONG_LIST);
-  t.equal(items, 2, 'the corrected one is no item of the list');
+  t.equal(items, 3, 'the corrected one is no item of the list');
   t.ok(text.includes(wordsIn(WRONG_OPEN.words, 'en')));
   t.ok(text.includes(wordsIn(WRONG_CANT_TELL.words, 'en')));
   t.ok(text.includes(wordsIn(WRONG_CORRECTED.words, 'en')));
@@ -65,6 +65,14 @@ test('wrong amounts: each line in the server’s words, its documents as links',
     'PurchaseInvoice/PINV-1031',
     // #357: again, beside the amount on 3389
     'PurchaseReceipt/PREC-1012',
+    // issue 366: the entry that may be the correction, first
+    'JournalEntry/JV-1004',
+    'PurchaseReceipt/PREC-1005',
+    'PurchaseReceipt/PREC-1005',
+    'JournalEntry/JV-1004',
+    'PurchaseReceipt/PREC-1005',
+    'PurchaseInvoice/PINV-1022',
+    'PurchaseReceipt/PREC-1005',
     'PurchaseReceipt/PREC-1015',
     'PurchaseInvoice/PINV-1036',
     'PurchaseReceipt/PREC-1018',
@@ -73,7 +81,7 @@ test('wrong amounts: each line in the server’s words, its documents as links',
     'PurchaseInvoice/PINV-1027',
     'JournalEntry/JV-1011',
   ]);
-  t.ok(/can't check: 2\./.test(text), 'the count without the corrected one');
+  t.ok(/can't check: 3\./.test(text), 'the count without the corrected one');
   t.ok(html.includes('data-level="note"'));
 });
 

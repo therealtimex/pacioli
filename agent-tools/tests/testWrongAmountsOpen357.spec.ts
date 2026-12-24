@@ -15,8 +15,8 @@ import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { wrongAmountList } from '../wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
+import { books, Y26, Y27 } from './wrongAmountBooks357';
 
-const [Y26, Y27] = ['2026-12-31', '2027-12-31'];
 const AFTER = {
   en: /make a journal entry between the same cost account and 3389, after the stock/,
   vi: /lập một bút toán giữa chính tài khoản chi phí đó và 3389, sau khi sửa hàng tồn kho/,
@@ -34,77 +34,6 @@ const OTHER = {
 };
 const LANGS = ['en', 'vi', 'pl'] as const;
 
-/**
- * 10 at 100,000 and VAT in the cost, billed on 14 December; 4 sent back.
- * `sold` on 632, `used` on 6422, before the bill. `inside`: another's company.
- */
-async function books(method: Any, sold = 0, used = 0, inside?: Any) {
-  const g = inside ?? ((await goods(method, 'household')) as Any);
-  const a = (await g.item()) as string;
-  const r = await g.receive(
-    [{ item: a, quantity: 10, rate: 100000 }],
-    '2026-12-01'
-  );
-  await g.billOf(r, '2026-12-14', { [a]: {} });
-  if (sold) await g.ship(a, '2026-12-05', sold);
-  if (used) await g.issue(a, '2026-12-05', used);
-  await g.sendBack(r, a, '2026-12-06', 4);
-  const list = (d = Y26) => wrongAmountList(g.fyo, d);
-  const mine = async (d = Y26) =>
-    (await list(d))!.lines.find((l) => l.receipts.includes(r.name))!;
-  const outAndIn = async (code: string, date = Y26) => {
-    const [s] = (await mine()).stock;
-    for (const [movementType, place, value] of [
-      ['MaterialIssue', 'fromLocation', s.booked],
-      ['MaterialReceipt', 'toLocation', s.right],
-    ])
-      await g.post('StockMovement', { movementType, date: day(date) }, [
-        {
-          item: a,
-          [place]: g.location,
-          quantity: s.units,
-          rate: Number(value) / s.units,
-          account: g.acc(code),
-        },
-      ]);
-  };
-  /** `cost`: the account, or what each one gets. */
-  const entry = async (
-    amount: number,
-    date = Y26,
-    cost: string | Record<string, number> = '632',
-    remark = `for ${r.name as string}`
-  ) => {
-    const d = g.fyo.doc.getNewDoc('JournalEntry', {
-      entryType: 'Journal Entry',
-      date: day(date),
-      userRemark: remark,
-    }) as Any;
-    for (const [code, n] of [
-      ['3389', amount],
-      ...(typeof cost === 'string'
-        ? ([[cost, -amount]] as const)
-        : Object.entries(cost)),
-    ] as const)
-      await d.append('accounts', {
-        account: g.acc(code),
-        debit: g.fyo.pesa(Math.max(n, 0)),
-        credit: g.fyo.pesa(Math.max(-n, 0)),
-      });
-    await d.sync();
-    await d.submit();
-    return d as Any;
-  };
-  /** What 3389 has in the books, less what the 4 sent back are worth. */
-  const off = async () =>
-    (
-      (await g.fyo.db.getAllRaw('AccountingLedgerEntry', {
-        fields: ['debit', 'credit'],
-        filters: { account: g.acc('3389') },
-      })) as Any[]
-    ).reduce((n, x) => n + Number(x.debit) - Number(x.credit), 0) - 440000;
-  return { g, a, r, list, mine, outAndIn, entry, off };
-}
 const open = (l: Any) => l.lines[0].open.map((o: Any) => Number(o.amount));
 
 for (const method of METHODS) {
@@ -116,7 +45,6 @@ for (const method of METHODS) {
       t.match(before.advice![l], OTHER[l], `${l}: the other account`);
       t.match(before.advice![l], AFTER[l], `${l}: then 3389`);
       t.notOk(ALONE[l].test(before.advice![l]));
-      t.notOk(/only when all/.test(before.advice![l]), 'one receipt');
       t.equal(
         before.steps.filter((s) => AFTER[l].test(s[l])).length,
         1,
@@ -231,9 +159,16 @@ for (const method of METHODS)
         const l = await x.mine(Y27);
         t.deepEqual(
           l.cost.map((c) => [c.account, Number(c.amount)]),
-          [[x.g.acc('632'), 70000]]
+          [
+            [x.g.acc('632'), 70000],
+            [x.g.acc('6422'), -40000],
+          ]
         );
-        t.match(l.words.en, EARLIER.en);
+        t.match(
+          l.words.en,
+          /earlier year: 632.* \(70,000 đồng too high\), 6422.* \(70,000 đồng too low\)\./
+        );
+        t.match(l.words.en, SPLIT.en);
       } else {
         t.equal((await x.list(Y27))?.count ?? 0, 0, `${code}: the line ends`);
         t.equal(await x.off(), 0, 'and 3389 is right');
@@ -241,23 +176,30 @@ for (const method of METHODS)
     }
   });
 
-/** 3389 can be right with the line still there: then not a second time. */
-const NOT_AGAIN = {
-  en: /when that one entry gives each .* If 3389 is corrected already with another split, the line stays: don't make the entry again\./,
-  vi: /khi một bút toán đó ghi đúng .* Nếu 3389 đã được sửa rồi nhưng phân bổ khác, .* dòng này vẫn còn: đừng lập lại bút toán\./,
-  pl: /gdy ten jeden zapis .* Jeśli 3389 jest już skorygowane, ale w innym podziale, pozycja pozostaje: nie rób tego zapisu ponownie\./,
+/** Issue 366: 3389 is right and a cost account isn't: nothing more on 3389. */
+const SPLIT = {
+  en: /3389 is right for PREC-\d+ with JV-.*: make no further entry on it\. The amount isn't divided/,
+  vi: /3389 đã đúng đối với PREC-\d+ nhờ JV-.*: đừng lập thêm bút toán trên 3389\. Số tiền chưa được phân bổ/,
+  pl: /3389 jest już prawidłowe dla PREC-\d+ dzięki JV-.*: nie rób na nim kolejnych zapisów\. Kwota nie jest rozdzielona/,
+};
+const MAYBE = {
+  en: /^JV-\d+ \(.*\) may have corrected 3389 for PREC-\d+ already.* If it is the correction, .* If it isn't, /,
+  vi: /^JV-\d+ \(.*\) có thể đã sửa 3389 cho PREC-\d+.* Nếu đó là bút toán sửa .* Nếu không phải /,
+  pl: /^JV-\d+ \(.*\): możliwe, że 3389 dla PREC-\d+ .* Jeśli to korekta, .* Jeśli nie, /,
 };
 
 test('two cost accounts: both named, shared in one entry', async (t) => {
   const x = await books('FIFO', 1, 2);
   const [y26, y27] = [(await x.list())!, (await x.list(Y27))!];
   t.equal(y26.lines[0].cost.length, 2, 'December: its own two');
-  t.match(y27.lines[0].words.en, /Cost account: (6422.*, 632|632.*, 6422)/);
+  t.match(
+    y27.lines[0].words.en,
+    /Cost account: (6422.* too low\), 632|632.* too low\), 6422)/
+  );
   for (const l of [y26, y27]) {
     t.match(l.advice!.en, /shares the amount between them in that one entry/);
     t.match(l.advice!.vi, /phân bổ số tiền giữa hai tài khoản đó ngay trong/);
     t.match(l.advice!.pl, /rozdziela kwotę między nie w tym jednym zapisie/);
-    for (const lang of LANGS) t.match(l.advice![lang], NOT_AGAIN[lang], lang);
   }
 });
 
@@ -311,8 +253,11 @@ for (const method of METHODS)
       const now = (await x.list())!;
       t.equal(now.count, state === 'corrected' ? 0 : 1, what);
       if (l.state === 'open')
-        for (const lang of LANGS)
-          t.match(now.advice![lang], NOT_AGAIN[lang], `${what}: ${lang}`);
+        for (const lang of LANGS) {
+          const words = state === 'possible' ? MAYBE : SPLIT;
+          t.match(l.words[lang], words[lang], `${what}: ${lang}`);
+          t.doesNotMatch(now.advice![lang], ALONE[lang], 'no step on 3389');
+        }
       if (date !== JAN) continue;
       const next = (await x.list(Y27))!;
       t.deepEqual(
@@ -337,9 +282,9 @@ for (const method of METHODS)
   });
 
 const OFF = {
-  en: /Entries that name PREC-\d+ move 3389: .* Counting them, 3389 is off by [\d,]+ .*may be in twice .* Make no further entry on 3389 for this receipt before that\./,
-  vi: /Các bút toán có ghi PREC-\d+ làm thay đổi 3389: .* 3389 đang lệch [\d.]+ .* đừng lập thêm bút toán trên 3389 cho phiếu nhập này\./,
-  pl: /Zapisy, które podają PREC-\d+, zmieniają 3389: .* różni się od prawidłowej kwoty o [\d\s]+.* nie rób kolejnych zapisów na 3389 dla tego przyjęcia\./,
+  en: /Entries that name PREC-\d+ move 3389: .* Counting them, 3389 has [\d,]+ .* too much on its (debit|credit) side.*may be in twice .* Make no further entry on 3389 for this receipt before that\./,
+  vi: /Các bút toán có ghi PREC-\d+ làm thay đổi 3389: .* 3389 đang thừa [\d.]+ .* bên (Nợ|Có).* đừng lập thêm bút toán trên 3389 cho phiếu nhập này\./,
+  pl: /Zapisy, które podają PREC-\d+, zmieniają 3389: .* ma o [\d\s]+.* za dużo po stronie (Wn|Ma).* nie rób kolejnych zapisów na 3389 dla tego przyjęcia\./,
 };
 /** 1 sold on 632 and 2 used on 6422, or 3 used on 6422 alone. */
 const TWO = { 632: 10000, 6422: 20000 };
@@ -351,7 +296,7 @@ type Made = [number, Record<string, number>, string?, string?];
 const ON_632: Made = [-30000, { 632: 30000 }];
 const BACK: Made = [30000, { 632: -30000 }];
 const RIGHT: Made = [-30000, TWO];
-type State = 'corrected' | 'correctedLater' | 'open' | 'off' | 'none';
+type State = 'corrected' | 'correctedLater' | 'open' | 'off' | 'twice' | 'none';
 /** [what, one or two accounts, entries, 3389 off, December, its next year]. */
 const HISTORIES: [string, Any, Made[], number, State, State][] = [
   ['one, shared rightly', TWO, [RIGHT], 0, 'corrected', 'none'],
@@ -366,7 +311,7 @@ const HISTORIES: [string, Any, Made[], number, State, State][] = [
     'corrected',
     'none',
   ],
-  ['all on 632', TWO, [ON_632], 0, 'open', 'open'],
+  ['all on 632', TWO, [ON_632], 0, 'open', 'none'],
   ['all on 632, then a right one', TWO, [ON_632, RIGHT], -30000, 'off', 'off'],
   [
     'all on 632, then a right one in January',
@@ -448,7 +393,7 @@ const HISTORIES: [string, Any, Made[], number, State, State][] = [
     [ON_632, [30000, { 6422: -30000 }], RIGHT],
     0,
     'open',
-    'open',
+    'none',
   ],
   [
     'a right one, and 5,000 for something else',
@@ -459,7 +404,7 @@ const HISTORIES: [string, Any, Made[], number, State, State][] = [
     'off',
   ],
   ['20,000 for 30,000', ONE, [[-20000, { 6422: 20000 }]], 10000, 'off', 'off'],
-  // Pacioli can't tell it from an entry for another receipt.
+  // It may be for something else: the owner is told of both (issue 366).
   [
     'a right one twice, the second without the number',
     ONE,
@@ -468,8 +413,8 @@ const HISTORIES: [string, Any, Made[], number, State, State][] = [
       [-30000, ONE, Y26, 'x'],
     ],
     -30000,
-    'corrected',
-    'none',
+    'twice',
+    'twice',
   ],
 ];
 
@@ -496,7 +441,7 @@ for (const method of METHODS)
           continue;
         }
         if (day === Y26 || state !== 'corrected')
-          t.equal(l!.state, state === 'off' ? 'open' : state, day);
+          t.equal(l!.state, /off|twice/.test(state) ? 'open' : state, day);
         if (state === 'off') {
           t.deepEqual(
             l!.entries.map((e) => e.name),
@@ -510,9 +455,15 @@ for (const method of METHODS)
           }
         } else {
           t.doesNotMatch(l!.words.en, OFF.en, day);
-          if (state === 'open')
+          if (state === 'twice')
+            t.match(
+              l!.words.en,
+              /may be in twice.*30,000 đồng too much on its credit side/
+            );
+          // Taken back, nothing is in: the line is as before any entry.
+          if (state === 'open' && its.length && off === 0)
             for (const lang of LANGS)
-              t.match(list!.advice![lang], NOT_AGAIN[lang], `${day}: ${lang}`);
+              t.match(l!.words[lang], SPLIT[lang], `${day}: ${lang}`);
         }
       }
       if (y26 !== 'off') return;
@@ -520,6 +471,12 @@ for (const method of METHODS)
       t.match((await x.list())!.advice!.en, /If a return for 2026 is filed/);
       const sum = its.reduce((k, e) => k + made[all.indexOf(e)][0], 30000);
       t.equal(Number(n.replace(/\D/g, '')), Math.abs(sum), 'the amount');
+      t.ok(
+        (await x.list())!.lines[0].words.en.includes(
+          `its ${sum > 0 ? 'debit' : 'credit'} side`
+        ),
+        'and the side'
+      );
     });
 
 test('entries together: the one too many cancelled', async (t) => {
@@ -678,14 +635,12 @@ async function two(method: Any, bills: DocValueMap[], back: [number, number]) {
     );
   return { list, outAndIn, by };
 }
-const MANY = /The line changes only when all the entries are in/;
 const DISCOUNT = { itemDiscountPercent: 20, setItemDiscountAmount: false };
 
 for (const method of METHODS)
   test(`357, ${method}: two receipts, all out and in with 3389`, async (t) => {
     const both = await two(method, [{}, {}], [4, 3]);
     t.deepEqual(await both.by(), { 1: -40000, 2: -30000 });
-    t.match((await both.list())!.advice!.en, MANY, 'more than one entry');
     await both.outAndIn();
     t.equal(await both.list(), null, 'both too low: the line ends');
 

@@ -722,7 +722,7 @@ export interface WrongAmountLine {
   receipts: string[];
   documents: string[];
   entries: { name: string; date: string }[];
-  possible: { name: string; date: string }[];
+  possible: { name: string; date: string; text: string }[];
   words: { en: string; vi: string; pl: string };
 }
 export interface WrongAmountList {

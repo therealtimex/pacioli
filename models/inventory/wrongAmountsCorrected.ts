@@ -1,14 +1,17 @@
 /**
- * The entries an accountant posted for a wrong amount (wrongAmounts.ts) that
- * no stock is part of: goods went back to the supplier, and the cost of goods
- * sold and "goods received, not yet invoiced" (3389) are off by the same sum.
- * Pacioli doesn't make such an entry. So all posted entries count together
- * that move 3389 and carry the number of the receipt, the bill or the debit
- * note, and the line is done when their sum clears 3389 and each cost account
- * (issue 357). One without a number that moves exactly the amount is only a
- * possible one.
+ * What the accountant's entries leave of a wrong amount (wrongAmounts.ts):
+ * goods went back to the supplier, and the cost of goods sold and "goods
+ * received, not yet invoiced" (3389) are off by the same sum. Pacioli doesn't
+ * make such an entry.
+ *
+ * One rule (issues 357 and 366): what is off is what is off now, with all
+ * posted entries that move 3389 and carry the number of the receipt, the bill
+ * or the debit note. An entry of the same amount without a number may be the
+ * correction, so it is only offered, and nobody is asked for another one
+ * before a person has looked.
  */
 import type { Fyo } from 'fyo';
+import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { receivedNotBilledAccount } from './receiptDiscount';
@@ -21,24 +24,170 @@ export interface Correction {
   /** What it does to each cost account: below 0 it lowers it. */
   cost: { account: string; amount: Money }[];
 }
+/** An entry without a number that has a receipt's amount. */
+export interface Offer extends Correction {
+  receipt: string;
+  /** Its reference and remark. */
+  text: string;
+  /** With it, 3389 and each cost account are right. */
+  exact: boolean;
+  /** With it only 3389 is right: what each cost account is then off by. */
+  then: { account: string; amount: Money }[];
+  /** Other receipts it fits: it corrects one of them at most. */
+  also: string[];
+}
+/** An entry without a number that is the exact opposite of a correction. */
+export interface Undone extends Correction {
+  text: string;
+  /** For which receipts that correction is. */
+  receipts: string[];
+  /** If it takes the correction back, 3389 is off by this. */
+  amount: Money;
+}
 export interface Corrected {
   /** `entries` together take back all of the line's amounts. */
   done: boolean;
   /** Those that name one of the line's documents. */
   entries: Correction[];
-  /** The sum is right, but it names no document of the line. */
-  possible: Correction[];
-  /** What 3389 is off by with `entries`, and the documents they name. */
-  off: { amount: Money; documents: string[] } | null;
+  /** Each cost account over all years, with `entries`; without those at 0. */
+  total: { account: string; amount: Money }[];
+  /** Accounts that aren't a cost and that `entries` put something on. */
+  elsewhere: string[];
+  /** What is off on 3389 with `entries`; as without, for several with `off`. */
+  open: WrongAmounts['open'];
+  /** For a receipt that is still off, and that no entry names. */
+  possible: Offer[];
+  /** For a receipt that `entries` put right: it may be in twice. */
+  again: Offer[];
+  /** Then 3389 is off by this: once for receipts with the same amount. */
+  againBy: { receipts: string[]; amount: Money }[];
+  /** For a correction among `entries`: it may have been taken back. */
+  undone: Undone[];
+  /** Entries that take another one back, so that neither counts. */
+  back: Correction[];
+  /** `entries` leave 3389 off by this, and the documents those on it name. */
+  off: { amount: Money; documents: string[]; entries: Correction[] } | null;
 }
 
-interface Entry {
+export interface Entry {
   name: string;
   date: string;
   text: string;
+  /** Documents in the books, by their number or a supplier's own. */
+  documents: string[];
+  /** Every number in its text, also another journal entry's. */
+  numbers: string[];
   /** Debit less credit, by account. */
   net: Map<string, number>;
+  /** Those of its accounts that are costs. */
+  costs: Set<string>;
 }
+
+/** A stock movement isn't one: a correction can name the stock's own. */
+const NUMBERED = [
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.Shipment,
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.Payment,
+];
+const tokensOf = (text: string) =>
+  (text.match(/[\p{L}\p{N}](?:[\p{L}\p{N}./_-]*[\p{L}\p{N}])?/gu) ?? []).filter(
+    (x) => x.length > 3 && /\p{N}/u.test(x) && /[^\p{N}./]/u.test(x)
+  );
+
+/**
+ * The documents each number belongs to, without journal entries. A cancelled
+ * one is none any more, and goods sent back are their receipt's.
+ */
+async function documentsOf(
+  fyo: Fyo,
+  numbers: string[]
+): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>();
+  if (!numbers.length) return found;
+  const put = (number: string, name: string) =>
+    found.set(number, [...(found.get(number) ?? []), name]);
+  for (const table of NUMBERED)
+    for (const { name, returnAgainst } of (await fyo.db.getAllRaw(table, {
+      fields: [
+        'name',
+        ...(table === ModelNameEnum.PurchaseReceipt ? ['returnAgainst'] : []),
+      ],
+      filters: { name: ['in', numbers], cancelled: false },
+    })) as { name: string; returnAgainst?: string | null }[])
+      put(name, returnAgainst || name);
+  for (const x of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'supplierReference'],
+    filters: { supplierReference: ['in', numbers], cancelled: false },
+  })) as { name: string; supplierReference: string }[])
+    put(x.supplierReference, x.name);
+  return found;
+}
+
+const linesOf = async (fyo: Fyo, filters: Record<string, unknown>) =>
+  (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceName', 'account', 'debit', 'credit'],
+    filters: {
+      referenceType: ModelNameEnum.JournalEntry,
+      reverted: false,
+      ...filters,
+    } as Record<string, string | boolean>,
+  })) as {
+    referenceName: string;
+    account: string;
+    debit: string;
+    credit: string;
+  }[];
+
+async function entriesNamed(fyo: Fyo, names: string[]): Promise<Entry[]> {
+  if (!names.length) return [];
+  const heads = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'referenceNumber', 'userRemark'],
+    filters: { name: ['in', names], submitted: true, cancelled: false },
+  })) as Record<string, string | null>[];
+  const rows = await linesOf(fyo, { referenceName: ['in', names] });
+  const costs = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: {
+          name: ['in', [...new Set(rows.map((r) => r.account))]],
+          rootType: AccountRootTypeEnum.Expense,
+        },
+      })) as { name: string }[]
+    ).map((a) => a.name)
+  );
+  const textOf = (h: Record<string, string | null>) =>
+    [h.referenceNumber, h.userRemark]
+      .map((x) => (x ?? '').trim())
+      .filter(Boolean)
+      .join(', ');
+  const documents = await documentsOf(fyo, [
+    ...new Set(heads.flatMap((h) => tokensOf(textOf(h)))),
+  ]);
+  return heads.map((h) => {
+    const net = new Map<string, number>();
+    for (const r of rows.filter((x) => x.referenceName === h.name))
+      net.set(
+        r.account,
+        (net.get(r.account) ?? 0) + Number(r.debit) - Number(r.credit)
+      );
+    const text = textOf(h);
+    return {
+      name: h.name!,
+      date: String(h.date ?? '').slice(0, 10),
+      text,
+      documents: tokensOf(text).flatMap((x) => documents.get(x) ?? []),
+      numbers: tokensOf(text),
+      net,
+      costs: new Set([...net.keys()].filter((a) => costs.has(a))),
+    };
+  });
+}
+
+const byDate = (a: Entry, b: Entry) =>
+  a.date + a.name < b.date + b.name ? -1 : 1;
 
 /** The posted journal entries on 3389 up to `toDate`, read once. */
 export async function entriesOnOpenGoods(
@@ -47,46 +196,39 @@ export async function entriesOnOpenGoods(
 ): Promise<Entry[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account) return [];
-  const of = async (filters: Record<string, unknown>) =>
-    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['referenceName', 'account', 'debit', 'credit'],
-      filters: {
-        referenceType: ModelNameEnum.JournalEntry,
-        reverted: false,
-        ...filters,
-      } as Record<string, string | boolean>,
-    })) as {
-      referenceName: string;
-      account: string;
-      debit: string;
-      credit: string;
-    }[];
-  const names = [
-    ...new Set((await of({ account })).map((r) => r.referenceName)),
-  ];
-  if (!names.length) return [];
-  const heads = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date', 'referenceNumber', 'userRemark'],
-    filters: { name: ['in', names], submitted: true, cancelled: false },
-  })) as Record<string, string | null>[];
-  const rows = await of({ referenceName: ['in', names] });
-  return heads
-    .map((h) => {
-      const net = new Map<string, number>();
-      for (const r of rows.filter((x) => x.referenceName === h.name))
-        net.set(
-          r.account,
-          (net.get(r.account) ?? 0) + Number(r.debit) - Number(r.credit)
-        );
-      return {
-        name: h.name!,
-        date: String(h.date ?? '').slice(0, 10),
-        text: `${h.referenceNumber ?? ''} ${h.userRemark ?? ''}`,
-        net,
-      };
-    })
+  const names = (await linesOf(fyo, { account })).map((r) => r.referenceName);
+  return (await entriesNamed(fyo, [...new Set(names)]))
     .filter((e) => e.date <= toDate)
-    .sort((a, b) => (a.date + a.name < b.date + b.name ? -1 : 1));
+    .sort(byDate);
+}
+
+/**
+ * `entries` and those that name one of `receipts` and only move an amount from
+ * one cost account to another: that is how a wrong split is put right.
+ * `also`: accounts that aren't a cost and that a correction put a part on.
+ */
+export async function withCostEntries(
+  fyo: Fyo,
+  entries: Entry[],
+  receipts: string[],
+  also: string[] = []
+): Promise<Entry[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !receipts.length) return entries;
+  const found = new Set<string>();
+  const known = new Set(entries.map((e) => e.name));
+  for (const h of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'referenceNumber', 'userRemark'],
+    filters: { submitted: true, cancelled: false },
+  })) as Record<string, string | null>[]) {
+    const text = `${h.referenceNumber ?? ''} ${h.userRemark ?? ''}`;
+    if (!known.has(h.name!) && receipts.some((r) => text.includes(r)))
+      found.add(h.name!);
+  }
+  const more = await entriesNamed(fyo, [...found]);
+  const isMove = (e: Entry) =>
+    [...e.net.keys()].every((a) => e.costs.has(a) || also.includes(a));
+  return [...entries, ...more.filter(isMove)].sort(byDate);
 }
 
 /** Whether `text` has the document's number, not only a part of one. */
@@ -101,20 +243,64 @@ export function namesDocument(text: string, document: string): boolean {
   return false;
 }
 
+/** Whether `b` came after `e` and is its exact opposite. */
+const undoes = (b: Entry, e: Entry, isZero: (n: number) => boolean) =>
+  b !== e &&
+  b.date + b.name > e.date + e.name &&
+  [...new Set([...b.net.keys(), ...e.net.keys()])].every((a) =>
+    isZero((b.net.get(a) ?? 0) + (e.net.get(a) ?? 0))
+  );
+
 /**
- * What of `entries` corrects the line. `all`: the lines found with it. Two of
- * them can share a bill, and an entry with the other's receipt is the other's.
+ * `entries` without each pair that takes itself back, and what took it back.
+ * One that gives another entry's number ("takes back JV-1001") takes back that
+ * one and no other; `names`: those of all the entries.
  */
-export function correctedBy(
+function withoutTakenBack(
+  entries: Entry[],
+  names: { has(name: string): boolean },
+  isZero: (n: number) => boolean
+) {
+  const left = [...entries];
+  const back: Entry[] = [];
+  const isFor = (b: Entry, e: Entry) => {
+    const named = b.numbers.filter((x) => names.has(x));
+    return !named.length || named.includes(e.name);
+  };
+  for (const e of entries) {
+    if (!left.includes(e)) continue;
+    const b = left.find((x) => isFor(x, e) && undoes(x, e, isZero));
+    if (!b) continue;
+    left.splice(left.indexOf(e), 1);
+    left.splice(left.indexOf(b), 1);
+    back.push(b);
+  }
+  return { left, back };
+}
+
+/** One line by itself; `fits`: by receipt, the entries without a number. */
+function ofLine(
   fyo: Fyo,
   line: WrongAmounts,
   entries: Entry[],
   all: WrongAmounts[]
-): Corrected {
-  const out: Corrected = { done: false, entries: [], possible: [], off: null };
+) {
+  const out: Corrected = {
+    done: false,
+    entries: [],
+    total: [],
+    elsewhere: [],
+    open: line.open,
+    possible: [],
+    again: [],
+    againBy: [],
+    undone: [],
+    back: [],
+    off: null,
+  };
+  const fits = new Map<string, Offer[]>();
   const account = receivedNotBilledAccount(fyo);
-  if (!account || line.cant || line.stock.length || !line.open.length)
-    return out;
+  if (!account || line.cant) return { out, fits };
   const decimals = decimalsOf(fyo);
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimals / 2;
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -135,61 +321,69 @@ export function correctedBy(
   for (const c of line.cost)
     costs.set(c.account, (costs.get(c.account) ?? 0) + c.amount.float);
   const on = (e: Entry, a: string) => e.net.get(a) ?? 0;
+  const sumOn = (of: Entry[], a: string) =>
+    of.reduce((n, e) => n + on(e, a), 0);
+  const totalWith = (of: Entry[]) => {
+    const costsOf = of.flatMap((e) => [...e.costs]);
+    return [...new Set([...costs.keys(), ...costsOf])]
+      .filter((a) => a !== account)
+      .map((a): [string, number] => [a, (costs.get(a) ?? 0) + sumOn(of, a)])
+      .filter(([, n]) => !isZero(n));
+  };
   const othersOf = (e: Entry) =>
     [...e.net].filter(([a, n]) => a !== account && !isZero(n));
-  /** It moves exactly this amount, to the line's cost accounts alone. */
-  const fits = (e: Entry, amount: number) =>
-    othersOf(e).length > 0 &&
-    othersOf(e).every(([a]) => costs.has(a)) &&
-    isZero(on(e, account) + amount) &&
-    isZero(othersOf(e).reduce((sum, [, n]) => sum + n, 0) - amount);
+  /** Between 3389 and costs alone. */
+  const isBetween = (e: Entry) => othersOf(e).every(([a]) => e.costs.has(a));
+  const fitsOpen = (e: Entry, amount: number) =>
+    isBetween(e) && othersOf(e).length > 0 && isZero(on(e, account) + amount);
   const pick = (e: Entry): Correction => ({
     name: e.name,
     date: e.date,
-    cost: othersOf(e).map(([a, n]) => ({ account: a, amount: money(n) })),
+    cost: othersOf(e)
+      .filter(([a]) => e.costs.has(a) || costs.has(a))
+      .map(([a, n]) => ({ account: a, amount: money(n) })),
   });
 
   const free = entries.filter((e) => !isOthers(e));
-  let its = free.filter((e) => has(e, own));
+  // Without an amount on 3389 there, only what moves between costs counts.
+  let its = free.filter(
+    (e) => has(e, own) && (line.open.length > 0 || e.costs.size === e.net.size)
+  );
   // Only by a bill that another line has too: one for each receipt.
-  if (!its.length)
+  const isOn = (e: Entry) => !isZero(on(e, account));
+  if (!its.some(isOn))
     for (const { amount } of line.open) {
       const e = free.find(
-        (x) => !its.includes(x) && has(x, shared) && fits(x, amount.float)
+        (x) =>
+          !its.includes(x) &&
+          has(x, shared) &&
+          fitsOpen(x, amount.float) &&
+          (line.stock.length || othersOf(x).every(([a]) => costs.has(a)))
       );
       if (e) its = [...its, e];
     }
+  // One that names a correction, not the receipt: "takes back JV-1001".
+  for (let more = its; more.length; its = [...its, ...more])
+    more = free.filter(
+      (e) => !its.includes(e) && its.some((x) => namesDocument(e.text, x.name))
+    );
   const accounts = [account, ...costs.keys()];
-  // Taken back: as if none were made.
-  if (accounts.every((a) => isZero(its.reduce((n, e) => n + on(e, a), 0))))
-    its = [];
-  const sumOn = (of: Entry[], a: string) =>
-    of.reduce((n, e) => n + on(e, a), 0);
+  // Taken back: as if none were made, and they say nothing about others.
+  const evened = accounts.every((a) => isZero(sumOn(its, a))) ? its : [];
+  if (evened.length) its = [];
+
+  // Those between cost accounts alone say nothing about 3389.
+  const moves = its.filter(isOn);
   const isFor = (receipt: string) =>
-    its.filter((e) => namesDocument(e.text, receipt));
-  for (const { receipt, amount } of line.open)
-    if (!its.length || (line.open.length > 1 && !isFor(receipt).length))
-      out.possible.push(
-        ...free
-          .filter(
-            (e) =>
-              !its.includes(e) &&
-              !has(e, [...own, ...shared]) &&
-              fits(e, amount.float)
-          )
-          .map(pick)
-      );
-  if (!its.length) return out;
-  out.entries = its.map(pick);
+    line.open.length > 1
+      ? moves.filter((e) => namesDocument(e.text, receipt))
+      : moves;
   const off =
     line.open.reduce((n, o) => n + o.amount.float, 0) + sumOn(its, account);
-  out.done =
-    isZero(off) &&
-    [...costs].every(([a, n]) => a === account || isZero(n + sumOn(its, a)));
   // Several receipts, an entry each: some aren't in yet, and the rest is right.
   const isPartly =
     line.open.length > 1 &&
-    its.every(
+    moves.every(
       (e) =>
         line.open.filter((o) => namesDocument(e.text, o.receipt)).length === 1
     ) &&
@@ -198,12 +392,159 @@ export function correctedBy(
         !isFor(receipt).length ||
         isZero(sumOn(isFor(receipt), account) + amount.float)
     );
-  if (!isZero(off) && !isPartly)
+  const isOff = moves.length > 0 && !isZero(off) && !isPartly;
+  out.entries = its.map(pick);
+  const shownWith = (of: Entry[]) =>
+    totalWith(of)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([a, n]) => ({ account: a, amount: money(n) }));
+  out.total = shownWith(its);
+  out.elsewhere = [...new Set(its.flatMap((e) => [...e.net.keys()]))].filter(
+    (a) =>
+      a !== account &&
+      !its.some((e) => e.costs.has(a)) &&
+      !isZero(sumOn(its, a))
+  );
+  if (isOff && line.open.length === 1)
+    out.open = [{ ...line.open[0], amount: money(off) }];
+  if (moves.length && !isOff)
+    out.open = isZero(off)
+      ? []
+      : line.open.filter((o) => !isFor(o.receipt).length);
+  out.done =
+    its.length > 0 &&
+    (moves.length > 0 || !line.open.length) &&
+    isZero(off) &&
+    !line.stock.length &&
+    !totalWith(its).some(([a]) => costs.has(a));
+  if (isOff)
     out.off = {
-      amount: money(Math.abs(off)),
+      amount: money(off),
       documents: [...own, ...shared].filter((d) =>
-        its.some((e) => namesDocument(e.text, d))
+        moves.some((e) => namesDocument(e.text, d))
       ),
+      entries: moves.map(pick),
     };
-  return out;
+
+  // Another document's isn't for these goods; a supplier's own number can be
+  // this bill's. One that gives an entry's number ("replaces JV-1001") is for
+  // what that one is for; if that one isn't on 3389, it says nothing.
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  const isForThese = (e: Entry) => {
+    const named = (x: Entry) => x.numbers.flatMap((n) => byName.get(n) ?? []);
+    const all = new Set([e]);
+    // A set also goes over what is added on the way.
+    for (const x of all) for (const y of named(x)) all.add(y);
+    const met = [...all];
+    return (
+      met.some((x) =>
+        x.documents.some((d) => [...papers(line), ...line.receipts].includes(d))
+      ) ||
+      met.some((x) => !x.documents.length && !named(x).length) ||
+      met.every((x) => !x.documents.length)
+    );
+  };
+  const bare = free.filter(
+    (e) =>
+      ![...its, ...evened].includes(e) &&
+      !has(e, [...own, ...shared]) &&
+      isForThese(e)
+  );
+  const { left, back } = withoutTakenBack(bare, byName, isZero);
+  out.back = [...withoutTakenBack(evened, byName, isZero).back, ...back]
+    .sort(byDate)
+    .map(pick);
+  if (!isOff)
+    for (const e of moves) {
+      const b = left.find(
+        (x) =>
+          !out.undone.some((u) => u.name === x.name) && undoes(x, e, isZero)
+      );
+      if (!b) continue;
+      const its = line.open.map((o) => o.receipt);
+      const named = its.filter((r) => isFor(r).includes(e));
+      out.undone.push({
+        ...pick(b),
+        text: b.text,
+        receipts: named.length ? named : its,
+        amount: money(on(b, account)),
+      });
+    }
+  const isRightWith = (e: Entry) =>
+    !line.stock.length &&
+    isZero(off + on(e, account)) &&
+    !totalWith([...its, e]).length;
+  for (const { receipt, amount } of line.open)
+    fits.set(
+      receipt,
+      left
+        .filter((e) => fitsOpen(e, amount.float))
+        .map((e) => ({
+          ...pick(e),
+          receipt,
+          text: e.text,
+          exact: isRightWith(e),
+          then:
+            line.stock.length || !isZero(off + on(e, account))
+              ? []
+              : shownWith([...its, e]),
+          also: [],
+        }))
+    );
+  if (!out.off)
+    out.possible = out.open.flatMap((o) => fits.get(o.receipt) ?? []);
+  return { out, fits };
 }
+
+/** What `entries` leave of each line; `all`: the lines found with it. */
+export function correctedAll(
+  fyo: Fyo,
+  all: WrongAmounts[],
+  entries: Entry[]
+): Map<WrongAmounts, Corrected> {
+  const each = all.map((line) => ({
+    line,
+    ...ofLine(fyo, line, entries, all),
+  }));
+  const wanted = each.flatMap((x) => x.out.possible);
+  for (const { line, out, fits } of each) {
+    for (const p of out.possible)
+      p.also = wanted
+        .filter((q) => q.name === p.name && q.receipt !== p.receipt)
+        .map((q) => q.receipt);
+    if (out.off || !out.entries.length) continue;
+    // Receipts with the same amount have the same entries.
+    const counted = new Map<string, Corrected['againBy'][number]>();
+    for (const { receipt, amount } of line.open) {
+      if (out.open.some((o) => o.receipt === receipt)) continue;
+      const own = fits.get(receipt) ?? [];
+      const key = own.map((p) => p.name).join(' ');
+      const had = counted.get(key);
+      if (had) {
+        had.receipts.push(receipt);
+        out.again.push(...own);
+        continue;
+      }
+      // Receipts that no entry names take one each first.
+      const taken = new Set(
+        wanted
+          .filter((q) => own.some((p) => p.name === q.name))
+          .map((q) => q.receipt)
+      );
+      const more = own.length - taken.size;
+      if (more <= 0) continue;
+      out.again.push(...own);
+      counted.set(key, { receipts: [receipt], amount: amount.mul(-more) });
+    }
+    out.againBy = [...counted.values()];
+  }
+  return new Map(each.map((x) => [x.line, x.out]));
+}
+
+/** The same for one line. */
+export const correctedBy = (
+  fyo: Fyo,
+  line: WrongAmounts,
+  entries: Entry[],
+  all: WrongAmounts[]
+): Corrected => correctedAll(fyo, all, entries).get(line)!;

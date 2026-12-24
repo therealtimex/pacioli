@@ -3473,7 +3473,7 @@ function postsDifferentlyAtDecision(
       d.account
     }${d.party ? ` (${d.party})` : ''} ${d.approved} requested, ${d.now} now.${
       because ||
-      ' Something it depends on changed after the request (master data such as the write-off account).'
+      ' Something it depends on changed after the request (master data such as the write-off account, or an update of Pacioli).'
     } Nothing was approved; request approval again: a new request takes a fresh preview.`,
     { field: 'id', approvalId: approval.id, difference: d }
   );

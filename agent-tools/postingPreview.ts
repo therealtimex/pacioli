@@ -663,7 +663,7 @@ export function postsDifferentlyError(args: {
       d.approved
     } approved, ${d.now} now.${
       args.because ||
-      ' Something it depends on changed after the request (a stock entry posted before it, master data).'
+      ' Something it depends on changed after the request (a stock entry posted before it, master data, or an update of Pacioli).'
     } Nothing was posted; ${again}`,
     details
   );

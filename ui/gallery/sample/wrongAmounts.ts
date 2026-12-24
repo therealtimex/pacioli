@@ -13,6 +13,18 @@ export const WRONG_OPEN: WrongAmountLine = {
     pl: 'Towar z PREC-1012: część VAT lub rabatu z PINV-1031 jest w księgach w niewłaściwym miejscu. W okresie 2026 konto 632 - Giá vốn hàng bán jest za niskie o 30\u00a0000 đồng. Hàng 1 w Stores: 31/12/2026 zostało 3, w księgach 400\u00a0000 đồng; prawidłowo 330\u00a0000 đồng. Towary otrzymane, jeszcze niezafakturowane (3389) mają o 40\u00a0000 đồng za mało po stronie Wn dla PREC-1012.',
   },
 };
+export const WRONG_MAYBE: WrongAmountLine = {
+  state: 'open',
+  receipts: ['PREC-1005'],
+  documents: ['PINV-1022'],
+  entries: [],
+  possible: [{ name: 'JV-1004', date: '2026-12-31', text: 'HD-0099' }],
+  words: {
+    en: "JV-1004 (31/12/2026; “HD-0099”) may have corrected 3389 for PREC-1005 already: the amount is the same, but the receipt's number is missing. Make no further entry on 3389 for it before your accountant has looked. If it is the correction, nothing is left to do. If it isn't, 3389 is still wrong: credit 3389 for 10,000 đồng against 632 - Giá vốn hàng bán, and put PREC-1005 in the entry's reference. What follows doesn't count JV-1004. Goods of PREC-1005: part of the VAT or discount on PINV-1022 is in the wrong place in the books. In 2026, 632 - Giá vốn hàng bán is 10,000 đồng too low. Goods received, not yet invoiced (3389) has 10,000 đồng too much on its debit side for PREC-1005.",
+    vi: 'JV-1004 (31/12/2026; “HD-0099”) có thể đã sửa 3389 cho PREC-1005: số tiền giống nhau nhưng thiếu số phiếu nhập. Đừng lập thêm bút toán trên 3389 cho phiếu nhập này trước khi kế toán kiểm tra. Nếu đó là bút toán sửa thì không cần làm gì thêm. Nếu không phải thì 3389 vẫn sai: hãy ghi Có 3389 10.000 đồng, đối ứng với 632 - Giá vốn hàng bán, và ghi PREC-1005 vào phần tham chiếu của bút toán. Phần sau đây chưa tính JV-1004. Hàng của PREC-1005: một phần thuế GTGT hoặc chiết khấu trên PINV-1022 đang ghi sai chỗ trong sổ. Trong năm 2026, 632 - Giá vốn hàng bán thấp hơn số đúng 10.000 đồng. Hàng đã nhận, chưa có hóa đơn (3389) thừa 10.000 đồng bên Nợ đối với PREC-1005.',
+    pl: 'JV-1004 (31/12/2026; “HD-0099”): możliwe, że 3389 dla PREC-1005 jest już tym skorygowane. Kwota jest ta sama, ale brakuje numeru przyjęcia. Nie rób kolejnych zapisów na 3389 dla tego przyjęcia, zanim księgowy tego nie sprawdzi. Jeśli to korekta, nie trzeba nic więcej robić. Jeśli nie, 3389 jest nadal błędne: uznaj 3389 kwotą 10\u00a0000 đồng w korespondencji z 632 - Giá vốn hàng bán i podaj PREC-1005 w polu referencji zapisu. To, co poniżej, nie uwzględnia JV-1004. Towar z PREC-1005: część VAT lub rabatu z PINV-1022 jest w księgach w niewłaściwym miejscu. W okresie 2026 konto 632 - Giá vốn hàng bán jest za niskie o 10\u00a0000 đồng. Towary otrzymane, jeszcze niezafakturowane (3389) mają o 10\u00a0000 đồng za dużo po stronie Wn dla PREC-1005.',
+  },
+};
 export const WRONG_CANT_TELL: WrongAmountLine = {
   state: 'cantTell',
   receipts: ['PREC-1015', 'PREC-1018'],
@@ -32,7 +44,7 @@ export const WRONG_CORRECTED: WrongAmountLine = {
   entries: [{ name: 'JV-1011', date: '2026-12-30' }],
   possible: [],
   words: {
-    en: 'Goods of PREC-1009: part of the VAT or discount on PINV-1027 was in the wrong place in the books, and JV-1011 (30/12/2026) has corrected it.',
+    en: 'Goods of PREC-1009: part of the VAT or discount on PINV-1027 was in the wrong place in the books. It is corrected by JV-1011 (30/12/2026).',
     vi: 'Hàng của PREC-1009: một phần thuế GTGT hoặc chiết khấu trên PINV-1027 từng ghi sai chỗ trong sổ, đã được sửa bằng JV-1011 (30/12/2026).',
     pl: 'Towar z PREC-1009: część VAT lub rabatu z PINV-1027 była w księgach w niewłaściwym miejscu, co skorygowano przez JV-1011 (30/12/2026).',
   },
@@ -54,14 +66,14 @@ const STEPS: WrongAmountList['steps'] = [
     pl: 'Aby skorygować zapas, towar wydaje się i przyjmuje ponownie tego samego dnia, po prawidłowej wartości. Konto przeciwstawne to konto kosztów podane wyżej albo 632, jeśli żadnego nie podano. Zapis na koncie zapasów nie zmienia kosztu przy sprzedaży.',
   },
   {
-    en: "To correct 3389, make a journal entry between the same cost account and 3389, after the stock and on the same day, for the amount given for 3389. If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant shares the amount between them in that one entry. The line ends when that one entry gives each account its right amount. If 3389 is corrected already with another split, the line stays: don't make the entry again. Your accountant only checks what each cost account got.",
-    vi: 'Để sửa 3389, hãy lập một bút toán giữa chính tài khoản chi phí đó và 3389, sau khi sửa hàng tồn kho và trong cùng ngày, theo số tiền nêu cho 3389. Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phân bổ số tiền giữa hai tài khoản đó ngay trong một bút toán này. Dòng này hết khi một bút toán đó ghi đúng số tiền cho từng tài khoản. Nếu 3389 đã được sửa rồi nhưng phân bổ khác, thì dòng này vẫn còn: đừng lập lại bút toán. Kế toán chỉ kiểm tra số tiền đã ghi cho từng tài khoản chi phí.',
-    pl: 'Aby skorygować 3389, zrób zapis między tym samym kontem kosztów a 3389, po korekcie zapasu i tego samego dnia, na kwotę podaną dla 3389. Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy rozdziela kwotę między nie w tym jednym zapisie. Pozycja znika, gdy ten jeden zapis przypisuje każdemu kontu prawidłową kwotę. Jeśli 3389 jest już skorygowane, ale w innym podziale, pozycja pozostaje: nie rób tego zapisu ponownie. Księgowy sprawdza tylko, ile trafiło na każde konto kosztów.',
+    en: "To correct 3389, make a journal entry between the same cost account and 3389, after the stock and on the same day, for the amount given for 3389. If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant shares the amount between them in that one entry.",
+    vi: 'Để sửa 3389, hãy lập một bút toán giữa chính tài khoản chi phí đó và 3389, sau khi sửa hàng tồn kho và trong cùng ngày, theo số tiền nêu cho 3389. Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phân bổ số tiền giữa hai tài khoản đó ngay trong một bút toán này.',
+    pl: 'Aby skorygować 3389, zrób zapis między tym samym kontem kosztów a 3389, po korekcie zapasu i tego samego dnia, na kwotę podaną dla 3389. Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy rozdziela kwotę między nie w tym jednym zapisie.',
   },
 ];
 export const WRONG_LIST: WrongAmountList = {
-  count: 2,
-  lines: [WRONG_OPEN, WRONG_CANT_TELL, WRONG_CORRECTED],
+  count: 3,
+  lines: [WRONG_OPEN, WRONG_MAYBE, WRONG_CANT_TELL, WRONG_CORRECTED],
   advice: joined(STEPS),
   steps: STEPS,
 };
