@@ -5,6 +5,9 @@
  * approve it. Approved already, and not by whom the rules ask for now: that
  * it needs a new approval. When the rules can't be trusted: that nothing can
  * be approved or posted, and for the owner the way to choose.
+ *
+ * Once approved, what holds it back stands at the top of the page too (`top`:
+ * only that), as on a phone this card is below the documents.
  */
 import { computed } from 'vue';
 import type { RuleApplied, RulesView } from '../../../agent-tools/viewTypes';
@@ -18,8 +21,12 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{
   view: RulesView;
   decided: boolean;
-  /** Where a new approval is asked for, as an i18n key. */
+  /** Only what holds it back, for the top of the page. */
+  top?: boolean;
+  /** With `top`: where a new approval is asked for, as an i18n key. */
   next?: string;
+  /** The top of the page says what holds it back. */
+  saidAbove?: boolean;
 }>();
 const currency = computed(() => session.company?.currency ?? '');
 const money = (v: string | null) =>
@@ -52,7 +59,7 @@ const togetherText = (r: RuleApplied) => {
 
 <template>
   <Notice
-    v-if="view.rulesUnverified"
+    v-if="view.rulesUnverified && !saidAbove"
     level="attention"
     :title="t('rules.home.unverified')"
     data-test="request-rules-unverified"
@@ -64,18 +71,24 @@ const togetherText = (r: RuleApplied) => {
       }}</router-link>
     </template>
   </Notice>
+  <Notice
+    v-else-if="top && view.rulesNotMet"
+    level="attention"
+    data-test="request-rules-held"
+    >{{ t('rules.request.notMet') }}
+    <template v-if="next">{{ t(next) }}</template></Notice
+  >
   <Card
-    v-else-if="view.rulesApply?.length || view.rulesNotMet"
+    v-else-if="!top && (view.rulesApply?.length || view.rulesNotMet)"
     class="space-y-3 p-4 sm:p-6"
     data-test="request-rules"
   >
     <h2 class="text-lg font-semibold">{{ t('rules.title') }}</h2>
     <Notice
-      v-if="view.rulesNotMet"
+      v-if="view.rulesNotMet && !saidAbove"
       level="attention"
       data-test="request-rules-not-met"
-      >{{ t('rules.request.notMet') }}
-      <template v-if="next">{{ t(next) }}</template></Notice
+      >{{ t('rules.request.notMet') }}</Notice
     >
     <ul v-if="view.rulesApply?.length" class="space-y-2 text-sm">
       <li v-for="r in view.rulesApply" :key="r.rule" class="break-words">

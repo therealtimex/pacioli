@@ -734,10 +734,9 @@ test('359 Home: what waits for the owner, and nobody else', async (t) => {
 
 test('359 request: which rules, what was counted, who can approve', async (t) => {
   as('owner');
-  const shown = async (view: object, decided = false) => {
-    const { next } = view as { next?: string };
+  const shown = async (view: object, decided = false, more: object = {}) => {
     const page = await mountPage(part('RulesOnRequest'), {
-      props: { view, decided, next },
+      props: { view, decided, ...more },
       mocks: server(RULES).mocks as Any,
     });
     const text = flat(page.root);
@@ -762,14 +761,16 @@ test('359 request: which rules, what was counted, who can approve', async (t) =>
   const again = await shown({ ...ON_REQUEST, rulesNotMet: 'x' }, true);
   t.ok(again.includes('It can’t post: it needs a new approval.'));
   t.ok(again.includes('Who can approve'), 'and who can give it');
-  t.ok(
-    (
-      await shown(
-        { ...ON_REQUEST, rulesNotMet: 'x', next: 'rules.request.againTill' },
-        true
-      )
-    ).includes('Ask for approval again on its till session page.')
+  const held = { ...ON_REQUEST, rulesNotMet: 'x' };
+  const top = { top: true, next: 'rules.request.againTill' };
+  t.equal(
+    await shown(held, true, top),
+    'This was approved, but the approval rules don’t accept that decision now. It can’t post: it needs a new approval. Ask for approval again on its till session page.',
+    'at the top of the page: only that, and where'
   );
+  const below = await shown(held, true, { saidAbove: true });
+  t.notOk(below.includes('It can’t post'), 'then not said twice');
+  t.ok(below.includes('Rule R1') && below.includes('Who can approve'));
   const nobody = await shown({
     ...ON_REQUEST,
     whoCanApprove: [],

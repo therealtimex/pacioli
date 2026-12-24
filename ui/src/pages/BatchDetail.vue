@@ -284,6 +284,16 @@ const stopShown = computed(() => {
     postsToDisabled: Boolean(disabledWarning(b, b.postsToDisabled, true)),
   };
 });
+/** Issue 359: held back by the approval rules: who asks for approval again. */
+const rulesNext = computed(() =>
+  batch.value ? batchRulesNext(batch.value) : undefined
+);
+/** Said at the top. A draft made here says it there with its own button. */
+const heldAbove = computed(() =>
+  Boolean(
+    batch.value?.decision && (batch.value.rulesUnverified || rulesNext.value)
+  )
+);
 /** The decide panel's reasons no stop item says (its own words). */
 const blockersOnly = computed(() =>
   blockersLeft(blockers.value, {
@@ -834,6 +844,14 @@ const typeName = (
       <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
            apart, as when they were main's own. -->
       <div v-if="batch" class="space-y-4">
+        <!-- Issue 359 (Product/UX): on a phone the rules' card is far below. -->
+        <RulesOnRequest
+          v-if="heldAbove"
+          :view="batch"
+          :next="rulesNext"
+          decided
+          top
+        />
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
            them. -->
@@ -1905,7 +1923,7 @@ const typeName = (
             <RulesOnRequest
               :view="batch"
               :decided="!!batch.decision"
-              :next="batchRulesNext(batch)"
+              :said-above="heldAbove"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

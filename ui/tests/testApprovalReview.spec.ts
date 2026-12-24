@@ -701,6 +701,94 @@ test('70b item 3: nothing else waiting: "You’re all caught up"', async (t) => 
   t.end();
 });
 
+test('359: approved, but the rules hold it back: said at the top, once, and not “You’re all caught up”', async (t) => {
+  const approved = {
+    status: 'approved',
+    effectiveStatus: 'approved',
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan Sample',
+      approverKind: 'human',
+      reason: 'June (sample)',
+      decidedAt: '2026-06-04T09:52:00.000Z',
+      signatureValid: true,
+    },
+  };
+  const rulesNotMet = 'The server’s words, in English.';
+  const own = { draftedBy: 'Lan Sample' };
+  const CANT = 'It can’t post: it needs a new approval.';
+  const AGENT = `${CANT} Ask your agent to request approval again.`;
+  for (const [file, id, make, first] of [
+    ['BatchDetail.vue', 'APB-0201', batch, 'review-summary'],
+    ['ApprovalDetail.vue', 'APR-0301', single, 'review-summary'],
+  ] as const) {
+    const open = async (o: Record<string, unknown>, waiting: Any[] = []) => {
+      const row = () => make({ ...approved, ...o });
+      const { api } = fakeApi({ batch: row, approval: row, waiting });
+      const m = await mount(file, id, api);
+      await until(
+        () => m.byTest('to-inbox').length + m.byTest('next-request').length > 0
+      );
+      return m;
+    };
+    let m = await open({ rulesNotMet });
+    try {
+      t.ok(m.text('request-rules-held').endsWith(AGENT), `${file}: ${AGENT}`);
+      t.ok(m.before('request-rules-held', first), 'above the documents');
+      t.equal(flat(m.root).split(CANT).length, 2, 'once');
+      t.equal(m.byTest('caught-up').length, 0, 'not “all caught up”');
+      t.equal(m.byTest('to-inbox').length, 1, 'the link stays');
+    } finally {
+      m.unmount();
+    }
+    m = await open({ rulesNotMet }, [NEXT_ROW]);
+    try {
+      t.equal(m.byTest('next-request').length, 1, 'and so does Next');
+    } finally {
+      m.unmount();
+    }
+    m = await open({ rulesUnverified: 'x' });
+    try {
+      t.equal(m.byTest('request-rules-unverified').length, 1, 'once');
+      t.ok(m.before('request-rules-unverified', first), 'at the top');
+      t.equal(m.byTest('caught-up').length, 0);
+    } finally {
+      m.unmount();
+    }
+    m = await open({});
+    try {
+      t.equal(m.byTest('request-rules-held').length, 0, 'not held: as before');
+      t.equal(m.text('caught-up'), 'You’re all caught up');
+    } finally {
+      m.unmount();
+    }
+  }
+  const row = () =>
+    single({
+      ...approved,
+      ...own,
+      rulesNotMet,
+    });
+  const m = await mount(
+    'ApprovalDetail.vue',
+    'APR-0301',
+    fakeApi({ approval: row }).api
+  );
+  try {
+    await until(() => m.byTest('to-inbox').length > 0);
+    t.deepEqual(
+      ['own-request-again', 'request-rules-held', 'caught-up'].map(
+        (x) => m.byTest(x).length
+      ),
+      [1, 0, 0],
+      'a draft made here has its own notice there, with the button'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
 test('70b item 2: Reject still needs a typed reason (a one-tap approve reason is not one)', async (t) => {
   const { api, decided } = fakeApi({ approval: () => single() });
   const m = await mount('ApprovalDetail.vue', 'APR-0301', api);

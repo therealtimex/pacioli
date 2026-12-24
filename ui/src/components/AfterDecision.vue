@@ -37,7 +37,8 @@ const props = defineProps<{
   replayed?: boolean;
   /**
    * The way on (the page asks: lib/nextRequest.ts): Next, false when
-   * nothing else waits ("You're all caught up"), null while not known.
+   * nothing else waits ("You're all caught up", not said when held), null
+   * while not known.
    */
   next: NextRequest;
 }>();
@@ -94,7 +95,7 @@ const line = computed(() => {
       >{{ next.words }}</Button
     >
     <p
-      v-else-if="next === false"
+      v-else-if="next === false && !held"
       class="font-medium text-status-success-fg"
       data-test="caught-up"
     >

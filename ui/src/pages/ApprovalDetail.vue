@@ -407,6 +407,18 @@ const stopShown = computed(() => {
     ),
   };
 });
+/** Issue 359: held back by the approval rules: who asks for approval again. */
+const rulesNext = computed(() =>
+  approval.value
+    ? approvalRulesNext(approval.value, !!newerRequest.value)
+    : undefined
+);
+/** Said at the top. A draft made here says it there with its own button. */
+const heldAbove = computed(() =>
+  Boolean(
+    approval.value?.decision && (approval.value.rulesUnverified || rulesNext.value)
+  )
+);
 /** The decide panel's reasons no stop item says (its own words). */
 const blockersOnly = computed(() =>
   blockersLeft(
@@ -762,6 +774,14 @@ usePageTitle(() =>
       <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
            apart, as when they were main's own. -->
       <div v-if="approval" class="space-y-4">
+        <!-- Issue 359 (Product/UX): on a phone the rules' card is far below. -->
+        <RulesOnRequest
+          v-if="heldAbove"
+          :view="approval"
+          :next="rulesNext"
+          decided
+          top
+        />
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
            them. -->
@@ -1461,7 +1481,7 @@ usePageTitle(() =>
             <RulesOnRequest
               :view="approval"
               :decided="!!approval.decision"
-              :next="approvalRulesNext(approval, !!newerRequest)"
+              :said-above="heldAbove"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
