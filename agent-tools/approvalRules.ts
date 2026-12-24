@@ -364,7 +364,11 @@ export type RulesState =
 type Unverified = Extract<RulesState, { state: 'unverified' }>;
 
 /** What the owner is shown when they have to confirm the rules. */
-export type RulesToConfirm = Unverified & Omit<RulesToConfirmView, 'lapses'>;
+export type RulesToConfirm = Unverified &
+  Omit<RulesToConfirmView, 'lapses'> & {
+    /** Shown as revoked, but not in their own rows: revoked there as well. */
+    revokedBefore: EndedSignIn[];
+  };
 
 interface Reading {
   state: RulesState;
@@ -649,6 +653,16 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
   const endsSignIns = [...(everybody?.values() ?? [])]
     .filter((p) => p.revokedAt === ENDS && now.has(p.id))
     .map(({ id, name }) => ({ id, name }));
+  // By the record or a version only: the row was changed, or is an older
+  // file's. The sign-in would get in with it.
+  const known = everybody?.values() ?? peopleOf(null, vouched);
+  const revokedBefore = [...known].flatMap((p): EndedSignIn[] => {
+    const s = now.get(p.id);
+    const at = p.revokedAt ?? s?.revokedAt;
+    return s && !s.inRow && at && at !== ENDS
+      ? [{ id: p.id, at, isRecorded: !!s.isRecorded }]
+      : [];
+  });
   return {
     ...state,
     why,
@@ -660,6 +674,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       ? 'unsigned'
       : null,
     endsSignIns,
+    revokedBefore,
     seen: sha256(
       canonical([
         why,
@@ -668,6 +683,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
         copy?.row.hash ?? null,
         offered.map((o) => o.people),
         endsSignIns,
+        revokedBefore,
       ])
     ),
   };
@@ -693,6 +709,18 @@ interface SignInNow extends SignedPerson {
   revokedAt?: string;
   /** Signed with today's key as it is. */
   verified: boolean;
+  /** Its own row says that it is revoked; that is what lets it in or not. */
+  inRow: boolean;
+  /** A `credential_revoke` names it. */
+  isRecorded?: true;
+}
+
+/** A sign-in that a confirmation revokes in the file. */
+export interface EndedSignIn {
+  id: string;
+  at: string;
+  /** Its revoke is recorded already. */
+  isRecorded: boolean;
 }
 
 async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
@@ -717,6 +745,7 @@ async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
           digest: same ? digest : '',
           ...(r.revokedAt ? { revokedAt: String(r.revokedAt) } : {}),
           verified: same && signInVerifies(token, r),
+          inRow: !!r.revokedAt,
         },
       ];
     })
@@ -737,7 +766,9 @@ async function signInsAndRevokes(fyo: Fyo): Promise<Map<string, SignInNow>> {
   })) as { detail: unknown; created: unknown }[];
   for (const { detail, created } of revokes) {
     const p = now.get(revokedIn(detail) ?? '');
-    if (p) p.revokedAt ??= String(created);
+    if (!p) continue;
+    p.revokedAt ??= String(created);
+    p.isRecorded = true;
   }
   return now;
 }
@@ -1449,7 +1480,7 @@ export type RulesChoice = VersionRef | { rules: unknown };
 export async function confirmApprovalRules(
   fyo: Fyo,
   act: OwnersAct & { choice: RulesChoice; seen: string },
-  revoke: (ids: string[], at: Date) => Promise<void>
+  revoke: (ended: EndedSignIn[]) => Promise<void>
 ): Promise<{ actionId: string }> {
   const confirmed = await withDbTransaction(fyo, async () => {
     assertOwner(act);
@@ -1475,8 +1506,7 @@ export async function confirmApprovalRules(
           : byHash.get(choice.hash)
         : undefined;
     const now = await signInsAndRevokes(fyo);
-    const confirmedAt = new Date();
-    const endedAt = confirmedAt.toISOString();
+    const endedAt = new Date().toISOString();
     const everybody = vouched.length
       ? null
       : everybodyNamed(copy ? [...rows, copy.row] : rows, now, endedAt);
@@ -1519,8 +1549,13 @@ export async function confirmApprovalRules(
     });
     // While the rules aren't verified yet: each is recorded, and the version
     // below is the only one written.
-    const ends = state.endsSignIns.map((p) => p.id);
-    if (ends.length) await revoke(ends, confirmedAt);
+    const ends = [
+      ...state.endsSignIns.map(
+        ({ id }): EndedSignIn => ({ id, at: endedAt, isRecorded: false })
+      ),
+      ...state.revokedBefore,
+    ];
+    if (ends.length) await revoke(ends);
 
     // It builds on the head. If the head's chain is broken, a new one starts
     // above it; if today's key verifies nothing, at 1: what can't be checked
@@ -1552,7 +1587,7 @@ export async function confirmApprovalRules(
         took,
         rules,
         setAside: setAside.length,
-        ...(ends.length ? { signInsRevoked: ends } : {}),
+        ...(ends.length ? { signInsRevoked: ends.map((p) => p.id) } : {}),
         rowsNamingThem: await rowsNaming(fyo, named),
       },
     });

@@ -8,6 +8,8 @@
  * 2. The old token then reads, asks, posts and approves nothing, also after a
  *    restart. What it had approved and nobody posted has lapsed.
  * 3. A sign-in that today's key made stays, named or not.
+ * 4. Somebody revoked before, whose row doesn't say so any more (an older file
+ *    put back, or changed by hand), is revoked there again.
  *
  * A synthetic company in the run's temp folder only (shared rule 9).
  */
@@ -382,6 +384,100 @@ test('359 ended sign-ins: after a restart, and a new sign-in at once', async (t)
     postedBy: act.approverId,
   });
   t.equal(posted.status, 200, JSON.stringify(posted.json));
+});
+
+test('359 ended sign-ins: revoked before, and the rows are an older file’s', async (t) => {
+  // LATER's revoke stays recorded; EXTRA's is only in the rules' versions.
+  const EXTRA = 'Extra Synthetic';
+  await make(EXTRA);
+  const { inForce } = await page();
+  const { version, hash } = inForce!;
+  const both = [people[LATER], people[EXTRA]];
+  const saved = await call('POST', RULES, {
+    rules: inForce!.rules.map(({ id: _, ...r }) => ({
+      ...r,
+      approvers: [...r.approvers, ...both.map((p) => p.id)],
+    })),
+    from: { version, hash },
+    ...act,
+  });
+  t.equal(saved.status, 200, JSON.stringify(saved.json));
+  const id = await askFor(await journal('7000'));
+  t.equal((await decide(id, people[EXTRA].token, EXTRA)).status, 200);
+  const ids = both.map((p) => `'${p.id}'`).join(', ');
+  const older = rowsOf('ApproverCredential', `name in (${ids})`);
+  for (const p of both)
+    await call('POST', `${CREDENTIALS}/${p.id}/revoke`, act);
+  const revokedAt = () =>
+    rowsOf('ApproverCredential', `name in (${ids})`).map((r) => r.revokedAt);
+  const first = revokedAt();
+  t.ok(first.every(Boolean), 'both are revoked');
+  sql((db) => {
+    for (const r of older)
+      db.prepare(
+        `update ApproverCredential
+         set revokedAt = null, revokedBy = null, signature = ?, keyId = ?
+         where name = ?`
+      ).run(r.signature, r.keyId, r.name);
+    db.prepare(
+      `delete from ApproverAction
+       where action = 'credential_revoke' and detail like ?`
+    ).run(`%${people[EXTRA].id}%`);
+    db.prepare('delete from AgentApprovalEvent where approval = ?').run(id);
+    db.prepare(
+      `update ApprovalRuleSet set reason = 'x', signature = ''
+                where version = 1`
+    ).run();
+  });
+  const reads = async () => {
+    const all: number[] = [];
+    for (const p of both)
+      all.push(
+        (await call('GET', '/api/approvals', undefined, p.token)).status
+      );
+    return all;
+  };
+  t.deepEqual(await reads(), [401, 401], 'memory still has them as revoked');
+  const p = await page();
+  t.deepEqual(
+    [p.state, p.toConfirm?.endsSignIns, p.toConfirm?.lapses],
+    ['unverified', [], 1]
+  );
+  t.deepEqual(
+    p.toConfirm?.offered[0].people
+      .filter((x) => both.some((b) => b.id === x.id))
+      .map((x) => x.signIn),
+    ['revoked', 'revoked'],
+    'as the page says'
+  );
+
+  sql((db) =>
+    db.exec(
+      `create trigger zz_stop before insert on ApprovalRuleSet
+       begin select raise(abort, 'stopped by a test'); end`
+    )
+  );
+  const failed = await confirm(p);
+  sql((db) => db.exec('drop trigger zz_stop'));
+  t.ok(failed.status >= 400);
+  t.deepEqual(revokedAt(), [null, null], 'nothing written');
+  t.deepEqual(await reads(), [401, 401], 'nor let in by putting back');
+
+  const count = () =>
+    rowsOf('ApproverAction', "action = 'credential_revoke'").length;
+  const before = count();
+  t.equal((await confirm(await page())).status, 200);
+  t.equal(count(), before + 1, 'recorded once: only the one that wasn’t');
+  t.deepEqual(
+    revokedAt().map((x) => new Date(x).getTime()),
+    first.map((x) => new Date(x).getTime()),
+    'at the time they were'
+  );
+  t.equal((await statusOf(id)).lapsed?.code, 'APPROVER_REVOKED');
+  await stop();
+  await start(KEY_B);
+  t.equal((await page()).state, 'inForce');
+  t.deepEqual(await reads(), [401, 401], 'nor after a restart');
 });
 
 test('359 ended sign-ins: close', async (t) => {

@@ -77,6 +77,7 @@ import Button from '../components/ui/Button.vue';
 import { couponShortWords } from '../lib/couponUses';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
+import { rulesRefusal } from '../lib/rulesRefused';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -654,6 +655,8 @@ async function postOwn() {
       err instanceof ApiError && !isTokenRefusal(err)
         ? refusalText(err, 'own.failed', t)
         : handleError(err);
+    // Issue 359: read again, it offers no Post any more.
+    if (err instanceof ApiError && rulesRefusal(err, '')) await load();
   } finally {
     postingOwn.value = false;
   }

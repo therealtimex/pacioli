@@ -75,18 +75,15 @@ export function loadPersonCredentials(fyo: Fyo): Promise<void> {
   let p = loading.get(fyo);
   if (!p) {
     p = (async () => {
-      const rows = (await fyo.db.getAllRaw(
-        ModelNameEnum.ApproverCredential,
-        {
-          fields: [
-            'name',
-            'credentialKind',
-            'fullName',
-            'tokenDigest',
-            'revokedAt',
-          ],
-        }
-      )) as Parameters<typeof entryOf>[0][];
+      const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+        fields: [
+          'name',
+          'credentialKind',
+          'fullName',
+          'tokenDigest',
+          'revokedAt',
+        ],
+      })) as Parameters<typeof entryOf>[0][];
       loaded.set(fyo, rows.map(entryOf));
     })().finally(() => loading.delete(fyo));
     loading.set(fyo, p);
@@ -157,8 +154,18 @@ export function companyHasLivePersons(fyo: Fyo): boolean {
 
 /** Issue 359: the digest that lets `id` in, as read into memory; or null. */
 export function loadedDigestOf(fyo: Fyo, id: string): string | null {
+  return loadedSignInOf(fyo, id)?.digest ?? null;
+}
+
+/** Issue 359: the same, and whether it was read as revoked; or null. */
+export function loadedSignInOf(
+  fyo: Fyo,
+  id: string
+): { digest: string; revoked: boolean } | null {
   const entry = loaded.get(fyo)?.find((e) => e.id === id);
-  return entry ? entry.digest.toString('hex') : null;
+  return entry
+    ? { digest: entry.digest.toString('hex'), revoked: entry.revoked }
+    : null;
 }
 
 /** The live approvers' names (for the one-name-per-person rule). */
@@ -181,7 +188,9 @@ export async function credentialRevokedAt(
     fields: ['revokedAt'],
     filters: { name: credential },
   })) as { revokedAt?: unknown }[];
-  return row?.revokedAt ? new Date(row.revokedAt as string).toISOString() : null;
+  return row?.revokedAt
+    ? new Date(row.revokedAt as string).toISOString()
+    : null;
 }
 
 /**

@@ -355,6 +355,7 @@ interface MaybeAgain {
   effectiveStatus?: string;
   posted?: unknown;
   rulesNotMet?: string;
+  rulesApply?: unknown[];
   lapsed?: { code: string | null } | null;
   documentStatus?: string | null;
 }
@@ -362,7 +363,10 @@ interface MaybeAgain {
 /** Why it is asked for again from its page, as an i18n key; null: it isn't. */
 export function ownAgainKey(a: MaybeAgain): string | null {
   if (!a.draftedBy || a.action !== 'submit' || a.posted) return null;
-  if (a.effectiveStatus === 'unverifiable') return 'own.requestAgainText';
+  if (a.effectiveStatus === 'unverifiable')
+    return a.rulesApply?.length
+      ? 'own.requestAgainTextRules'
+      : 'own.requestAgainText';
   if (a.effectiveStatus === 'approved' && a.rulesNotMet)
     return 'own.requestAgainRules';
   return a.effectiveStatus === 'lapsed' &&

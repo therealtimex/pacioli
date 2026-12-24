@@ -5687,6 +5687,8 @@ export default language({
     'own.reasonLabel': 'Reason given',
     'own.requestAgainText':
       "Drafted here, but Pacioli can't check its approval any more: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgainTextRules':
+      'Drafted here, but Pacioli can’t check its approval any more: it doesn’t post as it stands. Ask for approval again; whoever the rules name then approves the new request.',
     'own.requestAgainRules':
       'Drafted here and approved, but the approval rules now ask for another approval. Ask for approval again; whoever the rules name then approves the new request.',
     'own.requestAgainRevoked':
@@ -6014,9 +6016,9 @@ export default language({
     'rules.confirm.ends':
       'Confirming ends the sign-ins of {names}, as Pacioli can’t check that they are still theirs. Make them new ones afterwards, then name those in the rules.',
     'rules.confirm.lapses.one':
-      '{count} request they approved lapses before it posts: it needs a new approval.',
+      '{count} approved request that hasn’t posted yet lapses: it needs a new approval.',
     'rules.confirm.lapses.other':
-      '{count} requests they approved lapse before they post: each needs a new approval.',
+      '{count} approved requests that haven’t posted yet lapse: each needs a new approval.',
     'rules.confirm.send':
       'Confirm these rules',
     'rules.confirm.done':

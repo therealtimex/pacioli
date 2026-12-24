@@ -392,7 +392,7 @@ test('359 page: rules that can’t be trusted: the owner chooses, nothing is cho
       'From the company file. It says it was set by Sample Owner. Pacioli can’t check that.',
       'From the copy beside the company file: what Pacioli last ran with. Set by Sample Owner, signed with today’s approver key.',
       'Confirming ends the sign-ins of Mai Sample',
-      '2 requests they approved lapse before they post: each needs a new approval.',
+      '2 approved requests that haven’t posted yet lapse: each needs a new approval.',
     ])
       t.ok(text.includes(said), said);
     t.equal(page.byTest('rules-add').length, 0, 'no editing meanwhile');
@@ -600,6 +600,7 @@ test('359 request: approved, and the rules ask for another approval now', (t) =>
       own,
       { ...own, rulesNotMet: 'x' },
       { ...own, rulesNotMet: 'x', effectiveStatus: 'unverifiable' },
+      { ...own, rulesApply: [{}], effectiveStatus: 'unverifiable' },
       { ...own, rulesNotMet: 'x', draftedBy: null },
       { ...own, rulesNotMet: 'x', posted: { at: 'x', by: 'y' } },
       revoked,
@@ -610,6 +611,7 @@ test('359 request: approved, and the rules ask for another approval now', (t) =>
       null,
       'own.requestAgainRules',
       'own.requestAgainText',
+      'own.requestAgainTextRules',
       null,
       null,
       'own.requestAgainRevoked',

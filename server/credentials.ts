@@ -31,7 +31,7 @@ import {
   VIEWER_TOKEN_PREFIX,
   companyHasLivePersons,
   livePersonNames,
-  loadedDigestOf,
+  loadedSignInOf,
   loadPersonCredentials,
   notePersonCredential,
   personDigestHex,
@@ -294,19 +294,20 @@ export async function revokeCredential(
 /**
  * As #65 (agent-dev r117 note 1): refused in memory first, so no request
  * between this and the write gets through. The caller puts it back if the
- * write fails: the token that was let in, whatever the file says by then.
+ * write fails: as it was in memory, whatever the file says by then.
  */
 function refuseFromNow(
   fyo: Fyo,
   { id, kind, fullName }: CredentialRow
 ): () => void {
-  const tokenDigest = loadedDigestOf(fyo, id);
+  const was = loadedSignInOf(fyo, id);
   // Not read into memory: nobody gets in with it.
-  if (tokenDigest === null) return () => undefined;
+  if (!was) return () => undefined;
+  const tokenDigest = was.digest;
   const note = (revoked: boolean) =>
     notePersonCredential(fyo, { id, kind, fullName, tokenDigest, revoked });
   note(true);
-  return () => note(false);
+  return () => note(was.revoked);
 }
 
 /** The revoke in the file, what lapses with it, and its record: together. */
@@ -314,7 +315,8 @@ async function writeRevoke(
   fyo: Fyo,
   { id, kind, fullName }: CredentialRow,
   who: ApproverAct,
-  revokedAt: Date
+  revokedAt: Date,
+  isRecorded = false
 ): Promise<LapsedApproval[]> {
   const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
     skipDocumentCache: true,
@@ -338,6 +340,7 @@ async function writeRevoke(
       callKey: null,
     });
   await signSignIn(fyo, id);
+  if (isRecorded) return open;
   await recordRevoke(fyo, {
     approverId: who.approverId,
     approverKind: who.approverKind,
@@ -354,10 +357,15 @@ async function writeRevoke(
   return open;
 }
 
+/** When a sign-in was revoked, as the file says it; now if that is no date. */
+const dateOr = (at: string) =>
+  Number.isNaN(Date.parse(at)) ? new Date() : new Date(at);
+
 /**
  * Issue 359: the owner confirms which approval rules apply. The sign-ins that
  * this ends are revoked with it, as `revokeCredential` does: all of it is
- * written, or nothing.
+ * written, or nothing. So are those that were revoked before and whose rows
+ * don't say so any more, as in an older file put back: at the time it was.
  */
 export async function confirmRules(
   fyo: Fyo,
@@ -366,11 +374,12 @@ export async function confirmRules(
   await loadPersonCredentials(fyo);
   const refused = new Map<string, () => void>();
   try {
-    return await confirmApprovalRules(fyo, act, async (ids, revokedAt) => {
+    return await confirmApprovalRules(fyo, act, async (ended) => {
       const rows: CredentialRow[] = [];
-      for (const id of ids) rows.push((await getCredential(fyo, id))!);
+      for (const { id } of ended) rows.push((await getCredential(fyo, id))!);
       for (const row of rows) refused.set(row.id, refuseFromNow(fyo, row));
-      for (const row of rows) await writeRevoke(fyo, row, act, revokedAt);
+      for (const [i, { at, isRecorded }] of ended.entries())
+        await writeRevoke(fyo, rows[i], act, dateOr(at), isRecorded);
     });
   } catch (e) {
     // The confirmation can be written and its copy beside the file not.

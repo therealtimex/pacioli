@@ -6005,6 +6005,8 @@ export default language({
     'own.reasonLabel': 'Podane uzasadnienie',
     'own.requestAgainText':
       'Przygotowano tutaj, ale Pacioli nie może już sprawdzić tego zatwierdzenia: w tej postaci nic nie zostanie zaksięgowane. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+    'own.requestAgainTextRules':
+      'Przygotowano tutaj, ale Pacioli nie może już sprawdzić tego zatwierdzenia: w tej postaci nic nie zostanie zaksięgowane. Poproś ponownie o zatwierdzenie; nową prośbę zatwierdzi osoba wskazana w regułach.',
     'own.requestAgainRules':
       'Przygotowano tutaj i zatwierdzono, ale reguły zatwierdzania wymagają teraz nowego zatwierdzenia. Poproś ponownie o zatwierdzenie; nową prośbę zatwierdzi osoba wskazana w regułach.',
     'own.requestAgainRevoked':
@@ -6345,13 +6347,13 @@ export default language({
     'rules.confirm.ends':
       'Potwierdzenie kończy loginy osób: {names}, bo Pacioli nie może sprawdzić, czy nadal należą do nich. Potem utwórz im nowe i wskaż je w regułach.',
     'rules.confirm.lapses.one':
-      '{count} zatwierdzony przez nie wniosek wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenie.',
+      '{count} zatwierdzony wniosek, jeszcze niezaksięgowany, wygaśnie: potrzebne nowe zatwierdzenie.',
     'rules.confirm.lapses.few':
-      '{count} zatwierdzone przez nie wnioski wygasną przed zaksięgowaniem: potrzebne nowe zatwierdzenia.',
+      '{count} zatwierdzone wnioski, jeszcze niezaksięgowane, wygasną: potrzebne nowe zatwierdzenia.',
     'rules.confirm.lapses.many':
-      '{count} zatwierdzonych przez nie wniosków wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenia.',
+      '{count} zatwierdzonych wniosków, jeszcze niezaksięgowanych, wygaśnie: potrzebne nowe zatwierdzenia.',
     'rules.confirm.lapses.other':
-      '{count} zatwierdzonego przez nie wniosku wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenie.',
+      '{count} zatwierdzonego wniosku, jeszcze niezaksięgowanego, wygaśnie: potrzebne nowe zatwierdzenie.',
     'rules.confirm.send':
       'Potwierdź te reguły',
     'rules.confirm.done':

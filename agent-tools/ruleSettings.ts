@@ -95,10 +95,11 @@ export async function rulesPage(fyo: Fyo): Promise<RulesPageView> {
 async function toConfirm(fyo: Fyo): Promise<RulesPageView['toConfirm']> {
   const shown = await rulesToConfirm(fyo);
   if (!shown) return null;
+  const { revokedBefore, ...view } = shown;
   let lapses = 0;
-  for (const { id } of shown.endsSignIns)
+  for (const { id } of [...view.endsSignIns, ...revokedBefore])
     lapses += (await openApprovalsOf(fyo, id)).length;
-  return { ...shown, lapses };
+  return { ...view, lapses };
 }
 
 const hasTill = async (fyo: Fyo) =>

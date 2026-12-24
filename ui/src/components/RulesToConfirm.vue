@@ -198,14 +198,14 @@ async function send() {
           {{ t('rules.confirm.more', { count: toConfirm.more }) }}
         </p>
         <Notice
-          v-if="toConfirm.endsSignIns.length"
+          v-if="toConfirm.endsSignIns.length || toConfirm.lapses"
           level="attention"
           data-test="rules-ends-sign-ins"
-          >{{
+          ><template v-if="toConfirm.endsSignIns.length">{{
             t('rules.confirm.ends', {
               names: toConfirm.endsSignIns.map((p) => p.name).join(', '),
             })
-          }}
+          }}</template>
           {{
             toConfirm.lapses ? tn('rules.confirm.lapses', toConfirm.lapses) : ''
           }}</Notice

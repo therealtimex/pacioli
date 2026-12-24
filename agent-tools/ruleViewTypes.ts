@@ -167,7 +167,7 @@ export interface RulesToConfirmView {
   file: 'none' | 'unsigned' | null;
   /** The sign-ins that the confirmation revokes, whatever is chosen. */
   endsSignIns: { id: string; name: string }[];
-  /** How many approvals of theirs, not yet posted, lapse with them. */
+  /** How many approvals by revoked sign-ins, not yet posted, lapse with it. */
   lapses: number;
   seen: string;
 }

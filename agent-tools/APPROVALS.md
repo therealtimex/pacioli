@@ -627,7 +627,7 @@ An amount that can't be read counts as above every limit.
 **An older company file put back** has older rules, or none. So Pacioli keeps the version it last ran a company with beside the company file (`approval-rules.json`, readable by the owner's account only, no key in it; `agent-tools/keptRules.ts`, `server/rulesMemory.ts`). When the file doesn't have that version, or the copy can't be read, the rules are unverified as above.
 - **The owner chooses** the file's version, the copy's, or types them in. The choice becomes a new version of the file, and then the new copy. If the copy can't be written (`RULES_COPY_NOT_WRITTEN`), nothing is approved yet, and the owner is asked again.
 - **The copy is checked with the approver key** like a version in the file. One that the key didn't sign gives its rules only if the owner chooses them, never a sign-in.
-- **People stay known.** Whoever the later rules named keeps the sign-in they were named with, and stays revoked, also when the owner chooses the older rules.
+- **People stay known.** Whoever the later rules named keeps the sign-in they were named with, and stays revoked, also when the owner chooses the older rules. The confirmation revokes it in the file again too, as an older file's own row would let it in; what it had approved there and nobody posted lapses.
 - **On another computer** there is no copy. The file's rules apply when the key verifies them, and the state says that they haven't been confirmed on this computer (`confirmedHere`) until the owner does so or saves rules.
 - **A company made where another one was** isn't held to the other's rules: its copy is moved aside (`approval-rules.before-<time>.json`).
 

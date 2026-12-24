@@ -65,6 +65,7 @@ import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
+import { rulesRefusal } from '../lib/rulesRefused';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -577,6 +578,15 @@ async function postOwn() {
       err instanceof ApiError && !isTokenRefusal(err)
         ? refusalText(err, 'own.failed', t)
         : handleError(err);
+    // Issue 359: the rules changed since the page was read: read again, it
+    // says so itself and offers the way on.
+    if (err instanceof ApiError && rulesRefusal(err, '')) {
+      await load();
+      if (ownAgain.value) {
+        postError.value = '';
+        void focusAfter('[data-test="own-request-again"]');
+      }
+    }
   } finally {
     postingOwn.value = false;
   }
@@ -852,6 +862,7 @@ usePageTitle(() =>
         <Alert
           v-if="ownAgain && !newerRequest"
           tone="warn"
+          tabindex="-1"
           data-test="own-request-again"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">

@@ -5559,6 +5559,8 @@ export default language({
     'own.reasonLabel': 'Lý do',
     'own.requestAgainText':
       'Được soạn tại đây nhưng Pacioli không còn kiểm tra được lần duyệt này: chứng từ chưa thể ghi sổ. Hãy xin duyệt lại rồi duyệt yêu cầu mới.',
+    'own.requestAgainTextRules':
+      'Được soạn tại đây nhưng Pacioli không còn kiểm tra được lần duyệt này: chứng từ chưa thể ghi sổ. Hãy xin duyệt lại; người có tên trong quy tắc sẽ duyệt yêu cầu mới.',
     'own.requestAgainRules':
       'Được soạn tại đây và đã duyệt, nhưng quy tắc phê duyệt hiện yêu cầu duyệt lại. Hãy xin duyệt lại; người có tên trong quy tắc sẽ duyệt yêu cầu mới.',
     'own.requestAgainRevoked':
@@ -5884,7 +5886,7 @@ export default language({
     'rules.confirm.ends':
       'Khi xác nhận, mã đăng nhập của {names} sẽ hết hiệu lực, vì Pacioli không kiểm tra được chúng có còn là của họ hay không. Sau đó hãy tạo mã đăng nhập mới cho họ rồi ghi tên vào quy tắc.',
     'rules.confirm.lapses.other':
-      '{count} yêu cầu họ đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: cần duyệt lại.',
+      '{count} yêu cầu đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: cần duyệt lại.',
     'rules.confirm.send':
       'Xác nhận các quy tắc này',
     'rules.confirm.done':
