@@ -164,7 +164,7 @@ const ceremonies = (fyo: Fyo) => {
   open.set(fyo, all);
   return all;
 };
-const nowOf = (here: Here) => here.now?.() ?? new Date();
+export const nowOf = (here: Here) => here.now?.() ?? new Date();
 
 function end(fyo: Fyo, c: Open) {
   c.code?.fill(0);
@@ -215,7 +215,7 @@ const createOptions = (
 });
 const credential = (id: string) => ({ type: 'public-key' as const, id });
 
-const signOptions = (here: Here, by: string, challenge: string) => ({
+export const signOptions = (here: Here, by: string, challenge: string) => ({
   challenge,
   rpId: here.rpId,
   allowCredentials: [credential(by)],
@@ -323,7 +323,7 @@ const WORDS: Partial<Record<PasskeyRefusal, string>> = {
     "The device didn't check who holds it. Use its fingerprint, face or PIN.",
   BAD_KEY: 'This device makes a kind of passkey that Pacioli does not know.',
 };
-function sureOf<T extends { ok: boolean }>(
+export function sureOf<T extends { ok: boolean }>(
   result: T | { ok: false; why: PasskeyRefusal }
 ): Extract<T, { ok: true }> {
   if (result.ok) return result as Extract<T, { ok: true }>;
@@ -335,7 +335,7 @@ function sureOf<T extends { ok: boolean }>(
 }
 
 /** One of a company's passkeys signed: its count goes up, or it is refused. */
-async function countUse(
+export async function countUse(
   fyo: Fyo,
   { name }: StoredPasskey,
   { signCount, backupState }: Extract<PasskeyResult, { ok: true }>
@@ -407,7 +407,7 @@ const deviceNameOf = ({ start }: Open) =>
   'deviceName' in start ? start.deviceName : '';
 
 /** A named approver's sign-in that ended gets no passkey. */
-async function stillSignsIn(fyo: Fyo, approverCredential: string) {
+export async function stillSignsIn(fyo: Fyo, approverCredential: string) {
   if (approverCredential === OWNERS_PASSKEY) return;
   const rows = (await fyo.db.getAllRaw('ApproverCredential', {
     fields: ['name', 'revokedAt'],

@@ -105,6 +105,12 @@ function amountOf(v: unknown, field: string): string | null {
   return part ? `${whole}.${part}` : whole;
 }
 
+function yesOrNo(v: unknown, field: string): true | undefined {
+  if (v === undefined || v === false) return undefined;
+  if (v !== true) throw wrong(field, 'true or false');
+  return v;
+}
+
 /**
  * The rules as they are kept: checked, in one form, numbered R1, R2, … in
  * their order. `people`: the named approvers who can sign in now; null when
@@ -118,7 +124,14 @@ export function parseRules(
     throw wrong('approvalRules', `a list of at most ${MAX_RULES} rules`);
   return value.map((v, i) => {
     const at = `approvalRules.${i}`;
-    const r = onlyKeys(v, at, ['kinds', 'above', 'approvers', 'together']);
+    const r = onlyKeys(v, at, [
+      'kinds',
+      'above',
+      'approvers',
+      'together',
+      'passkey',
+      'deviceBound',
+    ]);
     const kinds = list(r.kinds, `${at}.kinds`).map((k, j) =>
       kindOf(k, `${at}.kinds.${j}`)
     );
@@ -147,12 +160,19 @@ export function parseRules(
       (together as number) > MAX_TOGETHER
     )
       throw wrong(`${at}.together`, `whole days, 0 to ${MAX_TOGETHER}`);
+    const passkey = yesOrNo(r.passkey, `${at}.passkey`);
+    const deviceBound = yesOrNo(r.deviceBound, `${at}.deviceBound`);
+    if (deviceBound && !passkey)
+      throw wrong(`${at}.deviceBound`, 'only with passkey');
     return {
       id: `R${i + 1}`,
       kinds,
       above: amountOf(r.above, `${at}.above`),
       approvers: approvers as string[],
       together: together as number,
+      // Only where they are asked for: a rule without them is kept as before.
+      ...(passkey ? { passkey } : {}),
+      ...(deviceBound ? { deviceBound } : {}),
     };
   });
 }

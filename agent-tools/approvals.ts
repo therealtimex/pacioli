@@ -166,6 +166,12 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import {
+  NO_PASSKEY_COLUMNS,
+  PasskeyColumns,
+  passkeyColumnsOf,
+  passkeySigned,
+} from './passkeyDecision';
+import {
   PostingDifference,
   PostingLine,
   orRefusal,
@@ -220,6 +226,7 @@ import {
   Decided,
   judge,
   refusalUnder,
+  signedOnDevice,
   rulesInForce,
   RulesInForce,
   rulesView,
@@ -997,7 +1004,7 @@ export function snapshotValid(a: ApprovalRecord): boolean {
 /* Records                                                             */
 /* ------------------------------------------------------------------ */
 
-export interface ApprovalRecord {
+export interface ApprovalRecord extends PasskeyColumns {
   id: string;
   schemaName: string;
   name: string;
@@ -1094,6 +1101,8 @@ export const APPROVAL_SIGNED_FIELDS = [
   'posting',
   'rulesVersion',
   'rulesHash',
+  'passkey',
+  'passkeyStatement',
   'signature',
 ];
 
@@ -1130,6 +1139,7 @@ export function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     approverCredential: (row.approverCredential as string) || null,
     rulesVersion: (row.rulesVersion as number) || null,
     rulesHash: (row.rulesHash as string) || null,
+    ...passkeyColumnsOf(row),
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
@@ -1247,6 +1257,8 @@ function signaturePayload(a: {
   draftedFor?: string | null;
   rulesVersion?: number | null;
   rulesHash?: string | null;
+  passkey?: string | null;
+  passkeyStatement?: string | null;
 }) {
   const postingHash = postingHashOf(a.posting ?? null);
   // #95: the credential that decided, when one was recorded; a row decided
@@ -1264,6 +1276,8 @@ function signaturePayload(a: {
     // Issue 359: the approval rules it was judged under; a row without them
     // signs byte for byte as before.
     ...rulesSigned(a),
+    // Issue 360: and the passkey that signed it on the person's device.
+    ...passkeySigned(a),
   };
   if (a.draftedBy) {
     return canonical({
@@ -3261,7 +3275,9 @@ async function decideApprovalNow(
   token: string,
   // #95: who decides: `owner` (the company's approver key, the CLI and
   // every caller before #95) or a named approver's APC id.
-  credential = 'owner'
+  credential = 'owner',
+  // Issue 360: what their passkey signed of it (passkeyDecisions.ts).
+  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   // #95 S3-1: the sign-in still live now, at the head of the queue.
@@ -3518,17 +3534,34 @@ async function decideApprovalNow(
   if (input.decision === 'approve' && approval.action !== 'cancel')
     await assertVatSideApprovable(doc, 'id');
 
+  const decidedAt = new Date().toISOString();
+  // #95: a named approver's credential is stored and signed; the owner
+  // key's decision stores none, so it signs byte for byte as before #95
+  // (v2–v5), and reads as the owner's (credentialOfDecision).
+  const storedCredential = credential === 'owner' ? null : credential;
+  // Issue 359: an approval signs the rules it was judged under.
+  const under = rulesOfDecision(input.decision === 'approve' ? rules : null);
+  const given = input.decision === 'approve' ? passkey : NO_PASSKEY_COLUMNS;
+  const deciding = {
+    ...approval,
+    status: target as ApprovalStatus,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decisionReason: input.reason,
+    decidedAt,
+    approverCredential: storedCredential,
+    ...under,
+    ...given,
+  };
+
   // Issue 359: by somebody that every rule that applies asks for, with the
-  // amount and the posting that are signed.
+  // amount and the posting that are signed; and with a passkey (issue 360).
   if (input.decision === 'approve' && rules)
-    assertMeetsRules(
-      fyo,
-      await judge(fyo, rules, [judgedOf(approval, doc)]),
-      {
-        approverKind: input.approverKind,
-        approverCredential: credential === 'owner' ? null : credential,
-      }
-    );
+    assertMeetsRules(fyo, await judge(fyo, rules, [judgedOf(approval, doc)]), {
+      approverKind: input.approverKind,
+      approverCredential: storedCredential,
+      signed: await signedOnDevice(fyo, rules, deciding),
+    });
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
@@ -3540,24 +3573,7 @@ async function decideApprovalNow(
     [{ schemaName: approval.schemaName, name: approval.name }]
   );
 
-  const decidedAt = new Date().toISOString();
-  // #95: a named approver's credential is stored and signed; the owner
-  // key's decision stores none, so it signs byte for byte as before #95
-  // (v2–v5), and reads as the owner's (credentialOfDecision).
-  const storedCredential = credential === 'owner' ? null : credential;
-  // Issue 359: an approval signs the rules it was judged under.
-  const under = rulesOfDecision(input.decision === 'approve' ? rules : null);
-  const signed = {
-    ...approval,
-    status: target as ApprovalStatus,
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    decisionReason: input.reason,
-    decidedAt,
-    selfApproved,
-    approverCredential: storedCredential,
-    ...under,
-  };
+  const signed = { ...deciding, selfApproved };
 
   // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
   // agent's pointer, unsigned, and can change while the cancel waits. The
@@ -3574,6 +3590,7 @@ async function decideApprovalNow(
       keyId: keyIdFor(token),
       approverCredential: storedCredential,
       ...under,
+      ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     // Issue 233 round 2: approving a budget makes it official now (the one

@@ -705,6 +705,10 @@ export interface RuleApplied {
   above: string | null;
   /** Who can approve under it: `owner` and named approvers' ids. */
   approvers: string[];
+  /** Issue 360: with a passkey, on the approver's own device. */
+  passkey?: true;
+  /** And with one that can't be copied to other devices. */
+  deviceBound?: true;
   /** Only with these is it above the rule's amount. */
   together?: Together;
   /** In a batch: the document that `together` is about. */

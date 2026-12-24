@@ -31,10 +31,19 @@ import {
   namedPeople,
   unverifiedRules,
 } from './approvalRules';
-import type { ApproverKind } from './approvals';
+import type { ApprovalAction, ApproverKind } from './approvals';
 import { documentContentOf } from './approvals';
 import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
+import {
+  DecisionToCheck,
+  NoPasskey,
+  PasskeyOfDecision,
+  passkeyOfDecision,
+  WhatWasApproved,
+} from './passkeyDecision';
+import { readPasskeys } from './passkeys';
+import { PostingLine, postingHashOf } from './postingPreview';
 import type { Judged } from './ruleCounted';
 import {
   countedOf,
@@ -130,7 +139,8 @@ const exceeds = (counted: Counted, above: string | null) => {
  * (ruleTogether.ts) where the answer can't change it:
  * - made under the rules in force, it was judged with what came before it,
  *   and its signature says so. Since then that can only have become less;
- * - made under any rules by somebody whom the rule names, it meets the rule.
+ * - made under any rules by somebody whom the rule names, and with a passkey
+ *   where it asks for one, it meets the rule.
  *
  * "Only less" holds as long as nothing that stopped counting can count again.
  * Whoever changes one of these has to add up here too:
@@ -145,7 +155,7 @@ export async function judge(
   fyo: Fyo,
   inForce: RulesInForce,
   documents: Judged[],
-  decision: Decided | null = null
+  decision: (Decided & Decider) | null = null
 ): Promise<Judgement[]> {
   const { rules, version, hash } = inForce.rules;
   // Issue 375: what each document moves on bank and cash accounts, in order,
@@ -186,7 +196,7 @@ export async function judge(
         // Issue 375: one made before this version counted money was
         // judged with less than it counts now.
         !decidedBefore(decision, inForce.moneySince)) ||
-        inList(r, decision))
+        meetsRule(r, decision))
     );
   const together = await addUp(
     fyo,
@@ -203,15 +213,22 @@ export async function judge(
   ];
   return judged.map(({ d, counted, covering, byRule }) => {
     const applies = covering.flatMap((r): RuleApplied[] => {
-      const { id: rule, above, approvers } = r;
+      const { id: rule, above, approvers, passkey, deviceBound } = r;
+      const asks = {
+        rule,
+        above,
+        approvers,
+        ...(passkey ? { passkey } : {}),
+        ...(deviceBound ? { deviceBound } : {}),
+      };
       const by = together.get(d)?.get(rule);
       const mine = byRule.get(rule)!;
       // Issue 375: what this rule counted, when it isn't the document's count.
       const own = mine === counted ? {} : { counted: mine };
       return exceeds(mine, above)
-        ? [{ rule, above, approvers, ...own }]
+        ? [{ ...asks, ...own }]
         : by
-        ? [{ rule, above, approvers, together: by, ...own }]
+        ? [{ ...asks, together: by, ...own }]
         : [];
     });
     return {
@@ -233,15 +250,56 @@ interface Decider {
   approverKind: ApproverKind | null;
   /** Null for the owner's key. */
   approverCredential: string | null;
+  /** Issue 360: what their passkey signed; needed where a rule asks. */
+  signed?: PasskeyOfDecision;
 }
 
 const inList = (r: Pick<RuleApplied, 'approvers'>, by: Decider) =>
   by.approverKind === 'human' &&
   r.approvers.includes(by.approverCredential ?? OWNER);
 
+type AsksForPasskey = Pick<RuleApplied, 'passkey' | 'deviceBound'>;
+
+/** Why the decision lacks the passkey that this rule asks for, or null. */
+const lacksPasskey = (
+  r: AsksForPasskey,
+  { signed }: Decider
+): NoPasskey | 'NOT_DEVICE_BOUND' | null => {
+  if (!r.passkey) return null;
+  if (!signed) return 'NO_PASSKEY';
+  if (!signed.ok) return signed.why;
+  return r.deviceBound && !signed.deviceBound ? 'NOT_DEVICE_BOUND' : null;
+};
+
+const meetsRule = (
+  r: Pick<RuleApplied, 'approvers'> & AsksForPasskey,
+  by: Decider
+) => inList(r, by) && !lacksPasskey(r, by);
+
 /** Whether this decider may approve, or did, under the rules that apply. */
 const meets = (j: Judgement, by: Decider) =>
   j.applies.every((r) => inList(r, by));
+
+/** The first of these documents that needs a passkey it doesn't have. */
+function firstWithoutPasskey(js: Judgement[], by: Decider) {
+  for (const j of js)
+    for (const r of j.applies) {
+      const why = lacksPasskey(r, by);
+      if (why) return { j, rule: r.rule, why };
+    }
+  return null;
+}
+
+const NO_PASSKEY_WORDS: Record<NoPasskey | 'NOT_DEVICE_BOUND', string> = {
+  NO_PASSKEY: 'it was approved without one',
+  NO_STORED_POSTING:
+    "what it posts wasn't stored when it was asked for, so no passkey can sign it",
+  OTHER_STATEMENT: "the passkey's signature isn't for this",
+  NOT_USABLE: "the passkey was revoked by then, or isn't that person's",
+  NOT_DEVICE_BOUND: 'that passkey can be copied to other devices',
+  PASSKEYS_DAMAGED:
+    "the record of the passkeys was changed or damaged, so none counts until the owner has looked at the passkeys' page",
+};
 
 /** "the owner", "Lan" or "Lan or Minh". */
 const peopleWords = (people: PersonRef[]) =>
@@ -374,7 +432,7 @@ export function assertMeetsRules(
   batch: string | null = null
 ) {
   const not = js.filter((j) => !meets(j, by));
-  if (!not.length) return;
+  if (!not.length) return assertPasskey(js, by, batch);
   const [first] = not;
   const who = peopleWords(batch ? whoCanApproveAll(js) : first.whoCanApprove);
   throw new AgentToolError(
@@ -405,12 +463,71 @@ export function assertMeetsRules(
   );
 }
 
-/** A decision as it is signed; `judge` it with the decision it is. */
-export interface Decided extends Decider {
-  id: string;
-  decidedAt: string | null;
-  rulesVersion: number | null;
-  rulesHash: string | null;
+function assertPasskey(js: Judgement[], by: Decider, batch: string | null) {
+  const lacks = firstWithoutPasskey(js, by);
+  if (!lacks) return;
+  const { j, rule, why } = lacks;
+  const what = batch ? `Approval batch ${batch} (${labelOf(j)})` : labelOf(j);
+  throw new AgentToolError(
+    'PASSKEY_REQUIRED',
+    `Approval rule ${rule} asks for a passkey: ${what} is approved on the approver's own device, at the address for approvals. ${
+      why === 'NO_PASSKEY'
+        ? ''
+        : why === 'NO_STORED_POSTING'
+        ? "What it posts wasn't stored when it was asked for, so no passkey can sign it: ask for approval again. "
+        : `This doesn't count: ${NO_PASSKEY_WORDS[why]}. `
+    }Nothing was approved; you can still reject it.`,
+    { field: 'id', reason: why, ...detailsOf(j) }
+  );
+}
+
+/** A decision as it is signed, of one document or a batch. */
+export type Decided = Omit<Decider, 'signed'> &
+  DecisionToCheck &
+  (
+    | {
+        action: ApprovalAction;
+        contentHash: string;
+        posting: PostingLine[] | null;
+      }
+    | { batchHash: string }
+  );
+
+/** What a passkey has to have signed of it. */
+export async function whatWasApproved(
+  fyo: Fyo,
+  d: Decided
+): Promise<WhatWasApproved> {
+  if (!('batchHash' in d)) {
+    const { action, contentHash, posting } = d;
+    return { action, contentHash, postingHash: postingHashOf(posting) };
+  }
+  // The batch's hash says which of its documents has none; it is checked
+  // where the batch is (storedBatchProblem).
+  let allPostings = true;
+  for (const posting of [null, ''])
+    allPostings &&= !(
+      await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+        fields: ['name'],
+        filters: { batch: d.id, posting },
+        limit: 1,
+      })
+    ).length;
+  return { batchHash: d.batchHash, allPostings };
+}
+
+/** The passkey of a decision; undefined where no rule in force asks for one. */
+export async function signedOnDevice(
+  fyo: Fyo,
+  { rules }: RulesInForce,
+  d: Decided
+): Promise<PasskeyOfDecision | undefined> {
+  if (!rules.rules.some((r) => r.passkey)) return undefined;
+  return passkeyOfDecision(
+    await readPasskeys(fyo),
+    d,
+    await whatWasApproved(fyo, d)
+  );
 }
 
 /**
@@ -420,6 +537,8 @@ export interface Decided extends Decider {
  *   the versions before them count: not what a confirmation put aside.
  * - One from before there were rules names none, and posts only what no rule
  *   covers.
+ * - Issue 360: where a rule asks for a passkey, it has to have signed this very
+ *   decision, whoever made it and under whatever rules.
  * - Whoever was revoked before the decision never decided. A sign-in that was
  *   changed since is no reason: the decision verifies, so it was made while
  *   the sign-in was theirs, and `assertSignInKnown` lets no new one through.
@@ -428,7 +547,7 @@ function decisionRefused(
   fyo: Fyo,
   inForce: RulesInForce,
   j: Judgement,
-  by: Decided
+  by: Decided & Decider
 ): AgentToolError | null {
   const { rules, people } = inForce;
   const no = (reason: string, why: string) =>
@@ -482,6 +601,22 @@ function decisionRefused(
       Object.assign(e.details!, { countsSince: `0.4.56: ${NEWLY_COUNTED}` });
     return e;
   }
+  const lacks = firstWithoutPasskey([j], by);
+  if (lacks)
+    return new AgentToolError(
+      'PASSKEY_REQUIRED',
+      `${labelOf(j)} is approved (${by.id}), but approval rule ${
+        lacks.rule
+      } asks for a passkey, and ${
+        NO_PASSKEY_WORDS[lacks.why]
+      }. Nothing was posted. Request a new approval: it is approved on the approver's own device.`,
+      {
+        field: 'name',
+        approvalId: by.id,
+        reason: lacks.why,
+        ...detailsOf(j),
+      }
+    );
   return null;
 }
 
@@ -551,8 +686,12 @@ export async function refusalUnder(
   documents: Judged[],
   decision: Decided
 ): Promise<AgentToolError | null> {
-  for (const j of await judge(fyo, inForce, documents, decision)) {
-    const refused = decisionRefused(fyo, inForce, j, decision);
+  const by = {
+    ...decision,
+    signed: await signedOnDevice(fyo, inForce, decision),
+  };
+  for (const j of await judge(fyo, inForce, documents, by)) {
+    const refused = decisionRefused(fyo, inForce, j, by);
     if (refused) return refused;
   }
   return null;

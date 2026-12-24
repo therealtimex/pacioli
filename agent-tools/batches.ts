@@ -95,6 +95,7 @@ import {
   assertSomebodyCanApprove,
   judge,
   refusalUnder,
+  signedOnDevice,
   rulesInForce,
   RulesInForce,
   rulesView,
@@ -313,6 +314,12 @@ import {
   credentialRecordOf,
 } from './personCredential';
 import {
+  NO_PASSKEY_COLUMNS,
+  PasskeyColumns,
+  passkeyColumnsOf,
+  passkeySigned,
+} from './passkeyDecision';
+import {
   CantPost,
   PostingLine,
   orRefusal,
@@ -342,7 +349,7 @@ export const BATCH_ITEM_ID = /^(APB-\d+)-(\d+)$/;
 
 export type BatchStatus = 'pending' | 'approved' | 'rejected';
 
-export interface BatchRecord {
+export interface BatchRecord extends PasskeyColumns {
   id: string;
   action: 'submit';
   status: BatchStatus;
@@ -683,7 +690,8 @@ function signedPayload(b: BatchRecord): string {
       ? { draftedFor: b.draftedFor, selfApproved: b.selfApproved === true }
       : {};
   // Issue 359: the approval rules it was judged under, when there were any.
-  const rules = rulesSigned(b);
+  // Issue 360: and the passkey that signed it on the person's device.
+  const rules = { ...rulesSigned(b), ...passkeySigned(b) };
   if (
     !b.approverCredential &&
     !Object.keys(forWhom).length &&
@@ -759,6 +767,8 @@ export const BATCH_SIGNED_FIELDS = [
   'till',
   'rulesVersion',
   'rulesHash',
+  'passkey',
+  'passkeyStatement',
   'signature',
 ];
 
@@ -781,6 +791,7 @@ export function rowToBatch(row: Record<string, unknown>): BatchRecord {
     approverCredential: (row.approverCredential as string) || null,
     rulesVersion: (row.rulesVersion as number) || null,
     rulesHash: (row.rulesHash as string) || null,
+    ...passkeyColumnsOf(row),
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
@@ -4068,7 +4079,9 @@ async function decideBatchNow(
   },
   token: string,
   // #95: `owner` (the company's approver key) or a named approver's APC id.
-  credential = 'owner'
+  credential = 'owner',
+  // Issue 360: what their passkey signed of it (passkeyDecisions.ts).
+  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   // #95 S3-1: the sign-in still live now, at the head of the queue.
@@ -4451,19 +4464,37 @@ async function decideBatchNow(
     }
   }
 
+  const under = rulesOfDecision(target === 'approved' ? rules : null);
+  const given = target === 'approved' ? passkey : NO_PASSKEY_COLUMNS;
+  const decidedAt = new Date().toISOString();
+  const deciding: BatchRecord = {
+    ...batch,
+    status: target,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decisionReason: input.reason,
+    decidedAt,
+    // #95: stored for a named approver only; the owner key's decision
+    // signs byte for byte as before (batch-1/2/3).
+    approverCredential: credential === 'owner' ? null : credential,
+    ...under,
+    ...given,
+  };
+
   // Issue 359: by somebody that every rule that applies asks for, for all of
-  // its documents, with the amounts and postings that are signed.
+  // its documents, with the amounts and postings that are signed; and with a
+  // passkey (issue 360).
   if (target === 'approved' && rules)
     assertMeetsRules(
       fyo,
       await judge(fyo, rules, items.map(asAskedFor(fyo))),
       {
         approverKind: input.approverKind,
-        approverCredential: credential === 'owner' ? null : credential,
+        approverCredential: deciding.approverCredential,
+        signed: await signedOnDevice(fyo, rules, deciding),
       },
       id
     );
-  const under = rulesOfDecision(target === 'approved' ? rules : null);
 
   // #11: the drafter approving their own UI batch.
   const selfApproved = await selfApprovalOf(
@@ -4474,20 +4505,7 @@ async function decideBatchNow(
     (await getBatchItems(fyo, batch.id)).map(docOfItem)
   );
 
-  const decidedAt = new Date().toISOString();
-  const signed: BatchRecord = {
-    ...batch,
-    status: target,
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    decisionReason: input.reason,
-    decidedAt,
-    selfApproved,
-    // #95: stored for a named approver only; the owner key's decision
-    // signs byte for byte as before (batch-1/2/3).
-    approverCredential: credential === 'owner' ? null : credential,
-    ...under,
-  };
+  const signed: BatchRecord = { ...deciding, selfApproved };
   const decided = await withDbTransaction(fyo, async () => {
     await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
       status: target,
@@ -4499,6 +4517,7 @@ async function decideBatchNow(
       keyId: keyIdFor(token),
       approverCredential: signed.approverCredential,
       ...under,
+      ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     const row = (await getBatch(fyo, id))!;

@@ -29,6 +29,10 @@ export interface ApprovalRule {
   approvers: string[];
   /** Adds up a party's documents within so many days; 0: each by itself. */
   together: number;
+  /** Issue 360: only on the approver's own device, with their passkey. */
+  passkey?: true;
+  /** And that passkey must not be one that can be copied to other devices. */
+  deviceBound?: true;
 }
 
 /**

@@ -169,6 +169,8 @@ export async function passkeyTraces(
     for (const field of ['passkey', 'passkeyStatement', 'passkeyAssertion'])
       await look(schemaName, field, ['!=', '']);
   await look(ACTIONS, 'action', ['in', Object.values(ADDED)]);
+  // Rules that ask for one were saved with one, whatever is left of it.
+  await look('ApprovalRuleSet', 'rules', ['like', '%"passkey":true%']);
   return [...found.values()];
 }
 
