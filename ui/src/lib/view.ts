@@ -3350,6 +3350,12 @@ export function looksLikeAgentId(name: string): boolean {
   return n.length > 0 && !/\s/.test(n) && n.includes('-');
 }
 
+/** Issue 359: approved, but the approval rules don't let it post as it is. */
+export const isHeldByRules = (r: {
+  rulesNotMet?: string;
+  rulesUnverified?: string;
+}): boolean => Boolean(r.rulesNotMet || r.rulesUnverified);
+
 /**
  * After an approval: what happens next. Posting is the agent's step
  * (submit_batch for a batch; submit_document or cancel_document for one
@@ -3367,7 +3373,7 @@ export function postingNotice(r: {
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
   // Issue 359: nor what the approval rules hold back.
-  if (r.rulesNotMet || r.rulesUnverified) return null;
+  if (isHeldByRules(r)) return null;
   // A lapsed approval or batch posts nothing: no next step to offer.
   if (isLapsed(r)) return null;
   // r29: nor a superseded one (its replacement is the one to post).

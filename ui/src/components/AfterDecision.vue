@@ -31,6 +31,8 @@ const props = defineProps<{
    * (ui r187: vatWrongSide; issue 354: any reason to refuse it now).
    */
   cantPost?: boolean;
+  /** Issue 359: held back by the approval rules, as their card says. */
+  held?: boolean;
   /** The decision was already recorded (a replay): said after the line. */
   replayed?: boolean;
   /**
@@ -58,6 +60,7 @@ const line = computed(() => {
           effectiveStatus: props.effectiveStatus,
           draftedBy: props.draftedBy,
           cantPost: props.cantPost,
+          held: props.held,
         })
       : '';
   return posting ? `${who} · ${posting}` : who;

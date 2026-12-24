@@ -21,6 +21,7 @@ import {
   foreignLinesState,
   hasWriteOff,
   documentSummary,
+  isHeldByRules,
   postingNotice,
   itemWarning,
   journalParty,
@@ -1841,6 +1842,7 @@ const typeName = (
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
               :cant-post="!!stopShown.cantPost || causes.length > 0"
+              :held="isHeldByRules(batch)"
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
             />

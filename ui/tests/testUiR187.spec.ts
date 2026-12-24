@@ -464,6 +464,45 @@ test('ui r187 5: the decision line: an approved request that can’t post says s
   t.end();
 });
 
+test('issue 359: held back by the approval rules, the decision line doesn’t say the agent posts it next', async (t) => {
+  const status = 'approved';
+  const decision = {
+    decision: 'approve',
+    approverId: 'Lan Sample',
+    approverKind: 'human',
+    reason: 'ok (sample)',
+    decidedAt: '2026-12-01T03:00:00.000Z',
+    signatureValid: true,
+  };
+  const tt = T('en');
+  for (const [held, words] of [
+    [{}, 'after.agentNext'],
+    [{ rulesNotMet: 'x' }, null],
+    [{ rulesUnverified: 'x' }, null],
+  ] as [object, string | null][]) {
+    const row = () =>
+      approval({
+        status,
+        effectiveStatus: status,
+        decision,
+        vatWrongSide: undefined,
+        ...held,
+      });
+    const { page } = await mount(row, 'en');
+    try {
+      await settle(8);
+      const line = page.text('decision-status');
+      t.ok(
+        words ? line.endsWith(` · ${tt(words)}`) : !line.includes('·'),
+        line
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

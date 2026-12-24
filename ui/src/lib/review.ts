@@ -70,7 +70,8 @@ export function decidedWords(
  * - A single: "Posted" ("Cancelled" for a cancel, "Confirmed" for an order's
  *   confirmation, which posts nothing), else the agent's next step.
  * - Drafted in the UI (posted from the page) or not live (stale, lapsed,
- *   unused, superseded…): nothing here; the page's own notes say why.
+ *   unused, superseded, held back by the approval rules…): nothing here;
+ *   the page's own notes say why.
  */
 export function postingWords(
   t: Tr,
@@ -86,6 +87,8 @@ export function postingWords(
      * VAT template, so it can't post (said in the page's alert).
      */
     cantPost?: boolean;
+    /** Issue 359: the approval rules hold it back; their card says so. */
+    held?: boolean;
   }
 ): string {
   if (r.batch && r.posted > 0)
@@ -100,6 +103,7 @@ export function postingWords(
   if (r.draftedBy) return '';
   if (r.effectiveStatus !== 'approved') return '';
   if (r.cantPost) return t('vatSide.cantPost');
+  if (r.held) return '';
   return t(next);
 }
 

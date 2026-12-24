@@ -17,6 +17,7 @@ import {
   cantPostWarning,
   disabledWarning,
   isLapsed,
+  isHeldByRules,
   postingNotice,
   journalParty,
   signedPostingState,
@@ -1401,6 +1402,7 @@ usePageTitle(() =>
               :effective-status="approval.effectiveStatus"
               :drafted-by="approval.draftedBy"
               :cant-post="!!approval.vatWrongSide || !!stopShown.cantPost"
+              :held="isHeldByRules(approval)"
               :replayed="replayed"
               :next="next"
             />
