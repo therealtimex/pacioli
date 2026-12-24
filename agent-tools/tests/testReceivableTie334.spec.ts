@@ -123,7 +123,7 @@ async function books() {
   const inv = await invoice();
   const fresh = (schemaName: string, name: string) =>
     fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
-  const pay = async (out: boolean, of: Any, more: Any = {}) => {
+  const pay = async (out: boolean, of: Any, more: Any = {}, less?: Any) => {
     const p = fyo.doc.getNewDoc('Payment', {
       party: ROBIN,
       date: day(out ? '2026-02-12' : '2026-02-05'),
@@ -138,7 +138,13 @@ async function books() {
       await p.append('for', {
         referenceType: 'SalesInvoice',
         referenceName: of.name,
-        amount: fyo.pesa(300),
+        amount: fyo.pesa(less ? 500 : 300),
+      });
+    if (less)
+      await p.append('for', {
+        referenceType: 'SalesInvoice',
+        referenceName: less.name,
+        amount: fyo.pesa(-300),
       });
     await p.sync();
     await p.submit();
@@ -447,6 +453,20 @@ const ROWS: [string, (c: Books) => Promise<unknown>, string[][]][] = [
     [
       ['300.00', '300.00', '0.00'],
       ['-300.00', '-300.00', '0.00'],
+    ],
+  ],
+  [
+    'taken off what came in for the next invoice, on a row below zero',
+    async (c) => {
+      await c.pay(false, c.inv);
+      const note = await c.credit();
+      const next = await c.invoice({ date: day('2026-02-20') }, 500);
+      await c.pay(false, next, { amount: c.fyo.pesa(200) }, note);
+    },
+    [
+      ['300.00', '300.00', '0.00'],
+      ['-300.00', '-300.00', '0.00'],
+      ['500.00', '500.00', '0.00'],
     ],
   ],
   [

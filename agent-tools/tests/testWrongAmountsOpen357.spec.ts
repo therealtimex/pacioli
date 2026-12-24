@@ -235,6 +235,13 @@ for (const method of METHODS)
     }
   });
 
+/** 3389 can be right with the line still there: then not a second time. */
+const NOT_AGAIN = {
+  en: /when that one entry gives each .* If 3389 is corrected already, with two entries or another split, the line stays: don't make the entry again\./,
+  vi: /khi một bút toán đó ghi đúng .* Nếu 3389 đã được sửa rồi, .* dòng này vẫn còn: đừng lập lại bút toán\./,
+  pl: /gdy ten jeden zapis .* Jeśli 3389 jest już skorygowane, .* pozycja pozostaje: nie rób tego zapisu ponownie\./,
+};
+
 test('two cost accounts: both named, shared in one entry', async (t) => {
   const x = await books('FIFO', 1, 2);
   const [y26, y27] = [(await x.list())!, (await x.list(Y27))!];
@@ -244,11 +251,12 @@ test('two cost accounts: both named, shared in one entry', async (t) => {
     t.match(l.advice!.en, /shares the amount between them in that one entry/);
     t.match(l.advice!.vi, /phân bổ số tiền giữa hai tài khoản đó ngay trong/);
     t.match(l.advice!.pl, /rozdziela kwotę między nie w tym jednym zapisie/);
+    for (const lang of LANGS) t.match(l.advice![lang], NOT_AGAIN[lang], lang);
   }
 });
 
 for (const method of METHODS)
-  test(`two cost accounts, ${method}: the line ends once each is right`, async (t) => {
+  test(`two cost accounts, ${method}: the line ends with one entry that is right for each`, async (t) => {
     const RIGHT = { 632: 10000, 6422: 20000 };
     for (const [what, date, cost, remark, state] of [
       ['shared rightly', Y26, RIGHT, undefined, 'corrected'],
@@ -294,7 +302,11 @@ for (const method of METHODS)
         ],
         what
       );
-      t.equal((await x.list())!.count, state === 'corrected' ? 0 : 1, what);
+      const now = (await x.list())!;
+      t.equal(now.count, state === 'corrected' ? 0 : 1, what);
+      if (l.state === 'open')
+        for (const lang of LANGS)
+          t.match(now.advice![lang], NOT_AGAIN[lang], `${what}: ${lang}`);
       if (date !== JAN) continue;
       const next = (await x.list(Y27))!;
       t.deepEqual(
@@ -316,6 +328,20 @@ for (const method of METHODS)
       t.match(next.lines[0].words.en, /632.* is 10,000.* too high/);
       t.match(next.lines[0].words.en, /6422.* is 20,000.* too high/);
     }
+  });
+
+for (const method of METHODS)
+  test(`two cost accounts, ${method}: an entry for each`, async (t) => {
+    const x = await books(method, 1, 2);
+    await x.outAndIn('3389');
+    await x.entry(-10000, Y26, '632');
+    await x.entry(-20000, Y26, '6422');
+    t.equal(await x.off(), 0, '3389 and both accounts are right');
+    t.equal((await x.mine()).state, 'open', 'two entries aren’t counted');
+    const { count, advice } = (await x.list())!;
+    t.equal(count, 1, 'so the line stays');
+    for (const lang of LANGS)
+      t.match(advice![lang], NOT_AGAIN[lang], `${lang}: not a second time`);
   });
 
 test('357: two goods, one put right in January', async (t) => {

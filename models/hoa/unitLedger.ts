@@ -107,7 +107,7 @@ async function paidBack(
       if (!posted.has(String(r.parent))) continue;
       const amount =
         table === ModelNameEnum.PaymentFor
-          ? money(r.amount)
+          ? money(r.amount).abs() // as Payment.updateReferenceDocOutstanding
           : money(r.debit).sub(money(r.credit));
       const note = String(r.referenceName);
       out.set(note, (out.get(note) ?? zero).add(amount));
