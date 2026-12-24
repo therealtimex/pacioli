@@ -25,6 +25,11 @@ import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { loadPersonCredentials } from '../personCredential';
 import { approvalsPostingGate } from '../postingGate';
+import {
+  assertSomebodyCanApprove,
+  judge,
+  rulesInForce,
+} from '../ruleJudgement';
 import { knexOf } from './dbFailures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -554,6 +559,14 @@ withCompany('359: what is counted', async (t, c) => {
     ['R2', 'debits', '600.00'],
     'a journal entry can’t be made smaller by netting'
   );
+  const untyped = await judge(c.fyo, (await rulesInForce(c.fyo))!, {
+    schemaName: 'Payment',
+    name: 'PAY-X',
+    action: 'submit',
+    content: { amount: '501.00', paymentType: null },
+    posting: () => [],
+  });
+  t.equal(untyped.applies[0]?.rule, 'R1', 'a payment without a type is both');
   const name = await c.sale(900);
   await c.decide(await c.ask(name));
   await c.post(name);
@@ -604,6 +617,15 @@ withCompany('359: a batch', async (t, c) => {
   await c.tool('submit_batch', { batchId: again.id });
   t.ok((await c.posted(names[0])) && (await c.posted(names[1])), 'posted');
 
+  await c.rules(rule([c.lan, c.minh], '500'));
+  t.deepEqual(
+    (await c.askAll(await c.sale(900), await c.sale(901))).whoCanApprove.map(
+      (p: Any) => p.name
+    ),
+    ['Lan', 'Minh'],
+    'two people who could each approve all of it'
+  );
+
   await c.rules(
     rule([c.lan], '500'),
     rule([c.minh], null, { schemaName: 'Payment', action: 'submit' })
@@ -617,6 +639,59 @@ withCompany('359: a batch', async (t, c) => {
   );
   t.equal(none.details?.reason, 'NOBODY_CAN_APPROVE_ALL');
   t.match(none.message, /separate batches/);
+});
+
+withCompany('359: a batch posted halfway', async (t, c) => {
+  await c.rules(rule(['owner'], '500'));
+  const names: string[] = [];
+  for (let i = 0; i < 4; i++) names.push(await c.sale(900 + i));
+  const batch = await c.askAll(...names);
+  await c.decideAll(batch.id);
+  await c.post(names[0]);
+  await c.rules(rule([c.lan], '500'));
+  const out = await c.tool('submit_batch', { batchId: batch.id });
+  t.equal(out.complete, false, 'the rest of it stops');
+  t.equal(out.stoppedAt.code, 'APPROVAL_RULES_NOT_MET');
+  t.match(JSON.stringify(out.stoppedAt), /asks for: Lan\. Request a new approval/);
+  const view = (await describeBatch(
+    c.fyo,
+    (await getBatch(c.fyo, batch.id))!
+  )) as Any;
+  t.match(view.rulesNotMet, /asks for: Lan/, 'the batch says so');
+  const again = await c.askAll(...names.slice(1));
+  t.notEqual(again.id, batch.id, 'the three left are asked for again');
+  await c.decideAll(again.id, c.lan);
+  await c.tool('submit_batch', { batchId: again.id });
+  for (const name of names) t.ok(await c.posted(name), `${name} posted`);
+});
+
+withCompany('359: nobody who can sign in now', async (t, c) => {
+  await c.rules(rule([c.lan], '500'));
+  const id = await c.ask(await c.sale(900));
+  await revokeCredential(c.fyo, c.lan, c.who);
+  const e = await refusal(() => c.decide(id));
+  t.equal(e.code, 'RULE_NOT_MET');
+  t.match(e.message, /by nobody who can sign in now: the owner has to change/);
+});
+
+test('359: a till session can’t be split', async (t) => {
+  const js = ['Lan', 'Minh'].map((name, i) => ({
+    of: { schemaName: 'SalesInvoice', name: `SINV-${i}` },
+    counted: { what: 'total', amount: '900.00' },
+    applies: [{ rule: `R${i + 1}`, above: null, approvers: [name] }],
+    whoCanApprove: [{ id: name, name }],
+    signInsChanged: [],
+  })) as Any;
+  const words = async (till: boolean) =>
+    (
+      await refusal(async () =>
+        assertSomebodyCanApprove(null as Any, js, 'documents', till)
+      )
+    ).message as string;
+  t.match(await words(false), /Ask for them in separate batches/);
+  t.match(await words(true), /the owner, who has to change the rules so that/);
+  t.notOk(/separate batches/.test(await words(true)));
+  t.end();
 });
 
 withCompany('359: a purchase order’s confirm', async (t, c) => {

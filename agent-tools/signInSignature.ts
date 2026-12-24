@@ -17,7 +17,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { approverToken, keyIdFor } from './approvals';
+import { keyIdFor, requireApproverToken } from './approvals';
+import { AgentToolError } from './errors';
 import { canonical } from './store';
 
 const SIGNED_FIELDS = [
@@ -69,13 +70,17 @@ export function signInVerifies(token: string, row: SignInRow): boolean {
  * rule can name it.
  */
 export async function signSignIn(fyo: Fyo, id: string): Promise<void> {
-  let token: string | null = null;
+  let token: string;
   try {
-    token = approverToken();
-  } catch {
-    token = null;
+    token = requireApproverToken(fyo);
+  } catch (error) {
+    if (
+      error instanceof AgentToolError &&
+      error.code === 'APPROVER_SURFACE_DISABLED'
+    )
+      return;
+    throw error;
   }
-  if (!token) return;
   const [row] = await signInRows(fyo, id);
   const keyId = keyIdFor(token);
   const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {

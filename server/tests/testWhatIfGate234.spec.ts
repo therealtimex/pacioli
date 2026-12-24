@@ -20,7 +20,7 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
-import { registerPostingGate } from 'models/posting/gate';
+import { registerPostingGate, ruleAsksSignOff } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
   openTracePermit,
@@ -40,6 +40,8 @@ import { setWhatIfOpener } from '../../agent-tools/whatif/session';
 import { invokeAgentTool, invokeWhatIfForTest } from '../../agent-tools/invoke';
 import { refreshWhatIfTool } from '../../agent-tools/tools/whatif';
 import { AGENT_TOOLS } from '../../agent-tools/registry';
+import { saveApprovalRules } from '../../agent-tools/approvalRules';
+import { rulesBrief } from '../../agent-tools/ruleJudgement';
 import { WHATIF_READ_NAMES } from '../../agent-tools/tools/whatifSession';
 import {
   postWhatIfEntryTool,
@@ -320,6 +322,82 @@ test('lead (1) / I4 test 2: no AuditRecord of kind WhatIfPosted is written outsi
     );
   } finally {
     await copy.close();
+  }
+  t.end();
+});
+
+test('issue 359: approval rules are not judged in a copy, checked or not', async (t) => {
+  const key = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = 'gate-234-approver-token-0123456789';
+  await books.doc
+    .getNewDoc('Party', {
+      name: 'Rules Supplier',
+      role: 'Supplier',
+      defaultAccount: (
+        (await books.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { accountType: 'Payable', isGroup: false },
+        })) as Any[]
+      )[0].name,
+    })
+    .sync();
+  await books.doc
+    .getNewDoc('Item', {
+      name: 'Rules Item',
+      for: 'Both',
+      itemType: 'Service',
+      expenseAccount: acc.expense,
+    })
+    .sync();
+  await saveApprovalRules(books, {
+    rules: [
+      {
+        kinds: [
+          { schemaName: 'any', action: 'submit' },
+          { schemaName: 'any', action: 'cancel' },
+          { schemaName: 'PurchaseOrder', action: 'confirm' },
+        ],
+        approvers: ['owner'],
+      },
+    ],
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    credential: 'owner',
+    reason: 'synthetic',
+  });
+  await makeCopy('plan-rules');
+  if (key === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = key;
+  const copy = await openWhatIfFyo(path.join(root, 'plan-rules', COPY_FILE));
+  try {
+    for (const what of ['as they were', 'changed in the file']) {
+      const je = await draftJe(copy, 77);
+      await postIn(copy, je);
+      t.ok((await ledgerRows(copy, je.name!)) > 0, `${what}: an entry posts`);
+      await withWhatIfCall(copy, CALL, () =>
+        withDbTransaction(copy, () => je.cancel())
+      );
+      t.ok(je.cancelled, 'and is cancelled');
+      const order = copy.doc.getNewDoc('PurchaseOrder', {
+        party: 'Rules Supplier',
+        date: new Date('2026-03-10'),
+        items: [{ item: 'Rules Item', quantity: 1, rate: copy.pesa(10) }],
+      });
+      await order.sync();
+      t.equal(await ruleAsksSignOff(order), false, 'no sign-off is asked for');
+      t.deepEqual(await rulesBrief(copy), {
+        state: 'notJudged',
+        why: 'Approval rules are not judged in a what-if copy.',
+      });
+      // Written into the file, as somebody without the key would.
+      exec(
+        path.join(root, 'plan-rules', COPY_FILE),
+        `UPDATE ApprovalRuleSet SET signature = '${'0'.repeat(64)}'`
+      );
+    }
+  } finally {
+    await copy.close();
+    fs.rmSync(path.join(root, 'plan-rules'), { recursive: true });
   }
   t.end();
 });

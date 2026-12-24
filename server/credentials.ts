@@ -50,7 +50,7 @@ import {
   samePrincipal,
 } from '../agent-tools/selfApproval';
 import { AgentToolError } from '../agent-tools/errors';
-import { recordRevoke, revokeHolds } from '../agent-tools/approvalRules';
+import { idsNamed, recordRevoke, revokeHolds } from '../agent-tools/approvalRules';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
@@ -155,7 +155,13 @@ async function nextId(fyo: Fyo): Promise<string> {
     const n = Number(/^APC-(\d+)$/.exec(id ?? '')?.[1] ?? 0);
     return n <= 1e12 ? Math.max(m, n) : m;
   }, 0);
-  return `APC-${String(max + 1).padStart(4, '0')}`;
+  // Issue 359: nor one that a row, a record or the rules have already, as one
+  // written by hand can have any number.
+  const taken = new Set([...ids, ...(await idsNamed(fyo))]);
+  const idOf = (n: number) => `APC-${String(n).padStart(4, '0')}`;
+  let next = max + 1;
+  while (taken.has(idOf(next))) next++;
+  return idOf(next);
 }
 
 /**

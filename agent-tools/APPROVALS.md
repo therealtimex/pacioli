@@ -599,7 +599,7 @@ The owner can say who has to approve what. Without rules, everything is as befor
 An amount that can't be read counts as above every limit.
 
 **Held against a document three times** (`agent-tools/ruleJudgement.ts`):
-- **Asking.** The answer has `rulesApply`, `counted` and `whoCanApprove`. When nobody could approve it, asking is refused (`NOBODY_CAN_APPROVE`). For a batch one person has to be able to approve all of it (`NOBODY_CAN_APPROVE_ALL` says who can approve which).
+- **Asking.** The answer has `rulesApply`, `counted` and `whoCanApprove`. When nobody could approve it, asking is refused (`NOBODY_CAN_APPROVE`). For a batch one person has to be able to approve all of it (`NOBODY_CAN_APPROVE_ALL` says who can approve which). A till session's documents can't be split, so there the owner has to change the rules.
 - **Deciding.** Approving is refused for anybody else (`RULE_NOT_MET`, 403), and the request goes on waiting. The approval signs the version of the rules it was judged under (`rulesVersion`, `rulesHash`).
 - **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now. Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
   - `NOT_MET`: approved by somebody the rules don't ask for (they changed since);
@@ -610,11 +610,13 @@ An amount that can't be read counts as above every limit.
 
 **A purchase order** a rule applies to needs a sign-off below the threshold too, or with none set. An order confirmed without one can't be amended to where a rule applies.
 
-**A sign-in the rules know.** Whoever a rule has ever named is held to the sign-in it was named with, for every document. If the row was changed outside Pacioli, that person decides nothing (`FORBIDDEN`, `SIGN_IN_CHANGED`) until the owner revokes it and makes a new one. Everybody else goes on.
+**A sign-in the rules know.** Whoever a rule has ever named is held to the sign-in it was named with, for every document. If the row was changed outside Pacioli, or today's approver key didn't sign it, that person decides nothing (`FORBIDDEN`, `SIGN_IN_CHANGED`) until the owner revokes it and makes a new one. Everybody else goes on.
 
-**While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on.
+**While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on. If today's key verifies no version at all, the confirmation also ends every named sign-in that this key didn't sign, as nothing says whose it is: those people need new ones.
 
-**An app without the gate** refuses every posting of a company that has rules, or a decision naming some (`POSTING_GATE_MISSING`), whatever `requirePostingApproval` says.
+**An app without the gate** refuses every posting of a company that has rules, or a decision naming some (`POSTING_GATE_MISSING`), whatever `requirePostingApproval` says. That stays so when the owner takes all the rules away again.
+
+**In a what-if copy** nothing is approved, and the rules aren't judged.
 
 **The agent** reads the rules (`get_company_context`, `approvalRules`). No tool writes them.
 

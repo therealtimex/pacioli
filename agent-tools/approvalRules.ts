@@ -95,6 +95,7 @@ import { canonical } from './store';
 
 export const APPROVAL_RULE_SET = ModelNameEnum.ApprovalRuleSet;
 export const SET_APPROVAL_RULES = 'set_approval_rules';
+const CREDENTIAL_REVOKE = 'credential_revoke';
 export const CONFIRM_APPROVAL_RULES = 'accept_restored_rules';
 
 /** No number above this is a version, or calculated with. */
@@ -405,6 +406,11 @@ export type RulesToConfirm = Unverified & {
   offered: OfferedVersion[];
   /** How many more there are, not shown. */
   more: number;
+  /**
+   * Whose sign-ins a confirmation ends, whatever is chosen: nothing says
+   * whose they are. These people need new ones.
+   */
+  endsSignIns: { id: string; name: string }[];
   /** What the owner was shown: sent back with the confirmation. */
   seen: string;
 };
@@ -540,7 +546,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       : rows.length
       ? 'changed'
       : 'older';
-  const now = await signInsOf(fyo);
+  const now = await signInsAndRevokes(fyo);
   const from =
     why === 'unknown_rule'
       ? []
@@ -556,24 +562,33 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       {
         ...refOf(r),
         rules: content.rules,
-        people: content.people.map((p) => namedPerson(p, now)),
+        people: content.people.map((p) =>
+          namedPerson(p, now, signed.length > 0)
+        ),
         setBy: String(r.setBy ?? ''),
         setAt: String(r.setAt ?? ''),
         checked: signed.length > 0,
       },
     ];
   });
+  const endsSignIns = [
+    ...(signed.length ? [] : everybodyNamed(rows, now, ENDS).values()),
+  ]
+    .filter((p) => p.revokedAt === ENDS)
+    .map(({ id, name }) => ({ id, name }));
   return {
     ...state,
     why,
     offered: offered.slice(0, MAX_OFFERED),
     more: Math.max(0, offered.length - MAX_OFFERED),
+    endsSignIns,
     seen: sha256(
       canonical([
         why,
         rows.map((r) => r.hash),
         strangers,
         offered.map((o) => o.people),
+        endsSignIns,
       ])
     ),
   };
@@ -623,14 +638,83 @@ async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
   );
 }
 
+/**
+ * For the owner's confirmation: a sign-in also counts as revoked if any
+ * recorded revoke names it, signed or not. One made while the rules weren't
+ * verified is only there and in the sign-in, where it could be taken out
+ * again. A made-up one can end a sign-in, but never bring one back.
+ */
+async function signInsAndRevokes(fyo: Fyo): Promise<Map<string, SignInNow>> {
+  const now = await signInsOf(fyo);
+  const revokes = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail', 'created'],
+    filters: { action: CREDENTIAL_REVOKE },
+  })) as { detail: unknown; created: unknown }[];
+  for (const { detail, created } of revokes) {
+    const p = now.get(revokedIn(detail) ?? '');
+    if (p) p.revokedAt ??= String(created);
+  }
+  return now;
+}
+
+function revokedIn(detail: unknown): string | null {
+  try {
+    const { credential } = JSON.parse(String(detail)) as Record<
+      string,
+      unknown
+    >;
+    return typeof credential === 'string' ? credential : null;
+  } catch {
+    return null;
+  }
+}
+
+const ENDS = 'with the confirmation';
+
+/**
+ * Everybody that any version names, when today's key verifies none. Then
+ * nothing says whose sign-in it is: somebody could have put their own there,
+ * in the version too. So the confirmation keeps only a sign-in that today's
+ * key signed, and ends the others at `endedAt`. Nobody is left out: then
+ * they would be held to no sign-in at all.
+ */
+function everybodyNamed(
+  rows: Row[],
+  now: Map<string, SignInNow>,
+  endedAt: string
+): Map<string, SignedPerson> {
+  const all = new Map<string, SignedPerson>();
+  for (const p of rows.flatMap((r) => contentOf(r)?.people ?? [])) {
+    if (all.has(p.id)) continue;
+    const signIn = now.get(p.id);
+    // As the sign-in has it, never as a version that nothing vouches for.
+    const { id, name, digest } = signIn?.verified ? signIn : p;
+    const revokedAt =
+      signIn?.revokedAt ??
+      (signIn?.verified ? undefined : p.revokedAt ?? endedAt);
+    all.set(id, { id, name, digest, ...(revokedAt ? { revokedAt } : {}) });
+  }
+  return all;
+}
+
+/**
+ * Whether the sign-in is still the one that was signed as this person's.
+ * `known`: today's key verifies the version that says so. It then signed the
+ * sign-in as well, when it was made and when it was revoked, so one that it
+ * doesn't verify was changed.
+ */
 function namedPerson(
   signed: SignedPerson,
-  now: Map<string, SignInNow>
+  now: Map<string, SignInNow>,
+  known = true
 ): NamedPerson {
   const p = now.get(signed.id);
   // Whichever says so: clearing it in the sign-in changes nothing.
   const revokedAt = signed.revokedAt ?? p?.revokedAt ?? null;
-  const same = p?.digest === signed.digest && p.name === signed.name;
+  const same =
+    p?.digest === signed.digest &&
+    p.name === signed.name &&
+    (p.verified || !known);
   return {
     id: signed.id,
     name: signed.name,
@@ -667,6 +751,15 @@ function rulesAndPeople(
   now: Map<string, SignInNow>
 ): { rules: ApprovalRule[]; people: SignedPerson[] } {
   const known = new Map(had.map((p) => [p.id, p]));
+  const revoked = [...known.values(), ...now.values()].find(
+    (p) => p.revokedAt && JSON.stringify(value ?? null).includes(`"${p.id}"`)
+  );
+  if (revoked)
+    throw signInRefused(
+      revoked.id,
+      'SIGN_IN_REVOKED',
+      `${revoked.name}'s sign-in (${revoked.id}) was revoked. Make ${revoked.name} a new one, then name that in the rule.`
+    );
   const live = [...now.values()].filter(
     (p) => !p.revokedAt && !known.get(p.id)?.revokedAt
   );
@@ -686,7 +779,11 @@ function rulesAndPeople(
           `The sign-in ${id} isn't the one the approval rules know as ${
             before.name
           }'s: its ${
-            p.name === before.name ? 'token' : `name (now ${p.name})`
+            p.name !== before.name
+              ? `name (now ${p.name})`
+              : p.digest !== before.digest
+              ? 'token'
+              : 'entry'
           } was changed outside Pacioli. Revoke it, make ${
             before.name
           } a new one and name that in the rule.`
@@ -710,6 +807,13 @@ const inOrder = (people: Map<string, SignedPerson>) =>
 /** The company's rules as its file has them now. */
 export async function approvalRules(fyo: Fyo): Promise<RulesState> {
   return (await read(fyo)).state;
+}
+
+/** The sign-ins that any version names, checked or not: never given again. */
+export async function idsNamed(fyo: Fyo): Promise<string[]> {
+  return (await ruleRows(fyo)).flatMap(
+    (r) => String(r.people ?? '').match(/\bAPC-\d+\b/g) ?? []
+  );
 }
 
 /** What the owner has to confirm; null when there is nothing to. */
@@ -977,7 +1081,7 @@ export async function recordRevoke(
     detail: Record<string, unknown>;
   }
 ): Promise<string> {
-  const action = 'credential_revoke';
+  const action = CREDENTIAL_REVOKE;
   const { state, chain } = await read(fyo);
   if (
     state.state === 'inForce' &&
@@ -1038,11 +1142,15 @@ export async function confirmApprovalRules(
     const { choice } = act;
     const heads = signed.length ? headsOf(signed) : [];
     const chosen = 'hash' in choice ? byHash.get(choice.hash) : undefined;
-    const now = await signInsOf(fyo);
+    const now = await signInsAndRevokes(fyo);
+    const endedAt = new Date().toISOString();
+    const everybody = signed.length ? null : everybodyNamed(rows, now, endedAt);
     let took: Took = { from: 'typed' };
     let next: { rules: ApprovalRule[]; people: SignedPerson[] };
     if ('rules' in choice) {
-      const had = heads[0] ? contentOf(heads[0])!.people : [];
+      const had = everybody
+        ? [...everybody.values()]
+        : contentOf(heads[0])!.people;
       next = rulesAndPeople(choice.rules, had, now);
     } else {
       const { version, hash } = choice;
@@ -1057,6 +1165,7 @@ export async function confirmApprovalRules(
       // The people as that version has them: the owner is shown where they
       // differ from the sign-ins.
       next = contentOf(chosen)!;
+      if (everybody) next = { ...next, people: inOrder(everybody) };
       took = { from: 'file', version, hash };
     }
     const { rules } = next;

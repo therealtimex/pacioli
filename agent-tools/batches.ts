@@ -1708,7 +1708,7 @@ export async function requestBatchApproval(
   const judgements = rules
     ? await judgeItems(fyo, rules, planned, (p) => p.posting)
     : [];
-  assertSomebodyCanApprove(fyo, judgements, 'documents');
+  assertSomebodyCanApprove(fyo, judgements, 'documents', Boolean(till));
 
   if (args.resumeId) {
     const batch = await getBatch(fyo, args.resumeId);

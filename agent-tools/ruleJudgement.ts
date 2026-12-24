@@ -19,7 +19,10 @@
  * it but that there are none.
  */
 import type { Fyo } from 'fyo';
+import { hasApprovalRules } from 'models/posting/approvalRulesNamed';
+import { getPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
+import { WHATIF_GATE_ID } from 'models/whatif/trace';
 import type { ApprovalRule, RuleKind } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
 import type { NamedPerson, RulesState } from './approvalRules';
@@ -76,12 +79,16 @@ const INVOICES: readonly string[] = [
   ModelNameEnum.PurchaseInvoice,
 ];
 
+const typeOf = (paymentType: unknown) => String(paymentType).toLowerCase();
 const covers = (k: RuleKind, d: Judged, paymentType: unknown) =>
   k.action === d.action &&
   (k.schemaName === d.schemaName ||
     // `any` is of what posts: never a budget's or an order's confirm.
     (k.schemaName === 'any' && d.action !== 'confirm')) &&
-  (!k.paymentType || k.paymentType === String(paymentType).toLowerCase());
+  (!k.paymentType ||
+    // Neither in nor out: covered by both.
+    !['pay', 'receive'].includes(typeOf(paymentType)) ||
+    k.paymentType === typeOf(paymentType));
 
 /** Money as in the content, without its sign. */
 const positive = (v: unknown) => {
@@ -218,7 +225,8 @@ const detailsOf = (j: Judgement) => ({
 export function assertSomebodyCanApprove(
   fyo: Fyo,
   js: Judgement[],
-  field: 'name' | 'documents'
+  field: 'name' | 'documents',
+  till = false
 ) {
   const none = js.find((j) => !j.whoCanApprove.length);
   if (!none && (!js.length || whoCanApproveAll(js).length)) return;
@@ -234,7 +242,11 @@ export function assertSomebodyCanApprove(
         ])}: no person who can sign in now is in every list. Tell the owner, who has to change the rules. No approval was requested.`
       : `${field}: no one person can approve all of these documents under ${rulesWords(
           judged
-        )}. Ask for them in separate batches, by who can approve them: ${judged
+        )}. ${
+          till
+            ? "A till session's documents are approved together, so tell the owner, who has to change the rules so that one person can approve all of them. Who can approve which"
+            : 'Ask for them in separate batches, by who can approve them'
+        }: ${judged
           .slice(0, 5)
           .map((j) => `${labelOf(j)}: ${peopleWords(j.whoCanApprove)}`)
           .join('; ')}${
@@ -283,9 +295,7 @@ export function assertMeetsRules(
   const not = js.filter((j) => !meets(j, by));
   if (!not.length) return;
   const [first] = not;
-  const who =
-    peopleWords(batch ? whoCanApproveAll(js) : first.whoCanApprove) ||
-    'somebody else';
+  const who = peopleWords(batch ? whoCanApproveAll(js) : first.whoCanApprove);
   throw new AgentToolError(
     'RULE_NOT_MET',
     `${
@@ -294,9 +304,11 @@ export function assertMeetsRules(
             not.length
           } of its ${js.length} documents, such as `
         : `Under ${rulesWords(not)}, `
-    }${labelOf(first)}${countedWords(fyo, first)}${
-      batch ? ',' : ''
-    } can only be approved by ${who}. Nothing was approved; you can still reject it.`,
+    }${labelOf(first)}${countedWords(fyo, first)}${batch ? ',' : ''} ${
+      who
+        ? `can only be approved by ${who}`
+        : 'can be approved by nobody who can sign in now: the owner has to change the rules'
+    }. Nothing was approved; you can still reject it.`,
     {
       field: 'id',
       ...detailsOf(first),
@@ -327,7 +339,9 @@ export interface Decided extends Decider {
  *   the versions before them count: not what a confirmation put aside.
  * - One from before there were rules names none, and posts only what no rule
  *   covers.
- * - Whoever was revoked before the decision never decided.
+ * - Whoever was revoked before the decision never decided. A sign-in that was
+ *   changed since is no reason: the decision verifies, so it was made while
+ *   the sign-in was theirs, and `assertSignInKnown` lets no new one through.
  */
 export function decisionRefused(
   fyo: Fyo,
@@ -379,6 +393,14 @@ export function decisionRefused(
 
 /** The rules for `get_company_context`; null in a company without any. */
 export async function rulesBrief(fyo: Fyo) {
+  // Nothing is approved in a what-if copy, and it has no approver key.
+  if (getPostingGate(fyo)?.id === WHATIF_GATE_ID)
+    return (await hasApprovalRules(fyo))
+      ? {
+          state: 'notJudged' as const,
+          why: 'Approval rules are not judged in a what-if copy.',
+        }
+      : null;
   let inForce: RulesInForce | null;
   try {
     inForce = await rulesInForce(fyo);

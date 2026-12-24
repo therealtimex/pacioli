@@ -959,7 +959,7 @@ test('named for the first time: only a sign-in that is signed', async (t) => {
   await revokeCredential(fyo, lan.name, act);
   const revoked = await knex(CRED).where({ name: lan.name }).first();
   t.notEqual(revoked.signature, lan.signature, 'a revoke signs it again');
-  t.equal(await reasonOf(() => naming(lan.name)), 'VALIDATION_ERROR');
+  t.equal(await reasonOf(() => naming(lan.name)), 'SIGN_IN_REVOKED');
   await swap(revoked, { revokedAt: null });
   t.equal(
     await reasonOf(() => naming(lan.name)),
@@ -998,7 +998,7 @@ test('a revoke is a version of the rules', async (t) => {
   t.ok(await approverActionVerifies(fyo, KEY_A, action.name));
   await swap(lan, {});
   t.equal(await signIns(), `${LAN}: revoked`, 'cleared in the sign-in');
-  t.equal(await reasonOf(() => naming(lan.name)), 'VALIDATION_ERROR');
+  t.equal(await reasonOf(() => naming(lan.name)), 'SIGN_IN_REVOKED');
   await save(9);
   t.ok((await people())[0].revokedAt, 'and in every later version');
   await knex(APPROVAL_RULE_SET).where({ version: 3 }).del();
@@ -1040,6 +1040,122 @@ test('a revoke is a version of the rules', async (t) => {
   await confirm();
   await swap(lan, {});
   t.equal(await signIns(), `${LAN}: revoked`, 'a confirmation takes it over');
+
+  // Revoked while the rules weren't verified, and taken out again.
+  lan = await start();
+  await forge(1);
+  await revokeCredential(fyo, lan.name, act);
+  await swap(lan, {});
+  await knex(APPROVAL_RULE_SET).where({ version: 2 }).del();
+  t.equal(await signIns(), `${LAN}: same`, 'an old signed row says nothing');
+  await forge(1);
+  t.equal(
+    (await unverified()).offered[0].people[0].signIn,
+    'revoked',
+    'the recorded revoke does'
+  );
+  await confirm();
+  t.equal(await signIns(), `${LAN}: revoked`, 'at the confirmation');
+  lan = await start();
+  await swap(lan, { revokedAt: '2026-12-02T00:00:00.000Z', revokedBy: 'x' });
+  await swap(lan, { madeBy: 'x' });
+  t.equal(await signIns(), `${LAN}: changed`, "today's key didn't sign it");
+  t.equal(
+    await reasonOf(() => revokeCredential(fyo, lan.name, act)),
+    'accepted'
+  );
+  t.end();
+});
+
+test("confirmed unchecked, a sign-in isn't", async (t) => {
+  /** Rules that name Lan, and then today's key is another one. */
+  const replaced = async () => {
+    await clean();
+    const lan = await make(LAN);
+    await naming('owner', lan.name);
+    useKey(KEY_B);
+    return lan;
+  };
+  const byRules = { rules: above(7) };
+  for (const how of ['a version', 'rules typed in'] as const)
+    for (const what of ['honest', "somebody else's token"] as const) {
+      const lan = await replaced();
+      if (what !== 'honest') {
+        // Their own token, in the sign-in and in a newer version.
+        const row = await rowOf(1);
+        await swap(lan, OTHER);
+        await forge(1, {
+          people: row.people.replace(lan.tokenDigest, OTHER.tokenDigest),
+        });
+      }
+      const shown = await unverified();
+      t.equal(shown.offered[0].people[0].signIn, 'same', 'it looks right');
+      t.deepEqual(
+        shown.endsSignIns,
+        [{ id: lan.name, name: LAN }],
+        'the owner is told whose sign-in ends'
+      );
+      await confirm(how === 'a version' ? undefined : byRules);
+      t.equal(
+        await signIns(),
+        `${LAN}: revoked`,
+        `${how}, ${what}: known, and ended`
+      );
+      t.equal(await reasonOf(() => naming(lan.name)), 'SIGN_IN_REVOKED');
+      const again = await make('Lan again (synthetic)');
+      t.notEqual(again.name, lan.name);
+      t.equal(
+        await reasonOf(() => naming(again.name)),
+        'accepted',
+        'a new one'
+      );
+    }
+
+  const lan = await replaced();
+  const next = await make('Lan again (synthetic)');
+  await confirm({
+    rules: [
+      {
+        kinds: [{ schemaName: 'Payment', action: 'submit' }],
+        approvers: [next.name],
+      },
+    ],
+  });
+  t.equal(
+    await signIns(),
+    `${LAN}: revoked, Lan again (synthetic): same`,
+    'one made before the confirmation can be named in it'
+  );
+
+  // A version nobody signed names a sign-in that today's key did sign.
+  await replaced();
+  const good = await make('Minh (synthetic)');
+  const row = await rowOf(1);
+  await forge(1, {
+    people: canonical([
+      ...JSON.parse(row.people),
+      {
+        id: good.name,
+        name: 'x',
+        digest: 'c'.repeat(64),
+        revokedAt: '2026-12-01T00:00:00.000Z',
+      },
+      { id: 'APC-9000', name: 'x', digest: 'c'.repeat(64) },
+    ]),
+  });
+  await confirm(byRules);
+  t.equal(
+    await signIns(),
+    `${LAN}: revoked, Minh (synthetic): same, x: revoked`,
+    'that one is taken from the sign-in itself'
+  );
+  await knex(CRED).where({ name: good.name }).update({ name: 'APC-8999' });
+  t.equal(
+    (await make('Later (synthetic)')).name,
+    'APC-9001',
+    'and a number the rules name is never given to somebody else'
+  );
+  t.ok(lan);
   t.end();
 });
 

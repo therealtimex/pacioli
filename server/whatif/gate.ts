@@ -17,6 +17,8 @@
  *    `<company>/whatif/<copyId>(.new)?/whatif.db`;
  * 6. anything but a journal entry (WHATIF_SCHEMA_REFUSED);
  * 7. a posting derived from another (WHATIF_DERIVED_REFUSED).
+ * Issue 359: approval rules aren't judged in a copy, as nothing in it is
+ * approved.
  * The core's own checks run first and still refuse in a copy: a closed
  * period, a partnership's closed year, a disabled account.
  *
@@ -81,7 +83,10 @@ async function check(
   const dbPath = fyo.db.dbPath;
   const real = dbPath && fs.existsSync(dbPath) ? fs.realpathSync(dbPath) : '';
   const folder = path.basename(path.dirname(real));
-  if (path.basename(real) === BOOKS_FILE || path.basename(dbPath ?? '') === BOOKS_FILE)
+  if (
+    path.basename(real) === BOOKS_FILE ||
+    path.basename(dbPath ?? '') === BOOKS_FILE
+  )
     return no('WHATIF_NOT_A_COPY', `${label}: this is a books file.`);
   if (
     !real ||
@@ -135,4 +140,9 @@ async function check(
   return { allow: true, ref: `whatif:${marker.copyId}:${seq}` };
 }
 
-export const whatIfGate: PostingGate = { id: WHATIF_GATE_ID, check };
+export const whatIfGate: PostingGate = {
+  id: WHATIF_GATE_ID,
+  check,
+  // Issue 359: nothing in a copy is approved, so no approval rule asks for it.
+  signOffAsked: () => Promise.resolve(false),
+};

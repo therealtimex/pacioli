@@ -59,7 +59,7 @@ import {
   signOffRequirement,
 } from 'models/baseModels/Order/orderSignoff';
 import { zeroLinesOf } from 'models/baseModels/Order/orderZeroLines';
-import { PostingRefusedError } from 'models/posting/gate';
+import { PostingRefusedError, ruleAsksSignOff } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
   approvalContent,
@@ -68,7 +68,6 @@ import {
   getApproval,
   listApprovalRecords,
   projectForPosting,
-  ruleMayAskSignOff,
 } from '../approvals';
 import {
   AgentToolError,
@@ -236,7 +235,7 @@ export async function signOffOf(fyo: Fyo, o: Order) {
   }
   if (threshold !== null) threshold = moneyToString(fyo.pesa(threshold));
   // Issue 359: an approval rule can ask for it below the threshold too.
-  if (required === false && (await ruleMayAskSignOff(fyo, o))) required = true;
+  if (required === false && (await ruleAsksSignOff(o))) required = true;
   let approval: { id: string; status: string } | null = null;
   const used =
     (o.status ?? 'draft') === 'draft' ? null : await confirmApprovalOf(fyo, o);
