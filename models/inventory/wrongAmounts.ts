@@ -638,10 +638,15 @@ function result(
     if (byDay.isRight && !isUneven) continue;
     const whole = offBy(mine, (r) => r.whole, slack, account);
     if (whole.isRight) continue;
+    // First in, first out, both are right (issue 344): the amounts say the way
+    // to what a new return posts. Not after a cancelled bill, whose part a
+    // sale can still have.
+    const isEither =
+      !average && !mine.some((r) => r.isUnsure || r.cancelled.length);
     if (
       byDay.isRight ||
       Math.abs(whole.sum) > slack ||
-      !isSame(byDay, whole, slack)
+      !(isEither || isSame(byDay, whole, slack))
     ) {
       out.push(...cantLines({ ...line, cant: 'twoAverages' }));
       continue;

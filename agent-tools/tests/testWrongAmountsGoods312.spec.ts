@@ -244,7 +244,7 @@ test('goods, FIFO: a return from a sale of two receipts, all at one cost', async
   t.deepEqual(lines[0].receipts, [late.name]);
   t.equal(lines[0].stock[0].lots, undefined, 'all at one cost');
   t.notOk(/on lines of their own/.test(advice!.en));
-  t.ok(/goods a customer sent back isn't named here/.test(advice!.en));
+  t.ok(/goods a customer sent back can have two right values/.test(advice!.en));
 });
 
 test('goods, average cost: a bill wholly on 632, of goods issued to 6422', async (t) => {

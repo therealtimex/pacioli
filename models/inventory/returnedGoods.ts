@@ -9,6 +9,9 @@
  * Each return takes the part of its units; the last one of a lot takes the
  * rest, so that nothing is left on the cost of goods sold.
  *
+ * At average cost the units of a sale are mixed: each return takes its share of
+ * all that was put on the sale, once all goods it took are billed (issue 344).
+ *
  * Units made into other goods are not in that list: for those, what bills put
  * on the goods still in stock counts, as before (`lotLoweredSince`).
  */
@@ -22,8 +25,15 @@ import { gonePartsOf } from './goneGoods';
 import { hasSwaps, swapsOnSales } from './noteSwaps';
 import type { SwapPart } from './noteSwaps';
 import { receivedNotBilledAccount } from './receiptDiscount';
-import { MovementTypeEnum } from './types';
-import { decimalsOf, keyOf, parseLots, sourceOf } from './valuation';
+import { allBilled, billedFrom, receiptOfLot } from './returnedShare';
+import { MovementTypeEnum, ValuationMethod } from './types';
+import {
+  decimalsOf,
+  keyOf,
+  parseLots,
+  sourceOf,
+  valuationMethodOf,
+} from './valuation';
 import type { LotPart } from './valuation';
 
 const units = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -40,8 +50,11 @@ interface Since {
 export interface BilledSince {
   /** Whether what is put on units of `lot` is known here. */
   has: (lot: string) => boolean;
-  /** Takes the part of `lots` at `key`; below zero for a discount. */
-  take: (key: string, lots: LotPart[]) => Money;
+  /**
+   * Takes the part of `lots` at `key`, `quantity` units in all; below zero for
+   * a discount.
+   */
+  take: (key: string, lots: LotPart[], quantity: number) => Money;
 }
 
 interface Row {
@@ -153,7 +166,8 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
   const shipment = String(doc.returnAgainst);
   const left = new Map<string, Since>();
   const all = new Set<string>();
-  for (const r of await stockRows(fyo, ModelNameEnum.Shipment, [shipment]))
+  const sold = await stockRows(fyo, ModelNameEnum.Shipment, [shipment]);
+  for (const r of sold)
     for (const l of parseLots(r.lots) ?? []) {
       const id = ID(keyOf(r.item, r.location, r.batch ?? ''), l.source);
       const at = left.get(id) ?? { units: 0, amount: fyo.pesa(0) };
@@ -191,9 +205,14 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
     });
     return amount;
   };
-  const others = [...returns]
-    .filter(([name, of]) => of === shipment && name !== doc.name)
-    .map(([name]) => name);
+  const others = await stockRows(
+    fyo,
+    ModelNameEnum.Shipment,
+    [...returns]
+      .filter(([name, of]) => of === shipment && name !== doc.name)
+      .map(([name]) => name)
+  );
+  const share = await sharesOf(fyo, sold, others, parts);
   // In the order they were recorded.
   const events: { at: number; run: () => void }[] = [
     ...parts.map((p) => ({
@@ -204,7 +223,7 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
         if (at) left.set(id, { ...at, amount: at.amount.add(p.amount) });
       },
     })),
-    ...(await stockRows(fyo, ModelNameEnum.Shipment, others)).map((r) => ({
+    ...others.map((r) => ({
       at: ms(r.created),
       run: () => {
         for (const l of parseLots(r.lots) ?? [])
@@ -219,7 +238,8 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
 
   return {
     has: (lot) => known.has(lot),
-    take: (key, lots) =>
+    take: (key, lots, quantity) =>
+      share.get(key)?.(quantity) ??
       lots
         .filter((l) => known.has(l.source))
         .reduce(
@@ -228,6 +248,114 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
         ),
   };
 }
+
+/**
+ * Issue 344, at average cost: by place (`keyOf`), takes the share of so many
+ * units of all that `parts` put on the sale, less what its other returns took.
+ * Only for goods of several receipts that all have their bills: a bill to come
+ * puts its whole part on what is in stock, so until then as without this.
+ */
+async function sharesOf(
+  fyo: Fyo,
+  sold: Row[],
+  others: Row[],
+  parts: SwapPart[]
+): Promise<Map<string, (quantity: number) => Money>> {
+  const out = new Map<string, (quantity: number) => Money>();
+  if (valuationMethodOf(fyo) !== ValuationMethod.MovingAverage) return out;
+  const mixed = await mixedSale(fyo, sold);
+  if (!mixed) return out;
+  const costs = unitCosts(fyo, sold);
+  const decimals = decimalsOf(fyo);
+  for (const key of new Set(
+    sold.map((r) => keyOf(r.item, r.location, r.batch ?? ''))
+  )) {
+    const here = (r: Row) => keyOf(r.item, r.location, r.batch ?? '') === key;
+    const own = sold.filter(here);
+    // As of now: a posted return keeps its values, and isn't valued again.
+    if (!mixed(own[0], Infinity)) continue;
+    let left = units(own.reduce((a, r) => a - Number(r.quantity), 0));
+    let amount = parts
+      .filter((p) => keyOf(p.item, p.out.location, p.batch) === key)
+      .reduce((a, p) => a.add(p.amount), fyo.pesa(0));
+    // What came back took more, or less, than the sale's cost.
+    for (const r of others.filter(here)) {
+      left = units(left - Number(r.quantity));
+      amount = amount.sub(tookBeside(fyo, r, costs));
+    }
+    out.set(key, (quantity) => {
+      if (!(left > 0)) return fyo.pesa(0);
+      const its =
+        quantity >= left - 1e-6
+          ? amount
+          : roundHalfAwayFromZero(
+              amount.mul(String(quantity)).div(String(left)),
+              decimals
+            );
+      left = units(left - quantity);
+      amount = amount.sub(its);
+      return its;
+    });
+  }
+  return out;
+}
+
+/**
+ * Whether goods of these rows of a sale came from several receipts that all
+ * had their bills at a moment. Null when none did.
+ */
+async function mixedSale(fyo: Fyo, sold: Row[]) {
+  const lotsOf = (r: Row) => [
+    ...new Set(
+      sold
+        .filter((x) => x.item === r.item && (x.batch || '') === (r.batch || ''))
+        .flatMap((x) => (parseLots(x.lots) ?? []).map((l) => l.source))
+    ),
+  ];
+  const receipts = sold
+    .map(lotsOf)
+    .filter((lots) => lots.length > 1 && lots.every(receiptOfLot))
+    .flatMap((lots) => lots.map((l) => receiptOfLot(l)!));
+  if (!receipts.length) return null;
+  const from = await billedFrom(fyo, [...new Set(receipts)]);
+  return (r: Row, when: number) => {
+    const lots = lotsOf(r);
+    return (
+      lots.length > 1 &&
+      allBilled(from, lots, `${r.item}\u0000${r.batch || ''}`, when)
+    );
+  };
+}
+
+const goodsOf = (r: Row) => `${r.item}\u0000${r.batch || ''}`;
+
+/** What one unit cost when it was sold, by goods, as a return comes back. */
+function unitCosts(fyo: Fyo, sold: Row[]): Map<string, Money> {
+  const sums = new Map<string, { units: number; value: Money }>();
+  for (const r of sold) {
+    const at = sums.get(goodsOf(r)) ?? { units: 0, value: fyo.pesa(0) };
+    sums.set(goodsOf(r), {
+      units: units(at.units - Number(r.quantity)),
+      value: at.value.sub(fyo.pesa(String(r.value ?? 0))),
+    });
+  }
+  return new Map(
+    [...sums]
+      .filter(([, x]) => x.units > 0)
+      .map(([k, x]) => [k, x.value.div(String(x.units))])
+  );
+}
+
+/** What a posted return came in at beside the sale's cost. */
+const tookBeside = (fyo: Fyo, r: Row, costs: Map<string, Money>) =>
+  fyo
+    .pesa(String(r.value ?? 0))
+    .sub(
+      roundHalfAwayFromZero(
+        (costs.get(goodsOf(r)) ?? fyo.pesa(0)).mul(String(r.quantity)),
+        decimalsOf(fyo)
+      )
+    );
 
 /** A customer's return at one place, that took part of what a bill posted. */
 export interface TookPart {
@@ -285,6 +413,14 @@ export async function returnsWithPartOf(
   }
   const decimals = decimalsOf(fyo);
   const out: TookPart[] = [];
+  // Issue 344: at average cost a return has a share of every bill of its sale.
+  const mixed = new Map<string, Awaited<ReturnType<typeof mixedSale>>>();
+  if (valuationMethodOf(fyo) === ValuationMethod.MovingAverage)
+    for (const s of shipments)
+      mixed.set(
+        s,
+        await mixedSale(fyo, await stockRows(fyo, ModelNameEnum.Shipment, [s]))
+      );
   for (const r of await stockRows(
     fyo,
     ModelNameEnum.Shipment,
@@ -298,7 +434,8 @@ export async function returnsWithPartOf(
         (p) =>
           p.out.referenceName === shipment &&
           keyOf(p.item, p.out.location, p.batch) === key &&
-          lots.some((l) => l.source === p.out.lot) &&
+          (mixed.get(shipment)?.(r, ms(r.created)) ||
+            lots.some((l) => l.source === p.out.lot)) &&
           ms(p.created) < ms(r.created)
       )
     )

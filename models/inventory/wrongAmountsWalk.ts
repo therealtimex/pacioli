@@ -4,6 +4,8 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { allBilled, billedFrom } from './returnedShare';
+import type { BilledTimes } from './returnedShare';
 import { MovementTypeEnum } from './types';
 import { decimalsOf, sourceOf } from './valuation';
 import type { ValuedEntry } from './valuation';
@@ -66,6 +68,9 @@ interface Sale {
   took: Pool;
   /** And what a bill or a goods return put on it since, by receipt. */
   since: Map<string, Since>;
+  /** Issue 344: of all that, what its returns haven't taken; and their units. */
+  put: Since;
+  back: number;
 }
 
 /** By day (`right`), and the true amount by year (`whole`). */
@@ -139,6 +144,7 @@ export async function walk(
   const carried = new Map<string, Piece[]>();
   const sold = new Map<string, Piece[]>();
   const sales = new Map<string, Sale>();
+  const billed: BilledTimes = new Map();
   const against = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
@@ -318,15 +324,20 @@ export async function walk(
           `${against.get(e.referenceName) ?? ''}\u0000${place}`
         );
         const mixed =
-          !average && sale && isMixed(sale) ? atAverage(sale, back) : back;
+          !average && sale && (isMixed(sale) || isUneven(back, e))
+            ? atAverage(sale, back, e, await isAllBilled(sale))
+            : back;
         if (average && short > 0) cantGoods(goods, 'noLots');
-        if (mixed !== back)
-          out.joint.push(
-            [...sale!.pieces, ...back]
-              .map(ownerOf)
-              .filter((n) => receipts.has(n))
-          );
-        for (const p of mixed) here.push({ ...p });
+        if (mixed !== back) {
+          const its = [...sale!.pieces, ...back];
+          const names = its.map(ownerOf).filter((n) => receipts.has(n));
+          out.joint.push(names);
+          const linesOf = (p: Piece) =>
+            receipts.get(p.receipt)?.goods.get(goods)?.lines.length ?? 1;
+          if (its.some((p) => p.isBack || linesOf(p) > 1))
+            for (const n of names) receipts.get(n)!.isUnsure = true;
+        }
+        for (const p of mixed) here.push({ ...p, isBack: true });
         await went(e, mixed, value, -1, cost);
         continue;
       }
@@ -424,6 +435,8 @@ export async function walk(
         pieces: [],
         took: emptyPool(),
         since: new Map(),
+        put: { right: 0, whole: new Map() },
+        back: 0,
       };
       sale.pieces.push(...pieces.map((p) => ({ ...p })));
       sales.set(k, sale);
@@ -700,11 +713,47 @@ export async function walk(
       const all = (n * units) / still;
       if (kind === 'right') since.right += all;
       else add(since.whole, year, all);
+      if (kind === 'right') sale.put.right += n;
+      else add(sale.put.whole, year, n);
     }
   }
 
-  /** What was put on units of a sale since, for those of them that return. */
-  function sinceOf(sale: Sale, back: Piece[]): Since {
+  /** Of what was put on a sale since, the part of the units that come back. */
+  async function sinceOf(
+    sale: Sale,
+    back: Piece[],
+    e: ValuedEntry
+  ): Promise<Since> {
+    const left = near(sale.took.units - sale.back);
+    const part = left > 0 ? Math.min(1, e.quantity / left) : 0;
+    const { put } = sale;
+    const out = (await isShared(sale, e))
+      ? { right: put.right * part, whole: partOf(put.whole, part) }
+      : ownSince(sale, back);
+    put.right -= out.right;
+    for (const [year, n] of out.whole) add(put.whole, year, -n);
+    sale.back = near(sale.back + e.quantity);
+    return out;
+  }
+
+  /**
+   * Issue 344: goods of several receipts are mixed at average cost, so each
+   * return has a share of all bills, once all of them are here.
+   */
+  async function isShared({ entry }: Sale, e: ValuedEntry): Promise<boolean> {
+    const goods = goodsKey(entry.item, entry.batch);
+    const pieces = [...sales.values()]
+      .filter(
+        (s) =>
+          s.entry.referenceName === entry.referenceName &&
+          goodsKey(s.entry.item, s.entry.batch) === goods
+      )
+      .flatMap((s) => s.pieces);
+    const isMixedUp = new Set(pieces.map((p) => p.source)).size > 1;
+    return isMixedUp && isAllBilled({ entry, pieces }, Date.parse(e.created));
+  }
+
+  function ownSince(sale: Sale, back: Piece[]): Since {
     const out: Since = { right: 0, whole: new Map() };
     for (const p of back) {
       const since = sale.since.get(p.receipt);
@@ -765,7 +814,7 @@ export async function walk(
       if (!sale?.took.units) return cantGoods(goods, 'noLots');
       took.base = (sale.took.base * units) / sale.took.units;
       took.whole = partOf(sale.took.whole, units / sale.took.units);
-      const since = sinceOf(sale, pieces);
+      const since = await sinceOf(sale, pieces, e);
       took.up = (sale.took.up * units) / sale.took.units + since.right;
       for (const [year, n] of since.whole) add(took.whole, year, n);
       took.latest = latest;
@@ -902,13 +951,16 @@ export async function walk(
   function upBy(p: Piece, e: ValuedEntry, before: boolean): number {
     const goods = goodsKey(e.item, e.batch);
     const l = lineOf(p, goods);
-    if (!l?.billed) return 0;
-    if (p.up !== undefined) return before ? p.up : 0;
-    return (
-      l.puts
-        .filter((x) => isEarlier(x, e) === before)
-        .reduce((a, x) => a + x.up, 0) / l.billed
-    );
+    const of = (such: (x: Put) => boolean) =>
+      l?.billed
+        ? l.puts.filter(such).reduce((a, x) => a + x.up, 0) / l.billed
+        : 0;
+    const { up, since } = p;
+    if (up === undefined) return of((x) => isEarlier(x, e) === before);
+    const after = since
+      ? of((x) => !isEarlier(x, since) && !isEarlier(x, e))
+      : 0;
+    return before ? up - after : after;
   }
 
   /** Whether the sale took units of different cost. */
@@ -917,11 +969,41 @@ export async function walk(
     return costs.some((c) => Math.abs(c - costs[0]) > 1e-6);
   }
 
+  /** Whether bills since the sale put unlike parts on what comes back now. */
+  function isUneven(back: Piece[], e: ValuedEntry): boolean {
+    const parts = back.map((p) => upBy(p, e, true));
+    return parts.some((n) => Math.abs(n - parts[0]) > 1e-6);
+  }
+
+  /** Whether all goods of the sale had their bills `when` (returnedShare.ts). */
+  async function isAllBilled(
+    { entry, pieces }: Pick<Sale, 'entry' | 'pieces'>,
+    when = Date.parse(entry.created)
+  ): Promise<boolean> {
+    const names = [...new Set(pieces.map((p) => p.receipt).filter(Boolean))];
+    const unread = names.filter((n) => !billed.has(n));
+    for (const [n, x] of await billedFrom(fyo, unread)) billed.set(n, x);
+    return allBilled(
+      billed,
+      pieces.map((p) => sourceOf(ModelNameEnum.PurchaseReceipt, p.receipt)),
+      goodsKey(entry.item, entry.batch),
+      when
+    );
+  }
+
   /**
-   * Issue 312's rule: the sale's cost by unit, and each lot's bills since.
-   * What the goods cost has all bills in the sale's average: `whole`.
+   * Issues 312 and 344: goods come back at the sale's average price, with the
+   * bills of their own receipt; with the average of those, too, when the sale
+   * had them all (`all`). They come in at one value, `e`'s, so up to then each
+   * has the same part. As right: at the sale's average with all bills, as the
+   * issue told accountants (`whole`).
    */
-  function atAverage({ entry, pieces }: Sale, back: Piece[]): Piece[] {
+  function atAverage(
+    { entry, pieces }: Sale,
+    back: Piece[],
+    e: ValuedEntry,
+    all: boolean
+  ): Piece[] {
     const units = pieces.reduce((a, p) => a + p.units, 0);
     const price = pieces.reduce((a, p) => a + p.units * p.price, 0) / units;
     const up =
@@ -933,10 +1015,26 @@ export async function walk(
     };
     const whole = pieces.reduce((a, p) => a + p.units * allOf(p), 0) / units;
     const owner = pieces.find((p) => receipts.has(ownerOf(p)));
+    // Its receipt's bills since the sale; of them, those after the return.
+    const later = (p: Piece) => upBy(p, e, false);
+    // A lot's units in the sale come back alike, also of two lines.
+    const own = (back: Piece) => {
+      const its = pieces.filter((p) => p.source === back.source);
+      const n = its.reduce((a, p) => a + p.units, 0);
+      return its.reduce((a, p) => a + p.units * upBy(p, entry, true), 0) / n;
+    };
+    const upTo =
+      back.reduce(
+        (a, p) =>
+          a +
+          p.units * ((all ? up : own(p)) + upBy(p, entry, false) - later(p)),
+        0
+      ) / back.reduce((a, p) => a + p.units, 0);
     return back.map((p) => ({
       ...p,
       price,
-      up: up + upBy(p, entry, false),
+      up: upTo + later(p),
+      since: { date: e.date, created: e.created },
       whole,
       owner: receipts.has(p.receipt) ? undefined : owner && ownerOf(owner),
     }));

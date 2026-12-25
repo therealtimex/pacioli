@@ -69,6 +69,8 @@ import {
 import type { ReceiptBilling } from './receiptBilling';
 import type { ReceiptDiscountPart } from './receiptDiscount';
 import { billedSince } from './returnedGoods';
+import { ownPartsInSale } from './returnedShare';
+import type { SoldRow } from './returnedShare';
 import {
   assertWorthKept,
   list,
@@ -127,6 +129,8 @@ interface Layer {
    * In memory only: costsTaken.ts asks for it, and `layersAt`.
    */
   placedBy?: string;
+  /** Issue 344: what it came in with, for a unit's price. In memory only. */
+  came?: { quantity: number; value: Money };
   /** Issue 208: its value went to what was below 0 there. */
   levelled?: boolean;
   /**
@@ -186,6 +190,8 @@ export interface Took {
   placedBy?: string;
   quantity: number;
   value: Money;
+  /** Issue 344: what its layer came in with. */
+  came?: Layer['came'];
 }
 
 /** A part of a line's quantity, by the document that brought it in. */
@@ -981,6 +987,7 @@ export class Valuer {
           value: restValue,
           source: opts.source,
           placedBy: opts.source,
+          came: { quantity: rest, value: restValue },
         });
       }
       this.settle(s);
@@ -1005,6 +1012,7 @@ export class Valuer {
           placedBy: l.placedBy,
           quantity: take,
           value: part,
+          came: l.came,
         });
         if (l.source) {
           // Recorded as wanted: float error isn't goods.
@@ -1817,6 +1825,15 @@ export async function documentLineValues(
     storedCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
   const later: ValuedEntry[] = [];
   const others: ValuedEntry[] = [];
+  // Issue 344: what the sale that is returned took of each lot.
+  const sold: SoldRow[] = [];
+  const isSale = (e: ValuedEntry) =>
+    Boolean(doc.isReturn && doc.returnAgainst) &&
+    doc.schemaName === ModelNameEnum.Shipment &&
+    v.method === ValuationMethod.FIFO &&
+    e.referenceType === ModelNameEnum.Shipment &&
+    e.referenceName === doc.returnAgainst &&
+    e.quantity < 0;
   // Issue 218: only the entries of the document's own goods. Costs are kept
   // by item, location and batch, so other goods change nothing here, and
   // reading the whole stock ledger for each document made batches slow.
@@ -1830,13 +1847,25 @@ export async function documentLineValues(
       later.push(e);
       continue;
     }
+    const took: Took[] | undefined = isSale(e) ? [] : undefined;
     v.apply(keyOf(e.item, e.location, e.batch), e.quantity, e.value, {
       source: sourceOf(e.referenceType, e.referenceName),
       lot: e.lot ? sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) : undefined,
       lots: e.lots,
       note: e.note,
       entered: enteredAt(e),
+      took,
     });
+    if (took)
+      sold.push({
+        item: e.item,
+        location: e.location,
+        batch: e.batch,
+        value: e.value.neg(),
+        created: String(e.created ?? ''),
+        lots: e.lots ?? [],
+        took,
+      });
   }
   // #63 (lead r47, by the record), FIFO only: a later-dated outflow posted
   // already keeps the lots it recorded; a document dated before it
@@ -1930,6 +1959,9 @@ export async function documentLineValues(
   const loweredSince = await lotLoweredSince(doc);
   // Issue 312: and what bills and notes put on the units that were sold.
   const since = await billedSince(doc);
+  // Issue 344: and the part of its own receipt that each unit had in the sale.
+  const ownParts =
+    since && sold.length ? await ownPartsInSale(fyo, sold) : null;
   // Issue 221: lots a value-only entry lowered.
   const loweredLots = new Set(
     others
@@ -2078,7 +2110,20 @@ export async function documentLineValues(
         );
         const worth = inwardValue(line, qty)
           .sub(v.round(less))
-          .add(since?.take(key, back) ?? zero);
+          .add(since?.take(key, back, qty) ?? zero)
+          .add(
+            v.round(
+              back.reduce(
+                (a, l) =>
+                  a.add(
+                    (ownParts?.get(`${key}\u0000${l.source}`) ?? zero).mul(
+                      quantityText(l.quantity)
+                    )
+                  ),
+                zero
+              )
+            )
+          );
         // Goods that cost nothing now: what was rounded isn't below that.
         const isNone =
           worth.isNegative() && worth.abs().float < 5.5 * 10 ** -v.decimals;
@@ -2859,13 +2904,15 @@ export interface ReceivedAt {
   value: Money;
 }
 
-interface ReceiptRate {
+export interface ReceiptRate {
   receipt: string;
   /** The average of its lines. */
   rate: Money;
   received: number;
   /** Issue 355: line by line. */
   each: ReceivedAt[];
+  /** At how many prices: more than one, and `rate` is their average. */
+  prices: number;
 }
 
 /**
@@ -2922,7 +2969,13 @@ export async function receiptRatesOf(
         : s.v.div(quantityText(s.q));
     // Rows written at the same moment are read in any order; these are as entered.
     s.each.sort((a, b) => a.entry - b.entry);
-    out.set(k, { receipt, rate, received: s.q, each: s.each });
+    out.set(k, {
+      receipt,
+      rate,
+      received: s.q,
+      each: s.each,
+      prices: s.rates.size,
+    });
   }
   return out;
 }

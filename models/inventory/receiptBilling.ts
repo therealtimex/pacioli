@@ -620,15 +620,29 @@ export async function postedAt(
   fyo: Fyo,
   names: string[]
 ): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+  return new Map(
+    [...(await postedTimes(fyo, names))].map(([name, { at }]) => [name, at])
+  );
+}
+
+/** The same, and when it was cancelled: its first row that reverts another. */
+export async function postedTimes(
+  fyo: Fyo,
+  names: string[]
+): Promise<Map<string, { at: string; cancelled: string | null }>> {
+  const out = new Map<string, { at: string; cancelled: string | null }>();
   if (!names.length) return out;
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['referenceName', 'created'],
+    fields: ['referenceName', 'created', 'reverts'],
     filters: { referenceName: ['in', names] },
   })) as Record<string, unknown>[]) {
     const name = String(r.referenceName);
     const at = String(r.created ?? '');
-    if (!out.has(name) || at < out.get(name)!) out.set(name, at);
+    const time = out.get(name) ?? { at, cancelled: null };
+    if (at < time.at) time.at = at;
+    if (r.reverts && (!time.cancelled || at < time.cancelled))
+      time.cancelled = at;
+    out.set(name, time);
   }
   return out;
 }

@@ -19,7 +19,10 @@ export type CantTell =
   | 'returned'
   /** A bill's line fits no one line of the receipt. */
   | 'lines'
-  /** Average cost: the average by day and the true one differ (issue 305). */
+  /**
+   * Two ways to share the bills differ. Average cost: by day, or the true
+   * average (issue 305); first in, first out: a customer's return (issue 344).
+   */
   | 'twoAverages'
   /** A bill at another price than its receipt, after a cancelled one. */
   | 'price'
@@ -113,6 +116,10 @@ export interface Piece {
    * return of units of several lots comes back at the sale's average.
    */
   up?: number;
+  /** A customer brought it back. */
+  isBack?: boolean;
+  /** Of `up`, the bills after this return are its own line's. */
+  since?: { date: string; created: string };
   /** The same when all bills are counted, whatever day they have. */
   whole?: number;
   /** Then: a receipt with a bill, when its own has none (`ownerOf`). */
@@ -190,6 +197,11 @@ export interface Receipt {
   right: Right;
   /** By the true average, wherever `right` has a sale's average of its day. */
   whole: Right;
+  /**
+   * Issue 344: which units a customer's return is of can't be told for sure:
+   * its sale had units that came back before, or of several lines.
+   */
+  isUnsure?: boolean;
   rightOpen: number;
   /** Stored amounts in it: each is rounded. */
   rows: number;

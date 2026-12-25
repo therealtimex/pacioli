@@ -538,9 +538,9 @@ const AVERAGE: HouseholdWords = {
 };
 
 const RETURNED: HouseholdWords = {
-  en: "First in, first out: a difference that only comes from how Pacioli values goods a customer sent back isn't named here.",
-  vi: 'Với phương pháp nhập trước, xuất trước, chênh lệch chỉ do cách Pacioli tính giá hàng khách trả lại không được nêu ở đây.',
-  pl: 'Przy metodzie FIFO nie wymienia się tu różnicy, która wynika tylko z tego, jak Pacioli wycenia towar zwrócony przez klienta.',
+  en: "First in, first out: goods a customer sent back can have two right values. If the books have either one, they aren't named here.",
+  vi: 'Với phương pháp nhập trước, xuất trước, hàng khách trả lại có thể có hai giá trị đều đúng. Nếu sổ đang ghi một trong hai thì hàng đó không được nêu ở đây.',
+  pl: 'Przy metodzie FIFO towar zwrócony przez klienta może mieć dwie prawidłowe wartości. Jeśli w księgach jest jedna z nich, nie wymienia się go tutaj.',
 };
 
 const ELSEWHERE: HouseholdWords = {
