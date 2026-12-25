@@ -4221,7 +4221,9 @@ export abstract class Invoice extends Transactional {
       item._replacedDiscount = undefined;
       if (
         was &&
-        item.setItemDiscountAmount &&
+        // Issue 384: nothing left of it, the line reads as one without any.
+        (item.setItemDiscountAmount ||
+          (was.by.isZero() && !item.itemDiscountPercent)) &&
         item.itemDiscountAmount?.eq(was.by)
       ) {
         item.setItemDiscountAmount = was.setItemDiscountAmount;

@@ -256,16 +256,28 @@ export const LINES_PUT_BACK = 'InvoiceLinesPutBack';
 
 const isZero = (v: unknown) => !Number(v ?? 0);
 
+/**
+ * Whether a price times a quantity is the amount, but for what rounding it to
+ * the minor unit moves. Not both rounded: that differs from the amount where
+ * a version before had rounded it to more decimals first.
+ */
+export const comesTo = (
+  invoice: Invoice,
+  rate: Money,
+  units: number,
+  amount: Money
+) => rate.mul(units).sub(amount).abs().mul(2).lte(invoice.minorUnit);
+
 /** Whether each approved price, times the quantity, is the amount that posted. */
 export function pricesFit(invoice: Invoice, approved: Content): boolean {
   const { fyo } = invoice;
   return linesOf(approved).every((line, i) => {
     const { quantity, amount } = invoice.items![i];
-    const says = fyo.pesa(line.rate ?? 0).mul(Number(quantity ?? 0));
-    const posted = amount ?? fyo.pesa(0);
-    return (
-      says.eq(posted) ||
-      invoice.roundToMinorUnit(says).eq(invoice.roundToMinorUnit(posted))
+    return comesTo(
+      invoice,
+      fyo.pesa(line.rate ?? 0),
+      Number(quantity ?? 0),
+      amount ?? fyo.pesa(0)
     );
   });
 }

@@ -7,6 +7,7 @@
 import test from 'tape';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { pricesFit } from 'models/baseModels/Invoice/approvedLines';
 import {
   allTogether,
   returnOverLimit,
@@ -19,6 +20,7 @@ import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore'
 import { withReturnReason } from 'tests/helpers';
 import { contentHashOf, decideApproval } from '../approvals';
 import { approvalsPostingGate } from '../postingGate';
+import { overReturnRefusal, returnRefusal } from '../overReturn';
 import { returnNote } from '../returnNote';
 import { Shop, shop } from './linesShop384';
 import { Any, closeAll, make, TOKEN } from './vatCompany287';
@@ -513,6 +515,51 @@ test('what the approver reads of a right return; what the tool says', async (t) 
     if (typeof all !== 'string') await s.post('SalesInvoice', all.name!);
     approvalsPostingGate.canPutLinesBack = canPutLinesBack;
   }
+});
+
+test('what else has to agree before a line is put back', async (t) => {
+  const s = await shop();
+  const { fyo } = s;
+  const invoice = await s.sell([{}], 3);
+  await s.set('Item', invoice.items![0].item!, { rate: fyo.pesa(55000) });
+  await s.send(invoice);
+  const { canPutLinesBack } = approvalsPostingGate;
+  approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
+  const draft = await s.note(invoice, 1);
+  approvalsPostingGate.canPutLinesBack = canPutLinesBack;
+  t.equal(await overReturnRefusal(draft), null, 'it gives no more than paid');
+  t.match(
+    String(await returnRefusal(draft)),
+    /page Changed invoices/,
+    'and still no approval is asked for it'
+  );
+  await draft.delete();
+
+  const its = (await s.doc('SalesInvoice', invoice.name!)) as Invoice;
+  const at = (rate: string) => pricesFit(its, { items: [{ rate }] });
+  t.deepEqual(
+    [at('100000'), at('100000.1'), at('55000')],
+    [true, true, false],
+    'the approved price is what posted, but for rounding'
+  );
+
+  // Nobody can write to the ledger here: it is read with 1 đồng less.
+  const read = fyo.db.getAllRaw.bind(fyo.db);
+  fyo.db.getAllRaw = async (schemaName, options) => {
+    const rows = await read(schemaName, options);
+    return schemaName === 'AccountingLedgerEntry'
+      ? rows.map((row) =>
+          row.account === invoice.account
+            ? { ...row, debit: String(Number(row.debit) - 1) }
+            : row
+        )
+      : rows;
+  };
+  const { payload } = await s.putBack([invoice.name!]);
+  t.equal(payload.invoices[0].why, 'otherAmounts', 'the ledger says otherwise');
+  t.equal((await s.line(invoice))[0], 55000, 'nothing is written');
+  fyo.db.getAllRaw = read;
+  t.equal((await s.putBack([invoice.name!])).payload.invoices[0].why, null);
 });
 
 test('a return the till paid out before the update posts first', async (t) => {

@@ -18,6 +18,7 @@ import { Fyo } from 'fyo';
 import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
 import { Doc } from 'fyo/model/doc';
+import { comesTo } from 'models/baseModels/Invoice/approvedLines';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Money } from 'pesa';
 import type { LastClose } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -793,8 +794,7 @@ function soldAt(sale: Invoice, line: Doc): Money {
   const [rate, amount] = [line.rate as Money, line.amount as Money];
   const units = Number(line.quantity);
   if (!sale.submitted || !units || !rate || !amount) return rate;
-  const comesTo = sale.roundToMinorUnit(rate.mul(units));
-  return comesTo.eq(sale.roundToMinorUnit(amount)) ? rate : amount.div(units);
+  return comesTo(sale, rate, units, amount) ? rate : amount.div(units);
 }
 
 export async function tillReturnSourceView(

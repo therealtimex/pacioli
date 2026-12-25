@@ -139,7 +139,12 @@ async function linkedEntries(
     },
   })) as { parent: string; linkedName: string }[];
   if (!links.length) return [];
-  const names = [original, ...notes].map((doc) => doc.name!);
+  // Any return of it, also one that isn't posted: it counts for no other.
+  const returns = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name'],
+    filters: { returnAgainst: original.name! },
+  })) as { name: string }[];
+  const names = [original.name!, ...returns.map(({ name }) => name)];
   const others = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryLink, {

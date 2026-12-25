@@ -18,6 +18,7 @@ import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
 import {
   approvedTotalOf,
+  comesTo,
   ITEM_TABLE,
   movedInvoice,
   putBackBefore,
@@ -141,6 +142,11 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
       vat.some((row) => row.account === account && row.rate === (rate ?? 0))
     )
   );
+  if (!wrong.length) {
+    // Those made before the lines were put back; while they aren't, any.
+    const { notes } = await putBackBefore(original);
+    wrong = before.filter((doc) => notes.has(doc.name!));
+  }
   if (!wrong.length) wrong = before;
   const { t } = fyo;
   const names = wrong.map((doc) => doc.name!).join(', ');
@@ -174,10 +180,11 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
         .join(' ')
         .trim()
     );
+  const way = entry && ` ${entry}`;
   throw new ReturnNotExactError(
-    t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${
-      entry && ` ${entry}`
-    } Otherwise cancel it, then return all of these goods in one return.`
+    wrong.length > 1
+      ? t`${begin} If one of ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} Otherwise cancel them, then return all of these goods in one return.`
+      : t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} Otherwise cancel it, then return all of these goods in one return.`
   );
 }
 
@@ -246,17 +253,28 @@ async function leavesAccounts(
   return [...sums.values()].some((sum) => sum.abs().gt(most));
 }
 
-/** Whether the till saved `ret` with this total: that money is paid out. */
+/** Whether the till saved `ret` with these goods and total: it is paid out. */
 async function isPaidOut(ret: Invoice): Promise<boolean> {
   if (!ret.tillSession || !ret.inserted) return false;
   const [row] = (await ret.fyo.db.getAllRaw(ret.schemaName, {
     fields: ['grandTotal', 'tillSession'],
     filters: { name: ret.name! },
   })) as { grandTotal: string; tillSession: string | null }[];
-  return (
-    row?.tillSession === ret.tillSession &&
-    ret.fyo.pesa(row.grandTotal).eq(ret.grandTotal ?? 0)
-  );
+  if (
+    row?.tillSession !== ret.tillSession ||
+    !ret.fyo.pesa(row.grandTotal).eq(ret.grandTotal ?? 0)
+  )
+    return false;
+  const goods = (rows: { item?: unknown; quantity?: unknown }[]) =>
+    rows
+      .map(({ item, quantity }) => `${String(item)} ${Number(quantity)}`)
+      .sort()
+      .join('\n');
+  const stored = (await ret.fyo.db.getAllRaw(ITEM_TABLE[ret.schemaName], {
+    fields: ['item', 'quantity'],
+    filters: { parent: ret.name! },
+  })) as { item: string; quantity: number }[];
+  return goods(stored) === goods(ret.items ?? []);
 }
 
 /**
@@ -472,7 +490,9 @@ async function notExactWords(
   if (!before.length || [ret, ...before].some((doc) => doc.tillSession))
     return t`${begin} Don't give anything back yet: ask your accountant how to record it.`;
   const names = before.map((doc) => doc.name!).join(', ');
-  return t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel it, then return all of these goods in one return.`;
+  return before.length > 1
+    ? t`${begin} If one of ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel them, then return all of these goods in one return.`
+    : t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel it, then return all of these goods in one return.`;
 }
 
 /** The accountant's entries that a return of all that is left counts, or not. */
@@ -543,11 +563,8 @@ export async function chargedFor(ret: Invoice): Promise<Money | null> {
     const units = Math.abs(Number(its.quantity ?? 0));
     if (!units) return null;
     const amount = (its.amount ?? ret.fyo.pesa(0)).abs();
-    const says = original.roundToMinorUnit(
-      (its.rate ?? ret.fyo.pesa(0)).abs().mul(units)
-    );
-    // Before amounts were rounded, a line's was stored as it came out.
-    if (!says.eq(original.roundToMinorUnit(amount))) moved = true;
+    const rate = (its.rate ?? ret.fyo.pesa(0)).abs();
+    if (!comesTo(original, rate, units, amount)) moved = true;
     sum = sum.add(amount.mul(quantity / units));
   }
   return moved ? original.roundToMinorUnit(sum) : null;

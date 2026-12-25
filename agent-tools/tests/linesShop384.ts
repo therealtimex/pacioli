@@ -30,15 +30,19 @@ async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function shop() {
-  const c = await make('tt133');
+export async function shop(
+  organizationType = 'tt133',
+  /** Of the discounts; null: none is set, as a new company in Vietnam has it. */
+  discounts: string | null = '711'
+) {
+  const c = await make(organizationType);
   const { fyo } = c;
   const set = async (schemaName: string, name: string, value: DocValueMap) =>
     (await fyo.doc.getDoc(schemaName, name)).setAndSync(value);
   await set('AccountingSettings', 'AccountingSettings', {
     enablePricingRule: true,
     enableDiscounting: true,
-    discountAccount: c.acc('711'),
+    ...(discounts ? { discountAccount: c.acc(discounts) } : {}),
   });
   const draft = async (schemaName: string, head: Any, rows: Any[]) => {
     const doc = fyo.doc.getNewDoc(schemaName, head as DocValueMap);

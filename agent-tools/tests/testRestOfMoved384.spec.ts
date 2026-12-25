@@ -171,6 +171,47 @@ for (const its of CASES)
     }
   });
 
+for (const [name, make] of [
+  ['a household', () => shop('household')],
+  ['no discount account set', () => shop('tt133', null)],
+] as const)
+  test(`all that is left: ${name}`, async (t) => {
+    const s = await make();
+    for (const its of CASES.filter((c) => !c.vat).slice(0, 3))
+      for (const wrong of [false, true]) {
+        const c = await changed(s, its, wrong);
+        const when = `${its.name}${wrong ? ', after a wrong return' : ''}`;
+        const words = await s.refusal(s.note(c.invoice));
+        t.match(words, /page Changed invoices/, `${when}: refused first`);
+        t.doesNotMatch(words, /discount account/, 'sends nobody to set one');
+        t.equal(await c.putBack(), null);
+        t.equal(await c.giveBack(), c.open, `${when}: what is still open`);
+        t.deepEqual(await c.left(), [], `${when}: every account at 0`);
+      }
+  });
+
+test('two returns before, one of them right, and a cancelled one', async (t) => {
+  const s = await shop();
+  for (const its of [CASES[0], CASES[2]]) {
+    const c = await changed(s, its, true);
+    await c.putBack();
+    const [wrong] = c.notes;
+    const right = await c.giveBack(1);
+    t.equal(await c.giveBack(), c.open - right, `${its.name}: the rest of it`);
+    t.deepEqual(await c.left(), [], 'every account at 0');
+
+    const { schemaName, grandTotal } = c.invoice;
+    for (const name of [...c.notes].reverse())
+      await s.post(schemaName, name, 'cancel');
+    t.equal(
+      await c.giveBack(),
+      grandTotal!.float,
+      `${its.name}: with ${wrong} cancelled too, all of it`
+    );
+    t.deepEqual(await c.left(), [], 'every account at 0');
+  }
+});
+
 test('two returns of everything wait: the second is refused', async (t) => {
   const s = await shop();
   const c = await changed(s, CASES[0], true);
