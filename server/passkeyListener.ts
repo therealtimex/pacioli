@@ -4,15 +4,21 @@
  * the System admin turns it on (PACIOLI_APPROVAL_PORT), and it can be reached
  * only through the web server whose certificate the owner has set:
  *
- * 1. The connection shows a client certificate that some open company has
- *    set, and the request names that company's address. Otherwise nothing is
- *    answered, not even the page.
+ * 1. The connection shows a client certificate that the System admin has
+ *    listed (server/approvalWebServers.ts) and some open company has set, and
+ *    the request names that company's address. Otherwise nothing is answered,
+ *    not even the page. The owner's setting alone opens nothing: before the
+ *    first passkey, the owner's key makes it.
  * 2. After the sign-in it has to be that person's own company's certificate
  *    and address. Both before anything of the body is read.
  * 3. Only the routes listed here exist. The rest of Pacioli doesn't.
  *
  * So a program on this machine that can read the owner's key and the data
- * folder still can't come in: it doesn't have the web server's private key.
+ * folder can't reach the listener itself: it doesn't have the web server's
+ * private key. It could still go through the web server's front, as any
+ * browser does, and before there is a passkey register the first one. So the
+ * machine that runs Pacioli and the agents must not reach that front
+ * (server/README.md says how to see to it).
  * The address a request comes from is never asked for; it proves nothing.
  */
 import type http from 'http';
@@ -34,6 +40,12 @@ import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { httpStatusFor, toAgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
 import { TlsPair, tlsPairIn } from './approvalTls';
+import {
+  NoWebServers,
+  NoWebServersError,
+  WEB_SERVERS_FILE,
+  webServersIn,
+} from './approvalWebServers';
 import { companies } from './companies';
 import type { ApprovalListenerConfig } from './config';
 import { HttpError, Router, sendJson } from './http';
@@ -64,12 +76,17 @@ export interface ApprovalListener {
   /** Null: it isn't up, and `problem` says why. */
   port: number | null;
   host: string;
+  /** Also while it is up, if the list of web servers no longer counts. */
   problem: string | null;
+  /** The same as a code, for the page's own words. */
+  why: ListenerProblem | null;
   /** Its own certificate, which the web server has to trust. */
   certificate: string | null;
   fingerprint: string | null;
   close: () => Promise<void>;
 }
+
+export type ListenerProblem = NoWebServers | 'PORT_TAKEN' | 'NOT_STARTED';
 
 let current: ApprovalListener | null = null;
 /** Null: the System admin hasn't turned it on. */
@@ -172,23 +189,49 @@ export function deviceRouter(main: Router): Router {
 
 /** For the System admin, once for each in a row: anyone can knock. */
 let lastRefused: string | null = null;
-function logRefused(certificate: string) {
-  if (certificate === lastRefused) return;
-  lastRefused = certificate;
+function logRefused(certificate: string, why: string) {
+  const what = `${certificate} ${why}`;
+  if (what === lastRefused) return;
+  lastRefused = what;
   // eslint-disable-next-line no-console
   console.error(
-    `[pacioli] approval listener: refused a connection. Its certificate: ${certificate}`
+    `[pacioli] approval listener: refused a connection: ${why}. Its certificate: ${certificate}`
   );
+}
+
+/**
+ * Why this connection doesn't come in, or null. The list is read for each
+ * request: a web server keeps its connections open, and a line taken out ends
+ * them too.
+ */
+async function whyNot(
+  listed: () => Set<string>,
+  req: http.IncomingMessage
+): Promise<string | null> {
+  const certificate = certificateOf(req);
+  if (!certificate) return 'it shows no certificate';
+  try {
+    if (!listed().has(certificate))
+      return "the System admin's list doesn't have it; add it only if it is your own web server's";
+  } catch (error) {
+    if (!(error instanceof NoWebServersError)) throw error;
+    return error.message;
+  }
+  return (await someCompanys(req))
+    ? null
+    : 'no company has set it for the address that was asked for';
 }
 
 async function answer(
   router: Router,
+  listed: () => Set<string>,
   req: http.IncomingMessage,
   res: http.ServerResponse
 ) {
   try {
-    if (!(await someCompanys(req))) {
-      logRefused(certificateOf(req) ?? 'none');
+    const why = await whyNot(listed, req);
+    if (why !== null) {
+      logRefused(certificateOf(req) ?? 'none', why);
       // The body stays unread, so the connection can't be used again.
       res.setHeader('connection', 'close');
       sendJson(res, 403, {
@@ -210,21 +253,43 @@ async function answer(
   await router.handle(req, res);
 }
 
+const PORT_TAKEN =
+  "Another program holds the approval port. Don't type your recovery code or the owner's key on the approval pages until this is solved.";
+
+function listProblem(listed: () => Set<string>): NoWebServersError | null {
+  try {
+    listed();
+    return null;
+  } catch (error) {
+    if (error instanceof NoWebServersError) return error;
+    throw error;
+  }
+}
+
 /**
  * Starts it. If it can't, the rest of Pacioli runs on: approvals wait, and
  * Home says why.
  */
 export async function startApprovalListener(
   main: Router,
-  { host, port }: ApprovalListenerConfig,
+  {
+    host,
+    port,
+    webServers = () => webServersIn(WEB_SERVERS_FILE),
+  }: ApprovalListenerConfig,
   dbPath: string
 ): Promise<ApprovalListener> {
-  const down = (problem: string, pair?: TlsPair): ApprovalListener => {
+  const down = (
+    why: ListenerProblem,
+    problem: string,
+    pair?: TlsPair
+  ): ApprovalListener => {
     // eslint-disable-next-line no-console
     console.error(`[pacioli] approval listener not started: ${problem}`);
     return (current = {
       host,
       problem,
+      why,
       port: null,
       certificate: pair?.cert ?? null,
       fingerprint: pair?.fingerprint ?? null,
@@ -235,13 +300,18 @@ export async function startApprovalListener(
     });
   };
   if (dbPath === ':memory:')
-    return down('a company in memory has no folder to keep its key in');
+    return down(
+      'NOT_STARTED',
+      'a company in memory has no folder to keep its key in'
+    );
   let pair: TlsPair;
   try {
     pair = tlsPairIn(path.dirname(dbPath));
   } catch (error) {
-    return down((error as Error).message);
+    return down('NOT_STARTED', (error as Error).message);
   }
+  const noList = listProblem(webServers);
+  if (noList) return down(noList.why, noList.message, pair);
   const router = deviceRouter(main);
   const server = https.createServer(
     {
@@ -252,7 +322,7 @@ export async function startApprovalListener(
       requestCert: true,
       rejectUnauthorized: false,
     },
-    (req, res) => void answer(router, req, res)
+    (req, res) => void answer(router, webServers, req, res)
   );
   try {
     await new Promise<void>((resolve, reject) => {
@@ -263,12 +333,21 @@ export async function startApprovalListener(
       });
     });
   } catch (error) {
-    return down((error as Error).message, pair);
+    // Whoever may start programs here could hold the port and pose as the
+    // listener. It can use nothing that is typed there; the page says so.
+    return (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
+      ? down('PORT_TAKEN', PORT_TAKEN, pair)
+      : down('NOT_STARTED', (error as Error).message, pair);
   }
   return (current = {
     host,
     port: (server.address() as AddressInfo).port,
-    problem: null,
+    get problem() {
+      return listProblem(webServers)?.message ?? null;
+    },
+    get why() {
+      return listProblem(webServers)?.why ?? null;
+    },
     certificate: pair.cert,
     fingerprint: pair.fingerprint,
     close: async () => {

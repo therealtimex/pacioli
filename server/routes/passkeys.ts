@@ -78,6 +78,7 @@ export function register(router: Router) {
             host: listener.host,
             port: listener.port,
             problem: listener.problem,
+            why: listener.why,
             // For the web server, which has to trust exactly this one.
             certificate: listener.certificate,
             fingerprint: listener.fingerprint,

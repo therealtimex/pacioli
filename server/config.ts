@@ -32,6 +32,11 @@ export interface ApprovalListenerConfig {
   /** Loopback, unless the web server in front of it is on another machine. */
   host: string;
   port: number;
+  /**
+   * The web servers that may come in: read from the one fixed file
+   * (server/approvalWebServers.ts). Tests alone give another reader.
+   */
+  webServers?: () => Set<string>;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {

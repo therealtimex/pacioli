@@ -18,6 +18,7 @@ import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { Device } from '../../agent-tools/tests/passkeyDevice360';
 import { newTlsPair, readTlsPair, TLS_FILE, TLS_NAME } from '../approvalTls';
+import { NoWebServersError, WEB_SERVERS_FILE } from '../approvalWebServers';
 import { companyFyo } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { Router } from '../http';
@@ -42,6 +43,12 @@ const BOOKS = 'https://books.example';
 const webServer = () => readTlsPair(newTlsPair())!;
 type WebServer = ReturnType<typeof webServer>;
 const front = webServer();
+/** On the System admin's list, and no company has set it. */
+const unset = webServer();
+const second = webServer();
+/** The System admin's list. A test can't make a file of root's. */
+const list = new Set([front, unset, second].map((w) => w.fingerprint));
+let webServers = () => list;
 
 let running: RunningServer | null = null;
 
@@ -49,7 +56,11 @@ const config = (name: string) => ({
   port: 0,
   dbPath: path.join(dir, name, 'pacioli.books.db'),
   newCompany: { companyName: 'Synthetic Listener Co', country: 'Vietnam' },
-  approvalListener: { host: '127.0.0.1', port: 0 },
+  approvalListener: {
+    host: '127.0.0.1',
+    port: 0,
+    webServers: () => webServers(),
+  },
 });
 
 /** On the main port, as today. */
@@ -244,6 +255,26 @@ test('360: the listener is off unless it is configured', async (t) => {
   t.equal((await call('GET', '/api/device')).status, 404, 'still not there');
 });
 
+test("360: the owner's key alone names no web server", async (t) => {
+  // Before the first passkey it sets the address and the certificate. With
+  // that, a program that has it must not come in with a certificate it made.
+  const its = webServer();
+  const named = await set({
+    approvalAddress: { origin: BOOKS, certificate: its.fingerprint },
+  });
+  t.equal(named.status, 200, 'the setting takes it');
+  for (const [method, p, body] of [
+    ['GET', '/', undefined],
+    ['GET', '/api/device', undefined],
+    ['POST', C, { kind: 'first', deviceName: 'Its own' }],
+  ] as const)
+    t.deepEqual(
+      codeOf(await device(method, p, body, { by: its })),
+      [403, 'other_address'],
+      `${method} ${p}`
+    );
+});
+
 test('360: nobody comes in before the owner has set the way', async (t) => {
   for (const by of [front, null])
     for (const p of ['/', '/api/device', '/api/session'])
@@ -288,6 +319,7 @@ test('360: only that web server, at that address, signed in', async (t) => {
   const refused: [string, Way, [number, string]][] = [
     ['no certificate', { by: null }, [403, 'other_address']],
     ['another one', { by: webServer() }, [403, 'other_address']],
+    ['another listed one', { by: unset }, [403, 'other_address']],
     ['another name', { at: 'https://other.example' }, [403, 'other_address']],
     [
       'another port',
@@ -331,10 +363,57 @@ test('360: only that web server, at that address, signed in', async (t) => {
   );
 });
 
+test('360: the list is looked at for each request', async (t) => {
+  // A web server keeps its connections open.
+  const { port, certificate } = running!.approvals!;
+  const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
+  let connections = 0;
+  const get = () =>
+    new Promise<number>((resolve, reject) => {
+      const req = https.request(
+        {
+          ...{ host: '127.0.0.1', port, path: '/api/device', agent },
+          ...{ ca: certificate!, servername: TLS_NAME },
+          ...{ key: front.key, cert: front.cert },
+          headers: { host: 'books.example', authorization: `Bearer ${OWNER}` },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode!));
+        }
+      );
+      req.on('socket', () => (connections += req.reusedSocket ? 0 : 1));
+      req.on('error', reject);
+      req.end();
+    });
+  t.deepEqual([await get(), await get()], [200, 200]);
+  t.equal(connections, 1, 'one connection for both');
+  list.delete(front.fingerprint);
+  t.equal(await get(), 403, 'its line is gone');
+  t.equal(connections, 1, 'on that same connection');
+  list.add(front.fingerprint);
+
+  webServers = () => {
+    throw new NoWebServersError('LIST_NOT_ROOTS', '/the/list');
+  };
+  t.equal(await get(), 403, 'the list no longer counts');
+  t.deepEqual(
+    [running!.approvals!.why, !!running!.approvals!.port],
+    ['LIST_NOT_ROOTS', true]
+  );
+  const { listener } = (await call('GET', '/api/approvals/passkeys')).json;
+  t.equal(listener.why, 'LIST_NOT_ROOTS');
+  t.match(listener.problem, /^\/the\/list .* root/);
+  webServers = () => list;
+  t.equal(await get(), 200);
+  t.equal(running!.approvals!.problem, null);
+  agent.destroy();
+});
+
 test('360: a refusal comes before the body is read', async (t) => {
   const { port, certificate } = running!.approvals!;
   for (const [what, by, token] of [
-    ['another web server', webServer(), OWNER],
+    ['another web server', unset, OWNER],
     ['a wrong key', front, 'y'.repeat(40)],
   ] as const) {
     const status = await new Promise((resolve, reject) => {
@@ -533,7 +612,6 @@ test('360: a text where a list is expected, and other kinds', async (t) => {
     );
 });
 
-const second = webServer();
 test('360: a new certificate locks nobody out', async (t) => {
   const mistyped = webServer().fingerprint;
   const wrong = await set({ approvalAddress: { certificate: mistyped } });
@@ -632,6 +710,7 @@ test('360: two companies through one listener', async (t) => {
     .readFileSync(path.join(folder, 'approver.token'), 'utf8')
     .trim();
   const acmes = webServer();
+  list.add(acmes.fingerprint);
   const ACME = 'https://acme.example';
   const done = await set(
     { approvalAddress: { origin: ACME, certificate: acmes.fingerprint } },
@@ -663,9 +742,25 @@ test('360: a listener that cannot start stops nothing else', async (t) => {
   const { port } = taken.address() as net.AddressInfo;
   running = await startServer({
     ...config('b'),
-    approvalListener: { host: '127.0.0.1', port },
+    approvalListener: {
+      host: '127.0.0.1',
+      port,
+      webServers: () => {
+        throw new NoWebServersError('LIST_EMPTY', '/the/list');
+      },
+    },
   });
-  t.match(String(running.approvals!.problem), /EADDRINUSE/);
+  t.equal(running.approvals!.why, 'LIST_EMPTY', 'a list comes first');
+  await running.close();
+  running = await startServer({
+    ...config('b'),
+    approvalListener: { host: '127.0.0.1', port, webServers: () => list },
+  });
+  t.equal(running.approvals!.why, 'PORT_TAKEN');
+  t.match(
+    String(running.approvals!.problem),
+    /Another program holds the approval port\. Don't type your recovery code/
+  );
   t.equal((await call('GET', SETTINGS)).status, 200, 'the books are open');
   await running.close();
   taken.close();
@@ -676,6 +771,22 @@ test('360: a listener that cannot start stops nothing else', async (t) => {
   t.match(String(running.approvals!.problem), /can't be read/);
   t.equal(fs.readFileSync(file, 'utf8'), 'not a key', 'never written over');
   t.equal((await call('GET', SETTINGS)).status, 200);
+  await running.close();
+
+  // As it is delivered: the one fixed file, which this machine hasn't got.
+  if (!fs.existsSync(WEB_SERVERS_FILE)) {
+    fs.unlinkSync(file);
+    running = await startServer({
+      ...config('b'),
+      approvalListener: { host: '127.0.0.1', port: 0 },
+    });
+    const { why, port: up, problem } = running.approvals!;
+    t.deepEqual(
+      [why, up],
+      [process.geteuid!() === 0 ? 'PACIOLI_IS_ROOT' : 'NO_LIST', null]
+    );
+    t.ok(String(problem).includes(WEB_SERVERS_FILE), String(problem));
+  }
 });
 
 test('teardown', async (t) => {

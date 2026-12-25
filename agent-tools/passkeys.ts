@@ -179,6 +179,7 @@ const RULES_TRACES: Trace[] = [
 const OTHER_TRACES: Trace[] = [
   ...signedIn('AgentApproval'),
   ...signedIn('AgentApprovalBatch'),
+  // For the list of traces: any row of it is a passkey left already.
   ...signedIn('ApproverChange'),
   ...signedIn(ACTIONS),
   [ACTIONS, { action: ['in', Object.values(ADDED)] }],

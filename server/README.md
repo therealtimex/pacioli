@@ -95,11 +95,37 @@ Passkeys are registered and used only on a listener of its own, turned on with
 made at the first start and kept in `approval-listener.pem` beside the company
 file. It serves the approval pages and what they need, and nothing else.
 
-It answers only a web server that shows the client certificate the owner has
-set, under the address the owner has set (both on the passkeys' page). Until
-then it refuses every connection and logs the fingerprint of the certificate it
-was shown. If it can't start, the rest of Pacioli runs on and
-`GET /api/approvals/passkeys` says why.
+It answers only a web server that shows a client certificate which **both** the
+System admin has listed and the owner has set, under the address the owner has
+set. Until then it refuses every connection and logs the fingerprint of the
+certificate it was shown, and why. If it can't start, the rest of Pacioli runs
+on and `GET /api/approvals/passkeys` says why.
+
+**The System admin's list** is `/etc/pacioli/approval-web-servers`: one SHA-256
+fingerprint a line, with `#` for comments. Make it as root:
+
+```sh
+sudo mkdir -p -m 755 /etc/pacioli
+openssl x509 -in pacioli-client.pem -noout -fingerprint -sha256 |
+  cut -d= -f2 | sudo tee /etc/pacioli/approval-web-servers
+sudo chmod 644 /etc/pacioli/approval-web-servers
+```
+
+- **Root owns the file and every folder above it, and nobody else can write to
+  them.** Otherwise a program with the owner's key could list a certificate of
+  its own and register the first passkey in the owner's place. Pacioli checks
+  this, and without a list that holds the listener stays down. Pacioli itself
+  must not run as root, and its agents must not be able to use `sudo` without a
+  password.
+- **Whoever can restart Pacioli with their own settings can run their own code
+  in it** (`NODE_OPTIONS`, for example). Passkeys then protect nothing. Start it
+  as a service that only the System admin can change, under an account that no
+  agent uses. Pacioli can't check this itself.
+- No setting and no variable moves the file elsewhere.
+- Pacioli needs the list when it starts. After that it reads it for each
+  request, so a line taken out ends that web server's access at once.
+- **Windows:** there is no approval listener for now. Pacioli can't tell there
+  who may change the file.
 
 The web server therefore needs a certificate and key for this one purpose. The
 account that runs Pacioli and the agents must not be able to read that key:
@@ -123,6 +149,29 @@ server {
   }
 }
 ```
+
+**The machine that runs Pacioli and the agents must not be able to open the web
+server's address.** The web server shows its certificate for whoever comes to
+its front. A program on that machine that has read the owner's key could come
+in there like a browser, and register the first passkey itself. So:
+
+1. Run the web server on another machine. Set `PACIOLI_APPROVAL_HOST` to this
+   machine's address in that network, use it in `proxy_pass`, and let only the
+   web server reach that port.
+2. Refuse this machine at the web server's front, by every address it can come
+   from: in the firewall, or in the `server` block above with
+   `deny 203.0.113.7;`. If this machine and the approvers' devices go out by
+   one shared address, that rule can't tell them apart: use a private network
+   or VPN that only the devices are in.
+3. Check it before the first passkey is registered. On this machine, as the
+   account that runs the agents, `curl -m 10 https://approvals.example.com/`
+   must not show the page.
+4. Let the owner register the first passkey right after the listener is turned
+   on, and then check that the one listed is theirs.
+
+On one person's Mac this works only with both: agents that can't use `sudo`
+without a password, and a web server that this Mac's agents can't reach.
+Without them passkeys protect nothing there.
 
 ## HTTP
 
