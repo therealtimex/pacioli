@@ -67,6 +67,7 @@ const open = (o: Partial<ChangedWhileOpen> = {}): ChangedWhileOpen => ({
   sales: ['SINV-1003'],
   firstSaleAt: '2026-12-24T07:11:00.000Z',
   lessPaid: '80000.00',
+  lessThanWithoutRule: '90000.00',
   ...o,
 });
 const en = wordsIn('en');
@@ -121,14 +122,22 @@ test('325: a rule changed while the till was open, in words', (t) => {
   );
   t.match(said({ lessPaid: '-500.00' }), /paid 500.* more than/);
   t.notOk(/customers paid/.test(said({ lessPaid: '0.00' })), 'nothing for 0');
-  t.notOk(/customers paid/.test(said({ lessPaid: null })), 'nor unknown');
-  t.match(said({ isNew: true, before: null }), /was made .+: 90% off\./);
+  const unknown = { lessPaid: null, lessThanWithoutRule: null };
+  t.notOk(/customers paid/.test(said(unknown)), 'nor unknown');
+  t.match(
+    said({ isNew: true, before: null, lessPaid: null }),
+    /was made .+: 90% off\..* the customers paid 90[,.]?000.* less than without a price rule\.$/
+  );
+  t.match(
+    said({ lessPaid: null, lessThanWithoutRule: '-500.00' }),
+    /paid 500.* more than without a price rule\.$/
+  );
   t.match(
     said({ before: null, changedBy: null }),
     /was changed .+\. At the sale it gave 90% off\./
   );
   for (const lang of LANGS)
-    for (const o of [{}, { isNew: true }, { before: null }])
+    for (const o of [{}, { isNew: true }, { lessPaid: null }])
       t.notOk(
         /tillPrices|[{}]/.test(
           changedWhileOpenWords(open(o), wordsIn(lang), 'VND')
@@ -145,7 +154,17 @@ test('325: a sale with two changes counts once above the decision', (t) => {
   const above = (...rows: ChangedWhileOpen[]) =>
     plain(changedWhileOpenAbove(rows, en, 'VND'));
   t.match(above(open(), open()), /^1 sale was priced.+paid 160[,.]?000.* less/);
-  t.notOk(/paid/.test(above(open(), open({ lessPaid: null }))), 'not a part');
+  t.match(
+    above(open(), open({ lessPaid: null })),
+    /paid 180[,.]?000.* less than without a price rule\.$/,
+    'one has no rule before: both against none'
+  );
+  t.notOk(
+    /paid/.test(
+      above(open(), open({ lessPaid: null, lessThanWithoutRule: null }))
+    ),
+    'not a part'
+  );
   t.end();
 });
 

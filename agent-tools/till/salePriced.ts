@@ -624,6 +624,11 @@ export interface ChangedWhileOpen {
   firstSaleAt: string;
   /** How much less the customers paid, before tax; below zero: more. */
   lessPaid: string | null;
+  /**
+   * The same against no rule at all: known for a rule made then too, where
+   * `lessPaid` is null. Another rule could have given its own discount.
+   */
+  lessThanWithoutRule: string | null;
 }
 
 export async function changedWhileOpen(
@@ -663,6 +668,10 @@ export async function changedWhileOpen(
       row.lessPaid =
         a && b && row.lessPaid !== null
           ? moneyToString(fyo.pesa(row.lessPaid).add(b).sub(a))
+          : null;
+      row.lessThanWithoutRule =
+        b && row.lessThanWithoutRule !== null
+          ? moneyToString(fyo.pesa(row.lessThanWithoutRule).add(b))
           : null;
     }
   }
@@ -712,6 +721,7 @@ function changeBefore(
     sales: [],
     firstSaleAt: new Date(at(soldAt)).toISOString(),
     lessPaid: isDiscountOnly ? '0' : null,
+    lessThanWithoutRule: '0',
   };
 }
 

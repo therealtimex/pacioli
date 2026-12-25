@@ -178,6 +178,7 @@ test('325: changed while the till was open, before a sale', async (t) => {
     atSale: { kind: 'percentage', value: '90' },
     sales: [sale],
     lessPaid: '160000.00',
+    lessThanWithoutRule: '180000.00',
   });
   t.ok(changedAt < firstSaleAt, 'before that sale');
 
@@ -263,8 +264,9 @@ test('325: a rule made while the till was open', async (t) => {
       x.atSale.value,
       x.sales,
       x.lessPaid,
+      x.lessThanWithoutRule,
     ]),
-    [[rule, true, null, '50', [sale], null]]
+    [[rule, true, null, '50', [sale], null, '50000.00']]
   );
   await posts(t, batch);
 });
@@ -284,8 +286,9 @@ test('325: a rule switched on while the till was open', async (t) => {
       x.atSale.value,
       x.sales,
       x.lessPaid,
+      x.lessThanWithoutRule,
     ]),
-    [[false, null, '10', [sale], null]],
+    [[false, null, '10', [sale], null, '10000.00']],
     'not “from 10% to 10%”'
   );
   await posts(t, batch);

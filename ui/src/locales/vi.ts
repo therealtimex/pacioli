@@ -547,6 +547,8 @@ export default language({
     'tillPrices.open.by': 'Người thực hiện: {who}.',
     'tillPrices.open.less': 'Chưa tính thuế, khách trả ít hơn {amount} so với chính sách trước đó.',
     'tillPrices.open.more': 'Chưa tính thuế, khách trả nhiều hơn {amount} so với chính sách trước đó.',
+    'tillPrices.open.lessNoRule': 'Chưa tính thuế, khách trả ít hơn {amount} so với khi không có chính sách giá.',
+    'tillPrices.open.moreNoRule': 'Chưa tính thuế, khách trả nhiều hơn {amount} so với khi không có chính sách giá.',
     'tillPrices.open.sales.other': '{count} lượt bán sau đó:',
     'tillPrices.showAll': 'Hiện tất cả {count} thay đổi',
     'tillPrices.saleChanged': '{names}: nội dung không còn đúng như quầy đã ghi lúc bán. Hãy tìm hiểu ai đã sửa trước khi tiếp tục.',

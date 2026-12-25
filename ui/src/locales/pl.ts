@@ -607,6 +607,8 @@ export default language({
     'tillPrices.open.by': 'Kto: {who}.',
     'tillPrices.open.less': 'Bez podatku klienci zapłacili o {amount} mniej niż według poprzedniej reguły.',
     'tillPrices.open.more': 'Bez podatku klienci zapłacili o {amount} więcej niż według poprzedniej reguły.',
+    'tillPrices.open.lessNoRule': 'Bez podatku klienci zapłacili o {amount} mniej niż bez reguły cenowej.',
+    'tillPrices.open.moreNoRule': 'Bez podatku klienci zapłacili o {amount} więcej niż bez reguły cenowej.',
     'tillPrices.open.sales.one': '{count} sprzedaż po tej zmianie:',
     'tillPrices.open.sales.few': '{count} sprzedaże po tej zmianie:',
     'tillPrices.open.sales.many': '{count} sprzedaży po tej zmianie:',

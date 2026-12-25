@@ -702,6 +702,8 @@ export interface Batch extends RulesView {
     firstSaleAt: string;
     /** Below zero: more. */
     lessPaid: string | null;
+    /** Against no rule; missing from an older Pacioli. */
+    lessThanWithoutRule?: string | null;
   }[];
   /** Issue 327: a till's coupons with too few uses left for its sales. */
   couponsShort?: {

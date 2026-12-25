@@ -52,6 +52,7 @@ const open = (o: Partial<ChangedWhileOpen> = {}): ChangedWhileOpen => ({
   sales: ['SINV-1006'],
   firstSaleAt: '2026-12-24T07:11:00.000Z',
   lessPaid: '80000.00',
+  lessThanWithoutRule: '90000.00',
   ...o,
 });
 

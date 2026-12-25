@@ -559,6 +559,8 @@ export default language({
     'tillPrices.open.by': 'By {who}.',
     'tillPrices.open.less': 'Before tax, the customers paid {amount} less than with the rule before.',
     'tillPrices.open.more': 'Before tax, the customers paid {amount} more than with the rule before.',
+    'tillPrices.open.lessNoRule': 'Before tax, the customers paid {amount} less than without a price rule.',
+    'tillPrices.open.moreNoRule': 'Before tax, the customers paid {amount} more than without a price rule.',
     'tillPrices.open.sales.one': '{count} sale after it:',
     'tillPrices.open.sales.other': '{count} sales after it:',
     'tillPrices.showAll': 'Show all {count} changes',

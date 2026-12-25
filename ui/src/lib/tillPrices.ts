@@ -49,12 +49,22 @@ export function pricePaidWords(
   }`;
 }
 
-/** How much less the customers paid, before tax: more, below zero. */
-function lessWords(less: string, t: T, currency: string | null): string {
+/**
+ * How much less the customers paid, before tax: more, below zero. Against the
+ * rule before, or where that can't be told, against no rule at all.
+ */
+function lessWords(
+  less: string,
+  t: T,
+  currency: string | null,
+  against: '' | 'NoRule' = ''
+): string {
   if (!Number(less)) return '';
   return less.startsWith('-')
-    ? t('tillPrices.open.more', { amount: amt(less.slice(1), currency) })
-    : t('tillPrices.open.less', { amount: amt(less, currency) });
+    ? t(`tillPrices.open.more${against}`, {
+        amount: amt(less.slice(1), currency),
+      })
+    : t(`tillPrices.open.less${against}`, { amount: amt(less, currency) });
 }
 
 /** A rule made or changed after the till opened, before these sales. */
@@ -73,7 +83,9 @@ export function changedWhileOpenWords(
       now: discountWords(c.atSale, t, currency),
     }),
     c.changedBy ? t('tillPrices.open.by', { who: c.changedBy }) : '',
-    c.lessPaid ? lessWords(c.lessPaid, t, currency) : '',
+    c.lessPaid !== null
+      ? lessWords(c.lessPaid, t, currency)
+      : lessWords(c.lessThanWithoutRule ?? '0', t, currency, 'NoRule'),
   ]
     .filter(Boolean)
     .join(' ');
@@ -88,18 +100,25 @@ export const pricesPaidAbove = (rows: PricePaid[], { tn }: Words) =>
 
 /**
  * The same for rules changed while the till was open, with what the customers
- * paid less for it, where that is known of each.
+ * paid less for it, where that is known of each: than with the rules before,
+ * or else than without a rule. The two are never added up.
  */
 export function changedWhileOpenAbove(
   rows: ChangedWhileOpen[],
   { t, tn }: Words,
   currency: string | null
 ): string {
-  const known = rows.every((r) => r.lessPaid !== null);
-  const less = rows.reduce((sum, r) => sum + Number(r.lessPaid ?? 0), 0);
+  const sumOf = (of: (r: ChangedWhileOpen) => string | null | undefined) =>
+    rows.every((r) => typeof of(r) === 'string')
+      ? rows.reduce((sum, r) => sum + Number(of(r)), 0).toFixed(2)
+      : null;
+  const less = sumOf((r) => r.lessPaid);
+  const without = sumOf((r) => r.lessThanWithoutRule);
   return [
     tn('tillPrices.open.above', salesOf(rows)),
-    known ? lessWords(less.toFixed(2), t, currency) : '',
+    less !== null
+      ? lessWords(less, t, currency)
+      : lessWords(without ?? '0', t, currency, 'NoRule'),
   ]
     .filter(Boolean)
     .join(' ');

@@ -599,6 +599,8 @@ export interface ChangedWhileOpenView {
   firstSaleAt: string;
   /** How much less the customers paid, before tax; below zero: more. */
   lessPaid: string | null;
+  /** The same against no rule, also for a rule made then. */
+  lessThanWithoutRule: string | null;
 }
 
 /** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
