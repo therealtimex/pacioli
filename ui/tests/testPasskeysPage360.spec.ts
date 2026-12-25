@@ -523,6 +523,15 @@ test('360 Home: what the owner should know of the passkeys', async (t) => {
   const other = await home(view({ listener: down }));
   t.ok(other.text.includes('can’t be used now'));
   t.notOk(other.text.includes('long words'), 'the page has those');
+  // An update of the plugin takes the port out of the app's settings.
+  const off = await home(view({ listener: null }));
+  t.ok(off.text.includes('turned off, so nobody can use a passkey'), off.text);
+  t.equal(off.level, 'attention');
+  t.equal(
+    (await home(view({ listener: null, asking: false }))).text,
+    '',
+    'where none is in use, nothing stands still'
+  );
   t.end();
 });
 

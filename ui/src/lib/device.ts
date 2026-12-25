@@ -99,6 +99,10 @@ export const offered = (names: string[], last = lastUsed()) =>
   last !== null && names.includes(last) ? last : names[0] ?? null;
 
 type Tr = (key: string, params?: Record<string, string | number>) => string;
+/** No port is set though passkeys are in use: what needs one stands still. */
+export const pagesOff = (s: Pick<PasskeysPageView, 'asking' | 'listener'>) =>
+  s.asking && !s.listener;
+
 /** Of what still tells of passkeys that are gone; the page has the count. */
 const TRACES_SHOWN = 5;
 /** What is wrong with a company's passkeys, in words, the worst first. */

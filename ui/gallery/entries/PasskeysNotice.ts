@@ -45,6 +45,12 @@ export default defineEntry({
       render: at({ listener: down('NO_LIST') }),
     },
     {
+      id: 'off',
+      kind: 'other',
+      label: 'The approval pages are turned off, though passkeys are in use',
+      render: at({ listener: null }),
+    },
+    {
       id: 'no-code',
       kind: 'other',
       label: 'No recovery code works',

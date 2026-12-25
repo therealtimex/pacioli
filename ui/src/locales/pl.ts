@@ -6800,6 +6800,8 @@ export default language({
       'Inna otwarta tu firma ma te same klucze dostępu, więc jedna z nich jest kopią. Na własnym urządzeniu nadaj kopii jej własne klucze.',
     'passkeys.home.down':
       'Stron zatwierdzania nie da się teraz używać, więc nikt nie użyje klucza dostępu.',
+    'passkeys.home.off':
+      'Strony zatwierdzania są wyłączone, więc nikt nie użyje klucza dostępu. Poproś administratora systemu, aby włączył je ponownie. Aktualizacja Pacioli w RealTimeX może je wyłączyć.',
     'passkeys.home.new':
       'Nowy klucz dostępu: „{device}”, dodany {at} dla {host}. Jeśli go nie znasz, od razu powiadom administratora systemu.',
     'passkeys.home.open':

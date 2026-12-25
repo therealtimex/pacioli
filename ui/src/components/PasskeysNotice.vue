@@ -7,7 +7,7 @@
  * it. A read that fails says nothing here: the page says it.
  */
 import { computed, onMounted } from 'vue';
-import { newPasskeys, passkeyTroubles } from '../lib/device';
+import { newPasskeys, pagesOff, passkeyTroubles } from '../lib/device';
 import { when } from '../lib/format';
 import { isOwnerSignIn, t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -37,6 +37,8 @@ const lines = computed(() => {
             ? t('passkeys.listener.portTaken')
             : t('passkeys.home.down'),
         ]
+      : pagesOff(s)
+      ? [t('passkeys.home.off')]
       : []),
     ...troubles.value.map((x) => x.words),
     ...(s.address.oldCertificate

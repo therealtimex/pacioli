@@ -6448,6 +6448,8 @@ export default language({
       'Another company open here has the same passkeys, so one of the two is a copy. Give the copy passkeys of its own, on your own device.',
     'passkeys.home.down':
       'The approval pages can’t be used now, so nobody can use a passkey.',
+    'passkeys.home.off':
+      'The approval pages are turned off, so nobody can use a passkey. Ask the System admin to turn them on again. An update of Pacioli in RealTimeX can turn them off.',
     'passkeys.home.new':
       'New passkey: “{device}”, added on {at} for {host}. If it isn’t one you know, tell the System admin now.',
     'passkeys.home.open':

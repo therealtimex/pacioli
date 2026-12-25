@@ -6307,6 +6307,8 @@ export default language({
       'Một công ty khác đang mở ở đây có cùng passkey, nên một trong hai là bản sao. Hãy tạo passkey riêng cho bản sao trên thiết bị của bạn.',
     'passkeys.home.down':
       'Hiện không dùng được các trang phê duyệt, nên không ai dùng được passkey.',
+    'passkeys.home.off':
+      'Các trang phê duyệt đang tắt, nên không ai dùng được passkey. Hãy nhờ quản trị viên hệ thống bật lại. Việc cập nhật Pacioli trong RealTimeX có thể làm các trang này tắt.',
     'passkeys.home.new':
       'Passkey mới: “{device}”, thêm lúc {at} cho {host}. Nếu bạn không biết passkey này, hãy báo ngay cho quản trị viên hệ thống.',
     'passkeys.home.open':
