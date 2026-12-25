@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { inOneRequest } from 'models/requestReads';
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
@@ -3921,7 +3922,14 @@ export async function batchItemStates(
 /* Decide (approver surface only)                                      */
 /* ------------------------------------------------------------------ */
 
-export async function decideBatch(
+/** Issue 378: one decision is one request (models/requestReads.ts). */
+export function decideBatch(
+  ...args: Parameters<typeof decideBatchNow>
+): Promise<{ batch: BatchRecord; replayed: boolean }> {
+  return inOneRequest(args[0], () => decideBatchNow(...args));
+}
+
+async function decideBatchNow(
   fyo: Fyo,
   id: string,
   input: {

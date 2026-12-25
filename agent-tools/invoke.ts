@@ -1,4 +1,5 @@
 import { Fyo } from 'fyo';
+import { inOneRequest } from 'models/requestReads';
 import { assertCompanyKnown, currentCompanyId } from './companyContext';
 import {
   AgentToolError,
@@ -150,7 +151,9 @@ function invokeKnownTool(
         { write: tool.kind === 'write' }
       );
     }
-    return invokeParsed(fyo, tool, input);
+    // Issue 378: what the call reads is kept for the rest of it while
+    // nothing is written (models/requestReads.ts).
+    return inOneRequest(fyo, () => invokeParsed(fyo, tool, input));
   });
 }
 

@@ -104,7 +104,7 @@ test('every method that writes is counted', (t) => {
   const others = [
     'constructor schemaMap fieldMap isConnected',
     'createNewDatabase connectToDatabase init translateSchemaMap purgeCache',
-    'close savepoint releaseSavepoint readWhatIfMarker',
+    'close savepoint releaseSavepoint readWhatIfMarker writesTo',
     'get getAll getAllRaw getSingleValues count exists getLastInserted',
     'getTopExpenses getTotalOutstanding getCashflow getIncomeAndExpenses',
     'getTotalCreditAndDebit getStockQuantity getReturnBalanceItemsQty',

@@ -51,6 +51,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { inRequest, keptInRequest } from 'models/requestReads';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -496,23 +497,23 @@ export async function getForeignBalance(
   date: string,
   exceptReference?: { schemaName: string; name: string }
 ): Promise<ForeignBalance> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: [
-      'date',
-      'debit',
-      'credit',
-      'foreignDebit',
-      'foreignCredit',
-      'referenceType',
-      'referenceName',
-    ],
-    filters: { account, reverted: false },
-  })) as Record<string, unknown>[];
+  // Issue 378 (part C): in a request, the account's rows are read once and
+  // kept while nothing is written (models/requestReads.ts); outside one, only
+  // rows dated before the next day are read, a superset of those the loop
+  // keeps (`date` is a Datetime: a stored "2026-12-25T…" is later than
+  // "2026-12-25" as text).
+  const rows = inRequest(fyo)
+    ? await accountRowsOf(fyo, account)
+    : await ledgerRowsOf(fyo, account, dayAfter(date));
 
-  let foreign = fyo.pesa(0);
-  let base = fyo.pesa(0);
+  // Issue 378 (part C): summed as integers at the fyo's precision, each row
+  // rounded as pesa rounds it, so the result is the one the Money sum gave,
+  // without a Money for every row (10,000 rows, 100 entries: 54 s of pesa).
+  const { precision } = fyo.pesa(0).internal;
+  let foreign = 0n;
+  let base = 0n;
   for (const r of rows) {
-    if (String(r.date).slice(0, 10) > date) {
+    if (r.day > date) {
       continue;
     }
 
@@ -524,12 +525,13 @@ export async function getForeignBalance(
       continue;
     }
 
-    foreign = foreign
-      .add(pesa(fyo, r.foreignDebit))
-      .sub(pesa(fyo, r.foreignCredit));
-    base = base.add(pesa(fyo, r.debit)).sub(pesa(fyo, r.credit));
+    const units = unitsOf(fyo, r, precision);
+    foreign += units.foreign;
+    base += units.base;
   }
 
+  let foreignMoney = fyo.pesa(unitsText(foreign, precision));
+  let baseMoney = fyo.pesa(unitsText(base, precision));
   for (const r of pendingRows.get(fyo) ?? []) {
     if (r.kind || r.account !== account || r.date > date) {
       continue;
@@ -543,11 +545,144 @@ export async function getForeignBalance(
       continue;
     }
 
-    foreign = foreign.add(r.foreign);
-    base = base.add(r.base);
+    foreignMoney = foreignMoney.add(r.foreign);
+    baseMoney = baseMoney.add(r.base);
   }
 
-  return { foreign, base };
+  return { foreign: foreignMoney, base: baseMoney };
+}
+
+/** Issue 378: a ledger row of an account, its amounts scaled when needed. */
+interface BalanceRow {
+  day: string;
+  referenceType: unknown;
+  referenceName: unknown;
+  raw: Record<string, unknown>;
+  units?: { foreign: bigint; base: bigint; precision: number } | Error;
+}
+
+/** An account's live ledger rows, read once in a request (issue 378). */
+function accountRowsOf(fyo: Fyo, account: string): Promise<BalanceRow[]> {
+  return keptInRequest(
+    fyo,
+    `accountRows:${account}`,
+    () => ledgerRowsOf(fyo, account, null),
+    [ModelNameEnum.AccountingLedgerEntry]
+  );
+}
+
+async function ledgerRowsOf(
+  fyo: Fyo,
+  account: string,
+  before: string | null
+): Promise<BalanceRow[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'date',
+      'debit',
+      'credit',
+      'foreignDebit',
+      'foreignCredit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: before
+      ? { account, reverted: false, date: ['<', before] }
+      : { account, reverted: false },
+  })) as Record<string, unknown>[];
+  return rows.map((raw) => ({
+    day: String(raw.date).slice(0, 10),
+    referenceType: raw.referenceType,
+    referenceName: raw.referenceName,
+    raw,
+  }));
+}
+
+/**
+ * A row's foreign and base amounts, debit less credit, scaled once. A value
+ * pesa refuses throws its error each time the row is summed, as before: only
+ * when the row is one the balance counts.
+ */
+function unitsOf(fyo: Fyo, row: BalanceRow, precision: number) {
+  let units = row.units;
+  if (!units || (!(units instanceof Error) && units.precision !== precision)) {
+    try {
+      const { foreignDebit, foreignCredit, debit, credit } = row.raw;
+      units = {
+        foreign:
+          scaledAsPesa(fyo, foreignDebit, precision) -
+          scaledAsPesa(fyo, foreignCredit, precision),
+        base:
+          scaledAsPesa(fyo, debit, precision) -
+          scaledAsPesa(fyo, credit, precision),
+        precision,
+      };
+    } catch (error) {
+      units = error instanceof Error ? error : new Error(String(error));
+    }
+    row.units = units;
+  }
+  if (units instanceof Error) throw units;
+  return units;
+}
+
+const PLAIN = /^(-?)(\d+)(?:\.(\d+))?$/;
+
+/**
+ * Issue 378: a ledger value as pesa's integer at `precision`, the same as
+ * `pesa(fyo, value)` would hold: a plain decimal is scaled here as pesa's
+ * own scaler does (cut at `precision`, then one up, away from zero, when the
+ * next digit is 5 or more). Anything else (an exponent, a delimiter, a value
+ * pesa refuses) goes through pesa itself, so it gives, or throws, the same.
+ */
+export function scaledAsPesa(
+  fyo: Fyo,
+  value: unknown,
+  precision: number
+): bigint {
+  if (value === null || value === undefined || value === '') return 0n;
+  const text = typeof value === 'number' ? String(value) : value;
+  const m = typeof text === 'string' ? PLAIN.exec(text) : null;
+  if (!m) {
+    const store = pesa(fyo, value).store;
+    const again = PLAIN.exec(store);
+    if (!again) throw new Error(`pesa gave ${store} for ${String(value)}`);
+    return scaled(again, precision);
+  }
+  return scaled(m, precision);
+}
+
+function scaled(m: RegExpExecArray, precision: number): bigint {
+  const [, sign, whole, fraction = ''] = m;
+  let units = BigInt(
+    whole + fraction.slice(0, precision).padEnd(precision, '0')
+  );
+  if (fraction.length > precision && Number(fraction[precision]) > 4)
+    units += 1n;
+  return sign === '-' ? -units : units;
+}
+
+/** An integer at `precision` as a decimal string pesa reads back exactly. */
+function unitsText(units: bigint, precision: number): string {
+  const negative = units < 0n;
+  const digits = (negative ? -units : units)
+    .toString()
+    .padStart(precision + 1, '0');
+  const cut = digits.length - precision;
+  const text = precision
+    ? `${digits.slice(0, cut)}.${digits.slice(cut)}`
+    : digits;
+  return negative ? `-${text}` : text;
+}
+
+/** The day after a YYYY-MM-DD day (its first ten characters), or null. */
+function dayAfter(date: string): string | null {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(date)?.[0];
+  if (!day) return null;
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 function sign(m: Money): number {
@@ -1259,10 +1394,13 @@ export async function laterForeignEntries(
     }
 
     checked.add(account);
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['date', 'referenceType', 'referenceName'],
-      filters: { account, reverted: false },
-    })) as { date: string; referenceType: string; referenceName: string }[];
+    // Issue 378: the account's rows, read once in a request.
+    const rows = inRequest(fyo)
+      ? (await accountRowsOf(fyo, account)).map((r) => r.raw)
+      : ((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+          fields: ['date', 'referenceType', 'referenceName'],
+          filters: { account, reverted: false },
+        })) as Record<string, unknown>[]);
     const latest = rows
       .filter(
         (r) =>

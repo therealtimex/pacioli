@@ -47,6 +47,24 @@ export class DatabaseHandler extends DatabaseBase {
    * (testReadOnce371.spec.ts names them).
    */
   writes = 0;
+  /** Issue 378: `writes`, by the table written to (`writesTo`). */
+  #writesOf = new Map<string, number>();
+  #rollbacks = 0;
+
+  /**
+   * Issue 378: `writes` for one table: raised at the start and end of each
+   * write to it, and of each rollback, which may undo a write to any table.
+   * A child table's rows are written under their parent's name.
+   */
+  writesTo(schemaName: string): number {
+    return (this.#writesOf.get(schemaName) ?? 0) + this.#rollbacks;
+  }
+
+  #countWrite(schemaName: unknown) {
+    this.writes++;
+    const table = String(schemaName);
+    this.#writesOf.set(table, (this.#writesOf.get(table) ?? 0) + 1);
+  }
 
   constructor(fyo: Fyo, Demux?: DatabaseDemuxConstructor) {
     super();
@@ -138,11 +156,11 @@ export class DatabaseHandler extends DatabaseBase {
     method: 'insert' | 'rename' | 'update' | 'delete' | 'deleteAll',
     ...args: unknown[]
   ): Promise<unknown> {
-    this.writes++;
+    this.#countWrite(args[0]);
     try {
       return await this.#demux.call(method, ...args);
     } finally {
-      this.writes++;
+      this.#countWrite(args[0]);
     }
   }
 
@@ -324,8 +342,13 @@ export class DatabaseHandler extends DatabaseBase {
 
   async rollbackToSavepoint(name: string): Promise<void> {
     this.writes++;
-    await this.#demux.callBespoke('rollbackToSavepoint', name);
-    this.writes++;
+    this.#rollbacks++;
+    try {
+      await this.#demux.callBespoke('rollbackToSavepoint', name);
+    } finally {
+      this.writes++;
+      this.#rollbacks++;
+    }
   }
 
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */

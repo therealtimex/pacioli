@@ -21,6 +21,7 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { inOneRequest } from 'models/requestReads';
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
@@ -3184,7 +3185,14 @@ export async function alreadyDecided(
   });
 }
 
-export async function decideApproval(
+/** Issue 378: one decision is one request (models/requestReads.ts). */
+export function decideApproval(
+  ...args: Parameters<typeof decideApprovalNow>
+): Promise<{ record: ApprovalRecord; replayed: boolean }> {
+  return inOneRequest(args[0], () => decideApprovalNow(...args));
+}
+
+async function decideApprovalNow(
   fyo: Fyo,
   id: string,
   input: DecideInput,

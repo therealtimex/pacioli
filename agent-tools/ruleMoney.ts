@@ -21,6 +21,7 @@
  * pays without these rules; foreign amounts count at the document's rate
  * (issue 378).
  */
+import { keptInRequest } from 'models/requestReads';
 import type { Fyo } from 'fyo';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { expectedCashOfSessions } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -257,7 +258,17 @@ export interface Ledger {
   byDocument: Map<string, Units | null>;
 }
 
-async function ledgerOf(fyo: Fyo, account: string): Promise<Ledger> {
+/** Issue 378: read once in a request, while neither table is written. */
+function ledgerOf(fyo: Fyo, account: string): Promise<Ledger> {
+  return keptInRequest(
+    fyo,
+    `ruleMoneyLedger:${account}`,
+    () => readLedgerOf(fyo, account),
+    [ModelNameEnum.AccountingLedgerEntry, ModelNameEnum.Account]
+  );
+}
+
+async function readLedgerOf(fyo: Fyo, account: string): Promise<Ledger> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
       'currency',
