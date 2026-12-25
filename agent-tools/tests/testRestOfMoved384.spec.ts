@@ -7,6 +7,12 @@
  * the way that the refusal names is followed to its end. Synthetic.
  */
 import test from 'tape';
+import { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { decideApproval } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
+import { approvalsPostingGate } from '../postingGate';
+import { closingTest, returnsCompany } from './returnsWithin';
 import {
   Case,
   changed,
@@ -17,7 +23,10 @@ import {
   tax,
   typed,
 } from './linesShop384';
-import { closeAll } from './vatCompany287';
+import { closeAll, TOKEN } from './vatCompany287';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
 
 const OUT10 = 'VAT-10-OUT';
 const CASES: Case[] = [
@@ -189,6 +198,96 @@ for (const [name, make] of [
         t.deepEqual(await c.left(), [], `${when}: every account at 0`);
       }
   });
+
+closingTest('outside Vietnam the discount has its own account', async (t) => {
+  const gate = { ...approvalsPostingGate };
+  const c = await returnsCompany('United States', { postingGate: gate });
+  const post = async (doc: Invoice) => {
+    const its = { schemaName: doc.schemaName, name: doc.name! };
+    const { approval } = await c.call('request_approval', its);
+    await decideApproval(
+      c.fyo,
+      approval.id,
+      {
+        decision: 'approve',
+        approverId: 'Owner',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      TOKEN
+    );
+    await c.call('submit_document', its);
+    return (await c.fyo.doc.getDoc(its.schemaName, its.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
+  };
+  // The company's helpers post by the document's own submit.
+  const { submit } = Doc.prototype;
+  let asked = false;
+  Doc.prototype.submit = async function (this: Doc) {
+    if (asked) return submit.call(this);
+    asked = true;
+    try {
+      await post(this as Invoice);
+    } finally {
+      asked = false;
+    }
+  };
+  try {
+    for (const wrong of [false, true]) {
+      const sale = await c.post(
+        [{ item: 'One', quantity: 3, rate: 100, tax: c.taxes[1], percent: 10 }],
+        {}
+      );
+      const change = async (itemDiscountPercent: number) => {
+        await c.fyo.db.update('SalesInvoiceItem', {
+          name: sale.items![0].name!,
+          itemDiscountPercent,
+        });
+        c.fyo.doc.removeFromCache('SalesInvoice', sale.name!);
+        return (await c.fyo.doc.getDoc('SalesInvoice', sale.name!)) as Invoice;
+      };
+      const names = [sale.name!];
+      let given = 0;
+      if (wrong) {
+        const changed = await change(50);
+        gate.canPutLinesBack = () => Promise.resolve(false);
+        const note = await c.postReturn(changed, [1]);
+        gate.canPutLinesBack = approvalsPostingGate.canPutLinesBack;
+        names.push(note.name!);
+        given = -note.grandTotal!.float;
+      } else await change(50);
+      const back = (await handleApprovalsRequest(
+        {
+          method: 'POST',
+          action: undefined,
+          id: 'put-lines-back',
+          query: {},
+          body: {
+            invoices: [{ schemaName: 'SalesInvoice', name: sale.name! }],
+            reason: 'changed',
+            approverId: 'Owner',
+            approverKind: 'human',
+          },
+          headers: { authorization: `Bearer ${TOKEN}` },
+        } as Any,
+        { getFyo: () => c.fyo } as Any
+      )) as Any;
+      t.equal(back.payload.invoices[0].why, null, 'the owner puts it back');
+      const now = (await c.fyo.doc.getDoc('SalesInvoice', sale.name!, {
+        skipDocumentCache: true,
+      })) as Invoice;
+      const rest = await c.postReturn(now, null);
+      names.push(rest.name!);
+      const gave = Math.round((given - rest.grandTotal!.float) * 100) / 100;
+      const when = wrong ? 'after a wrong return' : 'all at once';
+      t.equal(gave, sale.grandTotal!.float, `${when}: all of it`);
+      t.deepEqual(await c.open(names), [], `${when}: every account at 0`);
+    }
+  } finally {
+    Doc.prototype.submit = submit;
+  }
+});
 
 test('two returns before, one of them right, and a cancelled one', async (t) => {
   const s = await shop();
