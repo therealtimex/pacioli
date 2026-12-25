@@ -223,7 +223,8 @@
         { "value": "WhatIfCreated", "label": "What-if Copy Created" },
         { "value": "WhatIfRefreshed", "label": "What-if Copy Refreshed" },
         { "value": "WhatIfRemoved", "label": "What-if Copy Removed" },
-        { "value": "WhatIfPosted", "label": "What-if Entry Posted" }
+        { "value": "WhatIfPosted", "label": "What-if Entry Posted" },
+        { "value": "InvoiceLinesPutBack", "label": "Invoice Lines Put Back" }
       ]
     },
     {

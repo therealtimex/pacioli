@@ -80,6 +80,10 @@ import {
   ReturnOverSaleError,
 } from 'models/baseModels/Invoice/returnLimit';
 import {
+  MovedLinesError,
+  ReturnNotExactError,
+} from 'models/baseModels/Invoice/returnOfMoved';
+import {
   lastCloseView,
   pointsReturnInOtherSession,
   tillReturnSourceView,
@@ -154,6 +158,8 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
   RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
+  RETURN_LINES_CHANGED: ['RETURN_LINES_CHANGED', 409],
+  RETURN_NOT_EXACT: ['RETURN_NOT_EXACT', 409],
   RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
   RETURN_POINTS_SALE_TWICE: ['RETURN_POINTS_SALE_TWICE', 409],
   RETURN_PREVIEW_NEEDED: ['RETURN_PREVIEW_NEEDED', 409],
@@ -1590,6 +1596,20 @@ async function buildTillReturn(
           'Currency'
         )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
         { returnAgainst: source }
+      );
+    // Issue 384: the owner puts the sale's lines back first.
+    if (err instanceof MovedLinesError || err instanceof ReturnNotExactError)
+      throw refuse(
+        err instanceof MovedLinesError
+          ? 'RETURN_LINES_CHANGED'
+          : 'RETURN_NOT_EXACT',
+        `${err.message} Nothing was recorded.`,
+        {
+          returnAgainst: source,
+          ...(err instanceof MovedLinesError
+            ? { canPutBack: err.canPutBack }
+            : {}),
+        }
       );
     if (!(err instanceof ReturnOverSaleError)) throw err;
     const { gives, most, earlier, after } = err.limit;

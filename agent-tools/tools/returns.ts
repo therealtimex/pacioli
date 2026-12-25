@@ -53,7 +53,7 @@ import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationErr
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { allTogether } from 'models/baseModels/Invoice/returnLimit';
-import { chargedFor, MovedLinesError, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
+import { chargedFor, MovedLinesError, movedLinesFirst, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
 import { othersBack } from 'models/inventory/noteFirst';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
@@ -632,7 +632,18 @@ export const createDraftCreditNote: WriteTool = {
     await doc.set('returnReason', input.returnReason);
     const exact = await isExact(doc);
     const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason);
-    if (before.length) throw coreChanged(before, 'before saving; nothing was saved');
+    if (before.length) {
+      // Issue 384: its invoice's changed lines are why; say that first.
+      const words = await movedLinesFirst(doc as Invoice);
+      if (words)
+        throw new AgentToolError('BUSINESS_RULE_VIOLATION', `${words.message} Nothing was saved.`, {
+          reason: 'RETURN_LINES_CHANGED',
+          returnAgainst: invoice.name,
+          canPutBack: words.canPutBack,
+          problems: before,
+        });
+      throw coreChanged(before, 'before saving; nothing was saved');
+    }
 
     // #90 (agent r220): the core's restriction refusal at save, on the
     // input line it is (a split's parts are rows of their own).

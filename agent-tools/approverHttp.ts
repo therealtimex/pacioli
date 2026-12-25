@@ -363,6 +363,7 @@ import {
   OWNER_ANSWER_SCHEMAS,
 } from './householdOwnerCard';
 import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
+import { putLinesBack } from './linesPutBack';
 import { correctLoyaltyPoints } from './loyaltyCorrection';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
@@ -737,6 +738,43 @@ async function handleLoyaltyCorrection(
   );
   const out = await serialized(() => correctLoyaltyPoints(fyo, input));
   return { status: 200, payload: { success: true, ...out } };
+}
+
+/** Issue 384: the owner puts posted invoices' lines back (linesPutBack.ts). */
+export const PUT_LINES_BACK_ID = 'put-lines-back';
+const putLinesBackSpec = s.object({
+  invoices: s.array(
+    s.object({
+      schemaName: s.enum(['SalesInvoice', 'PurchaseInvoice'] as const),
+      name: s.string({ max: 200 }),
+    }),
+    { min: 1, max: 1000, description: 'The posted invoices, as listed.' }
+  ),
+  reason: s.string({ max: 2000, description: 'Why.' }),
+  approverId: s.string({ max: 200, description: 'The owner.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handlePutLinesBack(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${PUT_LINES_BACK_ID}/${request.action} does not exist; POST /api/approvals/${PUT_LINES_BACK_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${PUT_LINES_BACK_ID}`
+    );
+  const input = parse<InferShape<typeof putLinesBackSpec.shape>>(
+    putLinesBackSpec,
+    request.body
+  );
+  const invoices = await serialized(() => putLinesBack(fyo, input));
+  return { status: 200, payload: { success: true, invoices } };
 }
 
 /* #91: the Donors page's two writes. Neither posts nor touches an
@@ -3150,7 +3188,8 @@ export async function handleApprovalsRequest(
         request.id === DONOR_RESTRICTIONS_ID ||
         request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
         request.id === PROPERTY_UNITS_ID ||
-        request.id === LOYALTY_CORRECTION_ID)
+        request.id === LOYALTY_CORRECTION_ID ||
+        request.id === PUT_LINES_BACK_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -3208,6 +3247,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === PURCHASE_PAYMENT_ANSWER_ID) {
       return await handlePurchasePaymentAnswer(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === PUT_LINES_BACK_ID) {
+      return await handlePutLinesBack(fyo, request);
     }
 
     if (request.id === LOYALTY_CORRECTION_ID) {

@@ -100,6 +100,11 @@ export function register(router: Router) {
   router.post('/api/approvals/loyalty-points-correction', (ctx) =>
     respond(ctx, 'loyalty-points-correction')
   );
+  // Issue 384: the owner puts posted invoices' lines back to what was
+  // approved (agent-tools/linesPutBack.ts).
+  router.post('/api/approvals/put-lines-back', (ctx) =>
+    respond(ctx, 'put-lines-back')
+  );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
   );

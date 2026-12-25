@@ -312,6 +312,29 @@ test('1b, the other way: refunded with discounting off, then switched on', async
   t.equal(r.lineOff, 0, 'no line discount, as posted');
 });
 
+test("issue 384: a till return's line has the sale's tax, not the item's", async (t) => {
+  const item = await fyo.doc.getDoc('Item', 'Till Bagel');
+  const session = await c.open();
+  const sold = await c.sell(session, false, [
+    { item: 'Till Bagel', quantity: 2 },
+  ]);
+  await c.close(session, 100 + 220);
+  await item.setAndSync({ tax: null });
+  const second = await c.open(320);
+  const { sale } = (await recordReturn(fyo, second, {
+    idempotencyKey: key('return'),
+    draftedBy: 'Dee',
+    returnAgainst: sold.name,
+    lines: [{ item: 'Till Bagel', quantity: 1 }],
+  })) as Any;
+  const note = (await fyo.doc.getDoc('SalesInvoice', sale.invoice)) as Invoice;
+  t.equal(note.items![0].tax, TAX);
+  t.equal(note.grandTotal!.float, -110, 'with its tax');
+  await item.setAndSync({ tax: TAX });
+  const closed = await c.close(second, 320 - 110);
+  t.ok(closed.complete, 'the session posts');
+});
+
 test('1b control: a before-tax refund already read as posted', async (t) => {
   const r = await refundRead({ percent: 10 }, false, true);
   t.equal(r.grand, -99, 'refund -99.00 (90.00 + 9.00 tax)');

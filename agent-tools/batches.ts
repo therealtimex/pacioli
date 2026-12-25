@@ -247,6 +247,7 @@ import {
 import {
   assertOverReturnNotApproved,
   overReturnRefusal,
+  returnRefusal,
   savedPositive,
 } from './overReturn';
 import { entryRefusal, EntryRefusal } from './entryPostable';
@@ -271,6 +272,8 @@ import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
+import { returnNote } from './returnNote';
+import type { ReturnNote } from './returnNote';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import {
   ExportError,
@@ -1567,7 +1570,7 @@ export async function requestBatchApproval(
         message: notPostable(doc, redeemedReturn),
       });
     // Issue 192: a return's draft that gives back more than was paid.
-    const overReturn = await overReturnRefusal(doc);
+    const overReturn = await returnRefusal(doc);
     if (overReturn)
       notPostableDrafts.push({
         field: `documents[${i}].name`,
@@ -2114,6 +2117,8 @@ export async function describeBatch(
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
   // Issue 264: as the single approval's vatCutLeft.
   const vatCutsLeft: ({ schemaName: string; name: string } & VatCutLeft)[] = [];
+  // Issue 384: as the single approval's returnNote.
+  const returnNotes: ({ name: string } & ReturnNote)[] = [];
   // Issue 287: as the single approval's vatNotDeducted.
   const vatsNotDeducted: ({
     schemaName: string;
@@ -2191,6 +2196,8 @@ export async function describeBatch(
       if (cut) vatCuts.push({ schemaName, name, ...cut });
       const left = await vatCutLeft(doc, batch.requestedAt);
       if (left) vatCutsLeft.push({ schemaName, name, ...left });
+      const ofReturn = await returnNote(doc);
+      if (ofReturn) returnNotes.push({ name, ...ofReturn });
       const vat = await vatNotDeductedNote(doc);
       if (vat) vatsNotDeducted.push({ schemaName, name, ...vat });
       const onSale = await vatOnDirectSaleNote(doc);
@@ -2517,6 +2524,7 @@ export async function describeBatch(
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
+    ...(returnNotes.length ? { returnNotes } : {}),
     ...(beforeBills.length ? { beforeItsBill: beforeBills } : {}),
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),

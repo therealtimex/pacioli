@@ -237,6 +237,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `set_customer_loyalty_program` | write | Enrol a customer in a program, or take it out (null); before and after |
 | `get_customer_loyalty` | read | A customer's program, the points redeemable as at a date (expired points left out), the entries' balance (`points`, still counted after the program ends; `programEnded`), and each points entry |
 | `list_foreign_sale_points` | read | Posted sales in another currency whose points differ from the rule (issue 290): points left, points by the rule, how many of those too many are used, and what the owner can correct it by; per customer too. Changes nothing |
+| `list_changed_invoices` | read | Posted invoices whose lines a version up to 0.4.57 changed after they had posted (issue 384): each field as approved and as it is now, whether the owner can put them back or why not, the returns made since, and the month whose VAT list changes with it. Posted invoices only |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -1761,6 +1762,20 @@ disabled until explicitly enabled. Existing point entries are never rewritten.
     A value above the invoice total is refused too, with the figures and the most points that fit ("300 points are worth 3.00; the invoice is 2.00: redeem at most 200 points"); exactly the total is allowed. Quotes don't redeem.
   - **Stale at posting.** If the points the customer can redeem on the invoice date have dropped below the draft's (another redemption posted, or the invoice that earned them was cancelled and only expired points are left), or the program is disabled, `submit_document`, `submit_batch` and the approval UI's post refuse it as `APPROVAL_STALE` with `details.pricingDrift`. `update_draft_invoice` without `redeemLoyaltyPoints` removes the redemption: a draft's existing redemption is cleared before its lines change, so this works even when the balance has dropped. A program whose expense account changed is left to the gate: the core re-reads the account at the posting save and the approval signs it, so an approval for the old account is stale and, approved again, it posts to the new one.
   - **Cancelling** a redeeming invoice gives its points back and reverses the value (core-dev-2 r3). This works even when the customer's balance has since dropped below the points that invoice redeemed (core-dev-2 r4).
+
+## Invoices whose lines had changed (issue 384)
+
+Versions up to 0.4.57 ran a posted invoice's formulas again whenever it was saved, above all when its goods moved. Totals, tax rows and the ledger kept what posted; the lines could get today's price, discount, rule, tax or description. A posted document's formulas no longer run (`Doc.isStoredPosted`, decided by the stored row).
+
+- **What was approved** is in the snapshot of the approval, or batch item, that the invoice posted with (`models/baseModels/Invoice/approvedLines.ts`). `list_changed_invoices` compares every posted invoice with it, by stored rows: about 0.1 seconds for 10,000 invoices, and 4 ms for each one that changed.
+- **The owner puts the lines back** on the page Changed invoices (`agent-tools/linesPutBack.ts`, `POST /api/approvals/put-lines-back`; `put_lines_back` is no agent tool). See [APPROVALS.md](APPROVALS.md) for what must hold. Whether a line's discount was an amount or a percentage isn't in the snapshot: only what gives the posted total is written, and nothing where both do.
+- **A return** (`models/baseModels/Invoice/returnOfMoved.ts`):
+  - of a changed line is refused while the owner can put it back, at the draft, the approval, the posting and the till;
+  - of all that is left passes when all returns together give back exactly the invoice's total, in its currency and in the books' (`allTogether` in `returnLimit.ts`; there a foreign invoice's notes may be apart by what rounding each figure can make, counted in the books' own smallest unit);
+  - from before the lines were put back is made again: it still has the changed price or discount. One the till has paid out posts as it is, and only then can the lines be put back (`tillOpen`).
+  - Where nobody can put the line back a part is allowed, and the approval says what was charged for the goods (`returnNote`, kind `charged`). The till refuses it, as money is handed over there before anybody approves: all that is left goes back there in one return, and what the customer keeps is a new sale at today's price.
+- **Returns that don't add up** on any other invoice are no error: `returnNote` of kind `sums` says both sums.
+- **The VAT return** names the invoices whose tax was put back (`TAX_PUT_BACK`), by the action's audit records: the period showed other figures before.
 
 ## Scenario driver (scenario v3)
 

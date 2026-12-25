@@ -1011,6 +1011,8 @@ export interface ApprovalView extends RulesView {
   vatCut?: VatCutNoteView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
   vatCutLeft?: VatCutLeftView;
+  /** Issue 384: a return's amount beside what was charged. Display only. */
+  returnNote?: ReturnNoteView;
   /** Issue 287: VAT on 133 this company can't deduct. Display only. */
   vatNotDeducted?: VatNotDeductedView;
   /** Issue 321: a sale's VAT where VAT is paid on revenue. Display only. */
@@ -1036,6 +1038,43 @@ export interface ApprovalView extends RulesView {
    * signature. Absent otherwise.
    */
   openingBeside?: OpeningBesideView;
+}
+
+/** Issue 384: agent-tools/returnNote.ts ReturnNote. */
+export interface ReturnNoteView {
+  kind: 'sums' | 'charged';
+  schemaName: string;
+  invoice: string;
+  words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 384: list_changed_invoices (tools/changedInvoices.ts). */
+export interface ChangedInvoicesView {
+  count: number;
+  canPutBack: number;
+  invoices: {
+    schemaName: string;
+    name: string;
+    date: string;
+    party: string;
+    lines: {
+      at: number;
+      item: string;
+      field: string;
+      approved: string | null;
+      now: string | null;
+    }[];
+    canPutBack: boolean;
+    why?:
+      | 'noApproval'
+      | 'notGenuine'
+      | 'keyReplaced'
+      | 'otherAmounts'
+      | 'discountUnclear'
+      | 'tillOpen';
+    notes: string[];
+    vatMonth?: string;
+  }[];
 }
 
 /** Issue 264: agent-tools/vatCutLeft.ts VatCutLeft. */
@@ -2108,6 +2147,8 @@ export interface BatchView extends RulesView {
   beforeItsBill?: BeforeItsBillInBatch[];
   /** Issue 264: as vatCutLeft, by document. Display only. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeftView)[];
+  /** Issue 384: as returnNote, by document. Display only. */
+  returnNotes?: ({ name: string } & ReturnNoteView)[];
   /** Issue 287: as vatNotDeducted, by document. Display only. */
   vatsNotDeducted?: ({
     schemaName: string;

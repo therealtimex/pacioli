@@ -143,6 +143,7 @@
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
  *   GET /api/view/foreign-sale-points       list_foreign_sale_points (issue 290)
+ *   GET /api/view/changed-invoices          list_changed_invoices (issue 384)
  *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
@@ -359,6 +360,9 @@ import type { ClosingEntry } from 'models/statements/closingEntries';
 import { equityOutsideEquity } from './equityOutsideEquity';
 import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxChosen } from './taxChosen';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { withLinesChanged } from './linesPutBack';
+import { withReturnNote } from './returnNote';
 import { withVatCutLeft } from './vatCutLeft';
 
 /**
@@ -627,6 +631,7 @@ export const VIEW_ROUTES = [
   'loyalty-programs',
   'customer-loyalty',
   'foreign-sale-points',
+  'changed-invoices',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -2544,6 +2549,12 @@ const ROUTES: Record<
   async 'foreign-sale-points'(fyo) {
     return {
       foreignSalePoints: await read(fyo, 'list_foreign_sale_points', {}),
+    };
+  },
+
+  async 'changed-invoices'(fyo) {
+    return {
+      changedInvoices: await read(fyo, 'list_changed_invoices', {}),
     };
   },
 
@@ -4751,6 +4762,9 @@ async function documentView(
       ...(await withTaxChosen(fyo, { schemaName, name })),
       // Issue 264: a draft's goods that left at 8 %, on lines at 10 %.
       ...(await withVatCutLeft(doc)),
+      // Issue 384: what a draft return gives back beside what was charged.
+      ...(await withReturnNote(doc)),
+      ...(await withLinesChanged(doc as Invoice)),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
       // #69 (lead r128, S1-2): the payments, credit notes, journal lines

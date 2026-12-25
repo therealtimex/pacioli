@@ -417,6 +417,7 @@ import {
   setCustomerLoyaltyProgramTool,
   updateLoyaltyProgramTool,
 } from './tools/loyalty';
+import { listChangedInvoicesTool } from './tools/changedInvoices';
 import { AgentTool } from './types';
 
 import {
@@ -628,6 +629,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setCustomerLoyaltyProgramTool,
     getCustomerLoyaltyTool,
     listForeignSalePointsTool,
+    listChangedInvoicesTool,
     createUnitTool,
     listUnitsTool,
     setItemUnitsTool,
@@ -923,6 +925,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // Issue 290: points are the customer's money when used.
   correct_loyalty_points:
     "correct_loyalty_points is not an agent tool: only the owner corrects the points of a sale in another currency, on the customer's points page (POST /api/approvals/loyalty-points-correction). Agents name the sales with list_foreign_sale_points.",
+  // Issue 384: it changes what a filed VAT list showed.
+  put_lines_back:
+    'put_lines_back is not an agent tool: only the owner puts the lines of a posted invoice back to what was approved, on the page Changed invoices (POST /api/approvals/put-lines-back). Agents name the invoices with list_changed_invoices.',
   // Issue 241 round 2: a lender's covenants are the owner's agreement.
   set_covenants:
     "set_covenants is not an agent tool: only the owner saves a lender's covenants, as a Human on the approver surface (POST /api/approvals/settings covenants). Agents read them with get_covenants.",

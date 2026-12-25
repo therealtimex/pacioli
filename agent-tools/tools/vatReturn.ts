@@ -73,6 +73,7 @@ import {
   earlierPeriodChanged,
   earlierSplitAnew,
   salesSplitAnew,
+  taxPutBack,
   shownBeforeUntil,
   VAT_SPLIT_RULES,
   vatReturnChanges,
@@ -1225,6 +1226,10 @@ export const getVatReturnTool: ReadTool = {
           )
         : null;
     if (split) issues.push(split);
+
+    // Issue 384: taxes the owner put back to what was approved.
+    const putBack = await taxPutBack(fyo, p);
+    if (putBack) issues.push(putBack);
 
     // Issue 261 (289, 291): invoices whose tax template puts them on the wrong
     // lines, or on none. Named, never recomputed.

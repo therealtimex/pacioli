@@ -39,6 +39,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   getPostingAuthorisation,
   PostingDecision,
@@ -74,6 +75,7 @@ import { StaleCause, staleCauseWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
+import { canPutBack, wayBack } from './linesPutBack';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
 import { judge, refusalUnder, rulesInForce } from './ruleJudgement';
 import type { ReturnsMoved } from './returnsMoved';
@@ -191,6 +193,10 @@ async function confirmDecision(
 
 export const approvalsPostingGate: PostingGate = {
   id: APPROVALS_GATE_ID,
+  /** Issue 384. */
+  async canPutLinesBack(invoice) {
+    return canPutBack((await wayBack(invoice as Invoice)).why);
+  },
   /** #53: the confirm happened (same transaction): the approval is used. */
   async confirmed(fyo, ref, by) {
     await markConsumed(fyo, ref, by);

@@ -146,6 +146,8 @@ import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
+import { returnNote } from './returnNote';
+import type { ReturnNote } from './returnNote';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
@@ -1859,6 +1861,7 @@ export async function describeApproval(
   let goodsBack: GoodsBackView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
+  let ofReturn: ReturnNote | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
   let distributionSplit: DistributionSplitNoteView | null = null;
   // Issue 265: a sale with a cooperative's member: under which agreement.
@@ -1983,6 +1986,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
+    if (open && a.action === 'submit') ofReturn = await returnNote(doc);
     if (open && a.action === 'submit')
       distributionSplit = await distributionSplitNote(doc);
     if (open && a.action === 'submit')
@@ -2158,6 +2162,7 @@ export async function describeApproval(
     ...(again ? { billedAgain: again } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
+    ...(ofReturn ? { returnNote: ofReturn } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
     ...(memberAgreement ? { memberAgreement } : {}),
     ...(remittance.remittancePaidEarly

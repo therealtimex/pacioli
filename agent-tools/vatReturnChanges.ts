@@ -10,6 +10,7 @@
  * 181/2025 Art. 23(6)(b)).
  */
 import type { Fyo } from 'fyo';
+import { LINES_PUT_BACK } from 'models/baseModels/Invoice/approvedLines';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import { taxSideOf } from 'models/baseModels/Tax/taxSide';
 import { companyTimeZone, dateIn } from 'models/companyTimeZone';
@@ -538,4 +539,46 @@ export async function earlierSplitAnew(
     (s) =>
       s.lines.reduce((n, l) => n + u(l.vat) - u(l.vatBefore), ZERO) !== ZERO
   );
+}
+
+/**
+ * Issue 384: this period's invoices whose tax the owner put back to what was
+ * approved. Until then this return showed them with the tax that a version up
+ * to 0.4.57 had put on their lines. By the records of that action.
+ */
+export async function taxPutBack(
+  fyo: Fyo,
+  period: { fromDate: string; toDate: string }
+) {
+  const records = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'targetType', 'targetName', 'after', 'created'],
+    filters: { kind: LINES_PUT_BACK },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, string>[];
+  const { timeZone } = await companyTimeZone(fyo);
+  const documents: string[] = [];
+  const audit: string[] = [];
+  let on = '';
+  for (const r of records) {
+    const { lines } = JSON.parse(r.after) as { lines: { field: string }[] };
+    if (!lines.some(({ field }) => field === 'tax')) continue;
+    const date = calendarDateString(
+      (await fyo.getValue(r.targetType, r.targetName, 'date')) as string
+    );
+    if (!date || date < period.fromDate || date > period.toDate) continue;
+    if (!documents.includes(r.targetName)) documents.push(r.targetName);
+    audit.push(r.name);
+    on = dateIn(new Date(r.created), timeZone);
+  }
+  if (!documents.length) return null;
+  return {
+    code: 'TAX_PUT_BACK',
+    documents,
+    audit,
+    on,
+    message: `The owner put the tax on ${namedDocuments(
+      documents
+    )} back to what was approved (last on ${on}). Versions up to 0.4.57 had changed it after they posted, so this return and its lists showed other figures before. If this period is filed, compare it with the return that was filed, and ask the accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.`,
+  };
 }

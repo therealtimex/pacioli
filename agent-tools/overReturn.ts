@@ -13,6 +13,7 @@ import {
   returnOverLimit,
   returnOverLimitWords,
 } from 'models/baseModels/Invoice/returnLimit';
+import { movedLinesRefusal } from 'models/baseModels/Invoice/returnOfMoved';
 import type { Money } from 'pesa';
 import { AgentToolError } from './errors';
 import { moneyToString } from './money';
@@ -30,6 +31,15 @@ export async function overReturnRefusal(doc: Doc): Promise<string | null> {
   }
   const limit = await returnOverLimit(doc as Invoice);
   return limit && returnOverLimitWords(doc as Invoice, limit);
+}
+
+/** That, or issue 384's: its invoice's lines aren't what was charged. */
+export async function returnRefusal(doc: Doc): Promise<string | null> {
+  if (!doc.isReturn || !doc.returnAgainst || !('getReturnTakes' in doc))
+    return null;
+  return (
+    (await movedLinesRefusal(doc as Invoice)) ?? (await overReturnRefusal(doc))
+  );
 }
 
 /**
@@ -70,7 +80,7 @@ export async function assertNotOverReturn(
   doc: Doc,
   field: string
 ): Promise<void> {
-  const words = await overReturnRefusal(doc);
+  const words = await returnRefusal(doc);
   if (words) {
     throw refusal(
       doc,
@@ -86,7 +96,7 @@ export async function assertOverReturnNotApproved(
   what: string,
   batch: boolean
 ): Promise<void> {
-  const words = await overReturnRefusal(doc);
+  const words = await returnRefusal(doc);
   if (words) {
     throw refusal(
       doc,
