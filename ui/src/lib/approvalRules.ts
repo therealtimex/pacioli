@@ -40,7 +40,10 @@ const POSTS = [
   'Payment:pay',
   'Payment:receive',
   'PurchaseInvoice',
+  // Issue 375 (Product/UX, PRODUCTUX-1.md): a note's own kind, posted only.
+  'PurchaseInvoice:return',
   'SalesInvoice',
+  'SalesInvoice:return',
   'JournalEntry',
   'PurchaseReceipt',
   'Shipment',
@@ -48,28 +51,37 @@ const POSTS = [
 ] as const;
 export const ORDER: KindCode = 'confirm:PurchaseOrder';
 export const kindChoices = (action: 'submit' | 'cancel'): KindCode[] =>
-  POSTS.map((k) => `${action}:${k}`);
+  POSTS.filter((k) => action === 'submit' || !k.endsWith(':return')).map(
+    (k) => `${action}:${k}`
+  );
 export const everything = (action: 'submit' | 'cancel'): KindCode =>
   `${action}:any`;
 
 const DIRECTIONS = { pay: 'Pay', receive: 'Receive' } as const;
 /** The document of a kind, in words. */
 export function kindName(t: Tr, k: RuleKind | KindCode): string {
-  const { schemaName, paymentType } =
+  const { schemaName, paymentType, isReturn } =
     typeof k === 'string' ? kindsOfCode(k) : k;
   if (schemaName === 'any') return t('rules.kind.any');
+  // Issue 375: a note's own kind (credit note, debit note).
   return t(
     paymentType
       ? `docType.Payment.${DIRECTIONS[paymentType]}`
+      : isReturn
+      ? `docType.${schemaName}.return`
       : `docType.${schemaName}`
   );
 }
 function kindsOfCode(code: KindCode): RuleKind {
-  const [action, schemaName, paymentType] = code.split(':');
+  const [action, schemaName, more] = code.split(':');
   return {
     schemaName,
     action: action as RuleAction,
-    ...(paymentType ? { paymentType: paymentType as 'pay' | 'receive' } : {}),
+    ...(more === 'return'
+      ? { isReturn: true as const }
+      : more
+      ? { paymentType: more as 'pay' | 'receive' }
+      : {}),
   };
 }
 
@@ -189,7 +201,24 @@ const codesOf = (k: RuleKind): KindCode[] =>
     ? (k.paymentType ? [k.paymentType] : ['pay', 'receive']).map(
         (p) => `${k.action}:Payment:${p}`
       )
+    : k.isReturn
+    ? [`${k.action}:${k.schemaName}:return`]
     : [`${k.action}:${k.schemaName}`];
+
+const kindKey = (k: RuleKind) =>
+  JSON.stringify([k.schemaName, k.action, k.paymentType ?? '', !!k.isReturn]);
+
+/**
+ * Issue 375 (lead, after PRODUCTUX-1.md): whether the form can show this
+ * rule as it is. Every kind has to come back from its boxes the same, or
+ * the form would rewrite the rule on saving: such a rule isn't opened in
+ * the form, and the page says why.
+ */
+export const formHolds = (rule: RuleToSave): boolean =>
+  rule.kinds.every((k) => {
+    const back = kindsOf(codesOf(k));
+    return back.length === 1 && kindKey(back[0]) === kindKey(k);
+  });
 
 export const formOf = (rule: RuleToSave): RuleForm => ({
   kinds: [...new Set(rule.kinds.flatMap(codesOf))],

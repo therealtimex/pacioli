@@ -186,13 +186,15 @@ withCompany('359: rules that nobody can meet together', async (t, c) => {
       x.action,
       x.rules.join(' '),
     ]);
+  // Issue 375: an entry that pays is a payment made too.
   t.deepEqual(await nobody(rule([c.lan], '1', PAY), rule([c.minh], '2', PAY)), [
     ['Payment', 'submit', 'R1 R2'],
+    ['JournalEntry', 'submit', 'R1 R2'],
   ]);
   t.deepEqual(
     await nobody(rule([c.lan], '1', PAY), rule([c.minh], '2', RECEIVE)),
-    [],
-    'money out, money in: never both'
+    [['JournalEntry', 'submit', 'R1 R2']],
+    'money out, money in: never both in a payment; an entry can do both'
   );
   t.deepEqual(
     await nobody(rule([c.lan, 'owner'], '1', PAY), rule(['owner'], '2', PAY)),

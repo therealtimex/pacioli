@@ -24,6 +24,9 @@ import { withDbTransaction } from 'models/dbTransaction';
 import {
   CountRow,
   discardTillSale,
+  checkTillCashOut,
+  discardCashOutEntry,
+  draftCashOutEntry,
   draftTillClosingEntry,
   expectedPerMethod,
   openTillSession,
@@ -39,6 +42,12 @@ import {
   requestTillSessionBatch,
   tillSectionOfBatch,
 } from '../batches';
+import type {
+  CashOutBefore,
+  CashOutLeft,
+} from 'models/inventory/Point of Sale/tillSection';
+import type { BatchRecord } from '../batches';
+import { cashOutEntryState } from './cashOutEntry';
 import { AgentToolError, toAgentToolError, fieldError } from '../errors';
 import { principalKey } from '../selfApproval';
 import { recordLapses } from '../lapse';
@@ -2072,6 +2081,9 @@ async function closeInTransaction(
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
   const by = closerName(s, body, actor, ownName);
+  // Issue 375: the cash taken out, as said now; 0 is none.
+  let earlier: BatchRecord | null = null;
+  let given: CashOutGiven | null = null;
   if (!s.closedAt) {
     await recordClosingCount(fyo, {
       session,
@@ -2107,45 +2119,89 @@ async function closeInTransaction(
         `Till session ${session} was counted already, with another count; the batch is requested again with that count. Nothing was changed.`
       );
     }
+    given = await cashOutNow(fyo, session, body.cashOut);
     // Task lp1 (#182): the cash taken out is recorded with that count. Left
     // out, it would vanish, and with nothing else to post the session would
     // close with no approver seeing it.
-    const earlier = s.batch ? await getBatch(fyo, String(s.batch)) : null;
-    const taken = earlier
-      ? (await tillSectionOfBatch(fyo, earlier))?.cashOut
-      : null;
-    if (taken && !body.cashOut) {
+    earlier = s.batch ? await getBatch(fyo, String(s.batch)) : null;
+    const taken = earlier ? await recordedCashOut(fyo, earlier) : null;
+    if (taken && !given)
       throw refuse(
         'CASH_OUT_RECORDED',
         `Till session ${session} was counted with ${taken.amount} taken out to ${taken.account}: ask again with that cash-out (cashOut). Nothing was changed.`,
         { cashOut: taken }
       );
+  }
+  // Issue 375: at the first close, checked once the count is recorded.
+  if (!s.closedAt) given = await cashOutNow(fyo, session, body.cashOut);
+  const outside = await outsideBooksOf(fyo, session);
+  const plan = await cashOutPlan(
+    fyo,
+    session,
+    earlier,
+    given,
+    s.status === 'posted' || s.status === 'closed'
+  );
+  const ask = (
+    cashOut: CashOutGiven | null,
+    cashOutLeft: CashOutLeft | null
+  ) =>
+    withDbTransaction(fyo, async () => {
+      const entry = await draftTillClosingEntry(fyo, { session, cashOut, by });
+      // #65 P2 (lead r121 item 3): a cashier's session's batch is drafted by
+      // that cashier, whoever closes it; #11's self-approval check reads it.
+      const login = (s.cashierLogin as string) || null;
+      const out = await requestTillSessionBatch(fyo, {
+        session,
+        draftedBy: login ? `cashier:${login}` : by,
+        closedBy: by,
+        askedByLogin: actor?.login ?? null,
+        key,
+        cashOutLeft,
+        cashOutBefore: plan.before,
+      });
+      return { entry, out, cashOutLeft };
+    });
+  let asked: Awaited<ReturnType<typeof ask>>;
+  if (given && plan.fixed) {
+    // Issue 375: its own entry is approved or posted: named, not made anew.
+    asked = await ask(null, { ...given, entry: plan.fixed });
+  } else {
+    try {
+      asked = await ask(given, null);
+      // The rules allow it with the rest now: one entry again.
+      if (plan.entry)
+        await discardCashOutEntry(fyo, { session, entry: plan.entry, by });
+    } catch (error) {
+      if (!given || !nobodyCanApproveAll(error)) throw error;
+      // Issue 375 (lead, reading-lead-code-1.md): nobody could approve the
+      // session with the cash taken out, as the server works it out. It
+      // goes into its own entry, and the session is asked for without it;
+      // if nobody can approve that either, or nothing else is left to post,
+      // it is refused as before.
+      const entry = await draftCashOutEntry(fyo, {
+        session,
+        cashOut: given,
+        before: plan.before,
+        entry: plan.entry,
+        by,
+      });
+      try {
+        asked = await ask(null, { ...given, entry });
+      } catch (again) {
+        throw nobodyCanApproveAll(again) ? error : again;
+      }
+      // A session with nothing but the cash-out is refused NOBODY_CAN_APPROVE
+      // before it gets here (rf1's verifier), so no test reaches this; it
+      // stays so that a split never closes a session with nothing asked.
+      if (!asked.out.batch) throw error;
     }
   }
-  const outside = await outsideBooksOf(fyo, session);
-  const entry = await draftTillClosingEntry(fyo, {
-    session,
-    cashOut:
-      (body.cashOut as
-        | { account: string; amount: string }
-        | null
-        | undefined) ?? null,
-    by,
-  });
+  const { entry, out, cashOutLeft } = asked;
   const expected = await expectedPerMethod(fyo, session);
   // #120 SG6b-1 (S3-1): a registered Singapore company's items sold with
   // no GST code; null for any other company.
   const sgUncoded = await sgUncodedSold(fyo, session);
-  // #65 P2 (lead r121 item 3): a cashier's session's batch is drafted by
-  // that cashier, whoever closes it; #11's self-approval check reads it.
-  const login = (s.cashierLogin as string) || null;
-  const out = await requestTillSessionBatch(fyo, {
-    session,
-    draftedBy: login ? `cashier:${login}` : by,
-    closedBy: by,
-    askedByLogin: actor?.login ?? null,
-    key,
-  });
   // core-dev-2 r12: an empty session (no documents, counted even, no cash
   // out) closes with nothing to post: no batch.
   // What was counted (verifier-2 r61 note 1: the preview shows it even
@@ -2165,6 +2221,7 @@ async function closeInTransaction(
       closed: out.closed,
       sgUncoded,
       outside,
+      cashOutLeft,
     };
   }
   const batch = (await getBatch(fyo, out.batch.id))!;
@@ -2178,7 +2235,100 @@ async function closeInTransaction(
     closed: null,
     sgUncoded,
     outside,
+    cashOutLeft,
   };
+}
+
+type CashOutGiven = { account: string; amount: string };
+
+/**
+ * Issue 375: the cash taken out as given now, checked first, as in 0.4.55
+ * (INVALID_CASH_OUT, 0 among them); null when none is given.
+ */
+async function cashOutNow(
+  fyo: Fyo,
+  session: string,
+  v: unknown
+): Promise<CashOutGiven | null> {
+  if (!v) return null;
+  return checkTillCashOut(fyo, session, v);
+}
+
+const nobodyCanApproveAll = (e: unknown) =>
+  e instanceof AgentToolError &&
+  (e.details as { reason?: unknown } | undefined)?.reason ===
+    'NOBODY_CAN_APPROVE_ALL';
+
+/** The cash-out an earlier batch asked for, in it or entered on its own. */
+async function recordedCashOut(
+  fyo: Fyo,
+  batch: BatchRecord
+): Promise<CashOutGiven | null> {
+  const left = batch.till?.cashOutLeft;
+  if (left) return { account: left.account, amount: left.amount };
+  return (await tillSectionOfBatch(fyo, batch))?.cashOut ?? null;
+}
+
+/**
+ * Issue 375 (lead, reading-lead-code-1.md): what a later request does with
+ * the cash taken out. `entry`: the session's own cash-out entry while it is
+ * a draft; `fixed`: the one approved or posted, named, not made anew.
+ * `before`: what was asked for before, signed in the header; another
+ * amount or account is refused once something of it is approved or posted.
+ */
+async function cashOutPlan(
+  fyo: Fyo,
+  session: string,
+  earlier: BatchRecord | null,
+  given: CashOutGiven | null,
+  /** The session has posted, or closed with nothing to post. */
+  done = false
+): Promise<{
+  entry: string | null;
+  fixed: string | null;
+  before: CashOutBefore[];
+}> {
+  const before = [...(earlier?.till?.cashOutBefore ?? [])];
+  const was = earlier ? await recordedCashOut(fyo, earlier) : null;
+  const named = earlier?.till?.cashOutLeft?.entry ?? null;
+  const state = named ? await cashOutEntryState(fyo, named) : 'gone';
+  // Still a draft (asked for or rejected too): drafted again if it changes.
+  const entry =
+    state === 'draft' || state === 'asked' || state === 'rejected'
+      ? named
+      : null;
+  const fixed = state === 'approved' || state === 'posted' ? named : null;
+  if (!earlier || !was || !given) return { entry, fixed, before };
+  const same =
+    was.account === given.account &&
+    (() => {
+      try {
+        return fyo.pesa(was.amount).eq(fyo.pesa(given.amount));
+      } catch {
+        return false;
+      }
+    })();
+  if (same) return { entry, fixed, before };
+  // Another amount or account: never once its own entry is approved or
+  // posted (lead's reading 2, S2-2: nothing approved that can still post).
+  // An approved batch that can still post is refused further on
+  // (TILL_BATCH_APPROVED); one that can't post any more may be corrected,
+  // signed in cashOutBefore. A posted session is refused as in 0.4.55
+  // (TILL_SESSION_POSTED): `done` only lets that refusal come from
+  // requestTillSessionBatch instead of this one.
+  if (fixed && !done)
+    throw refuse(
+      'CASH_OUT_RECORDED',
+      `Till session ${session} was asked for with ${was.amount} taken out to ${was.account}, entered as ${fixed}, which is ${state}: another amount or account can't be given now. To give another amount, ${fixed} has to be ${
+        state === 'posted' ? '' : 'posted and then '
+      }cancelled, which needs its own approval: ask the Human whether to. Or ask again with that cash-out (cashOut). Nothing was changed.`,
+      { cashOut: was, given, recordedIn: fixed }
+    );
+  before.push({
+    ...was,
+    at: earlier.requestedAt ?? '',
+  });
+  return { entry, fixed, before };
 }
 
 const moneyOrNull = (fyo: Fyo, v: unknown) =>
@@ -2214,6 +2364,15 @@ function previewOf(
           )}, below zero: refunds exceed what was taken plus the float. Check the returns before closing.`
       ),
     section,
+    // Issue 375 (lead's reading 1, point 4): said to whoever closes.
+    ...(out.cashOutLeft
+      ? {
+          cashOutLeft: {
+            ...out.cashOutLeft,
+            message: `The cash taken out (${out.cashOutLeft.amount} to ${out.cashOutLeft.account}) is journal entry ${out.cashOutLeft.entry} of its own, which needs its own approval: nobody could approve the session with it.`,
+          },
+        }
+      : {}),
     // #120 SG6b-1 (S3-1): a registered Singapore company only, [] when
     // none; the page words it.
     ...(out.sgUncoded ? { sgUncoded: out.sgUncoded } : {}),

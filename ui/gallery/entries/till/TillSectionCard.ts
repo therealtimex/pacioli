@@ -57,6 +57,37 @@ export default defineEntry({
         }),
     },
     {
+      id: 'cash-out-left',
+      kind: 'other',
+      label:
+        'Issue 375: the cash taken out entered on its own, asked for twice with another amount',
+      render: () =>
+        h(TillSectionCard, {
+          section: {
+            ...SECTION,
+            cashOutLeft: {
+              account: 'Owner’s drawings',
+              amount: '120.00',
+              entry: 'JV-1002',
+            },
+            cashOutBefore: [
+              {
+                account: 'Owner’s drawings',
+                amount: '150.00',
+                at: '2026-06-30T17:05:00.000Z',
+              },
+              {
+                account: 'Petty cash',
+                amount: '120.00',
+                at: '2026-06-30T17:20:00.000Z',
+              },
+            ],
+          },
+          source: 'stored',
+          denominations: USD_NOTES,
+        }),
+    },
+    {
       id: 'points-back',
       kind: 'other',
       label:

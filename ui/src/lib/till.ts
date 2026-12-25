@@ -201,6 +201,14 @@ export interface TillSection {
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
   /**
+   * Issue 375: the cash taken out, left out of this batch because nobody
+   * could approve the session with it, entered on its own as `entry`.
+   * Signed (TillHeader). Absent otherwise.
+   */
+  cashOutLeft?: { account: string; amount: string; entry: string };
+  /** Issue 375: the cash-outs asked for before this one, oldest first. */
+  cashOutBefore?: { account: string; amount: string; at: string }[];
+  /**
    * #73 (agent r155): the opening against the till's last close, read from
    * the session (not signed): the session it was measured against, the
    * cash that close left, and openingTotal − expectedAtOpen. All null for a
@@ -394,6 +402,15 @@ export function samePerson(a: string, b: string): boolean {
   return key(a) === key(b);
 }
 
+/** Issue 375: where a till session's own cash-out entry stands. */
+export type CashOutEntryState =
+  | 'draft'
+  | 'asked'
+  | 'approved'
+  | 'rejected'
+  | 'posted'
+  | 'gone';
+
 export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
@@ -423,6 +440,17 @@ export interface TillSession {
   rejectedBy?: string;
   /** Issue 180: nothing left to post, the count even: asking again closes it. */
   nothingLeft?: true;
+  /**
+   * Issue 375: the cash taken out, entered on its own, and where its entry
+   * stands; noEntry: rejected or discarded, so no entry posts it.
+   */
+  cashOutLeft?: {
+    account: string;
+    amount: string;
+    entry: string;
+    state: CashOutEntryState;
+    noEntry?: true;
+  };
   /** Issue 180: paid back outside the drawer, not in the books (absent: none). */
   outsideBooks?: OutsideBooks[];
   till: string | null;

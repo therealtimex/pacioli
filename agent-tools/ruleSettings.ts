@@ -38,7 +38,7 @@ import {
 import { openApprovalsOf } from './openApprovals';
 import type { PostingLine } from './postingPreview';
 import type { Judged } from './ruleCounted';
-import { covers } from './ruleCounted';
+import { covers, INVOICES, movesMoney } from './ruleCounted';
 import type { Decided, RulesInForce } from './ruleJudgement';
 import {
   judge,
@@ -46,8 +46,11 @@ import {
   rulesInForce,
   whoCanApproveAll,
 } from './ruleJudgement';
+import { bankAccounts, NEWLY_COVERED_WORDS } from './ruleMoney';
+import { moneyMark, rulesNameOf } from './ruleMoneyOnce';
 import type {
   ApprovalRule,
+  NewlyCovered,
   RuleAction,
   RulesPageView,
   RulesPreview,
@@ -89,6 +92,38 @@ export async function rulesPage(fyo: Fyo): Promise<RulesPageView> {
       : await approvedWithoutRules(fyo),
     currency: String(fyo.singles.SystemSettings?.currency ?? ''),
     hasTill: await hasTill(fyo),
+    ...(state.state === 'inForce'
+      ? {
+          newlyCovered: await newlyCoveredOf(fyo),
+          moneyAccounts: [...(await bankAccounts(fyo))].sort(),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Issue 375: told once, until the owner saves the rules again: what the
+ * rules on payments count since this version, and what was approved before
+ * that now needs somebody else.
+ */
+export async function newlyCoveredOf(fyo: Fyo): Promise<NewlyCovered | null> {
+  const mark = await moneyMark(fyo);
+  if (!mark?.rules) return null;
+  const inForce = await rulesInForce(fyo);
+  if (!inForce || rulesNameOf(inForce.rules) !== mark.rules) return null;
+  const waiting: StoppedRequest[] = [];
+  for (const { request, decision, documents } of await openRequests(fyo)) {
+    if (!decision) continue;
+    for (const d of documents)
+      if (await refusalUnder(fyo, inForce, [d], decision)) {
+        waiting.push({ ...request, schemaName: d.schemaName, name: d.name });
+        break;
+      }
+  }
+  return {
+    since: mark.since,
+    words: NEWLY_COVERED_WORDS,
+    waiting: few(waiting),
   };
 }
 
@@ -275,24 +310,39 @@ async function openRequests(fyo: Fyo): Promise<OpenRequest[]> {
 /* Rules that nobody can meet together                                 */
 /* ------------------------------------------------------------------ */
 
-interface Kind {
+export interface Kind {
   schemaName: string;
   action: RuleAction;
   /** Of a payment. */
   type?: string;
 }
-const KINDS: Kind[] = [
+export const KINDS: Kind[] = [
   ...POSTABLE_SCHEMAS.flatMap((schemaName) =>
     (['submit', 'cancel'] as const).flatMap((action): Kind[] =>
       schemaName === 'Payment'
         ? ['pay', 'receive'].map((type) => ({ schemaName, action, type }))
+        : // Issue 375: an invoice, and its notes, which their own kind covers.
+        INVOICES.includes(schemaName) && action === 'submit'
+        ? [
+            { schemaName, action },
+            { schemaName, action, type: 'return' },
+          ]
         : [{ schemaName, action }]
     )
   ),
   { schemaName: ModelNameEnum.PurchaseOrder, action: 'confirm' },
 ];
+/**
+ * Issue 375: a journal entry may move money either way, even both in one
+ * entry; a payment goes by its type, as before.
+ */
+const MAY_MOVE = { out: null, in: null };
+const mayMove = (k: Kind) =>
+  movesMoney(k) && k.schemaName === ModelNameEnum.JournalEntry
+    ? MAY_MOVE
+    : null;
 const covering = (rules: ApprovalRule[], k: Kind) =>
-  rules.filter((r) => r.kinds.some((x) => covers(x, k, k.type)));
+  rules.filter((r) => r.kinds.some((x) => covers(x, k, k.type, mayMove(k))));
 const nobodyIn = (rules: ApprovalRule[]) =>
   rules.length > 1 &&
   !rules[0].approvers.some((a) => rules.every((r) => r.approvers.includes(a)));

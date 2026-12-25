@@ -15,7 +15,9 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import {
   emptyForm,
+  formHolds,
   formIssues,
+  kindName,
   formOf,
   ruleNotes,
   ruleOf,
@@ -934,6 +936,20 @@ test('359: a rule through the form and back is the same rule', (t) => {
   t.end();
 });
 
+test('375: a note’s own kind, in every language', (t) => {
+  for (const l of LANGUAGES) {
+    const m = l.messages as Record<string, string>;
+    const tr = (key: string) => m[key] ?? `MISSING ${key}`;
+    for (const schemaName of ['SalesInvoice', 'PurchaseInvoice'])
+      t.equal(
+        kindName(tr, { schemaName, action: 'submit', isReturn: true }),
+        m[`docType.${schemaName}.return`],
+        `${l.code}: ${schemaName}'s notes, not the invoice`
+      );
+  }
+  t.end();
+});
+
 test('359: every refusal in words, in every language', (t) => {
   for (const l of LANGUAGES) {
     const m = l.messages as Record<string, string>;
@@ -990,5 +1006,114 @@ test('359: teardown', (t) => {
   }
   for (const k of added) delete (globalThis as Any)[k];
   t.ok(forgetCompiled() > 0, 'the pages compiled here are forgotten');
+  t.end();
+});
+
+/* Issue 375, Product/UX PRODUCTUX-1.md: the form never rewrites a rule */
+
+test('375: every kind the server takes comes back from the form the same', async (t) => {
+  const { KINDS } = await import('../../agent-tools/ruleSettings');
+  for (const k of KINDS) {
+    const kind = {
+      schemaName: k.schemaName,
+      action: k.action,
+      ...(k.type === 'return'
+        ? { isReturn: true as const }
+        : k.type
+        ? { paymentType: k.type as 'pay' | 'receive' }
+        : {}),
+    };
+    const rule: RuleToSave = {
+      kinds: [kind],
+      above: '100',
+      approvers: ['owner'],
+      together: 0,
+    };
+    t.deepEqual(
+      ruleOf(formOf(rule)).kinds,
+      [kind],
+      `${k.action} ${k.schemaName}${k.type ? ` ${k.type}` : ''}`
+    );
+    t.ok(formHolds(rule), 'and the form holds it');
+  }
+  t.end();
+});
+
+test('375 page: a rule for credit notes, and one the form can’t show', async (t) => {
+  as('owner');
+  const notes: RuleToSave = {
+    kinds: [{ schemaName: 'SalesInvoice', action: 'submit', isReturn: true }],
+    above: '500',
+    approvers: ['owner'],
+    together: 0,
+  };
+  const strange: RuleToSave = {
+    kinds: [{ schemaName: 'Quote', action: 'submit' }],
+    above: '500',
+    approvers: ['owner'],
+    together: 0,
+  };
+  t.notOk(formHolds(strange), 'a kind the form has no box for');
+  const view: RulesPageView = {
+    ...RULES,
+    inForce: {
+      ...RULES.inForce!,
+      rules: [
+        { ...notes, id: 'R1' },
+        { ...strange, id: 'R2' },
+      ],
+    },
+  };
+  const page = await open(server(view));
+  try {
+    t.equal(page.byTest('rule-edit').length, 1, 'only the first opens');
+    t.equal(page.byTest('rule-not-in-form').length, 1, 'the other says why');
+    await click(page.byTest('rule-edit')[0]);
+    // Its own box, in its words (that it is ticked: the round trip above).
+    const boxes = page.byTest('rule-kind').map((n) => n.props.value);
+    t.ok(boxes.includes('submit:SalesInvoice:return'), 'a box for notes');
+    t.ok(boxes.includes('submit:PurchaseInvoice:return'), 'of both');
+    t.notOk(boxes.includes('cancel:SalesInvoice:return'), 'posting only');
+    t.ok(/Credit note/.test(page.text('rule-form')), 'Credit note, in words');
+    t.ok(
+      /also covers credit notes/.test(page.text('rule-kind-notes')),
+      'and that an invoice’s box holds its notes too'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('375 page: the rules hold more since the update, once', async (t) => {
+  as('owner');
+  const page = await open(
+    server({
+      ...RULES,
+      newlyCovered: {
+        since: '2026-12-25T02:00:00.000Z',
+        words: 'synthetic',
+        waiting: {
+          requests: [
+            {
+              kind: 'approval',
+              id: 'APR-7',
+              schemaName: 'JournalEntry',
+              name: 'JV-1',
+            },
+          ],
+          more: 2,
+        },
+      },
+    })
+  );
+  try {
+    const said = page.text('rules-newly-covered');
+    t.ok(/hold more than before/.test(said), said);
+    t.ok(/3 requests approved before/.test(said), 'how many wait');
+    t.ok(/APR-7/.test(said) && /2 more/.test(said), 'and which');
+  } finally {
+    page.unmount();
+  }
   t.end();
 });

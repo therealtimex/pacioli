@@ -387,6 +387,34 @@ const cashTaken = computed(() =>
         })
       }}
     </p>
+    <p
+      v-if="s.cashOutLeft"
+      class="text-sm"
+      data-test="till-section-cash-out-left"
+    >
+      {{
+        t('till.section.cashOutLeft', {
+          amount: amt(s.cashOutLeft.amount, cur),
+          account: s.cashOutLeft.account,
+          entry: s.cashOutLeft.entry,
+        })
+      }}
+    </p>
+    <ul
+      v-if="s.cashOutBefore?.length"
+      class="text-sm"
+      data-test="till-section-cash-out-before"
+    >
+      <li v-for="b in s.cashOutBefore" :key="b.at + b.account + b.amount">
+        {{
+          t('till.section.cashOutBefore', {
+            amount: amt(b.amount, cur),
+            account: b.account,
+            at: when(b.at),
+          })
+        }}
+      </li>
+    </ul>
 
     <details class="text-sm">
       <summary class="link cursor-pointer">

@@ -153,6 +153,19 @@ export async function company() {
         credit: fyo.pesa(credit),
       })),
     });
+  /** Issue 375: rows of debit, credit and the row's party, if any. */
+  const draftEntry = async (rows: [string, number, number, string?][]) =>
+    draft('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: new Date(DAY),
+      userRemark: 'synthetic',
+      accounts: rows.map(([account, debit, credit, party]) => ({
+        account,
+        debit: fyo.pesa(debit),
+        credit: fyo.pesa(credit),
+        ...(party ? { party } : {}),
+      })),
+    });
   const request = (name: string, schemaName = 'SalesInvoice', more: Any = {}) =>
     tool('request_approval', { schemaName, name, ...more });
   const ask = async (name: string, schemaName = 'SalesInvoice', more?: Any) =>
@@ -232,6 +245,7 @@ export async function company() {
     sale,
     payment,
     journal,
+    draftEntry,
     request,
     ask,
     askAll,

@@ -36,7 +36,22 @@ import { documentContentOf } from './approvals';
 import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import type { Judged } from './ruleCounted';
-import { countedOf, covers } from './ruleCounted';
+import {
+  countedOf,
+  countedUnder,
+  covers,
+  largestCounted,
+  movesMoney,
+  wayOf,
+} from './ruleCounted';
+import {
+  bankAccounts,
+  kindCovers,
+  moneyContext,
+  movedOf,
+  paymentWay,
+} from './ruleMoney';
+import { countMoneyOnce } from './ruleMoneyOnce';
 import { addUp } from './ruleTogether';
 import { ownerApproverName } from './selfApproval';
 import type { Counted, PersonRef, RuleApplied, RulesView } from './viewTypes';
@@ -46,6 +61,8 @@ export interface RulesInForce {
   rules: Extract<RulesState, { state: 'inForce' }>;
   people: NamedPerson[];
   ownerName: string | null;
+  /** Issue 375: since when the rules on payments count money (ruleMoneyOnce.ts). */
+  moneySince: string;
 }
 
 export interface Judgement {
@@ -66,8 +83,37 @@ export async function rulesInForce(fyo: Fyo): Promise<RulesInForce | null> {
     rules: state,
     people: await namedPeople(fyo, state.people),
     ownerName: await ownerApproverName(fyo),
+    moneySince: await moneySinceOrRefuse(fyo),
   };
 }
+
+/**
+ * Issue 375: when the rules began to count money; done here if the file's
+ * opening didn't. Until then they can't be trusted: what they count isn't
+ * what they will count.
+ */
+async function moneySinceOrRefuse(fyo: Fyo): Promise<string> {
+  let since: string | null = null;
+  let why = '';
+  try {
+    since = await countMoneyOnce(fyo);
+  } catch (error) {
+    why = ` (${error instanceof Error ? error.message : String(error)})`;
+  }
+  if (since) return since;
+  throw new AgentToolError(
+    'APPROVAL_RULES_UNVERIFIED',
+    `The approval rules can't be used yet: this version counts journal entries that move money under the rules on payments, and getting the company file ready for that failed${why}. Nothing was approved or posted. Open the company file again; if it happens again, ask whoever set up Pacioli.`,
+    { reason: 'NOT_COUNTED' }
+  );
+}
+
+const NEWLY_COUNTED =
+  'journal entries that move money on a bank or cash account as payments';
+
+/** Issue 375: a decision made before this version counted money. */
+const decidedBefore = (by: Decided, since: string) =>
+  !(Date.parse(by.decidedAt ?? '') >= Date.parse(since));
 
 const exceeds = (counted: Counted, above: string | null) => {
   if (above === null || counted.amount === null) return true;
@@ -102,44 +148,70 @@ export async function judge(
   decision: Decided | null = null
 ): Promise<Judgement[]> {
   const { rules, version, hash } = inForce.rules;
+  // Issue 375: what each document moves on bank and cash accounts, in order,
+  // so that the earlier ones of a batch are taken off for the later ones.
+  const ctx =
+    rules.some((r) => r.kinds.some((k) => paymentWay(k))) &&
+    documents.some(movesMoney)
+      ? await moneyContext(fyo, documents)
+      : null;
   const judged = [];
   for (const d of documents) {
-    const { paymentType } = documentContentOf(d.content);
+    const paymentType = wayOf(documentContentOf(d.content));
+    const moved = ctx && movesMoney(d) ? await movedOf(fyo, d, ctx) : null;
     const covering = rules.filter((r) =>
-      r.kinds.some((k) => covers(k, d, paymentType))
+      r.kinds.some((k) => covers(k, d, paymentType, moved))
     );
-    const counted = covering.length ? await countedOf(fyo, d) : null;
-    judged.push({ d, counted, covering });
+    const own = covering.length ? await countedOf(fyo, d) : null;
+    /** What each rule counts of it: by its kinds, the largest. */
+    const byRule = new Map(
+      covering.map((r) => [
+        r.id,
+        largestCounted(
+          r.kinds.flatMap(
+            (k) => countedUnder(k, d, paymentType, own!, moved) ?? []
+          )
+        )!,
+      ])
+    );
+    const counted = largestCounted([...byRule.values()]);
+    judged.push({ d, counted, own, moved, covering, byRule });
   }
   const addsUp = (r: ApprovalRule) =>
     r.together > 0 &&
     !(
       decision?.rulesVersion &&
-      ((decision.rulesVersion === version && decision.rulesHash === hash) ||
+      ((decision.rulesVersion === version &&
+        decision.rulesHash === hash &&
+        // Issue 375: one made before this version counted money was
+        // judged with less than it counts now.
+        !decidedBefore(decision, inForce.moneySince)) ||
         inList(r, decision))
     );
   const together = await addUp(
     fyo,
-    judged.flatMap(({ d, counted, covering }) => {
-      const within = covering.filter(
-        (r) => !exceeds(counted!, r.above) && addsUp(r)
-      );
-      return within.length ? [{ d, counted: counted!, rules: within }] : [];
-    }),
-    judged
+    judged.flatMap(({ d, covering, byRule }) =>
+      covering
+        .filter((r) => !exceeds(byRule.get(r.id)!, r.above) && addsUp(r))
+        .map((r) => ({ d, counted: byRule.get(r.id)!, rules: [r] }))
+    ),
+    judged.map(({ d, own, moved }) => ({ d, counted: own, moved }))
   );
   const people = [
     { id: OWNER, name: inForce.ownerName },
     ...inForce.people.filter((p) => p.signIn === 'same'),
   ];
-  return judged.map(({ d, counted, covering }) => {
+  return judged.map(({ d, counted, covering, byRule }) => {
     const applies = covering.flatMap((r): RuleApplied[] => {
       const { id: rule, above, approvers } = r;
       const by = together.get(d)?.get(rule);
-      return exceeds(counted!, above)
-        ? [{ rule, above, approvers }]
+      const mine = byRule.get(rule)!;
+      // Issue 375: what this rule counted, when it isn't the document's count.
+      const own = mine === counted ? {} : { counted: mine };
+      return exceeds(mine, above)
+        ? [{ rule, above, approvers, ...own }]
         : by
-        ? [{ rule, above, approvers, together: by }]
+        ? [{ rule, above, approvers, together: by, ...own }]
         : [];
     });
     return {
@@ -184,6 +256,16 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
   if (!j.counted || j.applies.every((r) => r.above === null)) return '';
   const money = (amount: string) => fyo.format(fyo.pesa(amount), 'Currency');
   const { amount, what } = j.counted;
+  // Issue 375 (rf1's verifier, S2): what it is, not "couldn't be read".
+  const beyond = j.counted.why === 'MORE_THAN_HELD' ? j.counted.beyond : null;
+  if (beyond)
+    return ` (it takes ${beyond.takes} ${beyond.currency} from ${
+      beyond.account
+    }, which holds ${
+      beyond.holds === null
+        ? 'no amount that can be read'
+        : `${beyond.holds} ${beyond.currency}`
+    }: taking more than an account holds counts as above every limit)`;
   if (amount === null)
     return ' (its amount could not be read, so it counts as above the limit)';
   const own = `counted: ${money(amount)}${
@@ -344,10 +426,11 @@ export interface Decided extends Decider {
  */
 function decisionRefused(
   fyo: Fyo,
-  { rules, people }: RulesInForce,
+  inForce: RulesInForce,
   j: Judgement,
   by: Decided
 ): AgentToolError | null {
+  const { rules, people } = inForce;
   const no = (reason: string, why: string) =>
     new AgentToolError(
       'APPROVAL_RULES_NOT_MET',
@@ -385,8 +468,20 @@ function decisionRefused(
         [j]
       )} now asks for a decision by ${who}`
     );
-  if (!meets(j, by))
-    return no('NOT_MET', `not by somebody ${rulesWords([j])} asks for: ${who}`);
+  if (!meets(j, by)) {
+    const e = no(
+      'NOT_MET',
+      `not by somebody ${rulesWords([j])} asks for: ${who}${
+        decidedBefore(by, inForce.moneySince)
+          ? `. It was approved before this version counted ${NEWLY_COUNTED}`
+          : ''
+      }`
+    );
+    // Issue 375: the same reason, so an agent does as before; and why.
+    if (decidedBefore(by, inForce.moneySince))
+      Object.assign(e.details!, { countsSince: `0.4.56: ${NEWLY_COUNTED}` });
+    return e;
+  }
   return null;
 }
 
@@ -409,6 +504,7 @@ export async function rulesBrief(fyo: Fyo) {
   }
   if (!inForce) return null;
   const { rules, people, ownerName } = inForce;
+  const banks = [...(await bankAccounts(fyo))];
   const nameOf = (id: string) =>
     id === OWNER ? ownerName : people.find((p) => p.id === id)?.name ?? null;
   const { decisions, more } = await approvedWithoutRules(fyo);
@@ -435,6 +531,8 @@ export async function rulesBrief(fyo: Fyo) {
     rules: rules.rules.map(({ id, kinds, above, together, approvers }) => ({
       rule: id,
       kinds,
+      // Issue 375: each kind in the page's words, in the order of `kinds`.
+      covers: kinds.map((k) => kindCovers(k, banks)),
       above,
       // Days in which one party's documents are added up; 0: each by itself.
       together,

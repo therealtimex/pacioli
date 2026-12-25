@@ -68,6 +68,32 @@ export interface TillHeader {
    * the cashier closed it, and on every other batch.
    */
   countedBy?: string;
+  /**
+   * Issue 375: the cash taken out, left out of this batch because nobody
+   * could approve the session with it, and entered as its own journal entry
+   * (`entry`), which needs its own approval. Signed. Absent otherwise.
+   */
+  cashOutLeft?: CashOutLeft;
+  /**
+   * Issue 375 (lead, reading-lead-code-1.md): the cash-outs asked for before
+   * this one, each with when, oldest first, while nothing of it was
+   * approved or posted. Signed. Absent when it never changed.
+   */
+  cashOutBefore?: CashOutBefore[];
+}
+
+/** Issue 375: a cash-out left out of a till session's batch. */
+export interface CashOutLeft {
+  account: string;
+  amount: string;
+  entry: string;
+}
+
+/** Issue 375: a cash-out asked for before, and when. */
+export interface CashOutBefore {
+  account: string;
+  amount: string;
+  at: string;
 }
 
 export interface TillSectionItem {
@@ -110,6 +136,9 @@ export interface TillSection {
   difference: string;
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
+  /** Issue 375: as the header says, each only when set. */
+  cashOutLeft?: CashOutLeft;
+  cashOutBefore?: CashOutBefore[];
 }
 
 const rowsOf = (v: unknown) =>
@@ -294,6 +323,10 @@ export function tillSectionOf(
     difference: s(difference),
     overShort: ov ? { account: ov.account, amount: s(ov.amount) } : null,
     cashOut: co ? { account: co.account, amount: s(co.amount) } : null,
+    ...(header.cashOutLeft ? { cashOutLeft: header.cashOutLeft } : {}),
+    ...(header.cashOutBefore?.length
+      ? { cashOutBefore: header.cashOutBefore }
+      : {}),
   };
 }
 

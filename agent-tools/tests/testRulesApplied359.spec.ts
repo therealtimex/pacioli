@@ -92,6 +92,8 @@ withCompany('359: above the limit, only who the rule names', async (t, c) => {
         {
           rule: 'R1',
           kinds: [INVOICE],
+          // Issue 375: each kind in the page's words.
+          covers: ['Sales invoice, and its credit notes.'],
           above: '500',
           together: 0,
           approvers: [{ id: c.lan, name: 'Lan' }],
@@ -346,7 +348,8 @@ withCompany('359: what is counted', async (t, c) => {
       ),
       'JournalEntry'
     ),
-    ['R2', 'debits', '600.00'],
+    // Issue 375: money leaves the cash account, so it is a payment made too.
+    ['R1,R2', 'moneyOut', '600.00'],
     'a journal entry can’t be made smaller by netting'
   );
   const [untyped] = await judge(c.fyo, (await rulesInForce(c.fyo))!, [

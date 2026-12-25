@@ -20,6 +20,7 @@
  *   - getCoreInfo()      dbPath, company, country, currency, versions
  *   - closeCore()        close the database
  */
+import { countMoneyOnce } from 'agent-tools/ruleMoneyOnce';
 import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
 import { DatabaseManager } from 'backend/database/manager';
 import {
@@ -385,6 +386,23 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // Issue 231 part 2: attached source files missing from sources/ come
   // back from the backups. Never stops the open.
   await sourcesOnOpen(fyo, dbPath);
+  // Issue 375: the rules on payments count money from now on; an older
+  // Pacioli may not open the file again. Never stops the open: until it is
+  // done, the rules refuse (agent-tools/ruleMoneyOnce.ts).
+  await rulesCountMoneyOnOpen(fyo, dbPath);
+}
+
+async function rulesCountMoneyOnOpen(fyo: Fyo, dbPath: string) {
+  try {
+    await countMoneyOnce(fyo);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[pacioli] approval rules: ${dbPath} was not made ready to count ` +
+        `money moved by journal entries (${detail}); the rules refuse ` +
+        'until the next open does it'
+    );
+  }
 }
 
 /**

@@ -22,9 +22,15 @@ import type {
   RulesPreview,
   StoppedRequest,
 } from '../../../agent-tools/ruleViewTypes';
-import { bare, OWNER, ruleNotes, sameRules } from '../lib/approvalRules';
+import {
+  bare,
+  formHolds,
+  OWNER,
+  ruleNotes,
+  sameRules,
+} from '../lib/approvalRules';
 import type { RuleToSave } from '../lib/approvalRules';
-import { ownerAct } from '../lib/companies';
+import { listNames, ownerAct } from '../lib/companies';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
@@ -83,6 +89,23 @@ const without = computed(() => {
   if (!v) return [];
   const named = new Set(v.rules.flatMap((r) => r.approvers));
   return v.people.filter((p) => named.has(p.id) && p.signIn !== 'same');
+});
+/**
+ * Issue 375 (lead, after PRODUCTUX-1.md): approved requests that the rules
+ * stop now that they count money, as the server lists them.
+ */
+const newlyWaiting = computed(() => {
+  const w = view.value?.newlyCovered?.waiting;
+  return w ? w.requests.length + w.more : 0;
+});
+const newlyWaitingIds = computed(() => {
+  const w = view.value?.newlyCovered?.waiting;
+  if (!w) return '';
+  const ids = w.requests.map((r) => r.id);
+  return listNames(
+    w.more ? [...ids, t('rules.newlyCovered.more', { count: w.more })] : ids,
+    session.lang
+  );
 });
 /** Not named yet, and couldn't be. */
 const notYet = computed(() =>
@@ -301,6 +324,22 @@ const causeWords = (cause: string) =>
             </template>
           </Notice>
           <Notice
+            v-if="view.newlyCovered"
+            level="attention"
+            :title="t('rules.newlyCovered.title')"
+            data-test="rules-newly-covered"
+          >
+            <p>{{ t('rules.newlyCovered.help') }}</p>
+            <p v-if="newlyWaiting">
+              {{
+                tn('rules.newlyCovered.waiting', newlyWaiting, {
+                  requests: newlyWaitingIds,
+                })
+              }}
+            </p>
+            <p>{{ t('rules.newlyCovered.until') }}</p>
+          </Notice>
+          <Notice
             v-if="without.length"
             level="attention"
             :title="t('rules.signInsAgain.title')"
@@ -379,8 +418,16 @@ const causeWords = (cause: string) =>
                       :name-of="nameOf"
                       :currency="view.currency"
                     />
+                    <p
+                      v-if="editing === null && !formHolds(r)"
+                      class="basis-full text-sm text-text-muted"
+                      data-test="rule-not-in-form"
+                    >
+                      {{ t('rules.edit.cantHold') }}
+                    </p>
                     <div v-if="editing === null" class="flex gap-2">
                       <Button
+                        v-if="formHolds(r)"
                         variant="outline"
                         size="sm"
                         :aria-label="t('rules.edit.of', { rule: `R${i + 1}` })"

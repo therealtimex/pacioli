@@ -16,6 +16,11 @@ export const MAX_TOGETHER = 366;
 export const MAX_RULES = 50;
 const MAX_LIST = 50;
 const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
+/** Issue 375: the invoices whose notes have a kind of their own. */
+const NOTES_OF: readonly string[] = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+];
 
 const wrong = (field: string, message: string) =>
   new AgentToolError('VALIDATION_ERROR', `${field}: ${message}`, {
@@ -38,8 +43,13 @@ function list(v: unknown, field: string): unknown[] {
 }
 
 function kindOf(v: unknown, field: string): RuleKind {
-  const k = onlyKeys(v, field, ['schemaName', 'action', 'paymentType']);
-  const { schemaName, action, paymentType } = k;
+  const k = onlyKeys(v, field, [
+    'schemaName',
+    'action',
+    'paymentType',
+    'isReturn',
+  ]);
+  const { schemaName, action, paymentType, isReturn } = k;
   const posts =
     schemaName === 'any' ||
     (POSTABLE_SCHEMAS as readonly unknown[]).includes(schemaName);
@@ -54,6 +64,25 @@ function kindOf(v: unknown, field: string): RuleKind {
         ', '
       )}, or any) with submit or cancel, or ${PURCHASE_ORDER} with confirm`
     );
+  if (isReturn !== undefined) {
+    // Issue 375: a kind that covers less ("invoices but not notes") isn't
+    // asked for, so only true.
+    if (
+      isReturn !== true ||
+      paymentType !== undefined ||
+      action !== 'submit' ||
+      !NOTES_OF.includes(schemaName as string)
+    )
+      throw wrong(
+        `${field}.isReturn`,
+        'true, for SalesInvoice or PurchaseInvoice with submit; leave it out for invoices and notes alike'
+      );
+    return {
+      schemaName: schemaName as string,
+      action: 'submit',
+      isReturn: true,
+    };
+  }
   if (paymentType === undefined)
     return { schemaName: schemaName as string, action: action as RuleAction };
   if (

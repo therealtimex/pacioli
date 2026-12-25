@@ -280,11 +280,16 @@ withCompany('359: old requests that can’t be read', async (t, c) => {
     texts.map(() => null),
     'the rules are saved, and their amounts stay empty'
   );
+  // Issue 375: these entries pay out of the cash account, so they are
+  // payments made too. One kept without a posting that can be read counts
+  // as above every limit with the party's payments, never as nothing.
+  const next = await c.ask(await c.payment('Pay', 300), 'Payment');
   t.equal(
-    await of(c, await c.ask(await c.payment('Pay', 300), 'Payment')),
-    `600.00: ${fine}`,
-    'the others are counted'
+    (await of(c, next)).split(': ')[0],
+    'null',
+    'an entry whose posting can’t be read is above every limit'
   );
+  t.ok((await of(c, next)).includes(fine), 'the others are counted');
 });
 
 withCompany('359: a batch says what was added up', async (t, c) => {
