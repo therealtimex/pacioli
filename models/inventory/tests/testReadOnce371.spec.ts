@@ -83,6 +83,13 @@ test('read again after each kind of write', async (t) => {
     ['rename', () => fyo.db.rename(type, name, `${name} 2`)],
     ['delete', () => fyo.db.delete(type, `${name} 2`)],
     ['deleteAll', () => fyo.db.deleteAll(type, { name })],
+    [
+      'updateOneWay',
+      () =>
+        fyo.db.updateOneWay('PasskeyChallenge', 'none', 'usedAt', {
+          usedAt: at.toISOString(),
+        }),
+    ],
   ];
   for (const [what, write] of writes) {
     const { read, count } = reader();
@@ -99,7 +106,8 @@ test('read again after each kind of write', async (t) => {
 
 test('every method that writes is counted', (t) => {
   /** Tried above, but for the rollback: it is tried below. */
-  const writes = 'insert rename update delete deleteAll rollbackToSavepoint';
+  const writes =
+    'insert rename update updateOneWay delete deleteAll rollbackToSavepoint';
   /** They change no rows, or open and close a file. */
   const others = [
     'constructor schemaMap fieldMap isConnected',

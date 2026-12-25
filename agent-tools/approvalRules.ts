@@ -584,7 +584,7 @@ function copyOfRules(): Row | Exclude<KeptRules['at'], 'kept'> {
   const { row } = kept;
   const isValue = (v: unknown) =>
     v === null || typeof v === 'string' || typeof v === 'number';
-  // 0.4.55 kept it without these.
+  // Until 0.4.56 it was kept without these.
   for (const c of PASSKEY_COLUMNS) row[c] ??= null;
   if (!isVersion(row.version) || !STORED_COLUMNS.every((c) => isValue(row[c])))
     return 'unreadable';
@@ -1671,8 +1671,8 @@ export const RULES_NEED = '0.4.55';
  * takes all rules away: the decisions made under them stay.
  */
 const needVersionWithRules = (fyo: Fyo, rules: ApprovalRule[]) =>
-  // 0.4.55 can't read a rule that asks for a passkey, and would only say that
-  // the rules aren't verified.
+  // 0.4.55 and 0.4.56 can't read a rule that asks for a passkey, and would
+  // only say that the rules aren't verified.
   needVersion(fyo, rules.some((r) => r.passkey) ? PASSKEYS_NEED : RULES_NEED);
 
 async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {

@@ -156,11 +156,18 @@ export class DatabaseHandler extends DatabaseBase {
     method: 'insert' | 'rename' | 'update' | 'delete' | 'deleteAll',
     ...args: unknown[]
   ): Promise<unknown> {
-    this.#countWrite(args[0]);
+    return this.#counted(args[0], () => this.#demux.call(method, ...args));
+  }
+
+  async #counted(
+    schemaName: unknown,
+    write: () => Promise<unknown>
+  ): Promise<unknown> {
+    this.#countWrite(schemaName);
     try {
-      return await this.#demux.call(method, ...args);
+      return await write();
     } finally {
-      this.#countWrite(args[0]);
+      this.#countWrite(schemaName);
     }
   }
 
@@ -303,12 +310,8 @@ export class DatabaseHandler extends DatabaseBase {
       throw new ValueError(
         `${schemaName}.${[field, ...other].join(', ')}: isn't set this way`
       );
-    const rows = await this.#demux.callBespoke(
-      'updateOneWay',
-      schemaName,
-      name,
-      field,
-      values
+    const rows = await this.#counted(schemaName, () =>
+      this.#demux.callBespoke('updateOneWay', schemaName, name, field, values)
     );
     if (rows !== 1) return false;
     this.observer.trigger(`update:${schemaName}`, { name, ...values });

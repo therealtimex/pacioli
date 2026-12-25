@@ -8,8 +8,9 @@ import { randomBytes } from 'crypto';
 import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import test from 'tape';
 import { Version } from 'utils/version';
-import { passkeyMode, RULES_NEED } from '../approvalRules';
+import { passkeyMode } from '../approvalRules';
 import { PASSKEYS_NEED } from '../needVersion';
+import { MONEY_NEED } from '../ruleMoneyOnce';
 import { savedRules, parseRules } from '../approvalRuleShape';
 import { getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
@@ -140,6 +141,51 @@ test('360: a rule that asks for a passkey', (t) => {
     'not a form that Pacioli writes'
   );
   t.end();
+});
+
+withCompany('360: money that a journal entry pays', async (t, c) => {
+  // Issue 375: a rule on payments counts it, and so asks for the passkey.
+  const pays = [
+    { schemaName: 'Payment', action: 'submit', paymentType: 'pay' },
+  ];
+  const { approve, owner } = await setUp(
+    c,
+    onDevice({ ...rule(['owner'], '1000'), kinds: pays, together: 7 })
+  );
+  const payable = await c.leaf({ accountType: 'Payable' });
+  const cash = await c.leaf({ accountType: 'Cash' });
+  const entry = (sum: number) =>
+    c.draftEntry([
+      [payable, sum, 0, 'Seller'],
+      [cash, 0, sum],
+    ]);
+  const large = await entry(3000);
+  const { approval } = await c.request(large, 'JournalEntry');
+  t.deepEqual(
+    approval.rulesApply.map((r: any) => [r.rule, r.passkey]),
+    [['R1', true]]
+  );
+  t.equal(
+    await told(() => c.decide(approval.id)),
+    'PASSKEY_REQUIRED NO_PASSKEY'
+  );
+  await approve(approval.id, owner);
+  await c.post(large, 'JournalEntry');
+  t.ok(await c.posted(large, 'JournalEntry'), 'with the passkey it posts');
+
+  // Two below the limit, of one supplier: the second goes above it.
+  const paid = await c.payment('Pay', 600);
+  const then = await entry(600);
+  await c.ask(paid, 'Payment');
+  const second = await c.request(then, 'JournalEntry');
+  t.ok(second.approval.rulesApply?.[0]?.together, 'added up with the others');
+  t.equal(
+    await told(() => c.decide(second.approval.id)),
+    'PASSKEY_REQUIRED NO_PASSKEY'
+  );
+  await approve(second.approval.id, owner);
+  await c.post(then, 'JournalEntry');
+  t.ok(await c.posted(then, 'JournalEntry'));
 });
 
 withCompany('360: approved on the device, and posted', async (t, c) => {
@@ -791,7 +837,8 @@ withCompany('360: which Pacioli the file needs', async (t, c) => {
   const needs = async () => (await at())[0]?.value;
   const expected = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
   await c.rules(rule(['owner'], null));
-  t.equal(await needs(), expected(RULES_NEED));
+  // Issue 375: any rules need the release that counts money under them.
+  t.equal(await needs(), expected(MONEY_NEED));
   // As if the first passkey hadn't raised it already.
   const { rulesAre } = await setUp(c);
   await at().update({ value: '0.4.1' });

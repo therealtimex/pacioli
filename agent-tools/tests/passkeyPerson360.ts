@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call */
 /**
  * Issue 360: a person with a browser at the listener, played in a test: takes
  * each step of a ceremony with the devices it has. All names are made up.

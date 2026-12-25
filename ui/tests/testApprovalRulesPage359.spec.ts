@@ -1111,6 +1111,18 @@ test('359: a rule through the form and back is the same rule', (t) => {
     },
     { ...payments, passkey: true as const },
     { ...payments, passkey: true as const, deviceBound: true as const },
+    // Issue 375: only credit notes, and with a passkey too.
+    {
+      ...payments,
+      kinds: [
+        {
+          schemaName: 'SalesInvoice',
+          action: 'submit' as const,
+          isReturn: true as const,
+        },
+      ],
+      passkey: true as const,
+    },
   ])
     t.deepEqual(ruleOf(formOf(rule)), rule);
   const copied = { ...formOf(payments), deviceBound: true };
@@ -1290,33 +1302,39 @@ test('375 page: a rule for credit notes, and one the form can’t show', async (
 
 test('375 page: the rules hold more since the update, once', async (t) => {
   as('owner');
-  const page = await open(
-    server({
-      ...RULES,
-      newlyCovered: {
-        since: '2026-12-25T02:00:00.000Z',
-        words: 'synthetic',
-        waiting: {
-          requests: [
-            {
-              kind: 'approval',
-              id: 'APR-7',
-              schemaName: 'JournalEntry',
-              name: 'JV-1',
-            },
-          ],
-          more: 2,
-        },
+  const held = {
+    ...RULES,
+    newlyCovered: {
+      since: '2026-12-25T02:00:00.000Z',
+      words: 'synthetic',
+      waiting: {
+        requests: [
+          {
+            kind: 'approval' as const,
+            id: 'APR-7',
+            schemaName: 'JournalEntry',
+            name: 'JV-1',
+          },
+        ],
+        more: 2,
       },
-    })
-  );
+    },
+  };
+  const page = await open(server(held));
   try {
     const said = page.text('rules-newly-covered');
     t.ok(/hold more than before/.test(said), said);
     t.ok(/3 requests approved before/.test(said), 'how many wait');
     t.ok(/APR-7/.test(said) && /2 more/.test(said), 'and which');
+    t.ok(/until you save the rules again/.test(said), 'how long');
   } finally {
     page.unmount();
   }
+  // Issue 360: where no rule can be saved, that isn't promised.
+  const closed = await open(server({ ...held, noChange: 'older_file' }));
+  const said = closed.text('rules-newly-covered');
+  t.ok(/hold more than before/.test(said));
+  t.notOk(/until you save/.test(said), said);
+  closed.unmount();
   t.end();
 });

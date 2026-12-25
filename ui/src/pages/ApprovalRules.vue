@@ -382,7 +382,7 @@ const causeWords = (cause: string) =>
                 })
               }}
             </p>
-            <p>{{ t('rules.newlyCovered.until') }}</p>
+            <p v-if="!view.noChange">{{ t('rules.newlyCovered.until') }}</p>
           </Notice>
           <Notice
             v-if="without.length"
