@@ -31,7 +31,13 @@
 # spec that passes today and fails on a later day (a fixed "today" against a
 # real-clock write, a fixed year against this year's read). It can't be
 # combined with a PACIOLI_TEST_NOW of your own.
+#
+# Task ci2: `--part <i>/<n>` runs part i of n of the files, so a leg can be
+# spread over n machines. scripts/testShards.js divides them as it divides
+# shards, so each file is in exactly one part; a part without files fails.
 asked="${PACIOLI_TEST_SHARDS:-}"
+part=
+part_given=
 ahead=
 ahead_given=
 n=$#
@@ -45,6 +51,15 @@ while [ "$n" -gt 0 ]; do
       [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
       ;;
     --shards=*) asked=${a#--shards=} ;;
+    --part)
+      part_given=1
+      part=${1:-}
+      [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
+      ;;
+    --part=*)
+      part_given=1
+      part=${a#--part=}
+      ;;
     --ahead)
       ahead_given=1
       ahead=${1:-}
@@ -64,6 +79,23 @@ case "$asked" in
     exit 1
     ;;
 esac
+if [ -n "$part_given" ]; then
+  part_i=${part%%/*}
+  part_n=${part#*/}
+  case "$part" in
+    */*) part_ok=1 ;;
+    *) part_ok=0 ;;
+  esac
+  case "$part_i" in '' | *[!0-9]*) part_ok=0 ;; esac
+  case "$part_n" in '' | *[!0-9]*) part_ok=0 ;; esac
+  if [ "$part_ok" -eq 1 ]; then
+    [ "$part_i" -ge 1 ] && [ "$part_i" -le "$part_n" ] || part_ok=0
+  fi
+  if [ "$part_ok" -eq 0 ]; then
+    echo "scripts/test.sh: --part must be like 1/3 (part 1 of 3), not \"$part\"" >&2
+    exit 1
+  fi
+fi
 if [ -n "$ahead_given" ]; then
   case "$ahead" in
     '' | *[!0-9]*) ahead_ok=0 ;;
@@ -152,9 +184,9 @@ elif [ "$default" -eq 1 ]; then
 else
   shards=1
 fi
-if [ "$shards" != 1 ]; then
+if [ "$shards" != 1 ] || [ -n "$part" ]; then
   [ "$shards" = auto ] && shards=0
-  PACIOLI_TEST_SHARDS_ASKED=$shards exec node ./scripts/testShards.js "$@"
+  PACIOLI_TEST_PART=$part PACIOLI_TEST_SHARDS_ASKED=$shards exec node ./scripts/testShards.js "$@"
 fi
 # #55: each spec file runs as if alone in the tape process
 # (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods

@@ -35,6 +35,11 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
     n: number,
     times: Record<string, number>
   ) => { files: string[]; seconds: number }[];
+  partFiles: (
+    files: string[],
+    part: string,
+    times: Record<string, number>
+  ) => string[];
   joinTap: (
     results: {
       index: number;
@@ -498,6 +503,37 @@ test('test.sh: --shards takes a whole number; the floor still stops a full run f
     [1, true, false, false],
     'below the floor: exit 1, before the type-check and the shards'
   );
+  t.end();
+});
+
+test('ci2: test.sh --part runs one part; the parts together are the whole', (t) => {
+  const files = ['a', 'b', 'c', 'd', 'e'].map((n) =>
+    spec(
+      `part-${n}.spec.ts`,
+      `test('part ${n}', (t) => { t.pass(); t.pass(); t.end(); });`
+    )
+  );
+  const ran = ['1/2', '2/2'].map((part) => {
+    const { status, stdout } = testSh(['--part', part, ...files]);
+    t.equal(status, 0, `part ${part} is green`);
+    return ['a', 'b', 'c', 'd', 'e'].filter((n) =>
+      new RegExp(`^ *part ${n}$`, 'm').test(stdout)
+    );
+  });
+  t.ok(
+    ran.every((r) => r.length),
+    'neither is empty'
+  );
+  t.deepEqual(ran.flat().sort(), ['a', 'b', 'c', 'd', 'e'], 'each file once');
+  const empty = testSh([`--part=3/3`, ...files.slice(0, 2)]);
+  t.equal(empty.status, 1, 'a part without files fails');
+  t.match(empty.stderr, /part 3\/3 has no spec file/);
+  for (const wrong of ['', '0/3', '4/3', '1', '1/', '/3', 'a/3', '1/3/3'])
+    t.match(
+      testSh([`--part=${wrong}`, files[0]]).stderr,
+      /--part must be like 1\/3/,
+      `refused: "${wrong}"`
+    );
   t.end();
 });
 

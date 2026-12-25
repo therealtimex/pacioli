@@ -2,14 +2,31 @@
  * Task ci2: .github/workflows/test.yml, read as text (no YAML reader is a
  * dependency). macOS runs in one job, macos-small, what Ubuntu runs in
  * run-month's jobs and ui-build: a country added to one and not to the other
- * fails here.
+ * fails here. And the parts of the test legs: on each system they are one
+ * whole, and every spec file is in exactly one of them.
  */
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 
+const ROOT = path.join(__dirname, '..', '..');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { trackedSpecs } = require(path.join(
+  ROOT,
+  'scripts',
+  'specFloor.js'
+)) as { trackedSpecs: (root: string) => string[] };
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { partFiles } = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
+  partFiles: (
+    files: string[],
+    part: string,
+    times: Record<string, number>
+  ) => string[];
+};
+
 const workflow = fs.readFileSync(
-  path.join(__dirname, '..', '..', '.github', 'workflows', 'test.yml'),
+  path.join(ROOT, '.github', 'workflows', 'test.yml'),
   'utf8'
 );
 
@@ -85,5 +102,47 @@ test('ci: which jobs take a Mac, and when', (t) => {
     'the small job in a full run only'
   );
   t.notOk(/continue-on-error/.test(job('macos-small')), 'no failure hidden');
+  t.end();
+});
+
+/** The parts a system runs: the matrix's, less those it excludes. */
+function partsOn(os: string) {
+  const text = job('test');
+  const listed = /^ +part: \[([^\]]+)\]/m.exec(text)?.[1] ?? '';
+  const out = all(text, /- os: (\S+)\n +part: '([^']+)'/g);
+  return all(listed, /'([^']+)'/g).filter((p) => !out.includes(`${os} | ${p}`));
+}
+
+test('ci: on each system the test parts are one whole, each spec in one', (t) => {
+  t.ok(job('test').includes('run: yarn test --part ${{ matrix.part }}\n'));
+  const times = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'tests', 'shardTimes.json'), 'utf8')
+  ) as Record<string, number>;
+  // One that has no time yet, as a file added later.
+  const specs = [...trackedSpecs(ROOT), 'ui/tests/testAddedLater.spec.ts'];
+  t.ok(specs.length > 1000, `${specs.length} spec files`);
+  for (const [os, count] of [
+    ['ubuntu-latest', 3],
+    ['macos-latest', 1],
+  ] as [string, number][]) {
+    const parts = partsOn(os);
+    t.deepEqual(
+      parts,
+      Array.from({ length: count }, (_, i) => `${i + 1}/${count}`),
+      `${os}: every part, once`
+    );
+    const files = parts.map((p) => partFiles(specs, p, times));
+    t.ok(
+      files.every((f) => f.length),
+      `${os}: ${files.map((f) => f.length).join(' + ')} files`
+    );
+    t.deepEqual(
+      files.flat().sort(),
+      [...specs].sort(),
+      `${os}: each file once`
+    );
+  }
+  // No part is left out in one time zone alone.
+  t.notOk(/tz: \S+\n +part:|part: \S+\n +tz:/.test(job('test')));
   t.end();
 });
