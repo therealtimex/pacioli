@@ -74,7 +74,7 @@ withCompany(
   '378: only a decision by somebody the rule names lends its rate',
   async (t, c) => {
     await setUp(c);
-    await c.rules(rule([c.lan, OWNER], '0'));
+    await c.rules(rule([c.lan, OWNER], null));
     const byOwner = await euro(c, '1.10', '2026-03-01', 'owner');
     const byLan = await euro(c, '2.00', '2026-03-02', c.lan);
     t.equal(
@@ -116,7 +116,7 @@ withCompany(
   '378: the days: a window’s highest, else the last one before it',
   async (t, c) => {
     await setUp(c);
-    await c.rules(rule([OWNER], '0'));
+    await c.rules(rule([OWNER], null));
     const old = await euro(c, '5.00', '2026-01-05');
     const inside = await euro(c, '2.00', '2026-02-20');
     await euro(c, '1.50', '2026-03-01');
