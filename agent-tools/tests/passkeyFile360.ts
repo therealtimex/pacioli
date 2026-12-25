@@ -168,8 +168,13 @@ export class PasskeyFile {
     });
   }
 
-  added(name: string, by: Device, hours: number, addedFor = 'owner') {
-    const device = new Device();
+  added(
+    name: string,
+    by: Device,
+    hours: number,
+    addedFor = 'owner',
+    device = new Device()
+  ) {
     const statement = this.said<AddedPasskeyStatement>({
       v: 'passkey-added-1',
       ...this.common(by, hours),

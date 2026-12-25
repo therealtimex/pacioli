@@ -229,6 +229,51 @@ test('360: who can add a passkey', (t) => {
   t.end();
 });
 
+test('360: a named approver’s passkey, signing as themselves', (t) => {
+  // The ceremonies refuse it first. In the file only the chain does.
+  const asMai = (v: string) => ({
+    v,
+    other: { approverCredential: 'APC-0001' },
+  });
+  const { f, mai, code2 } = company();
+  const before = f.read();
+  f.says = asMai('passkey-added-1');
+  f.added('for the owner', mai, 4);
+  f.added('for Mai', mai, 4, 'APC-0001');
+  f.says = asMai('recovery-code-1');
+  f.code(mai, code2, 4);
+  f.says = asMai('passkey-revoked-1');
+  f.revoke('phone', mai, 4);
+  f.row('phone').revokedAt = null;
+  f.says = asMai('passkey-chain-1');
+  f.nextChain('a chain', mai, newCode(), 4);
+  const { id, code, passkeys, head, changed, broken } = f.read();
+  t.deepEqual(f.counting(), ALL, 'adds nobody');
+  t.deepEqual([id, code, head], [before.id, before.code, before.head]);
+  t.deepEqual(passkeys, before.passkeys, 'and revokes nobody');
+  t.equal(changed.length, 5);
+  t.deepEqual(broken, ['REVOKE_DAMAGED'], 'the owner is to look at it');
+  t.end();
+});
+
+test('360: a passkey is added once', (t) => {
+  // Again, each time in another statement that the owner's passkey signed.
+  const { f, laptop, phone, mai } = company();
+  f.added('Mai as the owner', laptop, 4, 'owner', mai);
+  t.deepEqual(f.counting(), ALL);
+  t.equal(
+    f.read().passkeys.get(mai.key.credentialId)?.approverCredential,
+    'APC-0001',
+    'it stays whose it was'
+  );
+  f.revoke('phone', laptop, 5);
+  f.added('phone again', laptop, 6, 'owner', phone);
+  t.deepEqual(f.read().changed, ['Mai as the owner', 'phone again']);
+  const works = usable(f.read(), phone.key.credentialId, time(7).toISOString());
+  t.notOk(works, 'and a revoked one stays revoked');
+  t.end();
+});
+
 test('360: a revoke is in the row and signed, and either one counts', (t) => {
   const now = time(50).toISOString();
   const made = () => {
@@ -272,6 +317,24 @@ test('360: a second first registration', (t) => {
   t.deepEqual(f.read().fork?.settledBy, [], 'nobody was there before both');
   t.notOk(usable(f.read(), phone.key.credentialId, time(10).toISOString()));
   t.notOk(usable(f.read(), second.key.credentialId, time(10).toISOString()));
+
+  // One that follows the newest link, by nobody but itself: no fork, and no
+  // chain or code of its own.
+  for (const chain of ['chain-1', 'chain-9']) {
+    const { f: file, code2, laptop } = company();
+    file.says = { v: 'passkey-first-1', other: { follows: file.head() } };
+    file.chain = chain;
+    const own = file.first('its own', newCode(), 9);
+    const { id, code, changed, broken } = file.read();
+    t.deepEqual(
+      [id, code?.publicKey, file.counting(), changed, broken],
+      ['chain-1', recoveryPublicKey(code2, 'chain-1'), ALL, ['its own'], []],
+      `${chain}: it starts nothing`
+    );
+    const can = (d: Device) =>
+      !!usable(file.read(), d.key.credentialId, time(10).toISOString());
+    t.deepEqual([can(own), can(laptop)], [false, true]);
+  }
 
   // A copy of a row is no second registration.
   for (const name of ['a copy', 'z copy']) {
