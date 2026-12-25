@@ -250,6 +250,8 @@ test('383: a batch: its table says what won’t post', (t) => {
   for (const lang of LANGS) {
     const mark = words(lang).t('rejectedBefore.wontPost');
     t.ok(says({}, lang).includes(mark), `${lang} names the mark: ${mark}`);
+    const covered = words(lang).t('rejectedBefore.covered');
+    t.ok(covered.includes(mark), `${lang}, above the documents too`);
   }
   const page = fs.readFileSync(
     path.join(__dirname, '../src/pages/BatchDetail.vue'),
@@ -260,6 +262,7 @@ test('383: a batch: its table says what won’t post', (t) => {
     /v-if="item\.wontPost"\s+variant="warning"\s+data-test="item-wont-post"/,
     'its row is marked'
   );
+  t.match(page, /batch\.leftOut\s+\? 'rejectedBefore\.covered'\s+: atTill/);
   t.match(
     page,
     /batch\.leftOut \? 'rejectedBefore\.rows' : 'review\.posts'[\s\S]{0,300}v-if="batch\.leftOut"[\s\S]{0,120}rowsLeftOut\(batch\.leftOut, t\)/

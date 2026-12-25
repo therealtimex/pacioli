@@ -1185,7 +1185,15 @@ const typeName = (
         <ReviewLayout fit="content">
           <Card class="p-4 sm:p-6 space-y-2" data-test="review-summary">
             <p class="font-medium" data-test="batch-action">
-              {{ t(atTill ? 'batch.actionTill' : 'batch.action') }}
+              {{
+                t(
+                  batch.leftOut
+                    ? 'rejectedBefore.covered'
+                    : atTill
+                    ? 'batch.actionTill'
+                    : 'batch.action'
+                )
+              }}
             </p>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
               <div class="flex gap-2">

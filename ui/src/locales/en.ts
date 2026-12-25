@@ -9071,6 +9071,8 @@ export default language({
       '{count} documents of this batch won’t be posted',
     'rejectedBefore.wontPost':
       'Won’t post',
+    'rejectedBefore.covered':
+      'This approval covered the documents below, as listed when the agent asked. The “Won’t post” mark shows which can’t post now.',
     'rejectedBefore.rows':
       'What was approved for the ledger',
     'rejectedBefore.rowsLeftOut':

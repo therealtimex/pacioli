@@ -9580,6 +9580,8 @@ export default language({
       '{count} dokumentu z tego pakietu nie zostanie zaksięgowane',
     'rejectedBefore.wontPost':
       'Bez księgowania',
+    'rejectedBefore.covered':
+      'To zatwierdzenie obejmowało poniższe dokumenty w postaci z chwili wniosku agenta. Oznaczenie „Bez księgowania” wskazuje, czego nie można już zaksięgować.',
     'rejectedBefore.rows':
       'Co zatwierdzono do zaksięgowania',
     'rejectedBefore.rowsLeftOut':

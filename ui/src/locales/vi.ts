@@ -8870,6 +8870,8 @@ export default language({
       '{count} chứng từ trong lô này sẽ không được ghi sổ',
     'rejectedBefore.wontPost':
       'Sẽ không ghi sổ',
+    'rejectedBefore.covered':
+      'Lần duyệt này gồm các chứng từ dưới đây, đúng như khi agent yêu cầu. Nhãn “Sẽ không ghi sổ” cho biết chứng từ nào không còn ghi sổ được.',
     'rejectedBefore.rows':
       'Những gì đã được duyệt để ghi sổ',
     'rejectedBefore.rowsLeftOut':
