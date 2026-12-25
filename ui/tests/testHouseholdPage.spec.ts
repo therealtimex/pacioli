@@ -1320,6 +1320,8 @@ test('issue 112 v2 4: Home says when a household is over the threshold, with its
             ? async () => ({ approvals: [] })
             : name === 'periodLock'
             ? async () => ({ periodLock: { lockDate: null } })
+            : name === 'passkeys'
+            ? async () => ({ passkeys: [], changes: [], events: [] })
             : async () => ({}),
       }
     );

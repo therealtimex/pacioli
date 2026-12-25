@@ -55,7 +55,9 @@ export function newTlsPair(now = new Date()): string {
   });
   const serial = randomBytes(16);
   serial[0] = (serial[0] & 0x7f) | 0x40; // positive, and as long as it says
-  const from = new Date(now.getTime() - 24 * 3_600_000);
+  // Not from today: made while the computer's clock was fast, it would be
+  // refused as "not yet valid" once the clock is right.
+  const from = new Date('2026-01-01T00:00:00Z');
   const to = new Date(now);
   to.setUTCFullYear(to.getUTCFullYear() + 50);
   const tbs = seq(

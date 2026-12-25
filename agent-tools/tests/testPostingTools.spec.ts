@@ -467,6 +467,10 @@ test('#46: outside the tools, the functions that post directly are the known one
       'agent-tools/approverHttp.ts:handleBatch -> decideBatch',
       'agent-tools/approverHttp.ts:handleBatch -> postUiBatch',
       'agent-tools/approverPost.ts:postUiBatch -> postApprovedBatch',
+      // Approving on a person's own device: the same decision, and it needs
+      // the passkey's signature first (issue 360). It posts nothing itself.
+      'agent-tools/passkeyDecisions.ts:finishDecision -> decideApproval',
+      'agent-tools/passkeyDecisions.ts:finishDecision -> decideBatch',
       // Trying what is being approved, then undoing it (issue 259).
       'agent-tools/postingTrial.ts:post -> postApprovedBatch',
       // cancel_document's one way to cancel, which approving also tries (issue 328).

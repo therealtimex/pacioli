@@ -256,7 +256,8 @@ test('360: the version that the passkeys need is the one that brings them', (t) 
     .slice(1)
     .find((s) => s.startsWith(`${PASSKEYS_NEED} `));
   t.ok(
-    !released || /#360\b/.test(released),
+    // A bullet's own "Refs": v0.4.56 names it as not in there yet.
+    !released || /Refs [^)\n]*#360\b/.test(released),
     `v${PASSKEYS_NEED} is released without the passkeys (issue 360): set PASSKEYS_NEED to the release that ships them`
   );
   t.end();

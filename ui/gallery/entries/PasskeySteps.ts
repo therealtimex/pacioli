@@ -75,8 +75,8 @@ export default defineEntry({
       render: at(
         CODE,
         {
-          passkeyStep: refused(400, 'VALIDATION_ERROR', 'not a code', {
-            reason: 'NOT_A_CODE',
+          passkeyStep: refused(409, 'CONFLICT', 'not the code', {
+            reason: 'OTHER_CODE',
           }),
         },
         [['[data-test=passkey-typed]', 'K7QX'], '[data-test=passkey-next]']

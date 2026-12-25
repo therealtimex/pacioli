@@ -9,6 +9,7 @@
  *
  * Synthetic companies in the run's temp folder only (shared rule 9).
  */
+import { X509Certificate } from 'crypto';
 import fs from 'fs';
 import https from 'https';
 import net from 'net';
@@ -231,6 +232,19 @@ async function confirm(
     way
   );
 }
+
+test('360: its certificate holds, whatever the clock said when it was made', (t) => {
+  const valid = (madeAt?: Date) => {
+    const x509 = new X509Certificate(readTlsPair(newTlsPair(madeAt))!.cert);
+    return [Date.parse(x509.validFrom), Date.parse(x509.validTo)];
+  };
+  // The clock was years fast at the first start, and has been set right.
+  const [from, to] = valid(new Date('2040-01-01T00:00:00Z'));
+  t.equal(new Date(from).toISOString(), '2026-01-01T00:00:00.000Z');
+  t.equal(new Date(to).toISOString(), '2090-01-01T00:00:00.000Z');
+  t.ok(valid()[1] > Date.now() + 49 * 365 * 24 * 3_600_000, 'for 50 years');
+  t.end();
+});
 
 test('360: the listener is off unless it is configured', async (t) => {
   [process.env.PACIOLI_APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN] = [

@@ -188,6 +188,47 @@ withCompany('360: money that a journal entry pays', async (t, c) => {
   t.ok(await c.posted(then, 'JournalEntry'));
 });
 
+withCompany('360: each rule says what it counted itself', async (t, c) => {
+  const post = (schemaName: string, more = {}) => ({
+    schemaName,
+    action: 'submit',
+    ...more,
+  });
+  await setUp(
+    c,
+    onDevice({
+      ...rule(['owner'], '1000'),
+      kinds: [post('Payment', { paymentType: 'pay' })],
+    }),
+    onDevice({ ...rule(['owner'], '1000'), kinds: [post('JournalEntry')] })
+  );
+  const [payable, cash] = [
+    await c.leaf({ accountType: 'Payable' }),
+    await c.leaf({ accountType: 'Cash' }),
+  ];
+  // 3,000 leaves the cash; the other 2,000 only moves between two suppliers.
+  const entry = await c.draftEntry([
+    [payable, 3000, 0, 'Seller'],
+    [cash, 0, 3000],
+    [payable, 2000, 0, 'Seller'],
+    [payable, 0, 2000, 'Seller'],
+  ]);
+  const { approval } = await c.request(entry, 'JournalEntry');
+  t.deepEqual(
+    approval.rulesApply.map((r: any) => [
+      r.rule,
+      r.passkey,
+      Number(r.counted?.amount ?? 0),
+    ]),
+    [
+      ['R1', true, 3000],
+      ['R2', true, 0],
+    ],
+    'the payment rule its own amount; the other the document’s, said above'
+  );
+  t.equal(Number(approval.counted.amount), 5000);
+});
+
 withCompany('360: approved on the device, and posted', async (t, c) => {
   const { approve, columns } = await setUp(c);
   const small = await c.sale(100);

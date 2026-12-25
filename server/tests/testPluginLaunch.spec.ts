@@ -353,7 +353,8 @@ test('skill: frontmatter, and every tool it names exists', (t) => {
   const named = new Set(
     [...skill.matchAll(/`([a-z]+(?:_[a-z0-9]+)+)`/g)]
       .map((m) => m[1])
-      .filter((n) => !['agent_id'].includes(n))
+      // A field, and a reason that an answer gives (issue 360).
+      .filter((n) => !['agent_id', 'before_passkeys'].includes(n))
   );
   t.ok(named.size >= 25, `${named.size} tool names in the skill`);
   const missing = [...named].filter((n) => !tools.has(n));
