@@ -6429,7 +6429,7 @@ export default language({
     'rules.limits.repairs':
       'Poprawek, które Pacioli robi samo, gdy otwiera firmę po aktualizacji, reguły nie oceniają.',
     'rules.limits.older':
-      'Starsza wersja Pacioli nie zna reguł. To, co w niej zatwierdzono, pojawi się potem na tej stronie.',
+      'Wersja Pacioli zbyt stara dla tych reguł nie otworzy firmy: poda, której wersji potrzebuje. To, co zatwierdzono wcześniej w starszej wersji, jest wymienione na tej stronie.',
     'rules.limits.folder':
       'Jeśli przywrócisz cały folder firmy z własnej kopii zapasowej, mogą wrócić starsze reguły, a także loginy cofnięte później. Pacioli tego nie rozpozna. Po przywróceniu sprawdź tę stronę i stronę Loginy.',
     'rules.history.title':
@@ -6526,6 +6526,10 @@ export default language({
       'Liczy się: suma zamówienia, {amount}.',
     'rules.request.counted.debits':
       'Liczy się: suma stron Wn, {amount}.',
+    'rules.request.counted.moneyOut':
+      'Liczy się: to, co wypływa z kont bankowych i kasowych, {amount}.',
+    'rules.request.counted.moneyIn':
+      'Liczy się: to, co wpływa na konta bankowe i kasowe, {amount}.',
     'rules.request.unknown':
       'kwota, której nie dało się odczytać',
     'rules.request.who':

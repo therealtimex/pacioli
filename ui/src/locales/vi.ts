@@ -5957,7 +5957,7 @@ export default language({
     'rules.limits.repairs':
       'Những chỗ Pacioli tự sửa khi mở công ty sau một lần cập nhật không được xét theo quy tắc.',
     'rules.limits.older':
-      'Bản Pacioli cũ hơn không biết các quy tắc. Những gì được duyệt bằng bản đó sẽ được liệt kê trên trang này.',
+      'Bản Pacioli quá cũ so với các quy tắc này sẽ không mở công ty: nó báo cần phiên bản nào. Những gì đã được duyệt bằng bản cũ trước đó được liệt kê trên trang này.',
     'rules.limits.folder':
       'Nếu bạn khôi phục cả thư mục công ty từ bản sao lưu riêng, quy tắc cũ có thể trở lại, cùng với các mã đăng nhập đã thu hồi sau đó. Pacioli không nhận ra được. Hãy xem lại trang này và phần Mã đăng nhập sau khi khôi phục.',
     'rules.history.title':
@@ -6042,6 +6042,10 @@ export default language({
       'Số được tính: tổng tiền của đơn hàng, {amount}.',
     'rules.request.counted.debits':
       'Số được tính: tổng phát sinh Nợ, {amount}.',
+    'rules.request.counted.moneyOut':
+      'Số được tính: số tiền chi ra từ tài khoản ngân hàng và tiền mặt, {amount}.',
+    'rules.request.counted.moneyIn':
+      'Số được tính: số tiền thu vào tài khoản ngân hàng và tiền mặt, {amount}.',
     'rules.request.unknown':
       'một số tiền không đọc được',
     'rules.request.who':

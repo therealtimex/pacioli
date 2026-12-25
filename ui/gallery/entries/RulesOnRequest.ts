@@ -74,6 +74,28 @@ export default defineEntry({
       label: 'In Polish',
       render: shown(ON_REQUEST, false, 'pl'),
     },
+    // Issue 385: a journal entry held by a rule on payments, by what it
+    // takes from or brings into the bank and cash accounts.
+    ...(['moneyOut', 'moneyIn'] as const).flatMap((what) =>
+      ([undefined, 'vi'] as const).map((lang) => ({
+        id: `${what === 'moneyOut' ? 'money-out' : 'money-in'}${
+          lang ? `-${lang}` : ''
+        }`,
+        kind: 'other' as const,
+        label: `An entry counted by the money it ${
+          what === 'moneyOut' ? 'takes out' : 'brings in'
+        }${lang ? ', in Vietnamese' : ''}`,
+        render: shown(
+          {
+            ...ON_REQUEST,
+            rulesApply: [{ ...ON_REQUEST.rulesApply![0], together: undefined }],
+            counted: { what, amount: '55000000' },
+          },
+          false,
+          lang
+        ),
+      }))
+    ),
   ],
   notApplicable: {
     focus: 'It is text with ordinary links to the documents added up.',

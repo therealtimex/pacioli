@@ -146,9 +146,19 @@ const has = (
       (!k.paymentType || !paymentType || k.paymentType === paymentType)
   );
 
+/** Keys of `rules.note.*` (issue 385: each has words in every language). */
+export type RuleNote =
+  | 'any'
+  | 'paysBankCashIn'
+  | 'paysBankCash'
+  | 'billTwice'
+  | 'saleTwice'
+  | 'orderTwice'
+  | 'walkIn';
+
 /** Keys of `rules.note.*`, in the order they are said. */
-export function ruleNotes(rule: RuleToSave, hasTill: boolean): string[] {
-  const notes: string[] = [];
+export function ruleNotes(rule: RuleToSave, hasTill: boolean): RuleNote[] {
+  const notes: RuleNote[] = [];
   const all = rule.kinds.some((k) => k.schemaName === 'any');
   if (all && !has(rule, 'confirm', 'PurchaseOrder')) notes.push('any');
   // Issue 375: a rule on payments holds money that entries move on Bank or

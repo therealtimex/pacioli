@@ -6090,7 +6090,7 @@ export default language({
     'rules.limits.repairs':
       'Corrections that Pacioli makes itself when it opens a company after an update aren’t judged by the rules.',
     'rules.limits.older':
-      'An older Pacioli doesn’t know the rules. Whatever is approved with one is listed on this page afterwards.',
+      'A Pacioli too old for these rules doesn’t open the company: it says which version it needs. Whatever was approved with an older one before is listed on this page.',
     'rules.limits.folder':
       'If you put back the whole company folder from a backup of your own, older rules can come back with it, and so can sign-ins you revoked since. Pacioli can’t tell. Look at this page and at Sign-ins afterwards.',
     'rules.history.title':
@@ -6179,6 +6179,10 @@ export default language({
       'Counted: the order’s total, {amount}.',
     'rules.request.counted.debits':
       'Counted: the debits, {amount}.',
+    'rules.request.counted.moneyOut':
+      'Counted: what it takes from the bank and cash accounts, {amount}.',
+    'rules.request.counted.moneyIn':
+      'Counted: what it brings into the bank and cash accounts, {amount}.',
     'rules.request.unknown':
       'an amount that couldn’t be read',
     'rules.request.who':
