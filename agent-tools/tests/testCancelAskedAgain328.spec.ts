@@ -11,7 +11,7 @@ import test, { Test } from 'tape';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { decideApproval, getApproval, listApprovalRecords } from '../approvals';
 import { correctionOf } from '../householdOwnerAnswers';
-import { overruledBy } from '../rejectedCancels';
+import { overruledBy } from '../lastDecision';
 import { Company, TOKEN, refusal, rule, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -237,7 +237,7 @@ spec('where `rejected` doesn’t belong', async (t, x, c) => {
   const draft = await c.sale(50);
   const id = await c.ask(draft);
   await c.decide(id, 'owner', 'reject');
-  const words = `name: SalesInvoice ${draft} with this exact content was rejected in ${id} by human-1 (checked). Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.`;
+  const words = `name: SalesInvoice ${draft} with this exact content was rejected in ${id} by human-1 (checked). Tell the Human why it was rejected. Change the draft before asking again; only if the Human says nothing in it is wrong, discard it and make it again.`;
   const e = await refusal(() => c.ask(draft));
   t.deepEqual(
     [e.code, e.message, Object.keys(e.details)],

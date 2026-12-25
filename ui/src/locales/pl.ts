@@ -136,6 +136,9 @@ export default language({
     'status.stale': 'Zmienione od wniosku',
     'status.outOfDate': 'Nieaktualne',
     'status.overruled': 'Zatwierdzone · anulowanie zablokowane',
+    'status.wontPost': 'Zatwierdzone · bez księgowania',
+    'status.wontUse': 'Zatwierdzone · nie do użycia',
+    'status.someWontPost': 'Zatwierdzone · {count} bez księgowania',
     'status.cantPost': 'Nie można zaksięgować',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
@@ -1790,6 +1793,7 @@ export default language({
     'after.approvedBy': 'Zatwierdził(a) {who}, {at}',
     'after.rejectedBy': 'Odrzucił(a) {who}, {at}',
     'after.agentNext': 'Twój agent zaksięguje to teraz',
+    'after.agentOthers': 'Twój agent zaksięguje teraz pozostałe',
     'after.agentCancelNext': 'Twój agent anuluje to teraz',
     'after.postedOne': 'Zaksięgowano',
     'after.cancelledOne': 'Anulowano',
@@ -9495,6 +9499,103 @@ export default language({
       'Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie.',
     'rejectedBefore.askAgainPerson':
       'Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie, a zatwierdzić musi osoba.',
+    'rejectedBefore.draft.title':
+      'Ten dokument był już odrzucony',
+    'rejectedBefore.draft.titleLike':
+      'Podobny dokument był już odrzucony',
+    'rejectedBefore.draft.as':
+      'Odrzucono wtedy dokument {name}: tego samego rodzaju, na tę samą sumę i z tym samym klientem lub dostawcą, jeśli go podano.',
+    'rejectedBefore.draft.overruledAs':
+      'Zatwierdził to pełnomocnik, ale podobny dokument {name} odrzuciła osoba we wniosku {id}. Dlatego to zatwierdzenie nie jest ważne.',
+    'rejectedBefore.draft.personOnly':
+      'Dokument {name} lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
+    'rejectedBefore.draft.personOnlyHere':
+      'Ten dokument lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
+    'rejectedBefore.draft.personOnlyBatch':
+      'Jeden z dokumentów tego pakietu lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może zatwierdzić pakietu. Zdecyduj we własnym imieniu.',
+    'rejectedBefore.draft.overruledLater':
+      'To zatwierdzono, ale ten sam dokument także odrzucono we wniosku {id}. Liczy się odrzucenie, więc to zatwierdzenie nie jest już ważne.',
+    'rejectedBefore.draft.overruledPerson':
+      'Zatwierdził to pełnomocnik, ale ten sam dokument odrzuciła osoba we wniosku {id}. Dlatego to zatwierdzenie nie jest ważne.',
+    'rejectedBefore.draft.askAgain':
+      'Jeśli dokument jednak jest poprawny, agent musi poprosić ponownie.',
+    'rejectedBefore.draft.askAgainPerson':
+      'Jeśli dokument jednak jest poprawny, agent musi poprosić ponownie, a zatwierdzić musi osoba.',
+    'rejectedBefore.draft.nothingPosts':
+      'Dokument {name} pominięto z powodu odrzucenia. Zapisy księgowe w pakiecie mogą należeć do siebie, więc nic z tego pakietu nie zostało zaksięgowane. Agent musi poprosić o pozostałe w nowym pakiecie.',
+    'rejectedBefore.part.date':
+      'data',
+    'rejectedBefore.part.party':
+      'klient lub dostawca',
+    'rejectedBefore.part.items':
+      'pozycje',
+    'rejectedBefore.part.posting':
+      'kwoty na kontach',
+    'rejectedBefore.label.date':
+      'Data',
+    'rejectedBefore.label.party':
+      'Klient lub dostawca',
+    'rejectedBefore.label.items':
+      'Pozycje',
+    'rejectedBefore.label.posting':
+      'Kwoty na kontach',
+    'rejectedBefore.changed':
+      'Zmieniono od tego czasu: {what}.',
+    'rejectedBefore.changedNot':
+      'Od tego czasu data, klient lub dostawca, pozycje i kwoty się nie zmieniły.',
+    'rejectedBefore.changedUnknown':
+      'Nie można pokazać, co się od tego czasu zmieniło.',
+    'rejectedBefore.before': 'Przedtem',
+    'rejectedBefore.after': 'Teraz',
+    'rejectedBefore.see': 'Zobacz {id}',
+    'rejectedBefore.nothing':
+      'brak',
+    'rejectedBefore.more':
+      'i jeszcze {count}',
+    'rejectedBefore.batchTitle':
+      'Dokumenty wcześniej odrzucone',
+    'rejectedBefore.batchAbove.one':
+      '{count} dokument z tego pakietu był już odrzucony: {name}, {who}: „{reason}”.',
+    'rejectedBefore.batchAbove.few':
+      '{count} dokumenty z tego pakietu były już odrzucone. Jeden z nich: {name}, {who}: „{reason}”.',
+    'rejectedBefore.batchAbove.many':
+      '{count} dokumentów z tego pakietu było już odrzuconych. Jeden z nich: {name}, {who}: „{reason}”.',
+    'rejectedBefore.batchAbove.other':
+      '{count} dokumentu z tego pakietu było już odrzucone. Jeden z nich: {name}, {who}: „{reason}”.',
+    'rejectedBefore.batchMore.one':
+      'Nie pokazano tu jeszcze {count} dokumentu, który był już odrzucony.',
+    'rejectedBefore.batchMore.few':
+      'Nie pokazano tu jeszcze {count} dokumentów, które były już odrzucone.',
+    'rejectedBefore.batchMore.many':
+      'Nie pokazano tu jeszcze {count} dokumentów, które były już odrzucone.',
+    'rejectedBefore.batchMore.other':
+      'Nie pokazano tu jeszcze {count} dokumentu, który był już odrzucony.',
+    'rejectedBefore.leftOut.one':
+      '{count} dokument z tego pakietu nie zostanie zaksięgowany',
+    'rejectedBefore.leftOut.few':
+      '{count} dokumenty z tego pakietu nie zostaną zaksięgowane',
+    'rejectedBefore.leftOut.many':
+      '{count} dokumentów z tego pakietu nie zostanie zaksięgowanych',
+    'rejectedBefore.leftOut.other':
+      '{count} dokumentu z tego pakietu nie zostanie zaksięgowane',
+    'rejectedBefore.leftOutBy':
+      'Także odrzucono i to odrzucenie się liczy. Zobacz',
+    'rejectedBefore.leftOutAs':
+      'Podobny dokument {name} odrzuciła osoba, więc zatwierdzić musi osoba. Zobacz',
+    'rejectedBefore.leftOutFor':
+      'Czeka na {on}.',
+    'rejectedBefore.leftOutRest':
+      'Pozostałe nadal można zaksięgować. Jeśli któryś z powyższych jednak jest poprawny, agent musi poprosić o niego ponownie.',
+    'rejectedBefore.leftOutAll':
+      'Nic więcej z tego pakietu nie zostanie zaksięgowane. Jeśli jego dokumenty jednak są poprawne, agent musi poprosić ponownie w nowym pakiecie.',
+    'rejectedBefore.postedRest.one':
+      'Zaksięgowano {name} oprócz {count} dokumentu, który wstrzymuje odrzucenie.',
+    'rejectedBefore.postedRest.few':
+      'Zaksięgowano {name} oprócz {count} dokumentów, które wstrzymuje odrzucenie.',
+    'rejectedBefore.postedRest.many':
+      'Zaksięgowano {name} oprócz {count} dokumentów, które wstrzymuje odrzucenie.',
+    'rejectedBefore.postedRest.other':
+      'Zaksięgowano {name} oprócz {count} dokumentu, który wstrzymuje odrzucenie.',
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',

@@ -27,6 +27,7 @@ import {
   recordApprovalEvent,
   refusalOf,
 } from './approvalEvents';
+import type { ApprovalAction } from './approvals';
 import {
   approvalContent,
   contentMatches,
@@ -43,6 +44,14 @@ import {
   rowsUnchanged,
 } from './batches';
 import { AgentToolError, toAgentToolError } from './errors';
+import { blockedBatch } from './batchRest';
+import type { Decision } from './lastDecision';
+import {
+  batchDecision,
+  overruledBy,
+  rejectionsAgainst,
+  rejectionsOf,
+} from './lastDecision';
 import {
   assertClosingPostable,
   CLOSING_ENTRY_TYPE,
@@ -71,6 +80,22 @@ async function currentContent(fyo: Fyo, schemaName: string, name: string) {
 }
 
 /**
+ * Whether a rejection took back this approval of the document. Its own
+ * rejections are read once for each action, when first asked for.
+ */
+function takenBackRead(fyo: Fyo, schemaName: string, name: string) {
+  const read = new Map<ApprovalAction, ReturnType<typeof rejectionsOf>>();
+  return async (a: Decision): Promise<boolean> => {
+    const { action } = a;
+    const of = { schemaName, name, action };
+    if (!read.has(action)) read.set(action, rejectionsOf(fyo, of));
+    const own = await read.get(action)!;
+    const now = { ...a, schemaName, name };
+    return Boolean(overruledBy(a, await rejectionsAgainst(fyo, now, own)));
+  };
+}
+
+/**
  * The approval or batch under which a submit of the draft would post now
  * (approved, unused, not lapsed, current content, this posting's origin).
  */
@@ -87,6 +112,8 @@ export async function coverOf(
   const content = await currentContent(fyo, schemaName, name);
   if (!content) return null;
   const origin = currentOrigin();
+  // Issue 383: one that a later rejection took back would post nothing.
+  const takenBack = takenBackRead(fyo, schemaName, name);
   for (const a of await listApprovalRecords(fyo, {
     schemaName,
     name,
@@ -95,6 +122,7 @@ export async function coverOf(
     if (a.status !== 'approved' || a.consumedAt) continue;
     if (originOf(a) !== origin || !contentMatches(a, content)) continue;
     if (await lapseOf(fyo, a.id)) continue;
+    if (await takenBack(a)) continue;
     return { id: a.id, kind: 'approval', snapshot: a.snapshot };
   }
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -112,6 +140,7 @@ export async function coverOf(
     if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
       continue;
     if (await lapseOf(fyo, batch.id)) continue;
+    if (await takenBack(batchDecision(batch, item))) continue;
     return { id: batch.id, kind: 'batch', snapshot: item.snapshot };
   }
   return null;
@@ -203,6 +232,9 @@ export async function discardCovers(
 ): Promise<DiscardCovers> {
   const out: DiscardCovers = { approvals: [], batches: [], lapsing: [] };
   const contentNow = await currentContent(fyo, schemaName, name);
+  // Issue 383: what a later rejection took back can't post the draft, so it
+  // doesn't hold it. Nor does it lapse: a batch's others keep their approval.
+  const takenBack = takenBackRead(fyo, schemaName, name);
 
   for (const a of await listApprovalRecords(fyo, { schemaName, name })) {
     if (a.status === 'pending') {
@@ -211,6 +243,7 @@ export async function discardCovers(
     }
     if (a.status !== 'approved' || a.consumedAt) continue;
     if (await lapseOf(fyo, a.id)) continue;
+    if (await takenBack(a)) continue;
     // Stale: it can never post this draft.
     const content =
       a.action === 'submit'
@@ -252,6 +285,9 @@ export async function discardCovers(
     }
     if (batch.status !== 'approved') continue;
     if (await lapseOf(fyo, batch.id)) continue;
+    const item = await getBatchItem(fyo, i.name);
+    if (item && (await takenBack(batchDecision(batch, item)))) continue;
+    if (await blockedBatch(fyo, batch)) continue;
     // As the batch would post it: projected in its order.
     const read = (await batchItemStates(fyo, batch.id)).get(i.name);
     // Issue 215: posting would refuse it now, but it is as approved: it
@@ -260,7 +296,6 @@ export async function discardCovers(
     // agent-dev N2/N3: an item that posts differently, or whose content
     // moved while its rows didn't (the draft wasn't edited), was refused
     // under the batch when a submit was; the discard lapses it then.
-    const item = await getBatchItem(fyo, i.name);
     const moved =
       state === 'posts differently' ||
       state === MONEY_MOVED ||

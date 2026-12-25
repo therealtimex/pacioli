@@ -19,7 +19,17 @@ export const ASKED_AGAIN_OVER = [
   'cantPost',
   'unverifiable',
   'overruled',
+  'wontPost',
+  'wontUse',
+  'someWontPost',
 ];
+
+/**
+ * Issue 383: what a later rejection leaves of an approval: nothing of it posts
+ * (true), an order's sign-off can't be used, or so many of a batch's documents
+ * don't post while the others do.
+ */
+export type WontPost = true | 'use' | number;
 
 export function shownStatus(r: {
   status: string;
@@ -34,12 +44,20 @@ export function shownStatus(r: {
   cantPost?: boolean;
   /** Issue 328: approved, but a rejection counts: it cancels nothing. */
   overruled?: boolean;
+  /** Issue 383: approved, but a rejection took that back (WontPost). */
+  wontPost?: WontPost;
 }): string {
   const e = r.effectiveStatus;
   const was = e && e !== r.status ? e : r.status;
   const s =
     was === 'approved' && r.overruled
       ? 'overruled'
+      : was === 'approved' && r.wontPost
+      ? r.wontPost === true
+        ? 'wontPost'
+        : r.wontPost === 'use'
+        ? 'wontUse'
+        : 'someWontPost'
       : was !== 'stale'
       ? was
       : r.outOfDate

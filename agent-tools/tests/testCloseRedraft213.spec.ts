@@ -961,6 +961,34 @@ test('agent r217b (verifier r171 S4): a C corporation’s close approved and cur
   t.end();
 });
 
+const vn383 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn383, `${__filename} 383`, { fiscalYear: 2026 });
+
+test('383: a close approved, then one entry of it rejected: every entry can go, with no way out to follow', async (t) => {
+  await vnBooks(vn383);
+  const first = await closeNames(vn383);
+  const [batch] = await request(vn383, first);
+  await decideReq(vn383, batch, 'approve');
+  const held = await refused(
+    write(vn383, 'discard_draft', {
+      schemaName: 'JournalEntry',
+      name: first[0],
+    })
+  );
+  t.equal(held?.details?.draftCode, 'DRAFT_IN_APPROVAL', 'held till then');
+  await new Promise((done) => setTimeout(done, 5));
+  const [no] = await request(vn383, [first[0]]);
+  await decideReq(vn383, no, 'reject');
+  for (const name of [...first].reverse()) {
+    const out = await write(vn383, 'discard_draft', {
+      schemaName: 'JournalEntry',
+      name,
+    });
+    t.deepEqual(out.lapsed ?? [], [], `${name} is discarded`);
+  }
+  t.end();
+});
+
 test('cleanup: testCloseRedraft213', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   for (const fyo of opened) await fyo.close();

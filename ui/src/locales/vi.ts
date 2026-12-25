@@ -127,6 +127,9 @@ export default language({
     'status.stale': 'Đã thay đổi sau yêu cầu',
     'status.outOfDate': 'Đã lỗi thời',
     'status.overruled': 'Đã duyệt · việc hủy bị chặn',
+    'status.wontPost': 'Đã duyệt · sẽ không ghi sổ',
+    'status.wontUse': 'Đã duyệt · không dùng được',
+    'status.someWontPost': 'Đã duyệt · {count} sẽ không ghi sổ',
     'status.cantPost': 'Chưa ghi sổ được',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
@@ -1617,6 +1620,7 @@ export default language({
     'after.approvedBy': '{who} đã phê duyệt lúc {at}',
     'after.rejectedBy': '{who} đã từ chối lúc {at}',
     'after.agentNext': 'Agent của bạn sẽ ghi sổ tiếp',
+    'after.agentOthers': 'Agent của bạn sẽ ghi sổ các chứng từ còn lại',
     'after.agentCancelNext': 'Agent của bạn sẽ hủy tiếp',
     'after.postedOne': 'Đã ghi sổ',
     'after.cancelledOne': 'Đã hủy',
@@ -8803,6 +8807,79 @@ export default language({
       'Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại.',
     'rejectedBefore.askAgainPerson':
       'Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại và phải do một người duyệt.',
+    'rejectedBefore.draft.title':
+      'Chứng từ này đã từng bị từ chối',
+    'rejectedBefore.draft.titleLike':
+      'Một chứng từ tương tự đã từng bị từ chối',
+    'rejectedBefore.draft.as':
+      'Chứng từ bị từ chối lần đó là {name}: cùng loại, cùng tổng tiền và cùng khách hàng hoặc nhà cung cấp (nếu có).',
+    'rejectedBefore.draft.overruledAs':
+      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối {name}, một chứng từ tương tự, trong {id}. Vì vậy lần duyệt này không có hiệu lực.',
+    'rejectedBefore.draft.personOnly':
+      'Một người đã từng từ chối {name} hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
+    'rejectedBefore.draft.personOnlyHere':
+      'Một người đã từng từ chối chứng từ này hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
+    'rejectedBefore.draft.personOnlyBatch':
+      'Một người đã từng từ chối một chứng từ trong lô này hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được lô. Hãy quyết định với tư cách của chính bạn.',
+    'rejectedBefore.draft.overruledLater':
+      'Yêu cầu này đã được duyệt, nhưng cũng chứng từ này đã bị từ chối trong {id}. Lần từ chối được tính, nên lần duyệt này không còn hiệu lực.',
+    'rejectedBefore.draft.overruledPerson':
+      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối cũng chứng từ này trong {id}. Vì vậy lần duyệt này không có hiệu lực.',
+    'rejectedBefore.draft.askAgain':
+      'Nếu chứng từ vẫn đúng, agent của bạn phải xin duyệt lại.',
+    'rejectedBefore.draft.askAgainPerson':
+      'Nếu chứng từ vẫn đúng, agent của bạn phải xin duyệt lại và phải do một người duyệt.',
+    'rejectedBefore.draft.nothingPosts':
+      '{name} bị để lại vì một lần từ chối. Các bút toán trong một lô có thể đi cùng nhau, nên không có gì của lô này được ghi sổ. Agent của bạn phải xin duyệt các chứng từ còn lại trong một lô mới.',
+    'rejectedBefore.part.date':
+      'ngày',
+    'rejectedBefore.part.party':
+      'khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.part.items':
+      'các dòng',
+    'rejectedBefore.part.posting':
+      'số tiền trên tài khoản',
+    'rejectedBefore.label.date':
+      'Ngày',
+    'rejectedBefore.label.party':
+      'Khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.label.items':
+      'Các dòng',
+    'rejectedBefore.label.posting':
+      'Số tiền trên tài khoản',
+    'rejectedBefore.changed':
+      'Đã thay đổi từ lần đó: {what}.',
+    'rejectedBefore.changedNot':
+      'Từ lần đó, ngày, khách hàng hoặc nhà cung cấp, các dòng và số tiền vẫn như cũ.',
+    'rejectedBefore.changedUnknown':
+      'Không hiển thị được những gì đã thay đổi từ lần đó.',
+    'rejectedBefore.before': 'Trước',
+    'rejectedBefore.after': 'Nay',
+    'rejectedBefore.see': 'Xem {id}',
+    'rejectedBefore.nothing':
+      'không có',
+    'rejectedBefore.more':
+      'và {count} mục nữa',
+    'rejectedBefore.batchTitle':
+      'Chứng từ đã từng bị từ chối',
+    'rejectedBefore.batchAbove.other':
+      '{count} chứng từ trong lô này đã từng bị từ chối. Trong đó có {name}, người từ chối: {who}: “{reason}”.',
+    'rejectedBefore.batchMore.other':
+      'Còn {count} chứng từ đã từng bị từ chối không hiện ở đây.',
+    'rejectedBefore.leftOut.other':
+      '{count} chứng từ trong lô này sẽ không được ghi sổ',
+    'rejectedBefore.leftOutBy':
+      'Cũng đã bị từ chối, và lần từ chối đó được tính. Xem',
+    'rejectedBefore.leftOutAs':
+      'Một người đã từ chối {name}, một chứng từ tương tự, nên phải do một người duyệt. Xem',
+    'rejectedBefore.leftOutFor':
+      'Phải chờ {on}.',
+    'rejectedBefore.leftOutRest':
+      'Các chứng từ còn lại vẫn ghi sổ được. Nếu chứng từ nào ở trên vẫn đúng, agent của bạn phải xin duyệt lại.',
+    'rejectedBefore.leftOutAll':
+      'Lô này sẽ không ghi sổ thêm gì nữa. Nếu có chứng từ trong lô vẫn đúng, agent của bạn phải xin duyệt lại trong một lô mới.',
+    'rejectedBefore.postedRest.other':
+      '{name} đã ghi sổ, trừ {count} chứng từ bị giữ lại vì một lần từ chối.',
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',

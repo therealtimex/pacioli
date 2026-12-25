@@ -75,12 +75,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
-import {
-  PURCHASE_INVOICE,
-  SALES_INVOICE,
-  loadDoc,
-  loadRaw,
-} from '../helpers';
+import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
@@ -98,6 +93,7 @@ import {
 } from '../vatCut';
 import { contractorVatField } from '../contractorVatNote';
 import { vatInCostField } from '../vatInCost';
+import type { OverruledView } from '../viewTypes';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
@@ -232,12 +228,18 @@ export async function signOffOf(fyo: Fyo, o: Order) {
       fieldname: 'purchaseOrderApprovalAbove',
       parent: ModelNameEnum.AccountingSettings,
     })) as { value?: unknown }[];
-    threshold = t[0]?.value ? moneyToString(fyo.pesa(String(t[0].value))) : null;
+    threshold = t[0]?.value
+      ? moneyToString(fyo.pesa(String(t[0].value)))
+      : null;
   }
   if (threshold !== null) threshold = moneyToString(fyo.pesa(threshold));
   // Issue 359: an approval rule can ask for it below the threshold too.
   if (required === false && (await ruleAsksSignOff(o))) required = true;
-  let approval: { id: string; status: string } | null = null;
+  let approval: {
+    id: string;
+    status: string;
+    overruled?: OverruledView;
+  } | null = null;
   const used =
     (o.status ?? 'draft') === 'draft' ? null : await confirmApprovalOf(fyo, o);
   if (used) {
@@ -260,7 +262,12 @@ export async function signOffOf(fyo: Fyo, o: Order) {
   ).filter((a) => a.status === 'pending' || a.status === 'approved');
   for (const record of open) {
     const d = await describeApproval(fyo, record, { checkPosting: false });
-    const seen = { id: d.id, status: d.effectiveStatus };
+    const seen = {
+      id: d.id,
+      status: d.effectiveStatus,
+      // Issue 383: approved, and rejected later: it signs nothing off.
+      ...(d.overruled ? { overruled: d.overruled } : {}),
+    };
     approval ??= seen;
     if (d.effectiveStatus === 'approved' || d.effectiveStatus === 'pending') {
       approval = seen;
@@ -387,10 +394,7 @@ function progressOf(progress: OrderLineProgress[], status: string) {
  * #75 task 75 v2: an order's state alone, as get_order gives it (for the
  * quote page's list of the orders made from a quote).
  */
-export async function orderStateOf(
-  fyo: Fyo,
-  ref: OrderRef
-): Promise<string> {
+export async function orderStateOf(fyo: Fyo, ref: OrderRef): Promise<string> {
   const o = await loadOrder(fyo, ref);
   return progressOf(await orderProgress(fyo, o), o.status ?? 'draft').state;
 }
@@ -737,7 +741,7 @@ function actionTool(
 
 export const confirmOrderTool = actionTool(
   'confirm_order',
-  "#47: confirm a draft order (sent or accepted): its lines are then locked except by amend_order, and documents can be made from it. Recorded (AuditRecord OrderConfirmed) with the agent and its reason. An order posts nothing, and a sales order or a purchase order at or below the sign-off threshold needs no approval. #53: a purchase order whose total in the company currency (get_order signOff.companyTotal) is above the threshold (signOff.threshold, the approver's setting) needs a Human's approval first: request_approval { schemaName: \"PurchaseOrder\", name, action: \"confirm\" }, then confirm_order once it is approved; without one it is refused, APPROVAL_REQUIRED (or APPROVAL_STALE if the order changed after approval), and nothing is confirmed. A foreign purchase order needs its rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). The result names the approval used (`approval`; null when none was needed or current). Once confirmed with an approval, amend_order may only reduce the order.",
+  '#47: confirm a draft order (sent or accepted): its lines are then locked except by amend_order, and documents can be made from it. Recorded (AuditRecord OrderConfirmed) with the agent and its reason. An order posts nothing, and a sales order or a purchase order at or below the sign-off threshold needs no approval. #53: a purchase order whose total in the company currency (get_order signOff.companyTotal) is above the threshold (signOff.threshold, the approver\'s setting) needs a Human\'s approval first: request_approval { schemaName: "PurchaseOrder", name, action: "confirm" }, then confirm_order once it is approved; without one it is refused, APPROVAL_REQUIRED (or APPROVAL_STALE if the order changed after approval), and nothing is confirmed. A foreign purchase order needs its rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). The result names the approval used (`approval`; null when none was needed or current). Once confirmed with an approval, amend_order may only reduce the order.',
   confirmOrder
 );
 export const closeOrderTool = actionTool(
@@ -930,7 +934,7 @@ export const listOrdersTool: ReadTool = {
   name: 'list_orders',
   kind: 'read',
   description:
-    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order; (#148) search: part of the number or the party, capitals and accents ignored. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill. `zeroLines` (issue 190; null for almost every order): a confirmed order with a line saved at a quantity of 0 by a version before v0.4.25, with the quantity given for each such line, `rightTotal` (the order\'s total with them) and `needsApproval` (whether a purchase order of that total needs an approval now). Such orders are in the open ones. Tell the owner; the way out is cancel_order and a new order, or, when something made from it has posted, close_order and a new order for the rest.',
+    "#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order; (#148) search: part of the number or the party, capitals and accents ignored. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill. `zeroLines` (issue 190; null for almost every order): a confirmed order with a line saved at a quantity of 0 by a version before v0.4.25, with the quantity given for each such line, `rightTotal` (the order's total with them) and `needsApproval` (whether a purchase order of that total needs an approval now). Such orders are in the open ones. Tell the owner; the way out is cancel_order and a new order, or, when something made from it has posted, close_order and a new order for the rest.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listOrders(ctx, input);
@@ -1107,14 +1111,24 @@ function fromOrderTool(
           // centre takes the default, which may be another line's centre;
           // refused as update_draft_invoice refuses it, naming the line and
           // the default (nothing is kept).
-          if (m.schemaName === 'SalesInvoice' || m.schemaName === 'PurchaseInvoice') {
-            const stored = await fyo.doc.getDoc(m.schemaName, m.name, { skipDocumentCache: true });
-            const ofOrder = new Map(((o.items ?? []) as Doc[]).map((l) => [l.name as string, l]));
+          if (
+            m.schemaName === 'SalesInvoice' ||
+            m.schemaName === 'PurchaseInvoice'
+          ) {
+            const stored = await fyo.doc.getDoc(m.schemaName, m.name, {
+              skipDocumentCache: true,
+            });
+            const ofOrder = new Map(
+              ((o.items ?? []) as Doc[]).map((l) => [l.name as string, l])
+            );
             assertStoredLinesUnique(
               stored,
               ((stored.items as Doc[]) ?? []).map((r) => {
                 const line = ofOrder.get(r.orderItem as string);
-                return { costCenter: (line?.costCenter as string) || null, project: (line?.project as string) || null };
+                return {
+                  costCenter: (line?.costCenter as string) || null,
+                  project: (line?.project as string) || null,
+                };
               })
             );
           }
@@ -1217,7 +1231,7 @@ const locationSpec = {
 
 export const draftShipmentFromOrderTool = fromOrderTool(
   'draft_shipment_from_order',
-  '#47: draft the shipment for a confirmed sales order: what is left to deliver on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order\'s own), and its lines are the order\'s rates at it, in the company currency.',
+  "#47: draft the shipment for a confirmed sales order: what is left to deliver on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order's own), and its lines are the order's rates at it, in the company currency.",
   [SALES_ORDER],
   (fyo, a, ref) =>
     draftStockTransferFromOrder(fyo, {
@@ -1232,7 +1246,7 @@ export const draftShipmentFromOrderTool = fromOrderTool(
 
 export const draftReceiptFromOrderTool = fromOrderTool(
   'draft_receipt_from_order',
-  '#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order\'s own), and its lines are the order\'s rates at it, in the company currency.',
+  "#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order's own), and its lines are the order's rates at it, in the company currency.",
   [PURCHASE_ORDER],
   (fyo, a, ref) =>
     draftStockTransferFromOrder(fyo, {

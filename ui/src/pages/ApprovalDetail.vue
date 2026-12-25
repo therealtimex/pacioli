@@ -8,6 +8,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDraftedFor } from '../lib/draftedFor';
 import { RouterLink } from 'vue-router';
 import {
+  approvalWontPost,
   approvalApproveBlockers,
   approvalImbalance,
   approvalOutOfDate,
@@ -110,7 +111,11 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { dateGoesAbove } from '../lib/dateGoes';
-import { overruledWords, rejectedBeforeAbove } from '../lib/rejectedBefore';
+import {
+  overruledWords,
+  rejectedBeforeAbove,
+  rejectedTitle,
+} from '../lib/rejectedBefore';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -739,7 +744,8 @@ usePageTitle(() =>
           :effective-status="badgeEffective"
           :asked-again-as="newerRequest"
           :out-of-date="approvalOutOfDate(approval)"
-          :overruled="!!approval.overruled"
+          :overruled="!!approval.overruled && approval.action === 'cancel'"
+          :wont-post="approvalWontPost(approval)"
           :budget="approval.schemaName === 'Budget'"
         />{{ ' '
         }}<Badge
@@ -789,12 +795,28 @@ usePageTitle(() =>
           decided
           top
         />
-        <!-- Issue 328: approved, but a rejection counts instead. -->
+        <!-- Issues 328, 383: approved, but a rejection counts instead. -->
         <Notice
           v-if="approval.overruled"
           level="attention"
           data-test="cancel-overruled"
-          >{{ overruledWords(approval.overruled, t, newerRequest) }}</Notice
+          >{{
+            overruledWords(
+              approval.overruled,
+              t,
+              newerRequest,
+              approval.action !== 'cancel'
+            )
+          }}
+          <router-link
+            v-if="approval.action !== 'cancel'"
+            :to="{ name: 'detail', params: { id: approval.overruled.by } }"
+            class="link"
+            data-test="overruled-by"
+            >{{
+              t('rejectedBefore.see', { id: approval.overruled.by })
+            }}</router-link
+          ></Notice
         >
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
@@ -1006,10 +1028,11 @@ usePageTitle(() =>
             />
           </Card>
 
-          <!-- Issue 328: who rejected this cancel before, and why. -->
+          <!-- Issues 328, 383: who rejected it before, and why. -->
           <RejectedBefore
             v-if="approval.rejectedBefore"
             :rejected="approval.rejectedBefore"
+            :draft="approval.action !== 'cancel'"
           />
 
           <Card class="p-4 sm:p-6 space-y-3" data-test="review-documents">
@@ -1535,10 +1558,17 @@ usePageTitle(() =>
               :title="t('dateGoes.title')"
               :text="dateGoesAbove(approval.dateGoes, t)"
             />
-            <!-- Issue 328: this cancel was rejected before. -->
+            <!-- Issues 328, 383: it was rejected before. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.rejectedBefore"
-              :title="t('rejectedBefore.title')"
+              :title="
+                t(
+                  rejectedTitle(
+                    approval.rejectedBefore,
+                    approval.action !== 'cancel'
+                  )
+                )
+              "
               :text="
                 rejectedBeforeAbove(
                   approval.rejectedBefore,

@@ -2412,7 +2412,7 @@ export const submitDocument: WriteTool = {
   name: 'submit_document',
   kind: 'write',
   description:
-    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used.',
+    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const { fyo } = ctx;

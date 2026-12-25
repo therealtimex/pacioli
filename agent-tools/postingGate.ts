@@ -187,7 +187,13 @@ async function confirmDecision(
     if (!(error instanceof AgentToolError)) throw error;
     if (!request.required && !(await rules.asked()))
       return { allow: true, ref: SIGN_OFF_NOT_REQUIRED };
-    return deny(request, error);
+    // Issue 383: confirm_order doesn't have the document, which `refusalFor`
+    // asks for, so the rejection that counts goes with the answer.
+    const { reason, approved, overruledBy } = error.details ?? {};
+    return {
+      ...deny(request, error),
+      ...(overruledBy ? { details: { reason, approved, overruledBy } } : {}),
+    } as PostingDecision;
   }
 }
 
@@ -343,6 +349,7 @@ export const approvalsPostingGate: PostingGate = {
         }
       }
       if (batch?.item) return { allow: true, ref: batch.item.id };
+      if (batch?.overruled) return deny(request, batch.overruled);
       if (batch?.rulesNotMet) return deny(request, batch.rulesNotMet);
       if (batch?.postsDifferently[0]) {
         return deny(
@@ -440,6 +447,9 @@ export const approvalsPostingGate: PostingGate = {
         throw batchError;
       }
       if (batch.item) return { allow: true, ref: batch.item.id };
+      // Issue 383: a later no counts; unless it was asked for again since.
+      if (batch.overruled && !batch.pending.length)
+        return deny(request, batch.overruled);
       // Issue 359: unless a newer batch waits, which is named below.
       if (batch.rulesNotMet && !batch.pending.length)
         return deny(request, batch.rulesNotMet);
@@ -480,7 +490,14 @@ export const approvalsPostingGate: PostingGate = {
       return deny(
         request,
         batchRefusal(
-          error,
+          // Issue 383: taken back, and asked for again in a batch that waits.
+          error.details?.overruledBy && batch.pending.length
+            ? new AgentToolError('APPROVAL_REQUIRED', error.message, {
+                field: 'name',
+                schemaName: request.schemaName,
+                documentName: request.name,
+              })
+            : error,
           batch,
           currentHash,
           null,

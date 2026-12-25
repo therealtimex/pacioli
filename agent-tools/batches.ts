@@ -40,6 +40,7 @@ import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
 import { DocValueMap } from 'fyo/core/types';
 import { isPesa } from 'fyo/utils';
 import {
+  ASKED_ANEW,
   ApproverKind,
   Decision,
   POSTABLE_SCHEMAS,
@@ -120,6 +121,19 @@ import { ModelNameEnum } from 'models/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { storedCalendarDate } from 'utils/dates';
+import {
+  assertDraftApprovable,
+  batchDecision,
+  batchRejectionsView,
+  overruledBy,
+  rejectionsAgainst,
+  rejectionsIn,
+  rejectionsOf,
+  takenBackError,
+  takenBackIn,
+} from './lastDecision';
+import type { Overruled } from './lastDecision';
+import { blockedBatch } from './batchRest';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
 import type { ReturnsMoved } from './returnsMoved';
 import type {
@@ -1357,7 +1371,12 @@ export async function requestBatchApproval(
     /** Task lp1 (#182): set when the session had a batch before this one. */
     tillAskedAgain?: Omit<TillAskedAgain, 'closingEntry'> | null;
   }
-): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+): Promise<{
+  batch: BatchRecord;
+  items: BatchItem[];
+  created: boolean;
+  overruled?: OverruledBatchRequest;
+}> {
   const { documents } = args;
   const claimed = args.draftedBy?.trim() || null;
   if (!documents.length) {
@@ -1805,6 +1824,23 @@ export async function requestBatchApproval(
   // before it posted) posts nothing, so it doesn't stand either.
   const lapsedBatch = async (b: BatchRecord) =>
     b.status === 'approved' && Boolean(await lapseOf(fyo, b.id));
+  // Issue 383: nor one that a later rejection took back for a document of it.
+  let overruled: OverruledBatchRequest | null = null;
+  const takenBack = async (b: BatchRecord) => {
+    if (b.status !== 'approved') return false;
+    const taken = await takenBackIn(fyo, b, await getBatchItems(fyo, b.id));
+    if (taken.length)
+      overruled ??= {
+        batch: b.id,
+        documents: taken.map(({ item, over }) => ({
+          schemaName: item.schemaName,
+          name: item.name,
+          ...over,
+        })),
+        words: ASKED_ANEW,
+      };
+    return taken.length > 0;
+  };
   for (const status of ['pending', 'approved'] as const) {
     let same: BatchRecord | undefined;
     for (const b of await listBatches(fyo, { status }))
@@ -1815,6 +1851,7 @@ export async function requestBatchApproval(
         stands(b) &&
         !(await lapsedBatch(b)) &&
         !(await refusedByRules(b)) &&
+        !(await takenBack(b)) &&
         // Issue 199: nor a till session's that posting refuses until a
         // second approver approves: it is asked for again.
         !(
@@ -1893,7 +1930,15 @@ export async function requestBatchApproval(
     batch: (await getBatch(fyo, id))!,
     items: await getBatchItems(fyo, id),
     created: true,
+    ...(overruled ? { overruled } : {}),
   };
+}
+
+/** Issue 383: as OverruledRequest, for a batch. */
+export interface OverruledBatchRequest {
+  batch: string;
+  documents: ({ schemaName: string; name: string } & Overruled)[];
+  words: string;
 }
 
 type PlannedItem = {
@@ -2460,6 +2505,7 @@ export async function describeBatch(
   if (signatureCheck === 'rulesDropped') delete byRules.rulesNotMet;
   return {
     ...byRules,
+    ...(events.lapsed ? {} : await batchRejectionsView(fyo, batch, items)),
     id: batch.id,
     kind: 'batch',
     action: batch.action,
@@ -4088,6 +4134,32 @@ async function decideBatchNow(
   // Issue 325: what its sales are priced by changed since they were made.
   const paid: PricePaid[] = [];
   if (target === 'approved') {
+    // Issue 383: nor a draft as a person rejected it, by a Delegate.
+    const now = {
+      ...batch,
+      approverKind: input.approverKind,
+      decidedAt: new Date().toISOString(),
+    };
+    const rejections = await rejectionsIn(
+      fyo,
+      items,
+      input.approverKind === 'human' ? undefined : now
+    );
+    await assertDraftApprovable(
+      fyo,
+      id,
+      items.flatMap((i) =>
+        rejections.has(i.id)
+          ? [
+              {
+                of: i,
+                now: batchDecision(now, i),
+                rejections: rejections.get(i.id)!,
+              },
+            ]
+          : []
+      )
+    );
     // Task gb1 (os1 FU 1): nor a batch holding a document that doesn't
     // balance as it would post (as at request); its snapshots hash, above.
     const unbalanced = items.flatMap((i) => {
@@ -4554,6 +4626,8 @@ export async function findBatchItemFor(
 ): Promise<{
   /** Issue 359: approved, but not as the approval rules ask. */
   rulesNotMet: AgentToolError | null;
+  /** Issue 383: approved, but a later rejection counts. */
+  overruled: AgentToolError | null;
   item: BatchItem | null;
   pending: string[];
   invalid: string[];
@@ -4611,9 +4685,11 @@ export async function findBatchItemFor(
   }[] = [];
   let now: PostingLine[] | null = null;
   let rulesNotMet: AgentToolError | null = null;
+  let overruled: AgentToolError | null = null;
   if (!rows.length)
     return {
       rulesNotMet,
+      overruled,
       item: null,
       pending,
       invalid,
@@ -4629,6 +4705,7 @@ export async function findBatchItemFor(
   const token = requireApproverToken(fyo);
   // #11: only batches of this posting's origin (selfApproval.ts).
   const origin = currentOrigin();
+  let rejections: Awaited<ReturnType<typeof rejectionsOf>> | null = null;
   for (const item of rows
     .map(rowToItem)
     .sort((a, b) => a.id.localeCompare(b.id))) {
@@ -4688,6 +4765,45 @@ export async function findBatchItemFor(
       invalid.push(batch.id);
       continue;
     }
+    // Issue 383: nor when the document was rejected later, alone or in a batch.
+    const { schemaName, name } = args;
+    rejections ??= await rejectionsOf(fyo, {
+      schemaName,
+      name,
+      action: 'submit',
+    });
+    const approved = batchDecision(batch, item);
+    // submit_batch has looked for drafts made again already, for all of them.
+    const submitting = currentSubmittingBatch() === batch.id;
+    const against = submitting
+      ? rejections
+      : await rejectionsAgainst(fyo, approved, rejections);
+    const over = overruledBy(approved, against);
+    if (over) {
+      overruled ??= await takenBackError(
+        fyo,
+        { schemaName, name },
+        approved,
+        over,
+        against,
+        {
+          field: 'name',
+          schemaName,
+          documentName: name,
+          action: 'submit',
+          batchId: batch.id,
+        },
+        origin === 'approver'
+      );
+      continue;
+    }
+    // Nor by itself, when a journal entry of its batch was: they can belong
+    // together. submit_batch looks once, before it posts.
+    const blocked = submitting ? null : await blockedBatch(fyo, batch);
+    if (blocked) {
+      overruled ??= blocked;
+      continue;
+    }
     await assertSelfApprovalAllowed(
       fyo,
       batch,
@@ -4718,6 +4834,7 @@ export async function findBatchItemFor(
     }
     return {
       rulesNotMet,
+      overruled,
       item,
       pending,
       invalid,
@@ -4732,6 +4849,7 @@ export async function findBatchItemFor(
   }
   return {
     rulesNotMet,
+    overruled,
     item: null,
     pending,
     invalid,

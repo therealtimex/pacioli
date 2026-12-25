@@ -128,6 +128,9 @@ export default language({
     'status.stale': 'Changed since request',
     'status.outOfDate': 'Out of date',
     'status.overruled': 'Approved · cancellation blocked',
+    'status.wontPost': 'Approved · won’t post',
+    'status.wontUse': 'Approved · can’t be used',
+    'status.someWontPost': 'Approved · {count} won’t post',
     'status.cantPost': 'Can’t post',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
@@ -1667,6 +1670,7 @@ export default language({
     'after.approvedBy': 'Approved by {who} at {at}',
     'after.rejectedBy': 'Rejected by {who} at {at}',
     'after.agentNext': 'Your agent posts it next',
+    'after.agentOthers': 'Your agent posts the others next',
     'after.agentCancelNext': 'Your agent cancels it next',
     'after.postedOne': 'Posted',
     'after.cancelledOne': 'Cancelled',
@@ -8998,6 +9002,87 @@ export default language({
       'If the document has to go after all, your agent must ask again.',
     'rejectedBefore.askAgainPerson':
       'If the document has to go after all, your agent must ask again and a person must approve it.',
+    'rejectedBefore.draft.title':
+      'This document was rejected before',
+    'rejectedBefore.draft.titleLike':
+      'A document like this one was rejected before',
+    'rejectedBefore.draft.as':
+      'The document rejected then was {name}. It’s of the same kind, with the same total and the same customer or supplier, if any.',
+    'rejectedBefore.draft.overruledAs':
+      'A Delegate approved this, but a person rejected {name}, a document like it, in {id}. So this approval isn’t valid.',
+    'rejectedBefore.draft.personOnly':
+      'A person rejected {name}, or a document like it, before, so a Delegate can’t approve it. Decide as yourself.',
+    'rejectedBefore.draft.personOnlyHere':
+      'A person rejected this document, or one like it, before, so a Delegate can’t approve it. Decide as yourself.',
+    'rejectedBefore.draft.personOnlyBatch':
+      'A person rejected a document of this batch, or one like it, before, so a Delegate can’t approve the batch. Decide as yourself.',
+    'rejectedBefore.draft.overruledLater':
+      'This was approved, but the same document was also rejected, in {id}. The rejection counts, so this approval is no longer valid.',
+    'rejectedBefore.draft.overruledPerson':
+      'A Delegate approved this, but a person had rejected the same document, in {id}. So this approval isn’t valid.',
+    'rejectedBefore.draft.askAgain':
+      'If it’s right after all, your agent must ask again.',
+    'rejectedBefore.draft.askAgainPerson':
+      'If it’s right after all, your agent must ask again and a person must approve it.',
+    'rejectedBefore.draft.nothingPosts':
+      '{name} is left out because of a rejection. The journal entries of a batch can belong together, so nothing of this batch was posted. Your agent must ask for the others in a new batch.',
+    'rejectedBefore.part.date':
+      'date',
+    'rejectedBefore.part.party':
+      'customer or supplier',
+    'rejectedBefore.part.items':
+      'lines',
+    'rejectedBefore.part.posting':
+      'amounts on accounts',
+    'rejectedBefore.label.date':
+      'Date',
+    'rejectedBefore.label.party':
+      'Customer or supplier',
+    'rejectedBefore.label.items':
+      'Lines',
+    'rejectedBefore.label.posting':
+      'Amounts on accounts',
+    'rejectedBefore.changed':
+      'Changed since then: {what}.',
+    'rejectedBefore.changedNot':
+      'Since then, the date, customer or supplier, lines and amounts have stayed the same.',
+    'rejectedBefore.changedUnknown':
+      'What has changed since then can’t be shown.',
+    'rejectedBefore.before': 'Before',
+    'rejectedBefore.after': 'Now',
+    'rejectedBefore.see': 'See {id}',
+    'rejectedBefore.nothing':
+      'none',
+    'rejectedBefore.more':
+      'and {count} more',
+    'rejectedBefore.batchTitle':
+      'Documents rejected before',
+    'rejectedBefore.batchAbove.one':
+      '{count} document of this batch was rejected before: {name}, by {who}: “{reason}”.',
+    'rejectedBefore.batchAbove.other':
+      '{count} documents of this batch were rejected before. One of them: {name}, by {who}: “{reason}”.',
+    'rejectedBefore.batchMore.one':
+      '{count} more document that was rejected before isn’t shown here.',
+    'rejectedBefore.batchMore.other':
+      '{count} more documents that were rejected before aren’t shown here.',
+    'rejectedBefore.leftOut.one':
+      '{count} document of this batch won’t be posted',
+    'rejectedBefore.leftOut.other':
+      '{count} documents of this batch won’t be posted',
+    'rejectedBefore.leftOutBy':
+      'Rejected too, and that counts. See',
+    'rejectedBefore.leftOutAs':
+      'A person rejected {name}, a document like it, so a person must approve it. See',
+    'rejectedBefore.leftOutFor':
+      'It waits for {on}.',
+    'rejectedBefore.leftOutRest':
+      'The others can still be posted. If one of these is right after all, your agent must ask for it again.',
+    'rejectedBefore.leftOutAll':
+      'Nothing more of this batch will be posted. If documents of it are right after all, your agent must ask again in a new batch.',
+    'rejectedBefore.postedRest.one':
+      '{name} is posted, except for {count} document that a rejection holds back.',
+    'rejectedBefore.postedRest.other':
+      '{name} is posted, except for {count} documents that a rejection holds back.',
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",

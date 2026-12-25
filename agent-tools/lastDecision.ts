@@ -1,0 +1,948 @@
+/**
+ * Issues 328, 383: the last decision about a document counts. An approval
+ * that isn't later than a rejection of the same document posts, confirms or
+ * cancels nothing, whether either was for the document alone or for a batch
+ * that holds it, whatever its content was then, and whichever way it was
+ * asked for.
+ *
+ * **A Delegate can't overturn a person.** A cancel that a person rejected is
+ * approved by a person only. A draft can be corrected, so there a person is
+ * needed only while it is what the person rejected: the same date, party,
+ * lines and posting (`essence`), or, for seven days after the rejection, the
+ * same party and total (`sameTotal`). Other words in it are no correction.
+ * Where the two can't be compared (the rejection isn't signed by today's key,
+ * or its content isn't there), a person decides.
+ *
+ * **Another draft like it.** One that was discarded and made again has another
+ * name. So a person's rejection leaves another draft of the same type to a
+ * person too (`alike`): with the same party and total for those seven days, and
+ * with the same essence once the rejected one is gone, with no limit. That is
+ * all it does: it takes back nothing that a person approved.
+ *
+ * A rejection counts signed or not: it only ever refuses. Nothing is stored
+ * for any of this. `decidedAt` is this computer's time, so a rejection written
+ * while the clock stood before the approval's time doesn't take it back.
+ *
+ * Never for what is posted already: which approval posted a document is read
+ * without it (approvalForPosted, batchItemForPosted, sgInvoiceNow/binding.ts).
+ */
+import type { Fyo } from 'fyo';
+import { canonicalJSON } from 'models/posting/postingContent';
+import type { ApprovalAction, ApprovalRecord } from './approvals';
+import {
+  AGENT_APPROVAL,
+  approvalSignatureCheck,
+  approverToken,
+  contentHashOf,
+  documentContentOf,
+  getApproval,
+  listApprovalRecords,
+} from './approvals';
+import type { BatchItem, BatchRecord } from './batches';
+import {
+  AGENT_APPROVAL_BATCH_ITEM,
+  batchSignatureCheck,
+  getBatch,
+  listBatches,
+  rowToItem,
+} from './batches';
+import { leftOutOf } from './batchRest';
+import { parseUnits } from './decimal';
+import { AgentToolError } from './errors';
+import { dateWords } from './rejectedCancels';
+import { originOf } from './selfApproval';
+import type {
+  ApprovalView,
+  BatchView,
+  ChangedLineView,
+  ChangedPostingView,
+  ChangedSinceView,
+  OverruledView,
+} from './viewTypes';
+
+type Document = { schemaName: string; name: string };
+
+/** A decision on one document: its own request's, or that of a batch. */
+export type Decision = Pick<
+  ApprovalRecord,
+  | 'id'
+  | 'action'
+  | 'status'
+  | 'decidedAt'
+  | 'approverKind'
+  | 'approverId'
+  | 'decisionReason'
+  | 'requestReason'
+  | 'contentHash'
+  | 'snapshot'
+  | 'posting'
+> & {
+  batch?: BatchRecord;
+  /** Of another draft, by this name: `alike`. */
+  as?: string;
+};
+
+export type Overruled = {
+  by: string;
+  why: 'REJECTED_LATER' | 'NEEDS_PERSON';
+  as?: string;
+};
+
+/** The batch's decision, as that on one of its documents. */
+export const batchDecision = (
+  batch: BatchRecord,
+  item: BatchItem
+): Decision & Document => ({
+  schemaName: item.schemaName,
+  name: item.name,
+  id: batch.id,
+  action: 'submit',
+  status: batch.status,
+  decidedAt: batch.decidedAt,
+  approverKind: batch.approverKind,
+  approverId: batch.approverId,
+  decisionReason: batch.decisionReason,
+  requestReason: batch.requestReason,
+  contentHash: item.contentHash,
+  snapshot: item.snapshot,
+  posting: item.posting ?? null,
+  batch,
+});
+
+export const timeOf = (a: Pick<Decision, 'decidedAt'>) =>
+  Date.parse(a.decidedAt ?? '');
+const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
+
+/**
+ * The rejected ones among `records`, the last decided first. One that doesn't
+ * say when (written outside Pacioli) comes before all.
+ */
+export function rejectedOf<
+  T extends Pick<Decision, 'id' | 'decidedAt' | 'action' | 'status'>
+>(records: T[], action: ApprovalAction): T[] {
+  const at = (a: T) => {
+    const time = timeOf(a);
+    return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
+  };
+  return records
+    .filter((a) => a.action === action && a.status === 'rejected')
+    .sort((a, b) => at(b) - at(a) || seq(b.id) - seq(a.id));
+}
+
+/** Whether today's key signed this decision. */
+function isSigned(a: Decision): boolean {
+  let token: string | null = null;
+  try {
+    token = approverToken();
+  } catch {
+    token = null;
+  }
+  if (!token) return false;
+  const check = a.batch
+    ? batchSignatureCheck(token, a.batch)
+    : approvalSignatureCheck(token, a as ApprovalRecord);
+  return check === 'valid';
+}
+
+/**
+ * Whether a person rejected it. A Delegate did only where the signature says
+ * so: a record that can't say who counts as a person's.
+ */
+export const byPerson = (a: Decision): boolean =>
+  a.approverKind !== 'delegate' || !isSigned(a);
+
+/* ---- what a draft is, without its words ---- */
+
+const LINE = ['item', 'account', 'quantity', 'rate', 'tax'] as const;
+const POSTS = ['account', 'party', 'debit', 'credit'] as const;
+type Row = Record<string, unknown>;
+type Content = Pick<Decision, 'action' | 'snapshot' | 'posting'>;
+interface Essence {
+  schemaName: unknown;
+  date: string;
+  party: string | null;
+  items: string[];
+  posting: string[];
+}
+
+/**
+ * What of a stored content makes it another draft. A list, so that a field
+ * added later is words until it is named here, and a person decides. Null when
+ * it can't be read. An order posts nothing.
+ * What a payment settles isn't in it: the same amount moved to another invoice
+ * is left to a person too.
+ */
+function essence(d: Content): Essence | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  if (!content?.schemaName || !content.date) return null;
+  if (!d.posting && d.action === 'submit') return null;
+  const rows = (all: unknown, keys: readonly string[]) =>
+    ((all ?? []) as Row[])
+      .map((r) =>
+        canonicalJSON(Object.fromEntries(keys.map((k) => [k, r[k] ?? null])))
+      )
+      .sort();
+  return {
+    schemaName: content.schemaName,
+    date: String(content.date),
+    party: content.party ? String(content.party) : null,
+    items: rows(content.items, LINE),
+    posting: rows(d.posting, POSTS),
+  };
+}
+
+/** Both as they can be compared; null when the rejection can't be relied on. */
+function compared(rejected: Decision, now: Decision) {
+  if (!isSigned(rejected)) return null;
+  if (contentHashOf(rejected.snapshot ?? {}) !== rejected.contentHash)
+    return null;
+  const [was, is] = [essence(rejected), essence(now)];
+  return was && is ? { was, is } : null;
+}
+
+/** Whether `now` is what was rejected; null when that can't be told. */
+export function sameDraft(rejected: Decision, now: Decision): boolean | null {
+  const c = compared(rejected, now);
+  return c && canonicalJSON({ ...c.was }) === canonicalJSON({ ...c.is });
+}
+
+/**
+ * What changed since a rejection, from what was stored, for who decides; with
+ * nothing in it, only words did. Null when that can't be told.
+ */
+export function changedSince(
+  rejected: Decision,
+  now: Decision
+): ChangedSinceView | null {
+  const c = compared(rejected, now);
+  if (!c) return null;
+  const { was, is } = c;
+  /** The rows that the other one hasn't got. */
+  const less = (a: string[], b: string[]) => {
+    const left = [...b];
+    return a.filter((r) => {
+      const at = left.indexOf(r);
+      if (at >= 0) left.splice(at, 1);
+      return at < 0;
+    });
+  };
+  const rows = <T>(a: string[], b: string[]) => ({
+    was: less(a, b).map((r) => JSON.parse(r) as T),
+    now: less(b, a).map((r) => JSON.parse(r) as T),
+  });
+  const items = rows<ChangedLineView>(was.items, is.items);
+  const posting = rows<ChangedPostingView>(was.posting, is.posting);
+  return {
+    ...(was.date !== is.date ? { date: { was: was.date, now: is.date } } : {}),
+    ...(was.party !== is.party
+      ? { party: { was: was.party, now: is.party } }
+      : {}),
+    ...(items.was.length || items.now.length ? { items } : {}),
+    ...(posting.was.length || posting.now.length ? { posting } : {}),
+  };
+}
+
+/* ---- the rule ---- */
+
+/**
+ * Which rejection an approval gives way to; null when it counts. `records`:
+ * every decision on the document, from both ways of asking, those of batches
+ * too (`rejectionsOf`), and those of `alike`, for which the time doesn't
+ * matter. A Delegate's later rejection outweighs a person's approval too.
+ */
+export function overruledBy(
+  approved: Decision,
+  records: Decision[]
+): Overruled | null {
+  const rejected = rejectedOf(records, approved.action);
+  const last = rejected.find((r) => !r.as);
+  // At equal times, or without one, it isn't known to be the last word.
+  if (last && !(timeOf(approved) > timeOf(last)))
+    return { by: last.id, why: 'REJECTED_LATER' };
+  if (approved.approverKind === 'human') return null;
+  const person = rejected.find((r) => personDecides(r, approved));
+  return person
+    ? {
+        by: person.id,
+        why: 'NEEDS_PERSON',
+        ...(person.as ? { as: person.as } : {}),
+      }
+    : null;
+}
+
+/** Whether a rejection leaves `now` to a person, whoever is asked. */
+export const personDecides = (rejected: Decision, now: Decision): boolean =>
+  byPerson(rejected) &&
+  (now.action === 'cancel' ||
+    sameDraft(rejected, now) !== false ||
+    sameTotal(rejected, now));
+
+const DAY = 24 * 60 * 60 * 1000;
+const ALIKE_DAYS = 7;
+
+/**
+ * Type, party and total, as text; null when there is no total to go by. An
+ * entry has no party of its own. Goods without a value are left to `essence`.
+ */
+function partyAndTotal(d: Content): string | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  if (!content?.schemaName) return null;
+  const said = content.grandTotal ?? content.amount;
+  let total = said === undefined || said === null ? null : parseUnits(said);
+  if (total === null && d.posting) {
+    total = 0n;
+    for (const row of d.posting) total += parseUnits(row.debit) ?? 0n;
+  }
+  if (!total) return null;
+  return canonicalJSON([
+    d.action,
+    content.schemaName,
+    content.party ? String(content.party) : null,
+    String(total),
+  ]);
+}
+
+/**
+ * Not more than seven days before `now` was decided, or before today while it
+ * waits; a later one too, and one that doesn't say when.
+ */
+const recent = (rejected: Decision, now: Decision): boolean =>
+  !(timeOf(rejected) < (timeOf(now) || Date.now()) - ALIKE_DAYS * DAY);
+
+/** Rejected lately, with the same party and total. */
+function sameTotal(rejected: Decision, now: Decision): boolean {
+  const total = recent(rejected, now) ? partyAndTotal(rejected) : null;
+  return total !== null && total === partyAndTotal(now);
+}
+
+/* ---- reading them ---- */
+
+const keyOf = (d: Document) => `${d.schemaName}\u0000${d.name}`;
+const CHUNK = 500;
+const add = <T>(to: Map<string, T[]>, key: string, value: T) => {
+  const all = to.get(key);
+  if (all) all.push(value);
+  else to.set(key, [value]);
+};
+
+/**
+ * The rejected batches that hold each of `documents`, by `keyOf`; read once
+ * for all of them. By the stored status: one that was replaced while it waited,
+ * or that lapsed, was not rejected.
+ */
+async function batchRejections(
+  fyo: Fyo,
+  documents: Document[]
+): Promise<Map<string, Decision[]>> {
+  const out = new Map<string, Decision[]>();
+  const names = new Map<string, string[]>();
+  for (const { schemaName, name } of documents) add(names, schemaName, name);
+  const batches = new Map<string, BatchRecord | null>();
+  for (const [schemaName, all] of names)
+    for (let i = 0; i < all.length; i += CHUNK) {
+      const held = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['name', 'batch'],
+        filters: {
+          referenceType: schemaName,
+          referenceName: ['in', all.slice(i, i + CHUNK)],
+        },
+      })) as { name: string; batch: string }[];
+      const rejected: string[] = [];
+      for (const r of held) {
+        if (!batches.has(r.batch))
+          batches.set(r.batch, await getBatch(fyo, r.batch));
+        if (batches.get(r.batch)?.status === 'rejected') rejected.push(r.name);
+      }
+      for (let j = 0; j < rejected.length; j += CHUNK)
+        for (const row of (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+          fields: ['*'],
+          filters: { name: ['in', rejected.slice(j, j + CHUNK)] },
+        })) as Row[]) {
+          const item = rowToItem(row);
+          add(out, keyOf(item), batchDecision(batches.get(item.batch)!, item));
+        }
+    }
+  return out;
+}
+
+/**
+ * Every rejection of the document for this action, the newest first.
+ * `singles`: its own requests, where they are read already.
+ */
+export async function rejectionsOf(
+  fyo: Fyo,
+  of: Document & { action: ApprovalAction },
+  singles?: ApprovalRecord[]
+): Promise<Decision[]> {
+  const { schemaName, name, action } = of;
+  const own: Decision[] = (
+    singles ?? (await listApprovalRecords(fyo, { schemaName, name, action }))
+  ).filter((a) => a.schemaName === schemaName && a.name === name);
+  // A batch is asked for to post its documents, for nothing else.
+  if (action !== 'submit') return rejectedOf(own, action);
+  const inBatches = (await batchRejections(fyo, [of])).get(keyOf(of)) ?? [];
+  return rejectedOf([...own, ...inBatches], action);
+}
+
+/**
+ * The names of `all` that aren't there any more: discarded, or, an order, which
+ * is kept, cancelled.
+ */
+async function goneOf(
+  fyo: Fyo,
+  schemaName: string,
+  all: string[]
+): Promise<Set<string>> {
+  const gone = new Set(all);
+  const names = [...gone];
+  const order = schemaName === 'PurchaseOrder';
+  for (let i = 0; i < names.length; i += CHUNK)
+    for (const r of (await fyo.db.getAllRaw(schemaName, {
+      fields: order ? ['name', 'status'] : ['name'],
+      filters: { name: ['in', names.slice(i, i + CHUNK)] },
+    })) as { name: string; status?: string }[])
+      if (r.status !== 'cancelled') gone.delete(r.name);
+  return gone;
+}
+
+/**
+ * For each of `drafts`, by `keyOf`: a person's rejections of other drafts that
+ * leave it to a person, each with that draft's name (`as`): of the same party
+ * and total in the last seven days, or of the same essence and gone now. Read
+ * once for all of them, by what was stored, signed or not. One whose content
+ * can't be read isn't found: it would hold every draft of its type.
+ */
+async function alike(
+  fyo: Fyo,
+  drafts: (Decision & Document)[]
+): Promise<Map<string, Decision[]>> {
+  const out = new Map<string, Decision[]>();
+  const [same, total] = [
+    new Map<string, string[]>(),
+    new Map<string, string[]>(),
+  ];
+  const byKey = new Map<string, Decision & Document>();
+  const keysOf = (d: Content) => {
+    const e = essence(d);
+    return [e && canonicalJSON([d.action, { ...e }]), partyAndTotal(d)];
+  };
+  for (const d of drafts) {
+    if (d.action === 'cancel') continue;
+    byKey.set(keyOf(d), d);
+    const [e, p] = keysOf(d);
+    if (e) add(same, e, keyOf(d));
+    if (p) add(total, p, keyOf(d));
+  }
+  if (!same.size && !total.size) return out;
+  const found = (r: Decision, of: Document, gone: boolean) => {
+    if (r.action === 'cancel') return;
+    const [e, p] = keysOf(r);
+    const to = new Set([
+      ...((gone && e && same.get(e)) || []),
+      ...((p && total.get(p)) || []).filter((k) => recent(r, byKey.get(k)!)),
+    ]);
+    to.delete(keyOf(of));
+    if (!to.size || !byPerson(r)) return;
+    // A rejected batch can hold several of them.
+    for (const draft of to)
+      if (!out.get(draft)?.some((x) => x.id === r.id))
+        add(out, draft, { ...r, as: of.name });
+  };
+  // Only what can matter is read whole; a day more, whatever zone it is in.
+  const from =
+    Math.min(...drafts.map((d) => timeOf(d) || Date.now())) -
+    (ALIKE_DAYS + 1) * DAY;
+  const late = (at: unknown) => !(new Date(at as string).getTime() < from);
+  type Held = { name: string; referenceName: string; late: boolean };
+  const batches = new Map(
+    (await listBatches(fyo, { status: 'rejected' })).map((b) => [b.id, b])
+  );
+  const ids = [...batches.keys()];
+  for (const schemaName of new Set(drafts.map((d) => d.schemaName))) {
+    const singles = (
+      (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+        fields: ['name', 'referenceName', 'decidedAt'],
+        filters: { referenceType: schemaName, status: 'rejected' },
+      })) as Record<string, string>[]
+    ).map((r) => ({ ...r, late: late(r.decidedAt ?? NaN) } as unknown as Held));
+    const held: Held[] = [];
+    for (let i = 0; i < ids.length; i += CHUNK)
+      for (const r of (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['name', 'referenceName', 'batch'],
+        filters: {
+          referenceType: schemaName,
+          batch: ['in', ids.slice(i, i + CHUNK)],
+        },
+      })) as Record<string, string>[])
+        held.push({
+          name: r.name,
+          referenceName: r.referenceName,
+          late: late(batches.get(r.batch)!.decidedAt ?? NaN),
+        });
+    const gone = await goneOf(
+      fyo,
+      schemaName,
+      [...singles, ...held].map((r) => r.referenceName)
+    );
+    const matters = (r: Held) => r.late || gone.has(r.referenceName);
+    const own = singles.filter(matters).map((r) => r.name);
+    for (let i = 0; i < own.length; i += CHUNK)
+      for (const row of (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+        fields: ['name', 'action', 'snapshot', 'posting'],
+        filters: { name: ['in', own.slice(i, i + CHUNK)] },
+      })) as Row[]) {
+        // Read whole only where its content says that it matters.
+        const { snapshot, posting = null } = rowToItem(row);
+        const action = (row.action as ApprovalAction | null) ?? 'submit';
+        const keys = keysOf({ action, snapshot, posting });
+        if (!same.has(keys[0] ?? '') && !total.has(keys[1] ?? '')) continue;
+        const a = await getApproval(fyo, row.name as string);
+        if (a) found(a, a, gone.has(a.name));
+      }
+    const rows = held.filter(matters).map((r) => r.name);
+    for (let i = 0; i < rows.length; i += CHUNK)
+      for (const row of (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['*'],
+        filters: { name: ['in', rows.slice(i, i + CHUNK)] },
+      })) as Row[]) {
+        const item = rowToItem(row);
+        const batch = batches.get(item.batch)!;
+        found(batchDecision(batch, item), item, gone.has(item.name));
+      }
+  }
+  return out;
+}
+
+/**
+ * `own` with those of `alike`. A rejected batch can be in both: said once,
+ * where its rejection of the draft itself is enough.
+ */
+const withAlike = (
+  own: Decision[],
+  others: Decision[] | undefined,
+  now: Decision
+): Decision[] =>
+  others?.length
+    ? rejectedOf(
+        [
+          ...own,
+          ...others.filter(
+            (r) => !own.some((o) => o.id === r.id && personDecides(o, now))
+          ),
+        ],
+        now.action
+      )
+    : own;
+
+/** Which of them `overruledBy` named. */
+const rejectionOf = (over: Overruled, rejections: Decision[]): Decision =>
+  rejections.find((r) => r.id === over.by && r.as === over.as)!;
+
+/**
+ * What `overruledBy` is asked with for one approval of a draft: `own`
+ * (`rejectionsOf`), and `alike` only where that can matter, as it reads
+ * every rejection of the type: not once a person approved it.
+ */
+export async function rejectionsAgainst(
+  fyo: Fyo,
+  approved: Decision & Document,
+  own: Decision[]
+): Promise<Decision[]> {
+  if (approved.approverKind === 'human' || approved.action === 'cancel')
+    return own;
+  if (overruledBy(approved, own)) return own;
+  const others = await alike(fyo, [approved]);
+  return withAlike(own, others.get(keyOf(approved)), approved);
+}
+
+/**
+ * The same for each document of a batch by its item's id, read once for all.
+ * `batch`: with those of `alike`, for its decision.
+ */
+export async function rejectionsIn(
+  fyo: Fyo,
+  items: BatchItem[],
+  batch?: BatchRecord
+): Promise<Map<string, Decision[]>> {
+  if (!items.length) return new Map();
+  const all = await batchRejections(fyo, items);
+  const asked = new Set(items.map(keyOf));
+  const names = [...new Set(items.map((i) => i.name))];
+  for (let i = 0; i < names.length; i += CHUNK)
+    for (const r of (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+      fields: ['name', 'referenceType', 'referenceName'],
+      filters: {
+        status: 'rejected',
+        referenceName: ['in', names.slice(i, i + CHUNK)],
+      },
+    })) as Record<string, string>[]) {
+      const key = keyOf({ schemaName: r.referenceType, name: r.referenceName });
+      const a = asked.has(key) && (await getApproval(fyo, r.name));
+      if (a) add<Decision>(all, key, a);
+    }
+  const others = batch
+    ? await alike(
+        fyo,
+        items.map((i) => batchDecision(batch, i))
+      )
+    : null;
+  return new Map(
+    items.flatMap((i): [string, Decision[]][] => {
+      const own = rejectedOf(all.get(keyOf(i)) ?? [], 'submit');
+      const rejected = batch
+        ? withAlike(own, others?.get(keyOf(i)), batchDecision(batch, i))
+        : own;
+      return rejected.length ? [[i.id, rejected]] : [];
+    })
+  );
+}
+
+export interface TakenBack {
+  item: BatchItem;
+  over: Overruled;
+  rejection: Decision;
+}
+
+/**
+ * The documents of an approved batch, not posted by it yet, for which its
+ * approval no longer counts, in its order.
+ */
+export async function takenBackIn(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[],
+  read?: Map<string, Decision[]>
+): Promise<TakenBack[]> {
+  if (batch.status !== 'approved') return [];
+  const open = items.filter((i) => !i.consumedAt);
+  const rejections =
+    read ??
+    (await rejectionsIn(
+      fyo,
+      open,
+      batch.approverKind === 'human' ? undefined : batch
+    ));
+  return open.flatMap((item) => {
+    const rejected = rejections.get(item.id) ?? [];
+    const over = overruledBy(batchDecision(batch, item), rejected);
+    return over ? [{ item, over, rejection: rejectionOf(over, rejected) }] : [];
+  });
+}
+
+/* ---- what the agent and the approver are told ---- */
+
+/** Which rejection, for a view: read live, not signed. */
+export const overruledView = (
+  over: Overruled,
+  rejection: Decision
+): OverruledView => ({
+  ...over,
+  ...(rejection.batch ? { batch: true as const } : {}),
+  at: rejection.decidedAt,
+  approver: rejection.approverId,
+  reason: rejection.decisionReason,
+});
+
+/** Why a person's rejection leaves `now` to a person. */
+function stillWhy(rejection: Decision, now: Decision): string {
+  if (rejection.as) return `this draft is of the same type, party and total`;
+  const same = sameDraft(rejection, now);
+  return same === null
+    ? "Pacioli can't tell whether it was corrected since"
+    : same
+    ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
+    : `it still has the same party and total, less than ${ALIKE_DAYS} days later`;
+}
+
+/**
+ * Why an approval of a draft no longer counts, and how to go on: the same words
+ * at the posting gate and in the agent's views. Not a cancel's, which has its
+ * own way back (rejectedCancels.ts).
+ */
+export async function takenBackWords(
+  fyo: Fyo,
+  approved: Decision,
+  over: Overruled,
+  rejection: Decision,
+  fromUi = false
+): Promise<string> {
+  const on = await dateWords(fyo, rejection.decidedAt);
+  const where = `${rejection.batch ? 'batch ' : ''}${rejection.id}`;
+  const said = `(${[where, on, rejection.approverId ?? 'the approver']
+    .filter(Boolean)
+    .join(', ')}: “${rejection.decisionReason ?? 'no reason given'}”)`;
+  if (over.why === 'NEEDS_PERSON')
+    return `A person said no to ${
+      over.as ?? 'this draft'
+    } ${said}, and ${stillWhy(rejection, approved)}: the approval in ${
+      approved.id
+    } by a Delegate doesn't count. Ask for approval again, for a person to decide; tell the Human why it was rejected.`;
+  // Asked for alone, exactly what was rejected alone is refused (issue 328).
+  const refused =
+    !rejection.batch && rejection.contentHash === approved.contentHash;
+  return `A later decision said no to this draft ${said}: the earlier approval in ${
+    approved.id
+  } no longer counts. ${
+    refused
+      ? 'Tell the Human why it was rejected. Change the draft before asking again; only if the Human says nothing in it is wrong, discard it and make it again.'
+      : `Ask for approval again${
+          fromUi ? ' from the approval UI' : ''
+        }, or change the draft first; tell the Human why it was rejected.`
+  }`;
+}
+
+/** The posting gate: why `approved`, which verifies, allows nothing. */
+export async function takenBackError(
+  fyo: Fyo,
+  of: Document,
+  approved: Decision,
+  over: Overruled,
+  rejections: Decision[],
+  details: Record<string, unknown>,
+  fromUi = false
+): Promise<AgentToolError> {
+  const rejection = rejectionOf(over, rejections);
+  return new AgentToolError(
+    'APPROVAL_REJECTED',
+    `${of.schemaName} ${of.name}: ${await takenBackWords(
+      fyo,
+      approved,
+      over,
+      rejection,
+      fromUi
+    )} ${
+      approved.action === 'confirm'
+        ? 'Nothing was confirmed.'
+        : 'Nothing was posted.'
+    }`,
+    {
+      ...details,
+      reason: over.why,
+      approved: approved.id,
+      overruledBy: overruledView(over, rejection),
+      ...(over.why === 'NEEDS_PERSON' ? { needsPerson: true } : {}),
+    }
+  );
+}
+
+/**
+ * Approving a draft, alone or in a batch: refused early for what the gate would
+ * refuse later. Rejecting works for everybody who may decide.
+ */
+export async function assertDraftApprovable(
+  fyo: Fyo,
+  id: string,
+  documents: { of: Document; now: Decision; rejections: Decision[] }[]
+): Promise<void> {
+  const held = documents.flatMap(({ of, now, rejections }) => {
+    const over = overruledBy(now, rejections);
+    return over
+      ? [{ of, now, over, rejection: rejectionOf(over, rejections) }]
+      : [];
+  });
+  if (!held.length) return;
+  const first = held.find((h) => h.over.why === 'REJECTED_LATER');
+  const which = [
+    ...held
+      .slice(0, 5)
+      .map(({ of, now, over, rejection }) =>
+        first
+          ? `${of.schemaName} ${of.name} (${over.by})`
+          : `${of.schemaName} ${of.name}: a person rejected ${
+              over.as ?? 'it'
+            } in ${over.by}, and ${stillWhy(rejection, now)}`
+      ),
+    ...(held.length > 5 ? ['…'] : []),
+  ].join(first ? ', ' : '; ');
+  const list = held.map((h) => ({
+    schemaName: h.of.schemaName,
+    name: h.of.name,
+    rejected: h.over.by,
+    ...(h.over.as ? { as: h.over.as } : {}),
+  }));
+  if (!first)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `Approval ${id}: only a person can approve it now. ${which}. Nothing was approved; a Delegate may reject it.`,
+      {
+        field: 'approverKind',
+        reason: 'DRAFT_NEEDS_PERSON',
+        rejected: held[0].over.by,
+        documents: list,
+      }
+    );
+  const at = await dateWords(fyo, first.rejection.decidedAt, true);
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `Approval ${id} can't be approved yet: ${which} was rejected ${
+      at
+        ? `at ${at}, which is later than this computer's time now`
+        : 'without a time, so Pacioli can’t tell which decision is the later one'
+    }. An approval would count as the older decision and post nothing. Check the date and time of the computer. Nothing was approved.`,
+    {
+      field: 'id',
+      reason: 'REJECTED_LATER',
+      rejected: first.over.by,
+      documents: list,
+    }
+  );
+}
+
+const LISTED = 5;
+const asRejectedBefore = (r: Decision, now: Decision) => ({
+  id: r.id,
+  ...(r.batch ? { batch: true as const } : {}),
+  ...(r.as ? { as: r.as } : {}),
+  at: r.decidedAt,
+  by: r.approverId,
+  byKind: r.approverKind,
+  reason: r.decisionReason,
+  asked: r.requestReason,
+  changed: changedSince(r, now),
+});
+
+/**
+ * What the approver and the agent are told of a draft's rejections, read live
+ * and not signed. `a`: a request that can still be used.
+ */
+export async function draftRejections(
+  fyo: Fyo,
+  a: ApprovalRecord,
+  own: Decision[]
+): Promise<Pick<ApprovalView, 'rejectedBefore' | 'needsPerson' | 'overruled'>> {
+  const others = await alike(fyo, [a]);
+  const rejections = withAlike(own, others.get(keyOf(a)), a);
+  const over = a.status === 'approved' ? overruledBy(a, rejections) : null;
+  const rejection = over && rejectionOf(over, rejections);
+  const before = rejections.filter(
+    (r) => a.status === 'pending' || timeOf(r) < timeOf(a)
+  );
+  return {
+    ...(before.length
+      ? {
+          rejectedBefore: {
+            count: before.length,
+            askAgainFrom: null,
+            last: before.slice(0, LISTED).map((r) => asRejectedBefore(r, a)),
+          },
+        }
+      : {}),
+    ...(a.status === 'pending' && before.some((r) => personDecides(r, a))
+      ? { needsPerson: true as const }
+      : {}),
+    ...(over && rejection
+      ? {
+          overruled: {
+            ...overruledView(over, rejection),
+            words: await takenBackWords(
+              fyo,
+              a,
+              over,
+              rejection,
+              originOf(a) === 'approver'
+            ),
+          },
+        }
+      : {}),
+  };
+}
+
+const LISTED_IN_BATCH = 20;
+
+/** The same for the documents of a batch that it hasn't posted. */
+export async function batchRejectionsView(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[]
+): Promise<
+  Pick<BatchView, 'rejectedBefore' | 'needsPerson' | 'overruled' | 'leftOut'>
+> {
+  if (batch.supersededBy || batch.status === 'rejected') return {};
+  const open = items.filter((i) => !i.consumedAt);
+  const rejections = await rejectionsIn(fyo, open, batch);
+  if (!rejections.size) return {};
+  const drafts = await unposted(
+    fyo,
+    open.filter((i) => rejections.has(i.id))
+  );
+  const { out, taken, entry } = await leftOutOf(fyo, batch, open, rejections);
+  const nothingPosts =
+    entry || (out.size > 0 && out.size === (await unposted(fyo, open)).length);
+  const before = drafts.flatMap((item) => {
+    const now = batchDecision(batch, item);
+    const last = rejections
+      .get(item.id)!
+      .find((r) => batch.status === 'pending' || timeOf(r) < timeOf(now));
+    return last ? [{ item, now, last }] : [];
+  });
+  // Those that a person has to decide first: that is what to look at.
+  const shown = before
+    .map((b) => ({ ...b, same: personDecides(b.last, b.now) ? 0 : 1 }))
+    .sort((a, b) => a.same - b.same)
+    .slice(0, LISTED_IN_BATCH);
+  return {
+    ...(before.length
+      ? {
+          rejectedBefore: {
+            count: before.length,
+            documents: shown.map(({ item, now, last }) => ({
+              schemaName: item.schemaName,
+              name: item.name,
+              ...asRejectedBefore(last, now),
+            })),
+          },
+        }
+      : {}),
+    ...(batch.status === 'pending' &&
+    drafts.some((item) =>
+      rejections
+        .get(item.id)!
+        .some((r) => personDecides(r, batchDecision(batch, item)))
+    )
+      ? { needsPerson: true as const }
+      : {}),
+    ...(taken.length
+      ? {
+          overruled: await Promise.all(
+            taken
+              .slice(0, LISTED_IN_BATCH)
+              .map(async ({ item, over, rejection }) => ({
+                schemaName: item.schemaName,
+                name: item.name,
+                ...overruledView(over, rejection),
+                words: await takenBackWords(
+                  fyo,
+                  batchDecision(batch, item),
+                  over,
+                  rejection,
+                  originOf(batch) === 'approver'
+                ),
+              }))
+          ),
+          leftOut: {
+            count: out.size,
+            documents: [...out.values()].slice(0, LISTED_IN_BATCH),
+            ...(nothingPosts ? { nothingPosts: true as const } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** Those of `items` that aren't posted: drafts, and discarded ones. */
+export async function unposted(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<BatchItem[]> {
+  const posted = new Set<string>();
+  const names = new Map<string, string[]>();
+  for (const { schemaName, name } of items) add(names, schemaName, name);
+  for (const [schemaName, all] of names)
+    for (let i = 0; i < all.length; i += CHUNK)
+      for (const { name, submitted } of (await fyo.db.getAllRaw(schemaName, {
+        fields: ['name', 'submitted'],
+        filters: { name: ['in', all.slice(i, i + CHUNK)] },
+      })) as { name: string; submitted?: unknown }[])
+        if (Number(submitted ?? 0)) posted.add(keyOf({ schemaName, name }));
+  return items.filter((i) => !posted.has(keyOf(i)));
+}

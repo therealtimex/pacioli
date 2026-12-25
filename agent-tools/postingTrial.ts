@@ -160,7 +160,7 @@ export type PostingRefusal = {
   /** Drafts it may be waiting for (draftsBefore), when there are any. */
   waitsFor?: DraftRef[];
 };
-type DraftRef = { schemaName: string; name: string };
+export type DraftRef = { schemaName: string; name: string };
 
 /** Posting's own words and code. An error that is no refusal is thrown. */
 function refusalOf(

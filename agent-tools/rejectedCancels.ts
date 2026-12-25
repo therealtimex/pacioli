@@ -7,18 +7,20 @@
  *   names the newest rejection and says what is different now.
  * - After the second rejection the agent waits, so that nobody is asked until
  *   they give in. Counted per document, whoever asked and for whatever content.
- * - The last decision counts. An approval older than a rejection cancels
- *   nothing, and a Delegate can't overturn a person. Both are held at deciding
- *   and at the posting gate, by what is signed (`decidedAt`, `approverKind`).
+ * - The last decision counts (lastDecision.ts). An approval older than a
+ *   rejection cancels nothing, and a Delegate can't overturn a person. Both are
+ *   held at deciding and at the posting gate, by what is signed (`decidedAt`,
+ *   `approverKind`).
  *
  * Nothing is stored for it: it is all read from the approvals.
  */
 import type { Fyo } from 'fyo';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import type { ApprovalRecord, ApproverKind } from './approvals';
-import { approvalSignatureCheck, approverToken } from './approvals';
 import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError } from './errors';
+import { byPerson, overruledBy, rejectedOf, timeOf } from './lastDecision';
+import type { Overruled } from './lastDecision';
 import type { RejectedBeforeView } from './viewTypes';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -28,23 +30,9 @@ const waitAfter = (count: number) =>
 /** The page and the agent get this many, with the count of all. */
 const LISTED = 5;
 
-const timeOf = (a: Pick<ApprovalRecord, 'decidedAt'>) =>
-  Date.parse(a.decidedAt ?? '');
-const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
-
-/**
- * The rejected ones among a document's cancel requests, the last decided
- * first. One that doesn't say when (written outside Pacioli) comes before all.
- */
-export function rejectedCancels(records: ApprovalRecord[]): ApprovalRecord[] {
-  const at = (a: ApprovalRecord) => {
-    const time = timeOf(a);
-    return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
-  };
-  return records
-    .filter((a) => a.action === 'cancel' && a.status === 'rejected')
-    .sort((a, b) => at(b) - at(a) || seq(b.id) - seq(a.id));
-}
+/** The rejected ones among a document's cancel requests, the newest first. */
+export const rejectedCancels = (records: ApprovalRecord[]): ApprovalRecord[] =>
+  rejectedOf(records, 'cancel');
 
 /** Not before this time; null when it may be asked for now. */
 function askAgainFrom(rejected: ApprovalRecord[]): string | null {
@@ -56,27 +44,12 @@ function askAgainFrom(rejected: ApprovalRecord[]): string | null {
   return Date.now() < from ? new Date(from).toISOString() : null;
 }
 
-/**
- * Whether a person rejected it. A Delegate did only where the signature says
- * so: a record that can't say who counts as a person's.
- */
-function byPerson(a: ApprovalRecord): boolean {
-  if (a.approverKind !== 'delegate') return true;
-  let token: string | null = null;
-  try {
-    token = approverToken();
-  } catch {
-    token = null;
-  }
-  return !token || approvalSignatureCheck(token, a) !== 'valid';
-}
-
 const MONTHS =
   'January February March April May June July August September October November December'.split(
     ' '
   );
 /** `25 December 2026` or, with the time, `25 December 2026, 10:00 (UTC)`. */
-async function dateWords(fyo: Fyo, iso: string | null, time = false) {
+export async function dateWords(fyo: Fyo, iso: string | null, time = false) {
   if (!iso) return null;
   const { timeZone } = await companyTimeZone(fyo);
   // Never a time that is still too early: the next whole minute.
@@ -161,7 +134,7 @@ export function assertRejectedNotNamed(rejected: string | null): void {
   if (rejected === null) return;
   throw new AgentToolError(
     'VALIDATION_ERROR',
-    'rejected: only a cancel can be asked for again after a rejection. For a draft: change it before asking again, or, if nothing in it is wrong, discard it and make it again. Nothing was requested.',
+    'rejected: only a cancel can be asked for again after a rejection. For a draft: tell the Human why it was rejected, and change it before asking again; only if the Human says nothing in it is wrong, discard it and make it again. Nothing was requested.',
     { field: 'rejected' }
   );
 }
@@ -203,29 +176,6 @@ export async function assertWaited(
   const rejected = rejectedCancels(records);
   if (rejected.length && askAgainFrom(rejected))
     throw await rejectedError(fyo, of, rejected, { named: true });
-}
-
-type Overruled = { by: string; why: 'REJECTED_LATER' | 'NEEDS_PERSON' };
-
-/**
- * Which rejection an approved cancel gives way to; null when it counts.
- * `records`: every cancel request of the document, from both ways of asking.
- * A rejection counts whether or not its signature verifies, and a Delegate's
- * later one outweighs a person's approval too: a rejection only refuses.
- */
-export function overruledBy(
-  approved: ApprovalRecord,
-  records: ApprovalRecord[]
-): Overruled | null {
-  if (approved.action !== 'cancel') return null;
-  const rejected = rejectedCancels(records);
-  if (!rejected.length) return null;
-  // At equal times, or without one, it isn't known to be the last word.
-  if (!(timeOf(approved) > timeOf(rejected[0])))
-    return { by: rejected[0].id, why: 'REJECTED_LATER' };
-  const person =
-    approved.approverKind === 'human' ? undefined : rejected.find(byPerson);
-  return person ? { by: person.id, why: 'NEEDS_PERSON' } : null;
 }
 
 /** The posting gate: why `approved`, which verifies, cancels nothing. */

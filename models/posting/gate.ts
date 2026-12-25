@@ -109,6 +109,8 @@ export type PostingDecision =
       /** Machine-readable, e.g. APPROVAL_REQUIRED. */
       code: string;
       message: string;
+      /** Issue 383: more about a refused confirm, for who asked. */
+      details?: Record<string, unknown>;
     };
 
 export interface PostingGate {
@@ -622,7 +624,8 @@ export async function checkConfirmGate(
         ? decision.message
         : `${label}: the approval gate "${gate.id}" did not allow the confirm.`,
       contentHash,
-      gate.id
+      gate.id,
+      decision && decision.allow === false ? decision.details : undefined
     );
   }
   return decision.ref === SIGN_OFF_NOT_REQUIRED ? null : decision.ref;

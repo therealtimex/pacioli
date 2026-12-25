@@ -27,8 +27,10 @@ import type { DistributionCheck } from './distributionChecks';
 import type { VatWrongSideMark } from './vatSide';
 import type {
   ApprovalView,
+  BatchView,
   RejectedBeforeView,
 } from '../../../agent-tools/viewTypes';
+import type { WontPost } from './statusShown';
 export type { ApprovalView, RejectedBeforeView };
 import type {
   BudgetApprovalFacts,
@@ -64,7 +66,13 @@ export interface Decision {
    * earlierKey and noKey can't be checked with it: neither valid nor
    * called tampered, and they post nothing (approved again).
    */
-  signatureCheck?: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | 'rulesDropped' | null;
+  signatureCheck?:
+    | 'valid'
+    | 'invalid'
+    | 'earlierKey'
+    | 'noKey'
+    | 'rulesDropped'
+    | null;
   /**
    * #11: the approver drafted it themselves in the UI and approved it
    * (stored by the approval core and covered by its signature).
@@ -582,6 +590,12 @@ export interface TillDiscount {
 export interface Batch extends RulesView {
   /** Issue 263: apart by a payment's rounding alone, proved by the server. */
   roundedApart?: { difference: string };
+  /** Issue 383: which of it a later rejection took back; read live. */
+  overruled?: BatchView['overruled'];
+  leftOut?: BatchView['leftOut'];
+  /** Issue 383: which of it were rejected before; read live. */
+  rejectedBefore?: BatchView['rejectedBefore'];
+  needsPerson?: true;
   id: string;
   kind: 'batch';
   action: string;
@@ -709,7 +723,10 @@ export interface Batch extends RulesView {
   /** Issue 287: its documents with VAT on 133 this company can't deduct. */
   vatsNotDeducted?: ({ schemaName: string; name: string } & VatNotDeducted)[];
   /** Issue 321: its sales with VAT though it is paid on revenue. */
-  vatsOnDirectSales?: ({ schemaName: string; name: string } & VatOnDirectSale)[];
+  vatsOnDirectSales?: ({
+    schemaName: string;
+    name: string;
+  } & VatOnDirectSale)[];
   /** Issue 287: its bills whose VAT is in the cost. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
   /** Issue 340: its VAT invoices entered in parts; display only. */
@@ -1226,7 +1243,7 @@ export interface Approval extends RulesView {
     original?: string;
     /** A journal entry's income for members, and who it names. */
     income?: 'party' | 'nobody' | 'several';
-    agreement:{ began: string; ended: string | null } | null;
+    agreement: { began: string; ended: string | null } | null;
   };
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
@@ -1818,12 +1835,7 @@ export function cantPostWarning(
       : []),
     // The other ways out say it themselves; a till's batch asks again for
     // the same documents, so rejecting it is no way out.
-    ...(discount &&
-    !goods &&
-    !invoice &&
-    !entry &&
-    pending &&
-    kind !== 'Till'
+    ...(discount && !goods && !invoice && !entry && pending && kind !== 'Till'
       ? [`cantPost.reject${kind}`]
       : []),
   ];
@@ -2189,6 +2201,8 @@ export interface ListRow {
   cantPost?: boolean;
   /** Issue 328: its badge reads "Approved · cancellation blocked". */
   overruled?: boolean;
+  /** Issue 383: its badge reads "Approved · won’t post". */
+  wontPost?: WontPost;
   /** Issue 354: a single's `staleCause`. */
   staleCause?: StaleCause;
   /** Its draft was discarded after a refused submit: it posts nothing. */
@@ -2197,11 +2211,28 @@ export interface ListRow {
   askedAgainAs: string | null;
 }
 
+/** Issue 383: what a later rejection leaves of it, for its badge. */
+export const batchWontPost = (
+  b: Pick<Batch, 'leftOut'>
+): WontPost | undefined =>
+  b.leftOut && (b.leftOut.nothingPosts ?? b.leftOut.count);
+export const approvalWontPost = (
+  a: Pick<Approval, 'overruled' | 'action'>
+): WontPost | undefined =>
+  !a.overruled || a.action === 'cancel'
+    ? undefined
+    : a.action === 'confirm'
+    ? 'use'
+    : true;
+
 export function batchRow(b: Batch): ListRow {
   const flags: string[] = [];
   if (batchBalanceIssue(b)) flags.push('flag.unbalanced');
   if (b.summary?.unbalanced?.length) flags.push('flag.unbalancedDocs');
   if (!b.integrity?.ok) flags.push('flag.integrity');
+  // Issue 383: some of it was rejected before.
+  if (b.rejectedBefore && b.status === 'pending')
+    flags.push('flag.rejectedBefore');
   return {
     id: b.id,
     kind: 'batch',
@@ -2238,6 +2269,7 @@ export function batchRow(b: Batch): ListRow {
     closesStale: b.status === 'pending' ? staleCloses(b).length : 0,
     outOfDate: batchOutOfDate(b),
     cantPost: batchCantPost(b),
+    ...(b.leftOut ? { wontPost: batchWontPost(b) } : {}),
     lapsed: isLapsed(b),
     askedAgainAs: null,
   };
@@ -2289,7 +2321,10 @@ export function approvalRow(a: Approval): ListRow {
     closesStale: a.status === 'pending' && a.closingStale ? 1 : 0,
     outOfDate: approvalOutOfDate(a),
     ...(a.staleCause ? { staleCause: a.staleCause } : {}),
-    ...(a.overruled ? { overruled: true } : {}),
+    ...(a.overruled && a.action === 'cancel' ? { overruled: true } : {}),
+    ...(a.overruled && a.action !== 'cancel'
+      ? { wontPost: approvalWontPost(a) }
+      : {}),
     lapsed: isLapsed(a),
     askedAgainAs: a.askedAgainAs ?? null,
   };
@@ -3482,11 +3517,14 @@ export function postingNotice(r: {
   needsSecondApprover?: true;
   rulesNotMet?: string;
   rulesUnverified?: string;
-  overruled?: ApprovalView['overruled'];
+  overruled?: unknown;
+  /** Issue 383: a batch posts its others. */
+  leftOut?: Batch['leftOut'];
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
-  // Issue 328: nor a cancel that a rejection overrules.
-  if (r.overruled) return null;
+  // Issues 328, 383: nor what a rejection overrules.
+  if (r.leftOut ? r.leftOut.nothingPosts : r.overruled) return null;
+  const documents = r.documents - (r.leftOut?.count ?? 0);
   // Issue 359: nor what the approval rules hold back.
   if (isHeldByRules(r)) return null;
   // A lapsed approval or batch posts nothing: no next step to offer.
@@ -3500,11 +3538,11 @@ export function postingNotice(r: {
   if (r.effectiveStatus === 'unverifiable') return null;
   // Issue 199: nor one that needs a second approver first.
   if (r.needsSecondApprover) return null;
-  if (r.posted >= r.documents) return null;
+  if (r.posted >= documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
     posted: r.posted,
-    documents: r.documents,
+    documents,
   };
 }
 

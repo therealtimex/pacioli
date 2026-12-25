@@ -16,7 +16,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { listApprovalRecords } from './approvals';
 import { AgentToolError } from './errors';
-import { overruledBy } from './rejectedCancels';
+import { overruledBy } from './lastDecision';
 import { recordApproverAction } from './selfApproval';
 
 export const HOUSEHOLD_OWNER_ANSWER = 'HouseholdOwnerAnswer';

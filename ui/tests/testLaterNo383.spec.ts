@@ -1,0 +1,368 @@
+/**
+ * Issue 383: a later no takes back an earlier yes. What the approver reads of
+ * it: on a draft rejected before, on an approval that no longer counts, and
+ * on a batch that holds either. Names are made up.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { translate, translateCount } from '../src/lib/i18n';
+import { shownStatus } from '../src/lib/statusShown';
+import type { Batch, RejectedBeforeView } from '../src/lib/view';
+import { mountPage, textOf } from './sfc';
+
+type Params = Record<string, string | number>;
+const LANGS = ['en', 'vi', 'pl'] as const;
+const words = (lang: typeof LANGS[number]) => ({
+  t: (key: string, p?: Params) => translate(lang, key, p),
+  tn: (key: string, n: number, p?: Params) => translateCount(lang, key, n, p),
+});
+
+/** The session needs a browser's language, so its users load after this. */
+function signIn() {
+  if (typeof navigator === 'undefined')
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { language: 'en' },
+    });
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { session } =
+    require('../src/lib/session') as typeof import('../src/lib/session');
+  Object.assign(session, {
+    role: 'approver',
+    name: 'Lan Sample',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+  });
+}
+signIn();
+/* eslint-disable @typescript-eslint/no-var-requires */
+const {
+  batchRejectedAbove,
+  cancelNotApprovable,
+  changedRows,
+  changedShort,
+  overruledWords,
+  rejectedBeforeAbove,
+} = require('../src/lib/rejectedBefore') as typeof import('../src/lib/rejectedBefore');
+const { postingWords } =
+  require('../src/lib/review') as typeof import('../src/lib/review');
+const { approvalRow, batchRow, postingNotice } =
+  require('../src/lib/view') as typeof import('../src/lib/view');
+/* eslint-enable @typescript-eslint/no-var-requires */
+
+type Last = RejectedBeforeView['last'][number];
+const row = (more: Partial<Last> = {}): Last => ({
+  id: 'APR-1001',
+  at: '2026-12-11T10:00:00.000Z',
+  by: 'Mai Sample',
+  byKind: 'human',
+  reason: 'Wrong date.',
+  asked: 'The March delivery.',
+  changed: {},
+  ...more,
+});
+const before = (last: Last): RejectedBeforeView => ({
+  count: 1,
+  askAgainFrom: null,
+  last: [last],
+});
+const item = (rate: string) => ({
+  item: 'Beans',
+  account: 'Sales',
+  quantity: '10',
+  rate,
+  tax: null,
+});
+const posts = (account: string, debit: string, credit: string) => ({
+  account,
+  party: null,
+  debit,
+  credit,
+});
+const CHANGED: Last['changed'] = {
+  date: { was: '2026-12-01', now: '2026-12-10' },
+  party: { was: null, now: 'Corner Cafe' },
+  items: { was: [item('9')], now: [] },
+  posting: {
+    was: [posts('Debtors', '90', '0')],
+    now: Array.from({ length: 7 }, (_, n) => posts(`A${n}`, '0', '95.5')),
+  },
+};
+const read = (file: string) =>
+  fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8');
+
+test('383: what changed since, in a sentence and line by line', (t) => {
+  const { t: en } = words('en');
+  t.equal(
+    rejectedBeforeAbove(before(row({ changed: CHANGED })), 'Put right.', {
+      t: en,
+      tn: words('en').tn,
+    }),
+    '1 time, on 2026-12-11 by Mai Sample: “Wrong date”. The agent now writes: “Put right”. Changed since then: date, customer or supplier, lines, amounts on accounts.'
+  );
+  t.match(changedShort({}, en), /have stayed the same/);
+  t.match(changedShort(null, en), /can’t be shown/);
+  t.deepEqual(changedRows(CHANGED, en), [
+    { what: 'Date', was: ['2026-12-01'], now: ['2026-12-10'] },
+    { what: 'Customer or supplier', was: ['none'], now: ['Corner Cafe'] },
+    { what: 'Lines', was: ['Beans, 10 × 9, Sales'], now: ['none'] },
+    {
+      what: 'Amounts on accounts',
+      was: ['Debtors, 90.00 Dr'],
+      now: [...[0, 1, 2, 3, 4].map((n) => `A${n}, 95.50 Cr`), 'and 2 more'],
+    },
+  ]);
+  t.deepEqual(changedRows({}, en), []);
+  t.deepEqual(changedRows(null, en), []);
+  for (const lang of LANGS)
+    for (const text of [
+      ...changedRows(CHANGED, words(lang).t).flatMap((r) => [
+        r.what,
+        ...r.was,
+        ...r.now,
+      ]),
+      changedShort(CHANGED, words(lang).t),
+      changedShort({}, words(lang).t),
+      changedShort(null, words(lang).t),
+    ])
+      t.notOk(/[{}]|rejectedBefore\./.test(text), `${lang}: ${text}`);
+  t.end();
+});
+
+test('383: an approval that no longer counts: words, badge, next step', async (t) => {
+  for (const lang of LANGS)
+    for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {
+      const of = { by: 'APB-1009', why };
+      const text = overruledWords(of, words(lang).t, null, true);
+      t.notOk(/[{}]|rejectedBefore\./.test(text), text);
+      t.ok(text.includes('APB-1009'));
+      t.notEqual(text, overruledWords(of, words(lang).t, null), 'its own');
+    }
+  const r = { status: 'approved', effectiveStatus: 'approved' };
+  t.equal(shownStatus({ ...r, wontPost: true }), 'wontPost');
+  t.equal(shownStatus({ ...r, wontPost: 'use' }), 'wontUse');
+  t.equal(shownStatus({ ...r, wontPost: 2 }), 'someWontPost');
+  t.equal(
+    shownStatus({ ...r, wontPost: true, askedAgainAs: 'APR-2' }),
+    'askedAgain'
+  );
+  t.equal(
+    shownStatus({ ...r, effectiveStatus: 'posted', wontPost: true }),
+    'posted'
+  );
+  const a = (action: string) => {
+    const got = approvalRow({
+      ...r,
+      id: 'APR-1',
+      action,
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1',
+      snapshot: {},
+      overruled: { by: 'APR-2', why: 'REJECTED_LATER' },
+    } as never);
+    return [got.overruled, got.wontPost];
+  };
+  t.deepEqual(a('submit'), [undefined, true]);
+  t.deepEqual(a('confirm'), [undefined, 'use']);
+  for (const [wontPost, says] of [
+    [true, 'Approved · won’t post'],
+    ['use', 'Approved · can’t be used'],
+    [2, 'Approved · 2 won’t post'],
+  ] as const) {
+    const badge = await mount('StatusBadge', { ...r, wontPost });
+    t.equal(textOf(badge.root).trim(), says);
+    badge.unmount();
+  }
+  t.deepEqual(a('cancel'), [true, undefined]);
+  t.end();
+});
+
+const batch = (more: object) =>
+  ({
+    id: 'APB-1',
+    kind: 'batch',
+    action: 'submit',
+    status: 'approved',
+    effectiveStatus: 'approved',
+    integrity: { ok: true },
+    documents: 5,
+    posted: 0,
+    summary: { bySchema: {}, totals: {}, unbalanced: [], partial: [] },
+    decision: { decision: 'approve' },
+    ...more,
+  } as unknown as Batch);
+const LEFT = {
+  count: 2,
+  documents: [
+    { schemaName: 'SalesInvoice', name: 'S-2', why: 'overruled', by: 'APR-9' },
+    { schemaName: 'Payment', name: 'P-4', why: 'waitsFor', on: 'S-2' },
+  ],
+};
+
+test('383: a batch: what is left out isn’t waited for', (t) => {
+  t.deepEqual(postingNotice(batch({ leftOut: LEFT })), {
+    key: 'posting.next',
+    posted: 0,
+    documents: 3,
+  });
+  t.equal(postingNotice(batch({ leftOut: LEFT, posted: 3 })), null, 'done');
+  const none = batch({ leftOut: { ...LEFT, nothingPosts: true } });
+  t.equal(postingNotice(none), null, 'nothing is to come');
+  t.equal(batchRow(none).wontPost, true);
+  t.equal(batchRow(batch({ leftOut: LEFT })).wontPost, 2);
+  const next = {
+    batch: true,
+    posted: 0,
+    documents: 3,
+    effectiveStatus: 'approved',
+  };
+  t.equal(
+    postingWords(words('en').t, { ...next, others: true }),
+    'Your agent posts the others next'
+  );
+  t.equal(postingWords(words('en').t, next), 'Your agent posts it next');
+  const rejectedBefore = { count: 1, documents: [] };
+  t.deepEqual(batchRow(batch({ status: 'pending', rejectedBefore })).flags, [
+    'flag.rejectedBefore',
+  ]);
+  t.end();
+});
+
+const mount = (name: string, props: Record<string, unknown>) => {
+  signIn();
+  return mountPage(path.join(__dirname, `../src/components/${name}.vue`), {
+    props,
+  });
+};
+
+test('383: a batch: what the page says of both', async (t) => {
+  for (const [more, says] of [
+    [{}, /The others can still be posted/],
+    [{ nothingPosts: true }, /Nothing more of this batch will be posted/],
+  ] as const) {
+    const page = await mount('TakenBackNotice', {
+      batch: batch({ leftOut: { ...LEFT, count: 4, ...more } }),
+    });
+    const text = page.text('batch-taken-back');
+    t.match(text, says);
+    t.match(text, /4 documents of this batch won’t be posted/);
+    t.match(text, /S-2\s*:\s*Rejected too, and that counts\. See\s*APR-9/);
+    t.match(text, /P-4\s*:\s*It waits for S-2/);
+    t.match(text, /and 2 more/);
+    page.unmount();
+  }
+  const rejected = {
+    count: 3,
+    documents: [{ ...row(), schemaName: 'SalesInvoice', name: 'S-2' }],
+  };
+  const list = await mount('RejectedInBatch', { rejected });
+  const text = list.text('rejected-in-batch');
+  for (const part of ['S-2', 'Wrong date.', 'APR-1001', 'stayed the same'])
+    t.ok(text.includes(part), part);
+  t.match(text, /2 more documents that were rejected before aren’t shown/);
+  list.unmount();
+  for (const lang of LANGS) {
+    const above = batchRejectedAbove(rejected, words(lang));
+    t.ok(above.includes('S-2') && above.includes('Wrong date'), above);
+    t.notOk(/[{}]|rejectedBefore\./.test(above));
+  }
+  const page = read('pages/BatchDetail.vue');
+  t.ok(page.includes(':rejected-by-person="!!batch.needsPerson"'));
+  t.ok(page.includes('target="rejected-in-batch-heading"'));
+  t.end();
+});
+
+test('383: a draft’s own list says what changed', async (t) => {
+  const page = await mount('RejectedBefore', {
+    rejected: before(row({ changed: CHANGED })),
+    draft: true,
+  });
+  const text = page.text('rejected-before');
+  t.match(text, /This document was rejected before/);
+  t.match(text, /Changed since then: date/);
+  t.match(text, /Date\s*Before\s*2026-12-01\s*Now\s*2026-12-10/);
+  t.equal(page.byTest('changed-since-row').length, 4);
+  page.unmount();
+  t.end();
+});
+
+test('383: discarded and made again', async (t) => {
+  const last = row({ as: 'S-1' });
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const over = { by: 'APR-9', why: 'NEEDS_PERSON' as const, as: 'S-1' };
+    for (const text of [
+      rejectedBeforeAbove(before(last), 'Again.', w),
+      batchRejectedAbove(
+        {
+          count: 1,
+          documents: [{ ...last, schemaName: 'SalesInvoice', name: 'S-2' }],
+        },
+        w
+      ),
+      overruledWords(over, w.t, 'APR-10', true),
+      cancelNotApprovable({ reason: 'NEEDS_PERSON', overruledBy: over }, w.t) ??
+        '',
+    ]) {
+      t.ok(text.includes('S-1'), text);
+      t.notOk(/[{}]|rejectedBefore\./.test(text));
+    }
+  }
+  const says = /The document rejected then was S-1/;
+  const alone = await mount('RejectedBefore', {
+    rejected: before(last),
+    draft: true,
+  });
+  t.match(alone.text('rejected-before'), says);
+  t.match(alone.text('rejected-before'), /A document like this one was/);
+  alone.unmount();
+  const inBatch = await mount('RejectedInBatch', {
+    rejected: {
+      count: 1,
+      documents: [{ ...last, schemaName: 'SalesInvoice', name: 'S-2' }],
+    },
+  });
+  t.match(inBatch.text('rejected-in-batch'), says);
+  inBatch.unmount();
+  const [first] = LEFT.documents;
+  const left = await mount('TakenBackNotice', {
+    batch: batch({
+      leftOut: { count: 1, documents: [{ ...first, as: 'S-1' }] },
+    }),
+  });
+  t.match(
+    left.text('batch-taken-back'),
+    /S-2\s*:\s*A person rejected S-1, a document like it, so a person must approve it\. See\s*APR-9/
+  );
+  left.unmount();
+  t.end();
+});
+
+test('383: refusals in words', (t) => {
+  for (const lang of LANGS) {
+    const { t: tt } = words(lang);
+    const said = (details: object) => cancelNotApprovable(details, tt) ?? '';
+    const overruledBy = { by: 'APB-1009' };
+    for (const [details, part] of [
+      [{ reason: 'DRAFT_NEEDS_PERSON', documents: [{ name: 'S-2' }] }, 'S-2'],
+      [
+        {
+          reason: 'JOURNAL_ENTRY_TAKEN_BACK',
+          notPosted: [{ name: 'JV-3' }],
+          overruledBy,
+        },
+        'JV-3',
+      ],
+      [{ reason: 'REJECTED_LATER', overruledBy }, 'APB-1009'],
+      [{ reason: 'NEEDS_PERSON', overruledBy }, 'APB-1009'],
+    ] as const) {
+      t.ok(said(details).includes(part), said(details));
+      t.notOk(/[{}]|rejectedBefore\./.test(said(details)));
+    }
+  }
+  t.equal(cancelNotApprovable({}, words('en').t), null);
+  t.end();
+});

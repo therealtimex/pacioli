@@ -175,6 +175,35 @@ for (const m of METHODS) {
       );
     });
   });
+  test(`383 ${m}: one of the set rejected later: neither posts`, async (t) => {
+    const { g, bill } = await start();
+    const set = await draft(g, bill);
+    await gatedly(async () => {
+      const id = await ask(g, refsOf(set));
+      const before = await counts(g);
+      const { batch } = await g.write('request_batch_approval', {
+        documents: refsOf([set[0]]),
+      });
+      await decideBatch(
+        g.fyo,
+        batch.id,
+        {
+          decision: 'reject',
+          approverId: 'Chủ',
+          approverKind: 'human',
+          reason: 'no',
+        },
+        TOKEN
+      );
+      const said = await g.write('submit_batch', { batchId: id }).then(
+        () => null,
+        (e: Any) => e
+      );
+      t.equal(said?.details?.reason, 'JOURNAL_ENTRY_TAKEN_BACK');
+      t.deepEqual(await counts(g), before);
+      t.equal(await used(g), 0);
+    });
+  });
   test(`#301 ${m}: between others, limits`, async (t) => {
     const { g, bill } = await start();
     const set = await draft(g, bill);

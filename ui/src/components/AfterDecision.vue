@@ -33,6 +33,8 @@ const props = defineProps<{
   cantPost?: boolean;
   /** Issue 359: held back by the approval rules, as their card says. */
   held?: boolean;
+  /** Issue 383: a batch: some of it doesn't post, the others do. */
+  others?: boolean;
   /** The decision was already recorded (a replay): said after the line. */
   replayed?: boolean;
   /**
@@ -62,6 +64,7 @@ const line = computed(() => {
           draftedBy: props.draftedBy,
           cantPost: props.cantPost,
           held: props.held,
+          others: props.others,
         })
       : '';
   return posting ? `${who} · ${posting}` : who;

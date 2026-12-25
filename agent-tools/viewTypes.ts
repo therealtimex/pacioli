@@ -753,7 +753,61 @@ export interface RulesView {
   rulesUnverified?: string;
 }
 
-/** Issue 328: the rejections of a document's cancel before this request. */
+export interface ChangedLineView {
+  item: string | null;
+  account: string | null;
+  quantity: string | null;
+  rate: string | null;
+  tax: string | null;
+}
+export interface ChangedPostingView {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+}
+/**
+ * Issue 383: what of a draft changed since it was rejected, from what was
+ * stored then: only the rows that differ. Empty: only words did.
+ */
+export interface ChangedSinceView {
+  date?: { was: string; now: string };
+  party?: { was: string | null; now: string | null };
+  items?: { was: ChangedLineView[]; now: ChangedLineView[] };
+  posting?: { was: ChangedPostingView[]; now: ChangedPostingView[] };
+}
+
+/**
+ * Issues 328, 383: approved, but it posts, confirms or cancels nothing: the
+ * rejection `by` counts instead. The rest is there for a draft only.
+ */
+export interface OverruledView {
+  by: string;
+  why: 'REJECTED_LATER' | 'NEEDS_PERSON';
+  /** `by` is a batch that held it. */
+  batch?: true;
+  /** `by` is of another draft of the same type, party and total: its name. */
+  as?: string;
+  at?: string | null;
+  approver?: string | null;
+  reason?: string | null;
+  /** The agent's: why, and how to go on, as the posting gate says it. */
+  words?: string;
+}
+
+/** Issue 383: a document of a batch that its approval doesn't post any more. */
+export interface NotPostedView {
+  schemaName: string;
+  name: string;
+  /** Rejected later, in `by`; or it names a draft that is left out, `on`. */
+  why: 'overruled' | 'waitsFor';
+  by?: string;
+  /** As OverruledView's. */
+  as?: string;
+  on?: string;
+}
+
+/** Issues 328, 383: the rejections of a document before this request. */
 export interface RejectedBeforeView {
   /** All of them; `last` has the newest five, newest first. */
   count: number;
@@ -771,6 +825,15 @@ export interface RejectedBeforeView {
     reason: string | null;
     /** What the agent had written when it asked. */
     asked: string;
+    /** Issue 383: rejected in a batch that held it; `id` is the batch's. */
+    batch?: true;
+    /**
+     * Issue 383: another draft was rejected, by this name, of the same type,
+     * party and total.
+     */
+    as?: string;
+    /** Issue 383: a draft's changes since; null when that can't be told. */
+    changed?: ChangedSinceView | null;
   }[];
 }
 
@@ -820,12 +883,11 @@ export interface ApprovalView extends RulesView {
   } | null;
   /** #87 S3-4: a newer request for the same document and action. */
   askedAgainAs: string | null;
-  /** Issue 328: a cancel's earlier rejections. Display only, read live. */
+  /** Issues 328, 383: its earlier rejections. Display only, read live. */
   rejectedBefore?: RejectedBeforeView;
-  /** Issue 328: a person rejected this cancel before, so one decides it. */
+  /** Issues 328, 383: a person rejected it before, so one decides it. */
   needsPerson?: true;
-  /** Issue 328: approved, but it cancels nothing: a rejection counts instead. */
-  overruled?: { by: string; why: 'REJECTED_LATER' | 'NEEDS_PERSON' };
+  overruled?: OverruledView;
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
@@ -2135,6 +2197,29 @@ export interface BatchView extends RulesView {
    * asked for again.
    */
   needsSecondApprover?: true;
+  /**
+   * Issue 383: its documents not posted that were rejected later, the first
+   * 20: its approval no longer counts for them. Read live, as those below.
+   */
+  overruled?: ({ schemaName: string; name: string } & OverruledView)[];
+  /** All it doesn't post for that: those, and what waits for one of them. */
+  leftOut?: {
+    count: number;
+    /** The first 20. */
+    documents: NotPostedView[];
+    /** Nothing of it posts any more: a journal entry is left out, or all is. */
+    nothingPosts?: true;
+  };
+  /** Its documents that were rejected before: `documents` has the first 20. */
+  rejectedBefore?: {
+    count: number;
+    documents: ({
+      schemaName: string;
+      name: string;
+    } & RejectedBeforeView['last'][number])[];
+  };
+  /** A person rejected one of them as it is, so a person decides the batch. */
+  needsPerson?: true;
   /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
   draftedFor: string | null;
   /** #95 r94: the name on that sign-in; null for `owner` or none. */

@@ -7,11 +7,13 @@
  * (#87) unverifiable, approved under a key replaced since, is warning: it
  * is approved again, nothing is wrong with it; (issue 328) overruled, an
  * approved cancel that a rejection outweighs, is warning too: the document
- * stays.
+ * stays; so is (issue 383) an approval that a rejection took back, or did for
+ * some of a batch.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
 import { shownStatus } from '../lib/statusShown';
+import type { WontPost } from '../lib/statusShown';
 import Badge from './ui/Badge.vue';
 
 const props = defineProps<{
@@ -29,6 +31,8 @@ const props = defineProps<{
   cantPost?: boolean;
   /** Issue 328: approved, but a rejection counts: it cancels nothing. */
   overruled?: boolean;
+  /** Issue 383: approved, but a rejection took that back. */
+  wontPost?: WontPost;
   /**
    * Issue 233 round 2: a budget's approval; used, it made the budget
    * official, so "Made official" rather than "Posted".
@@ -50,6 +54,9 @@ const variant = computed(() => {
     case 'pending':
     case 'unverifiable':
     case 'overruled':
+    case 'wontPost':
+    case 'wontUse':
+    case 'someWontPost':
       return 'warning';
     case 'approved':
     case 'posted':
@@ -75,6 +82,9 @@ const variant = computed(() => {
 
 <template>
   <Badge :variant="variant" class="whitespace-nowrap" :data-status="shown">{{
-    t(budget && shown === 'posted' ? 'status.madeOfficial' : `status.${shown}`)
+    t(
+      budget && shown === 'posted' ? 'status.madeOfficial' : `status.${shown}`,
+      { count: Number(wontPost) || 0 }
+    )
   }}</Badge>
 </template>

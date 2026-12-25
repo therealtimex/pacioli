@@ -323,9 +323,13 @@ test('328: approved but overruled: the badge doesn’t say approved alone', asyn
     path.resolve(__dirname, '../src/pages/ApprovalDetail.vue'),
     'utf8'
   );
-  t.ok(page.includes(':overruled="!!approval.overruled"'));
   t.ok(
-    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{ overruledWords\(approval\.overruled, t, newerRequest\) \}\}<\/Notice/.test(
+    page.includes(
+      `:overruled="!!approval.overruled && approval.action === 'cancel'"`
+    )
+  );
+  t.ok(
+    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{\s+overruledWords\(\s+approval\.overruled,\s+t,\s+newerRequest,\s+approval\.action !== 'cancel'\s+\)\s+\}\}/.test(
       page
     ),
     'and the page says why'

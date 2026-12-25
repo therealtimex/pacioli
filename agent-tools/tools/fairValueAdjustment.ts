@@ -45,6 +45,7 @@ import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { listApprovalRecords } from '../approvals';
 import { AgentToolError } from '../errors';
 import { monthWords } from '../investmentValuation';
+import { overruledBy, rejectionsAgainst, rejectionsOf } from '../lastDecision';
 import { typeWords } from '../shareholding';
 import { InferShape, s, writeFields } from '../spec';
 import { ToolContext, WriteTool } from '../types';
@@ -208,8 +209,25 @@ async function refuseWaiting(fyo: Fyo, w: Entry): Promise<never> {
     name: w.entry,
   });
   const pending = all.find((a) => a.status === 'pending')?.id ?? null;
-  const approved =
-    all.find((a) => a.status === 'approved' && !a.consumedAt)?.id ?? null;
+  // Issue 383: not one that a later rejection took back: it posts nothing.
+  const rejections = await rejectionsOf(
+    fyo,
+    {
+      schemaName: ModelNameEnum.JournalEntry,
+      name: w.entry,
+      action: 'submit',
+    },
+    all
+  );
+  let approved: string | null = null;
+  for (const a of all)
+    if (
+      !approved &&
+      a.status === 'approved' &&
+      !a.consumedAt &&
+      !overruledBy(a, await rejectionsAgainst(fyo, a, rejections))
+    )
+      approved = a.id;
   const what = `A fair value adjustment for ${w.date} (${w.entry})`;
   throw refuse(
     pending

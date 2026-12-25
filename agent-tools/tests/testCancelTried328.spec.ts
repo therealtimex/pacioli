@@ -560,7 +560,7 @@ test('331: a rejected draft: change it, or make it again', async (t) => {
   } catch (err) {
     t.ok(
       (err as Error).message.endsWith(
-        'Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.'
+        'Tell the Human why it was rejected. Change the draft before asking again; only if the Human says nothing in it is wrong, discard it and make it again.'
       ),
       (err as Error).message
     );

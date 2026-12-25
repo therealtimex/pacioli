@@ -17,6 +17,8 @@ const STATUSES = [
   'outOfDate',
   'cantPost',
   'overruled',
+  'wontPost',
+  'wontUse',
   'lapsed',
   'unused',
   'superseded',
@@ -27,6 +29,7 @@ const all = () =>
     ...STATUSES.map((s) => h(StatusBadge, { status: s })),
     h(StatusBadge, { status: 'pending', askedAgainAs: 'APR-0002' }),
     h(StatusBadge, { status: 'approved', overruled: true }),
+    h(StatusBadge, { status: 'approved', wontPost: 2 }),
   ]);
 
 /** As the inbox's cards draw them at narrow widths: a row per request. */

@@ -89,6 +89,8 @@ export function postingWords(
     cantPost?: boolean;
     /** Issue 359: the approval rules hold it back; their card says so. */
     held?: boolean;
+    /** Issue 383: a batch: some of it doesn't post, the others do. */
+    others?: boolean;
   }
 ): string {
   if (r.batch && r.posted > 0)
@@ -98,7 +100,7 @@ export function postingWords(
       ? ['after.cancelledOne', 'after.agentCancelNext']
       : r.action === 'confirm'
       ? ['after.confirmedOne', 'after.agentConfirmNext']
-      : ['after.postedOne', 'after.agentNext'];
+      : ['after.postedOne', r.others ? 'after.agentOthers' : 'after.agentNext'];
   if (!r.batch && r.posted > 0) return t(done);
   if (r.draftedBy) return '';
   if (r.effectiveStatus !== 'approved') return '';

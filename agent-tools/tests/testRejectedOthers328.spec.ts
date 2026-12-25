@@ -46,7 +46,7 @@ withCompany('328: a sign-off, a budget and a posting', async (t, c) => {
       [e.code, e.message, Object.keys(e.details)],
       [
         'APPROVAL_REJECTED',
-        `name: ${schemaName} ${name} with this exact content was rejected in ${id} by human-1 (checked). Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.`,
+        `name: ${schemaName} ${name} with this exact content was rejected in ${id} by human-1 (checked). Tell the Human why it was rejected. Change the draft before asking again; only if the Human says nothing in it is wrong, discard it and make it again.`,
         ['field', 'approvalId', 'contentHash'],
       ],
       schemaName

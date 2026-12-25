@@ -906,7 +906,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       call<{ batches: Batch[] }>(
         token,
         'GET',
-        `api/approvals?kind=batch&limit=${LIST_LIMIT}${listQuery(status, selfApproved)}`
+        `api/approvals?kind=batch&limit=${LIST_LIMIT}${listQuery(
+          status,
+          selfApproved
+        )}`
       ),
 
     listApprovals: (token: string, status?: string, selfApproved?: boolean) =>
@@ -1171,6 +1174,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             remaining: number;
             /** #35: e.g. PERIOD_LOCKED; nothing after it posted. */
             stoppedAt: BatchStop | null;
+            /** Issue 383: held back by a later rejection. */
+            notPosted?: { schemaName: string; name: string }[];
           };
           batch: Batch;
         }>(token, 'POST', `api/approvals/${encodeURIComponent(id)}/post`, {
@@ -1272,8 +1277,18 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         cooperativeRevenueChoice?: {
           year: number;
           eligible: boolean | null;
-          lines: { businessLine: string; kind: string; exempt: boolean; exemptReason: string | null; exemptBasis: string | null }[];
-          interest: { date: string; referenceType: string; referenceName: string }[];
+          lines: {
+            businessLine: string;
+            kind: string;
+            exempt: boolean;
+            exemptReason: string | null;
+            exemptBasis: string | null;
+          }[];
+          interest: {
+            date: string;
+            referenceType: string;
+            referenceName: string;
+          }[];
         };
         /** issue 134: the year's sector groups and allowance spread. */
         householdTaxSetup?: {
@@ -1642,7 +1657,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
         };
-        cooperativeRevenueChoiceRequest?: { year: number; changed: boolean; actionId: string | null };
+        cooperativeRevenueChoiceRequest?: {
+          year: number;
+          changed: boolean;
+          actionId: string | null;
+        };
         /** issue 134: what saving the sector groups did. */
         householdTaxSetupRequest?: {
           year: number;
@@ -1852,12 +1871,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         reason: string;
       }
     ) =>
-      call<{ settlementPurpose: { changed: boolean; auditRecord: string | null } }>(
-        token,
-        'POST',
-        'api/approvals/donor-settlement-purpose',
-        body
-      ),
+      call<{
+        settlementPurpose: { changed: boolean; auditRecord: string | null };
+      }>(token, 'POST', 'api/approvals/donor-settlement-purpose', body),
 
     /**
      * issue 138 (task vn9): whether an entry is the household owner's own

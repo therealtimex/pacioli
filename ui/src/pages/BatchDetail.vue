@@ -9,6 +9,7 @@ import { RouterLink } from 'vue-router';
 import { andParts } from '../lib/vnClose';
 import { useDraftedFor } from '../lib/draftedFor';
 import {
+  batchWontPost,
   batchApproveBlockers,
   batchCantPost,
   batchOutOfDate,
@@ -101,7 +102,10 @@ import { batchRelatedRows } from '../lib/related';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import ClosingReason from '../components/ClosingReason.vue';
+import RejectedInBatch from '../components/RejectedInBatch.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import TakenBackNotice from '../components/TakenBackNotice.vue';
+import { batchRejectedAbove } from '../lib/rejectedBefore';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
@@ -662,7 +666,12 @@ async function postOwn() {
         ?.focus();
       return;
     }
-    notice.value = t('own.postedHere', { name: b.id });
+    // Issue 383: what a later rejection took back wasn't.
+    notice.value = result.notPosted?.length
+      ? tn('rejectedBefore.postedRest', result.notPosted.length, {
+          name: b.id,
+        })
+      : t('own.postedHere', { name: b.id });
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
   } catch (err) {
@@ -839,6 +848,7 @@ const typeName = (
           "
           :out-of-date="batchOutOfDate(batch)"
           :cant-post="batchCantPost(batch)"
+          :wont-post="batchWontPost(batch)"
         />
       </template>
     </PageHeader>
@@ -864,6 +874,12 @@ const typeName = (
           :next="rulesNext"
           decided
           top
+        />
+        <!-- Issue 383: what a later rejection took back. -->
+        <TakenBackNotice
+          v-if="batch.leftOut"
+          :batch="batch"
+          @jump="jumpToItem"
         />
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
@@ -1518,6 +1534,13 @@ const typeName = (
             :denominations="tillNotes"
           />
 
+          <!-- Issue 383: which of them were rejected before, and why. -->
+          <RejectedInBatch
+            v-if="batch.rejectedBefore"
+            :rejected="batch.rejectedBefore"
+            @jump="jumpToItem"
+          />
+
           <Card class="p-4 sm:p-6 space-y-2" data-test="review-documents">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="font-semibold text-lg">{{ t('review.documents') }}</h2>
@@ -1915,11 +1938,12 @@ const typeName = (
               :action="batch.action"
               batch
               :posted="batch.posted"
-              :documents="batch.documents"
+              :documents="batch.documents - (batch.leftOut?.count ?? 0)"
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
               :cant-post="!!stopShown.cantPost || causes.length > 0"
-              :held="isHeldByRules(batch)"
+              :held="isHeldByRules(batch) || !!batch.leftOut?.nothingPosts"
+              :others="!!batch.leftOut"
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
             />
@@ -2037,6 +2061,18 @@ const typeName = (
               "
               target="contractor-vat-heading"
             />
+            <!-- Issue 383: some of it was rejected before. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.rejectedBefore
+              "
+              :title="t('rejectedBefore.batchTitle')"
+              :text="batchRejectedAbove(batch.rejectedBefore, { t, tn })"
+              target="rejected-in-batch-heading"
+            />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice
               v-if="
@@ -2067,6 +2103,7 @@ const typeName = (
               :stop-above="stops.length > 0"
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
+              :rejected-by-person="!!batch.needsPerson"
               :by-rules="!!batch.rulesApply?.length"
               :rules-reason="
                 rulesReason(batch, session.credential, {

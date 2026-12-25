@@ -3,16 +3,23 @@
  * Issue 328: the earlier rejections of this cancellation, newest first: who
  * rejected it, when and why, and what the agent had written then. Above the
  * decision NoticeAbove says it in a sentence and jumps here. Read live, not
- * part of what is signed.
+ * part of what is signed. Issue 383: the same for a draft, with what changed
+ * since each.
  */
 import { computed } from 'vue';
 import { when } from '../lib/format';
+import { rejectedTitle } from '../lib/rejectedBefore';
 import { t, tn } from '../lib/session';
 import type { RejectedBeforeView } from '../lib/view';
+import ChangedSince from './ChangedSince.vue';
 import DeciderLabel from './DeciderLabel.vue';
 import Card from './ui/Card.vue';
 
-const props = defineProps<{ rejected: RejectedBeforeView }>();
+const props = defineProps<{
+  rejected: RejectedBeforeView;
+  /** Issue 383: a draft, not a cancellation. */
+  draft?: boolean;
+}>();
 const older = computed(() => props.rejected.count - props.rejected.last.length);
 /** Only while the agent still has to wait. */
 const waitsUntil = computed(() => {
@@ -28,12 +35,12 @@ const waitsUntil = computed(() => {
       tabindex="-1"
       data-test="rejected-before-heading"
     >
-      {{ t('rejectedBefore.title') }}
+      {{ t(rejectedTitle(rejected, !!draft)) }}
     </h2>
     <ul class="space-y-3 text-sm">
       <li
         v-for="r in rejected.last"
-        :key="r.id"
+        :key="`${r.id} ${r.as ?? ''}`"
         class="space-y-1 break-words"
         data-test="rejected-before-row"
       >
@@ -50,12 +57,16 @@ const waitsUntil = computed(() => {
             >{{ r.id }}</router-link
           >
         </p>
+        <p v-if="r.as" class="wrap-anywhere" data-test="rejected-before-as">
+          {{ t('rejectedBefore.draft.as', { name: r.as }) }}
+        </p>
         <p class="whitespace-pre-wrap">
           {{ t('decision.reason', { reason: r.reason ?? '' }) }}
         </p>
         <p class="whitespace-pre-wrap text-text-muted">
           {{ t('rejectedBefore.asked', { reason: r.asked }) }}
         </p>
+        <ChangedSince v-if="r.changed !== undefined" :changed="r.changed" />
       </li>
     </ul>
     <p v-if="older > 0" class="text-sm" data-test="rejected-before-older">

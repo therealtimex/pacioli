@@ -1,10 +1,11 @@
 /**
- * Issue 328: a cancel asked for again after it was rejected
- * (agent-tools/rejectedCancels.ts): the sentences above the decision, and why
- * one can't be approved, or cancels nothing.
+ * Issues 328, 383: a cancel, or a draft, asked for again after it was rejected
+ * (agent-tools/lastDecision.ts): the sentences above the decision, what of the
+ * draft changed since, and why one can't be approved or its approval no longer
+ * counts.
  */
-import { zonedDay } from './format';
-import type { ApprovalView, RejectedBeforeView } from './view';
+import { amt, day, num, zonedDay } from './format';
+import type { ApprovalView, Batch, RejectedBeforeView } from './view';
 
 type Params = Record<string, string | number>;
 export interface Words {
@@ -28,6 +29,23 @@ export function quoted(text: string): string {
     : one;
 }
 
+type Rejected = RejectedBeforeView['last'][number];
+
+/** Of a cancel, a draft, or only of other drafts like it (issue 383). */
+export const rejectedTitle = (r: RejectedBeforeView, draft: boolean): string =>
+  !draft
+    ? 'rejectedBefore.title'
+    : r.last.every((x) => x.as)
+    ? 'rejectedBefore.draft.titleLike'
+    : 'rejectedBefore.draft.title';
+
+const whoOf = (r: Rejected, t: Words['t']): string =>
+  !r.by
+    ? t('rejectedBefore.someone')
+    : r.byKind === 'delegate'
+    ? t('rejectedBefore.delegate', { id: r.by })
+    : r.by;
+
 /** "2 times, last on 23 December by Mai: “…”. The agent now writes: “…”." */
 export function rejectedBeforeAbove(
   r: RejectedBeforeView,
@@ -35,40 +53,139 @@ export function rejectedBeforeAbove(
   { t, tn }: Words
 ): string {
   const last = r.last[0];
-  const who = !last.by
-    ? t('rejectedBefore.someone')
-    : last.byKind === 'delegate'
-    ? t('rejectedBefore.delegate', { id: last.by })
-    : last.by;
   return [
     tn('rejectedBefore.above', r.count, {
       date: last.at ? zonedDay(last.at) : t('rejectedBefore.noDate'),
-      who,
+      who: whoOf(last, t),
       reason: quoted(last.reason ?? ''),
     }),
     t('rejectedBefore.now', { reason: quoted(requestReason) }),
+    ...(last.as ? [t('rejectedBefore.draft.as', { name: last.as })] : []),
+    // A cancel changes nothing of its document (issue 328).
+    ...(last.changed === undefined ? [] : [changedShort(last.changed, t)]),
   ].join(' ');
 }
 
+/* ---- issue 383: what changed since ---- */
+
+type Changed = Rejected['changed'];
+const PARTS = ['date', 'party', 'items', 'posting'] as const;
+
+/** "Changed since then: date, lines." */
+export function changedShort(c: Changed, t: Words['t']): string {
+  if (!c) return t('rejectedBefore.changedUnknown');
+  const what = PARTS.filter((p) => c[p]).map((p) =>
+    t(`rejectedBefore.part.${p}`)
+  );
+  return what.length
+    ? t('rejectedBefore.changed', { what: what.join(', ') })
+    : t('rejectedBefore.changedNot');
+}
+
+/** So many rows of each, before and now; the document itself has them all. */
+const ROWS = 5;
+
+/** What it was and what it is now, for each kind of change. */
+export interface ChangedRows {
+  what: string;
+  was: string[];
+  now: string[];
+}
+export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
+  if (!c) return [];
+  const none = t('rejectedBefore.nothing');
+  const rows = <T>(all: T[], one: (r: T) => string) =>
+    !all.length
+      ? [none]
+      : [
+          ...all.slice(0, ROWS).map(one),
+          ...(all.length > ROWS
+            ? [t('rejectedBefore.more', { count: all.length - ROWS })]
+            : []),
+        ];
+  const parts = (...all: (string | null)[]) => all.filter(Boolean).join(', ');
+  const said = {
+    date: c.date && { was: [day(c.date.was)], now: [day(c.date.now)] },
+    party: c.party && {
+      was: [c.party.was ?? none],
+      now: [c.party.now ?? none],
+    },
+    items:
+      c.items &&
+      both(c.items, (all) =>
+        rows(all, (r) =>
+          parts(
+            r.item,
+            r.quantity === null
+              ? r.rate && num(r.rate)
+              : `${num(r.quantity)} × ${num(r.rate)}`,
+            r.tax,
+            r.account
+          )
+        )
+      ),
+    posting:
+      c.posting &&
+      both(c.posting, (all) =>
+        rows(all, (r) =>
+          parts(
+            r.account,
+            r.party,
+            Number(r.debit) ? `${amt(r.debit)} ${t('side.dr')}` : null,
+            Number(r.credit) ? `${amt(r.credit)} ${t('side.cr')}` : null
+          )
+        )
+      ),
+  };
+  return PARTS.flatMap((p) => {
+    const s = said[p];
+    return s ? [{ what: t(`rejectedBefore.label.${p}`), ...s }] : [];
+  });
+}
+const both = <T>(c: { was: T[]; now: T[] }, say: (all: T[]) => string[]) => ({
+  was: say(c.was),
+  now: say(c.now),
+});
+
+/* ---- issue 383: a batch ---- */
+
+/** "3 of its documents were rejected before, the last … by Mai: “…”." */
+export function batchRejectedAbove(
+  r: NonNullable<Batch['rejectedBefore']>,
+  { t, tn }: Words
+): string {
+  const one = r.documents[0];
+  const said = tn('rejectedBefore.batchAbove', r.count, {
+    name: one.name,
+    who: whoOf(one, t),
+    reason: quoted(one.reason ?? ''),
+  });
+  return one.as
+    ? `${said} ${t('rejectedBefore.draft.as', { name: one.as })}`
+    : said;
+}
+
 /**
- * Approved, but it cancels nothing: a rejection counts instead. How to go on
- * is left out once it was asked for again: the page links that request,
- * `newer`. Not when that is only the one whose rejection counts.
+ * Approved, but a rejection counts instead: it cancels nothing, or (`draft`,
+ * issue 383) the draft's approval no longer counts. How to go on is left out
+ * once it was asked for again: the page links that request, `newer`. Not when
+ * that is only the one whose rejection counts.
  */
 export function overruledWords(
   o: NonNullable<ApprovalView['overruled']>,
   t: Words['t'],
-  newer: string | null
+  newer: string | null,
+  draft = false
 ): string {
   const person = o.why === 'NEEDS_PERSON';
-  const says = t(
-    person ? 'rejectedBefore.overruledPerson' : 'rejectedBefore.overruledLater',
-    { id: o.by }
-  );
+  const of = draft ? 'rejectedBefore.draft' : 'rejectedBefore';
+  const says = o.as
+    ? t('rejectedBefore.draft.overruledAs', { id: o.by, name: o.as })
+    : t(person ? `${of}.overruledPerson` : `${of}.overruledLater`, {
+        id: o.by,
+      });
   if (newer && newer !== o.by) return says;
-  return `${says} ${t(
-    person ? 'rejectedBefore.askAgainPerson' : 'rejectedBefore.askAgain'
-  )}`;
+  return `${says} ${t(person ? `${of}.askAgainPerson` : `${of}.askAgain`)}`;
 }
 
 /** Why approving it was refused, or null for any other refusal. */
@@ -76,8 +193,35 @@ export function cancelNotApprovable(
   details: unknown,
   t: Words['t']
 ): string | null {
-  const d = (details ?? {}) as { reason?: unknown; rejected?: unknown };
+  const d = (details ?? {}) as {
+    reason?: unknown;
+    rejected?: unknown;
+    documents?: { name: string }[];
+    notPosted?: { name: string }[];
+    overruledBy?: { by?: string; as?: string };
+  };
   if (d.reason === 'CANCEL_NEEDS_PERSON') return t('rejectedBefore.personOnly');
+  if (d.reason === 'DRAFT_NEEDS_PERSON')
+    return t('rejectedBefore.draft.personOnly', {
+      name: (d.documents ?? []).map((x) => x.name).join(', '),
+    });
+  // Issue 383: posting it, not approving it.
+  if (d.reason === 'JOURNAL_ENTRY_TAKEN_BACK')
+    return t('rejectedBefore.draft.nothingPosts', {
+      name: d.notPosted?.[0]?.name ?? '',
+    });
+  if (d.overruledBy?.as)
+    return t('rejectedBefore.draft.overruledAs', {
+      id: String(d.overruledBy.by ?? ''),
+      name: d.overruledBy.as,
+    });
+  if (d.overruledBy)
+    return t(
+      d.reason === 'NEEDS_PERSON'
+        ? 'rejectedBefore.draft.overruledPerson'
+        : 'rejectedBefore.draft.overruledLater',
+      { id: String(d.overruledBy.by ?? '') }
+    );
   if (d.reason === 'REJECTED_LATER')
     return t('rejectedBefore.clock', { id: String(d.rejected ?? '') });
   return null;

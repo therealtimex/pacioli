@@ -1,0 +1,276 @@
+/**
+ * Issue 383: what a later rejection leaves out of an approved batch.
+ * `submit_batch` asks it before the first posting, and the batch's view says
+ * the same.
+ */
+import type { Fyo } from 'fyo';
+import type { BatchItem, BatchRecord } from './batches';
+import { AGENT_APPROVAL_BATCH_ITEM, getBatch, getBatchItems } from './batches';
+import { AGENT_APPROVAL, documentContentOf } from './approvals';
+import { AgentToolError } from './errors';
+import { coverOf } from './lapse';
+import type { Decision, TakenBack } from './lastDecision';
+import { overruledView, takenBackIn, unposted } from './lastDecision';
+import type { DraftRef } from './postingTrial';
+import type { NotPostedView } from './viewTypes';
+
+export interface LeftOut {
+  /** By item id. */
+  out: Map<string, NotPostedView>;
+  /** Those of `out` that were rejected. */
+  taken: TakenBack[];
+  /** The journal entry for which nothing of the batch posts. */
+  entry: NotPostedView | null;
+}
+
+const CHUNK = 500;
+const keyOf = (d: DraftRef) => `${d.schemaName}\u0000${d.name}`;
+type Row = Record<string, string | null>;
+
+/** The rows of a table with one of `names` in `field`. */
+async function rowsWith(
+  fyo: Fyo,
+  schemaName: string,
+  field: string,
+  names: string[],
+  fields: string[]
+): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let i = 0; i < names.length; i += CHUNK)
+    out.push(
+      ...((await fyo.db.getAllRaw(schemaName, {
+        fields: [...fields, field],
+        filters: { [field]: ['in', names.slice(i, i + CHUNK)] },
+      })) as Row[])
+    );
+  return out;
+}
+
+/**
+ * Who names one of `drafts`, for each of the types `schemaNames`: what it
+ * settles, returns or was made from, as `draftsBefore` (postingTrial.ts) reads
+ * it from one document. Asked the other way round, as a batch may have 5,000.
+ * Not a payment for the draft credit notes of its invoice: without them more is
+ * open on the invoice, never less, so it posts as it was approved.
+ */
+async function naming(
+  fyo: Fyo,
+  schemaNames: string[],
+  drafts: DraftRef[]
+): Promise<{ by: string; on: string }[]> {
+  const out: { by: string; on: string }[] = [];
+  const gone = new Set(drafts.map(keyOf));
+  const names = [...new Set(drafts.map((d) => d.name))];
+  const target = (schemaName: string, field: string) =>
+    (fyo.getField(schemaName, field) as { target?: string } | undefined)
+      ?.target;
+  const add = (by: DraftRef, on: DraftRef) =>
+    void (gone.has(keyOf(on)) && out.push({ by: keyOf(by), on: on.name }));
+  for (const schemaName of schemaNames) {
+    for (const table of ['for', 'accounts']) {
+      const of = target(schemaName, table);
+      if (!of || !fyo.getField(of, 'referenceName')) continue;
+      for (const r of await rowsWith(fyo, of, 'referenceName', names, [
+        'parent',
+        'parentSchemaName',
+        'referenceType',
+      ]))
+        if (r.parentSchemaName === schemaName)
+          add(
+            { schemaName, name: r.parent! },
+            { schemaName: r.referenceType!, name: r.referenceName! }
+          );
+    }
+    for (const field of ['returnAgainst', 'backReference']) {
+      const of = target(schemaName, field);
+      if (!of) continue;
+      for (const r of await rowsWith(fyo, schemaName, field, names, ['name']))
+        add({ schemaName, name: r.name! }, { schemaName: of, name: r[field]! });
+    }
+  }
+  return out;
+}
+
+/** Those of `items` that another approval, single or batch, was given for. */
+async function approvedElsewhere(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[]
+): Promise<Set<string>> {
+  const names = [...new Set(items.map((i) => i.name))];
+  const of = (r: Row) =>
+    keyOf({ schemaName: r.referenceType!, name: r.referenceName! });
+  const singles = await rowsWith(fyo, AGENT_APPROVAL, 'referenceName', names, [
+    'referenceType',
+    'status',
+  ]);
+  const out = new Set(singles.filter((r) => r.status === 'approved').map(of));
+  const approved = new Map<string, boolean>();
+  for (const r of await rowsWith(
+    fyo,
+    AGENT_APPROVAL_BATCH_ITEM,
+    'referenceName',
+    names,
+    ['referenceType', 'batch']
+  )) {
+    const id = r.batch!;
+    if (id === batch.id) continue;
+    if (!approved.has(id))
+      approved.set(id, (await getBatch(fyo, id))?.status === 'approved');
+    if (approved.get(id)) out.add(of(r));
+  }
+  return out;
+}
+
+/**
+ * The documents that were rejected, unless they were approved again since,
+ * and those that name one of them. Journal entries can belong together with
+ * nothing in them that says so (a year-end close; wages and the entry that
+ * pays them), so with one left out nothing of the batch posts.
+ */
+export async function leftOutOf(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[],
+  rejections?: Map<string, Decision[]>
+): Promise<LeftOut> {
+  const out = new Map<string, NotPostedView>();
+  const all = await takenBackIn(fyo, batch, items, rejections);
+  if (!all.length) return { out, taken: [], entry: null };
+  const drafts = await unposted(
+    fyo,
+    all.map((x) => x.item)
+  );
+  const open = new Set(drafts.map((i) => i.id));
+  const again = await approvedElsewhere(fyo, batch, drafts);
+  const taken: TakenBack[] = [];
+  for (const x of all) {
+    const { id, schemaName, name } = x.item;
+    if (!open.has(id)) continue;
+    if (again.has(keyOf(x.item)) && (await coverOf(fyo, schemaName, name)))
+      continue;
+    taken.push(x);
+    const { by, as } = x.over;
+    out.set(id, {
+      schemaName,
+      name,
+      why: 'overruled',
+      by,
+      ...(as ? { as } : {}),
+    });
+  }
+
+  const waiting = new Map(
+    items
+      .filter((i) => !i.consumedAt && !out.has(i.id))
+      .map((i) => [keyOf(i), i])
+  );
+  const types = [...new Set(items.map((i) => i.schemaName))];
+  for (let gone: DraftRef[] = [...out.values()]; gone.length; ) {
+    const next: BatchItem[] = [];
+    for (const { by, on } of await naming(fyo, types, gone)) {
+      const item = waiting.get(by);
+      if (!item) continue;
+      waiting.delete(by);
+      next.push(item);
+      const { id, schemaName, name } = item;
+      out.set(id, { schemaName, name, why: 'waitsFor', on });
+    }
+    // Posted on another approval already: it waits for nothing.
+    const drafted = new Set((await unposted(fyo, next)).map((i) => i.id));
+    for (const i of next) if (!drafted.has(i.id)) out.delete(i.id);
+    gone = next.filter((i) => drafted.has(i.id));
+  }
+  const entry = [...out.values()].find((x) => x.schemaName === 'JournalEntry');
+  return { out, taken, entry: entry ?? null };
+}
+
+/** `SINV-7 was rejected after …, and PAY-3 waits for SINV-7`; at most five. */
+export function leftOutWords(left: NotPostedView[]): string {
+  const said = left
+    .slice(0, 5)
+    .map((x) =>
+      x.why === 'overruled' && x.as
+        ? `${x.name} has the same type, party and total as ${
+            x.as
+          }, which a person rejected in ${x.by!}, so only a person can approve it`
+        : x.why === 'overruled'
+        ? `${x.name} was rejected in ${x.by!} after this batch was approved`
+        : `${x.name} waits for ${x.on!}`
+    );
+  if (left.length > 5) said.push(`${left.length - 5} more are left out`);
+  return said.length > 1
+    ? `${said.slice(0, -1).join(', ')}, and ${said[said.length - 1]}`
+    : said[0];
+}
+
+/** Why nothing of the batch posts, with a journal entry left out; else null. */
+export function nothingPosts(
+  batch: BatchRecord,
+  left: LeftOut
+): AgentToolError | null {
+  if (!left.entry) return null;
+  const { over, rejection } = left.taken[0];
+  const notPosted = [...left.out.values()];
+  return new AgentToolError(
+    'APPROVAL_REJECTED',
+    `Approval batch ${batch.id}: ${leftOutWords(notPosted)} (“${
+      rejection.decisionReason ?? 'no reason given'
+    }”). Journal entries of a batch can belong together, so without ${
+      left.entry.name
+    } nothing of it posts. Tell the Human why it was rejected and ask whether the others stand without it; only then ask for them in a new batch. Nothing was posted.`,
+    {
+      field: 'batchId',
+      batchId: batch.id,
+      reason: 'JOURNAL_ENTRY_TAKEN_BACK',
+      overruledBy: overruledView(over, rejection),
+      notPosted,
+    }
+  );
+}
+
+/**
+ * The same for one document of an approved batch, posted by itself or
+ * discarded: `submit_batch` has looked at the whole batch already.
+ */
+export async function blockedBatch(
+  fyo: Fyo,
+  batch: BatchRecord
+): Promise<AgentToolError | null> {
+  const items = await getBatchItems(fyo, batch.id);
+  return items.some((i) => i.schemaName === 'JournalEntry')
+    ? nothingPosts(batch, await leftOutOf(fyo, batch, items))
+    : null;
+}
+
+const GOODS = ['PurchaseReceipt', 'StockMovement', 'Shipment'];
+const itemsOf = (i: BatchItem): string[] =>
+  (
+    (documentContentOf(i.snapshot)?.items as { item?: string }[] | undefined) ??
+    []
+  ).flatMap((r) => (r.item ? [r.item] : []));
+
+/**
+ * Goods don't say where they came from, so what needs those of a receipt that
+ * was left out is refused only when its turn comes. Then: which of the goods
+ * documents left out have the same items; '' when none.
+ */
+export function sameGoodsLeftOut(
+  left: LeftOut,
+  items: BatchItem[],
+  stopped: DraftRef
+): string {
+  if (!GOODS.includes(stopped.schemaName)) return '';
+  const at = items.find((i) => keyOf(i) === keyOf(stopped));
+  const needs = new Set(at ? itemsOf(at) : []);
+  const names = left.taken
+    .map((x) => x.item)
+    .filter((i) => GOODS.includes(i.schemaName))
+    .filter((i) => itemsOf(i).some((n) => needs.has(n)))
+    .map((i) => i.name);
+  if (!names.length) return '';
+  const said = [...names.slice(0, 3), ...(names.length > 3 ? ['…'] : [])];
+  return ` ${said.join(
+    ', '
+  )}, with the same goods, was left out, as it was rejected.`;
+}

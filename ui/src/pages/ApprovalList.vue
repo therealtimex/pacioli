@@ -800,6 +800,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :out-of-date="r.outOfDate"
                     :cant-post="r.cantPost"
                     :overruled="r.overruled"
+                    :wont-post="r.wontPost"
                     :budget="r.overview.kind === 'budget'"
                   />
                   <span

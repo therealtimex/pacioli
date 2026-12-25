@@ -1,0 +1,67 @@
+<script setup lang="ts">
+/**
+ * Issue 383: an approved batch of which a later rejection took something
+ * back: what isn't posted for that, whether the rest is, and by which
+ * rejection. Read live, not part of what is signed.
+ */
+import { computed } from 'vue';
+import { t, tn } from '../lib/session';
+import type { Batch } from '../lib/view';
+import Notice from './ui/Notice.vue';
+
+const props = defineProps<{ batch: Batch }>();
+defineEmits<{ (e: 'jump', name: string): void }>();
+const left = computed(() => props.batch.leftOut!);
+const more = computed(() => left.value.count - left.value.documents.length);
+</script>
+
+<template>
+  <Notice
+    level="attention"
+    :title="tn('rejectedBefore.leftOut', left.count)"
+    data-test="batch-taken-back"
+  >
+    <ul class="list-disc space-y-1 pl-5">
+      <li
+        v-for="d in left.documents"
+        :key="`${d.schemaName} ${d.name}`"
+        class="wrap-anywhere"
+      >
+        <button
+          type="button"
+          class="link id wrap-anywhere text-left"
+          @click="$emit('jump', d.name)"
+        >
+          {{ d.name }}</button
+        >:
+        <template v-if="d.why === 'overruled'"
+          >{{
+            d.as
+              ? t('rejectedBefore.leftOutAs', { name: d.as })
+              : t('rejectedBefore.leftOutBy')
+          }}
+          <router-link
+            :to="{ name: 'detail', params: { id: d.by } }"
+            class="link"
+            >{{ d.by }}</router-link
+          ></template
+        >
+        <template v-else>{{
+          t('rejectedBefore.leftOutFor', { on: d.on ?? '' })
+        }}</template>
+      </li>
+      <li v-if="more > 0">
+        {{ t('rejectedBefore.more', { count: more }) }}
+      </li>
+    </ul>
+    <p class="mt-1">
+      {{
+        t(
+          left.nothingPosts
+            ? 'rejectedBefore.leftOutAll'
+            : 'rejectedBefore.leftOutRest'
+        )
+      }}
+    </p>
+  </Notice>
+</template>

@@ -123,9 +123,17 @@ import {
   assertWaited,
   cancelOverruled,
   cancelRejected,
-  overruledBy,
   rejectedBefore as rejectedBeforeOf,
 } from './rejectedCancels';
+import {
+  assertDraftApprovable,
+  draftRejections,
+  overruledBy,
+  rejectionsAgainst,
+  rejectionsOf,
+  takenBackError,
+} from './lastDecision';
+import type { Decision as OnDocument, Overruled } from './lastDecision';
 import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
   assertInvoiceApprovable,
@@ -275,14 +283,22 @@ async function distributionReplacement(
     if (name === stale) continue;
     const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
     if (await distributionStaleness(doc, fiscalYear)) continue;
-    const open = (
-      await listApprovalRecords(fyo, {
-        schemaName: ModelNameEnum.JournalEntry,
-        name,
-        action: 'submit',
-      })
-    ).find((a) => a.status === 'pending' || a.status === 'approved');
-    return { entry: name, approvalId: open?.id ?? null };
+    const of = {
+      schemaName: ModelNameEnum.JournalEntry,
+      name,
+      action: 'submit' as const,
+    };
+    const asked = await listApprovalRecords(fyo, of);
+    const rejections = await rejectionsOf(fyo, of, asked);
+    // Issue 383: not an approval that a later rejection took back.
+    for (const a of asked)
+      if (
+        a.status === 'pending' ||
+        (a.status === 'approved' &&
+          !overruledBy(a, await rejectionsAgainst(fyo, a, rejections)))
+      )
+        return { entry: name, approvalId: a.id };
+    return { entry: name, approvalId: null };
   }
   return null;
 }
@@ -2039,6 +2055,15 @@ export async function describeApproval(
         })
       : undefined);
   const unused = await unusedOf(fyo, a, documentStatus, siblings);
+  // Issue 383: a draft's, only while its request can still be used.
+  const rejections =
+    a.action === 'cancel'
+      ? rejectedBeforeOf(a, siblings ?? [], documentStatus === 'Submitted')
+      : (a.status === 'pending' || a.status === 'approved') &&
+        !a.consumedAt &&
+        documentStatus === 'Draft'
+      ? await draftRejections(fyo, a, await rejectionsOf(fyo, a, siblings))
+      : {};
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signatureCheck === 'invalid') {
     effectiveStatus = 'invalid';
@@ -2091,7 +2116,7 @@ export async function describeApproval(
     askedBy: a.askedBy,
     ...(await requestChain(fyo, a, token, siblings)),
     // Issue 328: read live, not signed.
-    ...rejectedBeforeOf(a, siblings ?? [], documentStatus === 'Submitted'),
+    ...rejections,
     selfApproved: a.selfApproved,
     decision: a.decidedAt
       ? {
@@ -2577,10 +2602,18 @@ function rejectedBefore(a: ApprovalRecord): AgentToolError {
       a.id
     } by ${a.approverId ?? 'the approver'} (${
       a.decisionReason ?? 'no reason given'
-    }). Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.`,
+    }). Tell the Human why it was rejected. Change the draft before asking again; only if the Human says nothing in it is wrong, discard it and make it again.`,
     { field: 'name', approvalId: a.id, contentHash: a.contentHash }
   );
 }
+
+/**
+ * Issue 383: asked for again because a later no took back the approval that
+ * there was: a new request, never "already requested".
+ */
+export type OverruledRequest = Overruled & { approval: string; words: string };
+export const ASKED_ANEW =
+  'The earlier approval was taken back by a later no; this is a new request.';
 
 export async function requestApproval(
   fyo: Fyo,
@@ -2607,7 +2640,12 @@ export async function requestApproval(
     /** Issue 328: the newest rejection, to ask for a cancel again after it. */
     rejected?: string | null;
   }
-): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
+): Promise<{
+  record: ApprovalRecord;
+  created: boolean;
+  superseded: string[];
+  overruled?: OverruledRequest;
+}> {
   const action: ApprovalAction = args.action ?? 'submit';
   const again = {
     schemaName: args.schemaName,
@@ -2863,9 +2901,23 @@ export async function requestApproval(
       (await refusalUnder(fyo, rules!, [{ ...judged, asked: askedOf(a) }], a))
     )
       notMet.add(a.id);
-  // Issue 328: nor one that a rejection has overruled.
-  for (const a of sameContent)
-    if (a.status === 'approved' && overruledBy(a, all)) notMet.add(a.id);
+  // Issues 328, 383: nor one that a rejection has overruled.
+  let overruled: OverruledRequest | null = null;
+  const approvedSame = sameContent.filter((a) => a.status === 'approved');
+  const rejections = approvedSame.length
+    ? await rejectionsOf(
+        fyo,
+        { schemaName: args.schemaName, name: args.name, action },
+        all
+      )
+    : [];
+  for (const a of approvedSame) {
+    const over = overruledBy(a, await rejectionsAgainst(fyo, a, rejections));
+    if (!over) continue;
+    notMet.add(a.id);
+    if (action !== 'cancel' && !a.consumedAt && !lapsedIds.has(a.id))
+      overruled ??= { approval: a.id, ...over, words: ASKED_ANEW };
+  }
   const open = sameContent.find(
     (a) =>
       !lapsedIds.has(a.id) &&
@@ -2945,7 +2997,12 @@ export async function requestApproval(
       )
       .sync();
 
-    return { record: (await getApproval(fyo, id))!, created: true, superseded };
+    return {
+      record: (await getApproval(fyo, id))!,
+      created: true,
+      superseded,
+      ...(overruled ? { overruled } : {}),
+    };
   };
   if (action !== 'cancel') return make();
   // Issue 328: the rejections are counted where the new request is made.
@@ -3300,6 +3357,22 @@ async function decideApprovalNow(
         action: 'cancel',
       })
     );
+  // Issue 383: nor a draft as a person rejected it, by a Delegate.
+  if (input.decision === 'approve' && approval.action !== 'cancel') {
+    const now = {
+      ...approval,
+      approverKind: input.approverKind,
+      decidedAt: new Date().toISOString(),
+    };
+    const own = await rejectionsOf(fyo, approval);
+    await assertDraftApprovable(fyo, id, [
+      {
+        of: approval,
+        now,
+        rejections: await rejectionsAgainst(fyo, now, own),
+      },
+    ]);
+  }
 
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
@@ -3907,6 +3980,7 @@ export async function findCurrentApproval(
   let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
   let rulesNotMet: AgentToolError | null = null;
   let overruled: AgentToolError | null = null;
+  let rejections: OnDocument[] | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
     const check = await checkedWithRules(
@@ -3932,11 +4006,24 @@ export async function findCurrentApproval(
         { ...base, approvalId: candidate.id }
       );
     }
-    // Issue 328: nor a cancel that was rejected later, or by a person when
+    // Issues 328, 383: nor one that was rejected later, or by a person when
     // only a Delegate approved it. `all`: from both ways of asking.
-    const over = await cancelOverruled(fyo, candidate, all, base);
+    rejections ??= await rejectionsOf(fyo, { schemaName, name, action }, all);
+    const against = await rejectionsAgainst(fyo, candidate, rejections);
+    const over = overruledBy(candidate, against);
     if (over) {
-      overruled ??= over;
+      overruled ??=
+        action === 'cancel'
+          ? await cancelOverruled(fyo, candidate, all, base)
+          : await takenBackError(
+              fyo,
+              { schemaName, name },
+              candidate,
+              over,
+              against,
+              { ...base, approvalId: candidate.id },
+              origin === 'approver'
+            );
       continue;
     }
     await assertSelfApprovalAllowed(fyo, candidate, base, [

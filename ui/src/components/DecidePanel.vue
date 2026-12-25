@@ -92,7 +92,10 @@ const props = defineProps<{
    * and one line says why; Reject stays. The server refuses it anyway.
    */
   personOnly?: boolean;
-  /** Issue 328: a person rejected this cancel before: as `personOnly`. */
+  /**
+   * Issues 328, 383: a person rejected this cancel, or a draft as it is,
+   * before: as `personOnly`.
+   */
   rejectedByPerson?: boolean;
   /**
    * Issue 359: an approval rule applies: a Delegate meets none, so Approve
@@ -754,7 +757,11 @@ async function send() {
             personOnly
               ? 'budgetApproval.personOnly'
               : rejectedByPerson
-              ? 'rejectedBefore.personOnly'
+              ? cancel
+                ? 'rejectedBefore.personOnly'
+                : confirm?.kind === 'batch'
+                ? 'rejectedBefore.draft.personOnlyBatch'
+                : 'rejectedBefore.draft.personOnlyHere'
               : 'rules.request.delegate'
           )
         }}</Notice
