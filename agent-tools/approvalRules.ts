@@ -108,6 +108,7 @@ import type {
   UnverifiedWhy,
   VersionCause,
   VersionRef,
+  WayOn,
 } from './ruleViewTypes';
 import {
   asksForPasskey,
@@ -122,6 +123,8 @@ import {
   PasskeyColumns,
   passkeyColumnsOf,
 } from './passkeyDecision';
+import { LackedLinks, lackedLinks } from './passkeyCopy';
+import { usable } from './passkeyChain';
 import { passkeysBeside } from './passkeyMemory';
 import { anyPasskeyIn, readPasskeysAgain } from './passkeys';
 import { signInRows, signInVerifies } from './signInSignature';
@@ -453,6 +456,8 @@ export type RulesState =
       missing: { version: number; known: boolean } | null;
       /** The version Pacioli last ran with, when the file's differ from it. */
       lastRan: (VersionRef & { setBy: string; setAt: string }) | null;
+      /** Only with `before_passkeys`. */
+      lacked?: LackedLinks;
     };
 type Unverified = Extract<RulesState, { state: 'unverified' }>;
 
@@ -526,6 +531,44 @@ async function keepWhatApplies(fyo: Fyo): Promise<boolean> {
   return keepAsLastRan(head);
 }
 
+/** The owner went on with an older file as it is (`goOnWithOlderFile`). */
+const OLDER_FILE_ACCEPTED = 'older_file_accepted';
+
+/** What the owner accepted: exactly this file beside exactly that copy. */
+interface AcceptedFile {
+  /** The links that the file lacks (`lackedLinks`). */
+  lacked: string[];
+  /** The copy of the rules beside it, by its hash, if there was one. */
+  rulesCopy: string | null;
+  /** The file's own version of the rules, if it has any. */
+  version: VersionRef | null;
+}
+
+/**
+ * Issue 360: a file without rules that lacks passkeys which the copy beside it
+ * has. It is probably from before both, and nothing in it says so. Null: it
+ * isn't, or the owner went on with exactly this one. That is recorded in the
+ * file, so another older one asks again.
+ *
+ * It asks the owner to look; it keeps nobody out who can write in the folder,
+ * and could take the copy away as well.
+ */
+async function olderFileToAnswer(fyo: Fyo): Promise<LackedLinks | null> {
+  const lacked = await lackedLinks(fyo);
+  if (!lacked) return null;
+  const is: AcceptedFile = {
+    lacked: lacked.links,
+    rulesCopy: null,
+    version: null,
+  };
+  const token = requireApproverToken(fyo);
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ACTION_SIGNED_FIELDS,
+    filters: { action: OLDER_FILE_ACCEPTED, detail: canonical(is) },
+  })) as Record<string, unknown>[];
+  return rows.some((r) => actionRowVerifies(token, r)) ? null : lacked;
+}
+
 async function read(
   fyo: Fyo,
   {
@@ -540,9 +583,18 @@ async function read(
     !rows.length &&
     (last === 'nowhere' || last === 'none') &&
     !(await namedOthers(fyo, [])).length
-  )
+  ) {
+    const lacked = withCopy ? await olderFileToAnswer(fyo) : null;
     return {
-      state: { state: 'none' },
+      state: lacked
+        ? {
+            state: 'unverified',
+            why: 'before_passkeys',
+            missing: null,
+            lastRan: null,
+            lacked,
+          }
+        : { state: 'none' },
       rows,
       byHash,
       unsigned: new Set(),
@@ -551,6 +603,7 @@ async function read(
       chain: [],
       copy: null,
     };
+  }
 
   const token = requireApproverToken(fyo);
   const signed = rows.filter((r) => isVersion(r.version) && verifies(token, r));
@@ -696,6 +749,25 @@ function savedPeople(json: unknown): SignedPerson[] | null {
   return people.length && !wrong && canonical(people) === json ? people : null;
 }
 
+/** Whether the owner has a passkey that counts now, by the file's chain. */
+async function ownerCanSign(fyo: Fyo): Promise<boolean> {
+  const chain = await readPasskeysAgain(fyo);
+  const now = new Date().toISOString();
+  return [...chain.passkeys.values()].some(
+    (p) =>
+      p.approverCredential === OWNER && !!usable(chain, p.credentialId, now)
+  );
+}
+
+async function wayOn(fyo: Fyo, why: Unverified['why']): Promise<WayOn> {
+  if (why === 'unknown_rule') return 'update';
+  if (why === 'passkeys_damaged') return 'passkeys';
+  if (await ownerCanSign(fyo))
+    return (await passkeyMode(fyo)) ? 'passkey' : 'choose';
+  if (why === 'before_passkeys') return 'goOn';
+  return (await passkeyMode(fyo)) ? 'newestFile' : 'choose';
+}
+
 /** Everything the owner is shown, and which confirmation is possible. */
 async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
   const { rows, signed, strangers, copy } = reading;
@@ -712,6 +784,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       ? 'changed'
       : 'older';
   const now = await signInsAndRevokes(fyo);
+  const way = await wayOn(fyo, why);
   const first = why === 'unknown_rule' || why === 'passkeys_damaged';
   const ofFile = first
     ? []
@@ -778,6 +851,8 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
   return {
     ...state,
     why,
+    way,
+    passkeysSince: state.lacked?.since ?? null,
     offered: offered.slice(0, MAX_OFFERED),
     more: Math.max(0, offered.length - MAX_OFFERED),
     file: !rows.length
@@ -796,6 +871,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
         offered.map((o) => o.people),
         endsSignIns,
         revokedBefore,
+        ...(state.lacked ? [state.lacked.links] : []),
       ])
     ),
   };
@@ -1159,6 +1235,8 @@ function whyWords(s: Unverified): string {
       return "Pacioli can't read which approval rules it last ran this company with, so it can't tell whether an older company file was put back";
     case 'passkeys_damaged':
       return "This company's approval rules were signed with a passkey, and its passkeys were damaged or changed outside Pacioli";
+    case 'before_passkeys':
+      return "The copy of the passkeys beside this company file shows some that the file doesn't have, and the file has no approval rules, so it is probably an older one";
     case 'older':
       if (s.lastRan && s.lastRan.version === s.missing?.version)
         return `Pacioli last ran this company with version ${
@@ -1190,6 +1268,8 @@ export const unverifiedRules = (s: Unverified) =>
         ? 'Pacioli is updated'
         : s.why === 'passkeys_damaged'
         ? "the owner has looked at the passkeys' page"
+        : s.why === 'before_passkeys'
+        ? 'the owner puts the right file back, or says on the rules page to go on with this one'
         : 'the owner confirms which rules apply'
     }. Tell the owner.`,
     { reason: s.why }
@@ -1408,12 +1488,14 @@ export async function passkeyMode(fyo: Fyo): Promise<boolean> {
 /** For what the owner's key does alone while there are no passkeys. */
 async function assertSignedAct(fyo: Fyo, act: Pick<OwnersAct, 'passkey'>) {
   if (act.passkey || !(await passkeyMode(fyo))) return;
-  throw new AgentToolError(
+  throw needsOwnersPasskey();
+}
+const needsOwnersPasskey = () =>
+  new AgentToolError(
     'PASSKEY_REQUIRED',
     "This company has passkeys, so this is confirmed with the owner's passkey, on the owner's own device. Nothing was saved.",
     { reason: 'NO_PASSKEY' }
   );
-}
 
 /**
  * The first rule that asks for a passkey: whoever saves it has one, and a
@@ -1622,6 +1704,61 @@ export async function confirmRulesHere(
   return { actionId };
 }
 
+/**
+ * Issue 360: the owner goes on with an older file that has no rules and lacks
+ * the passkeys that the copy beside it shows (`olderFileToAnswer`). With an
+ * old backup only, nothing could ever be posted again otherwise.
+ *
+ * It opens nothing else: that there were passkeys stays known
+ * (`passkeyMode`), so the owner's key alone makes no rule and no first
+ * passkey. With a passkey that counts in the file, that one is needed.
+ */
+export async function goOnWithOlderFile(
+  fyo: Fyo,
+  act: OwnersAct & { seen: string }
+): Promise<{ actionId: string }> {
+  return withDbTransaction(fyo, async () => {
+    assertOwner(act);
+    const reading = await read(fyo);
+    const { state } = reading;
+    if (state.state !== 'unverified' || !state.lacked)
+      throw new AgentToolError(
+        'CONFLICT',
+        "This isn't an older company file from before its approval rules. Nothing was saved."
+      );
+    if (act.seen !== (await toConfirm(fyo, reading)).seen)
+      throw changedSinceShown();
+    if (await ownerCanSign(fyo)) throw needsOwnersPasskey();
+    const accepted: AcceptedFile = {
+      lacked: state.lacked.links,
+      rulesCopy: null,
+      version: null,
+    };
+    const actionId = await recordApproverAction(
+      fyo,
+      {
+        action: OLDER_FILE_ACCEPTED,
+        approverId: act.approverId,
+        approverKind: act.approverKind,
+        reason: act.reason,
+        detail: { ...accepted },
+      },
+      {
+        id: await nextActionId(fyo),
+        token: requireApproverToken(fyo),
+        rulesVersion: null,
+        rulesHash: null,
+      }
+    );
+    if (await olderFileToAnswer(fyo))
+      throw new AgentToolError(
+        'EXECUTION_ERROR',
+        "Pacioli couldn't record it so that it holds. Nothing was saved."
+      );
+    return { actionId };
+  });
+}
+
 const changedSinceShown = () =>
   new AgentToolError(
     'CONFLICT',
@@ -1736,7 +1873,11 @@ export async function confirmApprovalRules(
       );
     // An older Pacioli never writes over what it doesn't understand. And with
     // damaged passkeys nobody could sign the confirmation.
-    if (['unknown_rule', 'passkeys_damaged'].includes(reading.state.why))
+    if (
+      ['unknown_rule', 'passkeys_damaged', 'before_passkeys'].includes(
+        reading.state.why
+      )
+    )
       throw unverifiedRules(reading.state);
     const { rows, byHash, signed, copy } = reading;
     const vouched = vouchedFor(reading);

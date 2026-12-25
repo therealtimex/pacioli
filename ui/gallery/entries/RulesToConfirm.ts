@@ -55,7 +55,19 @@ export default defineEntry({
       id: 'error',
       kind: 'error',
       label: 'A newer Pacioli set them: nothing to choose here',
-      render: choose({ why: 'unknown_rule' }),
+      render: choose({ why: 'unknown_rule', way: 'update' }),
+    },
+    {
+      id: 'newest-file',
+      kind: 'other',
+      label: 'An older file without passkeys: nobody can confirm',
+      render: choose({ way: 'newestFile' }),
+    },
+    {
+      id: 'passkeys',
+      kind: 'other',
+      label: 'The passkeys that signed them are damaged',
+      render: choose({ why: 'passkeys_damaged', way: 'passkeys' }),
     },
     {
       id: 'focus',

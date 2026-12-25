@@ -19,11 +19,12 @@ import { currentCompanyId } from './companyContext';
 import {
   ACTION_OF,
   ActStatement,
+  linkOf,
   PasskeyChain,
   StoredPasskey,
 } from './passkeyChain';
 import { fromBase64url, readAuthenticatorData } from './passkeyCheck';
-import { passkeysMemory } from './passkeyMemory';
+import { passkeysBeside, passkeysMemory } from './passkeyMemory';
 import { ChainRows, Repair, repairFrom } from './passkeyRepair';
 import {
   chainRows,
@@ -136,6 +137,40 @@ export async function keepPasskeys(fyo: Fyo): Promise<boolean> {
     );
     return false;
   }
+}
+
+/** What only the copy has: the file is probably from before it. */
+export interface LackedLinks {
+  /** By what each says, sorted. */
+  links: string[];
+  /** When the first of them was made. */
+  since: string | null;
+}
+
+/**
+ * The links that the copy has and the file lacks, or null. Nothing in it is
+ * believed: a copy that anybody wrote only asks the owner to look.
+ */
+export async function lackedLinks(fyo: Fyo): Promise<LackedLinks | null> {
+  if (!passkeysBeside()) return null;
+  const copy = readCopy();
+  // As good as another file's: only the owner can say what it is.
+  if (!copy) return { links: ['unreadable'], since: null };
+  const { passkeys, acts } = await chainRows(fyo);
+  const has = new Set([...passkeys, ...acts].map((x) => linkOf(x).hash));
+  const beside = linksIn(copy);
+  const lacks = <T extends ChainRows['passkeys'][0] | ChainRows['acts'][0]>(
+    rows: T[]
+  ) => rows.filter((x) => !has.has(linkOf(x).hash));
+  const [people, done] = [lacks(beside.passkeys), lacks(beside.acts)];
+  if (!people.length && !done.length) return null;
+  const times = people.map((p) => p.addedAt).filter((x) => Date.parse(x) > 0);
+  return {
+    links: [
+      ...new Set([...people, ...done].map((x) => String(linkOf(x).hash))),
+    ].sort(),
+    since: times.sort()[0] ?? null,
+  };
 }
 
 /** What the copy could put back; `chain` null: nothing. */

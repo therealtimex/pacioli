@@ -9,6 +9,8 @@
  *        → { changed, actionId }
  *   POST /api/approvals/rules/confirm       { choice, seen, approverId, … }
  *        → { actionId }: which rules apply, when Pacioli can't trust them
+ *   POST /api/approvals/rules/older-file    { seen, approverId, … }
+ *        → { actionId }: go on with an older file as it is, without rules
  *   POST /api/approvals/rules/confirm-here  { shown, approverId, … }
  *        → { actionId }: once, on a computer that hasn't run with them
  *
@@ -20,6 +22,7 @@
 import { authorizeOwner } from '../../agent-tools/approverHttp';
 import {
   confirmRulesHere,
+  goOnWithOlderFile,
   saveApprovalRules,
 } from '../../agent-tools/approvalRules';
 import type { RulesChoice } from '../../agent-tools/approvalRules';
@@ -121,6 +124,19 @@ export function register(router: Router) {
         body: await serialized(() =>
           confirmRules(fyo, { ...act, choice, seen })
         ),
+      };
+    })
+  );
+
+  router.post(
+    `${PATH}/older-file`,
+    answer(async (ctx) => {
+      owner(ctx);
+      const { body, act } = actIn(ctx, ['seen']);
+      const seen = String(body.seen ?? '');
+      const fyo = await fyoOf();
+      return {
+        body: await serialized(() => goOnWithOlderFile(fyo, { ...act, seen })),
       };
     })
   );

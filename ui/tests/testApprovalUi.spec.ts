@@ -1041,6 +1041,7 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/rules',
       '/api/approvals/rules/confirm',
       '/api/approvals/rules/confirm-here',
+      '/api/approvals/rules/older-file',
       '/api/approvals/rules/preview',
       '/api/approvals/settings',
     ],

@@ -28,7 +28,15 @@ const lines = computed(() => {
   const { decisions, more } = v.withoutRules;
   const without = decisions.length + more;
   return [
-    ...(v.toConfirm ? [t('rules.home.unverified')] : []),
+    ...(v.toConfirm
+      ? [
+          v.toConfirm.why === 'before_passkeys'
+            ? t('rules.home.olderFile')
+            : v.toConfirm.way === 'newestFile'
+            ? t('rules.home.newestFile')
+            : t('rules.home.unverified'),
+        ]
+      : []),
     ...(inForce && !inForce.confirmedHere
       ? [`${t('rules.home.here')}. ${t('rules.home.hereHelp')}`]
       : []),

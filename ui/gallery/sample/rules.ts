@@ -125,8 +125,24 @@ const FILE_VERSION: OfferedVersion = {
   setAt: '2026-12-12T02:30:00.000Z',
   checked: false,
 };
+/** Issue 360: no rules, and a copy of passkeys that the file lacks. */
+export const OLDER_FILE: RulesToConfirmView = {
+  why: 'before_passkeys',
+  way: 'goOn',
+  passkeysSince: '2026-12-12T02:30:00.000Z',
+  missing: null,
+  lastRan: null,
+  offered: [],
+  more: 0,
+  file: 'none',
+  endsSignIns: [],
+  lapses: 0,
+  seen: 'c'.repeat(64),
+};
 export const TO_CONFIRM: RulesToConfirmView = {
   why: 'older',
+  way: 'choose',
+  passkeysSince: null,
   missing: null,
   lastRan: {
     version: 3,

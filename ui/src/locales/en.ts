@@ -6150,6 +6150,34 @@ export default language({
       'Confirm these rules',
     'rules.confirm.done':
       'Confirmed. These rules are in force.',
+    'rules.confirm.passkeysFirst':
+      'Until the passkeys are put right, nothing is approved or posted, and the rules can’t be changed here.',
+    'rules.olderFile.done':
+      'Recorded. This older file goes on without approval rules.',
+    'rules.confirm.newestFile':
+      'Nothing can be approved or posted with this company file. This company has passkeys, and only the owner’s passkey says which rules apply, but this file has none. The way on is the newest good copy of the company file.',
+    'rules.confirm.titleNewestFile':
+      'Nothing is approved or posted with this company file',
+    'rules.olderFile.title':
+      'This is probably an older company file. Nothing is approved or posted for now',
+    'rules.olderFile.what':
+      'The copy beside this file shows passkeys that the file doesn’t have, the first from {at}. The file has no approval rules either.',
+    'rules.olderFile.whatUnread':
+      'Beside this file is a copy of passkeys that Pacioli can’t read. The file has no approval rules.',
+    'rules.olderFile.putBack':
+      'If you didn’t put this file back yourself, stop here and put the right one back.',
+    'rules.olderFile.goOn':
+      'Go on with this older file',
+    'rules.olderFile.then':
+      'Only if it is the newest one you have. Then you or any named approver can approve every document, as this file has no rules.',
+    'rules.olderFile.stays':
+      'It opens nothing else. In this file no approval rules can be made with your approver key alone, and no first passkey can be registered. Your answer is recorded and holds for this file only.',
+    'rules.olderFile.send':
+      'Go on with this older file, without rules',
+    'rules.home.olderFile':
+      'Nothing can be approved or posted: this is probably an older company file',
+    'rules.home.newestFile':
+      'Nothing can be approved or posted with this company file. Use the newest good copy of it',
     'rules.without.title':
       'Approved without the rules',
     'rules.without.what':
@@ -11643,6 +11671,17 @@ export default language({
     'settings.log.action.make_budget_official': "Budget made official: {name}",
     'settings.log.action.credential_create': "Sign-in made: {name}",
     'settings.log.action.credential_revoke': "Sign-in revoked: {name}",
+    'settings.log.action.passkey_first': "First passkey registered",
+    'settings.log.action.passkey_new_chain': "Passkeys started again, with a passkey from before",
+    'settings.log.action.passkey_add': "Passkey added",
+    'settings.log.action.passkey_recovered': "Passkey registered with the recovery code",
+    'settings.log.action.recovery_code_new': "New recovery code made",
+    'settings.log.action.passkey_revoke': "Passkey revoked",
+    'settings.log.action.passkey_fork_settle': "Said which passkeys count",
+    'settings.log.action.passkeys_put_back': "Passkeys put back from the copy beside the company file",
+    'settings.log.action.passkey_count_went_back': "A passkey signed out of turn: there may be a copy of it",
+    'settings.log.action.passkey_change': "Change confirmed with a passkey",
+    'settings.log.action.older_file_accepted': "Went on with an older company file, without rules",
     'settings.log.action.set_vnd_statement_rates': "VND statement rates set",
     'settings.log.action.record_vnd_rates': "VND rates recorded",
     'settings.log.action.set_related_party': "Related party set: {name}",

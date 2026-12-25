@@ -41,9 +41,11 @@ const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
 
-const canChoose = computed(
-  () => !['unknown_rule', 'passkeys_damaged'].includes(props.toConfirm.why)
+const canChoose = computed(() =>
+  ['choose', 'passkey'].includes(props.toConfirm.way)
 );
+/** This company has passkeys, and this file none: nobody can confirm. */
+const newestFile = computed(() => props.toConfirm.way === 'newestFile');
 const nameIn = (people: NamedPerson[]) => (id: string) =>
   id === OWNER
     ? t('credentials.draftsFor.owner')
@@ -96,7 +98,9 @@ async function send() {
   <div class="space-y-4" data-test="rules-to-confirm">
     <Notice
       level="stop"
-      :title="t('rules.confirm.title')"
+      :title="
+        t(newestFile ? 'rules.confirm.titleNewestFile' : 'rules.confirm.title')
+      "
       :data-why="toConfirm.why"
     >
       <p>{{ whyWords }}</p>
@@ -106,7 +110,11 @@ async function send() {
       <p>
         {{
           t(
-            !canChoose
+            newestFile
+              ? 'rules.confirm.newestFile'
+              : toConfirm.way === 'passkeys'
+              ? 'rules.confirm.passkeysFirst'
+              : !canChoose
               ? 'rules.confirm.update'
               : toConfirm.offered.length
               ? 'rules.confirm.stopped'

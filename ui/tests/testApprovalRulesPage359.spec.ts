@@ -48,6 +48,7 @@ import {
   MAI,
   NAM,
   NO_RULES,
+  OLDER_FILE,
   ON_REQUEST,
   PAYMENTS,
   PREVIEW,
@@ -149,6 +150,7 @@ function server(rules: RulesPageView, more: Record<string, Any> = {}) {
           saveApprovalRules: answer('save', () => ({ changed: true })),
           confirmApprovalRules: answer('confirm', () => ({})),
           confirmApprovalRulesHere: answer('confirmHere', () => ({})),
+          goOnWithOlderFile: answer('olderFile', () => ({})),
           ...more,
         },
       },
@@ -445,13 +447,61 @@ test('359 page: rules that can’t be trusted: the owner chooses, nothing is cho
   }
 
   const newer = await open(
-    server({ ...UNVERIFIED, toConfirm: { ...TO_CONFIRM, why: 'unknown_rule' } })
+    server({
+      ...UNVERIFIED,
+      toConfirm: { ...TO_CONFIRM, why: 'unknown_rule', way: 'update' },
+    })
   );
   try {
     t.ok(newer.text('rules-to-confirm').includes('Update Pacioli.'));
     t.equal(newer.byTest('rules-confirm-send').length, 0, 'nothing to choose');
   } finally {
     newer.unmount();
+  }
+  t.end();
+});
+
+test('360 page: an older company file', async (t) => {
+  as('owner');
+  const s = server({ ...UNVERIFIED, toConfirm: OLDER_FILE });
+  const page = await open(s);
+  try {
+    const said = page.text('older-file');
+    for (const words of [
+      'shows passkeys that the file doesn’t have, the first from ',
+      'stop here and put the right one back',
+      'any named approver can approve every document',
+      'no approval rules can be made with your approver key alone',
+    ])
+      t.ok(said.includes(words), words);
+    t.equal(page.byTest('rules-to-confirm').length, 0, 'nothing to choose');
+    t.equal(page.byTest('rules-add').length, 0, 'and no rule to add');
+    const form = () => allNodes(page.root).find((n) => n.props.onSubmit);
+    await submit(form());
+    t.equal(s.of('olderFile').length, 0, 'not without a reason');
+    await type(page.one('older-file-reason'), 'My only backup');
+    s.is.rules = NO_RULES;
+    await submit(form());
+    const [[, sent]] = s.of('olderFile');
+    t.deepEqual(
+      [sent.seen, sent.reason, sent.approverKind],
+      [OLDER_FILE.seen, 'My only backup', 'human']
+    );
+    t.ok(page.text('rules-notice').includes('goes on without approval rules'));
+  } finally {
+    page.unmount();
+  }
+  for (const [way, sees] of [
+    ['newestFile', 'the newest good copy of the company file'],
+    ['passkeys', 'Until the passkeys are put right'],
+    ['update', 'Update Pacioli.'],
+  ] as const) {
+    const stopped = await open(
+      server({ ...UNVERIFIED, toConfirm: { ...TO_CONFIRM, way } })
+    );
+    t.ok(stopped.text('rules-to-confirm').includes(sees), sees);
+    t.equal(stopped.byTest('rules-confirm-send').length, 0, 'no choice');
+    stopped.unmount();
   }
   t.end();
 });
@@ -725,6 +775,13 @@ test('359 Home: what waits for the owner, and nobody else', async (t) => {
       'Nothing can be approved or posted: Pacioli can’t trust the approval rules'
     )
   );
+  for (const [toConfirm, said] of [
+    [OLDER_FILE, 'this is probably an older company file'],
+    [{ ...TO_CONFIRM, way: 'newestFile' }, 'Use the newest good copy of it'],
+  ] as const) {
+    const { text } = await home({ ...UNVERIFIED, toConfirm } as RulesPageView);
+    t.ok(text.includes(said), said);
+  }
   const all = (await home(ALL_WAITING)).text;
   for (const said of [
     'haven’t been confirmed on this computer',

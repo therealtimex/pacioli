@@ -6013,6 +6013,34 @@ export default language({
       'Xác nhận các quy tắc này',
     'rules.confirm.done':
       'Đã xác nhận. Các quy tắc này đang áp dụng.',
+    'rules.confirm.passkeysFirst':
+      'Trước khi passkey được xử lý xong, không chứng từ nào được duyệt hay ghi sổ, và không thể thay đổi quy tắc ở đây.',
+    'rules.olderFile.done':
+      'Đã ghi lại. Tệp cũ này được dùng tiếp, không có quy tắc phê duyệt.',
+    'rules.confirm.newestFile':
+      'Không duyệt hay ghi sổ được gì với tệp công ty này. Công ty này có passkey, và chỉ passkey của chủ sở hữu mới xác nhận quy tắc nào được áp dụng, nhưng tệp này không có passkey nào. Cách đi tiếp là dùng bản sao tốt mới nhất của tệp công ty.',
+    'rules.confirm.titleNewestFile':
+      'Không chứng từ nào được duyệt hay ghi sổ với tệp công ty này',
+    'rules.olderFile.title':
+      'Đây có lẽ là một tệp công ty cũ. Tạm thời không chứng từ nào được duyệt hay ghi sổ',
+    'rules.olderFile.what':
+      'Bản sao bên cạnh tệp này có những passkey mà tệp không có, passkey đầu tiên từ {at}. Tệp này cũng không có quy tắc phê duyệt.',
+    'rules.olderFile.whatUnread':
+      'Bên cạnh tệp này có một bản sao passkey mà Pacioli không đọc được. Tệp này không có quy tắc phê duyệt.',
+    'rules.olderFile.putBack':
+      'Nếu không phải chính bạn đã đưa tệp này trở lại, hãy dừng ở đây và đưa đúng tệp trở lại.',
+    'rules.olderFile.goOn':
+      'Tiếp tục với tệp cũ này',
+    'rules.olderFile.then':
+      'Chỉ khi đây là tệp mới nhất bạn có. Khi đó bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ, vì tệp này không có quy tắc.',
+    'rules.olderFile.stays':
+      'Việc này không mở thêm điều gì khác. Trong tệp này, không thể đặt quy tắc phê duyệt chỉ bằng khóa phê duyệt của bạn, và không thể đăng ký passkey đầu tiên. Câu trả lời của bạn được ghi lại và chỉ có hiệu lực cho tệp này.',
+    'rules.olderFile.send':
+      'Tiếp tục với tệp cũ này, không có quy tắc',
+    'rules.home.olderFile':
+      'Không duyệt hay ghi sổ được gì: đây có lẽ là một tệp công ty cũ',
+    'rules.home.newestFile':
+      'Không duyệt hay ghi sổ được gì với tệp công ty này. Hãy dùng bản sao tốt mới nhất của nó',
     'rules.without.title':
       'Đã duyệt mà không theo quy tắc',
     'rules.without.what':
@@ -11380,6 +11408,17 @@ export default language({
     'settings.log.action.make_budget_official': "Đã đặt ngân sách chính thức: {name}",
     'settings.log.action.credential_create': "Đã tạo đăng nhập: {name}",
     'settings.log.action.credential_revoke': "Đã thu hồi đăng nhập: {name}",
+    'settings.log.action.passkey_first': "Đã đăng ký passkey đầu tiên",
+    'settings.log.action.passkey_new_chain': "Đã bắt đầu lại passkey, bằng một passkey trước đó",
+    'settings.log.action.passkey_add': "Đã thêm passkey",
+    'settings.log.action.passkey_recovered': "Đã đăng ký passkey bằng mã khôi phục",
+    'settings.log.action.recovery_code_new': "Đã tạo mã khôi phục mới",
+    'settings.log.action.passkey_revoke': "Đã thu hồi passkey",
+    'settings.log.action.passkey_fork_settle': "Đã xác nhận những passkey nào có hiệu lực",
+    'settings.log.action.passkeys_put_back': "Đã khôi phục passkey từ bản sao bên cạnh tệp công ty",
+    'settings.log.action.passkey_count_went_back': "Một passkey ký sai thứ tự: có thể có một bản sao của nó",
+    'settings.log.action.passkey_change': "Đã xác nhận thay đổi bằng passkey",
+    'settings.log.action.older_file_accepted': "Đã tiếp tục với một tệp công ty cũ, không có quy tắc",
     'settings.log.action.set_vnd_statement_rates': "Đã đặt tỷ giá cho báo cáo bằng VND",
     'settings.log.action.record_vnd_rates': "Đã ghi tỷ giá VND",
     'settings.log.action.set_related_party': "Đã đặt bên liên quan: {name}",

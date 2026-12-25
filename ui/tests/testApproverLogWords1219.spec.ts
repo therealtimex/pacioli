@@ -56,6 +56,11 @@ function logged(): Set<string> {
     }
     for (const m of src.matchAll(/(?:auditOwner|recordDone)\(\s*'([a-z_]+)'/g))
       out.add(m[1]);
+    // Issue 360: which action a passkey's act is recorded as.
+    for (const m of src.matchAll(
+      /const (?:ADDED|ACTION_OF)\b[^=]*= \{([^}]*)\}/g
+    ))
+      for (const [, name] of m[1].matchAll(/: '([a-z_]+)'/g)) out.add(name);
   }
   return out;
 }
@@ -79,8 +84,10 @@ test('every logged action has words in en, vi and pl', (t) => {
       actions.includes('set_party_1099') &&
       actions.includes('workspace_bound') &&
       actions.includes('set_shareholder_payroll_code') &&
-      actions.includes('set_cooperative_revenue_choice'),
-    'literal, constant, wrapper and ternary actions all read'
+      actions.includes('set_cooperative_revenue_choice') &&
+      actions.includes('passkey_first') &&
+      actions.includes('recovery_code_new'),
+    'literal, constant, wrapper, ternary and mapped actions all read'
   );
   const missing = actions.filter(
     (a) =>

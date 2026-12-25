@@ -675,6 +675,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         seen: string;
       }
     ) => call<object>(token, 'POST', 'api/approvals/rules/confirm', body),
+    /** Issue 360: an older company file without rules, as it is. */
+    goOnWithOlderFile: (token: string, body: OwnerActBody & { seen: string }) =>
+      call<object>(token, 'POST', 'api/approvals/rules/older-file', body),
     confirmApprovalRulesHere: (
       token: string,
       body: OwnerActBody & { shown: RulesVersion }

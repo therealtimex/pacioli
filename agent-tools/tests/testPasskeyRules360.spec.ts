@@ -15,7 +15,9 @@ import {
 } from '../approvalRules';
 import { serialized } from '../invoke';
 import { setRulesMemory } from '../keptRules';
+import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
 import { setPasskeysMemory } from '../passkeyMemory';
+import { asksForPasskey } from '../passkeyVersion';
 import { previewRules } from '../ruleSettings';
 import { canonical } from '../store';
 import { Device } from './passkeyDevice360';
@@ -218,6 +220,16 @@ withCompany('360: only what the device signed', async (t, c) => {
   t.equal(await state(), 'version 3');
 });
 
+withCompany('360: the statement as it was signed', async (t, c) => {
+  const { state, table, versions } = await setUp(c);
+  const [row] = await versions();
+  const spaced = JSON.stringify(JSON.parse(row.passkeyStatement), null, 1);
+  await table().update(sealed({ ...row, passkeyStatement: spaced }).row);
+  t.equal(await state(), 'changed', 'letter by letter');
+  await table().update(row);
+  t.equal(await state(), 'version 1');
+});
+
 withCompany('360: a revoke waits for no device', async (t, c) => {
   const { state, table, versions } = await setUp(c);
   const sale = await c.sale(100);
@@ -237,27 +249,28 @@ withCompany('360: a revoke waits for no device', async (t, c) => {
     'taken from somewhere': { took: canonical({ from: 'typed' }) },
     'something put aside': { setAside: canonical([{ version: 9, hash: 'x' }]) },
     'nobody revoked': { people: before.people },
-    'nobody left': { people: null },
-    'another sign-in': {
-      people: canonical([{ ...people[0], digest: '1'.repeat(64) }]),
+    'another name, and no revoke': {
+      people: canonical([{ ...had[0], name: 'Eve' }]),
     },
-    'another name': { people: canonical([{ ...people[0], name: 'Eve' }]) },
     'one more person': {
       people: canonical([
         ...people,
         { ...had[0], id: 'APC-0009', name: 'Eve' },
       ]),
     },
-    'a revoke that says nothing': {
-      people: canonical([{ ...people[0], revokedAt: null }]),
+    'a revoke with another name': {
+      people: canonical([{ ...people[0], name: 'Eve' }]),
+    },
+    'a revoke of another sign-in': {
+      people: canonical([{ ...people[0], digest: '1'.repeat(64) }]),
     },
     'words beside it': { passkey: 'x' },
   } as Record<string, any>)) {
     await table()
       .where({ name: row.name })
       .update(sealed({ ...row, ...edit }).row);
-    t.notEqual(await state(), 'version 2', what);
-    t.notOk((await approvalRules(c.fyo)).state === 'inForce', what);
+    // Not `older`: that only says that its recorded action names another.
+    t.equal(await state(), 'changed', what);
   }
   await table().where({ name: row.name }).update(row);
   t.equal(await state(), 'version 2');
@@ -321,9 +334,10 @@ withCompany('360: rules that were changed outside Pacioli', async (t, c) => {
     rules: canonical([]),
     cause: 'changed',
     setAside: canonical([
-      { version: 2, hash },
       { version: 1, hash: hashOf(first) },
+      { version: 2, hash },
     ]),
+    ...NO_PASSKEY_COLUMNS,
   }).row;
   await table().insert({ ...above, name: 'RULES-0003-other' });
   t.equal(await state(), 'changed');
@@ -468,7 +482,10 @@ withCompany('360: before any rule asks for a passkey', async (t, c) => {
   t.ok(act, 'there is a newer code');
   await at().update({ passkeyAssertion: '{}' });
   e = await refusal(() => save([asks]));
-  t.equal(e.code, 'PASSKEY_REQUIRED');
+  t.deepEqual(
+    [e.code, e.details.reason],
+    ['PASSKEY_REQUIRED', 'NO_RECOVERY_CODE']
+  );
   await at().update({ passkeyAssertion: act.passkeyAssertion });
   t.equal((await save([asks])).changed, true);
 });
@@ -527,6 +544,24 @@ withCompany('360: what says that there are passkeys', async (t, c) => {
     await c.knex('SingleValue').where({ name }).delete();
   }
   t.equal(await mode(), false);
+  const at = new Date();
+  const own = { created: at, createdBy: 'x', modified: at, modifiedBy: 'x' };
+  // A row of these is enough, whatever it says.
+  for (const table of ['ApproverPasskey', 'ApproverChange']) {
+    const columns = Object.entries<any>(await c.knex(table).columnInfo());
+    const filled = columns
+      .filter(([, i]) => !i.nullable)
+      .map(([column]) => [column, 'x']);
+    await c.knex(table).insert({ ...Object.fromEntries(filled), ...own });
+    t.equal(await mode(), true, table);
+    await c.knex(table).delete();
+  }
+  const id = await c.ask(await c.sale(5));
+  const approval = c.knex('AgentApproval').where({ name: id });
+  await approval.clone().update({ passkey: 'x' });
+  t.equal(await mode(), true, 'a decision that names one');
+  await approval.clone().update({ passkey: null });
+  t.equal(await mode(), false);
   for (const none of [null, undefined]) {
     setPasskeysMemory({ read: () => none, write: () => undefined });
     t.equal(await mode(), false, `no copy: ${String(none)}`);
@@ -544,4 +579,21 @@ withCompany('360: what says that there are passkeys', async (t, c) => {
   setRulesMemory({ read: () => '{', write: () => undefined });
   t.equal(await mode(), false, 'every company with rules has a copy of them');
   setRulesMemory(null);
+});
+
+withCompany('360: a version that names a passkey', async (t, c) => {
+  t.equal(asksForPasskey({ rules: '{' }), true, 'unreadable rules may ask');
+  t.equal(asksForPasskey({ rules: '[]' }), false);
+  // Nothing before it asks for one, but it says that one signed it.
+  await c.rules(rule(['owner'], '100'));
+  const state = async () => {
+    const s = await approvalRules(c.fyo);
+    return s.state === 'unverified' ? s.why : s.state;
+  };
+  t.equal(await state(), 'inForce');
+  const [first] = await c.knex(APPROVAL_RULE_SET);
+  await c
+    .knex(APPROVAL_RULE_SET)
+    .update(sealed({ ...first, passkey: 'x', passkeyStatement: '{}' }).row);
+  t.equal(await state(), 'changed');
 });

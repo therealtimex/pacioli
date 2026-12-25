@@ -42,6 +42,7 @@ import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import ApprovalRuleForm from '../components/ApprovalRuleForm.vue';
 import ApprovalRuleWords from '../components/ApprovalRuleWords.vue';
+import OlderCompanyFile from '../components/OlderCompanyFile.vue';
 import RulesToConfirm from '../components/RulesToConfirm.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -262,9 +263,9 @@ async function confirmHere() {
     hereSending.value = false;
   }
 }
-async function confirmed() {
+async function confirmed(said = 'rules.confirm.done') {
   await page.load();
-  notice.value = t('rules.confirm.done');
+  notice.value = t(said);
   void focusAfter('[data-test="rules-notice"]');
 }
 
@@ -298,12 +299,19 @@ const causeWords = (cause: string) =>
       @retry="page.load"
     >
       <div v-if="view" class="space-y-4">
+        <OlderCompanyFile
+          v-if="view.toConfirm?.why === 'before_passkeys'"
+          :to-confirm="view.toConfirm"
+          :owner-name="view.ownerName"
+          @confirmed="confirmed('rules.olderFile.done')"
+          @changed="page.load"
+        />
         <RulesToConfirm
-          v-if="view.toConfirm"
+          v-else-if="view.toConfirm"
           :to-confirm="view.toConfirm"
           :owner-name="view.ownerName"
           :currency="view.currency"
-          @confirmed="confirmed"
+          @confirmed="confirmed()"
           @changed="page.load"
         />
         <template v-else>

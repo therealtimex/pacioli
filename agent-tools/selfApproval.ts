@@ -289,8 +289,9 @@ export async function nextActionId(fyo: Fyo): Promise<string> {
 export interface ActionSigning {
   id: string;
   token: string;
-  rulesVersion: number;
-  rulesHash: string;
+  /** Null, both: what is signed isn't about a version of the rules. */
+  rulesVersion: number | null;
+  rulesHash: string | null;
 }
 
 interface ActionContent {
@@ -301,8 +302,8 @@ interface ActionContent {
   reason: string;
   /** As stored: JSON. */
   detail: string;
-  rulesVersion: number;
-  rulesHash: string;
+  rulesVersion: number | null;
+  rulesHash: string | null;
   keyId: string;
 }
 
@@ -347,7 +348,13 @@ export function actionRowVerifies(
   row: Record<string, unknown>
 ): boolean {
   if (typeof row.signature !== 'string') return false;
-  const content = { ...row, id: row.name } as unknown as ActionContent;
+  const content = {
+    ...row,
+    id: row.name,
+    // Stored as 0 where it is about no version.
+    rulesVersion: row.rulesVersion || null,
+    rulesHash: row.rulesHash || null,
+  } as unknown as ActionContent;
   const expected = signedAction(token, content).signature;
   const given = Buffer.from(row.signature);
   return (

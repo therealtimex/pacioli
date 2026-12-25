@@ -6497,6 +6497,34 @@ export default language({
       'Potwierdź te reguły',
     'rules.confirm.done':
       'Potwierdzone. Te reguły obowiązują.',
+    'rules.confirm.passkeysFirst':
+      'Dopóki klucze dostępu nie zostaną naprawione, nic nie jest zatwierdzane ani księgowane, a reguł nie można tu zmienić.',
+    'rules.olderFile.done':
+      'Zapisano. Ten starszy plik działa dalej bez reguł zatwierdzania.',
+    'rules.confirm.newestFile':
+      'Z tym plikiem firmy nic nie można zatwierdzić ani zaksięgować. Ta firma ma klucze dostępu (passkey) i tylko klucz dostępu właściciela potwierdza, które reguły obowiązują, a w tym pliku nie ma żadnego. Dalej można pójść tylko z najnowszą dobrą kopią pliku firmy.',
+    'rules.confirm.titleNewestFile':
+      'Z tym plikiem firmy nic nie jest zatwierdzane ani księgowane',
+    'rules.olderFile.title':
+      'To prawdopodobnie starszy plik firmy. Na razie nic nie jest zatwierdzane ani księgowane',
+    'rules.olderFile.what':
+      'Kopia obok tego pliku pokazuje klucze dostępu (passkey), których w pliku nie ma, pierwszy z {at}. W pliku nie ma też reguł zatwierdzania.',
+    'rules.olderFile.whatUnread':
+      'Obok tego pliku jest kopia kluczy dostępu (passkey), której Pacioli nie może odczytać. W pliku nie ma reguł zatwierdzania.',
+    'rules.olderFile.putBack':
+      'Jeśli to nie Ty przywracasz ten plik, zatrzymaj się tutaj i przywróć właściwy.',
+    'rules.olderFile.goOn':
+      'Pracuj dalej z tym starszym plikiem',
+    'rules.olderFile.then':
+      'Tylko jeśli to najnowszy plik, jaki masz. Wtedy każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca, bo w tym pliku nie ma reguł.',
+    'rules.olderFile.stays':
+      'To nie otwiera niczego więcej. W tym pliku nie można ustawić reguł zatwierdzania samym Twoim kluczem zatwierdzania ani zarejestrować pierwszego klucza dostępu. Twoja odpowiedź jest zapisywana i dotyczy tylko tego pliku.',
+    'rules.olderFile.send':
+      'Pracuj dalej z tym starszym plikiem, bez reguł',
+    'rules.home.olderFile':
+      'Nic nie można zatwierdzić ani zaksięgować: to prawdopodobnie starszy plik firmy',
+    'rules.home.newestFile':
+      'Z tym plikiem firmy nic nie można zatwierdzić ani zaksięgować. Użyj jego najnowszej dobrej kopii',
     'rules.without.title':
       'Zatwierdzone bez reguł',
     'rules.without.what':
@@ -12277,6 +12305,17 @@ export default language({
     'settings.log.action.make_budget_official': "Budżet ustanowiono oficjalnym: {name}",
     'settings.log.action.credential_create': "Utworzono logowanie: {name}",
     'settings.log.action.credential_revoke': "Cofnięto logowanie: {name}",
+    'settings.log.action.passkey_first': "Zarejestrowano pierwszy klucz dostępu (passkey)",
+    'settings.log.action.passkey_new_chain': "Rozpoczęto klucze dostępu od nowa, wcześniejszym kluczem",
+    'settings.log.action.passkey_add': "Dodano klucz dostępu",
+    'settings.log.action.passkey_recovered': "Zarejestrowano klucz dostępu kodem odzyskiwania",
+    'settings.log.action.recovery_code_new': "Utworzono nowy kod odzyskiwania",
+    'settings.log.action.passkey_revoke': "Unieważniono klucz dostępu",
+    'settings.log.action.passkey_fork_settle': "Wskazano, które klucze dostępu obowiązują",
+    'settings.log.action.passkeys_put_back': "Przywrócono klucze dostępu z kopii obok pliku firmy",
+    'settings.log.action.passkey_count_went_back': "Klucz dostępu podpisał poza kolejnością: może istnieć jego kopia",
+    'settings.log.action.passkey_change': "Zmianę potwierdzono kluczem dostępu",
+    'settings.log.action.older_file_accepted': "Dalsza praca ze starszym plikiem firmy, bez reguł",
     'settings.log.action.set_vnd_statement_rates': "Ustawiono kursy do sprawozdań w VND",
     'settings.log.action.record_vnd_rates': "Zapisano kursy VND",
     'settings.log.action.set_related_party': "Ustawiono podmiot powiązany: {name}",

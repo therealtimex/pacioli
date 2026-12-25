@@ -46,6 +46,9 @@ export interface ApprovalRule {
  * - `copy_unreadable`: the versions are whole, but that copy can't be read;
  * - `passkeys_damaged`: the owner's passkey signed them, and the passkeys can't
  *   be trusted (issue 360). Those are put right first, on their own page;
+ * - `before_passkeys`: the file has no rules, and the copy of the passkeys
+ *   beside it shows some that the file lacks, so the file is probably older
+ *   (issue 360). The owner may go on with it as it is, without rules;
  * - `unknown_rule`: the head is whole, but this version of Pacioli doesn't
  *   know all it asks for.
  */
@@ -55,7 +58,22 @@ export type UnverifiedWhy =
   | 'older'
   | 'copy_unreadable'
   | 'passkeys_damaged'
+  | 'before_passkeys'
   | 'unknown_rule';
+
+/**
+ * What the owner can do about it: `choose` which rules apply, `passkey`: the
+ * same, with their passkey; `goOn` with an older file without rules;
+ * `update` Pacioli; put the `passkeys` right. `newestFile`: this company has
+ * passkeys and this file none, so nobody can confirm anything in it.
+ */
+export type WayOn =
+  | 'choose'
+  | 'passkey'
+  | 'goOn'
+  | 'update'
+  | 'passkeys'
+  | 'newestFile';
 
 /**
  * `set`: saved in the ordinary way; `revoke`: a person's sign-in was revoked,
@@ -168,6 +186,9 @@ export interface RulesInForceView extends VersionRef {
 /** What the owner chooses from when the rules can't be trusted. */
 export interface RulesToConfirmView {
   why: UnverifiedWhy;
+  way: WayOn;
+  /** `before_passkeys`: when the first that the file lacks was made. */
+  passkeysSince: string | null;
   missing: { version: number; known: boolean } | null;
   lastRan: (VersionRef & { setBy: string; setAt: string }) | null;
   offered: OfferedVersion[];
