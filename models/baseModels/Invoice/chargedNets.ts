@@ -13,17 +13,68 @@ import type { Money } from 'pesa';
 import { movedInvoice } from './approvedLines';
 import type { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import type { Invoice } from './Invoice';
+import { wentByMovedLines } from './returnOfMoved';
+
+/**
+ * What each line charged, net, where the return of all that is left goes by
+ * it: the lines are changed, or a return before went by changed ones. Null
+ * for any other invoice.
+ */
+export async function netsToReturn(
+  original: Invoice,
+  earlier: Invoice[]
+): Promise<Money[] | null> {
+  const nets = await chargedNets(original);
+  if (nets || !netsOnLines(original)) return nets;
+  // Still changed, and the ledger can't tell: the lines don't say it either.
+  const moved = await movedInvoice(original);
+  if (moved && typeof moved !== 'string' && moved.money) return null;
+  for (const note of earlier)
+    if (await wentByMovedLines(note, original))
+      return (await original.postedBases()).map((base) => base.abs());
+  return null;
+}
+
+const netsOnLines = (original: Invoice) =>
+  isVietnamCompany(original.fyo) &&
+  !original.discountAfterTax &&
+  !original.isMultiCurrency &&
+  !original.redeemLoyaltyPoints;
+
+/**
+ * Adds what is left of lines that have no units left to the lines of the
+ * return: to one with the same account and tax, else the same tax. A line
+ * never goes below zero. Answers what no line could take.
+ */
+export function carryOver(
+  original: Invoice,
+  left: { line: number; net: Money }[],
+  mine: { line: number; net: Money }[]
+): Money {
+  let stranded = original.fyo.pesa(0);
+  const at = (line: number) => original.items![line];
+  for (const { line, net } of left) {
+    let rest = net;
+    const same = mine.filter(
+      (m) => (at(m.line).tax ?? '') === (at(line).tax ?? '')
+    );
+    const first = same.filter((m) => at(m.line).account === at(line).account);
+    for (const m of [...first, ...same.filter((x) => !first.includes(x))]) {
+      if (rest.isZero()) break;
+      const takes =
+        rest.isNegative() && rest.abs().gt(m.net) ? m.net.neg() : rest;
+      m.net = m.net.add(takes);
+      rest = rest.sub(takes);
+    }
+    stranded = stranded.add(rest.abs());
+  }
+  return stranded;
+}
 
 /** Magnitudes, a line each. Null where its lines are right, or it can't be told. */
 export async function chargedNets(original: Invoice): Promise<Money[] | null> {
   const { fyo } = original;
-  if (
-    !isVietnamCompany(fyo) ||
-    original.discountAfterTax ||
-    original.isMultiCurrency ||
-    original.redeemLoyaltyPoints
-  )
-    return null;
+  if (!netsOnLines(original)) return null;
   const moved = await movedInvoice(original);
   if (!moved || typeof moved === 'string' || !moved.money) return null;
 
@@ -69,8 +120,16 @@ export async function chargedNets(original: Invoice): Promise<Money[] | null> {
       item.account === account ? [i] : []
     );
     const those = its.filter((i) => changed.has(i));
-    if (!those.length) continue;
     const posted = postedOn([account]);
+    if (!those.length) {
+      // Nobody changed these: only what each rounded by itself.
+      const sum = its.reduce((a, i) => a.add(nets[i]), none);
+      const apart = posted.sub(sum);
+      if (apart.abs().gt(original.minorUnit.mul(its.length))) return null;
+      const last = its[its.length - 1];
+      nets[last] = nets[last].add(apart);
+      continue;
+    }
     const rest = its
       .filter((i) => !changed.has(i))
       .reduce((sum, i) => sum.sub(nets[i]), posted);

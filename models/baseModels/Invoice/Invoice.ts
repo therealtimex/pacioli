@@ -140,7 +140,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
-import { chargedNets } from './chargedNets';
+import { carryOver, netsToReturn } from './chargedNets';
 import { assertLinesAsApproved, wentByMovedLines } from './returnOfMoved';
 import {
   assertReturnWithinSale,
@@ -2554,11 +2554,8 @@ export abstract class Invoice extends Transactional {
       }));
     };
 
-    const nets = await chargedNets(original);
-    const its = await basesAsLines(original);
-    const state = newAllocation(
-      nets ? its.map((line, i) => ({ ...line, amount: nets[i] })) : its
-    );
+    const byNets = !!completion.completion.stranded;
+    const state = newAllocation(await basesAsLines(original));
     for (const ret of earlier) {
       allocateReturnLines(state, await basesAsLines(ret));
     }
@@ -2580,7 +2577,10 @@ export abstract class Invoice extends Transactional {
     );
     const total = remaining.reduce((a, b) => a.add(b), zero);
     const residue = total.sub(bases.reduce((a, b) => a.add(b), zero));
-    if (!residue.isZero() && bases.length) {
+    if (byNets) {
+      const { lineAmounts, lineDiscounts } = completion.completion;
+      bases = lineAmounts.map((a, i) => a.abs().sub(lineDiscounts[i]));
+    } else if (!residue.isZero() && bases.length) {
       const last = bases.map((a) => !a.isZero()).lastIndexOf(true);
       const at = last === -1 ? bases.length - 1 : last;
       bases = bases.map((a, i) => (i === at ? a.add(residue) : a));
@@ -3810,7 +3810,7 @@ export abstract class Invoice extends Transactional {
     // Issue 192: and each line's own, so it stays on its line.
     // Issue 384: by the ledger, where the lines no longer say it. Its share of
     // a discount on the whole invoice is in that, for each return as well.
-    const nets = await chargedNets(original);
+    const nets = await netsToReturn(original, earlier);
     const ownDiscount = (original.items ?? []).map((item, i) =>
       nets
         ? item.amount!.abs().sub(nets[i])
@@ -3881,12 +3881,11 @@ export abstract class Invoice extends Transactional {
     // Pacioli (Spike 04 r2): per account and rate for a Vietnam company.
     const perRate = isVietnamCompany(this.fyo);
     // Issue 384: a return by changed lines can have taken more discount than
-    // its line had. Where a line's discount posts on the line's own account,
-    // what it took too much of is given back there, as part of the amount.
+    // its line had. What it took too much of is given back as part of the
+    // line's amount. Where discounts have an account of their own, that leaves
+    // a sum on it, and the return is refused for that (assertMakesUpForAll).
     const tooMuch =
-      perRate &&
-      !this.discountAfterTax &&
-      lineDiscounts.some((own) => own.isNegative());
+      !this.discountAfterTax && lineDiscounts.some((own) => own.isNegative());
     if (
       (
         await this.returnTermsDifferences(
@@ -3953,8 +3952,45 @@ export abstract class Invoice extends Transactional {
       }
     }
 
+    // A line that the returns before took whole has no line here to make up for
+    // what they gave too much or too little of it.
+    let stranded = zero;
+    if (nets) {
+      lineAmounts = takes.map((list, j) =>
+        this.roundToMinorUnit(
+          list.reduce(
+            (sum, { line, quantity }) =>
+              sum.add(
+                remainingAmount[line]
+                  .sub(ownDiscount[line])
+                  .mul(quantity)
+                  .div(remainingQty[line])
+              ),
+            zero
+          )
+        ).add(lineDiscounts[j])
+      );
+      const carried = takes.map((list, j) => ({
+        line: list[0]?.line ?? 0,
+        net: lineAmounts[j].sub(lineDiscounts[j]),
+      }));
+      const gone = remainingQty.flatMap((quantity, line) =>
+        quantity > 1e-9
+          ? []
+          : [{ line, net: remainingAmount[line].sub(ownDiscount[line]) }]
+      );
+      stranded = carryOver(
+        original,
+        gone.map((x) => ({ ...x, net: this.roundToMinorUnit(x.net) })),
+        carried
+      );
+      lineAmounts = carried.map(({ net }, j) => net.add(lineDiscounts[j]));
+      discount = lineDiscounts.reduce((a, b) => a.add(b), zero);
+    }
+
     let idx = 0;
     return {
+      ...(nets ? { stranded } : {}),
       lineAmounts: lineAmounts.map((a) => a.neg()),
       taxes: [...taxes.values()]
         .filter((t) => !t.amount.isZero())
@@ -6250,6 +6286,11 @@ export interface ReturnCompletion {
   discount: Money;
   /** Issue 192: per line, what is left of its own discount. Magnitudes. */
   lineDiscounts: Money[];
+  /**
+   * Issue 384: set where each line goes by its net (netsToReturn): what the
+   * returns before gave too much or too little of, that no line here can take.
+   */
+  stranded?: Money;
 }
 
 interface AllocLine {
