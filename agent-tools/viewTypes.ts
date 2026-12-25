@@ -1179,6 +1179,7 @@ export interface ChangedInvoicesView {
       | 'noApproval'
       | 'notGenuine'
       | 'keyReplaced'
+      | 'passkeysDamaged'
       | 'otherAmounts'
       | 'discountUnclear'
       | 'tillOpen';

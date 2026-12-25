@@ -14,7 +14,7 @@
  */
 import type { ApprovalAction } from './approvals';
 import { checkStoredAssertion, sha256 } from './passkeyCheck';
-import { PasskeyChain, usable } from './passkeyChain';
+import { PasskeyChain, usable, usableThen } from './passkeyChain';
 import {
   DecisionStatement,
   postingSigned,
@@ -113,10 +113,16 @@ function statementIn(json: string): DecisionStatement | null {
   }
 }
 
+/**
+ * `posted`: it has posted already, so what counts is whether the passkey held
+ * when it was decided, and not that it was revoked, or the passkeys started
+ * anew, since. Never for what is still to post.
+ */
 export function passkeyOfDecision(
   chain: PasskeyChain,
   d: DecisionToCheck,
-  what: WhatWasApproved
+  what: WhatWasApproved,
+  { posted = false } = {}
 ): PasskeyOfDecision {
   const approved = approvedPart(what);
   if (!approved) return no('NO_STORED_POSTING');
@@ -146,7 +152,7 @@ export function passkeyOfDecision(
   };
   if (canonical(statement) !== passkeyStatement) return no('OTHER_STATEMENT');
 
-  const key = usable(chain, passkey, decidedAt);
+  const key = (posted ? usableThen : usable)(chain, passkey, decidedAt);
   if (
     !key ||
     key.approverCredential !== approverCredential ||
@@ -155,7 +161,7 @@ export function passkeyOfDecision(
   )
     return no('NOT_USABLE');
   // Both times are in the file: "signed before the revoke" can't be told.
-  if (key.revokedAt) return no('REVOKED_SINCE');
+  if (key.revokedAt && !posted) return no('REVOKED_SINCE');
   if (!signedInTime(statement, decidedAt)) return no('OTHER_STATEMENT');
   const result = checkStoredAssertion(statementIn(passkeyAssertion), {
     key,

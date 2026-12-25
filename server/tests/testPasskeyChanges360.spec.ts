@@ -17,6 +17,7 @@ import os from 'os';
 import path from 'path';
 import type { Fyo } from 'fyo';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { storedTimeZone } from 'models/companyTimeZone';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
@@ -28,6 +29,10 @@ import {
   proposeChange,
   startChange,
 } from '../../agent-tools/passkeyChanges';
+import {
+  finishDecision,
+  startDecision,
+} from '../../agent-tools/passkeyDecisions';
 import { passkeyState } from '../../agent-tools/passkeyState';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { knexOf } from '../../agent-tools/tests/dbFailures';
@@ -363,23 +368,25 @@ test('360: agents always need their key', async (t) => {
   t.deepEqual([done.status, (done.payload as Any).changed], [200, true]);
 });
 
+let toolCalls = 0;
+async function tool(name: string, input: object) {
+  const { status, json } = await call(
+    'POST',
+    `/api/agent-tools/${name}`,
+    {
+      ...input,
+      idempotencyKey: `changes360-${++toolCalls}-abcdefgh`,
+      agentId: 'agent-1',
+      reason: 'synthetic',
+    },
+    AGENT
+  );
+  if (status !== 200)
+    throw new Error(`${name}: ${JSON.stringify(json).slice(0, 300)}`);
+  return json.result;
+}
+
 test('360: a covered document, with the owner’s key alone', async (t) => {
-  let n = 0;
-  const tool = async (name: string, input: object) => {
-    const { status, json } = await call(
-      'POST',
-      `/api/agent-tools/${name}`,
-      {
-        ...input,
-        idempotencyKey: `changes360-${++n}-abcdefgh`,
-        agentId: 'agent-1',
-        reason: 'synthetic',
-      },
-      AGENT
-    );
-    t.equal(status, 200, `${name}: ${JSON.stringify(json).slice(0, 300)}`);
-    return json.result;
-  };
   const leaf = async (rootType: string) =>
     (
       (await fyo.db.getAllRaw('Account', {
@@ -448,6 +455,178 @@ test('360: a covered document, with the owner’s key alone', async (t) => {
   t.equal((await cli('show')).code, 0, 'it still shows');
   t.equal((await cli('reject')).code, 0, 'and rejects');
   t.equal(await status(), 'rejected');
+});
+
+test('360: the lines of posted invoices, put back', async (t) => {
+  // Issue 384. The buyer and the service are the test's before this one.
+  const PUT = '/api/approvals/put-lines-back';
+  const sell = async (rate: string) => {
+    const { name } = await tool('create_draft_sales_invoice', {
+      party: 'Buyer',
+      date: '2026-06-01',
+      items: [{ item: 'Service', quantity: 2, rate, tax: null }],
+    });
+    const of = { schemaName: 'SalesInvoice', name };
+    const { approval } = await tool('request_approval', {
+      ...of,
+      action: 'submit',
+    });
+    const asked = await startDecision(owner.here, {
+      id: approval.id,
+      by: await owner.name(phone),
+      reason: 'synthetic',
+    });
+    await finishDecision(owner.here, asked.ceremony, sign(asked));
+    await tool('submit_document', of);
+    return of;
+  };
+  const invoices = [await sell('10.00'), await sell('20.00')];
+  const [one, two] = invoices;
+  const rate = async (of: { name: string }) => {
+    const [row] = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['rate'],
+      filters: { parent: of.name },
+    })) as { rate: string }[];
+    // As the books read it, whatever they remember of posted invoices.
+    const doc = await fyo.doc.getDoc('SalesInvoice', of.name);
+    await doc.load();
+    return [Number(row.rate), ((doc.items as Any[])[0].rate as Any).float];
+  };
+  const knex = (await knexOf(fyo)) as Any;
+  const move = (of: { name: string }, to: string) =>
+    knex('SalesInvoiceItem').where({ parent: of.name }).update({ rate: to });
+
+  /** What the core says of a return for one of the two. */
+  const part = async (of: { name: string }) => {
+    try {
+      await tool('create_draft_credit_note', {
+        invoiceType: 'SalesInvoice',
+        invoice: of.name,
+        date: '2026-06-02',
+        lines: [{ item: 'Service', quantity: 1 }],
+        returnReason: 'synthetic',
+      });
+      return 'drafted';
+    } catch (e) {
+      return /Changed invoices/.test(String(e)) ? 'refused' : String(e);
+    }
+  };
+
+  const none = await post(PUT, { invoices });
+  t.deepEqual(
+    [none.status, none.json.changed, none.json.invoices.map((i: Any) => i.why)],
+    [200, false, ['nothingMoved', 'nothingMoved']],
+    'nothing to put back: answered, and nothing waits'
+  );
+  await move(one, '5.5');
+  await move(two, '7');
+  const { change } = await waits(t, PUT, { invoices });
+  t.deepEqual(
+    [await rate(one), await rate(two)],
+    [
+      [5.5, 5.5],
+      [7, 7],
+    ]
+  );
+  t.equal(await part(one), 'refused', 'only tried: its lines are as they were');
+  const asked = await start(change);
+  t.equal(await part(one), 'refused', 'also after it was shown');
+  t.deepEqual(
+    asked.statement.does.map(({ action, detail }: Any) => [
+      action,
+      detail.name,
+      detail.lines.map((l: Any) => [Number(l.approved), Number(l.now)]),
+    ]),
+    [
+      ['put_lines_back', one.name, [[10, 5.5]]],
+      ['put_lines_back', two.name, [[20, 7]]],
+    ],
+    'the device shows each line, before and after'
+  );
+  // One of them is something else by now: neither is written.
+  await move(two, '8');
+  t.equal(await told(() => finish(asked)), 'CHANGED_MEANWHILE');
+  t.deepEqual(
+    [await rate(one), await rate(two)],
+    [
+      [5.5, 5.5],
+      [8, 8],
+    ]
+  );
+  t.equal(await part(one), 'refused', 'nor by one that was refused');
+  const again = await start(change);
+  const done = await finish(again);
+  t.equal(done.status, 200, JSON.stringify(done.payload));
+  t.equal(await part(one), 'drafted', 'now it goes back');
+  t.deepEqual(
+    [await rate(one), await rate(two)],
+    [
+      [10, 10],
+      [20, 20],
+    ]
+  );
+  const actions = (
+    await rowsOf('ApproverAction', ['name', 'action', 'detail'])
+  ).filter((a) => a.action === 'put_lines_back');
+  t.deepEqual(
+    actions.map((a) => JSON.parse(a.detail).name),
+    [one.name, two.name],
+    'each is recorded, once'
+  );
+});
+
+test('360: what a run read of an invoice ends with it', async (t) => {
+  // Issue 384. A posted invoice's bases are kept by when it was written, and
+  // a run that is undone puts the invoice back, not what was read of it.
+  const [{ name, parent }] = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['name', 'parent'],
+    orderBy: 'name',
+    order: 'asc',
+    limit: 1,
+  })) as { name: string; parent: string }[];
+  const bases = async () => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', parent)) as Any;
+    await doc.load();
+    return (await doc.postedBases()).map((m: Any) => m.float) as number[];
+  };
+  const was = await bases();
+  const seen: number[][] = [];
+  const reads =
+    (status: number): Perform =>
+    async () => {
+      await fyo.db.update('SalesInvoiceItem', { name, amount: fyo.pesa(777) });
+      clearPostedReadingCaches();
+      seen.push(await bases());
+      return { status, payload: { success: status < 400 } };
+    };
+  const { change } = (await proposeChange(
+    fyo,
+    { method: 'POST', path: SETTINGS, body: { ...act, timeZone: 'Asia/Dili' } },
+    ME,
+    reads(200)
+  )) as Any;
+  t.deepEqual(await bases(), was, 'only tried');
+  const asked = (await startChange(
+    owner.here,
+    { id: change, by: await owner.name(phone) },
+    ME,
+    reads(200)
+  )) as Any;
+  t.deepEqual(await bases(), was, 'and shown');
+  const no = await finishChange(
+    owner.here,
+    asked.ceremony,
+    sign(asked),
+    ME,
+    reads(409)
+  );
+  t.equal(no.status, 409);
+  t.deepEqual(await bases(), was, 'and refused');
+  t.equal(seen.length, 3);
+  t.ok(
+    seen.every((s) => String(s) !== String(was)),
+    `each had read another: ${JSON.stringify([was, ...seen])}`
+  );
 });
 
 test('360: a named approver changes nothing without their own passkey', async (t) => {
@@ -853,6 +1032,7 @@ const WAITS = [
   'POST /api/approvals/donor-settlement-purpose',
   'POST /api/approvals/loyalty-points-correction',
   'POST /api/approvals/property-units',
+  'POST /api/approvals/put-lines-back',
   'POST /api/approvals/rules',
   'POST /api/approvals/rules/confirm',
   'POST /api/approvals/rules/confirm-here',

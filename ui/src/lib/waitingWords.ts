@@ -5,6 +5,7 @@
  * said in words stays there to be read.
  */
 import { approverActionWords } from './approverLog';
+import { changedLineWords, type ChangedLine } from './changedInvoices';
 import { companyLogWords } from './companyProfile';
 import { typeWords } from './organizationType';
 import { sgLogWords } from './sgIdentifiers';
@@ -108,6 +109,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'approvals/donor-letter': 'donorLetter',
   'approvals/donor-settlement-purpose': 'settlementPurpose',
   'approvals/loyalty-points-correction': 'points',
+  'approvals/put-lines-back': 'linesBack',
   'agent-access/always': 'agentKey',
 };
 
@@ -176,6 +178,26 @@ export function actInWords(
       return said(companyLogWords(action, d, t));
     case 'set_sg_identifiers':
       return said(sgLogWords(d, t));
+    case 'put_lines_back': {
+      // Issue 384: each line as the page Changed invoices says it.
+      const { name, approval, lines, notes, coupons } = d as {
+        name: string;
+        approval: string;
+        lines: ChangedLine[];
+        notes?: string[];
+        coupons?: unknown;
+      };
+      return {
+        words: [
+          t('passkeys.act.linesBack', { invoice: name, approval }),
+          ...lines.map((l) => changedLineWords(l, t)),
+          ...(notes
+            ? [t('changedInvoices.notes', { returns: notes.join(', ') })]
+            : []),
+        ].join(' '),
+        all: !coupons,
+      };
+    }
     case 'set_agent_key_always':
       // What it means, for whoever has to decide it.
       return said(

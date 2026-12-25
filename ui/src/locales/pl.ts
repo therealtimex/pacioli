@@ -6843,6 +6843,10 @@ export default language({
       'Na co były pieniądze darczyńcy',
     'passkeys.what.points':
       'Korekta punktów lojalnościowych',
+    'passkeys.what.linesBack':
+      'Przywrócenie pozycji zaksięgowanych faktur',
+    'passkeys.act.linesBack':
+      '{invoice}: pozycje wracają do tego, co zatwierdzono w {approval}.',
     'passkeys.what.agentKey':
       'Agenci zawsze potrzebują klucza',
     'passkeys.agentKeyOff':
@@ -6988,6 +6992,8 @@ export default language({
       'Urządzenie nie mogło tego zrobić. Nic nie zmieniono. Spróbuj ponownie.',
     'passkey.waits':
       'Nic się jeszcze nie zmieniło. {change} czeka na Twój klucz dostępu: potwierdź na swoim urządzeniu, pod adresem {address}, w ciągu doby.',
+    'passkey.waitSeveral':
+      'Nic się jeszcze nie zmieniło. Zmiany czekające na Twój klucz dostępu: {count}. Potwierdź każdą na swoim urządzeniu, pod adresem {address}, w ciągu doby.',
     'passkey.waitsNoAddress':
       'Nic się jeszcze nie zmieniło. {change} czeka na Twój klucz dostępu, ale nie ustawiono adresu stron zatwierdzania. Najpierw ustawia go właściciel.',
     'passkey.refused.needed':
@@ -10130,6 +10136,8 @@ export default language({
       'Jej zatwierdzenie nie zgadza się z podpisem, więc Pacioli na nim nie polega. Faktura w postaci, w jakiej została wystawiona, mówi, ile naliczono. Poproś księgowego, żeby to sprawdził.',
     'changedInvoices.why.keyReplaced':
       'Pacioli nie może już sprawdzić zatwierdzenia tej faktury, zwykle dlatego, że klucz zatwierdzającego został od tego czasu wymieniony. Dlatego nie zmienia pozycji. Przy zwrocie towaru zwrot pokazuje naliczoną cenę. Rabat i podatek sprawdź samodzielnie.',
+    'changedInvoices.why.passkeysDamaged':
+      'Zatwierdzono ją kluczem dostępu, a klucze dostępu firmy są uszkodzone. Najpierw je napraw na stronie Klucze dostępu.',
     'changedInvoices.why.otherAmounts':
       'Nie tylko ceny, rabaty i podatki różnią się od zatwierdzonych. Poproś księgowego, żeby to sprawdził.',
     'changedInvoices.why.discountUnclear':

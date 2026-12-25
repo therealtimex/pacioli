@@ -6486,6 +6486,10 @@ export default language({
       'What a donor’s money was for',
     'passkeys.what.points':
       'Loyalty points corrected',
+    'passkeys.what.linesBack':
+      'Lines of posted invoices put back',
+    'passkeys.act.linesBack':
+      '{invoice}: its lines go back to what was approved in {approval}.',
     'passkeys.what.agentKey':
       'Agents always need their key',
     'passkeys.agentKeyOff':
@@ -6631,6 +6635,8 @@ export default language({
       'Your device couldn’t do it. Nothing was changed. Try again.',
     'passkey.waits':
       'Nothing has changed yet. {change} waits for your passkey: confirm it on your own device, at {address}, within a day.',
+    'passkey.waitSeveral':
+      'Nothing has changed yet. {count} changes wait for your passkey: confirm each on your own device, at {address}, within a day.',
     'passkey.waitsNoAddress':
       'Nothing has changed yet. {change} waits for your passkey, but no address for the approval pages is set. The owner sets one first.',
     'passkey.refused.needed':
@@ -9610,6 +9616,8 @@ export default language({
       'Its approval doesn’t match its signature, so Pacioli doesn’t rely on it. The invoice as you issued it says what was charged. Ask your accountant to look at it.',
     'changedInvoices.why.keyReplaced':
       'Pacioli can’t check the approval of this invoice any more, usually because the approver key was replaced since. So it leaves the lines as they are. When something comes back, the return shows the price that was charged. Check its discount and tax yourself.',
+    'changedInvoices.why.passkeysDamaged':
+      'A passkey approved it, and the company’s passkeys are damaged. Repair them first, on the page Passkeys.',
     'changedInvoices.why.otherAmounts':
       'More than its prices, discounts and taxes differs from what was approved. Ask your accountant to look at it.',
     'changedInvoices.why.discountUnclear':

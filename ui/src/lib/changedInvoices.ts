@@ -3,13 +3,13 @@ import type { ChangedInvoicesView } from '../../../agent-tools/viewTypes';
 import { amt } from './format';
 
 type Invoice = ChangedInvoicesView['invoices'][number];
-type Line = Invoice['lines'][number];
+export type ChangedLine = Invoice['lines'][number];
 type T = (key: string, vars?: Record<string, string>) => string;
 
 const AMOUNTS = ['rate', 'itemDiscountAmount'];
 
 /** "Coffee: price 100,000 when approved, 55,000 now." */
-export function changedLineWords(l: Line, t: T): string {
+export function changedLineWords(l: ChangedLine, t: T): string {
   const value = (v: string | null) =>
     AMOUNTS.includes(l.field)
       ? amt(v ?? '0')

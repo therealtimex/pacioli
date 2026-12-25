@@ -37,7 +37,7 @@ import {
   postingContent,
   snapshotValid,
 } from './approvals';
-import type { SignatureCheck } from './approvals';
+import type { ApprovalRecord, SignatureCheck } from './approvals';
 import {
   batchIntegrityProblem,
   batchSignatureCheck,
@@ -45,7 +45,11 @@ import {
   getBatchItem,
   getBatchItems,
 } from './batches';
+import type { BatchRecord } from './batches';
 import { AgentToolError } from './errors';
+import { passkeyOfDecision } from './passkeyDecision';
+import { damageOf, readPasskeysAgain } from './passkeys';
+import { whatWasApproved } from './ruleJudgement';
 import {
   APPROVER_ACTION,
   assertDeciderName,
@@ -62,6 +66,8 @@ export type CantPutBack =
   | 'notGenuine'
   /** It can't be checked any more: another key signed it, or none is named. */
   | 'keyReplaced'
+  /** Its passkey can't be looked up until the passkeys are repaired. */
+  | 'passkeysDamaged'
   /** Other lines, amounts, taxes, totals or ledger rows than approved. */
   | 'otherAmounts'
   /** Whether a discount was an amount or a percentage can't be told. */
@@ -69,9 +75,9 @@ export type CantPutBack =
   /** Not yet: a return of it that the till paid out hasn't posted. */
   | 'tillOpen';
 
-/** Whether the owner can, if need be after the till's session has posted. */
+/** Whether the owner can, if need be after something else (the till's session, the passkeys). */
 export const canPutBack = (why: PutBack['why']) =>
-  why === null || why === 'tillOpen';
+  why === null || why === 'tillOpen' || why === 'passkeysDamaged';
 
 export interface PutBack {
   schemaName: string;
@@ -82,6 +88,22 @@ export interface PutBack {
 }
 
 /**
+ * Issue 360: today's key signs which passkey signed a decision, and what. That
+ * it really did is in the passkey's own signature.
+ */
+async function passkeyHeld(fyo: Fyo, decided: ApprovalRecord | BatchRecord) {
+  if (!decided.passkey && !decided.passkeyStatement) return 'valid';
+  const chain = await readPasskeysAgain(fyo);
+  const what = await whatWasApproved(fyo, decided);
+  if (passkeyOfDecision(chain, decided, what, { posted: true }).ok)
+    return 'valid';
+  const itsRowIsDamaged =
+    chain.changed.length > 0 && !chain.passkeys.has(decided.passkey ?? '');
+  const { damaged } = await damageOf(fyo, chain);
+  return damaged || itsRowIsDamaged ? 'passkeysDamaged' : 'notGenuine';
+}
+
+/**
  * What today's key says of the approval's signature. Only a `valid` one is
  * relied on, as for a posting: which key signed isn't itself signed, so
  * "another key" is what any edited approval can say (`keyReplaced`).
@@ -89,10 +111,11 @@ export interface PutBack {
 export async function signedBy(
   fyo: Fyo,
   its: PostedWith
-): Promise<'valid' | 'keyReplaced' | 'notGenuine'> {
+): Promise<'valid' | 'keyReplaced' | 'passkeysDamaged' | 'notGenuine'> {
   const token = approverToken();
   if (!token) return 'notGenuine';
   let check: SignatureCheck | null;
+  let decided: ApprovalRecord | BatchRecord;
   if (its.batch) {
     const [item, batch] = [
       await getBatchItem(fyo, its.ref),
@@ -103,13 +126,15 @@ export async function signedBy(
     const items = await getBatchItems(fyo, batch.id);
     if (batchIntegrityProblem(batch, items)) return 'notGenuine';
     check = batchSignatureCheck(token, batch);
+    decided = batch;
   } else {
     const a = await getApproval(fyo, its.ref);
     if (a?.status !== 'approved' || !a.decidedAt || !snapshotValid(a))
       return 'notGenuine';
     check = approvalSignatureCheck(token, a);
+    decided = a;
   }
-  if (check === 'valid') return check;
+  if (check === 'valid') return passkeyHeld(fyo, decided);
   return check === 'earlierKey' || check === 'noKey'
     ? 'keyReplaced'
     : 'notGenuine';

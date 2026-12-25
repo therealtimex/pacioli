@@ -28,6 +28,8 @@ import { day, num } from '../lib/format';
 import { useListPage } from '../lib/listPage';
 import { PAGE_SIZE } from '../lib/paging';
 import { errorWords } from '../lib/pageState';
+import { waitingChangeOf } from '../lib/passkeyWords';
+import type { WaitingChange } from '../lib/passkeyWords';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -91,6 +93,15 @@ type NotDone = { schemaName: string; name: string; why: string };
 const done = ref<{ count: number; not: NotDone[] } | null>(null);
 /** Many go in parts, so that no request takes long. */
 const PART = 100;
+/** Issue 360: with passkeys each part waits by itself, and none is an error. */
+function waitWords(waits: WaitingChange[]): string {
+  const change = waits.map((w) => w.change).join(', ');
+  const address = waits[0].confirmOn;
+  if (!address) return t('passkey.waitsNoAddress', { change });
+  return waits.length === 1
+    ? t('passkey.waits', { change, address })
+    : t('passkey.waitSeveral', { count: String(waits.length), address });
+}
 
 async function send() {
   missing.value = !reason.value.trim();
@@ -98,16 +109,24 @@ async function send() {
   sending.value = true;
   error.value = '';
   const out = { count: 0, not: [] as NotDone[] };
+  const waits: WaitingChange[] = [];
   const all = chosen.value.map(({ schemaName, name }) => ({
     schemaName,
     name,
   }));
   try {
     for (let i = 0; i < all.length; i += PART) {
-      const { invoices } = await api.putLinesBack(token(), {
-        invoices: all.slice(i, i + PART),
-        ...ownerAct(session.name, reason.value),
-      });
+      const { invoices } = await api
+        .putLinesBack(token(), {
+          invoices: all.slice(i, i + PART),
+          ...ownerAct(session.name, reason.value),
+        })
+        .catch((err: unknown) => {
+          const waiting = waitingChangeOf(err);
+          if (!waiting) throw err;
+          waits.push(waiting);
+          return { invoices: [] };
+        });
       for (const { schemaName, name, why } of invoices)
         if (why) out.not.push({ schemaName, name, why });
         else out.count++;
@@ -118,6 +137,8 @@ async function send() {
   } finally {
     sending.value = false;
   }
+  if (waits.length)
+    error.value = [waitWords(waits), error.value].filter(Boolean).join(' ');
   if (out.count || out.not.length) {
     done.value = out;
     leftOut.value = new Set();

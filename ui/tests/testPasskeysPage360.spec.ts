@@ -114,6 +114,7 @@ async function open(
       name,
       (_token: string, ...args: Any[]) => {
         calls.push([name, ...args]);
+        if (typeof value === 'function') return value(...args);
         return value instanceof Error
           ? Promise.reject(value)
           : Promise.resolve(value);
@@ -158,6 +159,62 @@ const HOME = 'components/PasskeysNotice.vue';
 const WAITS = new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
   change: 'CHG-000009',
   confirmOn: ADDRESS,
+});
+
+test('360: lines put back, in parts that each wait', async (t) => {
+  // Issue 384: the page sends 100 invoices at a time.
+  const invoices = Array.from({ length: 250 }, (_, i) => ({
+    ...{ schemaName: 'SalesInvoice', name: `SINV-${1001 + i}` },
+    ...{ date: '2025-01-02', party: 'Buyer', notes: [], canPutBack: true },
+    lines: [{ at: 0, item: 'Tea', field: 'rate', approved: '100', now: '55' }],
+  }));
+  const waits = (n: number, confirmOn: string | null = ADDRESS) =>
+    new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
+      change: `CHG-${n}`,
+      confirmOn,
+    });
+  const sent = async (count: number, answer: (n: number) => Promise<Any>) => {
+    let n = 0;
+    const list = invoices.slice(0, count);
+    const s = await open('pages/ChangedInvoices.vue', view(), {
+      view: { changedInvoices: { count, canPutBack: count, invoices: list } },
+      putLinesBack: () => answer(++n),
+    });
+    await s.type('changed-reason', 'synthetic');
+    await s.click('changed-send');
+    return s;
+  };
+  const all = await sent(250, (n) => Promise.reject(waits(n)));
+  t.deepEqual(
+    all.of('putLinesBack').map(([, body]) => body.invoices.length),
+    [100, 100, 50],
+    'the first that waits doesn’t stop the rest'
+  );
+  const said = textOf(all.page.one('changed-error')!);
+  t.match(said, /Nothing has changed yet\. 3 changes wait/);
+  t.ok(said.includes(ADDRESS));
+  t.notOk(all.page.one('changed-done'), 'and none is said to be done');
+
+  const one = await sent(2, (n) => Promise.reject(waits(n)));
+  t.match(textOf(one.page.one('changed-error')!), /CHG-1 waits for your/);
+  const nowhere = await sent(2, (n) => Promise.reject(waits(n, null)));
+  t.match(textOf(nowhere.page.one('changed-error')!), /no address/);
+  const stopped = await sent(250, (n) =>
+    Promise.reject(n === 1 ? waits(n) : new Error('It broke.'))
+  );
+  t.equal(stopped.of('putLinesBack').length, 2);
+  t.match(
+    textOf(stopped.page.one('changed-error')!),
+    /CHG-1 waits.*It broke\./s,
+    'what waits is said, and that the rest failed'
+  );
+  const done = await sent(2, () =>
+    Promise.resolve({
+      invoices: invoices.slice(0, 2).map((i) => ({ ...i, why: null })),
+    })
+  );
+  t.notOk(done.page.one('changed-error'), 'without passkeys as before');
+  t.ok(done.page.one('changed-done'));
 });
 
 test('360 page: the owner’s only', (t) => {

@@ -707,6 +707,28 @@ test('360: what waits, in words, whatever the route and the language', (t) => {
       ),
       'what it means'
     );
+    // Issue 384: every line, before and after.
+    const back = {
+      ...{ schemaName: 'SalesInvoice', name: 'SINV-1001' },
+      ...{ approval: 'APR-000007', signature: 'valid', notes: ['SINV-1009'] },
+      lines: [
+        { at: 0, item: 'Tea', field: 'rate', approved: '100', now: '55' },
+        { at: 1, item: 'Rice', field: 'tax', approved: 'VAT 8%', now: null },
+      ],
+    };
+    const lines = said('put_lines_back', back);
+    t.ok(lines.all, 'all of it is said');
+    for (const part of [
+      ...['SINV-1001', 'APR-000007', 'Tea', '100', '55'],
+      ...['Rice', 'VAT 8%', tr('changedInvoices.nothing'), 'SINV-1009'],
+    ])
+      t.ok(lines.words.includes(part), `${lang}: ${part}`);
+    t.notOk(/[{}]|[a-z]\.[a-z]/.test(lines.words), lines.words);
+    t.notOk(
+      said('put_lines_back', { ...back, coupons: { approved: [], now: [] } })
+        .all,
+      'coupons stay to be read'
+    );
   }
   t.end();
 });

@@ -6344,6 +6344,10 @@ export default language({
       'Tiền của nhà tài trợ dùng cho việc gì',
     'passkeys.what.points':
       'Sửa điểm khách hàng thân thiết',
+    'passkeys.what.linesBack':
+      'Khôi phục các dòng của hóa đơn đã ghi sổ',
+    'passkeys.act.linesBack':
+      '{invoice}: các dòng trở lại như đã duyệt trong {approval}.',
     'passkeys.what.agentKey':
       'Agent luôn cần khóa',
     'passkeys.agentKeyOff':
@@ -6489,6 +6493,8 @@ export default language({
       'Thiết bị không thực hiện được. Chưa có gì thay đổi. Hãy thử lại.',
     'passkey.waits':
       'Chưa có gì thay đổi. {change} đang chờ passkey của bạn: hãy xác nhận trên thiết bị của bạn, tại {address}, trong vòng một ngày.',
+    'passkey.waitSeveral':
+      'Chưa có gì thay đổi. {count} thay đổi đang chờ passkey của bạn: hãy xác nhận từng thay đổi trên thiết bị của bạn, tại {address}, trong vòng một ngày.',
     'passkey.waitsNoAddress':
       'Chưa có gì thay đổi. {change} đang chờ passkey của bạn, nhưng chưa đặt địa chỉ cho trang phê duyệt. Chủ sở hữu cần đặt địa chỉ trước.',
     'passkey.refused.needed':
@@ -9404,6 +9410,8 @@ export default language({
       'Phê duyệt của hóa đơn không khớp với chữ ký, nên Pacioli không dựa vào đó. Hóa đơn đã phát hành cho biết số tiền đã tính. Hãy nhờ kế toán xem lại.',
     'changedInvoices.why.keyReplaced':
       'Pacioli không còn kiểm tra được phê duyệt của hóa đơn này, thường là vì mã người duyệt đã được thay từ đó. Vì vậy các dòng được giữ nguyên. Khi có hàng trả lại, phiếu trả hiển thị số tiền hàng đã tính. Hãy tự kiểm tra chiết khấu và thuế.',
+    'changedInvoices.why.passkeysDamaged':
+      'Hóa đơn này được duyệt bằng passkey, và dữ liệu passkey của công ty bị hỏng. Hãy sửa trước, trên trang Passkey.',
     'changedInvoices.why.otherAmounts':
       'Không chỉ đơn giá, chiết khấu và thuế khác với nội dung đã duyệt. Hãy nhờ kế toán xem lại.',
     'changedInvoices.why.discountUnclear':

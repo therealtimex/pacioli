@@ -7,6 +7,7 @@ import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import { readdirSync, readFileSync } from 'fs';
 import { PASSKEY_SETTINGS } from 'models/passkeySettings';
 import path from 'path';
+import { inOneRequest, keptInRequest } from 'models/requestReads';
 import test from 'tape';
 import { Version } from 'utils/version';
 import { needVersion, PASSKEYS_NEED } from '../needVersion';
@@ -144,7 +145,22 @@ withCompany('360: what can change in the passkey tables', async (t, c) => {
       /isn't set this way/
     );
     t.deepEqual(await read(), now, `${table}: nothing was written`);
-    t.equal(await c.fyo.db.updateOneWay(table, name, field, values), true);
+    // Issue 378 keeps a read in one request until one of its tables is written.
+    let others = 0;
+    await inOneRequest(c.fyo, async () => {
+      // `async`: a query by itself would run again each time it is awaited.
+      const row = async () => (await read()) as Record<string, unknown>;
+      const kept = async () =>
+        (await keptInRequest(c.fyo, table, row, [table]))[field];
+      const other = () =>
+        keptInRequest(c.fyo, 'x', () => Promise.resolve(++others), ['Party']);
+      t.equal(await kept(), now[field], `${table}: kept`);
+      await other();
+      t.equal(await c.fyo.db.updateOneWay(table, name, field, values), true);
+      t.equal(await kept(), values[field], `${table}: read again once written`);
+      await other();
+    });
+    t.equal(others, 1, 'and it ends no read of another table');
     const set = await read();
     for (const [f, v] of Object.entries(values)) t.equal(set[f], v, f);
     const later = { ...values, [field]: '2027-01-01T00:00:00.000Z' };

@@ -780,7 +780,9 @@ async function handlePutLinesBack(
     request.body
   );
   const invoices = await serialized(() => putLinesBack(fyo, input));
-  return { status: 200, payload: { success: true, invoices } };
+  // Issue 360: with nothing put back there is nothing to confirm either.
+  const changed = invoices.some(({ why }) => !why);
+  return { status: 200, payload: { success: true, changed, invoices } };
 }
 
 /* #91: the Donors page's two writes. Neither posts nor touches an

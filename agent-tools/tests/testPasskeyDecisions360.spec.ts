@@ -15,6 +15,7 @@ import { savedRules, parseRules } from '../approvalRuleShape';
 import { describeApproval, getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
 import { getBatch } from '../batches';
+import { listMovedInvoices, putLinesBack } from '../linesPutBack';
 import { finishDecision, startDecision } from '../passkeyDecisions';
 import { challengeFor } from '../passkeyCheck';
 import { NO_PASSKEY_COLUMNS, passkeyOfDecision } from '../passkeyDecision';
@@ -860,6 +861,109 @@ withCompany('360: a till session', async (t, c) => {
   const { result } = (await postUiBatch(c.fyo, batch.id, 'Dee')) as any;
   t.ok(result.complete, `posted ${JSON.stringify(result.stoppedAt ?? '')}`);
   t.ok(await c.posted(sale.invoice));
+});
+
+withCompany('360: lines put back to what a passkey approved', async (t, c) => {
+  // Issue 384: only what was really approved is written back.
+  const { approve, withPasskey, columns, rulesAre, owner, phone } = await setUp(
+    c
+  );
+  const lan = await withPasskey(c.lan, 'Lan');
+  await rulesAre(onDevice(rule(['owner', c.lan], '100')));
+  const move = (sale: string) =>
+    c.knex('SalesInvoiceItem').where({ parent: sale }).update({ rate: '55' });
+  const why = async (sale: string) =>
+    (await listMovedInvoices(c.fyo)).find(({ name }) => name === sale)?.why;
+  const back = async (...sales: string[]) =>
+    (
+      await putLinesBack(c.fyo, {
+        invoices: sales.map((name) => ({ schemaName: 'SalesInvoice', name })),
+        reason: 'synthetic',
+        approverId: 'human-1',
+        approverKind: 'human',
+      })
+    ).map((r) => r.why);
+  const [single, plain, ...both] = [
+    await c.sale(200),
+    await c.sale(50),
+    await c.sale(210),
+    await c.sale(220),
+  ];
+  const id = await c.ask(single);
+  await approve(id, lan.person, lan.device);
+  await c.decide(await c.ask(plain));
+  const batch = (await c.askAll(...both)).id as string;
+  await approve(batch);
+  for (const sale of [single, plain, ...both]) {
+    await c.post(sale);
+    await move(sale);
+  }
+
+  for (const [of, sale] of [
+    [id, single],
+    [batch, both[0]],
+  ]) {
+    const [row] = await columns(of);
+    t.equal(await why(sale), null, 'as it was approved');
+    for (const edit of [
+      { passkeyAssertion: '{}' },
+      { passkeyAssertion: null },
+      { passkeyStatement: '{}' },
+      { passkey: null, passkeyStatement: null, passkeyAssertion: null },
+    ]) {
+      await columns(of).update(edit);
+      t.equal(await why(sale), 'notGenuine', JSON.stringify(edit));
+      t.deepEqual(await back(sale), ['notGenuine'], 'and nothing is written');
+      await columns(of).update(row);
+    }
+  }
+  t.equal(await why(plain), null, 'one that needed no passkey');
+
+  for (const { name, addProof } of await c.knex('ApproverPasskey')) {
+    const row = () => c.knex('ApproverPasskey').where({ name });
+    await row().update({ addProof: '{}' });
+    t.equal(await why(single), 'passkeysDamaged', `${name}: it can’t be told`);
+    t.deepEqual(await back(single), ['passkeysDamaged']);
+    await row().update({ addProof });
+  }
+
+  const setting = () =>
+    c.knex('SingleValue').where({ fieldname: 'passkeyChainId' });
+  const [{ value }] = await setting();
+  await setting().update({ value: 'another chain' });
+  t.equal(await why(single), 'passkeysDamaged', 'the settings name another');
+  await setting().update({ value });
+  t.equal(await why(single), null);
+
+  // What is posted stays: the passkey held when it was decided.
+  is(
+    await owner.sign(
+      await owner.start({
+        kind: 'revoke',
+        by: await owner.name(phone),
+        revoked: await owner.name(lan.device),
+      }),
+      phone
+    ),
+    'done'
+  );
+  t.deepEqual(await back(single), [null], 'Lan’s passkey was revoked since');
+  const by = await owner.name(phone);
+  const shown = await owner.start({ kind: 'chain', by, deviceName: 'New' });
+  const fresh = new Device();
+  const one = await owner.make(await owner.type(shown), fresh);
+  is(await owner.sign(await owner.sign(one, phone), fresh), 'done');
+  t.deepEqual(
+    await back(plain, ...both),
+    [null, null, null],
+    'and the owner has started their passkeys anew'
+  );
+  t.deepEqual(await listMovedInvoices(c.fyo), []);
+  const rates = await c.knex('SalesInvoiceItem').select('rate');
+  t.deepEqual(
+    rates.map(({ rate }: any) => Number(rate)).sort(),
+    [200, 210, 220, 50]
+  );
 });
 
 withCompany('360: with a damaged record of the passkeys', async (t, c) => {

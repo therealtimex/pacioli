@@ -15,6 +15,7 @@
  */
 import type { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
+import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { SignedOnDevice } from './approvalRules';
 import { keepConfirmed } from './approvalRules';
@@ -34,6 +35,7 @@ import { damagedWords, readPasskeys, refused } from './passkeys';
 import { signing } from './passkeySigning';
 import { ChangeStatement, statementTimes } from './passkeyStatements';
 import { RULES_MEMBER, VersionToSign } from './passkeyVersion';
+import { undone } from './postingTrial';
 import { RecordedAct, whatIsRecorded } from './recordedAct';
 import { approvalOrigin, recordApproverAction } from './selfApproval';
 import type { SignedRequest } from './signedRequest';
@@ -105,10 +107,16 @@ async function tryIt(
   };
   let found: { result: Answer; does: RecordedAct[] } | null = null;
   try {
-    await withDbTransaction(fyo, async () => {
-      found = await whatIsRecorded(() => perform(asked, { who, passkey }), at);
-      throw new Undo('only tried');
-    });
+    await undone(
+      fyo,
+      async () => {
+        found = await whatIsRecorded(
+          () => perform(asked, { who, passkey }),
+          at
+        );
+      },
+      'Nothing was changed.'
+    );
   } catch (error) {
     if (!(error instanceof Undo)) throw error;
   }
@@ -518,6 +526,8 @@ export async function finishChange(
         return result;
       })
       .catch((error: unknown) => {
+        // What it read of posted invoices while it was written (issue 384).
+        clearPostedReadingCaches();
         if (error instanceof Refused) return error.answer;
         throw error;
       });
