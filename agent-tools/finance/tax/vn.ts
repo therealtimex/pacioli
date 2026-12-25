@@ -232,6 +232,29 @@ function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
   };
 }
 
+/**
+ * A refund asked for on a return, [42], is stored nowhere. Until it is booked
+ * it is still in the credit that lowers what is to pay: asked about there.
+ */
+const withRefundAsked = (
+  extra: { ask?: string[] },
+  amount: Units,
+  credit: Units,
+  money: (v: Units) => string
+): { ask?: string[] } =>
+  amount > ZERO && credit > ZERO
+    ? {
+        ask: [
+          ...(extra.ask ?? []),
+          `Has the company asked for a VAT refund on a return ([42]) that isn’t booked on 1331 yet? The credit carried forward, ${money(
+            credit
+          )}, is taken off here, and such a refund is still in it. If so, more is to pay: up to ${money(
+            credit
+          )}.`,
+        ],
+      }
+    : extra;
+
 export type VatFrequency = 'monthly' | 'quarterly';
 
 export interface VnFacts {
@@ -928,7 +951,12 @@ export async function vietnam(
               date,
               extra: {
                 ...(ended ? {} : { soFar: true, to }),
-                ...asked.with(amount, dayAfter(to)),
+                ...withRefundAsked(
+                  asked.with(amount, dayAfter(to)),
+                  amount,
+                  v22,
+                  money
+                ),
               },
             })
           );
@@ -1010,7 +1038,12 @@ export async function vietnam(
                   }`
             }`,
             date,
-            extra: asked.with(amount, p.from),
+            extra: withRefundAsked(
+              asked.with(amount, p.from),
+              amount,
+              credit,
+              money
+            ),
           })
         );
       }

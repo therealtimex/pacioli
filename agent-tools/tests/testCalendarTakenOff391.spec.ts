@@ -781,13 +781,7 @@ const CASES: [
     80,
     async (c) => {
       const voucher = await c.withhold('2026-08-10');
-      await c.unnamed(
-        '2026-09-05',
-        320,
-        '6422',
-        voucher,
-        'JournalEntry'
-      );
+      await c.unnamed('2026-09-05', 320, '6422', voucher, 'JournalEntry');
     },
   ],
   [
@@ -872,7 +866,8 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     t.equal(cal.due('2026-10'), due, what);
     // More off 1331 than the credit, or VAT withheld and not on 1331: the
     // tie is off by it, as before.
-    if (!/more than the credit|not booked/.test(what)) t.ok(cal.ties, `${what}: it ties`);
+    if (!/more than the credit|not booked/.test(what))
+      t.ok(cal.ties, `${what}: it ties`);
     t.deepEqual(
       [...new Set(cal.asks.map((x) => x.countedAs))],
       asks ? [asks] : [],
@@ -880,6 +875,25 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     );
     await closeAll();
   }
+});
+
+test('391: a refund asked for and not booked yet', async (t) => {
+  const c = await company();
+  const cal = await c.calendar();
+  t.equal(cal.due('2026-10'), 400, 'the credit of 100 is off');
+  t.equal(
+    cal.ask('2026-10'),
+    'Has the company asked for a VAT refund on a return ([42]) that isn’t booked on 1331 yet? The credit carried forward, 100000.00, is taken off here, and such a refund is still in it. If so, more is to pay: up to 100000.00.'
+  );
+  t.equal(cal.ask('2026-08'), '', 'nothing to pay, nothing to ask');
+  t.match(
+    (await c.calendar('2026-10-20')).ask('2026-10'),
+    /^Has the company asked for a VAT refund/,
+    'in the running month too'
+  );
+  const owes = await company(0);
+  t.equal((await owes.calendar()).ask('2026-10'), '', 'no credit, no question');
+  await closeAll();
 });
 
 test('391: the words for VAT put on 1331', async (t) => {
@@ -934,7 +948,7 @@ test('391: the words, the opening and the running month', async (t) => {
   t.notOk(/1331 still holds/.test(gone.source('2026-10')), 'not any more');
   t.match(
     gone.ask('2026-10'),
-    /^Whose VAT did JV-\S+ take off 1331 on 2026-09-20, 320000\.00\? It is counted as the VAT on PINV-\S+, as the amount is the same\. If it was the company’s own, more is to pay: up to 320000\.00\.$/
+    /^Whose VAT did JV-\S+ take off 1331 on 2026-09-20, 320000\.00\? It is counted as the VAT on PINV-\S+, as the amount is the same\. If it was the company’s own, more is to pay: up to 320000\.00\. Has the company/
   );
   t.equal(gone.ask('2026-09'), '', 'nor before it');
   t.deepEqual(
