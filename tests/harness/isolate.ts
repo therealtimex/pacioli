@@ -589,7 +589,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
   let startedAt = 0;
 
   test(`[file] ${rel(file)}`, (t) => {
-    startedAt = Date.now();
+    startedAt = realMs();
     setEnv({ ...baseline.env, ...setup.env });
     process.umask(setup.umask);
     process.chdir(setup.cwd);
@@ -604,11 +604,11 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     t.end();
   });
 
-  const loadStart = Date.now();
+  const loadStart = realMs();
   try {
     return loadFile();
   } finally {
-    loadMs = Date.now() - loadStart;
+    loadMs = realMs() - loadStart;
     setup.env = envDelta(env0, envNow());
     if (umaskNow() !== umask0) setup.umask = umaskNow();
     if (process.cwd() !== cwd0) setup.cwd = process.cwd();
@@ -676,7 +676,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
         fs.rmSync(path.join(runTmp, n), { recursive: true, force: true });
       if (left.length)
         t.comment(`isolate: ${rel(file)} left ${left.join('; ')}`);
-      recordTime(rel(file), (loadMs + Date.now() - startedAt) / 1000);
+      recordTime(rel(file), (loadMs + realMs() - startedAt) / 1000);
       const tests = tapeTests();
       if (tests?.slice(testsFrom, testsTo).every((x) => '_cb' in x))
         releaseEnded(tests, testsFrom, testsTo);
@@ -709,6 +709,12 @@ function forgetCompiledPages() {
   // answering imports with (testDonors' focusHeading in testGstF5Page120).
   sfc?.forgetPageMocks?.();
 }
+
+/**
+ * Task ci2: milliseconds that a spec can't move. Date.now() can be a day the
+ * spec chose (tests/clock.cjs), and then a file seemed to take years.
+ */
+const realMs = () => Number(process.hrtime.bigint() / BigInt(1e6));
 
 /**
  * core r103: with PACIOLI_TEST_TIMES set (scripts/testShards.js sets it),
