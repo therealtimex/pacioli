@@ -1566,11 +1566,10 @@ usePageTitle(() =>
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.rejectedBefore"
               :title="
-                t(
-                  rejectedTitle(
-                    approval.rejectedBefore,
-                    approval.action !== 'cancel'
-                  )
+                rejectedTitle(
+                  approval.rejectedBefore,
+                  approval.action !== 'cancel',
+                  t
                 )
               "
               :text="

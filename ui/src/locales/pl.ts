@@ -10003,14 +10003,20 @@ export default language({
       'Podobny dokument był już odrzucony',
     'rejectedBefore.draft.as':
       'Odrzucono wtedy dokument {name}: tego samego rodzaju, na tę samą sumę i z tym samym klientem lub dostawcą, jeśli go podano.',
+    'rejectedBefore.draft.titleUndoes':
+      'Anulowanie {name} było już odrzucone',
+    'rejectedBefore.draft.undoes':
+      'Odrzucono wtedy wniosek o anulowanie {name}. Ten dokument zwraca {name}, koryguje go lub rozlicza bez pieniędzy.',
+    'rejectedBefore.draft.overruledUndoes':
+      'Zatwierdził to pełnomocnik, ale anulowanie {name} odrzuciła osoba we wniosku {id}, a ten dokument cofa {name} w inny sposób. Dlatego to zatwierdzenie nie jest ważne.',
     'rejectedBefore.draft.overruledAs':
       'Zatwierdził to pełnomocnik, ale podobny dokument {name} odrzuciła osoba we wniosku {id}. Dlatego to zatwierdzenie nie jest ważne.',
     'rejectedBefore.draft.personOnly':
-      'Dokument {name} lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
+      'Pełnomocnik nie może zatwierdzić {name} z powodu wcześniejszego odrzucenia przez osobę. Zdecyduj we własnym imieniu.',
     'rejectedBefore.draft.personOnlyHere':
-      'Ten dokument lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
+      'Pełnomocnik nie może tego zatwierdzić z powodu wcześniejszego odrzucenia przez osobę. Zdecyduj we własnym imieniu.',
     'rejectedBefore.draft.personOnlyBatch':
-      'Jeden z dokumentów tego pakietu lub podobny odrzuciła wcześniej osoba, więc pełnomocnik nie może zatwierdzić pakietu. Zdecyduj we własnym imieniu.',
+      'Pełnomocnik nie może zatwierdzić tego pakietu, bo wcześniejsze odrzucenie przez osobę dotyczy jednego z jego dokumentów. Zdecyduj we własnym imieniu.',
     'rejectedBefore.draft.overruledLater':
       'To zatwierdzono, ale ten sam dokument także odrzucono we wniosku {id}. Liczy się odrzucenie, więc to zatwierdzenie nie jest już ważne.',
     'rejectedBefore.draft.overruledPerson':
@@ -10051,7 +10057,7 @@ export default language({
     'rejectedBefore.more':
       'i jeszcze {count}',
     'rejectedBefore.batchTitle':
-      'Dokumenty wcześniej odrzucone',
+      'Wcześniejsze odrzucenia dotyczące tego pakietu',
     'rejectedBefore.batchAbove.one':
       '{count} dokument z tego pakietu był już odrzucony: {name}, {who}: „{reason}”.',
     'rejectedBefore.batchAbove.few':
@@ -10088,6 +10094,10 @@ export default language({
       'To, czego z tej tabeli jeszcze nie zaksięgowano, nie zostanie zaksięgowane.',
     'rejectedBefore.leftOutBy':
       'Także odrzucono i to odrzucenie się liczy. Zobacz',
+    'rejectedBefore.leftOutUndoes':
+      'Anulowanie {name} odrzuciła osoba, a ten dokument cofa {name} w inny sposób, więc zatwierdzić musi osoba. Zobacz',
+    'rejectedBefore.batchUndoes':
+      '{name} cofa {undone} w inny sposób, a anulowanie {undone} odrzucono. Kto: {who}: „{reason}”.',
     'rejectedBefore.leftOutAs':
       'Podobny dokument {name} odrzuciła osoba, więc zatwierdzić musi osoba. Zobacz',
     'rejectedBefore.leftOutFor':

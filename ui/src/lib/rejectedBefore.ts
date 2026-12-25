@@ -31,13 +31,35 @@ export function quoted(text: string): string {
 
 type Rejected = RejectedBeforeView['last'][number];
 
-/** Of a cancel, a draft, or only of other drafts like it (issue 383). */
-export const rejectedTitle = (r: RejectedBeforeView, draft: boolean): string =>
-  !draft
-    ? 'rejectedBefore.title'
-    : r.last.every((x) => x.as)
-    ? 'rejectedBefore.draft.titleLike'
-    : 'rejectedBefore.draft.title';
+/**
+ * Of a cancel, a draft, or only of other drafts like it (issue 383) or of the
+ * cancel of what it undoes (issue 389).
+ */
+export function rejectedTitle(
+  r: RejectedBeforeView,
+  draft: boolean,
+  t: Words['t']
+): string {
+  if (!draft) return t('rejectedBefore.title');
+  const undoes = r.last[0]?.undoes;
+  if (undoes && r.last.every((x) => x.undoes))
+    return t('rejectedBefore.draft.titleUndoes', { name: undoes.name });
+  return t(
+    r.last.every((x) => x.as || x.undoes)
+      ? 'rejectedBefore.draft.titleLike'
+      : 'rejectedBefore.draft.title'
+  );
+}
+
+/** What was rejected, when it wasn't this draft; null when it was. */
+export function rejectedInstead(
+  r: Pick<Rejected, 'as' | 'undoes'>,
+  t: Words['t']
+): string | null {
+  if (r.undoes)
+    return t('rejectedBefore.draft.undoes', { name: r.undoes.name });
+  return r.as ? t('rejectedBefore.draft.as', { name: r.as }) : null;
+}
 
 const whoOf = (r: Rejected, t: Words['t']): string =>
   !r.by
@@ -60,7 +82,7 @@ export function rejectedBeforeAbove(
       reason: quoted(last.reason ?? ''),
     }),
     t('rejectedBefore.now', { reason: quoted(requestReason) }),
-    ...(last.as ? [t('rejectedBefore.draft.as', { name: last.as })] : []),
+    ...[rejectedInstead(last, t) ?? []].flat(),
     // A cancel changes nothing of its document (issue 328).
     ...(last.changed === undefined ? [] : [changedShort(last.changed, t)]),
   ].join(' ');
@@ -155,6 +177,16 @@ export function batchRejectedAbove(
   { t, tn }: Words
 ): string {
   const one = r.documents[0];
+  if (one.undoes)
+    return [
+      t('rejectedBefore.batchUndoes', {
+        name: one.name,
+        undone: one.undoes.name,
+        who: whoOf(one, t),
+        reason: quoted(one.reason ?? ''),
+      }),
+      ...(r.count > 1 ? [tn('rejectedBefore.batchMore', r.count - 1)] : []),
+    ].join(' ');
   const said = tn('rejectedBefore.batchAbove', r.count, {
     name: one.name,
     who: whoOf(one, t),
@@ -194,7 +226,12 @@ export function overruledWords(
 ): string {
   const person = o.why === 'NEEDS_PERSON';
   const of = draft ? 'rejectedBefore.draft' : 'rejectedBefore';
-  const says = o.as
+  const says = o.undoes
+    ? t('rejectedBefore.draft.overruledUndoes', {
+        id: o.by,
+        name: o.undoes.name,
+      })
+    : o.as
     ? t('rejectedBefore.draft.overruledAs', { id: o.by, name: o.as })
     : t(person ? `${of}.overruledPerson` : `${of}.overruledLater`, {
         id: o.by,
@@ -213,7 +250,7 @@ export function cancelNotApprovable(
     rejected?: unknown;
     documents?: { name: string }[];
     notPosted?: { name: string }[];
-    overruledBy?: { by?: string; as?: string };
+    overruledBy?: { by?: string; as?: string; undoes?: { name: string } };
   };
   if (d.reason === 'CANCEL_NEEDS_PERSON') return t('rejectedBefore.personOnly');
   if (d.reason === 'DRAFT_NEEDS_PERSON')
@@ -224,6 +261,11 @@ export function cancelNotApprovable(
   if (d.reason === 'JOURNAL_ENTRY_TAKEN_BACK')
     return t('rejectedBefore.draft.nothingPosts', {
       name: d.notPosted?.[0]?.name ?? '',
+    });
+  if (d.overruledBy?.undoes)
+    return t('rejectedBefore.draft.overruledUndoes', {
+      id: String(d.overruledBy.by ?? ''),
+      name: d.overruledBy.undoes.name,
     });
   if (d.overruledBy?.as)
     return t('rejectedBefore.draft.overruledAs', {

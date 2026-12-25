@@ -9500,14 +9500,20 @@ export default language({
       'A document like this one was rejected before',
     'rejectedBefore.draft.as':
       'The document rejected then was {name}. It’s of the same kind, with the same total and the same customer or supplier, if any.',
+    'rejectedBefore.draft.titleUndoes':
+      'The cancellation of {name} was rejected before',
+    'rejectedBefore.draft.undoes':
+      'The rejected request was to cancel {name}. This document takes {name} back, adjusts it or settles it without money.',
+    'rejectedBefore.draft.overruledUndoes':
+      'A Delegate approved this, but a person rejected the cancellation of {name}, in {id}, and this document undoes {name} another way. So this approval isn’t valid.',
     'rejectedBefore.draft.overruledAs':
       'A Delegate approved this, but a person rejected {name}, a document like it, in {id}. So this approval isn’t valid.',
     'rejectedBefore.draft.personOnly':
-      'A person rejected {name}, or a document like it, before, so a Delegate can’t approve it. Decide as yourself.',
+      'A Delegate can’t approve {name}, because of a person’s earlier rejection. Decide as yourself.',
     'rejectedBefore.draft.personOnlyHere':
-      'A person rejected this document, or one like it, before, so a Delegate can’t approve it. Decide as yourself.',
+      'A Delegate can’t approve this, because of a person’s earlier rejection. Decide as yourself.',
     'rejectedBefore.draft.personOnlyBatch':
-      'A person rejected a document of this batch, or one like it, before, so a Delegate can’t approve the batch. Decide as yourself.',
+      'A Delegate can’t approve this batch, because a person’s earlier rejection concerns a document of it. Decide as yourself.',
     'rejectedBefore.draft.overruledLater':
       'This was approved, but the same document was also rejected, in {id}. The rejection counts, so this approval is no longer valid.',
     'rejectedBefore.draft.overruledPerson':
@@ -9548,7 +9554,7 @@ export default language({
     'rejectedBefore.more':
       'and {count} more',
     'rejectedBefore.batchTitle':
-      'Documents rejected before',
+      'Earlier rejections that concern this batch',
     'rejectedBefore.batchAbove.one':
       '{count} document of this batch was rejected before: {name}, by {who}: “{reason}”.',
     'rejectedBefore.batchAbove.other':
@@ -9573,6 +9579,10 @@ export default language({
       'What isn’t posted yet from this table won’t be posted.',
     'rejectedBefore.leftOutBy':
       'Rejected too, and that counts. See',
+    'rejectedBefore.leftOutUndoes':
+      'A person rejected the cancellation of {name}, and this undoes it another way, so a person must approve it. See',
+    'rejectedBefore.batchUndoes':
+      '{name} undoes {undone} another way, and cancelling {undone} was rejected by {who}: “{reason}”.',
     'rejectedBefore.leftOutAs':
       'A person rejected {name}, a document like it, so a person must approve it. See',
     'rejectedBefore.leftOutFor':

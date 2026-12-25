@@ -9302,14 +9302,20 @@ export default language({
       'Một chứng từ tương tự đã từng bị từ chối',
     'rejectedBefore.draft.as':
       'Chứng từ bị từ chối lần đó là {name}: cùng loại, cùng tổng tiền và cùng khách hàng hoặc nhà cung cấp (nếu có).',
+    'rejectedBefore.draft.titleUndoes':
+      'Việc hủy {name} đã từng bị từ chối',
+    'rejectedBefore.draft.undoes':
+      'Yêu cầu bị từ chối lần đó là hủy {name}. Chứng từ này trả lại {name}, điều chỉnh nó hoặc tất toán nó mà không thu chi tiền.',
+    'rejectedBefore.draft.overruledUndoes':
+      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối việc hủy {name} trong {id}, và chứng từ này đảo lại {name} theo cách khác. Vì vậy lần duyệt này không có hiệu lực.',
     'rejectedBefore.draft.overruledAs':
       'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối {name}, một chứng từ tương tự, trong {id}. Vì vậy lần duyệt này không có hiệu lực.',
     'rejectedBefore.draft.personOnly':
-      'Một người đã từng từ chối {name} hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
+      'Người được ủy quyền không duyệt được {name}, vì trước đây một người đã từ chối. Hãy quyết định với tư cách của chính bạn.',
     'rejectedBefore.draft.personOnlyHere':
-      'Một người đã từng từ chối chứng từ này hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
+      'Người được ủy quyền không duyệt được yêu cầu này, vì trước đây một người đã từ chối. Hãy quyết định với tư cách của chính bạn.',
     'rejectedBefore.draft.personOnlyBatch':
-      'Một người đã từng từ chối một chứng từ trong lô này hoặc một chứng từ tương tự, nên người được ủy quyền không duyệt được lô. Hãy quyết định với tư cách của chính bạn.',
+      'Người được ủy quyền không duyệt được lô này, vì trước đây một người đã từ chối điều liên quan đến một chứng từ trong lô. Hãy quyết định với tư cách của chính bạn.',
     'rejectedBefore.draft.overruledLater':
       'Yêu cầu này đã được duyệt, nhưng cũng chứng từ này đã bị từ chối trong {id}. Lần từ chối được tính, nên lần duyệt này không còn hiệu lực.',
     'rejectedBefore.draft.overruledPerson':
@@ -9350,7 +9356,7 @@ export default language({
     'rejectedBefore.more':
       'và {count} mục nữa',
     'rejectedBefore.batchTitle':
-      'Chứng từ đã từng bị từ chối',
+      'Những lần từ chối trước liên quan đến lô này',
     'rejectedBefore.batchAbove.other':
       '{count} chứng từ trong lô này đã từng bị từ chối. Trong đó có {name}, người từ chối: {who}: “{reason}”.',
     'rejectedBefore.batchMore.other':
@@ -9369,6 +9375,10 @@ export default language({
       'Phần chưa ghi sổ trong bảng này sẽ không được ghi sổ.',
     'rejectedBefore.leftOutBy':
       'Cũng đã bị từ chối, và lần từ chối đó được tính. Xem',
+    'rejectedBefore.leftOutUndoes':
+      'Một người đã từ chối việc hủy {name}, và chứng từ này đảo lại nó theo cách khác, nên phải do một người duyệt. Xem',
+    'rejectedBefore.batchUndoes':
+      '{name} đảo lại {undone} theo cách khác, mà việc hủy {undone} đã bị từ chối. Người từ chối: {who}: “{reason}”.',
     'rejectedBefore.leftOutAs':
       'Một người đã từ chối {name}, một chứng từ tương tự, nên phải do một người duyệt. Xem',
     'rejectedBefore.leftOutFor':

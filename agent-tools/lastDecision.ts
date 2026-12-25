@@ -52,6 +52,7 @@ import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { dateWords } from './rejectedCancels';
 import { originOf } from './selfApproval';
+import { rejectedUndone, undoesWords } from './undoesRejected';
 import type {
   ApprovalView,
   BatchView,
@@ -81,12 +82,15 @@ export type Decision = Pick<
   batch?: BatchRecord;
   /** Of another draft, by this name: `alike`. */
   as?: string;
+  /** Issue 389: of the cancel of this document, which the draft undoes. */
+  undoes?: Document;
 };
 
 export type Overruled = {
   by: string;
   why: 'REJECTED_LATER' | 'NEEDS_PERSON';
   as?: string;
+  undoes?: Document;
 };
 
 /** The batch's decision, as that on one of its documents. */
@@ -131,7 +135,7 @@ export function rejectedOf<
 }
 
 /** Whether today's key signed this decision. */
-function isSigned(a: Decision): boolean {
+export function isSigned(a: Decision): boolean {
   let token: string | null = null;
   try {
     token = approverToken();
@@ -248,7 +252,7 @@ export function changedSince(
 /**
  * Which rejection an approval gives way to; null when it counts. `records`:
  * every decision on the document, from both ways of asking, those of batches
- * too (`rejectionsOf`), and those of `alike`, for which the time doesn't
+ * too (`rejectionsOf`), and those of `othersFor`, for which the time doesn't
  * matter. A Delegate's later rejection outweighs a person's approval too.
  */
 export function overruledBy(
@@ -256,7 +260,7 @@ export function overruledBy(
   records: Decision[]
 ): Overruled | null {
   const rejected = rejectedOf(records, approved.action);
-  const last = rejected.find((r) => !r.as);
+  const last = rejected.find((r) => !r.as && !r.undoes);
   // At equal times, or without one, it isn't known to be the last word.
   if (last && !(timeOf(approved) > timeOf(last)))
     return { by: last.id, why: 'REJECTED_LATER' };
@@ -267,6 +271,7 @@ export function overruledBy(
         by: person.id,
         why: 'NEEDS_PERSON',
         ...(person.as ? { as: person.as } : {}),
+        ...(person.undoes ? { undoes: person.undoes } : {}),
       }
     : null;
 }
@@ -275,6 +280,7 @@ export function overruledBy(
 export const personDecides = (rejected: Decision, now: Decision): boolean =>
   byPerson(rejected) &&
   (now.action === 'cancel' ||
+    Boolean(rejected.undoes) ||
     sameDraft(rejected, now) !== false ||
     sameTotal(rejected, now));
 
@@ -553,10 +559,24 @@ async function alike(
 }
 
 /**
- * `own` with those of `alike`. A rejected batch can be in both: said once,
+ * What rejections of something else leave a draft to a person: of another draft
+ * (`alike`), and of the cancel of what it undoes (issue 389).
+ */
+async function othersFor(
+  fyo: Fyo,
+  drafts: (Decision & Document)[]
+): Promise<Map<string, Decision[]>> {
+  const out = await alike(fyo, drafts);
+  for (const [key, undone] of await rejectedUndone(fyo, drafts))
+    out.set(key, [...undone, ...(out.get(key) ?? [])]);
+  return out;
+}
+
+/**
+ * `own` with those of `othersFor`. A rejected batch can be in both: said once,
  * where its rejection of the draft itself is enough.
  */
-const withAlike = (
+const withOthers = (
   own: Decision[],
   others: Decision[] | undefined,
   now: Decision
@@ -579,7 +599,7 @@ const rejectionOf = (over: Overruled, rejections: Decision[]): Decision =>
 
 /**
  * What `overruledBy` is asked with for one approval of a draft: `own`
- * (`rejectionsOf`), and `alike` only where that can matter, as it reads
+ * (`rejectionsOf`), and `othersFor` only where that can matter, as it reads
  * every rejection of the type: not once a person approved it. Nor for each
  * document while `submit_batch` runs: `leftOutOf` looked for the whole batch
  * just before, so a person's no to ANOTHER, equal draft that comes meanwhile
@@ -593,13 +613,13 @@ export async function rejectionsAgainst(
   if (approved.approverKind === 'human' || approved.action === 'cancel')
     return own;
   if (overruledBy(approved, own)) return own;
-  const others = await alike(fyo, [approved]);
-  return withAlike(own, others.get(keyOf(approved)), approved);
+  const others = await othersFor(fyo, [approved]);
+  return withOthers(own, others.get(keyOf(approved)), approved);
 }
 
 /**
  * The same for each document of a batch by its item's id, read once for all.
- * `batch`: with those of `alike`, for its decision.
+ * `batch`: with those of `othersFor`, for its decision.
  */
 export async function rejectionsIn(
   fyo: Fyo,
@@ -623,7 +643,7 @@ export async function rejectionsIn(
       if (a) add<Decision>(all, key, a);
     }
   const others = batch
-    ? await alike(
+    ? await othersFor(
         fyo,
         items.map((i) => batchDecision(batch, i))
       )
@@ -632,7 +652,7 @@ export async function rejectionsIn(
     items.flatMap((i): [string, Decision[]][] => {
       const own = rejectedOf(all.get(keyOf(i)) ?? [], 'submit');
       const rejected = batch
-        ? withAlike(own, others?.get(keyOf(i)), batchDecision(batch, i))
+        ? withOthers(own, others?.get(keyOf(i)), batchDecision(batch, i))
         : own;
       return rejected.length ? [[i.id, rejected]] : [];
     })
@@ -693,6 +713,8 @@ const sameAs = (d: Content): string => {
 
 /** Why a person's rejection leaves `now` to a person. */
 function stillWhy(rejection: Decision, now: Decision): string {
+  if (rejection.undoes)
+    return `this draft ${undoesWords(rejection.undoes.name)}`;
   if (rejection.as) return `this draft is of ${sameAs(now)}`;
   const same = sameDraft(rejection, now);
   return same === null
@@ -719,6 +741,14 @@ export async function takenBackWords(
   const said = `(${[where, on, rejection.approverId ?? 'the approver']
     .filter(Boolean)
     .join(', ')}: “${rejection.decisionReason ?? 'no reason given'}”)`;
+  if (over.undoes)
+    return `A person rejected cancelling ${
+      over.undoes.name
+    } ${said}, and ${stillWhy(rejection, approved)}: the approval in ${
+      approved.id
+    } by a Delegate doesn't count. Tell the Human before going on, and don't undo ${
+      over.undoes.name
+    } another way. If they want this draft, ask for approval again, for a person to decide.`;
   if (over.why === 'NEEDS_PERSON')
     return `A person said no to ${
       over.as ?? 'this draft'
@@ -797,7 +827,7 @@ export async function assertDraftApprovable(
         first
           ? `${of.schemaName} ${of.name} (${over.by})`
           : `${of.schemaName} ${of.name}: a person rejected ${
-              over.as ?? 'it'
+              over.undoes ? `cancelling ${over.undoes.name}` : over.as ?? 'it'
             } in ${over.by}, and ${stillWhy(rejection, now)}`
       ),
     ...(held.length > 5 ? ['…'] : []),
@@ -807,6 +837,7 @@ export async function assertDraftApprovable(
     name: h.of.name,
     rejected: h.over.by,
     ...(h.over.as ? { as: h.over.as } : {}),
+    ...(h.over.undoes ? { undoes: h.over.undoes } : {}),
   }));
   if (!first)
     throw new AgentToolError(
@@ -841,12 +872,14 @@ const asRejectedBefore = (r: Decision, now: Decision) => ({
   id: r.id,
   ...(r.batch ? { batch: true as const } : {}),
   ...(r.as ? { as: r.as } : {}),
+  ...(r.undoes ? { undoes: r.undoes } : {}),
   at: r.decidedAt,
   by: r.approverId,
   byKind: r.approverKind,
   reason: r.decisionReason,
   asked: r.requestReason,
-  changed: changedSince(r, now),
+  // Of a cancel, there is nothing to compare a draft with.
+  ...(r.undoes ? {} : { changed: changedSince(r, now) }),
 });
 
 /**
@@ -858,8 +891,8 @@ export async function draftRejections(
   a: ApprovalRecord,
   own: Decision[]
 ): Promise<Pick<ApprovalView, 'rejectedBefore' | 'needsPerson' | 'overruled'>> {
-  const others = await alike(fyo, [a]);
-  const rejections = withAlike(own, others.get(keyOf(a)), a);
+  const others = await othersFor(fyo, [a]);
+  const rejections = withOthers(own, others.get(keyOf(a)), a);
   const over = a.status === 'approved' ? overruledBy(a, rejections) : null;
   const rejection = over && rejectionOf(over, rejections);
   const before = rejections.filter(

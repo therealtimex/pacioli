@@ -6,6 +6,7 @@
  */
 import { computed } from 'vue';
 import { when } from '../lib/format';
+import { rejectedInstead } from '../lib/rejectedBefore';
 import { t, tn } from '../lib/session';
 import type { Batch } from '../lib/view';
 import ChangedSince from './ChangedSince.vue';
@@ -53,13 +54,17 @@ const more = computed(
             >{{ r.id }}</router-link
           >
         </p>
-        <p v-if="r.as" class="wrap-anywhere" data-test="rejected-in-batch-as">
-          {{ t('rejectedBefore.draft.as', { name: r.as }) }}
+        <p
+          v-if="r.as || r.undoes"
+          class="wrap-anywhere"
+          data-test="rejected-in-batch-as"
+        >
+          {{ rejectedInstead(r, t) }}
         </p>
         <p class="whitespace-pre-wrap">
           {{ t('decision.reason', { reason: r.reason ?? '' }) }}
         </p>
-        <ChangedSince :changed="r.changed" />
+        <ChangedSince v-if="r.changed !== undefined" :changed="r.changed" />
       </li>
     </ul>
     <p v-if="more > 0" class="text-sm">

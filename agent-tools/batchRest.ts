@@ -7,6 +7,7 @@ import type { Fyo } from 'fyo';
 import type { BatchItem, BatchRecord } from './batches';
 import { AGENT_APPROVAL_BATCH_ITEM, getBatch, getBatchItems } from './batches';
 import { AGENT_APPROVAL, documentContentOf } from './approvals';
+import { undoesWords } from './undoesRejected';
 import { AgentToolError } from './errors';
 import { coverOf } from './lapse';
 import type { Decision, TakenBack } from './lastDecision';
@@ -150,13 +151,14 @@ export async function leftOutOf(
     if (again.has(keyOf(x.item)) && (await coverOf(fyo, schemaName, name)))
       continue;
     taken.push(x);
-    const { by, as } = x.over;
+    const { by, as, undoes } = x.over;
     out.set(id, {
       schemaName,
       name,
       why: 'overruled',
       by,
       ...(as ? { as } : {}),
+      ...(undoes ? { undoes } : {}),
     });
   }
 
@@ -190,7 +192,11 @@ export function leftOutWords(left: NotPostedView[]): string {
   const said = left
     .slice(0, 5)
     .map((x) =>
-      x.why === 'overruled' && x.as
+      x.why === 'overruled' && x.undoes
+        ? `${x.name} ${undoesWords(
+            x.undoes.name
+          )}, and a person rejected cancelling that in ${x.by!}, so only a person can approve it`
+        : x.why === 'overruled' && x.as
         ? `${x.name} has the same type${
             x.schemaName === 'JournalEntry' ? '' : ', party'
           } and total as ${
@@ -276,3 +282,15 @@ export function sameGoodsLeftOut(
     ', '
   )}, with the same goods, was left out, as it was rejected.`;
 }
+
+/** What to do about them, after `leftOutWords`. */
+export const leftOutNext = (left: NotPostedView[]): string =>
+  `Tell the Human why.${
+    left.some((x) => x.undoes)
+      ? " Don't undo another way what a person wanted to keep: go on with such a draft only if the Human wants it, and a person has to approve it."
+      : ''
+  }${
+    left.some((x) => x.why === 'overruled' && !x.undoes)
+      ? " Ask for approval of what was rejected again, or change that draft first; what waits for it can't post before it."
+      : ''
+  }`;

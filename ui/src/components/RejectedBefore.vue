@@ -8,7 +8,7 @@
  */
 import { computed } from 'vue';
 import { when } from '../lib/format';
-import { rejectedTitle } from '../lib/rejectedBefore';
+import { rejectedInstead, rejectedTitle } from '../lib/rejectedBefore';
 import { t, tn } from '../lib/session';
 import type { RejectedBeforeView } from '../lib/view';
 import ChangedSince from './ChangedSince.vue';
@@ -35,7 +35,7 @@ const waitsUntil = computed(() => {
       tabindex="-1"
       data-test="rejected-before-heading"
     >
-      {{ t(rejectedTitle(rejected, !!draft)) }}
+      {{ rejectedTitle(rejected, !!draft, t) }}
     </h2>
     <ul class="space-y-3 text-sm">
       <li
@@ -57,8 +57,12 @@ const waitsUntil = computed(() => {
             >{{ r.id }}</router-link
           >
         </p>
-        <p v-if="r.as" class="wrap-anywhere" data-test="rejected-before-as">
-          {{ t('rejectedBefore.draft.as', { name: r.as }) }}
+        <p
+          v-if="r.as || r.undoes"
+          class="wrap-anywhere"
+          data-test="rejected-before-as"
+        >
+          {{ rejectedInstead(r, t) }}
         </p>
         <p class="whitespace-pre-wrap">
           {{ t('decision.reason', { reason: r.reason ?? '' }) }}

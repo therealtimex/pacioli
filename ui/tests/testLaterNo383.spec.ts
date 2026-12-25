@@ -45,6 +45,7 @@ const {
   changedRows,
   changedShort,
   overruledWords,
+  rejectedTitle,
   rejectedBeforeAbove,
   rowsLeftOut,
 } = require('../src/lib/rejectedBefore') as typeof import('../src/lib/rejectedBefore');
@@ -403,5 +404,44 @@ test('383: refusals in words', (t) => {
     }
   }
   t.equal(cancelNotApprovable({}, words('en').t), null);
+  t.end();
+});
+
+test('389: the cancel of what it undoes was rejected', (t) => {
+  const undoes = { schemaName: 'SalesInvoice', name: 'S-1' };
+  const one = row({ undoes });
+  const before = (...last: Last[]) =>
+    ({ count: last.length, askAgainFrom: null, last } as RejectedBeforeView);
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const title = rejectedTitle(before(one), true, w.t);
+    t.equal(title, w.t('rejectedBefore.draft.titleUndoes', { name: 'S-1' }));
+    t.equal(
+      rejectedTitle(before(one, row()), true, w.t),
+      w.t('rejectedBefore.draft.title'),
+      `${lang}: itself too`
+    );
+    t.ok(
+      rejectedBeforeAbove(before(one), 'Again', w).includes(
+        w.t('rejectedBefore.draft.undoes', { name: 'S-1' })
+      )
+    );
+    const over = { by: 'APR-9', why: 'NEEDS_PERSON' as const, undoes };
+    const says = overruledWords(over, w.t, null, true);
+    t.ok(says.includes('S-1') && says.includes('APR-9'), says);
+    t.equal(
+      cancelNotApprovable({ reason: 'NEEDS_PERSON', overruledBy: over }, w.t),
+      w.t('rejectedBefore.draft.overruledUndoes', { id: 'APR-9', name: 'S-1' })
+    );
+    const inBatch = batchRejectedAbove(
+      {
+        count: 2,
+        documents: [{ ...one, schemaName: 'SalesInvoice', name: 'S-2' }],
+      },
+      w
+    );
+    t.ok(inBatch.startsWith('S-2 ') && inBatch.includes('S-1'), inBatch);
+    t.ok(inBatch.endsWith(w.tn('rejectedBefore.batchMore', 1)));
+  }
   t.end();
 });

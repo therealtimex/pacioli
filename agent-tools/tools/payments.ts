@@ -103,6 +103,7 @@ import {
   fctPlanFor,
   fctRemark,
 } from '../fct/fctVoucher';
+import { undoesNote } from '../undoesRejected';
 
 /** Issue 245: `writeoff`, as the tool's input describes it. */
 export const WRITE_OFF_HELP =
@@ -269,6 +270,8 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
       schemaName: PAYMENT,
       name: payment.name as string,
     })),
+    // Issue 389: it writes off what a person wanted kept.
+    ...(payment.submitted ? {} : await undoesNote(fyo, payment)),
     postedToLedger: false,
   };
 }
@@ -364,7 +367,7 @@ export const createDraftPayment: WriteTool = {
   name: 'create_draft_payment',
   kind: 'write',
   description:
-    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Issue 317: `invoice` can be a credit or debit note that still owes a refund: a credit note (SalesInvoice) pays the customer back, a debit note (PurchaseInvoice) receives the money back from the supplier; refused when nothing is left (NOTE_NOTHING_LEFT), for more than is left (NOTE_AMOUNT_TOO_HIGH), and for a part while partial payments are off (NOTE_PART_NOT_ALLOWED). If the refund is already posted and names no note, don\'t draft it again: tie it with create_draft_settlement { refund }. `warnings` name every other refund that could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED): tell the owner and ask before request_approval, never decide it yourself. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
+    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Issue 317: `invoice` can be a credit or debit note that still owes a refund: a credit note (SalesInvoice) pays the customer back, a debit note (PurchaseInvoice) receives the money back from the supplier; refused when nothing is left (NOTE_NOTHING_LEFT), for more than is left (NOTE_AMOUNT_TOO_HIGH), and for a part while partial payments are off (NOTE_PART_NOT_ALLOWED). If the refund is already posted and names no note, don\'t draft it again: tie it with create_draft_settlement { refund }. `warnings` name every other refund that could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED): tell the owner and ask before request_approval, never decide it yourself. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate. Issue 389: if a person rejected cancelling the invoice, only a person can approve a payment of it with a `writeoff`: `undoes` says so in the answer; tell the Human first.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;

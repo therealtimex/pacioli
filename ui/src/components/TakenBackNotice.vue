@@ -36,7 +36,9 @@ const more = computed(() => left.value.count - left.value.documents.length);
         >:
         <template v-if="d.why === 'overruled'"
           >{{
-            d.as
+            d.undoes
+              ? t('rejectedBefore.leftOutUndoes', { name: d.undoes.name })
+              : d.as
               ? t('rejectedBefore.leftOutAs', { name: d.as })
               : t('rejectedBefore.leftOutBy')
           }}

@@ -795,6 +795,8 @@ export interface OverruledView {
   batch?: true;
   /** `by` is of another draft of the same type, party and total: its name. */
   as?: string;
+  /** Issue 389: `by` rejected the cancel of this, which the draft undoes. */
+  undoes?: { schemaName: string; name: string };
   at?: string | null;
   approver?: string | null;
   reason?: string | null;
@@ -811,6 +813,7 @@ export interface NotPostedView {
   by?: string;
   /** As OverruledView's. */
   as?: string;
+  undoes?: { schemaName: string; name: string };
   on?: string;
 }
 
@@ -839,6 +842,11 @@ export interface RejectedBeforeView {
      * party and total.
      */
     as?: string;
+    /**
+     * Issue 389: the cancel of this document was rejected, and the draft takes
+     * it back or settles it without money. Never with `as` or `changed`.
+     */
+    undoes?: { schemaName: string; name: string };
     /** Issue 383: a draft's changes since; null when that can't be told. */
     changed?: ChangedSinceView | null;
   }[];
