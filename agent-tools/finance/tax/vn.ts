@@ -691,14 +691,22 @@ export async function vietnam(
       /** On 1331 from bills up to now, and no return deducts it. */
       let onlyInBooks = before.vat;
       /** And what entries have taken off 1331 again. */
-      const { taken, asks } = await contractorVatOff1331(
+      const { taken, asks, ahead } = await contractorVatOff1331(
         fyo,
         { output: out, inputs },
         [...byYear.values()].some(Boolean)
           ? await billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, asOf)
           : [],
-        asOf
+        asOf,
+        new Set(
+          [...contractors].filter(
+            (p) => terms.get(p)?.vatGroup !== 'notSubject'
+          )
+        )
       );
+      /** Booked on 1331 before it is withheld, or twice. */
+      const aheadBefore = (day: string) =>
+        sum(ahead.filter((x) => x.date < day).map((x) => x.amount));
       const takenBefore = (day: string) =>
         sum(taken.filter((x) => x.date < day).map((x) => x.amount));
       ans.issues.push(...unnamedVatIssues(asks, money));
@@ -709,7 +717,8 @@ export async function vietnam(
         (await balanceBefore(fyo, out, day)) +
         heldBefore(day) +
         theirVat.before(day) -
-        (onlyInBooks - takenBefore(day));
+        (onlyInBooks - takenBefore(day)) -
+        aheadBefore(day);
       const creditAtStart = await creditBefore(start);
       const onlyBefore = before.vat - takenBefore(start);
       const openingNet = -creditAtStart - theirVat.ownBillsBefore(start);
@@ -859,7 +868,8 @@ export async function vietnam(
             apart +
             heldNet +
             leftOut -
-            (takenBefore(dayAfter(to)) - takenBefore(p.from)) -
+            (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
+            (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
             v22;
           onlyInBooks += theirs.vat;
           prevNet = amount;
@@ -901,7 +911,8 @@ export async function vietnam(
         let last43: string | null = null;
         // Issue 390: nor does the return read the entries as at `asOf`.
         const on1331 = onlyInBooks - takenBefore(p.from);
-        const theirsIn22 = on1331 !== ZERO || theirVat.any;
+        const theirsIn22 =
+          on1331 !== ZERO || theirVat.any || aheadBefore(p.from) !== ZERO;
         const { credit, inBooks } = await carriedInto(p.from);
         if (currency === 'VND' && (theirsIn22 || credit !== inBooks))
           last43 = money(credit);
@@ -1056,8 +1067,11 @@ export async function vietnam(
               .filter((o): o is Obligation => !!o)
               .map(unpaidOf)
           ) + (lastNet < ZERO ? lastNet : ZERO),
-        ...(leftOn1331 + unpaidOwn !== ZERO
-          ? { contractorVat: leftOn1331 + unpaidOwn }
+        ...(leftOn1331 + unpaidOwn + aheadBefore(dayAfter(asOf)) !== ZERO
+          ? {
+              contractorVat:
+                leftOn1331 + unpaidOwn + aheadBefore(dayAfter(asOf)),
+            }
           : {}),
       });
     }

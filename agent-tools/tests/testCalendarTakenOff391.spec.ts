@@ -90,10 +90,11 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     date: string,
     rows: Row[],
     link?: string | string[],
-    linkedType = 'PurchaseInvoice'
+    linkedType = 'PurchaseInvoice',
+    entryType = 'Journal Entry'
   ) => {
     const doc = await add('JournalEntry', {
-      entryType: 'Journal Entry',
+      entryType,
       date: dateFromISO(date),
       accounts: rows.map(([code, amount, party]) => ({
         account: c.acc(code),
@@ -107,6 +108,23 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     await doc.submit();
     return doc.name as string;
   };
+  /** Withheld from what the contractor is paid, as a return deducts it. */
+  const withhold = (date: string) =>
+    post(date, [
+      ['331', 6400, 'Contractor'],
+      ['33311', -320],
+      ['1121', -6080],
+    ]);
+  /** The withheld VAT on 1331, or taken off it again. */
+  const book = (date: string, vat = 320, bill?: string) =>
+    post(
+      date,
+      [
+        ['1331', vat],
+        ['331', -vat, 'Contractor'],
+      ],
+      bill
+    );
   const toCost = (date: string, vat: number, bill?: string) =>
     post(
       date,
@@ -147,7 +165,19 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
   await sell('2026-08-06', 300);
   if (own) await buy('2026-08-07', own);
   await sell('2026-10-06', 500);
-  return { ...c, invoice, sell, buy, theirs, post, toCost, giveBack, calendar };
+  return {
+    ...c,
+    invoice,
+    sell,
+    buy,
+    theirs,
+    post,
+    withhold,
+    book,
+    toCost,
+    giveBack,
+    calendar,
+  };
 };
 
 const LATER = '2026-09-20';
@@ -527,6 +557,69 @@ const CASES: [
       await c.toCost('2026-09-08', 320, first.name);
       await c.giveBack(first, '2026-09-10');
       await c.toCost(LATER, 320, second.name);
+    },
+  ],
+  [
+    'booked twice, and once taken back with a link to the bill',
+    80,
+    async (c) => {
+      const bill = await c.theirs('2026-08-05', 320);
+      await c.withhold('2026-09-10');
+      await c.book('2026-09-11');
+      await c.book('2026-09-12');
+      await c.book(LATER, -320, bill.name);
+    },
+  ],
+  [
+    'booked in August, withheld in September',
+    80,
+    async (c) => {
+      await c.book('2026-08-06');
+      await c.withhold('2026-09-10');
+    },
+  ],
+  [
+    'the same, with VAT on the bill too',
+    80,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.book('2026-08-06');
+      await c.withhold('2026-09-10');
+    },
+  ],
+  [
+    'the same, and the bill’s VAT taken off',
+    80,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.book('2026-08-06');
+      await c.withhold('2026-09-10');
+      await c.book(LATER, -320);
+    },
+  ],
+  [
+    'booked, and not withheld yet',
+    400,
+    async (c) => void (await c.book('2026-08-06')),
+  ],
+  [
+    'an opening entry with the contractor on it',
+    200,
+    async (c) => {
+      await c.post(
+        '2026-07-31',
+        [
+          ['1331', 200],
+          ['1121', 1000],
+          ['331', -900, 'Contractor'],
+          ['4111', -300],
+        ],
+        undefined,
+        undefined,
+        'Opening Entry'
+      );
+      await c.theirs('2026-08-05', 320);
+      await c.book(LATER, -320);
     },
   ],
   // Nobody says: the company's own, if anything speaks for it.

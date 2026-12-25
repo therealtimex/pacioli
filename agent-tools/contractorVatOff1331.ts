@@ -37,6 +37,11 @@ export interface UnnamedVatEntry {
 export interface VatOff1331 {
   taken: { date: string; amount: Units }[];
   asks: UnnamedVatEntry[];
+  /**
+   * What is on 1331 for a contractor beyond the VAT withheld, by the days it
+   * changes: no return deducts it before it is withheld.
+   */
+  ahead: { date: string; amount: Units }[];
 }
 
 interface Entry {
@@ -47,6 +52,8 @@ interface Entry {
   /** Off 33311. */
   out: Units;
   refund: boolean;
+  /** It says of nothing whose it was. */
+  opening: boolean;
   /** By party, what is debited to it. */
   parties: Map<string, Units>;
 }
@@ -57,14 +64,15 @@ export async function contractorVatOff1331(
   /** The bills no return deducts; below zero for a debit note. */
   bills: BillLeftOut[],
   /** The last day read. */
-  asOf: string
+  asOf: string,
+  /** The contractors whose VAT is withheld. */
+  withheldFor: Set<string>
 ): Promise<VatOff1331> {
-  const ans: VatOff1331 = { taken: [], asks: [] };
-  if (!bills.length) return ans;
+  const ans: VatOff1331 = { taken: [], asks: [], ahead: [] };
+  if (!bills.length && !withheldFor.size) return ans;
   const entries = (await vatEntries(fyo, output, inputs)).filter(
     (e) => e.date <= asOf
   );
-  if (!entries.some((e) => e.off > ZERO)) return ans;
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
   const ownBills = await ownBillsVat(fyo, inputs, theirs);
@@ -85,10 +93,24 @@ export async function contractorVatOff1331(
   /**
    * By contractor, what entries put on 1331 beyond the VAT withheld. An entry
    * that takes some off takes that back first: it was booked twice, or for VAT
-   * that was never withheld.
+   * that wasn't withheld. An opening entry says of nothing whose it was.
    */
   const surplus = new Map<string, Units>();
+  const notSurplus = (party: string, amount: Units) => {
+    const now = surplus.get(party) ?? ZERO;
+    const back = least(amount, above(now));
+    surplus.set(party, now - back);
+    return amount - back;
+  };
 
+  let aheadWas = ZERO;
+  const noteSurplus = (date: string) => {
+    let now = ZERO;
+    for (const [party, v] of surplus)
+      if (withheldFor.has(party)) now += above(v);
+    if (now !== aheadWas) ans.ahead.push({ date, amount: now - aheadWas });
+    aheadWas = now;
+  };
   for (const e of entries) {
     while (waiting.length && waiting[0].date <= e.date) {
       const { invoice, party, vat, returnOf } = waiting.shift()!;
@@ -96,11 +118,15 @@ export async function contractorVatOff1331(
       else takeOff(-vat, (b) => b.invoice === returnOf);
     }
     const named = [...e.parties.keys()];
-    if (named.length === 1)
+    if (named.length === 1 && !e.opening)
       surplus.set(
         named[0],
-        (surplus.get(named[0]) ?? ZERO) + above(-e.off) - above(-e.out)
+        (surplus.get(named[0]) ?? ZERO) +
+          above(-e.off) -
+          above(-e.out) +
+          least(above(e.out), above(-e.parties.get(named[0])!))
       );
+    noteSurplus(e.date);
     const off = e.off - least(above(e.off), above(e.out));
     if (off <= ZERO) continue;
 
@@ -110,16 +136,15 @@ export async function contractorVatOff1331(
     if (linked.bills.length && ofThem.length !== linked.bills.length) {
       // Bills of both, or of the company alone, which says it.
       if (!ofThem.length) continue;
-    } else if (ofThem.length)
-      amount = takeOff(off, (b) => ofThem.includes(b.invoice));
-    else if (named.length) {
+    } else if (ofThem.length) {
+      const rest = named.length === 1 ? notSurplus(named[0], off) : off;
+      amount = takeOff(rest, (b) => ofThem.includes(b.invoice));
+    } else if (named.length) {
       for (const party of named) {
         // With others on the entry, no more than its own lines say.
         const its = named.length === 1 ? off : above(e.parties.get(party)!);
-        const back = least(its, above(surplus.get(party) ?? ZERO));
-        surplus.set(party, (surplus.get(party) ?? ZERO) - back);
         amount += takeOff(
-          least(its - back, off - amount),
+          least(notSurplus(party, its), off - amount),
           (b) => b.party === party
         );
       }
@@ -129,6 +154,7 @@ export async function contractorVatOff1331(
       (ofThem.length || named.length)
     ) {
       if (amount > ZERO) ans.taken.push({ date: e.date, amount });
+      noteSurplus(e.date);
       continue;
     }
 
@@ -186,6 +212,14 @@ async function vatEntries(
     )
   );
   if (!names.size) return [];
+  const openings = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { entryType: 'Opening Entry' },
+      })) as { name: string }[]
+    ).map((r) => r.name)
+  );
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountType', 'accountNumber'],
   })) as {
@@ -214,6 +248,7 @@ async function vatEntries(
       off: ZERO,
       out: ZERO,
       refund: false,
+      opening: openings.has(r.referenceName),
       parties: new Map<string, Units>(),
     };
     if (inputs.includes(r.account)) e.off -= debit;
