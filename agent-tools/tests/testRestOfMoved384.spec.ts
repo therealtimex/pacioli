@@ -85,6 +85,27 @@ const CASES: Case[] = [
     head: { discountPercent: 5 },
     change: price,
   },
+  {
+    name: '50% to 10%, beside another line, an amount off the whole',
+    rows: [
+      { tax: OUT10, rate: typed },
+      { percent: 50, tax: 'OUT8' },
+    ],
+    head: { setDiscountAmount: true, discountAmount: '29999' },
+    change: rule(10),
+  },
+  {
+    name: 'two prices that went down, odd figures',
+    rows: [
+      { tax: OUT10, rate: 33333 },
+      { tax: OUT10, rate: 77777 },
+    ],
+    head: { discountPercent: 3.3 },
+    change: async (s, invoice) => {
+      for (const { item } of invoice.items!)
+        await s.set('Item', item!, { rate: s.fyo.pesa(55000) });
+    },
+  },
   { name: 'a tax given later', rows: [{}], change: tax(OUT10), vat: '10.000' },
   {
     name: 'a tax given later, on a bill',
@@ -108,22 +129,19 @@ async function changed(s: Shop, its: Case, wrong: boolean) {
   const rows = its.rows.map((row) =>
     row.rate ? { ...row, rate: s.fyo.pesa(row.rate) } : row
   );
-  const invoice = await s.sell(rows, 3, its.head, its.bill);
+  const head = { ...its.head };
+  if (head.discountAmount)
+    head.discountAmount = s.fyo.pesa(head.discountAmount);
+  const invoice = await s.sell(rows, 3, head, its.bill);
   await its.change(s, invoice);
   await s.send(invoice);
   const { schemaName } = invoice;
   const notes: string[] = [];
   if (wrong) {
     // As the old version let it post: nobody asks for the owner.
-    const { canPutLinesBack } = approvalsPostingGate;
-    approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
-    try {
-      const note = await s.note(invoice, 1);
-      await s.post(schemaName, note.name!);
-      notes.push(note.name!);
-    } finally {
-      approvalsPostingGate.canPutLinesBack = canPutLinesBack;
-    }
+    const note = await nobodyCan(() => s.note(invoice, 1));
+    await nobodyCan(() => s.post(schemaName, note.name!));
+    notes.push(note.name!);
   }
   const given = async () => {
     let sum = 0;
@@ -200,6 +218,37 @@ for (const its of CASES)
       await again.giveBack(1);
       await again.giveBack();
       t.deepEqual(await again.left(), [], 'cancelled, made again, the rest: 0');
+    }
+  });
+
+/** While `run` runs, the owner can't put any lines back. */
+async function nobodyCan<T>(run: () => Promise<T>): Promise<T> {
+  const { canPutLinesBack } = approvalsPostingGate;
+  approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
+  try {
+    return await run();
+  } finally {
+    approvalsPostingGate.canPutLinesBack = canPutLinesBack;
+  }
+}
+
+for (const its of CASES)
+  test(`nobody can put them back: ${its.name}`, async (t) => {
+    const s = await shop();
+    for (const wrong of [false, true]) {
+      const c = await changed(s, its, wrong);
+      const when = wrong ? 'after a wrong return' : 'all at once';
+      if (wrong && its.vat) {
+        t.match(
+          await nobodyCan(() => s.refusal(s.note(c.invoice))),
+          /more VAT than was charged/,
+          `${when}: refused`
+        );
+        continue;
+      }
+      const gave = await nobodyCan(() => c.giveBack());
+      t.equal(gave, c.open, `${when}: what is still open`);
+      t.deepEqual(await c.left(), [], `${when}: every account at 0`);
     }
   });
 

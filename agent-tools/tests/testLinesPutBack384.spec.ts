@@ -600,10 +600,10 @@ test('the tool lets no other return through', async (t) => {
   const wrong = await s.note(b, 1);
   t.notEqual(wrong.grandTotal!.float, -90000);
   await s.post('SalesInvoice', wrong.name!);
-  t.match(
-    String(await toolNote(s, b)),
-    /in one return, then make a new invoice|would be given back, but/,
-    'not all that is left where the sums differ'
+  t.equal(
+    -((await toolNote(s, b)) as Invoice).grandTotal!.float,
+    b.grandTotal!.float + wrong.grandTotal!.float,
+    'all that is left makes up for it'
   );
   approvalsPostingGate.canPutLinesBack = canPutLinesBack;
 });

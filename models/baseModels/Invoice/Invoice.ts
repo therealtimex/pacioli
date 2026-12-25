@@ -140,6 +140,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import { chargedNets } from './chargedNets';
 import { assertLinesAsApproved, wentByMovedLines } from './returnOfMoved';
 import {
   assertReturnWithinSale,
@@ -2553,7 +2554,11 @@ export abstract class Invoice extends Transactional {
       }));
     };
 
-    const state = newAllocation(await basesAsLines(original));
+    const nets = await chargedNets(original);
+    const its = await basesAsLines(original);
+    const state = newAllocation(
+      nets ? its.map((line, i) => ({ ...line, amount: nets[i] })) : its
+    );
     for (const ret of earlier) {
       allocateReturnLines(state, await basesAsLines(ret));
     }
@@ -3803,14 +3808,22 @@ export abstract class Invoice extends Transactional {
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = await postedOwnDiscount(original, this);
     // Issue 192: and each line's own, so it stays on its line.
-    const ownDiscount = (original.items ?? []).map((item) =>
-      original.getDiscountAmount(item).abs()
+    // Issue 384: by the ledger, where the lines no longer say it. Its share of
+    // a discount on the whole invoice is in that, for each return as well.
+    const nets = await chargedNets(original);
+    const ownDiscount = (original.items ?? []).map((item, i) =>
+      nets
+        ? item.amount!.abs().sub(nets[i])
+        : original.getDiscountAmount(item).abs()
     );
     for (const ret of earlier) {
       const allocation = allocateReturnLines(state, returnLinesOf(ret));
+      const bases = nets ? await ret.postedBases() : [];
       allocation.takes.forEach((list, j) => {
         const item = ret.items![j];
-        const off = ret.getDiscountAmount(item).abs();
+        const off = nets
+          ? item.amount!.abs().sub(bases[j].abs())
+          : ret.getDiscountAmount(item).abs();
         for (const { line, quantity } of list) {
           ownDiscount[line] = ownDiscount[line].sub(
             off.mul(quantity).div(Math.abs(item.quantity!))
