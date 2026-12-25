@@ -137,6 +137,11 @@ withCompany('360: a damaged row goes back as it was', async (t, c) => {
     t.equal(when(now), when(act), 'and when it was done');
   }
   t.equal(await told(back), 'NOTHING_TO_PUT_BACK');
+
+  // Under another label it is still what was signed.
+  await revoke().clone().update({ action: 'settings_change' });
+  await row('Phone').clone().update({ revokedAt: null });
+  t.notOk(await works(phone), 'the label takes no revoke back');
   setPasskeysMemory(null);
 });
 

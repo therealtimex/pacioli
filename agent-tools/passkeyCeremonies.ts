@@ -51,8 +51,10 @@ import {
   answered,
   askDevice,
   damageOf,
+  assertionOf,
   codeTakenWords,
   damagedWords,
+  NOT_AMONG,
   maySign,
   NewPasskey,
   readPasskeys,
@@ -836,9 +838,10 @@ export async function letIn(here: Here, id: string, by: string): Promise<Step> {
 export async function signed(
   here: Here,
   id: string,
-  assertion: PasskeyAssertion
+  answer: unknown
 ): Promise<Step> {
   const c = find(here, id);
+  const assertion = assertionOf(answer);
   let before: Open['before'];
   const chain = await noticingCopies(here, () =>
     withDbTransaction(here.fyo, async () => {
@@ -847,8 +850,7 @@ export async function signed(
       const own = statement.v === 'passkey-first-1';
       const by = own ? undefined : known.passkeys.get(statement.passkey);
       const key = own ? c.made!.key : by;
-      if (!key)
-        throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+      if (!key) throw refused(NOT_AMONG, 'NOT_USABLE');
       const result = sureOf<PasskeyResult>(
         checkAssertion(assertion, {
           key,

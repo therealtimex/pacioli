@@ -2054,7 +2054,11 @@ export async function describeApproval(
   const signatureCheck = token ? await approvalCheckOf(fyo, token, a) : null;
   // Issue 359: it was approved under rules, which an older Pacioli dropped:
   // `signatureCheck` says so, and "without the rules" wouldn't be true.
-  if (signatureCheck === 'rulesDropped') delete byRules.rulesNotMet;
+  if (signatureCheck === 'rulesDropped') {
+    delete byRules.rulesNotMet;
+    delete byRules.rulesNotMetCode;
+    delete byRules.rulesNotMetReason;
+  }
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);

@@ -753,6 +753,9 @@ export interface RulesView {
   signInsChanged?: PersonRef[];
   /** Approved, but posting would refuse it under the rules as they are now. */
   rulesNotMet?: string;
+  /** The code and the reason that posting would give. */
+  rulesNotMetCode?: string;
+  rulesNotMetReason?: string;
   /** The rules can't be trusted: nothing can be approved or posted. */
   rulesUnverified?: string;
 }

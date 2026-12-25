@@ -279,7 +279,10 @@ function actValues(row: Row): DocValueMap {
     passkey,
     passkeyStatement: statement,
     passkeyAssertion: text(row.passkeyAssertion),
-    rulesVersion: 0,
+    rulesVersion: Number(row.rulesVersion) || 0,
+    rulesHash: text(row.rulesHash) || null,
+    keyId: text(row.keyId) || null,
+    signature: text(row.signature) || null,
     // When it was done, and not when it went back.
     created: timeOf(row.created),
     createdBy: text(row.createdBy) || '?',

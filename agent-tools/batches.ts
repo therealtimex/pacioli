@@ -2513,7 +2513,11 @@ export async function describeBatch(
         )
       : {};
   // As for a single approval (describeApproval).
-  if (signatureCheck === 'rulesDropped') delete byRules.rulesNotMet;
+  if (signatureCheck === 'rulesDropped') {
+    delete byRules.rulesNotMet;
+    delete byRules.rulesNotMetCode;
+    delete byRules.rulesNotMetReason;
+  }
   const { wontPost, ...rejected } = events.lapsed
     ? { wontPost: undefined }
     : await batchRejectionsView(fyo, batch, items);

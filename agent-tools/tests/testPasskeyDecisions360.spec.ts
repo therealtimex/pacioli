@@ -5,7 +5,11 @@
  */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any */
 import { randomBytes } from 'crypto';
+import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import test from 'tape';
+import { Version } from 'utils/version';
+import { RULES_NEED } from '../approvalRules';
+import { PASSKEYS_NEED } from '../needVersion';
 import { savedRules, parseRules } from '../approvalRuleShape';
 import { getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
@@ -60,15 +64,14 @@ async function setUp(c: Company, ...rules: object[]) {
     device = phone,
     more = {}
   ) =>
-    finishDecision(
-      person.here,
-      asked.ceremony,
-      device.sign({
+    finishDecision(person.here, asked.ceremony, {
+      ...device.sign({
         challenge: Buffer.from(asked.options.challenge, 'base64url'),
         signCount: person.counts.get(device) ?? 0,
         ...more,
-      })
-    );
+      }),
+      sentToo: 'not kept',
+    });
   const approve = async (id: string, person = owner, device = phone) =>
     finish(await start(id, person, device), person, device);
   /** Lan has a sign-in; the owner lets their passkey in. */
@@ -151,6 +154,12 @@ withCompany('360: approved on the device, and posted', async (t, c) => {
     ['approved', 'human-1', null, 1]
   );
   const record = (await getApproval(c.fyo, asked.id))!;
+  t.deepEqual(Object.keys(JSON.parse(record.passkeyAssertion!)), [
+    'credentialId',
+    'authenticatorData',
+    'clientDataJSON',
+    'signature',
+  ]);
   t.ok(signatureValid(TOKEN, record), 'the approver key signed it too');
   for (const other of [
     { passkey: 'x' },
@@ -242,6 +251,23 @@ withCompany('360: another decision’s passkey', async (t, c) => {
   t.equal(await again({}, new Device()), 'CONFLICT OTHER_PASSKEY');
   t.equal((await getApproval(c.fyo, idB))!.status, 'pending');
   t.notOk((await columns(idB))[0].passkey);
+
+  // Only what is checked is kept, and nothing without end.
+  for (const answer of [
+    null,
+    {},
+    { ...phone.sign({ challenge: Buffer.alloc(64) }), signature: 7 },
+    {
+      ...phone.sign({ challenge: Buffer.alloc(64) }),
+      clientDataJSON: 'x'.repeat(8193),
+    },
+  ])
+    t.equal(
+      await told(async () =>
+        finishDecision(owner.here, (await start(idB)).ceremony, answer)
+      ),
+      'CONFLICT OTHER_STATEMENT'
+    );
 
   // Once, in time, by the one it was asked of.
   const asked = await start(idB);
@@ -398,8 +424,23 @@ withCompany('360: a decision from before the rule asked', async (t, c) => {
   const id = await c.ask(sale);
   await c.decide(id);
   await c.rules(onDevice(rule(['owner'], null)));
-  t.equal(await told(() => c.post(sale)), 'PASSKEY_REQUIRED NO_PASSKEY');
+  const origin = 'https://approve.example.test';
+  await c.fyo.db.update('AccountingSettings', { approvalOrigin: origin });
+  await c.fyo.singles.AccountingSettings!.load();
+  const e = await refusal(() => c.post(sale));
+  t.deepEqual(
+    [e.code, e.details.reason, e.details.requestAgain, e.details.approveOn],
+    ['PASSKEY_REQUIRED', 'NO_PASSKEY', true, origin]
+  );
+  t.ok(
+    e.message.endsWith(
+      `Request a new approval: it is approved on the approver's own device, at ${origin}.`
+    )
+  );
   const next = (await c.request(sale)).approval;
+  const byKey = await refusal(() => c.decide(next.id));
+  t.equal(byKey.details.approveOn, origin);
+  t.ok(byKey.message.includes(`own device, at ${origin}. Nothing was`));
   t.notEqual(next.id, id, 'it doesn’t stand for the new request');
   await approve(next.id);
 
@@ -458,7 +499,7 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
   await c.post(sale);
   t.ok(await c.posted(sale));
 
-  // Decided, then revoked: it was theirs. Revoked, and no longer.
+  // Decided, and then the passkey is revoked.
   const [one, two] = [await c.sale(200), await c.sale(200)];
   const [idOne, idTwo] = [await c.ask(one), await c.ask(two)];
   await approve(idOne, lan.person, lan.device);
@@ -473,8 +514,17 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
     ),
     'done'
   );
-  await c.post(one);
-  t.ok(await c.posted(one));
+  t.equal(
+    await told(() => c.post(one)),
+    'PASSKEY_REQUIRED REVOKED_SINCE',
+    'what it approved and nobody posted is asked for again'
+  );
+  t.match((await c.view(idOne)).rulesNotMet, /the passkey was revoked since/);
+  t.equal(
+    (await c.view(id)).rulesNotMet,
+    undefined,
+    'what was posted before stays as it is'
+  );
   t.equal(
     await told(() => approve(idTwo, lan.person, lan.device)),
     'CONFLICT NOT_USABLE'
@@ -584,7 +634,10 @@ withCompany('360: a purchase order’s confirm', async (t, c) => {
   const at = c.knex('AgentApproval').where({ name: id });
   await at.clone().update({ passkeyAssertion: '{}' });
   const e = await refusal(confirm);
-  t.equal(e.code, 'PASSKEY_REQUIRED');
+  t.deepEqual(
+    [e.code, e.details.reason, e.details.field, e.details.requestAgain],
+    ['PASSKEY_REQUIRED', 'OTHER_STATEMENT', 'order', true]
+  );
   t.match(e.message, /the passkey's signature isn't for this/);
   await at.clone().update({ passkeyAssertion: done.passkeyAssertion });
   await confirm();
@@ -640,12 +693,25 @@ withCompany('360: with a damaged record of the passkeys', async (t, c) => {
     await c.sale(20),
     await c.sale(200),
   ];
-  await approve(await c.ask(sale));
+  const approved = await c.ask(sale);
+  await approve(approved);
   const waiting = await c.ask(waits);
   const row = () => c.knex('ApproverPasskey').where({ deviceName: 'Phone' });
   const [good] = await row();
   await row().update({ addProof: '{' });
-  t.equal(await told(() => c.post(sale)), 'PASSKEY_REQUIRED PASSKEYS_DAMAGED');
+  const e = await refusal(() => c.post(sale));
+  t.deepEqual(
+    [e.code, e.details.reason, e.details.requestAgain],
+    ['PASSKEY_REQUIRED', 'PASSKEYS_DAMAGED', false]
+  );
+  t.match(e.message, /Don't request it again: tell the owner\.$/);
+  t.notOk(/Request a new approval/.test(e.message), 'nobody could give it');
+  const read = await c.view(approved);
+  t.deepEqual(
+    [read.rulesNotMet, read.rulesNotMetCode, read.rulesNotMetReason],
+    [e.message, e.code, 'PASSKEYS_DAMAGED'],
+    'and reading it says the same'
+  );
   t.match(await told(() => start(waiting, owner, laptop)), /^CONFLICT /);
   await c.decide(await c.ask(free));
   await c.post(free);
@@ -655,6 +721,20 @@ withCompany('360: with a damaged record of the passkeys', async (t, c) => {
   await row().update({ addProof: good.addProof });
   await c.post(sale);
   t.ok(await c.posted(sale), 'the row back, and it counts again');
+});
+
+withCompany('360: which Pacioli the file needs', async (t, c) => {
+  const needs = async () =>
+    (
+      await c
+        .knex('SingleValue')
+        .where({ parent: 'SystemSettings', fieldname: MIN_APP_VERSION })
+    )[0]?.value;
+  const expected = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
+  await c.rules(rule(['owner'], null));
+  t.equal(await needs(), expected(RULES_NEED));
+  await c.rules(onDevice(rule(['owner'], null)));
+  t.equal(await needs(), expected(PASSKEYS_NEED), 'one that knows passkeys');
 });
 
 withCompany('360: rules that ask for one are a trace', async (t, c) => {

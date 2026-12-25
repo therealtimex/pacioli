@@ -32,16 +32,12 @@ import {
   sureOf,
 } from './passkeyCeremonies';
 import { usable } from './passkeyChain';
-import {
-  challengeFor,
-  checkAssertion,
-  PasskeyAssertion,
-  PasskeyResult,
-} from './passkeyCheck';
+import { challengeFor, checkAssertion, PasskeyResult } from './passkeyCheck';
 import { approvedPart, passkeyOfDecision } from './passkeyDecision';
 import {
   answered,
   askDevice,
+  assertionOf,
   damagedWords,
   readPasskeys,
   refused,
@@ -145,7 +141,7 @@ export async function startDecision(
 export async function finishDecision(
   here: Here,
   ceremony: string,
-  assertion: PasskeyAssertion
+  answer: unknown
 ): Promise<ApprovalRecord | BatchRecord> {
   const { fyo, who } = here;
   const asked = askedOn(fyo).get(ceremony);
@@ -162,6 +158,7 @@ export async function finishDecision(
       'COMPANY_CHANGED'
     );
 
+  const assertion = assertionOf(answer);
   const record = await noticingCopies(here, () =>
     withDbTransaction(fyo, async () => {
       await stillSignsIn(fyo, who.approverCredential);

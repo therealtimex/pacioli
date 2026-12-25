@@ -93,6 +93,8 @@ export type NoPasskey =
   | 'OTHER_STATEMENT'
   /** Revoked by then, another person's, or one that doesn't count. */
   | 'NOT_USABLE'
+  /** After the decision: what isn't posted yet is asked for again. */
+  | 'REVOKED_SINCE'
   /** Nothing opens until the owner has looked at the passkeys. */
   | 'PASSKEYS_DAMAGED';
 
@@ -152,6 +154,8 @@ export function passkeyOfDecision(
     key.rpId !== statement.rpId
   )
     return no('NOT_USABLE');
+  // Both times are in the file: "signed before the revoke" can't be told.
+  if (key.revokedAt) return no('REVOKED_SINCE');
   if (!signedInTime(statement, decidedAt)) return no('OTHER_STATEMENT');
   const result = checkStoredAssertion(statementIn(passkeyAssertion), {
     key,

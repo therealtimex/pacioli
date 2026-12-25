@@ -94,7 +94,7 @@ import {
   recordApproverAction,
 } from './selfApproval';
 import { countMoneyOnce } from './ruleMoneyOnce';
-import { needVersion } from './needVersion';
+import { needVersion, PASSKEYS_NEED } from './needVersion';
 import { countRequests } from './ruleTogether';
 import type {
   ApprovalRule,
@@ -1224,7 +1224,10 @@ export const RULES_NEED = '0.4.55';
  * (backend/database/neededVersion.ts). Never lowered, also not when the owner
  * takes all rules away: the decisions made under them stay.
  */
-const needVersionWithRules = (fyo: Fyo) => needVersion(fyo, RULES_NEED);
+const needVersionWithRules = (fyo: Fyo, rules: ApprovalRule[]) =>
+  // 0.4.55 can't read a rule that asks for a passkey, and would only say that
+  // the rules aren't verified.
+  needVersion(fyo, rules.some((r) => r.passkey) ? PASSKEYS_NEED : RULES_NEED);
 
 /** Writes a version and its approver action, both signed. */
 async function write(
@@ -1276,7 +1279,7 @@ async function write(
     .sync();
   // For `together`: whatever was asked for while there were no rules.
   await countRequests(fyo);
-  await needVersionWithRules(fyo);
+  await needVersionWithRules(fyo, next.rules);
   // Issue 375: the first rules saved by this version count money from now.
   await countMoneyOnce(fyo, true);
   return recordApproverAction(

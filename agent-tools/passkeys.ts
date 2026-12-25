@@ -80,9 +80,18 @@ export async function chainRows(fyo: Fyo) {
       'revokedAt',
     ],
   })) as unknown as StoredPasskey[];
-  const signed = (await fyo.db.getAllRaw(ACTIONS, {
-    fields: ['name', 'action', 'passkeyStatement', 'passkeyAssertion'],
-  })) as Record<string, string | null>[];
+  const found = new Map<string, Record<string, string | null>>();
+  // Not all of them: a company has one for everything its approvers did.
+  for (const filters of [
+    { action: ['in', [...LINKS]] },
+    { passkeyStatement: ['!=', ''] },
+  ] as QueryFilter[])
+    for (const a of (await fyo.db.getAllRaw(ACTIONS, {
+      fields: ['name', 'action', 'passkeyStatement', 'passkeyAssertion'],
+      filters,
+    })) as Record<string, string | null>[])
+      found.set(a.name!, a);
+  const signed = [...found.values()];
   // By what was signed or by the label, whichever says so; and one that
   // can't be read, since nobody knows what it was.
   const isLink = (statement: string) => {
@@ -115,6 +124,26 @@ export async function chainRows(fyo: Fyo) {
 export async function readPasskeys(fyo: Fyo): Promise<PasskeyChain> {
   const { passkeys, acts, kept } = await chainRows(fyo);
   return passkeyChain(passkeys, acts, kept);
+}
+
+const lastChecked = new WeakMap<Fyo, { rows: string; chain: PasskeyChain }>();
+
+/**
+ * The same, for each document of a batch. The rows are read every time, and
+ * what their signatures say is taken again only while all of them are the
+ * same. Nobody may change what it returns.
+ */
+export async function readPasskeysAgain(
+  fyo: Fyo
+): Promise<Readonly<PasskeyChain>> {
+  const { passkeys, acts, kept } = await chainRows(fyo);
+  const rows = JSON.stringify([passkeys, acts, kept]);
+  let last = lastChecked.get(fyo);
+  if (last?.rows !== rows) {
+    last = { rows, chain: passkeyChain(passkeys, acts, kept) };
+    lastChecked.set(fyo, last);
+  }
+  return last.chain;
 }
 
 /** The links that the actions recorded with the passkeys they added. */
@@ -185,6 +214,9 @@ export const refused = (message: string, reason: string, detail: object = {}) =>
     `${message} Nothing was saved.`,
     { reason, ...detail }
   );
+
+export const NOT_AMONG =
+  "This passkey was revoked, or isn't among this company's passkeys any more.";
 
 export const WAY_BACK =
   "Put it back from the copy of the passkeys on the owner's page, or use the last good backup of the company file.";
@@ -259,7 +291,7 @@ async function link(
       throw refused(codeTakenWords, 'CODE_TAKEN');
     const now = new Date().toISOString();
     if (what.by && !maySign(before, what.by, now, !!what.settles))
-      throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+      throw refused(NOT_AMONG, 'NOT_USABLE');
     const id = await write(await nextActionId(fyo), before);
     const { id: chainId, code } = await readPasskeys(fyo);
     await fyo.db.update(SETTINGS, {
@@ -320,6 +352,26 @@ export interface NewPasskey extends PasskeyKey {
   deviceName: string;
   addedAt: string;
   addedWith: 'first' | 'chain' | 'passkey' | 'code';
+}
+
+const LONGEST_PART = 8192;
+
+/** What the device answered: these four texts, whatever else was sent. */
+export function assertionOf(answer: unknown): PasskeyAssertion {
+  const part = (name: keyof PasskeyAssertion) => {
+    const v = (answer as Record<string, unknown> | null)?.[name];
+    if (typeof v === 'string' && v.length <= LONGEST_PART) return v;
+    throw refused(
+      "The device's answer can't be read. Start again.",
+      'OTHER_STATEMENT'
+    );
+  };
+  return {
+    credentialId: part('credentialId'),
+    authenticatorData: part('authenticatorData'),
+    clientDataJSON: part('clientDataJSON'),
+    signature: part('signature'),
+  };
 }
 
 /** A new passkey, with the signature that lets it in. */

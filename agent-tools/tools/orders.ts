@@ -75,6 +75,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { lastRefusalOf } from '../postingGate';
 import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
@@ -688,6 +689,28 @@ const actionInput = s.object({
   order: s.string({ max: 200, description: 'The order, e.g. "SO-1001".' }),
 });
 
+/**
+ * Issue 360: the gate's own refusal of a confirm, with its reason, as a
+ * posting has it (tools/invoices.ts); on this tool's own input.
+ */
+async function acted(
+  fyo: Fyo,
+  act: typeof confirmOrder,
+  args: Parameters<typeof confirmOrder>[1]
+) {
+  try {
+    return await act(fyo, args);
+  } catch (err) {
+    const own = lastRefusalOf(fyo, err);
+    throw own !== err && own instanceof AgentToolError
+      ? new AgentToolError(own.code, own.message, {
+          ...own.details,
+          field: 'order',
+        })
+      : err;
+  }
+}
+
 function actionTool(
   name: string,
   description: string,
@@ -707,7 +730,7 @@ function actionTool(
       let done: { auditRecord: string; approval?: unknown };
       try {
         done = await withDbTransaction(fyo, async () => {
-          const d = await act(fyo, {
+          const d = await acted(fyo, act, {
             ...ref,
             by: input.agentId,
             reason: input.reason,

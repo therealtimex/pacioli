@@ -89,8 +89,15 @@ export const APPROVALS_GATE_ID = 'agent-approvals';
  */
 const refusals = new WeakMap<Doc, AgentToolError>();
 
+/**
+ * Issue 360: the last refusal of a company's gate, for a caller that never
+ * sees the document that was asked about (confirm_order).
+ */
+const lastRefusal = new WeakMap<Fyo, AgentToolError>();
+
 function deny(request: PostingRequest, error: AgentToolError): PostingDecision {
   refusals.set(request.doc, error);
+  lastRefusal.set(request.doc.fyo, error);
   return { allow: false, code: error.code, message: error.message };
 }
 
@@ -759,6 +766,17 @@ export function refusalFor(doc: Doc, error: unknown): unknown {
     if (own && own.code === error.code) return own;
   }
   return error;
+}
+
+/** The same, where the document isn't at hand: told by its code and words. */
+export function lastRefusalOf(fyo: Fyo, error: unknown): unknown {
+  const own = lastRefusal.get(fyo);
+  return error instanceof PostingRefusedError &&
+    error.gateId === APPROVALS_GATE_ID &&
+    own?.code === error.code &&
+    own.message === error.message
+    ? own
+    : error;
 }
 
 /** #95: why a batch lapsed, in words (a discard, or a revoked approver). */

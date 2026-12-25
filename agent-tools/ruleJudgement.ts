@@ -42,7 +42,7 @@ import {
   passkeyOfDecision,
   WhatWasApproved,
 } from './passkeyDecision';
-import { readPasskeys } from './passkeys';
+import { readPasskeysAgain } from './passkeys';
 import { PostingLine, postingHashOf } from './postingPreview';
 import type { Judged } from './ruleCounted';
 import {
@@ -296,6 +296,7 @@ const NO_PASSKEY_WORDS: Record<NoPasskey | 'NOT_DEVICE_BOUND', string> = {
     "what it posts wasn't stored when it was asked for, so no passkey can sign it",
   OTHER_STATEMENT: "the passkey's signature isn't for this",
   NOT_USABLE: "the passkey was revoked by then, or isn't that person's",
+  REVOKED_SINCE: 'the passkey was revoked since',
   NOT_DEVICE_BOUND: 'that passkey can be copied to other devices',
   PASSKEYS_DAMAGED:
     "the record of the passkeys was changed or damaged, so none counts until the owner has looked at the passkeys' page",
@@ -432,7 +433,7 @@ export function assertMeetsRules(
   batch: string | null = null
 ) {
   const not = js.filter((j) => !meets(j, by));
-  if (!not.length) return assertPasskey(js, by, batch);
+  if (!not.length) return assertPasskey(fyo, js, by, batch);
   const [first] = not;
   const who = peopleWords(batch ? whoCanApproveAll(js) : first.whoCanApprove);
   throw new AgentToolError(
@@ -463,21 +464,47 @@ export function assertMeetsRules(
   );
 }
 
-function assertPasskey(js: Judgement[], by: Decider, batch: string | null) {
+/** Where passkeys sign, for the words and the details; it is no secret. */
+function approvalAddress(fyo: Fyo) {
+  const origin = fyo.singles.AccountingSettings?.approvalOrigin;
+  return typeof origin === 'string' && origin
+    ? { words: `at ${origin}`, details: { approveOn: origin } }
+    : { words: 'at the address for approvals', details: {} };
+}
+
+/** What helps. While the passkeys are damaged, nobody can give an approval. */
+const nextStep = (why: NoPasskey | 'NOT_DEVICE_BOUND', where: string) =>
+  why === 'PASSKEYS_DAMAGED'
+    ? "Don't request it again: tell the owner."
+    : `Request a new approval: it is approved on the approver's own device, ${where}${
+        why === 'NOT_DEVICE_BOUND'
+          ? ', with a passkey that stays on one device, not one that is synced to others'
+          : ''
+      }.`;
+
+function assertPasskey(
+  fyo: Fyo,
+  js: Judgement[],
+  by: Decider,
+  batch: string | null
+) {
   const lacks = firstWithoutPasskey(js, by);
   if (!lacks) return;
   const { j, rule, why } = lacks;
   const what = batch ? `Approval batch ${batch} (${labelOf(j)})` : labelOf(j);
+  const where = approvalAddress(fyo);
   throw new AgentToolError(
     'PASSKEY_REQUIRED',
-    `Approval rule ${rule} asks for a passkey: ${what} is approved on the approver's own device, at the address for approvals. ${
+    `Approval rule ${rule} asks for a passkey: ${what} is approved on the approver's own device, ${
+      where.words
+    }. ${
       why === 'NO_PASSKEY'
         ? ''
         : why === 'NO_STORED_POSTING'
         ? "What it posts wasn't stored when it was asked for, so no passkey can sign it: ask for approval again. "
         : `This doesn't count: ${NO_PASSKEY_WORDS[why]}. `
     }Nothing was approved; you can still reject it.`,
-    { field: 'id', reason: why, ...detailsOf(j) }
+    { field: 'id', reason: why, ...where.details, ...detailsOf(j) }
   );
 }
 
@@ -524,7 +551,7 @@ export async function signedOnDevice(
 ): Promise<PasskeyOfDecision | undefined> {
   if (!rules.rules.some((r) => r.passkey)) return undefined;
   return passkeyOfDecision(
-    await readPasskeys(fyo),
+    await readPasskeysAgain(fyo),
     d,
     await whatWasApproved(fyo, d)
   );
@@ -602,6 +629,7 @@ function decisionRefused(
     return e;
   }
   const lacks = firstWithoutPasskey([j], by);
+  const where = approvalAddress(fyo);
   if (lacks)
     return new AgentToolError(
       'PASSKEY_REQUIRED',
@@ -609,11 +637,13 @@ function decisionRefused(
         lacks.rule
       } asks for a passkey, and ${
         NO_PASSKEY_WORDS[lacks.why]
-      }. Nothing was posted. Request a new approval: it is approved on the approver's own device.`,
+      }. Nothing was posted. ${nextStep(lacks.why, where.words)}`,
       {
         field: 'name',
         approvalId: by.id,
         reason: lacks.why,
+        requestAgain: lacks.why !== 'PASSKEYS_DAMAGED',
+        ...where.details,
         ...detailsOf(j),
       }
     );
@@ -747,6 +777,12 @@ export async function rulesView(
         }
       : {}),
     ...(changed.length ? { signInsChanged: changed } : {}),
-    ...(refused ? { rulesNotMet: refused.message } : {}),
+    ...(refused
+      ? {
+          rulesNotMet: refused.message,
+          rulesNotMetCode: refused.code,
+          rulesNotMetReason: refused.details?.reason as string,
+        }
+      : {}),
   };
 }

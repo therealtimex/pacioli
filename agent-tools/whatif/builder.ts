@@ -24,7 +24,8 @@
  *   settled fork): alone they would read as a chain that was damaged. Any
  *   other action stays, without what a passkey signed. So does every decision,
  *   without the passkey's signature; which passkey and what it signed stay,
- *   as the approver key signed them too, and so the decision still checks.
+ *   as the approver key signed them too, and so the decision still checks. It
+ *   proves nothing here: a copy never posts on a passkey's decision.
  * - E-invoicing (VN, #114) unset: provider, environment, template, series
  *   and the start date. SG InvoiceNow prepares files and sends nothing, so
  *   the Peppol id stays.
