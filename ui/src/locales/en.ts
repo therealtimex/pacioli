@@ -6657,8 +6657,12 @@ export default language({
       'I have no other device of mine any more',
     'device.code':
       'Recovery code',
+    'device.code.lead':
+      'Show it to nobody.',
+    'device.code.opens':
+      'With this code and the owner’s key, anybody who can open this page can add a passkey of their own.',
     'device.code.safe':
-      'With this code and the owner’s key, anybody who can open this page can add a passkey of their own. Type it only while Home, on the computer with Pacioli, shows no warning about the approval pages.',
+      'Type it only while Home, on the computer with Pacioli, shows no warning about the approval pages.',
     'device.newCode':
       'Make a new recovery code',
     'device.step.code':

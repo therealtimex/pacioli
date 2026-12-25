@@ -267,6 +267,25 @@ test('360 device: no passkey yet; and the main port as before', async (t) => {
 const words = (p: Awaited<ReturnType<typeof mountPage>>, id: string) =>
   p.text(id);
 /** A page or part of one, its server's answers in order, by call. */
+/** Under a field for the recovery code: what it opens, before any help. */
+function saysWhatACodeOpens(
+  t: test.Test,
+  page: Awaited<ReturnType<typeof mountPage>>,
+  help: TestNode | undefined
+) {
+  const said = help ? textOf(help) : '';
+  const [lead, opens, when] = [
+    'Show it to nobody.',
+    'can add a passkey of their own',
+    'Type it only while Home',
+  ].map((s) => said.indexOf(s));
+  t.ok(lead >= 0 && lead < opens && opens < when, 'all told, in this order');
+  const dark = page.one('code-opens')!;
+  t.ok(textOf(dark).includes('can add a passkey of their own'));
+  t.notOk(textOf(dark).includes('Type it only'), 'apart from the help');
+  t.notOk(/ui-help|muted/.test(String(dark.props.class)), 'in normal text');
+}
+
 async function part(
   file: string,
   props: object,
@@ -455,6 +474,17 @@ test('360 device: what the page offers, by who and what there is', async (t) => 
     page.unmount();
     return ids;
   };
+  const { page: field } = await part(
+    DEVICE,
+    {},
+    { device: [wholeState()], waitingCount: [0] }
+  );
+  const code = field.one('device-code')!;
+  const help = allNodes(field.root).find(
+    (n) => n.props?.id && n.props.id === code.props['aria-describedby']
+  );
+  saysWhatACodeOpens(t, field, help);
+  field.unmount();
   const lan = { approverCredential: 'APC-1', approverId: 'Lan' };
   t.deepEqual(await has({ registered: false, passkeys: [] }), [
     'device-add-first',
@@ -762,8 +792,7 @@ test('360 device: a change that needs the recovery code too', async (t) => {
     const help = allNodes(page.root).find(
       (n) => n.props?.id && n.props.id === field.props['aria-describedby']
     );
-    t.ok(help && textOf(help).includes('Type it only while Home'), 'when');
-    t.ok(help && textOf(help).includes('add a passkey of their own'), 'why');
+    saysWhatACodeOpens(t, page, help);
     await type('change-code', 'ABCD-EFGH');
     await fire('change-look', 'onClick');
     t.equal(words(page, 'change-error'), 'refused: OTHER_CODE');

@@ -7013,8 +7013,12 @@ export default language({
       'Nie mam już innego swojego urządzenia',
     'device.code':
       'Kod odzyskiwania',
+    'device.code.lead':
+      'Nie pokazuj go nikomu.',
+    'device.code.opens':
+      'Kto ma ten kod i klucz właściciela i może otworzyć tę stronę, może dodać własny klucz dostępu.',
     'device.code.safe':
-      'Kto ma ten kod i klucz właściciela i może otworzyć tę stronę, może dodać własny klucz dostępu. Wpisuj kod tylko wtedy, gdy strona Start na komputerze z Pacioli nie zgłasza nic o stronach zatwierdzania.',
+      'Wpisuj kod tylko wtedy, gdy strona Start na komputerze z Pacioli nie zgłasza nic o stronach zatwierdzania.',
     'device.newCode':
       'Utwórz nowy kod odzyskiwania',
     'device.step.code':

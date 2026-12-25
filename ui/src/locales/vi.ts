@@ -6514,8 +6514,12 @@ export default language({
       'Tôi không còn thiết bị nào khác của mình',
     'device.code':
       'Mã khôi phục',
+    'device.code.lead':
+      'Đừng cho ai xem mã này.',
+    'device.code.opens':
+      'Ai có mã này và khóa của chủ sở hữu, và mở được trang này, đều có thể thêm passkey của riêng họ.',
     'device.code.safe':
-      'Ai có mã này và khóa của chủ sở hữu, và mở được trang này, đều có thể thêm passkey của riêng họ. Chỉ nhập mã khi trang Tổng quan, trên máy tính chạy Pacioli, không báo điều gì về các trang phê duyệt.',
+      'Chỉ nhập mã khi trang Tổng quan, trên máy tính chạy Pacioli, không báo điều gì về các trang phê duyệt.',
     'device.newCode':
       'Tạo mã khôi phục mới',
     'device.step.code':
