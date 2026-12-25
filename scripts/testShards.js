@@ -25,6 +25,9 @@
  * - Each shard's time and peak memory (its process tree's resident memory,
  *   sampled every 2 s) are printed after the run, on stderr.
  *
+ * `--part i/n` (task ci2) runs one part of the files, for a leg spread over
+ * n machines (`partFiles`).
+ *
  * `PACIOLI_TEST_RECORD_TIMES=1` writes each file's time to
  * tests/shardTimes.json after a run that passed (tests/harness/isolate.ts
  * measures it).
@@ -196,6 +199,16 @@ function plan(files, n, times) {
   }
   for (const s of shards) s.files.sort();
   return shards.filter((s) => s.files.length);
+}
+
+/**
+ * Task ci2: the files of part "i/n", for a leg spread over n machines: `plan`
+ * again, with a machine for a shard, so each file is in exactly one part.
+ * Every machine works it out for itself, from the same commit.
+ */
+function partFiles(files, part, times) {
+  const [i, n] = part.split('/').map(Number);
+  return plan(files, n, times)[i - 1]?.files ?? [];
 }
 
 /* ------------------------------------------------------------------ */
@@ -439,7 +452,18 @@ async function atMost(n, items, run) {
 async function main() {
   const args = process.argv.slice(2);
   const asked = Number(process.env.PACIOLI_TEST_SHARDS_ASKED || 0);
-  const files = specFiles(args);
+  const part = process.env.PACIOLI_TEST_PART;
+  // Not for a spec that runs test.sh itself.
+  delete process.env.PACIOLI_TEST_PART;
+  const all = specFiles(args);
+  const files = part ? partFiles(all, part, readTimes()) : all;
+  if (part) {
+    log(`part ${part}: ${files.length} of ${all.length} spec files`);
+    if (!files.length) {
+      log(`part ${part} has no spec file: the run fails`);
+      process.exit(1);
+    }
+  }
   const { n, why } = shardCount(asked, files.length);
   const groups = groupCount(asked, n, files.length);
   const shards = plan(files, Math.min(groups, files.length), readTimes());
@@ -493,6 +517,7 @@ module.exports = {
   atMost,
   groupCount,
   joinTap,
+  partFiles,
   plan,
   shardCount,
   shardNodeOptions,
