@@ -6955,7 +6955,7 @@ export default language({
     'device.newCode':
       'Utwórz nowy kod odzyskiwania',
     'device.step.code':
-      'Zapisz ten kod odzyskiwania na papierze i trzymaj z dala od urządzeń. To droga powrotu, jeśli je stracisz. Widać go tylko teraz.',
+      'Zapisz ten kod odzyskiwania na papierze i trzymaj z dala od urządzeń. To droga powrotu, jeśli je stracisz. Widać go tylko teraz. Jeśli stracisz wszystkie swoje klucze dostępu i ten kod, nie ma innej drogi powrotu.',
     'device.step.typeCode':
       'Przepisz go z papieru',
     'device.step.create':

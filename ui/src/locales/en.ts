@@ -6598,7 +6598,7 @@ export default language({
     'device.newCode':
       'Make a new recovery code',
     'device.step.code':
-      'Write this recovery code on paper and keep it away from your devices. It is the way back if you lose them, and it is shown only now.',
+      'Write this recovery code on paper and keep it away from your devices. It is the way back if you lose them, and it is shown only now. If you lose all your passkeys and this code, there is no other way back.',
     'device.step.typeCode':
       'Type it again from the paper',
     'device.step.create':

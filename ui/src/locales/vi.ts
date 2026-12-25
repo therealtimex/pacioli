@@ -6456,7 +6456,7 @@ export default language({
     'device.newCode':
       'Tạo mã khôi phục mới',
     'device.step.code':
-      'Hãy ghi mã khôi phục này ra giấy và cất xa các thiết bị. Đây là cách vào lại nếu bạn mất thiết bị, và chỉ hiện lúc này.',
+      'Hãy ghi mã khôi phục này ra giấy và cất xa các thiết bị. Đây là cách vào lại nếu bạn mất thiết bị, và chỉ hiện lúc này. Nếu bạn mất cả mọi passkey của mình lẫn mã này thì không còn cách nào khác để vào lại.',
     'device.step.typeCode':
       'Nhập lại mã từ tờ giấy',
     'device.step.create':
