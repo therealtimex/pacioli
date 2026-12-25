@@ -6602,6 +6602,10 @@ export default language({
       'Người duyệt được: {people}',
     'rules.request.nobody':
       'Hiện không ai duyệt được. Chủ sở hữu phải sửa quy tắc.',
+    'rules.request.nobodyMadeIt':
+      'Hiện không ai duyệt được: công ty yêu cầu người duyệt thứ hai, và {names} đã lập chứng từ này. Chủ doanh nghiệp có thể thêm người khác vào quy tắc, hoặc tắt yêu cầu người duyệt thứ hai.',
+    'rules.request.madeIt':
+      'Không gồm {names}: công ty yêu cầu người duyệt thứ hai, và họ đã lập chứng từ này.',
     'rules.request.only.other':
       'Quy tắc {rules} áp dụng: chỉ {people} duyệt được.',
     'rules.request.notMet':

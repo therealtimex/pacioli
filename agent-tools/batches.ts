@@ -141,6 +141,7 @@ import type {
   BatchView,
   BeforeItsBillInBatch,
   DistributionSplitNoteView,
+  RulesView,
 } from './viewTypes';
 import {
   assertDeciderName,
@@ -150,6 +151,7 @@ import {
   originOf,
   samePrincipal,
   selfApprovalOf,
+  leftOutBySecondApprover,
   agentDraftsFor,
 } from './selfApproval';
 import {
@@ -2502,7 +2504,7 @@ export async function describeBatch(
   const rounded = await batchRoundedApart(fyo, items, summary);
   // Issue 359: which approval rules apply, and who can approve all of it.
   const waiting = items.filter((i) => !i.consumedAt);
-  const byRules =
+  let byRules: RulesView =
     waiting.length &&
     !batch.supersededBy &&
     (batch.status === 'pending' || batch.status === 'approved')
@@ -2512,6 +2514,21 @@ export async function describeBatch(
           batch.status === 'approved' ? batch : null
         )
       : {};
+  // Finding AO (v0.4.59): not those a second approver leaves out.
+  if (byRules.whoCanApprove?.length) {
+    const madeIt = await leftOutBySecondApprover(
+      fyo,
+      batch,
+      byRules.whoCanApprove,
+      items.map(docOfItem)
+    );
+    if (madeIt.length)
+      byRules = {
+        ...byRules,
+        whoCanApprove: byRules.whoCanApprove.filter((p) => !madeIt.includes(p)),
+        madeIt,
+      };
+  }
   // As for a single approval (describeApproval).
   if (signatureCheck === 'rulesDropped') {
     delete byRules.rulesNotMet;

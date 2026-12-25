@@ -660,6 +660,7 @@ An amount that can't be read counts as above every limit.
 
 **Held against a document three times** (`agent-tools/ruleJudgement.ts`):
 - **Asking.** The answer has `rulesApply`, `counted` and `whoCanApprove`. When nobody could approve it, asking is refused (`NOBODY_CAN_APPROVE`). For a batch one person has to be able to approve all of it (`NOBODY_CAN_APPROVE_ALL` says who can approve which). A till session's documents can't be split, so there the owner has to change the rules.
+- **Reading** (`get_approval`, a batch's view, the approval page): `whoCanApprove` as asked, but without whoever made it while the company requires a second approver (`madeIt`, finding AO): their decision would be refused (`SECOND_APPROVER_REQUIRED`), so the page doesn't offer it. Only what is shown changes.
 - **Deciding.** Approving is refused for anybody else (`RULE_NOT_MET`, 403), and the request goes on waiting. The approval signs the version of the rules it was judged under (`rulesVersion`, `rulesHash`).
 - **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now (`together` only if they changed since the decision: otherwise the decision's signature says that it was). Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
   - `NOT_MET`: approved by somebody the rules don't ask for (they changed since);

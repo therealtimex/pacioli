@@ -669,6 +669,61 @@ withCompany(
   }
 );
 
+// Finding AO (v0.4.59): the page names only who can approve; whoever made
+// it is said apart. Who may approve is decided as before (the cases above).
+withCompany(
+  'AO: who can approve leaves out whoever closed it, with a second approver',
+  async (t, c) => {
+    await till(c);
+    const payable = await c.leaf({ accountType: 'Payable' });
+    await c.rules(...MAKERS(c));
+    await secondApprover(c, true);
+    const asked = await session(c, 6, 15);
+    const out = await asked.close(
+      0,
+      { account: payable, amount: '1500' },
+      'Minh'
+    );
+    const entry = out.preview.cashOutLeft.entry as string;
+    const id = (await c.request(entry, 'JournalEntry')).approval.id;
+    const batch = (
+      await c.tool('request_batch_approval', {
+        documents: [{ schemaName: 'JournalEntry', name: entry }],
+      })
+    ).batch.id as string;
+    const shown = async () => {
+      const one = await c.view(id);
+      const all = (await describeBatch(
+        c.fyo,
+        (await getBatch(c.fyo, batch))!
+      )) as Any;
+      return [
+        [one.whoCanApprove, one.madeIt],
+        [all.whoCanApprove, all.madeIt],
+      ];
+    };
+    const minh = { id: c.minh, name: 'Minh' };
+    const lan = { id: c.lan, name: 'Lan' };
+    t.deepEqual(
+      await shown(),
+      [
+        [[lan], [minh]],
+        [[lan], [minh]],
+      ],
+      'Lan and Minh in the rule, Minh closed it: Lan can, Minh is said apart (one and a batch)'
+    );
+    await secondApprover(c, false);
+    t.deepEqual(
+      await shown(),
+      [
+        [[lan, minh], undefined],
+        [[lan, minh], undefined],
+      ],
+      'without a second approver: both, as before'
+    );
+  }
+);
+
 withCompany('375: somebody else approves it', async (t, c) => {
   await till(c);
   const payable = await c.leaf({ accountType: 'Payable' });

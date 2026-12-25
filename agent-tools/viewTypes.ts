@@ -749,6 +749,11 @@ export interface RulesView {
   counted?: Counted;
   /** Who is in the list of every rule that applies and can sign in now. */
   whoCanApprove?: PersonRef[];
+  /**
+   * Finding AO (v0.4.59): named by the rules but left out of whoCanApprove,
+   * because the company requires a second approver and they made it.
+   */
+  madeIt?: PersonRef[];
   /** Named by such a rule, but this sign-in isn't the one it knows. */
   signInsChanged?: PersonRef[];
   /** Approved, but posting would refuse it under the rules as they are now. */

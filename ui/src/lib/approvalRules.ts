@@ -364,7 +364,13 @@ export function rulesReason(
   { t, tn, lang }: { t: Tr; tn: Trn; lang: string }
 ): string | null {
   const [block] = rulesBlockers(r, credential);
-  if (block === 'block.rulesNobody') return t('rules.request.nobody');
+  if (block === 'block.rulesNobody')
+    // Finding AO (v0.4.59): nobody left, because they made it.
+    return r.madeIt?.length
+      ? t('rules.request.nobodyMadeIt', {
+          names: listNames(r.madeIt.map(personName(t)), lang, 'conjunction'),
+        })
+      : t('rules.request.nobody');
   if (block !== 'block.rulesOthers') return null;
   const rules = [...new Set((r.rulesApply ?? []).map((a) => a.rule))];
   return tn('rules.request.only', rules.length, {

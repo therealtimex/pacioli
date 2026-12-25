@@ -35,6 +35,8 @@ const nameOf = personName(t);
 const who = computed(() =>
   (props.view.whoCanApprove ?? []).map(nameOf).join(', ')
 );
+// Finding AO (v0.4.59): those a second approver leaves out (they made it).
+const madeIt = computed(() => (props.view.madeIt ?? []).map(nameOf).join(', '));
 const ruleText = (r: RuleApplied) =>
   r.above === null
     ? t('rules.request.any', { rule: r.rule })
@@ -130,8 +132,19 @@ const togetherText = (r: RuleApplied) => {
       {{
         who
           ? t('rules.request.who', { people: who })
+          : madeIt
+          ? t('rules.request.nobodyMadeIt', { names: madeIt })
           : t('rules.request.nobody')
       }}
+    </p>
+    <p
+      v-if="
+        view.whoCanApprove && who && madeIt && (!decided || view.rulesNotMet)
+      "
+      class="break-words text-sm"
+      data-test="request-rules-made-it"
+    >
+      {{ t('rules.request.madeIt', { names: madeIt }) }}
     </p>
     <p v-if="view.signInsChanged?.length" class="break-words text-sm">
       {{

@@ -974,6 +974,30 @@ test('359 request: which rules, what was counted, who can approve', async (t) =>
   });
   t.ok(nobody.includes('Nobody can approve this now.'));
   t.ok(nobody.includes('Mai Sample: the sign-in isn’t the one'));
+  // Finding AO (v0.4.59): left out because a second approver is required.
+  const madeIt = await shown({
+    ...ON_REQUEST,
+    whoCanApprove: [],
+    madeIt: [MAI],
+  });
+  t.ok(
+    madeIt.includes(
+      'Nobody can approve this now: this company requires a second approver, and Mai Sample made it. The owner can name someone else in the rule, or turn the second approver off.'
+    ),
+    'AO: nobody, because the only one made it, and what to do'
+  );
+  const others = await shown({
+    ...ON_REQUEST,
+    whoCanApprove: ON_REQUEST.whoCanApprove!.filter((p) => p.id !== MAI.id),
+    madeIt: [MAI],
+  });
+  t.ok(
+    others.includes('Who can approve this: the owner') &&
+      others.includes(
+        'Not Mai Sample: this company requires a second approver, and they made it.'
+      ),
+    'AO: who can, and who made it apart'
+  );
   const batch = await shown({
     ...ON_REQUEST,
     rulesApply: ON_REQUEST.rulesApply!.map((r) => ({

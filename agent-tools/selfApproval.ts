@@ -183,6 +183,46 @@ export async function selfApprovalOf(
 }
 
 /**
+ * Finding AO (v0.4.59): of those the rules name, who would be refused
+ * because a second approver is required (they made it: drafted it, or made
+ * the till session whose cash-out it is). Asks the decision's own check, so
+ * the two can't disagree. Only what the page shows changes: who may
+ * approve is decided at the decision, as before. Someone without a name is
+ * kept (their decision would say).
+ */
+export async function leftOutBySecondApprover<
+  P extends { id: string; name: string | null }
+>(
+  fyo: Fyo,
+  record: Parameters<typeof selfApprovalOf>[1],
+  people: readonly P[],
+  documents: readonly { schemaName: string; name: string }[]
+): Promise<P[]> {
+  if (!people.length || !(await requiresSecondApprover(fyo))) return [];
+  const out: P[] = [];
+  for (const p of people) {
+    if (!p.name) continue;
+    try {
+      await selfApprovalOf(
+        fyo,
+        record,
+        { decision: 'approve', approverId: p.name, approverKind: 'human' },
+        p.id,
+        documents
+      );
+    } catch (error) {
+      if (
+        error instanceof AgentToolError &&
+        error.code === 'SECOND_APPROVER_REQUIRED'
+      )
+        out.push(p);
+      else throw error;
+    }
+  }
+  return out;
+}
+
+/**
  * #95 r94 (Product/UX S3 4): a decision refused under Require a Second
  * Approver, in the words the decide panel shows.
  */

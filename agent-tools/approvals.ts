@@ -78,6 +78,7 @@ import {
   recordApproverAction,
   samePrincipal,
   selfApprovalOf,
+  leftOutBySecondApprover,
   agentDraftsFor,
   ownerApproverName,
 } from './selfApproval';
@@ -1937,6 +1938,23 @@ export async function describeApproval(
         [judgedOf(a, doc)],
         a.status === 'approved' ? a : null
       );
+    // Finding AO (v0.4.59): not those a second approver leaves out.
+    if (byRules.whoCanApprove?.length) {
+      const madeIt = await leftOutBySecondApprover(
+        fyo,
+        a,
+        byRules.whoCanApprove,
+        [{ schemaName: a.schemaName, name: a.name }]
+      );
+      if (madeIt.length)
+        byRules = {
+          ...byRules,
+          whoCanApprove: byRules.whoCanApprove.filter(
+            (p) => !madeIt.includes(p)
+          ),
+          madeIt,
+        };
+    }
     if (
       checkPosting &&
       current &&

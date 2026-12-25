@@ -6746,6 +6746,10 @@ export default language({
       'Who can approve this: {people}',
     'rules.request.nobody':
       'Nobody can approve this now. The owner has to change the rules.',
+    'rules.request.nobodyMadeIt':
+      'Nobody can approve this now: this company requires a second approver, and {names} made it. The owner can name someone else in the rule, or turn the second approver off.',
+    'rules.request.madeIt':
+      'Not {names}: this company requires a second approver, and they made it.',
     'rules.request.only.one':
       'Rule {rules} applies: only {people} can approve this.',
     'rules.request.only.other':

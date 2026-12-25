@@ -7107,6 +7107,10 @@ export default language({
       'Kto może to zatwierdzić: {people}',
     'rules.request.nobody':
       'Nikt nie może teraz tego zatwierdzić. Właściciel musi zmienić reguły.',
+    'rules.request.nobodyMadeIt':
+      'Nikt nie może teraz tego zatwierdzić: firma wymaga drugiego zatwierdzającego, a w regule jest tylko ten, kto to sporządził ({names}). Właściciel może dodać kogoś innego do reguły albo wyłączyć wymóg drugiego zatwierdzającego.',
+    'rules.request.madeIt':
+      'Bez tych, którzy to sporządzili ({names}): firma wymaga drugiego zatwierdzającego.',
     'rules.request.only.one':
       'Obowiązuje reguła {rules}: zatwierdzić może tylko {people}.',
     'rules.request.only.few':
