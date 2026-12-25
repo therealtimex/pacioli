@@ -164,6 +164,7 @@ export async function finishDecision(
 
   const record = await noticingCopies(here, () =>
     withDbTransaction(fyo, async () => {
+      await stillSignsIn(fyo, who.approverCredential);
       const now = nowOf(here);
       const random = await answered(
         fyo,

@@ -4,16 +4,30 @@
  * All names and figures are made up (shared rule 9).
  */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any */
+import { randomBytes } from 'crypto';
 import test from 'tape';
 import { savedRules, parseRules } from '../approvalRuleShape';
 import { getApproval, signatureValid } from '../approvals';
+import { postUiBatch } from '../approverPost';
 import { getBatch } from '../batches';
 import { finishDecision, startDecision } from '../passkeyDecisions';
-import { passkeyTraces } from '../passkeys';
+import { challengeFor } from '../passkeyCheck';
+import { passkeyOfDecision } from '../passkeyDecision';
+import { STATEMENT_MS } from '../passkeyStatements';
+import { passkeyTraces, readPasskeys } from '../passkeys';
+import { whatWasApproved } from '../ruleJudgement';
 import { canonical } from '../store';
 import { Device, PRESENT, VERIFIED } from './passkeyDevice360';
 import { is, Person } from './passkeyPerson360';
-import { rule, TOKEN, told, withCompany } from './rulesCompany359';
+import { closeSession, openSession, recordSale } from '../till/tillWrites';
+import {
+  DAY,
+  refusal,
+  rule,
+  TOKEN,
+  told,
+  withCompany,
+} from './rulesCompany359';
 
 type Company = Parameters<Parameters<typeof withCompany>[1]>[1];
 const SYNCED = PRESENT | VERIFIED | 8;
@@ -249,6 +263,86 @@ withCompany('360: another decision’s passkey', async (t, c) => {
   t.equal(await told(() => start('APR-9999')), 'NOT_FOUND');
 });
 
+withCompany('360: a passkey signed all of its decision', async (t, c) => {
+  const { approve, phone, withPasskey } = await setUp(c);
+  const lan = await withPasskey(c.lan, 'Lan');
+  const id = await c.ask(await c.sale(200));
+  await approve(id);
+  const chain = await readPasskeys(c.fyo);
+  const d = (await getApproval(c.fyo, id))!;
+  const what = await whatWasApproved(c.fyo, d);
+  const says = (edit: object, other: object = {}) => {
+    const r = passkeyOfDecision(chain, { ...d, ...edit }, {
+      ...what,
+      ...other,
+    } as typeof what);
+    return r.ok ? `ok, device-bound ${String(r.deviceBound)}` : r.why;
+  };
+  t.equal(says({}), 'ok, device-bound true');
+  const ago = (ms: number) =>
+    new Date(Date.parse(d.decidedAt!) + ms).toISOString();
+  const other = 'f'.repeat(64);
+  const edits: [string, object, object?][] = [
+    ['another approval', { id: 'APR-0099' }],
+    ['another reason', { decisionReason: 'not checked' }],
+    ['no reason', { decisionReason: null }],
+    ['another version of the rules', { rulesVersion: 7 }],
+    ['other rules', { rulesHash: other }],
+    ['no rules', { rulesVersion: null, rulesHash: null }],
+    ['another person', { approverCredential: c.lan }],
+    ['another passkey', { passkey: lan.device.key.credentialId }],
+    ['another content', {}, { contentHash: other }],
+    ['another posting', {}, { postingHash: other }],
+    ['another action', {}, { action: 'cancel' }],
+    ['decided long after', { decidedAt: ago(3_600_000) }],
+    ['spaces in it', { passkeyStatement: `${d.passkeyStatement!} ` }],
+    ['no JSON', { passkeyStatement: '{' }],
+    ['not signed', { passkeyAssertion: 'null' }],
+  ];
+  for (const [name, edit, more] of edits)
+    t.equal(says(edit, more), 'OTHER_STATEMENT', name);
+  t.equal(says({ decidedAt: null }), 'NO_PASSKEY');
+  t.equal(says({}, { postingHash: null }), 'NO_STORED_POSTING');
+
+  // Signed for just this, but by a passkey that isn't that person's.
+  const signedBy = (device: Device, edit: object) => {
+    const statement = { ...JSON.parse(d.passkeyStatement!), ...edit };
+    const challenge = challengeFor(randomBytes(32), statement);
+    return says({
+      approverCredential:
+        statement.approverCredential === 'owner'
+          ? null
+          : statement.approverCredential,
+      passkey: statement.passkey,
+      passkeyStatement: canonical(statement),
+      passkeyAssertion: JSON.stringify(device.sign({ challenge })),
+    });
+  };
+  const byLan = {
+    approverCredential: c.lan,
+    passkey: lan.device.key.credentialId,
+  };
+  t.equal(signedBy(phone, {}), 'ok, device-bound true');
+  t.equal(signedBy(lan.device, byLan), 'ok, device-bound true');
+  t.equal(signedBy(phone, byLan), 'OTHER_STATEMENT', 'another device');
+  t.equal(
+    signedBy(phone, { approverCredential: c.lan }),
+    'NOT_USABLE',
+    "the owner's passkey in Lan's name"
+  );
+  t.equal(signedBy(phone, { chain: 'other' }), 'NOT_USABLE');
+  t.equal(signedBy(phone, { rpId: 'other.example' }), 'NOT_USABLE');
+  for (const [name, from, to] of [
+    ['signed at another time', -9e6, -9e6 + STATEMENT_MS],
+    ['open for longer', -STATEMENT_MS, STATEMENT_MS],
+  ] as const)
+    t.equal(
+      signedBy(phone, { issuedAt: ago(from), expiresAt: ago(to) }),
+      'OTHER_STATEMENT',
+      name
+    );
+});
+
 withCompany('360: what changed while the person signs', async (t, c) => {
   const { start, finish, owner, phone, columns } = await setUp(c);
   owner.counts.set(phone, 5);
@@ -341,10 +435,8 @@ withCompany('360: only one kept on one device', async (t, c) => {
 });
 
 withCompany('360: a named approver’s passkey', async (t, c) => {
-  const { withPasskey, approve, owner, phone, columns } = await setUp(
-    c,
-    onDevice(rule([c.lan], null))
-  );
+  const { withPasskey, approve, start, finish, owner, phone, columns } =
+    await setUp(c, onDevice(rule([c.lan], null)));
   const lan = await withPasskey(c.lan, 'Lan');
   const minh = await withPasskey(c.minh, 'Minh');
   const sale = await c.sale(200);
@@ -386,6 +478,18 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
   t.equal(
     await told(() => approve(idTwo, lan.person, lan.device)),
     'CONFLICT NOT_USABLE'
+  );
+
+  // Their sign-in ends while the device asks them.
+  await c.rules(onDevice(rule([c.minh], null)));
+  const asked = await start(idTwo, minh.person, minh.device);
+  await c
+    .knex('ApproverCredential')
+    .where({ name: c.minh })
+    .update({ revokedAt: new Date() });
+  t.equal(
+    await told(() => finish(asked, minh.person, minh.device)),
+    'FORBIDDEN SIGN_IN_ENDED'
   );
 });
 
@@ -457,6 +561,76 @@ withCompany(
     );
   }
 );
+
+withCompany('360: a purchase order’s confirm', async (t, c) => {
+  const { approve } = await setUp(
+    c,
+    onDevice(
+      rule(['owner'], '500', { schemaName: 'PurchaseOrder', action: 'confirm' })
+    )
+  );
+  const { name: order } = await c.tool('create_draft_purchase_order', {
+    party: 'Seller',
+    date: DAY,
+    items: [{ item: 'Service', quantity: 1, rate: '501.00', tax: null }],
+  });
+  const confirm = () => c.tool('confirm_order', { order });
+  const id = await c.ask(order, 'PurchaseOrder', { action: 'confirm' });
+  t.equal(await told(() => c.decide(id)), 'PASSKEY_REQUIRED NO_PASSKEY');
+  t.notEqual(await told(confirm), 'accepted');
+  const done = (await approve(id)) as any;
+  const { action, posting } = JSON.parse(done.passkeyStatement);
+  t.deepEqual([action, posting], ['confirm', 'none']);
+  const at = c.knex('AgentApproval').where({ name: id });
+  await at.clone().update({ passkeyAssertion: '{}' });
+  const e = await refusal(confirm);
+  t.equal(e.code, 'PASSKEY_REQUIRED');
+  t.match(e.message, /the passkey's signature isn't for this/);
+  await at.clone().update({ passkeyAssertion: done.passkeyAssertion });
+  await confirm();
+  t.pass('confirmed');
+});
+
+withCompany('360: a till session', async (t, c) => {
+  const item = await c.fyo.doc.getDoc('Item', 'Service');
+  await item.setAndSync('rate', c.fyo.pesa(100));
+  const [{ name: location }] = await c.knex('Location').select('name');
+  const till = 'Main till';
+  await c.tool('set_till_settings', { till, customer: 'Buyer', location });
+  const { approve } = await setUp(c);
+  let seq = 0;
+  const key = () => ({ idempotencyKey: `till-passkey-360-${++seq}-abcdefgh` });
+  const cash = (count: number) => [{ denomination: '100', count }];
+  const { session } = (await openSession(c.fyo, {
+    ...key(),
+    till,
+    openedBy: 'Dee',
+    openingCount: cash(1),
+  })) as any;
+  const id = String(session.name ?? session.id ?? session);
+  const { sale } = (await recordSale(c.fyo, id, {
+    ...key(),
+    draftedBy: 'Dee',
+    customer: 'Buyer',
+    lines: [{ item: 'Service', quantity: 2 }],
+    payments: [{ method: 'Cash', amount: '200' }],
+  })) as any;
+  const { batch } = (await closeSession(c.fyo, id, {
+    ...key(),
+    closingCount: cash(3),
+    cashOut: null,
+    closedBy: 'Dee',
+    expectedDifference: '0',
+  })) as any;
+  t.equal(
+    await told(() => c.decideAll(batch.id)),
+    'PASSKEY_REQUIRED NO_PASSKEY'
+  );
+  await approve(batch.id);
+  const { result } = (await postUiBatch(c.fyo, batch.id, 'Dee')) as any;
+  t.ok(result.complete, `posted ${JSON.stringify(result.stoppedAt ?? '')}`);
+  t.ok(await c.posted(sale.invoice));
+});
 
 withCompany('360: with a damaged record of the passkeys', async (t, c) => {
   const { approve, start, owner, phone } = await setUp(c);

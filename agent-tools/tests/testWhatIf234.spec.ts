@@ -28,8 +28,8 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { decideApproval } from '../approvals';
-import { decideBatch } from '../batches';
+import { decideApproval, getApproval, signatureValid } from '../approvals';
+import { batchSignatureValid, decideBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { readPasskeys } from '../passkeys';
 import { approvalsPostingGate } from '../postingGate';
@@ -58,6 +58,12 @@ const dbPath = path.join(tmp, 'pacioli.books.db');
 const root = path.join(tmp, 'whatif');
 const APPROVER_TOKEN = 'whatif-234-approver-token-0123456789ab';
 const DAY = 24 * 60 * 60 * 1000;
+/** Issue 360: as if a passkey had signed a decision; no rule asks for one. */
+const SIGNED = {
+  passkey: 'synthetic',
+  passkeyStatement: '{}',
+  passkeyAssertion: '{"synthetic":true}',
+};
 let fyo: Fyo;
 let seq = 0;
 const acc: Record<string, string> = {};
@@ -135,7 +141,7 @@ async function draftJe(amount: string) {
     })
   ).name as string;
 }
-async function approve(id: string) {
+async function approve(id: string, passkey?: typeof SIGNED) {
   await decideApproval(
     fyo,
     id,
@@ -145,7 +151,9 @@ async function approve(id: string) {
       approverKind: 'human',
       reason: 'checked (synthetic)',
     },
-    APPROVER_TOKEN
+    APPROVER_TOKEN,
+    'owner',
+    passkey
   );
 }
 
@@ -242,7 +250,7 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
     schemaName: 'JournalEntry',
     name: used,
   });
-  await approve(d.approval.id);
+  await approve(d.approval.id, SIGNED);
   await write('submit_document', { schemaName: 'JournalEntry', name: used });
   // A batch pending.
   const b1 = await draftJe('400');
@@ -271,18 +279,10 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
       approverKind: 'human',
       reason: 'checked (synthetic)',
     },
-    APPROVER_TOKEN
+    APPROVER_TOKEN,
+    'owner',
+    SIGNED
   );
-  // Issue 360: as if a passkey had signed one decision and one batch.
-  for (const [table, name] of [
-    ['AgentApproval', d.approval.id],
-    ['AgentApprovalBatch', 'APB-0002'],
-  ])
-    await fyo.db.update(table, {
-      name,
-      passkey: table === 'AgentApproval' ? '' : 'synthetic',
-      passkeyStatement: '{}',
-    });
   // Sign-ins last: with a named approver live, the owner's token alone
   // no longer posts (#95).
   const at = new Date();
@@ -453,11 +453,22 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
     [file, dbPath].map((f) =>
       query(
         f,
-        `SELECT (SELECT count(*) FROM AgentApproval WHERE passkeyStatement IS NOT NULL) AS decisions, (SELECT count(*) FROM AgentApprovalBatch WHERE passkey IS NOT NULL) AS batches`
+        ['AgentApproval', 'AgentApprovalBatch']
+          .map(
+            (table) =>
+              `SELECT passkey, passkeyStatement, passkeyAssertion FROM ${table} WHERE passkey IS NOT NULL`
+          )
+          .join(' UNION ALL ')
       )
     ),
-    [[{ decisions: 0, batches: 0 }], [{ decisions: 1, batches: 1 }]],
-    'issue 360: nor what a decision was signed with'
+    [
+      [
+        { ...SIGNED, passkeyAssertion: null },
+        { ...SIGNED, passkeyAssertion: null },
+      ],
+      [SIGNED, SIGNED],
+    ],
+    "issue 360: a decision keeps what the approver key signed too, not the passkey's signature"
   );
   const copied = getTestFyo();
   // From a file of its own: this read leaves the copy as it was made.
@@ -465,6 +476,19 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
   fs.copyFileSync(file, readFrom);
   await copied.db.connectToDatabase(readFrom, 'vn');
   const chain = await readPasskeys(copied);
+  const decided = query(
+    dbPath,
+    "SELECT name FROM AgentApproval WHERE status = 'approved'"
+  ) as { name: string }[];
+  t.equal(decided.length, 2);
+  for (const { name } of decided)
+    t.ok(
+      signatureValid(APPROVER_TOKEN, (await getApproval(copied, name))!),
+      `issue 360: ${name} still checks in the copy`
+    );
+  t.ok(
+    batchSignatureValid(APPROVER_TOKEN, (await getBatch(copied, 'APB-0002'))!)
+  );
   await copied.db.close();
   fs.unlinkSync(readFrom);
   t.deepEqual(
