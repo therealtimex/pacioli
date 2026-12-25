@@ -549,6 +549,72 @@ test('exactly, in the currency of the books too', async (t) => {
   }
 });
 
+/** What `names` leave open, by account, in đồng. */
+async function leftOn(s: Shop, names: string[]) {
+  const out: Record<string, number> = {};
+  for (const r of (await s.fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: ['in', names], reverted: false },
+  })) as Any[])
+    out[r.account] =
+      (out[r.account] ?? 0) + Math.round(Number(r.debit) - Number(r.credit));
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
+}
+
+/**
+ * With issue 295: the last return takes the đồng that rounding left, so the
+ * books agree exactly and nothing of the allowance above is used.
+ */
+test('in euros, returned in parts to the end: exact in the books', async (t) => {
+  const s = await shop();
+  await s.fyo.doc
+    .getNewDoc('Party', { name: 'Abroad', role: 'Customer', currency: 'EUR' })
+    .sync();
+  const head = { party: 'Abroad', currency: 'EUR', exchangeRate: 27123.45 };
+  const rows = () => [
+    { rate: s.fyo.pesa(10.01) },
+    { rate: s.fyo.pesa(7.07), tax: 'VAT-10-OUT' },
+  ];
+  const { canPutLinesBack } = approvalsPostingGate;
+  for (const [label, back] of [
+    ['put back', true],
+    ['put back after a wrong return', true],
+    ["can't be put back", false],
+  ] as [string, boolean][]) {
+    const invoice = await s.sell(rows(), 3, head);
+    await s.send(invoice);
+    t.notEqual((await s.line(invoice))[0], 10.01, `${label}: the line changed`);
+    const names = [invoice.name!];
+    const part = async (units?: number) => {
+      const doc = await s.note(invoice, units);
+      await s.post('SalesInvoice', doc.name!);
+      names.push(doc.name!);
+      return (await s.doc('SalesInvoice', doc.name!)) as Invoice;
+    };
+    approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
+    if (!back || label.includes('wrong')) await part(1);
+    if (!back) await part(1);
+    approvalsPostingGate.canPutLinesBack = canPutLinesBack;
+    if (back) {
+      const { payload } = await s.putBack([invoice.name!]);
+      t.notOk(payload.invoices[0].why, `${label}: the owner puts it back`);
+      while (names.length < 3) await part(1);
+    } else approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
+    const last = await part();
+    approvalsPostingGate.canPutLinesBack = canPutLinesBack;
+    const now = (await s.doc('SalesInvoice', invoice.name!)) as Invoice;
+    const all = (await allTogether(last, now))!;
+    t.ok(all.given.eq(all.total), `${label}: exact in euros`);
+    t.equal(
+      all.books!.given.sub(all.books!.total).float,
+      0,
+      `${label}: exact in the books`
+    );
+    t.ok(last.foreignRest, `${label}: the last one took the rest`);
+    t.deepEqual(await leftOn(s, names), {}, `${label}: nothing stays anywhere`);
+  }
+});
+
 /** As the agent and the owner's page ask for one; what it says, else. */
 const toolNote = (s: Shop, invoice: Invoice, quantity?: number) =>
   s

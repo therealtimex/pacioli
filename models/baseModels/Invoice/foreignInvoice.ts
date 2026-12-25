@@ -31,6 +31,8 @@
  *   (`FOREIGN_RETURN_AFTER_SETTLEMENT`): returning what a settlement left
  *   would leave a rounding residue in the company currency with nothing
  *   owed in the invoice currency. Settle the rest after the credit note.
+ * - **The return that brings back the last goods** of an account takes what
+ *   rounding left there, beside its own rows (issue 295, foreignRest.ts).
  * - Loyalty points on a foreign invoice are refused (`FOREIGN_LOYALTY`), and
  *   so is a price list (`FOREIGN_PRICE_LIST`): a list has no currency, its
  *   rates are in the company currency, and Pacioli never converts a rate.
@@ -72,6 +74,11 @@ interface InvoiceLike extends Doc {
   currency?: string;
   exchangeRate?: number;
   baseGrandTotal?: Money;
+  /** Issue 295: a posted return's, as it posted; empty on a draft. */
+  foreignRest?: string | null;
+  /** A draft's, worked out from the returns before it (foreignRest.ts). */
+  _foreignRest?: ForeignRest | null;
+  keepsStoredAmounts?: boolean;
   items?: Doc[];
   taxes?: Doc[];
   getPostedLineAmounts(): { lines: Money[]; discount: Money };
@@ -91,13 +98,35 @@ interface InvoiceLike extends Doc {
  */
 export function foreignBaseAmounts(doc: InvoiceLike): BaseAmounts {
   const amounts = baseAmountsBy(doc, toBooks);
-  const saved = doc.baseGrandTotal;
-  if (!saved || saved.eq(amounts.total) || !divisorOf(doc.exchangeRate)) {
-    return amounts;
-  }
-  const before = baseAmountsBy(doc, atStoredRate);
-  return saved.eq(before.total) ? before : amounts;
+  // Issue 295: only a document at the printed rate takes any.
+  const rest = foreignRestTaken(doc);
+  if (rest) return withRest(amounts, rest);
+  return postedAtPrintedRate(doc, amounts)
+    ? amounts
+    : baseAmountsBy(doc, atStoredRate);
 }
+
+/**
+ * Whether the document's rows are at the bank's printed rate, and not at the
+ * stored one (issue 276): its saved total tells, where the two differ.
+ */
+export function postedAtPrintedRate(
+  doc: InvoiceLike,
+  amounts = baseAmountsBy(doc, toBooks)
+): boolean {
+  const saved = doc.baseGrandTotal;
+  return (
+    !!foreignRestTaken(doc) ||
+    !saved ||
+    saved.eq(amounts.total) ||
+    !divisorOf(doc.exchangeRate) ||
+    !saved.eq(baseAmountsBy(doc, atStoredRate).total)
+  );
+}
+
+/** Its rows at the stored rate, as before issue 276. */
+export const amountsAtStoredRate = (doc: InvoiceLike): BaseAmounts =>
+  baseAmountsBy(doc, atStoredRate);
 
 interface BaseAmounts {
   lines: Money[];
@@ -105,6 +134,127 @@ interface BaseAmounts {
   discount: Money;
   total: Money;
 }
+
+/**
+ * Issue 295: what a return takes beside its rows at the rate, by row, in the
+ * company's currency and signed as the document's amounts.
+ */
+export interface ForeignRest {
+  lines: Record<number, Money>;
+  taxes: Record<number, Money>;
+  discount?: Money;
+}
+
+export function hasForeignRest(rest: ForeignRest): boolean {
+  return [
+    ...Object.values(rest.lines),
+    ...Object.values(rest.taxes),
+    ...(rest.discount ? [rest.discount] : []),
+  ].some((m) => !m.isZero());
+}
+
+/** A posted document's stored one, or a draft's as worked out; or null. */
+export function foreignRestTaken(doc: InvoiceLike): ForeignRest | null {
+  return doc.keepsStoredAmounts
+    ? readForeignRest(doc.fyo, doc.foreignRest)
+    : doc._foreignRest ?? null;
+}
+
+/** The stored text: plain decimals by row, in the order of the rows. */
+export function foreignRestText(fyo: Fyo, rest: ForeignRest | null) {
+  if (!rest) return null;
+  const decimals = decimalsOf(companyCurrencyOf(fyo));
+  const byRow = (rows: Record<number, Money>) =>
+    Object.fromEntries(
+      Object.entries(rows)
+        .filter(([, m]) => !m.isZero())
+        .map(([i, m]) => [i, m.round(decimals)])
+    );
+  return JSON.stringify({
+    lines: byRow(rest.lines),
+    taxes: byRow(rest.taxes),
+    ...(rest.discount && !rest.discount.isZero()
+      ? { discount: rest.discount.round(decimals) }
+      : {}),
+  });
+}
+
+/**
+ * What a document took, as its approval signs it: by row, and the most that
+ * any row, any account or the total differs by. Null when it took nothing.
+ */
+export function foreignRestContent(doc: InvoiceLike) {
+  const rest = foreignRestTaken(doc);
+  const text = foreignRestText(doc.fyo, rest);
+  if (!rest || !text) return null;
+  const rows: [unknown, Money | undefined][] = [
+    ...(doc.items ?? []).map((r, i): [unknown, Money | undefined] => [
+      r.account,
+      rest.lines[i],
+    ]),
+    ...(doc.taxes ?? []).map((r, i): [unknown, Money | undefined] => [
+      r.account,
+      rest.taxes[i],
+    ]),
+    [doc.discountAccount, rest.discount?.neg()],
+  ];
+  const zero = doc.fyo.pesa(0);
+  const byAccount = new Map<unknown, Money>();
+  let largest = zero;
+  let total = zero;
+  const see = (m: Money) => {
+    if (m.abs().gt(largest)) largest = m.abs();
+  };
+  for (const [account, amount] of rows) {
+    if (!amount) continue;
+    // By itself too: opposite cents on one account come to nothing there.
+    see(amount);
+    byAccount.set(account, (byAccount.get(account) ?? zero).add(amount));
+    total = total.add(amount);
+  }
+  for (const amount of [...byAccount.values(), total]) see(amount);
+  return {
+    largest: largest.round(decimalsOf(companyCurrencyOf(doc.fyo))),
+    ...(JSON.parse(text) as {
+      lines: Record<string, string>;
+      taxes: Record<string, string>;
+      discount?: string;
+    }),
+  };
+}
+
+/** From the stored text, or from what an approval signed. */
+export function readForeignRest(fyo: Fyo, text: unknown): ForeignRest | null {
+  if (typeof text !== 'string' || !text) return null;
+  const { lines, taxes, discount } = JSON.parse(text) as {
+    lines?: Record<string, string>;
+    taxes?: Record<string, string>;
+    discount?: string;
+  };
+  const byRow = (rows: Record<string, string> = {}) =>
+    Object.fromEntries(Object.entries(rows).map(([i, m]) => [i, fyo.pesa(m)]));
+  return {
+    lines: byRow(lines),
+    taxes: byRow(taxes),
+    ...(discount ? { discount: fyo.pesa(discount) } : {}),
+  };
+}
+
+function withRest(amounts: BaseAmounts, rest: ForeignRest): BaseAmounts {
+  const add = (rows: Money[], more: Record<number, Money>) =>
+    rows.map((m, i) => (more[i] ? m.add(more[i]) : m));
+  const lines = add(amounts.lines, rest.lines);
+  const taxes = add(amounts.taxes, rest.taxes);
+  const discount = rest.discount
+    ? amounts.discount.add(rest.discount)
+    : amounts.discount;
+  return { lines, taxes, discount, total: totalOf(lines, taxes, discount) };
+}
+
+const totalOf = (lines: Money[], taxes: Money[], discount: Money) =>
+  [...lines, ...taxes]
+    .reduce((a, b) => a.add(b), discount.mul(0))
+    .sub(discount);
 
 function baseAmountsBy(doc: InvoiceLike, way: typeof toBooks): BaseAmounts {
   const fyo = doc.fyo;
@@ -115,10 +265,7 @@ function baseAmountsBy(doc: InvoiceLike, way: typeof toBooks): BaseAmounts {
   const lines = posted.lines.map(base);
   const taxes = (doc.taxes ?? []).map((t) => base(t.amount as Money));
   const discount = base(posted.discount);
-  const total = [...lines, ...taxes]
-    .reduce((a, b) => a.add(b), fyo.pesa(0))
-    .sub(discount);
-  return { lines, taxes, discount, total };
+  return { lines, taxes, discount, total: totalOf(lines, taxes, discount) };
 }
 
 /** Throws unless a foreign invoice follows the rules above. */
@@ -410,7 +557,10 @@ export async function foreignInvoicePosition(
   return {
     currency: String(invoice.currency),
     rate: Number(invoice.exchangeRate),
-    foreign: roundHalfAwayFromZero(foreign, decimalsOf(String(invoice.currency))),
+    foreign: roundHalfAwayFromZero(
+      foreign,
+      decimalsOf(String(invoice.currency))
+    ),
     base,
   };
 }

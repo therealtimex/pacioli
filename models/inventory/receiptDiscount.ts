@@ -26,7 +26,10 @@ import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
+import {
+  foreignBaseAmounts,
+  foreignRestTaken,
+} from 'models/baseModels/Invoice/foreignInvoice';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -167,8 +170,12 @@ async function readAmounts(
     if (item.account !== account) continue;
     const zero = fyo.pesa(0);
     const line = fx?.lines[index] ?? base(posted.lines[index] ?? zero);
+    // Issue 295: with what a return took of the rounding, which its line has
+    // and is no discount.
     const before = invoice.enableDiscounting
-      ? base((item.rate ?? zero).mul(String(item.quantity ?? 0)))
+      ? base((item.rate ?? zero).mul(String(item.quantity ?? 0))).add(
+          (fx && foreignRestTaken(invoice)?.lines[index]) || zero
+        )
       : line;
     const discount = before.sub(line);
     const vat = inCost?.shares.get(index) ?? zero;

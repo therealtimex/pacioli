@@ -291,6 +291,14 @@
       "readOnly": true,
       "hidden": true,
       "description": "Pacioli (task vn10, Refs #195, #196): how a return's share of its invoice's amount off the whole document was worked out. ByLine: each line took its own part of what its invoice line was given. Remainder: a till return that took all that was left. Empty on every other document, and on a return worked out before this was kept, which shared it by prices before the lines' own discounts and is read that way."
+    },
+    {
+      "fieldname": "foreignRest",
+      "label": "Foreign Rest",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Pacioli (issue 295): on a return in another currency that brought back the last goods of an account, what it took there of what rounding left on the invoice: by row, in the company's currency, as JSON. Its rows posted round(amount x rate) and this. Set by its submit and never changed; signed with its approval. Empty on a draft and on every other document."
     }
   ],
   "keywordFields": ["name", "party"]

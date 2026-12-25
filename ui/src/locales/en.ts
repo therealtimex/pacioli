@@ -1485,6 +1485,9 @@ export default language({
     'field.netTotal': 'Net total',
     'field.grandTotal': 'Grand total',
     'field.baseGrandTotal': 'Grand total (company currency)',
+    'field.foreignRest': 'Rounding',
+    'doc.foreignRest':
+      'Its amounts in {currency} also take what rounding left on {invoice}, so they differ from the rate by up to {amount}.',
 
     'single.title': 'Approval {id}',
     'single.hash': 'Content hash',

@@ -1,4 +1,5 @@
 import { inBooks } from 'models/baseModels/Invoice/bookRate';
+import { foreignRestContent } from 'models/baseModels/Invoice/foreignInvoice';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 /**
  * Pacioli: the posting-relevant content of a document, and its hash.
@@ -61,6 +62,10 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  * 13. (issue 340) a Vietnamese VAT invoice's own key: + `invoiceSeries` and
  *    `invoiceNumber`, on a bill or a sale. Only when set, not shaped, as
  *    einvoice.
+ * 14. (issue 295) a return in another currency that takes what rounding left
+ *    on its invoice: + `foreignRest`, by row and the most that anything
+ *    differs by (models/baseModels/Invoice/foreignInvoice.ts). Only when
+ *    there is any, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -340,6 +345,10 @@ function invoiceContent(doc: Doc): PostingContent {
     ...(doc.isReturn && doc.redeemLoyaltyPoints && doc.postedLoyaltyValue
       ? { returnedPointsValue: str(doc.postedLoyaltyValue) }
       : {}),
+    // Issue 295: what a return in another currency takes of what rounding
+    // left on its invoice. Only on one that takes any: its rows can
+    // move a cent with the same total.
+    ...foreignRestOn(doc),
     // Pacioli: master-data accounts the posting uses, kept on the invoice
     // (models/baseModels/Invoice/postedAccounts.ts).
     discountAccount: str(doc.discountAccount),
@@ -359,6 +368,14 @@ function invoiceContent(doc: Doc): PostingContent {
 function returnReasonText(doc: Doc): string | null {
   const v: unknown = doc.returnReason;
   return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+function foreignRestOn(doc: Doc): PostingContent {
+  if (!doc.isReturn || !doc.isMultiCurrency) return {};
+  const foreignRest = foreignRestContent(
+    doc as unknown as Parameters<typeof foreignRestContent>[0]
+  );
+  return foreignRest ? { foreignRest } : {};
 }
 
 function einvoiceOf(doc: Doc): PostingContent {

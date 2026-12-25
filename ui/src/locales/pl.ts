@@ -1609,6 +1609,9 @@ export default language({
     'field.netTotal': 'Razem netto',
     'field.grandTotal': 'Razem brutto',
     'field.baseGrandTotal': 'Razem brutto (waluta firmy)',
+    'field.foreignRest': 'Różnica z zaokrągleń',
+    'doc.foreignRest':
+      'Kwoty w {currency} obejmują też różnicę z zaokrągleń, która została na {invoice}, więc różnią się od przeliczenia po kursie najwyżej o {amount}.',
 
     'single.title': 'Zatwierdzenie {id}',
     'single.hash': 'Skrót treści',

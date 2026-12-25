@@ -71,6 +71,7 @@ import {
 import { sourcesOnOpen } from './sourcesOnOpen';
 import { discountOnOpen } from './discountOnOpen';
 import { vatInCostOnOpen } from './vatInCostOnOpen';
+import { foreignRestOnOpen } from './foreignRestOnOpen';
 import { yearMovesOnOpen } from './yearMovesOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
@@ -380,6 +381,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // Issue 287: bills whose VAT is in the cost, after an older build dropped
   // their mark. Never stops the open.
   await vatInCostOnOpen(fyo, dbPath);
+  // Issue 295: and what a return in another currency took of the rounding,
+  // read with the marks above. Never stops the open.
+  await foreignRestOnOpen(fyo, dbPath);
   await discountOnOpen(fyo, dbPath);
   // Issue 301: the entries that move a late bill's part, the same.
   await yearMovesOnOpen(fyo, dbPath);

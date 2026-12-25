@@ -1436,6 +1436,9 @@ export default language({
     'field.netTotal': 'Cộng tiền hàng',
     'field.grandTotal': 'Tổng cộng',
     'field.baseGrandTotal': 'Tổng cộng (tiền công ty)',
+    'field.foreignRest': 'Chênh lệch làm tròn',
+    'doc.foreignRest':
+      'Số tiền theo {currency} gồm cả phần chênh lệch làm tròn còn lại của {invoice}, nên chênh so với tính theo tỷ giá tối đa {amount}.',
 
     'single.title': 'Yêu cầu {id}',
     'single.hash': 'Mã băm nội dung',

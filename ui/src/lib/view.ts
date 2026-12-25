@@ -3141,6 +3141,9 @@ export function documentView(
     ) {
       field('field.baseGrandTotal', c.baseGrandTotal);
     }
+    // Issue 295: signed only on a return that takes any.
+    const rest = c.foreignRest as { largest?: unknown } | undefined;
+    if (rest) field('field.foreignRest', rest.largest);
     items = rowsOf(c.items);
     taxes = rowsOf(c.taxes);
     const isForeign = foreign(c.exchangeRate);

@@ -189,6 +189,13 @@ function fieldValue(key: string, value: string) {
   }
   if (key === 'field.baseGrandTotal' || key === 'field.outstandingAmount')
     return amt(value);
+  // Issue 295: what a return takes of what rounding left on its invoice.
+  if (key === 'field.foreignRest')
+    return t('doc.foreignRest', {
+      currency: companyCurrency.value ?? '',
+      invoice: String(props.snapshot.returnAgainst ?? ''),
+      amount: amt(value),
+    });
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
   if (key === 'field.exchangeRate')
     return shownRate(value, docCurrency.value, companyCurrency.value);
@@ -273,8 +280,12 @@ const isFigure = (key: string) =>
         class="flex gap-2 min-w-0"
         :class="{
           'sm:col-span-2':
-            key === 'field.remark' || key === 'field.returnReason',
+            key === 'field.remark' ||
+            key === 'field.returnReason' ||
+            key === 'field.foreignRest',
           'flex-wrap': isFigure(key),
+          // A sentence: under its label on a phone (Product/UX, issue 295).
+          'flex-col sm:flex-row': key === 'field.foreignRest',
         }"
         data-test="doc-field"
         :data-field="key"

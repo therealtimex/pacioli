@@ -89,7 +89,13 @@ import {
   discountAccountFormula,
   loyaltyExpenseAccountFormula,
 } from './postedAccounts';
-import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
+import {
+  foreignBaseAmounts,
+  foreignRestText,
+  validateForeignInvoice,
+} from './foreignInvoice';
+import type { ForeignRest } from './foreignInvoice';
+import { foreignRestOf } from './foreignRest';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -263,6 +269,15 @@ export abstract class Invoice extends Transactional {
    */
   returnDiscountSplit?: 'ByLine' | 'Remainder' | null;
   /**
+   * Issue 295: what a return in another currency took of what rounding left
+   * on its invoice, by row (foreignRest.ts). Set by its
+   * submit and never changed; empty on a draft, whatever was given, and on
+   * every document that took none.
+   */
+  foreignRest?: string | null;
+  /** A draft's, as worked out by loadTaxBase. */
+  _foreignRest?: ForeignRest | null;
+  /**
    * Task ly1 (Refs #176), sales only: what the points it redeemed were worth
    * when it posted, an exact decimal as text (Money's own), set by its submit
    * and never changed; worked out from its totals and proven on its ledger
@@ -358,6 +373,7 @@ export abstract class Invoice extends Transactional {
   async keepPostedDiscounting(): Promise<void> {
     if (!this.fieldMap.postedDiscounting) return;
     const keepsPoints = !!this.fieldMap.postedLoyaltyValue;
+    const keepsRest = !!this.fieldMap.foreignRest;
     const row = this.name
       ? ((
           await this.fyo.db.getAllRaw(this.schemaName, {
@@ -365,6 +381,7 @@ export abstract class Invoice extends Transactional {
               'submitted',
               'postedDiscounting',
               ...(keepsPoints ? ['postedLoyaltyValue'] : []),
+              ...(keepsRest ? ['foreignRest'] : []),
             ],
             filters: { name: this.name },
           })
@@ -373,10 +390,15 @@ export abstract class Invoice extends Transactional {
               submitted?: unknown;
               postedDiscounting?: unknown;
               postedLoyaltyValue?: unknown;
+              foreignRest?: string | null;
             }
           | undefined)
       : undefined;
     if (keepsPoints) await this.keepPostedLoyaltyValue(row);
+    // Issue 295: under the same rule; a submit's is set once its amounts are
+    // worked out (validate).
+    if (keepsRest)
+      this.foreignRest = row?.submitted ? row.foreignRest || null : null;
     if (row?.submitted) {
       this.postedDiscounting = postedDiscountingValueOf(row.postedDiscounting);
       return;
@@ -799,6 +821,8 @@ export abstract class Invoice extends Transactional {
     // line's account, so a discount account is needed only for what is left.
     // #122: the posted discount reads the tax base state.
     await this.loadTaxBase();
+    if (this.submitted && this._submitting && this.fieldMap.foreignRest)
+      this.foreignRest = foreignRestText(this.fyo, this._foreignRest ?? null);
     await this.validateDiscountAccount();
     await validateBatch(this);
     await this._validatePricingRule();
@@ -1133,6 +1157,7 @@ export abstract class Invoice extends Transactional {
     // Task ly1: and the value of its points.
     if (copy.fieldMap.postedLoyaltyValue) copy.postedLoyaltyValue = null;
     if (copy.fieldMap.returnDiscountSplit) copy.returnDiscountSplit = null;
+    if (copy.fieldMap.foreignRest) copy.foreignRest = null;
     for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
       if (copy.fieldMap[field])
         copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
@@ -1501,6 +1526,9 @@ export abstract class Invoice extends Transactional {
     if (way === 'spread' && (await this.postsLinesInFull(state)))
       state.linesInFull = true;
     this._taxBase = state;
+    // Issue 295: and what it takes of what rounding left on its invoice.
+    if (this.isReturn && this.isMultiCurrency && !this.keepsStoredAmounts)
+      this._foreignRest = await foreignRestOf(this);
     return state;
   }
 
@@ -2317,6 +2345,7 @@ export abstract class Invoice extends Transactional {
           this.discountAccount,
           settings?.discountAccount,
           settings?.roundOffAccount,
+          this.foreignRest,
         ].join('|')
       : undefined;
     if (cacheKey && postedLedgerWayCache.has(cacheKey))

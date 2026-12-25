@@ -36,6 +36,9 @@ export interface SaleLine {
 export interface SaleTerms {
   purchase?: boolean;
   afterTax?: boolean;
+  /** In the party's own currency, at this rate. */
+  party?: string;
+  exchangeRate?: number;
   /** A discount on the whole document. */
   percent?: number;
   amount?: number;
@@ -196,7 +199,8 @@ export async function returnsCompany(
     const doc = fyo.doc.getNewDoc(
       terms.purchase ? 'PurchaseInvoice' : 'SalesInvoice',
       {
-        party: terms.purchase ? 'Maker' : 'Buyer',
+        party: terms.party ?? (terms.purchase ? 'Maker' : 'Buyer'),
+        ...(terms.exchangeRate ? { exchangeRate: terms.exchangeRate } : {}),
         date: parseCalendarDate(nextDate()),
         items: lines.map((l) => ({
           item: l.item ?? 'One',
