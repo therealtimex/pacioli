@@ -20,7 +20,9 @@
  * A note is taken off its invoice only within the same return: in a later one
  * it is named by itself, with what it does there. Left out: bills at 0% (they
  * post nothing), and the foreign contractors, whom the return handles by
- * themselves (except for VAT the company owes itself).
+ * themselves (except for VAT the company owes itself). Their bills' own VAT
+ * has codes of its own (issue 298, vatContractorBills.ts): what the return
+ * leaves out, and what it keeps for those without VAT withheld.
  */
 import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
@@ -31,12 +33,16 @@ import { parseVatTemplateName } from 'regional/vn';
 import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { heldTaxWrong } from './heldTaxWrong';
+import { ContractorBill, isVietnamVatInvoice } from './vatContractorBills';
 
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
   | 'BILLS_VAT_HELD'
   | 'BILLS_VAT_MOVED_WRONG'
   | 'BILLS_OWE_VAT'
+  | 'CONTRACTOR_BILL_VAT'
+  | 'CONTRACTOR_VAT_INVOICE'
+  | 'CONTRACTOR_OWN_VAT'
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
   | 'SALES_ON_OWN_TEMPLATE'
@@ -86,6 +92,8 @@ export const namedDocuments = (names: string[]): string =>
 
 const FIX_BILL =
   "If this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
+const FIX_CONTRACTOR =
+  "First ask the Human whether one of them is a Vietnamese VAT invoice. Such a bill keeps its VAT; it lacks the invoice's series and number. If this period isn't filed yet: a bill that isn't paid is cancelled and recorded again without the VAT. For a paid bill, its payment is cancelled first, with an approval of its own, then the bill, and both are recorded again: the tax withheld changes too, as it was worked out on the price with that VAT. If the period is filed, or the tax withheld is already paid to the tax office, ask the accountant before anything is cancelled.";
 const FIX_SALE =
   "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.";
 /** A till's sale can't be cancelled, and its return is dated today. */
@@ -120,6 +128,16 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       return notes
         ? `${who} take back VAT that the company has to pay to the tax office itself. ${vat} of it is taken off [24] and [25] but not off [28]. They return bills of another period, so ask the accountant before changing anything.`
         : `${who} carry VAT that the company has to pay to the tax office itself, such as on a service from abroad. This return already deducts ${vat} of it, in [24] and [25], but none of that VAT is in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before the return is filed.`;
+    case 'CONTRACTOR_BILL_VAT':
+      return notes
+        ? `${who} take back VAT on bills of foreign contractors: ${vat}. Pacioli leaves the VAT of those bills out of the return, so it isn't taken off [24] or [25] either. They return bills of another period: if that period's return is filed and deducted it, ask the accountant.`
+        : `${who} are bills of foreign contractors that carry VAT that can't be deducted: ${vat}. It isn't in [24] or [25]. What can be deducted is the VAT withheld and paid for them, in the month it is withheld. ${FIX_CONTRACTOR}`;
+    case 'CONTRACTOR_VAT_INVOICE':
+      return `${who} are bills of foreign contractors that have a Vietnamese VAT invoice, but the company withholds VAT for the same contractors: ${vat}. It isn't in [24] or [25] yet. Ask the accountant before the return is filed. If no VAT should be withheld for a contractor, set their vatGroup to notSubject (set_party_foreign_contractor): the VAT on all their bills then counts.`;
+    case 'CONTRACTOR_OWN_VAT':
+      return notes
+        ? `${who} take back VAT on bills of foreign contractors for whom no VAT is withheld: ${vat}. It is taken off [24] and [25]. That is right only if the bills' VAT was deducted, with a Vietnamese VAT invoice from them. Ask the accountant if that isn't sure.`
+        : `No VAT is withheld for the foreign contractors on ${who}, but the bills carry VAT: ${vat}. It is in [24] and [25]. It can be deducted only if they gave the company a Vietnamese VAT invoice. Ask the Human for it, and the accountant if that isn't sure.`;
     case 'SALES_ON_PURCHASE_VAT':
       return `${who} put sales VAT on ${account}, so ${left}. ${
         notes ? NOTES : fixSale
@@ -268,12 +286,17 @@ function heldRowsOf(
  * contractor's too: the return handles the VAT withheld from them, not what
  * the bill's template puts in [24].
  */
-async function selfOwedRowsOf(fyo: Fyo, list: VatListResult): Promise<Row[]> {
+async function selfOwedRowsOf(
+  fyo: Fyo,
+  list: VatListResult,
+  /** Issue 298: what the return leaves out is said as that. */
+  leftOut: Set<string>
+): Promise<Row[]> {
   const row = new Map(list.rows.map((r) => [r.invoice, r]));
   const out: Row[] = [];
   for (const { invoice, vat } of list.selfOwed ?? []) {
     const listed = row.get(invoice);
-    if (!listed) continue;
+    if (!listed || leftOut.has(invoice)) continue;
     const of = listed.isReturn
       ? await fyo.getValue('PurchaseInvoice', invoice, 'returnAgainst')
       : null;
@@ -283,6 +306,42 @@ async function selfOwedRowsOf(fyo: Fyo, list: VatListResult): Promise<Row[]> {
       of: (of as string) || invoice,
       net: ZERO,
       vat: u(vat),
+      till: false,
+    });
+  }
+  return out;
+}
+
+/** Issue 298: the contractors' bills, by what the return does with their VAT. */
+async function contractorRowsOf(
+  fyo: Fyo,
+  code: VatSideCode,
+  bills: ContractorBill[]
+): Promise<Row[]> {
+  const out: Row[] = [];
+  const here = new Set(bills.map((b) => b.invoice));
+  const valueOf = async (name: string, field: string) =>
+    ((await fyo.getValue('PurchaseInvoice', name, field)) ?? null) as
+      | string
+      | null;
+  for (const { invoice, isReturn, vat } of bills) {
+    const of =
+      (isReturn && (await valueOf(invoice, 'returnAgainst'))) || invoice;
+    // With its bill in the period, a debit note goes with it. Alone, its own
+    // words hold for either kind.
+    const invoiced =
+      code === 'CONTRACTOR_BILL_VAT' &&
+      (!isReturn || here.has(of)) &&
+      isVietnamVatInvoice(
+        await valueOf(of, 'invoiceSeries'),
+        await valueOf(of, 'invoiceNumber')
+      );
+    out.push({
+      code: invoiced ? 'CONTRACTOR_VAT_INVOICE' : code,
+      document: invoice,
+      of,
+      net: ZERO,
+      vat,
       till: false,
     });
   }
@@ -422,7 +481,12 @@ export async function vatSideIssues(
   money: (v: Units) => string = formatUnits,
   /** The named foreign contractors. */
   contractors: Set<string> = new Set(),
-  held: HeldTaxRow[] = []
+  held: HeldTaxRow[] = [],
+  /** Issue 298: their bills' own VAT. */
+  theirs: { left: ContractorBill[]; kept: ContractorBill[] } = {
+    left: [],
+    kept: [],
+  }
 ): Promise<VatSideIssue[]> {
   const { toDate } = lists.purchases;
   const paidWrong = held.length
@@ -438,7 +502,13 @@ export async function vatSideIssues(
       contractors,
       new Set(paidWrong.map((w) => w.name))
     ),
-    ...(await selfOwedRowsOf(fyo, lists.purchases)),
+    ...(await selfOwedRowsOf(
+      fyo,
+      lists.purchases,
+      new Set(theirs.left.map((b) => b.invoice))
+    )),
+    ...(await contractorRowsOf(fyo, 'CONTRACTOR_BILL_VAT', theirs.left)),
+    ...(await contractorRowsOf(fyo, 'CONTRACTOR_OWN_VAT', theirs.kept)),
     ...(await rowsOf(fyo, lists.sales, new Set())),
   ];
   const groups = new Map<string, Row[]>();

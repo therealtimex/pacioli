@@ -28,6 +28,7 @@ import type {
   BilledAgainView,
   GoodsBackView,
   CantPostView,
+  ContractorVatView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -142,6 +143,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { goodsBackNote } from './goodsBackNote';
+import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -1858,6 +1860,7 @@ export async function describeApproval(
   let partOfInvoice: PartOfInvoiceView | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
+  let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
   let goodsBack: GoodsBackView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -1983,6 +1986,7 @@ export async function describeApproval(
     if (open && a.action === 'submit')
       partOfInvoice = await partOfInvoiceNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
+    if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit')
@@ -2160,6 +2164,7 @@ export async function describeApproval(
     ...(vatInCost ? { vatInCost } : {}),
     ...(partOfInvoice ? { partOfInvoice } : {}),
     ...(kept ? { keptVat: kept } : {}),
+    ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),

@@ -2951,6 +2951,20 @@ export default language({
       'Các phiên bản Pacioli trước đã ghi một phần của các hóa đơn bán này vào sai chỉ tiêu trong tờ khai. Tổng số không đổi: {net} chưa thuế và {vat} thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này, hãy so từng chỉ tiêu với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không.',
     'vatReturn.issue.TAX_PUT_BACK':
       'Chủ doanh nghiệp đã khôi phục thuế trên các hóa đơn này về nội dung đã duyệt. Một phiên bản Pacioli trước đây đã thay đổi thuế sau khi ghi sổ, nên trước đó tờ khai này hiện số liệu khác. Nếu đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển sang kỳ sau ở [43], hãy kiểm tra cả các tờ khai sau đó.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT':
+      'Các hóa đơn này của nhà thầu nước ngoài có thuế GTGT không được khấu trừ: {vat}. Số này không có trong chỉ tiêu [24] và [25]. Số được khấu trừ là thuế GTGT bạn giữ lại khi thanh toán và nộp thay cho họ, tính vào tháng bạn giữ lại số thuế đó. Hãy nhờ trợ lý sửa các hóa đơn này. Nếu trong đó có hóa đơn GTGT của Việt Nam thì Pacioli chưa có ký hiệu và số của hóa đơn đó: hãy báo cho trợ lý trước khi thay đổi gì. Nếu bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của nhà thầu nước ngoài: {vat}. Pacioli không tính thuế GTGT của các hóa đơn đó vào tờ khai, nên cũng không trừ số này khỏi [24] và [25]. Các chứng từ này thuộc về hóa đơn của kỳ khác. Nếu bạn đã nộp tờ khai kỳ đó và đã khấu trừ số thuế này, hãy hỏi kế toán.',
+    'vatReturn.issue.CONTRACTOR_VAT_INVOICE':
+      'Các hóa đơn này của nhà thầu nước ngoài là hóa đơn GTGT của Việt Nam, nhưng bạn đang giữ lại và nộp thay thuế GTGT cho chính các nhà thầu đó: {vat}. Số này chưa có trong chỉ tiêu [24] và [25]. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu không phải nộp thay thuế GTGT cho nhà thầu nào, hãy nhờ trợ lý đặt thuế GTGT của họ thành “Không thuộc diện chịu thuế GTGT này”. Khi đó thuế GTGT trên mọi hóa đơn của họ sẽ được tính.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT':
+      'Bạn không giữ lại và nộp thay thuế GTGT cho các nhà thầu nước ngoài này, nhưng hóa đơn của họ có thuế GTGT: {vat}. Số này có trong chỉ tiêu [24] và [25]. Chỉ được khấu trừ nếu họ đã giao cho bạn hóa đơn GTGT của Việt Nam. Nếu không chắc, hãy hỏi kế toán.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
+    'vatReturn.issue.CONTRACTOR_VAT_IN_22':
+      'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai kỳ trước, hãy dùng chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.contractorEarlier':
+      'Các phiên bản Pacioli trước đã tính thuế GTGT trên mọi hóa đơn và chứng từ trả lại hàng mua của các nhà thầu mà bạn giữ lại và nộp thay thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này có tính số thuế đó, hãy sớm hỏi kế toán có cần khai bổ sung không.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Một kỳ trước đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38].',
     'vatReturn.changes.what':
@@ -3001,6 +3015,10 @@ export default language({
       'Thuế GTGT đầu vào của tài sản cố định, hoặc treo đến khi trả tiền hóa đơn: {vat}.',
     'vatReturn.changes.why.reverseCharge':
       'Hóa đơn mua vào có thuế GTGT không trả cho nhà cung cấp: giá trị ở [23] nay là số trả cho nhà cung cấp.',
+    'vatReturn.changes.why.contractorVat':
+      'Hóa đơn của nhà thầu nước ngoài có thuế GTGT trên 1332, hoặc có thuế GTGT treo đến khi trả tiền hóa đơn: giá trị ở [23] nay không gồm số thuế đó.',
+    'vatReturn.changes.why.contractorVat.owner':
+      'Hóa đơn của nhà thầu nước ngoài có thuế GTGT của tài sản cố định, hoặc có thuế GTGT treo đến khi trả tiền hóa đơn: giá trị ở [23] nay không gồm số thuế đó.',
     'vatReturn.changes.why.mixedSale':
       'Hóa đơn bán ra có dòng dùng thuế đầu vào: các dòng còn lại nay giữ đúng thuế của mình.',
     'vatReturn.changes.why.besideCharge':
@@ -8760,6 +8778,11 @@ export default language({
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',
+    'contractorVat.title': 'Thuế GTGT trên hóa đơn của nhà thầu nước ngoài',
+    'contractorVat.above':
+      'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
+    'contractorVat.aboveBatch':
+      'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
     'keptVat.above':
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
     'changedInvoices.title': 'Hóa đơn bị thay đổi',

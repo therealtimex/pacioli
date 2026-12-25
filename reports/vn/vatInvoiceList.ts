@@ -146,8 +146,10 @@ export interface VatForeignBasis {
   exchangeRate: string;
 }
 
+/** `contractorVat`: only in `changes` (issue 298, withoutBills). */
 export type RecountedWhy =
   | 'ownTemplate'
+  | 'contractorVat'
   | 'inputVat'
   | 'reverseCharge'
   | 'mixedSale';
@@ -170,6 +172,8 @@ export interface SelfOwedVat {
   credited: string;
   /** A line of it owes more than it deducts (half of it in the cost). */
   partly?: true;
+  /** Its part of the list's `selfPaid`. */
+  newlyCounted?: string;
   /** What it also holds until payment and doesn't owe itself, by account. */
   heldElse?: Record<string, string>;
 }
@@ -226,6 +230,12 @@ export interface VatListResult {
    * 33311, in the books' currency.
    */
   selfOwed?: SelfOwedVat[];
+  /**
+   * Issue 298: of a bill's VAT here, what stands against 33312: VAT on
+   * imports, the company's own whoever the supplier is. Not what is in the
+   * cost, nor, `asBefore`, on an account that list doesn't read.
+   */
+  importVat?: { invoice: string; vat: string }[];
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -386,12 +396,14 @@ export async function getVatInvoiceList(
     sales || !(now || invoices.some((r) => r.vatPostedTo === 'Cost'))
       ? null
       : await inputVatOf(fyo, vatAccounts);
+  const importVatOf = sales ? null : importVatIn(fyo, vatAccounts, now);
   const heldVatOf =
     sales && now ? await heldOutputVatOf(fyo, vatAccounts) : null;
   const heldOn = new Set<string>();
   const otherInputVat: OtherInputVat[] = [];
   let selfPaid = zero();
   const selfOwed: SelfOwedVat[] = [];
+  const importVat: { invoice: string; vat: string }[] = [];
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -528,6 +540,14 @@ export async function getVatInvoiceList(
           });
       }
       owed = other.owed;
+      const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
+      const newly =
+        !vatInCost && !more.isZero() && !other.onOutput.isZero()
+          ? more.abs().lt(other.onOutput.abs())
+            ? more
+            : other.onOutput
+          : zero();
+      selfPaid = selfPaid.add(newly);
       // Issue 287: one in the cost isn't in [24], so nothing is deducted yet.
       if (
         !vatInCost &&
@@ -546,6 +566,7 @@ export async function getVatInvoiceList(
           invoice: record.name,
           vat: out(vat.abs().lt(owes.abs()) ? vat : owes),
           credited: String(other.credited.store),
+          ...(newly.isZero() ? {} : { newlyCounted: out(newly) }),
           ...(other.deducted < 1 ? { partly: true as const } : {}),
           ...(heldElse.length
             ? {
@@ -557,16 +578,18 @@ export async function getVatInvoiceList(
             : {}),
         });
       }
-      const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
-      if (!vatInCost && !more.isZero() && !other.onOutput.isZero())
-        selfPaid = selfPaid.add(
-          more.abs().lt(other.onOutput.abs()) ? more : other.onOutput
-        );
       // Issue 287: no earlier version posted, or showed, one that is in the cost.
       if (other.vat.length && !vatInCost)
         recounted.push({ invoice: record.name, why: 'inputVat' });
       if (!owed.isZero() && !vatInCost)
         recounted.push({ invoice: record.name, why: 'reverseCharge' });
+    }
+    if (importVatOf && !vatInCost && !vat.isZero()) {
+      const own = round(
+        await importVatOf(invoice, record, ledger, figure, vat)
+      );
+      if (!own.isZero())
+        importVat.push({ invoice: record.name, vat: out(own) });
     }
     const net = gross.sub(vat).add(owed);
     if (vatInCost) {
@@ -718,6 +741,7 @@ export async function getVatInvoiceList(
     ...(splitAnew.length ? { splitAnew } : {}),
     ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
     ...(selfOwed.length ? { selfOwed } : {}),
+    ...(importVat.length ? { importVat } : {}),
     ...(vnd
       ? {
           vndFrom: {
@@ -950,6 +974,101 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
   };
 }
 
+/** Each line's tax rows, unrounded; a line without a template has none. */
+async function taxRowsByLine(invoice: Invoice) {
+  const all = await invoice.getTaxItems();
+  const lines: typeof all[] = [];
+  let next = 0;
+  for (const item of (invoice.items ?? []) as Doc[]) {
+    if (!item.tax) continue;
+    const { details } = (await invoice.getTax(item.tax as string)) as Doc;
+    lines.push(all.slice(next, (next += (details as Doc[])?.length ?? 0)));
+  }
+  return lines;
+}
+
+/**
+ * Issue 298: how much of a bill's input VAT (`vat`, as the list has it) is VAT
+ * on imports. Line by line, as a line can put only a part of it on input VAT,
+ * the rest in the cost, beside a line with the supplier's own VAT.
+ *
+ * Within one line nothing says which row stands against which, so VAT on
+ * imports goes first: before VAT on 33311, and before the supplier's own. A
+ * known limit: a line with the supplier's VAT on 1331 and an import's in the
+ * cost would count as an import's.
+ */
+function importVatIn(fyo: Fyo, vatAccounts: Set<string>, now: boolean) {
+  const known = new Map<string, boolean>();
+  const isImport = async (account: string) => {
+    if (!known.has(account))
+      known.set(account, await isUnderCode(fyo, account, IMPORT_VAT_ACCOUNT));
+    return known.get(account)!;
+  };
+  const inputs = new Map([...vatAccounts].map((a) => [a, true]));
+  const isInput = async (account?: string | null) => {
+    if (!account) return false;
+    if (!inputs.has(account))
+      inputs.set(
+        account,
+        now && (await accountSideOf(fyo, account)) === 'purchase'
+      );
+    return inputs.get(account)!;
+  };
+
+  return async (
+    invoice: Invoice,
+    record: InvoiceRecord,
+    ledger: { account: string; debit: string; credit: string }[],
+    figure: DocumentVnd | undefined,
+    vat: Money
+  ): Promise<Money> => {
+    const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
+    let posted = fyo.pesa(0);
+    for (const row of (invoice.taxes ?? []) as Doc[]) {
+      const account = String(row.account);
+      if (Number(row.rate) < 0 && (await isImport(account)))
+        posted = posted.sub(
+          inList(
+            account,
+            inBooks(row.amount as Money, record.exchangeRate || 1)
+          )
+        );
+    }
+    if (posted.isZero()) return posted;
+
+    let input = 0;
+    let own = 0;
+    // What is on input VAT for another reason, and in the cost.
+    let other = 0;
+    let inCost = 0;
+    for (const rows of await taxRowsByLine(invoice)) {
+      let onInput = 0;
+      let imported = 0;
+      for (const { details, taxAmount } of rows) {
+        const { account, rate, payment_account: later } = details;
+        if (rate < 0 && (await isImport(account))) imported -= taxAmount.float;
+        else if ((await isInput(account)) || (now && (await isInput(later))))
+          onInput += taxAmount.float;
+      }
+      const both =
+        onInput * imported <= 0
+          ? 0
+          : Math.sign(onInput) *
+            Math.min(Math.abs(onInput), Math.abs(imported));
+      input += onInput;
+      own += both;
+      other += Math.abs(onInput - both);
+      inCost += Math.abs(imported - both);
+    }
+    // To the đồng where nothing has to be divided.
+    const none = (n: number) => n <= Math.abs(input) * 1e-9;
+    if (!input || !own) return fyo.pesa(0);
+    if (none(other)) return vat;
+    if (none(inCost)) return posted;
+    return vat.mul(own / input);
+  };
+}
+
 /**
  * Issue 297: line by line, how much of the VAT that a bill owes itself is in
  * its input VAT (1: all of it), and by account, how much of what it holds
@@ -963,20 +1082,11 @@ async function selfOwedShares(
   let owes = 0;
   let deducts = 0;
   const holds = new Map<string, { all: number; own: number }>();
-  const taxItems = await invoice.getTaxItems();
-  let next = 0;
-  for (const item of (invoice.items ?? []) as Doc[]) {
-    if (!item.tax) continue;
-    const rows = ((await invoice.getTax(item.tax as string)) as Doc).details as
-      | Doc[]
-      | undefined;
+  for (const rows of await taxRowsByLine(invoice)) {
     let mine = 0;
     let input = 0;
     const held: [string, number][] = [];
-    for (const { details, taxAmount } of taxItems.slice(
-      next,
-      (next += rows?.length ?? 0)
-    )) {
+    for (const { details, taxAmount } of rows) {
       const amount = Math.abs(taxAmount.float);
       const { account, rate, payment_account: later } = details;
       if (rate < 0) {

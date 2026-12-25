@@ -208,10 +208,11 @@ export const getVatInvoiceListTool: ReadTool = {
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     checkDates(args.fromDate, args.toDate);
-    // For the VAT return, which names these bills (issue 297) and sales (299).
+    // For the VAT return: issues 297 and 298 (bills) and 299 (sales).
     const {
       selfOwed: _,
       splitAnew: __,
+      importVat: ___,
       ...list
     } = await core(() =>
       getVatInvoiceList(ctx.fyo, {

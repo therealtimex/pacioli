@@ -3021,6 +3021,20 @@ export default language({
       'Earlier versions of Pacioli put part of these sales on the wrong lines of this return. The totals are the same: {net} before tax and {vat} VAT. If you have filed this period, compare each line with the return you filed, and ask your accountant whether to correct it.',
     'vatReturn.issue.TAX_PUT_BACK':
       'The owner put the tax on these invoices back to what was approved. An earlier version of Pacioli had changed it after they posted, so this return showed other figures before. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT':
+      'These bills of foreign contractors carry VAT that can’t be deducted: {vat}. It isn’t in [24] or [25]. What you can deduct is the VAT you withhold and pay for them; it counts in the month you withhold it. Ask your agent to correct the bills. If one of them is a Vietnamese VAT invoice, its series and number are missing in Pacioli: tell your agent before anything is changed. If you have already filed this period, ask your accountant first.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
+      'These debit notes take back VAT on bills of foreign contractors: {vat}. Pacioli leaves the VAT of those bills out of the return, so it isn’t taken off [24] or [25] either. They return bills of another period. If you filed that period with the VAT deducted, ask your accountant.',
+    'vatReturn.issue.CONTRACTOR_VAT_INVOICE':
+      'These bills of foreign contractors have a Vietnamese VAT invoice, but you withhold VAT for the same contractors: {vat}. It isn’t in [24] or [25] yet. Ask your accountant before you file. If no VAT should be withheld for a contractor, ask your agent to set their VAT to “Not subject to this VAT”. The VAT on all their bills then counts.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT':
+      'No VAT is withheld for these foreign contractors, but their bills carry VAT: {vat}. It is in [24] and [25]. It can be deducted only if they gave you a Vietnamese VAT invoice. Ask your accountant if you aren’t sure.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
+      'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
+    'vatReturn.issue.CONTRACTOR_VAT_IN_22':
+      '[22] comes from your books. It can still hold VAT from bills of foreign contractors that Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
+    'vatReturn.issue.contractorEarlier':
+      'Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT you withhold. If you filed this period with that VAT counted, ask your accountant soon whether it needs a supplementary return.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
     'vatReturn.changes.what':
@@ -3071,6 +3085,10 @@ export default language({
       'Purchase VAT on fixed assets, or held until the bill is paid: {vat}.',
     'vatReturn.changes.why.reverseCharge':
       'Bills with VAT that isn’t paid to the supplier: their value in [23] is now what the supplier is paid.',
+    'vatReturn.changes.why.contractorVat':
+      'Bills of foreign contractors with VAT on 1332, or with VAT held until the bill is paid: their value in [23] is now without that VAT.',
+    'vatReturn.changes.why.contractorVat.owner':
+      'Bills of foreign contractors with VAT on fixed assets, or with VAT held until the bill is paid: their value in [23] is now without that VAT.',
     'vatReturn.changes.why.mixedSale':
       'Sales with a line on a tax for purchases: their other lines now keep their own VAT.',
     'vatReturn.changes.why.besideCharge':
@@ -8951,6 +8969,11 @@ export default language({
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
+    'contractorVat.title': 'VAT on a foreign contractor’s bill',
+    'contractorVat.above':
+      'The VAT here may not belong in your VAT return. Check it before you decide.',
+    'contractorVat.aboveBatch':
+      'Bills or debit notes to check: {count}. Their VAT may not belong in your VAT return.',
     'keptVat.above':
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
     'changedInvoices.title': 'Changed invoices',

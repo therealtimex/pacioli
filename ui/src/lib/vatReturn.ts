@@ -92,6 +92,8 @@ export interface VatReturnIssue {
   /** The totals are the same, on other lines of the return. */
   linesOnly?: true;
   notes?: true;
+  /** Issue 298: the lines as earlier versions showed them, and now. */
+  earlier?: { lines: { id: string; before: string; now: string }[] };
   /** One of these sales was made at the till. */
   till?: true;
   parties?: string[];
@@ -109,6 +111,7 @@ export interface VatReturnChangeCause {
     | 'ownTemplate'
     | 'inputVat'
     | 'reverseCharge'
+    | 'contractorVat'
     | 'mixedSale'
     | 'besideCharge';
   documents: string[];
@@ -330,6 +333,10 @@ const SIDE_CODES = [
   'BILLS_VAT_HELD',
   'BILLS_VAT_MOVED_WRONG',
   'BILLS_OWE_VAT',
+  'CONTRACTOR_BILL_VAT',
+  'CONTRACTOR_VAT_INVOICE',
+  'CONTRACTOR_OWN_VAT',
+  'CONTRACTOR_VAT_IN_22',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',

@@ -50,7 +50,7 @@ const causeWords = (c: VatReturnChangeCause) =>
     vat: money(c.vat),
   });
 const typeOf = (c: VatReturnChangeCause) =>
-  c.why === 'inputVat' || c.why === 'reverseCharge'
+  ['inputVat', 'reverseCharge', 'contractorVat'].includes(c.why)
     ? 'PurchaseInvoice'
     : 'SalesInvoice';
 </script>

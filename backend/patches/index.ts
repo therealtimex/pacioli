@@ -7,6 +7,7 @@ import testPatch from './testPatch';
 import updateSchemas from './updateSchemas';
 import vatMovesNotPaid from './vatMovesNotPaid';
 import vatReturnRules from './vatReturnRules';
+import vatReturnRules298 from './vatReturnRules298';
 import vatReturnRules299 from './vatReturnRules299';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
@@ -100,5 +101,12 @@ export default [
     name: 'vatReturnRules299',
     version: '0.37.0',
     patch: vatReturnRules299,
+  },
+  {
+    // Pacioli (issue 298): the time this file stopped deducting the VAT on a
+    // foreign contractor's bill. Read and kept up like the one above.
+    name: 'vatReturnRules298',
+    version: '0.37.0',
+    patch: vatReturnRules298,
   },
 ] as Patch[];

@@ -254,7 +254,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         .reduce((a, x) => a + x.amount, ZERO);
       // K3: a CIT remainder not yet booked is owed but not on 3334.
       const notBooked = t.notBooked ?? ZERO;
-      const expected = t.unpaid - over - notBooked;
+      // Issue 298: on 1331, but no return deducts it.
+      const contractorVat = t.contractorVat ?? ZERO;
+      const expected = t.unpaid - over - notBooked - contractorVat;
       return {
         queue: t.queue,
         accounts: t.accounts,
@@ -262,6 +264,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         unpaid: money(t.unpaid),
         ...(over !== ZERO ? { overpaid: money(over) } : {}),
         ...(notBooked !== ZERO ? { notBooked: money(notBooked) } : {}),
+        ...(contractorVat !== ZERO
+          ? { contractorVat: money(contractorVat) }
+          : {}),
         difference: money(t.balance - expected),
         ties: t.balance === expected,
       };

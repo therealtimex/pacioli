@@ -126,6 +126,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
+import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1182,6 +1183,11 @@ usePageTitle(() =>
               v-if="approval.keptVat"
               :notes="[approval.keptVat]"
             />
+            <!-- Issue 298: VAT on a foreign contractor's bill. -->
+            <ContractorVatNotice
+              v-if="approval.contractorVat"
+              :notes="[approval.contractorVat]"
+            />
             <!-- Issue 343: units a debit note took off, billed again. -->
             <BilledAgainNotice
               v-if="approval.billedAgain"
@@ -1482,6 +1488,13 @@ usePageTitle(() =>
               :title="t('keptVat.title')"
               :text="t('keptVat.above')"
               target="kept-vat-heading"
+            />
+            <!-- Issue 298: as issue 326's, VAT on a contractor's bill. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.contractorVat"
+              :title="t('contractorVat.title')"
+              :text="t('contractorVat.above')"
+              target="contractor-vat-heading"
             />
             <!-- Issue 340: one VAT invoice, a bill for each delivery. -->
             <NoticeAbove

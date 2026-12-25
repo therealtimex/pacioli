@@ -27,6 +27,7 @@ import { openingBeside } from './openings';
 import type {
   BilledAgainView,
   GoodsBackView,
+  ContractorVatView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -268,6 +269,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { goodsBackNote } from './goodsBackNote';
+import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -2137,6 +2139,11 @@ export async function describeBatch(
   const partsOfInvoices: PartOfInvoiceView[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
+  // Issue 298: as the single approval's contractorVat.
+  const contractorVats: ({
+    schemaName: string;
+    name: string;
+  } & ContractorVatView)[] = [];
   // Issue 343: as the single approval's billedAgain.
   const billedAgains: ({
     schemaName: string;
@@ -2210,6 +2217,8 @@ export async function describeBatch(
         partsOfInvoices.push(part);
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
+      const theirs = await contractorVatNote(doc);
+      if (theirs) contractorVats.push({ schemaName, name, ...theirs });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
       const back = await goodsBackNote(doc);
@@ -2532,6 +2541,7 @@ export async function describeBatch(
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(partsOfInvoices.length ? { partsOfInvoices } : {}),
     ...(keptVats.length ? { keptVats } : {}),
+    ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),

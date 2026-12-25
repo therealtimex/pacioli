@@ -103,6 +103,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
+import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1259,6 +1260,11 @@ const typeName = (
             v-if="batch.keptVats?.length"
             :notes="batch.keptVats"
           />
+          <!-- Issue 298: VAT on a foreign contractor's bill. -->
+          <ContractorVatNotice
+            v-if="batch.contractorVats?.length"
+            :notes="batch.contractorVats"
+          />
           <!-- Issue 343: units a debit note took off, billed again. -->
           <BilledAgainNotice
             v-if="batch.billedAgains?.length"
@@ -1952,6 +1958,22 @@ const typeName = (
               :title="t('returnNote.title')"
               :text="t('returnNote.above')"
               target="return-note-heading"
+            />
+            <!-- Issue 298: as issue 326's, VAT on contractors' bills. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.contractorVats?.length
+              "
+              :title="t('contractorVat.title')"
+              :text="
+                t('contractorVat.aboveBatch', {
+                  count: String(batch.contractorVats.length),
+                })
+              "
+              target="contractor-vat-heading"
             />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice

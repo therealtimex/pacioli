@@ -41,6 +41,9 @@ export const VAT_RETURN_RULES = 'vatReturnRules289';
 /** And by issue 299's: each line of a sale has its own template's tax. */
 export const VAT_SPLIT_RULES = 'vatReturnRules299';
 
+/** And by issue 298's: a foreign contractor's bill adds no VAT to [24]. */
+export const VAT_CONTRACTOR_RULES = 'vatReturnRules298';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
@@ -105,6 +108,8 @@ const causeWords = (c: VatReturnChangeCause): string => {
       )} (${who})`;
     case 'reverseCharge':
       return `bills with VAT that isn't paid to the supplier, whose value in [23] is now what the supplier is paid (${who})`;
+    case 'contractorVat':
+      return `bills of foreign contractors with VAT on 1332, or with VAT held until payment, whose value in [23] is now without that VAT (${who})`;
     case 'mixedSale':
       return `sales with a line on a tax for purchases, whose other lines now keep their own VAT (${who})`;
     case 'besideCharge':
@@ -182,6 +187,29 @@ const LINES = [
   ...['34', '35', '36', '40a', '40', '41', '43'],
 ];
 
+/** The lines that differ, in the form's order. */
+export const changedFigures = (
+  before: Figures,
+  now: Figures,
+  money: (v: Units) => string
+) =>
+  LINES.filter((id) => before[`v${id}`] !== now[`v${id}`]).map((id) => ({
+    id,
+    before: money(before[`v${id}`]),
+    now: money(now[`v${id}`]),
+  }));
+
+/** Issue 298: said beside the bills in a period an earlier version showed. */
+export const contractorChangeWords = (
+  period: string,
+  lines: { id: string; before: string; now: string }[]
+) =>
+  `Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT the company withholds, so ${period} has changed: ${lines
+    .map((l) => `[${l.id}] ${l.before} before, ${l.now} now`)
+    .join(
+      '; '
+    )}. "Before" isn't a record of what was filed, so ask the owner. If the return was filed with that VAT counted, what was declared or carried forward may be wrong by it: ask the accountant soon whether it needs a supplementary return, before the tax office announces an inspection.`;
+
 /** The period's figures by both rules; null when nothing differs. */
 export function vatReturnChanges(
   period: string,
@@ -193,13 +221,7 @@ export function vatReturnChanges(
   money: (v: Units) => string
 ): VatReturnChanges | null {
   if (LINES.every((id) => before[`v${id}`] === own[`v${id}`])) return null;
-  const lines = LINES.filter((id) => before[`v${id}`] !== now[`v${id}`]).map(
-    (id) => ({
-      id,
-      before: money(before[`v${id}`]),
-      now: money(now[`v${id}`]),
-    })
-  );
+  const lines = changedFigures(before, now, money);
 
   const causes: VatReturnChangeCause[] = [];
   for (const { invoice, why } of [

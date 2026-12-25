@@ -251,6 +251,9 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'BILLS_VAT_HELD',
       'BILLS_VAT_MOVED_WRONG',
       'BILLS_OWE_VAT',
+      'CONTRACTOR_BILL_VAT',
+      'CONTRACTOR_VAT_INVOICE',
+      'CONTRACTOR_OWN_VAT',
       'SALES_ON_PURCHASE_VAT',
       'SALES_ON_PURCHASE_VAT_COUNTED',
       'SALES_ON_OWN_TEMPLATE',
@@ -261,6 +264,8 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       for (const notes of [undefined, true]) {
         // A debit note takes held VAT off by itself: nothing to say.
         if (notes && code.startsWith('BILLS_VAT_')) continue;
+        // Alone, a contractor's debit note is a CONTRACTOR_BILL_VAT.
+        if (notes && code === 'CONTRACTOR_VAT_INVOICE') continue;
         const { text, links } = await show({ ...issue, code, notes });
         const what = `${type} ${code}${notes ? ', notes' : ''}`;
         t.ok(
@@ -272,12 +277,31 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         t.deepEqual(
           links.map((l) => /(Sales|Purchase)Invoice\/(.*)$/.exec(l)?.slice(1)),
           issue.documents.map((d) => [
-            code.startsWith('BILLS') ? 'Purchase' : 'Sales',
+            /^(BILLS|CONTRACTOR)/.test(code) ? 'Purchase' : 'Sales',
             d,
           ]),
           'each document is linked'
         );
       }
+  }
+  // Issue 298: [22]'s note names no document, and the lines before and now.
+  for (const [more, said] of [
+    [{ code: 'CONTRACTOR_VAT_IN_22' }, /\[43\]/],
+    [
+      {
+        code: 'CONTRACTOR_BILL_VAT',
+        earlier: { lines: [{ id: '24', before: '300000', now: '200000' }] },
+      },
+      // The sentence about earlier versions, then the lines in a table.
+      /Earlier versions of Pacioli[^{]*\[24\]\s*300[.,]000\s*200[.,]000/,
+    ],
+  ] as [object, RegExp][]) {
+    const { text } = await show({
+      ...issue,
+      ...more,
+      ...('earlier' in more ? {} : { documents: undefined }),
+    });
+    t.ok(said.test(text) && !/from the server|vatReturn|[{}]/.test(text), text);
   }
   // Issue 291: what changed since an earlier version.
   for (const type of ['micro', 'tt133']) {

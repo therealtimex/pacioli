@@ -16,6 +16,7 @@ import {
   type BeforeItsBill,
   type BilledAgain,
   type GoodsBack,
+  type ContractorVat,
   type KeptVat,
   type CostsNothingRow,
   type PointsBack,
@@ -93,6 +94,7 @@ import LateBillsNotice from '../components/LateBillsNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import type { ReturnNoteView } from '../../../agent-tools/viewTypes';
+import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -164,6 +166,10 @@ const pointsSpent = computed(
 /** Issue 330: VAT a sale kept from its receipt's cancelled bill. */
 const keptVat = computed(
   () => doc.data.value?.document.keptVat as KeptVat | undefined
+);
+/** Issue 298: VAT on a foreign contractor's bill. */
+const contractorVat = computed(
+  () => doc.data.value?.document.contractorVat as ContractorVat | undefined
 );
 /** Issue 384. */
 const returnNote = computed(
@@ -545,6 +551,11 @@ const printing = printState();
       />
       <!-- Issue 330: VAT a sale kept from a cancelled bill. -->
       <KeptVatNotice v-if="state === 'draft' && keptVat" :notes="[keptVat]" />
+      <!-- Issue 298: VAT on a foreign contractor's bill. -->
+      <ContractorVatNotice
+        v-if="state === 'draft' && contractorVat"
+        :notes="[contractorVat]"
+      />
       <!-- Issue 343: units a debit note took off, billed again. -->
       <BilledAgainNotice
         v-if="state === 'draft' && billedAgain"

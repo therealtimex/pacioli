@@ -47,6 +47,12 @@ import { ZERO, Units } from '../../decimal';
 import { AgentToolError } from '../../errors';
 import { returnDeadline } from '../../returnDeadline';
 import { vatNotByBankIn } from '../../notByBank';
+import {
+  bankListWithout,
+  ContractorsInUse,
+  contractorVatIn,
+  savedContractorsInUse,
+} from '../../vatContractorBills';
 import type { NotByBankView } from '../../viewTypes';
 import { readCitQuarters } from '../../tools/citQuarters';
 import {
@@ -113,6 +119,11 @@ export interface Tie {
   unpaid: Units;
   /** CIT (K3): the final remainders' part not booked on the account. */
   notBooked?: Units;
+  /**
+   * VAT (issue 298): what the foreign contractors' bills have on 1331 that no
+   * return deducts.
+   */
+  contractorVat?: Units;
 }
 
 export interface CountryAnswer {
@@ -527,6 +538,42 @@ export async function vietnam(
       // [22] is the previous period's [43]: its own net, credit negative.
       // undefined: no listed period before; null: its figure is unknown.
       let prevNet: Units | null | undefined;
+      // The first listed period's first day. None listed: a saved stretch
+      // starts after asOf, so everything to asOf is before it.
+      const start =
+        periods[0]?.from ??
+        new Date(Date.parse(`${asOf}T00:00:00Z`) + 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+      // Issue 298: the return leaves the VAT of the contractors' bills out.
+      const byYear = new Map<string, ContractorsInUse | null>();
+      for (const day of [start, ...periods.map((p) => p.from)]) {
+        const year = day.slice(0, 4);
+        if (!byYear.has(year))
+          byYear.set(year, await savedContractorsInUse(fyo, year));
+      }
+      const inUseOn = (day: string) => byYear.get(day.slice(0, 4)) ?? null;
+      const atStart = inUseOn(start);
+      /** Up to: an entry that took it off 1331 since isn't seen. */
+      const before = atStart
+        ? await contractorVatIn(
+            fyo,
+            atStart,
+            out,
+            VAT_RETURN_FORM_FROM,
+            dayBefore(start)
+          )
+        : { vat: ZERO, owed: ZERO };
+      /** 1331 has it from bills up to now, and no return deducts it. */
+      let onlyInBooks = before.vat;
+      /** By it, less their bills' 33311, the books' credit is too high. */
+      let overCredit = before.vat - before.owed;
+      /** The books' credit before a period, without that. */
+      const creditBefore = async (day: string) =>
+        (await inputVatBefore(fyo, inputs, [], day)) +
+        (await balanceBefore(fyo, out, day)) +
+        heldBefore(day) -
+        overCredit;
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
         fyo,
@@ -534,7 +581,8 @@ export async function vietnam(
         asOf
       );
       ans.notByBank = periods.flatMap((p, k) => {
-        const v = byBank[k];
+        const by = inUseOn(p.from);
+        const v = by ? bankListWithout(byBank[k], by) : byBank[k];
         const rows = v
           ? [
               ...v.off.rows,
@@ -569,6 +617,11 @@ export async function vietnam(
       });
       for (const p of periods) {
         const ended = p.to <= asOf;
+        const by = p.from < VAT_RETURN_FORM_FROM ? null : inUseOn(p.from);
+        const theirs = by
+          ? await contractorVatIn(fyo, by, out, p.from, ended ? p.to : asOf)
+          : { vat: ZERO, owed: ZERO };
+        const leftOut = theirs.vat - theirs.owed;
         const base = {
           kind: 'VAT',
           country: 'VN',
@@ -598,15 +651,19 @@ export async function vietnam(
           const carried =
             prevNet !== undefined && prevNet !== null
               ? -prevNet
-              : (await inputVatBefore(fyo, inputs, [], p.from)) +
-                (await balanceBefore(fyo, out, p.from)) +
-                heldBefore(p.from);
+              : await creditBefore(p.from);
           const v22 = carried > ZERO ? carried : ZERO;
           // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
           const heldNet = -heldIn(p.from, to);
           const amount =
-            u(tie.outputVat.ledger) - u(tie.inputVat.ledger) + heldNet - v22;
+            u(tie.outputVat.ledger) -
+            u(tie.inputVat.ledger) +
+            heldNet +
+            leftOut -
+            v22;
+          onlyInBooks += theirs.vat;
+          overCredit += leftOut;
           prevNet = amount;
           if (amount === ZERO) continue;
           items.push(
@@ -620,7 +677,15 @@ export async function vietnam(
               source: `33311 less 1331, ${
                 p.from
               } to ${to}, by get_vat_return’s ledger classification (offsets, payments and FCT withholdings out), less [22] ${
-                v22 > ZERO ? `(${v22})` : '(0)'
+                v22 > ZERO ? `(${money(v22)})` : '(0)'
+              }${
+                leftOut !== ZERO
+                  ? `, without the VAT on foreign contractors’ bills (${money(
+                      theirs.vat
+                    )} on 1331, ${money(
+                      theirs.owed
+                    )} on 33311), which the return leaves out`
+                  : ''
               }`,
               date,
               extra: ended ? {} : { soFar: true, to },
@@ -628,10 +693,22 @@ export async function vietnam(
           );
           continue;
         }
+        // The books' [22] would take that VAT in: the last [43] is known here
+        // (as the return's CONTRACTOR_VAT_IN_22 advises), or it is taken off.
+        // On books in another currency the return's [22] is 0 unless stated.
+        let last43: string | null = null;
+        if (overCredit !== ZERO && currency === 'VND') {
+          const credit =
+            prevNet === undefined || prevNet === null
+              ? await creditBefore(p.from)
+              : -prevNet;
+          last43 = money(credit > ZERO ? credit : ZERO);
+        }
         let ret: Record<string, unknown>;
         try {
           ret = (await getVatReturnTool.run(ctx, {
             period: p.key,
+            ...(last43 === null ? {} : { carriedForwardIn: last43 }),
           } as never)) as Record<string, unknown>;
         } catch (e) {
           const code = refusalCode(e);
@@ -665,6 +742,8 @@ export async function vietnam(
         const v40 = u(ind['40']);
         const v43 = u(ind['43']);
         const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
+        onlyInBooks += theirs.vat;
+        overCredit += leftOut;
         prevNet = amount;
         if (amount === ZERO) continue;
         items.push(
@@ -675,25 +754,46 @@ export async function vietnam(
             amount,
             basis: 'owed',
             method: 'returnTool',
-            source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]`,
+            source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
+              last43 === null
+                ? ''
+                : `, with carriedForwardIn ${last43}, not [22] from the books: 1331 still holds VAT on foreign contractors’ bills that no return deducts`
+            }`,
             date,
           })
         );
       }
       // The opening: the own part of 33311 less 1331 before the first
       // listed period, when owed (a credit is already [22] there).
-      // None listed: a saved stretch starts after asOf, so everything to
-      // asOf is before it.
-      const start =
-        periods[0]?.from ??
-        new Date(Date.parse(`${asOf}T00:00:00Z`) + 86_400_000)
-          .toISOString()
-          .slice(0, 10);
+      // Foreign contractor tax before it has items of its own.
+      const until = <T>(
+        rows: T[],
+        day: (r: T) => string,
+        of: (r: T) => Units
+      ) => sum(rows.filter((x) => day(x) < start).map(of));
+      const fctBefore =
+        fctOpening +
+        until(
+          fctItems,
+          (o) => o.period?.from ?? '',
+          (o) => (o.extra?.vat as Units | undefined) ?? ZERO
+        ) -
+        until(
+          fctPayments,
+          (x) => x.date,
+          (x) => x.amount
+        ) -
+        until(
+          fctCorrections,
+          (x) => x.date,
+          (x) => x.amount
+        );
       const openingNet =
         -(await balanceBefore(fyo, out, start)) -
         (await inputVatBefore(fyo, inputs, [], start)) -
         heldBefore(start) -
-        fctOpening;
+        fctBefore +
+        before.vat;
       const opening =
         openingNet > ZERO
           ? obligation({
@@ -707,7 +807,13 @@ export async function vietnam(
               currency,
               basis: 'owed',
               method: 'ledgerMovement',
-              source: `33311 less 1331 (own VAT) on ${dayBefore(start)}`,
+              source: `33311 less 1331 (own VAT) on ${dayBefore(start)}${
+                before.vat !== ZERO
+                  ? `, without up to ${money(
+                      before.vat
+                    )} of VAT on foreign contractors’ bills, which the return leaves out of [24]`
+                  : ''
+              }`,
               date: {
                 used: null,
                 basis: 'none',
@@ -749,6 +855,7 @@ export async function vietnam(
           (last && last.amount !== null && last.amount < ZERO
             ? last.amount
             : ZERO),
+        ...(onlyInBooks !== ZERO ? { contractorVat: onlyInBooks } : {}),
       });
     }
     // §8.4: held VAT is listed, already in the return: what each document's

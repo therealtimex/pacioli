@@ -248,6 +248,18 @@ export interface KeepsCostRow {
   invoices?: string[];
   by?: string;
 }
+/** Issue 298: agent-tools/viewTypes.ts ContractorVatView. */
+export interface ContractorVat {
+  party: string;
+  mayCharge: boolean;
+  isReturn: boolean;
+  vatInvoice?: { series: string; number: string };
+  lines: { line: number; tax: string }[];
+  words: { en: string; vi: string; pl: string };
+  /** In a batch: the bill it is about. */
+  schemaName?: string;
+  name?: string;
+}
 /** Issue 330: agent-tools/viewTypes.ts KeptVatView. */
 export interface KeptVat {
   bills: string[];
@@ -664,6 +676,8 @@ export interface Batch extends RulesView {
   /** Issue 340: its VAT invoices entered in parts; display only. */
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
+  /** Issue 298: VAT on foreign contractors' bills; display only. */
+  contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   billedAgains?: BilledAgain[];
@@ -1151,6 +1165,8 @@ export interface Approval extends RulesView {
   vatInCost?: VatInCost;
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
+  /** Issue 298: VAT on a foreign contractor's bill; display only. */
+  contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;

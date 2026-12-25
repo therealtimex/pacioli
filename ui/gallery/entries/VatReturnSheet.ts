@@ -2,10 +2,12 @@ import { h } from 'vue';
 import MissingVndRates from '../../src/components/MissingVndRates.vue';
 import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
 import type { VatReturn } from '../../src/lib/vatReturn';
+import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   VAT_RETURN_CHANGED,
+  VAT_RETURN_CONTRACTORS,
   VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
@@ -41,6 +43,21 @@ export default defineEntry({
   about:
     'Vietnam’s VAT return 01/GTGT, a preview (issue 109): the form’s indicators [21]–[43] in its own order with their printed labels, the lines from a secondary source marked, what the books don’t tell, and the tie to 33311 and 1331 with each difference named by its entry.',
   states: [
+    {
+      id: 'contractors',
+      kind: 'other',
+      label: 'Bills of foreign contractors whose VAT is withheld (issue 298)',
+      render: () => sheet(VAT_RETURN_CONTRACTORS),
+    },
+    {
+      id: 'contractors-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_CONTRACTORS)
+        ),
+    },
     {
       id: 'changed-long',
       kind: 'other',

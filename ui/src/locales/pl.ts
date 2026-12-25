@@ -3195,6 +3195,20 @@ export default language({
       'Wcześniejsze wersje Pacioli umieściły część tych faktur sprzedaży w złych polach tej deklaracji. Sumy są takie same: {net} przed podatkiem i {vat} VAT. Jeśli deklaracja za ten okres została złożona, porównaj z nią każde pole i zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.TAX_PUT_BACK':
       'Właściciel przywrócił podatek na tych fakturach do zatwierdzonego. Wcześniejsza wersja Pacioli zmieniła go po zaksięgowaniu, więc ta deklaracja pokazywała wcześniej inne kwoty. Jeśli deklaracja za ten okres została złożona, porównaj ją ze złożoną i zapytaj księgowego, czy ją skorygować. Jeśli VAT przeszedł na następny okres w [43], sprawdź też późniejsze deklaracje.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT':
+      'Te faktury zagranicznych wykonawców zawierają VAT, którego nie można odliczyć: {vat}. Nie ma go w [24] ani [25]. Odliczyć można VAT, który firma potrąca i płaci za nich; liczy się w miesiącu potrącenia. Poproś agenta o poprawienie tych faktur. Jeśli któraś z nich jest wietnamską fakturą VAT, w Pacioli brakuje jej serii i numeru: powiedz o tym agentowi, zanim cokolwiek zostanie zmienione. Jeśli deklaracja za ten okres jest już złożona, najpierw zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
+      'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców: {vat}. Pacioli nie wlicza VAT z tych faktur do deklaracji, więc nie odjęto go też od [24] ani [25]. Dotyczą faktur z innego okresu. Jeśli w złożonej deklaracji za tamten okres ten VAT odliczono, zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_VAT_INVOICE':
+      'Te faktury zagranicznych wykonawców to wietnamskie faktury VAT, ale firma potrąca VAT tym samym wykonawcom: {vat}. Nie ma go jeszcze w [24] ani [25]. Zapytaj księgowego przed złożeniem deklaracji. Jeśli danemu wykonawcy nie należy potrącać VAT, poproś agenta o ustawienie jego VAT na „Nie podlega temu VAT”. Wtedy liczy się VAT ze wszystkich jego faktur.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT':
+      'Tym zagranicznym wykonawcom firma nie potrąca VAT, ale ich faktury zawierają VAT: {vat}. Jest on w [24] i [25]. Można go odliczyć tylko wtedy, gdy wystawili wietnamską fakturę VAT. W razie wątpliwości zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
+      'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_VAT_IN_22':
+      'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców, którego Pacioli nie wlicza do [24]: do {vat}. Jeśli poprzednia deklaracja jest już złożona, użyj kwoty z jej pola [43].',
+    'vatReturn.issue.contractorEarlier':
+      'Wcześniejsze wersje Pacioli uwzględniały VAT ze wszystkich faktur i korekt zakupu od wykonawców, którym firma potrąca VAT. Jeśli deklarację za ten okres złożono z tym VAT, jak najszybciej zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
     'vatReturn.changes.what':
@@ -3245,6 +3259,10 @@ export default language({
       'VAT naliczony od środków trwałych lub wstrzymany do zapłaty faktury: {vat}.',
     'vatReturn.changes.why.reverseCharge':
       'Faktury z VAT, którego nie płaci się dostawcy: ich wartość w [23] to teraz kwota płacona dostawcy.',
+    'vatReturn.changes.why.contractorVat':
+      'Faktury zagranicznych wykonawców z VAT na 1332 lub wstrzymanym do zapłaty faktury: ich wartość w [23] jest teraz bez tego VAT.',
+    'vatReturn.changes.why.contractorVat.owner':
+      'Faktury zagranicznych wykonawców z VAT od środków trwałych lub wstrzymanym do zapłaty faktury: ich wartość w [23] jest teraz bez tego VAT.',
     'vatReturn.changes.why.mixedSale':
       'Sprzedaż z pozycją na podatku od zakupów: pozostałe pozycje zachowują teraz własny VAT.',
     'vatReturn.changes.why.besideCharge':
@@ -9440,6 +9458,11 @@ export default language({
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',
+    'contractorVat.title': 'VAT na fakturze zagranicznego wykonawcy',
+    'contractorVat.above':
+      'Ten VAT może nie należeć do deklaracji VAT. Sprawdź to przed podjęciem decyzji.',
+    'contractorVat.aboveBatch':
+      'Faktury lub korekty do sprawdzenia: {count}. VAT z nich może nie należeć do deklaracji VAT.',
     'keptVat.above':
       'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
     'changedInvoices.title': 'Zmienione faktury',

@@ -275,11 +275,12 @@ test('297: VAT on imports is not named: it isn’t on 33311', async (t) => {
   t.notOk(november.issues.some((i: Any) => i.code === 'BILLS_OWE_VAT'));
 });
 
-test('297: a foreign contractor’s bill too, named on the return or not', async (t) => {
+test('297: a foreign contractor’s bill too, unless they are named on the return', async (t) => {
   const theirs = await buy('2026-12-05', 'Abroad', 1000000, 'Contractor');
   const mine = await buy('2026-12-06', 'Abroad', 2000000);
-  const both = [['BILLS_OWE_VAT', [theirs.name, mine.name], 300000]];
-  t.deepEqual(issues(await read('2026-12', { carriedForwardIn: '0' })), both);
+  t.deepEqual(issues(await read('2026-12', { carriedForwardIn: '0' })), [
+    ['BILLS_OWE_VAT', [theirs.name, mine.name], 300000],
+  ]);
   t.deepEqual(
     issues(
       await read('2026-12', {
@@ -295,8 +296,11 @@ test('297: a foreign contractor’s bill too, named on the return or not', async
         ],
       })
     ),
-    both,
-    'the return handles only the VAT withheld from them'
+    [
+      ['BILLS_OWE_VAT', [mine.name], 200000],
+      ['CONTRACTOR_BILL_VAT', [theirs.name], 100000],
+    ],
+    'then it is left out of [24] (issue 298)'
   );
 });
 

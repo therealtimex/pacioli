@@ -96,6 +96,7 @@ import {
   deliveredOnSaid,
   vatCutField,
 } from '../vatCut';
+import { contractorVatField } from '../contractorVatNote';
 import { vatInCostField } from '../vatInCost';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
 import { matchesSearch, searchWords } from '../textSearch';
@@ -995,6 +996,10 @@ async function madeResult(
           )),
           // Issue 287: VAT a company can't deduct is in the bill's cost.
           ...(await vatInCostField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+          // Issue 298: VAT on a foreign contractor's bill.
+          ...(await contractorVatField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
           // Issue 321: VAT on a sale of a company that pays it on revenue.

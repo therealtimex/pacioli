@@ -141,6 +141,8 @@ function issueWords(i: VatReturnIssue) {
       netBefore: amt(i.netBefore ?? '0', props.ret.currency),
       vatBefore: amt(i.vatBefore ?? '0', props.ret.currency),
     });
+    // Issue 298: what an earlier version showed is in the table below.
+    if (i.earlier) return `${words} ${t('vatReturn.issue.contractorEarlier')}`;
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
   if (i.code === 'EARLIER_PERIOD_CHANGED')
@@ -619,7 +621,7 @@ onBeforeUnmount(() => {
               :to="{
                 name: 'document',
                 params: {
-                  schemaName: i.code.startsWith('BILLS_')
+                  schemaName: /^(BILLS|CONTRACTOR)_/.test(i.code)
                     ? 'PurchaseInvoice'
                     : 'SalesInvoice',
                   name: inv,
@@ -629,6 +631,31 @@ onBeforeUnmount(() => {
               >{{ inv }}</router-link
             >
           </span>
+          <!-- Issue 298: the lines as earlier versions showed them, and now. -->
+          <table
+            v-if="i.earlier"
+            class="tbl tbl-statement mt-2"
+            data-test="vat-return-issue-earlier"
+          >
+            <thead>
+              <tr>
+                <th scope="col">{{ t('vatReturn.col.indicator') }}</th>
+                <th scope="col" class="num">
+                  {{ t('vatReturn.changes.before') }}
+                </th>
+                <th scope="col" class="num">
+                  {{ t('vatReturn.changes.now') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="l in i.earlier.lines" :key="l.id" :data-line="l.id">
+                <th scope="row" class="vat-return-id">[{{ l.id }}]</th>
+                <td class="num">{{ amt(l.before, ret.currency) }}</td>
+                <td class="num">{{ amt(l.now, ret.currency) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </li>
       </ul>
     </section>

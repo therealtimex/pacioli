@@ -481,3 +481,51 @@ export const VAT_RETURN_TOO_LITTLE: VatReturn = {
     message: 'from the server',
   },
 };
+
+/**
+ * Issue 298: bills of foreign contractors whose VAT is withheld, in a period
+ * that earlier versions showed otherwise, each kind with its own words.
+ */
+export const VAT_RETURN_CONTRACTORS: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'CONTRACTOR_BILL_VAT',
+      documents: ['PINV-1012', 'PINV-1019'],
+      vat: '3200000.00',
+      earlier: {
+        lines: [
+          { id: '24', before: '9400000.00', now: '4700000.00' },
+          { id: '25', before: '9400000.00', now: '4700000.00' },
+          { id: '40', before: '0.00', now: '3400000.00' },
+          { id: '43', before: '1300000.00', now: '0.00' },
+        ],
+      },
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_VAT_INVOICE',
+      documents: ['PINV-1021'],
+      vat: '1500000.00',
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_BILL_VAT',
+      documents: ['PINV-1024'],
+      vat: '200000.00',
+      notes: true,
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_OWN_VAT',
+      documents: ['PINV-1027'],
+      vat: '800000.00',
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_VAT_IN_22',
+      vat: '600000.00',
+      message: 'from the server',
+    },
+  ],
+};

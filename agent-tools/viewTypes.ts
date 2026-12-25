@@ -1023,6 +1023,8 @@ export interface ApprovalView extends RulesView {
   vatInCost?: VatInCostView;
   /** Issue 330: VAT a sale kept from a cancelled bill. Display only. */
   keptVat?: KeptVatView;
+  /** Issue 298: VAT on a foreign contractor's bill. Display only. */
+  contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
   billedAgain?: BilledAgainView;
   /** Issue 364: goods that go back, or went back before this bill. */
@@ -1499,6 +1501,20 @@ export interface BilledAgainView {
   notes: string[];
   /** Bills after such a note, before this one. */
   before: string[];
+  words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 298: agent-tools/contractorVatNote.ts, on a contractor's bill. */
+export interface ContractorVatView {
+  party: string;
+  /** No VAT is withheld for them: they may give a VAT invoice of their own. */
+  mayCharge: boolean;
+  /** On a debit note, which keeps the taxes of its bill. */
+  isReturn: boolean;
+  /** The bill has these of a Vietnamese VAT invoice, yet VAT is withheld. */
+  vatInvoice?: { series: string; number: string };
+  /** The lines with a VAT template, from 1. */
+  lines: { line: number; tax: string }[];
   words: { en: string; vi: string; pl: string };
 }
 
@@ -2165,6 +2181,8 @@ export interface BatchView extends RulesView {
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 330: as keptVat, by document. Display only. */
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
+  /** Issue 298: as contractorVat, by document. Display only. */
+  contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
