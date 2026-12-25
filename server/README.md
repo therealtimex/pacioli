@@ -104,8 +104,9 @@ nothing else.
 the listener can't start yet, so that you can set the web server up before the
 list is there. Every copy of the data folder has it too. Whoever reads it could
 pose as the listener while Pacioli is stopped. The key alone approves nothing,
-but an owner's key or a recovery code that somebody types there would be theirs,
-and with both they could register a passkey. So keep copies of the folder as safe
+but an owner's key or a recovery code that somebody types there would be theirs.
+With both, any device that reaches the approval address can register a passkey.
+So keep copies of the folder as safe
 as the folder. If a copy got into other hands, stop Pacioli, move the
 file away and start again: Pacioli makes a new one, and the web server has to
 trust that one.

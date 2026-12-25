@@ -759,7 +759,7 @@ A named approver, or the owner, can have a **passkey** on their own phone or com
 2. **Whoever can restart Pacioli with their own settings can run their own code in it.** Passkeys then protect nothing. Start it as a service that only the System admin can change, under an account that no agent uses.
 3. **Whoever reaches the web server's front from Pacioli's own machine** comes in as a device does, and with the owner's key could register the first passkey. The System admin closes that way.
 4. **Older rules of the owner's own.** With the owner's key and write access to the file, somebody who removes everything that names the later ones can bring back rules that the owner once had. They can't make new ones. After asking for passkeys was ended once, one new version as well.
-5. **The listener's own key** (`approval-listener.pem`, in the data folder). Whoever reads it can pose as the listener while Pacioli is stopped, and collect what is typed there. They can't use a recovery code (that takes the web server's key too), nor decide anything. So type the code only while Home shows no trouble with the approval pages.
+5. **The listener's own key** (`approval-listener.pem`, in the data folder). Whoever reads it can pose as the listener while Pacioli is stopped, and collect what is typed there. With that key alone they decide nothing. But with the owner's key and a recovery code that somebody typed there, they can register a passkey from any device that reaches the approval address. So type the code only while Home shows no trouble with the approval pages.
 6. **Some company facts.** The agent can still change those that its own tools write, such as the tax code or the VND rates. It can't approve or post with them.
 
 ## Budget approvals (issue 233)
