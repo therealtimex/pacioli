@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import { RawValueMap } from 'fyo/core/types';
 import { Knex } from 'knex';
@@ -340,14 +341,27 @@ async function copyValues(
   await destKnex.batchInsert(destTableName, values, 100);
 }
 
+/**
+ * Issue 306: the file it is built in, one for each company file. Every new
+ * company goes through here, so with one name for the whole folder, two made at
+ * the same moment wrote into each other's. From the company's name, not at
+ * random: what a stopped run leaves is used again, not left beside the
+ * books. A hash of it: a long name with more added is too long for a file.
+ * Two processes that open one company file for the first time still share one.
+ */
+export function temporaryPathFor(sourceDbPath: string): string {
+  const { dir, base } = path.parse(sourceDbPath);
+  const id = createHash('sha256').update(base).digest('hex').slice(0, 16);
+  return path.join(dir, `__update_schemas_temp_${id}.db`);
+}
+
 async function getDestinationDM(sourceDbPath: string, countryCode: string) {
   /**
    * This is where all the stuff from the old db will be copied.
    * That won't be altered cause schema update will cause data loss.
    */
 
-  const dir = path.parse(sourceDbPath).dir;
-  const dbPath = path.join(dir, '__update_schemas_temp.db');
+  const dbPath = temporaryPathFor(sourceDbPath);
   const dm = new DatabaseManager();
   await dm._connect(dbPath, countryCode);
   await dm.db!.migrate();

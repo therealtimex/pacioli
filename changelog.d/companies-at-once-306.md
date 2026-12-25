@@ -1,0 +1,3 @@
+### Fixed
+
+- **Companies made at the same moment in one folder no longer damage each other's files** (Refs #306). Each new file was first built under one temporary name for the whole folder; now each company file has its own. The same for books from before version 0.5 that are opened at the same moment: some could stay on the old tables, without a word. It concerned scripts and tests: the app gives every further company a folder of its own. A file named `__update_schemas_temp.db` beside your books is left over from an earlier version: once all your companies open as usual, you can remove it by hand.
