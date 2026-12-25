@@ -13,6 +13,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { cannotDeductVatOn } from 'models/baseModels/Invoice/vatInCost';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { companyToday } from 'models/companyTimeZone';
@@ -26,13 +27,14 @@ import {
 import { goodsBackOf, goodsKey, pricesOf, q, rateOf, str } from './goodsBack';
 import type {
   GoodsBack,
+  GoodsReturn,
   Raw,
   SourceHead,
   SourceLine,
   TransferType,
 } from './goodsBack';
 import { isAtPrice } from './lineUnits';
-import { noteFirst } from './noteFirst';
+import { noteFirst, outByHand, waitForNotes } from './noteFirst';
 import { SHORT, isShort } from './quantities';
 import {
   openAtPrices,
@@ -73,7 +75,7 @@ export interface ReturnLineLeft {
 }
 
 export interface ReturnNote {
-  code: 'DRAFT_BILL' | 'EARLIER_YEAR';
+  code: 'DRAFT_BILL' | 'EARLIER_YEAR' | 'NOTE_LATER';
   message: string;
 }
 
@@ -210,13 +212,20 @@ export async function draftStockReturn(
     created: '',
   };
   const now = await goodsBackOf(fyo, transferType, head);
-  const date = await dayFor(fyo, input, head, now);
+  const date = await dayFor(fyo, input, head);
   const picked = await pick(fyo, input, now, words);
   await assertNoSerials(fyo, picked, input.transfer);
   if (transferType === ModelNameEnum.PurchaseReceipt) {
     const its = picked.map((l) => ({ ...l, units: l.left }));
-    const why = await noteFirst(fyo, now, its, (r) => r.isPosted);
+    const why = await noteFirst(
+      fyo,
+      input.transfer,
+      now,
+      its,
+      (r) => r.isPosted
+    );
     if (why) throw new StockLinkError('NOTE_FIRST', why, { field: 'lines' });
+    await assertDate(fyo, now, picked, date);
     await assertStillThere(fyo, input.transfer, picked, date);
   }
   if (input.isCorrected)
@@ -252,7 +261,7 @@ export async function draftStockReturn(
     left: now.lines.map((l) =>
       lineView(fyo, { ...l, left: q(l.left - (gone.get(l.row) ?? 0)) })
     ),
-    notes: await notesFor(fyo, input, now, date),
+    notes: await notesFor(fyo, input, now, date, picked.map(goodsKey)),
   };
 }
 
@@ -303,7 +312,7 @@ function moreThanLeft(doc: Doc, now: GoodsBack): string | null {
 
 /** Why the draft of a goods return can't post, else null; it only reads. */
 export async function returnProblem(doc: Doc): Promise<{
-  reason: 'TOO_MANY' | 'BILLED_SINCE' | 'NOTE_FIRST';
+  reason: 'TOO_MANY' | 'BILLED_SINCE' | 'RETURNED_SINCE' | 'NOTE_FIRST';
   why: string;
 } | null> {
   const against = str(doc.returnAgainst);
@@ -322,48 +331,180 @@ export async function returnProblem(doc: Doc): Promise<{
   if (tooMany) return { reason: 'TOO_MANY', why: tooMany };
   // One for a debit note goes by the note.
   if (source.backReference || doc.backReference) return null;
-  const why = await billedSinceDrafted(doc, now);
-  if (why) return { reason: 'BILLED_SINCE', why };
-  if (type !== ModelNameEnum.PurchaseReceipt) return null;
   const pending = pendingDocuments(doc.fyo, type);
-  const wait = await noteFirst(
-    doc.fyo,
-    now,
-    ((doc.items ?? []) as Doc[]).map((l) => ({
-      item: str(l.item),
-      batch: str(l.batch),
-      rate: l.rate,
-      units: Math.abs(Number(l.quantity ?? 0)),
-    })),
-    (r) => r.isPosted || pending.has(r.name)
-  );
-  return wait ? { reason: 'NOTE_FIRST', why: wait } : null;
+  const isIn = (r: GoodsReturn) => r.isPosted || pending.has(r.name);
+  if (type !== ModelNameEnum.PurchaseReceipt) return null;
+  const since = await postedSince(doc, now, isIn);
+  if (since?.reason === 'BILLED_SINCE') return since;
+  const its = ((doc.items ?? []) as Doc[]).map((l) => ({
+    item: str(l.item),
+    batch: str(l.batch),
+    rate: l.rate,
+    units: Math.abs(Number(l.quantity ?? 0)),
+  }));
+  const wait = await noteFirst(doc.fyo, against, now, its, isIn);
+  if (wait) return { reason: 'NOTE_FIRST', why: wait };
+  const credited = await creditedSince(doc.fyo, now, its, isIn);
+  if (credited) return { reason: 'TOO_MANY', why: credited };
+  return since;
 }
 
 /**
- * Why the draft of such a return can't post: since it was drafted, a bill that
- * has these goods too was posted, dated after it. First in, first out, the goods
- * leave at its date without the VAT or discount that the bill put on them, and
- * that would stay behind. In any other case it posts, and its note follows.
+ * Of goods that came in at several prices, `its` are those that debit notes took
+ * off their bill since: they go back for the note.
  */
-async function billedSinceDrafted(
-  doc: Doc,
-  now: GoodsBack
+async function creditedSince(
+  fyo: Fyo,
+  now: GoodsBack,
+  its: { item: string; batch: string; rate: unknown; units: number }[],
+  isIn: (r: GoodsReturn) => boolean
 ): Promise<string | null> {
+  for (const l of its) {
+    const key = goodsKey(l);
+    if (pricesOf(now.lines, key).length < 2) continue;
+    const at = (await waitForNotes(fyo, now, key, isIn)).find(
+      (x) => x.price === rateOf(l)
+    );
+    if (!at?.waits || !isShort(l.units, at.left)) continue;
+    return `${l.units} of ${named(l)} would go back, and ${
+      at.left
+    } of those at that price can without a debit note: ${now.notes.join(
+      ', '
+    )} took ${
+      at.waits
+    } off the bill. ${forTheNote}. If they aren't, they are on a bill and need a debit note of their own`;
+  }
+  return null;
+}
+
+const forTheNote =
+  "If these are the debit note's goods, discard this return and draft the note's goods return (draft_stock_return_for_note)";
+
+const dayOfReturn = (doc: Doc) => toCalendarDate(doc.date as Date) ?? '';
+
+/** The way out where only the date of a draft is in the way. */
+const againFrom = (date: string) =>
+  `Ask the Human whether to enter it dated ${date} or later. If so, discard this return and draft it again with that date, and the day the goods went back as wentBackOn`;
+
+/**
+ * The one rule for the date of goods that go back without a bill: never before
+ * a bill or another goods return of their receipt that is in the books, where a
+ * bill put VAT or a discount on these goods, or where they came in at several
+ * prices. An amount could stay on goods received, not yet invoiced, or in the
+ * stock. It is stricter than each case needs, as the way out is only a later
+ * date. The last of those documents, and the bills among them; null when `date`
+ * may stay.
+ */
+async function laterInBooks(
+  fyo: Fyo,
+  now: GoodsBack,
+  its: { item: string; batch: string }[],
+  date: string,
+  isIn: (r: GoodsReturn) => boolean
+): Promise<{ last: { name: string; date: string }; bills: string[] } | null> {
+  const items = its.map((l) => l.item);
+  // One made from the order may name no receipt: taken as for these goods.
+  const billed = now.bills.filter(
+    ({ name }) =>
+      now.billLines.get(name)?.some((l) => items.includes(l.item)) ?? true
+  );
+  const isAsked =
+    its.some((l) => pricesOf(now.lines, goodsKey(l)).length > 1) ||
+    (await putOnGoods(
+      fyo,
+      billed.map((b) => b.name),
+      items
+    ));
+  if (!isAsked) return null;
+  const keys = new Set(its.map(goodsKey));
+  const bills = billed.filter((b) => b.date > date);
+  const returns = now.returns.filter(
+    (r) =>
+      isIn(r) && r.date > date && r.lines.some((l) => keys.has(goodsKey(l)))
+  );
+  const [last] = lastFirst([...bills, ...returns]);
+  return last ? { last, bills: bills.map((b) => b.name) } : null;
+}
+
+const lastFirst = <T extends { date: string }>(its: T[]): T[] =>
+  [...its].sort((a, b) => (a.date < b.date ? 1 : -1));
+
+/** The date that is asked for a return drafted now, by `laterInBooks`. */
+async function assertDate(
+  fyo: Fyo,
+  now: GoodsBack,
+  its: SourceLine[],
+  date: string
+) {
+  const later = await laterInBooks(fyo, now, its, date, (r) => r.isPosted);
+  if (!later) return;
+  const { last } = later;
+  const isBill = later.bills.includes(last.name);
+  throw new StockLinkError(
+    'DATE',
+    `${last.name} of ${last.date} is posted. A return entered after it can't be dated before it: ask the Human whether to enter it dated ${last.date} or later, with the day the goods went back as wentBackOn`,
+    { field: 'date', [isBill ? 'bill' : 'return']: last.name }
+  );
+}
+
+/** Why the draft of such a return can't post on its date (`laterInBooks`). */
+async function postedSince(
+  doc: Doc,
+  now: GoodsBack,
+  isIn: (r: GoodsReturn) => boolean
+): Promise<{ reason: 'BILLED_SINCE' | 'RETURNED_SINCE'; why: string } | null> {
   const { fyo } = doc;
-  if (doc.schemaName !== ModelNameEnum.PurchaseReceipt) return null;
-  if (valuationMethodOf(fyo) !== ValuationMethod.FIFO) return null;
-  const date = toCalendarDate(doc.date as Date) ?? '';
-  const since = now.bills.filter((b) => b.date > date).map((b) => b.name);
-  if (!since.length) return null;
-  const over = [...goesOf(doc)].flatMap(([key, units]) => {
+  const its = [...goesOf(doc)].flatMap(([key, units]) => {
     const g = now.goods.get(key);
-    return g && isShort(g.billed, q(g.came - g.back - units)) ? [g.item] : [];
+    return g ? [{ ...g, key, units }] : [];
   });
-  if (!over.length || !(await putOnGoods(fyo, since, over))) return null;
-  return `${since.join(
-    ', '
-  )} was posted since, dated after this return, and has these goods too. If the supplier will correct it with a debit note: discard this return, enter the note, then draft the goods' return for it. If the supplier replaces it with a bill for the goods kept: cancel it, then this return can post. If it can't be cancelled because goods were sold since, take the first way`;
+  const later = await laterInBooks(fyo, now, its, dayOfReturn(doc), isIn);
+  if (!later) return null;
+  const since = later.bills.join(', ');
+  let isBilled = false;
+  for (const g of its)
+    isBilled ||=
+      isShort(g.billed, q(g.came - g.back - g.units)) ||
+      (await isBilledAtPrice(doc, now, g.key));
+  if (since && isBilled)
+    return {
+      reason: 'BILLED_SINCE',
+      why: `${since} was posted since, dated after this return, and has these goods too. If the supplier will correct it with a debit note: discard this return, enter the note, then draft the goods' return for it. If the supplier replaces it with a bill for the goods kept: cancel it, then ask approval for this return again, before you enter the new bill. If it can't be cancelled because goods were sold since, take the first way`,
+    };
+  const isNoted = since && its.some((g) => g.noted > 0);
+  return {
+    reason: since ? 'BILLED_SINCE' : 'RETURNED_SINCE',
+    why: `${
+      since || later.last.name
+    } was posted since, dated after this return, so an amount could stay on goods received, not yet invoiced, or in the stock. ${
+      isNoted
+        ? `${now.notes.join(
+            ', '
+          )} took some of these goods off a bill. ${forTheNote}. If they aren't: `
+        : ''
+    }${againFrom(later.last.date)}`,
+  };
+}
+
+/** Whether bills have goods of this return, which came in at several prices. */
+async function isBilledAtPrice(
+  doc: Doc,
+  now: GoodsBack,
+  key: string
+): Promise<boolean> {
+  const { fyo } = doc;
+  if (pricesOf(now.lines, key).length < 2) return false;
+  const open = await openAtPrices(fyo, str(doc.returnAgainst), key);
+  const least = 10 ** -decimalsOf(fyo);
+  const its = ((doc.items ?? []) as Raw[]).filter((l) => goodsKey(l) === key);
+  return (open ?? []).some((at) =>
+    isShort(
+      its
+        .filter((l) => isAtPrice(at.price, rateOf(l), 1, least))
+        .reduce((a, l) => q(a + Math.abs(Number(l.quantity ?? 0))), 0),
+      Math.max(0, at.units)
+    )
+  );
 }
 
 /** Whether one of the bills puts VAT or a discount on these items. */
@@ -384,8 +525,7 @@ async function putOnGoods(fyo: Fyo, bills: string[], items: string[]) {
 async function dayFor(
   fyo: Fyo,
   input: { date?: string; wentBackOn?: string },
-  head: SourceHead,
-  now: GoodsBack
+  head: SourceHead
 ): Promise<string> {
   const date = input.date ?? (await companyToday(fyo));
   const refuse = (field: string, message: string, more?: Raw) =>
@@ -405,13 +545,6 @@ async function dayFor(
       'date',
       `the books are closed up to ${lockDate}. Date the return today and give the day the goods went back as wentBackOn`,
       { lockDate }
-    );
-  const last = [...now.bills].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  if (last && last.date > date)
-    throw refuse(
-      'date',
-      `${last.name} of ${last.date} is posted. A return entered after it can't be dated before it: give ${last.date} or later, and the day the goods went back as wentBackOn`,
-      { bill: last.name }
     );
   return date;
 }
@@ -495,15 +628,17 @@ async function assertUnbilledAtPrice(
 ) {
   if (
     input.transferType !== ModelNameEnum.PurchaseReceipt ||
-    !now.goods.get(key)!.billed ||
+    !now.goods.get(key)!.onBills ||
     pricesOf(now.lines, key).length < 2
   )
     return;
   const open = await openAtPrices(fyo, input.transfer, key);
+  const noted = await waitForNotes(fyo, now, key);
   const least = 10 ** -decimalsOf(fyo);
   for (const price of new Set(its.map(rateOf))) {
     const at = open?.find((x) => isAtPrice(x.price, price, 1, least));
     if (!at) continue;
+    const waits = noted.find((x) => x.price === price)?.waits ?? 0;
     const drafts = now.returns
       .filter((r) => !r.isPosted)
       .flatMap((r) => r.lines)
@@ -512,7 +647,7 @@ async function assertUnbilledAtPrice(
     const asked = its
       .filter((l) => rateOf(l) === price)
       .reduce((a, l) => a + l.left, 0);
-    const most = Math.max(0, q(at.units - drafts));
+    const most = Math.max(0, q(at.units - drafts - waits));
     if (isShort(asked, most))
       throw tooMany(fyo, input, now, words, its, asked, most, {
         field: 'lines',
@@ -639,13 +774,14 @@ async function assertStillThere(
 /** When goods that went back are counted as sold since. */
 export const waysOut = (fyo: Fyo, receipt: string) => {
   const isVn = isVietnamCompany(fyo);
-  const open = receivedNotBilledAccount(fyo) ?? 'goods received, not billed';
-  const cost = isVn ? '632' : 'cost of goods sold';
   return `If they did go back and only the return was never entered: (1) when the later sale or issue can still be cancelled, tell the Human, and with their yes cancel it, enter this return, and enter the sale again${
     isVn
       ? ' (ask first whether an e-invoice for it was sent: then keep it, and take the second way)'
       : ''
-  }; (2) if not, the accountant takes them out with a stock issue against ${cost}, and an entry debits ${open} and credits ${cost} with their price on ${receipt}. The bill made from ${receipt} still offers them: correct its quantity to the goods kept. Propose neither as your own decision`;
+  }; (2) if not, ${outByHand(
+    fyo,
+    receipt
+  )}. Propose neither as your own decision`;
 };
 
 /**
@@ -701,9 +837,26 @@ async function notesFor(
   fyo: Fyo,
   input: { transferType: TransferType; transfer: string; wentBackOn?: string },
   now: GoodsBack,
-  date: string
+  date: string,
+  keys: string[]
 ): Promise<ReturnNote[]> {
   const out: ReturnNote[] = [];
+  const open = receivedNotBilledAccount(fyo);
+  const isAtPrices = keys.some((k) => pricesOf(now.lines, k).length > 1);
+  // A debit note can take the VAT off the goods that left before it without a
+  // bill, not off its own: when some were sold, or another note waits. Without
+  // the account for goods received, not yet billed, there is none it stays on.
+  if (
+    isAtPrices &&
+    open &&
+    input.transferType === ModelNameEnum.PurchaseReceipt &&
+    isVietnamCompany(fyo) &&
+    (await cannotDeductVatOn(fyo, date))
+  )
+    out.push({
+      code: 'NOTE_LATER',
+      message: `These goods came in at several prices, and their VAT is in their cost. If more goods of ${input.transfer} go back later with a debit note, an amount can stay on ${open}: when some of them were sold or used before, or when a second debit note comes before the goods of the first are back. Tell the Human: enter such a debit note, and its goods return straight after it, before more are sold. If some are sold already, ask the accountant first. Month end names the receipt if an amount stayed`,
+    });
   if (now.draftBills.length)
     out.push({
       code: 'DRAFT_BILL',

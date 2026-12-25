@@ -81,6 +81,11 @@ export const refused = async (run: () => Promise<unknown>) => {
   }
   return { code: 'NOT_REFUSED', message: '', details: {} as Any };
 };
+/** The codes of its warnings, but the one that goes by today's year. */
+export const warned = (d: Any): string[] =>
+  (d.warnings ?? [])
+    .map((w: Any) => w.code)
+    .filter((code: string) => code !== 'EARLIER_YEAR');
 export const units = (d: Any) => d.items.map((l: Any) => l.quantity);
 export const drafts = async (g: Any, schemaName = P) =>
   (
@@ -89,3 +94,74 @@ export const drafts = async (g: Any, schemaName = P) =>
       filters: { submitted: false, cancelled: false },
     })) as Any[]
   ).length;
+
+/** A receipt with goods at 100,000 and at 120,000, `units` of each. */
+export async function twoPrices(
+  method: Any,
+  kind: Any,
+  units: [number, number]
+) {
+  const c = await company(method, kind);
+  const { g } = c;
+  const item = await g.item();
+  const receipt = await c.came(
+    [
+      [item, units[0], 100],
+      [item, units[1], 120],
+    ],
+    '2026-12-01'
+  );
+  const doc = await g.fyo.doc.getDoc(P, receipt);
+  const [cheap, dear] = doc.items.map((l: Doc) => l.name as string);
+  const bill = (cheaper: number, dearer: number, date = '2026-12-02') =>
+    g.post(
+      'PurchaseInvoice',
+      {
+        party: 'NCC',
+        date: day(date),
+        account: g.acc('331'),
+        backReference: receipt,
+      },
+      [
+        [cheaper, 100000],
+        [dearer, 120000],
+      ]
+        .filter(([quantity]) => quantity)
+        .map(([quantity, rate]) => ({
+          item,
+          account: g.acc('3389'),
+          quantity,
+          rate,
+          tax: VAT,
+        }))
+    ) as Promise<Doc>;
+  /** A debit note for `quantity` of the bill's line, as its tool drafts it. */
+  const note = (
+    invoice: Doc,
+    line: number,
+    date = '2026-12-05',
+    quantity = 1
+  ) =>
+    g.write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: invoice.name,
+      date,
+      returnReason: 'trả lại',
+      lines: [{ item, line, quantity }],
+    });
+  const back = (
+    line: string,
+    quantity: number,
+    date = '2026-12-10',
+    more: Any = {}
+  ) => c.back(receipt, [{ line, quantity }], { date, ...more });
+  const forNote = async (name: string) =>
+    (
+      await g.write('draft_stock_return_for_note', {
+        invoiceType: 'PurchaseInvoice',
+        note: name,
+        date: '2026-12-11',
+      })
+    ).drafts[0].name as string;
+  return { ...c, item, receipt, cheap, dear, bill, note, back, forNote };
+}

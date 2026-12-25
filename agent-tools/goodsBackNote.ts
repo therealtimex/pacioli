@@ -13,12 +13,21 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
-import { goodsBackOf, goodsKey, q, rateOf } from 'models/inventory/goodsBack';
+import {
+  goodsBackOf,
+  goodsKey,
+  q,
+  rateOf,
+  str,
+} from 'models/inventory/goodsBack';
 import type {
   GoodsBack,
+  Raw,
   SourceLine,
   TransferType,
 } from 'models/inventory/goodsBack';
+import { atPricesOf, linesOf } from 'models/inventory/noteFirst';
+import type { Units } from 'models/inventory/noteFirst';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn, joinWords } from './lateBills';
@@ -142,63 +151,112 @@ const byItem = (its: { item: string; units: number }[]) => {
     .map(([item, quantity]) => ({ item, quantity }));
 };
 
-/** What this bill has of goods that went back without a note. */
-async function onBill(doc: Invoice, now: GoodsBack) {
-  const own = new Map<string, number>();
-  const rows = (doc.items ?? []).filter((r) => r.item && r.quantity);
-  for (const r of rows)
-    own.set(goodsKey(r), q((own.get(goodsKey(r)) ?? 0) + Number(r.quantity)));
+/** Goods that went back without a note, and how many this bill has. */
+interface BackOnBill {
+  key: string;
+  item: string;
+  batch: string;
+  back: number;
+  included: number;
+  /** By the receipt's or shipment's prices, where the bill tells them. */
+  parts: { included: number; rates: number[] }[];
+}
+
+/**
+ * What this bill has of goods that went back without a note. Goods at several
+ * prices count by price: a bill for just as many as were kept can still be for
+ * the ones that went back.
+ */
+async function onBill(doc: Invoice, now: GoodsBack): Promise<BackOnBill[]> {
+  const { fyo, schemaName } = doc;
+  const rate = Number(doc.exchangeRate) || 1;
+  const linesAs = (rows: Raw[], sign: number): Units[] =>
+    rows
+      .filter((r) => r.item && r.quantity)
+      .map((r) => ({
+        item: str(r.item),
+        batch: str(r.batch),
+        rate: rateOf(r) * rate,
+        units: sign * Math.abs(Number(r.quantity)),
+      }));
+  const own = linesAs((doc.items ?? []) as unknown as Raw[], 1);
+  const keys = new Set(own.map(goodsKey));
   if (doc.submitted) {
-    const { fyo } = doc;
-    const notes = (await fyo.db.getAllRaw(doc.schemaName, {
+    const notes = (await fyo.db.getAllRaw(schemaName, {
       fields: ['name'],
       filters: { returnAgainst: doc.name!, submitted: true, cancelled: false },
     })) as { name: string }[];
-    const off = notes.length
-      ? ((await fyo.db.getAllRaw(`${doc.schemaName}Item`, {
-          fields: ['item', 'batch', 'quantity'],
-          filters: { parent: ['in', notes.map((n) => n.name)] },
-        })) as Record<string, unknown>[])
-      : [];
-    for (const l of off)
-      own.set(
-        goodsKey(l),
-        q((own.get(goodsKey(l)) ?? 0) - Math.abs(Number(l.quantity ?? 0)))
+    if (notes.length)
+      own.push(
+        ...linesAs(
+          (await fyo.db.getAllRaw(`${schemaName}Item`, {
+            fields: ['item', 'batch', 'quantity', 'rate'],
+            filters: { parent: ['in', notes.map((n) => n.name)] },
+          })) as Raw[],
+          -1
+        )
       );
   }
-  const goods = [];
-  for (const [key, mine] of own) {
+  const all = [
+    ...(await linesOf(fyo, now.billLines, schemaName)),
+    ...(await linesOf(fyo, now.noteLines, schemaName)).map((l) => ({
+      ...l,
+      units: -l.units,
+    })),
+  ];
+  const goods: BackOnBill[] = [];
+  for (const key of keys) {
     const g = now.goods.get(key);
     if (!g) continue;
     const returned = now.returns
       .filter((r) => r.isPosted && !r.note)
       .flatMap((r) => r.lines)
       .filter((l) => goodsKey(l) === key);
-    const back = q(returned.reduce((a, l) => a + l.units, 0));
+    const back = total(returned);
     if (!back) continue;
-    const others = q(g.onBills - g.noted - (doc.submitted ? mine : 0));
-    const over = q(Math.max(0, others) + mine - (g.came - back));
+    const isKey = (l: Units) => goodsKey(l) === key;
+    const sums = [now.lines, returned, own, all].map((x) => x.filter(isKey));
+    const at = sums.map((x) => atPricesOf(fyo, now, key, x));
+    const isTold = at.every((x) => x);
+    const included = (n: number[]) => {
+      const [came, wentBack, mine, onBills] = n;
+      const others = q(onBills - (doc.submitted ? mine : 0));
+      const over = q(Math.max(0, others) + mine - (came - wentBack));
+      return Math.max(0, Math.min(mine, wentBack, over));
+    };
+    const parts = isTold
+      ? [...at[0]!.keys()].map((price) => ({
+          included: included(at.map((x) => x!.get(price) ?? 0)),
+          rates: [price],
+        }))
+      : [{ included: included(sums.map(total)), rates: returned.map(rateOf) }];
     goods.push({
       key,
       item: g.item,
       batch: g.batch,
       back,
-      included: Math.max(0, Math.min(mine, back, over)),
-      rates: returned.map(rateOf),
+      included: total(parts.map((p) => ({ units: p.included }))),
+      parts,
     });
   }
   return goods;
 }
 
+const total = (its: { units: number }[]) =>
+  q(its.reduce((a, l) => a + l.units, 0));
+
 /** What `included` units of the bill come to, VAT included; null if untold. */
 async function worthOf(
   doc: Invoice,
-  goods: { key: string; included: number; rates: number[] }[]
+  its: { key: string; parts: BackOnBill['parts'] }[]
 ) {
   const { fyo } = doc;
   if (doc.isMultiCurrency) return null;
   let sum = fyo.pesa(0);
   let hasVat = false;
+  const goods = its.flatMap(({ key, parts }) =>
+    parts.map((p) => ({ key, ...p }))
+  );
   for (const g of goods) {
     let open = g.included;
     const rows = (doc.items ?? [])

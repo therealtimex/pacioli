@@ -7,6 +7,7 @@
  */
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import test from 'tape';
+import { testToday } from 'tests/helpers';
 import type { Doc } from 'fyo/model/doc';
 import { withReturnReason } from 'tests/helpers';
 import { goodsBackNote, returnedField } from '../goodsBackNote';
@@ -183,24 +184,52 @@ for (const how of [
     );
   });
 
+test('average cost: two late returns, one before a sale and one after', async (t) => {
+  const { g, post, came, back, bill, books } = await company('MovingAverage');
+  const a = await g.item();
+  const receipt = await came([[a, 10, 100]], '2026-12-01');
+  const its = [
+    await back(receipt, [{ item: a, quantity: 2 }]),
+    await back(receipt, [{ item: a, quantity: 1 }], { date: '2026-12-11' }),
+  ];
+  const draft = await bill(receipt);
+  const row = (await fresh(g, PI, draft.name)) as Any;
+  await row.items[0].set('quantity', 10);
+  await row.sync();
+  const whole = await post(PI, draft.name);
+  const said = async () => await wrongAmounts(g.fyo, '2026-12-31');
+  await post(P, its[0].name);
+  t.deepEqual(await said(), []);
+  await g.ship(a, '2026-12-14', 3);
+  t.deepEqual(await said(), []);
+  await post(P, its[1].name);
+  t.deepEqual(await said(), [], 'none until the debit note');
+  await credit(g, whole.name!, '2026-12-15', [3]);
+  t.deepEqual(await books('3389'), [0]);
+});
+
 test('a return of an earlier year, for the accountant', async (t) => {
   const { g, came, back } = await company('FIFO');
   const a = await g.item();
-  const receipt = await came([[a, 10, 100]], '2025-12-20');
-  const sale = await came([[a, 4, 200]], '2025-12-22', S);
+  // By today, so that the test holds in any year.
+  const today = testToday();
+  const last = String(Number(today.slice(0, 4)) - 1);
+  const receipt = await came([[a, 10, 100]], `${last}-12-20`);
+  const sale = await came([[a, 4, 200]], `${last}-12-22`, S);
   const said = async (more: Any, name = receipt, schemaName = P) => {
     const its = await back(name, [{ item: a, quantity: 1 }], more, schemaName);
     return its.warnings
       .filter((w: Any) => w.code === 'EARLIER_YEAR')
       .map((w: Any) => w.message as string) as string[];
   };
-  const [stock] = await said({ date: '2025-12-28' });
-  t.ok(/dated 2025-12-28.* changes that year's closing stock\. /.test(stock));
-  const [cost] = await said({ date: '2025-12-28' }, sale, S);
+  const [stock] = await said({ date: `${last}-12-28` });
+  t.ok(stock.includes(`dated ${last}-12-28`), stock);
+  t.ok(/ changes that year's closing stock\. /.test(stock));
+  const [cost] = await said({ date: `${last}-12-28` }, sale, S);
   t.ok(/that year's closing stock and cost\. /.test(cost), cost);
-  const [later] = await said({ date: '2026-12-10', wentBackOn: '2025-12-28' });
-  t.ok(/went back on 2025-12-28, in an earlier year/.test(later), later);
-  t.deepEqual(await said({ date: '2026-12-10' }), [], 'this year: nothing');
+  const [later] = await said({ date: today, wentBackOn: `${last}-12-28` });
+  t.ok(later.includes(`went back on ${last}-12-28, in an earlier year`), later);
+  t.deepEqual(await said({ date: today }), [], 'this year: nothing');
 });
 
 test("a draft return hasn't taken anything back", async (t) => {

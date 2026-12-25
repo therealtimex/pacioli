@@ -30,15 +30,23 @@ async function company(kind: Any) {
   )) as Doc;
   const doc = (schemaName: string, name: string) =>
     g.fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
-  /** A draft bill for all that came in, with VAT. */
-  const billAll = async () => {
+  /** A draft bill for all that came in, or `units` of each, with VAT. */
+  const billAll = async (units = [5, 5]) => {
     const d = await g.write('draft_invoice_from_receipt', {
       receipt: receipt.name,
       date: '2026-12-12',
     });
     const bill = (await doc('PurchaseInvoice', d.name)) as Any;
-    for (const l of bill.items)
-      await l.setMultiple({ tax: VAT, quantity: 5, transferQuantity: 5 });
+    // A new quantity puts the item's own price on a line: give it again.
+    for (const [i, n] of units.entries()) {
+      const { rate } = bill.items[i];
+      await bill.items[i].setMultiple({
+        tax: VAT,
+        quantity: n,
+        transferQuantity: n,
+      });
+      await bill.items[i].set('rate', rate);
+    }
     await bill.sync();
     return bill;
   };
@@ -90,6 +98,36 @@ test('a goods return, before and after it posts', async (t) => {
   );
   t.equal(returned!.toCorrect, undefined);
 });
+
+for (const [cheap, dear, has] of [
+  [5, 2, 2],
+  [4, 3, 1],
+  [3, 4, 0],
+])
+  test(`2 of 5 went back, a bill for ${cheap} and ${dear}: by price`, async (t) => {
+    const { g, a, receipt, doc, billAll } = await company('household');
+    await g.sendBack(receipt, a, '2026-12-05', 2, 100000);
+    const draft = await billAll([cheap, dear]);
+    t.deepEqual(
+      draft.items.map((l: Any) => [l.quantity, l.rate.float]),
+      [
+        [cheap, 100000],
+        [dear, 120000],
+      ]
+    );
+    const load = () => doc('PurchaseInvoice', draft.name) as Promise<Doc>;
+    const waiting = (await goodsBackNote(await load()))!;
+    t.deepEqual(numbers(waiting.goods, 'back', 'included'), [[2, has]]);
+    t.equal(waiting.words!.en.includes("doesn't include them"), !has);
+    await (await load()).submit();
+    const posted = (await goodsBackNote(await load()))!;
+    t.deepEqual(numbers(posted.goods, 'back', 'included'), [[2, has]]);
+    t.equal(Number(posted.notOwed ?? 0), has * 110000, 'with its VAT');
+    const { returned } = await returnedField(
+      (await doc(P, receipt.name!)) as Doc
+    );
+    t.equal(returned!.toCorrect?.length ?? 0, has ? 1 : 0, 'its receipt too');
+  });
 
 for (const kind of ['household', 'tt133'])
   test(`${kind}: the supplier's bill has them, or not`, async (t) => {

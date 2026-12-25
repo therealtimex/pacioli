@@ -5,76 +5,16 @@
  * back first; when the others went back before the note, its draft asks whose
  * goods they were. Synthetic (shared rule 9).
  */
-import type { Doc } from 'fyo/model/doc';
 import test from 'tape';
-import { company, drafts, P, refused } from './goodsBack364';
+import { drafts, P, refused, twoPrices } from './goodsBack364';
 import type { Any } from './goodsBack364';
 import { closeAll } from './vatCompany287';
-import { day, METHODS, VAT } from './vatGoods287';
+import { day, METHODS } from './vatGoods287';
 
 const PI = 'PurchaseInvoice';
 
-async function start(method: typeof METHODS[number], kind: Any) {
-  const c = await company(method, kind);
-  const { g } = c;
-  const item = await g.item();
-  const receipt = await c.came(
-    [
-      [item, 4, 100],
-      [item, 4, 120],
-    ],
-    '2026-12-01'
-  );
-  const doc = (await g.fyo.doc.getDoc(P, receipt)) as Any;
-  const [cheap, dear] = doc.items.map((l: Doc) => l.name as string);
-  const bill = (cheaper: number, dearer: number, date = '2026-12-02') =>
-    g.post(
-      PI,
-      {
-        party: 'NCC',
-        date: day(date),
-        account: g.acc('331'),
-        backReference: receipt,
-      },
-      [
-        [cheaper, 100000],
-        [dearer, 120000],
-      ]
-        .filter(([quantity]) => quantity)
-        .map(([quantity, rate]) => ({
-          item,
-          account: g.acc('3389'),
-          quantity,
-          rate,
-          tax: VAT,
-        }))
-    ) as Promise<Doc>;
-  /** A debit note for `quantity` of the bill's line, as its tool drafts it. */
-  const note = (
-    invoice: Doc,
-    line: number,
-    date = '2026-12-05',
-    quantity = 1
-  ) =>
-    g.write('create_draft_credit_note', {
-      invoiceType: PI,
-      invoice: invoice.name,
-      date,
-      returnReason: 'trả lại',
-      lines: [{ item, line, quantity }],
-    });
-  const back = (line: string, quantity: number, date = '2026-12-10') =>
-    c.back(receipt, [{ line, quantity }], { date });
-  const forNote = async (name: string) =>
-    (
-      await g.write('draft_stock_return_for_note', {
-        invoiceType: PI,
-        note: name,
-        date: '2026-12-11',
-      })
-    ).drafts[0].name as string;
-  return { ...c, item, receipt, cheap, dear, bill, note, back, forNote };
-}
+const start = (method: typeof METHODS[number], kind: Any) =>
+  twoPrices(method, kind, [4, 4]);
 
 for (const kind of ['household', 'tt133'])
   for (const method of METHODS) {
@@ -128,6 +68,80 @@ for (const kind of ['household', 'tt133'])
   }
 
 for (const method of METHODS)
+  test(`${method}: the note's goods were sold, so they can't go back`, async (t) => {
+    const c = await start(method, 'tt133');
+    const bill = await c.bill(4, 2);
+    const { name: note } = await c.note(bill, 1, '2026-12-05', 3);
+    await c.post(PI, note);
+    await c.g.ship(c.item, '2026-12-08', 6);
+    const why = await refused(() => c.back(c.dear, 1));
+    t.equal(why.code, 'NOTE_FIRST');
+    t.ok(why.message.includes(`${c.g.acc('3389')} and credits 632`));
+    const gone = await c.forNote(note).then(
+      () => 'drafted',
+      () => 'refused'
+    );
+    t.equal(gone, 'refused', 'only 2 are left, and 3 would go back');
+    // What it says to ask the accountant for.
+    await c.g.post(
+      'StockMovement',
+      { movementType: 'MaterialIssue', date: day('2026-12-12') },
+      [
+        {
+          item: c.item,
+          fromLocation: c.g.location,
+          quantity: 1,
+          rate: 120000,
+          account: c.g.acc('632'),
+        },
+      ]
+    );
+    const entry = async (amount: number) => {
+      const doc = c.g.fyo.doc.getNewDoc('JournalEntry', {
+        entryType: 'Journal Entry',
+        date: day('2026-12-12'),
+        accounts: [
+          { account: c.g.acc('3389'), debit: amount, credit: 0 },
+          { account: c.g.acc('632'), debit: 0, credit: amount },
+        ],
+      });
+      await doc.sync();
+      await doc.submit();
+    };
+    t.match(why.message, /what the note took off the bill for them/);
+    await entry(120000);
+    await entry(300000);
+    // 8 came, 4 can't go back: 1 at 100,000 and 2 at 120,000 have a bill.
+    t.deepEqual(
+      await c.books('1561', '632', '3389'),
+      method === 'FIFO' ? [120, 340, -120] : [110, 350, -120],
+      '1 is here that no bill was for'
+    );
+  });
+
+for (const method of METHODS)
+  test(`${method}: one return at the note's price and another`, async (t) => {
+    const c = await start(method, 'tt133');
+    const bill = await c.bill(2, 2);
+    const { name: note } = await c.note(bill, 1, '2026-12-05', 2);
+    await c.post(PI, note);
+    const both = (quantity: number) =>
+      c.g.write('draft_stock_return', {
+        against: { schemaName: P, name: c.receipt },
+        lines: [
+          { line: c.cheap, quantity },
+          { line: c.dear, quantity: 1 },
+        ],
+        date: '2026-12-10',
+      });
+    t.equal((await refused(() => both(1))).code, 'NOTE_FIRST', '1 of the 2');
+    await c.post(P, (await both(2)).name);
+    await c.post(P, await c.forNote(note));
+    // 1 at 120,000 is left that no bill was for.
+    t.deepEqual(await c.books('1561', '3389'), [360, -120]);
+  });
+
+for (const method of METHODS)
   test(`${method}: a batch with the note's goods return first`, async (t) => {
     const c = await start(method, 'tt133');
     const bill = await c.bill(4, 2);
@@ -167,6 +181,14 @@ for (const method of METHODS)
     t.deepEqual(w?.returns, [name]);
     t.match(w?.message ?? '', /^2 of /);
     t.ok(w?.message.includes(c.g.acc('3389')), 'it names the account');
+
+    // What it says: nothing was sold, so the others go back again after it.
+    await ((await c.g.fyo.doc.getDoc(P, name)) as Any).cancel();
+    await c.post(PI, note.name);
+    const its = await c.forNote(note.name);
+    await ((await c.g.fyo.doc.getDoc(P, its)) as Any).submit();
+    await c.post(P, (await c.back(c.dear, 2, '2026-12-16')).name);
+    t.deepEqual(await c.books('1561', '3389'), [540, 0], 'all is right');
   });
 
 for (const method of METHODS)

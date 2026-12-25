@@ -12,7 +12,7 @@ import type { Doc } from 'fyo/model/doc';
 import { invokeAgentTool } from '../invoke';
 import { AgentCallStore } from '../store';
 import { draftStockReturnTool } from '../tools/stockLinks';
-import { company, drafts, K, P, refused, units } from './goodsBack364';
+import { company, drafts, K, P, refused, units, warned } from './goodsBack364';
 import type { Any } from './goodsBack364';
 import { closeAll } from './vatCompany287';
 import { day, METHODS } from './vatGoods287';
@@ -35,7 +35,7 @@ for (const method of METHODS) {
         d.left.map((l: Any) => [l.came, l.notReturned]),
         [[10, 8]]
       );
-      t.deepEqual(d.warnings, []);
+      t.deepEqual(warned(d), []);
       const terms = await g.fyo.getValue(P, d.name, 'terms');
       t.equal(terms, '2026-12-05: Hàng lỗi', 'the true day is on it');
       const before = await bill(receipt);
@@ -179,10 +179,7 @@ for (const method of METHODS) {
       const receipt = await came([[a, 10, 100]], '2026-12-01');
       const early = await bill(receipt);
       const d = await back(receipt, [{ item: a, quantity: 2 }]);
-      t.deepEqual(
-        d.warnings.map((w: Any) => w.code),
-        ['DRAFT_BILL']
-      );
+      t.deepEqual(warned(d), ['DRAFT_BILL']);
       await post(P, d.name);
       const b = await post('PurchaseInvoice', early.name);
       const owes = kind === 'household' ? 220 : 200;
@@ -222,7 +219,7 @@ for (const method of METHODS) {
       note: note.name,
     });
     t.deepEqual(r.drafts.map(units), [[-1]]);
-    t.deepEqual(r.warnings, [], 'the return before the bill is no question');
+    t.deepEqual(warned(r), [], 'the return before the bill is no question');
     await post(P, r.drafts[0].name);
     t.deepEqual(await books('1561', '3389'), [700, 0]);
   });
@@ -247,7 +244,7 @@ for (const method of METHODS) {
   });
 
   test(`${method}: the day`, async (t) => {
-    const { g, post, came, back, bill } = await company(method);
+    const { g, post, came, back, bill, books } = await company(method);
     const a = await g.item();
     const receipt = await came([[a, 10, 100]], '2026-12-05');
     const on = (more: Any) =>
@@ -270,13 +267,18 @@ for (const method of METHODS) {
     await doc.items[0].set('quantity', 2);
     await doc.sync();
     await doc.submit();
-    const before = await refused(() =>
-      back(other, [{ item: a, quantity: 1 }], { date: '2026-12-08' })
-    );
-    t.equal(before.code, 'DATE');
-    t.ok(before.message.includes(some.name), before.message);
-    const ok = await back(other, [{ item: a, quantity: 2 }]);
+    // One price, and the bill put nothing on the goods: any day after they came.
+    const ok = await back(other, [{ item: a, quantity: 2 }], {
+      date: '2026-12-08',
+    });
     t.deepEqual(units(ok), [-2], 'the two that no bill is for');
+    await post(P, ok.name);
+    // 12 at 100, and the VAT of the bill for the first 10.
+    t.deepEqual(
+      await books('1561', '3389'),
+      [1300, 0],
+      'right before the bill'
+    );
   });
 
   test(`${method}: the stock was corrected before`, async (t) => {

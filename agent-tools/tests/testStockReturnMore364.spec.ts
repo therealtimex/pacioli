@@ -90,21 +90,6 @@ for (const method of METHODS)
       (await g.fyo.doc.getDoc(P, its.name, {
         skipDocumentCache: true,
       })) as Doc;
-    if (method === 'MovingAverage') {
-      // The goods leave at the average: it posts, and the note follows.
-      await post(P, its.name);
-      const note = withReturnReason(
-        (await (
-          (await g.fyo.doc.getDoc(PI, whole.name)) as Any
-        ).getReturnDoc()) as Any
-      );
-      await note.set('date', new Date('2026-12-15T00:00:00'));
-      await note.items[0].set('quantity', -2);
-      await note.sync();
-      await note.submit();
-      t.deepEqual(await books('1561', '3389'), [880, 0], 'right at the end');
-      return;
-    }
     const said: string[] = [];
     for (const run of [
       () => g.write('request_approval', { schemaName: P, name: its.name }),

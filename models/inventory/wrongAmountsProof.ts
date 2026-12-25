@@ -57,7 +57,7 @@ export async function enteredLate(
     its.filter((e) =>
       r.bills.some(
         (b) =>
-          (invoices.get(b)?.date ?? '') > e.date &&
+          dayOf(invoices.get(b)?.date) > dayOf(e.date) &&
           (times.get(b) ?? '~') < e.created
       )
     )
@@ -292,6 +292,7 @@ function keptOf(
 /**
  * At average cost, how much of what a goods return left on the others in stock
  * is still there: sales after it took their share, in the order they posted.
+ * What goes back to a supplier goes at its own price, without a share.
  */
 function restOf(entries: ValuedEntry[], e: ValuedEntry): number {
   const its = [...entries].sort((a, b) => (a.created < b.created ? -1 : 1));
@@ -301,7 +302,8 @@ function restOf(entries: ValuedEntry[], e: ValuedEntry): number {
   for (const x of its) {
     const was = held;
     held += x.quantity;
-    if (isAfter && x.quantity < 0) rest *= was > 0 ? held / was : 0;
+    if (isAfter && x.quantity < 0 && !x.lot)
+      rest *= was > 0 ? Math.max(0, held) / was : 0;
     if (x === e) isAfter = true;
   }
   return rest;
