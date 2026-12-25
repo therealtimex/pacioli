@@ -107,6 +107,8 @@ export interface VatReturnIssue {
   parties?: string[];
   inReturn?: string;
   on1331?: string;
+  /** Issue 381: each bill's price on fixed assets, and VAT over the limit. */
+  bills?: { invoice: string; net: string; vat: string }[];
   code: string;
   message: string;
   invoices?: string[];
@@ -371,6 +373,8 @@ const SIDE_CODES = [
   'SALES_BESIDE_CHARGE',
   // Issue 384.
   'TAX_PUT_BACK',
+  // Issue 381.
+  'BILLS_CAR_LIMIT',
 ];
 /** The words' key; `.notes`: of a note whose invoice is in another period. */
 export const sideIssueKey = (i: VatReturnIssue): string | null =>

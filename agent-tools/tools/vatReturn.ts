@@ -87,6 +87,7 @@ import {
   vatReturnChanges,
 } from '../vatReturnChanges';
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
+import { carBills, carBillsIssue } from '../vatCarBills';
 import {
   bankListWithout,
   billsLeftOut,
@@ -1382,6 +1383,11 @@ export const getVatReturnTool: ReadTool = {
         theirs
       ))
     );
+    // Issue 381: asked, never recomputed.
+    const cars = carBillsIssue(
+      await carBills(fyo, purchases, theirs.left, money)
+    );
+    if (cars) issues.push({ ...cars });
     // Issue 298: and what earlier versions showed with that VAT deducted.
     const ofContractors = issues.filter((i) =>
       ['CONTRACTOR_BILL_VAT', 'CONTRACTOR_VAT_INVOICE'].includes(String(i.code))

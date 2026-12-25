@@ -527,6 +527,23 @@ export const VAT_RETURN_CONTRACTORS: VatReturn = {
       vat: '600000.00',
       message: 'from the server',
     },
+    {
+      code: 'BILLS_CAR_LIMIT',
+      documents: ['PINV-1031', 'PINV-1032'],
+      bills: [
+        {
+          invoice: 'PINV-1031',
+          net: '2000000000.00',
+          vat: '40000000.00',
+        },
+        {
+          invoice: 'PINV-1032',
+          net: '3400000000.00',
+          vat: '180000000.00',
+        },
+      ],
+      message: 'from the server',
+    },
   ],
 };
 

@@ -287,6 +287,23 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         );
       }
   }
+  // Issue 381: each bill with its own amounts.
+  {
+    const { text, links } = await show({
+      code: 'BILLS_CAR_LIMIT',
+      documents: ['X-1', 'X-2'],
+      bills: [
+        { invoice: 'X-1', net: '2000000000', vat: '40000000' },
+        { invoice: 'X-2', net: '3400000000', vat: '180000000' },
+      ],
+      message: 'from the server',
+    });
+    t.match(text, /X-1: 2[.,]000[.,]000[.,]000.* 40[.,]000[.,]000 /, text);
+    t.match(text, /X-2: 3[.,]400[.,]000[.,]000.* 180[.,]000[.,]000 /);
+    t.notOk(/from the server|vatReturn|[{}]/.test(text), 'in its own words');
+    t.equal(links.length, 2, 'both bills are linked');
+    t.ok(links.every((l) => /PurchaseInvoice\/X-/.test(l)));
+  }
   // Issue 298: [22]'s note names no document, and the lines before and now.
   for (const [more, said] of [
     [{ code: 'CONTRACTOR_VAT_IN_22' }, /\[43\]/],

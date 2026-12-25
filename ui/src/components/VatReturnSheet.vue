@@ -155,6 +155,17 @@ function issueWords(i: VatReturnIssue) {
     });
     // Issue 298: what an earlier version showed is in the table below.
     if (i.earlier) return `${words} ${t('vatReturn.issue.contractorEarlier')}`;
+    // Issue 381: the amounts are each bill's own.
+    if (i.bills)
+      return `${words} ${i.bills
+        .map((b) =>
+          t('vatReturn.issue.carBill', {
+            invoice: b.invoice,
+            net: amt(b.net, props.ret.currency),
+            vat: amt(b.vat, props.ret.currency),
+          })
+        )
+        .join(' ')}`;
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
   if (i.code === 'EARLIER_PERIOD_CHANGED')

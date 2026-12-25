@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: the VAT return asks about cars that cost more than 1.6 billion đồng** (Refs #381). For a passenger car with up to 9 seats, you can deduct only the VAT on the first 1.6 billion of its price, with some exceptions, such as a taxi. Until now the return deducted all of it and said nothing. It still does, but now names each bill with more than 1.6 billion before VAT on fixed assets, with the price and the VAT over the limit, and asks whether there is such a car on it. If there is, ask your accountant before you file: [25] may have to be corrected on the form. If you import a car yourself, Pacioli doesn't count the import duty in its price and can miss it.

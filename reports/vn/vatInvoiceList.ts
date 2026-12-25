@@ -975,7 +975,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
 }
 
 /** Each line's tax rows, unrounded; a line without a template has none. */
-async function taxRowsByLine(invoice: Invoice) {
+export async function taxRowsByLine(invoice: Invoice) {
   const all = await invoice.getTaxItems();
   const lines: typeof all[] = [];
   let next = 0;

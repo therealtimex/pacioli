@@ -3019,6 +3019,10 @@ export default language({
       'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [24] and [25] in the bill’s month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.',
     'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
       'These bills are paid, but their payments moved another amount than their VAT from {account}: {vat} is right. This return counts that in [24] and [25] in the bill’s month, so its lines are right. The books aren’t: Month end names each bill and says how to put it right.',
+    'vatReturn.issue.BILLS_CAR_LIMIT':
+      'A bill here has more than 1.6 billion đồng before VAT on fixed assets. Is there a passenger car with up to 9 seats on it that costs more than that? If so, you can deduct only the VAT on the first 1.6 billion of each such car. This doesn’t apply if you use the car as a business to carry goods or passengers, or for tourism or hotels, or if you sell cars and use it for display and test drives. This return deducts all of the VAT, so ask your accountant before you file.',
+    'vatReturn.issue.carBill':
+      '{invoice}: {net} before VAT, and for one car {vat} of the VAT over the limit.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
