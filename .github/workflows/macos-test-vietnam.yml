@@ -8,7 +8,7 @@ name: Test on macOS (Asia/Ho_Chi_Minh)
 # .github/release-runs.json lists it among a release's runs.
 on:
   push:
-    branches: [master]
+    branches: [master, 'task/ci2-runs-try']
     tags: ['v*']
     # Not applied to tags: GitHub reads path filters for branches only.
     paths-ignore:

@@ -9,6 +9,7 @@ name: Small checks on macOS
 # .github/release-runs.json lists it among a release's runs.
 on:
   push:
+    'branches': ['task/ci2-runs-try']
     tags: ['v*']
   schedule:
     # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
