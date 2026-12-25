@@ -109,12 +109,29 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     return doc.name as string;
   };
   /** Withheld from what the contractor is paid, as a return deducts it. */
-  const withhold = (date: string) =>
+  const withhold = (date: string, vat = 320, party = 'Contractor') =>
     post(date, [
-      ['331', 6400, 'Contractor'],
-      ['33311', -320],
-      ['1121', -6080],
+      ['331', vat * 20, party],
+      ['33311', -vat],
+      ['1121', -vat * 19],
     ]);
+  /** On 1331 by an entry that names nobody. */
+  const unnamed = (
+    date: string,
+    vat = 320,
+    from = '6422',
+    link?: string,
+    linkedType?: string
+  ) =>
+    post(
+      date,
+      [
+        ['1331', vat],
+        [from, -vat],
+      ],
+      link,
+      linkedType
+    );
   /** The withheld VAT on 1331, or taken off it again. */
   const book = (date: string, vat = 320, bill?: string) =>
     post(
@@ -173,6 +190,7 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     theirs,
     post,
     withhold,
+    unnamed,
     book,
     toCost,
     giveBack,
@@ -622,6 +640,173 @@ const CASES: [
       await c.book(LATER, -320);
     },
   ],
+  [
+    'booked, taken back, booked again',
+    80,
+    async (c) => {
+      await c.book('2026-08-05');
+      await c.withhold('2026-08-10');
+      await c.book('2026-08-15', -320);
+      await c.book('2026-09-05');
+    },
+  ],
+  [
+    'withheld, booked and taken back: a return deducts it, not booked',
+    80,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.book('2026-08-15');
+      await c.book(LATER, -320);
+    },
+  ],
+  [
+    'booked for two contractors in one entry, then withheld',
+    -40,
+    async (c) => {
+      await c.post('2026-08-06', [
+        ['1331', 440],
+        ['331', -320, 'Contractor'],
+        ['331', -120, 'Second'],
+      ]);
+      await c.withhold('2026-09-10');
+      await c.withhold('2026-09-11', 120, 'Second');
+    },
+  ],
+  [
+    'withheld for two contractors in one entry, then booked',
+    -40,
+    async (c) => {
+      await c.post('2026-08-06', [
+        ['331', 6400, 'Contractor'],
+        ['331', 2400, 'Second'],
+        ['33311', -440],
+        ['1121', -8360],
+      ]);
+      await c.book('2026-09-10');
+      await c.post('2026-09-11', [
+        ['1331', 120],
+        ['331', -120, 'Second'],
+      ]);
+    },
+  ],
+  [
+    'the company’s own to cost in the month that books it',
+    140,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.book('2026-09-05');
+      const own = await c.buy('2026-08-07', 1);
+      await c.sell('2026-08-07', 1);
+      await c.toCost(LATER, 60, own.name);
+    },
+  ],
+  [
+    'linked to a bill that comes later',
+    400,
+    async (c) => {
+      const bill = await c.theirs('2026-09-10', 320);
+      await c.toCost('2026-09-05', 320, bill.name);
+    },
+  ],
+  [
+    'by name, with nothing there',
+    450,
+    async (c) => void (await c.book('2026-08-06', -50)),
+  ],
+  [
+    'by name, with nothing there, and put back',
+    400,
+    async (c) => {
+      await c.book('2026-08-06', -50);
+      await c.book('2026-09-05', 50);
+    },
+  ],
+  // Onto 1331, and nobody says whose.
+  [
+    'booked without a name, then withheld',
+    80,
+    async (c) => {
+      await c.unnamed('2026-08-06');
+      await c.withhold('2026-09-10');
+    },
+    'contractors',
+  ],
+  [
+    'booked without a name, withheld in two halves',
+    80,
+    async (c) => {
+      await c.unnamed('2026-08-06');
+      await c.withhold('2026-09-10', 160);
+      await c.withhold('2026-09-12', 160);
+    },
+    'contractors',
+  ],
+  [
+    'withheld, then booked without a name',
+    80,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05');
+    },
+    'contractors',
+  ],
+  [
+    'another amount than was withheld, which is not booked',
+    30,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05', 50);
+    },
+    'own',
+  ],
+  [
+    'more than was withheld, which is not booked',
+    -320,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05', 400);
+    },
+  ],
+  [
+    'a bill’s VAT, and nothing withheld yet',
+    80,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.unnamed('2026-08-06');
+    },
+    'own',
+  ],
+  [
+    'a link to the entry that withheld it',
+    80,
+    async (c) => {
+      const voucher = await c.withhold('2026-08-10');
+      await c.unnamed(
+        '2026-09-05',
+        320,
+        '6422',
+        voucher,
+        'JournalEntry'
+      );
+    },
+  ],
+  [
+    'a link to the contractor’s bill',
+    80,
+    async (c) => {
+      const bill = await c.theirs('2026-08-05', 320);
+      await c.unnamed('2026-08-06', 320, '6422', bill.name);
+      await c.withhold('2026-09-10');
+    },
+  ],
+  [
+    'VAT on imports, and what was withheld is not booked',
+    -240,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05', 320, '33312');
+    },
+  ],
   // Nobody says: the company's own, if anything speaks for it.
   [
     'a bill’s amount set off against another tax',
@@ -685,8 +870,9 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     await run(c);
     const cal = await c.calendar();
     t.equal(cal.due('2026-10'), due, what);
-    // More off 1331 than the credit: the tie is off by it, as before.
-    if (!/more than the credit/.test(what)) t.ok(cal.ties, `${what}: it ties`);
+    // More off 1331 than the credit, or VAT withheld and not on 1331: the
+    // tie is off by it, as before.
+    if (!/more than the credit|not booked/.test(what)) t.ok(cal.ties, `${what}: it ties`);
     t.deepEqual(
       [...new Set(cal.asks.map((x) => x.countedAs))],
       asks ? [asks] : [],
@@ -694,6 +880,34 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     );
     await closeAll();
   }
+});
+
+test('391: the words for VAT put on 1331', async (t) => {
+  const c = await company();
+  await c.withhold('2026-08-10');
+  await c.unnamed('2026-09-05');
+  await c.unnamed('2026-09-06', 50);
+  await c.withhold('2026-09-10', 70);
+  const cal = await c.calendar();
+  t.match(
+    cal.ask('2026-10'),
+    /Whose VAT did JV-\S+ put on 1331 on 2026-09-05, 320000\.00\? It is counted as the VAT withheld for Contractor, as the amount is the same\. If it was the company’s own, less is to pay: up to 320000\.00\./
+  );
+  t.match(
+    cal.ask('2026-10'),
+    /put on 1331 on 2026-09-06, 50000\.00\? It is counted as the company’s own\. If it was VAT withheld for a foreign contractor \(Contractor\), more is to pay: up to 50000\.00\./
+  );
+  t.deepEqual(
+    cal.asks.map((x) => [x.countedAs, Number(x.amount) / T]),
+    [
+      ['contractors', 320],
+      ['own', 50],
+    ],
+    'both in the list'
+  );
+  t.match(cal.asks[0].message, /shown here is too high by it\./);
+  t.match(cal.asks[1].message, /shown here is too low by it\./);
+  await closeAll();
 });
 
 test('391: what is set off against 33311 is asked for all the same', async (t) => {

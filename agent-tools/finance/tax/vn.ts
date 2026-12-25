@@ -115,26 +115,38 @@ import {
 const UNLESS_TAKEN_OFF =
   'if an entry has taken a part of it off 1331 again without naming the contractor or the bill, this is too high by that part';
 
-/** An entry on 1331 that doesn't say whose VAT it took off: asked about. */
+/** An entry on 1331 that doesn't say whose VAT it is about: asked about. */
 function unnamedVatIssues(
   asks: UnnamedVatEntry[],
   money: (v: Units) => string
 ) {
   const next =
     'The next such entry should name the contractor on a payable line or link the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
-  const one = (countedAs: UnnamedVatEntry['countedAs']) => {
-    const mine = asks.filter((x) => x.countedAs === countedAs);
+  const one = (countedAs: UnnamedVatEntry['countedAs'], on?: true) => {
+    const mine = asks.filter((x) => x.countedAs === countedAs && x.on === on);
     if (!mine.length) return [];
     const said = mine.map((x) =>
-      countedAs === 'contractors'
+      on
+        ? `${x.name} put ${money(
+            x.amount
+          )} on 1331 without naming a contractor or a bill. It is taken as ${
+            countedAs === 'contractors'
+              ? `the VAT withheld for ${x.about.join(
+                  ', '
+                )}, as the amount is the same.`
+              : `the company’s own, though it can be VAT withheld for a foreign contractor (${x.about.join(
+                  ', '
+                )}).`
+          }`
+        : countedAs === 'contractors'
         ? `${x.name} took ${money(
             x.amount
-          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.bills.join(
+          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.about.join(
             ', '
           )}, as the amount is the same.`
         : `${x.name} took ${money(
             x.amount
-          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.bills.join(
+          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.about.join(
             ', '
           )}).`
     );
@@ -145,15 +157,27 @@ function unnamedVatIssues(
         countedAs,
         amount: money(sum(mine.map((x) => x.amount))),
         message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
-          countedAs === 'contractors'
-            ? 'the company’s own, the VAT to pay shown here is too low by it'
-            : 'on one of those bills, the VAT to pay shown here is too high by it'
+          countedAs === 'own'
+            ? on
+              ? 'withheld for a contractor, the VAT to pay shown here is too low by it'
+              : 'on one of those bills, the VAT to pay shown here is too high by it'
+            : `the company’s own, the VAT to pay shown here is too ${
+                on ? 'high' : 'low'
+              } by it`
         }. ${next}`,
       },
     ];
   };
-  return [...one('contractors'), ...one('own')];
+  return [
+    ...one('contractors'),
+    ...one('own'),
+    ...one('contractors', true),
+    ...one('own', true),
+  ];
 }
+
+/** Whether the other answer would leave less to pay. */
+const lessIfNot = (x: UnnamedVatEntry) => (x.countedAs === 'own') === !x.on;
 
 /**
  * The same questions, for the amounts they can change: `ask` stands with the
@@ -170,30 +194,38 @@ function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
       const mine = asks.filter((x) => x.date < day && left.get(x)! > ZERO);
       let rest = above(amount);
       for (const x of mine) {
-        // Counted as own, it can be more than there is to pay in one period.
-        const part =
-          x.countedAs === 'own' ? least(left.get(x)!, rest) : left.get(x)!;
+        // What would come off can be more than there is to pay in one period.
+        const part = lessIfNot(x) ? least(left.get(x)!, rest) : left.get(x)!;
         if (rest > ZERO) left.set(x, left.get(x)! - part);
-        if (x.countedAs === 'own') rest -= part;
+        if (lessIfNot(x)) rest -= part;
       }
       return mine.length
         ? {
-            ask: mine.map(
-              (x) =>
-                `Whose VAT did ${x.name} take off 1331 on ${x.date}, ${money(
-                  x.amount
-                )}? ${
-                  x.countedAs === 'contractors'
-                    ? `It is counted as the VAT on ${x.bills.join(
-                        ', '
-                      )}, as the amount is the same. If it was the company’s own, more is to pay: up to ${money(
-                        x.amount
-                      )}.`
-                    : `It is counted as the company’s own. If it was VAT on a foreign contractor’s bill (${x.bills.join(
-                        ', '
-                      )}), less is to pay: up to ${money(x.amount)}.`
-                }`
-            ),
+            ask: mine.map((x) => {
+              const about = x.about.join(', ');
+              const own = 'the company’s own';
+              const [did, theirs, other] = x.on
+                ? [
+                    'put on',
+                    `the VAT withheld for ${about}`,
+                    `VAT withheld for a foreign contractor (${about})`,
+                  ]
+                : [
+                    'take off',
+                    `the VAT on ${about}`,
+                    `VAT on a foreign contractor’s bill (${about})`,
+                  ];
+              const [as, if_] =
+                x.countedAs === 'own'
+                  ? [own, other]
+                  : [`${theirs}, as the amount is the same`, own];
+              const sum = money(x.amount);
+              return `Whose VAT did ${x.name} ${did} 1331 on ${
+                x.date
+              }, ${sum}? It is counted as ${as}. If it was ${if_}, ${
+                lessIfNot(x) ? 'less' : 'more'
+              } is to pay: up to ${sum}.`;
+            }),
           }
         : {};
     },
@@ -691,7 +723,7 @@ export async function vietnam(
       /** On 1331 from bills up to now, and no return deducts it. */
       let onlyInBooks = before.vat;
       /** And what entries have taken off 1331 again. */
-      const { taken, asks, ahead } = await contractorVatOff1331(
+      const { taken, asks, ahead, unbooked } = await contractorVatOff1331(
         fyo,
         { output: out, inputs },
         [...byYear.values()].some(Boolean)
@@ -702,13 +734,19 @@ export async function vietnam(
           [...contractors].filter(
             (p) => terms.get(p)?.vatGroup !== 'notSubject'
           )
-        )
+        ),
+        (party, day) =>
+          !!terms.get(party)?.vatGroup &&
+          !!inUseOn(day)?.parties.has(party) &&
+          !inUseOn(day)?.noVat.has(party)
       );
       /** Booked on 1331 before it is withheld, or twice. */
       const aheadBefore = (day: string) =>
         sum(ahead.filter((x) => x.date < day).map((x) => x.amount));
       const takenBefore = (day: string) =>
         sum(taken.filter((x) => x.date < day).map((x) => x.amount));
+      const unbookedBefore = (day: string) =>
+        sum(unbooked.filter((x) => x.date < day).map((x) => x.amount));
       ans.issues.push(...unnamedVatIssues(asks, money));
       const asked = asksWithAmounts(asks, money);
       /** The books' own credit before a day: without that, nor the FCT. */
@@ -731,10 +769,8 @@ export async function vietnam(
       /** Due since `paidFrom`; null: starts again from the books. */
       let due: Units | null = null;
       let paidFrom = start;
-      /** Withheld for contractors, deducted by a return, not yet on 1331. */
-      let notOn1331 = ZERO;
-      /** The period before: its [22], its own VAT, what isn't on 1331. */
-      let last = { books: ZERO, v22: ZERO, net: ZERO, notOn1331: ZERO };
+      /** Since when a return deducts what is withheld; null: none has yet. */
+      let deductedFrom: string | null = null;
       const carriedInto = async (day: string) => {
         const inBooks = await creditBefore(day);
         const paid = sum(
@@ -742,31 +778,24 @@ export async function vietnam(
             .filter((x) => due !== null && x.date >= paidFrom && x.date < day)
             .map((x) => x.amount)
         );
-        const books = inBooks - paid;
         if (due === null) {
           due = above(-inBooks);
           paidFrom = day;
-          notOn1331 = ZERO;
-        } else {
-          // What entries did to 1331, beside the return. It can be that VAT.
-          const byEntry = books - last.books + last.net;
-          notOn1331 =
-            byEntry > ZERO
-              ? above(notOn1331 - byEntry)
-              : notOn1331 +
-                (last.notOn1331 < -byEntry ? last.notOn1331 : -byEntry);
+          deductedFrom = null;
         }
+        // Withheld for contractors, deducted by a return, not yet on 1331.
+        const notOn1331 = deductedFrom
+          ? above(unbookedBefore(day) - unbookedBefore(deductedFrom))
+          : ZERO;
         // On books in another currency the returns are in VND: as they are.
         const credit =
           currency !== 'VND' && prevNet !== undefined && prevNet !== null
             ? above(-prevNet)
-            : above(books + due + notOn1331);
-        last = { books, v22: credit, net: ZERO, notOn1331: ZERO };
+            : above(inBooks - paid + due + notOn1331);
         return { credit, inBooks: above(inBooks) };
       };
-      const periodIs = (amount: Units, unbooked = ZERO) => {
+      const periodIs = (amount: Units) => {
         due = (due ?? ZERO) + above(amount);
-        last = { ...last, net: amount + last.v22, notOn1331: unbooked };
       };
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
@@ -958,19 +987,8 @@ export async function vietnam(
         const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
         onlyInBooks += theirs.vat;
         prevNet = amount;
-        const unbooked = (
-          (ret.issues ?? []) as {
-            code: string;
-            inReturn?: unknown;
-            on1331?: unknown;
-          }[]
-        ).find((x) => x.code === 'FCT_VAT_NOT_ON_1331');
-        periodIs(
-          amount,
-          unbooked
-            ? above(u(unbooked.inReturn) - u(unbooked.on1331))
-            : undefined
-        );
+        periodIs(amount);
+        deductedFrom = deductedFrom ?? p.from;
         if (amount === ZERO) continue;
         items.push(
           obligation({

@@ -12,6 +12,10 @@
  *   and it is no refund: nothing goes to cash, a bank, a receivable or
  *   another tax. The calendar asks about it either way (`asks`).
  *
+ * An entry that puts VAT on 1331 is read in the same way: it books what was
+ * withheld for the contractor it names or links to. One that says neither does
+ * so only when the amount is what was withheld, by then or later.
+ *
  * What is set off against 33311 in the entry isn't taken off: the return asks
  * for that VAT all the same.
  */
@@ -24,14 +28,16 @@ import type { BillLeftOut } from './vatContractorBills';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
 
-/** An entry that doesn't say whose VAT it took off, and what it counts as. */
+/** An entry that doesn't say whose VAT it is about, and what it counts as. */
 export interface UnnamedVatEntry {
   name: string;
   date: string;
   amount: Units;
   countedAs: 'contractors' | 'own';
-  /** The bills it can be about. */
-  bills: string[];
+  /** It put VAT on 1331; else it took some off. */
+  on?: true;
+  /** The bills it can be about, or the contractors for one that puts it on. */
+  about: string[];
 }
 
 export interface VatOff1331 {
@@ -42,6 +48,11 @@ export interface VatOff1331 {
    * changes: no return deducts it before it is withheld.
    */
   ahead: { date: string; amount: Units }[];
+  /**
+   * The VAT withheld that a return deducts and no entry has put on 1331, in
+   * the same way.
+   */
+  unbooked: { date: string; amount: Units }[];
 }
 
 interface Entry {
@@ -52,6 +63,8 @@ interface Entry {
   /** Off 33311. */
   out: Units;
   refund: boolean;
+  /** Against another tax, such as VAT on imports: the company's own. */
+  taxed: boolean;
   /** It says of nothing whose it was. */
   opening: boolean;
   /** By party, what is debited to it. */
@@ -66,9 +79,11 @@ export async function contractorVatOff1331(
   /** The last day read. */
   asOf: string,
   /** The contractors whose VAT is withheld. */
-  withheldFor: Set<string>
+  withheldFor: Set<string>,
+  /** Whether a return deducts what is withheld for them on that day. */
+  deducts: (party: string, date: string) => boolean
 ): Promise<VatOff1331> {
-  const ans: VatOff1331 = { taken: [], asks: [], ahead: [] };
+  const ans: VatOff1331 = { taken: [], asks: [], ahead: [], unbooked: [] };
   if (!bills.length && !withheldFor.size) return ans;
   const entries = (await vatEntries(fyo, output, inputs)).filter(
     (e) => e.date <= asOf
@@ -103,34 +118,129 @@ export async function contractorVatOff1331(
     return amount - back;
   };
 
-  let aheadWas = ZERO;
-  const noteSurplus = (date: string) => {
-    let now = ZERO;
-    for (const [party, v] of surplus)
-      if (withheldFor.has(party)) now += above(v);
-    if (now !== aheadWas) ans.ahead.push({ date, amount: now - aheadWas });
-    aheadWas = now;
+  /** By contractor, the withheld VAT that is on 1331 as well. */
+  const held = new Map<string, Units>();
+  /** By contractor, taken off with nothing there: only an entry undoes it. */
+  const early = new Map<string, Units>();
+  /** By bill, taken off with a link to it before its day. */
+  const beforeBill = new Map<string, Units>();
+  const add = (to: Map<string, Units>, key: string, amount: Units) =>
+    void to.set(key, (to.get(key) ?? ZERO) + amount);
+  /** Takes up to `amount` out of it; what it took. */
+  const use = (from: Map<string, Units>, key: string, amount: Units) => {
+    const part = least(from.get(key) ?? ZERO, amount);
+    add(from, key, -part);
+    return part;
+  };
+  /** What an entry withheld for a contractor and put on 1331 for them. */
+  const enter = (party: string, out: Units, onto: Units) => {
+    const was = surplus.get(party) ?? ZERO;
+    const rest = onto - use(early, party, onto);
+    const now = was - out;
+    add(held, party, least(above(was), out) + least(above(-now), rest));
+    surplus.set(party, now + rest);
+  };
+  /**
+   * An entry took more off for a contractor than was there beyond `held`. What
+   * was withheld is not booked any more, and a return deducts it all the same.
+   */
+  const beyond = (party: string, amount: Units) => {
+    const part = use(held, party, amount);
+    add(surplus, party, -part);
+    add(early, party, amount - part);
+  };
+  const arrive = ({ invoice, party, date, vat, returnOf }: BillLeftOut) => {
+    if (vat <= ZERO) return takeOff(-vat, (b) => b.invoice === returnOf);
+    const part = use(beforeBill, invoice, vat);
+    if (part > ZERO) ans.taken.push({ date, amount: part });
+    open.push({ invoice, party, vat: vat - part });
+  };
+
+  const noted = new Map<string, Units>();
+  const noteSurplus = (party: string, date: string) => {
+    const was = noted.get(party) ?? ZERO;
+    const now = surplus.get(party) ?? ZERO;
+    if (now === was || !withheldFor.has(party)) return;
+    noted.set(party, now);
+    ans.ahead.push({ date, amount: above(now) - above(was) });
+    if (deducts(party, date))
+      ans.unbooked.push({ date, amount: above(-now) - above(-was) });
+  };
+  const unbookedOf = (party: string) => above(-(surplus.get(party) ?? ZERO));
+  const namedBy = new Map(entries.map((e) => [e.name, [...e.parties.keys()]]));
+  /** Entries that put VAT on 1331 and don't say whose. */
+  const unsaid = new Set<{ name: string; date: string; amount: Units }>();
+  const booked = (
+    x: { name: string; date: string; amount: Units },
+    party: string
+  ) => {
+    enter(party, ZERO, x.amount);
+    ans.asks.push({ ...x, on: true, countedAs: 'contractors', about: [party] });
+    unsaid.delete(x);
   };
   for (const e of entries) {
     while (waiting.length && waiting[0].date <= e.date) {
-      const { invoice, party, vat, returnOf } = waiting.shift()!;
-      if (vat > ZERO) open.push({ invoice, party, vat });
-      else takeOff(-vat, (b) => b.invoice === returnOf);
+      arrive(waiting.shift()!);
     }
     const named = [...e.parties.keys()];
-    if (named.length === 1 && !e.opening)
-      surplus.set(
+    const linked = links.get(e.name) ?? {
+      bills: [],
+      entries: [],
+      others: false,
+    };
+    const on = above(-e.off);
+    if (named.length > 1 && !e.opening) {
+      // Each by its own lines.
+      const paid = named.reduce((n, p) => n + above(e.parties.get(p)!), ZERO);
+      let rest = on;
+      for (const party of named) {
+        const its = e.parties.get(party)!;
+        const part = least(above(-its), rest);
+        rest -= part;
+        const out = paid ? (above(-e.out) * above(its)) / paid : ZERO;
+        enter(party, out, part);
+      }
+    } else if (!named.length && on > ZERO && !e.opening) {
+      const said = new Set([
+        ...bills
+          .filter((b) => linked.bills.includes(b.invoice))
+          .map((b) => b.party),
+        ...linked.entries.flatMap((name) => namedBy.get(name) ?? []),
+      ]);
+      if (said.size === 1) {
+        const [party] = said;
+        enter(party, ZERO, on);
+        noteSurplus(party, e.date);
+      } else if (!linked.bills.length && !e.taxed) {
+        const x = { name: e.name, date: e.date, amount: on };
+        unsaid.add(x);
+        const party = [...withheldFor].find((p) => unbookedOf(p) === on);
+        if (party) {
+          booked(x, party);
+          noteSurplus(party, e.date);
+        }
+      }
+    } else if (named.length && !e.opening)
+      enter(
         named[0],
-        (surplus.get(named[0]) ?? ZERO) +
-          above(-e.off) -
-          above(-e.out) +
-          least(above(e.out), above(-e.parties.get(named[0])!))
+        above(-e.out) - least(above(e.out), above(-e.parties.get(named[0])!)),
+        above(-e.off)
       );
-    noteSurplus(e.date);
+    // What was withheld now can be on 1331 already.
+    if (e.out < ZERO)
+      for (const party of named.filter((p) => withheldFor.has(p)))
+        for (const x of unsaid)
+          if (x.amount === unbookedOf(party)) {
+            booked(x, party);
+            ans.ahead.push(
+              { date: x.date, amount: x.amount },
+              { date: e.date, amount: -x.amount }
+            );
+          }
+    for (const party of named) noteSurplus(party, e.date);
     const off = e.off - least(above(e.off), above(e.out));
     if (off <= ZERO) continue;
 
-    const linked = links.get(e.name) ?? { bills: [], others: false };
     const ofThem = linked.bills.filter((b) => theirs.has(b));
     let amount = ZERO;
     if (linked.bills.length && ofThem.length !== linked.bills.length) {
@@ -139,14 +249,17 @@ export async function contractorVatOff1331(
     } else if (ofThem.length) {
       const rest = named.length === 1 ? notSurplus(named[0], off) : off;
       amount = takeOff(rest, (b) => ofThem.includes(b.invoice));
+      const later = waiting.find((b) => ofThem.includes(b.invoice));
+      if (later) add(beforeBill, later.invoice, rest - amount);
+      else if (named.length === 1) beyond(named[0], rest - amount);
     } else if (named.length) {
       for (const party of named) {
         // With others on the entry, no more than its own lines say.
         const its = named.length === 1 ? off : above(e.parties.get(party)!);
-        amount += takeOff(
-          least(notSurplus(party, its), off - amount),
-          (b) => b.party === party
-        );
+        const rest = least(notSurplus(party, its), off - amount);
+        const part = takeOff(rest, (b) => b.party === party);
+        beyond(party, rest - part);
+        amount += part;
       }
     }
     if (
@@ -154,7 +267,7 @@ export async function contractorVatOff1331(
       (ofThem.length || named.length)
     ) {
       if (amount > ZERO) ans.taken.push({ date: e.date, amount });
-      noteSurplus(e.date);
+      for (const party of named) noteSurplus(party, e.date);
       continue;
     }
 
@@ -174,13 +287,23 @@ export async function contractorVatOff1331(
       date: e.date,
       amount: off,
       countedAs: fits ? 'contractors' : 'own',
-      bills: about.map((b) => b.invoice),
+      about: about.map((b) => b.invoice),
     });
     if (fits) {
       takeOff(off, (b) => about.includes(b));
       ans.taken.push({ date: e.date, amount: off });
     }
   }
+  waiting.forEach(arrive);
+  for (const x of unsaid) {
+    const about = new Set([
+      ...[...withheldFor].filter((p) => unbookedOf(p) >= x.amount),
+      ...bills.filter((b) => b.vat === x.amount).map((b) => b.party),
+    ]);
+    if (about.size)
+      ans.asks.push({ ...x, on: true, countedAs: 'own', about: [...about] });
+  }
+  ans.asks.sort((a, b) => a.date.localeCompare(b.date));
   return ans;
 }
 
@@ -239,6 +362,11 @@ async function vatEntries(
       )
       .map((a) => a.name)
   );
+  const taxes = new Set(
+    accounts
+      .filter((a) => refunds.has(a.name) && /^333/.test(a.accountNumber ?? ''))
+      .map((a) => a.name)
+  );
   const entries = new Map<string, Entry>();
   for (const r of await read({ referenceName: ['in', [...names]] })) {
     const debit = u(r.debit) - u(r.credit);
@@ -248,12 +376,14 @@ async function vatEntries(
       off: ZERO,
       out: ZERO,
       refund: false,
+      taxed: false,
       opening: openings.has(r.referenceName),
       parties: new Map<string, Units>(),
     };
     if (inputs.includes(r.account)) e.off -= debit;
     else if (r.account === output) e.out += debit;
     else if (debit > ZERO && refunds.has(r.account)) e.refund = true;
+    else if (debit < ZERO && taxes.has(r.account)) e.taxed = true;
     if (r.party)
       e.parties.set(r.party, (e.parties.get(r.party) ?? ZERO) + debit);
     entries.set(r.referenceName, e);
@@ -265,14 +395,19 @@ async function vatEntries(
 
 /** By entry, the bills it links to, and whether it links to anything else. */
 async function billLinks(fyo: Fyo) {
-  const links = new Map<string, { bills: string[]; others: boolean }>();
+  const links = new Map<
+    string,
+    { bills: string[]; entries: string[]; others: boolean }
+  >();
   for (const l of (await fyo.db.getAllRaw('JournalEntryLink', {
     fields: ['parent', 'linkedType', 'linkedName'],
   })) as { parent: string; linkedType: string; linkedName: string }[]) {
-    const at = links.get(l.parent) ?? { bills: [], others: false };
+    const at = links.get(l.parent) ?? { bills: [], entries: [], others: false };
     if (l.linkedType === ModelNameEnum.PurchaseInvoice)
       at.bills.push(l.linkedName);
     else at.others = true;
+    if (l.linkedType === ModelNameEnum.JournalEntry)
+      at.entries.push(l.linkedName);
     links.set(l.parent, at);
   }
   return links;
