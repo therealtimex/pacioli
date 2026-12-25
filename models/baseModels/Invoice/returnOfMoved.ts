@@ -2,7 +2,8 @@
  * Issue 384: a return of an invoice whose lines a version up to 0.4.57
  * changed after it had posted would go by the changed lines.
  *
- * - While the owner can put them back, it is refused, and says so.
+ * - While the owner can put them back, it is refused, and says so: also one of
+ *   everything, except at the till.
  * - Where nobody can, one that returns all that is left passes only if it and
  *   the returns before it give back exactly what the invoice charged.
  * - On any other invoice returns that don't add up are no error: someone may
@@ -55,7 +56,10 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
     );
   const lines = await movedLinesTaken(ret, original);
   const all = await allTogether(ret, original);
-  if (all?.exact) return;
+  // A return of everything gives back the right sum, but a part of it can post
+  // on the discount account, as the changed line's discount isn't the one
+  // charged. Not refused at the till: the sum is right and the customer waits.
+  if (all?.exact && (ret.tillSession || !lines.length)) return;
   if (
     lines.length &&
     (await getPostingGate(ret.fyo)?.canPutLinesBack?.(original))
@@ -65,6 +69,7 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
       original.name!,
       lines
     );
+  if (all?.exact) return;
   const charged = lines.length > 0 || !!(await chargedFor(ret));
   // Right in the invoice's currency but not in the books': also after its
   // lines were put back, where a return from before went by the changed ones.
