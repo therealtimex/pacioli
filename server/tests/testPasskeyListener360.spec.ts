@@ -120,7 +120,13 @@ function device(
   method: string,
   p: string,
   body?: unknown,
-  { by = front, token = OWNER, at = BOOKS, origin = at }: Way = {}
+  {
+    by = front,
+    token = OWNER,
+    at = BOOKS,
+    // A browser names no page when it only reads from its own.
+    origin = method === 'GET' ? null : at,
+  }: Way = {}
 ): Promise<{ status: number; json: Any; headers: Any }> {
   const { port, certificate } = running!.approvals!;
   const sent = body === undefined ? undefined : JSON.stringify(body);
@@ -133,7 +139,7 @@ function device(
         headers: {
           host: new URL(at).host,
           ...(token ? { authorization: `Bearer ${token}` } : {}),
-          ...(origin && method !== 'GET' ? { origin } : {}),
+          ...(origin ? { origin } : {}),
           ...(sent
             ? {
                 'content-type': 'application/json',
@@ -366,6 +372,13 @@ test('360: only that web server, at that address, signed in', async (t) => {
   const start = { kind: 'first', deviceName: 'Phone' };
   for (const [what, way, answer] of refused)
     t.deepEqual(codeOf(await device('POST', C, start, way)), answer, what);
+  // Issue 394: nor does anybody else hear what a device compares (`sees`).
+  for (const [what, way, answer] of refused) {
+    if (what === 'no page') continue; // as a browser reads from its own
+    const read = await device('GET', '/api/device', undefined, way);
+    t.deepEqual(codeOf(read), answer, `${what}, reading`);
+    t.notOk(/sees|keyId|links/.test(JSON.stringify(read.json)), 'and no word');
+  }
   const viewer = await call('POST', '/api/approvals/credentials', {
     ...act,
     kind: 'viewer',
