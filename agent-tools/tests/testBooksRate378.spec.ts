@@ -279,6 +279,24 @@ withCompany(
   }
 );
 
+// The verifier's finding: the one entered first counted.
+withCompany('378: two rates on the last day before', async (t, c) => {
+  await setUp(c);
+  await c.rules(rule([OWNER], null));
+  await euro(c, '30.00', '2026-01-10');
+  await euro(c, '0.01', '2026-01-10');
+  t.equal((await rateOf(c, [OWNER]))?.rate, '30.00', 'the higher first');
+  await euro(c, '0.02', '2026-01-12');
+  await euro(c, '31.00', '2026-01-12');
+  t.equal((await rateOf(c, [OWNER]))?.rate, '31.00', 'the lower first');
+  await euro(c, '29.00', '2026-01-13');
+  t.equal(
+    (await rateOf(c, [OWNER]))?.rate,
+    '29.00',
+    'a later day before a higher rate'
+  );
+});
+
 withCompany('378: an entry line’s rate, and the 5 percent', async (t) => {
   t.equal(lineRate({ exchangeRate: '25.5' }, 2), u('25.5'), 'its own rate');
   t.equal(

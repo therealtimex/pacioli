@@ -452,7 +452,10 @@ export async function booksRateOf(
   const byRate = [...all].sort((a, b) =>
     a.rate === b.rate ? (a.date < b.date ? 1 : -1) : a.rate < b.rate ? 1 : -1
   );
-  const byDate = [...all].sort((a, b) => (a.date < b.date ? 1 : -1));
+  // Of one day the highest first, whichever was entered first.
+  const byDate = [...byRate].sort((a, b) =>
+    a.date === b.date ? 0 : a.date < b.date ? 1 : -1
+  );
   const today = companyTodaySync(fyo);
   /** The higher of what the two windows give, of the documents that count. */
   const highest = async (counts: (c: Candidate) => Promise<boolean>) => {
