@@ -289,6 +289,43 @@ closingTest('outside Vietnam the discount has its own account', async (t) => {
   }
 });
 
+test("the agent's credit notes after a wrong one", async (t) => {
+  const s = await shop();
+  for (const [was, now, part, rest] of [
+    [10, 50, 99000, 143000],
+    [50, 10, 55000, 11000],
+  ]) {
+    const c = await changed(
+      s,
+      {
+        name: 'a rule',
+        rows: [{ percent: was, tax: OUT10 }],
+        change: rule(now),
+      },
+      true
+    );
+    t.equal(await c.putBack(), null);
+    const note = async (lines?: Any[]) => {
+      const { name } = await s.write('create_draft_credit_note', {
+        invoiceType: 'SalesInvoice',
+        invoice: c.invoice.name,
+        date: '2026-12-08',
+        returnReason: 'Khách trả',
+        ...(lines ? { lines } : {}),
+      });
+      await s.post('SalesInvoice', name);
+      c.notes.push(name);
+      const doc = (await s.doc('SalesInvoice', name)) as Invoice;
+      return -doc.grandTotal!.float;
+    };
+    const { item } = c.invoice.items![0];
+    const label = `${was}% to ${now}%`;
+    t.equal(await note([{ item, quantity: 1 }]), part, `${label}: a part`);
+    t.equal(await note(), rest, `${label}: the rest makes up for it`);
+    t.deepEqual(await c.left(), [], `${label}: every account at 0`);
+  }
+});
+
 test('two returns before, one of them right, and a cancelled one', async (t) => {
   const s = await shop();
   for (const its of [CASES[0], CASES[2]]) {

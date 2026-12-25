@@ -181,6 +181,39 @@ test('a session that was closed, or approved, before the update', async (t) => {
   }
 });
 
+/** While `run` runs, `sale` posted without an approval, as far as is known. */
+async function asBefore<T>(sale: string, run: () => Promise<T>): Promise<T> {
+  const read = fyo.db.getAllRaw.bind(fyo.db);
+  fyo.db.getAllRaw = (schemaName, options) =>
+    /^AgentApproval/.test(schemaName) &&
+    options?.filters?.referenceName === sale
+      ? Promise.resolve([])
+      : read(schemaName, options);
+  try {
+    return await run();
+  } finally {
+    fyo.db.getAllRaw = read;
+  }
+}
+
+test('after a wrong one, a part and then the rest', async (t) => {
+  const { item, sale } = await sold(10);
+  const give = async (n: number) => {
+    const session = await c.open();
+    const paid = await back(session, sale, item, n);
+    const batch = await c.close(session);
+    await c.decide(batch);
+    await c.post(batch);
+    return stateOf(paid);
+  };
+  await change(sale, { itemDiscountPercent: 50 });
+  const wrong = await asBefore(sale, () => give(1));
+  t.deepEqual(wrong, [-50000, true], 'paid by the changed line');
+  t.equal(await putBack(sale), null);
+  t.deepEqual(await give(1), [-90000, true], 'a part, as it was sold');
+  t.deepEqual(await give(2), [-220000, true], 'the rest makes up for it');
+});
+
 test('a second one, paid by the changed line, still comes first', async (t) => {
   const { item, sale } = await sold();
   const session = await c.open();
