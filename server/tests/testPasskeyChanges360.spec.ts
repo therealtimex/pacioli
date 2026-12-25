@@ -23,6 +23,7 @@ import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import type { ApproverWho } from '../../agent-tools/approverHttp';
 import {
+  Answer,
   changesWaiting,
   finishChange,
   Perform,
@@ -578,53 +579,91 @@ test('360: the lines of posted invoices, put back', async (t) => {
 test('360: what a run read of an invoice ends with it', async (t) => {
   // Issue 384. A posted invoice's bases are kept by when it was written, and
   // a run that is undone puts the invoice back, not what was read of it.
-  const [{ name, parent }] = (await fyo.db.getAllRaw('SalesInvoiceItem', {
-    fields: ['name', 'parent'],
-    orderBy: 'name',
-    order: 'asc',
-    limit: 1,
-  })) as { name: string; parent: string }[];
-  const bases = async () => {
-    const doc = (await fyo.doc.getDoc('SalesInvoice', parent)) as Any;
+  // Only a posted one's are: a draft's would tell nothing here.
+  const posted = (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { submitted: true, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map(({ name }) => name);
+  t.equal(posted.length, 2, 'the two that the test before this one posted');
+  const lines = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['name'],
+    filters: { parent: ['in', posted] },
+  })) as { name: string }[];
+  const read = async (invoice: string) => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', invoice)) as Any;
     await doc.load();
-    return (await doc.postedBases()).map((m: Any) => m.float) as number[];
+    return (await doc.postedBases()) as Any[];
+  };
+  const bases = async () => {
+    const all: number[][] = [];
+    for (const name of posted)
+      all.push((await read(name)).map((m: Any) => m.float));
+    return all;
   };
   const was = await bases();
-  const seen: number[][] = [];
+  for (const name of posted)
+    t.equal(await read(name), await read(name), `${name}: its bases are kept`);
+  const seen: number[][][] = [];
   const reads =
-    (status: number): Perform =>
+    (end: () => Answer): Perform =>
     async () => {
-      await fyo.db.update('SalesInvoiceItem', { name, amount: fyo.pesa(777) });
+      for (const { name } of lines)
+        await fyo.db.update('SalesInvoiceItem', {
+          name,
+          amount: fyo.pesa(777),
+        });
       clearPostedReadingCaches();
       seen.push(await bases());
-      return { status, payload: { success: status < 400 } };
+      return end();
     };
+  const goes = reads(() => ({ status: 200, payload: { success: true } }));
   const { change } = (await proposeChange(
     fyo,
     { method: 'POST', path: SETTINGS, body: { ...act, timeZone: 'Asia/Dili' } },
     ME,
-    reads(200)
+    goes
   )) as Any;
   t.deepEqual(await bases(), was, 'only tried');
-  const asked = (await startChange(
-    owner.here,
-    { id: change, by: await owner.name(phone) },
-    ME,
-    reads(200)
-  )) as Any;
+  const ask = async () =>
+    (await startChange(
+      owner.here,
+      { id: change, by: await owner.name(phone) },
+      ME,
+      goes
+    )) as Any;
+  const finishing = (asked: Any, perform: Perform) =>
+    finishChange(owner.here, asked.ceremony, sign(asked), ME, perform);
+
+  const asked = await ask();
   t.deepEqual(await bases(), was, 'and shown');
-  const no = await finishChange(
-    owner.here,
-    asked.ceremony,
-    sign(asked),
-    ME,
-    reads(409)
+  const no = await finishing(
+    asked,
+    reads(() => ({ status: 409, payload: { success: false } }))
   );
   t.equal(no.status, 409);
   t.deepEqual(await bases(), was, 'and refused');
-  t.equal(seen.length, 3);
+
+  const again = await ask();
+  t.deepEqual(await bases(), was, 'shown again');
+  const broke = await finishing(
+    again,
+    reads(() => {
+      throw new Error('it broke after it had read');
+    })
+  ).then(
+    () => 'done',
+    (error: Error) => error.message
+  );
+  t.equal(broke, 'it broke after it had read');
+  t.deepEqual(await bases(), was, 'and broken off');
+
+  t.equal(seen.length, 5);
   t.ok(
-    seen.every((s) => String(s) !== String(was)),
+    seen.every((now) => now.every((one, k) => String(one) !== String(was[k]))),
     `each had read another: ${JSON.stringify([was, ...seen])}`
   );
 });

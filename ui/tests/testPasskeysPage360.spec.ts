@@ -233,6 +233,14 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
   const one = (more = {}) => ({ passkeys: [two[0], passkey('PK-2', more)] });
   for (const more of [{ counts: false }, { approverCredential: 'APC-1' }])
     t.deepEqual(ids(one(more)), ['onlyOne attention'], Object.keys(more)[0]);
+  // The second one is added on another device: this one doesn't ask for it.
+  const who = { approverCredential: 'owner', approverId: 'Sample Owner' };
+  const onDevice = { ...view(one({ counts: false })), who };
+  t.deepEqual(
+    passkeyTroubles((k) => k, onDevice),
+    [],
+    'not said on the device'
+  );
   t.deepEqual(
     ids({ ...one({ counts: false }), asking: false }),
     [],
