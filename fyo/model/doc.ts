@@ -73,6 +73,13 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
   _syncing = false;
 
+  /**
+   * Whether the row in the database is a posted one (`isStoredPosted`), as
+   * last read or written. A save reads it again: a posting that was rolled
+   * back left this instance with the wrong one.
+   */
+  _storedSubmitted = false;
+
   constructor(
     schema: Schema,
     data: DocValueMap,
@@ -131,6 +138,18 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
   get isSubmitted() {
     return !!this.submitted && !this.cancelled;
+  }
+
+  /**
+   * Pacioli: posted, and stored as posted. Such a document and its rows keep
+   * what they posted: no formula runs on them, and a save changes only the
+   * fields that the code sets for it. By `submitted` alone the save that posts
+   * it would count too, and that one still works everything out. A row asks
+   * its document; one with none isn't a posted document's.
+   */
+  get isStoredPosted(): boolean {
+    if (this.schema.isChild) return !!this.parentdoc?.isStoredPosted;
+    return !!this.submitted && this._storedSubmitted;
   }
 
   get isCancelled() {
@@ -694,6 +713,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
   }
 
   async _syncValues(data: DocValueMap) {
+    this._storedSubmitted = !!data.submitted;
     this._clearValues();
     this._setValuesWithoutChecks(data, false);
     await this._setComputedValuesFromFormulas();
@@ -772,6 +792,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
     changedFieldname?: string,
     retriggerChildDocApplyChange?: boolean
   ): Promise<boolean> {
+    if (this.isStoredPosted) return false;
     let changed = await this._callAllTableFieldsApplyFormula(changedFieldname);
     changed =
       (await this._applyFormulaForFields(this, changedFieldname)) || changed;
@@ -1039,6 +1060,9 @@ export class Doc extends Observable<DocValue | Doc[]> {
     await this._assertParentNotPosted('saved');
     this._syncing = true;
     try {
+      if (this.inserted && this.schema.isSubmittable)
+        this._storedSubmitted = !!(await this._getStoredPostingFlags())
+          ?.submitted;
       await this.trigger('beforeSync');
       const doc = this.notInserted
         ? await this._insert()

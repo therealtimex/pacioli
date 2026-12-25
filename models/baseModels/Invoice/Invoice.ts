@@ -549,6 +549,7 @@ export abstract class Invoice extends Transactional {
     changedFieldname?: string,
     retriggerChildDocApplyChange?: boolean
   ): Promise<boolean> {
+    if (this.isStoredPosted) return false;
     this.negateReturnLines();
     await this.loadPostedDiscounting();
     return await super._applyFormula(
@@ -5638,6 +5639,9 @@ export abstract class Invoice extends Transactional {
     await super.beforeSync();
     await keepInvoiceNowSystemFields(this);
     await this.keepPostedDiscounting();
+    // Posted, it keeps its free goods and its coupons, whatever its rules and
+    // codes are now.
+    if (this.isStoredPosted) return;
 
     if (this.pricingRuleDetail?.length) {
       await this.applyProductDiscount();

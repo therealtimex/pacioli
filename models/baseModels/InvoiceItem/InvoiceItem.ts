@@ -442,7 +442,13 @@ export abstract class InvoiceItem extends Doc {
       dependsOn: ['item'],
     },
     tax: {
-      formula: async () => {
+      formula: async (changed?: string) => {
+        // Issue 384: a return's line has its invoice's tax, or none if that
+        // had none, whatever tax its item has got since.
+        const { isReturn, returnAgainst } = this.parentdoc ?? {};
+        if (isReturn && returnAgainst && changed !== 'item')
+          return (this.tax as string) || '';
+
         const itemTax = (await this.fyo.getValue(
           'Item',
           this.item as string,
