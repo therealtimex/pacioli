@@ -93,6 +93,13 @@ export interface FirstPasskeyStatement extends Common {
   publicKey: string;
   algorithm: number;
   recoveryKey: string;
+  /**
+   * The version of the approval rules in force then, or null. It and those
+   * below it are from before the passkeys; any other one needs the owner's
+   * passkey (`unsignedByOwner`). Nothing else in the file could say so: who
+   * writes there writes the times and the numbers too.
+   */
+  rules: { version: number; hash: string } | null;
 }
 
 /** A passkey that counts adds another one; `newPasskey` is that one's id. */

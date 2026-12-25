@@ -137,6 +137,8 @@ export interface PasskeyChain {
    */
   passkeys: Map<string, StoredPasskey>;
   code: RecoveryCode | null;
+  /** The version of the rules that the first passkey of this chain names. */
+  rules: FirstPasskeyStatement['rules'];
   fork: Fork | null;
   /** A new code that doesn't hold: `code` registers nothing. */
   codeTaken: boolean;
@@ -180,6 +182,7 @@ interface State {
   /** When a signed action says that each was revoked. */
   revokes: Map<string, string>;
   code: RecoveryCode | null;
+  rules: FirstPasskeyStatement['rules'];
   used: Item[];
   setAside: Item[];
   /** What holds on the branches of a fork that nobody has settled. */
@@ -246,6 +249,13 @@ const sameKey = (
 
 type Proof = Record<string, unknown>;
 
+/** A version of the rules, or that there was none: said, and not left out. */
+const namesRules = (r: unknown) =>
+  r === null ||
+  (typeof r === 'object' &&
+    Number.isInteger((r as { version?: unknown }).version) &&
+    HASH.test(String((r as { hash?: unknown }).hash)));
+
 /** A first passkey, by its own signature; what it follows is checked apart. */
 function signedItself(row: StoredPasskey, proof: Proof): boolean {
   const s = proof.statement as FirstPasskeyStatement;
@@ -259,6 +269,7 @@ function signedItself(row: StoredPasskey, proof: Proof): boolean {
     typeof s.chain === 'string' &&
     s.chain !== '' &&
     typeof s.recoveryKey === 'string' &&
+    namesRules(s.rules) &&
     signedInTime(s, row.addedAt) &&
     checkStoredAssertion(proof.assertion, {
       key: row,
@@ -361,6 +372,8 @@ function passkeyLink(row: StoredPasskey): Item {
       const next = copy(state);
       next.id = row.chain;
       next.code = code;
+      if (row.addedWith === 'first' || row.addedWith === 'chain')
+        next.rules = (proof.statement as FirstPasskeyStatement).rules;
       next.passkeys.set(row.credentialId, row);
       return next;
     },
@@ -537,6 +550,7 @@ export function passkeyChain(
       passkeys: new Map(),
       revokes: new Map(),
       code: null,
+      rules: null,
       used: [],
       setAside: [],
       open: [],
@@ -568,6 +582,7 @@ export function passkeyChain(
     head: end.head,
     passkeys: end.passkeys,
     code: end.code,
+    rules: end.rules,
     codeTaken: lost.some((l) => l.code),
     fork: end.fork,
     broken,

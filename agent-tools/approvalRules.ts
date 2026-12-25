@@ -53,7 +53,7 @@
  * folder it is in, and has an older company file, can put the owner's older
  * rules back, and a sign-in revoked since that no rule had named; never rules
  * or a sign-in of their own. And whoever has the approver key can sign new
- * ones.
+ * ones, until the owner has a passkey (`unsignedByOwner`).
  *
  * Read from the file at each use, never cached: a cache would miss a change
  * of the file's bytes made outside Pacioli.
@@ -126,7 +126,7 @@ import {
 import { LackedLinks, lackedLinks } from './passkeyCopy';
 import { usable } from './passkeyChain';
 import { passkeysBeside } from './passkeyMemory';
-import { anyPasskeyIn, readPasskeysAgain } from './passkeys';
+import { anyPasskeyIn, passkeysKept, readPasskeysAgain } from './passkeys';
 import { signInRows, signInVerifies } from './signInSignature';
 import { canonical } from './store';
 
@@ -298,42 +298,98 @@ export interface PreviewPass {
 /** What each version's passkey signed, for as long as the chain is the same. */
 const checkedVersions = new WeakMap<object, Map<string, boolean>>();
 
+/** What the passkeys say about the versions of the rules. */
+interface ByPasskeys {
+  /** Those that the owner's passkey should have signed, and didn't. */
+  unsigned: Set<string>;
+  /** The version that the first passkey names (`FirstPasskeyStatement`). */
+  anchor: VersionRef | null;
+  /** The file's own passkeys can't be read as they were made. */
+  damaged: boolean;
+  /** Only the copy beside the file shows any: an older file, probably. */
+  onlyBeside: boolean;
+}
+
 /**
- * Issue 360: the versions that needed the owner's passkey and that it didn't
- * sign. It is needed after a version that asks for one in any rule, after
- * such a version was put aside, and wherever a version says that it has one.
+ * Issue 360: once anything says that there is a passkey, every version needs
+ * the owner's, however it came to be there: what was deleted or changed can't
+ * be asked what it said. It isn't needed for
+ * 1. the version that the first passkey names, and those below it: they are
+ *    from before, and it signed that. If its row can't be read, nothing says
+ *    which those are, and none is let through;
+ * 2. a plain revoke, which only refuses more (`isPlainRevoke`);
+ * 3. the next version after one that the passkey signed and that asks for
+ *    none (`isOff`): the owner chose that. Unless it puts anything aside. A
+ *    later version, deleted from the file, may have asked for one again.
  */
 async function unsignedByOwner(
   fyo: Fyo,
   signed: Row[],
   byHash: Map<string, Row>,
-  preview: PreviewPass | null
-): Promise<{ unsigned: Set<string>; damaged: boolean }> {
+  preview: PreviewPass | null,
+  beside: boolean
+): Promise<ByPasskeys> {
   const unsigned = new Set<string>();
-  let damaged = false;
+  const kept = await passkeysKept(fyo);
+  const inFile =
+    kept ||
+    [...byHash.values()].some(
+      (r) =>
+        r.hash !== preview?.version &&
+        (namesPasskey(passkeyColumnsOf(r)) || asksForPasskey(r))
+    );
+  if (!inFile && !beside)
+    return { unsigned, anchor: null, damaged: false, onlyBeside: false };
+
+  const chain = await readPasskeysAgain(fyo);
+  const anchor = chain.rules;
+  const earlier = new Set<string>();
+  let at = anchor ? byHash.get(anchor.hash) : undefined;
+  while (at && !earlier.has(at.hash)) {
+    earlier.add(at.hash);
+    at = byHash.get(String(at.prevHash));
+  }
+  const known = checkedVersions.get(chain) ?? new Map<string, boolean>();
+  checkedVersions.set(chain, known);
   for (const v of signed) {
-    if (v.hash === preview?.version) continue;
-    const before = v.prevHash ? byHash.get(String(v.prevHash)) : undefined;
-    const had = new Set(jsonList<NamedPair>(before?.setAside).map(pairKey));
-    const putAside = jsonList<NamedPair>(v.setAside)
-      .filter((p) => !had.has(pairKey(p)))
-      .map((p) => byHash.get(String(p.hash)));
-    const needs =
-      namesPasskey(passkeyColumnsOf(v)) ||
-      [before, ...putAside].some((r) => r && asksForPasskey(r));
-    if (!needs || (before && isPlainRevoke(checkable(v), checkable(before))))
+    if (v.hash === preview?.version || earlier.has(v.hash)) continue;
+    const before = byHash.get(String(v.prevHash));
+    if (before && isPlainRevoke(checkable(v), checkable(before))) continue;
+    if (
+      before &&
+      !namesPasskey(passkeyColumnsOf(v)) &&
+      isOff(before, byHash) &&
+      (v.setAside ?? null) === (before.setAside ?? null)
+    )
       continue;
-    const chain = await readPasskeysAgain(fyo);
-    damaged ||= chain.broken.length > 0;
-    const known = checkedVersions.get(chain) ?? new Map<string, boolean>();
-    checkedVersions.set(chain, known);
     const holds =
       known.get(v.hash) ??
       signedByOwner(chain, checkable(v), before ?? null, payloadHashOf(v));
     known.set(v.hash, holds);
     if (!holds) unsigned.add(v.hash);
   }
-  return { unsigned, damaged };
+  return {
+    unsigned,
+    anchor,
+    damaged: chain.broken.length > 0 || (chain.id === null && kept),
+    onlyBeside: !inFile,
+  };
+}
+
+/**
+ * Whether the owner's passkey said last that none is asked for: it signed
+ * this version, or one that only revokes follow. That it did sign is checked
+ * where the version itself is.
+ */
+function isOff(row: Row, byHash: Map<string, Row>): boolean {
+  let at = row;
+  for (;;) {
+    if (namesPasskey(passkeyColumnsOf(at))) return !asksForPasskey(at);
+    const before = byHash.get(String(at.prevHash));
+    if (!before || !isPlainRevoke(checkable(at), checkable(before)))
+      return false;
+    at = before;
+  }
 }
 const checkable = (r: Row): VersionToCheck => ({
   ...r,
@@ -347,14 +403,22 @@ const namingTables = () => [
 ];
 
 /**
- * What decisions and recorded changes name that is not in `chain`: each
+ * What decisions, recorded changes and the first passkey (`anchor`) name that
+ * is not in `chain`: each
  * version and hash once. One more row that names the same proves nothing new,
  * and it can't post: its version isn't in the chain.
  */
-async function namedOthers(fyo: Fyo, chain: Row[]): Promise<NamedPair[]> {
+async function namedOthers(
+  fyo: Fyo,
+  chain: Row[],
+  anchor: VersionRef | null
+): Promise<NamedPair[]> {
   const inChain = new Set(chain.map((r) => pairKey(pairOf(r))));
   const found = new Map<string, NamedPair>();
-  for (const pair of await namedRulesVersions(fyo))
+  for (const pair of [
+    ...(await namedRulesVersions(fyo)),
+    ...(anchor ? [anchor] : []),
+  ])
     if (!inChain.has(pairKey(pair))) found.set(pairKey(pair), pair);
   return [...found.keys()].sort().map((key) => found.get(key)!);
 }
@@ -474,6 +538,8 @@ interface Reading {
   byHash: Map<string, Row>;
   /** Those that the owner's passkey should have signed, and didn't. */
   unsigned: Set<string>;
+  /** The version that the first passkey names. */
+  anchor: VersionRef | null;
   /** The versions that today's key verifies, the head first. */
   signed: Row[];
   /** What is named that isn't in the head's chain, nor put aside. */
@@ -590,10 +656,22 @@ async function read(
   const rows = await ruleRows(fyo);
   const byHash = new Map(rows.map((r) => [r.hash, r]));
   const last = withCopy ? copyOfRules() : 'nowhere';
+  // With no version there is nothing to check, and no key is asked for.
+  const token = rows.length ? requireApproverToken(fyo) : null;
+  const signed = rows.filter(
+    (r) => isVersion(r.version) && verifies(token!, r)
+  );
+  const { unsigned, anchor, damaged, onlyBeside } = await unsignedByOwner(
+    fyo,
+    signed,
+    byHash,
+    preview,
+    withCopy && passkeysBeside()
+  );
   if (
     !rows.length &&
     (last === 'nowhere' || last === 'none') &&
-    !(await namedOthers(fyo, [])).length
+    !(await namedOthers(fyo, [], anchor)).length
   ) {
     const lacked = withCopy ? await olderFileToAnswer(fyo) : null;
     return {
@@ -608,7 +686,8 @@ async function read(
         : { state: 'none' },
       rows,
       byHash,
-      unsigned: new Set(),
+      unsigned,
+      anchor,
       signed: [],
       strangers: [],
       chain: [],
@@ -616,24 +695,16 @@ async function read(
     };
   }
 
-  const token = requireApproverToken(fyo);
-  const signed = rows.filter((r) => isVersion(r.version) && verifies(token, r));
   const head = signed[0] as Row | undefined;
   const aside = new Set(jsonList<NamedPair>(head?.setAside).map(pairKey));
   const kept = rows.filter((r) => !aside.has(pairKey(pairOf(r))));
-  const { unsigned, damaged } = await unsignedByOwner(
-    fyo,
-    signed,
-    byHash,
-    preview
-  );
   const chain = (head && chainOf(head, { byHash, unsigned })) ?? [];
   const whole =
     !!head &&
     signed[1]?.version !== head.version &&
     chain.length === kept.length &&
     chain.every((r) => kept.includes(r));
-  const strangers = (await namedOthers(fyo, chain)).filter(
+  const strangers = (await namedOthers(fyo, chain, anchor)).filter(
     (p) => !aside.has(pairKey(p))
   );
   // Not even a list of what the owner put aside excuses the copy: the
@@ -643,8 +714,8 @@ async function read(
   const copy =
     typeof last === 'string' || known.some((r) => r.hash === last.hash)
       ? null
-      : { row: last, checked: verifies(token, last) };
-  const found = { rows, byHash, unsigned, signed, strangers, copy };
+      : { row: last, checked: verifies(requireApproverToken(fyo), last) };
+  const found = { rows, byHash, unsigned, anchor, signed, strangers, copy };
   const unknown =
     headsOf(signed).some((r) => !contentOf(r)) ||
     (copy?.checked && !contentOf(copy.row));
@@ -701,7 +772,9 @@ async function read(
         : !whole && damaged
         ? 'passkeys_damaged'
         : !whole
-        ? 'changed'
+        ? onlyBeside
+          ? 'older'
+          : 'changed'
         : copy || strangers.length
         ? 'older'
         : 'copy_unreadable',
@@ -781,13 +854,14 @@ async function wayOn(fyo: Fyo, why: Unverified['why']): Promise<WayOn> {
 
 /** Everything the owner is shown, and which confirmation is possible. */
 async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
-  const { rows, signed, strangers, copy } = reading;
+  const { rows, byHash, anchor, signed, strangers, copy } = reading;
   const state = reading.state as Unverified;
   const vouched = vouchedFor(reading);
   let { why } = state;
   if (why === 'unsigned')
     why = !(
       copy?.checked ||
+      (anchor && !byHash.has(anchor.hash)) ||
       (await anyNamingRowVerifies(fyo, requireApproverToken(fyo)))
     )
       ? 'cannot_check'
@@ -1454,7 +1528,8 @@ async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {
     fyo,
     rows.filter((r) => r.hash === hash && verifies(token, r)),
     new Map(rows.map((r) => [r.hash, r])),
-    null
+    null,
+    passkeysBeside()
   );
   if (unsigned.has(hash))
     throw new AgentToolError(
@@ -1478,15 +1553,8 @@ async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {
  * rules has one, and most have no passkey.
  */
 export async function passkeyMode(fyo: Fyo): Promise<boolean> {
-  const { state, chain } = await read(fyo);
-  const head = chain[0] as Row | undefined;
-  if (
-    state.state === 'inForce' &&
-    head &&
-    namesPasskey(passkeyColumnsOf(head)) &&
-    !asksForPasskey(head)
-  )
-    return false;
+  const { state, chain, byHash } = await read(fyo);
+  if (state.state === 'inForce' && isOff(chain[0], byHash)) return false;
   const copy = copyOfRules();
   return (
     (typeof copy !== 'string' &&
@@ -1494,6 +1562,14 @@ export async function passkeyMode(fyo: Fyo): Promise<boolean> {
     passkeysBeside() ||
     (await anyPasskeyIn(fyo))
   );
+}
+
+/** For the first passkey to name: null, if there is none that is in force. */
+export async function rulesHead(fyo: Fyo): Promise<VersionRef | null> {
+  const state = await approvalRules(fyo);
+  return state.state === 'inForce'
+    ? { version: state.version, hash: state.hash }
+    : null;
 }
 
 /** For what the owner's key does alone while there are no passkeys. */
@@ -1618,6 +1694,11 @@ export async function saveApprovalRules(
     rules: unknown;
     /** The version that the owner changed; null: there were none. */
     from?: VersionRef | null;
+    /**
+     * Rules that ask for no passkey, to end asking for one: also the same
+     * ones as before, or none, as only a version that is signed ends it.
+     */
+    stopAsking?: boolean;
   },
   preview: PreviewPass | null = null
 ): Promise<{ changed: boolean; actionId: string | null }> {
@@ -1637,11 +1718,20 @@ export async function saveApprovalRules(
       had,
       await signInsOf(fyo)
     );
-    if (canonical(before) === canonical(rules))
+    const asks = (r: ApprovalRule) => r.passkey;
+    if (act.stopAsking && rules.some(asks))
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        'stopAsking: only with rules of which none asks for a passkey. Nothing was saved.',
+        { field: 'stopAsking' }
+      );
+    if (
+      canonical(before) === canonical(rules) &&
+      !(act.stopAsking && (await passkeyMode(fyo)))
+    )
       return { changed: false, actionId: null };
     if (!preview) {
       await assertSignedAct(fyo, act);
-      const asks = (r: ApprovalRule) => r.passkey;
       if (rules.some(asks) && !before.some(asks))
         await assertCanAskForPasskeys(fyo, act.passkey);
     }
@@ -1890,7 +1980,7 @@ export async function confirmApprovalRules(
       )
     )
       throw unverifiedRules(reading.state);
-    const { rows, byHash, signed, copy } = reading;
+    const { rows, byHash, anchor, signed, copy } = reading;
     const vouched = vouchedFor(reading);
     const state = await toConfirm(fyo, reading);
     if (act.seen !== state.seen) throw changedSinceShown();
@@ -1961,7 +2051,7 @@ export async function confirmApprovalRules(
     const bases = heads.filter((r) => chainOf(r, reading));
     const on = bases.find((r) => r === chosen) ?? bases[0];
     const chain = (on && chainOf(on, reading)) ?? [];
-    const named = await namedOthers(fyo, chain);
+    const named = await namedOthers(fyo, chain, anchor);
     const setAside = [
       ...rows.filter((r) => !chain.includes(r)).map(pairOf),
       ...named,

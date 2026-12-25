@@ -205,12 +205,19 @@ export async function passkeyTraces(
 }
 
 /** Whether the file holds a passkey, or anything that one left. */
-export async function anyPasskeyIn(fyo: Fyo): Promise<boolean> {
+export const anyPasskeyIn = async (fyo: Fyo): Promise<boolean> =>
+  (await passkeysKept(fyo)) || (await passkeyTraces(fyo)).length > 0;
+
+/**
+ * The same, by the settings and the passkeys' own two tables. The rules are
+ * read for each document, and this doesn't go through every decision.
+ */
+export async function passkeysKept(fyo: Fyo): Promise<boolean> {
   const { chainId, recoveryPublicKey } = await keptChain(fyo);
   if (chainId || recoveryPublicKey) return true;
   for (const schemaName of [ModelNameEnum.ApproverPasskey, 'ApproverChange'])
     if (await fyo.db.count(schemaName)) return true;
-  return (await passkeyTraces(fyo)).length > 0;
+  return false;
 }
 
 /** The page goes by the reason; a web server in front by the status. */

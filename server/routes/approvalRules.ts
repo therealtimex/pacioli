@@ -5,8 +5,9 @@
  *   GET  /api/approvals/rules               → { rules: RulesPageView }
  *   POST /api/approvals/rules/preview       { rules, from? }
  *        → { preview: RulesPreview }: what saving would do; nothing is kept
- *   POST /api/approvals/rules               { rules, from, approverId, … }
- *        → { changed, actionId }
+ *   POST /api/approvals/rules               { rules, from, stopAsking?, … }
+ *        → { changed, actionId }; `stopAsking`: the version ends the asking
+ *          for passkeys, also with the same rules or none (issue 360)
  *   POST /api/approvals/rules/confirm       { choice, seen, approverId, … }
  *        → { actionId }: which rules apply, when Pacioli can't trust them
  *   POST /api/approvals/rules/older-file    { seen, approverId, … }
@@ -104,12 +105,20 @@ export function register(router: Router) {
     PATH,
     answer(async (ctx) => {
       owner(ctx);
-      const { body, act } = actIn(ctx, ['rules', 'from']);
+      const { body, act } = actIn(ctx, ['rules', 'from', 'stopAsking']);
       const from = fromIn(body);
+      const stopAsking = body.stopAsking ?? false;
+      if (typeof stopAsking !== 'boolean')
+        throw fieldRefused('stopAsking', 'true or false');
       const fyo = await fyoOf();
       return {
         body: await serialized(() =>
-          saveApprovalRules(fyo, { ...act, rules: body.rules, from })
+          saveApprovalRules(fyo, {
+            ...act,
+            rules: body.rules,
+            from,
+            stopAsking,
+          })
         ),
       };
     })

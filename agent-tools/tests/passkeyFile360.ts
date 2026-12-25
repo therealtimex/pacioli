@@ -132,6 +132,7 @@ export class PasskeyFile {
       publicKey: device.key.publicKey,
       algorithm: device.key.algorithm,
       recoveryKey: recoveryPublicKey(code, this.chain),
+      rules: null,
     });
     return { statement, assertion: this.sign(device, statement) };
   }

@@ -116,7 +116,13 @@ test('360: a statement that was signed, but says something else', (t) => {
         f.acts = [];
         f.first('new', newCode(), 5);
       },
-      fields: ['approverCredential', 'passkey', 'chain', 'recoveryKey'],
+      fields: [
+        'approverCredential',
+        'passkey',
+        'chain',
+        'recoveryKey',
+        'rules',
+      ],
     },
     'an added one': {
       v: 'passkey-added-1',
@@ -256,97 +262,6 @@ test('360: a revoke is in the row and signed, and either one counts', (t) => {
   t.deepEqual([own.f.read().changed, own.f.read().halfRevoked], [[], []]);
   own.f.revoke('phone', own.laptop, 6);
   t.equal(own.f.read().changed.length, 1, 'and once');
-  t.end();
-});
-
-test('360: a statement that was signed, but says something else', (t) => {
-  type Make = (c: ReturnType<typeof company>) => void;
-  const make: Record<string, { v: string; make: Make; fields: string[] }> = {
-    'a first one': {
-      v: 'passkey-first-1',
-      make: ({ f }) => {
-        f.rows = [];
-        f.acts = [];
-        f.first('new', newCode(), 5);
-      },
-      fields: ['approverCredential', 'passkey', 'chain', 'recoveryKey'],
-    },
-    'an added one': {
-      v: 'passkey-added-1',
-      make: ({ f, laptop }) => f.added('new', laptop, 5),
-      fields: ['approverCredential', 'chain', 'newPasskey', 'addedFor'],
-    },
-    'a recovered one': {
-      v: 'passkey-recovered-1',
-      make: ({ f, code2 }) => f.recovered('new', code2, 5),
-      fields: ['chain', 'newPasskey', 'at'],
-    },
-    'a chain of its own': {
-      v: 'passkey-chain-1',
-      make: ({ f, laptop }) => f.nextChain('new', laptop, newCode(), 5),
-      fields: ['approverCredential', 'chain', 'newPasskey', 'nextChain'],
-    },
-  };
-  for (const [what, { v, make: run, fields }] of Object.entries(make)) {
-    const right = company();
-    run(right);
-    t.ok(right.f.counting().includes('new'), `${what} counts`);
-    for (const field of [...fields, 'v', 'rpId', 'publicKey', 'algorithm']) {
-      const c = company();
-      c.f.says = { v, other: { [field]: field === 'algorithm' ? 5 : 5.5 } };
-      run(c);
-      t.notOk(c.f.counting().includes('new'), `${what}: ${field}`);
-    }
-  }
-  for (const field of ['chain', 'rpId', 'approverCredential', 'endedKey']) {
-    const { f, code2, laptop } = company();
-    f.says = { v: 'recovery-code-1', other: { [field]: 'other' } };
-    f.code(laptop, code2, 5);
-    t.equal(
-      f.read().code?.publicKey,
-      recoveryPublicKey(code2, 'chain-1'),
-      `a code: ${field}`
-    );
-  }
-
-  // The row says something else than what was signed for it.
-  for (const [field, value] of Object.entries({
-    chain: 'chain-9',
-    addedAt: time(6).toISOString(),
-    approverCredential: 'APC-0001',
-    rpId: 'example',
-  })) {
-    const { f, code2 } = company();
-    f.recovered('new', code2, 5);
-    Object.assign(f.row('new'), { [field]: value });
-    t.notOk(f.counting().includes('new'), `a recovered one's row: ${field}`);
-  }
-  // "Its own" chain has to be another one.
-  const { f, laptop } = company();
-  f.nextChain('new', laptop, newCode(), 5, 'chain-1');
-  t.deepEqual(f.counting(), ALL, 'not the one it is in already');
-  t.end();
-});
-
-test('360: signed on another page, or for another challenge', (t) => {
-  const { f, laptop } = company();
-  const adds = (signing: PasskeyFile['signing']) => {
-    f.signing = signing;
-    const d = f.added('new', laptop, 5);
-    return f.read().passkeys.has(d.key.credentialId);
-  };
-  t.ok(adds({ origin: 'https://books.example:8443' }));
-  t.ok(adds({ origin: 'https://pacioli.books.example' }), 'below the name');
-  for (const origin of [
-    'https://evil.example',
-    'https://evilbooks.example',
-    'https://books.example.evil.example',
-    'http://books.example',
-    'not a page',
-  ])
-    t.notOk(adds({ origin }), origin);
-  for (const length of [0, 31, 32, 63, 65, 96])
-    t.notOk(adds({ challenge: Buffer.alloc(length, 1) }), `${length} bytes`);
   t.end();
 });
 

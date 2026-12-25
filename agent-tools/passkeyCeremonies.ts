@@ -43,9 +43,11 @@ import {
   PasskeyRegistration,
   RegistrationResult,
 } from './passkeyRegistration';
+import { rulesHead } from './approvalRules';
 import { AgentToolError } from './errors';
 import { keepPasskeys } from './passkeyCopy';
 import { recordApproverAction } from './selfApproval';
+import { canonical } from './store';
 import {
   addPasskey,
   answered,
@@ -739,7 +741,7 @@ function drawNumber(fyo: Fyo): string {
   }
 }
 
-const askForFirst = (here: Here, c: Open, follows: string | null) => {
+const askForFirst = async (here: Here, c: Open, follows: string | null) => {
   const { credentialId, publicKey, algorithm } = c.made!.key;
   return askToSign(here, c, {
     v: 'passkey-first-1',
@@ -748,6 +750,7 @@ const askForFirst = (here: Here, c: Open, follows: string | null) => {
     publicKey,
     algorithm,
     recoveryKey: c.recoveryKey!,
+    rules: await rulesHead(here.fyo),
   });
 };
 
@@ -878,6 +881,15 @@ export async function signed(
           before = { statement, assertion };
           return null;
         case 'passkey-first-1': {
+          // A version saved since would lie between it and the passkeys,
+          // and need one that wasn't there.
+          if (
+            canonical(statement.rules) !== canonical(await rulesHead(here.fyo))
+          )
+            throw refused(
+              'The approval rules were changed meanwhile. Start again.',
+              'RULES_CHANGED'
+            );
           // It has signed twice by now.
           const made = { ...c.made!, signCount: result.signCount };
           return c.before

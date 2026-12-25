@@ -522,6 +522,7 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
   const [one, two] = [await c.sale(200), await c.sale(200)];
   const [idOne, idTwo] = [await c.ask(one), await c.ask(two)];
   await approve(idOne, lan.person, lan.device);
+  const askedOf = await start(idTwo, lan.person, lan.device);
   is(
     await owner.sign(
       await owner.start({
@@ -547,6 +548,11 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
   t.equal(
     await told(() => approve(idTwo, lan.person, lan.device)),
     'CONFLICT NOT_USABLE'
+  );
+  t.equal(
+    await told(() => finish(askedOf, lan.person, lan.device)),
+    'CONFLICT NOT_USABLE',
+    'asked before the revoke, signed after it'
   );
 
   // Their sign-in ends while the device asks them.
@@ -720,16 +726,27 @@ withCompany('360: with a damaged record of the passkeys', async (t, c) => {
   await c.post(small);
   t.ok(await c.posted(small), 'put right, it posts');
 
-  // Should they ever hold without one, what they cover still needs it.
+  // Should they ever hold without one, what they cover still needs it: here
+  // the first passkey itself names them, as if they were from before it.
   const [version] = await c.knex('ApprovalRuleSet');
-  await c
-    .knex('ApprovalRuleSet')
-    .update(sealed({ ...version, ...NO_PASSKEY_COLUMNS }).row);
+  const { row: bare, hash } = sealed({ ...version, ...NO_PASSKEY_COLUMNS });
+  await c.knex('ApprovalRuleSet').update(bare);
+  const { statement } = JSON.parse(proof[0].addProof);
+  statement.rules = { version: bare.version, hash };
+  const challenge = challengeFor(randomBytes(32), statement);
+  await c.knex('ApproverPasskey').update({
+    addProof: JSON.stringify({
+      statement,
+      assertion: phone.sign({ challenge }),
+    }),
+  });
   await c
     .knex('ApproverAction')
     .update({ rulesVersion: null, rulesHash: null });
   await c.knex('AgentApproval').where({ name: forSmall }).delete();
   const laptop = await owner.another(phone);
+  // What was let in with the laptop's needs the laptop's row.
+  await owner.another(laptop, 'Tablet');
   const [sale, free, waits] = [
     await c.sale(200),
     await c.sale(20),
@@ -738,7 +755,8 @@ withCompany('360: with a damaged record of the passkeys', async (t, c) => {
   const approved = await c.ask(sale);
   await approve(approved);
   const waiting = await c.ask(waits);
-  const row = () => c.knex('ApproverPasskey').where({ deviceName: 'Phone' });
+  // Not the first one: the rules hold only for as long as that can be read.
+  const row = () => c.knex('ApproverPasskey').where({ deviceName: 'Laptop' });
   const [good] = await row();
   await row().update({ addProof: '{' });
   const e = await refusal(() => c.post(sale));
