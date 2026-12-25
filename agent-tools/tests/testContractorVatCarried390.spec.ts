@@ -1282,3 +1282,35 @@ test('390: closes', async (t) => {
   await closeAll();
   t.pass('closed');
 });
+
+test('391: withheld VAT that a return deducted, and nobody booked on 1331', async (t) => {
+  for (const booked of [null, '08-20', '09-10']) {
+    const c = await company();
+    await c.save(['Contractor']);
+    await c.files('2026-07', 1);
+    // 5% of what they are paid, so the return deducts all of it.
+    await c.post('08-05', [
+      ['331', 6400, 'Contractor'],
+      ['33311', -320],
+      ['1121', -6080],
+    ]);
+    if (booked)
+      await c.post(booked, [
+        ['1331', 320],
+        ['6422', -320],
+      ]);
+    await c.sell('10-01', 500);
+    for (const asOf of ['10-10', '11-10']) {
+      const october = (await c.calendar(asOf)).obligations.find(
+        (o: Any) => o.id === 'vn-vat-2026-10'
+      );
+      t.equal(
+        Number(october.unpaid) / T,
+        180,
+        `${booked ? `booked on ${booked}` : 'not booked'}: once, on ${asOf}`
+      );
+    }
+  }
+  await closeAll();
+  t.end();
+});
