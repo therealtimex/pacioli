@@ -12,9 +12,10 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   allGivenBack,
   chargedFor,
-  entriesCounted,
+  entriesLinked,
   rightTotal,
 } from 'models/baseModels/Invoice/returnOfMoved';
+import type { NotCounted } from 'models/baseModels/Invoice/linkedEntries';
 import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -48,6 +49,40 @@ function moneyIn(amount: Money, currency: string, lang: Lang): string {
   return `${grouped}${its ? `${decimal}${its}` : ''}`;
 }
 
+const NOT_COUNTED: Record<
+  Lang,
+  (entry: string, notes: string, why: string) => string
+> = {
+  en: (entry, notes, why) =>
+    `Journal entry ${entry} is linked to ${notes} but isn't counted: ${why}.`,
+  vi: (entry, notes, why) =>
+    `Bút toán ${entry} được liên kết với ${notes} nhưng không được tính: ${why}.`,
+  pl: (entry, notes, why) =>
+    `Zapis ${entry} jest powiązany z ${notes}, ale nie jest uwzględniony: ${why}.`,
+};
+const WHY_NOT: Record<NotCounted, ReturnNote['words']> = {
+  otherInvoice: {
+    en: 'it is linked to another invoice or its return too',
+    vi: 'bút toán còn liên kết với hóa đơn khác hoặc phiếu trả của hóa đơn khác',
+    pl: 'jest powiązany także z inną fakturą lub jej zwrotem',
+  },
+  later: {
+    en: 'its date is after the date of this return',
+    vi: 'ngày của bút toán sau ngày của phiếu trả này',
+    pl: 'ma datę późniejszą niż ten zwrot',
+  },
+  otherAccount: {
+    en: "it is on an account other than the invoice's lines and its VAT",
+    vi: 'bút toán có tài khoản khác với tài khoản các dòng và thuế GTGT của hóa đơn',
+    pl: 'jest na koncie innym niż konta pozycji faktury i jej VAT',
+  },
+  otherAmount: {
+    en: "its VAT isn't what was given back too much, or a part of that",
+    vi: 'thuế GTGT của bút toán không phải là số đã hoàn thừa hoặc một phần số đó',
+    pl: 'jego VAT nie jest kwotą zwróconą w nadmiarze ani jej częścią',
+  },
+};
+
 export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   if (!doc.isReturn || !doc.returnAgainst || !('getReturnTakes' in doc))
     return null;
@@ -66,18 +101,34 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   const sums = await allGivenBack(ret);
   // All of it, and exactly what was charged: nothing to compare.
   if (sums?.given.eq(sums.total)) {
-    const entries = await entriesCounted(ret);
-    if (!entries.length) return null;
-    const its = entries.map(({ name }) => name).join(', ');
-    const of = [...new Set(entries.flatMap(({ notes }) => notes))].join(', ');
+    const linked = await entriesLinked(ret);
+    if (!linked || !(linked.counted.length || linked.not.length)) return null;
+    const its = linked.counted.map(({ name }) => name).join(', ');
+    const of = [...new Set(linked.counted.flatMap((e) => e.notes))].join(', ');
+    const say = (lang: Lang, counts: string) =>
+      [
+        ...(its ? [counts] : []),
+        ...linked.not.map((e) =>
+          NOT_COUNTED[lang](e.name, e.notes.join(', '), WHY_NOT[e.why][lang])
+        ),
+      ].join(' ');
     return {
       kind: 'sums',
       schemaName,
       invoice,
       words: {
-        en: `This return counts ${its}, the journal entry that corrects the VAT of ${of}. Without it, the amounts would be different. Check that entry before you approve this return, and don't cancel it afterwards.`,
-        vi: `Phiếu trả này có tính đến ${its}, bút toán điều chỉnh thuế GTGT của ${of}. Nếu không có bút toán đó, số tiền sẽ khác. Hãy kiểm tra bút toán trước khi duyệt phiếu này, và đừng hủy bút toán sau đó.`,
-        pl: `Ten zwrot uwzględnia ${its}, czyli zapis korygujący VAT z ${of}. Bez niego kwoty byłyby inne. Sprawdź ten zapis, zanim zatwierdzisz zwrot, i nie anuluj go później.`,
+        en: say(
+          'en',
+          `This return counts ${its}, the journal entry that corrects the VAT of ${of}. Without it, the amounts would be different. Check that entry before you approve this return, and don't cancel it afterwards.`
+        ),
+        vi: say(
+          'vi',
+          `Phiếu trả này có tính đến ${its}, bút toán điều chỉnh thuế GTGT của ${of}. Nếu không có bút toán đó, số tiền sẽ khác. Hãy kiểm tra bút toán trước khi duyệt phiếu này, và đừng hủy bút toán sau đó.`
+        ),
+        pl: say(
+          'pl',
+          `Ten zwrot uwzględnia ${its}, czyli zapis korygujący VAT z ${of}. Bez niego kwoty byłyby inne. Sprawdź ten zapis, zanim zatwierdzisz zwrot, i nie anuluj go później.`
+        ),
       },
     };
   }

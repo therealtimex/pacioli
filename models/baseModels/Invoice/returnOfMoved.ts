@@ -25,7 +25,7 @@ import {
 } from './approvedLines';
 import type { MovedLine, StoredTerms } from './approvedLines';
 import type { Invoice } from './Invoice';
-import type { LinkedEntry } from './linkedEntries';
+import type { LinkedEntries, LinkedEntry, NotCounted } from './linkedEntries';
 import { allTogether, returnOverLimit } from './returnLimit';
 
 export class MovedLinesError extends ValidationError {
@@ -133,7 +133,7 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
   // look for the mistake in this return.
   const wrongRest = completion
     ? completion.stranded?.isPositive() ||
-      (await leavesAccounts(ret, original, before, completion.entries))
+      (await leavesAccounts(ret, original, before, completion.linked?.counted))
     : !!(await returnOverLimit(ret));
   if (!vat.length && !wrongRest) return;
   let wrong = before.filter((doc) =>
@@ -157,8 +157,13 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
     : t`This return takes all that is left of ${original.name!}, but ${names} gave back a wrong amount for its goods, and this return can't make up for it. ${open} is still to be given back.`;
   // Where the return of the rest would count it (linkedEntries.ts).
   const entry =
-    vat.length && completion?.entries
-      ? t`Your accountant can put that VAT right with a journal entry between the sales or purchase account and the VAT account, linked to ${names}: this return then counts it.`
+    vat.length && completion?.linked
+      ? [
+          t`Your accountant can put that VAT right with a journal entry between the sales or purchase account and the VAT account, linked to ${names}: this return then counts it.`,
+          ...completion.linked.not.map(
+            ({ name, why }) => `${name} isn't counted: ${WHY_NOT[why]}.`
+          ),
+        ].join(' ')
       : '';
   if ([ret, ...before].some((doc) => doc.tillSession))
     throw new ReturnNotExactError(
@@ -175,6 +180,15 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
     } Otherwise cancel it, then return all of these goods in one return.`
   );
 }
+
+const WHY_NOT: Record<NotCounted, string> = {
+  otherInvoice:
+    'it is linked to another invoice or its return too, and one entry counts for one invoice',
+  later: 'its date is after the date of this return',
+  otherAccount:
+    "it is on an account other than the invoice's lines and its VAT",
+  otherAmount: "its VAT isn't what was given back too much, or a part of that",
+};
 
 /** Whether a line of the invoice is changed, or a return went by one. */
 async function movedAtAll(ret: Invoice, original: Invoice): Promise<boolean> {
@@ -461,9 +475,11 @@ async function notExactWords(
   return t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel it, then return all of these goods in one return.`;
 }
 
-/** The accountant's entries that `ret`, a return of all that is left, counts. */
-export async function entriesCounted(ret: Invoice): Promise<LinkedEntry[]> {
-  return (await ret.getReturnCompletion())?.entries ?? [];
+/** The accountant's entries that a return of all that is left counts, or not. */
+export async function entriesLinked(
+  ret: Invoice
+): Promise<LinkedEntries | null> {
+  return (await ret.getReturnCompletion())?.linked ?? null;
 }
 
 /** Whether no line at its price has the units that `ret` takes. */

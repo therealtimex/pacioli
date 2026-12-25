@@ -142,7 +142,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { carryOver, netsToReturn } from './chargedNets';
 import { countLinkedEntries, lineOfEntry } from './linkedEntries';
-import type { LinkedEntry } from './linkedEntries';
+import type { LinkedEntries } from './linkedEntries';
 import {
   assertLinesAsApproved,
   assertPaidLinesBack,
@@ -3963,9 +3963,9 @@ export abstract class Invoice extends Transactional {
     // A line that the returns before took whole has no line here to make up for
     // what they gave too much or too little of it.
     let stranded = zero;
-    const entries = nets
-      ? await countLinkedEntries(original, earlier, taxes)
-      : [];
+    const linked = nets
+      ? await countLinkedEntries(this, original, earlier, taxes)
+      : null;
     if (nets) {
       lineAmounts = takes.map((list, j) =>
         this.roundToMinorUnit(
@@ -3991,7 +3991,7 @@ export abstract class Invoice extends Transactional {
           : [{ line, net: remainingAmount[line].sub(ownDiscount[line]) }]
       );
       // What an accountant's entry took off the lines' accounts, or put there.
-      const moved = entries.flatMap(({ notes, left }) =>
+      const moved = linked!.counted.flatMap(({ notes, left }) =>
         [...left].flatMap(([account, net]) => {
           const line = lineOfEntry(original, earlier, notes, account);
           return line < 0 ? [] : [{ line, net }];
@@ -4011,7 +4011,7 @@ export abstract class Invoice extends Transactional {
 
     let idx = 0;
     return {
-      ...(nets ? { stranded, entries } : {}),
+      ...(nets ? { stranded, linked: linked! } : {}),
       lineAmounts: lineAmounts.map((a) => a.neg()),
       taxes: [...taxes.values()]
         .filter((t) => !t.amount.isZero())
@@ -6313,7 +6313,7 @@ export interface ReturnCompletion {
    */
   stranded?: Money;
   /** The accountant's entries that are counted in it (linkedEntries.ts). */
-  entries?: LinkedEntry[];
+  linked?: LinkedEntries;
 }
 
 interface AllocLine {

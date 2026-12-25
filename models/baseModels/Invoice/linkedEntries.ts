@@ -3,15 +3,28 @@
  * be cancelled any more. The accountant puts that right with a journal entry
  * linked to it (`links`), and the return of all that is left counts the entry.
  *
- * Counted only as a whole: posted, not cancelled, linked to one of the
- * returns, and on no other accounts than the lines' and the VAT accounts of
+ * Counted only as a whole: posted, not cancelled, not dated after it, linked to one of the
+ * returns and to no other invoice, or it would count for both, and on no other accounts than the lines' and the VAT accounts of
  * the invoice and its returns. Such an entry balances among those, so it can
  * move an amount from one to the other, and never changes what the customer
  * gets back in all. Its VAT has to be what a return gave too much of, no more.
  */
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { toCalendarDate } from 'utils/dates';
+import { ITEM_TABLE } from './approvedLines';
 import type { Invoice } from './Invoice';
+
+/** Why a linked entry isn't counted. */
+export type NotCounted =
+  /** Linked to another invoice, or to its return, as well. */
+  | 'otherInvoice'
+  /** Dated after the return that would count it. */
+  | 'later'
+  /** On an account that is neither a line's nor the VAT's. */
+  | 'otherAccount'
+  /** Its VAT isn't what a return gave back too much of, or part of that. */
+  | 'otherAmount';
 
 export interface LinkedEntry {
   name: string;
@@ -21,28 +34,47 @@ export interface LinkedEntry {
   left: Map<string, Money>;
 }
 
+export interface LinkedEntries {
+  counted: LinkedEntry[];
+  not: { name: string; notes: string[]; why: NotCounted }[];
+}
+
 /** The invoice's VAT that is left, per account and rate (getReturnCompletion). */
 type TaxesLeft = Map<string, { account: string; amount: Money }>;
 
 /**
- * The entries that count, their VAT already put on `taxes`: what is left to
- * put on the lines is each one's `left` on the lines' accounts.
+ * The entries that count in `ret`, their VAT already put on `taxes`: what is
+ * left to put on the lines is each one's `left` on the lines' accounts.
  */
 export async function countLinkedEntries(
+  ret: Invoice,
   original: Invoice,
   earlier: Invoice[],
   taxes: TaxesLeft
-): Promise<LinkedEntry[]> {
+): Promise<LinkedEntries> {
   const vat = new Set([...taxes.values()].map(({ account }) => account));
-  const lines = new Set(
-    [original, ...earlier].flatMap((doc) =>
-      doc.items!.map((item) => item.account as string)
-    )
-  );
-  const out: LinkedEntry[] = [];
-  for (const entry of await linkedEntries(original, earlier)) {
+  const lines = new Set(original.items!.map((item) => item.account as string));
+  const day = toCalendarDate(ret.date as Date | string);
+  const out: LinkedEntries = { counted: [], not: [] };
+  for (const { others, date, ...entry } of await linkedEntries(
+    original,
+    earlier
+  )) {
+    const skip = (why: NotCounted) =>
+      out.not.push({ name: entry.name, notes: entry.notes, why });
+    if (others) {
+      skip('otherInvoice');
+      continue;
+    }
+    if (day && date && date > day) {
+      skip('later');
+      continue;
+    }
     const accounts = [...entry.left.keys()];
-    if (!accounts.every((a) => vat.has(a) !== lines.has(a))) continue;
+    if (!accounts.every((a) => vat.has(a) !== lines.has(a))) {
+      skip('otherAccount');
+      continue;
+    }
     // Which rate of the account isn't said: only where one row can take it.
     const rows = accounts
       .filter((account) => vat.has(account))
@@ -57,10 +89,13 @@ export async function countLinkedEntries(
         );
         return row && !more.length ? { row, amount } : null;
       });
-    if (!rows.length || rows.includes(null)) continue;
+    if (!rows.length || rows.includes(null)) {
+      skip('otherAmount');
+      continue;
+    }
     for (const { row, amount } of rows as NonNullable<typeof rows[0]>[])
       row.amount = row.amount.add(amount);
-    out.push(entry);
+    out.counted.push(entry);
   }
   return out;
 }
@@ -93,7 +128,7 @@ export function lineOfEntry(
 async function linkedEntries(
   original: Invoice,
   notes: Invoice[]
-): Promise<LinkedEntry[]> {
+): Promise<(LinkedEntry & { others: boolean; date: string | null })[]> {
   const { fyo, schemaName } = original;
   if (!notes.length) return [];
   const links = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryLink, {
@@ -104,8 +139,23 @@ async function linkedEntries(
     },
   })) as { parent: string; linkedName: string }[];
   if (!links.length) return [];
+  const names = [original, ...notes].map((doc) => doc.name!);
+  const others = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryLink, {
+        fields: ['parent', 'linkedType', 'linkedName'],
+        filters: { parent: ['in', links.map(({ parent }) => parent)] },
+      })) as { parent: string; linkedType: string; linkedName: string }[]
+    )
+      .filter(
+        ({ linkedType, linkedName }) =>
+          linkedType in ITEM_TABLE &&
+          !(linkedType === schemaName && names.includes(linkedName))
+      )
+      .map(({ parent }) => parent)
+  );
   const posted = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name'],
+    fields: ['name', 'date'],
     filters: {
       name: ['in', [...new Set(links.map(({ parent }) => parent))]],
       submitted: true,
@@ -113,9 +163,9 @@ async function linkedEntries(
     },
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string }[];
-  const out: LinkedEntry[] = [];
-  for (const { name } of posted) {
+  })) as { name: string; date: string }[];
+  const out: Awaited<ReturnType<typeof linkedEntries>> = [];
+  for (const { name, date } of posted) {
     const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
       fields: ['account', 'debit', 'credit'],
       filters: {
@@ -141,6 +191,8 @@ async function linkedEntries(
           .filter(({ parent }) => parent === name)
           .map(({ linkedName }) => linkedName),
         left,
+        others: others.has(name),
+        date: toCalendarDate(date),
       });
   }
   return out;

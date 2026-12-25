@@ -7,9 +7,11 @@
  */
 import test from 'tape';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { withReturnReason } from 'tests/helpers';
 import { returnNote } from '../returnNote';
 import { Case, changed, shop, Shop, tax, typed } from './linesShop384';
 import { Any, closeAll } from './vatCompany287';
+import { day } from './vatGoods287';
 
 const CASES: (Case & { entry: number; code: string })[] = [
   {
@@ -46,13 +48,18 @@ async function entry(
   c: Changed,
   code: string,
   amount: number,
-  { link = c.notes[0] as string | null, from = '' } = {}
+  {
+    link = c.notes[0] as string | null,
+    from = '',
+    also = '',
+    date = '2026-12-08',
+  } = {}
 ) {
   const sale = c.invoice.isSales;
   const line = from || c.invoice.items!.at(-1)!.account!;
   const [debit, credit] = sale ? [line, s.acc(code)] : [s.acc(code), line];
   const { name, draft } = await s.write('create_draft_journal_entry', {
-    date: '2026-12-08',
+    date,
     entryType: 'Journal Entry',
     userRemark: 'VAT given back that was never charged',
     lines: [
@@ -60,7 +67,11 @@ async function entry(
       { account: credit, credit: String(amount) },
     ],
     ...(link
-      ? { links: [{ schemaName: c.invoice.schemaName, name: link }] }
+      ? {
+          links: [link, also].flatMap((of) =>
+            of ? [{ schemaName: c.invoice.schemaName, name: of }] : []
+          ),
+        }
       : {}),
   });
   const its = (name ?? draft?.name) as string;
@@ -98,26 +109,55 @@ test('no other entry counts', async (t) => {
   const [its] = CASES;
   const c = await changed(s, its, true);
   await c.putBack();
-  const refused = async (what: string) =>
+  const refused = async (what: string, name?: string, why = /./) => {
+    const words = await s.refusal(s.note(c.invoice));
     t.match(
-      await s.refusal(s.note(c.invoice)),
+      words,
       /gave back ₫ 10\.000,00 more VAT than was charged/,
       `${what}: still refused`
     );
+    const its = words.split(`${name ?? 'nothing'} isn't counted: `)[1] ?? '';
+    if (name) t.match(its, why, `${what}: the refusal names it`);
+  };
   await entry(s, c, '33311', 10000, { link: null });
   await refused('linked to nothing');
   await entry(s, c, '33311', 10000, { link: c.invoice.name! });
   await refused('linked to the sale itself');
-  await entry(s, c, '33311', 10001);
-  await refused('more VAT than was given too much');
-  await entry(s, c, '33311', 10000, { from: s.acc('131') });
-  await refused("on the customer's account");
-  await entry(s, c, '33311', 10000, { from: s.acc('711') });
-  await refused('on an account that the sale did not post on');
+  const much = await entry(s, c, '33311', 10001);
+  await refused('more VAT than was given too much', much, /^its VAT isn't/);
+  const owed = await entry(s, c, '33311', 10000, { from: s.acc('131') });
+  await refused("on the customer's account", owed, /^it is on an account/);
+  const third = await entry(s, c, '33311', 10000, { from: s.acc('711') });
+  await refused('on an account of nobody', third, /^it is on an account/);
+
+  const other = await changed(s, its, true);
+  const both = await entry(s, c, '33311', 10000, { also: other.notes[0] });
+  await refused('linked to two sales', both, /^it is linked to another/);
+  await other.putBack();
+  t.match(
+    await s.refusal(s.note(other.invoice)),
+    /more VAT than was charged/,
+    'nor does it count for the other sale'
+  );
 
   const name = await entry(s, c, '33311', 10000);
+  const from = (await s.doc('SalesInvoice', c.invoice.name!)) as Invoice;
+  const early = withReturnReason((await from.getReturnDoc()) as Invoice);
+  await early.set('date', day('2026-12-07'));
+  t.ok(
+    (await s.refusal(early.sync())).includes(
+      `${name} isn't counted: its date is after`
+    ),
+    'not in a return dated before it'
+  );
   const rest = await s.note(c.invoice);
   t.equal(-rest.grandTotal!.float, c.open, 'the right one counts');
+  const said = (await returnNote(rest as Any))!.words;
+  for (const l of ['en', 'vi', 'pl'] as const)
+    t.ok(
+      [name, much, owed, third, both].every((its) => said[l].includes(its)),
+      `the approval names it, and those not counted: ${l}`
+    );
   await s.post('JournalEntry', name, 'cancel');
   t.match(
     await s.refusal(s.post('SalesInvoice', rest.name!)),
