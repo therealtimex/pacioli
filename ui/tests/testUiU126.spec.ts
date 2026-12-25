@@ -288,6 +288,50 @@ for (const lang of LANGS)
   });
 
 for (const lang of LANGS)
+  test(`issue 291: tax templates in ${lang}: what 1332's are, while there are none`, async (t) => {
+    for (const type of ['tt133', 'micro']) {
+      asOwner(lang, { country: 'Vietnam', organizationType: type });
+      for (const fixedAssetVat of [true, undefined]) {
+        const page = await mountPage(path.join(pages, 'TaxTemplates.vue'), {
+          route: '/tax-templates',
+          mocks: viewMocks(() => ({
+            taxTemplates: {
+              templates: [
+                {
+                  name: 'VAT-8-IN-TSCD',
+                  totalRate: 8,
+                  details: [{ account: '1332 - Sample', rate: 8 }],
+                  usedBy: [],
+                  lineCount: 0,
+                  defaultFor: [],
+                  frozen: false,
+                  reserved: true,
+                },
+              ],
+            },
+            ...(fixedAssetVat ? { fixedAssetVat } : {}),
+          })),
+        });
+        await settle(6);
+        const [offer, name] = ['tax-fixed-assets', 'tax-asset-name'].map((id) =>
+          flat(page.one(id))
+        );
+        if (fixedAssetVat)
+          t.ok(
+            offer.includes('VAT-10-IN-TSCD') && !/tax\.|[{}]/.test(offer),
+            `${type}: ${offer}`
+          );
+        else t.equal(offer, '', 'nothing once there is one');
+        t.ok(name.includes('8%') && !/tax\.|[{}]/.test(name), name);
+        if (type === 'micro')
+          t.notOk(/133/.test(offer + name), 'no account numbers for the owner');
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+
+for (const lang of LANGS)
   test(`task u126 2 (issue 127): tax templates in ${lang}: none yet says so, and how to get one; some: no empty state`, async (t) => {
     const m = tr(lang);
     asOwner(lang, { country: 'United States' });

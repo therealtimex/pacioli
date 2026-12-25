@@ -26,6 +26,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { sgGstRegistered } from 'models/baseModels/Invoice/singaporeInvoice';
 import { cannotDeductVatOn } from 'models/baseModels/Invoice/vatInCost';
@@ -47,7 +48,14 @@ import {
   SG_GST_KINDS,
   SgGstCode,
 } from 'regional/sg';
-import { parseVatTemplateName, VAT_CATEGORIES_OF_GOODS } from 'regional/vn';
+import {
+  FIXED_ASSET_VAT_ACCOUNT,
+  FIXED_ASSET_VAT_CATEGORIES,
+  fixedAssetVatTemplateName,
+  isFixedAssetCode,
+  parseVatTemplateName,
+  VAT_CATEGORIES_OF_GOODS,
+} from 'regional/vn';
 
 /** Why no template was chosen for a line. */
 export type NoCounterpart =
@@ -82,6 +90,8 @@ export interface CounterpartContext {
   /** How many of a bill's units had come by the end of a day, of how many. */
   receivedBy?: { of: number; units: (day: string) => number };
   party?: string | null;
+  /** The line's account: a fixed asset's takes 1332's template (issue 291). */
+  account?: string | null;
   /** Left out, the party's. */
   currency?: string | null;
   /**
@@ -339,7 +349,12 @@ async function ratesOf(fyo: Fyo, tax: string): Promise<string> {
 }
 
 /** The templates of a side, and those whose side isn't known. */
-export async function templatesFor(fyo: Fyo, side: TaxSide) {
+export async function templatesFor(
+  fyo: Fyo,
+  side: TaxSide,
+  /** The line is booked to a fixed asset: 1332's templates fit it too. */
+  fixedAssets = false
+) {
   const names = (
     (await fyo.db.getAllRaw(ModelNameEnum.Tax, {
       fields: ['name'],
@@ -353,10 +368,68 @@ export async function templatesFor(fyo: Fyo, side: TaxSide) {
       : (n: string) => !SG_CHARGING_CODES.includes(n as SgGstCode);
   const sides = new Map<string, TaxSide | null>();
   for (const name of names) sides.set(name, await taxSideOf(fyo, name));
+  const assets = fixedAssets ? await fixedAssetTemplates(fyo) : null;
   return {
-    fits: names.filter((n) => sides.get(n) === side && charges(n)),
+    fits: names.filter(
+      (n) =>
+        sides.get(n) === side &&
+        charges(n) &&
+        (!isFixedAssetTemplate(fyo, n) || !!assets?.has(n))
+    ),
     sideUnknown: names.filter((n) => sides.get(n) === null),
   };
+}
+
+/** Issue 291: the name of Pacioli's template for input VAT on 1332. */
+const isFixedAssetTemplate = (fyo: Fyo, tax: string): boolean =>
+  isVietnamCompany(fyo) && !!parseVatTemplateName(tax)?.fixedAssets;
+
+/**
+ * Issue 291 (core-dev): the company's templates of those names in the shape
+ * the name says: one row on 1332 at its rate, no payment account. One made in
+ * another shape, before the names were Pacioli's, is never proposed.
+ */
+export async function fixedAssetTemplates(fyo: Fyo): Promise<Set<string>> {
+  const on =
+    isVietnamCompany(fyo) &&
+    (await getAccountByCode(fyo, FIXED_ASSET_VAT_ACCOUNT));
+  if (!on) return new Set();
+  const rows = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['parent', 'account', 'payment_account', 'rate'],
+    filters: {
+      parent: ['in', FIXED_ASSET_VAT_CATEGORIES.map(fixedAssetVatTemplateName)],
+    },
+  })) as {
+    parent: string;
+    account: string;
+    payment_account?: string | null;
+    rate: unknown;
+  }[];
+  return new Set(
+    FIXED_ASSET_VAT_CATEGORIES.filter((category) => {
+      const own = rows.filter(
+        (r) => r.parent === fixedAssetVatTemplateName(category)
+      );
+      return (
+        own.length === 1 &&
+        own[0].account === on.name &&
+        !own[0].payment_account &&
+        Number(own[0].rate) === Number(category)
+      );
+    }).map(fixedAssetVatTemplateName)
+  );
+}
+
+/** Whether a purchase line is booked to a fixed asset (211, 213, 217, 241). */
+export async function onFixedAsset(
+  fyo: Fyo,
+  account: unknown
+): Promise<boolean> {
+  if (!isVietnamCompany(fyo) || typeof account !== 'string' || !account)
+    return false;
+  return isFixedAssetCode(
+    await fyo.getValue(ModelNameEnum.Account, account, 'accountNumber')
+  );
 }
 
 /** Why a kind doesn't carry to the other side. */
@@ -387,7 +460,9 @@ export async function counterpartOf(
   const no = (reason: NoCounterpart, why: string) => ({ reason, why });
   const rates = await ratesOf(fyo, tax);
   const alike: string[] = [];
-  for (const name of (await templatesFor(fyo, ctx.side)).fits)
+  // A sale finds none of them: they are for purchases.
+  const asset = await onFixedAsset(fyo, ctx.account);
+  for (const name of (await templatesFor(fyo, ctx.side, asset)).fits)
     if (kindOf(fyo, name) && (await ratesOf(fyo, name)) === rates)
       alike.push(name);
   // A company's own template has a rate and no kind: the kind of the pack's
@@ -425,7 +500,10 @@ export async function counterpartOf(
       })`
     );
 
-  const matches = alike.filter((name) => kindOf(fyo, name) === kind);
+  const sameKind = alike.filter((name) => kindOf(fyo, name) === kind);
+  // A fixed asset's own template, where the company has added it.
+  const own1332 = sameKind.filter((name) => isFixedAssetTemplate(fyo, name));
+  const matches = own1332.length ? own1332 : sameKind;
   if (matches.length === 1) return { tax: matches[0] };
   return matches.length
     ? no('SEVERAL_FIT', `${matches.join(' and ')} fit alike`)
@@ -546,7 +624,10 @@ export async function chooseLineTaxes(
     // No order's line, or the two agree on a tax for this side.
     if (!itemOther && (orderTax === null || orderTax === itemTax)) continue;
     // A sale's own match turns on that day too, without a tax on the order.
-    const at = orderTax || ctx.side === 'sales' ? await withMovedOn(row) : ctx;
+    const at = {
+      ...(orderTax || ctx.side === 'sales' ? await withMovedOn(row) : ctx),
+      account: row.account,
+    };
 
     const refuse = (reason: NoCounterpart, why: string) =>
       needed.push({
@@ -634,12 +715,20 @@ export async function chooseLineTaxes(
 
   if (needed.length) {
     const lists = await templatesFor(fyo, ctx.side);
+    const assets = await templatesFor(fyo, ctx.side, true);
+    const forAssets = new Set<number>();
+    for (const { line } of ctx.side === 'purchase' ? needed : [])
+      if (await onFixedAsset(fyo, invoice.items?.[line - 1]?.account))
+        forAssets.add(line);
     throw new LineTaxNeededError(
       isSingaporeCompany(fyo)
         ? 'SG_GST_CODE_OTHER_SIDE'
         : 'VAT_TEMPLATE_WRONG_SIDE',
       ctx.side,
-      needed.map((n) => ({ ...n, ...lists }))
+      needed.map((n) => ({
+        ...n,
+        ...(forAssets.has(n.line) ? assets : lists),
+      }))
     );
   }
   return chosen;

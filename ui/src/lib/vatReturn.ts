@@ -237,7 +237,9 @@ export function taxesForSide(
   const other = side === 'sales' ? 'IN' : 'OUT';
   const rank = (n: string) => {
     const m = VAT_TEMPLATE.exec(n);
-    return m ? VAT_ORDER.indexOf(m[1]) : VAT_ORDER.length;
+    if (!m) return 2 * VAT_ORDER.length;
+    // Fixed assets' after the everyday ones, so they aren't taken by habit.
+    return VAT_ORDER.indexOf(m[1]) + (m[3] ? VAT_ORDER.length : 0);
   };
   // ui r185 (Product/UX r183 S4): the rates in their order, 10, 8, 5, 0,
   // then KCT and KKKNT (regional/vn.ts's VAT_CATEGORIES), not by name;
@@ -252,7 +254,8 @@ export function taxesForSide(
     .map((x) => x.n);
 }
 const VAT_ORDER = ['10', '8', '5', '0', 'KCT', 'KKKNT'];
-const VAT_TEMPLATE = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)$/;
+/** With -TSCD: purchase VAT on fixed assets, 1332 (issue 291). */
+const VAT_TEMPLATE = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)(-TSCD)?$/;
 
 /** The first year the Circular 89/2026 form applies in (from 2026-07). */
 export const VAT_RETURN_FIRST_YEAR = 2026;

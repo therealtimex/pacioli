@@ -30,7 +30,11 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { TAX_FILING_CHOICE } from 'models/taxFilingChoices';
 import { ModelNameEnum } from 'models/types';
-import { parseVatTemplateName, vatTemplateName } from 'regional/vn';
+import {
+  fixedAssetVatTemplateName,
+  parseVatTemplateName,
+  vatTemplateName,
+} from 'regional/vn';
 import {
   VN_VAT_CUT,
   VN_VAT_CUT_CATEGORY,
@@ -217,7 +221,10 @@ export const isVatCutTemplate = (tax: unknown): boolean =>
 /** The usual rate's template of the same side: VAT-8-OUT → VAT-10-OUT. */
 export function usualTemplate(tax: string): string | null {
   const parsed = parseVatTemplateName(tax);
-  return parsed && vatTemplateName(VN_VAT_USUAL_CATEGORY, parsed.side);
+  if (!parsed) return null;
+  return parsed.fixedAssets
+    ? fixedAssetVatTemplateName(VN_VAT_USUAL_CATEGORY)
+    : vatTemplateName(VN_VAT_USUAL_CATEGORY, parsed.side);
 }
 
 /** An invoice's own day: a bill's is the supplier's invoice date, if given. */

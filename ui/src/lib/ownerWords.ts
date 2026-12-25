@@ -37,6 +37,8 @@ export const OWNER_WORDED: ReadonlySet<string> = new Set([
   'vatReturn.ties',
   'vatReturn.differs',
   'vatReturn.issue.ledgerDiffers',
+  'tax.fixedAssets.name',
+  'tax.fixedAssets.offer',
   'vatReturn.issue.SALES_ON_OWN_TEMPLATE',
   'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes',
   'vatReturn.changes.why.inputVat',

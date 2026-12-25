@@ -301,7 +301,11 @@ export async function getVatInvoiceList(
     (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as {
       name: string;
     }[]
-  ).filter((t) => parseVatTemplateName(t.name)?.side === side);
+  ).filter((t) => {
+    const parsed = parseVatTemplateName(t.name);
+    // 1332 is read apart, with what is held (issue 291).
+    return parsed?.side === side && !parsed.fixedAssets;
+  });
   const details = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
     fields: ['parent', 'account'],
   })) as { parent: string; account: string }[];

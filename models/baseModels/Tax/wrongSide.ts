@@ -25,11 +25,13 @@ import { isSingaporeCompany, sgGstCodesFor } from 'regional/sg';
 import {
   INPUT_VAT_ACCOUNT,
   OUTPUT_VAT_ACCOUNT,
+  FIXED_ASSET_VAT_ACCOUNT,
+  fixedAssetVatTemplateName,
   parseVatTemplateName,
   vatTemplateName,
 } from 'regional/vn';
 import { toCalendarDate } from 'utils/dates';
-import { counterpartOf, templatesFor } from './counterpartTax';
+import { counterpartOf, onFixedAsset, templatesFor } from './counterpartTax';
 import {
   returnedTaxes,
   sideInName,
@@ -148,7 +150,15 @@ export async function wrongSidesOf(
     const taxSide = sides.get(tax);
     if (!taxSide || taxSide === side || mirrors(row)) continue;
     found.push(
-      await describe(fyo, doc, side, i + 1, String(row.item ?? ''), tax)
+      await describe(
+        fyo,
+        doc,
+        side,
+        i + 1,
+        String(row.item ?? ''),
+        tax,
+        row.account
+      )
     );
     if (found.length >= most) break;
   }
@@ -161,29 +171,43 @@ async function describe(
   side: TaxSide,
   line: number,
   item: string,
-  tax: string
+  tax: string,
+  /** The line's account. */
+  lineAccount: unknown
 ): Promise<WrongSide> {
   const vietnam = isVietnamCompany(fyo);
   const named = sideInName(fyo, tax) !== null;
   const order = ORDERS.includes(doc.schemaName);
   const parsed = vietnam ? parseVatTemplateName(tax) : null;
+  // Pacioli's own only: the returns read those (issues 289 and 291).
+  const fits =
+    named && !vietnam
+      ? [...sgGstCodesFor(side)]
+      : (
+          await templatesFor(
+            fyo,
+            side,
+            side === 'purchase' && (await onFixedAsset(fyo, lineAccount))
+          )
+        ).fits.filter((n) => sideInName(fyo, n));
   let takes: string | null = null;
-  if (parsed)
-    takes = vatTemplateName(parsed.category, side === 'sales' ? 'OUT' : 'IN');
-  else if (!named) {
+  if (parsed) {
+    // A fixed asset's own, where the company has it (issue 291).
+    const asset = fixedAssetVatTemplateName(parsed.category);
+    takes = fits.includes(asset)
+      ? asset
+      : vatTemplateName(parsed.category, side === 'sales' ? 'OUT' : 'IN');
+  }
+  if (!parsed && !named) {
     const found = await counterpartOf(fyo, tax, {
       side,
       date: toCalendarDate(doc.date as Date | string) ?? '',
       party: doc.party as string | undefined,
       currency: doc.currency as string | undefined,
+      account: lineAccount as string | undefined,
     });
     takes = 'tax' in found ? found.tax : null;
   }
-  // Pacioli's own only: the returns read those (issues 289 and 291).
-  const fits =
-    named && !vietnam
-      ? [...sgGstCodesFor(side)]
-      : (await templatesFor(fyo, side)).fits.filter((n) => sideInName(fyo, n));
   const account = named ? null : await wrongAccountOf(fyo, tax, side);
   const other = side === 'sales' ? 'purchases' : 'sales';
   const use = takesWords({ takes, fits, side });
@@ -232,7 +256,12 @@ async function describe(
   const noVat = parsed.category === 'KCT' || parsed.category === 'KKKNT';
   const [template, vat, number, kind] =
     side === 'sales'
-      ? ['purchase', 'input', INPUT_VAT_ACCOUNT, 'sales']
+      ? [
+          'purchase',
+          'input',
+          parsed.fixedAssets ? FIXED_ASSET_VAT_ACCOUNT : INPUT_VAT_ACCOUNT,
+          'sales',
+        ]
       : ['sales', 'output', OUTPUT_VAT_ACCOUNT, 'purchase'];
   return {
     ...base,

@@ -37,11 +37,15 @@ import StateBlock from '../components/ui/StateBlock.vue';
 const tillItems = ref<{ item: string; tax: string; takes: string | null }[]>(
   []
 );
+/** Issue 291: nothing is on 1332 yet: say what the templates for it are. */
+const fixedAssetVat = ref(false);
 const all = useLoad(async () => {
   const got = await api.view<{
     taxTemplates: { templates: TaxTemplate[] };
     tillItems?: { item: string; tax: string; takes: string | null }[];
+    fixedAssetVat?: boolean;
   }>(token(), 'tax-templates');
+  fixedAssetVat.value = !!got.fixedAssetVat;
   tillItems.value = got.tillItems ?? [];
   return got.taxTemplates.templates;
 });
@@ -52,6 +56,10 @@ const block = computed(() => {
   if (!all.data.value) return 'loading';
   return all.data.value.length ? 'ready' : 'empty';
 });
+
+/** VAT-10-IN-TSCD: 10, for its name in words. */
+const assetRate = (name: string) =>
+  /^VAT-(10|8|5)-IN-TSCD$/.exec(name)?.[1] ?? null;
 
 const open = ref<string | null>(null);
 const history = ref<AuditChange[] | null>(null);
@@ -145,6 +153,13 @@ const docRoute = (u: { schemaName: string; name: string }) =>
               t('tax.reserved')
             }}</Badge>
           </div>
+          <p
+            v-if="assetRate(tpl.name)"
+            class="text-sm text-text-muted"
+            data-test="tax-asset-name"
+          >
+            {{ t(plain('tax.fixedAssets.name'), { rate: assetRate(tpl.name)! }) }}
+          </p>
           <ul class="text-sm space-y-0.5">
             <li
               v-for="(d, i) in tpl.details"
@@ -243,5 +258,9 @@ const docRoute = (u: { schemaName: string; name: string }) =>
         </Card>
       </div>
     </StateBlock>
+    <Card v-if="fixedAssetVat" class="p-4 text-sm" data-test="tax-fixed-assets">
+      {{ t(plain('tax.fixedAssets.offer')) }}
+      {{ t('tax.fixedAssets.how') }}
+    </Card>
   </main>
 </template>

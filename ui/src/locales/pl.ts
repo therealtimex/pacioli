@@ -7782,6 +7782,16 @@ export default language({
     'forms.coverage.oneSided': 'Konta ujęte tylko po jednej stronie: {count}',
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
+    'tax.fixedAssets.name':
+      'VAT naliczony {rate}% od środków trwałych (1332)',
+    'tax.fixedAssets.name.owner':
+      'VAT naliczony {rate}% od środków trwałych',
+    'tax.fixedAssets.offer':
+      'Dla środków trwałych wietnamski plan kont ujmuje VAT naliczony na 1332, oddzielnie od towarów i usług na 1331. Deklaracja VAT uwzględnia oba.',
+    'tax.fixedAssets.offer.owner':
+      'Dla środków trwałych księgi ujmują VAT naliczony oddzielnie od VAT od towarów i usług. Deklaracja VAT uwzględnia oba.',
+    'tax.fixedAssets.how':
+      'Jeśli kupujesz środki trwałe, poproś swojego agenta o dodanie VAT-10-IN-TSCD, VAT-8-IN-TSCD lub VAT-5-IN-TSCD.',
     'tax.none.title': 'Nie ma jeszcze szablonów podatków',
     'tax.tillItems':
       'Kasa nie może jeszcze sprzedawać tych pozycji: ich podatek jest dla zakupów. Poproś agenta o poprawienie podatku każdej pozycji (update_item):',

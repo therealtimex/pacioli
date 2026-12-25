@@ -54,9 +54,14 @@ import { Doc } from 'fyo/model/doc';
 import { rowFields, taxRowChange } from 'models/baseModels/Tax/Tax';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { accountSideOf } from 'models/baseModels/Tax/taxSide';
-import { parseVatTemplateName } from 'regional/vn';
+import {
+  categoryRate,
+  FIXED_ASSET_VAT_ACCOUNT,
+  parseVatTemplateName,
+} from 'regional/vn';
 import {
   SG9A_CODES,
   SG_TWO_SIDED_CODES,
@@ -738,10 +743,55 @@ function sgReservedName(code: string, field: string) {
   );
 }
 
+/**
+ * Issue 291: a template for input VAT on fixed assets is the one shape its
+ * name says: one row on 1332 at that rate, no payment account.
+ */
+async function fixedAssetShapeRefusal(
+  fyo: Fyo,
+  name: string,
+  rows: RowResolved[]
+) {
+  const { category } = parseVatTemplateName(name)!;
+  const on = await getAccountByCode(fyo, FIXED_ASSET_VAT_ACCOUNT);
+  const [row] = rows;
+  if (
+    on &&
+    rows.length === 1 &&
+    row.account === on.name &&
+    row.rate === categoryRate(category) &&
+    !row.payment_account
+  )
+    return null;
+  return fieldError(
+    'name',
+    on
+      ? `${name} is the name of Pacioli's template for purchase VAT on fixed assets: one row on ${on.name} at ${category}%, and no payment account. Give it that row, or give yours another name. Nothing was saved.`
+      : `${name} is the name of a template for purchase VAT on fixed assets, on account 1332, which this company's chart doesn't have. Give yours another name. Nothing was saved.`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME' }
+  );
+}
+
+/**
+ * Issue 291 (agent-dev): one of the three names a company adds, in other
+ * letters. Said how to write it: under another name, imports wouldn't take it.
+ */
+function fixedAssetNameAs(name: string) {
+  const exact = name.toUpperCase();
+  const { category } = parseVatTemplateName(exact)!;
+  return fieldError(
+    'name',
+    `Write the name exactly ${exact}, in capitals: Pacioli's template for purchase VAT on fixed assets, one row on ${FIXED_ASSET_VAT_ACCOUNT} at ${category}%, no payment account. Under another name, imports don't take it. Nothing was saved.`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME', name: exact }
+  );
+}
+
 function reservedName(name: string, field: string) {
   return fieldError(
     field,
-    `"${name}" is a Vietnam VAT template name (VAT-<10|8|5|0|KCT|KKKNT>-<OUT|IN>): the VAT invoice list reads the VAT category and side from it, so these names belong to the Vietnam pack; choose another name`,
+    `"${name}" is a Vietnam VAT template name (VAT-<10|8|5|0|KCT|KKKNT>-<OUT|IN>): the VAT invoice list reads the VAT category and side from it, so these names belong to the Vietnam pack; choose another name. Only VAT-10-IN-TSCD, VAT-8-IN-TSCD and VAT-5-IN-TSCD can be added, in a Vietnamese company, for purchase VAT on fixed assets (account ${FIXED_ASSET_VAT_ACCOUNT})`,
     'VALIDATION_ERROR',
     { taxCode: 'RESERVED_NAME' }
   );
@@ -781,7 +831,7 @@ export const createTaxTemplateTool: WriteTool = {
   name: 'create_tax_template',
   kind: 'write',
   description:
-    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), in a Singapore company a template named SRLVG, SRCA-S, ME, TXCA or TXRC-TS (any case) that is not in the shape Pacioli makes it (RESERVED_NAME), a rate over 100, a rate below 0 (VALIDATION_ERROR on details[i].rate) except in a Singapore company\'s TXCA and TXRC-TS, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Singapore (#120 SG9a): a company made before SG9a lacks the GST codes SRLVG (imported low-value goods, 9%), SRCA-S (customer accounting, the supplier\'s side, no GST) and ME (imports with GST suspended, 0%); add each here as setup makes it, named by the code with one row and no payment account: SRLVG on GST-Output at 9, SRCA-S on GST-Output at 0, ME on GST-Input at 0. Singapore (#120 SG9b, preview): two codes post both output and input tax, each a template of two rows in this order, GST-Input at "9" then GST-Output at "-9", no payment account (the supplier is owed the net; the GST nets to zero): TXCA, customer accounting on the buyer\'s side (prescribed goods over S$10,000 from a GST-registered supplier), which setup makes and a company made before SG9b lacks; and TXRC-TS, reverse charge on imported services and low-value goods, which setup never makes: add it only when the owner says the company is under reverse charge (not entitled to full input tax credit, or electing it). In a Vietnamese company, a template that holds sales VAT until payment (paymentAccount 33311) returns `note`: the VAT return counts the sale in its own month all the same. In Singapore, making TXCA or TXRC-TS returns `note` too, for the agent: who the code is for (TXRC-TS: a preview until a Singapore accountant confirms who should use it). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name (except VAT-10-IN-TSCD, VAT-8-IN-TSCD and VAT-5-IN-TSCD, purchase VAT on fixed assets: one row on 1332 at the rate in the name, no payment account; propose one only when the purchase line itself is booked to 211, 213, 217 or 241, never from the name or price of the item; tools and supplies on 153 or 242 stay on 1331; and not in a company that can\'t deduct its VAT: tax group 1 or 2, a household, a landlord, the direct method), a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), in a Singapore company a template named SRLVG, SRCA-S, ME, TXCA or TXRC-TS (any case) that is not in the shape Pacioli makes it (RESERVED_NAME), a rate over 100, a rate below 0 (VALIDATION_ERROR on details[i].rate) except in a Singapore company\'s TXCA and TXRC-TS, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Singapore (#120 SG9a): a company made before SG9a lacks the GST codes SRLVG (imported low-value goods, 9%), SRCA-S (customer accounting, the supplier\'s side, no GST) and ME (imports with GST suspended, 0%); add each here as setup makes it, named by the code with one row and no payment account: SRLVG on GST-Output at 9, SRCA-S on GST-Output at 0, ME on GST-Input at 0. Singapore (#120 SG9b, preview): two codes post both output and input tax, each a template of two rows in this order, GST-Input at "9" then GST-Output at "-9", no payment account (the supplier is owed the net; the GST nets to zero): TXCA, customer accounting on the buyer\'s side (prescribed goods over S$10,000 from a GST-registered supplier), which setup makes and a company made before SG9b lacks; and TXRC-TS, reverse charge on imported services and low-value goods, which setup never makes: add it only when the owner says the company is under reverse charge (not entitled to full input tax credit, or electing it). In a Vietnamese company, a template that holds sales VAT until payment (paymentAccount 33311) returns `note`: the VAT return counts the sale in its own month all the same. In Singapore, making TXCA or TXRC-TS returns `note` too, for the agent: who the code is for (TXRC-TS: a preview until a Singapore accountant confirms who should use it). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -797,8 +847,10 @@ export const createTaxTemplateTool: WriteTool = {
     const name = input.name;
     const negative = negativeRateRefusal(fyo, name, input.details);
     if (negative) throw negative;
-    if (parseVatTemplateName(name.toUpperCase()))
+    const vat = parseVatTemplateName(name.toUpperCase());
+    if (vat && !(vat.fixedAssets && isVietnamCompany(fyo)))
       throw reservedName(name, 'name');
+    if (vat && name !== name.toUpperCase()) throw fixedAssetNameAs(name);
     const sgCode = await sgPackTemplateNamed(fyo, name);
     if (sgCode) throw sgReservedName(sgCode, 'name');
     const taken = (
@@ -821,7 +873,9 @@ export const createTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
-    const shape = sgShapeRefusal(fyo, name, rows, 'name', 'saved');
+    const shape =
+      sgShapeRefusal(fyo, name, rows, 'name', 'saved') ??
+      (vat ? await fixedAssetShapeRefusal(fyo, name, rows) : null);
     if (shape) throw shape;
 
     const auditRecord = await withDbTransaction(fyo, async () => {

@@ -37,7 +37,11 @@ import { InvoiceTaxError } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { storedOrganizationType } from 'models/organizationType';
 import { getCurrencyMinorUnit } from 'utils/currency';
-import { VatCategory, vatTemplateName } from 'regional/vn';
+import {
+  parseVatTemplateName,
+  VatCategory,
+  vatTemplateName,
+} from 'regional/vn';
 import { parseBankAmount } from '../imports/bankLayouts';
 import {
   Units,
@@ -82,6 +86,11 @@ import {
   existingInvoices,
   loadParties,
 } from '../vatInvoicesInBooks';
+import {
+  fixedAssetOn1331Field,
+  FixedAssetOn1331,
+  vatTemplateFor,
+} from '../fixedAssetVat';
 import { VatInCostNote, vatInCostField } from '../vatInCost';
 import { vatOnDirectSalesField } from '../vatOnDirectSale';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
@@ -425,7 +434,12 @@ async function differences(
   }
   const have = new Map<string, Units>();
   for (const row of docs.flatMap((d) => (d.items as Doc[]) ?? [])) {
-    const tax = (row.tax as string) || '';
+    // On 1332 or 1331, the invoice is the same (issue 291).
+    const named = (row.tax as string) || '';
+    const vat = parseVatTemplateName(named);
+    const tax = vat?.fixedAssets
+      ? vatTemplateName(vat.category, vat.side)
+      : named;
     have.set(
       tax,
       (have.get(tax) ?? ZERO) + (parseUnits(moneyToString(row.amount)) ?? ZERO)
@@ -449,29 +463,38 @@ async function differences(
     );
 
   // The VAT per rate (as posted: the stated VAT), and its foreign basis.
-  const taxRows = new Map<number, { row: Doc; amount: Units }>();
+  const taxRows = new Map<
+    number,
+    { row: Doc; amount: Units; several: boolean }
+  >();
   for (const row of docs.flatMap((d) => (d.taxes as Doc[]) ?? [])) {
     const rate = Number(row.rate);
     const amount = parseUnits(moneyToString(row.amount)) ?? ZERO;
-    // One bill has one row for each rate; the parts' are added up.
-    const before = parts ? taxRows.get(rate)?.amount ?? ZERO : ZERO;
-    taxRows.set(rate, { row, amount: before + amount });
+    // The parts' are added up, and so are 1331's and 1332's of one bill.
+    const before = taxRows.get(rate);
+    taxRows.set(rate, {
+      row,
+      amount: (before?.amount ?? ZERO) + amount,
+      several: !!before,
+    });
   }
   const show = (u: Units) => formatUnits(u, 0);
   for (const l of lines) {
     const rate = Number(l.category);
     if (!(rate > 0) || l.vat === ZERO) continue;
-    const { row, amount: got } = taxRows.get(rate) ?? {
-      row: null,
-      amount: ZERO,
-    };
+    const {
+      row,
+      amount: got,
+      several,
+    } = taxRows.get(rate) ?? { row: null, amount: ZERO, several: false };
     taxRows.delete(rate);
     if (got !== l.vat) {
       problems.push(
         `VAT at ${rate}% is ${show(got)}, source says ${show(l.vat)}`
       );
     }
-    if (!row || basis === undefined) continue;
+    // Each of several rows has a part of the basis: not compared.
+    if (!row || several || basis === undefined) continue;
     const had = row.foreignCurrency
       ? `${String(row.foreignNet)} ${String(row.foreignCurrency)} at ${String(
           row.foreignExchangeRate
@@ -591,6 +614,8 @@ async function importVatInvoices(
     /** Issue 258: its 8 % VAT is dated after the rate ended. */
     vatCut?: VatCutNote;
     vatInCost?: VatInCostNote;
+    /** Issue 291: a fixed asset's VAT on 1331, for want of a template. */
+    fixedAssetOn1331?: FixedAssetOn1331;
     /** Issue 340: it looks like another bill (controlFindings, 237). */
     controlFindings?: DocumentFinding[];
     controlFindingsUnavailable?: Unavailable['controlFindingsUnavailable'];
@@ -863,7 +888,8 @@ async function importVatInvoices(
       }
       basis = b;
     }
-    const taxes = await statedTaxes(fyo, cfg.template, cat.lines, basis);
+    const taxOf = await vatTemplateFor(fyo, cfg.template, lineAccount);
+    const taxes = await statedTaxes(fyo, taxOf, cat.lines, basis);
     const book = bookLines(inv, cat);
     // Not in the books yet. The core checks the printed VAT (and the basis) before anything is
     // created, dryRun included: a refusal is listed with its code.
@@ -871,7 +897,7 @@ async function importVatInvoices(
       fyo,
       cfg.schemaName,
       book,
-      cfg.template,
+      taxOf,
       taxes
     );
     if (vatProblem) {
@@ -969,7 +995,7 @@ async function importVatInvoices(
       await row.set('account', lineAccount);
       await row.set('quantity', 1);
       await row.set('rate', fyo.pesa(formatUnits(l.net)));
-      await row.set('tax', vatTemplateName(l.category, cfg.template));
+      await row.set('tax', taxOf(l.category));
       if (l.description) await row.set('description', l.description);
     }
     if (taxes.length) await doc.set('taxes', taxes);
@@ -1018,6 +1044,13 @@ async function importVatInvoices(
       ...(replacesCancelled ? { replacesCancelled } : {}),
       ...(await vatCutField(await fyo.doc.getDoc(cfg.schemaName, name))),
       ...(await vatInCostField(await fyo.doc.getDoc(cfg.schemaName, name))),
+      ...(await fixedAssetOn1331Field(
+        fyo,
+        cfg.template,
+        lineAccount,
+        inv.date!,
+        cat.lines.map((l) => l.category)
+      )),
     });
     addTotals(totals, cat.lines);
   }
@@ -1417,7 +1450,7 @@ async function templateAccount(fyo: Fyo, template: string): Promise<string> {
 /** One tax row per taxed rate, with the printed VAT (and basis) as stated. */
 async function statedTaxes(
   fyo: Fyo,
-  template: 'OUT' | 'IN',
+  taxOf: (category: VatCategory) => string,
   lines: { category: VatCategory; net: Units; vat: Units }[],
   basis: ForeignBasis | null
 ): Promise<DocValueMap[]> {
@@ -1426,10 +1459,7 @@ async function statedTaxes(
     const rate = Number(l.category);
     if (!(rate > 0) || l.vat === ZERO) continue;
     rows.push({
-      account: await templateAccount(
-        fyo,
-        vatTemplateName(l.category, template)
-      ),
+      account: await templateAccount(fyo, taxOf(l.category)),
       rate,
       statedAmount: fyo.pesa(formatUnits(l.vat, 0)),
       ...(basis ?? {}),
@@ -1443,7 +1473,7 @@ async function statedVatProblem(
   fyo: Fyo,
   schemaName: string,
   lines: BookLine[],
-  template: 'OUT' | 'IN',
+  taxOf: (category: VatCategory) => string,
   taxes: DocValueMap[]
 ): Promise<{ code: string; message: string } | null> {
   if (!taxes.length) return null;
@@ -1453,7 +1483,7 @@ async function statedVatProblem(
     const row = (doc.items as Doc[]).at(-1)!;
     await row.set('quantity', 1);
     await row.set('rate', fyo.pesa(formatUnits(l.net)));
-    await row.set('tax', vatTemplateName(l.category, template));
+    await row.set('tax', taxOf(l.category));
   }
   await doc.set('taxes', taxes);
   await doc.runFormulas();
@@ -1704,7 +1734,7 @@ export const importSalesInvoicesTool: WriteTool = {
 export const importPurchaseInvoicesTool: WriteTool = {
   name: 'import_purchase_invoices',
   kind: 'write',
-  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. An invoice in the books in several bills, one for each delivery, is compared with their sum and named in parts. ${COMMON_DESCRIPTION}`,
+  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331; for lines on a fixed asset (211, 213, 217, 241), to 1332 when the company has VAT-<rate>-IN-TSCD (create_tax_template adds it; add it before the import, at each rate you need). A drafted row with fixedAssetOn1331 had no such template: tell the Human its message. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. An invoice in the books in several bills, one for each delivery, is compared with their sum and named in parts. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
     const invoices = checkedVatList(input.content, 'purchase', input.delimiter);

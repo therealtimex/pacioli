@@ -23,16 +23,43 @@ export function vatTemplateName(category: VatCategory, side: 'OUT' | 'IN') {
   return `VAT-${category}-${side}`;
 }
 
-/** The VAT category and side of a template name, or null. */
-export function parseVatTemplateName(
-  name: string
-): { category: VatCategory; side: 'OUT' | 'IN' } | null {
-  const match = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)$/.exec(name);
-  if (!match) {
-    return null;
-  }
+/**
+ * Input VAT on fixed assets (TSCĐ, the chart's word for 1332), issue 291:
+ * templates a company adds when it needs them, never setup's own. Named and
+ * worded by finance-architect, 2026-12-22.
+ */
+export const FIXED_ASSET_VAT_ACCOUNT = '1332';
+export const FIXED_ASSET_VAT_CATEGORIES: readonly VatCategory[] = [
+  '10',
+  '8',
+  '5',
+];
+/** What a line must be booked to before such a template is proposed. */
+const FIXED_ASSET_ACCOUNTS = ['211', '213', '217', '241'];
 
-  return { category: match[1] as VatCategory, side: match[2] as 'OUT' | 'IN' };
+export const isFixedAssetCode = (accountNumber: unknown): boolean =>
+  FIXED_ASSET_ACCOUNTS.some((c) => String(accountNumber ?? '').startsWith(c));
+
+export const fixedAssetVatTemplateName = (category: VatCategory) =>
+  `VAT-${category}-IN-TSCD`;
+
+export interface VatTemplateName {
+  category: VatCategory;
+  side: 'OUT' | 'IN';
+  /** On 1332, for fixed assets; left out otherwise. */
+  fixedAssets?: true;
+}
+
+/** The VAT category and side of a template name, or null. */
+export function parseVatTemplateName(name: string): VatTemplateName | null {
+  const match = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)(-TSCD)?$/.exec(name);
+  if (!match) return null;
+  const category = match[1] as VatCategory;
+  const side = match[2] as 'OUT' | 'IN';
+  if (!match[3]) return { category, side };
+  return side === 'IN' && FIXED_ASSET_VAT_CATEGORIES.includes(category)
+    ? { category, side, fixedAssets: true }
+    : null;
 }
 
 export function categoryRate(category: VatCategory): number {

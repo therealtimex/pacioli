@@ -141,6 +141,17 @@ test('ui r185 1 (Product/UX r183 S4): the rates in their order, 10, 8, 5, 0, KCT
     [...OUT, 'Sample other tax (synthetic)'],
     'a sale: VAT_CATEGORIES’ order, then the rest'
   );
+  const assets = ['VAT-10-IN-TSCD', 'VAT-8-IN-TSCD'];
+  t.deepEqual(
+    taxesForSide([...assets, ...byName], 'purchase', 'Vietnam'),
+    [...IN, ...assets, 'Sample other tax (synthetic)'],
+    'issue 291: fixed assets’ after the everyday ones'
+  );
+  t.deepEqual(
+    taxesForSide(assets, 'sales', 'Vietnam'),
+    [],
+    'and never on a sale'
+  );
   t.deepEqual(
     taxesForSide(
       [

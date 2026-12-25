@@ -303,6 +303,7 @@ import { EINVOICE_STATES } from './tools/einvoice';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
+import { offersFixedAssetVat } from './fixedAssetVat';
 import { tillTaxItems } from './till/tillTaxItems';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
@@ -2349,6 +2350,9 @@ const ROUTES: Record<
     return {
       taxTemplates,
       ...(tillItems.length ? { tillItems } : {}),
+      ...(!q.name && (await serialized(() => offersFixedAssetVat(fyo, today(fyo))))
+        ? { fixedAssetVat: true }
+        : {}),
       // With `name`: the AuditRecords of create_tax_template and
       // update_tax_template for it, oldest first.
       history: one

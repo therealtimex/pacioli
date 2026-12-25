@@ -7184,6 +7184,16 @@ export default language({
     'forms.coverage.oneSided': 'Tài khoản chỉ được lấy một phía: {count}',
     'forms.coverage.leftOut': 'Số liệu không được đưa vào mẫu: {count}',
     'tax.title': 'Mẫu thuế',
+    'tax.fixedAssets.name':
+      'Thuế GTGT đầu vào {rate}% của tài sản cố định (1332)',
+    'tax.fixedAssets.name.owner':
+      'Thuế GTGT đầu vào {rate}% của tài sản cố định',
+    'tax.fixedAssets.offer':
+      'Với tài sản cố định, hệ thống tài khoản ghi thuế GTGT đầu vào trên 1332, tách khỏi hàng hóa và dịch vụ trên 1331. Tờ khai thuế GTGT tính cả hai.',
+    'tax.fixedAssets.offer.owner':
+      'Với tài sản cố định, sổ sách ghi thuế GTGT đầu vào tách riêng khỏi thuế của hàng hóa và dịch vụ. Tờ khai thuế GTGT tính cả hai.',
+    'tax.fixedAssets.how':
+      'Nếu bạn mua tài sản cố định, hãy nhờ trợ lý của bạn thêm VAT-10-IN-TSCD, VAT-8-IN-TSCD hoặc VAT-5-IN-TSCD.',
     'tax.none.title': 'Chưa có mẫu thuế nào',
     'tax.tillItems':
       'Quầy chưa bán được các mặt hàng này: thuế đang đặt cho chúng là loại dùng cho mua vào. Hãy nhờ agent của bạn sửa thuế của từng mặt hàng (update_item):',

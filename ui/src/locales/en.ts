@@ -7352,6 +7352,16 @@ export default language({
     'forms.coverage.oneSided': 'Accounts taken on one side only: {count}',
     'forms.coverage.leftOut': 'Figures left out of the form: {count}',
     'tax.title': 'Tax templates',
+    'tax.fixedAssets.name':
+      'Purchase VAT {rate}% on fixed assets (1332)',
+    'tax.fixedAssets.name.owner':
+      'Purchase VAT {rate}% on fixed assets',
+    'tax.fixedAssets.offer':
+      'For fixed assets, Vietnam’s chart keeps purchase VAT on 1332, apart from goods and services on 1331. The VAT return counts both.',
+    'tax.fixedAssets.offer.owner':
+      'For fixed assets, your books keep purchase VAT apart from that on goods and services. The VAT return counts both.',
+    'tax.fixedAssets.how':
+      'If you buy fixed assets, ask your agent to add VAT-10-IN-TSCD, VAT-8-IN-TSCD or VAT-5-IN-TSCD.',
     'tax.none.title': 'No tax templates yet',
     'tax.tillItems':
       'The till can’t sell these items yet: the tax set on them is for purchases. Have your agent correct each item’s tax (update_item):',
