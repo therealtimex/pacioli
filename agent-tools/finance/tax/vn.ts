@@ -938,7 +938,9 @@ export async function vietnam(
             leftOut -
             (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
             (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
-            v22;
+            v22 +
+            // Withheld earlier and booked now: v22 has it already.
+            above(unbookedBefore(p.from) - unbookedBefore(dayAfter(to)));
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);
@@ -991,10 +993,12 @@ export async function vietnam(
         // Booked in this period, a refund was asked for on an earlier return,
         // so this one can't take it off. The return doesn't read the entry:
         // what the credit doesn't cover any more is to pay.
-        const refund = sum(
-          refunds
-            .filter((x) => x.date >= p.from && x.date <= p.to)
-            .map((x) => x.amount)
+        const refund = above(
+          sum(
+            refunds
+              .filter((x) => x.date >= p.from && x.date <= p.to)
+              .map((x) => x.amount)
+          )
         );
         const credit = above(atFirst - refund);
         const beyondCredit = above(refund - atFirst);

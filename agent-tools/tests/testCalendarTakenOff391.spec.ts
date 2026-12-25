@@ -1096,6 +1096,102 @@ test('391: a refund counts from the first day of its period', async (t) => {
   }
 });
 
+test('391: withheld in one month and booked in another, counted once', async (t) => {
+  // The verifier's: August ends with 100 of the company's own, October owes
+  // 500. While October runs, and once it has ended.
+  type Run = (c: Awaited<ReturnType<typeof company>>) => Promise<unknown>;
+  for (const [what, run, running, ended] of [
+    [
+      'withheld in August, booked in October',
+      async (c) => {
+        await c.withhold('2026-08-20');
+        await c.book('2026-10-10');
+      },
+      80,
+      80,
+    ],
+    [
+      'half of it booked',
+      async (c) => {
+        await c.withhold('2026-08-20');
+        await c.book('2026-10-10', 160);
+      },
+      80,
+      80,
+    ],
+    [
+      'booked in August, withheld in October',
+      async (c) => {
+        await c.book('2026-08-20');
+        await c.withhold('2026-10-10');
+      },
+      80,
+      80,
+    ],
+    [
+      'a contractor paid every month, booked a month later',
+      async (c) => {
+        await c.withhold('2026-08-20');
+        await c.book('2026-10-10');
+        await c.withhold('2026-10-15', 200);
+      },
+      -120,
+      -120,
+    ],
+  ] as [string, Run, number, number][]) {
+    const c = await company(400);
+    await run(c);
+    const now = await c.calendar('2026-10-20');
+    t.equal(now.due('2026-10'), running, `${what}: on 20 October`);
+    const later = await c.calendar('2026-11-05');
+    t.equal(later.due('2026-10'), ended, `${what}: on 5 November`);
+    await closeAll();
+  }
+});
+
+test('391: a refund that a second entry takes back', async (t) => {
+  for (const [what, back, due] of [
+    ['the next day', [['2026-10-06', '1121', 60]], 400],
+    ['of another amount', [['2026-10-06', '1121', 50]], 460],
+    ['from another account: import VAT', [['2026-10-06', '33312', 60]], 460],
+    ['before it: another entry', [['2026-10-02', '1121', 60]], 460],
+    [
+      'twice: the second is another entry',
+      [
+        ['2026-10-06', '1121', 60],
+        ['2026-10-07', '1121', 60],
+      ],
+      400,
+    ],
+  ] as [string, [string, string, number][], number][]) {
+    const c = await company(400);
+    await c.post('2026-10-05', [
+      ['1121', 60],
+      ['1331', -60],
+    ]);
+    for (const [date, code, vat] of back)
+      await c.post(date, [
+        ['1331', vat],
+        [code, -vat],
+      ]);
+    t.equal((await c.calendar('2026-11-05')).due('2026-10'), due, what);
+    await closeAll();
+  }
+  // In a later month it can't take back what October's return went without.
+  const c = await company(400);
+  await c.post('2026-10-05', [
+    ['1121', 60],
+    ['1331', -60],
+  ]);
+  await c.post('2026-11-05', [
+    ['1331', 60],
+    ['1121', -60],
+  ]);
+  const cal = await c.calendar('2026-12-10');
+  t.equal(cal.due('2026-10'), 460, 'a month later: October as before');
+  await closeAll();
+});
+
 test('391: a refund by quarter, and by a named contractor', async (t) => {
   const c = await company(400, '2026-07', 3);
   await c.post('2026-10-05', [

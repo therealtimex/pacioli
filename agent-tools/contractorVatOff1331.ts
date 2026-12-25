@@ -63,6 +63,8 @@ interface Entry {
   /** Off 33311. */
   out: Units;
   refund: boolean;
+  /** The cash, bank, receivable or tax accounts on it. */
+  money: Set<string>;
   /** Against another tax, such as VAT on imports: the company's own. */
   taxed: boolean;
   /** It says of nothing whose it was. */
@@ -310,7 +312,8 @@ export async function contractorVatOff1331(
 /**
  * The refunds of the company's own input VAT: what entries take off 1331 into
  * cash, a bank, a receivable or another tax. Not what is set off against 33311
- * in the entry, nor an entry about a contractor.
+ * in the entry, nor an entry about a contractor. One the other way round, with
+ * the same amount and account, takes an earlier one back: below zero.
  */
 export async function vatRefunds(
   fyo: Fyo,
@@ -319,15 +322,29 @@ export async function vatRefunds(
   bills: BillLeftOut[]
 ): Promise<{ date: string; amount: Units }[]> {
   const entries = (await vatEntries(fyo, output, inputs)).filter(
-    (e) => e.refund && ![...e.parties.keys()].some((p) => contractors.has(p))
+    (e) => ![...e.parties.keys()].some((p) => contractors.has(p))
   );
-  if (!entries.length) return [];
+  if (!entries.some((e) => e.refund)) return [];
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
-  return entries
-    .filter((e) => !links.get(e.name)?.bills.some((b) => theirs.has(b)))
-    .map((e) => ({ date: e.date, amount: above(e.off - above(e.out)) }))
-    .filter((e) => e.amount > ZERO);
+  const ans: { date: string; amount: Units }[] = [];
+  const open: { amount: Units; money: Set<string> }[] = [];
+  for (const e of entries) {
+    if (links.get(e.name)?.bills.some((b) => theirs.has(b))) continue;
+    const amount = above(e.off - above(e.out));
+    if (e.refund && amount > ZERO) {
+      ans.push({ date: e.date, amount });
+      open.push({ amount, money: e.money });
+      continue;
+    }
+    const back = open.findIndex(
+      (x) => x.amount === -e.off && [...e.money].some((a) => x.money.has(a))
+    );
+    if (back < 0) continue;
+    ans.push({ date: e.date, amount: e.off });
+    open.splice(back, 1);
+  }
+  return ans;
 }
 
 /** The journal entries on 33311 or 1331, the first one first. */
@@ -399,10 +416,12 @@ async function vatEntries(
       off: ZERO,
       out: ZERO,
       refund: false,
+      money: new Set<string>(),
       taxed: false,
       opening: openings.has(r.referenceName),
       parties: new Map<string, Units>(),
     };
+    if (refunds.has(r.account)) e.money.add(r.account);
     if (inputs.includes(r.account)) e.off -= debit;
     else if (r.account === output) e.out += debit;
     else if (debit > ZERO && refunds.has(r.account)) e.refund = true;
