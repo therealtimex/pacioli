@@ -6241,8 +6241,10 @@ export default language({
       'Podaj pełne dni, od 1 do {max}.',
     'rules.note.any':
       '„Wszystko, co się księguje” nie obejmuje zamówień zakupu ani budżetów, które niczego nie księgują. Zamówienia zakupu zaznacz osobno. Budżety nie mogą mieć reguły.',
-    'rules.note.payOnly':
-      'Polecenie księgowania też może przenieść pieniądze z konta bankowego lub kasowego albo na nie. Ta reguła nie obejmuje poleceń księgowania: zaznacz je, jeśli ma obejmować.',
+    'rules.note.paysBankCash':
+      'Ta reguła obejmuje też polecenia księgowania, które przenoszą pieniądze na koncie typu Bank lub Gotówka. Pieniądze wypłacone z konta innego typu, takiego jak karta lub portfel, nie są objęte: zaznacz też „Polecenie księgowania”, jeśli mają być. To obejmuje każde polecenie księgowania, także takie, które nie przenosi pieniędzy.',
+    'rules.note.paysBankCashIn':
+      'Ta reguła obejmuje też polecenia księgowania, które przenoszą pieniądze na koncie typu Bank lub Gotówka. Pieniądze wypłacone z konta innego typu lub wpłacone na nie, takiego jak karta lub portfel, nie są objęte: zaznacz też „Polecenie księgowania”, jeśli mają być. To obejmuje każde polecenie księgowania, także takie, które nie przenosi pieniędzy.',
     'rules.note.billTwice':
       'Liczy się i faktura zakupu, i jej płatność, więc zakup za 30 milionów liczy się jako 60. Jeśli tego nie chcesz, zrób osobną regułę dla każdego.',
     'rules.note.saleTwice':
@@ -9997,7 +9999,7 @@ export default language({
     'till.session.cashOutState.rejected':
       'odrzucone, nie zostanie zaksięgowane',
     'till.session.cashOutState.posted': 'zaksięgowane',
-    'till.session.cashOutState.gone': 'usunięte',
+    'till.session.cashOutState.gone': 'usunięte lub anulowane',
     'till.section.counts': 'Stany według nominałów',
     'till.problem.title':
       'Ta część kasowa się nie sumuje. Nie zatwierdzaj jej; poproś o sprawdzenie zmiany.',

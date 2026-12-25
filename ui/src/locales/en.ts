@@ -5910,8 +5910,10 @@ export default language({
       'Give whole days, from 1 to {max}.',
     'rules.note.any':
       '“Everything that posts” doesn’t cover purchase orders or budgets, which post nothing. For purchase orders, tick them too. Budgets can’t have a rule.',
-    'rules.note.payOnly':
-      'A journal entry can also move money out of or into a bank or cash account. This rule doesn’t cover journal entries: tick them too if it should.',
+    'rules.note.paysBankCash':
+      'This rule also holds journal entries that move money on an account of the type Bank or Cash. Money paid from an account of another type, such as a card or a wallet, isn’t covered: tick “Journal entry” too if it should be. That holds every journal entry, also one that moves no money.',
+    'rules.note.paysBankCashIn':
+      'This rule also holds journal entries that move money on an account of the type Bank or Cash. Money paid from or into an account of another type, such as a card or a wallet, isn’t covered: tick “Journal entry” too if it should be. That holds every journal entry, also one that moves no money.',
     'rules.note.billTwice':
       'A bill and its payment are both counted, so a purchase of 30 million counts as 60. Make a rule for each if you don’t want that.',
     'rules.note.saleTwice':
@@ -9474,7 +9476,7 @@ export default language({
     'till.session.cashOutState.approved': 'approved, not posted yet',
     'till.session.cashOutState.rejected': 'rejected, so it won’t post',
     'till.session.cashOutState.posted': 'posted',
-    'till.session.cashOutState.gone': 'discarded',
+    'till.session.cashOutState.gone': 'discarded or cancelled',
     'till.section.counts': 'The counts by note and coin',
     'till.problem.title':
       'This till section doesn’t add up. Don’t approve it; ask for the session to be checked.',

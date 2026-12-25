@@ -5781,8 +5781,10 @@ export default language({
       'Hãy nhập số ngày nguyên, từ 1 đến {max}.',
     'rules.note.any':
       '“Mọi chứng từ ghi sổ” không gồm đơn mua hàng và ngân sách, vì chúng không ghi sổ. Với đơn mua hàng, hãy chọn thêm. Ngân sách không đặt quy tắc được.',
-    'rules.note.payOnly':
-      'Bút toán cũng có thể chuyển tiền ra hoặc vào tài khoản ngân hàng hay tiền mặt. Quy tắc này không gồm bút toán: hãy chọn thêm nếu muốn.',
+    'rules.note.paysBankCash':
+      'Quy tắc này cũng giữ các bút toán làm tiền ra hoặc vào trên tài khoản loại Ngân hàng hay Tiền mặt. Tiền chi từ tài khoản loại khác, như thẻ hay ví điện tử, thì không: hãy chọn thêm “Bút toán” nếu cần. Khi đó mọi bút toán đều cần duyệt, cả bút toán không làm tiền ra vào.',
+    'rules.note.paysBankCashIn':
+      'Quy tắc này cũng giữ các bút toán làm tiền ra hoặc vào trên tài khoản loại Ngân hàng hay Tiền mặt. Tiền chi từ hoặc thu vào tài khoản loại khác, như thẻ hay ví điện tử, thì không: hãy chọn thêm “Bút toán” nếu cần. Khi đó mọi bút toán đều cần duyệt, cả bút toán không làm tiền ra vào.',
     'rules.note.billTwice':
       'Hóa đơn mua và khoản thanh toán của nó đều được tính, nên một lần mua 30 triệu tính thành 60. Nếu không muốn vậy, hãy đặt một quy tắc cho mỗi loại.',
     'rules.note.saleTwice':
@@ -9269,7 +9271,7 @@ export default language({
     'till.session.cashOutState.approved': 'đã duyệt, chưa ghi sổ',
     'till.session.cashOutState.rejected': 'đã bị từ chối, sẽ không ghi sổ',
     'till.session.cashOutState.posted': 'đã ghi sổ',
-    'till.session.cashOutState.gone': 'đã hủy',
+    'till.session.cashOutState.gone': 'đã bỏ hoặc đã hủy',
     'till.section.counts': 'Số đếm theo mệnh giá',
     'till.problem.title':
       'Phần quầy này không khớp số. Đừng phê duyệt; hãy yêu cầu kiểm tra lại ca.',

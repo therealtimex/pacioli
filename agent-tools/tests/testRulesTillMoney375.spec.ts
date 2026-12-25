@@ -518,6 +518,81 @@ withCompany('375: its entry asked for in a batch', async (t, c) => {
   );
 });
 
+// Verifier's verdict 1, S3-1: CASH_OUT_RECORDED's own advice, followed.
+withCompany(
+  '375: its entry posted and cancelled, then another amount',
+  async (t, c) => {
+    await till(c);
+    const payable = await c.leaf({ accountType: 'Payable' });
+    await c.rules(...SPLIT(c));
+    const asked = await session(c, 6, 15);
+    const out = await asked.close(0, { account: payable, amount: '1500' });
+    const was = out.preview.cashOutLeft.entry as string;
+    await c.decide((await c.request(was, 'JournalEntry')).approval.id);
+    await c.post(was, 'JournalEntry');
+    t.equal(
+      await reasonOf(() =>
+        asked.close(0, { account: payable, amount: '1200' })
+      ),
+      'BUSINESS_RULE_VIOLATION CASH_OUT_RECORDED',
+      'posted: another amount is refused'
+    );
+    const cancel = await c.request(was, 'JournalEntry', { action: 'cancel' });
+    await c.decide(cancel.approval.id);
+    await c.tool('cancel_document', { schemaName: 'JournalEntry', name: was });
+    const row = async (name: string) =>
+      (await c.knex('JournalEntry').where({ name }))[0] as Any;
+    t.equal(Number((await row(was))?.cancelled), 1, 'then cancelled');
+    const fixed = await asked.close(0, { account: payable, amount: '1200' });
+    const header = await headerOf(c, fixed.batch.id);
+    t.ok(
+      header.cashOutLeft?.entry && header.cashOutLeft.entry !== was,
+      'asked again with another amount: accepted, a new entry'
+    );
+    const now = await row(header.cashOutLeft.entry);
+    t.deepEqual(
+      [Number(now?.submitted), Number(now?.cancelled)],
+      [0, 0],
+      'drafted, not posted'
+    );
+    t.deepEqual(
+      header.cashOutBefore?.map((b: Any) => [b.account, b.amount]),
+      [[payable, '1500.00']],
+      'the cancelled one is in what was asked for before'
+    );
+  }
+);
+
+// Verifier's verdict 1: a rejected entry is still a draft, and is drafted again.
+withCompany('375: its entry rejected, then another amount', async (t, c) => {
+  await till(c);
+  const payable = await c.leaf({ accountType: 'Payable' });
+  await c.rules(...SPLIT(c));
+  const asked = await session(c, 6, 15);
+  const out = await asked.close(0, { account: payable, amount: '1500' });
+  const was = out.preview.cashOutLeft.entry as string;
+  await c.decide(
+    (
+      await c.request(was, 'JournalEntry')
+    ).approval.id,
+    'owner',
+    'reject'
+  );
+  const fixed = await asked.close(0, { account: payable, amount: '1200' });
+  const header = await headerOf(c, fixed.batch.id);
+  t.equal(
+    await entryRow(c, was),
+    null,
+    'the rejected draft is drafted again, not left beside the new one'
+  );
+  t.ok(header.cashOutLeft?.entry, 'and the session names its new entry');
+  t.deepEqual(
+    header.cashOutBefore?.map((b: Any) => b.amount),
+    ['1500.00'],
+    'the 1,500 signed'
+  );
+});
+
 withCompany('375: its entry rejected in a batch', async (t, c) => {
   await till(c);
   const payable = await c.leaf({ accountType: 'Payable' });

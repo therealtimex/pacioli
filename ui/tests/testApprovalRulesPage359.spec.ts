@@ -252,9 +252,14 @@ test('359 page: the first rule, written, checked and saved with a reason', async
     await tick(page, 'rule-person', ['owner', MAI.id]);
     await type(page.one('rule-above'), '50000000');
     t.equal(page.text('rule-above-typed'), '50,000,000 VND', 'read back');
+    // Issue 375: what a rule on payments holds, and what it doesn't.
     t.ok(
-      page.text('rule-notes').includes('This rule doesn’t cover journal'),
-      'what it doesn’t cover'
+      page
+        .text('rule-notes')
+        .includes(
+          'This rule also holds journal entries that move money on an account of the type Bank or Cash. Money paid from an account of another type'
+        ),
+      'what it holds and what it doesn’t'
     );
     const lan = page
       .byTest('rule-person')
@@ -877,21 +882,21 @@ test('359: what a rule doesn’t cover, or counts twice', (t) => {
     'orderTwice',
     'walkIn',
   ]);
-  t.deepEqual(ruleNotes(r('submit:Payment:pay'), true), ['payOnly']);
+  t.deepEqual(ruleNotes(r('submit:Payment:pay'), true), ['paysBankCash']);
   t.deepEqual(
     ruleNotes(r('submit:Payment:pay', 'submit:JournalEntry'), true),
     []
   );
   t.deepEqual(
     ruleNotes(r('submit:Payment:receive', 'submit:PurchaseInvoice'), false),
-    ['payOnly'],
+    ['paysBankCashIn'],
     'money in and a bill aren’t one purchase'
   );
   const each = {
     ...r('submit:Payment:pay', 'submit:PurchaseInvoice'),
     together: 0,
   };
-  t.deepEqual(ruleNotes(each, true), ['payOnly'], 'nothing is added up');
+  t.deepEqual(ruleNotes(each, true), ['paysBankCash'], 'nothing is added up');
   t.end();
 });
 

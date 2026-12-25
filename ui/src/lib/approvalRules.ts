@@ -151,8 +151,14 @@ export function ruleNotes(rule: RuleToSave, hasTill: boolean): string[] {
   const notes: string[] = [];
   const all = rule.kinds.some((k) => k.schemaName === 'any');
   if (all && !has(rule, 'confirm', 'PurchaseOrder')) notes.push('any');
+  // Issue 375: a rule on payments holds money that entries move on Bank or
+  // Cash accounts; the note says what it doesn't (the release notes' Look 3).
   if (has(rule, 'submit', 'Payment') && !has(rule, 'submit', 'JournalEntry'))
-    notes.push('payOnly');
+    notes.push(
+      has(rule, 'submit', 'Payment', 'receive')
+        ? 'paysBankCashIn'
+        : 'paysBankCash'
+    );
   const sums = rule.above !== null && rule.together > 0;
   if (sums) {
     const bill = has(rule, 'submit', 'PurchaseInvoice');
