@@ -202,7 +202,10 @@ function logRefused(certificate: string, why: string) {
   lastRefused = what;
   // eslint-disable-next-line no-console
   console.error(
-    `[pacioli] approval listener: refused a connection: ${why}. Its certificate: ${certificate}`
+    `[pacioli] approval listener: refused a connection: ${why.replace(
+      /\.$/,
+      ''
+    )}. Its certificate: ${certificate}`
   );
 }
 

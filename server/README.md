@@ -101,6 +101,17 @@ set. Until then it refuses every connection and logs the fingerprint of the
 certificate it was shown, and why. If it can't start, the rest of Pacioli runs
 on and `GET /api/approvals/passkeys` says why.
 
+**In this order:**
+
+1. Make the web server's certificate, on the web server ("The web server" below).
+2. Copy `pacioli-client.pem`, never the key, to the machine that runs Pacioli,
+   and make the System admin's list from it.
+3. Start Pacioli with `PACIOLI_APPROVAL_PORT`. It makes its own certificate.
+4. Give that one to the web server, and set the web server up.
+5. Shut this machine out at the web server's front, and check it (below).
+6. The owner sets the address and the web server's fingerprint in Settings,
+   Passkeys, and then registers the first passkey at that address.
+
 **The System admin's list** is `/etc/pacioli/approval-web-servers`: one SHA-256
 fingerprint a line, with `#` for comments. Make it as root:
 
@@ -131,9 +142,25 @@ sudo chmod 644 /etc/pacioli/approval-web-servers
 - **Windows:** there is no approval listener for now. Pacioli can't tell there
   who may change the file.
 
-The web server therefore needs a certificate and key for this one purpose. The
-account that runs Pacioli and the agents must not be able to read that key:
-whoever has it can reach the listener. For nginx:
+**The web server** therefore needs a certificate and key for this one purpose.
+The account that runs Pacioli and the agents must not be able to read that key:
+whoever has it can reach the listener. Make both on the web server:
+
+```sh
+sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -days 3650 -subj /CN=pacioli-web-server \
+  -keyout /etc/nginx/pacioli-client.key -out /etc/nginx/pacioli-client.pem
+```
+
+It trusts exactly Pacioli's own certificate. Take that out of
+`approval-listener.pem`, as the account that runs Pacioli, and copy the new file
+to `/etc/nginx/pacioli-approvals.pem`. The key in the old one stays where it is:
+
+```sh
+openssl x509 -in approval-listener.pem -out pacioli-approvals.pem
+```
+
+For nginx (tried with 1.26):
 
 ```nginx
 server {
@@ -146,7 +173,7 @@ server {
     proxy_set_header Host $http_host;             # the address the owner set
     proxy_ssl_certificate     /etc/nginx/pacioli-client.pem;
     proxy_ssl_certificate_key /etc/nginx/pacioli-client.key;
-    # the certificate from approval-listener.pem, without its key
+    # Pacioli's own certificate, taken out of approval-listener.pem
     proxy_ssl_trusted_certificate /etc/nginx/pacioli-approvals.pem;
     proxy_ssl_verify on;
     proxy_ssl_name pacioli-approvals;
