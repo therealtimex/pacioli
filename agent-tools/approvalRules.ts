@@ -1513,6 +1513,14 @@ export const unverifiedRules = (s: Unverified) =>
     { reason: s.why }
   );
 
+/** Issue 378: when the first rules were set; null in a company without any. */
+export async function firstRulesSetAt(fyo: Fyo): Promise<string | null> {
+  const { chain, signed } = await read(fyo);
+  const versions = chain.length ? chain : signed;
+  const first = versions[versions.length - 1] as Row | undefined;
+  return first ? String(first.setAt) : null;
+}
+
 /**
  * What was approved without the rules since the company has some: this
  * Pacioli names a version in every decision, so an older one was run on the
