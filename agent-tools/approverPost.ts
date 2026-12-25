@@ -26,6 +26,7 @@ import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { withTaxRates } from './approvalTaxRates';
 import { withForeignLines } from './foreignLines';
+import { withRateCheck } from './rateCheck';
 import {
   BatchDocumentRef,
   consumeApprovalRef,
@@ -110,6 +111,8 @@ export async function requestFromUi(
       // Task pr1: each rate in its tax rows; outside what is signed.
       ...(await withTaxRates(fyo, out.record)),
       ...withForeignLines(fyo, out.record),
+      // Issue 378: its rate beside the books'; display only.
+      ...(await withRateCheck(fyo, out.record)),
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),

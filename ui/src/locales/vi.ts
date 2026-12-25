@@ -1421,6 +1421,16 @@ export default language({
     'rate.dongFor': '{rate} đồng cho 1 {currency}',
     'rate.for': '{rate} {books} cho 1 {currency}',
     // Issue 318: an approval's lines in another currency.
+    'rateCheck.own':
+      'Tỷ giá trong chứng từ này: {rate}.',
+    'rateCheck.books':
+      'Tỷ giá trên sổ: {rate}. Lấy từ chứng từ này, ngày {date}:',
+    'rateCheck.none':
+      'Trên sổ chưa có tỷ giá {currency} để so sánh. Hãy đối chiếu với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng trước khi duyệt.',
+    'rateCheck.below':
+      'Hai tỷ giá lệch nhau hơn 5%: tính bằng {currency}, chứng từ này có giá trị thấp hơn so với tỷ giá trên sổ. Hãy đối chiếu tỷ giá với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng trước khi duyệt.',
+    'rateCheck.above':
+      'Hai tỷ giá lệch nhau hơn 5%: tính bằng {currency}, chứng từ này có giá trị cao hơn so với tỷ giá trên sổ. Hãy đối chiếu tỷ giá với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng trước khi duyệt.',
     'foreignLines.title': 'Số tiền bằng loại tiền khác',
     'foreignLines.titleCancel':
       'Số tiền bằng loại tiền khác, như bút toán đã ghi',
@@ -6616,6 +6626,12 @@ export default language({
       'Số được tính: số tiền chi ra từ tài khoản ngân hàng và tiền mặt, {amount}, kể cả khoản chuyển giữa hai tài khoản đó.',
     'rules.request.counted.moneyIn':
       'Số được tính: số tiền thu vào tài khoản ngân hàng và tiền mặt, {amount}.',
+    'rules.request.atBooks':
+      'Số này tính theo tỷ giá trên sổ, {rate}: tỷ giá của chứng từ cho số thấp hơn 5% trở lên.',
+    'rules.request.noRate':
+      'Chưa có chứng từ {currency} nào được tính để so tỷ giá, nên chứng từ này được coi là vượt mọi hạn mức. Chỉ một lần: khi một chứng từ được người có tên trong các quy tắc này duyệt và đã ghi sổ, các chứng từ sau sẽ được so với nó.',
+    'rules.request.togetherAtBooks':
+      'theo tỷ giá trên sổ',
     'rules.request.unknown':
       'một số tiền không đọc được',
     'rules.request.who':

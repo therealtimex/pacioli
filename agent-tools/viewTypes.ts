@@ -227,6 +227,27 @@ export interface ForeignLineView {
   posted?: string;
 }
 
+/**
+ * Issue 378: a foreign document's rate beside the books' (rateCheck.ts), one
+ * for each currency in it. Display only.
+ */
+export interface RateCheckView {
+  currency: string;
+  /** Its own; of a journal entry's lines the farthest from the books'. */
+  own: NonNullable<ForeignLineView['rate']>;
+  /** Null: no document gives one yet. */
+  books:
+    | (NonNullable<ForeignLineView['rate']> & {
+        /** The posted document that gives it. */
+        document: { schemaName: string; name: string; date: string };
+      })
+    | null;
+  /** More than 5 percent apart. */
+  warning?: 'RATE_FAR_FROM_BOOKS';
+  /** With the warning: the document's own rate is below or above. */
+  direction?: 'below' | 'above';
+}
+
 /** Issue 318: a signed journal entry's foreign lines (foreignLines.ts). */
 export interface ForeignLinesView {
   lines: ForeignLineView[];
@@ -1078,6 +1099,8 @@ export interface ApprovalView extends RulesView {
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
    */
   foreignLines?: ForeignLinesView;
+  /** Issue 378: its rate beside the books', while it can still post. */
+  rateCheck?: RateCheckView[];
   /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent
@@ -1890,6 +1913,8 @@ export interface BatchItemView extends DocumentFacts {
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
    */
   foreignLines?: ForeignLinesView;
+  /** Issue 378: its rate beside the books', while it can still post. */
+  rateCheck?: RateCheckView[];
   /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent

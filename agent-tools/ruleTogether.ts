@@ -619,7 +619,7 @@ async function under(
   let { moved } = o;
   if (o.foreign) {
     own = await countedAtBooks(fyo, { ...o, content: o.foreign }, own, at);
-    moved = moved && (await movedAtBooks(moved, at));
+    moved = moved && (await movedAtBooks(fyo, moved, at));
   }
   const c = largestCounted(
     rule.kinds.flatMap(

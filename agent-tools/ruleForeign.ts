@@ -26,7 +26,13 @@ import { documentContentOf } from './approvals';
 import type { RateRule } from './booksRate';
 import { belowBooks, booksRateOf, lineRate } from './booksRate';
 import type { Units } from './decimal';
-import { formatUnits, parseUnits, WHOLE, ZERO } from './decimal';
+import {
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  WHOLE,
+  ZERO,
+} from './decimal';
 import type { Judged } from './ruleCounted';
 import { INVOICES } from './ruleCounted';
 import type { Moved } from './ruleMoney';
@@ -170,7 +176,7 @@ export class BooksRates {
 }
 
 export class Rates {
-  constructor(private read: (currency: string) => Promise<BooksRate | null>) {}
+  constructor(readonly read: (currency: string) => Promise<BooksRate | null>) {}
 
   /** `NoRate` when no document gives one. */
   async of(currency: string): Promise<{ books: BooksRate; rate: Units }> {
@@ -218,6 +224,9 @@ async function orWithout<T>(
 
 const higher = (own: Units | null, books: Units) =>
   own !== null && own > books ? own : books;
+/** Rounded as the company's currency is kept. */
+const inCents = (fyo: Fyo, amount: Units) =>
+  roundHalfAwayFromZero(amount, currencyDecimals(companyCurrency(fyo)));
 const atRate = (amount: Units, rate: Units) => (amount * rate) / WHOLE;
 /** `worked` where `posted` is more than 5 percent below it, else null. */
 const tooLow = (posted: Units, worked: Units) =>
@@ -258,7 +267,7 @@ export async function countedAtBooks(
       return at
         ? {
             ...own,
-            amount: formatUnits(at.amount),
+            amount: formatUnits(inCents(fyo, at.amount)),
             why: 'BOOKS_RATE',
             booksRate: at.books,
           }
@@ -312,7 +321,11 @@ async function debitsAtBooks(
 }
 
 /** What an entry moves, as a rule counts it at its `rates`. */
-export async function movedAtBooks(moved: Moved, rates: Rates): Promise<Moved> {
+export async function movedAtBooks(
+  fyo: Fyo,
+  moved: Moved,
+  rates: Rates
+): Promise<Moved> {
   const { foreign } = moved;
   if (!foreign) return moved;
   const why: NonNullable<Moved['why']> = { ...moved.why };
@@ -323,7 +336,7 @@ export async function movedAtBooks(moved: Moved, rates: Rates): Promise<Moved> {
       async () => {
         const at = await wayAtBooks(foreign, way, posted, rates);
         if (at) why[way] = { why: 'BOOKS_RATE', booksRate: at.books };
-        return at ? at.amount : posted;
+        return at ? inCents(fyo, at.amount) : posted;
       },
       (no) => {
         why[way] = no.why;

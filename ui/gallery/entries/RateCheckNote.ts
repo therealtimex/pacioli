@@ -1,0 +1,86 @@
+import { h } from 'vue';
+import type { RateCheckView } from '../../../agent-tools/viewTypes';
+import RateCheckNote from '../../src/components/RateCheckNote.vue';
+import { as, SIGNED_IN } from '../as';
+import { LONG_WORD } from '../demo';
+import { far, near, noRate } from '../rateCheck';
+import { defineEntry } from '../types';
+
+/** Issue 378: a document's rate beside the books'. */
+const shown =
+  (rates: RateCheckView[], lang?: 'vi' | 'pl', currency = 'VND') =>
+  () =>
+    as({ ...SIGNED_IN.vnOwner, lang }, () =>
+      h(RateCheckNote, { rates, currency })
+    );
+
+export default defineEntry({
+  id: 'rate-check-note',
+  title: 'Approvals: the exchange rate beside the books’',
+  group: 'Document',
+  source: 'RateCheckNote.vue',
+  about:
+    'The rate of a document in another currency on its approval and in a batch (issue 378), beside the books’ rate and the document that one comes from. More than 5 percent apart, a notice says whether the amount is lower or higher at this rate, and what to check it against. Nothing shows for a document in the company’s own currency, or once it posted.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Far below the books’ rate',
+      render: shown([far('below')]),
+    },
+    {
+      id: 'above',
+      kind: 'other',
+      label: 'Far above it',
+      render: shown([far('above')]),
+    },
+    {
+      id: 'near',
+      kind: 'other',
+      label: 'Within 5 percent: no notice',
+      render: shown([near()]),
+    },
+    {
+      id: 'none',
+      kind: 'other',
+      label: 'The first document in that currency',
+      render: shown([noRate()]),
+    },
+    {
+      id: 'two',
+      kind: 'other',
+      label: 'An entry in two currencies',
+      render: shown([far('below'), { ...noRate(), currency: 'JPY' }]),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A document’s name in one unbroken word',
+      render: shown([
+        far('below', {
+          schemaName: 'SalesInvoice',
+          name: LONG_WORD,
+          date: '2026-07-01',
+        }),
+      ]),
+    },
+    {
+      id: 'vi',
+      kind: 'other',
+      label: 'In Vietnamese',
+      render: shown([far('below'), noRate()], 'vi'),
+    },
+    {
+      id: 'pl',
+      kind: 'other',
+      label: 'In Polish',
+      render: shown([far('above'), noRate()], 'pl'),
+    },
+  ],
+  notApplicable: {
+    focus: 'Only a plain link.',
+    disabled: 'Nothing to act on.',
+    loading: 'Shown with the page’s data, never on its own.',
+    error: 'The page shows its own errors.',
+  },
+});

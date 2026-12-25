@@ -28,6 +28,7 @@ import { withDateGoes } from '../dateGoes';
 import { withCashCost } from '../notByBank';
 import { withTaxRates } from '../approvalTaxRates';
 import { withForeignLines } from '../foreignLines';
+import { withRateCheck } from '../rateCheck';
 import { withTaxChosen } from '../taxChosen';
 import { approvalFixedAssetWarnings } from '../fixedAssetDraftWarnings';
 import { AgentToolError, fieldError } from '../errors';
@@ -127,6 +128,8 @@ export const requestApproval: WriteTool = {
       ...(await describeApproval(fyo, out.record)),
       ...(await withTaxRates(fyo, out.record)),
       ...withForeignLines(fyo, out.record),
+      // Issue 378: its rate beside the books'; display only.
+      ...(await withRateCheck(fyo, out.record)),
       ...(await withTaxChosen(fyo, out.record)),
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(fyo, out.record)),
@@ -190,6 +193,8 @@ export const getApprovalTool: ReadTool = {
       ...(await describeApproval(ctx.fyo, record)),
       ...(await withTaxRates(ctx.fyo, record)),
       ...withForeignLines(ctx.fyo, record),
+      // Issue 378: its rate beside the books'; display only.
+      ...(await withRateCheck(ctx.fyo, record)),
       // Issue 256: a tax Pacioli chose, from the recorded call.
       ...(await withTaxChosen(ctx.fyo, record)),
       // Issues 201, 197: what it does to loyalty points, likewise.

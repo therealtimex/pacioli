@@ -95,7 +95,7 @@ withCompany('378: the rate rose before it posts', async (t, c) => {
   );
   t.ok(
     said.message.includes(
-      `The books' rate of EUR is now 33.00 (SalesInvoice ${from})`
+      `The books' rate of EUR is now 33.00 for 1 EUR (SalesInvoice ${from})`
     ) && said.message.includes('Change nothing, also not its rate'),
     said.message
   );

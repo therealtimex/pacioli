@@ -218,6 +218,7 @@ import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withForeignLines } from './foreignLines';
+import { rateChecker } from './rateCheck';
 import { withTaxChosen } from './taxChosen';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
 import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
@@ -2491,6 +2492,8 @@ export async function describeBatch(
       : [];
   // Issue 237: open control findings per item, read live; information only
   // (not in batchHash, never a condition of posting).
+  // Issue 378: the rules and the books' rates read once for all of them.
+  const rateCheck = rateChecker(fyo, items);
   const findings = options.items
     ? await controlFindingsIn(fyo, items)
     : new Map<string, Awaited<ReturnType<typeof withControlFindings>>>();
@@ -2716,6 +2719,16 @@ export async function describeBatch(
               ...(findings.get(i.id) ?? {}),
               // Issue 318: its lines in another currency, from the snapshot.
               ...withForeignLines(fyo, i),
+              // Issue 378: its rate beside the books'; display only.
+              ...(await rateCheck({
+                schemaName: i.schemaName,
+                name: i.name,
+                action: batch.action,
+                snapshot: i.snapshot,
+                open:
+                  !i.consumedAt &&
+                  ['pending', 'approved'].includes(batch.status),
+              })),
               // Issue 256: a tax Pacioli chose, from the recorded call.
               ...(await withTaxChosen(fyo, {
                 schemaName: i.schemaName,

@@ -91,6 +91,7 @@ import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import ForeignLinesNote from '../components/ForeignLinesNote.vue';
+import RateCheckNote from '../components/RateCheckNote.vue';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import SourceFiles from '../components/SourceFiles.vue';
@@ -1741,6 +1742,13 @@ const typeName = (
                   "
                   :cancel="batch.action === 'cancel'"
                   :limit="open.has(item.position) ? null : 3"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 378: its rate beside the books', before the decision. -->
+                <RateCheckNote
+                  v-if="item.rateCheck"
+                  :rates="item.rateCheck"
+                  :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 231 (Product/UX S3-5): a journal entry's related

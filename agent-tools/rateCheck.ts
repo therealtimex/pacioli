@@ -1,0 +1,150 @@
+/**
+ * Issue 378, B: a foreign document's rate beside the books' rate, on its
+ * request and in a batch, before somebody approves it. More than 5 percent
+ * apart is said, with the direction: `below` counts at the books' rate where
+ * a rule covers the document, `above` costs or brings in more than at the
+ * books' rate. Display only: nothing here is signed, stored or refused.
+ *
+ * - **Compared with** the highest books' rate of the rules that cover the
+ *   document up to an amount (booksRate.ts), as they count at it. In a company
+ *   without rules, or where none covers it: the highest on any document that
+ *   a person approved, over the same days.
+ * - **A journal entry** has a rate per line: each currency's is the one that
+ *   is farthest from the books' rate.
+ * - Only while it can still post, and not for a cancel, which changes no rate.
+ */
+import type { Fyo } from 'fyo';
+import {
+  companyCurrency,
+  currencyDecimals,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
+import { documentContentOf } from './approvals';
+import type { RateRule } from './booksRate';
+import { lineRate, RATE_TOLERANCE_PERCENT } from './booksRate';
+import type { Units } from './decimal';
+import { formatUnits, parseUnits, ZERO } from './decimal';
+import { AgentToolError } from './errors';
+import { rateView } from './foreignLines';
+import { covers, movesMoney, wayOf } from './ruleCounted';
+import { BooksRates, foreignOnly } from './ruleForeign';
+import type { RulesInForce } from './ruleJudgement';
+import { rulesInForce } from './ruleJudgement';
+import { paymentWay } from './ruleMoney';
+import type { BooksRate, RateCheckView } from './viewTypes';
+
+type Raw = Record<string, unknown>;
+
+/** A request, or one document of a batch. */
+export interface RateChecked {
+  schemaName: string;
+  name: string;
+  action: 'submit' | 'cancel' | 'confirm';
+  snapshot?: Raw | null;
+  /** Whether it can still post, or be confirmed. */
+  open: boolean;
+}
+
+/** Any document that a person approved. */
+const ANYBODY: RateRule = { approvers: null };
+
+/** Each currency's own rates in a document. */
+function ratesIn(fyo: Fyo, content: Raw): Map<string, Units[]> {
+  const own = companyCurrency(fyo);
+  const out = new Map<string, Units[]>();
+  const add = (currency: unknown, rate: Units | null) => {
+    if (!currency || currency === own || rate === null || rate <= ZERO) return;
+    const key = String(currency);
+    out.set(key, [...(out.get(key) ?? []), rate]);
+  };
+  if (Array.isArray(content.accounts))
+    for (const row of content.accounts as Raw[])
+      add(row.currency, lineRate(row, currencyDecimals(own)));
+  else add(content.currency, parseUnits(String(content.exchangeRate ?? '')));
+  return out;
+}
+
+/** Between the two, in the direction `own` lies; null: within 5 percent. */
+function directionOf(own: Units, books: Units): 'below' | 'above' | null {
+  if (own * 100n < books * (100n - RATE_TOLERANCE_PERCENT)) return 'below';
+  return own * 100n > books * (100n + RATE_TOLERANCE_PERCENT) ? 'above' : null;
+}
+
+/** How far apart, for the farthest of several lines. */
+const apart = (own: Units, books: Units) =>
+  own > books ? (own * 10_000n) / books : (books * 10_000n) / own;
+
+/**
+ * For the documents of one answer, with the rules and the rates read once.
+ * `all`: those asked for together, none of which lends a rate to another.
+ */
+export function rateChecker(
+  fyo: Fyo,
+  all: readonly { schemaName: string; name: string }[]
+): (d: RateChecked) => Promise<{ rateCheck?: RateCheckView[] }> {
+  const rates = new BooksRates(fyo, all);
+  let inForce: Promise<RulesInForce | null> | null = null;
+  // Rules that can't be trusted are said beside it, and hold everything.
+  const rulesNow = () =>
+    (inForce ??= rulesInForce(fyo).catch((error) => {
+      if (error instanceof AgentToolError) return null;
+      throw error;
+    }));
+
+  return async (d) => {
+    const content = documentContentOf(d.snapshot ?? {}) ?? {};
+    if (!d.open || d.action === 'cancel') return {};
+    if (!foreignOnly(fyo, d.schemaName, content)) return {};
+    const way = wayOf(content);
+    const covering = ((await rulesNow())?.rules.rules ?? []).filter(
+      (r) =>
+        r.above !== null &&
+        r.kinds.some(
+          (k) => covers(k, d, way) || (movesMoney(d) && paymentWay(k) !== null)
+        )
+    );
+    const date = String(content.date ?? '');
+    const booksOf = async (currency: string) => {
+      let best: BooksRate | null = null;
+      for (const rule of covering.length ? covering : [ANYBODY]) {
+        const one = await rates.for({ rule, date }).read(currency);
+        if (one && (!best || parseUnits(one.rate)! > parseUnits(best.rate)!))
+          best = one;
+      }
+      return best;
+    };
+    const rateCheck: RateCheckView[] = [];
+    for (const [currency, own] of ratesIn(fyo, content)) {
+      const view = (rate: Units) =>
+        rateView(fyo, currency, Number(formatUnits(rate)))!;
+      const books = await booksOf(currency);
+      if (!books) {
+        rateCheck.push({ currency, own: view(own[0]), books: null });
+        continue;
+      }
+      const at = parseUnits(books.rate)!;
+      const far = own.reduce((a, b) => (apart(b, at) > apart(a, at) ? b : a));
+      const direction = directionOf(far, at);
+      rateCheck.push({
+        currency,
+        own: view(far),
+        books: { ...view(at), document: books.document },
+        ...(direction ? { warning: 'RATE_FAR_FROM_BOOKS', direction } : {}),
+      });
+    }
+    return rateCheck.length ? { rateCheck } : {};
+  };
+}
+
+/** `{ rateCheck }` for one request; nothing for one in the company's currency. */
+export const withRateCheck = (
+  fyo: Fyo,
+  a: Pick<RateChecked, 'schemaName' | 'name' | 'action'> & {
+    snapshot?: Raw | null;
+    status: string;
+    consumedAt?: string | null;
+  }
+) =>
+  rateChecker(fyo, [a])({
+    ...a,
+    open: ['pending', 'approved'].includes(a.status) && !a.consumedAt,
+  });

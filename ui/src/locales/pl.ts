@@ -1594,6 +1594,16 @@ export default language({
     'rate.dongFor': '{rate} VND za 1 {currency}',
     'rate.for': '{rate} {books} za 1 {currency}',
     // Issue 318: an approval's lines in another currency.
+    'rateCheck.own':
+      'Kurs w tym dokumencie: {rate}.',
+    'rateCheck.books':
+      'Kurs z ksiąg: {rate}. Pochodzi z tego dokumentu z dnia {date}:',
+    'rateCheck.none':
+      'W księgach nie ma jeszcze kursu {currency} do porównania. Przed zatwierdzeniem sprawdź go z umową, zgłoszeniem celnym lub dokumentem z banku.',
+    'rateCheck.below':
+      'Te kursy różnią się o ponad 5%: w {currency} ten dokument daje mniej niż po kursie z ksiąg. Przed zatwierdzeniem sprawdź jego kurs z umową, zgłoszeniem celnym lub dokumentem z banku.',
+    'rateCheck.above':
+      'Te kursy różnią się o ponad 5%: w {currency} ten dokument daje więcej niż po kursie z ksiąg. Przed zatwierdzeniem sprawdź jego kurs z umową, zgłoszeniem celnym lub dokumentem z banku.',
     'foreignLines.title': 'Kwoty w innej walucie',
     'foreignLines.titleCancel':
       'Kwoty w innej walucie, tak jak zaksięgował je zapis',
@@ -7121,6 +7131,12 @@ export default language({
       'Liczy się: to, co wypływa z kont bankowych i kasowych, {amount}, także przeniesienie między dwoma z nich.',
     'rules.request.counted.moneyIn':
       'Liczy się: to, co wpływa na konta bankowe i kasowe, {amount}.',
+    'rules.request.atBooks':
+      'To kwota po kursie z ksiąg, {rate}: kurs z dokumentu daje o ponad 5% mniej.',
+    'rules.request.noRate':
+      'Nie ma jeszcze dokumentu w {currency}, z którym można porównać kurs, więc ten liczy się jako powyżej każdego limitu. To jednorazowe: gdy taki dokument zatwierdzi osoba wymieniona w tych regułach i zostanie zaksięgowany, następne będą z nim porównywane.',
+    'rules.request.togetherAtBooks':
+      'po kursie z ksiąg',
     'rules.request.unknown':
       'kwota, której nie dało się odczytać',
     'rules.request.who':

@@ -37,7 +37,7 @@ type Row = Record<string, unknown>;
 const text = (v: unknown) => (v ? String(v) : null);
 
 /** One unit of a currency in another, in the direction the bank prints. */
-function rateView(
+export function rateView(
   fyo: Fyo,
   currency: string,
   rate: number

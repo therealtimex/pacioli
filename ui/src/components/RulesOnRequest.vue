@@ -12,6 +12,7 @@
 import { computed } from 'vue';
 import type { RuleApplied, RulesView } from '../../../agent-tools/viewTypes';
 import { personName } from '../lib/approvalRules';
+import { lineRate } from '../lib/bankRate';
 import { documentTypeName } from '../lib/docTypes';
 import { amt } from '../lib/format';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -41,6 +42,22 @@ const ruleText = (r: RuleApplied) =>
   r.above === null
     ? t('rules.request.any', { rule: r.rule })
     : t('rules.request.above', { rule: r.rule, amount: money(r.above) });
+/** What is counted; issue 378: and when it is by the books' rate. */
+const countedText = computed(() => {
+  const c = props.view.counted;
+  if (!c) return '';
+  if (c.why === 'NO_BOOKS_RATE')
+    return t('rules.request.noRate', { currency: c.currency ?? '' });
+  const words = t(`rules.request.counted.${c.what}`, {
+    amount: money(c.amount),
+  });
+  const rate = c.booksRate;
+  return rate
+    ? `${words} ${t('rules.request.atBooks', {
+        rate: lineRate(rate.rate, rate.currency, currency.value),
+      })}`
+    : words;
+});
 const togetherText = (r: RuleApplied) => {
   const s = r.together;
   if (!s) return '';
@@ -110,7 +127,12 @@ const togetherText = (r: RuleApplied) => {
                 class="link"
                 >{{ documentTypeName(t, d.schemaName) }}
                 {{ d.name }}</router-link
-              >: {{ money(d.amount) }}
+              >: {{ money(d.amount)
+              }}{{
+                d.why === 'BOOKS_RATE'
+                  ? `, ${t('rules.request.togetherAtBooks')}`
+                  : ''
+              }}
               {{ t(`rules.request.state.${d.state}`) }}
             </li>
           </ul>
@@ -118,11 +140,7 @@ const togetherText = (r: RuleApplied) => {
       </li>
     </ul>
     <p v-if="view.counted" class="text-sm" data-test="request-rules-counted">
-      {{
-        t(`rules.request.counted.${view.counted.what}`, {
-          amount: money(view.counted.amount),
-        })
-      }}
+      {{ countedText }}
     </p>
     <p
       v-if="view.whoCanApprove && (!decided || view.rulesNotMet)"

@@ -19,6 +19,7 @@
  * it but that there are none.
  */
 import type { Fyo } from 'fyo';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { hasApprovalRules } from 'models/posting/approvalRulesNamed';
 import { getPostingGate } from 'models/posting/gate';
 import { WHATIF_GATE_ID } from 'models/whatif/trace';
@@ -72,7 +73,14 @@ import { countMoneyOnce, MONEY_NEED } from './ruleMoneyOnce';
 import { countRatesOnce } from './ruleRatesOnce';
 import { addUp } from './ruleTogether';
 import { ownerApproverName } from './selfApproval';
-import type { Counted, PersonRef, RuleApplied, RulesView } from './viewTypes';
+import type {
+  BooksRate,
+  Counted,
+  PersonRef,
+  RuleApplied,
+  RulesView,
+} from './viewTypes';
+import { vndRateView } from './vndRate';
 
 /** The rules in force, read once for all the documents of one request. */
 export interface RulesInForce {
@@ -231,7 +239,7 @@ export async function judge(
       if (r.above !== null) {
         const at = rates.for({ rule: r, date: String(content.date ?? '') });
         mine = await countedAtBooks(fyo, d, mine, at);
-        moves = moves && (await movedAtBooks(moves, at));
+        moves = moves && (await movedAtBooks(fyo, moves, at));
       }
       byRule.set(
         r.id,
@@ -422,6 +430,13 @@ const helpWithoutRate = (j: Judgement) => {
     ? `add ${named(b)} to rule ${a.rule}, or ${named(a)} to rule ${b.rule}`
     : null;
 };
+/** "30.00 for 1 EUR", or as a bank prints it: "25400 VND for 1 USD". */
+const rateText = (fyo: Fyo, { currency, rate }: BooksRate) => {
+  const { vndRate } = vndRateView(fyo, currency, rate);
+  return vndRate
+    ? `${vndRate} VND for 1 ${companyCurrency(fyo)}`
+    : `${rate} for 1 ${currency}`;
+};
 const countedWords = (fyo: Fyo, j: Judgement) => {
   if (!j.counted || j.applies.every((r) => r.above === null)) return '';
   const money = (amount: string) => fyo.format(fyo.pesa(amount), 'Currency');
@@ -444,9 +459,9 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
     what === 'debits' ? ', its debits' : ''
   }${
     booksRate
-      ? `, at the books' rate of ${booksRate.rate} for 1 ${
-          booksRate.currency
-        } from ${booksRate.document.name}${
+      ? `, at the books' rate of ${rateText(fyo, booksRate)} from ${
+          booksRate.document.name
+        }${
           what === 'total' || what === 'orderTotal'
             ? ', as its own rate gives over 5 percent less'
             : ' or its own if higher, as it posts over 5 percent less'
@@ -754,7 +769,12 @@ function decisionRefused(
       'NOT_MET',
       `not by somebody ${rulesWords([j])} asks for: ${who}${
         rate
-          ? `. The books' rate of ${rate.currency} is now ${rate.rate} (${rate.document.schemaName} ${rate.document.name}), and it counts at that. Change nothing, also not its rate`
+          ? `. The books' rate of ${rate.currency} is now ${rateText(
+              fyo,
+              rate
+            )} (${rate.document.schemaName} ${
+              rate.document.name
+            }), and it counts at that. Change nothing, also not its rate`
           : ''
       }${what ? `. It was approved before this version counted ${what}` : ''}`
     );

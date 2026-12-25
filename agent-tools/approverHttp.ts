@@ -314,6 +314,7 @@ import { findingRead, withControlFindings } from './controls/findings';
 import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxRates } from './approvalTaxRates';
 import { withForeignLines } from './foreignLines';
+import { withRateCheck } from './rateCheck';
 import { bearerOf } from './http';
 import {
   getPeriodLock,
@@ -3393,6 +3394,8 @@ export async function handleApprovalsRequest(
               ...(await describeApproval(fyo, out.record)),
               ...(await withTaxRates(fyo, out.record)),
               ...withForeignLines(fyo, out.record),
+              // Issue 378: its rate beside the books'; display only.
+              ...(await withRateCheck(fyo, out.record)),
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
@@ -3442,6 +3445,8 @@ export async function handleApprovalsRequest(
               // Task pr1: each rate in its tax rows; outside what is signed.
               ...(await withTaxRates(fyo, record)),
               ...withForeignLines(fyo, record),
+              // Issue 378: its rate beside the books'; display only.
+              ...(await withRateCheck(fyo, record)),
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),

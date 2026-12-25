@@ -95,6 +95,8 @@ interface Candidate {
   name: string;
   date: string;
   rate: Units;
+  /** As stored: a đồng rate has more decimals than `rate` keeps. */
+  stored: string;
   /** Before the rules: the document was last changed then. */
   modified: string;
   /** Whether signed content has the rate this document posted with. */
@@ -103,7 +105,8 @@ interface Candidate {
 
 /** What a rule asks of a rate's document: its list of approvers. */
 export interface RateRule {
-  approvers: readonly string[];
+  /** Null: any person (rateCheck.ts), never for a rule. */
+  approvers: readonly string[] | null;
   passkey?: boolean;
   deviceBound?: boolean;
 }
@@ -130,6 +133,10 @@ export function lineRate(
   if (given < tiny || foreign < ONE) return null;
   return (given * ONE) / foreign;
 }
+
+/** A rate as text: the stored one where `rate` had to be rounded. */
+const storedText = (stored: unknown, rate: Units) =>
+  /\.\d{13,}$/.test(String(stored)) ? String(stored) : formatUnits(rate);
 
 /** Every posted document's rate in `currency`, read once per request. */
 function candidatesOf(fyo: Fyo, currency: string): Promise<Candidate[]> {
@@ -166,6 +173,7 @@ async function readCandidates(
         name: String(r.name),
         date: String(r.date).slice(0, 10),
         rate,
+        stored: storedText(r.exchangeRate, rate),
         modified: String(r.modified ?? ''),
         hasRate: (s) =>
           s.currency === currency && text(s.exchangeRate) === rate,
@@ -209,6 +217,7 @@ async function readCandidates(
       name: String(entry.name),
       date: String(entry.date).slice(0, 10),
       rate,
+      stored: storedText(line.exchangeRate, rate),
       modified: String(entry.modified ?? ''),
       hasRate: (s) => onLine(s, rate),
     });
@@ -395,7 +404,8 @@ export async function booksRateOf(
     !!rulesSince && !!at && Date.parse(at) < Date.parse(rulesSince);
   const inList = (d: Decider) =>
     d.approverKind === 'human' &&
-    rule.approvers.includes(d.approverCredential ?? OWNER);
+    (rule.approvers === null ||
+      rule.approvers.includes(d.approverCredential ?? OWNER));
   /** By somebody the rule names, or from before the rules: the plan's. */
   const lends = async (c: Candidate) => {
     const ds = decisions.get(key(c.schemaName, c.name)) ?? [];
@@ -456,7 +466,7 @@ export async function booksRateOf(
   if (!best) return null;
   return {
     currency,
-    rate: formatUnits(best.rate),
+    rate: best.stored,
     document: { schemaName: best.schemaName, name: best.name, date: best.date },
   };
 }

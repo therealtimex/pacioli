@@ -74,6 +74,7 @@ import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import ForeignLinesNote from '../components/ForeignLinesNote.vue';
+import RateCheckNote from '../components/RateCheckNote.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
@@ -1351,6 +1352,12 @@ usePageTitle(() => (approval.value ? documentName(approval.value) : null));
                 )
               "
               :cancel="approval.action === 'cancel'"
+            />
+            <!-- Issue 378: its rate beside the books', before the decision. -->
+            <RateCheckNote
+              v-if="approval.rateCheck"
+              :rates="approval.rateCheck"
+              :currency="companyCurrency"
             />
             <!-- Issue 231: what the entry is related to; the rows this
                approval signs are marked, the others said not to be. -->

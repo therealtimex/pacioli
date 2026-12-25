@@ -1471,6 +1471,16 @@ export default language({
     'rate.dongFor': '{rate} VND for 1 {currency}',
     'rate.for': '{rate} {books} for 1 {currency}',
     // Issue 318: an approval's lines in another currency.
+    'rateCheck.own':
+      'Exchange rate in this document: {rate}.',
+    'rateCheck.books':
+      'The books’ rate: {rate}. It comes from this document, dated {date}:',
+    'rateCheck.none':
+      'The books have no {currency} rate to compare it with yet. Check it against the contract, the customs declaration or the bank’s document before you approve.',
+    'rateCheck.below':
+      'These rates are more than 5 percent apart: in {currency}, this document gives less than at the books’ rate. Check its rate against the contract, the customs declaration or the bank’s document before you approve.',
+    'rateCheck.above':
+      'These rates are more than 5 percent apart: in {currency}, this document gives more than at the books’ rate. Check its rate against the contract, the customs declaration or the bank’s document before you approve.',
     'foreignLines.title': 'Amounts in another currency',
     'foreignLines.titleCancel':
       'Amounts in another currency, as the entry posted them',
@@ -6762,6 +6772,12 @@ export default language({
       'Counted: what it takes from the bank and cash accounts, {amount}, a move between two of them too.',
     'rules.request.counted.moneyIn':
       'Counted: what it brings into the bank and cash accounts, {amount}.',
+    'rules.request.atBooks':
+      'That is at the books’ rate, {rate}: the document’s own gives over 5 percent less.',
+    'rules.request.noRate':
+      'No document in {currency} counts yet to compare its rate with, so this is above every limit. That is once: when one is approved by somebody whom these rules name, and posted, later ones are compared with it.',
+    'rules.request.togetherAtBooks':
+      'at the books’ rate',
     'rules.request.unknown':
       'an amount that couldn’t be read',
     'rules.request.who':
