@@ -125,7 +125,7 @@ import {
   passkeyColumnsOf,
 } from './passkeyDecision';
 import { LackedLinks, lackedLinks } from './passkeyCopy';
-import { usable } from './passkeyChain';
+import { codeWorks, usable } from './passkeyChain';
 import { passkeysBeside } from './passkeyMemory';
 import { anyPasskeyIn, passkeysKept, readPasskeysAgain } from './passkeys';
 import { signInRows, signInVerifies } from './signInSignature';
@@ -1747,11 +1747,11 @@ const needsOwnersPasskey = () =>
 
 /**
  * The first rule that asks for a passkey: whoever saves it has one, and a
- * way back if it is lost. Nobody could approve or change it otherwise.
+ * way back if it is lost. Nobody could approve or change it otherwise. A code
+ * that was used and has ended is no way back.
  */
 async function assertCanAskForPasskeys(fyo: Fyo, passkey?: SignedOnDevice) {
-  const { code, codeTaken } = await readPasskeysAgain(fyo);
-  if (passkey && code && !codeTaken) return;
+  if (passkey && codeWorks(await readPasskeysAgain(fyo), passkey.at)) return;
   throw new AgentToolError(
     'PASSKEY_REQUIRED',
     `A rule can ask for a passkey once the owner has ${

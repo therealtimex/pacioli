@@ -15,8 +15,10 @@ import {
 } from '../approvalRules';
 import { invokeAgentTool, serialized } from '../invoke';
 import { setRulesMemory } from '../keptRules';
+import type { Start } from '../passkeyCeremonies';
 import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
 import { setPasskeysMemory } from '../passkeyMemory';
+import { passkeyState } from '../passkeyState';
 import { asksForPasskey } from '../passkeyVersion';
 import { previewRules } from '../ruleSettings';
 import { canonical } from '../store';
@@ -504,6 +506,44 @@ withCompany('360: before any rule asks for a passkey', async (t, c) => {
   await at().update({ passkeyAssertion: act.passkeyAssertion });
   t.equal((await save([asks])).changed, true);
 });
+
+withCompany(
+  '360: a recovery code that was used and has ended',
+  async (t, c) => {
+    const owner = new Person(c.fyo, {
+      approverCredential: 'owner',
+      approverId: 'human-1',
+    });
+    const { code } = await owner.first();
+    const fresh = new Device();
+    // Used 25 hours ago, so it ended an hour ago.
+    owner.clock = -25 * 3_600_000;
+    const start = { kind: 'recover', deviceName: 'New phone', typed: code };
+    is(await owner.make(await owner.start(start as Start), fresh), 'done');
+    owner.clock = 0;
+    const shown = async (hoursAgo = 0) => {
+      const at = new Date(Date.now() - hoursAgo * 3_600_000);
+      return (await passkeyState(c.fyo, at)).code;
+    };
+    t.ok((await shown(2))?.endsAt, 'until then the pages say when it ends');
+    t.equal(await shown(), null, 'and then that none works');
+
+    const { save } = signer(c, fresh);
+    const list = [onDevice(rule(['owner'], '100'))];
+    t.equal(
+      await told(() => save(list)),
+      'PASSKEY_REQUIRED NO_RECOVERY_CODE',
+      'no way back, so no first rule that asks for a passkey'
+    );
+    t.equal((await approvalRules(c.fyo)).state, 'none', 'nothing was saved');
+    const by = await owner.name(fresh);
+    const next = await owner.start({ kind: 'code', by });
+    is(await owner.sign(await owner.type(next), fresh), 'done');
+    t.deepEqual(await shown(), { endsAt: null }, 'a new one, also after that');
+    await save(list);
+    t.equal((await approvalRules(c.fyo)).state, 'inForce');
+  }
+);
 
 withCompany('360: rules on another computer', async (t, c) => {
   let text: string | null = null;

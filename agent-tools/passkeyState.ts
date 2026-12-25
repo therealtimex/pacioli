@@ -7,7 +7,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { approvalAddress } from './approvalAddress';
 import { passkeyMode, wentOnWithOlderFile } from './approvalRules';
-import { Fork, PasskeyChain, usable } from './passkeyChain';
+import { codeWorks, Fork, PasskeyChain, usable } from './passkeyChain';
 import { lackedLinks, passkeyRepair } from './passkeyCopy';
 import { damagedWords, damageOf, readPasskeys } from './passkeys';
 import type { PasskeyShown, PasskeyState } from './passkeyViewTypes';
@@ -126,7 +126,8 @@ export async function passkeyState(
         signed: signed(p.credentialId),
       }))
       .sort((a, b) => (a.name < b.name ? -1 : 1)),
-    code: chain.code && !chain.codeTaken ? { endsAt: chain.code.endsAt } : null,
+    // One that has ended is none: the pages ask for a new one then.
+    code: codeWorks(chain, at) ? { endsAt: chain.code!.endsAt } : null,
     codeTaken: chain.codeTaken,
     events: await eventsSince(fyo, since, (passkey) => {
       const p = [...chain.passkeys.values()].find((x) =>

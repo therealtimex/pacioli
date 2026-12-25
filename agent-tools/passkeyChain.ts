@@ -118,6 +118,15 @@ interface RecoveryCode {
   endsAt: string | null;
 }
 
+/** Whether there is a recovery code that still registers a passkey `at`. */
+export const codeWorks = (
+  { code, codeTaken }: Pick<PasskeyChain, 'code' | 'codeTaken'>,
+  at: string
+): boolean =>
+  !!code &&
+  !codeTaken &&
+  (code.endsAt === null || Date.parse(at) < Date.parse(code.endsAt));
+
 /** Two or more links that follow the same one. */
 export interface Fork {
   at: string | null;
