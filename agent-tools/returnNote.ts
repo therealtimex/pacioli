@@ -12,6 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   allGivenBack,
   chargedFor,
+  entriesCounted,
   rightTotal,
 } from 'models/baseModels/Invoice/returnOfMoved';
 import { getPostingGate } from 'models/posting/gate';
@@ -64,7 +65,22 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   const { schemaName } = doc;
   const sums = await allGivenBack(ret);
   // All of it, and exactly what was charged: nothing to compare.
-  if (sums?.given.eq(sums.total)) return null;
+  if (sums?.given.eq(sums.total)) {
+    const entries = await entriesCounted(ret);
+    if (!entries.length) return null;
+    const its = entries.map(({ name }) => name).join(', ');
+    const of = [...new Set(entries.flatMap(({ notes }) => notes))].join(', ');
+    return {
+      kind: 'sums',
+      schemaName,
+      invoice,
+      words: {
+        en: `This return counts ${its}, the journal entry that corrects the VAT of ${of}. Without it, the amounts would be different. Check that entry before you approve this return, and don't cancel it afterwards.`,
+        vi: `Phiếu trả này có tính đến ${its}, bút toán điều chỉnh thuế GTGT của ${of}. Nếu không có bút toán đó, số tiền sẽ khác. Hãy kiểm tra bút toán trước khi duyệt phiếu này, và đừng hủy bút toán sau đó.`,
+        pl: `Ten zwrot uwzględnia ${its}, czyli zapis korygujący VAT z ${of}. Bez niego kwoty byłyby inne. Sprawdź ten zapis, zanim zatwierdzisz zwrot, i nie anuluj go później.`,
+      },
+    };
+  }
   if (sums) {
     const [given, total] = [money(sums.given), money(sums.total)];
     return {

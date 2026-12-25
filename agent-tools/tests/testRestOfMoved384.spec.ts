@@ -7,35 +7,19 @@
  * the way that the refusal names is followed to its end. Synthetic.
  */
 import test from 'tape';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { approvalsPostingGate } from '../postingGate';
-import { Shop, shop } from './linesShop384';
-import { Any, closeAll, TOKEN } from './vatCompany287';
+import {
+  Case,
+  changed,
+  nobodyCan,
+  price,
+  rule,
+  shop,
+  tax,
+  typed,
+} from './linesShop384';
+import { closeAll } from './vatCompany287';
 
 const OUT10 = 'VAT-10-OUT';
-const typed = 100000;
-
-type Change = (s: Shop, invoice: Invoice) => Promise<unknown>;
-const rule =
-  (percentage: number): Change =>
-  (s) =>
-    s.changeRule(percentage);
-const price: Change = (s, invoice) =>
-  s.set('Item', invoice.items![0].item!, { rate: s.fyo.pesa(55000) });
-const tax =
-  (name: string): Change =>
-  (s, invoice) =>
-    s.set('Item', invoice.items![0].item!, { tax: name });
-
-interface Case {
-  name: string;
-  rows: Any[];
-  head?: Any;
-  change: Change;
-  bill?: true;
-  /** The VAT that the wrong return gave back and nobody charged. */
-  vat?: string;
-}
 const CASES: Case[] = [
   {
     name: 'a rule from 10% to 50%',
@@ -124,60 +108,6 @@ const CASES: Case[] = [
   },
 ];
 
-/** Its goods gone, its lines changed, and 1 of 3 returned by them if `wrong`. */
-async function changed(s: Shop, its: Case, wrong: boolean) {
-  const rows = its.rows.map((row) =>
-    row.rate ? { ...row, rate: s.fyo.pesa(row.rate) } : row
-  );
-  const head = { ...its.head };
-  if (head.discountAmount)
-    head.discountAmount = s.fyo.pesa(head.discountAmount);
-  const invoice = await s.sell(rows, 3, head, its.bill);
-  await its.change(s, invoice);
-  await s.send(invoice);
-  const { schemaName } = invoice;
-  const notes: string[] = [];
-  if (wrong) {
-    // As the old version let it post: nobody asks for the owner.
-    const note = await nobodyCan(() => s.note(invoice, 1));
-    await nobodyCan(() => s.post(schemaName, note.name!));
-    notes.push(note.name!);
-  }
-  const given = async () => {
-    let sum = 0;
-    for (const name of notes)
-      sum -= ((await s.doc(schemaName, name)) as Invoice).grandTotal!.float;
-    return sum;
-  };
-  const open = invoice.grandTotal!.float - (await given());
-  /** What is left on each account, over the invoice and all its returns. */
-  const left = async () => {
-    const sums = new Map<string, number>();
-    for (const referenceName of [invoice.name!, ...notes]) {
-      const posted = (await s.fyo.db.getAllRaw('AccountingLedgerEntry', {
-        fields: ['account', 'debit', 'credit'],
-        filters: { referenceName },
-      })) as { account: string; debit: string; credit: string }[];
-      for (const { account, debit, credit } of posted)
-        sums.set(
-          account,
-          (sums.get(account) ?? 0) + Number(debit) - Number(credit)
-        );
-    }
-    return [...sums].filter(([, sum]) => Math.abs(sum) > 0.001);
-  };
-  const giveBack = async (units?: number) => {
-    const note = await s.note(invoice, units);
-    await s.post(schemaName, note.name!);
-    notes.push(note.name!);
-    return -note.grandTotal!.float;
-  };
-  const putBack = async () =>
-    (await s.putBack([invoice.name!], {}, TOKEN, schemaName)).payload
-      .invoices[0].why as string | null;
-  return { invoice, notes, open, left, giveBack, putBack };
-}
-
 for (const its of CASES)
   test(`all that is left: ${its.name}`, async (t) => {
     const s = await shop();
@@ -220,17 +150,6 @@ for (const its of CASES)
       t.deepEqual(await again.left(), [], 'cancelled, made again, the rest: 0');
     }
   });
-
-/** While `run` runs, the owner can't put any lines back. */
-async function nobodyCan<T>(run: () => Promise<T>): Promise<T> {
-  const { canPutLinesBack } = approvalsPostingGate;
-  approvalsPostingGate.canPutLinesBack = () => Promise.resolve(false);
-  try {
-    return await run();
-  } finally {
-    approvalsPostingGate.canPutLinesBack = canPutLinesBack;
-  }
-}
 
 for (const its of CASES)
   test(`nobody can put them back: ${its.name}`, async (t) => {

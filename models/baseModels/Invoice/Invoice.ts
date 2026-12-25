@@ -141,6 +141,8 @@ import {
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { carryOver, netsToReturn } from './chargedNets';
+import { countLinkedEntries, lineOfEntry } from './linkedEntries';
+import type { LinkedEntry } from './linkedEntries';
 import {
   assertLinesAsApproved,
   assertPaidLinesBack,
@@ -3961,6 +3963,9 @@ export abstract class Invoice extends Transactional {
     // A line that the returns before took whole has no line here to make up for
     // what they gave too much or too little of it.
     let stranded = zero;
+    const entries = nets
+      ? await countLinkedEntries(original, earlier, taxes)
+      : [];
     if (nets) {
       lineAmounts = takes.map((list, j) =>
         this.roundToMinorUnit(
@@ -3985,9 +3990,19 @@ export abstract class Invoice extends Transactional {
           ? []
           : [{ line, net: remainingAmount[line].sub(ownDiscount[line]) }]
       );
+      // What an accountant's entry took off the lines' accounts, or put there.
+      const moved = entries.flatMap(({ notes, left }) =>
+        [...left].flatMap(([account, net]) => {
+          const line = lineOfEntry(original, earlier, notes, account);
+          return line < 0 ? [] : [{ line, net }];
+        })
+      );
       stranded = carryOver(
         original,
-        gone.map((x) => ({ ...x, net: this.roundToMinorUnit(x.net) })),
+        [...gone, ...moved].map((x) => ({
+          ...x,
+          net: this.roundToMinorUnit(x.net),
+        })),
         carried
       );
       lineAmounts = carried.map(({ net }, j) => net.add(lineDiscounts[j]));
@@ -3996,7 +4011,7 @@ export abstract class Invoice extends Transactional {
 
     let idx = 0;
     return {
-      ...(nets ? { stranded } : {}),
+      ...(nets ? { stranded, entries } : {}),
       lineAmounts: lineAmounts.map((a) => a.neg()),
       taxes: [...taxes.values()]
         .filter((t) => !t.amount.isZero())
@@ -6297,6 +6312,8 @@ export interface ReturnCompletion {
    * returns before gave too much or too little of, that no line here can take.
    */
   stranded?: Money;
+  /** The accountant's entries that are counted in it (linkedEntries.ts). */
+  entries?: LinkedEntry[];
 }
 
 interface AllocLine {

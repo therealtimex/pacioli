@@ -25,6 +25,7 @@ import {
 } from './approvedLines';
 import type { MovedLine, StoredTerms } from './approvedLines';
 import type { Invoice } from './Invoice';
+import type { LinkedEntry } from './linkedEntries';
 import { allTogether, returnOverLimit } from './returnLimit';
 
 export class MovedLinesError extends ValidationError {
@@ -132,7 +133,7 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
   // look for the mistake in this return.
   const wrongRest = completion
     ? completion.stranded?.isPositive() ||
-      (await leavesAccounts(ret, original, before))
+      (await leavesAccounts(ret, original, before, completion.entries))
     : !!(await returnOverLimit(ret));
   if (!vat.length && !wrongRest) return;
   let wrong = before.filter((doc) =>
@@ -154,12 +155,24 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
   const begin = vat.length
     ? t`This return takes all that is left of ${original.name!}, but ${names} gave back ${tooMuch} more VAT than was charged. ${open} is still to be given back.`
     : t`This return takes all that is left of ${original.name!}, but ${names} gave back a wrong amount for its goods, and this return can't make up for it. ${open} is still to be given back.`;
+  // Where the return of the rest would count it (linkedEntries.ts).
+  const entry =
+    vat.length && completion?.entries
+      ? t`Your accountant can put that VAT right with a journal entry between the sales or purchase account and the VAT account, linked to ${names}: this return then counts it.`
+      : '';
   if ([ret, ...before].some((doc) => doc.tillSession))
     throw new ReturnNotExactError(
-      t`${begin} Don't give anything back yet: ask your accountant how to record it.`
+      [
+        t`${begin} Don't give anything back yet: ask your accountant how to record it.`,
+        entry,
+      ]
+        .join(' ')
+        .trim()
     );
   throw new ReturnNotExactError(
-    t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first how to give it back. Otherwise cancel it, then return all of these goods in one return.`
+    t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${
+      entry && ` ${entry}`
+    } Otherwise cancel it, then return all of these goods in one return.`
   );
 }
 
@@ -181,7 +194,8 @@ async function movedAtAll(ret: Invoice, original: Invoice): Promise<boolean> {
 async function leavesAccounts(
   ret: Invoice,
   original: Invoice,
-  before: Invoice[]
+  before: Invoice[],
+  entries: LinkedEntry[] = []
 ): Promise<boolean> {
   const { fyo } = ret;
   if (original.isMultiCurrency) return false;
@@ -206,6 +220,9 @@ async function leavesAccounts(
   })) as { account: string; debit: string; credit: string }[];
   for (const { account, debit, credit } of rows)
     add(account, fyo.pesa(debit).sub(credit));
+  for (const { left } of entries)
+    for (const [account, amount] of left)
+      add(account, original.isSales ? amount.neg() : amount);
   const none = fyo.pesa(0);
   for (const entry of (await ret.getPosting())?.entries ?? [])
     add(entry.account!, (entry.debit ?? none).sub(entry.credit ?? none));
@@ -442,6 +459,11 @@ async function notExactWords(
     return t`${begin} Don't give anything back yet: ask your accountant how to record it.`;
   const names = before.map((doc) => doc.name!).join(', ');
   return t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel it, then return all of these goods in one return.`;
+}
+
+/** The accountant's entries that `ret`, a return of all that is left, counts. */
+export async function entriesCounted(ret: Invoice): Promise<LinkedEntry[]> {
+  return (await ret.getReturnCompletion())?.entries ?? [];
 }
 
 /** Whether no line at its price has the units that `ret` takes. */
