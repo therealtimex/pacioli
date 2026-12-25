@@ -3,7 +3,7 @@ import type { RulesToConfirmView } from '../../../agent-tools/ruleViewTypes';
 import OlderCompanyFile from '../../src/components/OlderCompanyFile.vue';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { OLDER_FILE } from '../sample/rules';
+import { OLDER_FILE, OLDER_WITH_RULES } from '../sample/rules';
 import { answered, WAITING } from '../sampleApi';
 import { defineEntry } from '../types';
 
@@ -22,6 +22,7 @@ const older =
         h(OlderCompanyFile, {
           toConfirm: { ...OLDER_FILE, ...over },
           ownerName: owner,
+          currency: 'VND',
         })
       )
     );
@@ -32,7 +33,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'OlderCompanyFile.vue',
   about:
-    'Shown in place of the rules when the company file has none and the copy beside it shows passkeys that the file lacks (issue 360). It says since when, that the right file should be put back if the owner didn’t put this one there, and what going on opens and doesn’t open. Going on takes a reason, which is recorded.',
+    'Shown in place of the rules when the copy beside the company file shows passkeys that the file lacks (issue 360). It says since when, that a newer good copy is the better way, which rules hold afterwards, which newer ones can’t be chosen, and what going on opens and doesn’t open. Going on takes a reason, which is recorded.',
   states: [
     {
       id: 'default',
@@ -45,6 +46,18 @@ export default defineEntry({
       kind: 'error',
       label: 'The copy can’t be read',
       render: older({ passkeysSince: null }),
+    },
+    {
+      id: 'rules',
+      kind: 'other',
+      label: 'Its own rules hold afterwards; newer ones can’t be chosen',
+      render: older(OLDER_WITH_RULES),
+    },
+    {
+      id: 'stopped',
+      kind: 'other',
+      label: 'A trace of passkeys in the file: only the newest good copy',
+      render: older({ way: 'newestFile' }),
     },
     {
       id: 'passkey',

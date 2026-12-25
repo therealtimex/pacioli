@@ -46,9 +46,9 @@ export interface ApprovalRule {
  * - `copy_unreadable`: the versions are whole, but that copy can't be read;
  * - `passkeys_damaged`: the owner's passkey signed them, and the passkeys can't
  *   be trusted (issue 360). Those are put right first, on their own page;
- * - `before_passkeys`: the file has no rules, and the copy of the passkeys
- *   beside it shows some that the file lacks, so the file is probably older
- *   (issue 360). The owner may go on with it as it is, without rules;
+ * - `before_passkeys`: the copy of the passkeys beside the file shows some that
+ *   the file lacks, so the file is probably older (issue 360). The owner may go
+ *   on with it as it is, with its own rules or none (`way`: `goOn`);
  * - `unknown_rule`: the head is whole, but this version of Pacioli doesn't
  *   know all it asks for.
  */

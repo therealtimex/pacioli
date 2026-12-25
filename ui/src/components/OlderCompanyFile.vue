@@ -1,20 +1,25 @@
 <script setup lang="ts">
 /**
- * Issue 360: the company file has no approval rules, and the copy of the
- * passkeys beside it shows some that the file lacks. It is probably older, so
- * nothing is approved or posted until the owner puts the right one back, or
- * goes on with this one as it is. What that doesn't open is said before the
- * button. It asks the owner to look; it protects against nobody who can write
+ * Issue 360: the copy of the passkeys beside the company file shows some that
+ * the file lacks. It is probably older, so nothing is approved or posted until
+ * the owner puts the right one back, or goes on with this one as it is, with
+ * its own rules or none. Those, the newer ones that can't be chosen, and what
+ * it doesn't open are said before the button. It asks the owner to look; it protects against nobody who can write
  * in the company's folder, and doesn't say that it does.
  */
-import { ref } from 'vue';
-import type { RulesToConfirmView } from '../../../agent-tools/ruleViewTypes';
+import { computed, ref } from 'vue';
+import type {
+  OfferedVersion,
+  RulesToConfirmView,
+} from '../../../agent-tools/ruleViewTypes';
+import { OWNER } from '../lib/approvalRules';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
 import { isRulesChanged } from '../lib/rulesRefused';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import ApprovalRuleWords from './ApprovalRuleWords.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -27,8 +32,18 @@ import Textarea from './ui/Textarea.vue';
 const props = defineProps<{
   toConfirm: RulesToConfirmView;
   ownerName: string | null;
+  currency: string;
 }>();
 const emit = defineEmits<{ (e: 'confirmed'): void; (e: 'changed'): void }>();
+
+const from = (where: OfferedVersion['from']) =>
+  computed(() => props.toConfirm.offered.find((v) => v.from === where) ?? null);
+const own = from('file');
+const newer = from('copy');
+const nameIn = (v: OfferedVersion | null) => (id: string) =>
+  id === OWNER
+    ? t('rules.owner')
+    : v?.people.find((p) => p.id === id)?.name ?? id;
 
 const reason = ref('');
 const tried = ref(false);
@@ -74,6 +89,12 @@ async function send() {
       </p>
       <p>{{ t('rules.olderFile.putBack') }}</p>
     </Notice>
+    <Alert
+      v-if="toConfirm.way === 'newestFile'"
+      tone="info"
+      data-test="older-file-stopped"
+      >{{ t('rules.confirm.newestFile') }}</Alert
+    >
     <SettingsGroup
       v-if="toConfirm.way === 'goOn'"
       id-base="older-file"
@@ -81,6 +102,37 @@ async function send() {
       :intro="t('rules.olderFile.then')"
     >
       <form class="space-y-4 p-4 sm:p-6" novalidate @submit.prevent="send">
+        <section class="space-y-2" data-test="older-file-after">
+          <p class="font-medium">{{ t('rules.olderFile.after') }}</p>
+          <p v-if="!own?.rules.length" class="text-sm">
+            {{ t('rules.olderFile.afterNone') }}
+          </p>
+          <ApprovalRuleWords
+            v-for="(r, n) in own?.rules ?? []"
+            :key="r.id"
+            :rule="r"
+            :number="n + 1"
+            :name-of="nameIn(own)"
+            :currency="currency"
+          />
+        </section>
+        <details v-if="newer" data-test="older-file-newer">
+          <summary>{{ t('rules.olderFile.newer') }}</summary>
+          <div class="space-y-2 pt-2">
+            <p class="text-sm">{{ t('rules.olderFile.newerNote') }}</p>
+            <p v-if="!newer.rules.length" class="text-sm">
+              {{ t('rules.confirm.noRules') }}
+            </p>
+            <ApprovalRuleWords
+              v-for="(r, n) in newer.rules"
+              :key="r.id"
+              :rule="r"
+              :number="n + 1"
+              :name-of="nameIn(newer)"
+              :currency="currency"
+            />
+          </div>
+        </details>
         <p class="text-sm" data-test="older-file-stays">
           {{ t('rules.olderFile.stays') }}
         </p>
