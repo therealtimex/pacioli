@@ -95,7 +95,9 @@ defineExpose({ focusMenu });
               ></template
             >
           </button>
-          <span class="font-bold text-lg flex-shrink-0">{{ t('app.title') }}</span>
+          <span class="font-bold text-lg flex-shrink-0">{{
+            t('app.title')
+          }}</span>
           <span
             v-if="session.token && session.company"
             class="bar-company text-text-muted truncate min-w-0"
@@ -169,10 +171,22 @@ defineExpose({ focusMenu });
             }}</Alert>
           </div>
           <!-- r139 (Product/UX S4 2): why the page asked for isn't shown. -->
-          <div v-if="session.blocked" class="px-3 sm:px-6 pt-3 sm:pt-4">
-            <Alert tone="info" data-test="route-blocked">{{
-              t(session.blocked)
-            }}</Alert>
+          <div
+            v-if="session.blocked"
+            class="px-3 sm:px-6 pt-3 sm:pt-4"
+            :class="{ 'sticky top-0 z-10': session.device }"
+          >
+            <Alert tone="info" data-test="route-blocked"
+              >{{ t(session.blocked)
+              }}<!-- Issue 360: there it lies over the page, which stays. -->
+              <Button
+                v-if="session.device"
+                size="sm"
+                data-test="route-blocked-close"
+                @click="session.blocked = ''"
+                >{{ t('sources.close') }}</Button
+              ></Alert
+            >
           </div>
           <slot />
         </template>

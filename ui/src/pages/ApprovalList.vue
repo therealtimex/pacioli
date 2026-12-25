@@ -476,7 +476,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           </Button>
           <!-- #95: a viewer drafts nothing: no New at all. -->
           <div
-            v-if="session.role !== 'viewer'"
+            v-if="session.role !== 'viewer' && !session.device"
             class="inbox-new"
             data-test="new-box"
             @keydown="onNewKey"

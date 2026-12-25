@@ -93,6 +93,9 @@ const togetherText = (r: RuleApplied) => {
     <ul v-if="view.rulesApply?.length" class="space-y-2 text-sm">
       <li v-for="r in view.rulesApply" :key="r.rule" class="break-words">
         {{ ruleText(r) }}
+        <span v-if="r.passkey" class="block">{{
+          t(r.deviceBound ? 'rules.deviceBound' : 'rules.passkey')
+        }}</span>
         <template v-if="r.together">
           <span class="block">{{ togetherText(r) }}</span>
           <ul class="list-disc pl-5">

@@ -33,6 +33,8 @@ import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import { samePerson } from '../lib/till';
 import { deciderName } from '../lib/decider';
+import { offered, rememberUsed, usablePasskeys } from '../lib/device';
+import { signOnDevice } from '../lib/webauthn';
 import { noAnswerOf } from '../lib/noAnswer';
 import {
   isRefusalReason,
@@ -51,6 +53,7 @@ import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
+import Select from './ui/Select.vue';
 import Textarea from './ui/Textarea.vue';
 
 const props = defineProps<{
@@ -452,6 +455,35 @@ const confirmDanger = computed(() =>
   props.cancel ? choice.value === 'approve' : choice.value === 'reject'
 );
 
+/**
+ * Issue 360: on the person's own device an approval is signed with their
+ * passkey. The server says what is signed, and approves nothing else.
+ */
+const passkeys = ref<{ name: string; deviceName: string }[]>([]);
+const passkey = ref('');
+const passkeysError = ref('');
+onMounted(async () => {
+  if (!session.device || props.status !== 'pending') return;
+  try {
+    passkeys.value = usablePasskeys(await api.device(token()));
+    passkey.value = offered(passkeys.value.map((p) => p.name)) ?? '';
+    if (!passkey.value) passkeysError.value = t('device.noneHere');
+  } catch (err) {
+    passkeysError.value = handleError(err);
+  }
+});
+async function approveHere(why: string): Promise<boolean> {
+  const by = passkey.value;
+  if (!by) throw new Error(passkeysError.value || t('device.noneHere'));
+  const { ceremony, options } = await api.startOnDevice(token(), props.id, {
+    by,
+    reason: why,
+  });
+  await api.approveOnDevice(token(), ceremony, await signOnDevice(options));
+  rememberUsed(by);
+  return false;
+}
+
 async function send() {
   const decided = input.value;
   if (!choice.value || !decided || sending.value || unanswered.value) return;
@@ -470,12 +502,17 @@ async function send() {
   sending.value = true;
   error.value = '';
   try {
-    const out = await api.decide(token(), props.id, {
-      decision: choice.value,
-      ...decided,
-    });
+    const signsHere = session.device && choice.value === 'approve';
+    const replayed = signsHere
+      ? await approveHere(decided.reason)
+      : (
+          await api.decide(token(), props.id, {
+            decision: choice.value,
+            ...decided,
+          })
+        ).replayed;
     choice.value = null;
-    emit('decided', out.replayed);
+    emit('decided', replayed);
   } catch (err) {
     if (noAnswerOf(err)) {
       unanswered.value = true;
@@ -523,7 +560,7 @@ async function send() {
         }}</span>
         <!-- #95 r139: a named approver decides as their own name only. -->
         <Button
-          v-if="!named"
+          v-if="!named && !session.device"
           variant="link"
           size="sm"
           :disabled="Boolean(choice) || sending"
@@ -797,6 +834,9 @@ async function send() {
         </p>
       </div>
 
+      <Alert v-if="passkeysError" tone="warn" data-test="no-passkey">{{
+        passkeysError
+      }}</Alert>
       <Alert v-if="error && !choice" tone="error">{{ error }}</Alert>
 
       <!-- The confirmation: explicit dismissal, so only Cancel or Confirm
@@ -870,6 +910,25 @@ async function send() {
           >
             {{ t(ownNote, { name: draftedBy ?? '' }) }}
           </p>
+          <!-- Issue 360: which passkey signs; asked only if there are more. -->
+          <template
+            v-if="session.device && choice === 'approve' && !decidedElsewhere"
+          >
+            <p data-test="confirm-passkey">{{ t('device.signs') }}</p>
+            <div v-if="passkeys.length > 1" class="space-y-2">
+              <Label for="decide-passkey">{{ t('device.which') }}</Label>
+              <Select
+                id="decide-passkey"
+                v-model="passkey"
+                :disabled="sending"
+                data-test="passkey"
+              >
+                <option v-for="p in passkeys" :key="p.name" :value="p.name">
+                  {{ p.deviceName }} ({{ p.name }})
+                </option>
+              </Select>
+            </div>
+          </template>
           <!-- ui r180: decided elsewhere, this reason was never sent. -->
           <p
             v-if="!decidedElsewhere"

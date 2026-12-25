@@ -106,7 +106,7 @@ async function tryIt(
   let found: { result: Answer; does: RecordedAct[] } | null = null;
   try {
     await withDbTransaction(fyo, async () => {
-      found = await whatIsRecorded(() => perform(asked, { who, passkey }));
+      found = await whatIsRecorded(() => perform(asked, { who, passkey }), at);
       throw new Undo('only tried');
     });
   } catch (error) {
@@ -482,24 +482,26 @@ export async function finishChange(
         });
         if (!first) throw refused('This was confirmed already.', 'NOT_PENDING');
         let asSigned = false;
-        const { result, does } = await whatIsRecorded(() =>
-          perform(askedOf(row), {
-            who,
-            passkey: {
-              at,
-              sign: (v) => {
-                assertSame(v, {
-                  old: statement.old,
-                  new: statement.new,
-                  reason: statement.reason,
-                  prevHash: statement.prevHash,
-                  payloadHash: statement.payloadHash,
-                });
-                asSigned = true;
-                return columns;
+        const { result, does } = await whatIsRecorded(
+          () =>
+            perform(askedOf(row), {
+              who,
+              passkey: {
+                at,
+                sign: (v) => {
+                  assertSame(v, {
+                    old: statement.old,
+                    new: statement.new,
+                    reason: statement.reason,
+                    prevHash: statement.prevHash,
+                    payloadHash: statement.payloadHash,
+                  });
+                  asSigned = true;
+                  return columns;
+                },
               },
-            },
-          })
+            }),
+          at
         );
         if (result.status >= 400) throw new Refused(result);
         if (statement.does) assertSame(does, statement.does);

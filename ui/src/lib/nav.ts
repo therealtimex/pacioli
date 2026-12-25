@@ -1078,6 +1078,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   signin: 'signin.title',
   'setup-company': 'setup.title',
   home: 'nav.home',
+  device: 'device.title',
   reports: 'nav.reports',
   lists: 'nav.lists',
   list: 'list.title',
@@ -1087,6 +1088,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   settings: 'settings.title',
   credentials: 'credentials.title',
   'approval-rules': 'rules.title',
+  passkeys: 'passkeys.title',
   companies: 'nav.companies',
   detail: 'list.title',
   'trial-balance': 'tb.title',
@@ -1239,6 +1241,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // reports and lists.
   detail: '72',
   home: '72',
+  // Issue 360: what waits, at the approval pages' own address.
+  device: '72',
   // G3 S6: a section's page of links.
   reports: '72',
   lists: '72',
@@ -1341,6 +1345,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   credentials: '72',
   // Issue 359: rules in words, and a form.
   'approval-rules': '56',
+  passkeys: '56',
   'agent-key': '48',
 };
 

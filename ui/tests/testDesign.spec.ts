@@ -722,7 +722,8 @@ test('design: the theme choice is a preference only', (t) => {
   // this person dismissed Home's note on a currency no longer in use
   // (lib/withdrawnCurrency.ts: a flag per company, person and code), and
   // (issue 247, task st247) whether this device stores at all
-  // (lib/deviceSettings.ts: one throwaway key, written and removed).
+  // (lib/deviceSettings.ts: one throwaway key, written and removed), and
+  // (issue 360) which passkey signed here last (lib/device.ts: its PK-… name).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
@@ -730,6 +731,7 @@ test('design: the theme choice is a preference only', (t) => {
   t.deepEqual(
     uses.sort(),
     [
+      'lib/device.ts',
       'lib/deviceSettings.ts',
       'lib/ownerRunSeen.ts',
       'lib/session.ts',

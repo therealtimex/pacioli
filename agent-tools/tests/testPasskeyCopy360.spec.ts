@@ -6,6 +6,7 @@ import { usable } from '../passkeyChain';
 import { keepPasskeys, passkeyRepair, putPasskeysBack } from '../passkeyCopy';
 import { setPasskeysMemory } from '../passkeyMemory';
 import { readPasskeys } from '../passkeys';
+import { passkeyState } from '../passkeyState';
 import { Device } from './passkeyDevice360';
 import { all, Company, is, OWNER, Person, told } from './passkeyPerson360';
 import { withCompany } from './rulesCompany359';
@@ -279,6 +280,18 @@ withCompany('360: at a fork nothing gets into the copy', async (t, c) => {
   await owner.another(laptop, 'Watch');
   await c.knex(PASSKEYS).insert(tablet);
   t.ok((await readPasskeys(c.fyo)).fork);
+  // As the page tells the two ways apart, and who says which one stays.
+  const { fork, damaged, passkeys, events } = await passkeyState(c.fyo);
+  t.deepEqual(events, [], 'nothing was put back');
+  t.deepEqual(
+    fork?.branches
+      .map((b) => b.steps.map((s) => [s.deviceName, s.action, !!s.at]))
+      .sort(),
+    [[['Tablet', null, true]], [['Watch', null, true]]]
+  );
+  t.equal(damaged?.reason, 'FORK');
+  t.ok(fork!.settledBy.length > 0);
+  t.ok(fork!.settledBy.every((n) => passkeys.some((p) => p.name === n)));
   beside.text = before;
   t.equal(await keepPasskeys(c.fyo), true);
   t.equal(beside.text, before, 'nobody knows yet which branch is the one');

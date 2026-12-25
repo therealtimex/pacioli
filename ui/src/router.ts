@@ -8,14 +8,17 @@ import { keepPlace } from './lib/keepPlace';
 import { isNamedApprover, session } from './lib/session';
 import { mainRefused, setupNeeded } from './lib/setupGate';
 import { nextBlocked } from './lib/credentials';
+import { staysHere } from './lib/device';
 import { guard } from './lib/routeGuard';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import ApprovalRules from './pages/ApprovalRules.vue';
+import Passkeys from './pages/Passkeys.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
 import AgentKey from './pages/AgentKey.vue';
 import ApprovalList from './pages/ApprovalList.vue';
+import Device from './pages/Device.vue';
 import NewInvoice from './pages/NewInvoice.vue';
 import NewJournalEntry from './pages/NewJournalEntry.vue';
 import Settings from './pages/Settings.vue';
@@ -127,6 +130,8 @@ export const router = createRouter({
     { path: '/setup-company', name: 'setup-company', component: SetupCompany },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
+    // Issue 360: a person's own device, at the approval listener's address.
+    { path: '/device', name: 'device', component: Device },
     // G3 S6 (D3): Reports and Lists, each a page of links to its pages.
     { path: '/reports', name: 'reports', component: Reports },
     { path: '/lists', name: 'lists', component: Lists },
@@ -218,7 +223,11 @@ export const router = createRouter({
     },
     // issue 116 (task vn12): a micro-enterprise's VAT and CIT on revenue.
     { path: '/revenue-tax', name: 'revenue-tax', component: RevenueTax },
-    { path: '/cooperative-revenue-tax', name: 'cooperative-revenue-tax', component: CooperativeRevenueTax },
+    {
+      path: '/cooperative-revenue-tax',
+      name: 'cooperative-revenue-tax',
+      component: CooperativeRevenueTax,
+    },
     // issue 139 (task hh5): an individual landlord's page (cho thuê nhà).
     { path: '/landlord', name: 'landlord', component: Landlord },
     // task k113 (issue 113 C7): a cooperative's business with members.
@@ -434,6 +443,8 @@ export const router = createRouter({
       name: 'approval-rules',
       component: ApprovalRules,
     },
+    // Issue 360: the passkeys (the owner only), from Settings.
+    { path: '/settings/passkeys', name: 'passkeys', component: Passkeys },
     // #22: the CSV mappings and imports (in Lists).
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     // #43: budgets against actuals (in Reports), read-only.
@@ -456,8 +467,16 @@ export const router = createRouter({
 router.beforeEach((to, from) => place.leaving(to, from));
 
 // #25, #65, #95, issues 234 and 387: where each page goes (lib/routeGuard).
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   const toName = String(to.name ?? '');
+  // Issue 360: a person's own device has only its few pages.
+  if (
+    session.token &&
+    staysHere(session.device, String(from.name ?? ''), toName)
+  ) {
+    session.blocked = 'device.notHere';
+    return false;
+  }
   const named = isNamedApprover();
   return guard(
     { name: toName, path: to.path, fullPath: to.fullPath },
@@ -466,6 +485,7 @@ router.beforeEach((to) => {
       token: Boolean(session.token),
       role: session.role,
       named,
+      device: session.device,
       company: session.company?.id ?? null,
       mainRefused,
     },

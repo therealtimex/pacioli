@@ -14,9 +14,12 @@
  * - Issue 234: main's file refused, main's sign-in stays at the company
  *   list, which names why and the way out, if it may open that list. A
  *   further company's goes on.
+ * - Issue 360: a person's own device has only its few pages (lib/device).
+ *   Nothing leads away from those: each says itself what the server refuses.
  */
 import type { Role } from './session';
 import { pageMayOpen, redirectFor, VIEWER_HOME } from './credentials';
+import { deviceRedirect } from './device';
 
 export interface GuardState {
   /** Whether the server has no company yet (setupGate.setupNeeded). */
@@ -25,6 +28,8 @@ export interface GuardState {
   role: Role;
   /** A named approver's sign-in (session.isNamedApprover). */
   named: boolean;
+  /** Signed in at the approval listener's address (issue 360). */
+  device: boolean;
   /** The company signed in to, if a further one is known. */
   company: string | null;
   /** Whether main's file was refused (setupGate.mainRefused). */
@@ -66,6 +71,9 @@ export async function guard(
         };
   if (to.name === 'signin') return { name: homeOf(s.role) };
   beforeRoles();
+  const onDevice = deviceRedirect(s.device, to.name);
+  if (onDevice) return { name: onDevice };
+  if (s.device) return true;
   const instead = redirectFor(s.role, s.named, to.name);
   if (instead) return { name: instead };
   if (

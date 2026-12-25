@@ -28,6 +28,7 @@ interface SignIn {
   token: boolean;
   role: Role;
   named: boolean;
+  device?: boolean;
 }
 const SIGN_INS: SignIn[] = [
   { label: 'nobody', token: false, role: 'approver', named: false },
@@ -35,6 +36,16 @@ const SIGN_INS: SignIn[] = [
   { label: 'a named approver', token: true, role: 'approver', named: true },
   { label: 'a viewer', token: true, role: 'viewer', named: false },
   { label: 'a cashier', token: true, role: 'cashier', named: false },
+  // Issue 360: on a person's own device, at the approval listener's address.
+  ...(['approver', 'viewer', 'cashier'] as Role[]).flatMap((role) =>
+    [false, true].map((named) => ({
+      label: `${named ? 'a named' : 'a'} ${role} on their own device`,
+      token: true,
+      role,
+      named,
+      device: true,
+    }))
+  ),
 ];
 const MAINS = ['open', 'refused', 'none yet'] as const;
 type Main = typeof MAINS[number];
@@ -48,6 +59,7 @@ const stateOf = (
   token: who.token,
   role: who.role,
   named: who.named,
+  device: who.device === true,
   company,
   mainRefused: () => Promise.resolve(main === 'refused'),
 });
@@ -152,6 +164,23 @@ test('387: where each one ends', async (t) => {
   t.ok(
     till.includes('till') && !till.includes('companies'),
     'a cashier stays at the till’s pages'
+  );
+  t.end();
+});
+
+test('360: a person’s own device has only its pages, whatever main is', async (t) => {
+  const devices = SIGN_INS.filter((w) => w.device);
+  t.equal(devices.length, 6);
+  for (const who of devices)
+    for (const main of ['open', 'refused'] as const)
+      t.deepEqual(
+        await endsOf(who, main, null),
+        ['detail', 'device', 'list'],
+        `${who.label}, main ${main}`
+      );
+  t.notOk(
+    (await endsOf(SIGN_INS[1], 'open', null)).includes('device'),
+    'and they open nowhere else'
   );
   t.end();
 });

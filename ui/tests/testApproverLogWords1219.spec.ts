@@ -56,6 +56,9 @@ function logged(): Set<string> {
     }
     for (const m of src.matchAll(/(?:auditOwner|recordDone)\(\s*'([a-z_]+)'/g))
       out.add(m[1]);
+    // Issue 359: the rules' versions, each with its approver action.
+    for (const m of src.matchAll(/\baction: ([A-Z][A-Z_]+_RULES)\b/g))
+      if (consts.has(m[1])) out.add(consts.get(m[1])!);
     // Issue 360: which action a passkey's act is recorded as.
     for (const m of src.matchAll(
       /const (?:ADDED|ACTION_OF)\b[^=]*= \{([^}]*)\}/g
@@ -86,6 +89,7 @@ test('every logged action has words in en, vi and pl', (t) => {
       actions.includes('set_shareholder_payroll_code') &&
       actions.includes('set_cooperative_revenue_choice') &&
       actions.includes('passkey_first') &&
+      actions.includes('set_approval_rules') &&
       actions.includes('recovery_code_new'),
     'literal, constant, wrapper, ternary and mapped actions all read'
   );

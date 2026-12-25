@@ -2424,6 +2424,10 @@ export default language({
     'count.document.few': '{count} dokumenty',
     'count.document.many': '{count} dokumentów',
     'count.document.other': '{count} dokumentu',
+    'count.request.one': '{count} wniosek czeka.',
+    'count.request.few': '{count} wnioski czekają.',
+    'count.request.many': '{count} wniosków czeka.',
+    'count.request.other': '{count} wniosku czeka.',
     'posting.next': 'Zatwierdzono. Agent zaksięguje to teraz ({tool}).',
     'posting.advancing':
       'Zaksięgowano {posted} z {documents}. Agent zaksięguje resztę ({tool}).',
@@ -6345,6 +6349,16 @@ export default language({
       'Zaznacz co najmniej jedną osobę.',
     'rules.issue.days':
       'Podaj pełne dni, od 1 do {max}.',
+    'rules.passkey':
+      'Tylko kluczem dostępu, na własnym urządzeniu zatwierdzającego',
+    'rules.deviceBound':
+      'Tylko kluczem dostępu, którego nie da się skopiować na inne urządzenia',
+    'rules.form.how':
+      'Jak zatwierdzają',
+    'rules.form.deviceBoundHelp':
+      'Większość telefonów kopiuje klucz dostępu na inne urządzenia tej osoby przez jej konto. Sprzętowy klucz bezpieczeństwa tego nie robi.',
+    'rules.note.passkey':
+      'Twój agent nadal może bez klucza dostępu zmieniać niektóre dane firmy, na przykład numer podatkowy lub kursy VND. Nie może nimi niczego zatwierdzić ani zaksięgować.',
     'rules.note.any':
       '„Wszystko, co się księguje” nie obejmuje zamówień zakupu ani budżetów, które niczego nie księgują. Zamówienia zakupu zaznacz osobno. Budżety nie mogą mieć reguły.',
     'rules.note.paysBankCash':
@@ -6500,7 +6514,7 @@ export default language({
     'rules.confirm.passkeysFirst':
       'Dopóki klucze dostępu nie zostaną naprawione, nic nie jest zatwierdzane ani księgowane, a reguł nie można tu zmienić.',
     'rules.olderFile.done':
-      'Zapisano. Ten starszy plik działa dalej bez reguł zatwierdzania.',
+      'Zapisano. Ten starszy plik działa dalej taki, jaki jest.',
     'rules.confirm.newestFile':
       'Z tym plikiem firmy nic nie można zatwierdzić ani zaksięgować. Ta firma ma klucze dostępu (passkey) i tylko klucz dostępu właściciela potwierdza, które reguły obowiązują, a w tym pliku nie ma żadnego. Dalej można pójść tylko z najnowszą dobrą kopią pliku firmy.',
     'rules.confirm.titleNewestFile':
@@ -6508,19 +6522,27 @@ export default language({
     'rules.olderFile.title':
       'To prawdopodobnie starszy plik firmy. Na razie nic nie jest zatwierdzane ani księgowane',
     'rules.olderFile.what':
-      'Kopia obok tego pliku pokazuje klucze dostępu (passkey), których w pliku nie ma, pierwszy z {at}. W pliku nie ma też reguł zatwierdzania.',
+      'Kopia obok tego pliku pokazuje klucze dostępu (passkey), których w pliku nie ma, pierwszy z {at}. To więc prawdopodobnie kopia zapasowa sprzed ich dodania.',
     'rules.olderFile.whatUnread':
-      'Obok tego pliku jest kopia kluczy dostępu (passkey), której Pacioli nie może odczytać. W pliku nie ma reguł zatwierdzania.',
+      'Obok tego pliku jest kopia kluczy dostępu (passkey), której Pacioli nie może odczytać, a w pliku nie ma żadnego klucza dostępu.',
     'rules.olderFile.putBack':
-      'Jeśli to nie Ty przywracasz ten plik, zatrzymaj się tutaj i przywróć właściwy.',
+      'Jeśli masz nowszą dobrą kopię pliku firmy, to lepsze wyjście: przywróć ją. Jeśli to nie Ty umieszczasz tu ten plik, zatrzymaj się tutaj.',
     'rules.olderFile.goOn':
       'Pracuj dalej z tym starszym plikiem',
     'rules.olderFile.then':
-      'Tylko jeśli to najnowszy plik, jaki masz. Wtedy każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca, bo w tym pliku nie ma reguł.',
+      'Tylko jeśli to najnowszy plik, jaki masz. Nie ma w nim niczego, co zrobiono po tej kopii: dokumentów, zatwierdzeń, kluczy dostępu ani nowszych reguł zatwierdzania. Osoby zatwierdzające, których logowanie od tego czasu cofnięto, znów mogą się zalogować, więc przejrzyj je potem.',
     'rules.olderFile.stays':
-      'To nie otwiera niczego więcej. W tym pliku nie można ustawić reguł zatwierdzania samym Twoim kluczem zatwierdzania ani zarejestrować pierwszego klucza dostępu. Twoja odpowiedź jest zapisywana i dotyczy tylko tego pliku.',
+      'To nie otwiera niczego więcej. W tym pliku nie można ustawić ani zmienić reguł zatwierdzania samym Twoim kluczem zatwierdzania ani zarejestrować pierwszego klucza dostępu. Twoja odpowiedź jest zapisywana i dotyczy tylko tego pliku.',
+    'rules.olderFile.after':
+      'Reguły, które potem obowiązują',
+    'rules.olderFile.afterNone':
+      'Żadne: każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca.',
+    'rules.olderFile.newer':
+      'Nowsze reguły, których w tym pliku nie ma',
+    'rules.olderFile.newerNote':
+      'Są w kopii obok pliku i nie można ich tu wybrać.',
     'rules.olderFile.send':
-      'Pracuj dalej z tym starszym plikiem, bez reguł',
+      'Pracuj dalej z tym starszym plikiem',
     'rules.home.olderFile':
       'Nic nie można zatwierdzić ani zaksięgować: to prawdopodobnie starszy plik firmy',
     'rules.home.newestFile':
@@ -6613,6 +6635,403 @@ export default language({
       'Reguły zatwierdzania wymagają kogoś innego niż osoba, która to zatwierdziła. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
     'rules.refused.unverified':
       'Pacioli nie może ufać regułom zatwierdzania w pliku firmy, więc nic nie jest zatwierdzane ani księgowane. Właściciel musi wybrać, które reguły obowiązują, w Ustawieniach, Reguły zatwierdzania.',
+    'passkeys.title':
+      'Klucze dostępu',
+    'passkeys.settingsValue':
+      'Zatwierdzanie na własnym urządzeniu',
+    'passkeys.intro':
+      'Kluczem dostępu zatwierdzasz na własnym telefonie lub komputerze: odciskiem palca, twarzą lub kodem PIN. Ta strona pokazuje, jak to wygląda teraz. Klucz tworzysz, używasz i unieważniasz tylko na własnym urządzeniu.',
+    'passkeys.row.owner':
+      'Właściciela. Dodany {at}, dla {host}.',
+    'passkeys.row.person':
+      'Dla logowania {who}. Dodany {at}, dla {host}.',
+    'passkeys.new':
+      'W ciągu ostatnich 30 dni dodano klucz dostępu. Jeśli go nie znasz, od razu powiadom administratora systemu i niczego nie zatwierdzaj.',
+    'passkeys.addThere':
+      'Aby dodać, użyć lub unieważnić klucz, otwórz {address} na własnym urządzeniu i zaloguj się tam.',
+    'passkeys.addressFirst':
+      'Najpierw ustaw poniżej adres stron zatwierdzania. Potem dodasz tam pierwszy klucz dostępu.',
+    'passkeys.do.title':
+      'Co klucze dostępu zatrzymują, a czego nie',
+    'passkeys.do.stops':
+      'Zatrzymują agenta lub program, który ma Twój klucz do Pacioli: nie zatwierdzi tego, do czego reguła wymaga klucza dostępu, ani nie poluzuje ustawień zatwierdzania.',
+    'passkeys.address.title':
+      'Gdzie się zatwierdza',
+    'passkeys.address.origin':
+      'Adres stron zatwierdzania',
+    'passkeys.address.originHelp':
+      'Nazwa, na przykład approve.example.com. Adres zawsze używa https. Poda go osoba, która skonfigurowała serwer WWW.',
+    'passkeys.address.originNew':
+      'Klucz dostępu działa tylko pod jednym adresem. Pod nowym adresem każdy klucz trzeba dodać ponownie, pierwszy z kodem odzyskiwania. Miej ten kod pod ręką.',
+    'passkeys.address.certificate':
+      'Odcisk certyfikatu serwera WWW',
+    'passkeys.address.certificateHelp':
+      'SHA-256: 64 litery i cyfry. Weź go od administratora systemu, nigdy od agenta. Działa tylko wtedy, gdy administrator wpisał go też na listę Pacioli.',
+    'passkeys.address.old':
+      'Poprzedni certyfikat nadal działa, dopóki ktoś nie zaloguje się przez nowy.',
+    'passkeys.address.endOld':
+      'Zakończ stary teraz',
+    'passkeys.address.saved':
+      'Zapisano.',
+    'passkeys.listener.off':
+      'Strony zatwierdzania są wyłączone. Włącza je administrator systemu.',
+    'passkeys.listener.up':
+      'Strony zatwierdzania działają.',
+    'passkeys.listener.down':
+      'Stron zatwierdzania nie da się teraz używać, więc nikt nie użyje klucza dostępu. Poproś administratora systemu, aby to sprawdził:',
+    'passkeys.listener.portTaken':
+      'Inny program zajmuje port zatwierdzania. Nie wpisuj kodu odzyskiwania ani klucza właściciela na stronach zatwierdzania, dopóki to nie zostanie rozwiązane.',
+    'passkeys.listener.certificate':
+      'Certyfikat Pacioli dla serwera WWW',
+    'passkeys.listener.certificateHelp':
+      'Administrator systemu ustawia serwer WWW tak, aby ufał dokładnie temu certyfikatowi. Nie jest on tajny.',
+    'passkeys.copy':
+      'Kopiuj',
+    'passkeys.copied':
+      'Skopiowano',
+    'passkeys.waiting.where':
+      'Potwierdź je na własnym urządzeniu, pod adresem {address}. Każda kończy się po jednym dniu.',
+    'passkeys.waiting.noAddress':
+      'Nie ustawiono adresu stron zatwierdzania, więc nie można ich jeszcze potwierdzić.',
+    'passkeys.waiting.notYours':
+      'Jeśli któraś nie pochodzi od Ciebie, odrzuć ją i wymień swój klucz do Pacioli: ma go ktoś inny.',
+    'passkeys.waiting.discardOf':
+      'Odrzuć {id}',
+    'passkeys.waiting.discardAll':
+      'Odrzuć wszystkie',
+    'passkeys.waiting.reason':
+      'Odrzucono na stronie Klucze dostępu',
+    'passkeys.stop.title':
+      'Przestań wymagać kluczy dostępu',
+    'passkeys.stop.asking':
+      'Pacioli wymaga teraz klucza dostępu, także do zmian ustawień zatwierdzania. Aby to zakończyć, potwierdź kluczem dostępu. Potem sam Twój klucz do Pacioli znów może poluzować ustawienia.',
+    'passkeys.stop.not':
+      'Pacioli nie wymaga teraz klucza dostępu, choć klucze istnieją. Zacznie znów wymagać, gdy tylko reguły zatwierdzania zostaną ponownie zapisane.',
+    'passkeys.stop.rulesFirst':
+      'Jedna z reguł zatwierdzania wymaga klucza dostępu albo regułom nie można ufać. Najpierw je zmień, potem zakończ wymaganie.',
+    'passkeys.stop.reason':
+      'Koniec wymagania kluczy dostępu',
+    'passkeys.stop.done':
+      'Pacioli nie wymaga już klucza dostępu.',
+    'passkeys.trouble.fork':
+      'Zapis kluczy dostępu biegnie dwiema drogami, zapewne dlatego, że używano dwóch kopii tego pliku firmy. Żaden klucz się nie liczy, dopóki na własnym urządzeniu nie wskażesz, która droga zostaje.',
+    'passkeys.trouble.olderFile':
+      'Ten plik firmy nie ma kluczy dostępu, ale kopia obok pokazuje, że były. To pewnie starszy plik. Przywróć właściwy plik firmy.',
+    'passkeys.trouble.damaged':
+      'Zapis kluczy dostępu zmieniono lub uszkodzono, więc żaden się nie liczy. Niczego nie zatwierdzaj i użyj najnowszej dobrej kopii pliku firmy.',
+    'passkeys.trouble.copyHasMore':
+      'Kopia obok pliku firmy ma klucze dostępu, których brak w pliku, więc może to być starszy plik. Jeśli jest właściwy, przywróć je na własnym urządzeniu.',
+    'passkeys.trouble.copyDiffers':
+      'Kopia obok pliku firmy ma inne klucze dostępu niż plik i nie da się ich do niego przywrócić. Sprawdź, czy to właściwy plik firmy.',
+    'passkeys.trouble.halfRevoked':
+      'Klucz dostępu jest w pliku oznaczony jako unieważniony, ale żaden klucz tego nie podpisał. Nie liczy się. Ktoś mógł zmienić plik.',
+    'passkeys.trouble.codeTaken':
+      'Zapis najnowszego kodu odzyskiwania zmieniono lub usunięto z tego pliku firmy, więc żaden kod nie działa. Ktoś inny może zapisywać w tym pliku. Utwórz nowy kod na własnym urządzeniu i powiadom administratora systemu.',
+    'passkeys.trouble.putBack':
+      'W ciągu ostatnich 30 dni przywrócono klucze dostępu z kopii obok pliku firmy. Jeśli to nie Ty, powiadom administratora systemu.',
+    'passkeys.trouble.outOfTurn':
+      'W ciągu ostatnich 30 dni klucz dostępu {device} złożył podpis poza kolejnością, więc może istnieć jego kopia. Jeśli nie wiesz dlaczego, unieważnij ten klucz i dodaj nowy.',
+    'passkeys.trouble.noCode':
+      'Żaden kod odzyskiwania teraz nie działa. Utwórz nowy na własnym urządzeniu: bez niego utrata urządzenia odetnie Ci dostęp.',
+    'passkeys.trouble.sameElsewhere':
+      'Inna otwarta tu firma ma te same klucze dostępu, więc jedna z nich jest kopią. Na własnym urządzeniu nadaj kopii jej własne klucze.',
+    'passkeys.home.down':
+      'Stron zatwierdzania nie da się teraz używać, więc nikt nie użyje klucza dostępu.',
+    'passkeys.home.new':
+      'Nowy klucz dostępu: „{device}”, dodany {at} dla {host}. Jeśli go nie znasz, od razu powiadom administratora systemu.',
+    'passkeys.home.open':
+      'Otwórz Klucze dostępu',
+    'rules.check.asksAgain':
+      'Twoja firma ma klucze dostępu, a Pacioli teraz ich nie wymaga. Po tym zapisie znów zacznie. Aby to zakończyć, wybierz „Przestań wymagać kluczy dostępu” na stronie Klucze dostępu.',
+    'device.fork':
+      'Która droga zostaje?',
+    'device.fork.help':
+      'Od pewnego miejsca zapis kluczy dostępu biegnie więcej niż jedną drogą. Zachowaj tę, której kroki znasz. To, co jest tylko na innej, przestaje obowiązywać.',
+    'device.fork.way':
+      'Droga {n}',
+    'device.fork.added':
+      'Dodano klucz dostępu: „{device}”',
+    'device.fork.keep':
+      'Zachowaj jedną drogę',
+    'device.fork.keepThis':
+      'Zachowaj drogę {n}',
+    'device.fork.nobody':
+      'Nie masz klucza dostępu sprzed tego miejsca, który nadal się liczy, więc nikt tego nie rozstrzygnie. Użyj najnowszej dobrej kopii pliku firmy.',
+    'device.putBack':
+      'Przywróć brakujące klucze dostępu',
+    'device.putBack.help':
+      'Kopia obok pliku firmy ma klucze dostępu lub ich unieważnienia, których brak w pliku. Każde ma własny podpis, który jest sprawdzany. Nic innego w pliku się nie zmienia.',
+    'device.putBack.reason':
+      'Przywrócono z kopii na własnym urządzeniu właściciela',
+    'device.putBack.done':
+      'Są z powrotem.',
+    'device.chain':
+      'Ten plik jest kopią innej firmy',
+    'device.chain.help':
+      'Skopiowana firma ma te same klucze dostępu i ten sam kod odzyskiwania co oryginał. Nadaj tej jej własne: dostaniesz tu nowy klucz i nowy kod. Poprzednie klucze przestają działać w tym pliku, a w oryginale zostają bez zmian.',
+    'device.add.chain':
+      'Nadaj temu plikowi własne klucze',
+    'passkeys.home.waiting.one':
+      '{count} zmiana czeka na klucz dostępu. Jeśli nie pochodzi od Ciebie, odrzuć ją.',
+    'passkeys.home.waiting.few':
+      '{count} zmiany czekają na klucz dostępu. Jeśli któraś nie pochodzi od Ciebie, odrzuć ją.',
+    'passkeys.home.waiting.many':
+      '{count} zmian czeka na klucz dostępu. Jeśli któraś nie pochodzi od Ciebie, odrzuć ją.',
+    'passkeys.home.waiting.other':
+      '{count} zmiany czeka na klucz dostępu. Jeśli któraś nie pochodzi od Ciebie, odrzuć ją.',
+    'device.title':
+      'Twoje urządzenie',
+    'device.who':
+      'Zalogowano jako {name}, {company}',
+    'device.done':
+      'Gotowe.',
+    'device.requests':
+      'Prośby do rozpatrzenia',
+    'device.requests.none':
+      'Nic nie czeka na decyzję.',
+    'device.requests.open':
+      'Otwórz prośby',
+    'device.waiting':
+      'Czeka nowy klucz dostępu',
+    'device.waiting.who':
+      '{name} chce zatwierdzać urządzeniem „{device}”.',
+    'device.waiting.check':
+      'Wpuść je tylko, jeśli to urządzenie pokazuje ten sam numer i wiesz, kto je trzyma.',
+    'device.waiting.letIn':
+      'Wpuść: {name}',
+    'device.changes':
+      'Zmiany czekające na klucz dostępu',
+    'passkeys.what.sgIdentifiers':
+      'UEN i numer rejestracyjny GST',
+    'passkeys.what.contact':
+      'Dane kontaktowe',
+    'passkeys.what.signIn':
+      'Nowe logowanie',
+    'passkeys.what.rules':
+      'Reguły zatwierdzania',
+    'passkeys.what.rulesConfirm':
+      'Które reguły zatwierdzania obowiązują',
+    'passkeys.what.rulesHere':
+      'Reguły zatwierdzania, potwierdzone na tym komputerze',
+    'passkeys.what.olderFile':
+      'Dalsza praca ze starszym plikiem firmy',
+    'passkeys.what.periodLock':
+      'Do kiedy księgi są zamknięte',
+    'passkeys.what.cardClearing':
+      'Konto rozliczeń kart',
+    'passkeys.what.donorRestrictions':
+      'Ograniczenia darczyńcy',
+    'passkeys.what.propertyUnits':
+      'Lokale w nieruchomości',
+    'passkeys.what.contributionValue':
+      'Wartość darowizny',
+    'passkeys.what.donorLetter':
+      'List do darczyńcy',
+    'passkeys.what.settlementPurpose':
+      'Na co były pieniądze darczyńcy',
+    'passkeys.what.points':
+      'Korekta punktów lojalnościowych',
+    'passkeys.what.agentKey':
+      'Agenci zawsze potrzebują klucza',
+    'passkeys.agentKeyOff':
+      'Agenci mogą wtedy pracować bez klucza.',
+    'passkeys.listener.waits':
+      'Pacioli jest gotowe na serwer WWW. Nikogo nie wpuści, dopóki nie ustawisz adresu i certyfikatu.',
+    'device.change.noRules':
+      'Brak reguł: każdy dokument możesz zatwierdzić Ty lub dowolna wskazana osoba.',
+    'device.change.rulesNow':
+      'Reguły obowiązujące teraz',
+    'device.change.values':
+      'Wartości, tak jak zapisuje je Pacioli',
+    'device.notHere':
+      'Tej strony nie ma na tym urządzeniu. Otwórz ją w Pacioli na komputerze.',
+    'settings.log.action.set_approval_rules':
+      'Zapisano reguły zatwierdzania',
+    'settings.log.action.accept_restored_rules':
+      'Potwierdzono reguły zatwierdzania',
+    'device.changes.again': 'Sprawdź ponownie',
+    'device.changes.none':
+      'Żadna zmiana nie czeka.',
+    'device.change.asked':
+      'Poproszono: {at}.',
+    'device.change.ends':
+      'Wygasa: {at}.',
+    'device.change.reason':
+      'Podany powód: {reason}',
+    'device.change.look':
+      'Zobacz, co zmienia',
+    'device.change.does':
+      'To podpisze Twój klucz dostępu:',
+    'device.change.notTried':
+      'Pacioli nie mogło tego najpierw wypróbować, więc nie pokaże, co to zmienia. Oto, o co poproszono:',
+    'device.change.recordsNothing':
+      'Dziennik Pacioli nie zapisuje takich zmian. Oto, o co poproszono:',
+    'device.change.notAsked':
+      'Jeśli to nie Ty o to prosisz, nie potwierdzaj. Odrzuć to i wymień swój klucz do Pacioli.',
+    'device.change.code':
+      'Kod odzyskiwania. Nowy adres go wymaga: Twoje klucze dostępu tam nie działają.',
+    'device.change.confirm':
+      'Potwierdź kluczem dostępu',
+    'device.change.discard':
+      'Odrzuć',
+    'device.change.discardReason':
+      'Odrzucono na urządzeniu osoby zatwierdzającej',
+    'device.change.done':
+      'Zmiana została wprowadzona.',
+    'device.change.discarded':
+      'Zmiana została odrzucona.',
+    'device.change.nothing':
+      'Nic nie podpisano: to już niczego by nie zmieniło.',
+    'device.change.token':
+      'Klucz nowego logowania. Widać go tylko teraz: zapisz go i przekaż wyłącznie tej osobie.',
+    'device.change.tokenSaved':
+      'Zapisano',
+    'device.passkeys':
+      'Klucze dostępu',
+    'device.passkeys.none':
+      'Ta firma nie ma klucza dostępu.',
+    'device.passkeys.missing':
+      'Brakuje Twojego klucza albo jest tu nieznany? Wtedy plik firmy został zmieniony. Niczego nie zatwierdzaj i użyj najnowszej dobrej kopii.',
+    'device.passkey.copies':
+      'Można go skopiować na inne urządzenia tej osoby.',
+    'device.passkey.revoked':
+      'Unieważniony',
+    'device.passkey.notCounted':
+      'Nie liczy się',
+    'device.passkey.signed':
+      'Zmiany, które potwierdził',
+    'device.revoke.help':
+      'Zgubione urządzenie? Unieważnij jego klucz dostępu. Zatwierdzeń wykonanych tym kluczem, które nie są jeszcze zaksięgowane, trzeba udzielić ponownie. Zmiany, które potwierdził, zostają: przejrzyj je i cofnij te, których nie znasz.',
+    'device.revoke':
+      'Unieważnij',
+    'device.name':
+      'Nazwa tego urządzenia',
+    'device.name.needed':
+      'Nazwij to urządzenie, aby je potem rozpoznać.',
+    'device.first.title':
+      'Przed pierwszym kluczem dostępu',
+    'device.first.had':
+      'Pacioli nie znajduje klucza dostępu tej firmy. Jeśli był, ten plik został zmieniony: nie kontynuuj i użyj najnowszej dobrej kopii.',
+    'device.first.machine':
+      'Komputer, na którym działa Pacioli, nie może otwierać tego adresu. Inaczej program, który ma tam Twój klucz do Pacioli, mógłby wejść tak jak Ty i sam dodać pierwszy klucz dostępu. Poproś osobę, która to konfigurowała, o sprawdzenie.',
+    'device.first.limit':
+      'Klucz dostępu zatrzymuje program, który ma Twój klucz do Pacioli. Nie zatrzyma takiego, który może też nadpisać plik firmy i kopię obok: ten może utworzyć plik, który nigdy nie miał kluczy dostępu.',
+    'device.first.restart':
+      'Kto może ponownie uruchomić Pacioli z własnymi ustawieniami, może uruchomić w nim własny kod, a wtedy klucze dostępu niczego nie chronią. Pacioli musi działać jako usługa, którą może zmienić tylko administrator systemu, na koncie, którego nie używa żaden agent.',
+    'device.first.check':
+      'Po zarejestrowaniu pierwszego klucza dostępu sprawdź na stronie Start, czy pokazany klucz jest Twój.',
+    'device.first.owner':
+      'Pierwszy klucz dostępu dodaje właściciel. Potem dodasz tu swój.',
+    'device.add.first':
+      'Dodaj pierwszy klucz dostępu',
+    'device.add.add':
+      'Dodaj klucz dostępu na tym urządzeniu',
+    'device.add.recover':
+      'Dodaj kodem odzyskiwania',
+    'device.lost':
+      'Nie mam już innego swojego urządzenia',
+    'device.code':
+      'Kod odzyskiwania',
+    'device.newCode':
+      'Utwórz nowy kod odzyskiwania',
+    'device.step.code':
+      'Zapisz ten kod odzyskiwania na papierze i trzymaj z dala od urządzeń. To droga powrotu, jeśli je stracisz. Widać go tylko teraz.',
+    'device.step.typeCode':
+      'Przepisz go z papieru',
+    'device.step.create':
+      'Urządzenie utworzy teraz klucz dostępu i poprosi o odcisk palca, twarz lub kod PIN.',
+    'device.step.sign':
+      'Urządzenie podpisze ten krok Twoim kluczem dostępu.',
+    'device.step.signAgain':
+      'Jeszcze jeden podpis i gotowe.',
+    'device.step.wait':
+      'Właściciel wpuści ten klucz na swoim urządzeniu, które ma już klucz dostępu. Pokaż mu ten numer:',
+    'device.step.do.type':
+      'Dalej',
+    'device.step.do.create':
+      'Utwórz klucz dostępu',
+    'device.step.do.sign':
+      'Podpisz',
+    'device.step.do.wait':
+      'Właściciel mnie wpuścił',
+    'device.step.stop':
+      'Przerwij',
+    'device.signs':
+      'Urządzenie poprosi o odcisk palca, twarz lub kod PIN i podpisze dokładnie to.',
+    'device.which':
+      'Klucz dostępu na tym urządzeniu',
+    'device.noneHere':
+      'Nie masz tu ważnego klucza dostępu, więc nie możesz jeszcze zatwierdzać na tym urządzeniu. Dodaj go na stronie Klucze dostępu.',
+    'device.no.cancelled':
+      'Urządzenie nie podpisało: anulowano to albo trwało zbyt długo. Nic nie zmieniono.',
+    'device.no.known':
+      'To urządzenie ma już klucz dostępu do tej firmy.',
+    'device.no.unsupported':
+      'Ta przeglądarka nie obsługuje tu kluczy dostępu. Otwórz stronę w aktualnej przeglądarce, pod adresem https.',
+    'device.no.failed':
+      'Urządzenie nie mogło tego zrobić. Nic nie zmieniono. Spróbuj ponownie.',
+    'passkey.waits':
+      'Nic się jeszcze nie zmieniło. {change} czeka na Twój klucz dostępu: potwierdź na swoim urządzeniu, pod adresem {address}, w ciągu doby.',
+    'passkey.waitsNoAddress':
+      'Nic się jeszcze nie zmieniło. {change} czeka na Twój klucz dostępu, ale nie ustawiono adresu stron zatwierdzania. Najpierw ustawia go właściciel.',
+    'passkey.refused.needed':
+      'To wymaga klucza dostępu, potwierdzonego na Twoim urządzeniu. Nic nie zmieniono. Jeśli nie masz jeszcze klucza, właściciel pozwoli Ci go dodać.',
+    'passkey.refused.noPosting':
+      'Nie zapisano, co to księguje, gdy proszono o zatwierdzenie, więc żaden klucz dostępu nie może tego podpisać. Poproś o zatwierdzenie ponownie.',
+    'passkey.refused.needsCode':
+      'Najpierw utwórz nowy kod odzyskiwania. Bez działającego kodu utrata urządzenia mogłaby zablokować wszystkich.',
+    'passkey.refused.copies':
+      'Ten klucz dostępu można skopiować na inne urządzenia, a reguła wymaga takiego, którego nie można.',
+    'passkey.refused.revokedSince':
+      'Zatwierdzono to kluczem dostępu, który później unieważniono. Potrzebne jest nowe zatwierdzenie.',
+    'passkey.refused.damaged':
+      'Zapis kluczy dostępu zmieniono lub uszkodzono, więc żaden się nie liczy. Nic nie zmieniono. Właściciel sprawdza stronę Klucze dostępu.',
+    'passkey.refused.olderFile':
+      'Ten plik firmy nie ma klucza dostępu, ale kopia obok pokazuje, że były. To prawdopodobnie starszy plik. Przywróć właściwy plik firmy.',
+    'passkey.refused.again':
+      'Nie ukończono tego na czas albo ukończono już wcześniej. Zacznij od nowa.',
+    'passkey.refused.changedMeanwhile':
+      'Coś się zmieniło podczas podpisywania, więc podpis już nie pasuje. Nic nie zapisano. Sprawdź ponownie i zacznij od nowa.',
+    'passkey.refused.notPending':
+      'To już nie czeka: podjęto decyzję, odrzucono to albo wygasło po dobie.',
+    'passkey.refused.notYours':
+      'O tę zmianę poprosił ktoś inny, więc tylko ta osoba może ją potwierdzić.',
+    'passkey.refused.tooMany':
+      'Zbyt wiele zmian już czeka na Twój klucz dostępu. Najpierw potwierdź lub odrzuć część z nich.',
+    'passkey.refused.notUsable':
+      'Ten klucz dostępu się tu nie liczy: unieważniono go albo nie ma go w tym pliku firmy. Jeśli wiesz, że go dodano, plik mógł zostać zmieniony: powiedz właścicielowi.',
+    'passkey.refused.wentBack':
+      'Może istnieć kopia tego klucza dostępu, więc go nie przyjęto. Unieważnij go innym swoim kluczem albo kodem odzyskiwania, jeśli to Twój jedyny klucz.',
+    'passkey.refused.answer':
+      'Odpowiedź urządzenia nie pasuje do prośby. Nic nie zapisano. Zacznij od nowa.',
+    'passkey.refused.verify':
+      'Urządzenie nie sprawdziło, że to Ty. Użyj odcisku palca, twarzy lub kodu PIN.',
+    'passkey.refused.badKey':
+      'Pacioli nie zna rodzaju klucza dostępu, który tworzy to urządzenie. Użyj innego.',
+    'passkey.refused.notACode':
+      'To nie jest kod odzyskiwania. Sprawdź każdą literę i cyfrę.',
+    'passkey.refused.otherCode':
+      'To nie jest kod odzyskiwania, który teraz działa.',
+    'passkey.refused.codeEnded':
+      'Ten kod odzyskiwania został użyty i wygasł.',
+    'passkey.refused.codeTaken':
+      'Utworzono nowszy kod odzyskiwania, a jego zapis zmieniono lub uszkodzono, więc ten kod nic nie otwiera. Właściciel sprawdza stronę Klucze dostępu.',
+    'passkey.refused.deviceName':
+      'Nadaj temu urządzeniu nazwę, najwyżej 60 znaków.',
+    'passkey.refused.nothingBack':
+      'Kopia obok pliku firmy nie zawiera niczego, co można przywrócić.',
+    'passkey.refused.noAddress':
+      'Nie ustawiono adresu stron zatwierdzania. Właściciel ustawia go w Ustawieniach.',
+    'passkey.refused.noFork':
+      'Nie ma takiej gałęzi do zachowania. Sprawdź stronę ponownie.',
+    'passkey.refused.none':
+      'Ta firma nie ma takiego klucza dostępu. Sprawdź stronę ponownie.',
+    'passkey.refused.exist':
+      'Ta firma ma już klucze dostępu. Dodaj ten jednym z nich albo kodem odzyskiwania.',
+    'passkey.refused.known':
+      'Ten klucz dostępu jest już zarejestrowany.',
+    'passkey.refused.revokedAlready':
+      'Ten klucz dostępu jest już unieważniony.',
     'rules.request.owner':
       'właściciel',
     'rules.request.any':

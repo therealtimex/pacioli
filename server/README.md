@@ -121,6 +121,10 @@ sudo chmod 644 /etc/pacioli/approval-web-servers
   in it** (`NODE_OPTIONS`, for example). Passkeys then protect nothing. Start it
   as a service that only the System admin can change, under an account that no
   agent uses. Pacioli can't check this itself.
+- **In a rootless container,** or another user namespace, root inside is the
+  account outside that started it. The list then counts only if the host's own
+  root wrote it, and the agents don't run as that account. Pacioli can't see the
+  difference. Better: don't run Pacioli with passkeys that way.
 - No setting and no variable moves the file elsewhere.
 - Pacioli needs the list when it starts. After that it reads it for each
   request, so a line taken out ends that web server's access at once.

@@ -36,6 +36,7 @@ import {
   ownAgainKey,
   refusalText,
 } from '../src/lib/ownDraft';
+import { passkeyWords, WAITS_FOR_PASSKEY } from '../src/lib/passkeyWords';
 import { rulesRefusal, RULES_REFUSALS } from '../src/lib/rulesRefused';
 import { canRequestAgain } from '../src/lib/till';
 import { postingNotice } from '../src/lib/view';
@@ -49,6 +50,7 @@ import {
   NAM,
   NO_RULES,
   OLDER_FILE,
+  OLDER_WITH_RULES,
   ON_REQUEST,
   PAYMENTS,
   PREVIEW,
@@ -120,7 +122,12 @@ type Call = [string, ...Any[]];
 /** The server: what it was asked, and answers that a test can change. */
 function server(rules: RulesPageView, more: Record<string, Any> = {}) {
   const calls: Call[] = [];
-  const is = { rules, preview: PREVIEW as Any, refuse: null as unknown };
+  const is = {
+    rules,
+    preview: PREVIEW as Any,
+    refuse: null as unknown,
+    passkeys: { registered: false, asking: false } as Any,
+  };
   const answer =
     (name: string, value: () => unknown) =>
     async (_token: string, ...args: Any[]) => {
@@ -139,7 +146,8 @@ function server(rules: RulesPageView, more: Record<string, Any> = {}) {
         token: () => 'synthetic-key',
         handleError: (e: unknown) => {
           const r =
-            e instanceof ApiError && rulesRefusal(e, ses!.t('rules.owner'));
+            e instanceof ApiError &&
+            (passkeyWords(e) ?? rulesRefusal(e, ses!.t('rules.owner')));
           return r ? ses!.t(r.key, r.params) : String(e);
         },
         api: {
@@ -151,6 +159,7 @@ function server(rules: RulesPageView, more: Record<string, Any> = {}) {
           confirmApprovalRules: answer('confirm', () => ({})),
           confirmApprovalRulesHere: answer('confirmHere', () => ({})),
           goOnWithOlderFile: answer('olderFile', () => ({})),
+          passkeys: answer('passkeys', () => is.passkeys),
           ...more,
         },
       },
@@ -269,7 +278,11 @@ test('359 page: the first rule, written, checked and saved with a reason', async
     t.equal(lan?.props.disabled, true, 'can’t be ticked');
     await submit(page.one('rule-form'));
     t.equal(page.byTest('rule-form').length, 0);
-    t.equal(s.calls.length, 1, 'read once; nothing sent by writing it');
+    t.equal(
+      s.calls.filter((c) => c[0] !== 'passkeys').length,
+      1,
+      'read once; nothing sent by writing it'
+    );
 
     await click(page.one('rules-check'));
     const { id: _, ...bare } = PAYMENTS;
@@ -372,6 +385,57 @@ test('359 page: changing, removing, and taking it all back', async (t) => {
   t.end();
 });
 
+test('360 page: a rule’s passkey stays when another rule changes; saving waits', async (t) => {
+  as('owner');
+  const [first, ...rest] = RULES.inForce!.rules;
+  const s = server({
+    ...RULES,
+    inForce: {
+      ...RULES.inForce!,
+      rules: [{ ...first, passkey: true, deviceBound: true }, ...rest],
+    },
+  });
+  s.is.passkeys = { registered: true, asking: true };
+  const page = await open(s);
+  try {
+    const said = page.text('rule-words');
+    for (const words of [
+      'Only with a passkey, on the approver’s own device',
+      'can’t be copied to other devices',
+    ])
+      t.ok(said.includes(words), words);
+    await click(page.byTest('rule-remove')[1]);
+    await click(page.one('rules-check'));
+    const [sent] = s.of('preview')[0][1].rules;
+    t.deepEqual([sent.passkey, sent.deviceBound], [true, true], 'both kept');
+    t.ok(page.text('rules-notes').includes('the tax code or the VND rates'));
+    t.equal(page.byTest('rules-asks-again').length, 0, 'it asks already');
+    await type(page.one('rules-reason'), 'One less');
+    s.is.refuse = new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
+      change: 'CHG-000003',
+      confirmOn: 'https://approve.example.test',
+    });
+    await click(page.one('rules-save'));
+    t.equal(page.byTest('rules-save').length, 0, 'nothing more to do here');
+    t.ok(page.text('rules-wait').includes('CHG-000003'), 'no error');
+    t.equal(page.byTest('rule').length, 2, 'the rules in force, as they were');
+  } finally {
+    page.unmount();
+  }
+
+  const off = server(RULES);
+  off.is.passkeys = { registered: true, asking: false };
+  const again = await open(off);
+  try {
+    await click(again.byTest('rule-remove')[1]);
+    await click(again.one('rules-check'));
+    t.ok(again.text('rules-asks-again').includes('asks for them again'));
+  } finally {
+    again.unmount();
+  }
+  t.end();
+});
+
 test('359 page: refused, as the rules changed meanwhile: said, read again, the change kept', async (t) => {
   as('owner');
   const s = server(RULES);
@@ -469,9 +533,10 @@ test('360 page: an older company file', async (t) => {
     const said = page.text('older-file');
     for (const words of [
       'shows passkeys that the file doesn’t have, the first from ',
-      'stop here and put the right one back',
+      'a newer good copy of the company file, that is the better way',
+      'What was done after this backup isn’t in it',
       'any named approver can approve every document',
-      'no approval rules can be made with your approver key alone',
+      'can’t be made or changed with your approver key alone',
     ])
       t.ok(said.includes(words), words);
     t.equal(page.byTest('rules-to-confirm').length, 0, 'nothing to choose');
@@ -487,10 +552,35 @@ test('360 page: an older company file', async (t) => {
       [sent.seen, sent.reason, sent.approverKind],
       [OLDER_FILE.seen, 'My only backup', 'human']
     );
-    t.ok(page.text('rules-notice').includes('goes on without approval rules'));
+    t.ok(page.text('rules-notice').includes('goes on as it is'));
   } finally {
     page.unmount();
   }
+  const withRules = await open(
+    server({ ...UNVERIFIED, toConfirm: OLDER_WITH_RULES })
+  );
+  try {
+    const [own, newer] = OLDER_WITH_RULES.offered;
+    const lists = (id: string) =>
+      allNodes(withRules.one(id)!).filter(
+        (n) => n.props['data-test'] === 'rule-words'
+      ).length;
+    t.equal(lists('older-file-after'), own.rules.length, 'its own hold');
+    t.equal(lists('older-file-newer'), newer.rules.length, 'only shown');
+    t.ok(withRules.text('older-file-newer').includes('can’t be chosen here'));
+    t.equal(withRules.byTest('rules-choice-none').length, 0, 'no choice');
+  } finally {
+    withRules.unmount();
+  }
+  const trace = await open(
+    server({
+      ...UNVERIFIED,
+      toConfirm: { ...OLDER_WITH_RULES, way: 'newestFile' },
+    })
+  );
+  t.ok(trace.text('older-file-stopped').includes('the newest good copy'));
+  t.equal(trace.byTest('older-file-send').length, 0, 'no way on here');
+  trace.unmount();
   for (const [way, sees] of [
     ['newestFile', 'the newest good copy of the company file'],
     ['passkeys', 'Until the passkeys are put right'],
@@ -954,6 +1044,11 @@ test('359: what a rule doesn’t cover, or counts twice', (t) => {
     together: 0,
   };
   t.deepEqual(ruleNotes(each, true), ['paysBankCash'], 'nothing is added up');
+  t.deepEqual(
+    ruleNotes({ ...r('submit:SalesInvoice'), passkey: true }, false),
+    ['passkey'],
+    'what the agent does without one'
+  );
   t.end();
 });
 
@@ -972,8 +1067,12 @@ test('359: a rule through the form and back is the same rule', (t) => {
       ],
       together: 0,
     },
+    { ...payments, passkey: true as const },
+    { ...payments, passkey: true as const, deviceBound: true as const },
   ])
     t.deepEqual(ruleOf(formOf(rule)), rule);
+  const copied = { ...formOf(payments), deviceBound: true };
+  t.deepEqual(ruleOf(copied), payments, 'no such passkey without a passkey');
   const f = { ...emptyForm(), kinds: ['submit:any'], approvers: ['owner'] };
   for (const [above, days, wrong] of [
     ['0', '7', { above: 'rules.issue.above' }],

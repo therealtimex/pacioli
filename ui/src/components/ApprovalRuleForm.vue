@@ -262,6 +262,36 @@ function done() {
       }}</FieldError>
     </fieldset>
 
+    <!-- Issue 360: on the approver's own device. -->
+    <fieldset class="min-w-0 space-y-2" data-field="passkey">
+      <legend class="font-semibold">{{ t('rules.form.how') }}</legend>
+      <label class="flex items-start gap-2 text-sm">
+        <input
+          v-model="form.passkey"
+          type="checkbox"
+          class="mt-1"
+          data-test="rule-passkey"
+        />
+        <span>{{ t('rules.passkey') }}</span>
+      </label>
+      <label v-if="form.passkey" class="flex items-start gap-2 pl-6 text-sm">
+        <input
+          v-model="form.deviceBound"
+          type="checkbox"
+          class="mt-1"
+          aria-describedby="rule-device-bound-help"
+          data-test="rule-device-bound"
+        />
+        <span>{{ t('rules.deviceBound') }}</span>
+      </label>
+      <HelpText
+        v-if="form.passkey"
+        id="rule-device-bound-help"
+        class="pl-6"
+        >{{ t('rules.form.deviceBoundHelp') }}</HelpText
+      >
+    </fieldset>
+
     <div v-if="notes.length" class="space-y-1" data-test="rule-notes">
       <Notice v-for="n in notes" :key="n" level="note" :data-note="n">{{
         t(`rules.note.${n}`)

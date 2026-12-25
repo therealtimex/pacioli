@@ -29,6 +29,7 @@ import {
   approvalRules,
   approvedWithoutRules,
   namedPeople,
+  passkeyMode,
   unverifiedRules,
 } from './approvalRules';
 import type { ApprovalAction, ApproverKind } from './approvals';
@@ -472,7 +473,10 @@ function approvalAddress(fyo: Fyo) {
   const origin = fyo.singles.AccountingSettings?.approvalOrigin;
   return typeof origin === 'string' && origin
     ? { words: `at ${origin}`, details: { approveOn: origin } }
-    : { words: 'at the address for approvals', details: {} };
+    : {
+        words: 'at the address for approvals',
+        details: {} as { approveOn?: string },
+      };
 }
 
 /** What helps. While the passkeys are damaged, nobody can give an approval. */
@@ -653,6 +657,19 @@ function decisionRefused(
   return null;
 }
 
+/**
+ * Issue 360, for `get_company_context`: with passkeys, what the owner's key
+ * loosens waits for a passkey, whether or not there are rules. Null otherwise.
+ */
+export async function passkeysBrief(fyo: Fyo) {
+  if (getPostingGate(fyo)?.id === WHATIF_GATE_ID) return null;
+  if (!(await passkeyMode(fyo))) return null;
+  return {
+    ownerChangesNeedPasskey: true as const,
+    approveOn: approvalAddress(fyo).details.approveOn ?? null,
+  };
+}
+
 /** The rules for `get_company_context`; null in a company without any. */
 export async function rulesBrief(fyo: Fyo) {
   // Nothing is approved in a what-if copy, and it has no approver key.
@@ -696,15 +713,17 @@ export async function rulesBrief(fyo: Fyo) {
       ? { approvedWithoutRules: decisions.length + more }
       : {}),
     ...(changed.length ? { signInsChanged: changed } : {}),
-    rules: rules.rules.map(({ id, kinds, above, together, approvers }) => ({
-      rule: id,
-      kinds,
+    rules: rules.rules.map((r) => ({
+      rule: r.id,
+      kinds: r.kinds,
       // Issue 375: each kind in the page's words, in the order of `kinds`.
-      covers: kinds.map((k) => kindCovers(k, banks)),
-      above,
+      covers: r.kinds.map((k) => kindCovers(k, banks)),
+      above: r.above,
       // Days in which one party's documents are added up; 0: each by itself.
-      together,
-      approvers: approvers.map((a) => ({ id: a, name: nameOf(a) })),
+      together: r.together,
+      approvers: r.approvers.map((a) => ({ id: a, name: nameOf(a) })),
+      ...(r.passkey ? { passkey: true } : {}),
+      ...(r.deviceBound ? { deviceBound: true } : {}),
     })),
   };
 }

@@ -81,6 +81,8 @@ watch(
 watch(
   () => [session.token, session.company?.id, session.companyView] as const,
   ([tk, id, cv]) => {
+    // Issue 360: no menu on a person's own device.
+    if (session.device) return;
     if (!tk || !id || !(isHousehold(cv) || isUs(cv?.country))) return;
     void loadTypeHistory(id, () =>
       api.view<{ organizationTypes: TypesInForce }>(tk, 'organization-types')
@@ -140,7 +142,8 @@ function out() {
 // #71 (ui r94): the left sidebar from 1024 px, the bar and the Menu's panel
 // below it. A cashier has no menu (the till only; the account in the bar).
 const hasNav = computed(
-  () => Boolean(session.token) && session.role !== 'cashier'
+  // Issue 360: nor has a person's own device: its page leads to the rest.
+  () => Boolean(session.token) && session.role !== 'cashier' && !session.device
 );
 // Issue 247: shared with Settings' This device (lib/sidebar), so its
 // choice applies here at once.

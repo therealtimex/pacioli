@@ -14,7 +14,16 @@
 import type { PurchaseAnswerBody } from './purchaseAnswers';
 import type { Approval, ApproverKind, Batch } from './view';
 import { ApiError } from './apiError';
+import type {
+  ChangeToSign,
+  DeviceState,
+  PasskeysPageView,
+  PasskeyStart,
+  PasskeyStep,
+} from './device';
+import type { DeviceSignature, SignOptions } from './webauthn';
 import { inboxSearch } from './inbox';
+import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
@@ -139,6 +148,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         res.statusText ??
         'error';
       throw new ApiError(res.status, code, message, json.details);
+    }
+
+    // Issue 360: stored, not saved. A page that goes on would say it's done.
+    if (json.waitsFor === 'passkey') {
+      throw new ApiError(
+        res.status,
+        WAITS_FOR_PASSKEY,
+        String(json.message ?? ''),
+        json
+      );
     }
 
     return json as T;
@@ -550,6 +569,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * viewer's has their name and `APC-…`. Absent from an older server.
          */
         person?: import('./credentials').Whoami;
+        /** Issue 360: this is the approval listener's address. */
+        device?: boolean;
       }>(token, 'GET', 'api/session'),
     /** #65: the company's cashiers (its approver only), never a digest. */
     cashiers: (token: string) =>
@@ -666,7 +687,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
     saveApprovalRules: (
       token: string,
-      body: OwnerActBody & { rules: unknown[]; from: RulesVersion | null }
+      body: OwnerActBody & {
+        rules: unknown[];
+        from: RulesVersion | null;
+        /** Issue 360: none of them asks for a passkey, to end asking. */
+        stopAsking?: true;
+      }
     ) => call<{ changed: boolean }>(token, 'POST', 'api/approvals/rules', body),
     confirmApprovalRules: (
       token: string,
@@ -956,6 +982,89 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/approvals/${encodeURIComponent(id)}`
       ),
 
+    /** Issue 360: on the main port, where a person only looks. */
+    passkeys: (token: string) =>
+      call<PasskeysPageView>(token, 'GET', 'api/approvals/passkeys'),
+    /* Issue 360: a person's own device. Only its own address has these. */
+    device: (token: string) =>
+      call<DeviceState>(token, 'GET', 'api/device'),
+    startPasskeyStep: (token: string, start: PasskeyStart) =>
+      call<PasskeyStep>(token, 'POST', 'api/device/ceremonies', start),
+    passkeyStep: (
+      token: string,
+      ceremony: string,
+      step: 'typed' | 'created' | 'signed' | 'let-in',
+      body: object
+    ) =>
+      call<PasskeyStep>(
+        token,
+        'POST',
+        `api/device/ceremonies/${encodeURIComponent(ceremony)}/${step}`,
+        body
+      ),
+    /** What it would do now; or, if it changes nothing any more, just that. */
+    startChange: (
+      token: string,
+      change: string,
+      body: { by: string; typed?: string }
+    ) =>
+      call<ChangeToSign | { success: true }>(
+        token,
+        'POST',
+        `api/device/changes/${encodeURIComponent(change)}/start`,
+        body
+      ),
+    /** The answer is the change's own: a new sign-in's has its token. */
+    confirmChange: (
+      token: string,
+      ceremony: string,
+      signature: DeviceSignature
+    ) =>
+      call<{ token?: string }>(
+        token,
+        'POST',
+        `api/device/changes/signed/${encodeURIComponent(ceremony)}`,
+        signature
+      ),
+    /** What only the copy beside the file has goes back; it opens nothing. */
+    putPasskeysBack: (token: string, reason: string) =>
+      call<{ names: string[] }>(token, 'POST', 'api/device/put-back', {
+        reason,
+      }),
+    discardChanges: (
+      token: string,
+      body: OwnerActBody & { changes: string[] | 'all' }
+    ) =>
+      call<{ discarded: string[] }>(
+        token,
+        'POST',
+        'api/approvals/changes/discard',
+        body
+      ),
+    startOnDevice: (
+      token: string,
+      id: string,
+      input: { by: string; reason: string }
+    ) =>
+      call<{ ceremony: string; options: SignOptions }>(
+        token,
+        'POST',
+        `api/device/approvals/${encodeURIComponent(id)}/start`,
+        input
+      ),
+    approveOnDevice: (
+      token: string,
+      ceremony: string,
+      signature: DeviceSignature
+    ) =>
+      changing(
+        call<{ id: string; status: string }>(
+          token,
+          'POST',
+          `api/device/approvals/signed/${encodeURIComponent(ceremony)}`,
+          signature
+        )
+      ),
     decide: (
       token: string,
       id: string,
@@ -1243,6 +1352,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     setApprovalSettings: (
       token: string,
       body: {
+        /** Issue 360: where people approve on their own device. */
+        approvalAddress?: {
+          origin?: string;
+          certificate?: string;
+          endOldCertificate?: true;
+        };
         /** Issue 243 piece 3: add an Equity group (the owner, adds only). */
         addEquityGroup?: boolean;
         requireSecondApprover?: boolean;

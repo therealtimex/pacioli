@@ -47,6 +47,8 @@ interface Stored {
   cashier?: CashierSelf | null;
   /** #95: `owner`, a named approver's or viewer's id (APC-…), or unknown. */
   credential?: string | null;
+  /** Issue 360: signed in at the approval listener's address. */
+  device?: boolean;
 }
 
 function readSession(): Stored | null {
@@ -123,6 +125,11 @@ export const session = reactive({
    * it can't be changed here). Null: not said (an older server: the owner).
    */
   credential: (stored?.credential ?? null) as string | null,
+  /**
+   * Issue 360: this is the address where a person approves on their own
+   * device with a passkey (lib/device). It has only a few of the pages.
+   */
+  device: stored?.device === true,
   /** Why the last session ended, shown on the sign-in screen. */
   notice: '' as string,
   /**
@@ -182,7 +189,8 @@ export function signIn(
   name: string,
   role: Role = 'approver',
   cashier: CashierSelf | null = null,
-  credential: string | null = null
+  credential: string | null = null,
+  device = false
 ) {
   // #46: what the last session loaded was for its company: never carried
   // over to this one (switching company is signing in with its token).
@@ -199,6 +207,7 @@ export function signIn(
   session.role = role;
   session.cashier = role === 'cashier' ? cashier : null;
   session.credential = credential;
+  session.device = device;
   session.notice = '';
   const kept: Stored = {
     token,
@@ -206,6 +215,7 @@ export function signIn(
     role,
     cashier: session.cashier,
     credential,
+    device,
   };
   try {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(kept));
@@ -219,6 +229,7 @@ export function signOut(notice = '') {
   session.role = 'approver';
   session.cashier = null;
   session.credential = null;
+  session.device = false;
   session.company = null;
   session.companyView = null;
   session.zoneLoading = false;

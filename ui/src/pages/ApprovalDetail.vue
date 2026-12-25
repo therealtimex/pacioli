@@ -567,6 +567,8 @@ const ownPost = computed(() => {
   const a = approval.value;
   return Boolean(
     !reader.value &&
+      // Issue 360: a person's own device only decides.
+      !session.device &&
       a?.draftedBy &&
       // r36: it would be refused at posting (SignedPosting says why).
       !a.postsDifferently &&
@@ -621,7 +623,9 @@ async function postOwn() {
  * key replaced since: asked for again from here (ownAgainKey: and why else).
  */
 const ownAgain = computed(() =>
-  approval.value && !reader.value ? ownAgainKey(approval.value) : null
+  approval.value && !reader.value && !session.device
+    ? ownAgainKey(approval.value)
+    : null
 );
 const askingAgain = ref(false);
 const askAgainError = ref('');

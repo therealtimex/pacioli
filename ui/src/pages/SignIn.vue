@@ -145,7 +145,7 @@ async function submit() {
       return;
     }
     if (me && me.kind === 'approver') {
-      signIn(token, me.name ?? '', 'approver', null, me.credential);
+      signIn(token, me.name ?? '', 'approver', null, me.credential, who.device);
       tokenInput.value = '';
       await router.replace(landing(next, 'approver', true) ?? '/');
       return;
@@ -179,7 +179,14 @@ async function submit() {
     });
     // #95: the owner's key says so (an older server doesn't: still the
     // owner, as before).
-    signIn(token, name.value.trim(), 'approver', null, me?.credential ?? null);
+    signIn(
+      token,
+      name.value.trim(),
+      'approver',
+      null,
+      me?.credential ?? null,
+      who.device
+    );
     rememberName(name.value);
     tokenInput.value = '';
     await router.replace(next);

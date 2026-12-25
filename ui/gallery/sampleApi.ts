@@ -28,6 +28,7 @@ import {
   isCredentialTokenInvalid,
   nameMismatchParams,
 } from '../src/lib/credentials';
+import { passkeyWords } from '../src/lib/passkeyWords';
 import { rulesRefusal } from '../src/lib/rulesRefused';
 import { session, t } from '../src/lib/session';
 import { tillWaitOf } from '../src/lib/tillWait';
@@ -154,6 +155,8 @@ export function handleError(err: unknown): string {
     if (rules) return t(rules.key, rules.params);
     if (isTokenRefusal(err)) return err.message;
     if (err.status === 0) return t('app.unreachable');
+    const passkey = passkeyWords(err);
+    if (passkey) return t(passkey.key, passkey.params);
     const words = cashierRefusalKey(err.code);
     if (words) return t(words);
     const person = credentialRefusalKey(err.code);

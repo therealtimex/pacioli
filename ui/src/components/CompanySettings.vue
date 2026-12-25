@@ -117,6 +117,10 @@ import { provideUnsavedEdits } from '../lib/unsavedEdits';
 import { approverActionWords } from '../lib/approverLog';
 import { companyLogWords } from '../lib/companyProfile';
 import type { CompanyProfile } from '../lib/companyProfile';
+import {
+  thresholdWords as thresholdWordsIn,
+  zoneState as zoneStateIn,
+} from '../lib/settingsWords';
 import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
@@ -629,14 +633,8 @@ const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? ''
 );
 /** A threshold in words: none, 0 (every positive total), or above an amount. */
-function thresholdWords(v: unknown): string {
-  if (v === null || v === undefined || v === '')
-    return t('settings.threshold.none');
-  if (toUnits(v) === 0n) return t('settings.threshold.zero');
-  return t('settings.threshold.above', {
-    amount: amt(v, companyCurrency.value || null),
-  });
-}
+const thresholdWords = (v: unknown) =>
+  thresholdWordsIn(v, t, companyCurrency.value);
 /**
  * task set3: the same words as a row's value, on their own: first letter
  * up ("Off (no purchase order needs one)").
@@ -1540,14 +1538,8 @@ async function goBack() {
     await focusAfter('[data-row=po-threshold] [data-test=setting-save]');
 }
 /** A zone in words, with where it came from (the log, the state line). */
-function zoneState(zone: unknown, source: unknown): string {
-  if (typeof zone !== 'string' || !zone) return '—';
-  if (source === 'fallback') return t('settings.zone.fallbackWords');
-  const words = zoneWords(zone, session.lang);
-  return source === 'country'
-    ? t('settings.zone.fromCountry', { zone: words })
-    : words;
-}
+const zoneState = (zone: unknown, source: unknown) =>
+  zoneStateIn(zone, source, t, session.lang);
 /** The reason the confirmation shows and sends. */
 const activeReason = computed(() =>
   (pending.value.kind === 'second'
@@ -2286,6 +2278,16 @@ function zoneChange(a: ApproverAction): string {
             :value="t('rules.settingsValue')"
             :to="{ name: 'approval-rules' }"
             data-row="approval-rules"
+          />
+          <!-- Issue 360: on the approver's own device. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn()"
+            kind="open"
+            id-base="passkeys"
+            :label="t('passkeys.title')"
+            :value="t('passkeys.settingsValue')"
+            :to="{ name: 'passkeys' }"
+            data-row="passkeys"
           />
           <SettingsRow
             kind="change"

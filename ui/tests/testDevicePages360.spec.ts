@@ -1,0 +1,817 @@
+/**
+ * Issue 360, the pages on a person's own device, with the server mocked and a
+ * browser that signs what it is given: which pages open there, and that an
+ * approval is signed there and never sent as a plain decision.
+ */
+import path from 'path';
+import test from 'tape';
+import { SETTINGS_FIELDS } from '../../agent-tools/approverHttp';
+import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
+import { Router } from '../../server/http';
+import { OWNER_KEY_ALONE } from '../../server/passkeyGuard';
+import { registerRoutes } from '../../server/routes';
+import * as device from '../src/lib/device';
+import { translate } from '../src/lib/i18n';
+import { actInWords, RECORDED_AS, waitingWhat } from '../src/lib/waitingWords';
+import * as webauthn from '../src/lib/webauthn';
+import { mountPage, settle, waitFor } from './sfc';
+import type { TestNode } from './sfc';
+
+const PANEL = path.resolve(__dirname, '../src/components/DecidePanel.vue');
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const g = globalThis as Any;
+const added: string[] = [];
+const define = (name: string, value: unknown) => {
+  if (name in g) return;
+  Object.defineProperty(g, name, { configurable: true, value });
+  added.push(name);
+};
+const storage = () => {
+  const kept: Record<string, string> = {};
+  return {
+    getItem: (k: string) => kept[k] ?? null,
+    setItem: (k: string, v: string) => void (kept[k] = v),
+    removeItem: (k: string) => void delete kept[k],
+  };
+};
+define('navigator', { language: 'en' });
+define('window', {
+  addEventListener() {},
+  removeEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  sessionStorage: storage(),
+  localStorage: storage(),
+});
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const ses =
+  require('../src/lib/session') as typeof import('../src/lib/session');
+const before = { ...ses.session, decider: { ...ses.session.decider } };
+
+const passkey = (name: string, more: object = {}) => ({
+  name,
+  credentialId: `credential-${name}`,
+  deviceName: `Phone ${name}`,
+  approverCredential: 'owner',
+  rpId: 'books.example.test',
+  addedAt: '2026-03-02T00:00:00.000Z',
+  addedWith: 'first',
+  backupEligible: false,
+  revokedAt: null,
+  halfRevoked: false,
+  counts: true,
+  signed: [],
+  ...more,
+});
+const stateOf = (passkeys: ReturnType<typeof passkey>[]) =>
+  ({
+    passkeys,
+    who: { approverCredential: 'owner', approverId: 'Sample Owner' },
+  } as unknown as DeviceState);
+
+test('360 device: only its few pages open there', (t) => {
+  for (const page of ['device', 'list', 'detail'])
+    t.equal(device.deviceRedirect(true, page), null, page);
+  for (const page of ['home', 'settings', 'approval-rules', 'companies', ''])
+    t.equal(device.deviceRedirect(true, page), 'device', `not ${page}`);
+  t.equal(
+    device.deviceRedirect(false, 'device'),
+    'home',
+    'and that nowhere else'
+  );
+  t.equal(device.deviceRedirect(false, 'settings'), null);
+  t.ok(device.staysHere(true, 'detail', 'document'), 'what is typed stays');
+  t.notOk(device.staysHere(true, 'signin', 'home'), 'signed in: on to it');
+  t.notOk(device.staysHere(true, '', 'home'), 'opened there');
+  t.notOk(device.staysHere(true, 'list', 'detail'));
+  t.notOk(device.staysHere(false, 'detail', 'document'));
+  t.end();
+});
+
+test('360 device: the person’s own passkeys that count', (t) => {
+  const all = stateOf([
+    passkey('PK-1'),
+    passkey('PK-2', { counts: false }),
+    passkey('PK-3', { approverCredential: 'APC-1' }),
+    passkey('PK-4'),
+  ]);
+  const names = device.usablePasskeys(all).map((p) => p.name);
+  t.deepEqual(names, ['PK-4', 'PK-1']);
+  t.equal(device.offered(names, null), 'PK-4');
+  t.equal(device.offered(names, 'PK-1'), 'PK-1', 'the one used here last');
+  t.equal(device.offered(names, 'PK-2'), 'PK-4', 'unless it is gone');
+  t.equal(device.offered([], 'PK-1'), null);
+  t.end();
+});
+
+test('360 device: bytes as the server writes them', (t) => {
+  for (const hex of ['', '00', 'fbff', 'fbefbe', '00ff10203040']) {
+    const text = Buffer.from(hex, 'hex').toString('base64url');
+    const bytes = webauthn.fromBase64url(text);
+    t.equal(Buffer.from(bytes).toString('hex'), hex);
+    t.equal(webauthn.toBase64url(bytes.buffer), text);
+  }
+  t.end();
+});
+
+const SIGNATURE = {
+  credentialId: 'c',
+  authenticatorData: 'a',
+  clientDataJSON: 'd',
+  signature: 's',
+};
+async function panel(
+  passkeys: ReturnType<typeof passkey>[],
+  onDevice = true,
+  sign: () => Promise<unknown> = () => Promise.resolve(SIGNATURE)
+) {
+  ses.signIn(
+    'synthetic-key',
+    'Sample Owner',
+    'approver',
+    null,
+    'owner',
+    onDevice
+  );
+  Object.assign(ses.session, { lang: 'en', companyView: null });
+  const calls: Any[][] = [];
+  const answer =
+    (name: string, value: unknown) =>
+    (_token: string, ...args: Any[]) => {
+      calls.push([name, ...args]);
+      return Promise.resolve(value);
+    };
+  const page = await mountPage(PANEL, {
+    props: {
+      id: 'APR-000001',
+      status: 'pending',
+      blockers: [],
+      confirm: {
+        kind: 'single',
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1001',
+        content: {},
+      },
+    },
+    mocks: {
+      'lib/webauthn': {
+        ...webauthn,
+        signOnDevice: (options: unknown) => {
+          calls.push(['device signs', options]);
+          return sign();
+        },
+      },
+      'lib/useApi': {
+        token: () => 'synthetic-key',
+        handleError: (e: Any) =>
+          e instanceof webauthn.DeviceError
+            ? ses.t(`device.no.${e.why}`)
+            : String(e),
+        api: {
+          device: answer('device', stateOf(passkeys)),
+          startOnDevice: answer('start', { ceremony: 'C1', options: 'asked' }),
+          approveOnDevice: answer('approve', {
+            id: 'APR-000001',
+            status: 'approved',
+          }),
+          decide: answer('decide', { replayed: false }),
+        },
+      },
+    },
+  } as Any);
+  await settle();
+  const call = async (n: TestNode | null | undefined, on: string, arg: Any) => {
+    const h = n?.props[on] as Any;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') await f(arg);
+    await settle();
+  };
+  const click = (test: string) =>
+    call(page.one(test), 'onClick', { preventDefault() {} });
+  return { page, calls, call, click };
+}
+
+test('360 device: an approval is signed there', async (t) => {
+  const { page, calls, call, click } = await panel([
+    passkey('PK-1'),
+    passkey('PK-4'),
+  ]);
+  try {
+    t.equal(page.byTest('deciding-for-other').length, 0, 'no Delegate signs');
+    await call(page.byTest('quick-reason')[0], 'onClick', {});
+    await click('approve');
+    await waitFor(() => page.byTest('confirm-send').length > 0);
+    t.ok(page.text('confirm-passkey').includes('signs exactly this'));
+    await call(page.one('passkey'), 'onUpdate:modelValue', 'PK-1');
+    await call(page.one('passkey'), 'onChange', { target: { value: 'PK-1' } });
+    await click('confirm-send');
+    t.deepEqual(
+      calls.map((c) => c[0]),
+      ['device', 'start', 'device signs', 'approve'],
+      'never as a plain decision'
+    );
+    t.equal(calls[1][1], 'APR-000001');
+    t.equal(calls[1][2].by, 'PK-1', 'the one that was chosen');
+    t.equal(calls[2][1], 'asked', 'what the server asked');
+    t.deepEqual(calls[3].slice(1), ['C1', SIGNATURE]);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: cancelled there, nothing is approved', async (t) => {
+  const { page, calls, call, click } = await panel(
+    [passkey('PK-1')],
+    true,
+    () => Promise.reject(new webauthn.DeviceError('cancelled'))
+  );
+  try {
+    await call(page.byTest('quick-reason')[0], 'onClick', {});
+    await click('approve');
+    await waitFor(() => page.byTest('confirm-send').length > 0);
+    t.equal(page.byTest('passkey').length, 0, 'one passkey: nothing to choose');
+    await click('confirm-send');
+    t.ok(page.text('confirm-error').includes('Nothing was changed'));
+    t.notOk(calls.some((c) => c[0] === 'approve' || c[0] === 'decide'));
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: no passkey yet; and the main port as before', async (t) => {
+  const none = await panel([]);
+  t.ok(none.page.text('no-passkey').includes('can’t approve on this device'));
+  none.page.unmount();
+
+  const { page, calls, call, click } = await panel([passkey('PK-1')], false);
+  try {
+    t.equal(page.byTest('deciding-for-other').length, 1);
+    await call(page.byTest('quick-reason')[0], 'onClick', {});
+    await click('approve');
+    await waitFor(() => page.byTest('confirm-send').length > 0);
+    t.equal(page.byTest('confirm-passkey').length, 0);
+    await click('confirm-send');
+    t.deepEqual(
+      calls.map((c) => c[0]),
+      ['decide']
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+const words = (p: Awaited<ReturnType<typeof mountPage>>, id: string) =>
+  p.text(id);
+/** A page or part of one, its server's answers in order, by call. */
+async function part(
+  file: string,
+  props: object,
+  answers: Record<string, unknown[]>,
+  sign: () => Promise<unknown> = () => Promise.resolve(SIGNATURE)
+) {
+  ses.signIn('synthetic-key', 'Sample Owner', 'approver', null, 'owner', true);
+  Object.assign(ses.session, {
+    ...{ lang: 'en', companyView: null },
+    // The company is in: until then a page loads nothing.
+    ...{ zoneLoading: false, companyLoading: false },
+  });
+  const calls: Any[][] = [];
+  const api = Object.fromEntries(
+    Object.entries(answers).map(([name, given]) => [
+      name,
+      (_token: string, ...args: Any[]) => {
+        calls.push([name, ...args]);
+        const next = given.length > 1 ? given.shift() : given[0];
+        return next instanceof Error
+          ? Promise.reject(next)
+          : Promise.resolve(next);
+      },
+    ])
+  );
+  const onDevice = (name: string) => (options: unknown) => {
+    calls.push([name, options]);
+    return sign();
+  };
+  const page = await mountPage(path.resolve(__dirname, '../src', file), {
+    props,
+    mocks: {
+      'lib/webauthn': {
+        ...webauthn,
+        hasPasskeys: () => true,
+        makePasskey: onDevice('device makes'),
+        signOnDevice: onDevice('device signs'),
+      },
+      'lib/useApi': {
+        token: () => 'synthetic-key',
+        handleError: (e: Any) =>
+          e instanceof webauthn.DeviceError
+            ? ses.t(`device.no.${e.why}`)
+            : String(e.message),
+        api,
+      },
+    },
+  } as Any);
+  await settle();
+  const fire = async (id: string, on: string, arg: Any = {}) => {
+    let n: TestNode | null = page.one(id);
+    // A submit button's press reaches its form.
+    if (on === 'onSubmit') while (n && !n.props.onSubmit) n = n.parent;
+    const h = n?.props[on] as Any;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') await f({ preventDefault() {}, ...arg });
+    await settle();
+  };
+  const type = async (id: string, value: string) => {
+    const h = page.one(id)!.props;
+    for (const k of ['onUpdate:modelValue', 'onInput'])
+      for (const f of [h[k]].flat() as Any[])
+        if (typeof f === 'function')
+          await f(k === 'onInput' ? { target: { value } } : value);
+    await settle();
+  };
+  const names = () => calls.map((c) => c[0]);
+  return { page, calls, names, fire, type };
+}
+const wholeState = (more: object = {}) => ({
+  registered: true,
+  damaged: null,
+  company: { id: 'main', name: 'Synthetic Co' },
+  who: { approverCredential: 'owner', approverId: 'Sample Owner' },
+  events: [],
+  passkeys: [passkey('PK-1')],
+  waiting: [],
+  changes: [],
+  code: { endsAt: null },
+  ...more,
+});
+const DEVICE = 'pages/Device.vue';
+const STEPS = 'components/PasskeySteps.vue';
+const CHANGE = 'components/WaitingChange.vue';
+
+test('360 device: the first passkey, step by step', async (t) => {
+  const { page, calls, names, fire, type } = await part(
+    DEVICE,
+    {},
+    {
+      device: [
+        wholeState({ registered: false, passkeys: [], code: null }),
+        wholeState(),
+      ],
+      waitingCount: [2],
+      startPasskeyStep: [{ ceremony: 'C1', next: 'type', code: 'ABCD-EFGH' }],
+      passkeyStep: [
+        { ceremony: 'C1', next: 'create', options: 'new one' },
+        { ceremony: 'C1', next: 'sign', options: 'sign it' },
+        { ceremony: 'C1', next: 'done' },
+      ],
+    }
+  );
+  try {
+    const note = words(page, 'device-first-note');
+    for (const said of [
+      'must not be able to open this address',
+      'never had passkeys',
+      'Whoever can restart Pacioli',
+      'look on Home',
+    ])
+      t.ok(note.includes(said), `before it: ${said}`);
+    t.ok(words(page, 'device-requests').includes('2 requests wait.'));
+    await fire('device-add-first', 'onClick');
+    t.deepEqual(names(), ['device', 'waitingCount'], 'not without a name');
+    await type('device-name', ' My phone ');
+    await fire('device-add-first', 'onClick');
+    t.deepEqual(calls[2], [
+      'startPasskeyStep',
+      { kind: 'first', deviceName: 'My phone' },
+    ]);
+    t.equal(words(page, 'recovery-code'), 'ABCD-EFGH');
+    t.equal(page.byTest('device-name').length, 0, 'one thing at a time');
+    await type('passkey-typed', 'abcd efgh');
+    for (let i = 0; i < 3; i++) await fire('passkey-next', 'onSubmit');
+    t.deepEqual(calls.slice(3), [
+      ['passkeyStep', 'C1', 'typed', { typed: 'abcd efgh' }],
+      ['device makes', 'new one'],
+      ['passkeyStep', 'C1', 'created', SIGNATURE],
+      ['device signs', 'sign it'],
+      ['passkeyStep', 'C1', 'signed', SIGNATURE],
+      ['device'],
+      ['waitingCount'],
+    ]);
+    t.equal(page.byTest('passkey-steps').length, 0);
+    t.equal(page.byTest('passkey-row').length, 1, 'it is listed');
+    t.equal(page.byTest('device-notice').length, 1);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: what the page offers, by who and what there is', async (t) => {
+  const has = async (more: object) => {
+    const { page } = await part(
+      DEVICE,
+      {},
+      { device: [wholeState(more)], waitingCount: [0] }
+    );
+    const ids = [
+      'device-add-first',
+      'device-add',
+      'device-recover',
+      'device-new-code',
+      'passkey-revoke',
+      'device-let-in',
+      'device-trouble',
+    ].filter((id) => page.byTest(id).length);
+    page.unmount();
+    return ids;
+  };
+  const lan = { approverCredential: 'APC-1', approverId: 'Lan' };
+  t.deepEqual(await has({ registered: false, passkeys: [] }), [
+    'device-add-first',
+  ]);
+  t.deepEqual(await has({ registered: false, passkeys: [], who: lan }), []);
+  t.deepEqual(await has({}), [
+    'device-add',
+    'device-recover',
+    'device-new-code',
+    'passkey-revoke',
+  ]);
+  t.deepEqual(await has({ who: lan }), ['device-add'], 'somebody named');
+  t.deepEqual(
+    await has({ passkeys: [passkey('PK-1', { counts: false })] }),
+    ['device-add', 'device-recover'],
+    'none of theirs counts: the code is the way'
+  );
+  t.deepEqual(
+    await has({
+      waiting: [
+        {
+          ...{ ceremony: 'C9', approverId: 'Lan', deviceName: 'Tablet' },
+          ...{ check: '012345', backupEligible: true },
+        },
+      ],
+    }),
+    [
+      'device-add',
+      'device-recover',
+      'device-new-code',
+      'passkey-revoke',
+      'device-let-in',
+    ]
+  );
+  t.deepEqual(
+    await has({ damaged: { reason: 'X', words: 'This file was changed.' } }),
+    ['passkey-revoke', 'device-trouble']
+  );
+  t.end();
+});
+
+test('360 device: a step that fails is tried again; a wait is told', async (t) => {
+  const begin = () =>
+    Promise.resolve({ ceremony: 'C1', next: 'create', options: 'new one' });
+  let given = 0;
+  const { page, calls, fire } = await part(
+    STEPS,
+    { title: 'Add', begin },
+    { passkeyStep: [{ ceremony: 'C1', next: 'wait', check: '012345' }] },
+    () =>
+      given++
+        ? Promise.resolve(SIGNATURE)
+        : Promise.reject(new webauthn.DeviceError('cancelled'))
+  );
+  try {
+    await fire('passkey-next', 'onSubmit');
+    t.ok(words(page, 'passkey-step-error').includes('Nothing was changed'));
+    t.equal(calls.filter((c) => c[0] === 'passkeyStep').length, 0);
+    await fire('passkey-next', 'onSubmit');
+    t.equal(page.byTest('passkey-step-error').length, 0);
+    t.equal(words(page, 'passkey-check'), '012345');
+    t.equal(page.byTest('passkey-next').length, 0, 'nothing more to do here');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+const waits = {
+  ...{
+    change: 'CHG-000001',
+    route: 'x',
+    member: 'settings',
+    proposedBy: 'owner',
+  },
+  ...{ proposedAt: '2026-03-02T00:00:00.000Z', reason: 'More people' },
+  expiresAt: '2026-03-03T00:00:00.000Z',
+};
+const shownAs = (statement: object) => ({
+  ...{ ceremony: 'C2', options: 'sign it', statement },
+});
+test('360 device: a change is read before it is signed', async (t) => {
+  const { page, calls, names, fire } = await part(
+    CHANGE,
+    { change: waits, by: 'PK-1', mine: true },
+    {
+      startChange: [
+        shownAs({
+          does: [{ action: 'set_something', detail: { limit: '5000' } }],
+          new: {},
+        }),
+      ],
+      confirmChange: [{ token: 'only-shown-once' }],
+    }
+  );
+  try {
+    t.equal(page.byTest('change-confirm').length, 0, 'not before it is shown');
+    await fire('change-look', 'onClick');
+    t.deepEqual(calls[0], ['startChange', 'CHG-000001', { by: 'PK-1' }]);
+    t.ok(words(page, 'change-shown').includes('limit: 5000'));
+    t.ok(words(page, 'change-not-yours').includes('don’t confirm'));
+    await fire('change-confirm', 'onClick');
+    t.deepEqual(names(), ['startChange', 'device signs', 'confirmChange']);
+    t.deepEqual(calls[2], ['confirmChange', 'C2', SIGNATURE]);
+    t.equal(words(page, 'new-token'), 'only-shown-once', 'and stays');
+    t.equal(page.byTest('change-discard').length, 0);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: what a change does, when it can’t be tried', async (t) => {
+  for (const [statement, id, said] of [
+    [{ does: null, new: { x: 'y1' } }, 'change-shown', 'couldn’t try'],
+    [{ does: null, new: { x: 'y1' } }, 'change-asked', 'x: y1'],
+    [{ does: [], new: { a: 'b', reason: 'z' } }, 'change-asked', 'a: b'],
+    [{ old: null, new: [] }, 'change-rules', 'No rules'],
+  ] as const) {
+    const { page, fire } = await part(
+      CHANGE,
+      { change: waits, by: 'PK-1', mine: true },
+      { startChange: [shownAs(statement)] }
+    );
+    await fire('change-look', 'onClick');
+    t.ok(words(page, id).includes(said), words(page, id).slice(0, 200));
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: what a lost one confirmed, and what a revoke does', async (t) => {
+  const signed = [
+    {
+      ...{ change: 'CHG-000004', route: 'POST /api/approvals/settings' },
+      ...{ member: 'timeZone', at: '2025-01-05T09:00:00.000Z' },
+    },
+  ];
+  const { page } = await part(
+    DEVICE,
+    {},
+    {
+      device: [
+        wholeState({
+          passkeys: [passkey('PK-1', { signed }), passkey('PK-2')],
+        }),
+      ],
+      waitingCount: [0],
+    }
+  );
+  try {
+    t.equal(page.byTest('passkey-signed').length, 1, 'nothing for the other');
+    t.match(
+      words(page, 'passkey-signed'),
+      /2025-01-05.*Time zone\s+CHG-000004/
+    );
+    t.match(words(page, 'revoke-help'), /posted yet have to be given again/);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: a change of the rules is read as rules', async (t) => {
+  const RULE = {
+    kinds: [{ schemaName: 'any', action: 'submit' }],
+    above: '1000000',
+    approvers: ['owner', 'APC-0001'],
+    together: 0,
+  };
+  const { page, fire } = await part(
+    CHANGE,
+    {
+      change: {
+        ...{ ...waits, route: 'POST /api/approvals/rules' },
+        member: 'from, rules',
+      },
+      ...{ by: 'PK-1', mine: true },
+    },
+    {
+      startChange: [
+        shownAs({ old: [RULE], new: [{ ...RULE, passkey: true }] }),
+      ],
+      credentials: [{ credentials: [{ id: 'APC-0001', fullName: 'Mai' }] }],
+    }
+  );
+  try {
+    t.ok(words(page, 'waiting-change').startsWith('Approval rules'));
+    await fire('change-look', 'onClick');
+    const then = words(page, 'change-rules');
+    for (const said of [
+      'Everything that posts',
+      '1,000,000',
+      'You (the owner), Mai (APC-0001)',
+      'Only with a passkey',
+    ])
+      t.ok(then.includes(said), said);
+    t.notOk(words(page, 'change-rules-now').includes('passkey'), 'as before');
+    t.notOk(words(page, 'change-shown').includes('schemaName'));
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360: what waits, in words, whatever the route and the language', (t) => {
+  const router = new Router();
+  registerRoutes(router);
+  const mayWait = router.routes
+    .map((r) => `${r.method} ${r.pattern}`)
+    .filter((r) => r.startsWith('POST '))
+    .filter((r) => !OWNER_KEY_ALONE[r] || OWNER_KEY_ALONE[r].when);
+  t.ok(mayWait.length > 10);
+  t.deepEqual(
+    SETTINGS_FIELDS.filter((f) => !RECORDED_AS[f]),
+    [],
+    'every setting'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const tr = (k: string, p?: Record<string, string | number>) =>
+      translate(lang, k, p);
+    const what = (route: string, member: string) =>
+      waitingWhat({ route, member }, tr);
+    for (const route of mayWait) {
+      const member = route.endsWith('/settings') ? 'timeZone' : 'raw';
+      const said = what(route, member);
+      t.notOk(/[a-z]\.[a-z]|raw|timeZone/.test(said), `${route}: ${said}`);
+    }
+    const bad = SETTINGS_FIELDS.map((f) =>
+      what('POST /api/approvals/settings', f)
+    ).filter((x) => !x || /_|\{|[a-z]\.[a-z]|[:\s]$/.test(x));
+    t.deepEqual(bad, [], `${lang}: no name of Pacioli's own`);
+    const said = (action: string, detail: object) =>
+      actInWords(action, detail as Any, { t: tr, lang, currency: 'VND' });
+    t.ok(
+      said('set_company_time_zone', {
+        ...{ from: 'Asia/Ho_Chi_Minh', fromSource: 'country' },
+        ...{ to: 'Asia/Tokyo', toSource: 'set' },
+      }).all
+    );
+    t.ok(
+      said('set_purchase_order_approval_above', {
+        from: null,
+        to: '500',
+      }).words.includes('500')
+    );
+    t.ok(
+      said('set_agent_key_always', { after: 'off' }).words.includes(
+        tr('passkeys.agentKeyOff')
+      ),
+      'what it means'
+    );
+  }
+  t.end();
+});
+
+test('360 device: a change that needs the recovery code too', async (t) => {
+  const refused = (reason: string) =>
+    Object.assign(new Error(`refused: ${reason}`), { details: { reason } });
+  const { page, calls, fire, type } = await part(
+    CHANGE,
+    { change: waits, by: 'PK-1', mine: true },
+    {
+      startChange: [
+        refused('NOT_A_CODE'),
+        refused('OTHER_CODE'),
+        shownAs({ does: [], new: {} }),
+      ],
+    }
+  );
+  try {
+    await fire('change-look', 'onClick');
+    t.equal(page.byTest('change-error').length, 0, 'asked for, not refused');
+    await type('change-code', 'ABCD-EFGH');
+    await fire('change-look', 'onClick');
+    t.equal(words(page, 'change-error'), 'refused: OTHER_CODE');
+    await fire('change-look', 'onClick');
+    t.deepEqual(calls[2][2], { by: 'PK-1', typed: 'ABCD-EFGH' });
+    t.equal(page.byTest('change-confirm').length, 1);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: it looks again on return, and a new sign-in stays until it is written down', async (t) => {
+  const later = { ...waits, change: 'CHG-000002' };
+  const answers = {
+    device: [wholeState({ changes: [waits] })] as unknown[],
+    waitingCount: [0],
+    startChange: [shownAs({ does: [], new: {} })],
+    confirmChange: [{ token: 'only-shown-once' }],
+  };
+  const { page, names, fire } = await part(DEVICE, {}, answers);
+  try {
+    const asked = () => names().filter((n) => n === 'device').length;
+    t.equal(asked(), 1);
+    await fire('change-look', 'onClick');
+    await fire('change-confirm', 'onClick');
+    t.equal(words(page, 'new-token'), 'only-shown-once');
+
+    // It no longer waits, and another does.
+    answers.device[0] = wholeState({ changes: [later] });
+    await fire('device-again', 'onClick');
+    t.equal(asked(), 2);
+    t.equal(page.byTest('waiting-change').length, 2, 'the new one too');
+    t.equal(words(page, 'new-token'), 'only-shown-once', 'still there');
+
+    answers.device[0] = wholeState();
+    await fire('token-saved', 'onClick');
+    t.equal(page.byTest('new-token').length, 0);
+    t.equal(page.byTest('waiting-change').length, 0);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: a page that was left open reads again when it is seen', async (t) => {
+  const first = await part(
+    DEVICE,
+    {},
+    {
+      device: [wholeState()],
+      waitingCount: [0],
+    }
+  );
+  first.page.unmount();
+  const doc = g.document as Any;
+  const kept = [doc.addEventListener, doc.removeEventListener];
+  const on = new Map<string, () => void>();
+  doc.addEventListener = (type: string, f: () => void) => on.set(type, f);
+  doc.removeEventListener = (type: string, f: () => void) => {
+    if (on.get(type) === f) on.delete(type);
+  };
+  const { page, names } = await part(
+    DEVICE,
+    {},
+    {
+      device: [wholeState(), wholeState({ changes: [waits] })],
+      waitingCount: [0],
+    }
+  );
+  try {
+    t.equal(page.byTest('waiting-change').length, 0);
+    doc.visibilityState = 'hidden';
+    on.get('visibilitychange')!();
+    await settle();
+    t.equal(names().filter((n) => n === 'device').length, 1, 'not as it goes');
+    doc.visibilityState = 'visible';
+    on.get('visibilitychange')!();
+    await settle();
+    t.equal(page.byTest('waiting-change').length, 1);
+  } finally {
+    doc.visibilityState = 'visible';
+    page.unmount();
+    t.equal(on.size, 0, 'and listens no more');
+    [doc.addEventListener, doc.removeEventListener] = kept;
+  }
+  t.end();
+});
+test('360 device: another’s change, or without a passkey: only discard', async (t) => {
+  for (const props of [
+    { by: 'PK-1', mine: false },
+    { by: '', mine: true },
+  ]) {
+    const { page, calls, fire } = await part(
+      CHANGE,
+      { change: waits, ...props },
+      { discardChanges: [{}] }
+    );
+    t.equal(page.byTest('change-look').length, 0);
+    await fire('change-discard', 'onClick');
+    t.deepEqual(calls[0][1].changes, ['CHG-000001']);
+    t.equal(calls[0][1].approverKind, 'human');
+    page.unmount();
+  }
+  t.end();
+});
+
+test('360 device: put back what the tests set', (t) => {
+  Object.assign(ses.session, before);
+  Object.assign(ses.session.decider, before.decider);
+  for (const name of added) delete g[name];
+  t.end();
+});

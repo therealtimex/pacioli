@@ -8,17 +8,42 @@ import {
   authorizeApproverWho,
   credentialOf,
 } from '../../agent-tools/approverHttp';
+import {
+  currentCompanyId,
+  runInCompany,
+} from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import {
   Answer,
   changesWaiting,
   discardChanges,
 } from '../../agent-tools/passkeyChanges';
+import { readPasskeys } from '../../agent-tools/passkeys';
 import { passkeyState } from '../../agent-tools/passkeyState';
+import type { PasskeysPageView } from '../../agent-tools/passkeyViewTypes';
+import { companies } from '../companies';
 import { Router, sendJson } from '../http';
 import { refusalOf } from '../passkeyGuard';
 import { approvalListener } from '../passkeyListener';
 import { actOf, bodyOf, fieldRefused, onlyKnown } from './credentials';
+
+/**
+ * Whether another company open here has the same passkeys, so one of the two
+ * is a copy: a passkey counts in both until one gets passkeys of its own.
+ */
+async function sameElsewhere(own: string | null): Promise<boolean> {
+  if (!own) return false;
+  const here = currentCompanyId();
+  for (const company of companies()) {
+    if (company.id === here) continue;
+    const its = await runInCompany(company, async () => {
+      const fyo = company.fyo();
+      return fyo ? serialized(async () => (await readPasskeys(fyo)).id) : null;
+    });
+    if (its === own) return true;
+  }
+  return false;
+}
 
 export function register(router: Router) {
   // Changes that wait, taken back: { changes: ['CHG-…'] | 'all', … }.
@@ -63,28 +88,25 @@ export function register(router: Router) {
         ctx.req.headers,
         'approvals/passkeys'
       );
-      const state = await serialized(async () => ({
+      const { chain, ...state } = await serialized(async () => ({
         ...(await passkeyState(ctx.fyo)),
         changes: await changesWaiting(ctx.fyo, credentialOf(who)),
+        chain: (await readPasskeys(ctx.fyo)).id,
       }));
       const listener = approvalListener();
-      out = {
-        status: 200,
-        payload: {
-          success: true,
-          ...state,
-          // Null: the System admin hasn't turned it on.
-          listener: listener && {
-            host: listener.host,
-            port: listener.port,
-            problem: listener.problem,
-            why: listener.why,
-            // For the web server, which has to trust exactly this one.
-            certificate: listener.certificate,
-            fingerprint: listener.fingerprint,
-          },
+      const page: PasskeysPageView = {
+        ...state,
+        sameElsewhere: await sameElsewhere(chain),
+        listener: listener && {
+          host: listener.host,
+          port: listener.port,
+          problem: listener.problem,
+          why: listener.why,
+          certificate: listener.certificate,
+          fingerprint: listener.fingerprint,
         },
       };
+      out = { status: 200, payload: { success: true, ...page } };
     } catch (error) {
       out = refusalOf(error);
     }

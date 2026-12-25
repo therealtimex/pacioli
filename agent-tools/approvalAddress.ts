@@ -18,21 +18,9 @@ import { ModelNameEnum } from 'models/types';
 import { isIP } from 'net';
 import { AgentToolError, validationError } from './errors';
 import { recordApproverAction } from './selfApproval';
+import type { ApprovalAddress } from './passkeyViewTypes';
 
 const SETTINGS = ModelNameEnum.AccountingSettings;
-
-export interface ApprovalAddress {
-  /** `https://books.example`, as the browser says it. */
-  origin: string | null;
-  /** The passkeys' name: the host of it. */
-  rpId: string | null;
-  /** The web server's certificate, by its SHA-256 (`AB:CD:…`). */
-  certificate: string | null;
-  /** The one before, until the new one was used once. */
-  oldCertificate: string | null;
-  /** When the certificate was changed. */
-  changedAt: string | null;
-}
 
 export interface ApprovalAddressInput {
   origin?: string;

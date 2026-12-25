@@ -121,7 +121,8 @@ interface RecoveryCode {
 /** Two or more links that follow the same one. */
 export interface Fork {
   at: string | null;
-  branches: { first: string; head: string }[];
+  /** `rows`: what each did since, by the names of its rows. */
+  branches: { first: string; head: string; rows: string[] }[];
   /** By credential id: those that can settle it. */
   settledBy: string[];
 }
@@ -499,7 +500,11 @@ function atFork(shared: State, branches: { first: string; end: State }[]) {
   ]);
   state.fork = {
     at: shared.head,
-    branches: branches.map((b) => ({ first: b.first, head: b.end.head! })),
+    branches: branches.map((b) => ({
+      first: b.first,
+      head: b.end.head!,
+      rows: b.end.used.filter((i) => !shared.used.includes(i)).map((i) => i.id),
+    })),
     settledBy: [...shared.passkeys.keys()].filter((id) =>
       maySettle(id, branches)
     ),

@@ -169,6 +169,12 @@ export const TO_CONFIRM: RulesToConfirmView = {
   lapses: 2,
   seen: 'd'.repeat(64),
 };
+/** From before the first passkey, with rules of its own; newer ones beside. */
+export const OLDER_WITH_RULES: RulesToConfirmView = {
+  ...OLDER_FILE,
+  offered: TO_CONFIRM.offered,
+  file: null,
+};
 export const UNVERIFIED: RulesPageView = {
   ...NO_RULES,
   state: 'unverified',

@@ -479,6 +479,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `requireSecondApprover` | nobody approves a draft they made in the UI | `set_require_second_approver` |
 | `purchaseOrderApprovalAbove` | purchase order sign-off above this total (#53) | `set_purchase_order_approval_above` |
 | `timeZone` | the company's time zone (#84) | `set_company_time_zone` |
+| `approvalAddress` | where people approve on their own device: `origin`, `certificate`, `endOldCertificate` (#360) | `set_approval_address` |
 | `ownerApproverName` | the name the owner's key decides as (#95) | `set_owner_approver_name` |
 | `agentDraftsFor` | whom the agent drafts for (#95) | `set_agent_drafts_for` |
 | `organizationType` | the organization's type (#107); with `organizationTypeFrom` for an S corporation or a private foundation | `set_organization_type` |
@@ -618,7 +619,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 
 The owner can say who has to approve what. Without rules, everything is as before: nothing more is read, signed or answered.
 
-**A rule** has `kinds` (document type and action, for example a payment going out, any cancel, or a purchase order's confirm), `above` (an amount in the company currency; null for any amount), `approvers` (`owner` and named approvers) and `together` (days, 7 by default; 0: each document by itself).
+**A rule** has `kinds` (document type and action, for example a payment going out, any cancel, or a purchase order's confirm), `above` (an amount in the company currency; null for any amount), `approvers` (`owner` and named approvers) and `together` (days, 7 by default; 0: each document by itself). It can also ask for a passkey (`passkey`, `deviceBound`: Passkeys, below).
 - **Every rule that applies has to be met by one person,** who is in the list of each. The owner meets only rules that name the owner. A Delegate meets none.
 - **Exactly at the amount,** a rule doesn't apply.
 - **Everybody who may decide may still reject.**
@@ -696,6 +697,45 @@ An amount that can't be read counts as above every limit.
 | `POST /api/approvals/rules/confirm-here` | Says once that the rules in force are the right ones on this computer, with a reason |
 
 Each names the version it is about (`version` and `hash`). If the file has another by then, it is refused (`CONFLICT`, `RULES_CHANGED`) and nothing is kept. `GET /api/approvals/credentials` says for a named approver which rules name them (`rules`) and which would be left with nobody (`rulesLeftEmpty`).
+
+## Passkeys (issue 360)
+
+A named approver, or the owner, can have a **passkey** on their own phone or computer. An approval rule can ask for one (`passkey: true`; `deviceBound: true`: one that can't be copied to other devices). Such a rule is met only by an approval that the passkey signed.
+
+**What it is for:** a program on Pacioli's machine that has read the approver key. The key alone then no longer approves what such a rule covers, nor loosens the approval settings. Read the limits below before the first passkey is registered.
+
+**Where.** A passkey is registered, used and revoked only on the approval listener, at the address that the owner has set. The System admin turns the listener on and lists the web server that may reach it ([server/README](../server/README.md), "The approval listener"). The main port has no route that signs anything.
+
+**What is signed.** The device signs one statement for each decision, for two minutes and once: the company, the request, the decision and its reason, the hash of the content, the hash of what it posts, the rules' version, who decides and with which passkey. The approver key signs the decision too, as before. At posting the gate checks both again.
+- What a passkey approved and isn't posted yet has to be approved again once that passkey is revoked. What is posted stays. So do the changes that it confirmed: the pages list them under the passkey, for the owner to look through after a device is lost.
+- **Rejecting** needs no passkey.
+- A Delegate has no passkey and meets no such rule.
+
+**The first passkey** is the owner's. Pacioli shows a **recovery code** once, before it. It is the way back when the owner has lost every device, and it registers the first passkey at a new address. A second passkey is let in with one that counts already, after both devices show the same number.
+
+**Once a company has a passkey,** what the owner's key loosens waits for the owner's passkey, and what a named approver changes waits for theirs. The answer is **202** with `waitsFor: "passkey"`, a `message`, `change` (`CHG-…`), `confirmOn` (the address; null while none is set), `expiresAt` (a day) and `does` (what would be recorded; null if it wasn't tried). **Nothing has changed yet.** The person confirms it on their own device, where they see what it does. If it would be refused, or would do something else by then, nothing is changed.
+- It is so for every write that the owner's key opens, unless `OWNER_KEY_ALONE` in `server/passkeyGuard.ts` lists it with the reason why it loosens nothing. A route added later waits until it is listed. No agent tool is affected.
+- `POST /api/approvals/changes/discard` discards one's own, and the owner anybody's (`changes`: their names, or `all`). At most 50 wait at a time.
+- A new sign-in's token is shown once, on the device that confirmed it, and never to whoever asked for it.
+
+**To stop asking for passkeys,** the owner saves rules of which none asks for one, with `stopAsking: true`, and confirms them with the passkey. The next rules saved with the approver key alone turn it on again.
+
+**The record of the passkeys** (`ApproverPasskey` and the approver actions) is a chain: each step is signed and names the one before it. `approval-passkeys.json` beside the company file is a copy of it. It holds nothing secret.
+- **A step is missing or changed:** no passkey counts, and rules that ask for one approve and post nothing (`PASSKEYS_DAMAGED`). The device's page says so, and puts back from the copy what its signatures prove.
+- **An older file from before the first passkey** (`before_passkeys`: the copy of the passkeys beside the file shows some, the file has none and no trace of one): nothing is approved or posted until the owner puts the right file back, or goes on with this one as it is (Settings, Approval rules; owner key, a reason, recorded as `older_file_accepted`). Then the file's own rules hold, or none. Newer rules beside it are shown and can't be chosen. It opens nothing else: with the approver key alone no rule is made and no first passkey registered. Another older file asks again. Agents can't do it, nor a named approver or a Delegate. A file whose passkeys were damaged, or that has a trace of one, isn't such a file.
+- **Two ways on from one step** (`FORK`), for example after an older file was used: a passkey from before it says which one stays.
+- **A file without passkeys beside a copy that has some** is probably an older one. Nothing is approved or posted until the owner goes on with it knowingly, or puts the right one back.
+- **A copied company** has the original's passkeys. Give the copy its own on the device's page.
+
+`GET /api/approvals/passkeys` shows the owner all of it on the main port: the passkeys, what is wrong, what waits, and whether the listener is up (`listener.why` if not).
+
+**What passkeys don't stop:**
+1. **Whoever can rewrite the company file and the copy beside it** can make a file that never had passkeys, and Pacioli can't tell it from one.
+2. **Whoever can restart Pacioli with their own settings can run their own code in it.** Passkeys then protect nothing. Start it as a service that only the System admin can change, under an account that no agent uses.
+3. **Whoever reaches the web server's front from Pacioli's own machine** comes in as a device does, and with the owner's key could register the first passkey. The System admin closes that way.
+4. **Older rules of the owner's own.** With the owner's key and write access to the file, somebody who removes everything that names the later ones can bring back rules that the owner once had. They can't make new ones. After asking for passkeys was ended once, one new version as well.
+5. **The listener's own key** (`approval-listener.pem`, in the data folder). Whoever reads it can pose as the listener while Pacioli is stopped, and collect what is typed there. They can't use a recovery code (that takes the web server's key too), nor decide anything. So type the code only while Home shows no trouble with the approval pages.
+6. **Some company facts.** The agent can still change those that its own tools write, such as the tax code or the VND rates. It can't approve or post with them.
 
 ## Budget approvals (issue 233)
 
@@ -789,6 +829,7 @@ A developer install's person reads `<data dir>/approver.token`. A plugin install
    - Run the server and its approver token under a different OS user than the agent.
    - Keep the agent's shell out of the server user's home and data directory.
    - Use a sandbox that only allows the agent to reach the HTTP port.
+   - With all of that, a rule can also ask for a passkey on the approver's own device (Passkeys, above, with what they don't stop).
 2. **A compromised approver.** Whoever holds the approver token can approve anything. With the owner key, `approverId` is asserted by the key holder (once `ownerApproverName` is set, only that name or a Delegate); a named approver's sign-in (#95) binds the name to the person's own token. The owner key can still make sign-ins, so whoever holds it can act as anyone it makes.
    - **`agentDraftsFor` is the owner's statement, not proof** (#95 P2). The agent's key is the company's, bound to a workspace, never to a person: someone can run the agent from another person's workspace, and Pacioli can't tell. With the setting empty, Pacioli doesn't know for whom the agent drafted, and a second-approver rule doesn't stop a person approving what they had the agent draft. **A Delegate is outside this rule:** it decides under its mandate, not as one of the company's people, so `draftedFor` never makes its approval a self-approval (today's gate for Delegates, unchanged; lead, `core-r93-95-calls-answer.md`).
 3. **Token rotation (replacing the approver key).**

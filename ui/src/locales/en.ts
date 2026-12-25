@@ -2253,6 +2253,8 @@ export default language({
     'count.single.other': '{count} single approvals',
     'count.document.one': '{count} document',
     'count.document.other': '{count} documents',
+    'count.request.one': '{count} request waits.',
+    'count.request.other': '{count} requests wait.',
     'posting.next': 'Approved. The agent posts it next ({tool}).',
     'posting.advancing':
       'Posted {posted} of {documents}. The agent posts the rest ({tool}).',
@@ -6006,6 +6008,16 @@ export default language({
       'Tick at least one person.',
     'rules.issue.days':
       'Give whole days, from 1 to {max}.',
+    'rules.passkey':
+      'Only with a passkey, on the approver’s own device',
+    'rules.deviceBound':
+      'Only with a passkey that can’t be copied to other devices',
+    'rules.form.how':
+      'How they approve',
+    'rules.form.deviceBoundHelp':
+      'Most phones copy a passkey to the person’s other devices through their account. A security key doesn’t.',
+    'rules.note.passkey':
+      'Your agent can still change some company facts without a passkey, such as the tax code or the VND rates. It can’t approve or post with them.',
     'rules.note.any':
       '“Everything that posts” doesn’t cover purchase orders or budgets, which post nothing. For purchase orders, tick them too. Budgets can’t have a rule.',
     'rules.note.paysBankCash':
@@ -6153,7 +6165,7 @@ export default language({
     'rules.confirm.passkeysFirst':
       'Until the passkeys are put right, nothing is approved or posted, and the rules can’t be changed here.',
     'rules.olderFile.done':
-      'Recorded. This older file goes on without approval rules.',
+      'Recorded. This older file goes on as it is.',
     'rules.confirm.newestFile':
       'Nothing can be approved or posted with this company file. This company has passkeys, and only the owner’s passkey says which rules apply, but this file has none. The way on is the newest good copy of the company file.',
     'rules.confirm.titleNewestFile':
@@ -6161,19 +6173,27 @@ export default language({
     'rules.olderFile.title':
       'This is probably an older company file. Nothing is approved or posted for now',
     'rules.olderFile.what':
-      'The copy beside this file shows passkeys that the file doesn’t have, the first from {at}. The file has no approval rules either.',
+      'The copy beside this file shows passkeys that the file doesn’t have, the first from {at}. So it is probably a backup from before them.',
     'rules.olderFile.whatUnread':
-      'Beside this file is a copy of passkeys that Pacioli can’t read. The file has no approval rules.',
+      'Beside this file is a copy of passkeys that Pacioli can’t read, and the file has no passkey.',
     'rules.olderFile.putBack':
-      'If you didn’t put this file back yourself, stop here and put the right one back.',
+      'If you have a newer good copy of the company file, that is the better way: put it back. If you didn’t put this file here yourself, stop here.',
     'rules.olderFile.goOn':
       'Go on with this older file',
     'rules.olderFile.then':
-      'Only if it is the newest one you have. Then you or any named approver can approve every document, as this file has no rules.',
+      'Only if it is the newest one you have. What was done after this backup isn’t in it: documents, approvals, the passkeys and newer approval rules. Approvers whose sign-in you revoked since then can sign in again, so look through them afterwards.',
     'rules.olderFile.stays':
-      'It opens nothing else. In this file no approval rules can be made with your approver key alone, and no first passkey can be registered. Your answer is recorded and holds for this file only.',
+      'It opens nothing else. In this file, approval rules can’t be made or changed with your approver key alone, and no first passkey can be registered. Your answer is recorded and holds for this file only.',
+    'rules.olderFile.after':
+      'The rules that hold afterwards',
+    'rules.olderFile.afterNone':
+      'None: you or any named approver can approve every document.',
+    'rules.olderFile.newer':
+      'Newer rules that this file doesn’t have',
+    'rules.olderFile.newerNote':
+      'They are in the copy beside the file and can’t be chosen here.',
     'rules.olderFile.send':
-      'Go on with this older file, without rules',
+      'Go on with this older file',
     'rules.home.olderFile':
       'Nothing can be approved or posted: this is probably an older company file',
     'rules.home.newestFile':
@@ -6262,6 +6282,399 @@ export default language({
       'The approval rules ask for somebody else than who approved this. Nothing was posted. It needs a new approval.',
     'rules.refused.unverified':
       'Pacioli can’t trust the approval rules in the company file, so nothing is approved or posted. The owner has to choose which rules apply, under Settings, Approval rules.',
+    'passkeys.title':
+      'Passkeys',
+    'passkeys.settingsValue':
+      'Approve on your own device',
+    'passkeys.intro':
+      'With a passkey you approve on your own phone or computer, with your fingerprint, face or PIN. This page shows how that stands. A passkey is made, used and revoked only on your own device.',
+    'passkeys.row.owner':
+      'The owner’s. Added on {at}, for {host}.',
+    'passkeys.row.person':
+      'For the sign-in {who}. Added on {at}, for {host}.',
+    'passkeys.new':
+      'A passkey was added in the last 30 days. If you don’t know it, tell the System admin now, and approve nothing.',
+    'passkeys.addThere':
+      'To add, use or revoke a passkey, open {address} on your own device and sign in there.',
+    'passkeys.addressFirst':
+      'First set the address of the approval pages below. Then you add your first passkey there.',
+    'passkeys.do.title':
+      'What passkeys stop, and what they don’t',
+    'passkeys.do.stops':
+      'They stop an agent or a program that has your key: it can’t approve what a rule covers with a passkey, nor loosen the approval settings.',
+    'passkeys.address.title':
+      'Where people approve',
+    'passkeys.address.origin':
+      'Address of the approval pages',
+    'passkeys.address.originHelp':
+      'A name such as approve.example.com. It is always https. Whoever set up the web server tells you.',
+    'passkeys.address.originNew':
+      'A passkey works at one address only. At a new address every passkey has to be added again, the first one with your recovery code. Have the code ready.',
+    'passkeys.address.certificate':
+      'Fingerprint of the web server’s certificate',
+    'passkeys.address.certificateHelp':
+      'SHA-256: 64 letters and digits. Take it from the System admin, never from an agent. It works only if they have put it on Pacioli’s list too.',
+    'passkeys.address.old':
+      'The certificate from before still works, until somebody signs in through the new one.',
+    'passkeys.address.endOld':
+      'End the old one now',
+    'passkeys.address.saved':
+      'Saved.',
+    'passkeys.listener.off':
+      'The approval pages are turned off. The System admin turns them on.',
+    'passkeys.listener.up':
+      'The approval pages are up.',
+    'passkeys.listener.down':
+      'The approval pages can’t be used now, so nobody can use a passkey. Ask the System admin to look at this:',
+    'passkeys.listener.portTaken':
+      'Another program holds the approval port. Don’t type your recovery code or the owner’s key on the approval pages until this is solved.',
+    'passkeys.listener.certificate':
+      'Pacioli’s certificate, for the web server',
+    'passkeys.listener.certificateHelp':
+      'The System admin has the web server trust exactly this one. It is no secret.',
+    'passkeys.copy':
+      'Copy',
+    'passkeys.copied':
+      'Copied',
+    'passkeys.waiting.where':
+      'Confirm them on your own device, at {address}. Each ends after a day.',
+    'passkeys.waiting.noAddress':
+      'No address for the approval pages is set, so they can’t be confirmed yet.',
+    'passkeys.waiting.notYours':
+      'If you didn’t ask for one of these yourself, discard it, and replace your key: somebody else has it.',
+    'passkeys.waiting.discardOf':
+      'Discard {id}',
+    'passkeys.waiting.discardAll':
+      'Discard all',
+    'passkeys.waiting.reason':
+      'Discarded on the Passkeys page',
+    'passkeys.stop.title':
+      'Stop asking for passkeys',
+    'passkeys.stop.asking':
+      'Pacioli asks for a passkey now, also for changes to the approval settings. To end that, confirm it with your passkey. Your key alone can loosen things again then.',
+    'passkeys.stop.not':
+      'Pacioli asks for no passkey now, although there are some. It asks again as soon as the approval rules are saved the next time.',
+    'passkeys.stop.rulesFirst':
+      'One of your approval rules asks for a passkey, or the rules can’t be trusted. Change them first, then stop asking.',
+    'passkeys.stop.reason':
+      'Stop asking for passkeys',
+    'passkeys.stop.done':
+      'Pacioli asks for no passkey any more.',
+    'passkeys.trouble.fork':
+      'The record of the passkeys goes on in two ways, probably because two copies of this company file were in use. No passkey counts until you say on your own device which one stays.',
+    'passkeys.trouble.olderFile':
+      'This company file has no passkey, but the copy beside it shows that there were some. It is probably an older file. Put the right company file back.',
+    'passkeys.trouble.damaged':
+      'The record of the passkeys was changed or damaged, so none of them counts. Approve nothing, and use your newest good copy of the company file.',
+    'passkeys.trouble.copyHasMore':
+      'The copy beside the company file has passkeys that the file lacks, so this may be an older file. If it is the right one, put them back on your own device.',
+    'passkeys.trouble.copyDiffers':
+      'The copy beside the company file has other passkeys than the file, and they can’t go back into it. Check that this is the right company file.',
+    'passkeys.trouble.halfRevoked':
+      'A passkey is marked as revoked in the file, but no passkey signed that. It doesn’t count. Somebody may have changed the file.',
+    'passkeys.trouble.codeTaken':
+      'The record of the newest recovery code was changed or taken out of this company file, so no code works. Somebody else can write this file. Make a new code on your own device, and tell your System admin.',
+    'passkeys.trouble.putBack':
+      'In the last 30 days passkeys were put back from the copy beside the company file. If that wasn’t you, tell your System admin.',
+    'passkeys.trouble.outOfTurn':
+      'In the last 30 days the passkey {device} signed out of turn, so there may be a copy of it. If you don’t know why, revoke that passkey and add a new one.',
+    'passkeys.trouble.noCode':
+      'No recovery code works now. Make a new one on your own device: without it, a lost device locks you out.',
+    'passkeys.trouble.sameElsewhere':
+      'Another company open here has the same passkeys, so one of the two is a copy. Give the copy passkeys of its own, on your own device.',
+    'passkeys.home.down':
+      'The approval pages can’t be used now, so nobody can use a passkey.',
+    'passkeys.home.new':
+      'New passkey: “{device}”, added on {at} for {host}. If it isn’t one you know, tell the System admin now.',
+    'passkeys.home.open':
+      'Open Passkeys',
+    'rules.check.asksAgain':
+      'Your company has passkeys, and Pacioli asks for none now. After this save it asks for them again. To end that, choose “Stop asking for passkeys” on the Passkeys page.',
+    'device.fork':
+      'Which way stays?',
+    'device.fork.help':
+      'From one point on, the record of the passkeys goes on in more than one way. Keep the one whose steps you know. What only another way has ends.',
+    'device.fork.way':
+      'Way {n}',
+    'device.fork.added':
+      'Passkey added: “{device}”',
+    'device.fork.keep':
+      'Keep one way',
+    'device.fork.keepThis':
+      'Keep way {n}',
+    'device.fork.nobody':
+      'You have no passkey from before that point that still counts, so nobody can settle this. Use your newest good copy of the company file.',
+    'device.putBack':
+      'Put the missing passkeys back',
+    'device.putBack.help':
+      'The copy beside the company file has passkeys, or revokes of them, that the file lacks. Each has its own signature, which is checked. Nothing else of the file changes.',
+    'device.putBack.reason':
+      'Put back from the copy on the owner’s own device',
+    'device.putBack.done':
+      'They are back.',
+    'device.chain':
+      'This file is a copy of another company',
+    'device.chain.help':
+      'A copied company has the same passkeys and recovery code as the original. Give this one its own: you get a new passkey and a new code here. The passkeys from before end in this file, and stay as they are in the original.',
+    'device.add.chain':
+      'Give this file its own passkeys',
+    'passkeys.home.waiting.one':
+      '{count} change waits for a passkey. If you didn’t ask for it, discard it.',
+    'passkeys.home.waiting.other':
+      '{count} changes wait for a passkey. If you didn’t ask for one of them, discard it.',
+    'device.title':
+      'Your device',
+    'device.who':
+      'Signed in as {name}, {company}',
+    'device.done':
+      'Done.',
+    'device.requests':
+      'Requests to decide',
+    'device.requests.none':
+      'Nothing waits for a decision.',
+    'device.requests.open':
+      'Open requests',
+    'device.waiting':
+      'A new passkey waits',
+    'device.waiting.who':
+      '{name} wants to approve with “{device}”.',
+    'device.waiting.check':
+      'Let it in only if that device shows the same number and you know who holds it.',
+    'device.waiting.letIn':
+      'Let {name} in',
+    'device.changes':
+      'Changes that wait for a passkey',
+    'passkeys.what.sgIdentifiers':
+      'UEN and GST registration number',
+    'passkeys.what.contact':
+      'Contact details',
+    'passkeys.what.signIn':
+      'A new sign-in',
+    'passkeys.what.rules':
+      'Approval rules',
+    'passkeys.what.rulesConfirm':
+      'Which approval rules apply',
+    'passkeys.what.rulesHere':
+      'The approval rules, confirmed on this computer',
+    'passkeys.what.olderFile':
+      'Go on with an older company file',
+    'passkeys.what.periodLock':
+      'Until when the books are closed',
+    'passkeys.what.cardClearing':
+      'Card clearing account',
+    'passkeys.what.donorRestrictions':
+      'Donor’s restrictions',
+    'passkeys.what.propertyUnits':
+      'Property units',
+    'passkeys.what.contributionValue':
+      'Value of a contribution',
+    'passkeys.what.donorLetter':
+      'Letter to a donor',
+    'passkeys.what.settlementPurpose':
+      'What a donor’s money was for',
+    'passkeys.what.points':
+      'Loyalty points corrected',
+    'passkeys.what.agentKey':
+      'Agents always need their key',
+    'passkeys.agentKeyOff':
+      'Agents may then work without their key.',
+    'passkeys.listener.waits':
+      'Pacioli is ready for the web server. It lets nobody in until you set the address and the certificate.',
+    'device.change.noRules':
+      'No rules: you or any named approver can approve every document.',
+    'device.change.rulesNow':
+      'The rules now',
+    'device.change.values':
+      'The values, as Pacioli records them',
+    'device.notHere':
+      'That page isn’t on this device. Open Pacioli on your computer for it.',
+    'settings.log.action.set_approval_rules':
+      'Approval rules saved',
+    'settings.log.action.accept_restored_rules':
+      'Approval rules confirmed',
+    'device.changes.again': 'Look again',
+    'device.changes.none':
+      'No change waits.',
+    'device.change.asked':
+      'Asked for on {at}.',
+    'device.change.ends':
+      'Ends on {at}.',
+    'device.change.reason':
+      'Reason given: {reason}',
+    'device.change.look':
+      'See what it does',
+    'device.change.does':
+      'This is what your passkey signs:',
+    'device.change.notTried':
+      'Pacioli couldn’t try this first, so it can’t show what it does. This is what was asked for:',
+    'device.change.recordsNothing':
+      'Pacioli’s action log doesn’t record this kind of change. This is what was asked for:',
+    'device.change.notAsked':
+      'If you didn’t ask for this yourself, don’t confirm it. Discard it, and replace your key.',
+    'device.change.code':
+      'Recovery code. A new address needs it: your passkeys don’t work there.',
+    'device.change.confirm':
+      'Confirm with my passkey',
+    'device.change.discard':
+      'Discard',
+    'device.change.discardReason':
+      'Discarded on the approver’s own device',
+    'device.change.done':
+      'The change is made.',
+    'device.change.discarded':
+      'The change is discarded.',
+    'device.change.nothing':
+      'Nothing was signed: this would change nothing any more.',
+    'device.change.token':
+      'The new sign-in’s key. It is shown only now: save it, and give it to that person only.',
+    'device.change.tokenSaved':
+      'I saved it',
+    'device.passkeys':
+      'Passkeys',
+    'device.passkeys.none':
+      'This company has no passkey.',
+    'device.passkeys.missing':
+      'Is one of yours missing, or is there one you don’t know? Then the company file was changed. Approve nothing, and use your newest good copy.',
+    'device.passkey.copies':
+      'It can be copied to the person’s other devices.',
+    'device.passkey.revoked':
+      'Revoked',
+    'device.passkey.notCounted':
+      'Doesn’t count',
+    'device.passkey.signed':
+      'Changes it confirmed',
+    'device.revoke.help':
+      'Lost a device? Revoke its passkey. Approvals made with it that aren’t posted yet have to be given again. Changes that it confirmed stay: look through them, and undo the ones you don’t know.',
+    'device.revoke':
+      'Revoke',
+    'device.name':
+      'Name of this device',
+    'device.name.needed':
+      'Give this device a name, so that you know it again.',
+    'device.first.title':
+      'Before the first passkey',
+    'device.first.had':
+      'Pacioli finds no passkey for this company. If you had one, this file was changed: don’t go on, and use your newest good copy.',
+    'device.first.machine':
+      'The computer that runs Pacioli must not be able to open this address. A program there that has your key could otherwise come in as you do, and add the first passkey itself. Ask whoever set this up to check it.',
+    'device.first.limit':
+      'A passkey stops a program that has your key. It doesn’t stop one that can also rewrite the company file and the copy beside it: that can make a file that never had passkeys.',
+    'device.first.restart':
+      'Whoever can restart Pacioli with their own settings can run their own code in it, and passkeys then protect nothing. It has to be a service that only the System admin can change, under an account that no agent uses.',
+    'device.first.check':
+      'After you register your first passkey, look on Home that the one shown is yours.',
+    'device.first.owner':
+      'The owner adds the first passkey. Then you can add yours here.',
+    'device.add.first':
+      'Add the first passkey',
+    'device.add.add':
+      'Add a passkey on this device',
+    'device.add.recover':
+      'Add it with the recovery code',
+    'device.lost':
+      'I have no other device of mine any more',
+    'device.code':
+      'Recovery code',
+    'device.newCode':
+      'Make a new recovery code',
+    'device.step.code':
+      'Write this recovery code on paper and keep it away from your devices. It is the way back if you lose them, and it is shown only now.',
+    'device.step.typeCode':
+      'Type it again from the paper',
+    'device.step.create':
+      'Your device makes the passkey now, and asks for your fingerprint, face or PIN.',
+    'device.step.sign':
+      'Your device signs this step with your passkey.',
+    'device.step.signAgain':
+      'One more signature, and it’s done.',
+    'device.step.wait':
+      'The owner lets this passkey in, on a device of theirs that has one. Show them this number:',
+    'device.step.do.type':
+      'Continue',
+    'device.step.do.create':
+      'Make the passkey',
+    'device.step.do.sign':
+      'Sign',
+    'device.step.do.wait':
+      'The owner let me in',
+    'device.step.stop':
+      'Stop',
+    'device.signs':
+      'Your device asks for your fingerprint, face or PIN, and signs exactly this.',
+    'device.which':
+      'Passkey on this device',
+    'device.noneHere':
+      'You have no passkey here that counts, so you can’t approve on this device yet. Add one on the Passkeys page.',
+    'device.no.cancelled':
+      'Your device didn’t sign: it was cancelled, or took too long. Nothing was changed.',
+    'device.no.known':
+      'This device has a passkey for this company already.',
+    'device.no.unsupported':
+      'This browser can’t use passkeys here. Open the page in an up-to-date browser, at its https address.',
+    'device.no.failed':
+      'Your device couldn’t do it. Nothing was changed. Try again.',
+    'passkey.waits':
+      'Nothing has changed yet. {change} waits for your passkey: confirm it on your own device, at {address}, within a day.',
+    'passkey.waitsNoAddress':
+      'Nothing has changed yet. {change} waits for your passkey, but no address for the approval pages is set. The owner sets one first.',
+    'passkey.refused.needed':
+      'This needs a passkey, confirmed on your own device. Nothing was changed. If you have no passkey yet, the owner lets you add one.',
+    'passkey.refused.noPosting':
+      'What this posts wasn’t stored when approval was asked for, so no passkey can sign it. Ask for approval again.',
+    'passkey.refused.needsCode':
+      'Make a new recovery code first. Without one that works, a lost device could lock everybody out.',
+    'passkey.refused.copies':
+      'This passkey can be copied to other devices, and the rule asks for one that can’t.',
+    'passkey.refused.revokedSince':
+      'This was approved with a passkey that was revoked since. It needs a new approval.',
+    'passkey.refused.damaged':
+      'The record of the passkeys was changed or damaged, so none of them counts. Nothing was changed. The owner looks at the Passkeys page.',
+    'passkey.refused.olderFile':
+      'This company file has no passkey, but the copy beside it shows that there were some. It is probably an older file. Put the right company file back.',
+    'passkey.refused.again':
+      'This wasn’t finished in time, or was finished already. Start again.',
+    'passkey.refused.changedMeanwhile':
+      'Something changed while you were signing, so what you signed no longer fits. Nothing was saved. Look at it again, then start again.',
+    'passkey.refused.notPending':
+      'This no longer waits: it was decided, discarded, or ended after a day.',
+    'passkey.refused.notYours':
+      'Somebody else asked for this change, so only they can confirm it.',
+    'passkey.refused.tooMany':
+      'Too many changes wait for your passkey already. Confirm or discard some first.',
+    'passkey.refused.notUsable':
+      'This passkey isn’t one that counts here: it was revoked, or it isn’t in this company file. If you know that it was added, the file may have been changed: tell the owner.',
+    'passkey.refused.wentBack':
+      'There may be a copy of this passkey, so it wasn’t accepted. Revoke it with another of your passkeys, or with the recovery code if it is your only one.',
+    'passkey.refused.answer':
+      'The device’s answer doesn’t fit what was asked. Nothing was saved. Start again.',
+    'passkey.refused.verify':
+      'The device didn’t check that it’s you. Use its fingerprint, face or PIN.',
+    'passkey.refused.badKey':
+      'Pacioli doesn’t know the kind of passkey this device makes. Use another device.',
+    'passkey.refused.notACode':
+      'This is no recovery code. Check each letter and digit.',
+    'passkey.refused.otherCode':
+      'This isn’t the recovery code that works now.',
+    'passkey.refused.codeEnded':
+      'This recovery code was used and has ended.',
+    'passkey.refused.codeTaken':
+      'A newer recovery code was made, and its record was changed or damaged, so this code opens nothing. The owner looks at the Passkeys page.',
+    'passkey.refused.deviceName':
+      'Give this device a name of at most 60 letters.',
+    'passkey.refused.nothingBack':
+      'The copy beside the company file has nothing that can go back.',
+    'passkey.refused.noAddress':
+      'No address is set for the approval pages. The owner sets one in Settings.',
+    'passkey.refused.noFork':
+      'There is no such branch to keep. Look at the page again.',
+    'passkey.refused.none':
+      'This company has no such passkey. Look at the page again.',
+    'passkey.refused.exist':
+      'This company has passkeys already. Add this one with one of them, or with the recovery code.',
+    'passkey.refused.known':
+      'This passkey is registered already.',
+    'passkey.refused.revokedAlready':
+      'This passkey is revoked already.',
     'rules.request.owner':
       'the owner',
     'rules.request.any':

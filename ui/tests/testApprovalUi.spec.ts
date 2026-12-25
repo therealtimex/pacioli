@@ -4682,8 +4682,9 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
   );
   t.deepEqual(
     localWrites,
-    ['LANG_KEY'],
-    'localStorage holds only the language'
+    // Issue 360: and which passkey (PK-…) signed on this device last.
+    ['LAST_KEY', 'LANG_KEY'],
+    'localStorage holds only the language and the last passkey’s name'
   );
   t.ok(
     /sessionStorage\.setItem\(SESSION_KEY/.test(all),

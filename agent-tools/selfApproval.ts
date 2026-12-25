@@ -385,11 +385,16 @@ export const approvalOrigin = async (fyo: Fyo): Promise<string | null> =>
 export async function recordApproverAction(
   fyo: Fyo,
   args: Omit<ApproverActionRecord, 'id' | 'at'>,
-  signing?: ActionSigning
+  signing?: ActionSigning,
+  /**
+   * Issue 360: what a person's device shows and signs of it, without what is
+   * only made while it is written, such as a new row's name.
+   */
+  shown = args.detail
 ): Promise<string> {
   const id = signing?.id ?? (await nextActionId(fyo));
   const detail = JSON.stringify(args.detail);
-  noteAct(args.action, args.detail);
+  noteAct(args.action, shown);
   await fyo.doc
     .getNewDoc(
       APPROVER_ACTION,

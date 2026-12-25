@@ -57,6 +57,8 @@ export interface RouteContext {
   query: URLSearchParams;
   body: unknown;
   fyo: Fyo;
+  /** Issue 360: it came in by the approval listener. */
+  device: boolean;
 }
 
 export type RouteHandler = (ctx: RouteContext) => unknown;
@@ -280,6 +282,7 @@ export class Router {
           params,
           query: url.searchParams,
           body,
+          device: this.#admission !== null,
           get fyo() {
             if (companySetupPending()) {
               throw new HttpError(
@@ -407,6 +410,7 @@ export class Router {
         query: new URLSearchParams(),
         body,
         fyo,
+        device: false,
       });
       if (sent === null) sendJson(res, 200, result ?? null);
     } catch (error) {

@@ -47,6 +47,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
 | `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected (a cancel may be asked for again: `details.next` says how) / covers different content than the draft has now |
 | `APPROVAL_RULES_NOT_MET` | 409 | Approved, but not as the company's approval rules ask now (`reason`): request approval again |
+| `PASSKEY_REQUIRED` | 403 | An approval rule, or a change of the owner's, asks for a passkey (APPROVALS.md, Passkeys). `reason`: `NO_PASSKEY`, `NO_STORED_POSTING`, `OTHER_STATEMENT`, `NOT_USABLE` or `REVOKED_SINCE` (the passkey was revoked), `NOT_DEVICE_BOUND` (it can be copied to other devices), `NO_RECOVERY_CODE`, `PASSKEYS_DAMAGED`. At posting, `requestAgain` says whether a new request helps, and `approveOn` where it is approved |
 | `RULE_NOT_MET` | 403 | This person can't approve it under the approval rules; `whoCanApprove` says who can |
 | `APPROVAL_RULES_UNVERIFIED` | 403 | The approval rules can't be trusted: nothing is approved or posted until the owner confirms them |
 | `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |

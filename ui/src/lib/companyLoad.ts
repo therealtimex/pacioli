@@ -125,7 +125,8 @@ export async function loadCompany(
     if (session.role === 'cashier' || !current()) return;
     // #95: a viewer reads no company list (VIEWER_NOT_ALLOWED): never the
     // owner.
-    if (session.role !== 'viewer')
+    // Issue 360: nor has a person's own device the companies.
+    if (session.role !== 'viewer' && !session.device)
       try {
         const list = await api.companies(token);
         if (current()) session.owner = list.owner;

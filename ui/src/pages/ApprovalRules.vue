@@ -35,6 +35,7 @@ import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
 import { errorWords } from '../lib/pageState';
+import { waitingChangeOf } from '../lib/passkeyWords';
 import { isRulesChanged } from '../lib/rulesRefused';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -60,7 +61,15 @@ usePageTitle(() => t('rules.title'));
 const page = useLoad(async () => (await api.approvalRules(token())).rules);
 onMounted(page.load);
 const view = computed(() => page.data.value);
+/** Issue 360: whether saving starts the asking for passkeys again. */
+const passkeys = useLoad(() => api.passkeys(token()));
+onMounted(passkeys.load);
+const asksAgain = computed(() => {
+  const s = passkeys.data.value;
+  return !!s?.registered && !s.asking;
+});
 const notice = ref('');
+const waits = ref('');
 const listState = computed(() =>
   page.error.value && !view.value ? 'error' : !view.value ? 'loading' : 'ready'
 );
@@ -128,6 +137,7 @@ const change = (list: RuleToSave[]) => {
   edited.value = list;
   editing.value = null;
   notice.value = '';
+  waits.value = '';
   checkError.value = '';
 };
 function edit(at: number | 'new') {
@@ -201,7 +211,16 @@ async function save() {
     notice.value = t('rules.saved');
     void focusAfter('[data-test="rules-notice"]');
   } catch (err) {
-    saveError.value = handleError(err);
+    const words = handleError(err);
+    // Issue 360: it waits for the owner's passkey, so nothing more is done here.
+    if (waitingChangeOf(err)) {
+      preview.value = null;
+      edited.value = null;
+      waits.value = words;
+      void focusAfter('[data-test="rules-wait"]');
+      return;
+    }
+    saveError.value = words;
     await readAgain(err);
   } finally {
     saving.value = false;
@@ -292,6 +311,9 @@ const causeWords = (cause: string) =>
     <Alert v-if="notice" tone="ok" tabindex="-1" data-test="rules-notice">{{
       notice
     }}</Alert>
+    <Alert v-if="waits" tone="info" tabindex="-1" data-test="rules-wait">{{
+      waits
+    }}</Alert>
     <StateBlock
       :state="listState"
       :error="errorWords(page.error.value ?? '')"
@@ -303,6 +325,7 @@ const causeWords = (cause: string) =>
           v-if="view.toConfirm?.why === 'before_passkeys'"
           :to-confirm="view.toConfirm"
           :owner-name="view.ownerName"
+          :currency="view.currency"
           @confirmed="confirmed('rules.olderFile.done')"
           @changed="page.load"
         />
@@ -715,6 +738,9 @@ const causeWords = (cause: string) =>
             t(`rules.note.${n}`)
           }}</Notice>
         </section>
+        <Notice v-if="asksAgain" level="note" data-test="rules-asks-again">{{
+          t('rules.check.asksAgain')
+        }}</Notice>
         <div class="space-y-1">
           <Label for="rules-reason">{{ t('companies.act.reason') }}</Label>
           <Textarea

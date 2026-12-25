@@ -6,9 +6,11 @@ import {
   isCredentialTokenInvalid,
   nameMismatchParams,
 } from './credentials';
+import { passkeyWords } from './passkeyWords';
 import { rulesRefusal } from './rulesRefused';
 import { tillWaitOf } from './tillWait';
 import { session, signOut, t } from './session';
+import { DeviceError } from './webauthn';
 import { router } from '../router';
 
 export const api = createApi();
@@ -44,6 +46,9 @@ export function handleError(err: unknown): string {
       return err.message;
     }
     if (err.status === 0) return t('app.unreachable');
+    // Issue 360: a change that waits for a passkey, or a passkey refused.
+    const passkey = passkeyWords(err);
+    if (passkey) return t(passkey.key, passkey.params);
     // #65: a cashier's refusals (e.g. a page only the approver opens).
     const words = cashierRefusalKey(err.code);
     // ui r140 (task 77 S3): the person's words alone; the code stays on
@@ -55,5 +60,6 @@ export function handleError(err: unknown): string {
     if (person) return t(person, nameMismatchParams(err.details, session.name));
     return `${err.code}: ${err.message}`;
   }
+  if (err instanceof DeviceError) return t(`device.no.${err.why}`);
   return err instanceof Error ? err.message : String(err);
 }

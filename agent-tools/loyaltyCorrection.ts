@@ -72,27 +72,35 @@ export async function correctLoyaltyPoints(
         }
       );
     const { points, entries } = done.correction;
-    const actionId = await recordApproverAction(fyo, {
-      action: CORRECT_LOYALTY_POINTS,
-      approverId: input.approverId,
-      approverKind: input.approverKind,
-      reason,
-      detail: {
-        party: done.party,
-        sale: done.sale,
-        points,
-        entries,
-        before: done.points,
-        used: done.used.points,
-        ...(done.earnedNone ? { currencyWasWhy: true } : {}),
+    const of = entries.map(({ invoice, points }) => ({ invoice, points }));
+    const detail = {
+      party: done.party,
+      sale: done.sale,
+      points,
+      entries,
+      before: done.points,
+      used: done.used.points,
+      ...(done.earnedNone ? { currencyWasWhy: true } : {}),
+    };
+    const actionId = await recordApproverAction(
+      fyo,
+      {
+        action: CORRECT_LOYALTY_POINTS,
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason,
+        detail,
       },
-    });
+      undefined,
+      // An entry's name is a new one each time it is written.
+      { ...detail, entries: of }
+    );
     return {
       party: done.party,
       sale: done.sale,
       points,
       left: done.points + points,
-      entries: entries.map(({ invoice, points }) => ({ invoice, points })),
+      entries: of,
       actionId,
     };
   });

@@ -28,6 +28,7 @@ import {
   proposeChange,
   startChange,
 } from '../../agent-tools/passkeyChanges';
+import { passkeyState } from '../../agent-tools/passkeyState';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { knexOf } from '../../agent-tools/tests/dbFailures';
 import { MAI, Person, told } from '../../agent-tools/tests/passkeyPerson360';
@@ -40,6 +41,7 @@ import {
 import { companyById, companyFyo } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { OWNER_KEY_ALONE, performer } from '../passkeyGuard';
+import { PASSKEYS_FILE, RULES_FILE } from '../rulesMemory';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -191,7 +193,19 @@ test('360: what does not wait', async (t) => {
 
   t.equal((await post(LOCK, { lockDate: '2026-01-31' })).status, 200);
   t.equal((await post(LOCK, { lockDate: '2026-02-28' })).status, 200);
-  await waits(t, LOCK, { lockDate: '2026-01-31', reopen: true });
+  const earlier = await waits(t, LOCK, {
+    ...{ lockDate: '2026-01-31', reopen: true },
+  });
+  t.deepEqual(
+    earlier.does,
+    [
+      {
+        action: 'period_lock',
+        detail: { from: '2026-02-28', to: '2026-01-31' },
+      },
+    ],
+    'and says what it does'
+  );
   await waits(t, LOCK, { lockDate: null, reopen: true });
   t.equal((await getPeriodLock(fyo)).lockDate, '2026-02-28', 'it stays closed');
 });
@@ -232,6 +246,14 @@ test('360: confirmed on the device', async (t) => {
     'recorded'
   );
 
+  // After a lost phone, the owner looks through what it confirmed.
+  const [mine] = (await passkeyState(fyo)).passkeys;
+  t.deepEqual(mine.signed, [
+    {
+      ...{ change, route: `POST ${SETTINGS}`, member: 'timeZone' },
+      at: twice.statement.issuedAt,
+    },
+  ]);
   t.equal(await told(() => finish(twice)), 'CEREMONY_ENDED', 'once');
   t.equal(await told(() => finish(asked)), 'NOT_PENDING', 'nor by the other');
   t.equal(await told(() => start(change)), 'NOT_PENDING');
@@ -567,6 +589,12 @@ test('360: only as it was signed, whatever the run does', async (t) => {
     rules: rule('100'),
     from: { version, hash },
   });
+  /** The copies beside the company file: nothing undoes a write to them. */
+  const beside = () =>
+    [RULES_FILE, PASSKEYS_FILE].map((f) =>
+      fs.readFileSync(path.join(dir, f), 'utf8')
+    );
+  const kept = beside();
   const looser: Perform = (a, as) =>
     real({ ...a, body: { ...a.body, rules: rule('100000') } }, as);
   t.equal(await with_(await start(asked.change), looser), 'CHANGED_MEANWHILE');
@@ -578,6 +606,7 @@ test('360: only as it was signed, whatever the run does', async (t) => {
     hash,
     'as before'
   );
+  t.deepEqual(beside(), kept, 'and so are the copies beside the file');
 
   // Refused after all: the route's answer, and nothing is kept.
   const bad = await waits(t, '/api/approvals/credentials', {
@@ -673,6 +702,7 @@ test('360: a change that waits says so, and can be taken back', async (t) => {
   const page = await call('GET', '/api/approvals/passkeys');
   t.deepEqual([page.status, page.json.changes], [200, []]);
   t.equal(page.json.listener, null, 'the System admin has it off');
+  t.deepEqual([page.json.asking, page.json.sameElsewhere], [true, false]);
   t.ok(page.json.passkeys.length > 0);
 });
 
@@ -802,6 +832,15 @@ test('360: a passkey that may have been copied', async (t) => {
     1,
     'said, though the change is undone'
   );
+  const { events } = await passkeyState(fyo);
+  t.deepEqual(
+    events.map((e) => e.action),
+    ['passkey_count_went_back'],
+    'and on Home'
+  );
+  t.ok(events[0].deviceName?.endsWith(`(${await owner.name(phone)})`));
+  const later = new Date(Date.now() + 31 * 24 * 3_600_000);
+  t.deepEqual((await passkeyState(fyo, later)).events, [], 'for 30 days');
 });
 
 /** Every write that waits for a passkey. A new route turns up here. */

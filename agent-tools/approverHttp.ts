@@ -366,6 +366,7 @@ import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
 import { putLinesBack } from './linesPutBack';
 import { correctLoyaltyPoints } from './loyaltyCorrection';
 import { approvalAddressSettings, setApprovalAddress } from './approvalAddress';
+import { noteAct } from './recordedAct';
 import { signedRequest } from './signedRequest';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
@@ -422,6 +423,9 @@ async function handlePeriodLock(
       approverKind: input.approverKind,
       reason: input.reason,
     });
+    // Issue 360: its audit record is the model's own, so it is said here.
+    if (result.changed)
+      noteAct('period_lock', { from: result.before, to: result.after });
     return { result, lock: await getPeriodLock(fyo) };
   });
   return {

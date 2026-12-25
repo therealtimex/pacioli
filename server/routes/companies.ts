@@ -204,6 +204,8 @@ async function session(ctx: RouteContext) {
     return {
       company: described,
       role: who.kind === 'viewer' ? 'viewer' : 'approver',
+      // Issue 360: the page shows the approver's own device's pages.
+      ...(ctx.device ? { device: true } : {}),
       person: {
         kind: who.kind,
         name: who.kind === 'owner' ? null : who.fullName,

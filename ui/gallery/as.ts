@@ -22,6 +22,8 @@ export interface SampleSession {
   /** `owner`, or a named approver's or viewer's APC-…. */
   credential: string | null;
   owner: boolean;
+  /** Issue 360: at the approval pages' own address, on their device. */
+  device?: boolean;
   /** How many requests wait; null: not known (nothing shown). */
   waiting: number | null;
   lang?: Lang;
@@ -102,6 +104,7 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
           role: who.role,
           credential: who.credential,
           owner: who.owner,
+          device: Boolean(who.device),
           cashier:
             who.role === 'cashier'
               ? { id: 'sample-login', fullName: who.name }

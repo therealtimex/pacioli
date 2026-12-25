@@ -634,7 +634,10 @@ const posting = computed(() =>
 const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const b = batch.value;
-  return Boolean(!reader.value && b?.draftedBy && postingNotice(b));
+  // Issue 360: a person's own device only decides.
+  return Boolean(
+    !reader.value && !session.device && b?.draftedBy && postingNotice(b)
+  );
 });
 const postingOwn = ref(false);
 const postError = ref('');

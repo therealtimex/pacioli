@@ -40,6 +40,7 @@ import {
 import type { PasskeyRegistration } from '../../agent-tools/passkeyRegistration';
 import { refused } from '../../agent-tools/passkeys';
 import { passkeyState } from '../../agent-tools/passkeyState';
+import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
 import { RouteContext, Router, sendJson } from '../http';
 import { performer, refusalOf } from '../passkeyGuard';
@@ -133,7 +134,7 @@ const shown = async ({ here }: Asked, step: Step) => ({
     ? { ceremony: step.ceremony, next: step.next, state: await stateOf(here) }
     : step),
 });
-const stateOf = async (here: Here) => {
+const stateOf = async (here: Here): Promise<DeviceState> => {
   const isOwner = here.who.approverCredential === 'owner';
   return {
     company: here.company,

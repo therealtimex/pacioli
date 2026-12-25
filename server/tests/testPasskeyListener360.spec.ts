@@ -464,14 +464,34 @@ test('360: only the listed routes exist there', async (t) => {
     'GET /',
     'GET /api/approvals',
     'GET /api/approvals/:id',
+    'GET /api/approvals/credentials',
+    'GET /api/approvals/settings',
     'GET /api/approvals/whoami',
     'GET /api/session',
+    'GET /api/view/company',
+    'GET /api/view/document/:schemaName/:name',
     'GET /api/view/source-file/:sha256',
     'GET /api/view/sources/:schemaName/:name',
     'GET /assets/:file',
     'POST /api/approvals/:id/decide',
     'POST /api/approvals/changes/discard',
   ]);
+});
+
+test('360: what the pages there read answers as on the main port', async (t) => {
+  for (const p of [
+    '/api/approvals/settings',
+    '/api/approvals/credentials',
+    '/api/approvals/whoami',
+    '/api/view/company',
+  ]) {
+    const there = await device('GET', p);
+    t.equal(there.status, 200, p);
+    t.deepEqual(there.json, (await call('GET', p)).json, 'the same');
+  }
+  const { device: says, ...rest } = (await device('GET', '/api/session')).json;
+  t.equal(says, true, 'the page is told where it is');
+  t.deepEqual(rest, (await call('GET', '/api/session')).json);
 });
 
 test('360: both ways in take their turn in one queue', async (t) => {

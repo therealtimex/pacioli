@@ -27,7 +27,6 @@ import type { AddressInfo } from 'net';
 import path from 'path';
 import type { TLSSocket } from 'tls';
 import {
-  ApprovalAddress,
   approvalAddress,
   newCertificateUsed,
 } from '../agent-tools/approvalAddress';
@@ -39,6 +38,7 @@ import {
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { httpStatusFor, toAgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
+import type { ApprovalAddress } from '../agent-tools/passkeyViewTypes';
 import { TlsPair, tlsPairIn } from './approvalTls';
 import {
   NoWebServers,
@@ -63,7 +63,14 @@ export const HANDED_ON: readonly [method: string, pattern: string][] = [
   ['GET', '/api/session'],
   ['GET', '/api/approvals/whoami'],
   ['GET', '/api/approvals'],
+  // Before the next one, which would take them for a request's id.
+  ['GET', '/api/approvals/settings'],
+  ['GET', '/api/approvals/credentials'],
   ['GET', '/api/approvals/:id'],
+  // What a request's page says beside the request: how many decimals the
+  // company has, and the documents that the request belongs with.
+  ['GET', '/api/view/company'],
+  ['GET', '/api/view/document/:schemaName/:name'],
   // The papers that a person reads before they decide.
   ['GET', '/api/view/sources/:schemaName/:name'],
   ['GET', '/api/view/source-file/:sha256'],

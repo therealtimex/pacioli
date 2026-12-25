@@ -14,6 +14,7 @@ import {
 } from 'models/helpers';
 import { makeCredential } from 'server/credentials';
 import test from 'tape';
+import { triedTwice } from './triedTwice360';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
@@ -204,6 +205,10 @@ test('issue 290: a correction, and what comes after it', async (t) => {
     );
     await updatePartyPoints(fyo, party);
     t.equal(await fyo.getValue('Party', party, 'loyaltyPoints'), 1524000);
+    // Issue 360: with passkeys, what the owner's device shows and signs.
+    const [one, two] = await triedTwice(fyo, () => correct(sale, offer.points));
+    t.equal(one.length, 1);
+    t.deepEqual(one, two, 'the same each time, so it can be confirmed');
     const done = await correct(sale, offer.points);
     t.deepEqual([done.points, done.left], [-1523970, 30]);
     t.deepEqual((await page(party)).foreignSales, [], 'by the rule now');

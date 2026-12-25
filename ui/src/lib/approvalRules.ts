@@ -125,6 +125,8 @@ export function ruleLines(
             ? tn('rules.together', rule.together)
             : t('rules.togetherNot'),
         ]),
+    ...(rule.passkey ? [t('rules.passkey')] : []),
+    ...(rule.deviceBound ? [t('rules.deviceBound')] : []),
   ];
 }
 
@@ -187,6 +189,7 @@ export function ruleNotes(rule: RuleToSave, hasTill: boolean): RuleNote[] {
     )
       notes.push('walkIn');
   }
+  if (rule.passkey) notes.push('passkey');
   return notes;
 }
 
@@ -201,6 +204,9 @@ export interface RuleForm {
   approvers: string[];
   sum: 'days' | 'each';
   days: string;
+  /** Issue 360: only with a passkey; and only one that can't be copied. */
+  passkey: boolean;
+  deviceBound: boolean;
 }
 
 export const emptyForm = (): RuleForm => ({
@@ -210,6 +216,8 @@ export const emptyForm = (): RuleForm => ({
   approvers: [],
   sum: 'days',
   days: String(TOGETHER_DAYS),
+  passkey: false,
+  deviceBound: false,
 });
 
 const codesOf = (k: RuleKind): KindCode[] =>
@@ -243,6 +251,8 @@ export const formOf = (rule: RuleToSave): RuleForm => ({
   approvers: [...rule.approvers],
   sum: rule.together ? 'days' : 'each',
   days: String(rule.together || TOGETHER_DAYS),
+  passkey: !!rule.passkey,
+  deviceBound: !!rule.deviceBound,
 });
 
 /** Both ways of a payment are kept as one kind; "everything" as itself. */
@@ -268,6 +278,8 @@ export const ruleOf = (f: RuleForm): RuleToSave => ({
   above: f.limit === 'any' ? null : f.above.trim(),
   approvers: [...f.approvers],
   together: f.sum === 'each' ? 0 : Number(f.days),
+  ...(f.passkey ? { passkey: true } : {}),
+  ...(f.passkey && f.deviceBound ? { deviceBound: true } : {}),
 });
 
 export type RuleFields = 'kinds' | 'above' | 'approvers' | 'days';
@@ -311,12 +323,15 @@ export function peopleChoices(
 /** The same rules, whatever their numbers. */
 export const sameRules = (a: RuleToSave[], b: RuleToSave[]) =>
   JSON.stringify(a.map(bare)) === JSON.stringify(b.map(bare));
-export const bare = ({ kinds, above, approvers, together }: RuleToSave) => ({
-  kinds,
-  above,
-  approvers,
-  together,
-});
+/** Without its number, which it gets when it is saved; all else is kept. */
+export const bare = (rule: RuleToSave & { id?: string }): RuleToSave => {
+  const { kinds, above, approvers, together, passkey, deviceBound } = rule;
+  return {
+    ...{ kinds, above, approvers, together },
+    ...(passkey ? { passkey } : {}),
+    ...(deviceBound ? { deviceBound } : {}),
+  };
+};
 
 /**
  * Why Approve isn't offered to this sign-in (`block.*`): the server refuses it

@@ -13,7 +13,7 @@ import {
   rulesToConfirm,
   SignedOnDevice,
 } from '../approvalRules';
-import { serialized } from '../invoke';
+import { invokeAgentTool, serialized } from '../invoke';
 import { setRulesMemory } from '../keptRules';
 import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
 import { setPasskeysMemory } from '../passkeyMemory';
@@ -68,8 +68,21 @@ async function setUp(c: Company) {
 }
 
 withCompany('360: the owner’s key alone changes no rule', async (t, c) => {
+  const context = async () =>
+    (await invokeAgentTool(c.fyo, 'get_company_context', {})).result as any;
+  t.notOk('passkeys' in (await context()), 'nothing of them without any');
   const { save, state, versions } = await setUp(c);
   t.equal(await state(), 'version 1');
+  const { passkeys, approvalRules: seen } = await context();
+  t.equal(passkeys.ownerChangesNeedPasskey, true, 'the agent can tell');
+  t.equal(
+    passkeys.approveOn,
+    c.fyo.singles.AccountingSettings!.approvalOrigin ?? null
+  );
+  t.deepEqual(
+    seen.rules.map((r: any) => [r.passkey, 'deviceBound' in r]),
+    [[true, false]]
+  );
   const [first] = await versions();
   for (const [what, list] of Object.entries({
     'taken away': [],
@@ -101,6 +114,7 @@ withCompany('360: the owner’s key alone changes no rule', async (t, c) => {
   );
   await save([]);
   t.equal(await state(), 'version 3', 'the device takes it away');
+  t.notOk('passkeys' in (await context()), 'asked for no more');
   await c.rules(rule(['owner'], '7'));
   t.equal(await state(), 'version 4', 'and then no rule asks for one');
   t.equal(

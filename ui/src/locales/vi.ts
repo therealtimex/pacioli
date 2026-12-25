@@ -2184,6 +2184,7 @@ export default language({
     'count.batch.other': '{count} lô',
     'count.single.other': '{count} yêu cầu đơn lẻ',
     'count.document.other': '{count} chứng từ',
+    'count.request.other': '{count} yêu cầu đang chờ.',
     'posting.next': 'Đã phê duyệt. Agent sẽ ghi sổ ở bước tiếp theo ({tool}).',
     'posting.advancing':
       'Đã ghi sổ {posted}/{documents}. Agent ghi sổ phần còn lại ({tool}).',
@@ -5873,6 +5874,16 @@ export default language({
       'Hãy chọn ít nhất một người.',
     'rules.issue.days':
       'Hãy nhập số ngày nguyên, từ 1 đến {max}.',
+    'rules.passkey':
+      'Chỉ bằng passkey, trên thiết bị của chính người phê duyệt',
+    'rules.deviceBound':
+      'Chỉ bằng passkey không sao chép được sang thiết bị khác',
+    'rules.form.how':
+      'Cách phê duyệt',
+    'rules.form.deviceBoundHelp':
+      'Hầu hết điện thoại sao chép passkey sang các thiết bị khác của người đó qua tài khoản của họ. Khóa bảo mật vật lý thì không.',
+    'rules.note.passkey':
+      'Agent của bạn vẫn đổi được một số thông tin của công ty mà không cần passkey, chẳng hạn mã số thuế hoặc tỷ giá VND. Nó không phê duyệt hay ghi sổ được bằng cách đó.',
     'rules.note.any':
       '“Mọi chứng từ ghi sổ” không gồm đơn mua hàng và ngân sách, vì chúng không ghi sổ. Với đơn mua hàng, hãy chọn thêm. Ngân sách không đặt quy tắc được.',
     'rules.note.paysBankCash':
@@ -6016,7 +6027,7 @@ export default language({
     'rules.confirm.passkeysFirst':
       'Trước khi passkey được xử lý xong, không chứng từ nào được duyệt hay ghi sổ, và không thể thay đổi quy tắc ở đây.',
     'rules.olderFile.done':
-      'Đã ghi lại. Tệp cũ này được dùng tiếp, không có quy tắc phê duyệt.',
+      'Đã ghi lại. Tệp cũ này được dùng tiếp như hiện có.',
     'rules.confirm.newestFile':
       'Không duyệt hay ghi sổ được gì với tệp công ty này. Công ty này có passkey, và chỉ passkey của chủ sở hữu mới xác nhận quy tắc nào được áp dụng, nhưng tệp này không có passkey nào. Cách đi tiếp là dùng bản sao tốt mới nhất của tệp công ty.',
     'rules.confirm.titleNewestFile':
@@ -6024,19 +6035,27 @@ export default language({
     'rules.olderFile.title':
       'Đây có lẽ là một tệp công ty cũ. Tạm thời không chứng từ nào được duyệt hay ghi sổ',
     'rules.olderFile.what':
-      'Bản sao bên cạnh tệp này có những passkey mà tệp không có, passkey đầu tiên từ {at}. Tệp này cũng không có quy tắc phê duyệt.',
+      'Bản sao bên cạnh tệp này có những passkey mà tệp không có, passkey đầu tiên từ {at}. Vậy đây có lẽ là bản sao lưu từ trước đó.',
     'rules.olderFile.whatUnread':
-      'Bên cạnh tệp này có một bản sao passkey mà Pacioli không đọc được. Tệp này không có quy tắc phê duyệt.',
+      'Bên cạnh tệp này có một bản sao passkey mà Pacioli không đọc được, và tệp không có passkey nào.',
     'rules.olderFile.putBack':
-      'Nếu không phải chính bạn đã đưa tệp này trở lại, hãy dừng ở đây và đưa đúng tệp trở lại.',
+      'Nếu bạn có bản sao tốt mới hơn của tệp công ty, hãy dùng bản đó: đó là cách tốt hơn. Nếu không phải chính bạn đã đưa tệp này vào đây, hãy dừng lại.',
     'rules.olderFile.goOn':
       'Tiếp tục với tệp cũ này',
     'rules.olderFile.then':
-      'Chỉ khi đây là tệp mới nhất bạn có. Khi đó bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ, vì tệp này không có quy tắc.',
+      'Chỉ khi đây là tệp mới nhất bạn có. Những gì làm sau bản sao lưu này không có trong tệp: chứng từ, phê duyệt, passkey và các quy tắc phê duyệt mới hơn. Người duyệt mà bạn đã thu hồi đăng nhập từ đó đến nay lại đăng nhập được, nên hãy xem lại họ sau đó.',
     'rules.olderFile.stays':
-      'Việc này không mở thêm điều gì khác. Trong tệp này, không thể đặt quy tắc phê duyệt chỉ bằng khóa phê duyệt của bạn, và không thể đăng ký passkey đầu tiên. Câu trả lời của bạn được ghi lại và chỉ có hiệu lực cho tệp này.',
+      'Việc này không mở thêm điều gì khác. Trong tệp này, không thể đặt hay sửa quy tắc phê duyệt chỉ bằng khóa phê duyệt của bạn, và không thể đăng ký passkey đầu tiên. Câu trả lời của bạn được ghi lại và chỉ có hiệu lực cho tệp này.',
+    'rules.olderFile.after':
+      'Quy tắc áp dụng sau đó',
+    'rules.olderFile.afterNone':
+      'Không có: bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ.',
+    'rules.olderFile.newer':
+      'Các quy tắc mới hơn mà tệp này không có',
+    'rules.olderFile.newerNote':
+      'Chúng nằm trong bản sao bên cạnh tệp và không thể chọn ở đây.',
     'rules.olderFile.send':
-      'Tiếp tục với tệp cũ này, không có quy tắc',
+      'Tiếp tục với tệp cũ này',
     'rules.home.olderFile':
       'Không duyệt hay ghi sổ được gì: đây có lẽ là một tệp công ty cũ',
     'rules.home.newestFile':
@@ -6123,6 +6142,397 @@ export default language({
       'Quy tắc phê duyệt yêu cầu người khác, không phải người đã duyệt. Chưa ghi sổ gì. Cần duyệt lại.',
     'rules.refused.unverified':
       'Pacioli không tin được quy tắc phê duyệt trong tệp công ty nên không duyệt hay ghi sổ gì. Chủ sở hữu phải chọn quy tắc được áp dụng, trong Cài đặt, Quy tắc phê duyệt.',
+    'passkeys.title':
+      'Passkey',
+    'passkeys.settingsValue':
+      'Phê duyệt trên thiết bị của chính bạn',
+    'passkeys.intro':
+      'Với passkey, bạn phê duyệt trên điện thoại hoặc máy tính của chính mình bằng vân tay, khuôn mặt hoặc mã PIN. Trang này cho biết tình trạng hiện tại. Passkey chỉ được tạo, dùng và thu hồi trên thiết bị của bạn.',
+    'passkeys.row.owner':
+      'Của chủ sở hữu. Thêm lúc {at}, cho {host}.',
+    'passkeys.row.person':
+      'Của đăng nhập {who}. Thêm lúc {at}, cho {host}.',
+    'passkeys.new':
+      'Trong 30 ngày qua có một passkey được thêm. Nếu bạn không biết passkey đó, hãy báo ngay cho quản trị viên hệ thống và đừng phê duyệt gì.',
+    'passkeys.addThere':
+      'Để thêm, dùng hoặc thu hồi passkey, hãy mở {address} trên thiết bị của bạn và đăng nhập ở đó.',
+    'passkeys.addressFirst':
+      'Trước hết hãy đặt địa chỉ của các trang phê duyệt ở bên dưới. Sau đó bạn thêm passkey đầu tiên tại đó.',
+    'passkeys.do.title':
+      'Passkey chặn được gì và không chặn được gì',
+    'passkeys.do.stops':
+      'Passkey chặn agent hoặc chương trình có khóa của bạn: nó không phê duyệt được những gì quy tắc yêu cầu passkey, cũng không nới lỏng được thiết lập phê duyệt.',
+    'passkeys.address.title':
+      'Nơi phê duyệt',
+    'passkeys.address.origin':
+      'Địa chỉ của các trang phê duyệt',
+    'passkeys.address.originHelp':
+      'Một tên như approve.example.com. Địa chỉ luôn dùng https. Người cài đặt máy chủ web sẽ cho bạn biết.',
+    'passkeys.address.originNew':
+      'Mỗi passkey chỉ dùng được ở một địa chỉ. Ở địa chỉ mới, mọi passkey phải được thêm lại, passkey đầu tiên bằng mã khôi phục. Hãy chuẩn bị sẵn mã.',
+    'passkeys.address.certificate':
+      'Dấu vân tay của chứng chỉ máy chủ web',
+    'passkeys.address.certificateHelp':
+      'SHA-256: 64 chữ và số. Hãy lấy từ quản trị viên hệ thống, không bao giờ lấy từ agent. Nó chỉ có tác dụng khi họ cũng đã đưa vào danh sách của Pacioli.',
+    'passkeys.address.old':
+      'Chứng chỉ trước đó vẫn dùng được cho đến khi có người đăng nhập qua chứng chỉ mới.',
+    'passkeys.address.endOld':
+      'Ngừng chứng chỉ cũ ngay',
+    'passkeys.address.saved':
+      'Đã lưu.',
+    'passkeys.listener.off':
+      'Các trang phê duyệt đang tắt. Quản trị viên hệ thống sẽ bật.',
+    'passkeys.listener.up':
+      'Các trang phê duyệt đang hoạt động.',
+    'passkeys.listener.down':
+      'Hiện không dùng được các trang phê duyệt, nên không ai dùng được passkey. Hãy nhờ quản trị viên hệ thống xem điều này:',
+    'passkeys.listener.portTaken':
+      'Một chương trình khác đang giữ cổng phê duyệt. Đừng nhập mã khôi phục hoặc khóa của chủ sở hữu trên các trang phê duyệt cho đến khi việc này được giải quyết.',
+    'passkeys.listener.certificate':
+      'Chứng chỉ của Pacioli, dành cho máy chủ web',
+    'passkeys.listener.certificateHelp':
+      'Quản trị viên hệ thống đặt cho máy chủ web chỉ tin đúng chứng chỉ này. Nó không phải là bí mật.',
+    'passkeys.copy':
+      'Sao chép',
+    'passkeys.copied':
+      'Đã sao chép',
+    'passkeys.waiting.where':
+      'Xác nhận trên thiết bị của bạn, tại {address}. Mỗi thay đổi hết hạn sau một ngày.',
+    'passkeys.waiting.noAddress':
+      'Chưa đặt địa chỉ của các trang phê duyệt nên chưa thể xác nhận.',
+    'passkeys.waiting.notYours':
+      'Nếu có thay đổi mà bạn không tự yêu cầu, hãy bỏ nó và thay khóa của bạn: có người khác đang giữ khóa.',
+    'passkeys.waiting.discardOf':
+      'Bỏ {id}',
+    'passkeys.waiting.discardAll':
+      'Bỏ tất cả',
+    'passkeys.waiting.reason':
+      'Đã bỏ trên trang Passkey',
+    'passkeys.stop.title':
+      'Ngừng yêu cầu passkey',
+    'passkeys.stop.asking':
+      'Hiện Pacioli yêu cầu passkey, kể cả khi thay đổi thiết lập phê duyệt. Để ngừng, hãy xác nhận bằng passkey của bạn. Sau đó chỉ riêng khóa của bạn lại có thể nới lỏng thiết lập.',
+    'passkeys.stop.not':
+      'Hiện Pacioli không yêu cầu passkey dù có passkey. Nó sẽ yêu cầu lại ngay khi quy tắc phê duyệt được lưu lần tới.',
+    'passkeys.stop.rulesFirst':
+      'Một quy tắc phê duyệt của bạn yêu cầu passkey, hoặc các quy tắc chưa đáng tin. Hãy sửa quy tắc trước rồi mới ngừng.',
+    'passkeys.stop.reason':
+      'Ngừng yêu cầu passkey',
+    'passkeys.stop.done':
+      'Pacioli không còn yêu cầu passkey.',
+    'passkeys.trouble.fork':
+      'Bản ghi passkey rẽ thành hai hướng, có lẽ vì hai bản sao của tệp công ty này cùng được dùng. Không passkey nào có hiệu lực cho đến khi bạn chọn hướng giữ lại trên thiết bị của mình.',
+    'passkeys.trouble.olderFile':
+      'Tệp công ty này không có passkey, nhưng bản sao bên cạnh cho thấy đã từng có. Có lẽ đây là tệp cũ hơn. Hãy đưa đúng tệp công ty trở lại.',
+    'passkeys.trouble.damaged':
+      'Bản ghi passkey đã bị thay đổi hoặc hỏng nên không passkey nào có hiệu lực. Đừng phê duyệt gì và hãy dùng bản sao tốt mới nhất của tệp công ty.',
+    'passkeys.trouble.copyHasMore':
+      'Bản sao bên cạnh tệp công ty có những passkey mà tệp không có, nên đây có thể là tệp cũ hơn. Nếu đúng là tệp cần dùng, hãy đưa chúng trở lại trên thiết bị của bạn.',
+    'passkeys.trouble.copyDiffers':
+      'Bản sao bên cạnh tệp công ty có những passkey khác với tệp và không thể đưa trở lại. Hãy kiểm tra xem đây có đúng là tệp công ty cần dùng không.',
+    'passkeys.trouble.halfRevoked':
+      'Một passkey bị đánh dấu thu hồi trong tệp nhưng không passkey nào ký việc đó. Nó không có hiệu lực. Có thể ai đó đã thay đổi tệp.',
+    'passkeys.trouble.codeTaken':
+      'Bản ghi của mã khôi phục mới nhất đã bị sửa hoặc bị xóa khỏi tệp công ty này, nên không mã nào dùng được. Có người khác ghi được vào tệp này. Hãy tạo mã mới trên thiết bị của bạn và báo cho quản trị viên hệ thống.',
+    'passkeys.trouble.putBack':
+      'Trong 30 ngày qua, passkey đã được khôi phục từ bản sao bên cạnh tệp công ty. Nếu không phải bạn làm, hãy báo cho quản trị viên hệ thống.',
+    'passkeys.trouble.outOfTurn':
+      'Trong 30 ngày qua passkey {device} đã ký sai thứ tự, nên có thể đang có bản sao của nó. Nếu bạn không biết vì sao, hãy thu hồi passkey đó và thêm passkey mới.',
+    'passkeys.trouble.noCode':
+      'Hiện không có mã khôi phục nào dùng được. Hãy tạo mã mới trên thiết bị của bạn: nếu không, mất thiết bị là bạn bị khóa ở ngoài.',
+    'passkeys.trouble.sameElsewhere':
+      'Một công ty khác đang mở ở đây có cùng passkey, nên một trong hai là bản sao. Hãy tạo passkey riêng cho bản sao trên thiết bị của bạn.',
+    'passkeys.home.down':
+      'Hiện không dùng được các trang phê duyệt, nên không ai dùng được passkey.',
+    'passkeys.home.new':
+      'Passkey mới: “{device}”, thêm lúc {at} cho {host}. Nếu bạn không biết passkey này, hãy báo ngay cho quản trị viên hệ thống.',
+    'passkeys.home.open':
+      'Mở trang Passkey',
+    'rules.check.asksAgain':
+      'Công ty của bạn có passkey và hiện Pacioli không yêu cầu. Sau lần lưu này, nó sẽ yêu cầu lại. Để ngừng, hãy chọn “Ngừng yêu cầu passkey” trên trang Passkey.',
+    'device.fork':
+      'Giữ hướng nào?',
+    'device.fork.help':
+      'Từ một điểm trở đi, bản ghi passkey rẽ thành nhiều hướng. Hãy giữ hướng có các bước mà bạn biết. Những gì chỉ có ở hướng khác sẽ hết hiệu lực.',
+    'device.fork.way':
+      'Hướng {n}',
+    'device.fork.added':
+      'Đã thêm passkey: “{device}”',
+    'device.fork.keep':
+      'Giữ một hướng',
+    'device.fork.keepThis':
+      'Giữ hướng {n}',
+    'device.fork.nobody':
+      'Bạn không có passkey nào từ trước điểm đó còn hiệu lực nên không ai giải quyết được. Hãy dùng bản sao tốt mới nhất của tệp công ty.',
+    'device.putBack':
+      'Đưa các passkey bị thiếu trở lại',
+    'device.putBack.help':
+      'Bản sao bên cạnh tệp công ty có những passkey, hoặc lần thu hồi, mà tệp không có. Mỗi mục có chữ ký riêng và được kiểm tra. Không có gì khác trong tệp thay đổi.',
+    'device.putBack.reason':
+      'Đưa trở lại từ bản sao trên thiết bị của chủ sở hữu',
+    'device.putBack.done':
+      'Đã đưa trở lại.',
+    'device.chain':
+      'Tệp này là bản sao của một công ty khác',
+    'device.chain.help':
+      'Công ty được sao chép có cùng passkey và mã khôi phục với bản gốc. Hãy tạo riêng cho tệp này: bạn sẽ có passkey mới và mã mới ở đây. Các passkey cũ hết hiệu lực trong tệp này và giữ nguyên trong bản gốc.',
+    'device.add.chain':
+      'Tạo passkey riêng cho tệp này',
+    'passkeys.home.waiting.other':
+      '{count} thay đổi đang chờ passkey. Nếu có thay đổi bạn không yêu cầu, hãy bỏ nó.',
+    'device.title':
+      'Thiết bị của bạn',
+    'device.who':
+      'Đăng nhập với tên {name}, {company}',
+    'device.done':
+      'Đã xong.',
+    'device.requests':
+      'Yêu cầu cần quyết định',
+    'device.requests.none':
+      'Không có gì chờ quyết định.',
+    'device.requests.open':
+      'Mở yêu cầu',
+    'device.waiting':
+      'Một passkey mới đang chờ',
+    'device.waiting.who':
+      '{name} muốn phê duyệt bằng “{device}”.',
+    'device.waiting.check':
+      'Chỉ cho phép nếu thiết bị đó hiện cùng số này và bạn biết ai đang giữ nó.',
+    'device.waiting.letIn':
+      'Cho phép {name}',
+    'device.changes':
+      'Thay đổi đang chờ passkey',
+    'passkeys.what.sgIdentifiers':
+      'UEN và số đăng ký GST',
+    'passkeys.what.contact':
+      'Thông tin liên hệ',
+    'passkeys.what.signIn':
+      'Một đăng nhập mới',
+    'passkeys.what.rules':
+      'Quy tắc phê duyệt',
+    'passkeys.what.rulesConfirm':
+      'Quy tắc phê duyệt nào được áp dụng',
+    'passkeys.what.rulesHere':
+      'Quy tắc phê duyệt, xác nhận trên máy này',
+    'passkeys.what.olderFile':
+      'Tiếp tục với tệp công ty cũ hơn',
+    'passkeys.what.periodLock':
+      'Sổ khóa đến ngày nào',
+    'passkeys.what.cardClearing':
+      'Tài khoản chờ thanh toán thẻ',
+    'passkeys.what.donorRestrictions':
+      'Hạn chế của nhà tài trợ',
+    'passkeys.what.propertyUnits':
+      'Các căn của bất động sản',
+    'passkeys.what.contributionValue':
+      'Giá trị một khoản đóng góp',
+    'passkeys.what.donorLetter':
+      'Thư gửi nhà tài trợ',
+    'passkeys.what.settlementPurpose':
+      'Tiền của nhà tài trợ dùng cho việc gì',
+    'passkeys.what.points':
+      'Sửa điểm khách hàng thân thiết',
+    'passkeys.what.agentKey':
+      'Agent luôn cần khóa',
+    'passkeys.agentKeyOff':
+      'Khi đó agent có thể làm việc mà không cần khóa.',
+    'passkeys.listener.waits':
+      'Pacioli đã sẵn sàng cho máy chủ web. Chưa ai vào được cho đến khi bạn đặt địa chỉ và chứng chỉ.',
+    'device.change.noRules':
+      'Không có quy tắc: bạn hoặc bất kỳ người duyệt nào được chỉ định đều duyệt được mọi chứng từ.',
+    'device.change.rulesNow':
+      'Quy tắc hiện tại',
+    'device.change.values':
+      'Các giá trị, như Pacioli ghi lại',
+    'device.notHere':
+      'Trang đó không có trên thiết bị này. Hãy mở Pacioli trên máy tính của bạn để xem.',
+    'settings.log.action.set_approval_rules':
+      'Đã lưu quy tắc phê duyệt',
+    'settings.log.action.accept_restored_rules':
+      'Đã xác nhận quy tắc phê duyệt',
+    'device.changes.again': 'Xem lại',
+    'device.changes.none':
+      'Không có thay đổi nào chờ.',
+    'device.change.asked':
+      'Yêu cầu lúc {at}.',
+    'device.change.ends':
+      'Hết hạn lúc {at}.',
+    'device.change.reason':
+      'Lý do được nêu: {reason}',
+    'device.change.look':
+      'Xem thay đổi này làm gì',
+    'device.change.does':
+      'Passkey của bạn sẽ ký nội dung này:',
+    'device.change.notTried':
+      'Pacioli không thử trước được, nên không cho biết thay đổi này làm gì. Đây là điều được yêu cầu:',
+    'device.change.recordsNothing':
+      'Nhật ký của Pacioli không ghi loại thay đổi này. Đây là điều được yêu cầu:',
+    'device.change.notAsked':
+      'Nếu bạn không tự yêu cầu việc này, đừng xác nhận. Hãy bỏ nó và thay khóa của bạn.',
+    'device.change.code':
+      'Mã khôi phục. Địa chỉ mới cần mã này: passkey của bạn không dùng được ở đó.',
+    'device.change.confirm':
+      'Xác nhận bằng passkey',
+    'device.change.discard':
+      'Bỏ',
+    'device.change.discardReason':
+      'Đã bỏ trên thiết bị của người duyệt',
+    'device.change.done':
+      'Đã thực hiện thay đổi.',
+    'device.change.discarded':
+      'Đã bỏ thay đổi.',
+    'device.change.nothing':
+      'Chưa ký gì: việc này không còn thay đổi gì nữa.',
+    'device.change.token':
+      'Khóa của đăng nhập mới. Chỉ hiện lúc này: hãy lưu lại và chỉ đưa cho người đó.',
+    'device.change.tokenSaved':
+      'Tôi đã lưu',
+    'device.passkeys':
+      'Passkey',
+    'device.passkeys.none':
+      'Công ty này chưa có passkey.',
+    'device.passkeys.missing':
+      'Thiếu passkey của bạn, hoặc có passkey bạn không biết? Vậy tệp công ty đã bị thay đổi. Đừng phê duyệt gì và hãy dùng bản sao tốt mới nhất.',
+    'device.passkey.copies':
+      'Có thể được sao chép sang thiết bị khác của người đó.',
+    'device.passkey.revoked':
+      'Đã thu hồi',
+    'device.passkey.notCounted':
+      'Không có giá trị',
+    'device.passkey.signed':
+      'Các thay đổi đã xác nhận bằng passkey này',
+    'device.revoke.help':
+      'Bị mất thiết bị? Hãy thu hồi passkey của nó. Những phê duyệt bằng passkey đó mà chưa ghi sổ thì phải phê duyệt lại. Những thay đổi đã xác nhận bằng nó vẫn giữ nguyên: hãy xem lại và hoàn tác những thay đổi bạn không biết.',
+    'device.revoke':
+      'Thu hồi',
+    'device.name':
+      'Tên thiết bị này',
+    'device.name.needed':
+      'Hãy đặt tên thiết bị để sau này nhận ra.',
+    'device.first.title':
+      'Trước passkey đầu tiên',
+    'device.first.had':
+      'Pacioli không tìm thấy passkey nào của công ty này. Nếu bạn đã từng có, tệp này đã bị thay đổi: đừng tiếp tục và hãy dùng bản sao tốt mới nhất.',
+    'device.first.machine':
+      'Máy chạy Pacioli không được mở được địa chỉ này. Nếu không, một chương trình trên máy đó có khóa của bạn có thể vào như bạn và tự thêm passkey đầu tiên. Hãy nhờ người cài đặt kiểm tra.',
+    'device.first.limit':
+      'Passkey chặn chương trình có khóa của bạn. Nó không chặn chương trình còn ghi lại được tệp công ty và bản sao bên cạnh: chương trình đó có thể tạo ra tệp chưa từng có passkey.',
+    'device.first.restart':
+      'Ai khởi động lại được Pacioli với thiết lập của mình thì chạy được mã của mình trong đó, và khi ấy passkey không bảo vệ gì nữa. Pacioli phải là một dịch vụ mà chỉ quản trị viên hệ thống đổi được, chạy bằng tài khoản mà không agent nào dùng.',
+    'device.first.check':
+      'Sau khi đăng ký passkey đầu tiên, hãy xem ở Tổng quan rằng passkey hiện ra là của bạn.',
+    'device.first.owner':
+      'Chủ sở hữu thêm passkey đầu tiên. Sau đó bạn có thể thêm passkey của mình tại đây.',
+    'device.add.first':
+      'Thêm passkey đầu tiên',
+    'device.add.add':
+      'Thêm passkey trên thiết bị này',
+    'device.add.recover':
+      'Thêm bằng mã khôi phục',
+    'device.lost':
+      'Tôi không còn thiết bị nào khác của mình',
+    'device.code':
+      'Mã khôi phục',
+    'device.newCode':
+      'Tạo mã khôi phục mới',
+    'device.step.code':
+      'Hãy ghi mã khôi phục này ra giấy và cất xa các thiết bị. Đây là cách vào lại nếu bạn mất thiết bị, và chỉ hiện lúc này.',
+    'device.step.typeCode':
+      'Nhập lại mã từ tờ giấy',
+    'device.step.create':
+      'Thiết bị sẽ tạo passkey và hỏi vân tay, khuôn mặt hoặc mã PIN của bạn.',
+    'device.step.sign':
+      'Thiết bị ký bước này bằng passkey của bạn.',
+    'device.step.signAgain':
+      'Thêm một chữ ký nữa là xong.',
+    'device.step.wait':
+      'Chủ sở hữu cho phép passkey này trên thiết bị đã có passkey của họ. Hãy cho họ xem số này:',
+    'device.step.do.type':
+      'Tiếp tục',
+    'device.step.do.create':
+      'Tạo passkey',
+    'device.step.do.sign':
+      'Ký',
+    'device.step.do.wait':
+      'Chủ sở hữu đã cho phép',
+    'device.step.stop':
+      'Dừng',
+    'device.signs':
+      'Thiết bị sẽ hỏi vân tay, khuôn mặt hoặc mã PIN của bạn, và ký đúng nội dung này.',
+    'device.which':
+      'Passkey trên thiết bị này',
+    'device.noneHere':
+      'Bạn chưa có passkey nào có giá trị ở đây, nên chưa thể phê duyệt trên thiết bị này. Hãy thêm trên trang Passkey.',
+    'device.no.cancelled':
+      'Thiết bị chưa ký: đã bị hủy hoặc quá lâu. Chưa có gì thay đổi.',
+    'device.no.known':
+      'Thiết bị này đã có passkey cho công ty này.',
+    'device.no.unsupported':
+      'Trình duyệt này không dùng được passkey ở đây. Hãy mở trang bằng trình duyệt mới, ở địa chỉ https.',
+    'device.no.failed':
+      'Thiết bị không thực hiện được. Chưa có gì thay đổi. Hãy thử lại.',
+    'passkey.waits':
+      'Chưa có gì thay đổi. {change} đang chờ passkey của bạn: hãy xác nhận trên thiết bị của bạn, tại {address}, trong vòng một ngày.',
+    'passkey.waitsNoAddress':
+      'Chưa có gì thay đổi. {change} đang chờ passkey của bạn, nhưng chưa đặt địa chỉ cho trang phê duyệt. Chủ sở hữu cần đặt địa chỉ trước.',
+    'passkey.refused.needed':
+      'Việc này cần passkey, xác nhận trên thiết bị của bạn. Chưa có gì thay đổi. Nếu bạn chưa có passkey, chủ sở hữu cho phép bạn thêm.',
+    'passkey.refused.noPosting':
+      'Nội dung ghi sổ không được lưu khi yêu cầu phê duyệt, nên không passkey nào ký được. Hãy yêu cầu phê duyệt lại.',
+    'passkey.refused.needsCode':
+      'Hãy tạo mã khôi phục mới trước. Nếu không có mã dùng được, mất thiết bị có thể khiến không ai vào được.',
+    'passkey.refused.copies':
+      'Passkey này có thể được sao chép sang thiết bị khác, còn quy tắc yêu cầu passkey không sao chép được.',
+    'passkey.refused.revokedSince':
+      'Khoản này được duyệt bằng passkey đã bị thu hồi sau đó. Cần phê duyệt lại.',
+    'passkey.refused.damaged':
+      'Bản ghi passkey đã bị thay đổi hoặc hỏng, nên không passkey nào có giá trị. Chưa có gì thay đổi. Chủ sở hữu xem trang Passkey.',
+    'passkey.refused.olderFile':
+      'Tệp công ty này không có passkey, nhưng bản sao bên cạnh cho thấy đã từng có. Có lẽ đây là tệp cũ. Hãy đặt lại đúng tệp công ty.',
+    'passkey.refused.again':
+      'Bước này chưa hoàn tất kịp, hoặc đã hoàn tất rồi. Hãy bắt đầu lại.',
+    'passkey.refused.changedMeanwhile':
+      'Có thay đổi trong lúc bạn ký, nên nội dung bạn ký không còn khớp. Chưa lưu gì. Hãy xem lại rồi bắt đầu lại.',
+    'passkey.refused.notPending':
+      'Mục này không còn chờ: đã được quyết định, đã bị bỏ, hoặc hết hạn sau một ngày.',
+    'passkey.refused.notYours':
+      'Người khác đã yêu cầu thay đổi này, nên chỉ họ xác nhận được.',
+    'passkey.refused.tooMany':
+      'Đã có quá nhiều thay đổi chờ passkey của bạn. Hãy xác nhận hoặc bỏ bớt trước.',
+    'passkey.refused.notUsable':
+      'Passkey này không có giá trị ở đây: đã bị thu hồi, hoặc không có trong tệp công ty này. Nếu bạn biết chắc nó đã được thêm, tệp có thể đã bị thay đổi: hãy báo chủ sở hữu.',
+    'passkey.refused.wentBack':
+      'Có thể passkey này đã bị sao chép, nên không được chấp nhận. Hãy thu hồi nó bằng passkey khác của bạn, hoặc bằng mã khôi phục nếu đó là passkey duy nhất.',
+    'passkey.refused.answer':
+      'Trả lời của thiết bị không khớp với yêu cầu. Chưa lưu gì. Hãy bắt đầu lại.',
+    'passkey.refused.verify':
+      'Thiết bị chưa kiểm tra đó là bạn. Hãy dùng vân tay, khuôn mặt hoặc mã PIN.',
+    'passkey.refused.badKey':
+      'Pacioli không hỗ trợ loại passkey mà thiết bị này tạo ra. Hãy dùng thiết bị khác.',
+    'passkey.refused.notACode':
+      'Đây không phải mã khôi phục. Hãy kiểm tra từng chữ và số.',
+    'passkey.refused.otherCode':
+      'Đây không phải mã khôi phục đang có hiệu lực.',
+    'passkey.refused.codeEnded':
+      'Mã khôi phục này đã được dùng và hết hiệu lực.',
+    'passkey.refused.codeTaken':
+      'Đã có mã khôi phục mới hơn và bản ghi của nó bị thay đổi hoặc hỏng, nên mã này không dùng được. Chủ sở hữu xem trang Passkey.',
+    'passkey.refused.deviceName':
+      'Hãy đặt tên cho thiết bị này, tối đa 60 ký tự.',
+    'passkey.refused.nothingBack':
+      'Bản sao bên cạnh tệp công ty không có gì để đặt lại.',
+    'passkey.refused.noAddress':
+      'Chưa đặt địa chỉ cho trang phê duyệt. Chủ sở hữu đặt trong Cài đặt.',
+    'passkey.refused.noFork':
+      'Không có nhánh đó để giữ. Hãy xem lại trang.',
+    'passkey.refused.none':
+      'Công ty này không có passkey đó. Hãy xem lại trang.',
+    'passkey.refused.exist':
+      'Công ty này đã có passkey. Hãy thêm passkey này bằng một passkey có sẵn, hoặc bằng mã khôi phục.',
+    'passkey.refused.known':
+      'Passkey này đã được đăng ký.',
+    'passkey.refused.revokedAlready':
+      'Passkey này đã bị thu hồi rồi.',
     'rules.request.owner':
       'chủ sở hữu',
     'rules.request.any':
