@@ -7091,6 +7091,8 @@ export default language({
       '(zatwierdzony)',
     'rules.request.state.pending':
       '(czeka)',
+    'rules.request.state.cancelled':
+      '(zaksięgowano, potem anulowano: pieniądze, które wyszły, liczą się przez dni reguły)',
     'rules.request.counted.total':
       'Liczy się: suma dokumentu, {amount}.',
     'rules.request.counted.payment':

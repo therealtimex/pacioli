@@ -78,6 +78,7 @@ const SETS: Record<string, string[]> = {
     posted: true,
     approved: true,
     pending: true,
+    cancelled: true,
   }),
   'rules.signIn.': every<SignInState>({
     same: true,

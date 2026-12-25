@@ -398,10 +398,104 @@ withCompany('359: a cancel, and what was cancelled', async (t, c) => {
   await c.decide(first);
   await c.tool('cancel_document', { schemaName: 'Payment', name: one.name });
   const three = await pay(150);
-  t.equal(await of(three.id), 'none', 'a cancelled payment counts no more');
+  // Issue 392: money that went out goes on counting for the rule's days.
+  t.equal(
+    await of(three.id),
+    `R1 750.00: ${one.name} cancelled, ${two.name} posted`,
+    'a cancelled payment still counts, and says it was cancelled'
+  );
   const second = await cancel(two.name);
   t.equal(await of(second), `R2 600.00: ${one.name} posted`, 'its cancel does');
 });
+
+withCompany(
+  '392: money that came in stops counting once cancelled',
+  async (t, c) => {
+    const { of } = pays(c);
+    const ins = { schemaName: 'Payment', action: 'submit' };
+    await c.rules(week([c.lan], '500', ins));
+    const asked = async (way: 'Pay' | 'Receive', amount: number) => {
+      const name = await c.payment(way, amount);
+      return {
+        name,
+        id: (await c.request(name, 'Payment')).approval.id as string,
+      };
+    };
+    const got = await asked('Receive', 300);
+    await c.decide(got.id, c.lan);
+    await c.post(got.name, 'Payment');
+    await c.decide(await c.ask(got.name, 'Payment', { action: 'cancel' }));
+    await c.tool('cancel_document', { schemaName: 'Payment', name: got.name });
+    t.equal(
+      await of((await asked('Receive', 300)).id),
+      'none',
+      'a receipt cancelled: not added up any more'
+    );
+  }
+);
+
+withCompany(
+  '392: a journal entry: money out still counts once cancelled, money in not',
+  async (t, c) => {
+    const { of } = pays(c);
+    const bank = await c.leaf({ accountType: 'Bank' });
+    const expense = await c.leaf({ rootType: 'Expense' });
+    const income = await c.leaf({ rootType: 'Income' });
+    await c.rules(
+      week([c.lan], '500', { schemaName: 'JournalEntry', action: 'submit' })
+    );
+    const entry = async (...rows: [string, number, number][]) => {
+      const name = await c.journal(...rows);
+      return { name, id: await c.ask(name, 'JournalEntry') };
+    };
+    const postedThenCancelled = async (...rows: [string, number, number][]) => {
+      const e = await entry(...rows);
+      await c.decide(e.id, c.lan);
+      await c.post(e.name, 'JournalEntry');
+      await c.decide(await c.ask(e.name, 'JournalEntry', { action: 'cancel' }));
+      await c.tool('cancel_document', {
+        schemaName: 'JournalEntry',
+        name: e.name,
+      });
+      return e;
+    };
+    const out = await postedThenCancelled([expense, 300, 0], [bank, 0, 300]);
+    await postedThenCancelled([bank, 300, 0], [income, 0, 300]);
+    const next = await entry([expense, 300, 0], [bank, 0, 300]);
+    t.equal(
+      await of(next.id),
+      `R1 600.00: ${out.name} cancelled`,
+      'paid from the bank, cancelled: counts; brought in, cancelled: not'
+    );
+  }
+);
+
+withCompany(
+  '392: a payment posted in a batch still counts once cancelled',
+  async (t, c) => {
+    const { pay, of } = pays(c);
+    await c.rules(week([c.lan], '500'));
+    const name = await c.payment('Pay', 300);
+    const { batch } = await c.tool('request_batch_approval', {
+      documents: [{ schemaName: 'Payment', name }],
+    });
+    await c.decideAll(batch.id);
+    await c.tool('submit_batch', { batchId: batch.id });
+    t.ok(await c.posted(name, 'Payment'), 'posted by the batch');
+    const item = await c
+      .knex('AgentApprovalBatchItem')
+      .where({ referenceName: name, batch: batch.id })
+      .first();
+    t.ok(item?.consumedAt, "the batch's item records that it posted");
+    await c.decide(await c.ask(name, 'Payment', { action: 'cancel' }));
+    await c.tool('cancel_document', { schemaName: 'Payment', name });
+    t.equal(
+      await of((await pay(300)).id),
+      `R1 600.00: ${name} cancelled`,
+      'cancelled since: still counts'
+    );
+  }
+);
 
 withCompany('359: too many to add up', async (t, c) => {
   const { pay, set } = pays(c);

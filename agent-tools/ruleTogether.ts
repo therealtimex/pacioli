@@ -9,8 +9,11 @@
  *   and of two that cross the limit one always is the later. Two of the same
  *   moment stand by their ids, a batch's by their position.
  * - **What counts:** posted, approved and waiting. Not what was rejected,
- *   replaced, discarded, cancelled or deleted. A document counts once, with
- *   the most it was asked for.
+ *   replaced, discarded, cancelled or deleted, except money that went out:
+ *   a payment made, or an entry that paid from a bank or cash account, that
+ *   posted by a request and was cancelled since still counts (issue 392), so
+ *   that paying, cancelling and paying again doesn't split a sum. A document
+ *   counts once, with the most it was asked for.
  * - **By document date or by request time**, either one: the agent writes the
  *   date, so the date alone can't take a document out.
  * - **Whose:** the party's. A document without one goes by each bank or cash
@@ -38,7 +41,7 @@ import type { ApprovalRule } from './approvalRuleShape';
 import type { ApprovalAction } from './approvals';
 import { documentContentOf, POSTABLE_SCHEMAS } from './approvals';
 import type { Units } from './decimal';
-import { formatUnits, parseUnits } from './decimal';
+import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { PostingLine } from './postingPreview';
 import type { Asked, Judged } from './ruleCounted';
 import {
@@ -396,7 +399,8 @@ interface Other {
   asked: Asked;
   /** Posted without a request: `asked` is when its draft was made. */
   byDateOnly: boolean;
-  state: 'posted' | 'approved' | 'pending';
+  /** `cancelled`: posted, cancelled since, still counted (issue 392). */
+  state: 'posted' | 'approved' | 'pending' | 'cancelled';
 }
 
 /** One of the others, with its day, its time and which document it is. */
@@ -635,6 +639,10 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
     rules.some((r) => r.kinds.some((k) => covers(k, o, o.paymentType, moved)));
   // Issue 375: whether a payment kind may cover an entry by its money.
   const money = rules.some((r) => r.kinds.some((k) => paymentWay(k)));
+  // Issue 392: a rule on entries reads, for a cancelled one, what went out.
+  const entries = rules.some((r) =>
+    r.kinds.some((k) => k.schemaName === ModelNameEnum.JournalEntry)
+  );
 
   const found = new Map<string, { table: Table; row: Raw; keys: string[] }>();
   for (const table of TABLES) {
@@ -646,7 +654,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       'consumedAt',
       'created',
       ...['countedFor', 'countedAmount', 'countedDate', 'countedAs'],
-      ...(money ? ['posting'] : []),
+      ...(money || entries ? ['posting'] : []),
     ];
     const take = (row: Raw) => {
       const of = (read(row.countedFor) as unknown as string[] | null) ?? [];
@@ -736,7 +744,52 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       if (!covered(kind, movedOfRow.get(name))) found.delete(name);
     }
   }
-  const live = await liveOnes(fyo, [...found.values()]);
+  // Issue 392: a payment that posted and was cancelled since keeps counting
+  // for its days, when money went out by it; not what comes in.
+  // Under a rule on entries only, issue 375's `moved` isn't read: for
+  // paidOut alone, from the posting kept with the request, as above.
+  const outOfEntry = new Map<string, Moved>();
+  if (entries && !money) {
+    const done = [...found.entries()].filter(
+      ([, { row }]) =>
+        row.referenceType === ModelNameEnum.JournalEntry && row.consumedAt
+    );
+    if (done.length) {
+      const banks = await bankAccounts(fyo);
+      const till = await tillOwnOf(
+        fyo,
+        done.map(([, { row }]) => String(row.referenceName))
+      );
+      for (const [name, { row }] of done) {
+        const lines = linesIn(row.posting);
+        const kept =
+          row.countedAmount === null ? null : parseUnits(row.countedAmount);
+        outOfEntry.set(
+          name,
+          lines
+            ? moneyMoved(
+                lines,
+                banks,
+                till.get(String(row.referenceName)) ?? null
+              )
+            : { out: kept, in: kept }
+        );
+      }
+    }
+  }
+  const paidOut = (row: Raw) => {
+    if (!row.consumedAt || (row.action ?? 'submit') !== 'submit') return false;
+    if (row.referenceType === ModelNameEnum.Payment)
+      return typeOf(row.countedAs) === 'pay';
+    const moved =
+      movedOfRow.get(String(row.name)) ?? outOfEntry.get(String(row.name));
+    return (
+      row.referenceType === ModelNameEnum.JournalEntry &&
+      !!moved &&
+      (moved.out === null || moved.out > ZERO)
+    );
+  };
+  const live = await liveOnes(fyo, [...found.values()], paidOut);
   for (const { row, keys: of, state } of live) {
     const other: Other = {
       schemaName: String(row.referenceType),
@@ -789,7 +842,9 @@ async function rowsOf(
 /** Those that posted, or still could. */
 async function liveOnes<T extends { table: Table; row: Raw }>(
   fyo: Fyo,
-  found: T[]
+  found: T[],
+  /** Issue 392: cancelled since, and still counted. */
+  paidOut: (row: Raw) => boolean = () => false
 ): Promise<(T & { state: Other['state'] })[]> {
   const batches = new Map(
     (
@@ -836,8 +891,9 @@ async function liveOnes<T extends { table: Table; row: Raw }>(
         name: String(row.referenceName),
       })
     );
-    if (standing === undefined || (!standing && row.action !== 'cancel'))
-      return [];
+    if (standing === undefined) return [];
+    if (!standing && row.action !== 'cancel')
+      return paidOut(row) ? [{ ...f, state: 'cancelled' as const }] : [];
     if (row.consumedAt) return [{ ...f, state: 'posted' as const }];
     const batch = batches.get(row.batch);
     const status = f.table === 'AgentApproval' ? row.status : batch?.status;
