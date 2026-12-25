@@ -91,6 +91,7 @@ import {
 import { serialized } from '../invoke';
 import { couponUsesOf, hasUseLeft } from 'models/couponUses';
 import { CouponLimit, couponLimitOf, couponLimitWords } from './couponUses';
+import { keepSalePrices } from './salePriced';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
 import { vatCutAtTill } from '../vatCut';
@@ -138,6 +139,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SUPERSEDED: ['SUPERSEDED', 409],
   TILL_PAYMENT_REFUSED: ['PAYMENT_REFUSED', 409],
   PRICE_CHANGED: ['PRICE_CHANGED', 409],
+  SALE_NOT_RECORDED: ['SALE_NOT_RECORDED', 500],
   PAYMENT_MISMATCH: ['PAYMENT_MISMATCH', 400],
   DIFFERENCE_CHANGED: ['DIFFERENCE_CHANGED', 409],
   COUNT_RECORDED: ['COUNT_RECORDED', 409],
@@ -1036,6 +1038,8 @@ export async function recordSale(
                 : null
             )
           );
+        // Issue 325: what it was priced with, for the session's approval.
+        await keepSalePrices(fyo, String(s.name), String(inv.name));
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
         const receipt = await receiptFor(fyo, String(inv.name));

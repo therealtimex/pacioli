@@ -23,6 +23,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import Observable from 'fyo/utils/observable';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
+import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { withDbTransaction } from 'models/dbTransaction';
 import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError, toAgentToolError } from './errors';
@@ -357,13 +358,15 @@ class ReachedTheGate extends Error {}
  * reason it doesn't get there, or null. Call it inside `undone`. It can't
  * post: the copy's own gate step only throws. It takes submit()'s two steps
  * itself: submit() reloads every setting when it ends in a throw, as this
- * always does, and a batch has hundreds.
+ * always does, and a batch has hundreds. `tillSession`: as if a person had
+ * approved that session's batch (issue 325), so that it says what will happen.
  */
 export async function rehearse(
   fyo: Fyo,
   item: { schemaName: string; name: string },
   outcome = NOT_ASKED,
-  action: 'submit' | 'cancel' = 'submit'
+  action: 'submit' | 'cancel' = 'submit',
+  tillSession: string | null = null
 ): Promise<PostingRefusal | null> {
   const { assertSubmittable } = await import('./tools/invoices');
   const { assertNoPostedInvoiceFrom } = await import('./stockLinkView');
@@ -381,9 +384,11 @@ export async function rehearse(
       await copy.trigger('beforeCancel');
       await copy.setAndSync('cancelled', true);
     } else {
-      await assertSubmittable(fyo, copy);
-      await copy.trigger('beforeSubmit');
-      await copy.setAndSync('submitted', true);
+      await assertSubmittable(fyo, copy, tillSession);
+      await keepingCoupons(copy, async () => {
+        await copy.trigger('beforeSubmit');
+        await copy.setAndSync('submitted', true);
+      });
     }
   } catch (error) {
     return error instanceof ReachedTheGate

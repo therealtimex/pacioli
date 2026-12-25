@@ -7,10 +7,13 @@
  * not seen, as for the ledger guard.
  *
  * Issue 234 round 2: an insert of kind `WhatIfPosted` is refused unless the
- * what-if gate writes it in a copy (models/whatif/trace.ts).
+ * what-if gate writes it in a copy (models/whatif/trace.ts). Issue 325: one of
+ * kind `TillSalePriced` unless the till writes it with its sale
+ * (models/inventory/Point of Sale/salePricedRecord.ts).
  */
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { guardSalePricedInsert } from 'models/inventory/Point of Sale/salePricedRecord';
 import { guardTraceInsert } from 'models/whatif/trace';
 
 export class AuditRecordImmutableError extends ValidationError {
@@ -29,6 +32,7 @@ export function guardAuditRecordWrite(
 ) {
   if (op === 'insert') {
     guardTraceInsert(payload, fyo);
+    guardSalePricedInsert(payload, fyo);
     return;
   }
 

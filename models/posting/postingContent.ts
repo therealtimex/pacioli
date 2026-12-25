@@ -734,6 +734,9 @@ export function isLegacyPostingContent(content: PostingContent): boolean {
  * invoice. Only these are ever dropped to check content recorded before
  * them; a field outside these lists (e.g. a tax row's statedAmount, present
  * only when set) is never dropped, so a change to it always shows.
+ *
+ * A field added later belongs here, or approvals and till sales (issue 325)
+ * that wait over the update no longer match.
  */
 export const SHAPED_LINE_FIELDS = [
   'description',

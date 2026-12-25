@@ -536,6 +536,45 @@ export interface CouponShortView {
   message: string;
 }
 
+/** Issue 325: a price rule's discount, as a till's sales had it. */
+export interface TillDiscountView {
+  kind: 'percentage' | 'rate' | 'amount' | 'freeItems';
+  value: string;
+}
+
+/** Issue 325: till/salePriced's PricePaid. */
+export interface PricePaidView {
+  kind: 'rule' | 'coupon' | 'loyaltyProgram';
+  name: string;
+  title: string;
+  item: string | null;
+  atSale: TillDiscountView | null;
+  now: {
+    state: 'changed' | 'off' | 'notApplicable';
+    discount: TillDiscountView | null;
+  };
+  changedAt: string | null;
+  changedBy: string | null;
+  sales: string[];
+  total: string;
+}
+
+/** Issue 325: till/salePriced's ChangedWhileOpen. */
+export interface ChangedWhileOpenView {
+  name: string;
+  title: string;
+  item: string;
+  changedAt: string;
+  changedBy: string | null;
+  before: TillDiscountView | null;
+  isNew: boolean;
+  atSale: TillDiscountView;
+  sales: string[];
+  firstSaleAt: string;
+  /** How much less the customers paid, before tax; below zero: more. */
+  lessPaid: string | null;
+}
+
 /** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
 /** core2 r167: an account as the Vietnamese pages name it. */
 export interface VnAccountNameView {
@@ -2140,7 +2179,16 @@ export interface BatchView extends RulesView {
      * an entry before it can't be posted now (`cantPost`).
      */
     afterRefused?: true;
+    /** Issue 325: why a till sale can't be taken at the price paid. */
+    noProof?: 'noRecord' | 'saleChanged' | null;
   }[];
+  /**
+   * Issue 325: rules, coupons and programs that changed after the sales of a
+   * till session, which post at the price paid. Read each time, unsigned.
+   */
+  pricesPaid?: PricePaidView[];
+  /** Issue 325: rules made or changed while the till was open. */
+  changedWhileOpen?: ChangedWhileOpenView[];
   /**
    * Issue 327: a till session's coupons with fewer uses left than its waiting
    * sales need, so that posting would refuse one (till/couponUses).

@@ -147,6 +147,7 @@ import {
   UNKNOWN_VALUE,
 } from './returnedPoints';
 import { validateReturnReason } from './returnReason';
+import { isKeepingCoupons } from './couponsKept';
 import {
   inclusiveTotal,
   lineTaxBases,
@@ -5657,7 +5658,9 @@ export abstract class Invoice extends Transactional {
     // and the pre-sync formulas skip a set isPricingRuleApplied, so Frappe
     // Books saved the coupon-only rule with none of its codes. Drafts only.
     const codes = this.coupons?.length ?? 0;
-    await removeUnusedCoupons(this as SalesInvoice);
+    // Issue 325: not when a till sale posts at the price its customer paid.
+    if (!isKeepingCoupons(this))
+      await removeUnusedCoupons(this as SalesInvoice);
     if (!this.submitted && (this.coupons?.length ?? 0) !== codes) {
       await this._applyFormula('coupons');
     }

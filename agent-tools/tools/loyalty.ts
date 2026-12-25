@@ -228,7 +228,7 @@ export const updateLoyaltyProgramTool: WriteTool = {
   name: 'update_loyalty_program',
   kind: 'write',
   description:
-    'Enable or disable a loyalty program, move its last day, or change its use limit. Points already earned stay. Returns it before and after.',
+    'Enable or disable a loyalty program, move its last day, or change its use limit. Points already earned stay. Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop. If the program is off when a session posts, its sales earn no points, not even later, and nobody is told: say that to the owner too.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;

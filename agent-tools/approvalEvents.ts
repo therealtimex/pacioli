@@ -10,6 +10,11 @@
  *   batch can then never post anything: a lapsed batch's other drafts need a
  *   new batch.
  *
+ * - `pricesPaid` (issue 325): a till session's sales go on at the price the
+ *   customers paid, though a rule, coupon or program changed since. Its message
+ *   is what the page said, as JSON: code `APPROVED` when it was approved,
+ *   `POSTED` for the sales each posting posted so.
+ *
  * Derived, never stored on the approval: `lapsed` in get_approval /
  * get_batch_approval. A lapse is not a decision: the status, the approver,
  * the signature and the #11 self-approval fields stay as they were.
@@ -21,7 +26,7 @@ import type { DocValueMap } from 'fyo/core/types';
 
 export const AGENT_APPROVAL_EVENT = 'AgentApprovalEvent';
 
-export type ApprovalEventKind = 'submitRefused' | 'lapsed';
+export type ApprovalEventKind = 'submitRefused' | 'lapsed' | 'pricesPaid';
 
 /**
  * The refusals at submit that make an approved draft discardable: a core or
@@ -95,6 +100,39 @@ export async function recordApprovalEvent(
   return id;
 }
 
+/** Issue 325: keeps what a till session's batch said of prices changed since. */
+export async function recordPricesPaid(
+  fyo: Fyo,
+  batch: { id: string; till?: { session: string } | null },
+  code: 'APPROVED' | 'POSTED',
+  rows: unknown[],
+  by: { agentId: string; key: string } | null = null
+): Promise<void> {
+  await recordApprovalEvent(fyo, {
+    approval: batch.id,
+    kind: 'pricesPaid',
+    schemaName: 'TillSession',
+    name: batch.till?.session ?? '',
+    code,
+    message: JSON.stringify(rows),
+    agentId: by?.agentId ?? null,
+    callKey: by?.key ?? null,
+  });
+}
+
+function pricesPosted(events: ApprovalEvent[]): unknown[] {
+  return events
+    .filter((e) => e.kind === 'pricesPaid' && e.code === 'POSTED')
+    .flatMap((e) => {
+      try {
+        const rows = JSON.parse(e.message ?? '') as unknown;
+        return Array.isArray(rows) ? (rows as unknown[]) : [];
+      } catch {
+        return []; // A note only: the page goes without it.
+      }
+    });
+}
+
 /** The events of an approval or batch, oldest first. */
 export async function eventsOf(
   fyo: Fyo,
@@ -165,6 +203,8 @@ export async function eventsView(fyo: Fyo, approval: string) {
   const events = await eventsOf(fyo, approval);
   const lapse = events.find((e) => e.kind === 'lapsed') ?? null;
   return {
+    /** Issue 325: as each posting kept it. */
+    pricesPaid: pricesPosted(events),
     lapsed: lapse
       ? {
           at: lapse.at,

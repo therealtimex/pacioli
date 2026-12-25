@@ -42,7 +42,13 @@ import {
   runInBatch,
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
-import { lapseOf, SUBMIT_REFUSAL_CODES } from '../approvalEvents';
+import {
+  lapseOf,
+  recordPricesPaid,
+  SUBMIT_REFUSAL_CODES,
+} from '../approvalEvents';
+import { collectingPaid, groupPaid } from '../till/salePriced';
+import type { PricePaid } from '../till/salePriced';
 import { credentialRevokedAt } from '../personCredential';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
@@ -134,7 +140,7 @@ export const getBatchApprovalTool: ReadTool = {
   kind: 'read',
   description:
     "One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing; an invoice with a `code`: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Each listed item (includeItems) carries the `taxChosen` of get_approval (issue 256; not signed): a tax Pacioli chose, to tell the Human. Issue 318: it carries `foreignLines` of get_approval too, every line, for a journal entry in another currency. Task fa3 (#246; read live, not signed, never stale, never a refusal): `fixedAssetWarningsIn` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and `fixedAssetWarningsUnavailableIn` those that could not be checked (never count them as free); each listed item (includeItems) carries the `fixedAssetWarnings` of get_approval (unposted drafts of the same batch naming no asset are listed with `inBatch` true) or `fixedAssetWarningsUnavailable`. Repeat the current `words` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, `overview.payment` (also `byType[].payment` and an item's `payment`) is { paymentType, moved, writtenOff, settled }: `total` is the debt settled; say `moved`, never `total`, as what was received or paid. Issue 265: `distributionSplits`, the documents with get_approval's `distributionSplit`: tell the Human each `note` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 263: with `checkCurrent`, `staleBecause` \"posts only the money that moved\" is get_approval's `postsDifferently.moved`: request a new batch. `roundedApart` { difference }: `summary.balanced` is false by payments' rounding alone, which the server proved; it isn't a fault. Without it, a batch that doesn't balance must be explained before anyone approves. Issue 273: `pointsBack` lists each return of a sale paid with loyalty points in the batch, with get_approval's `pointsBack` (`drafted` and `now` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: a listed item's `total` (includeItems) is what is approved, and for a credit or debit note can be a cent apart from get_document's draft: tell the Human this one. `summary.returns` counts the returns in `summary.bySchema`, by document type; left out when there are none." +
-    ` Issue 259: \`postingMayRefuse\` and \`postingNotesSkipped\` are request_batch_approval's, given with \`checkCurrent\` while the batch waits (leave it out when you only poll): what posting may refuse, tried now, or that more than ${POSTING_NOTES_LIMIT} documents weren't tried one by one. Tell the Human before a decision. Issue 327: \`couponsShort\` (a till session's batch, with \`checkCurrent\`): a coupon has fewer uses left than the session's sales need, so posting would refuse one; tell the owner its \`message\`, and raise the limit only when they ask for it. Issue 384: \`returnNotes\` { schemaName, name, kind, invoice, words }[], one for a return: \`charged\` where its invoice's lines were changed and can't be put back (what was charged for these goods), \`sums\` where it takes all that is left and the returns together give back another amount. Display only, never a refusal: tell the Human their words before they decide.`,
+    ` Issue 259: \`postingMayRefuse\` and \`postingNotesSkipped\` are request_batch_approval's, given with \`checkCurrent\` while the batch waits (leave it out when you only poll): what posting may refuse, tried now, or that more than ${POSTING_NOTES_LIMIT} documents weren't tried one by one. Tell the Human before a decision. Issue 327: \`couponsShort\` (a till session's batch, with \`checkCurrent\`): a coupon has fewer uses left than the session's sales need, so posting would refuse one; tell the owner its \`message\`, and raise the limit only when they ask for it. Issue 325, a till session's batch, with \`checkCurrent\`: \`pricesPaid\` (what changed since its sales, from what to what, when, by which agent as its call named itself, and the sales: they post at the prices their customers paid), \`changedWhileOpen\` (rules made or changed while the till was open, with \`lessPaid\`, how much less the customers paid before tax): tell the owner both before they decide. An item of \`notCurrent\` with \`noProof\` (\`noRecord\` or \`saleChanged\`) can't post: tell the owner what its message says, and change nothing until they ask. For a till session's batch, \`postingMayRefuse\` tells what posting does as if a person approves it; only then do these prices stand. Issue 384: \`returnNotes\` { schemaName, name, kind, invoice, words }[], one for a return: \`charged\` where its invoice's lines were changed and can't be put back (what was charged for these goods), \`sums\` where it takes all that is left and the returns together give back another amount. Display only, never a refusal: tell the Human their words before they decide.`,
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);
@@ -385,6 +391,8 @@ export async function postApprovedBatch(
     approvalId: string | null;
   }[] = [];
   let alreadyPosted = 0;
+  // Issue 325: what posted at the price the customers paid.
+  const paid: PricePaid[] = [];
   let stoppedAt: Stop | null = null;
 
   /** Posts one, or says why the batch stops there; what it wrote is kept. */
@@ -429,7 +437,9 @@ export async function postApprovedBatch(
 
     let ref: string | null;
     try {
-      ref = await runInBatch(batch.id, () => submitChecked(fyo, doc));
+      ref = await runInBatch(batch.id, () =>
+        collectingPaid(paid, () => submitChecked(fyo, doc))
+      );
     } catch (error) {
       return { stop: stop(item, error), refused: { doc, error } };
     }
@@ -540,6 +550,10 @@ export async function postApprovedBatch(
     break;
   }
 
+  const pricesPaid = groupPaid(fyo, paid);
+  if (pricesPaid.length)
+    await recordPricesPaid(fyo, batch, 'POSTED', pricesPaid, by);
+
   // Remaining: drafts of this batch not posted yet (an item whose
   // document was posted on another approval stays unconsumed but is done).
   let remaining = 0;
@@ -561,6 +575,7 @@ export async function postApprovedBatch(
     complete: remaining === 0,
     stoppedAt,
     documents: posted,
+    ...(pricesPaid.length ? { pricesPaid } : {}),
   };
 }
 

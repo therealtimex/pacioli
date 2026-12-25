@@ -294,7 +294,8 @@ async function nextSessionName(fyo: Fyo): Promise<string> {
   return `${TILL_SESSION_PREFIX}${String(last + 1).padStart(4, '0')}`;
 }
 
-async function audit(
+/** One `AuditRecord` of a till session. */
+export async function audit(
   fyo: Fyo,
   input: {
     at: string;
@@ -304,8 +305,11 @@ async function audit(
       | 'TillSessionCounted'
       | 'TillSessionClosed'
       | 'TillSessionAskedAgain'
-      | 'TillSaleDiscarded';
+      | 'TillSaleDiscarded'
+      | 'TillSalePriced';
     tag: string;
+    /** The sale it is about. */
+    invoice?: string;
     before?: unknown;
     after?: unknown;
     note: Record<string, unknown>;
@@ -321,6 +325,12 @@ async function audit(
       kind: input.kind,
       targetType: ModelNameEnum.TillSession,
       targetName: input.session,
+      ...(input.invoice
+        ? {
+            referenceType: ModelNameEnum.SalesInvoice,
+            referenceName: input.invoice,
+          }
+        : {}),
       before: input.before === undefined ? null : JSON.stringify(input.before),
       after: input.after === undefined ? null : JSON.stringify(input.after),
       note: JSON.stringify(input.note),

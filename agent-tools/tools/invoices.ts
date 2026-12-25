@@ -51,7 +51,7 @@ import {
   listApprovalRecords,
   markConsumed,
 } from '../approvals';
-import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } from '../batches';
+import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem, tillSessionPosting } from '../batches';
 import { saidKeepsCost } from '../keepsCost';
 import { cancelRefusal } from '../outflowsPostable';
 import {
@@ -59,6 +59,9 @@ import {
   couponShortWords,
   couponsShortOf,
 } from '../till/couponUses';
+import { judgeTillPrices, noProofWords, notePaid } from '../till/salePriced';
+import type { PricePaid } from '../till/salePriced';
+import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
@@ -126,6 +129,7 @@ import {
   amountLimitOnLineRate,
   PricingRead,
   pricingDrift,
+  pricingDriftFacts,
   readPricing,
   RuleEffect,
   ruleExpectation,
@@ -1463,11 +1467,33 @@ export function withRuleEffects(
  * still hold as applied (pricingDrift). The core would post the stale price
  * or drop a coupon at the posting save; instead the draft is refused as
  * stale: update_draft_invoice re-applies the rules, then approve again.
+ *
+ * Issue 325: a till sale's customer has paid and left. In its session's batch,
+ * approved by a person, what only changed after the sale doesn't stop it, when
+ * the sale's record proves its price. Returned: those changes. `rehearsed`:
+ * the session whose waiting batch is tried, as if a person approves it, which
+ * posts nothing. It never meets a batch that is posting (`runInBatch`): only a
+ * waiting one is tried.
  */
-export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
-  if (doc.schemaName !== SALES_INVOICE) return;
-  const drift = await pricingDrift(fyo, doc);
-  if (!drift.length) return;
+export async function assertPricingCurrent(
+  fyo: Fyo,
+  doc: Doc,
+  rehearsed: string | null = null
+): Promise<PricePaid[]> {
+  if (doc.schemaName !== SALES_INVOICE) return [];
+  const all = await pricingDriftFacts(fyo, doc);
+  if (!all.length) return [];
+  const session = doc.tillSession
+    ? rehearsed ?? (await tillSessionPosting(fyo))
+    : null;
+  const { stops, paid, noProof } = await judgeTillPrices(
+    fyo,
+    doc,
+    all,
+    session
+  );
+  if (!stops.length) return paid;
+  const drift = stops.map((d) => d.text);
   // Issue 327: a till sale isn't updated by an agent; its coupon's limit is
   // what can change.
   if (doc.tillSession && drift.length === 1) {
@@ -1483,6 +1509,16 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
         { field: 'name', pricingDrift: drift, couponsShort: short }
       );
   }
+  if (noProof)
+    throw new AgentToolError(
+      'APPROVAL_STALE',
+      `${String(doc.schemaName)} ${String(
+        doc.name
+      )} wasn't posted: its pricing or loyalty redemption changed since it was sold (${drift.join(
+        '; '
+      )}). ${noProofWords([{ name: String(doc.name), noProof }])}`,
+      { field: 'name', pricingDrift: drift, noProof }
+    );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${String(doc.schemaName)} ${String(
@@ -2279,13 +2315,19 @@ export async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
 /**
  * What posting checks before the core does: a settlement still covered by the
  * amount on account; the pricing rules and coupons still as applied (#15); a
- * receipt or shipment made from an invoice still within it (#19).
+ * receipt or shipment made from an invoice still within it (#19). Only a
+ * rehearsal gives `rehearsed` (assertPricingCurrent).
  */
-export async function assertSubmittable(fyo: Fyo, doc: Doc) {
+export async function assertSubmittable(
+  fyo: Fyo,
+  doc: Doc,
+  rehearsed: string | null = null
+): Promise<PricePaid[]> {
   await assertSettlementCovered(fyo, doc);
-  await assertPricingCurrent(fyo, doc);
+  const paid = await assertPricingCurrent(fyo, doc, rehearsed);
   await assertTransferWithinInvoice(fyo, doc);
   await assertReturnStands(doc);
+  return paid;
 }
 
 /** Issue 364: a goods return that others or a bill have overtaken. */
@@ -2311,9 +2353,12 @@ export async function submitChecked(
   doc: Doc,
   beforeSubmit: () => Promise<void> = () => Promise.resolve()
 ): Promise<string | null> {
-  await assertSubmittable(fyo, doc);
+  const paid = await assertSubmittable(fyo, doc);
   await beforeSubmit();
-  await postOrRefuse(doc, () => doc.submit());
+  await keepingCoupons(doc, () =>
+    postOrRefuse(doc, () => doc.submit())
+  );
+  notePaid(paid);
   return approvalRefFor(doc, 'submit') ?? null;
 }
 

@@ -320,6 +320,58 @@ export function ruleExpectation(
   return { rate: statedRate, percent: 0, amount: fyo.pesa(effect.value) };
 }
 
+export type ProgramTerms = {
+  isEnabled?: boolean;
+  disabledByUsage?: boolean;
+  used?: number;
+  maximumUse?: number;
+};
+
+/**
+ * What a draft's pricing is checked against: the rules, coupons and programs
+ * as they are now (`termsNow`), or as a till sale's record has them (issue
+ * 325, till/salePriced.ts), so that both are judged by the same code.
+ */
+export interface PricingTerms {
+  rule(name: string, item: string): Promise<PricingRule | null>;
+  coupon(code: string): Promise<CouponCode | null>;
+  program(name: string): Promise<ProgramTerms | null>;
+  /** The item's quantity and amount before any rule (pricingRuleBasis). */
+  basis(line: Doc): Promise<{ quantity: number; amount: Money }>;
+  /** The points the customer can redeem on `date`. */
+  balance(date: string): Promise<number>;
+}
+
+const termsNow = (fyo: Fyo, doc: Doc): PricingTerms => ({
+  rule: async (name) =>
+    (await fyo.db.exists('PricingRule', name))
+      ? ((await fyo.doc.getDoc('PricingRule', name, {
+          skipDocumentCache: true,
+        })) as PricingRule)
+      : null,
+  coupon: async (code) =>
+    (await fyo.db.exists('CouponCode', code))
+      ? ((await fyo.doc.getDoc('CouponCode', code, {
+          skipDocumentCache: true,
+        })) as CouponCode)
+      : null,
+  program: async (name) =>
+    (await fyo.db.exists('LoyaltyProgram', name))
+      ? ((await fyo.db.get('LoyaltyProgram', name, [
+          'isEnabled',
+          'disabledByUsage',
+          'used',
+          'maximumUse',
+        ])) as ProgramTerms)
+      : null,
+  basis: (line) =>
+    pricingRuleBasis(
+      doc as unknown as Invoice,
+      line as unknown as InvoiceItem
+    ),
+  balance: (date) => redeemableLoyaltyPoints(fyo, doc.party as string, date),
+});
+
 /**
  * Why the pricing a draft carries no longer holds, or [] when it does: an
  * applied rule changed, was disabled or no longer applies to the line; a
@@ -328,16 +380,22 @@ export function ruleExpectation(
 export async function pricingDriftFacts(
   fyo: Fyo,
   doc: Doc,
-  requested: string[] = []
+  requested: string[] = [],
+  terms: PricingTerms = termsNow(fyo, doc)
 ): Promise<DriftLine[]> {
   const details = (doc.pricingRuleDetail as Doc[]) ?? [];
   const coupons = ((doc.coupons as Doc[]) ?? [])
     .map((c) => c.coupons as string)
     .filter(Boolean);
-  if (!details.length && !coupons.length) return loyaltyDriftFacts(fyo, doc);
+  if (!details.length && !coupons.length) return loyaltyDriftFacts(fyo, doc, terms);
   const drift: DriftLine[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   const seen = new Set<string>();
+  const hasCouponOf = async (rule: string) => {
+    for (const code of coupons)
+      if ((await terms.coupon(code))?.pricingRule === rule) return true;
+    return false;
+  };
   for (const d of details) {
     const item = d.referenceItem as string;
     const name = d.referenceName as string;
@@ -346,7 +404,8 @@ export async function pricingDriftFacts(
     // Issue 313: a rule is for every line of its item.
     const own = rows.filter((r) => r.item === item && !r.isFreeItem);
     if (!own.length) continue;
-    if (!(await fyo.db.exists('PricingRule', name))) {
+    const rule = await terms.rule(name, item);
+    if (!rule) {
       drift.push(
         line(`pricing rule ${name} on ${item} no longer exists`, {
           kind: 'rule',
@@ -357,9 +416,6 @@ export async function pricingDriftFacts(
       );
       continue;
     }
-    const rule = (await fyo.doc.getDoc('PricingRule', name, {
-      skipDocumentCache: true,
-    })) as PricingRule;
     if (!rule.isEnabled) {
       drift.push(
         line(`pricing rule ${name} on ${item} is disabled`, {
@@ -371,7 +427,7 @@ export async function pricingDriftFacts(
       );
       continue;
     }
-    if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
+    if (rule.isCouponCodeBased && !(await hasCouponOf(name))) {
       drift.push(
         line(
           couponOnlyLine(
@@ -408,10 +464,7 @@ export async function pricingDriftFacts(
     }
     // The core's basis (pricingRuleBasis): the item's quantity at its rate
     // before any rule, not the line's amount after this rule's own rate.
-    const basis = await pricingRuleBasis(
-      doc as unknown as Invoice,
-      own[0] as unknown as InvoiceItem
-    );
+    const basis = await terms.basis(own[0]);
     if (
       !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)
     ) {
@@ -424,7 +477,8 @@ export async function pricingDriftFacts(
     }
   }
   for (const code of coupons) {
-    if (!(await fyo.db.exists('CouponCode', code))) {
+    const coupon = await terms.coupon(code);
+    if (!coupon) {
       drift.push(
         line(`coupon ${code} no longer exists`, {
           kind: 'coupon',
@@ -434,9 +488,6 @@ export async function pricingDriftFacts(
       );
       continue;
     }
-    const coupon = (await fyo.doc.getDoc('CouponCode', code, {
-      skipDocumentCache: true,
-    })) as CouponCode;
     const maximumUse = Number(coupon.maximumUse ?? 0);
     if (!coupon.isEnabled)
       drift.push(
@@ -465,7 +516,7 @@ export async function pricingDriftFacts(
         })
       );
   }
-  return [...drift, ...(await loyaltyDriftFacts(fyo, doc))];
+  return [...drift, ...(await loyaltyDriftFacts(fyo, doc, terms))];
 }
 
 /**
@@ -476,7 +527,8 @@ export async function pricingDriftFacts(
  */
 export async function loyaltyDriftFacts(
   fyo: Fyo,
-  doc: Doc
+  doc: Doc,
+  terms: PricingTerms = termsNow(fyo, doc)
 ): Promise<DriftLine[]> {
   // Issue 201: a return gives points back, whatever the customer has now.
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram || doc.isReturn)
@@ -487,7 +539,7 @@ export async function loyaltyDriftFacts(
   // Lead r9 add: the core's redeemable balance as at the invoice date, so
   // points that expired since the draft (or by its date) count as drift.
   const date = dateToISO(doc.date) ?? '';
-  const balance = await redeemableLoyaltyPoints(fyo, doc.party as string, date);
+  const balance = await terms.balance(date);
   if (points > balance) {
     drift.push(
       line(
@@ -496,7 +548,8 @@ export async function loyaltyDriftFacts(
       )
     );
   }
-  if (!(await fyo.db.exists('LoyaltyProgram', program))) {
+  const raw = await terms.program(program);
+  if (!raw) {
     drift.push(
       line(`loyalty program ${program} no longer exists`, {
         kind: 'loyaltyProgram',
@@ -506,17 +559,6 @@ export async function loyaltyDriftFacts(
     );
     return drift;
   }
-  const raw = (await fyo.db.get('LoyaltyProgram', program, [
-    'isEnabled',
-    'disabledByUsage',
-    'used',
-    'maximumUse',
-  ])) as {
-    isEnabled?: boolean;
-    disabledByUsage?: boolean;
-    used?: number;
-    maximumUse?: number;
-  };
   // #86 (lead r102): a program the core switched off at its use limit says
   // so, with its count; one the owner switched off is "disabled".
   const used = Number(raw.used ?? 0);

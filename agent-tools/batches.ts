@@ -207,7 +207,7 @@ import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
-import { eventsView, lapseOf } from './approvalEvents';
+import { eventsView, lapseOf, recordPricesPaid } from './approvalEvents';
 import {
   assertPaymentExactApprovable,
   paymentInexactIssue,
@@ -237,6 +237,14 @@ import {
   couponShortWords,
   couponsShortOf,
 } from './till/couponUses';
+import {
+  changedAfterSale,
+  changedWhileOpen,
+  groupPaid,
+  judgeTillPrices,
+  noProofWords,
+} from './till/salePriced';
+import type { NoProof, PricePaid } from './till/salePriced';
 import { withDbTransaction } from 'models/dbTransaction';
 import { rehearsingYearMove } from 'models/inventory/yearMoveEntries';
 import { KeptRows, RawRow } from './keptRows';
@@ -485,7 +493,7 @@ export type PostingNotes = {
  */
 export async function batchPostingNotes(
   fyo: Fyo,
-  batch: Pick<BatchRecord, 'status'>,
+  batch: Pick<BatchRecord, 'status'> & Partial<Pick<BatchRecord, 'till'>>,
   items: BatchItem[]
 ): Promise<PostingNotes> {
   if (batch.status !== 'pending') return {};
@@ -514,6 +522,7 @@ export async function batchPostingNotes(
   };
   // The batch exists already, so an error here is said, never thrown.
   const failed = (error: unknown) => sentence(toAgentToolError(error).message);
+  const session = batch.till?.session ?? null;
   try {
     await undone(
       fyo,
@@ -538,7 +547,9 @@ export async function batchPostingNotes(
             );
             if (doc.submitted || doc.cancelled) continue;
             const refusal = await projected(fyo, before, () =>
-              rehearsingYearMove(fyo, names, () => rehearse(fyo, item, ''))
+              rehearsingYearMove(fyo, names, () =>
+                rehearse(fyo, item, '', 'submit', session)
+              )
             ).catch((error) => {
               note(index, failed(error), NOT_TRIED);
               return null;
@@ -2062,6 +2073,8 @@ async function returnsAlone(
   return alone;
 }
 
+type BatchOptions = NonNullable<Parameters<typeof describeBatch>[2]>;
+
 export async function describeBatch(
   fyo: Fyo,
   batch: BatchRecord,
@@ -2105,6 +2118,7 @@ export async function describeBatch(
   const posted = items.filter((i) => i.consumedAt).length;
 
   let stale: NotCurrentItem[] | null = null;
+  const paid: PricePaid[] = [];
   let nothing: Map<string, CostsNothing[]> = new Map();
   const refused = new Map<string, string>();
   // agent-dev's review of 8220d3d2: an unposted item that posts to an account
@@ -2281,8 +2295,8 @@ export async function describeBatch(
         // Unchanged rows: still a draft, posting what it was approved for.
         projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
         // #86: unless its pricing or redemption no longer holds (rows alike).
-        const drift = await itemPricingDrift(fyo, i);
-        if (drift.length) stale.push(pricingChanged(i, drift));
+        const drift = await itemPricingChanged(fyo, batch, i, paid);
+        if (drift) stale.push(drift);
         // core r125b (#118): nor a year-end close gone stale.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
@@ -2297,8 +2311,8 @@ export async function describeBatch(
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
       else {
-        const drift = await itemPricingDrift(fyo, i);
-        if (drift.length) stale.push(pricingChanged(i, drift));
+        const drift = await itemPricingChanged(fyo, batch, i, paid);
+        if (drift) stale.push(drift);
         // core r125b (#118): nor a year-end close gone stale.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
@@ -2515,6 +2529,7 @@ export async function describeBatch(
           })),
         }
       : {}),
+    ...(await pricesPaidIn(fyo, batch, items, events, paid, options)),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
     ...(causes.length && !events.lapsed ? { staleCauses: causes } : {}),
     ...((refused.size || invoicesRefused.size || entriesRefused.size) &&
@@ -3170,6 +3185,8 @@ type NotCurrentItem = {
   pricingDrift?: string[];
   /** #86 S3-5: the same, as facts a page words in its own language. */
   pricingDriftFacts?: DriftFact[];
+  /** Issue 325: a till sale whose record doesn't prove its price. */
+  noProof?: NoProof;
   /** #114 (r184, verify r138 S3-1): what its e-invoice prints moved. */
   einvoiceMoved?: string[];
   /** Issue 271: only its direction reads otherwise now. */
@@ -3347,20 +3364,66 @@ const distributionOutOfDate = (
 
 /**
  * #86: why an unposted sales invoice item's pricing or loyalty redemption
- * no longer holds (posting's own check, pricingDrift), or [] when it does,
- * or when its content leans on none.
+ * no longer holds (posting's own check, assertPricingCurrent), or null when it
+ * does, or when its content leans on none. Issue 325: in a till session's
+ * batch, what only changed after the sale goes to `paid` instead.
  */
-async function itemPricingDrift(
+async function itemPricingChanged(
   fyo: Fyo,
-  item: BatchItem
-): Promise<DriftLine[]> {
+  { till }: Pick<BatchRecord, 'till'>,
+  item: BatchItem,
+  paid: PricePaid[]
+): Promise<NotCurrentItem | null> {
   if (item.consumedAt || item.schemaName !== ModelNameEnum.SalesInvoice)
-    return [];
-  if (!pricingDependent(item.snapshot)) return [];
-  if (!(await fyo.db.exists(item.schemaName, item.name))) return [];
+    return null;
+  if (!pricingDependent(item.snapshot)) return null;
+  if (!(await fyo.db.exists(item.schemaName, item.name))) return null;
   const doc = await loadProjected(fyo, item.schemaName, item.name);
-  if (doc.submitted || doc.cancelled) return [];
-  return pricingDriftFacts(fyo, doc);
+  if (doc.submitted || doc.cancelled) return null;
+  const judged = await judgeTillPrices(
+    fyo,
+    doc,
+    await pricingDriftFacts(fyo, doc),
+    till?.session ?? null
+  );
+  paid.push(...judged.paid);
+  return judged.stops.length
+    ? pricingChanged(item, judged.stops, judged.noProof)
+    : null;
+}
+
+/**
+ * Issue 325: what changed since a till session's sales, which post at the price
+ * the customers paid: live for those not posted yet, as it was kept for the
+ * others; and rules changed while the till was open, before its sales.
+ */
+async function pricesPaidIn(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[],
+  { lapsed, pricesPaid }: Awaited<ReturnType<typeof eventsView>>,
+  live: PricePaid[],
+  { items: isWhole, checkCurrent }: BatchOptions
+) {
+  // The list says neither.
+  if (!isWhole && checkCurrent !== true) return {};
+  if (!batch.till || lapsed || batch.status === 'rejected') return {};
+  // An approved batch isn't checked above, and its sales are still to post.
+  if (!checkCurrent && batch.status === 'approved') {
+    const changed = await changedAfterSale(fyo, batch.till.session);
+    for (const i of items)
+      if (changed.has(i.name)) await itemPricingChanged(fyo, batch, i, live);
+  }
+  const all = groupPaid(fyo, [...(pricesPaid as PricePaid[]), ...live]);
+  const before = await changedWhileOpen(
+    fyo,
+    batch.till.session,
+    items.map((i) => i.name)
+  );
+  return {
+    ...(all.length ? { pricesPaid: all } : {}),
+    ...(before.length ? { changedWhileOpen: before } : {}),
+  };
 }
 
 /** Issue 327: nothing about it changed but a coupon `short` speaks of. */
@@ -3373,12 +3436,17 @@ const onlyCouponsShort = (n: NotCurrentItem, short: CouponShort[]): boolean =>
       short.some((c) => c.code === f.code)
   );
 
-const pricingChanged = (i: BatchItem, drift: DriftLine[]): NotCurrentItem => ({
+const pricingChanged = (
+  i: BatchItem,
+  drift: DriftLine[],
+  noProof: NoProof | null
+): NotCurrentItem => ({
   schemaName: i.schemaName,
   name: i.name,
   status: 'pricing changed',
   pricingDrift: drift.map((d) => d.text),
   pricingDriftFacts: drift.map((d) => d.fact),
+  ...(noProof ? { noProof } : {}),
 });
 
 /**
@@ -4017,6 +4085,8 @@ async function decideBatchNow(
     target === 'approved' ? await rulesInForce(fyo) : await trustedRules(fyo);
   if (rules) assertSignInKnown(rules, credential);
 
+  // Issue 325: what its sales are priced by changed since they were made.
+  const paid: PricePaid[] = [];
   if (target === 'approved') {
     // Task gb1 (os1 FU 1): nor a batch holding a document that doesn't
     // balance as it would post (as at request); its snapshots hash, above.
@@ -4126,8 +4196,8 @@ async function decideBatchNow(
       } else {
         // #86 (lead r165): nor one whose pricing or loyalty redemption
         // posting would refuse (APPROVAL_STALE there too).
-        const drift = await itemPricingDrift(fyo, i);
-        if (drift.length) notCurrent.push(pricingChanged(i, drift));
+        const drift = await itemPricingChanged(fyo, batch, i, paid);
+        if (drift) notCurrent.push(drift);
         // core r125b (#118): nor a year-end close posting would refuse.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) notCurrent.push(closeOutOfDate(i, closing));
@@ -4161,6 +4231,7 @@ async function decideBatchNow(
       ? await couponsShortOf(fyo, batch.till.session)
       : [];
     const couponWords = couponsShort.map(couponShortWords).join(' ');
+    const proofWords = noProofWords(notCurrent);
     if (
       couponsShort.length &&
       notCurrent.every((n) => onlyCouponsShort(n, couponsShort))
@@ -4291,7 +4362,9 @@ async function decideBatchNow(
                       : ''
                   } and requests a new batch.`
                 : 'the agent must request a new batch.'
-            }${couponWords && ` ${couponWords}`}`,
+            }${couponWords && ` ${couponWords}`}${
+              proofWords && ` ${proofWords}`
+            }`,
         {
           field: 'id',
           notCurrent,
@@ -4357,6 +4430,8 @@ async function decideBatchNow(
     // Issue 259: kept only if all of it posts, tried with this very approval.
     if (target === 'approved')
       await assertApprovedBatchPosts(fyo, batch, items);
+    if (paid.length)
+      await recordPricesPaid(fyo, batch, 'APPROVED', groupPaid(fyo, paid));
     return row;
   });
   return { batch: decided, replayed: false };
@@ -4448,6 +4523,15 @@ export function runInBatch<T>(batchId: string, fn: () => Promise<T>) {
 
 export function currentSubmittingBatch(): string | null {
   return submitting.getStore() ?? null;
+}
+
+/** The till session whose batch, approved by a person, is posting now. */
+export async function tillSessionPosting(fyo: Fyo): Promise<string | null> {
+  const id = currentSubmittingBatch();
+  const batch = id ? await getBatch(fyo, id) : null;
+  return batch?.status === 'approved' && batch.approverKind === 'human'
+    ? batch.till?.session ?? null
+    : null;
 }
 
 export async function findBatchItemFor(
