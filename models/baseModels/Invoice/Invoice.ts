@@ -134,6 +134,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import { assertLinesAsApproved } from './returnOfMoved';
 import {
   assertReturnWithinSale,
   overpaidBy,
@@ -4019,6 +4020,7 @@ export abstract class Invoice extends Transactional {
 
   /** Issue 192: gives back no more than was paid for what it returns. */
   async validateReturnLimit() {
+    await assertLinesAsApproved(this);
     await assertReturnWithinSale(this);
   }
 

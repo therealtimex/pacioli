@@ -125,6 +125,11 @@ export interface PostingGate {
     by: { agentId: string; key: string }
   ): Promise<void>;
   /**
+   * Issue 384: whether the owner can put the lines of this posted invoice
+   * back to what was approved. Asked by a return of it; it allows nothing.
+   */
+  canPutLinesBack?(invoice: Doc): Promise<boolean>;
+  /**
    * #53: an order was cancelled or deleted (same transaction): its open
    * `confirm` approvals lapse.
    */

@@ -24,7 +24,9 @@
  */
 import { ValidationError } from 'fyo/utils/errors';
 import type { DocValueMap } from 'fyo/core/types';
+import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import type { Invoice } from './Invoice';
 
 export interface ReturnLimit {
@@ -74,7 +76,8 @@ export async function returnOverLimit(
     original,
     completes ? earlier.length : 0
   );
-  if (gives.gt(paid.add(rounding))) return { gives, most: paid, over: 'share' };
+  if (gives.gt(paid.add(rounding)))
+    return { gives, most: paid, over: 'share' };
 
   const none = ret.fyo.pesa(0);
   const rest = earlier.reduce(
@@ -118,6 +121,78 @@ export async function overpaidBy(
   const { paid, rounding } = await paidForGoods(ret, original, others);
   const gives = magnitude(ret);
   return gives.gt(paid.add(rounding)) ? { gives, paid } : null;
+}
+
+interface Sums {
+  given: Money;
+  total: Money;
+}
+
+/**
+ * Null unless `ret` returns every unit that is left. Then what it and the
+ * returns before it give back, what the invoice charged, and whether that is
+ * exactly the same, in both currencies (issue 384).
+ *
+ * In the invoice's currency to its last unit. In the books' currency each
+ * figure of a foreign note is rounded by itself, by at most one unit: as many
+ * figures as issue 192 counts, each one unit of the books' own currency.
+ * `books`: those sums, once the invoice's own agree.
+ */
+export async function allTogether(
+  ret: Invoice,
+  original: Invoice
+): Promise<(Sums & { exact: boolean; books?: Sums }) | null> {
+  const others = await original.getSubmittedReturns(ret);
+  const taken = [
+    ...(await takesInOrder(original, others)),
+    await ret.getReturnTakes(original),
+  ];
+  if (!takesAllLeft(original, taken)) return null;
+  const none = ret.fyo.pesa(0);
+  const sum = (amounts: Money[]) => amounts.reduce((a, b) => a.add(b), none);
+  const total = magnitude(original);
+  const given = sum([...others, ret].map(magnitude));
+  if (!given.eq(total)) return { given, total, exact: false };
+
+  const base = (doc: Invoice) => (doc.baseGrandTotal ?? none).abs();
+  const inBooks = [base(ret)];
+  // The till's that wait for its session haven't posted yet.
+  for (const doc of others)
+    inBooks.push(doc.submitted ? await postedOn(doc, original) : base(doc));
+  const books = {
+    given: sum(inBooks),
+    total: await postedOn(original, original),
+  };
+  let units = 0;
+  if (original.isMultiCurrency)
+    units = (await paidForGoods(ret, original, others.length)).figures;
+  const unit = roundingUnit(original.companyCurrency);
+  const apart = books.given.sub(books.total).abs();
+  const most = ret.fyo.pesa(unit).mul(units);
+  return { given, total, exact: !apart.gt(most), books };
+}
+
+/** The smallest unit of a currency; 0 where none is known. */
+function roundingUnit(currency: string): string {
+  const its = getCurrencyMinorUnit(currency);
+  return its ? (10 ** -its.decimals).toFixed(its.decimals) : '0';
+}
+
+/** What `doc` posted on `original`'s party account, in the books' currency. */
+async function postedOn(doc: Invoice, original: Invoice): Promise<Money> {
+  const { fyo } = doc;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit'],
+    filters: {
+      referenceType: doc.schemaName,
+      referenceName: doc.name!,
+      account: original.account!,
+      reverted: false,
+    },
+  })) as { debit: string; credit: string }[];
+  return rows
+    .reduce((sum, { debit, credit }) => sum.add(debit).sub(credit), fyo.pesa(0))
+    .abs();
 }
 
 async function saleOf(ret: Invoice): Promise<Invoice | null> {
@@ -192,7 +267,8 @@ async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
     }
     if (rest.gt(paid)) paid = rest;
   }
-  return { paid, rounding: ret.minorUnit.mul(share.figures * (before + 1)) };
+  const figures = share.figures * (before + 1);
+  return { paid, figures, rounding: ret.minorUnit.mul(figures) };
 }
 
 /**
