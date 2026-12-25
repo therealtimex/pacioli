@@ -237,6 +237,109 @@ withCompany('378: a bill split in ten in one batch', async (t, c) => {
   t.ok(Number(last.sum) > 1000, `added up: ${String(last.sum)}`);
 });
 
+/** Issue 392: money that went out goes on counting when it is cancelled. */
+const cancelled = async (c: Company, id: string, name: string) => {
+  await c.decide(id);
+  await c.post(name, JE);
+  await c.decide(await c.ask(name, JE, { action: 'cancel' }));
+  await c.tool('cancel_document', { schemaName: JE, name });
+};
+const states = async (c: Company, id: string) =>
+  ((await c.view(id)).rulesApply?.[0]?.together?.documents ?? []).map(
+    (d: Any) => [d.name, d.state]
+  );
+for (const [kind, by] of [
+  [PAID, 'payments'],
+  [{ schemaName: JE, action: 'submit' }, 'journal entries'],
+] as const)
+  withCompany(`378: paid at a false rate, cancelled: ${by}`, async (t, c) => {
+    const { cash, entry, eur, usd, thirty } = await setUp(c);
+    const from = await thirty();
+    await c.rules(week(kind));
+    const pay = (rate: string, worth: string) =>
+      entry(eur('Euro Loan', 'Debit', 20, rate), usd(cash, 'credit', worth));
+    const low = await pay('0.01', '0.20');
+    const first = await asked(c, low);
+    t.deepEqual(first.rules, [], '600 at the books’ rate');
+    await cancelled(c, first.id, low);
+    const next = await asked(c, await pay('30', '600'));
+    t.deepEqual(
+      [next.rules, next.sum, next.of],
+      [
+        ['R1'],
+        1230,
+        [
+          [low, 600, 'BOOKS_RATE'],
+          [from, 30],
+        ],
+      ],
+      'it counts on, at the books’ rate and not for its 0.20'
+    );
+    t.deepEqual(await states(c, next.id), [
+      [low, 'cancelled'],
+      [from, 'posted'],
+    ]);
+  });
+
+for (const kind of [PAID, { schemaName: JE, action: 'submit' }])
+  withCompany(
+    `378: nothing posted of it, cancelled: ${kind.schemaName}`,
+    async (t, c) => {
+      const { expense, income, entry, post, eur, usd, thirty } = await setUp(c);
+      await thirty();
+      const tiny = '0.00001';
+      const beside = [usd(expense, 'debit', 5), usd(income, 'credit', 5)];
+      await post(
+        await entry(
+          eur('Bank EUR', 'Debit', 3000, tiny),
+          usd(income, 'credit', '0.03')
+        )
+      );
+      await c.rules(week(kind));
+      const out = await entry(eur('Bank EUR', 'Credit', 20, tiny), ...beside);
+      const first = await asked(c, out);
+      await cancelled(c, first.id, out);
+      const next = await asked(
+        c,
+        await entry(
+          usd(expense, 'debit', 600),
+          eur('Bank EUR', 'Credit', 20, '30')
+        )
+      );
+      t.deepEqual(next.rules, ['R1'], 'the 20 EUR it took still count');
+      t.deepEqual(
+        next.of.filter((d: Any) => d[0] === out),
+        [
+          kind === PAID
+            ? [out, null, 'MORE_THAN_HELD']
+            : [out, 605, 'BOOKS_RATE'],
+        ],
+        'at the books’ rate, or as more than held: it left no ledger row'
+      );
+    }
+  );
+
+withCompany('378: took more than held, cancelled', async (t, c) => {
+  const { income, expense, entry, post, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  const into = (n: number) =>
+    entry(eur('Bank EUR', 'Debit', n, '30'), usd(income, 'credit', n * 30));
+  const out = (n: number) =>
+    entry(usd(expense, 'debit', n * 30), eur('Bank EUR', 'Credit', n, '30'));
+  await post(await into(3));
+  await c.rules(week(PAID));
+  const beyond = await out(8);
+  await cancelled(c, (await asked(c, beyond)).id, beyond);
+  await post(await into(100));
+  const next = await asked(c, await out(1));
+  t.deepEqual(
+    [next.sum, next.of],
+    [null, [[beyond, null, 'MORE_THAN_HELD']]],
+    'as above every limit, also with enough there since'
+  );
+  t.deepEqual(await states(c, next.id), [[beyond, 'cancelled']]);
+});
+
 /** `foreignContents` leaves out what names the company's currency. */
 withCompany('378: a document names one currency, once', async (t, c) => {
   const { fyo } = c;

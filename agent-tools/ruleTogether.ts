@@ -42,11 +42,11 @@ import {
   orderCompanyTotal,
 } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
-import type { ApprovalRule } from './approvalRuleShape';
+import type { ApprovalRule, RuleKind } from './approvalRuleShape';
 import type { ApprovalAction } from './approvals';
 import { documentContentOf, POSTABLE_SCHEMAS } from './approvals';
 import type { Units } from './decimal';
-import { formatUnits, parseUnits, ZERO } from './decimal';
+import { formatUnits, parseUnits } from './decimal';
 import type { PostingLine } from './postingPreview';
 import type { Asked, Judged } from './ruleCounted';
 import {
@@ -67,6 +67,7 @@ import type { Moved, TillOwn } from './ruleMoney';
 import {
   bankAccounts,
   moneyMoved,
+  movesFor,
   paymentWay,
   tillOwnOf,
   tookMoreThanHeld,
@@ -423,6 +424,13 @@ interface Other {
   /** `cancelled`: posted, cancelled since, still counted (issue 392). */
   state: 'posted' | 'approved' | 'pending' | 'cancelled';
 }
+
+/** Money out, whichever way: what goes on counting once cancelled. */
+const PAYS: RuleKind = {
+  schemaName: ModelNameEnum.Payment,
+  action: 'submit',
+  paymentType: 'pay',
+};
 
 /** One of the others, with its day, its time and which document it is. */
 interface Held {
@@ -900,16 +908,19 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
         const lines = linesIn(row.posting);
         const kept =
           row.countedAmount === null ? null : parseUnits(row.countedAmount);
-        outOfEntry.set(
-          name,
-          lines
+        const content = foreignOf.get(name);
+        const foreign =
+          content && foreignMoves(fyo, content, lines ?? [], banks);
+        outOfEntry.set(name, {
+          ...(lines
             ? moneyMoved(
                 lines,
                 banks,
                 till.get(String(row.referenceName)) ?? null
               )
-            : { out: kept, in: kept }
-        );
+            : { out: kept, in: kept }),
+          ...(foreign ? { foreign } : {}),
+        });
       }
     }
   }
@@ -922,7 +933,8 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
     return (
       row.referenceType === ModelNameEnum.JournalEntry &&
       !!moved &&
-      (moved.out === null || moved.out > ZERO)
+      // Issue 378: also foreign money at so low a rate that nothing posts.
+      movesFor(PAYS, moved)
     );
   };
   const live = await liveOnes(fyo, [...found.values()], paidOut);
