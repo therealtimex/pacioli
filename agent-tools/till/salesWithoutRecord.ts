@@ -62,9 +62,9 @@ export async function tillSalesNote(fyo: Fyo): Promise<{
         isOne ? "isn't posted yet and has" : "aren't posted yet and have"
       } ${all.length} sale${
         all.length === 1 ? '' : 's'
-      } from before Pacioli 0.4.59, without a record of the price. This change can stop ${
+      } from before Pacioli 0.4.59, without a record of the price. If this change touches their prices, it can stop ${
         isOne ? 'it' : 'one of them'
-      } from being approved. Tell the owner now: they can have it put back as it was, approve and post the session, and then have it changed again. Put it back only when they ask for it.`,
+      } from being approved: then tell the owner now; they can have it put back as it was, approve and post the session, and then have it changed again. Put it back only when they ask for it.`,
     },
   };
 }

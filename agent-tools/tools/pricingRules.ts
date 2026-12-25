@@ -251,7 +251,7 @@ export const createPricingRuleTool: WriteTool = {
   name: 'create_pricing_rule',
   kind: 'write',
   description:
-    'Create a pricing rule that lowers the price of named sales items: a fixed rate, a percentage off, or an amount off per unit, limited by quantity, amount, dates and priority, optionally only with a coupon code. Master data: posts nothing. Sales drafts apply enabled rules (and coupon-only rules with their code) when enablePricingRule is on; the draft and its approval name the rule per line.',
+    'Create a pricing rule that lowers the price of named sales items: a fixed rate, a percentage off, or an amount off per unit, limited by quantity, amount, dates and priority, optionally only with a coupon code. Master data: posts nothing. Sales drafts apply enabled rules (and coupon-only rules with their code) when enablePricingRule is on; the draft and its approval name the rule per line. While a till is open (list_till_sessions), tell the owner before you make one: who approves the session sees it (`changedWhileOpen`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session could stop (`salesWithoutRecord` of get_till_session; the answer names it too, in `tillSalesWithoutRecord`).',
   input: createRuleInput,
   async run(ctx, input: InferShape<typeof createRuleInput.shape>, call) {
     const { fyo } = ctx;
@@ -308,7 +308,7 @@ export const updatePricingRuleTool: WriteTool = {
   name: 'update_pricing_rule',
   kind: 'write',
   description:
-    'Change a pricing rule: enable or disable it, or change its title, items (replaced as a list), discount, priority, coupon-only flag, limits or dates. Fields left out stay. Returns the rule before and after. Refused if it would make a coupon code naming it point at a rule that is not coupon-only. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`changedWhileOpen`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (the answer then names it in `tillSalesWithoutRecord`).',
+    'Change a pricing rule: enable or disable it, or change its title, items (replaced as a list), discount, priority, coupon-only flag, limits or dates. Fields left out stay. Returns the rule before and after. Refused if it would make a coupon code naming it point at a rule that is not coupon-only. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`changedWhileOpen`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (`salesWithoutRecord` of get_till_session; the answer names it too, in `tillSalesWithoutRecord`).',
   input: updateRuleInput,
   async run(ctx, input: InferShape<typeof updateRuleInput.shape>, call) {
     const { fyo } = ctx;
@@ -571,7 +571,7 @@ export const updateCouponCodeTool: WriteTool = {
   name: 'update_coupon_code',
   kind: 'write',
   description:
-    'Enable or disable a coupon code, move its last day, or change its use limit (not below the uses so far). Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (the answer then names it in `tillSalesWithoutRecord`).',
+    'Enable or disable a coupon code, move its last day, or change its use limit (not below the uses so far). Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (`salesWithoutRecord` of get_till_session; the answer names it too, in `tillSalesWithoutRecord`).',
   input: updateCouponInput,
   async run(ctx, input: InferShape<typeof updateCouponInput.shape>, call) {
     const { fyo } = ctx;

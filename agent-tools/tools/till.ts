@@ -44,7 +44,7 @@ export const getTillSessionTool: ReadTool = {
   name: 'get_till_session',
   kind: 'read',
   description:
-    "#21: one till session: the counts, every sale (with its payments and shipment, returns, and discarded sales with who and why), expected cash per method while open, the batch's till section once requested, and the tie once posted. Read-only.",
+    "#21: one till session: the counts, every sale (with its payments and shipment, returns, and discarded sales with who and why), expected cash per method while open, the batch's till section once requested, and the tie once posted. `salesWithoutRecord`: how many of its sales are from before Pacioli 0.4.59, without a record of their price; a change of a price rule, coupon or loyalty program can stop such a session until it is posted. Read-only.",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return tillSessionView(ctx.fyo, input.name);
