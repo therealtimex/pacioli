@@ -507,17 +507,20 @@ export async function wasMoved(
 }
 
 /**
- * Whether `note`, a posted return, went by the changed lines: it stood before
- * the owner put them back, or they are still changed. Its price, discount or
- * tax can then differ from the invoice's, and nobody chose that.
+ * Those of `returns`, posted ones, that went by the changed lines: they stood
+ * before the owner put them back, or the lines are still changed. Their price,
+ * discount or tax can then differ from the invoice's, and nobody chose that.
+ * Read once for all of them: every posting of a return asks.
  */
 export async function wentByMovedLines(
-  note: Invoice,
-  original: Invoice
-): Promise<boolean> {
+  original: Invoice,
+  returns: Invoice[]
+): Promise<Set<string>> {
+  if (!returns.length) return new Set();
+  const names = returns.map((doc) => doc.name!);
+  if (await linesChanged(original)) return new Set(names);
   const { notes } = await putBackBefore(original);
-  if (notes.has(note.name!)) return true;
-  return linesChanged(original);
+  return new Set(names.filter((name) => notes.has(name)));
 }
 
 /** Whether a line's price, discount or tax isn't as approved. */

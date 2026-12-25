@@ -3,15 +3,16 @@
  * be cancelled any more. The accountant puts that right with a journal entry
  * linked to it (`links`), and the return of all that is left counts the entry.
  *
- * Counted only as a whole: posted, not cancelled, not dated after it, linked to one of the
- * returns and to no other invoice, or it would count for both, and on no other accounts than the lines' and the VAT accounts of
- * the invoice and its returns. Such an entry balances among those, so it can
+ * Counted only as a whole: posted, not cancelled, not dated after it, linked to
+ * one of the returns and to no other invoice, or it would count for both, and
+ * on no other accounts than the lines' and the VAT accounts of the invoice and
+ * its returns. Such an entry balances among those, so it can
  * move an amount from one to the other, and never changes what the customer
  * gets back in all. Its VAT has to be what a return gave too much of, no more.
  */
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 import { ITEM_TABLE } from './approvedLines';
 import type { Invoice } from './Invoice';
 
@@ -54,7 +55,7 @@ export async function countLinkedEntries(
 ): Promise<LinkedEntries> {
   const vat = new Set([...taxes.values()].map(({ account }) => account));
   const lines = new Set(original.items!.map((item) => item.account as string));
-  const day = toCalendarDate(ret.date as Date | string);
+  const day = storedCalendarDate(ret.date as Date | string);
   const out: LinkedEntries = { counted: [], not: [] };
   for (const { others, date, ...entry } of await linkedEntries(
     original,
@@ -197,7 +198,7 @@ async function linkedEntries(
           .map(({ linkedName }) => linkedName),
         left,
         others: others.has(name),
-        date: toCalendarDate(date),
+        date: storedCalendarDate(date),
       });
   }
   return out;

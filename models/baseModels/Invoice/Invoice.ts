@@ -3815,12 +3815,24 @@ export abstract class Invoice extends Transactional {
     }
 
     const earlier = before ?? (await original.getSubmittedReturns(this));
+    // Only quantities first: most returns leave something, and read no more.
+    const units = newAllocation(invoiceLinesOf(original));
+    for (const ret of earlier) allocateReturnLines(units, returnLinesOf(ret));
+    const { leftover } = allocateReturnLines(units, returnLinesOf(this), true);
+    if (
+      leftover.some((l) => l > 1e-9) ||
+      units.remaining.some((r) => r > 1e-9)
+    ) {
+      return null;
+    }
+
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = await postedOwnDiscount(original, this);
+    const wentByMoved = await wentByMovedLines(original, earlier);
     // Issue 192: and each line's own, so it stays on its line.
     // Issue 384: by the ledger, where the lines no longer say it. Its share of
     // a discount on the whole invoice is in that, for each return as well.
-    const nets = await netsToReturn(original, earlier);
+    const nets = await netsToReturn(original, wentByMoved.size > 0);
     const ownDiscount = (original.items ?? []).map((item, i) =>
       nets
         ? item.amount!.abs().sub(nets[i])
@@ -3852,7 +3864,7 @@ export abstract class Invoice extends Transactional {
       // changed: what is left then makes up for that one, more or less.
       if (
         changed.length &&
-        !(await wentByMovedLines(ret, original)) &&
+        !wentByMoved.has(ret.name!) &&
         (changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
           !(await overpaidBy(ret)))
       ) {
@@ -3866,13 +3878,7 @@ export abstract class Invoice extends Transactional {
     const remainingQty = [...state.remaining];
     const remainingAmount = [...state.remainingAmount];
     const mine = returnLinesOf(this);
-    const { leftover, takes } = allocateReturnLines(state, mine, true);
-    if (
-      leftover.some((l) => l > 1e-9) ||
-      state.remaining.some((r) => r > 1e-9)
-    ) {
-      return null;
-    }
+    const { takes } = allocateReturnLines(state, mine, true);
 
     const zero = this.fyo.pesa(0);
     const lineDiscounts = takes.map((list) =>

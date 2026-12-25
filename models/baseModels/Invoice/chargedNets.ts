@@ -13,7 +13,6 @@ import type { Money } from 'pesa';
 import { movedInvoice } from './approvedLines';
 import type { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import type { Invoice } from './Invoice';
-import { wentByMovedLines } from './returnOfMoved';
 
 /**
  * What each line charged, net, where the return of all that is left goes by
@@ -22,17 +21,17 @@ import { wentByMovedLines } from './returnOfMoved';
  */
 export async function netsToReturn(
   original: Invoice,
-  earlier: Invoice[]
+  /** Whether a return before went by changed lines (wentByMovedLines). */
+  wentByMoved: boolean
 ): Promise<Money[] | null> {
   const nets = await chargedNets(original);
   if (nets || !netsOnLines(original)) return nets;
   // Still changed, and the ledger can't tell: the lines don't say it either.
   const moved = await movedInvoice(original);
   if (moved && typeof moved !== 'string' && moved.money) return null;
-  for (const note of earlier)
-    if (await wentByMovedLines(note, original))
-      return (await original.postedBases()).map((base) => base.abs());
-  return null;
+  return wentByMoved
+    ? (await original.postedBases()).map((base) => base.abs())
+    : null;
 }
 
 const netsOnLines = (original: Invoice) =>
