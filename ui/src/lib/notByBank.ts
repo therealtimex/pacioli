@@ -4,6 +4,7 @@
  * returns, and what paying in cash may cost, above the decision.
  */
 import { amt, day } from './format';
+import { vatPeriodWords } from './vatReturn';
 import type { CashCost, NotByBank, NotByBankRow } from './view';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
@@ -36,6 +37,23 @@ export const rowWords = (r: NotByBankRow, t: T): string =>
     day: day(r.day),
     why: reasonWords(r, t),
   });
+
+/** Issue 298: its supplier was named as a foreign contractor too late. */
+export const contractorWords = (
+  r: NotByBankRow,
+  lang: string,
+  t: T
+): string[] =>
+  r.deductedIn
+    ? [
+        t('notByBank.contractorNow', {
+          party: r.party,
+          period: vatPeriodWords(r.deductedIn, lang, (n, year) =>
+            t('vatReturn.changes.quarter', { n, year })
+          ),
+        }),
+      ]
+    : [];
 
 /**
  * After a bill still in time: when it may be paid already, that a later

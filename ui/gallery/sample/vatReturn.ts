@@ -529,3 +529,35 @@ export const VAT_RETURN_CONTRACTORS: VatReturn = {
     },
   ],
 };
+
+/** Issue 298: contractors named, taken off and on other terms too late. */
+export const VAT_RETURN_CONTRACTORS_LATE: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  contractorChanges: {
+    day: '2026-11-20',
+    added: ['Sample Studio Ltd', 'Sample Cloud Inc'],
+    takenOff: ['Sample Survey GmbH'],
+    otherTerms: ['Sample Design Pte'],
+    lines: [
+      { id: '24', before: '8200000.00', now: '5000000.00' },
+      { id: '25', before: '8200000.00', now: '5000000.00' },
+      { id: '36', before: '1900000.00', now: '5100000.00' },
+      { id: '40a', before: '700000.00', now: '3900000.00' },
+      { id: '40', before: '700000.00', now: '3900000.00' },
+    ],
+    message: 'from the server',
+  },
+};
+
+/** Issue 298: marked, but no foreign contractor is chosen for the return. */
+export const VAT_RETURN_CONTRACTORS_NOT_NAMED: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'CONTRACTOR_NOT_NAMED',
+      documents: ['PINV-1012', 'PINV-1019'],
+      vat: '3200000.00',
+      message: 'from the server',
+    },
+  ],
+};

@@ -64,6 +64,7 @@ import {
   FieldIssue,
   validationError,
 } from '../errors';
+import type { FctTerms } from '../fctSetup';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { requireVietnam } from './payroll';
@@ -492,11 +493,16 @@ export const getFctReturnTool: ReadTool = {
 /**
  * `allForms`: reinsurers stay in the figures. The VAT return (01/GTGT) adds
  * the VAT withheld for each contractor whatever form declares their tax.
+ * `contractorsAt`: the parties' marks and terms, in place of those stored now;
+ * the VAT return's alone, to say what it was on an earlier day (issue 298).
  */
 export async function readFctReturn(
   ctx: ToolContext,
   args: Args,
-  { allForms = false }: { allForms?: boolean } = {}
+  {
+    allForms = false,
+    contractorsAt,
+  }: { allForms?: boolean; contractorsAt?: FctTerms } = {}
 ): Promise<unknown> {
   const { fyo } = ctx;
   await requireVietnam(fyo, 'The foreign contractor tax return 01/NTNN', true);
@@ -563,12 +569,16 @@ export async function readFctReturn(
   // Product/UX R5: where a row's values came from, in words.
   const defaultsNote = new Map<string, string>();
   if (hasFctFields(fyo)) {
-    const stored = (await fyo.db.getAllRaw('Party', {
-      fields: ['name', ...FCT_PARTY_FIELDS],
-    })) as Record<string, unknown>[];
-    for (const row of stored) {
-      const party = row.name as string;
-      const d = fctDefaultsOf(row);
+    const stored =
+      contractorsAt ??
+      new Map(
+        (
+          (await fyo.db.getAllRaw('Party', {
+            fields: ['name', ...FCT_PARTY_FIELDS],
+          })) as Record<string, unknown>[]
+        ).map((row) => [row.name as string, fctDefaultsOf(row)])
+      );
+    for (const [party, d] of stored) {
       const c = named.get(party);
       // Only a party marked as a foreign contractor has defaults.
       if (!d.foreignContractor) continue;

@@ -176,7 +176,10 @@ const reloadKeeping = () => view.load({ keep: true });
 useAnswerPurchase(reloadKeeping);
 
 function showChanges() {
-  focusTarget(document.getElementById('vat-return-changes'));
+  focusTarget(
+    document.getElementById('vat-return-changes') ??
+      document.getElementById('vat-return-contractor-changes')
+  );
 }
 function csv() {
   return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
@@ -266,7 +269,7 @@ watch(period, () => {
       <template v-if="ret" #actions>
         <!-- Product/UX, issue 289: whoever exports sees that the figures moved. -->
         <a
-          v-if="ret.changes"
+          v-if="ret.changes || ret.contractorChanges"
           href="#vat-return-changes"
           class="link text-sm"
           data-test="vat-return-changed-cue"

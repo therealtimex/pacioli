@@ -8,6 +8,8 @@ import { defineEntry } from '../types';
 import {
   VAT_RETURN_CHANGED,
   VAT_RETURN_CONTRACTORS,
+  VAT_RETURN_CONTRACTORS_LATE,
+  VAT_RETURN_CONTRACTORS_NOT_NAMED,
   VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
@@ -57,6 +59,28 @@ export default defineEntry({
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           sheet(VAT_RETURN_CONTRACTORS)
         ),
+    },
+    {
+      id: 'contractors-late',
+      kind: 'other',
+      label:
+        'Foreign contractors changed after the last day to file (issue 298)',
+      render: () => sheet(VAT_RETURN_CONTRACTORS_LATE),
+    },
+    {
+      id: 'contractors-late-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_CONTRACTORS_LATE)
+        ),
+    },
+    {
+      id: 'contractors-not-named',
+      kind: 'other',
+      label: 'Suppliers marked as foreign contractors, but none chosen',
+      render: () => sheet(VAT_RETURN_CONTRACTORS_NOT_NAMED),
     },
     {
       id: 'changed-long',

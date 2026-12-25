@@ -3251,10 +3251,22 @@ export default language({
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców, którego Pacioli nie wlicza do [24]: do {vat}. Jeśli poprzednia deklaracja jest już złożona, użyj kwoty z jej pola [43].',
+    'vatReturn.issue.CONTRACTOR_NOT_NAMED':
+      'Te faktury pochodzą od dostawców oznaczonych jako zagraniczni wykonawcy: {vat}. Ich VAT jest w [24] i [25], bo pole „Wpisz VAT zagranicznych wykonawców do [23] i [24]” jest wyłączone. Jeśli firma potrąca VAT tym dostawcom, VAT z ich faktur nie podlega odliczeniu: zaznacz to pole na stronie deklaracji VAT. Jeśli wystawili wietnamską fakturę VAT i nie potrąca się im VAT, poproś agenta o ustawienie ich VAT na „Nie podlega temu VAT”. Jeśli nie masz pewności albo ten okres jest już złożony, najpierw zapytaj księgowego.',
     'vatReturn.issue.contractorEarlier':
       'Wcześniejsze wersje Pacioli uwzględniały VAT ze wszystkich faktur i korekt zakupu od wykonawców, którym firma potrąca VAT. Jeśli deklarację za ten okres złożono z tym VAT, jak najszybciej zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
+    'vatReturn.contractorChanges.title':
+      'Zagraniczni wykonawcy lub ich warunki zmienili się po terminie złożenia deklaracji',
+    'vatReturn.contractorChanges.what':
+      'Wykonawcy zagraniczni w tej deklaracji lub ich warunki zmienili się po terminie jej złożenia ({day}): {changes}. Poniższe pola pokazują deklarację z wykonawcami z tamtego dnia i z obecnymi. Pacioli nie wie, co złożono. Jeśli deklarację złożono według tamtego dnia, zapytaj wkrótce księgowego, czy trzeba ją skorygować. Jeśli złożono ją według obecnego stanu, nie trzeba nic robić.',
+    'vatReturn.contractorChanges.added':
+      'dodano: {parties}',
+    'vatReturn.contractorChanges.takenOff':
+      'usunięto: {parties}',
+    'vatReturn.contractorChanges.otherTerms':
+      'inne warunki: {parties}',
     'vatReturn.changes.what':
       'Ta wersja liczy faktury, które wcześniejsze wersje pomijały lub ujmowały w innych polach, więc {period} się zmienił. „Przedtem” to kwoty, które pokazałaby wersja {version}, a nie zapis tego, co złożono.',
     'vatReturn.changes.filedOrNot':
@@ -9285,6 +9297,8 @@ export default language({
       'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka. Zakupów zapisanych tylko jako zapis w dzienniku nie ma na liście.',
     'notByBank.unread':
       'Pacioli wymienia zakupy nieopłacone przelewem tylko w księgach prowadzonych w đồngach, więc tutaj ich nie sprawdza.',
+    'notByBank.contractorNow':
+      '{party}: firma potrąca teraz VAT temu dostawcy. Jeśli deklaracja za {period} zostanie skorygowana i pominie ten VAT, nie odejmuje się go tutaj drugi raz.',
     'notByBank.reason.paidInCash':
       'zapłacono gotówką {on}',
     'notByBank.reason.pastDue':

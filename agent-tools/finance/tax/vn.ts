@@ -45,6 +45,7 @@ import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { ZERO, Units } from '../../decimal';
 import { AgentToolError } from '../../errors';
+import { fctSetups } from '../../fctSetup';
 import { returnDeadline } from '../../returnDeadline';
 import { vatNotByBankIn } from '../../notByBank';
 import {
@@ -546,11 +547,12 @@ export async function vietnam(
           .toISOString()
           .slice(0, 10);
       // Issue 298: the return leaves the VAT of the contractors' bills out.
+      const setups = fctSetups(fyo);
       const byYear = new Map<string, ContractorsInUse | null>();
       for (const day of [start, ...periods.map((p) => p.from)]) {
         const year = day.slice(0, 4);
         if (!byYear.has(year))
-          byYear.set(year, await savedContractorsInUse(fyo, year));
+          byYear.set(year, await savedContractorsInUse(setups, year));
       }
       const inUseOn = (day: string) => byYear.get(day.slice(0, 4)) ?? null;
       const atStart = inUseOn(start);
@@ -580,9 +582,17 @@ export async function vietnam(
         periods.map((p) => p.key),
         asOf
       );
+      // As the return has them, without the contractors' bills.
+      const bankLists = await Promise.all(
+        periods.map((p, k) => {
+          const by = inUseOn(p.from);
+          return by
+            ? bankListWithout(byBank[k], by, setups, p.kind)
+            : byBank[k];
+        })
+      );
       ans.notByBank = periods.flatMap((p, k) => {
-        const by = inUseOn(p.from);
-        const v = by ? bankListWithout(byBank[k], by) : byBank[k];
+        const v = bankLists[k];
         const rows = v
           ? [
               ...v.off.rows,
@@ -679,12 +689,12 @@ export async function vietnam(
               } to ${to}, by get_vat_return’s ledger classification (offsets, payments and FCT withholdings out), less [22] ${
                 v22 > ZERO ? `(${money(v22)})` : '(0)'
               }${
-                leftOut !== ZERO
+                theirs.vat !== ZERO || theirs.owed !== ZERO
                   ? `, without the VAT on foreign contractors’ bills (${money(
                       theirs.vat
                     )} on 1331, ${money(
                       theirs.owed
-                    )} on 33311), which the return leaves out`
+                    )} on 33311), which the return leaves out; if an entry has taken that VAT off 1331 since, this is too high by it`
                   : ''
               }`,
               date,
@@ -811,7 +821,7 @@ export async function vietnam(
                 before.vat !== ZERO
                   ? `, without up to ${money(
                       before.vat
-                    )} of VAT on foreign contractors’ bills, which the return leaves out of [24]`
+                    )} of VAT on foreign contractors’ bills, which the return leaves out of [24]; if an entry has taken that VAT off 1331 since, this is too high by it`
                   : ''
               }`,
               date: {

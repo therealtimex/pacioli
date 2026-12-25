@@ -112,6 +112,23 @@ export const IN_TIME: NotByBank = {
     payBy: '2026-09-30',
   },
 };
+/** Issue 298: the supplier was named as a foreign contractor too late. */
+export const CONTRACTOR_NOW: NotByBank = {
+  ...NOT_BY_BANK,
+  off: {
+    rows: [
+      row(2, {
+        reason: 'pastDue',
+        on: '2026-09-15',
+        paidBy: [],
+        deductedIn: '2026-08',
+      }),
+    ],
+    total: '500000',
+  },
+  back: none,
+  toCheck: [],
+};
 /** A month with many bills. */
 export const NOT_BY_BANK_MANY: NotByBank = {
   ...NOT_BY_BANK,

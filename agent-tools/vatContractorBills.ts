@@ -19,18 +19,14 @@
 import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import { IMPORT_VAT_ACCOUNT, isUnderCode } from 'models/baseModels/Tax/taxSide';
-import {
-  fctDefaultsOf,
-  FCT_PARTY_FIELDS,
-  hasFctFields,
-} from 'models/regionalModels/vn/fctParty';
-import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
 import { ModelNameEnum } from 'models/types';
 import { dayBefore } from 'models/vatMethod';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import type { Recounted, VatListResult } from 'reports/vn/vatInvoiceList';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
+import { contractorsBy, FctSetups, FctTerms } from './fctSetup';
 import { ledgerDateToISO } from './money';
+import { vatPeriod } from './tools/taxPeriod';
 import type { NotByBankRow, NotByBankView } from './viewTypes';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
@@ -59,22 +55,15 @@ export interface ContractorsInUse {
  * named, the return for contractors lists every marked party too, also one
  * with no payment in the month: all of them are in `listed`.
  */
-export async function contractorsInUse(
-  fyo: Fyo,
+export function contractorsInUse(
+  terms: FctTerms,
   listed: Set<string>,
   /** The terms given in the call, which win over the stored ones. */
   stated: { party: string; vatGroup?: string | null }[]
-): Promise<ContractorsInUse> {
+): ContractorsInUse {
   const parties = new Set(listed);
   const noVat = new Set<string>();
-  if (!listed.size) return { parties, noVat };
-  const group = new Map<string, string | null>();
-  if (hasFctFields(fyo))
-    for (const row of (await fyo.db.getAllRaw(ModelNameEnum.Party, {
-      fields: ['name', ...FCT_PARTY_FIELDS],
-    })) as Record<string, unknown>[]) {
-      group.set(String(row.name), fctDefaultsOf(row).vatGroup);
-    }
+  const group = new Map([...terms].map(([party, d]) => [party, d.vatGroup]));
   for (const c of stated) if (c.vatGroup) group.set(c.party, c.vatGroup);
   for (const party of parties)
     if (group.get(party) === 'notSubject') noVat.add(party);
@@ -222,29 +211,56 @@ export async function contractorVatBefore(
 
 /**
  * The purchases not paid by bank, without the contractors' bills: their VAT
- * isn't deducted in the first place, so it can't be lost, nor deducted again.
- * By the party alone, as the bill can be of an earlier period than the
- * payment, and that list never has a bill with VAT on imports. What a bank
- * payment still saves (`inTime`) stays: the bill's cost needs it too.
+ * isn't deducted in the first place, so it can't be lost. The list never has a
+ * bill with VAT on imports. Not so for a bill whose own period deducted its
+ * VAT, as the contractor wasn't in use when that return was due: it stays in
+ * `off` and `toCheck`, with that period (`deductedIn`), as correcting that
+ * return takes the same VAT off. `back` has none of theirs, whenever they were
+ * named: what can be deducted for a payment now is the VAT withheld from it.
+ * Nor has `toCheck` where it only asks whether VAT comes back: a debit note
+ * for VAT that was off already, or a bill that fell due in an earlier period.
+ * What a bank payment still saves (`inTime`) stays: the cost needs it too.
  */
-export function bankListWithout(
+export async function bankListWithout(
   view: NotByBankView | null,
-  { parties, noVat }: ContractorsInUse
-): NotByBankView | null {
+  { parties, noVat }: ContractorsInUse,
+  /** Null: nothing to compare with, as the contractors were given. */
+  setups: FctSetups | null,
+  kind: 'month' | 'quarter'
+): Promise<NotByBankView | null> {
   if (!view) return view;
+  const theirs = (r: NotByBankRow) =>
+    parties.has(r.party) && !noVat.has(r.party);
+  const then =
+    (await setups?.deductedThen(
+      [...view.off.rows, ...view.toCheck].filter(theirs),
+      kind
+    )) ?? new Map<string, string>();
+  // Due before it was in the books, it comes off in its own period.
+  const comesBack = (r: NotByBankRow, own: string) =>
+    r.reason === 'offTwiceCash' ||
+    (!!r.dueDate && r.dueDate < view.from && vatPeriod(own).toDate < view.from);
   const others = (rows: NotByBankRow[]) =>
-    rows.filter((r) => !parties.has(r.party) || noVat.has(r.party));
-  const summed = (all: NotByBankView['off']) => {
-    const rows = others(all.rows);
+    rows.flatMap((r) => {
+      if (!theirs(r)) return [r];
+      const deductedIn = then.get(r.bill);
+      return deductedIn && !comesBack(r, deductedIn)
+        ? [{ ...r, deductedIn }]
+        : [];
+    });
+  const summed = (all: NotByBankView['off'], rows: NotByBankRow[]) => {
     // Its own total is rounded once; the rows are rounded one by one.
-    if (rows.length === all.rows.length) return all;
+    if (rows.length === all.rows.length) return { ...all, rows };
     const total = rows.reduce((n, r) => n + u(r.vat), ZERO);
     return { rows, total: formatUnits(total, 0) };
   };
   return {
     ...view,
-    off: summed(view.off),
-    back: summed(view.back),
+    off: summed(view.off, others(view.off.rows)),
+    back: summed(
+      view.back,
+      view.back.rows.filter((r) => !theirs(r))
+    ),
     toCheck: others(view.toCheck),
   };
 }
@@ -371,18 +387,55 @@ export async function contractorVatIn(
  * the owner's saved list and, with one on it, every marked party. Null: none.
  */
 export async function savedContractorsInUse(
-  fyo: Fyo,
+  setups: FctSetups,
   year: string
 ): Promise<ContractorsInUse | null> {
-  const { fctContractors } = await savedFctChoices(fyo, year);
-  const listed = new Set<string>();
-  for (const party of fctContractors?.value ?? [])
-    if (await fyo.db.exists(ModelNameEnum.Party, party)) listed.add(party);
-  if (!listed.size) return null;
-  if (hasFctFields(fyo))
-    for (const p of (await fyo.db.getAllRaw(ModelNameEnum.Party, {
-      fields: ['name', 'foreignContractor'],
-    })) as { name: string; foreignContractor?: unknown }[])
-      if (p.foreignContractor) listed.add(p.name);
-  return contractorsInUse(fyo, listed, []);
+  const setup = await setups.at(year);
+  const listed = contractorsBy(setup);
+  return listed.size ? contractorsInUse(setup.terms, listed, []) : null;
+}
+
+/**
+ * The bills of parties marked as foreign contractors, for a return with none
+ * in use: their VAT is in [24], though the mark says that it is withheld. What
+ * is left of each bill after its debit notes of the same period, where that is
+ * above zero: a debit note alone takes back VAT that was deducted.
+ */
+export async function contractorsNotNamed(
+  fyo: Fyo,
+  purchases: VatListResult,
+  terms: FctTerms
+): Promise<{ documents: string[]; vat: Units } | null> {
+  const marked = new Set(
+    [...terms].filter(([, d]) => d.foreignContractor).map(([party]) => party)
+  );
+  const { left } = contractorBills(
+    purchases,
+    contractorsInUse(terms, marked, [])
+  );
+  const notes = left.filter((b) => b.isReturn).map((b) => b.invoice);
+  const of = new Map(
+    notes.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+            fields: ['name', 'returnAgainst'],
+            filters: { name: ['in', notes] },
+          })) as { name: string; returnAgainst?: string | null }[]
+        ).map((r) => [r.name, r.returnAgainst])
+      : []
+  );
+  const rest = new Map<string, Units>();
+  for (const b of left) if (!b.isReturn) rest.set(b.invoice, b.vat);
+  for (const b of left) {
+    const bill = of.get(b.invoice);
+    const at = bill ? rest.get(bill) : undefined;
+    if (bill && at !== undefined) rest.set(bill, at + b.vat);
+  }
+  const bills = [...rest].filter(([, vat]) => vat > ZERO);
+  return bills.length
+    ? {
+        documents: bills.map(([name]) => name),
+        vat: bills.reduce((n, [, vat]) => n + vat, ZERO),
+      }
+    : null;
 }

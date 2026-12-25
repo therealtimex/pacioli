@@ -27,3 +27,27 @@ export async function contractorsAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
 const ranAt = (fyo: Fyo, name: string, at: string) =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
   fyo.db.update('PatchRun', { name, created: new Date(at) } as any);
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { shiftedDate } = require('tests/clock.cjs') as {
+  shiftedDate: (real: DateConstructor, now: () => number) => DateConstructor;
+};
+/**
+ * Issue 298: does this at that moment: what is posted or saved gets its time from the
+ * clock. It stands still, or a slow run would pass midnight; each call is a
+ * millisecond later than the one before, so two saves have an order.
+ */
+let calls = 0;
+export const at = async <T>(
+  moment: string,
+  act: () => Promise<T>
+): Promise<T> => {
+  const real = globalThis.Date;
+  const now = real.parse(moment) + ++calls;
+  globalThis.Date = shiftedDate(real, () => now);
+  try {
+    return await act();
+  } finally {
+    globalThis.Date = real;
+  }
+};

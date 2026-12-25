@@ -5,18 +5,17 @@
  * (finance-architect's words). On the page only: the printed form and the CSV
  * carry the new figures alone.
  */
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
 import { plain } from '../lib/ownerWords';
 import {
-  changedLinesFirst,
   vatPeriodWords,
   type VatReturnChangeCause,
   type VatReturnChanges,
 } from '../lib/vatReturn';
-import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
+import VatReturnChangedLines from './VatReturnChangedLines.vue';
 
 const props = defineProps<{ changes: VatReturnChanges; currency: string }>();
 
@@ -25,11 +24,6 @@ const period = computed(() =>
     t('vatReturn.changes.quarter', { n, year })
   )
 );
-/** Product/UX, issue 289: a long list opens on the key lines. */
-const first = computed(() => changedLinesFirst(props.changes));
-const long = computed(() => first.value.length < props.changes.lines.length);
-const all = ref(false);
-const lines = computed(() => (all.value ? props.changes.lines : first.value));
 /** More invoices than these are in a fold. */
 const DOCUMENTS_SHOWN = 10;
 const money = (v?: string) => amt(v ?? '0', props.currency);
@@ -105,50 +99,7 @@ const typeOf = (c: VatReturnChangeCause) =>
           </component>
         </li>
       </ul>
-      <table class="tbl tbl-statement" data-test="vat-return-changes-lines">
-        <thead>
-          <tr>
-            <th scope="col">{{ t('vatReturn.col.indicator') }}</th>
-            <th scope="col" class="num">
-              {{ t('vatReturn.changes.before') }}
-            </th>
-            <th scope="col" class="num">{{ t('vatReturn.changes.now') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="l in lines" :key="l.id" :data-line="l.id">
-            <th scope="row" class="vat-return-id">[{{ l.id }}]</th>
-            <td class="num">{{ money(l.before) }}</td>
-            <td class="num">{{ money(l.now) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p
-        v-if="long"
-        class="flex flex-wrap items-center gap-2"
-        data-test="vat-return-changes-count"
-      >
-        <span v-if="!all">{{
-          t('vatReturn.changes.some', {
-            shown: String(first.length),
-            count: String(changes.lines.length),
-          })
-        }}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          :aria-expanded="all"
-          data-test="vat-return-changes-all"
-          @click="all = !all"
-          >{{
-            all
-              ? t('vatReturn.changes.showFewer')
-              : t('vatReturn.changes.showAll', {
-                  count: String(changes.lines.length),
-                })
-          }}</Button
-        >
-      </p>
+      <VatReturnChangedLines :lines="changes.lines" :currency="currency" />
       <p>{{ t('vatReturn.changes.filedOrNot') }}</p>
       <p
         v-if="changes.carriedForwardChanged"

@@ -6,6 +6,7 @@ import {
   ANSWERED,
   CASH_YEAR,
   CASH_YEAR_BEFORE,
+  CONTRACTOR_NOW,
   IN_TIME,
   NOT_BY_BANK,
   NOT_BY_BANK_MANY,
@@ -51,6 +52,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Some bills go by an answer',
       render: show([ANSWERED], 'vat', undefined, true),
+    },
+    {
+      id: 'contractor-now',
+      kind: 'other',
+      label: 'The supplier is a foreign contractor now (issue 298)',
+      render: show([CONTRACTOR_NOW], 'vat', undefined, true),
     },
     {
       id: 'cost',

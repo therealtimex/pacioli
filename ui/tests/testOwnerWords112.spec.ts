@@ -254,6 +254,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'CONTRACTOR_BILL_VAT',
       'CONTRACTOR_VAT_INVOICE',
       'CONTRACTOR_OWN_VAT',
+      'CONTRACTOR_NOT_NAMED',
       'SALES_ON_PURCHASE_VAT',
       'SALES_ON_PURCHASE_VAT_COUNTED',
       'SALES_ON_OWN_TEMPLATE',
@@ -266,6 +267,8 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         if (notes && code.startsWith('BILLS_VAT_')) continue;
         // Alone, a contractor's debit note is a CONTRACTOR_BILL_VAT.
         if (notes && code === 'CONTRACTOR_VAT_INVOICE') continue;
+        // Only bills are named there.
+        if (notes && code === 'CONTRACTOR_NOT_NAMED') continue;
         const { text, links } = await show({ ...issue, code, notes });
         const what = `${type} ${code}${notes ? ', notes' : ''}`;
         t.ok(

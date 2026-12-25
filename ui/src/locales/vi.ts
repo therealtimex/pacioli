@@ -2995,10 +2995,22 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai kỳ trước, hãy dùng chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.CONTRACTOR_NOT_NAMED':
+      'Các hóa đơn này là của nhà cung cấp được đánh dấu là nhà thầu nước ngoài: {vat}. Thuế GTGT của các hóa đơn này đang có trong chỉ tiêu [24] và [25] vì ô “Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]” đang tắt. Nếu bạn giữ lại và nộp thay thuế GTGT cho họ thì thuế GTGT trên hóa đơn của họ không được khấu trừ: hãy đánh dấu ô đó trên trang tờ khai thuế GTGT. Nếu họ đã giao cho bạn hóa đơn GTGT của Việt Nam và bạn không phải nộp thay thuế GTGT, hãy nhờ trợ lý đặt thuế GTGT của họ thành “Không thuộc diện chịu thuế GTGT này”. Nếu chưa chắc, hoặc đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
     'vatReturn.issue.contractorEarlier':
       'Các phiên bản Pacioli trước đã tính thuế GTGT trên mọi hóa đơn và chứng từ trả lại hàng mua của các nhà thầu mà bạn giữ lại và nộp thay thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này có tính số thuế đó, hãy sớm hỏi kế toán có cần khai bổ sung không.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Một kỳ trước đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38].',
+    'vatReturn.contractorChanges.title':
+      'Nhà thầu nước ngoài hoặc điều khoản của họ đã thay đổi sau hạn nộp tờ khai',
+    'vatReturn.contractorChanges.what':
+      'Nhà thầu nước ngoài của tờ khai này, hoặc điều khoản của họ, đã thay đổi sau hạn nộp ({day}): {changes}. Các chỉ tiêu dưới đây cho thấy tờ khai theo các nhà thầu của ngày đó và theo hiện nay. Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp theo số liệu của ngày đó, hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn đã nộp theo số liệu hiện nay thì không cần làm gì thêm.',
+    'vatReturn.contractorChanges.added':
+      'thêm: {parties}',
+    'vatReturn.contractorChanges.takenOff':
+      'bỏ: {parties}',
+    'vatReturn.contractorChanges.otherTerms':
+      'đổi điều khoản: {parties}',
     'vatReturn.changes.what':
       'Phiên bản này tính cả những hóa đơn mà các phiên bản trước bỏ sót hoặc đưa vào chỉ tiêu khác, nên số liệu của {period} đã thay đổi. “Trước” là số mà phiên bản {version} sẽ hiển thị, không phải số bạn đã nộp.',
     'vatReturn.changes.filedOrNot':
@@ -8608,6 +8620,8 @@ export default language({
       'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt). Khoản mua chỉ ghi bằng bút toán không có trong danh sách.',
     'notByBank.unread':
       'Pacioli chỉ nêu các khoản mua không trả qua ngân hàng khi sổ sách ghi bằng đồng, nên các khoản này chưa được kiểm tra.',
+    'notByBank.contractorNow':
+      'Nay bạn giữ lại và nộp thay thuế GTGT cho {party}. Nếu tờ khai của {period} đã được khai bổ sung và bỏ số thuế GTGT này thì không phải trừ số đó ở đây nữa.',
     'notByBank.reason.paidInCash':
       'trả bằng tiền mặt ngày {on}',
     'notByBank.reason.pastDue':

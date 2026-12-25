@@ -3069,10 +3069,22 @@ export default language({
       'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       '[22] comes from your books. It can still hold VAT from bills of foreign contractors that Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
+    'vatReturn.issue.CONTRACTOR_NOT_NAMED':
+      'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
     'vatReturn.issue.contractorEarlier':
       'Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT you withhold. If you filed this period with that VAT counted, ask your accountant soon whether it needs a supplementary return.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
+    'vatReturn.contractorChanges.title':
+      'Foreign contractors or their terms changed after the filing deadline',
+    'vatReturn.contractorChanges.what':
+      'The foreign contractors of this return, or their terms, changed after its filing deadline ({day}): {changes}. The lines below show the return with the contractors as they were on that day, and as they are now. Pacioli doesn’t know what you filed. If you filed it as it was on that day, ask your accountant soon whether it needs a supplementary return. If you filed it as it is now, nothing is left to do.',
+    'vatReturn.contractorChanges.added':
+      'added: {parties}',
+    'vatReturn.contractorChanges.takenOff':
+      'taken off: {parties}',
+    'vatReturn.contractorChanges.otherTerms':
+      'other terms: {parties}',
     'vatReturn.changes.what':
       'This version counts invoices that earlier versions left out or put on other lines, so {period} has changed. “Before” is what version {version} would have shown. It isn’t a record of what you filed.',
     'vatReturn.changes.filedOrNot':
@@ -8798,6 +8810,8 @@ export default language({
       'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash. Purchases entered only as a journal entry aren’t listed.',
     'notByBank.unread':
       'Pacioli names purchases not paid by bank only in books kept in đồng, so these weren’t checked.',
+    'notByBank.contractorNow':
+      'You withhold VAT for {party} now. If the return for {period} is corrected and leaves out this VAT, it doesn’t come off here as well.',
     'notByBank.reason.paidInCash':
       'paid in cash on {on}',
     'notByBank.reason.pastDue':

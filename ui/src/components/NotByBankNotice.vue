@@ -9,6 +9,7 @@ import { computed, inject, nextTick, onMounted, ref, watch } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, day } from '../lib/format';
 import {
+  contractorWords,
   hasNotByBank,
   inTimeWords,
   reasonCounts,
@@ -196,7 +197,11 @@ const documents = (r: NotByBankRow) => [
   ...(r.drafts ?? []),
 ];
 const words = (r: NotByBankRow) =>
-  [rowWords(r, t), ...inTimeWords(r, props.views[0].to, t)].join(' ');
+  [
+    rowWords(r, t),
+    ...contractorWords(r, session.lang, t),
+    ...inTimeWords(r, props.views[0].to, t),
+  ].join(' ');
 const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
 </script>
 

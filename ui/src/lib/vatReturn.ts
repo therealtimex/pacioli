@@ -149,15 +149,29 @@ const CHANGED_LINES_SHOWN = 9;
 const KEY_LINES = ['22', '23', '24', '25', '32', '33', '40', '43'];
 
 /** The changed lines to show first: all, or the key ones of a long list. */
-export function changedLinesFirst(c: VatReturnChanges) {
-  return c.lines.length > CHANGED_LINES_SHOWN
-    ? c.lines.filter((l) => KEY_LINES.includes(l.id))
-    : c.lines;
+export function changedLinesFirst(lines: VatReturnChanges['lines']) {
+  return lines.length > CHANGED_LINES_SHOWN
+    ? lines.filter((l) => KEY_LINES.includes(l.id))
+    : lines;
+}
+
+/** Issue 298: the contractors, or their terms, changed after the deadline. */
+export interface VatReturnContractorChanges {
+  /** The return's last day to file. */
+  day: string;
+  added: string[];
+  takenOff: string[];
+  otherTerms: string[];
+  /** `before`: with the contractors as they were on that day. */
+  lines: VatReturnChanges['lines'];
+  message: string;
 }
 
 export interface VatReturn extends VatFctPart {
   /** Issues 289, 291: only when the period differs from earlier versions. */
   changes?: VatReturnChanges;
+  /** Issue 298: only when a line differs. */
+  contractorChanges?: VatReturnContractorChanges;
   /** issue 116: days in tax group 1 or 2, which the figures include. */
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: days on the direct method, which the figures include too. */
@@ -337,6 +351,7 @@ const SIDE_CODES = [
   'CONTRACTOR_VAT_INVOICE',
   'CONTRACTOR_OWN_VAT',
   'CONTRACTOR_VAT_IN_22',
+  'CONTRACTOR_NOT_NAMED',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',

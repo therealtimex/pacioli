@@ -608,6 +608,15 @@ test('298: the calendar, with such a bill from before its first month', async (t
       Object.fromEntries(figures),
       `${name}: each month its own, on ${asOf}`
     );
+    // What isn't seen is said, in the opening and the month still running.
+    for (const o of r.obligations as Any[])
+      if (o.kind === 'VAT' && /leaves out/.test(o.source))
+        t.ok(
+          /if an entry has taken that VAT off 1331 since, this is too high by it/.test(
+            o.source
+          ),
+          `${name}: ${o.id}`
+        );
     const tie = r.ties.find((x: Any) => x.queue === 'vn-vat');
     t.deepEqual(
       [Number(tie.difference), tie.ties, Number(tie.contractorVat)],
@@ -621,21 +630,37 @@ test('298: the calendar, with such a bill from before its first month', async (t
   await owed.sell('2026-07-04', 2000000);
   await owed.buy('Contractor', '2026-07-05', ['VAT-10-IN', 5000000]);
   await owed.buy('Contractor', '2026-07-06', ['Abroad', 3000000]);
-  // VAT withheld for the contractor: foreign contractor tax, not in the opening.
-  const withheld = owed.fyo.doc.getNewDoc('JournalEntry', {
-    entryType: 'Journal Entry',
-    date: dateFromISO('2026-07-20'),
-    accounts: [
-      {
-        account: owed.acc('331'),
-        party: 'Contractor',
-        debit: owed.fyo.pesa(50000),
-      },
-      { account: owed.acc('33311'), credit: owed.fyo.pesa(50000) },
-    ],
-  } as Any) as Any;
-  await withheld.sync();
-  await withheld.submit();
+  // VAT withheld for the contractor, then paid in part and corrected in part:
+  // foreign contractor tax, and none of it is in the opening.
+  const entry = async (
+    date: string,
+    amount: number,
+    debit: string,
+    credit: string,
+    withheld?: string
+  ) => {
+    const doc = owed.fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: dateFromISO(date),
+      accounts: [
+        {
+          account: owed.acc(debit),
+          ...(debit === '331' ? { party: 'Contractor' } : {}),
+          debit: owed.fyo.pesa(amount),
+        },
+        { account: owed.acc(credit), credit: owed.fyo.pesa(amount) },
+      ],
+      ...(withheld
+        ? { links: [{ linkedType: 'JournalEntry', linkedName: withheld }] }
+        : {}),
+    } as Any) as Any;
+    await doc.sync();
+    await doc.submit();
+    return doc.name as string;
+  };
+  const withheld = await entry('2026-07-20', 50000, '331', '33311');
+  await entry('2026-07-28', 30000, '33311', '1121', withheld);
+  await entry('2026-07-29', 5000, '33311', '711', withheld);
   for (const month of ['08', '09']) {
     await owed.sell(`2026-${month}-04`, 9000000);
     // On 1331 and on 33311: the books' [22] has nothing more of it.
@@ -646,6 +671,13 @@ test('298: the calendar, with such a bill from before its first month', async (t
   const august: [string, number] = ['2026-08', 900000];
   // All on 1331: 33311 has the services' as foreign contractor tax.
   await calendar(owed, '2026-08-20', [opening, august], 1100000, 'owed');
+  t.deepEqual(
+    (await calendarOf(owed.fyo, { asOf: '2026-08-20' })).obligations
+      .filter((o: Any) => /too high by it/.test(o.source))
+      .map((o: Any) => o.id),
+    ['vn-vat-2026-08', 'vn-vat-opening'],
+    'both say what they can’t see'
+  );
   for (const asOf of ['2026-09-20', '2026-10-01'])
     await calendar(
       owed,
@@ -685,6 +717,19 @@ test('298: the calendar, with such a bill from before its first month', async (t
     500000,
     'the return says that its own [22] holds it'
   );
+  // A contractor for whom no VAT is withheld: what their bill puts on 33311
+  // is no part of the VAT left out, so the books' [22] keeps it.
+  const august22 = async () => {
+    const { obligations } = await calendarOf(credit.fyo, {
+      asOf: '2026-08-20',
+    });
+    return obligations
+      .filter((o: Any) => o.id === 'vn-vat-2026-08')
+      .map((o: Any) => Number(o.amount));
+  };
+  t.deepEqual(await august22(), [500000]);
+  await credit.buy('Has an office here', '2026-07-07', ['Abroad', 1000000]);
+  t.deepEqual(await august22(), [500000], 'as before that bill');
 });
 
 test('298: closes', async (t) => {

@@ -31,6 +31,7 @@ import Card from './ui/Card.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
 import TaxDueLine from './TaxDueLine.vue';
 import VatReturnChanges from './VatReturnChanges.vue';
+import VatReturnContractorChanges from './VatReturnContractorChanges.vue';
 
 const props = defineProps<{
   ret: VatReturn;
@@ -232,6 +233,11 @@ onBeforeUnmount(() => {
     <VatReturnChanges
       v-if="ret.changes"
       :changes="ret.changes"
+      :currency="ret.currency"
+    />
+    <VatReturnContractorChanges
+      v-if="ret.contractorChanges"
+      :changes="ret.contractorChanges"
       :currency="ret.currency"
     />
 

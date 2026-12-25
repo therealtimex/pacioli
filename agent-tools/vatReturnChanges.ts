@@ -210,6 +210,29 @@ export const contractorChangeWords = (
       '; '
     )}. "Before" isn't a record of what was filed, so ask the owner. If the return was filed with that VAT counted, what was declared or carried forward may be wrong by it: ask the accountant soon whether it needs a supplementary return, before the tax office announces an inspection.`;
 
+/** Issue 298: the contractors, or their terms, changed after the deadline. */
+export const contractorSetupWords = (
+  day: string,
+  change: { added: string[]; takenOff: string[]; otherTerms: string[] },
+  lines: { id: string; before: string; now: string }[]
+) =>
+  `The foreign contractors of this return, or their terms, changed after its filing deadline (${day}): ${(
+    [
+      ['added', change.added],
+      ['taken off', change.takenOff],
+      ['other terms', change.otherTerms],
+    ] as const
+  )
+    .filter(([, names]) => names.length)
+    .map(([what, names]) => `${what}: ${names.join(', ')}`)
+    .join(
+      '; '
+    )}. With the contractors as they were on that day, and as they are now: ${lines
+    .map((l) => `[${l.id}] ${l.before} then, ${l.now} now`)
+    .join(
+      '; '
+    )}. Pacioli doesn't know what was filed, so ask the owner. If it was filed as it was on that day, ask the accountant soon whether it needs a supplementary return. If it was filed as it is now, nothing is left to do.`;
+
 /** The period's figures by both rules; null when nothing differs. */
 export function vatReturnChanges(
   period: string,

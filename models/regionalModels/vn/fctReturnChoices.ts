@@ -67,10 +67,12 @@ const dayOf = (v: unknown, timeZone: string): string | null => {
  * The choices in force for `year`: the contractors saved for it or carried
  * from the nearest earlier year saved; the payments saved for it. A list
  * saved empty is `value: []` (the owner's "none"); never saved is null.
+ * With `day`, as they were at its end, in the company's time zone.
  */
 export async function savedFctChoices(
   fyo: Fyo,
-  year: string | number
+  year: string | number,
+  day?: string
 ): Promise<SavedFctChoices> {
   const out: SavedFctChoices = { fctContractors: null, fctPayments: null };
   if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return out;
@@ -92,6 +94,7 @@ export async function savedFctChoices(
       return (
         r.choice === choice &&
         Number.isInteger(ry) &&
+        (!day || (dayOf(r.created, zone) ?? '') <= day) &&
         (choice === 'fctContractors' ? ry <= y : ry === y)
       );
     });

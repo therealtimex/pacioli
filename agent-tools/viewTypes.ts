@@ -1404,6 +1404,11 @@ export interface NotByBankRow {
   account?: string;
   /** The entry pays partly in cash, so it takes no answer as it is. */
   withCash?: true;
+  /**
+   * Issue 298: the supplier is a foreign contractor in use now, but wasn't
+   * when the return of this period was due, which deducted the bill's VAT.
+   */
+  deductedIn?: string;
   /** Paid by bank by this day, the part keeps its VAT. */
   payBy?: string;
   /** The supplier was paid for no bill: it may have been for this one. */

@@ -9,6 +9,7 @@ import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { bankListWithout } from '../vatContractorBills';
 import type { NotByBankView } from '../viewTypes';
+import { at as onDay } from './vatReturnMoment';
 import { accountName as at, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -122,16 +123,88 @@ test('298 USD: one bill with both', async (t) => {
     'with no contractor in use, as before'
   );
 });
-test('298: the list of purchases not paid by bank keeps its own total', (t) => {
+test('298 USD: a rate that only the contractors of then need', async (t) => {
+  const save = (value: string[]) =>
+    fyo.doc
+      .getNewDoc('FctReturnChoice', {
+        year: '2026',
+        choice: 'fctContractors',
+        value: JSON.stringify(value),
+        approverId: 'Owner',
+        reason: 'test',
+        actionId: 'x',
+      } as Any)
+      .sync();
+  const withheld = await onDay('2026-08-10T03:00:00.000Z', async () => {
+    // Left out by the contractors of then, so a line would differ.
+    await buy('2026-07-05', ['VAT-10-IN', 10000000]);
+    const doc = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: dateFromISO('2026-07-10'),
+      accounts: [
+        { account: at('331'), party: 'Contractor', debit: fyo.pesa(400) },
+        { account: at('33311'), credit: fyo.pesa(20) },
+        { account: at('1121'), credit: fyo.pesa(380) },
+      ],
+    }) as Any;
+    await doc.sync();
+    await doc.submit();
+    await save(['Contractor']);
+    return doc.name as string;
+  });
+  await onDay('2026-09-10T03:00:00.000Z', () => save([]));
+  const july = () =>
+    onDay(
+      '2026-12-10T03:00:00.000Z',
+      async () =>
+        (
+          await invokeAgentTool(fyo, 'get_vat_return', {
+            period: '2026-07',
+            carriedForwardIn: '0',
+          })
+        ).result as Any
+    );
+  const r = await july();
+  t.equal(r.contractorChanges, undefined, 'without it, nothing is compared');
+  t.equal(line(r, '24'), 1000000, 'and the return isn’t refused');
+  await invokeAgentTool(fyo, 'set_vnd_rates', {
+    idempotencyKey: 't298-vnd-rate-1',
+    agentId: 'agent',
+    reason: 'the bank rate on the day',
+    rates: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: withheld,
+        rate: '25000',
+        source: 'Sample bank, on the day',
+      },
+    ],
+  });
+  const { contractorChanges: c } = await july();
+  t.deepEqual(c.takenOff, ['Contractor']);
+  t.deepEqual(
+    c.lines
+      .filter((l: Any) => l.id === '24')
+      .map((l: Any) => [Number(l.before), Number(l.now)]),
+    [[500000, 1000000]],
+    'in VND, by the rate'
+  );
+});
+test('298: the list of purchases not paid by bank keeps its own total', async (t) => {
   // Three parts of 10.4 each: the list rounds their sum, not each of them.
   const rows = ['A', 'B', 'C'].map((party) => ({ party, vat: '10' }));
   const part = { rows, total: '31' };
   const view = { off: part, back: part, toCheck: rows } as Any as NotByBankView;
   const without = (...parties: string[]) =>
-    bankListWithout(view, { parties: new Set(parties), noVat: new Set() })!;
-  t.deepEqual(without(), view, 'no contractor in use');
-  t.deepEqual(without('D'), view, 'none of the bills is a contractor’s');
-  const less = without('B');
+    bankListWithout(
+      view,
+      { parties: new Set(parties), noVat: new Set() },
+      null,
+      'month'
+    ) as Promise<NotByBankView>;
+  t.deepEqual(await without(), view, 'no contractor in use');
+  t.deepEqual(await without('D'), view, 'none of the bills is a contractor’s');
+  const less = await without('B');
   for (const k of ['off', 'back'] as const)
     t.deepEqual(
       [less[k].rows.map((r) => r.party), Number(less[k].total)],
