@@ -113,6 +113,16 @@ import {
   assertWouldCancel,
   assertWouldPost,
 } from './postingTrial';
+import {
+  assertCancelApprovable,
+  assertRejectedNotNamed,
+  assertRejectionNamed,
+  assertWaited,
+  cancelOverruled,
+  cancelRejected,
+  overruledBy,
+  rejectedBefore as rejectedBeforeOf,
+} from './rejectedCancels';
 import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
   assertInvoiceApprovable,
@@ -2005,7 +2015,17 @@ export async function describeApproval(
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);
-  const unused = await unusedOf(fyo, a, documentStatus, options.siblings);
+  // Issue 328: a cancel's requests, read once.
+  const siblings =
+    options.siblings ??
+    (a.action === 'cancel'
+      ? await listApprovalRecords(fyo, {
+          schemaName: a.schemaName,
+          name: a.name,
+          action: a.action,
+        })
+      : undefined);
+  const unused = await unusedOf(fyo, a, documentStatus, siblings);
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signatureCheck === 'invalid') {
     effectiveStatus = 'invalid';
@@ -2056,7 +2076,9 @@ export async function describeApproval(
     // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
     draftedForName: await credentialNameOf(fyo, a.draftedFor),
     askedBy: a.askedBy,
-    ...(await requestChain(fyo, a, token, options.siblings)),
+    ...(await requestChain(fyo, a, token, siblings)),
+    // Issue 328: read live, not signed.
+    ...rejectedBeforeOf(a, siblings ?? [], documentStatus === 'Submitted'),
     selfApproved: a.selfApproved,
     decision: a.decidedAt
       ? {
@@ -2528,21 +2550,18 @@ async function assertExportRequestable(doc: Doc): Promise<void> {
   }
 }
 
-/** The same content was rejected: why it isn't asked for again, and what to do. */
+/**
+ * The same draft was rejected: why it isn't asked for again, and what to do.
+ * A cancel may be (issue 328, rejectedCancels.ts).
+ */
 function rejectedBefore(a: ApprovalRecord): AgentToolError {
-  const what = `${a.schemaName} ${a.name}`;
-  const cancel = a.action === 'cancel';
   return new AgentToolError(
     'APPROVAL_REJECTED',
-    `name: ${
-      cancel ? `the cancel of ${what}` : `${what} with this exact content`
-    } was rejected in ${a.id} by ${a.approverId ?? 'the approver'} (${
+    `name: ${a.schemaName} ${a.name} with this exact content was rejected in ${
+      a.id
+    } by ${a.approverId ?? 'the approver'} (${
       a.decisionReason ?? 'no reason given'
-    }). ${
-      cancel
-        ? "It can't be asked for again. Tell the owner."
-        : 'Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.'
-    }`,
+    }). Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.`,
     { field: 'name', approvalId: a.id, contentHash: a.contentHash }
   );
 }
@@ -2569,9 +2588,18 @@ export async function requestApproval(
      * (unsigned, shown with the request; draftedBy is the drafter).
      */
     askedBy?: string | null;
+    /** Issue 328: the newest rejection, to ask for a cancel again after it. */
+    rejected?: string | null;
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
+  const again = {
+    schemaName: args.schemaName,
+    name: args.name,
+    reason: args.reason,
+    rejected: args.rejected ?? null,
+  };
+  if (action !== 'cancel') assertRejectedNotNamed(again.rejected);
   // #87 (verifier-2 r118): a UI draft's maker is the person its first UI
   // request recorded. Asking again, whoever asks (the caller stays in
   // requestedBy), keeps that person, so the second-approver rule reads
@@ -2618,22 +2646,23 @@ export async function requestApproval(
 
   if (action === 'cancel') {
     // Issue 328: a rejected one first. What stands in its way now is not to be
-    // cleared for a request that can't be made.
-    const same = (
-      await listApprovalRecords(fyo, {
-        schemaName: args.schemaName,
-        name: args.name,
-        action,
-      })
-    ).filter(
-      (a) => a.contentHash === contentHashOf(approvalContent(doc, action))
-    );
-    const rejected = same.find((a) => a.status === 'rejected');
+    // cleared before the rejection has been read. An open request is returned
+    // below as it is, whatever was rejected.
+    const all = await listApprovalRecords(fyo, {
+      schemaName: args.schemaName,
+      name: args.name,
+      action,
+    });
+    const hash = contentHashOf(approvalContent(doc, action));
     if (
-      rejected &&
-      !same.some((a) => a.status === 'pending' || a.status === 'approved')
+      !all.some(
+        (a) =>
+          a.contentHash === hash &&
+          (a.status === 'pending' ||
+            (a.status === 'approved' && !overruledBy(a, all)))
+      )
     )
-      throw rejectedBefore(rejected);
+      await assertRejectionNamed(fyo, again, all);
     const payments = await livePaymentsOf(fyo, doc);
     if (payments.length)
       throw livePaymentsError(args.schemaName, args.name, payments);
@@ -2780,13 +2809,12 @@ export async function requestApproval(
   // #11: an agent's request and a person's UI request never stand in for
   // each other (each is posted by its own path), so each path reuses and
   // supersedes only its own; a UI request only the same person's.
-  const existing = (
-    await listApprovalRecords(fyo, {
-      schemaName: args.schemaName,
-      name: args.name,
-      action,
-    })
-  ).filter((a) =>
+  const all = await listApprovalRecords(fyo, {
+    schemaName: args.schemaName,
+    name: args.name,
+    action,
+  });
+  const existing = all.filter((a) =>
     draftedBy ? samePrincipal(a.draftedBy, draftedBy) : !a.draftedBy
   );
 
@@ -2819,6 +2847,9 @@ export async function requestApproval(
       (await refusalUnder(fyo, rules!, [{ ...judged, asked: askedOf(a) }], a))
     )
       notMet.add(a.id);
+  // Issue 328: nor one that a rejection has overruled.
+  for (const a of sameContent)
+    if (a.status === 'approved' && overruledBy(a, all)) notMet.add(a.id);
   const open = sameContent.find(
     (a) =>
       !lapsedIds.has(a.id) &&
@@ -2826,7 +2857,7 @@ export async function requestApproval(
       ((a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
         (a.status === 'approved' &&
           !(token && passedOverOnRequest(approvalSignatureCheck(token, a))) &&
-          // Issue 359: nor one that the approval rules don't let post.
+          // Issues 359, 328: nor one the gate would refuse.
           !notMet.has(a.id)))
   );
   // As it stands among the requests: an open one where it was asked for.
@@ -2850,53 +2881,68 @@ export async function requestApproval(
     return { record: open, created: false, superseded: [] };
   }
 
-  const rejected = sameContent.find((a) => a.status === 'rejected');
+  const rejected =
+    action !== 'cancel' && sameContent.find((a) => a.status === 'rejected');
   if (rejected) throw rejectedBefore(rejected);
 
-  const superseded: string[] = [];
-  for (const a of existing) {
-    if (a.status === 'pending') {
-      await update(fyo, a.id, { status: 'superseded' });
-      superseded.push(a.id);
+  const make = async () => {
+    const superseded: string[] = [];
+    for (const a of existing) {
+      if (a.status === 'pending') {
+        await update(fyo, a.id, { status: 'superseded' });
+        superseded.push(a.id);
+      }
     }
-  }
 
-  const id = await nextApprovalId(fyo);
-  await fyo.doc
-    .getNewDoc(
-      AGENT_APPROVAL,
-      {
-        name: id,
-        referenceType: args.schemaName,
-        referenceName: args.name,
-        action,
-        status: 'pending',
-        contentHash,
-        snapshot: JSON.stringify(content),
-        ...(posting ? { posting: JSON.stringify(posting) } : {}),
-        requestedBy: args.agentId,
-        requestReason: args.reason,
-        requestKey: args.key,
-        ...(draftedBy ? { draftedBy } : {}),
-        ...(draftedFor ? { draftedFor } : {}),
-        ...(draftedBy && args.askedBy?.trim()
-          ? { askedBy: args.askedBy.trim() }
-          : {}),
-        ...(replacement ? { replacement: JSON.stringify(replacement) } : {}),
-        // #101 part 3 (agent r203b2, Product/UX S3-2): a shareholder
-        // distribution's checks, for the owner's card: display only, read
-        // after contentHash and the posting, and outside the signature.
-        ...(distributionChecks
-          ? { distributionChecks: JSON.stringify(distributionChecks) }
-          : {}),
-        // What a later document's rules add up; outside the signature.
-        ...(rules ? (await countedColumns(fyo, [judged]))[0] : {}),
-      },
-      false
-    )
-    .sync();
+    const id = await nextApprovalId(fyo);
+    await fyo.doc
+      .getNewDoc(
+        AGENT_APPROVAL,
+        {
+          name: id,
+          referenceType: args.schemaName,
+          referenceName: args.name,
+          action,
+          status: 'pending',
+          contentHash,
+          snapshot: JSON.stringify(content),
+          ...(posting ? { posting: JSON.stringify(posting) } : {}),
+          requestedBy: args.agentId,
+          requestReason: args.reason,
+          requestKey: args.key,
+          ...(draftedBy ? { draftedBy } : {}),
+          ...(draftedFor ? { draftedFor } : {}),
+          ...(draftedBy && args.askedBy?.trim()
+            ? { askedBy: args.askedBy.trim() }
+            : {}),
+          ...(replacement ? { replacement: JSON.stringify(replacement) } : {}),
+          // #101 part 3 (agent r203b2, Product/UX S3-2): a shareholder
+          // distribution's checks, for the owner's card: display only, read
+          // after contentHash and the posting, and outside the signature.
+          ...(distributionChecks
+            ? { distributionChecks: JSON.stringify(distributionChecks) }
+            : {}),
+          // What a later document's rules add up; outside the signature.
+          ...(rules ? (await countedColumns(fyo, [judged]))[0] : {}),
+        },
+        false
+      )
+      .sync();
 
-  return { record: (await getApproval(fyo, id))!, created: true, superseded };
+    return { record: (await getApproval(fyo, id))!, created: true, superseded };
+  };
+  if (action !== 'cancel') return make();
+  // Issue 328: the rejections are counted where the new request is made.
+  return withDbTransaction(fyo, async () => {
+    const now = await listApprovalRecords(fyo, {
+      schemaName: args.schemaName,
+      name: args.name,
+      action,
+    });
+    await assertRejectionNamed(fyo, again, now);
+    await assertWaited(fyo, again, now);
+    return make();
+  });
 }
 
 /**
@@ -3218,6 +3264,19 @@ export async function decideApproval(
   // budget it revises is still in force.
   if (input.decision === 'approve' && approval.schemaName === BUDGET)
     await assertBudgetApprovable(fyo, id, doc, input.approverKind);
+
+  // Issue 328: nor a cancel that a person rejected, by a Delegate.
+  if (input.decision === 'approve' && approval.action === 'cancel')
+    await assertCancelApprovable(
+      fyo,
+      approval,
+      input.approverKind,
+      await listApprovalRecords(fyo, {
+        schemaName: approval.schemaName,
+        name: approval.name,
+        action: 'cancel',
+      })
+    );
 
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
@@ -3818,6 +3877,7 @@ export async function findCurrentApproval(
   // words to approve it again if nothing else posts.
   let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
   let rulesNotMet: AgentToolError | null = null;
+  let overruled: AgentToolError | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
     const check = await checkedWithRules(
@@ -3842,6 +3902,13 @@ export async function findCurrentApproval(
         }; request a new approval.`,
         { ...base, approvalId: candidate.id }
       );
+    }
+    // Issue 328: nor a cancel that was rejected later, or by a person when
+    // only a Delegate approved it. `all`: from both ways of asking.
+    const over = await cancelOverruled(fyo, candidate, all, base);
+    if (over) {
+      overruled ??= over;
+      continue;
     }
     await assertSelfApprovalAllowed(fyo, candidate, base);
     const refused = await args.refusedByRules?.(candidate, askedOf(candidate));
@@ -3874,6 +3941,11 @@ export async function findCurrentApproval(
       { ...base, approvalId: latest.id }
     );
   }
+
+  if (overruled) throw overruled;
+
+  if (latest?.status === 'rejected' && action === 'cancel')
+    throw await cancelRejected(fyo, { schemaName, name }, all, base);
 
   if (latest?.status === 'rejected') {
     throw new AgentToolError(

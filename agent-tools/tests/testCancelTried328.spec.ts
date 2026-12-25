@@ -2,7 +2,9 @@
  * Issue 328: a cancel is tried when it is asked for, as far as the gate, and
  * again when it is approved, by the code that cancels later. One that would be
  * refused is never approved, the trial leaves nothing behind, and no refusal
- * tells anybody to reject a request that can't be asked for again.
+ * tells anybody to reject it: waiting is shorter than asking again. One that
+ * was rejected can be asked for again, and then cancels as after a first yes
+ * (the rest of that: testCancelAskedAgain328.spec.ts).
  *
  * All names and figures are made up.
  */
@@ -10,6 +12,7 @@ import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
+import { withDbTransaction } from 'models/dbTransaction';
 import test, { Test } from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval, getApproval } from '../approvals';
@@ -71,6 +74,17 @@ const post = async (schemaName: string, name: string) => {
 const ask = async (schemaName: string, name: string) =>
   (await write('request_approval', { schemaName, name, action: 'cancel' }))
     .approval.id as string;
+/** Asked for again after `rejected`, with what is different now. */
+const askAgain = async (schemaName: string, name: string, rejected: string) =>
+  (
+    await write('request_approval', {
+      schemaName,
+      name,
+      action: 'cancel',
+      rejected,
+      reason: 'the way is clear now',
+    })
+  ).approval.id as string;
 const undo = (schemaName: string, name: string) =>
   write('cancel_document', { schemaName, name });
 const cancel = async (schemaName: string, name: string) => {
@@ -141,6 +155,38 @@ async function books(of: Fyo) {
       : JSON.stringify(await of.db.getAllRaw(name, { fields: ['*'] }));
   }
   return out;
+}
+/** What the document posted and took back, in the ledger and in stock. */
+async function entriesOf(name: string) {
+  const out: unknown[] = [];
+  for (const [table, fields] of [
+    ['AccountingLedgerEntry', 'account party debit credit reverted'],
+    ['StockLedgerEntry', 'item location quantity rate'],
+  ])
+    out.push(
+      (
+        (await fyo.db.getAllRaw(table, {
+          fields: fields.split(' '),
+          filters: { referenceName: name },
+        })) as Any[]
+      )
+        .map((row) => JSON.stringify(row))
+        .sort()
+    );
+  return out;
+}
+/** The same after a first yes, tried and undone again. */
+async function afterFirstYes(schemaName: string, name: string) {
+  let entries: unknown[] = [];
+  const undone = new Error('only tried');
+  await withDbTransaction(fyo, async () => {
+    await cancel(schemaName, name);
+    entries = await entriesOf(name);
+    throw undone;
+  }).catch((e) => {
+    if (e !== undone) throw e;
+  });
+  return entries;
 }
 const moved = (a: Record<string, string>, b: Record<string, string>) =>
   Object.keys(b).filter((name) => a[name] !== b[name]);
@@ -359,9 +405,12 @@ test('328: each kind of document: approved, cancelled later, and nothing before'
     ['StockMovement', move],
     ['PurchaseReceipt', receipt],
   ]) {
+    const yes = await afterFirstYes(schemaName, name);
+    const first = await ask(schemaName, name);
+    await decide(first, 'reject');
     const before = await books(fyo);
     const memory = await inMemory(schemaName, name);
-    const id = await ask(schemaName, name);
+    const id = await askAgain(schemaName, name, first);
     t.deepEqual(moved(before, await books(fyo)), [], `${schemaName}: asking`);
     await decide(id);
     t.equal((await getApproval(fyo, id))!.status, 'approved');
@@ -376,6 +425,13 @@ test('328: each kind of document: approved, cancelled later, and nothing before'
       (await fyo.doc.getDoc(schemaName, name)).cancelled,
       `${schemaName}: cancelled`
     );
+    t.deepEqual(
+      await entriesOf(name),
+      yes,
+      `${schemaName}: what it took back is as after a first yes`
+    );
+    t.ok(JSON.stringify(yes).length > 20, 'and that is something');
+    t.equal((await getApproval(fyo, first))!.status, 'rejected');
   }
   t.end();
 });
@@ -435,23 +491,49 @@ test('328: refused after the gate, halfway: nothing is left behind', async (t) =
   t.end();
 });
 
-test('328: a rejection tries nothing, and says that it is final', async (t) => {
+test('328: rejected, then the way is cleared: a shipment with a posted invoice', async (t) => {
   const s = await ship('CT Gear');
   const id = await ask('Shipment', s);
   await failingAfterCancel('Shipment', () => decide(id, 'reject'));
-  t.equal((await getApproval(fyo, id))!.status, 'rejected');
-  // Also with an invoice in the way: nobody is told to cancel it for nothing.
-  await bill(s);
+  t.equal((await getApproval(fyo, id))!.status, 'rejected', 'tries nothing');
+  const inv = await bill(s);
   try {
     await ask('Shipment', s);
     t.fail('asked again');
   } catch (err) {
-    t.equal((err as AgentToolError).code, 'APPROVAL_REJECTED');
     t.equal(
-      (err as Error).message,
-      `name: the cancel of Shipment ${s} was rejected in ${id} by human-1 (checked). It can't be asked for again. Tell the owner.`
+      (err as AgentToolError).code,
+      'APPROVAL_REJECTED',
+      'the rejection is read first, then what stands in the way'
     );
   }
+  const err = await refused(t, () => askAgain('Shipment', s, id));
+  t.deepEqual(err.details.inTheWay, [
+    { schemaName: 'SalesInvoice', name: inv, status: 'posted' },
+  ]);
+  await cancel('SalesInvoice', inv);
+  await decide(await askAgain('Shipment', s, id));
+  await undo('Shipment', s);
+  t.ok((await fyo.doc.getDoc('Shipment', s)).cancelled, 'cancelled');
+  t.end();
+});
+
+test('328: rejected, then the way is cleared: goods of the receipt used later', async (t) => {
+  await goods('CT Late');
+  const r = await receive('CT Late');
+  const id = await ask('PurchaseReceipt', r);
+  const s = await ship('CT Late');
+  await decide(id, 'reject');
+  const err = await refused(t, () => askAgain('PurchaseReceipt', r, id));
+  t.deepEqual(
+    err.details.cancelFirst.map((d: Any) => d.name),
+    [s],
+    'what goes first'
+  );
+  await cancel('Shipment', s);
+  await decide(await askAgain('PurchaseReceipt', r, id));
+  await undo('PurchaseReceipt', r);
+  t.ok((await fyo.doc.getDoc('PurchaseReceipt', r)).cancelled, 'cancelled');
   t.end();
 });
 

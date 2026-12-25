@@ -695,6 +695,27 @@ export interface RulesView {
   rulesUnverified?: string;
 }
 
+/** Issue 328: the rejections of a document's cancel before this request. */
+export interface RejectedBeforeView {
+  /** All of them; `last` has the newest five, newest first. */
+  count: number;
+  /**
+   * On a rejected request: the cancel can't be asked for again before this
+   * time. Null when it needn't wait. Never a time at which to ask.
+   */
+  askAgainFrom: string | null;
+  last: {
+    id: string;
+    at: string | null;
+    by: string | null;
+    byKind: ApproverKind | null;
+    /** The approver's reason for rejecting it. */
+    reason: string | null;
+    /** What the agent had written when it asked. */
+    asked: string;
+  }[];
+}
+
 export interface ApprovalView extends RulesView {
   id: string;
   schemaName: string;
@@ -741,6 +762,12 @@ export interface ApprovalView extends RulesView {
   } | null;
   /** #87 S3-4: a newer request for the same document and action. */
   askedAgainAs: string | null;
+  /** Issue 328: a cancel's earlier rejections. Display only, read live. */
+  rejectedBefore?: RejectedBeforeView;
+  /** Issue 328: a person rejected this cancel before, so one decides it. */
+  needsPerson?: true;
+  /** Issue 328: approved, but it cancels nothing: a rejection counts instead. */
+  overruled?: { by: string; why: 'REJECTED_LATER' | 'NEEDS_PERSON' };
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
