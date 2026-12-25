@@ -3569,6 +3569,9 @@ export abstract class Invoice extends Transactional {
       project: dimensionOf(d.project),
       tax: dimensionOf(d.tax),
       discount: lineDiscountOf(d),
+      // Issue 386: as getReturnableByLine: a return that took the rest of a
+      // line's discount is that line's, not another's of the same item.
+      unit: this.minorUnit,
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {

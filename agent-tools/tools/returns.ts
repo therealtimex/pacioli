@@ -52,6 +52,7 @@ import { Money } from 'pesa';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { allTogether } from 'models/baseModels/Invoice/returnLimit';
 import { assertLinesAsApproved, chargedFor, MovedLinesError, movedLinesFirst, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
@@ -97,7 +98,7 @@ const creditNoteInput = s.object({
     s.array(
       s.object({
         item: s.string({ max: 200, description: 'An item on the invoice.' }),
-        quantity: s.quantity('Quantity returned, > 0, at most what is still returnable on that invoice line.'),
+        quantity: s.quantity('Quantity returned, > 0, at most what is still returnable on that invoice line. The last units of a line take what rounding left of its discount, so they can come to a little more or less than the others.'),
         line: s.optional(
           s.int({
             min: 1,
@@ -248,6 +249,34 @@ interface PlannedLine {
 }
 
 /**
+ * Issue 386: what is left of a line's own discount, by invoice line, for each
+ * that this note returns the last units of: the line's discount less what its
+ * posted notes took. The core gives such a line exactly that, as an amount off
+ * each unit (Invoice.takeLineDiscountsLeft): its percentage again could be a
+ * cent, or a dong, off.
+ */
+async function discountsLeft(invoice: Invoice, lines: PlannedLine[]): Promise<Map<number, Money>> {
+  const remaining = await remainingByLine(invoice, { includeDrafts: false });
+  const left = new Map<number, Money>();
+  for (const l of lines)
+    if (Math.abs(l.quantity - remaining[l.index]) <= EPS) left.set(l.index, invoice.getDiscountAmount(invoice.items![l.index]).abs());
+  const before: Invoice[] = [];
+  for (const note of await invoice.getSubmittedReturns()) {
+    const takes = await note.getReturnTakes(invoice, [...before]);
+    takes.forEach((list, j) => {
+      const row = note.items![j];
+      const off = note.getDiscountAmount(row).abs();
+      for (const { line, quantity } of list) {
+        const own = left.get(line);
+        if (own) left.set(line, own.sub(off.mul(quantity).div(Math.abs(Number(row.quantity)))));
+      }
+    });
+    before.push(note);
+  }
+  return left;
+}
+
+/**
  * Differences between the built note and the plan. `exact`: the core made it
  * the completing note (getReturnCompletion), whose amounts and discount are
  * the invoice's remaining ones, so those are not recomputed here.
@@ -258,7 +287,8 @@ function checkMatches(
   date: string,
   lines: PlannedLine[],
   exact: boolean,
-  reason: string
+  reason: string,
+  left: Map<number, Money>
 ): string[] {
   const problems: string[] = [];
   if (doc.returnReason !== reason) problems.push(`returnReason is ${JSON.stringify(doc.returnReason ?? null)}`);
@@ -278,7 +308,11 @@ function checkMatches(
     if (row.account !== line.account) problems.push(`items[${i}].account is ${String(row.account)}`);
     // Issue 192: what is left of a line's percentage, on the last note, is an
     // amount off each unit (Invoice.applyReturnCompletion).
-    const moved = exact && !!row.setItemDiscountAmount && !Number(row.itemDiscountPercent ?? 0);
+    // Issue 386: so it is on the note that returns a line's last units, but
+    // then it is exactly what the line has left.
+    const its = left.get(line.index);
+    const rest = !!its && (doc as Invoice).getDiscountAmount(row as InvoiceItem).abs().eq(roundLine(doc, its));
+    const moved = (exact || rest) && !!row.setItemDiscountAmount && !Number(row.itemDiscountPercent ?? 0);
     if (!moved && Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
     if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
     if (dim(row.project) !== line.project) problems.push(`items[${i}].project is ${String(dim(row.project))}`);
@@ -286,7 +320,7 @@ function checkMatches(
     // Task rd2 (#133): a per-unit discount amount is the invoice line's own.
     const perUnit = perUnitDiscount(row);
     const same = perUnit && line.itemDiscountAmount ? perUnit.eq(line.itemDiscountAmount) : perUnit === line.itemDiscountAmount;
-    if (!exact && !same) {
+    if (!exact && !same && !moved) {
       problems.push(`items[${i}].itemDiscountAmount is ${perUnit ? moneyToString(perUnit) : 'not set'}`);
     }
   });
@@ -633,7 +667,8 @@ export const createDraftCreditNote: WriteTool = {
     const doc = await build(fyo, invoice, input.date, lines);
     await doc.set('returnReason', input.returnReason);
     const exact = await isExact(doc);
-    const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason);
+    const left = await discountsLeft(invoice as Invoice, lines);
+    const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason, left);
     // Issue 384: an earlier version's changed lines, or a wrong return.
     const ofMoved = (err: unknown) => {
       if (!(err instanceof MovedLinesError || err instanceof ReturnNotExactError)) return;
@@ -675,7 +710,7 @@ export const createDraftCreditNote: WriteTool = {
     await call.attach(schemaName, name);
 
     const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
-    const after = checkMatches(saved, invoice, input.date, lines, exact, input.returnReason);
+    const after = checkMatches(saved, invoice, input.date, lines, exact, input.returnReason, left);
     if (after.length) {
       await withDbTransaction(fyo, async () => {
         await recordNumberSeriesDiscard(saved, {
