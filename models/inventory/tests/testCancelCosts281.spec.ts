@@ -19,7 +19,12 @@ import {
   TOO_MANY_STEPS,
 } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
-import { LaterDocumentsError, NO_STEPS, TooFewLeftError } from '../stockWorth';
+import {
+  LaterDocumentsError,
+  NO_STEPS,
+  TooFewLeftError,
+  WorthLeftError,
+} from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
 import { valuedEntries } from '../valuation';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
@@ -580,6 +585,34 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: a short transfer that didn't count it: the refusal says why it stays (verdict v10)`, async (t) => {
+    await goods('Fique');
+    const first = await receive(1, 'Fique', 100, 8);
+    await receive(1, 'Fique', 100, 10);
+    const kept = await ship(2, 'Fique', 100);
+    const invoice = await bill(kept);
+    const trip = await move(MaterialTransfer, 3, [
+      { item: 'Fique', quantity: 60, from: A, to: B },
+    ]);
+    const billed = await ship(4, 'Fique', 50, B);
+    await bill(billed);
+    const e = await tooFew(first);
+    const why = `goods of StockMovement ${trip.name} went on into Shipment ${billed.name}, which stays`;
+    t.equal(e.message.split(why).length, 2, `said once: ${e.message}`);
+    t.ok(e.message.includes(`was invoiced (${invoice})`), 'as before');
+    // First in, first out: the transfer took the other receipt's goods.
+    const first1st = method === ValuationMethod.FIFO;
+    t.equal(
+      e.message.includes(`It can't be cancelled first: ${why}.`),
+      first1st
+    );
+    t.deepEqual(
+      named(e.keeps),
+      first1st ? [kept.name] : [kept.name, trip.name, billed.name]
+    );
+    t.end();
+  });
+
   test(`${method}: the same with issue 208's refusal`, async (t) => {
     await goods('Tin');
     const first = await receive(1, 'Tin', 10, 10);
@@ -812,6 +845,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       e.message,
       `Cancelling PurchaseReceipt ${first.name} would leave later documents short of goods, or with a cost that counted it. Nothing was cancelled. More than 50 later documents depend on it, so Pacioli didn't work out steps. Ask your accountant before you cancel or change anything.`
     );
+    t.equal(e.dependents, MOST_STEPS + 1, 'and how many were found');
     await cancel(moved.shift());
     const { cancelFirst, message } = await refusal(first);
     t.deepEqual(
@@ -820,6 +854,21 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       message
     );
     for (const d of [...moved, first]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: too many for goods worth less than nothing: how many were found`, async (t) => {
+    await goods('Pita');
+    const first = await receive(1, 'Pita', 100, 10);
+    await receive(1, 'Pita', 100, 1);
+    for (let i = 0; i <= MOST_STEPS; i++) await ship(2, 'Pita', 1);
+    const e = await cancel(first).then(
+      () => null,
+      (x: Error) => x
+    );
+    t.ok(e instanceof WorthLeftError, e?.message);
+    t.ok(e?.message.endsWith(TOO_MANY_STEPS), e?.message);
+    t.equal((e as WorthLeftError).dependents, MOST_STEPS + 1);
     t.end();
   });
 

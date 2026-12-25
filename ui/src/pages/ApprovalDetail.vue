@@ -793,7 +793,7 @@ usePageTitle(() =>
           v-if="approval.overruled"
           level="attention"
           data-test="cancel-overruled"
-          >{{ overruledWords(approval.overruled, t, !!newerRequest) }}</Notice
+          >{{ overruledWords(approval.overruled, t, newerRequest) }}</Notice
         >
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had

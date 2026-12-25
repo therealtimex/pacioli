@@ -97,9 +97,24 @@ export class LaterDocumentsError extends ValidationError {
 export class TooFewLeftError extends ValidationError {
   /** Those that keep their cost in any case (costsTaken.ts: KeepsCost). */
   keeps: LaterDocument[];
-  constructor(message: string, keeps: LaterDocument[]) {
+  /** How many later documents are known to depend on it: at least these. */
+  dependents?: number;
+  constructor(message: string, keeps: LaterDocument[], dependents?: number) {
     super(message);
     this.keeps = keeps;
+    this.dependents = dependents;
+  }
+}
+
+/**
+ * The same where goods would be left worth less than nothing (issue 208), and
+ * no steps are named.
+ */
+export class WorthLeftError extends ValidationError {
+  dependents: number;
+  constructor(message: string, dependents: number) {
+    super(message);
+    this.dependents = dependents;
   }
 }
 
@@ -496,7 +511,7 @@ function worthWords(doc: Doc, below: BelowZero, cancelling: boolean): string {
 const staysWords = (why: string) =>
   `The goods went out later at a cost that counted on it, and that can't be done again: ${why}.`;
 const DEARER = 'The goods there cost less than this document takes out.';
-const ACCOUNTANT = 'ask your accountant for a correcting entry.';
+const ACCOUNTANT = 'Ask your accountant how to put it right.';
 /**
  * How a cancel's refusal ends when it names no steps (issue 281). It claims no
  * more than that: whether there are none isn't known.
@@ -518,7 +533,7 @@ export async function assertWorthKept(
   const below = firstBelowZero(fyo, doc, entries, date, decimals, changes);
   if (!below || (await isTillSale(fyo, doc))) return;
   const what = worthWords(doc, below, false);
-  const leave = `Leave this one as a draft, and ${ACCOUNTANT}`;
+  const leave = `Leave this one as a draft. ${ACCOUNTANT}`;
   const way = await wayOut?.();
   if (way) throw new ValidationError(`${what} ${way}`);
   const names = new Map<string, StockDocument>();

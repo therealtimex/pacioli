@@ -78,6 +78,7 @@ import {
   whyItStays,
   whyTheyStay,
   WorthBelow,
+  WorthLeftError,
 } from './stockWorth';
 import { postedAt } from './receiptBilling';
 import { enteredAt, postedBefore } from './stockOrder';
@@ -344,21 +345,31 @@ async function shortOnes(
   return laterDocuments(fyo, own);
 }
 
-/** The refusal for too few goods, where no steps are named. */
+/**
+ * The refusal for too few goods, where no steps are named. `steps`: how many
+ * later documents were found all the same. `kept`: why others stay, by
+ * `labelOf`.
+ */
 function tooFewError(
   doc: Doc,
   e: ValidationError,
-  steps: boolean,
-  keeps: KeepsCost[]
+  steps: number,
+  keeps: KeepsCost[],
+  kept: Map<string, string>
 ): TooFewLeftError {
+  const found = steps || undefined;
   const stay = keeps.filter((k) => k.why !== 'GOODS_WENT_OUT');
   // Where the stock was below 0 before, the stock manager says what to do.
   if (!(e instanceof TooFewGoodsError))
-    return new TooFewLeftError(e.message, stay);
+    return new TooFewLeftError(e.message, stay, found);
   // Its own words where nothing else stays: they name who would be short.
   if (!(steps || stay.length))
     return new TooFewLeftError(`${e.message} ${NO_STEPS}`, stay);
   const { short, item, location, date, later } = e;
+  // Why the one that would be short stays, unless it is said below.
+  const label = later && `${later.referenceType} ${later.referenceName}`;
+  const why =
+    label && !stay.some((k) => labelOf(k) === label) && kept.get(label);
   return new TooFewLeftError(
     [
       `Cancelling ${doc.schemaName} ${String(
@@ -368,6 +379,7 @@ function tooFewError(
           ? ` for ${later.referenceType} ${later.referenceName} (${date})`
           : ` on ${date}`
       }. Nothing was cancelled.`,
+      ...(why ? [`It can't be cancelled first: ${why}.`] : []),
       ...(stay.length
         ? [
             `${
@@ -377,7 +389,8 @@ function tooFewError(
         : []),
       NO_STEPS,
     ].join(' '),
-    stay
+    stay,
+    found
   );
 }
 
@@ -654,22 +667,28 @@ async function walkSteps(
   return refused(doc);
 }
 
-/** The refusal when no list is named; `end`: why not, and what to do. */
+/**
+ * The refusal when no list is named; `end`: why not, and what to do. `found`:
+ * how many later documents were found; there can be more.
+ */
 function noListError(
   doc: Doc,
   below: WorthBelow | null,
   keeps: KeepsCost[],
-  end: string
+  end: string,
+  found: number
 ): ValidationError {
   if (below)
-    return new ValidationError(
-      `${below.what} The goods went out later at a cost that counted on it. ${end}`
+    return new WorthLeftError(
+      `${below.what} The goods went out later at a cost that counted on it. ${end}`,
+      found
     );
   return new TooFewLeftError(
     `Cancelling ${doc.schemaName} ${String(
       doc.name
     )} would leave later documents short of goods, or with a cost that counted it. Nothing was cancelled. ${end}`,
-    keeps.filter((k) => k.why !== 'GOODS_WENT_OUT')
+    keeps.filter((k) => k.why !== 'GOODS_WENT_OUT'),
+    found
   );
 }
 
@@ -734,7 +753,7 @@ async function search(
       const keeps = costs.keeps.filter((k) => !has.has(idOf(k)));
       const tooMany = n > MOST_STEPS;
       if ((++rounds > ROUNDS_ASKED && n) || (tooMany && !walk)) {
-        if (walk) throw noListError(doc, asIs, keeps, NO_STEPS);
+        if (walk) throw noListError(doc, asIs, keeps, NO_STEPS, n);
         return { first, keeps, below: asIs, goods, counted, bills };
       }
       const add = async (more: LaterDocument[]) => {
@@ -784,17 +803,18 @@ async function search(
       const e = await tooFewLeft(doc, has);
       if (e) {
         await add(await shortOnes(fyo, e, kept, has));
-        if (first.length === n) throw tooFewError(doc, e, n > 0, keeps);
+        if (first.length === n) throw tooFewError(doc, e, n, keeps, kept);
         goods = true;
         continue;
       }
-      if (tooMany) throw noListError(doc, asIs, keeps, TOO_MANY_STEPS);
+      if (tooMany) throw noListError(doc, asIs, keeps, TOO_MANY_STEPS, n);
       if (n) await add((await costsOf(doc, has, stay, known)).cancelFirst);
       if (first.length > n) continue;
       const needs = walk && n ? await walkSteps(doc, first, known) : null;
       if (needs) {
         await add(needs);
-        if (first.length === n) throw noListError(doc, asIs, keeps, NO_STEPS);
+        if (first.length === n)
+          throw noListError(doc, asIs, keeps, NO_STEPS, n);
         continue;
       }
       return { first, keeps, below: asIs, goods, counted, bills };

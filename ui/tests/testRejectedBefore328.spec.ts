@@ -259,8 +259,13 @@ test('328: approved but overruled: no "the agent cancels it next"', (t) => {
     t.equal(postingNotice({ ...r, overruled: { by: 'APR-1009', why } }), null);
     for (const lang of LANGS) {
       const o = { by: 'APR-1009', why };
-      const text = overruledWords(o, words(lang).t, false);
-      const short = overruledWords(o, words(lang).t, true);
+      const text = overruledWords(o, words(lang).t, null);
+      const short = overruledWords(o, words(lang).t, 'APR-1010');
+      t.equal(
+        overruledWords(o, words(lang).t, o.by),
+        text,
+        'the rejection itself is no newer request that waits'
+      );
       t.ok(
         text.startsWith(`${short} `) && short.includes('APR-1009'),
         'once it was asked for again, not told to ask again'
@@ -320,7 +325,7 @@ test('328: approved but overruled: the badge doesn’t say approved alone', asyn
   );
   t.ok(page.includes(':overruled="!!approval.overruled"'));
   t.ok(
-    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{ overruledWords\(approval\.overruled, t, !!newerRequest\) \}\}<\/Notice/.test(
+    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{ overruledWords\(approval\.overruled, t, newerRequest\) \}\}<\/Notice/.test(
       page
     ),
     'and the page says why'

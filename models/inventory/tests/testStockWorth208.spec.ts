@@ -157,6 +157,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       one.includes(
         `goods of Shipment ${returned.outflow.name} were returned`
       ) &&
+        one.includes("and that can't be done again: ") &&
         one.endsWith(accountant) &&
         !one.includes('First cancel'),
       one
@@ -182,6 +183,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     const two = await cancel(till.first);
     t.ok(
       two.includes(`Shipment ${till.outflow.name} is a sale at the till`) &&
+        two.includes("and that can't be done again: ") &&
         two.endsWith(accountant),
       two
     );
@@ -342,6 +344,26 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         words
       );
       t.deepEqual(await worth('Barley'), [5, 27.5], 'nothing was posted');
+
+      // When the later one can't be done again: what to do instead.
+      await item('Quinoa');
+      await posted(MaterialReceipt, 1, 'Quinoa', 10, 10);
+      await posted(MaterialReceipt, 5, 'Quinoa', 10, 1);
+      const sold = await transfer(ModelNameEnum.Shipment, 10, 'Quinoa', 15);
+      const goesBack = (await sold.getReturnDoc()) as Any;
+      await goesBack.set('date', day(11));
+      await goesBack.items[0].set('quantity', -1);
+      await goesBack.sync();
+      await goesBack.submit();
+      const stuck = await said(
+        (await move(MaterialIssue, 2, 'Quinoa', 4)).submit()
+      );
+      t.ok(
+        stuck.endsWith(
+          `that can't be done again: goods of Shipment ${sold.name} were returned. Leave this one as a draft. Ask your accountant how to put it right.`
+        ),
+        stuck
+      );
 
       const sale = (await getStockTransfer(
         ModelNameEnum.Shipment,

@@ -61,13 +61,13 @@ const after = computed(() =>
     <Notice level="note">{{ one && after ? `${lead} ${after}` : lead }}</Notice>
     <ul
       v-if="!one"
-      class="mt-1 ml-[1.375rem] list-disc pl-4 text-sm text-text-muted"
+      class="mt-1 ml-5 list-disc pl-4 text-sm text-text-muted"
     >
       <li v-for="(r, i) in rows" :key="i" class="break-words">
         {{ words(r, true) }}
       </li>
     </ul>
-    <p v-if="!one && after" class="mt-1 ml-[1.375rem] text-sm text-text-muted">
+    <p v-if="!one && after" class="mt-1 ml-5 text-sm text-text-muted">
       {{ after }}
     </p>
   </div>

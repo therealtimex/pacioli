@@ -8,6 +8,7 @@
  * 100 in at 10.00 and 100 at 8.00, 40 out. All names and figures are made up
  * (rule 9).
  */
+import { TooFewLeftError, WorthLeftError } from 'models/inventory/stockWorth';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -16,6 +17,7 @@ import { decideApproval, getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { saidKeepsCost } from '../keepsCost';
 import { invokeAgentTool } from '../invoke';
+import { cancelRefusal } from '../outflowsPostable';
 import { approvalsPostingGate } from '../postingGate';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -376,6 +378,31 @@ for (const method of ['FIFO', 'MovingAverage']) {
       [100, 101],
       [101, undefined],
     ]);
+    t.end();
+  });
+
+  test(`${method}: no steps named: the refusal counts those that were found`, async (t) => {
+    const doc = fyo.doc.getNewDoc(RECEIPT, { name: 'CC-COUNT' });
+    const details = async (e: Error) =>
+      ((await cancelRefusal(doc, e)) as AgentToolError).details;
+    const of = { field: 'name', schemaName: RECEIPT, name: doc.name };
+    t.deepEqual(await details(new WorthLeftError('x', 51)), {
+      ...of,
+      reason: 'STOCK_WORTH_BELOW_ZERO',
+      dependents: 51,
+      more: true,
+    });
+    t.deepEqual(await details(new TooFewLeftError('x', [], 73)), {
+      ...of,
+      reason: 'TOO_FEW_GOODS_LEFT',
+      dependents: 73,
+      more: true,
+    });
+    t.deepEqual(
+      await details(new TooFewLeftError('x', [])),
+      { ...of, reason: 'TOO_FEW_GOODS_LEFT' },
+      'none found: no number'
+    );
     t.end();
   });
 

@@ -52,19 +52,20 @@ export function rejectedBeforeAbove(
 
 /**
  * Approved, but it cancels nothing: a rejection counts instead. How to go on
- * is left out once it was asked for again: the page links that request.
+ * is left out once it was asked for again: the page links that request,
+ * `newer`. Not when that is only the one whose rejection counts.
  */
 export function overruledWords(
   o: NonNullable<ApprovalView['overruled']>,
   t: Words['t'],
-  askedAgain: boolean
+  newer: string | null
 ): string {
   const person = o.why === 'NEEDS_PERSON';
   const says = t(
     person ? 'rejectedBefore.overruledPerson' : 'rejectedBefore.overruledLater',
     { id: o.by }
   );
-  if (askedAgain) return says;
+  if (newer && newer !== o.by) return says;
   return `${says} ${t(
     person ? 'rejectedBefore.askAgainPerson' : 'rejectedBefore.askAgain'
   )}`;

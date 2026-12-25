@@ -33,6 +33,7 @@ import {
   LaterDocument,
   LaterDocumentsError,
   TooFewLeftError,
+  WorthLeftError,
 } from 'models/inventory/stockWorth';
 import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
@@ -152,8 +153,16 @@ export async function assertCancelKeepsStockWorth(
 async function laterDetails(fyo: Fyo, err: ValidationError) {
   const rows = (keeps: LaterDocument[]) =>
     keeps.length ? { keepsCost: (keeps as KeepsCost[]).map(keepsCostRow) } : {};
+  // No steps are named, but this many depend on it, or more.
+  const atLeast = (n?: number) => (n ? { dependents: n, more: true } : {});
+  if (err instanceof WorthLeftError)
+    return { reason: 'STOCK_WORTH_BELOW_ZERO', ...atLeast(err.dependents) };
   if (err instanceof TooFewLeftError)
-    return { reason: 'TOO_FEW_GOODS_LEFT', ...rows(err.keeps) };
+    return {
+      reason: 'TOO_FEW_GOODS_LEFT',
+      ...atLeast(err.dependents),
+      ...rows(err.keeps),
+    };
   if (err instanceof LaterDocumentsError)
     return {
       reason: err.reason,
@@ -168,7 +177,13 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
  * it was approved. Any other error stays as it is.
  */
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
-  if (!(err instanceof LaterDocumentsError || err instanceof TooFewLeftError))
+  if (
+    !(
+      err instanceof LaterDocumentsError ||
+      err instanceof TooFewLeftError ||
+      err instanceof WorthLeftError
+    )
+  )
     return err;
   return new AgentToolError('BUSINESS_RULE_VIOLATION', err.message, {
     field: 'name',
