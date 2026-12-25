@@ -27,6 +27,7 @@ import {
   rulesToConfirm,
 } from '../approvalRules';
 import { describeBatch, getBatch } from '../batches';
+import { MONEY_NEED } from '../ruleMoneyOnce';
 import { invokeAgentTool } from '../invoke';
 import { setRulesMemory } from '../keptRules';
 import type { Company } from './rulesCompany359';
@@ -614,7 +615,11 @@ withCopy('359: the oldest Pacioli that may open the file', async (t, c) => {
     )[0]?.value ?? null;
   t.equal(await needs(), null, 'any, without rules');
   await c.above('100');
-  const expected = Version.gt(RULES_NEED, RUNNING) ? RUNNING : RULES_NEED;
+  // Issue 375: from 0.4.56 on, rules that count money raise it to MONEY_NEED
+  // (ruleMoneyOnce.ts). Each is this very version while it isn't numbered yet.
+  const capped = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
+  const [a, b] = [capped(RULES_NEED), capped(MONEY_NEED)];
+  const expected = Version.gt(a, b) ? a : b;
   t.equal(await needs(), expected);
   await c.rules();
   t.equal(await needs(), expected, 'also when the rules are taken away');
