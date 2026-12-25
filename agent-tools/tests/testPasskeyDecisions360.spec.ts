@@ -957,6 +957,10 @@ withCompany('360: lines put back to what a passkey approved', async (t, c) => {
     'done'
   );
   t.deepEqual(await back(single), [null], 'Lan’s passkey was revoked since');
+  // Approved with the same passkey as `both`, and not posted yet.
+  const waits = await c.sale(230);
+  const early = await c.ask(waits);
+  await approve(early);
   const by = await owner.name(phone);
   const shown = await owner.start({ kind: 'chain', by, deviceName: 'New' });
   const fresh = new Device();
@@ -967,11 +971,19 @@ withCompany('360: lines put back to what a passkey approved', async (t, c) => {
     [null, null, null],
     'and the owner has started their passkeys anew'
   );
+  // Never for what is still to post: a lost device may have approved it.
+  t.equal(await told(() => c.post(waits)), 'PASSKEY_REQUIRED NOT_USABLE');
+  t.notOk(await c.posted(waits), 'approved before that, it is asked for again');
+  const again = await c.ask(waits);
+  t.notEqual(again, early);
+  await approve(again, owner, fresh);
+  await c.post(waits);
+  t.ok(await c.posted(waits), 'and posts with the new passkey');
   t.deepEqual(await listMovedInvoices(c.fyo), []);
   const rates = await c.knex('SalesInvoiceItem').select('rate');
   t.deepEqual(
     rates.map(({ rate }: any) => Number(rate)).sort(),
-    [200, 210, 220, 50]
+    [200, 210, 220, 230, 50]
   );
 });
 
