@@ -10,6 +10,7 @@
 import test, { Test } from 'tape';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { decideApproval, getApproval } from '../approvals';
+import { correctionOf } from '../householdOwnerAnswers';
 import { Company, TOKEN, refusal, rule, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -390,6 +391,11 @@ spec('the last decision counts, at the gate too', async (t, x, c) => {
       ...more,
     });
   };
+  t.deepEqual(
+    await correctionOf(c.fyo, SALE, name),
+    { approval: a, status: 'approved' },
+    'the household page: it is being corrected'
+  );
   await beside('APR-8001');
   await x.decide('APR-8001', 'reject');
   const view = await c.view(a);
@@ -397,6 +403,11 @@ spec('the last decision counts, at the gate too', async (t, x, c) => {
     [view.overruled, view.rejectedBefore],
     [{ by: 'APR-8001', why: 'REJECTED_LATER' }, undefined],
     'its page says so'
+  );
+  t.equal(
+    await correctionOf(c.fyo, SALE, name),
+    null,
+    'and the household page doesn’t say that it is being corrected'
   );
   const e = await refusal(() => x.undo(name));
   t.deepEqual(
@@ -627,6 +638,10 @@ spec(
       [false, 'pending', true],
       'not the approval that cancels nothing'
     );
+    t.deepEqual(await correctionOf(c.fyo, SALE, name), {
+      approval: out.approval.id,
+      status: 'pending',
+    });
     t.notEqual(out.approval.id, two);
     await x.decide(out.approval.id, 'approve');
     await x.undo(name);

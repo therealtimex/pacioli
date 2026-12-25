@@ -16,6 +16,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { listApprovalRecords } from './approvals';
 import { AgentToolError } from './errors';
+import { overruledBy } from './rejectedCancels';
 import { recordApproverAction } from './selfApproval';
 
 export const HOUSEHOLD_OWNER_ANSWER = 'HouseholdOwnerAnswer';
@@ -57,18 +58,25 @@ export async function ownerAnswers(
   return out;
 }
 
-/** The cancel an agent asked for that still waits or is approved, if any. */
+/**
+ * The cancel an agent asked for that still waits or is approved, if any. Not
+ * one that a rejection overrules (issue 328): it cancels nothing.
+ */
 export async function correctionOf(
   fyo: Fyo,
   schemaName: string,
   name: string
 ): Promise<{ approval: string; status: 'pending' | 'approved' } | null> {
-  const [live] = await listApprovalRecords(fyo, {
+  const all = await listApprovalRecords(fyo, {
     schemaName,
     name,
     action: 'cancel',
-    statuses: ['pending', 'approved'],
   });
+  const live = all.find(
+    (a) =>
+      a.status === 'pending' ||
+      (a.status === 'approved' && !overruledBy(a, all))
+  );
   return live
     ? {
         approval: live.id,

@@ -16,6 +16,7 @@ const STATUSES = [
   'stale',
   'outOfDate',
   'cantPost',
+  'overruled',
   'lapsed',
   'unused',
   'superseded',
@@ -25,6 +26,7 @@ const all = () =>
   h('div', { class: 'flex flex-wrap gap-2' }, [
     ...STATUSES.map((s) => h(StatusBadge, { status: s })),
     h(StatusBadge, { status: 'pending', askedAgainAs: 'APR-0002' }),
+    h(StatusBadge, { status: 'approved', overruled: true }),
   ]);
 
 /** As the inbox's cards draw them at narrow widths: a row per request. */
@@ -53,7 +55,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'StatusBadge.vue',
   about:
-    'An approval’s state in the status colours: waiting is warning; approved and posted, success; rejected, stale, can’t post, lapsed or invalid, danger; superseded, unused and Asked again, neutral.',
+    'An approval’s state in the status colours: waiting, or approved while a rejection counts, is warning; approved and posted, success; rejected, stale, can’t post, lapsed or invalid, danger; superseded, unused and Asked again, neutral.',
   states: [
     {
       id: 'every-status',

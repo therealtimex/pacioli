@@ -5,7 +5,9 @@
  * success; rejected, stale, lapsed or invalid is danger; superseded and
  * (r39) unused, an approval that authorises nothing now, are neutral;
  * (#87) unverifiable, approved under a key replaced since, is warning: it
- * is approved again, nothing is wrong with it.
+ * is approved again, nothing is wrong with it; (issue 328) overruled, an
+ * approved cancel that a rejection outweighs, is warning too: the document
+ * stays.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -25,6 +27,8 @@ const props = defineProps<{
   outOfDate?: boolean;
   /** Issue 354: it covers all of it still, and one can't be posted now. */
   cantPost?: boolean;
+  /** Issue 328: approved, but a rejection counts: it cancels nothing. */
+  overruled?: boolean;
   /**
    * Issue 233 round 2: a budget's approval; used, it made the budget
    * official, so "Made official" rather than "Posted".
@@ -45,6 +49,7 @@ const variant = computed(() => {
   switch (shown.value) {
     case 'pending':
     case 'unverifiable':
+    case 'overruled':
       return 'warning';
     case 'approved':
     case 'posted':

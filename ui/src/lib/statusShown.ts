@@ -18,6 +18,7 @@ export const ASKED_AGAIN_OVER = [
   'outOfDate',
   'cantPost',
   'unverifiable',
+  'overruled',
 ];
 
 export function shownStatus(r: {
@@ -31,11 +32,15 @@ export function shownStatus(r: {
   outOfDate?: boolean;
   /** Issue 354: it still covers all (lib/view batchCantPost): "Can't post". */
   cantPost?: boolean;
+  /** Issue 328: approved, but a rejection counts: it cancels nothing. */
+  overruled?: boolean;
 }): string {
   const e = r.effectiveStatus;
   const was = e && e !== r.status ? e : r.status;
   const s =
-    was !== 'stale'
+    was === 'approved' && r.overruled
+      ? 'overruled'
+      : was !== 'stale'
       ? was
       : r.outOfDate
       ? 'outOfDate'

@@ -736,6 +736,7 @@ usePageTitle(() =>
           :effective-status="badgeEffective"
           :asked-again-as="newerRequest"
           :out-of-date="approvalOutOfDate(approval)"
+          :overruled="!!approval.overruled"
           :budget="approval.schemaName === 'Budget'"
         />{{ ' '
         }}<Badge

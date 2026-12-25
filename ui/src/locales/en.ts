@@ -120,6 +120,7 @@ export default language({
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
     'status.outOfDate': 'Out of date',
+    'status.overruled': 'Approved · cancellation blocked',
     'status.cantPost': 'Can’t post',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.

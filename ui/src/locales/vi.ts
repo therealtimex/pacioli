@@ -119,6 +119,7 @@ export default language({
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
     'status.outOfDate': 'Đã lỗi thời',
+    'status.overruled': 'Đã duyệt · việc hủy bị chặn',
     'status.cantPost': 'Chưa ghi sổ được',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.

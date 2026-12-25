@@ -210,7 +210,8 @@ type Overruled = { by: string; why: 'REJECTED_LATER' | 'NEEDS_PERSON' };
 /**
  * Which rejection an approved cancel gives way to; null when it counts.
  * `records`: every cancel request of the document, from both ways of asking.
- * A rejection counts whether or not its signature verifies: it only refuses.
+ * A rejection counts whether or not its signature verifies, and a Delegate's
+ * later one outweighs a person's approval too: a rejection only refuses.
  */
 export function overruledBy(
   approved: ApprovalRecord,

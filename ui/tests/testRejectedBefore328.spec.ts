@@ -8,8 +8,9 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import { translate, translateCount } from '../src/lib/i18n';
+import { shownStatus } from '../src/lib/statusShown';
 import type { RejectedBeforeView } from '../src/lib/view';
-import { mountPage, settle } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 
 type Params = Record<string, string | number>;
 const LANGS = ['en', 'vi', 'pl'] as const;
@@ -269,6 +270,57 @@ test('328: approved but overruled: no "the agent cancels it next"', (t) => {
   }
   t.equal(said.size, 6, 'each its own');
   t.end();
+});
+
+test('328: approved but overruled: the badge doesn’t say approved alone', async (t) => {
+  const r = { status: 'approved', effectiveStatus: 'approved' };
+  t.equal(shownStatus({ ...r, overruled: true }), 'overruled');
+  t.equal(shownStatus({ ...r, overruled: false }), 'approved');
+  t.equal(
+    shownStatus({ ...r, effectiveStatus: 'posted', overruled: true }),
+    'posted'
+  );
+  t.equal(
+    shownStatus({ ...r, overruled: true, askedAgainAs: 'APR-2' }),
+    'askedAgain'
+  );
+  const row = approvalRow({
+    ...r,
+    id: 'APR-1',
+    action: 'cancel',
+    schemaName: 'Payment',
+    name: 'PAY-1',
+    snapshot: { content: {} },
+    overruled: { by: 'APR-2', why: 'REJECTED_LATER' },
+  } as never);
+  t.equal(shownStatus(row), 'overruled', 'in the inbox too');
+  signIn();
+  const badge = await mountPage(
+    path.join(__dirname, '../src/components/StatusBadge.vue'),
+    { props: { ...r, overruled: true } }
+  );
+  t.equal(textOf(badge.root).trim(), 'Approved · cancellation blocked');
+  t.equal(
+    allNodes(badge.root).find((n) => n.props['data-variant'])?.props[
+      'data-variant'
+    ],
+    'warning'
+  );
+  badge.unmount();
+  const page = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/ApprovalDetail.vue'),
+    'utf8'
+  );
+  t.ok(page.includes(':overruled="!!approval.overruled"'));
+  const list = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/ApprovalList.vue'),
+    'utf8'
+  );
+  t.ok(list.includes(':overruled="r.overruled"'));
+  t.ok(
+    /f === 'flag\.rejectedBefore'\s*\? 'text-status-warn-fg'/.test(list),
+    'the flag is no fault: amber'
+  );
 });
 
 test('328: the inbox says it while the request waits', (t) => {

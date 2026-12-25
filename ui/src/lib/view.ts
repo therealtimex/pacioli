@@ -2098,6 +2098,8 @@ export interface ListRow {
   outOfDate: boolean;
   /** Issue 354: its badge reads "Can't post" (batchCantPost). */
   cantPost?: boolean;
+  /** Issue 328: its badge reads "Approved · cancellation blocked". */
+  overruled?: boolean;
   /** Issue 354: a single's `staleCause`. */
   staleCause?: StaleCause;
   /** Its draft was discarded after a refused submit: it posts nothing. */
@@ -2198,6 +2200,7 @@ export function approvalRow(a: Approval): ListRow {
     closesStale: a.status === 'pending' && a.closingStale ? 1 : 0,
     outOfDate: approvalOutOfDate(a),
     ...(a.staleCause ? { staleCause: a.staleCause } : {}),
+    ...(a.overruled ? { overruled: true } : {}),
     lapsed: isLapsed(a),
     askedAgainAs: a.askedAgainAs ?? null,
   };

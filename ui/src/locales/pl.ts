@@ -128,6 +128,7 @@ export default language({
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
     'status.outOfDate': 'Nieaktualne',
+    'status.overruled': 'Zatwierdzone · anulowanie zablokowane',
     'status.cantPost': 'Nie można zaksięgować',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.

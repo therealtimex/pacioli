@@ -799,6 +799,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :asked-again-as="r.askedAgainAs"
                     :out-of-date="r.outOfDate"
                     :cant-post="r.cantPost"
+                    :overruled="r.overruled"
                     :budget="r.overview.kind === 'budget'"
                   />
                   <span
@@ -837,7 +838,12 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 <p
                   v-for="f in r.flags"
                   :key="f"
-                  class="text-sm font-semibold text-status-danger-fg mt-1"
+                  :class="[
+                    'text-sm font-semibold mt-1',
+                    f === 'flag.rejectedBefore'
+                      ? 'text-status-warn-fg'
+                      : 'text-status-danger-fg',
+                  ]"
                   data-test="row-flag"
                 >
                   ⚠ {{ t(f) }}
