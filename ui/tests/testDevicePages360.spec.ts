@@ -763,6 +763,7 @@ test('360 device: a change that needs the recovery code too', async (t) => {
       (n) => n.props?.id && n.props.id === field.props['aria-describedby']
     );
     t.ok(help && textOf(help).includes('Type it only while Home'), 'when');
+    t.ok(help && textOf(help).includes('add a passkey of their own'), 'why');
     await type('change-code', 'ABCD-EFGH');
     await fire('change-look', 'onClick');
     t.equal(words(page, 'change-error'), 'refused: OTHER_CODE');

@@ -6658,7 +6658,7 @@ export default language({
     'device.code':
       'Recovery code',
     'device.code.safe':
-      'Type it only while Home, on the computer with Pacioli, shows no warning about the approval pages.',
+      'With this code and the owner’s key, anybody who can open this page can add a passkey of their own. Type it only while Home, on the computer with Pacioli, shows no warning about the approval pages.',
     'device.newCode':
       'Make a new recovery code',
     'device.step.code':

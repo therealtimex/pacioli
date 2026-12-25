@@ -7014,7 +7014,7 @@ export default language({
     'device.code':
       'Kod odzyskiwania',
     'device.code.safe':
-      'Wpisuj go tylko wtedy, gdy strona Start na komputerze z Pacioli nie zgłasza nic o stronach zatwierdzania.',
+      'Kto ma ten kod i klucz właściciela i może otworzyć tę stronę, może dodać własny klucz dostępu. Wpisuj kod tylko wtedy, gdy strona Start na komputerze z Pacioli nie zgłasza nic o stronach zatwierdzania.',
     'device.newCode':
       'Utwórz nowy kod odzyskiwania',
     'device.step.code':
