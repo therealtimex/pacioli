@@ -723,7 +723,9 @@ test('design: the theme choice is a preference only', (t) => {
   // (lib/withdrawnCurrency.ts: a flag per company, person and code), and
   // (issue 247, task st247) whether this device stores at all
   // (lib/deviceSettings.ts: one throwaway key, written and removed), and
-  // (issue 360) which passkey signed here last (lib/device.ts: its PK-… name).
+  // (issue 360) which passkey signed here last (lib/device.ts: its PK-… name),
+  // and (issue 394) what this device saw of the passkeys and the approval rules
+  // (lib/deviceMemory.ts: hashes, ids, names; never a key, testDeviceMemory394).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
@@ -732,6 +734,7 @@ test('design: the theme choice is a preference only', (t) => {
     uses.sort(),
     [
       'lib/device.ts',
+      'lib/deviceMemory.ts',
       'lib/deviceSettings.ts',
       'lib/ownerRunSeen.ts',
       'lib/session.ts',
@@ -740,7 +743,7 @@ test('design: the theme choice is a preference only', (t) => {
       'lib/theme.ts',
       'lib/withdrawnCurrency.ts',
     ],
-    'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide), signinName.ts (#76: the last sign-in name) and ownerRunSeen.ts (#97: the owner line seen)'
+    'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide), signinName.ts (#76: the last sign-in name), ownerRunSeen.ts (#97: the owner line seen) and deviceMemory.ts (issue 394: what this device saw)'
   );
   t.end();
 });
