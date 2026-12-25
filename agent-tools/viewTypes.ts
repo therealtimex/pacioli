@@ -1099,6 +1099,9 @@ export interface ApprovalView extends RulesView {
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
    */
   foreignLines?: ForeignLinesView;
+  /** Issue 378: the exchange gain or loss the entry books; never minus. */
+  exchangeGain?: string;
+  exchangeLoss?: string;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: RateCheckView[];
   /**
@@ -1913,6 +1916,9 @@ export interface BatchItemView extends DocumentFacts {
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
    */
   foreignLines?: ForeignLinesView;
+  /** Issue 378: the exchange gain or loss the entry books; never minus. */
+  exchangeGain?: string;
+  exchangeLoss?: string;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: RateCheckView[];
   /**

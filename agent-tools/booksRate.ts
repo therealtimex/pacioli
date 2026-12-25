@@ -34,6 +34,7 @@
  * rate is the next candidate, from the highest down.
  */
 import type { Fyo } from 'fyo';
+import { rateString } from 'models/baseModels/Invoice/bookRate';
 import { DateTime } from 'luxon';
 import { currencyDecimals } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { keptInRequest } from 'models/requestReads';
@@ -134,9 +135,11 @@ export function lineRate(
   return (given * ONE) / foreign;
 }
 
-/** A rate as text: the stored one where `rate` had to be rounded. */
-const storedText = (stored: unknown, rate: Units) =>
-  /\.\d{13,}$/.test(String(stored)) ? String(stored) : formatUnits(rate);
+/** A rate as text: as stored where `rate` had to be rounded. */
+export const storedText = (stored: unknown, rate: Units) =>
+  /\.\d{13,}$/.test(rateString(stored))
+    ? rateString(stored)
+    : formatUnits(rate);
 
 /** Every posted document's rate in `currency`, read once per request. */
 function candidatesOf(fyo: Fyo, currency: string): Promise<Candidate[]> {

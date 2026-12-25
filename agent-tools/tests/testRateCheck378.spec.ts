@@ -157,3 +157,110 @@ withCompany('378: in a batch', async (t, c) => {
     'none is compared with another of the batch'
   );
 });
+
+withCompany('378: the exchange gain or loss, both ways', async (t, c) => {
+  const { cash, post, thirty } = await setUp(c);
+  const euro = await euroSales(c);
+  await thirty();
+  await c.tool('create_party', {
+    name: 'Euro Seller',
+    role: 'Supplier',
+    currency: 'EUR',
+  });
+  const bill = async (exchangeRate: string) =>
+    (
+      await c.tool('create_draft_purchase_invoice', {
+        party: 'Euro Seller',
+        date: DAY,
+        exchangeRate,
+        items: [{ item: 'Service', quantity: 1, rate: '100.00', tax: null }],
+      })
+    ).name as string;
+  const pay = async (schemaName: string, name: string, at: string) => {
+    await post(name, schemaName);
+    const { journalEntry } = await c.tool('create_draft_payment', {
+      invoiceType: schemaName,
+      invoice: name,
+      amount: '100',
+      date: DAY,
+      exchangeRate: at,
+      cashAccount: cash,
+      paymentMethod: 'Cash',
+    });
+    const { approval } = await c.request(journalEntry.name, JE);
+    const seen = await read(c, 'get_approval', approval.id);
+    t.deepEqual(
+      [seen.exchangeGain, seen.exchangeLoss],
+      [approval.exchangeGain, approval.exchangeLoss],
+      'asked for and read again: the same'
+    );
+    return [seen.exchangeGain ?? null, seen.exchangeLoss ?? null];
+  };
+  const [buy, sell] = ['PurchaseInvoice', 'SalesInvoice'];
+  t.deepEqual(
+    [
+      await pay(buy, await bill('30'), '0.01'),
+      await pay(buy, await bill('0.01'), '30'),
+      await pay(buy, await bill('0.01'), '0.01'),
+    ],
+    [
+      ['2999.00', null],
+      [null, '2999.00'],
+      [null, null],
+    ],
+    'a bill'
+  );
+  t.deepEqual(
+    [
+      await pay(sell, await euro(100, '30'), '0.01'),
+      await pay(sell, await euro(100, '0.01'), '30'),
+      await pay(sell, await euro(100, '0.01'), '0.01'),
+    ],
+    [
+      [null, '2999.00'],
+      ['2999.00', null],
+      [null, null],
+    ],
+    'a sale'
+  );
+});
+
+withCompany('378: đồng on books in dollars', async (t, c) => {
+  await setUp(c);
+  await c.tool('create_party', {
+    name: 'Dong Buyer',
+    role: 'Customer',
+    currency: 'VND',
+  });
+  const sale = (vndRate: string, total = 100_000_000) =>
+    c.sale(total, { party: 'Dong Buyer', vndRate });
+  const first = await sale('25400');
+  await c.decide(await c.ask(first));
+  await c.post(first);
+  await c.rules(rule(['owner'], '1000'));
+  const low = await checkOf(c, await sale('254000'));
+  t.deepEqual(
+    low.asked.map((r: Any) => [r.own, r.books, r.direction]),
+    [
+      [
+        { perOne: '254000', in: 'VND', of: 'USD' },
+        {
+          perOne: '25400',
+          in: 'VND',
+          of: 'USD',
+          document: { schemaName: 'SalesInvoice', name: first, date: DAY },
+        },
+        'below',
+      ],
+    ],
+    'as the bank prints them: more đồng for a dollar is worth less'
+  );
+  const { counted } = low.seen;
+  t.deepEqual(
+    [counted.why, counted.amount],
+    ['BOOKS_RATE', '3937.01'],
+    'counted to the cent'
+  );
+  const same = await checkOf(c, await sale('25400'));
+  t.equal(same.asked[0].direction, undefined, 'the same rate: no notice');
+});

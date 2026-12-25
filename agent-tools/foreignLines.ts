@@ -119,15 +119,28 @@ export function foreignLinesOf(
   };
 }
 
-/** `{ foreignLines }` for an answer; nothing for any other document. */
+/**
+ * `{ foreignLines }` for an answer; nothing for any other document. Issue 378:
+ * with the exchange gain or loss the entry books, by name.
+ */
 export function withForeignLines(
   fyo: Fyo,
   approval: { schemaName: string; snapshot?: Row | null }
-): { foreignLines?: ForeignLinesView } {
+): {
+  foreignLines?: ForeignLinesView;
+  exchangeGain?: string;
+  exchangeLoss?: string;
+} {
   const foreignLines = foreignLinesOf(
     fyo,
     approval.schemaName,
     approval.snapshot
   );
-  return foreignLines ? { foreignLines } : {};
+  if (!foreignLines) return {};
+  const { kind, amount } = foreignLines.exchange ?? {};
+  return {
+    foreignLines,
+    ...(kind === 'gain' ? { exchangeGain: amount } : {}),
+    ...(kind === 'loss' ? { exchangeLoss: amount } : {}),
+  };
 }

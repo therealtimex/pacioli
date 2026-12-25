@@ -20,9 +20,9 @@ import {
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { documentContentOf } from './approvals';
 import type { RateRule } from './booksRate';
-import { lineRate, RATE_TOLERANCE_PERCENT } from './booksRate';
+import { lineRate, RATE_TOLERANCE_PERCENT, storedText } from './booksRate';
 import type { Units } from './decimal';
-import { formatUnits, parseUnits, ZERO } from './decimal';
+import { parseUnits, ZERO } from './decimal';
 import { AgentToolError } from './errors';
 import { rateView } from './foreignLines';
 import { covers, movesMoney, wayOf } from './ruleCounted';
@@ -47,19 +47,31 @@ export interface RateChecked {
 /** Any document that a person approved. */
 const ANYBODY: RateRule = { approvers: null };
 
+/** A rate, and as it is stored: a đồng one has more decimals. */
+interface OwnRate {
+  rate: Units;
+  stored: string;
+}
+
 /** Each currency's own rates in a document. */
-function ratesIn(fyo: Fyo, content: Raw): Map<string, Units[]> {
+function ratesIn(fyo: Fyo, content: Raw): Map<string, OwnRate[]> {
   const own = companyCurrency(fyo);
-  const out = new Map<string, Units[]>();
-  const add = (currency: unknown, rate: Units | null) => {
+  const out = new Map<string, OwnRate[]>();
+  const add = (currency: unknown, given: unknown, rate: Units | null) => {
     if (!currency || currency === own || rate === null || rate <= ZERO) return;
     const key = String(currency);
-    out.set(key, [...(out.get(key) ?? []), rate]);
+    const one = { rate, stored: storedText(given, rate) };
+    out.set(key, [...(out.get(key) ?? []), one]);
   };
   if (Array.isArray(content.accounts))
     for (const row of content.accounts as Raw[])
-      add(row.currency, lineRate(row, currencyDecimals(own)));
-  else add(content.currency, parseUnits(String(content.exchangeRate ?? '')));
+      add(row.currency, row.exchangeRate, lineRate(row, currencyDecimals(own)));
+  else
+    add(
+      content.currency,
+      content.exchangeRate,
+      parseUnits(String(content.exchangeRate ?? ''))
+    );
   return out;
 }
 
@@ -114,20 +126,21 @@ export function rateChecker(
     };
     const rateCheck: RateCheckView[] = [];
     for (const [currency, own] of ratesIn(fyo, content)) {
-      const view = (rate: Units) =>
-        rateView(fyo, currency, Number(formatUnits(rate)))!;
+      const view = (rate: string) => rateView(fyo, currency, Number(rate))!;
       const books = await booksOf(currency);
       if (!books) {
-        rateCheck.push({ currency, own: view(own[0]), books: null });
+        rateCheck.push({ currency, own: view(own[0].stored), books: null });
         continue;
       }
       const at = parseUnits(books.rate)!;
-      const far = own.reduce((a, b) => (apart(b, at) > apart(a, at) ? b : a));
-      const direction = directionOf(far, at);
+      const far = own.reduce((a, b) =>
+        apart(b.rate, at) > apart(a.rate, at) ? b : a
+      );
+      const direction = directionOf(far.rate, at);
       rateCheck.push({
         currency,
-        own: view(far),
-        books: { ...view(at), document: books.document },
+        own: view(far.stored),
+        books: { ...view(books.rate), document: books.document },
         ...(direction ? { warning: 'RATE_FAR_FROM_BOOKS', direction } : {}),
       });
     }
