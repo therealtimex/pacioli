@@ -37,7 +37,7 @@ type Row = Record<string, unknown>;
 interface Undoes extends Named {
   /** Only paid, if all of these are bank or cash accounts. */
   paidBy?: string[];
-  /** `paidBy` has the party's account too: only the others count. */
+  /** `paidBy` has the party's account too: exactly one of them is money. */
   payment?: true;
 }
 
@@ -214,7 +214,9 @@ export async function rejectedUndone(
     const by = u.payment
       ? u.paidBy!.filter((a) => money.has(a))
       : u.paidBy ?? [];
-    if (by.length && by.every((a) => money.get(a)! < first)) continue;
+    // Money from one bank account to another settles nothing of a party's.
+    const pays = u.payment ? by.length === 1 : by.length > 0;
+    if (pays && by.every((a) => money.get(a)! < first)) continue;
     const undoes = { schemaName: u.schemaName, name: u.name };
     const all = out.get(keyOf(d)) ?? [];
     for (const r of rejected)
@@ -253,9 +255,9 @@ export async function undoesNote(
       reason: r.decisionReason,
       words: `A person rejected cancelling ${r.undoes!.name} in ${r.id} (“${
         r.decisionReason ?? 'no reason given'
-      }”), so only a person can approve this draft. Tell the Human before going on, and don't undo ${
+      }”). This draft ${undoesWords(
         r.undoes!.name
-      } another way.`,
+      )}. Tell the Human, and go on only if they want it: then a person has to approve it.`,
     })),
   };
 }

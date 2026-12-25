@@ -5,8 +5,10 @@
  */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
 import type { Test } from 'tape';
+import { postingContent } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { rejectedUndone } from '../undoesRejected';
 import { Company, DAY, TOKEN, refusal, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -134,7 +136,15 @@ on('a credit note for a rejected cancel', async (t, c, x) => {
     [[SALE, sale, id, 'checked']],
     'said when it is drafted'
   );
-  t.match(note.undoes[0].words, /only a person can approve this draft/);
+  t.match(
+    note.undoes[0].words,
+    /go on only if they want it: then a person has/
+  );
+  t.doesNotMatch(
+    note.undoes[0].words,
+    /don't undo/,
+    'this draft is the other way'
+  );
   const { approval } = await c.request(note.name);
   t.equal(approval.needsPerson, true);
   const last = approval.rejectedBefore.last[0];
@@ -410,6 +420,24 @@ on('a payment that writes it off', async (t, c, x) => {
       person ? NEEDS : undefined
     );
   }
+  // No tool drafts one between two money accounts; the rule holds it anyway.
+  const bank = await c.leaf({ accountType: 'Bank' });
+  const name = nameOf(paid);
+  const content = postingContent(await c.fyo.doc.getDoc(PAY, name));
+  const held = async (more: Any) => {
+    const snapshot = { ...content, ...more };
+    const draft = {
+      schemaName: PAY,
+      name,
+      action: 'submit' as const,
+      snapshot,
+    };
+    return (await rejectedUndone(c.fyo, [draft])).size > 0;
+  };
+  t.equal(await held({}), false, 'money and the party’s account');
+  const both = { account: bank, paymentAccount: cash };
+  t.equal(await held(both), true, 'two money accounts');
+
   const all = await x.batch([PAY, nameOf(off)], [SALE, await c.sale(5)]);
   t.equal((await refusal(() => x.delegateAll(all))).details?.reason, NEEDS);
 });
