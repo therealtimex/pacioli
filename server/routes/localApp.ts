@@ -55,7 +55,7 @@ function health(ctx: RouteContext) {
   // #25: waiting for the setup page is running and healthy (the host swaps
   // an update in on this check), with no company yet.
   if (companySetupPending()) {
-    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', setupNeeded: true, company: null, ...setupField(), rtx: rtx(), runtime: runtime() });
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, setupNeeded: true, company: null, ...setupField(), rtx: rtx(), runtime: runtime() });
     return;
   }
   // Issue 234: main refused (a what-if copy): running, at the company list
@@ -66,7 +66,7 @@ function health(ctx: RouteContext) {
     return;
   }
   if (!isCoreReady()) {
-    sendJson(ctx.res, 503, { status: 'starting', app: 'pacioli', rtx: rtx(), runtime: runtime() });
+    sendJson(ctx.res, 503, { status: 'starting', app: 'pacioli', version: packageJson.pacioliVersion, rtx: rtx(), runtime: runtime() });
     return;
   }
 

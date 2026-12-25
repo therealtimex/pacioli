@@ -180,7 +180,7 @@ export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
 export function notPostable(doc: Doc, refusal: string): string {
   return `${doc.schemaName} ${String(
     doc.name
-  )} can't post as it stands: ${refusal}`;
+  )} can't post as it stands: ${refusal.replace(/^it can't post: /, '')}`;
 }
 
 /** A stock draft's `warnings`, when posting it now would be refused. */

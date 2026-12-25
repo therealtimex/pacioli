@@ -37,6 +37,7 @@ import {
   writeDiscountStock,
 } from './receiptDiscount';
 import type { ReceiptDiscountPart } from './receiptDiscount';
+import { inOneRead } from './readOnce';
 import { receiptEvents, stockPlace } from './receiptEvents';
 import { unitsGone } from './receiptUnits';
 import { ValuationMethod } from './types';
@@ -376,7 +377,13 @@ function changeOf(fyo: Fyo, { worth, part }: Told, s: LineSwap): Money {
 }
 
 /** What `note` changes, of its goods with several lines on its bill. */
-export async function noteSwaps(note: Invoice): Promise<NoteSwap[]> {
+export function noteSwaps(
+  ...args: Parameters<typeof swapsOf>
+): ReturnType<typeof swapsOf> {
+  return inOneRead(args[0].fyo, () => swapsOf(...args));
+}
+
+async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
   if (note.isReturn && !note.returnAgainst) return [];
   if (note.submitted || note.cancelled) return storedSwaps(note);
   return [

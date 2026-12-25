@@ -44,6 +44,7 @@ import {
   receiptOf,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import { billedSome } from './averagePrices';
 import { isBilledByLine, severalLines } from './noteSwaps';
 import { NoteFrom } from './noteUnits';
 import { receiptEvents } from './receiptEvents';
@@ -112,10 +113,12 @@ export function shareOff(
 export function billUnits(
   fyo: Fyo,
   s: ReceiptBilling,
-  quantity: number
+  quantity: number,
+  /** Issue 371: how many of them went back, where their price tells. */
+  back = 0
 ): { beyond: number; noted: number; off: Money } {
-  const fresh = Math.min(quantity, Math.max(0, s.unbilled));
-  const noted = Math.min(units(quantity - fresh), s.noted);
+  const fresh = Math.min(units(quantity - back), Math.max(0, s.unbilled));
+  const noted = Math.min(units(quantity - back - fresh), s.noted);
   const off = shareOff(fyo, s.notedOff, noted, s.noted);
   s.unbilled = units(s.unbilled - fresh);
   s.noted = units(s.noted - noted);
@@ -325,11 +328,13 @@ export async function receiptBilling(
     } else if (e.kind === 'invoice') {
       const beyond = new Map<string, number>();
       const saw = await billSaw(e);
+      const back = saw ? new Map<string, number>() : await backByPrice(e);
       for (const [k, q] of await billedOf(fyo, e.name, account)) {
         const s = out.get(k);
         if (!s) continue;
-        s.never = Math.max(0, units(s.never - q));
-        const now = billUnits(fyo, s, q);
+        const its = back.get(k) ?? 0;
+        s.never = Math.max(0, units(s.never - (q - its)));
+        const now = billUnits(fyo, s, q, its);
         const then = saw?.get(k);
         const gone = then ? billUnits(fyo, then, q).beyond : now.beyond;
         s.atNet = units(s.atNet + Math.min(gone, now.beyond));
@@ -401,24 +406,94 @@ export async function receiptBilling(
    */
   async function billSaw(e: Event) {
     if (!unseen(e)) return undefined;
+    const posted = await billPosted(e);
+    if (!posted || posted.isLike(out)) return undefined;
+    return await byDay(e);
+  }
+
+  /** What a posted bill left on 3389, against what a state of the units says. */
+  async function billPosted(e: Event) {
     const bill = (await fyo.doc.getDoc(
       ModelNameEnum.PurchaseInvoice,
       e.name
     )) as Invoice;
     const lines = await receiptLineDiscounts(bill);
-    if (!lines.length) return undefined;
+    if (!lines.length) return null;
     const { total } = await ownSplitPosted(bill, account!);
     const kept = lines.reduce((a, l) => a.add(l.discount), total);
-    const near = (state: Map<string, ReceiptBilling>) => {
-      const copy = new Map([...state].map(([k, s]) => [k, { ...s }]));
-      const want = lines.reduce((a, l) => {
-        const s = copy.get(keyOf(l.item, bill.items?.[l.index]?.batch));
-        return s ? a.add(keptOf(fyo, s, l)) : a;
-      }, zero);
-      return want.sub(kept).abs().lte(lines.length);
+    const isNear = (want: Money) => want.sub(kept).abs().lte(lines.length);
+    const keyIn = (l: { item: string; index: number }) =>
+      keyOf(l.item, bill.items?.[l.index]?.batch);
+    return {
+      isLike: (state: Map<string, ReceiptBilling>) => {
+        const copy = new Map([...state].map(([k, s]) => [k, { ...s }]));
+        return isNear(
+          lines.reduce((a, l) => {
+            const s = copy.get(keyIn(l));
+            return s ? a.add(keptOf(fyo, s, l)) : a;
+          }, zero)
+        );
+      },
+      /** `back`: by goods, of each of its lines, units that had gone back. */
+      isLikeBack: (back: Map<string, number[]>) => {
+        const copy = new Map([...out].map(([k, s]) => [k, { ...s }]));
+        const nth = new Map<string, number>();
+        const lineOf = new Map<number, number>();
+        for (const [i, l] of (bill.items ?? []).entries()) {
+          if (l.account !== account) continue;
+          const key = keyOf(String(l.item), l.batch);
+          lineOf.set(i, nth.get(key) ?? 0);
+          nth.set(key, (nth.get(key) ?? 0) + 1);
+        }
+        return isNear(
+          lines.reduce((a, l) => {
+            const s = copy.get(keyIn(l));
+            const its = back.get(keyIn(l))?.[lineOf.get(l.index)!];
+            return s ? a.add(keptOf(fyo, s, l, its)) : a;
+          }, zero)
+        );
+      },
     };
-    if (near(out)) return undefined;
-    return await byDay(e);
+  }
+
+  /**
+   * Issue 371: of a bill's units, those that had gone back, by the price of its
+   * lines: free goods, or those of another price, are still without a bill
+   * then. Only where the bill posted so: an earlier version counted them all
+   * alike.
+   */
+  async function backByPrice(e: Event): Promise<Map<string, number>> {
+    const none = new Map<string, number>();
+    const several = [...rates].filter(
+      ([, { each }]) =>
+        new Set(each.map((x) => x.value.float / x.units)).size > 1
+    );
+    const isAfter = events
+      .slice(0, events.indexOf(e))
+      .some((x) => x.kind === 'return');
+    if (!several.length || !isAfter) return none;
+    const all = await known.byPrice(receipt, exclude?.name ?? undefined);
+    const least = 10 ** -decimalsOf(fyo);
+    const back = new Map<string, number[]>();
+    for (const [key] of several) {
+      const own = all.get(key) ?? [];
+      const i = own.findIndex((x) => x.kind === 'bill' && x.of === e.name);
+      const its = own[i];
+      if (its?.kind !== 'bill' || !its.each) continue;
+      const { back: gone, again } = billedSome(
+        own.slice(0, i),
+        its.each,
+        least
+      );
+      const some = gone.map((n, l) => units(n - again[l]));
+      if (some.some((n) => n > 0)) back.set(key, some);
+    }
+    if (!back.size) return none;
+    const posted = await billPosted(e);
+    if (posted && !posted.isLikeBack(back)) return none;
+    return new Map(
+      [...back].map(([k, l]) => [k, units(l.reduce((a, n) => a + n, 0))])
+    );
   }
 
   async function noteSplit(e: Event, lines: NoteLine[]): Promise<NoteRead> {
@@ -462,10 +537,11 @@ export async function receiptBilling(
 export function keptOf(
   fyo: Fyo,
   s: ReceiptBilling,
-  line: { quantity: number; discount: Money }
+  line: { quantity: number; discount: Money },
+  back = 0
 ): Money {
   const q = Math.abs(line.quantity);
-  const { beyond, off } = billUnits(fyo, s, q);
+  const { beyond, off } = billUnits(fyo, s, q, back);
   return shareOff(fyo, line.discount, beyond, q).add(off);
 }
 
@@ -866,6 +942,19 @@ export class PostedNotes {
   /** `noteBackParts` of a posted note. */
   parts(note: Invoice): Promise<NoteBackPart[]> {
     return this.once('parts', note.name!, () => noteBackParts(note, this));
+  }
+
+  /** Issue 371: the receipt's units by price, but for document `except`. */
+  byPrice(receipt: string, except?: string): ReturnType<typeof receiptEvents> {
+    return this.once('byPrice', `${receipt}\u0000${except ?? ''}`, async () => {
+      const items = new Set(
+        [...(await receiptRatesOf(this.fyo, receipt)).keys()].map(
+          (k) => k.split('\u0000')[0]
+        )
+      );
+      const opts = { byPrice: true, except };
+      return receiptEvents(this.fyo, receipt, [...items], opts);
+    });
   }
 
   /** `receiptDiscountParts` of a posted bill. */

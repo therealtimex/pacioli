@@ -18,6 +18,7 @@ import { companyToday } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
+import { whatIsntTold } from './averagePrices';
 import { inPartsUnknown, isByUnits, severalPrices } from './billInParts';
 import { keptGoods } from './keptVat';
 import {
@@ -27,6 +28,7 @@ import {
   receiptLineDiscounts,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import { inOneRead } from './readOnce';
 import { receiptEvents } from './receiptEvents';
 import {
   decimalsOf,
@@ -176,15 +178,73 @@ const billsOf = (fyo: Fyo, names: string[]) =>
   Promise.all(names.map((n) => fyo.doc.getDoc(type, n) as Promise<Invoice>));
 
 /**
- * Issue 371: why no new bill is taken for goods that the receipt has at several
- * prices, or some for free, while a debit note of them stands.
+ * Issue 371: goods that the receipt has at several prices, or some for free, and
+ * that a debit note took off a bill: a new bill isn't for those again. Which
+ * units it would be for isn't told.
  */
-const besideNote = (receipt: string, item: string, notes: string[]) =>
-  `${item}: ${receipt} has it at more than one price, and ${notes.join(
-    ', '
-  )} took some of it off a bill, so Pacioli can't tell which units a new bill is for. Is this bill for goods that no bill was for yet, and were none of these goods sold or used since the first bill? Then cancel ${notes.join(
-    ', '
-  )} (first the goods return, if there is one), enter this bill, then the debit note and the goods return again. If Pacioli refuses to cancel one of them, enter again those you cancelled. In all other cases enter this bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced`;
+const besideNote = (item: string, notes: string[], receipt: string) => {
+  const its = notes.join(', ');
+  return `${item}: ${its} took some of it off a bill, and ${receipt} has it at more than one price. So a new bill can only be for goods that no bill was for yet. Does this bill replace an earlier one? If none of these goods went back to the supplier, or were sold or used since, cancel ${its} and the earlier bill, and enter this one. If some were, or if Pacioli refuses to cancel one of them, enter again those you cancelled. Then enter a debit note for what is left of the earlier bill, without sending goods back, and enter this bill without the receipt. If it replaces none, enter this bill without the receipt. Don't receive the goods again. If its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced`;
+};
+
+/** The new bill instead of an earlier one: the supplier is owed once. */
+const REPLACES =
+  "enter a debit note for what is left of the earlier bill, without sending goods back, and enter this bill without the receipt. Don't receive the goods again. Ask the accountant about what stays on goods received, not yet invoiced, if its VAT can't be deducted or a bill has a discount";
+
+/**
+ * Issue 371: goods went back before a bill for just as many as were kept, but
+ * for others. What it put on them was posted for the goods kept, and a debit
+ * note shows now that it was for some that went back: what a further bill is
+ * for isn't told. Entered first, this bill is right.
+ */
+const besideGuess = (
+  item: string,
+  notes: string,
+  bills: string,
+  receipt: string
+) =>
+  `${item}: some of it went back to the supplier before its first bill, and that bill is for just as many as were kept of ${receipt}. ${notes} shows that it was for others, so Pacioli can't tell what a new bill adds. Is this bill for goods that no bill was for yet? Then cancel ${notes}, then ${bills}. Enter this bill first, then those again, the debit note last. If Pacioli refuses to cancel one of them, enter again those you cancelled, and enter this bill without the receipt. Does it replace an earlier bill? If none of these goods were sold or used since, cancel ${notes}, then ${bills}, and enter only this bill. If some were, or if Pacioli refuses, enter again those you cancelled. Then ${REPLACES}`;
+
+/** Issue 371: which goods went back for a debit note isn't told. */
+const besideEither = (
+  item: string,
+  notes: string,
+  receipt: string,
+  its: { isSold: boolean; isAverage: boolean }
+) => {
+  const why = its.isSold
+    ? `some of it was sold, used or moved before the goods of ${notes} went back, so others can go back for them`
+    : `some of it went back to the supplier without a debit note, and ${notes} is for some that hadn't gone back, or not from a bill`;
+  // At average cost what the way out moves needs goods to be on.
+  const then = its.isAverage
+    ? 'If none of these goods are left in stock, cancel nothing and enter this bill without the receipt. Else cancel'
+    : 'Then cancel';
+  return `${item}: ${why}. ${receipt} has it at more than one price, so Pacioli can't tell what a new bill adds. Is this bill for goods that no bill was for yet? ${then} ${notes}, enter this bill, then enter the debit note again. If the goods of that note went back since, cancel their goods return first, and enter it again last. If Pacioli refuses to cancel one of them, enter again those you cancelled, and enter this bill without the receipt. Does it replace an earlier bill? Then cancel nothing: ${REPLACES}`;
+};
+
+/** Issue 371: why a new bill beside `notes` isn't told, or null when it is. */
+async function whyUntold(
+  fyo: Fyo,
+  receipt: string,
+  key: string,
+  { bills, notes }: { bills: string[]; notes: string[] }
+): Promise<string | null> {
+  if (!notes.length) return null;
+  const opts = { byPrice: true };
+  const its = await receiptEvents(fyo, receipt, [itemOf(key)], opts);
+  const least = 10 ** -decimalsOf(fyo);
+  const { isGuess, isEitherBack, hasLeftFirst } = whatIsntTold(
+    its.get(key) ?? [],
+    least
+  );
+  const isAverage = valuationMethodOf(fyo) !== 'FIFO';
+  const names = notes.join(', ');
+  if (isGuess)
+    return besideGuess(itemOf(key), names, bills.join(', '), receipt);
+  if (!isEitherBack && (isAverage || !hasLeftFirst)) return null;
+  const isSold = !isEitherBack;
+  return besideEither(itemOf(key), names, receipt, { isSold, isAverage });
+}
 
 /** `TOO_MANY` for these goods: a debit note entered first would stop the bill. */
 const TOO_MANY_AT_PRICE =
@@ -208,14 +268,19 @@ async function notesWith(
  * the receipt has at several prices or some of them for free, where bills put
  * VAT or a discount on the goods. Null when it can.
  *
- * While a debit note of them stands, no bill can: which units it is for isn't
- * told. Without one, a bill for no more units at a price than still wait for
- * one at that price: the others don't wait for this bill.
+ * It is for no more units at a price than no bill was for yet: the others don't
+ * wait for this bill. Those that a debit note took off don't count again.
  *
  * Asked for a new draft, a changed one, its approval and its posting; never of
  * what posted already.
  */
-export async function furtherBillProblem(
+export function furtherBillProblem(
+  ...args: Parameters<typeof whyNotFurther>
+): ReturnType<typeof whyNotFurther> {
+  return inOneRead(args[0], () => whyNotFurther(...args));
+}
+
+async function whyNotFurther(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<string | null> {
@@ -236,10 +301,12 @@ export async function furtherBillProblem(
     if (!billed.has(key) || !(await putsOnGoods(fyo, all, key, date))) continue;
     const item = itemOf(key);
     const its = await notesWith(fyo, notes, key, account);
-    if (its.length) return `it can't post: ${besideNote(receipt, item, its)}`;
+    const untold = await whyUntold(fyo, receipt, key, { bills, notes: its });
+    if (untold) return untold;
     const why = (await askedAtPrices(invoice, receipt, key)).map((at) => {
       const over = at.find((x) => units(x.asked) > units(x.came - x.billed));
       if (!over?.asked) return null;
+      if (its.length) return besideNote(item, its, receipt);
       const left = Math.max(0, units(over.came - over.billed));
       const price = fyo.format(fyo.pesa(over.price), 'Currency');
       return `it bills ${units(
@@ -250,6 +317,8 @@ export async function furtherBillProblem(
         ', '
       )}. ${TOO_MANY_AT_PRICE}`;
     });
+    // Beside a debit note its price has to be one of the receipt's.
+    if (!why.length && its.length) return besideNote(item, its, receipt);
     // Where its price fits two ways, one that is right is enough.
     if (why.length && why.every(Boolean)) return why[0];
   }
@@ -331,10 +400,13 @@ const ofSeveral = (receipt: string, item: string, notes: string[]) =>
  *
  * For goods at several prices by price (issue 355), where the bills tell.
  */
-export async function billableAgain(
-  fyo: Fyo,
-  receipt: string
-): Promise<BillableAgain> {
+export function billableAgain(
+  ...args: Parameters<typeof whatAgain>
+): ReturnType<typeof whatAgain> {
+  return inOneRead(args[0], () => whatAgain(...args));
+}
+
+async function whatAgain(fyo: Fyo, receipt: string): Promise<BillableAgain> {
   const out: BillableAgain = { units: new Map(), at: new Map(), refused: [] };
   const several = await severalPrices(fyo, receipt);
   const account = receivedNotBilledAccount(fyo);
@@ -356,15 +428,23 @@ export async function billableAgain(
       out.units.set(key, n);
       continue;
     }
-    if (noted.has(key) && (await putsOnGoods(fyo, posted, key, today))) {
-      const its = await notesWith(fyo, notes, key, account);
-      out.refused.push(besideNote(receipt, itemOf(key), its));
+    const isNoted =
+      noted.has(key) && (await putsOnGoods(fyo, posted, key, today));
+    const its = isNoted ? await notesWith(fyo, notes, key, account) : [];
+    const untold = await whyUntold(fyo, receipt, key, { bills, notes: its });
+    if (untold) {
+      out.refused.push(untold);
       continue;
     }
-    const at = (await openAtPrices(fyo, receipt, key))?.map((x) => ({
-      ...x,
-      units: Math.max(0, x.units),
+    const all = await openAtPrices(fyo, receipt, key);
+    // Those that a debit note took off a bill aren't billed again.
+    const at = all?.map(({ price, units: n, never }) => ({
+      price,
+      units: Math.max(0, isNoted ? Math.min(n, never) : n),
     }));
+    if (isNoted && (!at || all!.some((x, i) => x.units > at[i].units)))
+      out.refused.push(besideNote(itemOf(key), its, receipt));
+    if (isNoted && !at?.some((x) => x.units)) continue;
     const sum = units((at ?? []).reduce((a, x) => a + x.units, 0));
     if (!at || !sum || sum > n) {
       out.refused.push(
@@ -535,7 +615,13 @@ export async function anotherBillProblem(
 }
 
 /** The same, with the goods it is about (`item\u0000batch`). */
-export async function anotherBillProblemOf(
+export function anotherBillProblemOf(
+  ...args: Parameters<typeof whyNotAnother>
+): ReturnType<typeof whyNotAnother> {
+  return inOneRead(args[0], () => whyNotAnother(...args));
+}
+
+async function whyNotAnother(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<{ key: string; why: string } | null> {

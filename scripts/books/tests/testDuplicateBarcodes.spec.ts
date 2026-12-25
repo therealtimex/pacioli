@@ -138,8 +138,8 @@ test('the report names each shared barcode by key, and writes nothing', (t) => {
 test('yarn books:duplicate-barcodes: the pairs, what to do, exit 1', (t) => {
   const before = sha();
   const run = spawnSync(
-    path.join(ROOT, 'scripts', 'runner.sh'),
-    [path.join(ROOT, 'scripts', 'books', 'barcodes.ts'), '--db', file],
+    process.execPath,
+    ['server/start.js', 'scripts/books/barcodes.ts', '--db', file],
     { cwd: ROOT, encoding: 'utf8', timeout: 120_000 }
   );
   t.equal(run.status, 1, 'exit 1: there are some');
@@ -154,8 +154,8 @@ test('yarn books:duplicate-barcodes: the pairs, what to do, exit 1', (t) => {
     'its lines'
   );
   const usage = spawnSync(
-    path.join(ROOT, 'scripts', 'runner.sh'),
-    [path.join(ROOT, 'scripts', 'books', 'barcodes.ts')],
+    process.execPath,
+    ['server/start.js', 'scripts/books/barcodes.ts'],
     { cwd: ROOT, encoding: 'utf8', timeout: 120_000 }
   );
   t.equal(usage.status, 2, 'no --db: usage, exit 2');

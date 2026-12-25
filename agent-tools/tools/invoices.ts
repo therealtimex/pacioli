@@ -35,6 +35,7 @@ import {
 import { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { furtherBillProblem } from 'models/inventory/billedAgain';
+import { severalPrices } from 'models/inventory/billInParts';
 import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
@@ -443,6 +444,8 @@ export interface InvoiceContent {
   deliveredOn?: string;
   /** Issue 321: an item's posted shipment's day, on a draft of one. */
   shippedOn?: Map<string, string>;
+  /** Issue 371: items that the draft's receipt has at several prices. */
+  atPrices?: Set<string>;
   receivedByPeppol?: boolean;
   supplierDocumentUuid?: string | null;
   party: string;
@@ -1089,7 +1092,7 @@ export async function validateContent(
   }
 
   // #42 (lead r122 item 5): unique per item, cost centre and project.
-  issues.push(...repeatedLineIssues(input.items));
+  issues.push(...repeatedLineIssues(input.items, 'items', input.atPrices));
   for (const [i, line] of input.items.entries()) {
     const path = `items[${i}]`;
     const item = await loadRaw(fyo, 'Item', line.item);
@@ -1969,6 +1972,10 @@ export const updateDraftInvoice: WriteTool = {
         if (day) content.shippedOn.set(String(row.item), day);
       }
     }
+    if (schemaName === PURCHASE_INVOICE && doc.backReference) {
+      const keys = await severalPrices(fyo, String(doc.backReference));
+      content.atPrices = new Set([...keys].map((k) => k.split('\u0000')[0]));
+    }
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
     const daysBefore = deliveredOnLines(doc);
@@ -2172,7 +2179,7 @@ export const updateDraftInvoice: WriteTool = {
           'BUSINESS_RULE_VIOLATION'
         );
       // #42 (lead r122 item 5): a default centre can make two lines alike.
-      assertStoredLinesUnique(stored, content.items);
+      assertStoredLinesUnique(stored, content.items, 'items', content.atPrices);
       await assertSaleInCut(stored, {
         field: (line) => `items[${line - 1}].tax`,
         deliveredOn: content.deliveredOn,

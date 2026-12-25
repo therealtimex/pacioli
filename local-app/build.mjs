@@ -15,7 +15,8 @@
  *
  * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
  * cloned from this checkout, better-sqlite3 rebuilt for --node, the approval
- * UI built into ui/dist, which the server serves at /) and the
+ * UI built into ui/dist, which the server serves at /, and the server's
+ * TypeScript translated into translated/, issue 374) and the
  * symlink <out>/current → <short-sha>. Packages the app is built with but
  * does not run with are left out (#36, local-app/buildPrune.js):
  * @napi-rs/canvas, and pdfjs-dist once the UI build has copied its files.
@@ -200,6 +201,15 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
       ', '
     )} into ${prune.PDFJS_DIR}`
   );
+
+  // Issue 374: the server's TypeScript, translated once here and not at
+  // every start. The app must then load without the compiler.
+  // (A --ref from before that has no such step.)
+  if (fs.existsSync(path.join(dest, 'server', 'translate.js'))) {
+    log('translating the server (server/translate.js → translated/)');
+    log(run(node, ['server/translate.js'], { cwd: dest, env }));
+    run(node, ['server/translate.js', '--check'], { cwd: dest, env });
+  }
 
   fs.writeFileSync(
     marker,

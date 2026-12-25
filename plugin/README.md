@@ -18,6 +18,7 @@ plugin/
   manifest.json          → realtimex.plugin.json (the build fills in the artifact map)
   skills/pacioli/SKILL.md  the skill; its references/ are copied in at build time
   build.mjs              builds this platform's archive (and, locally, the plugin)
+  checkStart.mjs         starts a built archive as the host does (issue 374)
   assemble.mjs           makes the plugin from every platform's archive
   LISTING.md, listing/   the Marketplace listing draft and its screenshots
   README.md              this file
@@ -43,6 +44,7 @@ The archive holds the app folder:
 
 - the ref's files, without its `tests` folders;
 - the approval UI, built;
+- `translated/`: the server's TypeScript, translated by the build (`server/translate.js`), so that no start has to;
 - `node_modules` with only the packages the server runs with: the `dependencies`, plus `ts-node`, `typescript`, `tsconfig-paths`, `tslib` and `fs-extra`, and what those depend on;
 - `.pacioli-plugin.json`: `{ version, sha, target, node, abi }`.
 
@@ -60,7 +62,7 @@ node plugin/assemble.mjs --ref <commit> --artifacts <dir> [--out plugin/dist]
 ```
 
 1. `local-app/build.mjs` builds the app folder for `--node`, by default the host's Node 24.22.2. Nothing is forked: the same script builds the developer install. It runs on macOS, Linux and Windows.
-2. The folder is staged, keeping only the runtime packages. The staged app must load `server/app.ts` on `--node`. Then it is packed as `pacioli-<version>-<platform>-<arch>.tar.gz`, with `<archive>.json` beside it (target, file, SHA-256, size, Node, ABI, commit).
+2. The folder is staged, keeping only the runtime packages. The staged app must load `server/app.ts` on `--node`, from `translated/` and without the compiler. Then it is packed as `pacioli-<version>-<platform>-<arch>.tar.gz`, with `<archive>.json` beside it (target, file, SHA-256, size, Node, ABI, commit).
 3. Unless `--archive-only`, `assemble.mjs` makes the plugin from that one archive.
 
 `assemble.mjs` takes every archive in `--artifacts`, checks each one's SHA-256 and name, and does the following:
@@ -91,6 +93,7 @@ The released plugin is named "Pacioli" and uses port 7430.
    - `darwin_x64` on macos-15-intel (GitHub's last x64 image; macos-13 never gets a runner);
    - `linux_x64` on ubuntu-22.04 (the oldest glibc);
    - `win32_x64` on windows-latest.
+   Each job then starts its archive the way the host does, twice (`node plugin/checkStart.mjs <archive>`): healthy within 30 s, with the right version, and without the compiler. It prints the seconds and the memory.
 2. One job assembles the plugin with `--release` and fails if a target is missing. On a tag, it also checks that the tag is `v<pacioliVersion>`.
 3. Everything is uploaded as workflow artifacts.
 
@@ -211,6 +214,28 @@ Before the new version's server opens the company file, the launcher backs the f
 **The token files' mode (#46).** The launcher refuses to start when `approver.token` or `agent.token` in the data folder can be read by group or other users (`mode & 0o077`): a readable approver token lets them approve postings. It names the file and the fix, `chmod 600 <file>`, and never prints the token. The launcher makes both files 0600, so only a file made or changed by hand stops a start; an update that stops this way rolls back as above until the file is fixed.
 
 The host has no migration hook. Pacioli's patches run when the server opens the file, as they always have.
+
+**How long a start may take (issue 374).** The host's 30 s are fixed, and the backup and the patches happen within them. Up to v0.4.55 every start translated the source first, which took about 15 s on a fast Mac and longer than 30 s on a small server, so an update that was fine could be rolled back there. From v0.4.56 on, the build translates it once. Measured as the host does it, with Pacioli held to a fifth of the CPU:
+
+| | v0.4.55 | with the translation |
+|---|---|---|
+| Linux, no company yet | 65 s | 3 s |
+| Linux, an update of a small company from v0.4.52, with its backup and patches | | 4 s |
+| Mac, no company yet | 83 s | 4 s |
+| Mac, the same update of a company with a year of books (20 MB) | | 8 s |
+| Memory just after the start (Linux) | 830 MB | 200 MB |
+
+The disk was fast and had the files in memory; a slow disk adds to it.
+
+**What a rollback means for the company file.** The new version may have opened the file, and patched it, before the host gave up on it. The old version then finds a file that a newer one has changed. After an update, look at the version in Pacioli or in `GET /api/health`. If it is still the old one, the update was rolled back:
+
+1. Stop the app.
+2. If `backups/` has a new `pacioli.books-before-<new version>-…` file, the new version had started on the company file. Keep the current file under another name, and put that backup in its place. A further company has its own in `companies/<id>/backups/`.
+3. Start the app, and find out why the start took so long before you update again.
+
+What was entered after the rollback is only in the file you kept: do this before anyone goes on working.
+
+**The skill after an install or an update.** Look in which workspaces the Pacioli skill is on, after an install and after every update: an install can turn it on in all of them, also in ones that talk with customers. Turn it off wherever nobody does the books. A company's agent key belongs in the one workspace that does its books, and "Agents always need their key" (Settings, Connect your agent) should be on.
 
 ## Limits
 

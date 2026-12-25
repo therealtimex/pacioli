@@ -32,6 +32,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import type { Money } from 'pesa';
 import {
   DimensionError,
   assertLineDimensions,
@@ -94,18 +95,44 @@ const keyWords = (line: LineDimensions) => {
 };
 
 /**
+ * Issue 371: `prices` are the items that a bill's receipt has at several prices
+ * (or some for free). Its lines for them may differ by price too, as the draft
+ * that Pacioli makes from the receipt has them.
+ */
+const lineKey = (
+  line: LineDimensions & { item: string; rate?: unknown },
+  prices?: Set<string>
+) =>
+  [
+    line.item,
+    dimensionKey(line.costCenter) ?? '',
+    dimensionKey(line.project) ?? '',
+    ...(prices?.has(line.item) ? [String(Number(line.rate ?? 0))] : []),
+  ].join('\u0000');
+
+const combineWords = (
+  line: LineDimensions & { item: string },
+  i: number,
+  prices?: Set<string>
+) =>
+  prices?.has(line.item)
+    ? `Item "${line.item}" is on line ${i + 1} already at the same price, with the same cost centre and project (${keyWords(line)}); combine the lines. ${LINES_DIFFER}, and on this bill by price.`
+    : `Item "${line.item}" is on line ${i + 1} already with the same cost centre and project (${keyWords(line)}); combine the lines. ${LINES_DIFFER}.`;
+
+/**
  * Lines repeating an earlier line's item, cost centre and project, on
  * `${table}[j].item`. On the input: a centre left out counts as none here;
  * the saved draft is checked again with its defaults (storedLineIssues).
  */
 export function repeatedLineIssues(
-  lines: (LineDimensions & { item: string; donorRestriction?: string | null; cooperativePurpose?: string })[],
-  table = 'items'
+  lines: (LineDimensions & { item: string; rate?: unknown; donorRestriction?: string | null; cooperativePurpose?: string })[],
+  table = 'items',
+  prices?: Set<string>
 ): FieldIssue[] {
   const first = new Map<string, number>();
   const issues: FieldIssue[] = [];
   lines.forEach((line, j) => {
-    const key = [line.item, dimensionKey(line.costCenter) ?? '', dimensionKey(line.project) ?? ''].join('\u0000');
+    const key = lineKey(line, prices);
     const i = first.get(key);
     if (i === undefined) {
       first.set(key, j);
@@ -137,7 +164,7 @@ export function repeatedLineIssues(
     }
     issues.push({
       field: `${table}[${j}].item`,
-      message: `Item "${line.item}" is on line ${i + 1} already with the same cost centre and project (${keyWords(line)}); combine the lines. ${LINES_DIFFER}.`,
+      message: combineWords(line, i, prices),
     });
   });
   return issues;
@@ -149,16 +176,27 @@ export function repeatedLineIssues(
  * another line's centre. Refused on `${table}[j].costCenter`; called in the
  * save's transaction, so nothing is kept.
  */
-export function assertStoredLinesUnique(doc: Doc, given: LineDimensions[], table = 'items'): void {
+export function assertStoredLinesUnique(
+  doc: Doc,
+  given: LineDimensions[],
+  table = 'items',
+  prices?: Set<string>
+): void {
   const rows = (doc.items as Doc[]) ?? [];
   const first = new Map<string, number>();
   const issues: FieldIssue[] = [];
   rows.forEach((row, j) => {
     const line = { item: row.item as string, costCenter: row.costCenter as string | null, project: row.project as string | null };
-    const key = [line.item, dimensionKey(line.costCenter) ?? '', dimensionKey(line.project) ?? ''].join('\u0000');
+    const rate = (row.rate as Money | undefined)?.float;
+    const key = lineKey({ ...line, rate }, prices);
     const i = first.get(key);
     if (i === undefined) {
       first.set(key, j);
+      return;
+    }
+    // Issue 371: at one price, in another unit.
+    if (prices?.has(line.item) && lineKey({ ...given[i], item: '' }) === lineKey({ ...given[j], item: '' })) {
+      issues.push({ field: `${table}[${j}].item`, message: combineWords(line, i, prices) });
       return;
     }
     // Only a default can make two saved lines alike (the input's are

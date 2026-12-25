@@ -20,7 +20,7 @@ import { storedCalendarDate } from 'utils/dates';
 import { AverageStory, isPart } from './averagePrices';
 import { BillParts } from './billParts';
 import type { AverageLine, AverageSwap } from './averagePrices';
-import { isAtPrice } from './lineUnits';
+import { isAsDelivered, isAtPrice } from './lineUnits';
 import { LineStory } from './noteLines';
 import type { LineSwap } from './noteLines';
 import { asPosted, linesOf, storedSwaps } from './noteSwaps';
@@ -381,9 +381,12 @@ export class PriceStory {
         if (!story.billSome(some)) return null;
       }
       if (e.kind === 'note') {
-        const named = await own.namedPart(await load(e.of!));
-        if (!named) return null;
-        own.noted(named);
+        const note = await load(e.of!);
+        const named = await own.namedPart(note);
+        // By the receipt's lines here: `namedPart` tells those with a bill.
+        const at = own.named(note);
+        if (!named || !at) return null;
+        own.noted(at);
         story.note(named);
       }
     }
@@ -502,15 +505,27 @@ export class PriceStory {
     const open = rest.reduce((a, x) => round(a + x.units), 0);
     if (!rest.length || rest.some((x) => x.units < 0)) return null;
     if (open !== this.story.unnamed()) return null;
-    // Units that had a bill when they went back wait for their debit note. A
-    // bill that an earlier version posted counted them, too: its rows say it.
-    if ([...this.backBilled.values()].every((n) => !n)) return rest;
+    const at = [...came].map(([line, units]) => ({
+      came: units,
+      left: round(
+        units - (this.billed!.get(line) ?? 0) + (this.credited.get(line) ?? 0)
+      ),
+      back: this.backOpen.get(line) ?? 0,
+    }));
+    const isTold = at.reduce((a, x) => round(a + x.back), 0) === open;
+    // Units that had a bill when they went back wait for their debit note, and
+    // so do those on a bill for all that was delivered. A bill that an earlier
+    // version posted counted them, too: its rows say it.
+    if ([...this.backBilled.values()].every((n) => !n))
+      if (!isTold || !isAsDelivered(at)) return rest;
     return (await storedSwaps(bill)).length ? rest : null;
   }
 
   /** Units of each line that had a bill when they went back; no note yet. */
   private readonly backBilled = new Map<number, number>();
   private readonly backOpen = new Map<number, number>();
+  /** Units of each line that a debit note took off though none had gone back. */
+  private readonly credited = new Map<number, number>();
 
   /** Adds a document but a bill or a note, which `closedBy` and `noted` have. */
   private add(e: UnitEvent): boolean {
@@ -544,6 +559,8 @@ export class PriceStory {
     for (const { line, units } of named) {
       const its = this.backBilled.get(line) ?? 0;
       this.backBilled.set(line, Math.max(0, round(its - units)));
+      const kept = Math.max(0, round(units - its));
+      this.credited.set(line, round((this.credited.get(line) ?? 0) + kept));
     }
   }
 

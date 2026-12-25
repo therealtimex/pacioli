@@ -11,6 +11,9 @@
 # Pacioli (#57): with PACIOLI_TEST_NOW set, tests/clock.cjs is loaded
 # first and "now" starts at that pin (see tests/README.md). Unset, nothing
 # changes.
+#
+# Issue 374: in a built app, whose files the build translated, it loads
+# those (server/register.js). A test run never does: it is for the sources.
 
 export TS_NODE_COMPILER_OPTIONS='{"module":"commonjs"}'
 
@@ -26,4 +29,8 @@ clock=()
 if [ -n "$PACIOLI_TEST_NOW" ]; then
   clock=(--require "${0:A:h}/../tests/clock.cjs")
 fi
-node $clock --require ts-node/register --require tsconfig-paths/register $@
+loader=(--require ts-node/register --require tsconfig-paths/register)
+if [ -z "$IS_TEST" ] && [ -f "${0:A:h}/../translated/index.json" ]; then
+  loader=(--require "${0:A:h}/../server/register.js")
+fi
+node $clock $loader $@

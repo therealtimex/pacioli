@@ -64,6 +64,7 @@ import { billedAgainBy } from './billedAgain';
 import { keptVat, partsByKept, placeKey } from './keptVat';
 import type { KeptVat, OutPart } from './keptVat';
 import { goneSince, loweredByNotes } from './loweredByNotes';
+import { inOneRead, readOnce } from './readOnce';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
 import type { IssuedAmount, MadeAmount } from './receiptUnits';
 
@@ -123,6 +124,13 @@ export async function receiptLineDiscounts(
 export async function receiptLineAmounts(
   invoice: Invoice
 ): Promise<ReceiptLineDiscount[]> {
+  const read = () => readLineAmounts(invoice);
+  return (await readOnce(invoice, 'lineAmounts', read)).map((l) => ({ ...l }));
+}
+
+async function readLineAmounts(
+  invoice: Invoice
+): Promise<ReceiptLineDiscount[]> {
   const { lines, hasVat } = await amountsOf(invoice);
   const account = receivedNotBilledAccount(invoice.fyo);
   if (account && hasVat) await raiseByVat(invoice, account, lines);
@@ -131,6 +139,14 @@ export async function receiptLineAmounts(
 
 /** The same before `raiseByVat`; `hasVat`: some goes to their cost. */
 async function amountsOf(
+  invoice: Invoice
+): Promise<{ lines: ReceiptLineDiscount[]; hasVat: boolean }> {
+  const read = () => readAmounts(invoice);
+  const { lines, hasVat } = await readOnce(invoice, 'amounts', read);
+  return { lines: lines.map((l) => ({ ...l })), hasVat };
+}
+
+async function readAmounts(
   invoice: Invoice
 ): Promise<{ lines: ReceiptLineDiscount[]; hasVat: boolean }> {
   const fyo = invoice.fyo;
@@ -331,19 +347,20 @@ async function billedAt(
  * Issue 355: how many units of `key` no bill of `receipt` is for now, by the
  * receipt's prices: what came in at each, less what went back and what is
  * billed but for what debit notes took off. Less than none: a debit note is to
- * come. Null when a document says a price that the receipt doesn't have, such
+ * come. `never`: that no bill was for at all. Null when a document says a price that the receipt doesn't have, such
  * as a bill at the average.
  */
 export async function openAtPrices(
   fyo: Fyo,
   receipt: string,
   key: string
-): Promise<{ price: number; units: number }[] | null> {
+): Promise<{ price: number; units: number; never: number }[] | null> {
   const its = await countAtPrices(fyo, receipt, key);
   return (
     its?.map((x) => ({
       price: x.price,
       units: units(x.came - x.back - x.billed + x.noted),
+      never: units(x.came - x.billed),
     })) ?? null
   );
 }
@@ -965,7 +982,13 @@ async function sentBack(
   return out;
 }
 
-export async function receiptDiscountParts(
+export function receiptDiscountParts(
+  ...args: Parameters<typeof discountParts>
+): ReturnType<typeof discountParts> {
+  return inOneRead(args[0].fyo, () => discountParts(...args));
+}
+
+async function discountParts(
   invoice: Invoice,
   /**
    * For the correction of an invoice posted before issue 221

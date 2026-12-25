@@ -11,7 +11,7 @@ There are two ways to install it:
 |---|---|
 | Runtime | The RealTimeX host's Node 24.22.2 (module ABI 137), the only Node Pacioli supports. If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, unless `PACIOLI_NODE` chose that Node, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
-| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, backups, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`) and `backups` is `{ copies, bytes }`: how many backups Pacioli has made and still keeps, of all open companies, and their size (`null` if a folder can't be read). While the company file opens it returns 503 `{ status: "starting" }`. While further companies open after it (`docs/several-companies.md`) it returns 200 with `company: null` and `companiesOpening: true`, and other routes answer 503 `core_not_ready`. |
+| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, backups, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`) and `backups` is `{ copies, bytes }`: how many backups Pacioli has made and still keeps, of all open companies, and their size (`null` if a folder can't be read). While the company file opens it returns 503 `{ status: "starting", version }`. While further companies open after it (`docs/several-companies.md`) it returns 200 with `company: null` and `companiesOpening: true`, and other routes answer 503 `core_not_ready`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
 | Port | `--port`, else `RTX_PORT`, else `PORT`, else `PACIOLI_PORT`, else `7430`. The server binds `127.0.0.1` only. |
 | Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, `approver.token` and `last-opened.json` (below). |
@@ -74,7 +74,8 @@ The build:
 3. Runs `npm rebuild better-sqlite3` with that Node (through npm's own CLI script, so it also works on Windows).
 4. Checks that the module loads.
 5. Builds the approval UI (`node ui/build.mjs`) into `<out>/<sha>/ui/dist`, which the server serves at `/`.
-6. Points `<out>/current` at the new folder.
+6. Translates the server's TypeScript once, into `<out>/<sha>/translated` (`server/translate.js`), and checks that the server loads from it without the compiler. `server/register.js` uses a translation only for a source with the very bytes it was made from; anything else is translated at the start, with a line in the log.
+7. Points `<out>/current` at the new folder.
 
 Rebuilding later only moves the symlink.
 
