@@ -19,6 +19,7 @@ import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
 import { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { Money } from 'pesa';
 import type { LastClose } from 'models/inventory/Point of Sale/tillSessionCore';
 import {
   expectedPerMethod,
@@ -784,6 +785,18 @@ export async function pointsReturnInOtherSession(
     : {};
 }
 
+/**
+ * The price a line was sold at. Issue 384: a version up to 0.4.57 may have
+ * changed the line since; what it came to is as it posted.
+ */
+function soldAt(sale: Invoice, line: Doc): Money {
+  const [rate, amount] = [line.rate as Money, line.amount as Money];
+  const units = Number(line.quantity);
+  if (!sale.submitted || !units || !rate || !amount) return rate;
+  const comesTo = sale.roundToMinorUnit(rate.mul(units));
+  return comesTo.eq(sale.roundToMinorUnit(amount)) ? rate : amount.div(units);
+}
+
 export async function tillReturnSourceView(
   fyo: Fyo,
   query: { session: string; invoice: string }
@@ -836,7 +849,7 @@ export async function tillReturnSourceView(
           unit: (l.unit as string) || null,
           sold,
           returnable: Math.max(0, left[i] ?? 0),
-          rate: moneyToString(l.rate),
+          rate: moneyToString(soldAt(inv as Invoice, l)),
         };
       }),
     },

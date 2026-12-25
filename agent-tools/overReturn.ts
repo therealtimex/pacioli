@@ -13,7 +13,10 @@ import {
   returnOverLimit,
   returnOverLimitWords,
 } from 'models/baseModels/Invoice/returnLimit';
-import { movedLinesRefusal } from 'models/baseModels/Invoice/returnOfMoved';
+import {
+  movedLinesRefusal,
+  waitsForLines,
+} from 'models/baseModels/Invoice/returnOfMoved';
 import type { Money } from 'pesa';
 import { AgentToolError } from './errors';
 import { moneyToString } from './money';
@@ -44,13 +47,15 @@ export async function returnRefusal(doc: Doc): Promise<string | null> {
 
 /**
  * A till's return over the limit, worked out now: what it paid back, and what
- * of it was too much. Null for a right one.
+ * of it was too much. Null for a right one, also where it only waits for its
+ * sale's lines (issue 384).
  */
 export async function overReturnOf(
   doc: Doc,
   paidBack: Money
 ): Promise<PointsReturn | null> {
   if (!(await overReturnRefusal(doc))) return null;
+  if (await waitsForLines(doc as Invoice)) return null;
   const limit = (await returnOverLimit(doc as Invoice))!;
   // Where the sale still owed money, the return took that off first: less was
   // paid back than it gives, and a right one would have paid back less still.
@@ -104,7 +109,11 @@ export async function assertOverReturnNotApproved(
       `${what} can't be approved: ${notPostable(
         doc,
         words
-      )} Nothing was approved; reject ${batch ? 'the batch' : 'it'}.`
+      )} Nothing was approved; ${
+        (await waitsForLines(doc as Invoice))
+          ? `once the line is back, approve ${batch ? 'the batch' : 'it'}`
+          : `reject ${batch ? 'the batch' : 'it'}`
+      }.`
     );
   }
 }

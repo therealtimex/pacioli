@@ -11540,6 +11540,8 @@ export default language({
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy.',
     'till.refusal.SESSION_HOLDS_TAX_SALE':
       'Sesja zawiera sprzedaż z podatkiem dla zakupów, której nie można zaksięgować. Strona sesji mówi, którą i co zrobić.',
+    'till.refusal.SESSION_RETURN_WAITS':
+      'Tej zmiany kasy nie można jeszcze zamknąć. Zwrot {invoice} wypłacono w prawidłowej kwocie, ale wcześniejsza wersja Pacioli zmieniła ceny w jego sprzedaży {sale} już po jej zaksięgowaniu. Właściciel przywraca jej pozycje na stronie „Zmienione faktury”. Potem zamknij zmianę kasy ponownie: {invoice} zostaje bez zmian i nic nie wypłaca się drugi raz.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ta zmiana zawiera zwrot do sprzedaży opłaconej punktami lojalnościowymi, którego Pacioli nie może jeszcze zaksięgować. Otwórz stronę zmiany, aby zobaczyć, co zrobić. Nic nie zaksięgowano.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

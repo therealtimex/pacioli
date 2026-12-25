@@ -225,6 +225,13 @@ export function tillRefusalText(
     (err.details as { canPutBack?: boolean } | null)?.canPutBack === false
   )
     return t('till.refusal.returnLinesStay');
+  if (err.code === 'SESSION_RETURN_WAITS') {
+    const d = (err.details ?? {}) as Record<string, unknown>;
+    return t(k, {
+      invoice: String(d.invoice ?? ''),
+      sale: String(d.returnAgainst ?? ''),
+    });
+  }
   const earlier = earlierOverReturn(err);
   if (earlier) return t('till.refusal.returnOverEarlier', earlier);
   if (err.code === 'RETURN_REDEEMED_POINTS' && session.role !== 'cashier')

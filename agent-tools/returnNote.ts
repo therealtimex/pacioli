@@ -12,9 +12,11 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   allGivenBack,
   chargedFor,
+  rightTotal,
 } from 'models/baseModels/Invoice/returnOfMoved';
 import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
+import { getCurrencyMinorUnit } from 'utils/currency';
 
 export interface ReturnNote {
   kind: 'sums' | 'charged';
@@ -24,12 +26,40 @@ export interface ReturnNote {
   words: { en: string; vi: string; pl: string };
 }
 
+type Lang = keyof ReturnNote['words'];
+const MARKS: Record<Lang, { group: string; decimal: string; from: number }> = {
+  en: { group: ',', decimal: '.', from: 4 },
+  vi: { group: '.', decimal: ',', from: 4 },
+  // Polish writes 1234, but 12 345.
+  pl: { group: '\u00a0', decimal: ',', from: 5 },
+};
+
+/** An amount as the page around it writes it (ui/src/lib/money.ts). */
+function moneyIn(amount: Money, currency: string, lang: Lang): string {
+  const { group, decimal, from } = MARKS[lang];
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const [int, rest] = amount.round(decimals).split('.');
+  const its = (rest ?? '').padEnd(decimals, '0').slice(0, decimals);
+  const grouped =
+    int.replace('-', '').length < from
+      ? int
+      : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  return `${grouped}${its ? `${decimal}${its}` : ''}`;
+}
+
 export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   if (!doc.isReturn || !doc.returnAgainst || !('getReturnTakes' in doc))
     return null;
   const ret = doc as Invoice;
-  const money = (amount: Money) =>
-    doc.fyo.format(amount, ret.fieldMap.grandTotal, ret);
+  const books = String(doc.fyo.singles.SystemSettings?.currency ?? '');
+  const currency = ret.currency || books;
+  const money = (amount: Money): ReturnNote['words'] => {
+    const named = (lang: Lang) =>
+      `${moneyIn(amount, currency, lang)}${
+        currency === books ? '' : ` ${currency}`
+      }`;
+    return { en: named('en'), vi: named('vi'), pl: named('pl') };
+  };
   const invoice = ret.returnAgainst!;
   const { schemaName } = doc;
   const sums = await allGivenBack(ret);
@@ -42,24 +72,42 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
       schemaName,
       invoice,
       words: {
-        en: `Nothing of ${invoice} is left after this return. With it, ${given} of ${total} is given back.`,
-        vi: `Phiếu này trả lại toàn bộ phần còn lại của ${invoice}. Tính cả phiếu này, số tiền hoàn là ${given} trên tổng ${total}.`,
-        pl: `Po tym zwrocie z ${invoice} nic już nie zostaje. Razem z nim oddano ${given} z ${total}.`,
+        en: `Nothing of ${invoice} is left after this return. With it, ${given.en} of ${total.en} is given back.`,
+        vi: `Phiếu này trả lại toàn bộ phần còn lại của ${invoice}. Tính cả phiếu này, số tiền hoàn là ${given.vi} trên tổng ${total.vi}.`,
+        pl: `Po tym zwrocie z ${invoice} nic już nie zostaje. Razem z nim oddano ${given.pl} z ${total.pl}.`,
       },
     };
   }
   const charged = await chargedFor(ret);
   if (!charged) return null;
   const amount = money(charged);
+  const right = ret.tillSession ? await rightTotal(ret) : null;
+  if (right) {
+    const paid = (ret.grandTotal ?? doc.fyo.pesa(0)).abs();
+    const off = paid.sub(right);
+    if (off.isZero()) return null;
+    const [was, due, by] = [paid, right, off.abs()].map(money);
+    const more = off.isPositive();
+    return {
+      kind: 'charged',
+      schemaName,
+      invoice,
+      words: {
+        en: `The till has already paid this return out: ${was.en}. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${due.en} was charged for these goods, discount and tax included, so the customer was paid ${by.en} too ${more ? 'much' : 'little'}. The session can still post: ask your accountant how to record the difference.`,
+        vi: `Quầy đã trả ${was.vi} cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${due.vi}, đã gồm chiết khấu và thuế, nên khách được hoàn ${more ? 'thừa' : 'thiếu'} ${by.vi}. Ca vẫn ghi sổ được: hãy hỏi kế toán cách ghi nhận phần chênh lệch.`,
+        pl: `Kasa już wypłaciła ten zwrot: ${was.pl}. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${due.pl}, z rabatem i podatkiem, więc klient dostał o ${by.pl} za ${more ? 'dużo' : 'mało'}. Zmianę kasy nadal można zaksięgować: zapytaj księgowego, jak zapisać różnicę.`,
+      },
+    };
+  }
   if (ret.tillSession)
     return {
       kind: 'charged',
       schemaName,
       invoice,
       words: {
-        en: `The till has already paid this return out. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${amount} was charged for these goods, before discount and tax. With the discount and the tax on the receipt, that is what the customer should have been paid. If they were paid something else, the session can still post: ask your accountant about the difference.`,
-        vi: `Quầy đã trả tiền cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${amount}, trước chiết khấu và thuế. Tính thêm chiết khấu và thuế trên biên lai, đó là số tiền khách phải được hoàn. Nếu khách đã nhận số khác, ca vẫn ghi sổ được: hãy hỏi kế toán về phần chênh lệch.`,
-        pl: `Kasa już wypłaciła ten zwrot. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${amount}, przed rabatem i podatkiem. Po uwzględnieniu rabatu i podatku z paragonu tyle klient powinien był dostać. Jeśli dostał inną kwotę, zmianę kasy nadal można zaksięgować: o różnicę zapytaj księgowego.`,
+        en: `The till has already paid this return out. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${amount.en} was charged for these goods, before discount and tax. With the discount and the tax on the receipt, that is what the customer should have been paid. If they were paid something else, the session can still post: ask your accountant about the difference.`,
+        vi: `Quầy đã trả tiền cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${amount.vi}, trước chiết khấu và thuế. Tính thêm chiết khấu và thuế trên biên lai, đó là số tiền khách phải được hoàn. Nếu khách đã nhận số khác, ca vẫn ghi sổ được: hãy hỏi kế toán về phần chênh lệch.`,
+        pl: `Kasa już wypłaciła ten zwrot. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${amount.pl}, przed rabatem i podatkiem. Po uwzględnieniu rabatu i podatku z paragonu tyle klient powinien był dostać. Jeśli dostał inną kwotę, zmianę kasy nadal można zaksięgować: o różnicę zapytaj księgowego.`,
       },
     };
   // Its refusal says that the owner puts them back.
@@ -70,9 +118,9 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
     schemaName,
     invoice,
     words: {
-      en: `An earlier version of Pacioli changed the lines of ${invoice} after it had posted, and they can't be put back. The price, the discount or the tax of this return can be wrong. ${amount} was charged for these goods, before discount and tax. Take the discount and the tax from the invoice as it was issued, and compare the result with the total of this return. If they differ, don't approve it: return all that is left of ${invoice} in one return, then make a new invoice for what is kept, at the price, discount and tax that were charged. If an e-invoice was issued, ask your accountant first.`,
-      vi: `Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ, và không khôi phục được. Đơn giá, chiết khấu hoặc thuế trên phiếu trả này có thể sai. Số tiền đã tính cho các mặt hàng này là ${amount}, trước chiết khấu và thuế. Hãy lấy chiết khấu và thuế theo hóa đơn đã phát hành, rồi so kết quả với tổng tiền của phiếu trả này. Nếu khác nhau, đừng duyệt: hãy trả toàn bộ phần còn lại của ${invoice} trong một phiếu, rồi lập hóa đơn mới cho phần hàng được giữ lại, đúng đơn giá, chiết khấu và thuế đã tính. Nếu đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước.`,
-      pl: `Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu i nie da się ich przywrócić. Cena, rabat lub podatek w tym zwrocie mogą być złe. Za te towary naliczono ${amount}, przed rabatem i podatkiem. Weź rabat i podatek z faktury w postaci, w jakiej została wystawiona, i porównaj wynik z sumą tego zwrotu. Jeśli się różnią, nie zatwierdzaj go: zwróć wszystko, co zostało z ${invoice}, jednym zwrotem, a potem wystaw nową fakturę na to, co zostaje zatrzymane, z naliczoną wtedy ceną, rabatem i podatkiem. Jeśli wystawiono e-fakturę, najpierw zapytaj księgowego.`,
+      en: `An earlier version of Pacioli changed the lines of ${invoice} after it had posted, and they can't be put back. The price, the discount or the tax of this return can be wrong. ${amount.en} was charged for these goods, before discount and tax. Take the discount and the tax from the invoice as it was issued, and compare the result with the total of this return. If they differ, don't approve it: return all that is left of ${invoice} in one return, then make a new invoice for what is kept, at the price, discount and tax that were charged. If an e-invoice was issued, ask your accountant first.`,
+      vi: `Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ, và không khôi phục được. Đơn giá, chiết khấu hoặc thuế trên phiếu trả này có thể sai. Số tiền đã tính cho các mặt hàng này là ${amount.vi}, trước chiết khấu và thuế. Hãy lấy chiết khấu và thuế theo hóa đơn đã phát hành, rồi so kết quả với tổng tiền của phiếu trả này. Nếu khác nhau, đừng duyệt: hãy trả toàn bộ phần còn lại của ${invoice} trong một phiếu, rồi lập hóa đơn mới cho phần hàng được giữ lại, đúng đơn giá, chiết khấu và thuế đã tính. Nếu đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước.`,
+      pl: `Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu i nie da się ich przywrócić. Cena, rabat lub podatek w tym zwrocie mogą być złe. Za te towary naliczono ${amount.pl}, przed rabatem i podatkiem. Weź rabat i podatek z faktury w postaci, w jakiej została wystawiona, i porównaj wynik z sumą tego zwrotu. Jeśli się różnią, nie zatwierdzaj go: zwróć wszystko, co zostało z ${invoice}, jednym zwrotem, a potem wystaw nową fakturę na to, co zostaje zatrzymane, z naliczoną wtedy ceną, rabatem i podatkiem. Jeśli wystawiono e-fakturę, najpierw zapytaj księgowego.`,
     },
   };
 }

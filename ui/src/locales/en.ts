@@ -10972,6 +10972,8 @@ export default language({
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back.',
     'till.refusal.SESSION_HOLDS_TAX_SALE':
       'The session holds a sale on a tax for purchases, which can’t post. The session’s page says which, and what to do.',
+    'till.refusal.SESSION_RETURN_WAITS':
+      'The session can’t close yet. The till paid back the right amount on {invoice}, but an earlier version of Pacioli changed the prices on its sale {sale} after that sale had posted. The owner puts its lines back on the page Changed invoices. Then close the session again: {invoice} stays as it is, and no money is paid again.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'This session holds a return of a sale paid with loyalty points, which Pacioli can’t post yet. Open the session’s page to see what to do. Nothing was posted.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

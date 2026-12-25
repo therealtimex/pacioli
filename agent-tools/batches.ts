@@ -118,6 +118,7 @@ import type {
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { waitsForLines } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -2882,7 +2883,11 @@ async function heldReturnsIn(
     });
     if (redeemedReturnRefusal(doc))
       held.push({ invoice: i.name, returnAgainst: String(doc.returnAgainst) });
-    else if (await overReturnRefusal(doc))
+    else if (
+      (await overReturnRefusal(doc)) &&
+      // Issue 384: a right one posts once its sale's lines are back.
+      !(await waitsForLines(doc as Invoice))
+    )
       held.push({
         invoice: i.name,
         returnAgainst: String(doc.returnAgainst),

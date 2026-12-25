@@ -82,6 +82,7 @@ import {
 import {
   MovedLinesError,
   ReturnNotExactError,
+  waitsForLines,
 } from 'models/baseModels/Invoice/returnOfMoved';
 import {
   lastCloseView,
@@ -161,6 +162,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
   RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
   RETURN_LINES_CHANGED: ['RETURN_LINES_CHANGED', 409],
+  SESSION_RETURN_WAITS: ['SESSION_RETURN_WAITS', 409],
   RETURN_NOT_EXACT: ['RETURN_NOT_EXACT', 409],
   RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
   RETURN_POINTS_SALE_TWICE: ['RETURN_POINTS_SALE_TWICE', 409],
@@ -1286,6 +1288,32 @@ async function refuseHeldPointsReturn(
 }
 
 /**
+ * Issue 384: nor one with a return that paid back what was charged, of a sale
+ * whose line says less since: it posts once the owner has put the line back.
+ */
+async function refuseWaitingForLines(fyo: Fyo, session: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'returnAgainst'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; returnAgainst?: string | null }[];
+  for (const { name, returnAgainst } of rows) {
+    if (!returnAgainst) continue;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
+      skipDocumentCache: true,
+    });
+    const words = await waitsForLines(doc as Invoice);
+    if (words)
+      throw refuse(
+        'SESSION_RETURN_WAITS',
+        `${words} Then close the session again. Nothing was posted.`,
+        { invoice: name, returnAgainst }
+      );
+  }
+}
+
+/**
  * Issue 261: nor one holding a sale on a purchase tax, rung up before the till
  * refused it. The customer has paid and left, so it is rung up again as it
  * was: in this session while it is open, else in the next one, since a till
@@ -2101,6 +2129,7 @@ async function closeInTransaction(
     status: String(s.status),
     batch: (s.batch as string) || null,
   });
+  await refuseWaitingForLines(fyo, session);
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
   const by = closerName(s, body, actor, ownName);

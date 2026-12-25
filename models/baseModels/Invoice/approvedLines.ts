@@ -196,6 +196,52 @@ export function movedSince(
   };
 }
 
+/** A return's stored row, with what says which line of the invoice it takes. */
+export type StoredTerms = Record<
+  | 'item'
+  | 'account'
+  | 'rate'
+  | 'tax'
+  | 'itemDiscountAmount'
+  | 'itemDiscountPercent',
+  unknown
+>;
+
+/**
+ * Whether a stored return's row has the terms of a line as approved, and not
+ * those a changed line has now: putting the lines back leaves it a line.
+ */
+export function takesAsApproved(moved: MovedInvoice, row: StoredTerms) {
+  const { snapshot } = moved.postedWith;
+  const same = (line: Line, now?: Map<string, string | null>) =>
+    line.item === row.item &&
+    (line.account ?? '') === (row.account ?? '') &&
+    TERMS.slice(0, 4).every((field) => {
+      const says = now?.has(field) ? now.get(field) : line[field];
+      const has = row[field as keyof StoredTerms];
+      return field === 'tax'
+        ? (says ?? '') === (has ?? '')
+        : Number(says ?? 0) === Number(has ?? 0);
+    });
+  const lines = linesOf(snapshot);
+  // Older contents don't hold every one of them.
+  if (lines.some((line) => TERMS.slice(0, 4).some((f) => !(f in line))))
+    return false;
+  // It can't be told which of the two counts.
+  if (!isZero(row.itemDiscountAmount) && !isZero(row.itemDiscountPercent))
+    return false;
+  const now = new Map<number, Map<string, string | null>>();
+  for (const m of moved.lines) {
+    if (!MONEY.includes(m.field)) continue;
+    const its = now.get(m.at) ?? new Map<string, string | null>();
+    now.set(m.at, its.set(m.field, m.now));
+  }
+  return (
+    lines.some((line) => same(line)) &&
+    ![...now].some(([at, fields]) => same(lines[at], fields))
+  );
+}
+
 export async function movedInvoice(
   invoice: Invoice
 ): Promise<MovedInvoice | 'unlike' | 'no approval' | null> {
@@ -262,23 +308,62 @@ async function totalWith(
   invoice: Invoice,
   lines: Line[],
   kinds: boolean[],
-  withDiscounts: boolean
+  withDiscounts: boolean,
+  /** Only so many of each line, by its place; all of them else. */
+  units?: Map<number, number>
 ): Promise<Money> {
   const { fyo } = invoice;
   const data = invoice.getValidDict(true, true);
   for (const field of ['name', 'submitted', 'cancelled']) delete data[field];
-  data.items = (data.items as DocValueMap[]).map((row, i) => ({
+  const all = (data.items as DocValueMap[]).map((row, i) => ({
     ...row,
+    ...(units
+      ? {
+          quantity: units.get(i) ?? 0,
+          amount: fyo.pesa(lines[i].rate ?? 0).mul(units.get(i) ?? 0),
+        }
+      : {}),
     rate: fyo.pesa(lines[i].rate ?? 0),
     tax: lines[i].tax ?? null,
     itemDiscountAmount: fyo.pesa(lines[i].itemDiscountAmount ?? 0),
     itemDiscountPercent: Number(lines[i].itemDiscountPercent ?? 0),
     setItemDiscountAmount: kinds[i],
   }));
+  data.items = units ? all.filter((_, i) => units.get(i)) : all;
   // Never saved, and no formula runs on it: its lines' amounts are the posted.
   const copy = fyo.doc.getNewDoc(invoice.schemaName, data, false) as Invoice;
   copy._postedDiscounting = withDiscounts;
   return await copy.goodsTotal();
+}
+
+/**
+ * What so many units of an invoice's lines cost, discounts and tax included,
+ * by its approval. Null where that can't be told for a part of it.
+ */
+export async function approvedTotalOf(
+  invoice: Invoice,
+  units: Map<number, number>
+): Promise<Money | null> {
+  const moved = await movedInvoice(invoice);
+  if (!moved || typeof moved === 'string') return null;
+  // An amount off the whole invoice, or points, are shared over its lines.
+  if (
+    invoice.redeemLoyaltyPoints ||
+    (invoice.setDiscountAmount && !isZero(invoice.discountAmount?.float))
+  )
+    return null;
+  const { snapshot } = moved.postedWith;
+  if (!pricesFit(invoice, snapshot)) return null;
+  const kinds = await discountKinds(invoice, snapshot);
+  const lines = linesOf(snapshot);
+  if (
+    !kinds ||
+    !(await totalWith(invoice, lines, kinds, true)).eq(
+      await invoice.goodsTotal()
+    )
+  )
+    return null;
+  return totalWith(invoice, lines, kinds, true, units);
 }
 
 /** The fields to write, row by row, and the rule rows and coupons. */

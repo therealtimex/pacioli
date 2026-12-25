@@ -215,7 +215,7 @@ test('an invoice that never moved: less on purpose is no error', async (t) => {
   t.equal(rest.grandTotal!.float, -100000);
   const said = await returnNote(rest);
   t.equal(said?.kind, 'sums');
-  t.match(said!.words.en, /180\.000,00 of .*200\.000,00 is given back/);
+  t.match(said!.words.en, /With it, 180,000 of 200,000 is given back/);
   await s.post('SalesInvoice', rest.name!);
   await rest.load();
   t.equal((await s.list()).count, 0);
@@ -562,7 +562,15 @@ test('a return the till paid out before the update posts first', async (t) => {
   t.match(await s.refusal(other.sync()), /Changed invoices/, 'and this one');
   await (await s.doc('SalesInvoice', other.name!)).delete();
   const said = await returnNote(await s.doc('SalesInvoice', paid.name!));
-  t.match(said!.words.en, /already paid this return out.*100[.,]000/);
+  t.match(
+    said!.words.en,
+    /paid this return out: 55,000\..* 100,000 was charged.* paid 45,000 too little\./
+  );
+  t.match(said!.words.vi, /55\.000 .* 100\.000, .* thiếu 45\.000\./);
+  t.match(
+    said!.words.pl,
+    /55\u00a0000\..* 100\u00a0000, .*45\u00a0000 za mało/
+  );
 
   const [row] = (await s.list()).invoices;
   t.deepEqual(

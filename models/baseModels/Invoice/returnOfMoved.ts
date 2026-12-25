@@ -16,8 +16,14 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
-import { movedInvoice, putBackBefore } from './approvedLines';
-import type { MovedLine } from './approvedLines';
+import {
+  approvedTotalOf,
+  ITEM_TABLE,
+  movedInvoice,
+  putBackBefore,
+  takesAsApproved,
+} from './approvedLines';
+import type { MovedLine, StoredTerms } from './approvedLines';
 import type { Invoice } from './Invoice';
 import { allTogether, returnOverLimit } from './returnLimit';
 
@@ -33,6 +39,9 @@ export class MovedLinesError extends ValidationError {
   }
 }
 
+/** Paid out at the till, and right: it only waits for the lines. */
+export class PaidAsApprovedError extends MovedLinesError {}
+
 /** A return of all that is left that doesn't come to the invoice's total. */
 export class ReturnNotExactError extends ValidationError {}
 
@@ -46,7 +55,11 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
   // The till checks a return before it pays it out. One that an earlier
   // version paid out by the changed lines posts as it is, or its session
   // would never close; the approval says what was charged (returnNote.ts).
-  if (await isPaidOut(ret)) return;
+  if (await isPaidOut(ret)) {
+    const right = await paidAsApproved(ret, original);
+    if (right) throw right;
+    return;
+  }
   const { at } = await putBackBefore(original);
   // Drafted by the changed lines: it still has their price.
   if (at && ret.created && new Date(ret.created as Date) < at)
@@ -215,19 +228,68 @@ async function isPaidOut(ret: Invoice): Promise<boolean> {
   );
 }
 
-/** Whether a return of it that the till paid out hasn't posted yet. */
+/**
+ * Whether a return of it that the till paid out, by a changed line, hasn't
+ * posted yet: it finds its line by the price, so the line keeps that until
+ * then. One paid out by the lines as approved finds it once they are back.
+ */
 export async function waitsForTill(original: Invoice): Promise<boolean> {
   // A bill has no till.
   if (!original.isSales) return false;
-  const rows = (await original.fyo.db.getAllRaw(original.schemaName, {
-    fields: ['tillSession'],
+  const { db } = original.fyo;
+  const returns = (await db.getAllRaw(original.schemaName, {
+    fields: ['name', 'tillSession', 'submitted'],
+    filters: { returnAgainst: original.name!, cancelled: false },
+  })) as { name: string; tillSession: string | null; submitted: unknown }[];
+  const posted = returns.filter((r) => Number(r.submitted));
+  const waiting = returns.filter((r) => !Number(r.submitted) && r.tillSession);
+  if (!waiting.length) return false;
+  const moved = await movedInvoice(original);
+  if (!moved || typeof moved === 'string') return true;
+  // By what is stored: a loaded return can have worked its rows out again.
+  const rows = (await db.getAllRaw(ITEM_TABLE[original.schemaName], {
+    fields: [
+      ...['parent', 'item', 'account', 'quantity', 'rate', 'tax'],
+      ...['itemDiscountAmount', 'itemDiscountPercent'],
+    ],
     filters: {
-      returnAgainst: original.name!,
-      submitted: false,
-      cancelled: false,
+      parent: ['in', [...posted, ...waiting].map(({ name }) => name)],
     },
-  })) as { tillSession: string | null }[];
-  return rows.some(({ tillSession }) => tillSession);
+  })) as (StoredTerms & { parent: string; quantity: unknown })[];
+  const right = ({ name }: { name: string }) =>
+    rows
+      .filter((row) => row.parent === name)
+      .every((row) => takesAsApproved(moved, row));
+  if (!waiting.every(right)) return true;
+  if (posted.every(right)) return false;
+  // After a wrong one, what takes the last goods made up for it by the
+  // changed lines, and may not once they are back.
+  const units = (list: { quantity?: unknown }[]) =>
+    list.reduce((sum, row) => sum + Math.abs(Number(row.quantity ?? 0)), 0);
+  return units(rows) > units(original.items!) - 1e-9;
+}
+
+/**
+ * The till paid `ret` out at what was charged, and the invoice's line says
+ * less now: it posts once the owner has put the line back. Null where it can
+ * post as it is, or where the line can't be put back while it waits.
+ */
+async function paidAsApproved(ret: Invoice, original: Invoice) {
+  const lines = await changedMoney(original);
+  if (
+    !lines.length ||
+    !((await returnOverLimit(ret)) || (await findsNoLine(ret))) ||
+    (await waitsForTill(original)) ||
+    !(await getPostingGate(ret.fyo)?.canPutLinesBack?.(original))
+  )
+    return null;
+  const items = [...new Set(lines.map(({ item }) => item))].join(', ');
+  return new PaidAsApprovedError(
+    ret.fyo
+      .t`An earlier version of Pacioli changed ${original.name!} after it had posted: its line for ${items} no longer says what was charged. The till's return ${ret.name!} gave back the right amount, but it can't post until that line is put back. The owner does that on the page Changed invoices. ${ret.name!} stays as it is, and no money is paid again.`,
+    original.name!,
+    lines
+  );
 }
 
 /** The lines `ret` takes whose price, discount or tax isn't as approved. */
@@ -236,10 +298,18 @@ async function movedLinesTaken(ret: Invoice, original: Invoice) {
   if (!moved || typeof moved === 'string' || !moved.money) return [];
   const takes = await ret.getReturnTakes(original);
   const taken = new Set(takes.flat().map(({ line }) => line));
-  return moved.lines.filter(
-    ({ at, field }) =>
-      taken.has(at) && field !== 'description' && field !== 'pricingRule'
+  return moneyOf(moved.lines).filter(({ at }) => taken.has(at));
+}
+
+const moneyOf = (lines: MovedLine[]) =>
+  lines.filter(
+    ({ field }) => field !== 'description' && field !== 'pricingRule'
   );
+
+/** What is changed of the lines' prices, discounts and taxes. */
+async function changedMoney(original: Invoice): Promise<MovedLine[]> {
+  const moved = await movedInvoice(original);
+  return moved && typeof moved !== 'string' ? moneyOf(moved.lines) : [];
 }
 
 /**
@@ -372,6 +442,38 @@ async function notExactWords(
     return t`${begin} Don't give anything back yet: ask your accountant how to record it.`;
   const names = before.map((doc) => doc.name!).join(', ');
   return t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first. Otherwise cancel it, then return all of these goods in one return.`;
+}
+
+/** Whether no line at its price has the units that `ret` takes. */
+const findsNoLine = (ret: Invoice) =>
+  ret.validateReturnQuantities().then(
+    () => false,
+    (error) => {
+      if (error instanceof ValidationError) return true;
+      throw error;
+    }
+  );
+
+export async function assertPaidLinesBack(ret: Invoice): Promise<void> {
+  if (!ret.isReturn || !ret.returnAgainst || !(await isPaidOut(ret))) return;
+  const right = await paidAsApproved(ret, await originalOf(ret));
+  if (right) throw right;
+}
+
+/** What the goods `ret` takes cost, discounts and tax included, if known. */
+export async function rightTotal(ret: Invoice): Promise<Money | null> {
+  const original = await originalOf(ret);
+  const units = new Map<number, number>();
+  for (const { line, quantity } of (await ret.getReturnTakes(original)).flat())
+    units.set(line, (units.get(line) ?? 0) + quantity);
+  return units.size ? approvedTotalOf(original, units) : null;
+}
+
+/** Whether a return the till paid out only waits for the lines, and why. */
+export async function waitsForLines(ret: Invoice): Promise<string | null> {
+  if (!ret.isReturn || !ret.returnAgainst || ret.submitted) return null;
+  if (!(await isPaidOut(ret))) return null;
+  return (await paidAsApproved(ret, await originalOf(ret)))?.message ?? null;
 }
 
 /** Why `ret` can't be saved, approved or posted as it is; null when it can. */

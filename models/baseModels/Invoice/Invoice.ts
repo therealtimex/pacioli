@@ -141,7 +141,11 @@ import {
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { carryOver, netsToReturn } from './chargedNets';
-import { assertLinesAsApproved, wentByMovedLines } from './returnOfMoved';
+import {
+  assertLinesAsApproved,
+  assertPaidLinesBack,
+  wentByMovedLines,
+} from './returnOfMoved';
 import {
   assertReturnWithinSale,
   overpaidBy,
@@ -835,6 +839,8 @@ export abstract class Invoice extends Transactional {
       !this.cancelled &&
       !(await this.isStoredAsSubmitted())
     ) {
+      // Issue 384: it can be short of a line only because that is changed.
+      await assertPaidLinesBack(this);
       await this.validateReturnQuantities();
       await this.validateNoTillReturnWaiting();
     }
