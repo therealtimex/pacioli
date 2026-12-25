@@ -51,6 +51,8 @@ const {
 } = require('../src/lib/rejectedBefore') as typeof import('../src/lib/rejectedBefore');
 const { postingWords } =
   require('../src/lib/review') as typeof import('../src/lib/review');
+const { documentTypeName } =
+  require('../src/lib/docTypes') as typeof import('../src/lib/docTypes');
 const { approvalRow, batchRow, postingNotice } =
   require('../src/lib/view') as typeof import('../src/lib/view');
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -426,6 +428,14 @@ test('389: the cancel of what it undoes was rejected', (t) => {
         w.t('rejectedBefore.draft.undoes', { name: 'S-1' })
       )
     );
+    // Product/UX: above the decision, both documents by name.
+    for (const kind of ['SalesInvoice', 'PurchaseInvoice', 'JournalEntry']) {
+      const note = `${documentTypeName(w.t, kind, { isReturn: true })} S-2`;
+      const named = rejectedBeforeAbove(before(one), 'Again', w, note);
+      t.ok(named.includes(`. ${note} `), `${lang}: ${named}`);
+      t.equal(named.split('S-1').length, 3, 'and what it takes back');
+      t.notOk(/\{\w+\}/.test(named), 'nothing left to fill in');
+    }
     const over = { by: 'APR-9', why: 'NEEDS_PERSON' as const, undoes };
     const says = overruledWords(over, w.t, null, true);
     t.ok(says.includes('S-1') && says.includes('APR-9'), says);

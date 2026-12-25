@@ -844,7 +844,8 @@ export interface RejectedBeforeView {
     as?: string;
     /**
      * Issue 389: the cancel of this document was rejected, and the draft takes
-     * it back or settles it without money. Never with `as` or `changed`.
+     * it back, or settles it other than with money in an account from before
+     * the rejection. Never with `as` or `changed`.
      */
     undoes?: { schemaName: string; name: string };
     /** Issue 383: a draft's changes since; null when that can't be told. */

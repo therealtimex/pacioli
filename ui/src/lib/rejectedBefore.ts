@@ -51,13 +51,22 @@ export function rejectedTitle(
   );
 }
 
-/** What was rejected, when it wasn't this draft; null when it was. */
+/**
+ * What was rejected, when it wasn't this draft; null when it was. `document`:
+ * the draft by its kind and number, where the page doesn't show them beside it.
+ */
 export function rejectedInstead(
   r: Pick<Rejected, 'as' | 'undoes'>,
-  t: Words['t']
+  t: Words['t'],
+  document?: string
 ): string | null {
   if (r.undoes)
-    return t('rejectedBefore.draft.undoes', { name: r.undoes.name });
+    return document
+      ? t('rejectedBefore.draft.undoesNamed', {
+          document,
+          name: r.undoes.name,
+        })
+      : t('rejectedBefore.draft.undoes', { name: r.undoes.name });
   return r.as ? t('rejectedBefore.draft.as', { name: r.as }) : null;
 }
 
@@ -72,7 +81,8 @@ const whoOf = (r: Rejected, t: Words['t']): string =>
 export function rejectedBeforeAbove(
   r: RejectedBeforeView,
   requestReason: string,
-  { t, tn }: Words
+  { t, tn }: Words,
+  document?: string
 ): string {
   const last = r.last[0];
   return [
@@ -82,7 +92,7 @@ export function rejectedBeforeAbove(
       reason: quoted(last.reason ?? ''),
     }),
     t('rejectedBefore.now', { reason: quoted(requestReason) }),
-    ...[rejectedInstead(last, t) ?? []].flat(),
+    ...[rejectedInstead(last, t, document) ?? []].flat(),
     // A cancel changes nothing of its document (issue 328).
     ...(last.changed === undefined ? [] : [changedShort(last.changed, t)]),
   ].join(' ');

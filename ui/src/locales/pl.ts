@@ -10006,7 +10006,9 @@ export default language({
     'rejectedBefore.draft.titleUndoes':
       'Anulowanie {name} było już odrzucone',
     'rejectedBefore.draft.undoes':
-      'Odrzucono wtedy wniosek o anulowanie {name}. Ten dokument zwraca {name}, koryguje go lub rozlicza bez pieniędzy.',
+      'Odrzucono wtedy wniosek o anulowanie {name}. Ten dokument zwraca {name}, koryguje go lub rozlicza inaczej niż pieniędzmi z konta, które istniało już przed odrzuceniem.',
+    'rejectedBefore.draft.undoesNamed':
+      'Odrzucono wtedy wniosek o anulowanie {name}. {document} zwraca {name}, koryguje go lub rozlicza inaczej niż pieniędzmi z konta, które istniało już przed odrzuceniem.',
     'rejectedBefore.draft.overruledUndoes':
       'Zatwierdził to pełnomocnik, ale anulowanie {name} odrzuciła osoba we wniosku {id}, a ten dokument cofa {name} w inny sposób. Dlatego to zatwierdzenie nie jest ważne.',
     'rejectedBefore.draft.overruledAs':

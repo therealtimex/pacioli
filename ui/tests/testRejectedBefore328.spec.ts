@@ -130,6 +130,9 @@ test('328: the page: above the decision, for who decides, with the list', (t) =>
     box.includes('!approval.decision && !reader && approval.rejectedBefore')
   );
   t.ok(page.includes('target="rejected-before-heading"'));
+  // Issue 389: with the document's kind and number.
+  const call = page.slice(at, page.indexOf('/>', at));
+  t.ok(call.includes('documentName(approval)'));
   const list = page.indexOf('<RejectedBefore\n');
   t.ok(
     list > 0 && list < page.indexOf('data-test="review-documents"'),

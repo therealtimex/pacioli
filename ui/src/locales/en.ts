@@ -9503,7 +9503,9 @@ export default language({
     'rejectedBefore.draft.titleUndoes':
       'The cancellation of {name} was rejected before',
     'rejectedBefore.draft.undoes':
-      'The rejected request was to cancel {name}. This document takes {name} back, adjusts it or settles it without money.',
+      'The rejected request was to cancel {name}. This document takes {name} back, adjusts it or settles it other than with money in an account from before the rejection.',
+    'rejectedBefore.draft.undoesNamed':
+      'The rejected request was to cancel {name}. {document} takes {name} back, adjusts it or settles it other than with money in an account from before the rejection.',
     'rejectedBefore.draft.overruledUndoes':
       'A Delegate approved this, but a person rejected the cancellation of {name}, in {id}, and this document undoes {name} another way. So this approval isn’t valid.',
     'rejectedBefore.draft.overruledAs':

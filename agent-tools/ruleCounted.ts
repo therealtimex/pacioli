@@ -6,7 +6,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { RuleKind } from './approvalRuleShape';
-import type { ApprovalAction } from './approvals';
+import type { ApprovalAction, ApprovalRecord } from './approvals';
 import { documentContentOf } from './approvals';
 import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { PostingLine } from './postingPreview';
@@ -32,6 +32,19 @@ export interface Judged {
   /** The request it is judged for; null while it is only being asked for. */
   asked: Asked | null;
 }
+
+/** Can't be counted, so above every limit, as `together` counts it. */
+export const UNKNOWN = [{ debit: '?' }] as unknown as PostingLine[];
+
+/** A stored request, as it was asked for. */
+export const judgedApproval = (a: ApprovalRecord): Judged => ({
+  schemaName: a.schemaName,
+  name: a.name,
+  action: a.action,
+  content: a.snapshot,
+  posting: () => a.posting ?? UNKNOWN,
+  asked: { at: a.requestedAt ?? '', id: a.id },
+});
 
 export const INVOICES: readonly string[] = [
   ModelNameEnum.SalesInvoice,

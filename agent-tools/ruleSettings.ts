@@ -42,7 +42,13 @@ import {
 import { openApprovalsOf } from './openApprovals';
 import type { PostingLine } from './postingPreview';
 import type { Judged } from './ruleCounted';
-import { covers, INVOICES, movesMoney } from './ruleCounted';
+import {
+  covers,
+  INVOICES,
+  judgedApproval,
+  movesMoney,
+  UNKNOWN,
+} from './ruleCounted';
 import type { Decided, RulesInForce } from './ruleJudgement';
 import {
   judge,
@@ -256,17 +262,6 @@ const few = (requests: StoppedRequest[]) => ({
 /* Requests that are open                                              */
 /* ------------------------------------------------------------------ */
 
-/** Can't be counted, so above every limit, as `together` counts it. */
-const UNKNOWN = [{ debit: '?' }] as unknown as PostingLine[];
-
-const judgedApproval = (a: ApprovalRecord): Judged => ({
-  schemaName: a.schemaName,
-  name: a.name,
-  action: a.action,
-  content: a.snapshot,
-  posting: () => a.posting ?? UNKNOWN,
-  asked: { at: a.requestedAt ?? '', id: a.id },
-});
 const judgedItem = (i: BatchItem): Judged => ({
   schemaName: i.schemaName,
   name: i.name,

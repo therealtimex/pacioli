@@ -727,11 +727,10 @@ const typeName = (
 const { back } = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
 /** Task ga1: loading, failed (nothing read yet), or the request. */
 const block = computed(() => recordState(Boolean(approval.value), error.value));
-usePageTitle(() =>
-  approval.value
-    ? `${typeName(approval.value.schemaName, contentOf(approval.value.snapshot))} ${approval.value.name}`
-    : null
-);
+/** The document by its kind and number: "Credit note SINV-1002". */
+const documentName = (a: Approval) =>
+  `${typeName(a.schemaName, contentOf(a.snapshot))} ${a.name}`;
+usePageTitle(() => (approval.value ? documentName(approval.value) : null));
 </script>
 
 <template>
@@ -1576,7 +1575,8 @@ usePageTitle(() =>
                 rejectedBeforeAbove(
                   approval.rejectedBefore,
                   approval.requestReason,
-                  { t, tn }
+                  { t, tn },
+                  documentName(approval)
                 )
               "
               target="rejected-before-heading"

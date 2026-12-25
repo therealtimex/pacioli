@@ -9305,7 +9305,9 @@ export default language({
     'rejectedBefore.draft.titleUndoes':
       'Việc hủy {name} đã từng bị từ chối',
     'rejectedBefore.draft.undoes':
-      'Yêu cầu bị từ chối lần đó là hủy {name}. Chứng từ này trả lại {name}, điều chỉnh nó hoặc tất toán nó mà không thu chi tiền.',
+      'Yêu cầu bị từ chối lần đó là hủy {name}. Chứng từ này trả lại {name}, điều chỉnh nó hoặc tất toán nó bằng cách khác, không phải bằng tiền trong một tài khoản có từ trước khi bị từ chối.',
+    'rejectedBefore.draft.undoesNamed':
+      'Yêu cầu bị từ chối lần đó là hủy {name}. {document} trả lại {name}, điều chỉnh nó hoặc tất toán nó bằng cách khác, không phải bằng tiền trong một tài khoản có từ trước khi bị từ chối.',
     'rejectedBefore.draft.overruledUndoes':
       'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối việc hủy {name} trong {id}, và chứng từ này đảo lại {name} theo cách khác. Vì vậy lần duyệt này không có hiệu lực.',
     'rejectedBefore.draft.overruledAs':

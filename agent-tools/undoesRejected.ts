@@ -2,8 +2,9 @@
  * Issue 389: a person rejected the cancel of a posted document, and a draft
  * undoes that document another way: a credit or debit note, a return, an
  * entry. Then only a person approves the draft, whenever a Delegate did, for
- * as long as the last decision by a person on that cancel is the no. Only
- * tighter: nothing is refused to a person, and nothing is stored.
+ * as long as the last decision by a person on that cancel is the no; a yes
+ * that could no longer be used itself ends nothing (`usable`). Only tighter:
+ * nothing is refused to a person, and nothing is stored.
  *
  * What a draft undoes is read from what it names, never from its words:
  * - `returnAgainst`: a credit or debit note, a return of goods;
@@ -21,6 +22,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { lapseOf } from './approvalEvents';
 import type { ApprovalRecord } from './approvals';
 import {
   AGENT_APPROVAL,
@@ -29,8 +31,12 @@ import {
   postingContent,
 } from './approvals';
 import { parseUnits } from './decimal';
+import { AgentToolError } from './errors';
 import type { Decision } from './lastDecision';
 import { byPerson, isSigned, rejectedOf, timeOf } from './lastDecision';
+import { credentialRevokedAt } from './personCredential';
+import { judgedApproval } from './ruleCounted';
+import { refusalUnder, rulesInForce } from './ruleJudgement';
 
 type Named = { schemaName: string; name: string };
 type Row = Record<string, unknown>;
@@ -85,7 +91,7 @@ export function undoesOf(snapshot: Record<string, unknown> | null): Undoes[] {
 
 /** Words for it: a link, a line or a write-off each can be one of these. */
 export const undoesWords = (name: string): string =>
-  `takes ${name} back, adjusts it or settles it without money`;
+  `takes ${name} back, adjusts it or settles it other than with money in an account from before the rejection`;
 
 /** The names among `names` that `read` finds, in parts. */
 async function inParts<T>(
@@ -101,6 +107,23 @@ async function inParts<T>(
 /** A person's yes to the cancel, which only its signature can show. */
 const approvedByPerson = (a: ApprovalRecord): boolean =>
   a.status === 'approved' && a.approverKind === 'human' && isSigned(a);
+
+/**
+ * Whether that yes could still cancel the document, as the gate would judge
+ * it: not lapsed, its sign-in not revoked since, and the rules in force (a
+ * passkey they ask for too) met. Rules that can't be read are not met.
+ */
+async function usable(fyo: Fyo, a: ApprovalRecord): Promise<boolean> {
+  if (await lapseOf(fyo, a.id)) return false;
+  if (await credentialRevokedAt(fyo, a.approverCredential)) return false;
+  try {
+    const rules = await rulesInForce(fyo);
+    return !rules || !(await refusalUnder(fyo, rules, [judgedApproval(a)], a));
+  } catch (error) {
+    if (error instanceof AgentToolError) return false;
+    throw error;
+  }
+}
 
 /**
  * For each document, by `keyOf`: the rejections of its cancel by a person that
@@ -135,7 +158,9 @@ async function standing(
   }
   const out = new Map<string, ApprovalRecord[]>();
   for (const [key, all] of requests) {
-    const yes = all.filter(approvedByPerson);
+    const yes: ApprovalRecord[] = [];
+    for (const a of all)
+      if (approvedByPerson(a) && (await usable(fyo, a))) yes.push(a);
     const no = rejectedOf(all, 'cancel').filter(
       (r) => byPerson(r) && !yes.some((a) => timeOf(a) > timeOf(r))
     );

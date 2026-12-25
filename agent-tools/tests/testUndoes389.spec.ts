@@ -5,13 +5,15 @@
  */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
 import type { Test } from 'tape';
+import { revokeCredential } from '../../server/credentials';
 import { postingContent } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { finishDecision, startDecision } from '../passkeyDecisions';
-import { rejectedUndone } from '../undoesRejected';
+import { rejectedUndone, undoesNote } from '../undoesRejected';
 import { Person } from './passkeyPerson360';
 import { signer } from './passkeyRules360';
+
 import {
   Company,
   DAY,
@@ -233,7 +235,7 @@ on('a batch leaves it out', async (t, c, x) => {
   ]);
   t.ok(
     out.notPostedWords.includes(
-      `${note} takes ${sale} back, adjusts it or settles it without money, and a person rejected cancelling that in ${no}`
+      `${note} takes ${sale} back, adjusts it or settles it other than with money in an account from before the rejection, and a person rejected cancelling that in ${no}`
     ),
     out.notPostedWords
   );
@@ -352,8 +354,71 @@ on('a yes that a passkey signed (issue 360)', async (t, c, x) => {
   });
   c.fyo.doc.removeFromCache('AgentApproval', approval.id);
   await x.delegate(free.id)();
-  await c.post(next);
-  t.ok(await c.posted(next), 'and a Delegate’s approval posts');
+
+  // Revoked since: it could no longer cancel the invoice itself.
+  const laptop = await owner.another(phone);
+  const revoke = await owner.start({
+    kind: 'revoke',
+    by: await owner.name(laptop),
+    revoked: await owner.name(phone),
+  });
+  await owner.sign(revoke, laptop);
+  const since = await refusal(() => c.post(next));
+  t.equal(since.details?.reason, 'NEEDS_PERSON', 'its passkey was revoked');
+  t.notOk(await c.posted(next), 'the Delegate’s approval posts nothing');
+  t.equal((await undoes(c, SALE, next)).person, true);
+});
+
+on('a yes that could no longer be used', async (t, c, x) => {
+  const sale = await x.posted(900);
+  const cancels = { schemaName: SALE, action: 'cancel' };
+  const both = rule([c.minh, c.lan], null, cancels);
+  await c.rules(both);
+  const no = await x.no(sale);
+  const { approval } = await c.request(sale, SALE, {
+    action: 'cancel',
+    rejected: no,
+    reason: 'The customer asked for it in writing.',
+  });
+  await c.decide(approval.id, c.lan);
+  const note = (await x.note(sale)).name as string;
+  const draft = await c.fyo.doc.getDoc(SALE, note);
+  const held = async () => !!(await undoesNote(c.fyo, draft)).undoes;
+  t.equal(await held(), false, 'Lan’s yes ends the no');
+
+  await c.rules(rule([c.minh], null, cancels));
+  t.equal(await held(), true, 'not once the rules ask for somebody else');
+  await c.rules(both);
+  t.equal(await held(), false, 'they name Lan as well');
+  const rules = () => c.knex('ApprovalRuleSet');
+  const kept: Any[] = await rules();
+  await rules().update({ signature: '0'.repeat(64) });
+  t.equal(await held(), true, 'nor while the rules can’t be read');
+  for (const { name, signature } of kept)
+    await rules().where({ name }).update({ signature });
+  t.equal(await held(), false, 'they can again');
+
+  // From here no rule covers the cancel: only the revoking counts.
+  await c.rules(rule([c.minh], null, { schemaName: PAY, action: 'submit' }));
+  t.equal(await held(), false);
+  const { approval: asked } = await c.request(note);
+  await x.delegate(asked.id)();
+  await revokeCredential(c.fyo, c.lan, c.who);
+  const events = () =>
+    c.knex('AgentApprovalEvent').where({ approval: approval.id });
+  t.equal((await events()).length, 1, 'it lapsed');
+  await events().update({ approval: 'APR-x' });
+  t.equal(await held(), true, 'also where no lapse was written');
+  await c.knex('AgentApprovalEvent').update({ approval: approval.id });
+  const lan = () => c.knex('ApproverCredential').where({ name: c.lan });
+  const [{ revokedAt }]: Any[] = await lan();
+  await lan().update({ revokedAt: null });
+  t.equal(await held(), true, 'and a lapse alone is enough');
+  await lan().update({ revokedAt });
+  const said = await refusal(() => c.post(note));
+  t.equal(said.details?.reason, 'NEEDS_PERSON', 'Lan’s sign-in was revoked');
+  t.notOk(await c.posted(note), 'the Delegate’s approval posts nothing');
+  t.equal((await undoes(c, SALE, note)).person, true);
 });
 
 on('rejected twice', async (t, c, x) => {
