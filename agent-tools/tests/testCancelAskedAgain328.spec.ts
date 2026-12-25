@@ -165,6 +165,24 @@ spec(
       ]
     );
     t.equal(await x.requests(name), 1, 'nothing was made');
+    // Finding AP (v0.4.59): with a full stop, and the rejection's own words.
+    const stop = await refusal(() =>
+      x.ask(name, { rejected: first, reason: 'The customer sent it back.' })
+    );
+    t.equal(stop.details?.approvalId, first, 'a full stop added: the same');
+    const theirs = await refusal(() =>
+      x.ask(name, { rejected: first, reason: 'Wait for the customer!' })
+    );
+    t.deepEqual(
+      [theirs.code, theirs.details.field, theirs.message],
+      [
+        'VALIDATION_ERROR',
+        'reason',
+        `reason: the words of the rejection of ${first}. Say what is different now, in your own words: Pacioli doesn't judge the reason, the owner reads it. Nothing was requested.`,
+      ],
+      'the rejection’s own words given back: refused'
+    );
+    t.equal(await x.requests(name), 1, 'nothing was made');
 
     const out = await x.again(name, first);
     t.equal(out.alreadyRequested, false);

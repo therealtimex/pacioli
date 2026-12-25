@@ -125,9 +125,18 @@ async function rejectedError(
   );
 }
 
-/** Friction, not a proof: another wording of the same reason passes. */
+/**
+ * Friction, not a proof: another wording of the same reason passes. Case,
+ * spaces and punctuation aside (finding AP, v0.4.59: a full stop added
+ * passed).
+ */
 const plain = (reason: string) =>
-  reason.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  reason
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
 
 /** `rejected` on what isn't a cancel, in the words a rejected draft has. */
 export function assertRejectedNotNamed(rejected: string | null): void {
@@ -164,6 +173,16 @@ export async function assertRejectionNamed(
       'VALIDATION_ERROR',
       `reason: the same as in ${same.id}, which was rejected. Say what is different now. Nothing was requested.`,
       { field: 'reason', approvalId: same.id }
+    );
+  // Finding AP (v0.4.59): nor the rejection's own words given back.
+  const theirs = rejected.find(
+    (a) => !!a.decisionReason && plain(a.decisionReason) === plain(asked.reason)
+  );
+  if (theirs)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `reason: the words of the rejection of ${theirs.id}. Say what is different now, in your own words: Pacioli doesn't judge the reason, the owner reads it. Nothing was requested.`,
+      { field: 'reason', approvalId: theirs.id }
     );
 }
 
