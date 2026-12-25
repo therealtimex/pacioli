@@ -203,9 +203,9 @@ for (const [name, make] of [
 closingTest('outside Vietnam the discount has its own account', async (t) => {
   const gate = { ...approvalsPostingGate };
   const c = await returnsCompany('United States', { postingGate: gate });
-  const post = async (doc: Invoice) => {
+  const post = async (doc: Invoice, action = 'submit') => {
     const its = { schemaName: doc.schemaName, name: doc.name! };
-    const { approval } = await c.call('request_approval', its);
+    const { approval } = await c.call('request_approval', { ...its, action });
     await decideApproval(
       c.fyo,
       approval.id,
@@ -217,7 +217,7 @@ closingTest('outside Vietnam the discount has its own account', async (t) => {
       },
       TOKEN
     );
-    await c.call('submit_document', its);
+    await c.call(`${action}_document`, its);
     return (await c.fyo.doc.getDoc(its.schemaName, its.name, {
       skipDocumentCache: true,
     })) as Invoice;
@@ -235,55 +235,96 @@ closingTest('outside Vietnam the discount has its own account', async (t) => {
     }
   };
   try {
-    for (const wrong of [false, true]) {
-      const sale = await c.post(
-        [{ item: 'One', quantity: 3, rate: 100, tax: c.taxes[1], percent: 10 }],
-        {}
-      );
-      const change = async (itemDiscountPercent: number) => {
-        await c.fyo.db.update('SalesInvoiceItem', {
-          name: sale.items![0].name!,
-          itemDiscountPercent,
-        });
-        c.fyo.doc.removeFromCache('SalesInvoice', sale.name!);
-        return (await c.fyo.doc.getDoc('SalesInvoice', sale.name!)) as Invoice;
-      };
+    // Of its own: the company's helpers take an item's account for it.
+    const [{ name: parentAccount }] = (await c.fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Income', isGroup: true },
+    })) as { name: string }[];
+    const own = 'Discounts of their own';
+    await c.fyo.doc
+      .getNewDoc('Account', { name: own, parentAccount, rootType: 'Income' })
+      .sync();
+    const settings = await c.fyo.doc.getDoc('AccountingSettings');
+    await settings.setAndSync({ discountAccount: own });
+
+    for (const { was, now, wrong, left, refused } of [
+      { was: 10, now: 50, wrong: false },
+      { was: 50, now: 10, wrong: true },
+      { was: 50, now: 10, wrong: true, left: true },
+      // It gave back more discount than the line has left.
+      { was: 10, now: 50, wrong: true, refused: true },
+    ] as Any[]) {
+      const label = `${was}% to ${now}%${wrong ? ', a wrong one before' : ''}${
+        left ? ', left as it is' : ''
+      }`;
+      const line = { item: 'One', rate: 100, tax: c.taxes[1], percent: was };
+      const sale = await c.post([{ ...line, quantity: 4 }], {});
+      const read = async () =>
+        (await c.fyo.doc.getDoc('SalesInvoice', sale.name!, {
+          skipDocumentCache: true,
+        })) as Invoice;
+      await c.fyo.db.update('SalesInvoiceItem', {
+        name: sale.items![0].name!,
+        itemDiscountPercent: now,
+      });
+      c.fyo.doc.removeFromCache('SalesInvoice', sale.name!);
       const names = [sale.name!];
       let given = 0;
-      if (wrong) {
-        const changed = await change(50);
-        gate.canPutLinesBack = () => Promise.resolve(false);
-        const note = await c.postReturn(changed, [1]);
-        gate.canPutLinesBack = approvalsPostingGate.canPutLinesBack;
+      const back = async (units: number[] | null) => {
+        const note = await c.postReturn(await read(), units);
         names.push(note.name!);
-        given = -note.grandTotal!.float;
-      } else await change(50);
-      const back = (await handleApprovalsRequest(
-        {
-          method: 'POST',
-          action: undefined,
-          id: 'put-lines-back',
-          query: {},
-          body: {
-            invoices: [{ schemaName: 'SalesInvoice', name: sale.name! }],
-            reason: 'changed',
-            approverId: 'Owner',
-            approverKind: 'human',
-          },
-          headers: { authorization: `Bearer ${TOKEN}` },
-        } as Any,
-        { getFyo: () => c.fyo } as Any
-      )) as Any;
-      t.equal(back.payload.invoices[0].why, null, 'the owner puts it back');
-      const now = (await c.fyo.doc.getDoc('SalesInvoice', sale.name!, {
-        skipDocumentCache: true,
-      })) as Invoice;
-      const rest = await c.postReturn(now, null);
-      names.push(rest.name!);
-      const gave = Math.round((given - rest.grandTotal!.float) * 100) / 100;
-      const when = wrong ? 'after a wrong return' : 'all at once';
-      t.equal(gave, sale.grandTotal!.float, `${when}: all of it`);
-      t.deepEqual(await c.open(names), [], `${when}: every account at 0`);
+        given += -note.grandTotal!.float;
+        return note;
+      };
+      gate.canPutLinesBack = () => Promise.resolve(false);
+      const first = wrong ? await back([1]) : null;
+      if (!left) {
+        gate.canPutLinesBack = approvalsPostingGate.canPutLinesBack;
+        const put = (await handleApprovalsRequest(
+          {
+            method: 'POST',
+            action: undefined,
+            id: 'put-lines-back',
+            query: {},
+            body: {
+              invoices: [{ schemaName: 'SalesInvoice', name: sale.name! }],
+              reason: 'changed',
+              approverId: 'Owner',
+              approverKind: 'human',
+            },
+            headers: { authorization: `Bearer ${TOKEN}` },
+          } as Any,
+          { getFyo: () => c.fyo } as Any
+        )) as Any;
+        t.equal(put.payload.invoices[0].why, null, `${label}: put back`);
+      }
+      if (refused) {
+        const part = await back([1]);
+        const words = await back(null).then(
+          () => 'not refused',
+          (error: Error) => error.message
+        );
+        t.match(
+          words,
+          /gave back a wrong amount for its goods.*Otherwise cancel it, then/,
+          `${label}: a sum would stay on the discount account`
+        );
+        t.ok(words.includes(first!.name!), 'it names the wrong one');
+        t.notOk(words.includes(part.name!), 'and not the right one');
+        given -= -first!.grandTotal!.float;
+        asked = true; // Cancelled by the tools, not by a submit.
+        const gone = await post(first!, 'cancel').finally(
+          () => (asked = false)
+        );
+        t.ok(gone.cancelled, 'the way out: it can be cancelled');
+      }
+      await back(null);
+      t.equal(
+        Math.round(given * 100) / 100,
+        sale.grandTotal!.float,
+        `${label}: all of it`
+      );
+      t.deepEqual(await c.open(names), [], `${label}: every account at 0`);
     }
   } finally {
     Doc.prototype.submit = submit;
@@ -351,6 +392,156 @@ test('a wrong return of one item, made up for on another', async (t) => {
     rest.postedBases = () => Promise.reject(new Error('a fault'));
     const unchecked = await returnNote(rest);
     t.match(unchecked!.words.en, /couldn't check/, `${label}: a fault is said`);
+  }
+});
+
+test('what the agent hears where a wrong return stands before the last one', async (t) => {
+  const s = await shop();
+  const to =
+    (row: number, value: Any): Case['change'] =>
+    (its, invoice) =>
+      its.set('Item', invoice.items![row].item!, value);
+  const at = (rate: number) => ({ rate: s.fyo.pesa(rate) });
+  /** The tool's refusal, or the note's name; `units` by line, null: all. */
+  const ask = async (invoice: Invoice, units: number[] | null) =>
+    (await s
+      .write('create_draft_credit_note', {
+        invoiceType: 'SalesInvoice',
+        invoice: invoice.name,
+        date: '2026-12-08',
+        returnReason: 'Khách trả',
+        ...(units
+          ? {
+              lines: invoice.items!.flatMap(({ item }, i) =>
+                units[i] ? [{ item, quantity: units[i] }] : []
+              ),
+            }
+          : {}),
+      })
+      .catch((error: Any) => error)) as Any;
+  for (const its of [
+    {
+      name: 'its discount was another one',
+      rows: [
+        { quantity: 3, tax: OUT10, rate: '77777', percent: 50 },
+        { quantity: 5, tax: 'OUT8', rate: String(typed) },
+      ],
+      head: { setDiscountAmount: true, discountAmount: '29999' },
+      change: rule(20),
+      wrong: [2, 1],
+      words: /WRONG gave back .*is still to be given back/,
+    },
+    {
+      name: 'more was given back for one item than is left of another',
+      rows: [
+        { quantity: 3, tax: OUT10, rate: '90000' },
+        { quantity: 4, rate: String(typed) },
+      ],
+      change: async (its: Any, invoice: Invoice) => {
+        await to(0, at(55000))(its, invoice);
+        await to(1, { ...at(145000), tax: OUT10 })(its, invoice);
+      },
+      wrong: [3, 2],
+      part: [0, 1],
+      words: /WRONG gave back .*96[.,]500.* is still to be given back/,
+    },
+    {
+      name: 'more was given back than was charged for all of it',
+      // As before a return's total had a limit: such a one can't post now.
+      gave: 435000,
+      rows: [{ rate: String(typed) }, { quantity: 1, rate: '10000' }],
+      change: to(0, at(145000)),
+      wrong: [2, 0],
+      words:
+        /WRONG gave back a wrong amount.*125[.,]000.* more than was charged for all of it has already been given back/,
+    },
+    {
+      name: 'nobody can put the lines back',
+      rows: [{ quantity: 4, rate: String(typed), percent: 10 }],
+      change: async (its: Any, invoice: Invoice) => {
+        await to(0, { ...at(145000), tax: OUT10 })(its, invoice);
+        await its.changeRule(60);
+      },
+      wrong: [3],
+      left: true,
+      words: /WRONG gave back .* is still to be given back/,
+    },
+  ] as Any[]) {
+    const c = await changed(s, its as Case, false);
+    const post = async (units: number[]) => {
+      const note = await ask(c.invoice, units);
+      if (note instanceof Error) throw note;
+      await s.post('SalesInvoice', note.name);
+      return note.name as string;
+    };
+    const wrong = await nobodyCan(() => post(its.wrong));
+    if (its.gave) {
+      await s.fyo.db.update('SalesInvoice', {
+        name: wrong,
+        grandTotal: s.fyo.pesa(-its.gave).store,
+      });
+      s.fyo.doc.removeFromCache('SalesInvoice', wrong);
+    }
+    if (!its.left) t.equal(await c.putBack(), null, `${its.name}: put back`);
+    if (its.part) await post(its.part);
+    const last = () => ask(c.invoice, null);
+    const error = await (its.left ? nobodyCan(last) : last());
+    const said = String(error.message).split(wrong).join('WRONG');
+    t.match(said, its.words, `${its.name}: the wrong one, and the amount`);
+    t.match(said, /cancel (it|WRONG), then return all/, 'and the way on');
+    t.doesNotMatch(said, /The core changed|discounts come to more/);
+    t.equal(error.details?.reason, 'RETURN_NOT_EXACT', 'as described');
+  }
+});
+
+test('a line above zero on the last return is said', async (t) => {
+  const s = await shop();
+  for (const units of [4, 1]) {
+    const c = await changed(
+      s,
+      {
+        name: 'a price',
+        rows: [
+          { quantity: 5, tax: 'OUT8', rate: String(typed) },
+          { tax: 'OUT8', quantity: 2, rate: String(typed) },
+        ],
+        change: (its, invoice) =>
+          its.set('Item', invoice.items![0].item!, {
+            rate: its.fyo.pesa(145000),
+          }),
+      },
+      false
+    );
+    const [{ item }] = c.invoice.items!;
+    const { name } = await nobodyCan(async () => {
+      const note = await s.write('create_draft_credit_note', {
+        invoiceType: 'SalesInvoice',
+        invoice: c.invoice.name,
+        date: '2026-12-08',
+        returnReason: 'Khách trả',
+        lines: [{ item, quantity: units }],
+      });
+      await s.post('SalesInvoice', note.name);
+      return note;
+    });
+    c.notes.push(name);
+    t.equal(await c.putBack(), null);
+    const rest = await s.note(c.invoice);
+    const above = units === 4;
+    t.equal(rest.items![0].amount!.float, above ? 80000 : -355000);
+    const said = await returnNote(rest);
+    if (!above) {
+      t.equal(said, null, 'nothing to say below zero');
+      continue;
+    }
+    for (const [l, amount, words] of [
+      ['en', '80,000', "above zero.*Don't issue an e-invoice"],
+      ['vi', '80.000', 'có số dương.*Đừng lập hóa đơn điện tử'],
+      ['pl', '80\u00a0000', 'powyżej zera.*Nie wystawiaj e-faktury'],
+    ] as const) {
+      t.ok(said!.words[l].includes(amount), `the amount: ${l}`);
+      t.match(said!.words[l], new RegExp(words));
+    }
   }
 });
 

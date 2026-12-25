@@ -57,10 +57,15 @@ export async function countLinkedEntries(
   const lines = new Set(original.items!.map((item) => item.account as string));
   const day = storedCalendarDate(ret.date as Date | string);
   const out: LinkedEntries = { counted: [], not: [] };
-  for (const { others, date, ...entry } of await linkedEntries(
-    original,
-    earlier
-  )) {
+  const asIf = (ret._entriesAsIf ?? []).map((entry) => ({
+    ...entry,
+    others: false,
+    date: null,
+  }));
+  for (const { others, date, ...entry } of [
+    ...(await linkedEntries(original, earlier)),
+    ...asIf,
+  ]) {
     const skip = (why: NotCounted) =>
       out.not.push({ name: entry.name, notes: entry.notes, why });
     if (others) {

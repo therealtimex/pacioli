@@ -18,6 +18,7 @@ import {
   waitsForLines,
 } from 'models/baseModels/Invoice/returnOfMoved';
 import type { NotCounted } from 'models/baseModels/Invoice/linkedEntries';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -75,6 +76,21 @@ const NETTED: Record<
     `Tổng tiền và thuế đúng, nhưng ${notes} đã hoàn sai số tiền của ${from}, và phiếu này bù lại trên ${to}: ${amount} đang nằm sai ở một trong hai mục này${taxes ? ', kể cả trong số tiền trước thuế theo từng thuế suất' : ''}. Hãy nhờ kế toán điều chỉnh.`,
   pl: (amount, notes, from, to, taxes) =>
     `Suma i podatek są prawidłowe, ale w ${notes} oddano złą kwotę za ${from}, a ten zwrot wyrównuje ją na ${to}: ${amount} jest w złej z tych dwóch pozycji${taxes ? ', także w kwotach przed podatkiem dla każdej stawki' : ''}. Poproś księgowego o korektę.`,
+};
+
+/** A line that takes back what earlier returns gave too much of it. */
+const ABOVE_ZERO: Record<Lang, (amount: string, item: string) => string> = {
+  en: (amount, item) =>
+    `Earlier returns gave back ${amount} more for ${item} than was charged for all of it. This return takes that back, so its line for ${item} is above zero. The total and the tax are right.`,
+  vi: (amount, item) =>
+    `Các phiếu trả trước đã hoàn cho ${item} nhiều hơn ${amount} so với toàn bộ số tiền đã tính cho mặt hàng này. Phiếu này thu lại phần đó, nên dòng ${item} có số dương. Tổng tiền và thuế đúng.`,
+  pl: (amount, item) =>
+    `Wcześniejsze zwroty oddały za ${item} o ${amount} więcej, niż naliczono za całość tej pozycji. Ten zwrot to odlicza, więc pozycja ${item} jest powyżej zera. Suma i podatek są prawidłowe.`,
+};
+const ABOVE_ZERO_VN: ReturnNote['words'] = {
+  en: "Don't issue an e-invoice from this return before your accountant has seen it.",
+  vi: 'Đừng lập hóa đơn điện tử từ phiếu này trước khi kế toán xem.',
+  pl: 'Nie wystawiaj e-faktury na podstawie tego zwrotu, zanim zobaczy go księgowy.',
 };
 
 const UNCHECKED = (invoice: string): ReturnNote['words'] => ({
@@ -149,7 +165,14 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
     const linked = await entriesLinked(ret);
     // Only words: a fault in them never keeps the approval's page from opening.
     const netted = await nettedLines(ret).catch(() => 'unchecked' as const);
-    if (!netted && !linked?.counted.length && !linked?.not.length) return null;
+    const above = (ret.items ?? []).filter((row) => row.amount?.isPositive());
+    if (
+      !netted &&
+      !above.length &&
+      !linked?.counted.length &&
+      !linked?.not.length
+    )
+      return null;
     const lines = netted === 'unchecked' ? null : netted;
     const { counted, not } = linked ?? { counted: [], not: [] };
     const its = counted.map(({ name }) => name).join(', ');
@@ -167,6 +190,12 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
             taxes
           )
         ),
+        ...above.map((row) =>
+          ABOVE_ZERO[lang](money(row.amount!)[lang], row.item!)
+        ),
+        ...(above.length && ret.isSales && isVietnamCompany(doc.fyo)
+          ? [ABOVE_ZERO_VN[lang]]
+          : []),
         ...not.map((e) =>
           NOT_COUNTED[lang](e.name, e.notes.join(', '), WHY_NOT[e.why][lang])
         ),

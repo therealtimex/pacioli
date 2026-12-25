@@ -10,7 +10,16 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { returnNote } from '../returnNote';
-import { Case, changed, price, shop, Shop, tax, typed } from './linesShop384';
+import {
+  Case,
+  changed,
+  nobodyCan,
+  price,
+  shop,
+  Shop,
+  tax,
+  typed,
+} from './linesShop384';
 import { Any, closeAll, TOKEN } from './vatCompany287';
 import { day } from './vatGoods287';
 
@@ -106,6 +115,81 @@ for (const its of CASES)
     c.notes.push(rest.name!, name);
     t.deepEqual(await c.left(), [], 'every account at 0');
   });
+
+test('the entry is named only where the last return then comes out', async (t) => {
+  const s = await shop();
+  for (const its of [
+    {
+      name: 'nothing with that tax is left',
+      rows: [
+        { quantity: 4, tax: 'IN8', rate: '33333' },
+        { quantity: 1, rate: typed },
+      ],
+      row: 1,
+      tax: 'IN10',
+      bill: true,
+      wrong: [3, 1],
+    },
+    {
+      name: 'some of it is left, and a right return came after',
+      rows: [
+        { quantity: 2, rate: typed },
+        { quantity: 1, tax: 'VAT-10-OUT', rate: typed },
+      ],
+      row: 0,
+      tax: 'VAT-10-OUT',
+      wrong: [1, 0],
+      part: [0, 1],
+      helps: true,
+    },
+  ] as Any[]) {
+    const c = await changed(
+      s,
+      {
+        ...its,
+        change: (shop: Shop, invoice: Invoice) =>
+          shop.set('Item', invoice.items![its.row].item!, { tax: its.tax }),
+      },
+      false
+    );
+    const { schemaName, items } = c.invoice;
+    const post = async (units: number[]) => {
+      const { name } = await s.write('create_draft_credit_note', {
+        invoiceType: schemaName,
+        invoice: c.invoice.name,
+        date: '2026-12-08',
+        returnReason: 'Trả hàng',
+        lines: items!.flatMap(({ item }, i) =>
+          units[i] ? [{ item, quantity: units[i] }] : []
+        ),
+      });
+      await s.post(schemaName, name);
+      return name as string;
+    };
+    const wrong = await nobodyCan(() => post(its.wrong));
+    c.notes.push(wrong);
+    t.equal(await c.putBack(), null);
+    const right = its.part ? await post(its.part) : null;
+    const words = await s.refusal(s.note(c.invoice));
+    t.ok(words.includes(wrong), `${its.name}: the wrong one is named`);
+    if (right) t.notOk(words.includes(right), 'the right one is not');
+    if (its.helps)
+      t.match(
+        words,
+        /journal entry of .*10[.,]000.* between .*5111.* and .*33311.*: this return then counts it/
+      );
+    else {
+      t.match(words, /journal entry for that VAT alone doesn't help here/);
+      t.doesNotMatch(words, /then counts it/);
+    }
+    await entry(s, c, its.bill ? '1331' : '33311', 10000, {
+      from: items![its.row].account!,
+    });
+    const after = await s.refusal(s.note(c.invoice));
+    if (its.helps) t.equal(after, 'not refused', 'with it the rest comes out');
+    else t.notEqual(after, 'not refused', 'tried: it is refused all the same');
+  }
+});
 
 test('an entry cancelled or posted after the approval', async (t) => {
   const s = await shop();

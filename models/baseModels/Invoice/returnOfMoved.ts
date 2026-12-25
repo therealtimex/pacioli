@@ -137,36 +137,48 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
     ? completion.stranded?.isPositive() ||
       (await leavesAccounts(ret, original, before, completion.linked?.counted))
     : !!(await returnOverLimit(ret));
-  if (!vat.length && !wrongRest) return;
-  let wrong = before.filter((doc) =>
-    (doc.taxes ?? []).some(({ account, rate }) =>
-      vat.some((row) => row.account === account && row.rate === (rate ?? 0))
-    )
-  );
-  if (!wrong.length) {
-    // Those made before the lines were put back; while they aren't, any.
-    const { notes } = await putBackBefore(original);
-    wrong = before.filter((doc) => notes.has(doc.name!));
-  }
-  if (!wrong.length) wrong = before;
-  const { t } = fyo;
-  const names = wrong.map((doc) => doc.name!).join(', ');
-  const money = (amount: Money) =>
-    fyo.format(amount, ret.fieldMap.grandTotal, ret);
   const given = before.reduce(
     (sum, doc) => sum.add((doc.grandTotal ?? none).abs()),
     none
   );
-  const open = money((original.grandTotal ?? none).abs().sub(given));
+  const left = (original.grandTotal ?? none).abs().sub(given);
+  if (!vat.length && !wrongRest && !left.isNegative()) return;
+  // Those that went by the changed lines, where that is known.
+  const went = await wentByMovedLines(original, before);
+  const moved = before.filter((doc) => went.has(doc.name!));
+  const suspects = moved.length ? moved : before;
+  let wrong = suspects.filter((doc) =>
+    (doc.taxes ?? []).some(({ account, rate }) =>
+      vat.some((row) => row.account === account && row.rate === (rate ?? 0))
+    )
+  );
+  if (!wrong.length) wrong = suspects;
+  const { t } = fyo;
+  const names = wrong.map((doc) => doc.name!).join(', ');
+  const money = (amount: Money) =>
+    fyo.format(amount, ret.fieldMap.grandTotal, ret);
+  const open = left.isNegative()
+    ? t`With the returns before it, ${money(
+        left.abs()
+      )} more than was charged for all of it has already been given back.`
+    : t`${money(left)} is still to be given back.`;
   const tooMuch = money(vat.reduce((sum, r) => sum.add(r.amount.abs()), none));
   const begin = vat.length
-    ? t`This return takes all that is left of ${original.name!}, but ${names} gave back ${tooMuch} more VAT than was charged. ${open} is still to be given back.`
-    : t`This return takes all that is left of ${original.name!}, but ${names} gave back a wrong amount for its goods, and this return can't make up for it. ${open} is still to be given back.`;
+    ? t`This return takes all that is left of ${original.name!}, but ${names} gave back ${tooMuch} more VAT than was charged. ${open}`
+    : t`This return takes all that is left of ${original.name!}, but ${names} gave back a wrong amount for its goods, and this return can't make up for it. ${open}`;
   // Where the return of the rest would count it (linkedEntries.ts).
+  const account =
+    vat.length && completion?.linked
+      ? await entryThatHelps(ret, original, vat, wrong)
+      : null;
   const entry =
     vat.length && completion?.linked
       ? [
-          t`Your accountant can put that VAT right with a journal entry between the sales or purchase account and the VAT account, linked to ${names}: this return then counts it.`,
+          account
+            ? t`Your accountant can put that VAT right with a journal entry of ${tooMuch} between ${account} and ${[
+                ...new Set(vat.map((row) => row.account)),
+              ].join(', ')}, linked to ${names}: this return then counts it.`
+            : t`A journal entry for that VAT alone doesn't help here: this return would still be refused. If ${names} can't be cancelled, your accountant records what is left of ${original.name!} instead of this return.`,
           ...completion.linked.not.map(
             ({ name, why }) => `${name} isn't counted: ${WHY_NOT[why]}.`
           ),
@@ -193,6 +205,49 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
       ? t`${begin} If one of ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} ${cancel}, then return all of these goods in one return.`
       : t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} ${cancel}, then return all of these goods in one return.`
   );
+}
+
+/**
+ * The line's account of a journal entry that puts right the VAT that `notes`
+ * gave back too much of, so that all that is left can then be returned; null
+ * where no such entry does. Tried as if it had been posted: after goods with
+ * that tax are all gone, its amount has no line left to go to, and advice that
+ * ends in another refusal is worse than none.
+ */
+async function entryThatHelps(
+  ret: Invoice,
+  original: Invoice,
+  vat: { account: string; amount: Money }[],
+  notes: Invoice[]
+): Promise<string | null> {
+  if (ret._entriesAsIf) return null;
+  const none = ret.fyo.pesa(0);
+  const taxes = new Map<string, Money>();
+  for (const { account, amount } of vat)
+    taxes.set(account, (taxes.get(account) ?? none).add(amount));
+  const all = [...taxes.values()].reduce((sum, a) => sum.add(a), none);
+  const accounts = new Set(original.items!.map((row) => row.account as string));
+  for (const account of accounts) {
+    const doc = await original.getReturnDoc([
+      {
+        name: '',
+        notes: notes.map((note) => note.name!),
+        left: new Map([...taxes, [account, all.neg()]]),
+      },
+    ]);
+    if (!doc) return null;
+    doc.date = ret.date;
+    doc.tillSession = ret.tillSession;
+    await doc.runFormulas();
+    try {
+      doc.validateReturnGivesBack();
+      await doc.validateReturnLimit();
+      return account;
+    } catch (error) {
+      if (!(error instanceof ValidationError)) throw error;
+    }
+  }
+  return null;
 }
 
 const WHY_NOT: Record<NotCounted, string> = {

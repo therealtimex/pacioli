@@ -142,7 +142,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { carryOver, netsToReturn } from './chargedNets';
 import { countLinkedEntries, lineOfEntry } from './linkedEntries';
-import type { LinkedEntries } from './linkedEntries';
+import type { LinkedEntries, LinkedEntry } from './linkedEntries';
 import { putBackBefore } from './approvedLines';
 import {
   assertLinesAsApproved,
@@ -848,7 +848,13 @@ export abstract class Invoice extends Transactional {
       await this.validateNoTillReturnWaiting();
     }
     if (!this.cancelled && !(await this.isStoredAsSubmitted())) {
-      this.validateReturnGivesBack();
+      try {
+        this.validateReturnGivesBack();
+      } catch (error) {
+        // Issue 384: a wrong return before it can be why; that is said first.
+        await assertLinesAsApproved(this);
+        throw error;
+      }
       await this.validateReturnLimit();
       await assertPointsWithinSale(this);
     }
@@ -1943,6 +1949,8 @@ export abstract class Invoice extends Transactional {
    * copy of a return stands on its own: after no other returns.
    */
   _givenTakes?: { line: number; quantity: number }[][];
+  /** Issue 384: accountant's entries that nobody has posted: only to try. */
+  _entriesAsIf?: LinkedEntry[];
   /** The limit again: shared as before issues 195 and 196. */
   _oldDiscountSplit?: boolean;
 
@@ -4584,7 +4592,10 @@ export abstract class Invoice extends Transactional {
     );
   }
 
-  async getReturnDoc(): Promise<Invoice | undefined> {
+  /** `entriesAsIf`: worked out as if these had been posted (issue 384). */
+  async getReturnDoc(
+    entriesAsIf?: LinkedEntry[]
+  ): Promise<Invoice | undefined> {
     if (!this.name) {
       return;
     }
@@ -4754,6 +4765,7 @@ export abstract class Invoice extends Transactional {
       returnDocData
     ) as Invoice;
 
+    newReturnDoc._entriesAsIf = entriesAsIf;
     await newReturnDoc.runFormulas();
     return newReturnDoc;
   }

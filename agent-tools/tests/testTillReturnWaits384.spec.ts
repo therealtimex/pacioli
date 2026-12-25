@@ -5,6 +5,8 @@
  * the line, which the owner puts back, and posts as it is. Synthetic.
  */
 import test from 'tape';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { waitsForLines } from 'models/baseModels/Invoice/returnOfMoved';
 import { handleApprovalsRequest } from '../approverHttp';
 import { recordReturn } from '../till/tillWrites';
 import { handleViewRequest } from '../viewHttp';
@@ -161,6 +163,17 @@ test('a session that was closed, or approved, before the update', async (t) => {
     const batch = await c.close(session);
     if (approved) await c.decide(batch);
     await change(sale, { rate: 55000 });
+    const its = (await fyo.doc.getDoc('SalesInvoice', paid, {
+      skipDocumentCache: true,
+    })) as Invoice;
+    t.ok(await waitsForLines(its), 'it waits for the line');
+    its.items![0].quantity = -2;
+    t.equal(
+      await waitsForLines(its),
+      null,
+      'with other goods it is not the one that was paid'
+    );
+    fyo.doc.removeFromCache('SalesInvoice', paid);
     const page = await c.pageOf(batch);
     t.notOk(page.till?.heldReturns, 'the batch is not one to reject');
     const said = page.returnNotes?.find((n: Any) => n.name === paid);
