@@ -17,6 +17,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
+import { inspect } from 'util';
 import { Device } from '../../agent-tools/tests/passkeyDevice360';
 import { newTlsPair, readTlsPair, TLS_FILE, TLS_NAME } from '../approvalTls';
 import { NoWebServersError, WEB_SERVERS_FILE } from '../approvalWebServers';
@@ -52,6 +53,18 @@ const list = new Set([front, unset, second].map((w) => w.fingerprint));
 let webServers = () => list;
 
 let running: RunningServer | null = null;
+
+/** All that the server says in its log while these tests run. */
+const LOG = ['log', 'info', 'warn', 'error'] as const;
+const logged: string[] = [];
+const consoleWas = LOG.map((k) => [k, console[k]] as const);
+for (const [k, real] of consoleWas)
+  console[k] = (...args: unknown[]) => {
+    // The test's own results go this way too, with the answers it was sent.
+    if (!/^(not )?ok \d/.test(String(args[0])))
+      logged.push(inspect(args, { depth: 9 }));
+    real(...args);
+  };
 
 const config = (name: string) => ({
   port: 0,
@@ -712,6 +725,14 @@ test('360: a new name needs the recovery code as well', async (t) => {
   const way = { at };
   const there = await device('GET', '/api/device', undefined, way);
   t.deepEqual(there.json.code, { endsAt: null }, "the code isn't used up");
+  // The code registers a passkey, and lets nothing else through.
+  const other = new Device();
+  const add = { kind: 'add', deviceName: 'Other', typed: code };
+  const asks = await ok(t, 'add', C, add, way);
+  const made = `${C}/${asks.ceremony}/created`;
+  const waits = await ok(t, 'add, made', made, make(asks, other, at), way);
+  t.equal(waits.next, 'wait', 'with the code too, it waits for a passkey');
+
   const tablet = new Device();
   const begun = await ok(
     t,
@@ -821,6 +842,14 @@ test('360: a listener that cannot start stops nothing else', async (t) => {
     );
     t.ok(String(problem).includes(WEB_SERVERS_FILE), String(problem));
   }
+});
+
+test('360: the recovery code is in no log', (t) => {
+  for (const [k, real] of consoleWas) console[k] = real;
+  t.ok(code && logged.length, 'the server did say something');
+  const bare = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+  t.notOk(logged.some((line) => bare(line).includes(bare(code))));
+  t.end();
 });
 
 test('teardown', async (t) => {
