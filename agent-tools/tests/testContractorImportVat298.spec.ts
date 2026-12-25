@@ -674,7 +674,7 @@ test('298: the calendar, with such a bill from before its first month', async (t
   await calendar(owed, '2026-08-20', [opening, august], 1100000, 'owed');
   t.deepEqual(
     (await calendarOf(owed.fyo, { asOf: '2026-08-20' })).obligations
-      .filter((o: Any) => /too high by it/.test(o.source))
+      .filter((o: Any) => /too high by that part/.test(o.source))
       .map((o: Any) => o.id),
     ['vn-vat-2026-08', 'vn-vat-opening'],
     'both say what they can’t see'

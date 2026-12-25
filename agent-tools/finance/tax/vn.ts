@@ -48,7 +48,10 @@ import {
   filingPeriodStart,
 } from '../../contractorTax';
 import type { TaxPart } from '../../contractorTaxPaid';
-import { contractorVatOff1331 } from '../../contractorVatOff1331';
+import {
+  contractorVatOff1331,
+  UnnamedVatEntry,
+} from '../../contractorVatOff1331';
 import { AgentToolError } from '../../errors';
 import { fctSetups } from '../../fctSetup';
 import { returnDeadline } from '../../returnDeadline';
@@ -111,6 +114,46 @@ import {
 /** What contractorVatOff1331 can't tell (issue 391). */
 const UNLESS_TAKEN_OFF =
   'if an entry has taken a part of it off 1331 again without naming the contractor or the bill, this is too high by that part';
+
+/** An entry on 1331 that doesn't say whose VAT it took off: asked about. */
+function unnamedVatIssues(
+  asks: UnnamedVatEntry[],
+  money: (v: Units) => string
+) {
+  const next =
+    'The next such entry should name the contractor on a payable line or link the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
+  const one = (countedAs: UnnamedVatEntry['countedAs']) => {
+    const mine = asks.filter((x) => x.countedAs === countedAs);
+    if (!mine.length) return [];
+    const said = mine.map((x) =>
+      countedAs === 'contractors'
+        ? `${x.name} took ${money(
+            x.amount
+          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.bills.join(
+            ', '
+          )}, as the amount is the same.`
+        : `${x.name} took ${money(
+            x.amount
+          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.bills.join(
+            ', '
+          )}).`
+    );
+    return [
+      {
+        code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+        entries: mine.map((x) => x.name),
+        countedAs,
+        amount: money(sum(mine.map((x) => x.amount))),
+        message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
+          countedAs === 'contractors'
+            ? 'the company’s own, the VAT to pay shown here is too low by it'
+            : 'on one of those bills, the VAT to pay shown here is too high by it'
+        }. ${next}`,
+      },
+    ];
+  };
+  return [...one('contractors'), ...one('own')];
+}
 
 export type VatFrequency = 'monthly' | 'quarterly';
 
@@ -603,16 +646,28 @@ export async function vietnam(
       /** On 1331 from bills up to now, and no return deducts it. */
       let onlyInBooks = before.vat;
       /** And what entries have taken off 1331 again. */
-      const takenOff = [...byYear.values()].some(Boolean)
-        ? await contractorVatOff1331(
-            fyo,
-            { output: out, inputs },
-            contractorDocs,
-            await billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, asOf)
-          )
-        : [];
+      const { taken, asks } = await contractorVatOff1331(
+        fyo,
+        { output: out, inputs },
+        [...byYear.values()].some(Boolean)
+          ? await billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, asOf)
+          : [],
+        asOf
+      );
       const takenBefore = (day: string) =>
-        sum(takenOff.filter((x) => x.date < day).map((x) => x.amount));
+        sum(taken.filter((x) => x.date < day).map((x) => x.amount));
+      ans.issues.push(...unnamedVatIssues(asks, money));
+      /** For a source: the entries before a day that the amount alone tells. */
+      const byAmount = (day: string) =>
+        asks
+          .filter((x) => x.countedAs === 'contractors' && x.date < day)
+          .map(
+            (x) =>
+              `; ${x.name} is taken as the VAT on ${x.bills.join(
+                ', '
+              )}, as the amount is the same; if it was the company’s own VAT, this is too low by it`
+          )
+          .join('');
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
@@ -792,7 +847,7 @@ export async function vietnam(
                       theirs.owed
                     )} on 33311), which the return leaves out; ${UNLESS_TAKEN_OFF}`
                   : ''
-              }`,
+              }${byAmount(dayAfter(to))}`,
               date,
               extra: ended ? {} : { soFar: true, to },
             })
@@ -882,7 +937,7 @@ export async function vietnam(
                       ? 'this calendar’s own credit from before it, without the VAT withheld for foreign contractors'
                       : 'the books’ credit without VAT paid beyond what was due, and not lowered by VAT still unpaid'
                   }`
-            }`,
+            }${byAmount(p.from)}`,
             date,
           })
         );
@@ -915,7 +970,7 @@ export async function vietnam(
                       onlyBefore
                     )} of VAT on foreign contractors’ bills, which the return leaves out of [24]; ${UNLESS_TAKEN_OFF}`
                   : ''
-              }`,
+              }${byAmount(start)}`,
               date: {
                 used: null,
                 basis: 'none',
