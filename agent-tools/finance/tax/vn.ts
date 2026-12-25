@@ -370,7 +370,15 @@ export async function vietnam(
       sum(
         theirVat.parts.theirs.filter((x) => x.date < win).map((x) => x.amount)
       );
-    const vatDocs = await ledgerDocs(fyo, [out], win, asOf);
+    // Issue 391: the first listed quarter can begin before the window, and what
+    // was paid of the company's own VAT since then counts. The contractors'
+    // part of those entries is in fctOpening.
+    const vatDocs = await ledgerDocs(
+      fyo,
+      [out],
+      filingPeriodStart(vatStretches, 'month')(win),
+      asOf
+    );
     const ownPayments: Payment[] = [];
     const ownCorrections: Correction[] = [];
     /** Of a document, all that isn't a payment, whosever VAT it is. */
@@ -378,8 +386,10 @@ export async function vietnam(
     const declares = await savedDeclareByMonth(fyo);
     for (const doc of vatDocs) {
       const net = netCredit(doc, out);
+      const listed = doc.date >= win;
       if (await isFct(doc)) {
         if (net > ZERO) {
+          if (!listed) continue;
           // A withholding: one FCT obligation, VAT and CIT together.
           const citPart = cit ? netCredit(doc, cit) : ZERO;
           fctItems.push(
@@ -392,11 +402,11 @@ export async function vietnam(
           const why = `debited against ${
             p.mixed.join(', ') || 'other accounts'
           }`;
-          if (p.pay > own.pay) {
+          if (listed && p.pay > own.pay) {
             fctPayments.push({ ...ref(doc), amount: p.pay - own.pay });
             fctVatPaid += p.pay - own.pay;
           }
-          if (p.correction > own.correction) {
+          if (listed && p.correction > own.correction) {
             const amount = p.correction - own.correction;
             fctCorrections.push({ ...ref(doc), amount, why });
             fctVatCorrected += amount;
@@ -426,11 +436,11 @@ export async function vietnam(
       const theirs = split(p, partOf(theirVat.parts.theirs, doc));
       corrected.set(`${doc.schemaName}\u0000${doc.name}`, p.correction);
       const why = `debited against ${p.mixed.join(', ') || 'other accounts'}`;
-      if (theirs.pay > ZERO) {
+      if (listed && theirs.pay > ZERO) {
         fctPayments.push({ ...ref(doc), amount: theirs.pay });
         fctVatPaid += theirs.pay;
       }
-      if (theirs.correction > ZERO) {
+      if (listed && theirs.correction > ZERO) {
         const amount = theirs.correction;
         fctCorrections.push({ ...ref(doc), amount, why });
         fctVatCorrected += amount;
@@ -441,7 +451,8 @@ export async function vietnam(
           amount: p.pay - theirs.pay,
           ...(p.offset > ZERO ? { offset: p.offset } : {}),
         });
-        if (doc.schemaName === 'JournalEntry') ownVatPaysUnnamed.push(doc.name);
+        if (listed && doc.schemaName === 'JournalEntry')
+          ownVatPaysUnnamed.push(doc.name);
       }
       if (p.correction > theirs.correction)
         ownCorrections.push({
@@ -847,8 +858,10 @@ export async function vietnam(
       const { overpaid } = allocate(
         opening,
         items,
-        ownPayments,
-        ownCorrections
+        // Issue 391: the opening is the balance the day before, so it is
+        // already without what was paid or corrected by then.
+        ownPayments.filter((x) => x.date >= start),
+        ownCorrections.filter((x) => x.date >= start)
       );
       if (overpaid > ZERO)
         ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: the tax calendar no longer counts a VAT payment twice** (Refs #391). If you paid VAT before the first month or quarter that the calendar lists, for example before the first period whose filing frequency you saved, the calendar took that payment off what you still owed, and then off a later period too. So it showed too little VAT to pay, or a later period as paid. Now the payment counts once. If you file by quarter, the calendar could also miss a payment made early in the oldest quarter it lists, and ask for that VAT again; now it counts it. The VAT return isn’t affected. **If you paid VAT by the calendar’s figure, compare it with [40] of the return you filed for each period.**
