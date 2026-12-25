@@ -307,6 +307,29 @@ export async function contractorVatOff1331(
   return ans;
 }
 
+/**
+ * The refunds of the company's own input VAT: what entries take off 1331 into
+ * cash, a bank, a receivable or another tax. Not what is set off against 33311
+ * in the entry, nor an entry about a contractor.
+ */
+export async function vatRefunds(
+  fyo: Fyo,
+  { output, inputs }: { output: string; inputs: string[] },
+  contractors: Set<string>,
+  bills: BillLeftOut[]
+): Promise<{ date: string; amount: Units }[]> {
+  const entries = (await vatEntries(fyo, output, inputs)).filter(
+    (e) => e.refund && ![...e.parties.keys()].some((p) => contractors.has(p))
+  );
+  if (!entries.length) return [];
+  const theirs = new Set(bills.map((b) => b.invoice));
+  const links = await billLinks(fyo);
+  return entries
+    .filter((e) => !links.get(e.name)?.bills.some((b) => theirs.has(b)))
+    .map((e) => ({ date: e.date, amount: above(e.off - above(e.out)) }))
+    .filter((e) => e.amount > ZERO);
+}
+
 /** The journal entries on 33311 or 1331, the first one first. */
 async function vatEntries(
   fyo: Fyo,

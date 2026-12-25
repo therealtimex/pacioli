@@ -955,20 +955,218 @@ test('391: after a period that the return refuses, the books count', async (t) =
   await closeAll();
 });
 
-test('391: a refund asked for and not booked yet', async (t) => {
-  const c = await company();
-  const cal = await c.calendar();
-  t.equal(cal.due('2026-10'), 400, 'the credit of 100 is off');
+test('391: a refund counts from the first day of its period', async (t) => {
+  // finance-architect's S2. Asked for on September's return, so October's
+  // can't take it off, though it is booked in October or later.
+  const refund = (
+    c: Book,
+    date: string,
+    amount: number,
+    to = '1121',
+    party?: string
+  ) =>
+    c.post(date, [
+      [to, amount, party],
+      ['1331', -amount],
+    ]);
+  type Dues = Record<string, number>;
+  const cases: [string, Dues, (c: Book) => Promise<unknown>, string?][] = [
+    [
+      'booked on 5 October',
+      { '2026-09': -100, '2026-10': 460, '2026-11': 200 },
+      (c) => refund(c, '2026-10-05', 60),
+    ],
+    [
+      'on its last day, into a receivable',
+      { '2026-10': 460, '2026-11': 200 },
+      (c) => refund(c, '2026-10-31', 60, '1388'),
+    ],
+    [
+      'against another tax',
+      { '2026-10': 460, '2026-11': 200 },
+      (c) => refund(c, '2026-10-05', 60, '3334'),
+    ],
+    [
+      'on 1 November: a period late, but not lost',
+      { '2026-10': 400, '2026-11': 260 },
+      (c) => refund(c, '2026-11-01', 60),
+    ],
+    [
+      'half of it in November',
+      { '2026-10': 430, '2026-11': 230 },
+      async (c) => {
+        await refund(c, '2026-10-05', 30);
+        await refund(c, '2026-11-05', 30);
+      },
+    ],
+    [
+      'in September, as before',
+      { '2026-09': -40, '2026-10': 460, '2026-11': 200 },
+      (c) => refund(c, '2026-09-20', 60),
+    ],
+    [
+      'in the running month',
+      { '2026-10': 400, '2026-11': 200, '2026-12': 60 },
+      (c) => refund(c, '2026-12-05', 60),
+    ],
+    [
+      'in the running month, into a receivable',
+      { '2026-10': 400, '2026-11': 200, '2026-12': 60 },
+      (c) => refund(c, '2026-12-05', 60, '1388'),
+    ],
+    [
+      'a contractor gives VAT back in the running month',
+      { '2026-10': 400, '2026-11': 200, '2026-12': 0 },
+      async (c) => {
+        const bill = await c.theirs('2026-08-05', 320);
+        await c.post(
+          '2026-12-05',
+          [
+            ['1121', 60],
+            ['1331', -60],
+          ],
+          bill.name as string
+        );
+      },
+    ],
+    [
+      'into a month with a credit of its own',
+      { '2026-10': 400, '2026-11': -340 },
+      async (c) => {
+        await c.buy('2026-11-03', 600);
+        await refund(c, '2026-11-05', 60);
+      },
+    ],
+    [
+      'set off against 33311, no refund',
+      { '2026-10': 400, '2026-11': 200 },
+      (c) => refund(c, '2026-10-31', 100, '33311'),
+    ],
+    [
+      'set off in the running month',
+      { '2026-10': 400, '2026-11': 200, '2026-12': 0 },
+      (c) => refund(c, '2026-12-05', 100, '33311'),
+    ],
+    [
+      'a refund and a set-off in one entry',
+      { '2026-10': 460, '2026-11': 200 },
+      (c) =>
+        c.post('2026-10-31', [
+          ['1121', 60],
+          ['33311', 100],
+          ['1331', -160],
+        ]),
+    ],
+    [
+      'a contractor gives VAT back: their bill’s',
+      { '2026-10': 400, '2026-11': 200 },
+      async (c) => {
+        const bill = await c.theirs('2026-08-05', 320);
+        await c.post(
+          '2026-10-05',
+          [
+            ['1121', 60],
+            ['1331', -60],
+          ],
+          bill.name as string
+        );
+      },
+    ],
+  ];
+  for (const [what, dues, run] of cases) {
+    const c = await company();
+    await c.sell('2026-11-06', 200);
+    await run(c);
+    const cal = await c.calendar();
+    t.deepEqual(
+      Object.fromEntries(Object.keys(dues).map((k) => [k, cal.due(k)])),
+      dues,
+      what
+    );
+    t.ok(cal.ties, `${what}: it ties`);
+    if (what === 'booked on 5 October')
+      t.match(
+        cal.source('2026-10'),
+        /; VAT of 60000\.00 that an entry took off 1331 in this period, such as a refund, is no longer in the credit$/
+      );
+    if (what.startsWith('on 1 November'))
+      t.match(cal.source('2026-11'), /, and 60000\.00 of it is to pay$/);
+    t.equal(cal.ask('2026-10'), '', `${what}: too small to ask`);
+    await closeAll();
+  }
+});
+
+test('391: a refund by quarter, and by a named contractor', async (t) => {
+  const c = await company(400, '2026-07', 3);
+  await c.post('2026-10-05', [
+    ['1121', 60],
+    ['1331', -60],
+  ]);
+  const cal = await c.calendar('2027-01-10');
+  t.deepEqual([cal.due('2026-Q3'), cal.due('2026-Q4')], [-100, 460]);
+  t.ok(cal.ties);
+  await closeAll();
+  const d = await company();
+  await d.withhold('2026-08-10');
+  await d.book('2026-08-11');
+  await d.post('2026-10-05', [
+    ['1388', 320, 'Contractor'],
+    ['1331', -320],
+  ]);
   t.equal(
-    cal.ask('2026-10'),
-    'Has the company asked for a VAT refund on a return ([42]) that isn’t booked on 1331 yet? The credit carried forward, 100000.00, is taken off here, and such a refund is still in it. If so, more is to pay: up to 100000.00.'
+    (await d.calendar()).due('2026-10'),
+    80,
+    'theirs again: the return deducts it all the same'
   );
-  t.equal(cal.ask('2026-08'), '', 'nothing to pay, nothing to ask');
+  await closeAll();
+});
+
+test('391: a refund asked for and not booked yet', async (t) => {
+  // The law's limit: 300 million not deducted yet (amounts in thousands).
+  const big = 300_000;
+  const c = await company(300 + big);
+  t.equal(
+    (await c.calendar('2026-10-31')).ask('2026-10'),
+    'The credit carried forward, 300000000.00, is counted here. Has the company asked for a VAT refund on an earlier return ([42]) that wasn’t booked on 1331 before 2026-11-01? Then it is still in that credit, and the credit is lower or tax is to pay: up to 300000000.00.',
+    'the credit covers all'
+  );
   t.match(
-    (await c.calendar('2026-10-20')).ask('2026-10'),
-    /^Has the company asked for a VAT refund/,
+    (await c.calendar()).ask('2026-12'),
+    /^The credit carried forward, 299500000\.00, is counted here\./,
+    'with the credit as it is now'
+  );
+  t.equal((await c.calendar()).ask('2026-10'), '', 'not on an earlier one');
+  t.equal((await c.calendar()).ask('2026-08'), '', 'no credit before August');
+  t.equal((await c.calendar()).ask('2026-09'), '', 'asked once');
+  await c.sell('2026-11-06', big);
+  const cal = await c.calendar();
+  t.equal(cal.due('2026-11'), 500);
+  t.equal(
+    cal.ask('2026-11'),
+    'The credit carried forward, 299500000.00, is taken off here. Has the company asked for a VAT refund on an earlier return ([42]) that wasn’t booked on 1331 before 2026-12-01? Then it is still in that credit, and more is to pay: up to 299500000.00.',
+    'less is left, but it was 300 million'
+  );
+  t.equal(cal.ask('2026-10'), '', 'a credit that went on');
+  t.match(
+    (await c.calendar('2026-11-20')).ask('2026-11'),
+    /is taken off here.*before 2026-12-01/,
     'in the running month too'
   );
+  await closeAll();
+  const both = await company(300 + big);
+  await both.theirs('2026-08-05', 320);
+  await both.toCost('2026-09-20', 320);
+  await both.sell('2026-10-07', big);
+  t.match(
+    (await both.calendar()).ask('2026-10'),
+    /^Whose VAT did JV-.* The credit carried forward, 300000000\.00, is taken off here\./,
+    'beside the question whose VAT it was'
+  );
+  await closeAll();
+  const less = await company(299 + big);
+  await less.sell('2026-10-07', big);
+  t.equal((await less.calendar()).ask('2026-10'), '', 'under the limit');
+  await closeAll();
   const owes = await company(0);
   t.equal((await owes.calendar()).ask('2026-10'), '', 'no credit, no question');
   await closeAll();
@@ -1026,7 +1224,7 @@ test('391: the words, the opening and the running month', async (t) => {
   t.notOk(/1331 still holds/.test(gone.source('2026-10')), 'not any more');
   t.match(
     gone.ask('2026-10'),
-    /^Whose VAT did JV-\S+ take off 1331 on 2026-09-20, 320000\.00\? It is counted as the VAT on PINV-\S+, as the amount is the same\. If it was the company’s own, more is to pay: up to 320000\.00\. Has the company/
+    /^Whose VAT did JV-\S+ take off 1331 on 2026-09-20, 320000\.00\? It is counted as the VAT on PINV-\S+, as the amount is the same\. If it was the company’s own, more is to pay: up to 320000\.00\.$/
   );
   t.equal(gone.ask('2026-09'), '', 'nor before it');
   t.deepEqual(
