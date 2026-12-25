@@ -114,6 +114,16 @@ export async function savedFctChoices(
   return out;
 }
 
+/** Every contractor on any list the owner saved, for any year. */
+export async function savedContractorNames(fyo: Fyo): Promise<string[]> {
+  if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return [];
+  const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
+    fields: ['value'],
+    filters: { choice: 'fctContractors' },
+  })) as Record<string, unknown>[];
+  return rows.flatMap((r) => namesOf(r.value));
+}
+
 /* ---- declared by month (#109) ---- */
 
 export const DECLARE_BY_MONTH = 'declareByMonth';

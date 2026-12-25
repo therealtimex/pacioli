@@ -44,6 +44,11 @@ export const VAT_SPLIT_RULES = 'vatReturnRules299';
 /** And by issue 298's: a foreign contractor's bill adds no VAT to [24]. */
 export const VAT_CONTRACTOR_RULES = 'vatReturnRules298';
 
+/** And by issue 390's: [22] keeps what was withheld for contractors out. */
+export const VAT_CARRIED_RULES = 'vatReturnRules390';
+/** The last version that took it off [22]. Only named to the owner. */
+export const VAT_CARRIED_BEFORE = '0.4.58';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
@@ -209,6 +214,31 @@ export const contractorChangeWords = (
     .join(
       '; '
     )}. "Before" isn't a record of what was filed, so ask the owner. If the return was filed with that VAT counted, what was declared or carried forward may be wrong by it: ask the accountant soon whether it needs a supplementary return, before the tax office announces an inspection.`;
+
+/**
+ * Issue 390 (finance-architect, 2026-12-25): [22] was lower before; or higher,
+ * when more VAT had been paid for contractors than was withheld by then.
+ */
+export const carriedWithoutWords = (
+  before: string,
+  now: string,
+  higher: boolean
+) =>
+  `Versions of Pacioli up to ${VAT_CARRIED_BEFORE} ${
+    higher
+      ? "counted VAT paid for foreign contractors, beyond what was withheld by then, as the company's own VAT, in [22] from the books"
+      : 'took VAT withheld for foreign contractors, and not yet paid, off [22] from the books'
+  }: ${before} before, ${now} now. "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
+    higher
+      ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
+      : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
+  } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure, also after a correction: otherwise the same VAT can be counted twice, here and in [37] or [38].`;
+
+/** Issue 390: which tax it was is decided by what was due. */
+export const unnamedVatWords = (entries: string[], amount: string) =>
+  `${namedDocuments(
+    entries
+  )} took VAT off 33311 without naming a contractor. Going by what was due, ${amount} of it is counted as VAT withheld for foreign contractors. Ask the owner what was paid: the tax payment slip says which tax it was. If it was the contractors' VAT, [22] from the books is right. If all of it was the company's own VAT, [22] is too low by up to ${amount}: ask the owner for [43] of the last return filed and give it as carriedForwardIn. The entries themselves don't need to change. For the next payment of a contractor's VAT, link the voucher that withheld it (the entry's links).`;
 
 /** Issue 298: the contractors, or their terms, changed after the deadline. */
 export const contractorSetupWords = (

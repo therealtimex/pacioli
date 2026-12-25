@@ -31,7 +31,6 @@ import { organizationTypeOn } from 'models/organizationType';
 import {
   declaredByMonth,
   savedDeclareByMonth,
-  savedFctChoices,
 } from 'models/regionalModels/vn/fctReturnChoices';
 import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import {
@@ -39,17 +38,23 @@ import {
   filingPeriods,
   savedFiling,
 } from 'models/taxFilingChoices';
-import { hasFctFields } from 'models/regionalModels/vn/fctParty';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { ZERO, Units } from '../../decimal';
+import {
+  contractorDocuments,
+  contractorVat,
+  filingPeriodStart,
+} from '../../contractorTax';
+import type { TaxPart } from '../../contractorTaxPaid';
 import { AgentToolError } from '../../errors';
 import { fctSetups } from '../../fctSetup';
 import { returnDeadline } from '../../returnDeadline';
 import { vatNotByBankIn } from '../../notByBank';
 import {
   bankListWithout,
+  billsLeftOut,
   ContractorsInUse,
   contractorVatIn,
   savedContractorsInUse,
@@ -205,6 +210,17 @@ function ruleDate(
   };
 }
 
+const above = (v: Units) => (v > ZERO ? v : ZERO);
+/** Of what an entry pays and corrects, this much: from the payment first. */
+const split = (p: { pay: Units; correction: Units }, part: Units) => {
+  const pay = part < p.pay ? part : p.pay;
+  return { pay, correction: part - pay };
+};
+const dayAfter = (day: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
 /** The 12 months before asOf's month and asOf's own (plan-235 item 6). */
 export const windowStart = (asOf: string) =>
   `${addMonths(monthOf(asOf), -12)}-01`;
@@ -274,61 +290,24 @@ export async function vietnam(
     );
   const heldBefore = (day: string) => heldIn('', dayBefore(day));
 
-  // Foreign contractors: the owner's saved list in force (VAT return page)
-  // and every party marked as one (get_vat_return's rule).
-  const contractors = new Set<string>();
-  for (const y of new Set([win.slice(0, 4), asOf.slice(0, 4)]))
-    for (const n of (await savedFctChoices(fyo, y)).fctContractors?.value ?? [])
-      contractors.add(n);
-  if (hasFctFields(fyo))
-    for (const p of (await fyo.db.getAllRaw('Party', {
-      fields: ['name', 'foreignContractor'],
-    })) as { name: string; foreignContractor?: unknown }[])
-      if (p.foreignContractor) contractors.add(p.name);
-  const payables = new Set(
-    (
-      (await fyo.db.getAllRaw('Account', {
-        fields: ['name'],
-        filters: { accountType: 'Payable' } as never,
-      })) as { name: string }[]
-    ).map((a) => a.name)
+  // Foreign contractors: whoever was one at any time (issue 390).
+  const setups = fctSetups(fyo);
+  const contractors = await setups.ever();
+  const { terms } = await setups.at(asOf.slice(0, 4));
+  const contractorDocs = contractorDocuments(
+    fyo,
+    {
+      parties: contractors,
+      noVat: new Set(
+        [...terms]
+          .filter(([, d]) => d.vatGroup === 'notSubject')
+          .map(([party]) => party)
+      ),
+    },
+    out ?? ''
   );
-  const namesContractor = (doc: LedgerDoc) =>
-    doc.rows.some(
-      (r) => r.party && payables.has(r.account) && contractors.has(r.party)
-    );
-  const linksCache = new Map<string, boolean>();
-  /** item 10: the document, or one its links name, is on a contractor's payable. */
-  async function isFct(doc: LedgerDoc): Promise<boolean> {
-    if (namesContractor(doc)) return true;
-    if (doc.schemaName !== 'JournalEntry') return false;
-    const links = (await fyo.db.getAllRaw('JournalEntryLink', {
-      fields: ['linkedType', 'linkedName'],
-      filters: { parent: doc.name },
-    })) as { linkedType: string; linkedName: string }[];
-    for (const l of links) {
-      const key = `${l.linkedType}\u0000${l.linkedName}`;
-      if (!linksCache.has(key)) {
-        const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-          fields: ['account', 'party'],
-          filters: {
-            referenceType: l.linkedType,
-            referenceName: l.linkedName,
-            reverted: false,
-          },
-        })) as { account: string; party?: string | null }[];
-        linksCache.set(
-          key,
-          rows.some(
-            (r) =>
-              !!r.party && payables.has(r.account) && contractors.has(r.party)
-          )
-        );
-      }
-      if (linksCache.get(key)) return true;
-    }
-    return false;
-  }
+  const isFct = async (doc: LedgerDoc) =>
+    (await contractorDocs.of(doc)) !== null;
 
   /**
    * §4.4: what a document debiting `account` pays. Cash credits (the
@@ -364,16 +343,38 @@ export async function vietnam(
   let fctCitPaid = ZERO;
   let fctVatCorrected = ZERO;
   let ownVatPaysUnnamed: string[] = [];
+  /** Issue 390: the parts that name nobody and count as the contractors'. */
+  let countedAsTheirs: TaxPart[] = [];
   if (out && inp) {
     ans.coveredAccounts.push(out, inp);
     // FCT withholdings and payments on 33311 (and 3334 below), and the
     // company's own VAT payments, from the window's start.
+    // Issue 390: one reading for the return's [22] and for this. A part that
+    // counts otherwise than its entry says goes to the other queue.
+    const theirVat = await contractorVat(
+      fyo,
+      { output: out, inputs, held: heldRows },
+      contractorDocs,
+      filingPeriodStart(vatStretches, 'month'),
+      dayAfter(asOf),
+      (day) => billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, day)
+    );
+    countedAsTheirs = theirVat.parts.theirs.filter((x) => x.date >= win);
+    const partOf = (parts: TaxPart[], doc: LedgerDoc) =>
+      parts.find((x) => x.name === doc.name)?.amount ?? ZERO;
     const before = await ledgerDocs(fyo, [out], '0000-01-01', dayBefore(win));
     for (const doc of before)
       if (await isFct(doc)) fctOpening += netCredit(doc, out);
+    fctOpening +=
+      sum(theirVat.parts.own.filter((x) => x.date < win).map((x) => x.amount)) -
+      sum(
+        theirVat.parts.theirs.filter((x) => x.date < win).map((x) => x.amount)
+      );
     const vatDocs = await ledgerDocs(fyo, [out], win, asOf);
     const ownPayments: Payment[] = [];
     const ownCorrections: Correction[] = [];
+    /** Of a document, all that isn't a payment, whosever VAT it is. */
+    const corrected = new Map<string, Units>();
     const declares = await savedDeclareByMonth(fyo);
     for (const doc of vatDocs) {
       const net = netCredit(doc, out);
@@ -386,18 +387,24 @@ export async function vietnam(
           );
         } else if (net < ZERO) {
           const p = payPart(doc, [out], null);
-          if (p.pay > ZERO) {
-            fctPayments.push({ ...ref(doc), amount: p.pay });
-            fctVatPaid += p.pay;
+          const own = split(p, partOf(theirVat.parts.own, doc));
+          corrected.set(`${doc.schemaName}\u0000${doc.name}`, p.correction);
+          const why = `debited against ${
+            p.mixed.join(', ') || 'other accounts'
+          }`;
+          if (p.pay > own.pay) {
+            fctPayments.push({ ...ref(doc), amount: p.pay - own.pay });
+            fctVatPaid += p.pay - own.pay;
           }
-          if (p.correction > ZERO) {
-            fctCorrections.push({
-              ...ref(doc),
-              amount: p.correction,
-              why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
-            });
-            fctVatCorrected += p.correction;
+          if (p.correction > own.correction) {
+            const amount = p.correction - own.correction;
+            fctCorrections.push({ ...ref(doc), amount, why });
+            fctVatCorrected += amount;
           }
+          if (own.pay > ZERO)
+            ownPayments.push({ ...ref(doc), amount: own.pay });
+          if (own.correction > ZERO)
+            ownCorrections.push({ ...ref(doc), amount: own.correction, why });
         }
         continue;
       }
@@ -415,19 +422,32 @@ export async function vietnam(
       )
         continue;
       const p = payPart(doc, [out], inputs);
-      if (p.pay > ZERO) {
+      if (p.pay === ZERO && p.correction === ZERO) continue; // an offset alone: inside [40]
+      const theirs = split(p, partOf(theirVat.parts.theirs, doc));
+      corrected.set(`${doc.schemaName}\u0000${doc.name}`, p.correction);
+      const why = `debited against ${p.mixed.join(', ') || 'other accounts'}`;
+      if (theirs.pay > ZERO) {
+        fctPayments.push({ ...ref(doc), amount: theirs.pay });
+        fctVatPaid += theirs.pay;
+      }
+      if (theirs.correction > ZERO) {
+        const amount = theirs.correction;
+        fctCorrections.push({ ...ref(doc), amount, why });
+        fctVatCorrected += amount;
+      }
+      if (p.pay > theirs.pay) {
         ownPayments.push({
           ...ref(doc),
-          amount: p.pay,
+          amount: p.pay - theirs.pay,
           ...(p.offset > ZERO ? { offset: p.offset } : {}),
         });
         if (doc.schemaName === 'JournalEntry') ownVatPaysUnnamed.push(doc.name);
-      } else if (p.correction === ZERO) continue; // an offset alone: inside [40]
-      if (p.correction > ZERO)
+      }
+      if (p.correction > theirs.correction)
         ownCorrections.push({
           ...ref(doc),
-          amount: p.correction,
-          why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
+          amount: p.correction - theirs.correction,
+          why,
         });
     }
 
@@ -547,7 +567,6 @@ export async function vietnam(
           .toISOString()
           .slice(0, 10);
       // Issue 298: the return leaves the VAT of the contractors' bills out.
-      const setups = fctSetups(fyo);
       const byYear = new Map<string, ContractorsInUse | null>();
       for (const day of [start, ...periods.map((p) => p.from)]) {
         const year = day.slice(0, 4);
@@ -568,14 +587,14 @@ export async function vietnam(
         : { vat: ZERO, owed: ZERO };
       /** 1331 has it from bills up to now, and no return deducts it. */
       let onlyInBooks = before.vat;
-      /** By it, less their bills' 33311, the books' credit is too high. */
-      let overCredit = before.vat - before.owed;
-      /** The books' credit before a period, without that. */
+      /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
         (await balanceBefore(fyo, out, day)) +
-        heldBefore(day) -
-        overCredit;
+        heldBefore(day) +
+        theirVat.before(day) -
+        onlyInBooks;
+      const creditAtStart = await creditBefore(start);
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
         fyo,
@@ -666,14 +685,24 @@ export async function vietnam(
           // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
           const heldNet = -heldIn(p.from, to);
+          // What was taken off 33311 but not paid is a correction of its own,
+          // allocated below: not off the month's VAT as well.
+          const apart = sum(
+            tie.differences.map(
+              (d) =>
+                corrected.get(
+                  `${String(d.schemaName)}\u0000${String(d.name)}`
+                ) ?? ZERO
+            )
+          );
           const amount =
             u(tie.outputVat.ledger) -
             u(tie.inputVat.ledger) +
+            apart +
             heldNet +
             leftOut -
             v22;
           onlyInBooks += theirs.vat;
-          overCredit += leftOut;
           prevNet = amount;
           if (amount === ZERO) continue;
           items.push(
@@ -707,7 +736,8 @@ export async function vietnam(
         // (as the return's CONTRACTOR_VAT_IN_22 advises), or it is taken off.
         // On books in another currency the return's [22] is 0 unless stated.
         let last43: string | null = null;
-        if (overCredit !== ZERO && currency === 'VND') {
+        // Issue 390: nor does the return read the entries as at `asOf`.
+        if ((onlyInBooks !== ZERO || theirVat.any) && currency === 'VND') {
           const credit =
             prevNet === undefined || prevNet === null
               ? await creditBefore(p.from)
@@ -753,7 +783,6 @@ export async function vietnam(
         const v43 = u(ind['43']);
         const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
         onlyInBooks += theirs.vat;
-        overCredit += leftOut;
         prevNet = amount;
         if (amount === ZERO) continue;
         items.push(
@@ -767,7 +796,11 @@ export async function vietnam(
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
               last43 === null
                 ? ''
-                : `, with carriedForwardIn ${last43}, not [22] from the books: 1331 still holds VAT on foreign contractors’ bills that no return deducts`
+                : `, with carriedForwardIn ${last43}, not [22] from the books: ${
+                    onlyInBooks !== ZERO
+                      ? '1331 still holds VAT on foreign contractors’ bills that no return deducts'
+                      : 'this calendar’s own credit from before it, without the VAT withheld for foreign contractors'
+                  }`
             }`,
             date,
           })
@@ -775,35 +808,13 @@ export async function vietnam(
       }
       // The opening: the own part of 33311 less 1331 before the first
       // listed period, when owed (a credit is already [22] there).
-      // Foreign contractor tax before it has items of its own.
-      const until = <T>(
-        rows: T[],
-        day: (r: T) => string,
-        of: (r: T) => Units
-      ) => sum(rows.filter((x) => day(x) < start).map(of));
-      const fctBefore =
-        fctOpening +
-        until(
-          fctItems,
-          (o) => o.period?.from ?? '',
-          (o) => (o.extra?.vat as Units | undefined) ?? ZERO
-        ) -
-        until(
-          fctPayments,
-          (x) => x.date,
-          (x) => x.amount
-        ) -
-        until(
-          fctCorrections,
-          (x) => x.date,
-          (x) => x.amount
-        );
-      const openingNet =
-        -(await balanceBefore(fyo, out, start)) -
-        (await inputVatBefore(fyo, inputs, [], start)) -
-        heldBefore(start) -
-        fctBefore +
-        before.vat;
+      // Foreign contractor tax before it has items of its own, as has what the
+      // company owes itself on the bills with no VAT withheld: while that isn't
+      // paid, no return deducts it, and 1331 has it.
+      const ownCredit = creditAtStart;
+      const ownBills = theirVat.ownBillsBefore(start);
+      const openingNet = -ownCredit - ownBills;
+      const unpaidOwn = above(ownCredit + ownBills) - above(ownCredit);
       const opening =
         openingNet > ZERO
           ? obligation({
@@ -865,7 +876,9 @@ export async function vietnam(
           (last && last.amount !== null && last.amount < ZERO
             ? last.amount
             : ZERO),
-        ...(onlyInBooks !== ZERO ? { contractorVat: onlyInBooks } : {}),
+        ...(onlyInBooks + unpaidOwn !== ZERO
+          ? { contractorVat: onlyInBooks + unpaidOwn }
+          : {}),
       });
     }
     // §8.4: held VAT is listed, already in the return: what each document's
@@ -1683,15 +1696,30 @@ export async function vietnam(
     const fctUnpaid = sum(
       [opening, ...fctItems].filter((o): o is Obligation => !!o).map(unpaidOf)
     );
+    if (countedAsTheirs.length)
+      ans.issues.push({
+        code: 'FCT_VAT_PAYMENT_UNNAMED',
+        entries: countedAsTheirs.map((x) => x.name),
+        countedAs: 'contractors',
+        amount: money(sum(countedAsTheirs.map((x) => x.amount))),
+        message: `${countedAsTheirs
+          .map((x) => x.name)
+          .join(
+            ', '
+          )} took VAT off 33311 without naming a contractor. Going by what was due, ${money(
+          sum(countedAsTheirs.map((x) => x.amount))
+        )} of it is counted as VAT withheld for foreign contractors, not as the company’s own VAT. Ask the owner what the tax payment slip says. If it was the company’s own VAT, that VAT is paid already, though it shows as unpaid here: don’t tell the owner to pay it again. The next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
+      });
     if (fctUnpaid > ZERO && ownVatPaysUnnamed.length)
       ans.issues.push({
         code: 'FCT_VAT_PAYMENT_UNNAMED',
         entries: ownVatPaysUnnamed,
+        countedAs: 'own',
         message: `Foreign contractor tax withheld is still unpaid (${money(
           fctUnpaid
         )}), and ${ownVatPaysUnnamed.join(
           ', '
-        )} paid VAT without naming a contractor: it is counted as the company’s own VAT. If one of them paid the contractor’s VAT, the next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
+        )} paid VAT without naming a contractor: going by what was due, it is counted as the company’s own VAT. Ask the owner what the tax payment slip says. If one of them paid a contractor’s VAT, that tax is paid already, though it shows as unpaid here: don’t tell the owner to pay it again. The next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
       });
   }
   /**

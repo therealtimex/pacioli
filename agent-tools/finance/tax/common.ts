@@ -535,9 +535,14 @@ export function payPartWith(cash: CashSets, issues: Record<string, unknown>[]) {
     }
     // §4.4: a payment's other lines are all money (VAT: or the same
     // return's input). Anything else and nothing of it is a payment.
-    if (mixed.length)
-      return { pay: ZERO, offset: ZERO, correction: debit, mixed };
     if (offset < ZERO) offset = ZERO;
+    if (mixed.length)
+      return {
+        pay: ZERO,
+        offset,
+        correction: debit > offset ? debit - offset : ZERO,
+        mixed,
+      };
     if (cashCr < ZERO) cashCr = ZERO;
     const pay =
       cashCr < debit - offset

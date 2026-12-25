@@ -1,6 +1,7 @@
 /** When a test's file was updated to count by issues 289 and 291's rules. */
 import type { Fyo } from 'fyo';
 import {
+  VAT_CARRIED_RULES,
   VAT_CONTRACTOR_RULES,
   VAT_RETURN_RULES,
   VAT_SPLIT_RULES,
@@ -22,6 +23,11 @@ export async function splitAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
 /** The same for issue 298's. */
 export async function contractorsAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
   await ranAt(fyo, VAT_CONTRACTOR_RULES, at);
+}
+
+/** The same for issue 390's. */
+export async function carriedAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
+  await ranAt(fyo, VAT_CARRIED_RULES, at);
 }
 
 const ranAt = (fyo: Fyo, name: string, at: string) =>

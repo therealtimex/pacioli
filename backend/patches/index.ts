@@ -9,6 +9,7 @@ import vatMovesNotPaid from './vatMovesNotPaid';
 import vatReturnRules from './vatReturnRules';
 import vatReturnRules298 from './vatReturnRules298';
 import vatReturnRules299 from './vatReturnRules299';
+import vatReturnRules390 from './vatReturnRules390';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
@@ -108,5 +109,12 @@ export default [
     name: 'vatReturnRules298',
     version: '0.37.0',
     patch: vatReturnRules298,
+  },
+  {
+    // Pacioli (issue 390): the time this file stopped taking contractors' VAT
+    // off [22] from the books. Read and kept up like the one above.
+    name: 'vatReturnRules390',
+    version: '0.37.0',
+    patch: vatReturnRules390,
   },
 ] as Patch[];

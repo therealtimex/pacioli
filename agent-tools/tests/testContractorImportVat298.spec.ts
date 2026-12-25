@@ -326,7 +326,8 @@ test('298: [22] can hold the seller’s VAT, whatever is in the cost', async (t)
   const r = await c.read('2026-08', { carriedForwardIn: undefined });
   t.equal(
     Number(r.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat),
-    700000
+    1100000,
+    'and all of what they owe on 33311 themselves (issue 390)'
   );
 });
 
@@ -714,7 +715,7 @@ test('298: the calendar, with such a bill from before its first month', async (t
   });
   t.equal(
     Number(issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat),
-    500000,
+    800000,
     'the return says that its own [22] holds it'
   );
   // A contractor for whom no VAT is withheld: what their bill puts on 33311

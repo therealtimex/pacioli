@@ -119,8 +119,16 @@ const notOver = computed(() => props.ret.toDate >= today());
 const earlierChanged = computed(() =>
   props.ret.issues.some((i) => i.code === 'EARLIER_PERIOD_CHANGED')
 );
-/** The invoices an issue names (issue 261: `documents`), linked below it. */
-const invoicesOf = (i: VatReturnIssue) => i.invoices ?? i.documents ?? [];
+/** What an issue names (issue 261: `documents`), linked below it. */
+const documentsOf = (i: VatReturnIssue) => {
+  const [names, schemaName] = i.entries
+    ? [i.entries, 'JournalEntry']
+    : [
+        i.invoices ?? i.documents ?? [],
+        /^(BILLS|CONTRACTOR)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
+      ];
+  return names.map((name) => ({ schemaName, name }));
+};
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: VatReturnIssue) {
   if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
@@ -141,6 +149,9 @@ function issueWords(i: VatReturnIssue) {
       charge: amt(i.charge ?? '0', props.ret.currency),
       netBefore: amt(i.netBefore ?? '0', props.ret.currency),
       vatBefore: amt(i.vatBefore ?? '0', props.ret.currency),
+      amount: amt(i.amount ?? '0', props.ret.currency),
+      before: amt(i.before ?? '0', props.ret.currency),
+      now: amt(i.now ?? '0', props.ret.currency),
     });
     // Issue 298: what an earlier version showed is in the table below.
     if (i.earlier) return `${words} ${t('vatReturn.issue.contractorEarlier')}`;
@@ -617,24 +628,16 @@ onBeforeUnmount(() => {
         >
           {{ issueWords(i) }}
           <span
-            v-if="invoicesOf(i).length"
+            v-if="documentsOf(i).length"
             class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
             data-test="vat-return-issue-invoices"
           >
             <router-link
-              v-for="inv in invoicesOf(i)"
-              :key="inv"
-              :to="{
-                name: 'document',
-                params: {
-                  schemaName: /^(BILLS|CONTRACTOR)_/.test(i.code)
-                    ? 'PurchaseInvoice'
-                    : 'SalesInvoice',
-                  name: inv,
-                },
-              }"
+              v-for="d in documentsOf(i)"
+              :key="d.name"
+              :to="{ name: 'document', params: d }"
               class="link wrap-anywhere"
-              >{{ inv }}</router-link
+              >{{ d.name }}</router-link
             >
           </span>
           <!-- Issue 298: the lines as earlier versions showed them, and now. -->

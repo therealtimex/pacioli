@@ -26,6 +26,7 @@ import {
   hasFctFields,
 } from 'models/regionalModels/vn/fctParty';
 import {
+  savedContractorNames,
   savedFctChoices,
   SavedFctChoice,
 } from 'models/regionalModels/vn/fctReturnChoices';
@@ -181,9 +182,28 @@ export function fctSetups(fyo: Fyo) {
       if (c.on <= day || known.has(c.party) || !terms.has(c.party)) continue;
       known.add(c.party);
       const before = termsBefore(c.before);
+      // One that can't be read: as now, so nothing is said of that party. The
+      // next change's `before` is of a later day.
       if (before) terms.set(c.party, before);
     }
     return { saved, terms };
+  }
+
+  /**
+   * Whoever was a contractor at any time: on a list the owner saved, marked
+   * now, or marked before a change. For figures about the past, which a mark
+   * taken off later must not change (issue 390).
+   */
+  async function ever(): Promise<Set<string>> {
+    const marked = (terms: FctPartyDefaults | null | undefined) =>
+      Boolean(terms?.foreignContractor);
+    return new Set([
+      ...(await savedContractorNames(fyo)),
+      ...[...(await termsNow())].filter(([, d]) => marked(d)).map(([p]) => p),
+      ...(await recorded())
+        .filter((c) => marked(termsBefore(c.before)))
+        .map((c) => c.party),
+    ]);
   }
 
   /**
@@ -250,6 +270,6 @@ export function fctSetups(fyo: Fyo) {
     return out;
   }
 
-  return { at, whenDue, deductedThen };
+  return { at, ever, whenDue, deductedThen };
 }
 export type FctSetups = ReturnType<typeof fctSetups>;

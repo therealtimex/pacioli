@@ -111,7 +111,7 @@ Each quarter, offset input VAT against output VAT: debit `33311`, credit `1331`,
 
 The contractor's VAT and CIT are withheld when the contractor is paid (`create_draft_payment` drafts one voucher: Cr bank, Cr `33311`, Cr `3334`). Paying that tax to the State is two entries:
 
-- **The VAT:** debit `33311`, credit the bank account, with `links: [{ schemaName: "JournalEntry", name: <the voucher that withheld it> }]`. The link is what tells it from a payment of the company's own VAT. A party can't go on the `33311` line (a tax account), so the link carries it. `get_tax_calendar` then counts it against the contractor's tax; without the link it counts as the company's own VAT and says so (`FCT_VAT_PAYMENT_UNNAMED`).
+- **The VAT:** debit `33311`, credit the bank account, with `links: [{ schemaName: "JournalEntry", name: <the voucher that withheld it> }]`. The link is what tells it from a payment of the company's own VAT. A party can't go on the `33311` line (a tax account), so the link carries it. `get_tax_calendar` then counts it against the contractor's tax; without the link it counts as the company's own VAT as far as some was due, and only then as the contractor's, and says so (`FCT_VAT_PAYMENT_UNNAMED`; on the VAT return `CONTRACTOR_TAX_PAYMENT_UNNAMED`).
 - **The CIT:** debit `3334`, credit the bank account, in an entry of its own. The owner names it on the CIT quarters page (`fctPayments`), so it stays out of the company's provisional CIT and G2.
 
 Keep each entry to the tax account and the bank: a payment's other lines are all money. A `1331` line in it makes it neither the contractor's payment nor the company's.

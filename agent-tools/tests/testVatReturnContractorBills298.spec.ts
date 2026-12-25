@@ -356,8 +356,8 @@ test('298: [22] from the books, up to what the bills put there', async (t) => {
     Number(
       october.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat
     ),
-    300000,
-    'September’s; August’s is on 33311 too, so it cancels out'
+    600000,
+    'August’s too, though it is on 33311: [22] isn’t less by that (issue 390)'
   );
   const most = async (period: string, more: Any = {}) => {
     const { issues: all } = await read(period, {
@@ -367,10 +367,10 @@ test('298: [22] from the books, up to what the bills put there', async (t) => {
     const i = all.find((x: Any) => x.code === 'CONTRACTOR_VAT_IN_22');
     return i ? Number(i.vat) : null;
   };
-  t.equal(await most('2027-01'), 500000, 'with what December’s bill holds');
+  t.equal(await most('2027-01'), 900000, 'with what December’s bill holds');
   t.equal(
     await most('2027-07'),
-    1000000,
+    1500000,
     'without June’s, of the one with no VAT withheld'
   );
   t.equal(

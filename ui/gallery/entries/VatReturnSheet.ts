@@ -7,6 +7,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   VAT_RETURN_CHANGED,
+  VAT_RETURN_CARRIED,
   VAT_RETURN_CONTRACTORS,
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
@@ -81,6 +82,13 @@ export default defineEntry({
       kind: 'other',
       label: 'Suppliers marked as foreign contractors, but none chosen',
       render: () => sheet(VAT_RETURN_CONTRACTORS_NOT_NAMED),
+    },
+    {
+      id: 'contractors-carried',
+      kind: 'other',
+      label:
+        'VAT withheld for foreign contractors: [22] was lower before, and entries that name nobody',
+      render: () => sheet(VAT_RETURN_CARRIED),
     },
     {
       id: 'changed-long',

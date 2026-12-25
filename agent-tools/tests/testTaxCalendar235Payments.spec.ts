@@ -275,17 +275,23 @@ test('an unnamed 33311 payment while the contractor’s VAT is unpaid', async (t
     /link the voucher that withheld it/,
     'in the lead’s words'
   );
+  // Issue 390: nothing of the company's own VAT was due.
+  t.deepEqual(
+    [issue?.countedAs, Number(issue?.amount)],
+    ['contractors', Number(vat2)],
+    'and which tax it counts as'
+  );
   const own = r.ties.find((x: Any) => x.queue === 'vn-vat');
   t.deepEqual(
     [own.overpaid, own.difference],
-    [own.overpaid, '0.00'],
-    'the own VAT tie counts the unnamed payment as overpaid'
+    [undefined, '0.00'],
+    'the own VAT tie holds, and nothing of it is paid too much'
   );
-  t.ok(own.overpaid, 'an overpaid amount is shown');
-  t.equal(
-    byId(r)[`vn-fct-${second}`].status,
-    'unpaid',
-    'the second withholding is still owed (due 09-21)'
+  const o = byId(r)[`vn-fct-${second}`];
+  t.deepEqual(
+    [o.status, o.payments.map((p: Any) => [p.name, Number(p.amount)])],
+    ['partlyPaid', [[plain.name, Number(vat2)]]],
+    'the second withholding: its VAT is paid, its CIT still owed (due 09-21)'
   );
   t.end();
 });

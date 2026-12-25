@@ -3071,6 +3071,12 @@ export default language({
       '[22] comes from your books. It can still hold VAT from bills of foreign contractors that Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. They took off the VAT you had withheld for foreign contractors and not yet paid. Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. They also counted VAT you had paid for foreign contractors, beyond what was withheld by then, as if it were your company’s own. Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+    'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
+      'These entries paid VAT without saying that it was for a foreign contractor. Going by what was due, Pacioli counts {amount} of it as VAT withheld for foreign contractors. Check your tax payment slips. If it was your company’s own VAT, [22] from the books is too low by up to {amount}: use [43] of the last return you filed instead.',
     'vatReturn.issue.contractorEarlier':
       'Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT you withhold. If you filed this period with that VAT counted, ask your accountant soon whether it needs a supplementary return.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':

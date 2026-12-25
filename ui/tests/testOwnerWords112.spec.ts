@@ -292,6 +292,19 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     [{ code: 'CONTRACTOR_VAT_IN_22' }, /\[43\]/],
     [
       {
+        code: 'CONTRACTOR_TAX_WAS_IN_22',
+        before: '1030000',
+        now: '710000',
+        higher: true,
+      },
+      /1[.,]030[.,]000 in \[22\]; it is 710[.,]000 now.*with the higher figure/,
+    ],
+    [
+      { code: 'CONTRACTOR_TAX_WAS_IN_22', before: '390000', now: '710000' },
+      /390[.,]000 in \[22\]; it is 710[.,]000 now.*\[43\]/,
+    ],
+    [
+      {
         code: 'CONTRACTOR_BILL_VAT',
         earlier: { lines: [{ id: '24', before: '300000', now: '200000' }] },
       },
@@ -306,6 +319,23 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     });
     t.ok(said.test(text) && !/from the server|vatReturn|[{}]/.test(text), text);
   }
+  // Issue 390: entries, not bills.
+  const { text, links } = await show({
+    code: 'CONTRACTOR_TAX_PAYMENT_UNNAMED',
+    entries: ['JV-1', 'JV-2'],
+    amount: '320000',
+    message: 'from the server',
+  });
+  t.ok(
+    /counts 320[.,]000 of it.*up to 320[.,]000/.test(text) &&
+      !/from the server|vatReturn|[{}]/.test(text),
+    text
+  );
+  t.deepEqual(
+    links.map((l) => /JournalEntry\/(.*)$/.exec(l)?.[1]),
+    ['JV-1', 'JV-2'],
+    'each entry is linked'
+  );
   // Issue 291: what changed since an earlier version.
   for (const type of ['micro', 'tt133']) {
     await as(type);

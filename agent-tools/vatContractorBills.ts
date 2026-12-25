@@ -130,8 +130,8 @@ export function contractorBills(
 /**
  * The most that [22] from the books can hold of such VAT: what the
  * contractors' bills before `day` put on input VAT, without VAT on imports
- * and less what they owe on 33311, which [22] is less by too. An entry that
- * corrected it since isn't seen, hence "up to".
+ * and all of it, though they may owe it on 33311: [22] isn't less by that any
+ * more (issue 390). An entry that corrected it since isn't seen, hence "up to".
  */
 export async function contractorVatBefore(
   fyo: Fyo,
@@ -204,7 +204,7 @@ export async function contractorVatBefore(
       books: true,
     });
     for (const b of contractorBills(list, { parties, noVat }).left)
-      vat += b.charged;
+      vat += b.vat;
   }
   return vat > ZERO ? vat : ZERO;
 }
@@ -344,42 +344,86 @@ export async function contractorVatIn(
   fromDate: string,
   toDate: string
 ): Promise<{ vat: Units; owed: Units }> {
-  const theirs = [...inUse.parties].filter((p) => !inUse.noVat.has(p));
-  if (!theirs.length || toDate < fromDate) return { vat: ZERO, owed: ZERO };
-  const only = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-        fields: ['name', 'date'],
-        filters: { party: ['in', theirs], submitted: true, cancelled: false },
-      })) as { name: string; date: unknown }[]
-    )
-      .filter((b) => {
-        const on = ledgerDateToISO(b.date) ?? '';
-        return on >= fromDate && on <= toDate;
-      })
-      .map((b) => b.name)
-  );
-  if (!only.size) return { vat: ZERO, owed: ZERO };
-  const list = await getVatInvoiceList(fyo, {
-    kind: 'purchase',
+  const { dates, bills } = await contractorBillsIn(
+    fyo,
+    inUse,
     fromDate,
-    toDate,
-    only,
-    books: true,
-  });
+    toDate
+  );
+  if (!dates.size) return { vat: ZERO, owed: ZERO };
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['debit', 'credit'],
     filters: {
       account: output,
       referenceType: ModelNameEnum.PurchaseInvoice,
-      referenceName: ['in', [...only]],
+      referenceName: ['in', [...dates.keys()]],
       reverted: false,
     },
   })) as { debit: unknown; credit: unknown }[];
   return {
-    vat: contractorBills(list, inUse).total,
+    vat: bills.total,
     owed: rows.reduce((n, r) => n + u(r.credit) - u(r.debit), ZERO),
   };
+}
+
+/** The bills of the contractors whose VAT is withheld, by their dates. */
+async function contractorBillsIn(
+  fyo: Fyo,
+  inUse: ContractorsInUse,
+  fromDate: string,
+  toDate: string
+) {
+  const theirs = [...inUse.parties].filter((p) => !inUse.noVat.has(p));
+  const dates = new Map<string, string>();
+  if (theirs.length && toDate >= fromDate)
+    for (const b of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+      fields: ['name', 'date'],
+      filters: { party: ['in', theirs], submitted: true, cancelled: false },
+    })) as { name: string; date: unknown }[]) {
+      const on = ledgerDateToISO(b.date) ?? '';
+      if (on >= fromDate && on <= toDate) dates.set(b.name, on);
+    }
+  const bills = contractorBills(
+    dates.size
+      ? await getVatInvoiceList(fyo, {
+          kind: 'purchase',
+          fromDate,
+          toDate,
+          only: new Set(dates.keys()),
+          books: true,
+        })
+      : ({ rows: [] } as never),
+    inUse
+  );
+  return { dates, bills };
+}
+
+/**
+ * Issue 390: the input VAT that no return up to `toDate` deducts, by bill:
+ * year by year with the contractors saved for that year's returns. Not with
+ * those a caller names: for other periods nothing says that they were named.
+ */
+export async function billsLeftOut(
+  fyo: Fyo,
+  setups: FctSetups,
+  fromDate: string,
+  toDate: string
+): Promise<{ date: string; vat: Units }[]> {
+  const ans: { date: string; vat: Units }[] = [];
+  for (let y = Number(fromDate.slice(0, 4)); y <= +toDate.slice(0, 4); y++) {
+    const inUse = await savedContractorsInUse(setups, String(y));
+    if (!inUse) continue;
+    const [first, last] = [`${y}-01-01`, `${y}-12-31`];
+    const { dates, bills } = await contractorBillsIn(
+      fyo,
+      inUse,
+      first > fromDate ? first : fromDate,
+      last < toDate ? last : toDate
+    );
+    for (const { invoice, vat } of bills.left)
+      ans.push({ date: dates.get(invoice) ?? first, vat });
+  }
+  return ans;
 }
 
 /**

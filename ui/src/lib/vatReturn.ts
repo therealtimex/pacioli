@@ -96,6 +96,14 @@ export interface VatReturnIssue {
   earlier?: { lines: { id: string; before: string; now: string }[] };
   /** One of these sales was made at the till. */
   till?: true;
+  /** Issue 390: entries that took VAT off 33311 and name nobody. */
+  entries?: string[];
+  amount?: string;
+  /** Issue 390: [22] was higher in earlier versions, not lower. */
+  higher?: true;
+  /** Issue 390: [22] as earlier versions had it, and now. */
+  before?: string;
+  now?: string;
   parties?: string[];
   inReturn?: string;
   on1331?: string;
@@ -352,6 +360,8 @@ const SIDE_CODES = [
   'CONTRACTOR_OWN_VAT',
   'CONTRACTOR_VAT_IN_22',
   'CONTRACTOR_NOT_NAMED',
+  'CONTRACTOR_TAX_WAS_IN_22',
+  'CONTRACTOR_TAX_PAYMENT_UNNAMED',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',
@@ -366,7 +376,7 @@ const SIDE_CODES = [
 export const sideIssueKey = (i: VatReturnIssue): string | null =>
   SIDE_CODES.includes(i.code)
     ? `vatReturn.issue.${i.code}${
-        i.notes ? '.notes' : i.linesOnly ? '.lines' : ''
+        i.notes ? '.notes' : i.linesOnly ? '.lines' : i.higher ? '.higher' : ''
       }`
     : null;
 

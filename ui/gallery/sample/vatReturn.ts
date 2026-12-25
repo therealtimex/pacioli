@@ -549,6 +549,25 @@ export const VAT_RETURN_CONTRACTORS_LATE: VatReturn = {
   },
 };
 
+/** Issue 390: [22] was lower before; and a payment that names nobody. */
+export const VAT_RETURN_CARRIED: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'CONTRACTOR_TAX_WAS_IN_22',
+      before: '880000.00',
+      now: '1200000.00',
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_TAX_PAYMENT_UNNAMED',
+      entries: ['JV-1031', 'JV-1044'],
+      amount: '450000.00',
+      message: 'from the server',
+    },
+  ],
+};
+
 /** Issue 298: marked, but no foreign contractor is chosen for the return. */
 export const VAT_RETURN_CONTRACTORS_NOT_NAMED: VatReturn = {
   ...VAT_RETURN_OCTOBER,
