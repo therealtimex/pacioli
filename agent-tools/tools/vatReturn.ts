@@ -47,7 +47,7 @@ import { vatNotByBank } from '../notByBank';
 import type { Fyo } from 'fyo';
 import { MICRO_GROUPS } from 'regional/vnMicro';
 import { organizationTypeOn } from 'models/organizationType';
-import { vatMethodOn } from 'models/vatMethod';
+import { dayBefore, vatMethodOn } from 'models/vatMethod';
 import { microSpans } from '../books/microSpans';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { HeldTaxRow, heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
@@ -60,6 +60,7 @@ import {
   VatVndMissingError,
 } from 'reports/vn/vatInvoiceList';
 import { INPUT_VAT_ACCOUNT, OUTPUT_VAT_ACCOUNT } from 'regional/vn';
+import { above } from '../contractorTaxPaid';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { addDays, ledgerDateToISO } from '../money';
@@ -82,6 +83,8 @@ import {
   carriedWithoutWords,
   unnamedVatWords,
   VAT_CARRIED_RULES,
+  VAT_ON_1331_RULES,
+  booksWithoutWords,
   VAT_CONTRACTOR_RULES,
   VAT_SPLIT_RULES,
   vatReturnChanges,
@@ -89,12 +92,21 @@ import {
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
 import { carBills, carBillsIssue } from '../vatCarBills';
 import {
+  carriedInIssues,
+  contractorsIn22,
+  refundIn22,
+  WithheldDeducted,
+} from '../vatCarriedIn';
+import { unnamedVatIssues } from '../contractorVatOff1331';
+import {
   bankListWithout,
   billsLeftOut,
   contractorBills,
+  ContractorsInUse,
   contractorsInUse,
   contractorsNotNamed,
   contractorVatBefore,
+  savedContractorsInUse,
   withoutBills,
 } from '../vatContractorBills';
 import {
@@ -125,7 +137,7 @@ import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './taxPeriod';
 
 /** When [22] from the ledger isn't the last return's [43] (r182). */
 export const LEDGER_22_CAVEAT =
-  "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not yet received (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it); VAT withheld for a foreign contractor that an earlier return deducted but no entry put on 1331 (this figure is too low by it); VAT paid to the tax office beyond what was due (33311 holds it as a debit, so this figure is too high by it).";
+  "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not booked by the end of the period (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it); VAT paid to the tax office beyond what was due (33311 holds it as a debit, so this figure is too high by it).";
 
 /** agent r186 (lead's answer B(i)): how FCT VAT reaches [23]/[24]/[25]. */
 export const FCT_INPUT_READ =
@@ -162,7 +174,7 @@ const vatReturnInput = s.object({
       'The tax period declared: a month "YYYY-MM" (monthly declarers, the default under Circular 89/2026 Art. 19.1) or a quarter "YYYY-Qn" (a company whose revenue the year before was 50 billion đồng or less may declare quarterly). From 2026-07 (the Circular 89/2026 form).',
   }),
   carriedForwardIn: amount(
-    '[22]: the deductible VAT carried from the last return ([43] there). Default: from the ledger (1331 less 33311 on the day before the period, when more than zero).'
+    '[22]: the deductible VAT carried from the last return ([43] there). Default: from the ledger: 1331 less 33311 on the day before the period, without foreign contractors’ VAT that no return deducts, and with what was withheld for them, deducted by a return and not on 1331; less a refund booked in the period; when more than zero.'
   ),
   adjustmentDown: amount(
     '[37]: decrease of deductible VAT of earlier periods (the form’s note 5). Default 0, said in notFilled.'
@@ -667,6 +679,37 @@ async function daysNotByDeduction(fyo: Fyo, fromDate: string, toDate: string) {
   }
   return { spans, direct, whole: open ? null : all };
 }
+
+/**
+ * Whether the return of a day, up to `eve`, deducts what is withheld for a
+ * contractor on it: by this form, on a day the company deducts VAT, for one in
+ * use that year whose terms are known. Nothing of before a stretch by another
+ * method comes back after it: what the last return before the change hadn't
+ * deducted goes into cost (Decree 181/2025, Article 23.11). [22] from the books
+ * and the tax calendar both go by it.
+ */
+export async function withheldIsDeducted(
+  fyo: Fyo,
+  eve: string,
+  inUseBy: Map<string, ContractorsInUse | null>,
+  vatGroups: Map<string, string | null | undefined>
+): Promise<WithheldDeducted> {
+  const other =
+    eve < VAT_RETURN_FORM_FROM
+      ? { spans: [], direct: [] }
+      : await daysNotByDeduction(fyo, VAT_RETURN_FORM_FROM, eve);
+  const from = [...other.spans, ...other.direct]
+    .map((s) => addDays(s.toDate, 1))
+    .reduce((a, b) => (b > a ? b : a), VAT_RETURN_FORM_FROM);
+  return {
+    from,
+    afterMethod: from > VAT_RETURN_FORM_FROM,
+    deducts: (party, day) => {
+      const by = inUseBy.get(day.slice(0, 4));
+      return day >= from && !!vatGroups.get(party) && !!by?.parties.has(party);
+    },
+  };
+}
 const PERCENT_VAT_GROUPS: ReadonlySet<number> = new Set(
   MICRO_GROUPS.filter((g) => g.vat === 'revenuePercent').map((g) => g.group)
 );
@@ -782,7 +825,7 @@ export const getVatReturnTool: ReadTool = {
   name: 'get_vat_return',
   kind: 'read',
   description:
-    "Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month (\"YYYY-MM\") or a quarter (\"YYYY-Qn\"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. Refused (VAT_RETURN_NOT_BY_DEDUCTION) when a micro-enterprise is in tax group 1 or 2 all period: it pays VAT as a % of revenue and files 04/GTGT; and for a household business or an individual landlord (details.organizationType), who never use the deduction method; and for another company on the direct method all period (details.vatMethod). When only part of the period is in group 1 or 2, the return is given and `percentOfRevenueDays` names those days: the figures include them, so say so and send the owner to an accountant. Days as a household business or a landlord in such a period are in the figures too, but not named there: when the organization type changed inside the period, say that as well. `directMethodDays` names a company's days on the direct method in the same way. `vatMethodNotSaved`: the owner hasn't saved the VAT method, so the return is made as if the company deducts VAT: ask them once, as its message says; no figure changes. `indicators` by the form's numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331, 1332 and held input VAT less the company’s own part of 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331 or 1332, and what a bill holds until it is paid, such as on 1388, in the bill's month: issue 291); `vatInCost` { invoices, net, vat, message }: purchases dated on a day the company couldn't deduct, whose VAT is in their cost, also VAT that a deducting company would hold until payment: in [23] without the VAT, not in [24]; [25] deductible = [24] (the books carry input VAT on 1331 and 1332 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis \"secondary\", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notByBank` (issue 293) names purchases of 5 million đồng or more, VAT included, not paid by bank, and changes no figure: `off` { rows, total } VAT that may not be deductible, `back` VAT that can be deducted again, `toCheck` what the books can't tell, never added up, `namesNoBill` cash to such a supplier that names no bill (`unclear`: from an account that doesn't say cash or bank), and, in the running period only, `inTime` { rows, late, soon, total, payBy } the unpaid bills a bank payment still saves: past due in the period (pay by its last day) or due soon (pay by the due date), each with `payBy`, the `drafts` that pay it (`amount`, `date`; `part`: less than is open; `late`: dated after `payBy`; `posted`: a payment posted with a later date, so don't pay it again), `drafted` when bank payments entered already pay all of it in time, and `maybePaid` when the supplier was paid for no bill, so check that before anything is paid twice; remind the Human of these before `payBy`; `answered` the bills that go by an answer a person or a Delegate gave on the return's page (due by contract, or how a payment was made), with who gave it, wherever that changes a list; about `restInCash`: cash on no list, because the bills in `settled` were set off or paid by a third party before it, and less than 5 million was left to pay (the answer that allows it stands right before it). No agent tool gives one, so ask the Human to answer there, but not about a row `withCash` (an entry partly in cash: it has to be split first); give the Human the list and its `note`. `notFilled` names what the books don't tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis \"secondary\": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line); and, by document, the invoices whose tax template puts them on the wrong lines or on none (issue 261; the figures aren’t changed, so tell the owner): BILLS_ON_SALES_VAT (VAT on 33311: too much in [23], none in [24]), BILLS_VAT_HELD (held until paid, such as on 1388: counted, but it may be held for another reason), BILLS_OWE_VAT (VAT the company owes itself, such as on a service from abroad: in [24], not in [28], deductible only once declared and paid; `vat` is the part this return deducts; it takes the place of LEDGER_DIFFERS when it is all of the difference, and `ledger.ties` stays false), SALES_ON_PURCHASE_VAT and SALES_ON_PURCHASE_VAT_COUNTED (on 1331), SALES_ON_OWN_TEMPLATE and SALES_ON_UNKNOWN_TEMPLATE (in no line; don’t cancel a sale that is right in the books), SALES_WITH_CHARGE (`net` and a `charge` that isn’t VAT, in no line; never add the charge to the VAT), SALES_BESIDE_HELD_VAT (the same, on an account where the company also holds VAT: nobody but the accountant can tell whether the `charge` is VAT, so don’t add it either). CONTRACTOR_BILL_VAT (issue 298): bills of the contractors in use, that is those you name and every party marked `foreignContractor`, whose own VAT isn’t in [24], as the VAT withheld for them is what can be deducted; VAT on imports (33312) stays in. Their bills aren’t in `notByBank`’s `off`, `back` or `toCheck` either, but for one whose own period’s return was due before they were named: it stays in `off` or `toCheck` with `deductedIn`, that period. If the return for it is corrected and leaves the VAT out, the VAT doesn’t come off here as well. Ask the owner whether it is being corrected before you take that VAT off. `notes`: debit notes; `earlier.lines`: what earlier versions showed, for a period that began before this file was updated, so ask the owner what they filed. CONTRACTOR_VAT_INVOICE: the same, but the bill has the series and number of a Vietnamese VAT invoice (the kind digit in front, if any, 1 or 8): for one bill either they charge the VAT or the company withholds it, so ask the accountant before the return is filed. Setting `vatGroup` to `notSubject` counts the VAT on all of that contractor’s bills, so one who really has both kinds is entered as two suppliers. CONTRACTOR_OWN_VAT: the same for a contractor for whom no VAT is withheld: it stays in [24], and needs their Vietnamese VAT invoice. CONTRACTOR_NOT_NAMED: bills of parties marked `foreignContractor` while none is chosen for this return, so their VAT is in [24]; `vat` is what is left after debit notes of the same period. `contractorChanges`: the contractors saved by the owner, or their terms, changed after this return’s last day to file (`day`; a public holiday doesn’t move it here): `added`, `takenOff`, `otherTerms`, and the `lines` with the contractors of that day (`before`) and now. Ask the owner what they filed. A change between the filing and that day isn’t seen, nor one made outside Pacioli, and with fctContractors passed nothing is compared. CONTRACTOR_VAT_IN_22: [22] from the books can still hold such VAT, up to `vat`. VAT withheld for foreign contractors and still on 33311 isn’t taken off [22] from the books (issue 390): `contractorVatLeftOut` on [22] is how much that is. CONTRACTOR_TAX_WAS_IN_22 { before, now }, only for a period that began before this file got that correction: earlier versions took it off (`now` is higher), or counted VAT paid for contractors, beyond what was withheld by then, as the company’s own (`now` is lower), so ask the owner what they filed. CONTRACTOR_TAX_PAYMENT_UNNAMED { entries, amount }: `entries` took VAT off 33311 and name no contractor (no payable line with them, no link to the voucher); by what was due, `amount` counts as contractors’ VAT. Ask the owner what the tax payment slip says; if it was the company’s own VAT, [22] is too low by up to `amount`: ask for [43] of the last return filed and pass it as carriedForwardIn. Never cancel the entries for this. SALES_BESIDE_CHARGE (issue 299), only for a period that began before this file got that correction: sales whose lines earlier versions gave another value or VAT, with `netBefore`, `vatBefore`, `net` and `vat` of their lines in this return (`linesOnly`: the totals are the same, on other lines); ask the owner what they filed. `changes` (issues 289 and 291), only for a period that began before this file was updated from version 0.4.42 or earlier, when it differs from what that version showed: the `lines` before and now, the `causes` with their documents, `effect` (tooLittle, tooMuch, tooMuchSales, carried, both, selfPaid: VAT the company owes itself, deductible only once declared and paid; `otherChanges` when the period has others beside it; `paidMonthToo` when a sale’s VAT was held, so the month it was paid may need correcting too) and a `message` with what to do; it is never a record of what was filed, so ask the owner what they filed. `ownTemplates`: the sales on the company’s own templates that are on a line, by template, with their documents. `otherAccounts`, on [22] and on `ledger.inputVat`: the accounts besides 1331 that are in the figure (1332, or the one that holds VAT until payment). A sale whose VAT is held until the customer pays (issue 296, such as on 3388) counts in its own month in the same way: `heldOutputAccounts` on [22] and `otherAccounts` on `ledger.outputVat` name that account. `issues` also has EARLIER_PERIOD_CHANGED ([22] from the books can hold VAT that an earlier filed return left out: pass the filed [43] as carriedForwardIn). Each of the issues on wrong lines has `documents`, `vat`, `net` where left out, and `notes: true` for credit or debit notes of another period’s invoices, where the difference is the other way. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED. #128 (task fc1): `fctContractors` not passed is the owner’s list saved on the VAT return page (for the period’s year, or the nearest earlier year saved); `choices.fctContractors` says which (argument, saved with savedFor, savedOn and actionId, or none); a saved party since deleted is left out with issue FCT_SAVED_CONTRACTOR_GONE; `fctCandidates` lists the parties marked as foreign contractors, those with VAT withheld on their payable in the period and those in use, with their stored terms (`notDecided` names the missing ones).",
+    "Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month (\"YYYY-MM\") or a quarter (\"YYYY-Qn\"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. Refused (VAT_RETURN_NOT_BY_DEDUCTION) when a micro-enterprise is in tax group 1 or 2 all period: it pays VAT as a % of revenue and files 04/GTGT; and for a household business or an individual landlord (details.organizationType), who never use the deduction method; and for another company on the direct method all period (details.vatMethod). When only part of the period is in group 1 or 2, the return is given and `percentOfRevenueDays` names those days: the figures include them, so say so and send the owner to an accountant. Days as a household business or a landlord in such a period are in the figures too, but not named there: when the organization type changed inside the period, say that as well. `directMethodDays` names a company's days on the direct method in the same way. `vatMethodNotSaved`: the owner hasn't saved the VAT method, so the return is made as if the company deducts VAT: ask them once, as its message says; no figure changes. `indicators` by the form's numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331, 1332 and held input VAT less the company’s own part of 33311 the day before, without foreign contractors’ VAT that no return deducts, with what one deducts and nobody booked on 1331, less a refund booked in the period; when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331 or 1332, and what a bill holds until it is paid, such as on 1388, in the bill's month: issue 291); `vatInCost` { invoices, net, vat, message }: purchases dated on a day the company couldn't deduct, whose VAT is in their cost, also VAT that a deducting company would hold until payment: in [23] without the VAT, not in [24]; [25] deductible = [24] (the books carry input VAT on 1331 and 1332 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis \"secondary\", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notByBank` (issue 293) names purchases of 5 million đồng or more, VAT included, not paid by bank, and changes no figure: `off` { rows, total } VAT that may not be deductible, `back` VAT that can be deducted again, `toCheck` what the books can't tell, never added up, `namesNoBill` cash to such a supplier that names no bill (`unclear`: from an account that doesn't say cash or bank), and, in the running period only, `inTime` { rows, late, soon, total, payBy } the unpaid bills a bank payment still saves: past due in the period (pay by its last day) or due soon (pay by the due date), each with `payBy`, the `drafts` that pay it (`amount`, `date`; `part`: less than is open; `late`: dated after `payBy`; `posted`: a payment posted with a later date, so don't pay it again), `drafted` when bank payments entered already pay all of it in time, and `maybePaid` when the supplier was paid for no bill, so check that before anything is paid twice; remind the Human of these before `payBy`; `answered` the bills that go by an answer a person or a Delegate gave on the return's page (due by contract, or how a payment was made), with who gave it, wherever that changes a list; about `restInCash`: cash on no list, because the bills in `settled` were set off or paid by a third party before it, and less than 5 million was left to pay (the answer that allows it stands right before it). No agent tool gives one, so ask the Human to answer there, but not about a row `withCash` (an entry partly in cash: it has to be split first); give the Human the list and its `note`. `notFilled` names what the books don't tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis \"secondary\": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line); and, by document, the invoices whose tax template puts them on the wrong lines or on none (issue 261; the figures aren’t changed, so tell the owner): BILLS_ON_SALES_VAT (VAT on 33311: too much in [23], none in [24]), BILLS_VAT_HELD (held until paid, such as on 1388: counted, but it may be held for another reason), BILLS_OWE_VAT (VAT the company owes itself, such as on a service from abroad: in [24], not in [28], deductible only once declared and paid; `vat` is the part this return deducts; it takes the place of LEDGER_DIFFERS when it is all of the difference, and `ledger.ties` stays false), SALES_ON_PURCHASE_VAT and SALES_ON_PURCHASE_VAT_COUNTED (on 1331), SALES_ON_OWN_TEMPLATE and SALES_ON_UNKNOWN_TEMPLATE (in no line; don’t cancel a sale that is right in the books), SALES_WITH_CHARGE (`net` and a `charge` that isn’t VAT, in no line; never add the charge to the VAT), SALES_BESIDE_HELD_VAT (the same, on an account where the company also holds VAT: nobody but the accountant can tell whether the `charge` is VAT, so don’t add it either). CONTRACTOR_BILL_VAT (issue 298): bills of the contractors in use, that is those you name and every party marked `foreignContractor`, whose own VAT isn’t in [24], as the VAT withheld for them is what can be deducted; VAT on imports (33312) stays in. Their bills aren’t in `notByBank`’s `off`, `back` or `toCheck` either, but for one whose own period’s return was due before they were named: it stays in `off` or `toCheck` with `deductedIn`, that period. If the return for it is corrected and leaves the VAT out, the VAT doesn’t come off here as well. Ask the owner whether it is being corrected before you take that VAT off. `notes`: debit notes; `earlier.lines`: what earlier versions showed, for a period that began before this file was updated, so ask the owner what they filed. CONTRACTOR_VAT_INVOICE: the same, but the bill has the series and number of a Vietnamese VAT invoice (the kind digit in front, if any, 1 or 8): for one bill either they charge the VAT or the company withholds it, so ask the accountant before the return is filed. Setting `vatGroup` to `notSubject` counts the VAT on all of that contractor’s bills, so one who really has both kinds is entered as two suppliers. CONTRACTOR_OWN_VAT: the same for a contractor for whom no VAT is withheld: it stays in [24], and needs their Vietnamese VAT invoice. CONTRACTOR_NOT_NAMED: bills of parties marked `foreignContractor` while none is chosen for this return, so their VAT is in [24]; `vat` is what is left after debit notes of the same period. `contractorChanges`: the contractors saved by the owner, or their terms, changed after this return’s last day to file (`day`; a public holiday doesn’t move it here): `added`, `takenOff`, `otherTerms`, and the `lines` with the contractors of that day (`before`) and now. Ask the owner what they filed. A change between the filing and that day isn’t seen, nor one made outside Pacioli, and with fctContractors passed nothing is compared. CONTRACTOR_VAT_IN_22: [22] from the books can still hold such VAT from bills of before July 2026, up to `vat`. [22] from the books (issue 391) names what it did: CONTRACTOR_VAT_ADDED_TO_22 { amount, contractors }: VAT withheld for contractors, by `months`, that wasn't on 1331 when the period began and that is added, which is right only if the returns of those months were filed with it in [24]: ask the owner, and if one wasn’t, pass [43] of the last return filed as carriedForwardIn. CONTRACTOR_VAT_NOT_IN_22: the same, withheld before `from`, not added; with `afterMethod` it was withheld before the company changed its VAT method, so it belongs in cost: ask the accountant. VAT_OFF_1331_IN_PERIOD { entries, amount, ownRefund, takenOff22, beyond22 }: a refund booked in the period, which an earlier return asked for, is off [22], but for as much as this return’s own [42] (refundRequested); with `asks42`, ask the owner whether this return itself asks for it, and if so pass refundRequested. `beyond22`: more than [22] has, so an earlier return may need a correction. CONTRACTOR_VAT_ENTRY_UNNAMED: `entries` took VAT off 1331 (`on`: put it on) and don’t say whose; `countedAs` says what they count as, so ask the owner whose VAT it was. VAT_REFUND_NOT_BOOKED: from 300 million đồng in [22]: ask the owner whether a refund was asked for on an earlier return and isn’t booked on 1331 yet, as it is still in the figure. VAT_ON_1331_WAS_IN_22 { before, now }, only for a period that began before this file got these rules: ask the owner what they filed. `contractorVatNotDeducted` on [22] is how much of 1331 no return deducts. VAT withheld for foreign contractors and still on 33311 isn’t taken off [22] from the books (issue 390): `contractorVatLeftOut` on [22] is how much that is. CONTRACTOR_TAX_WAS_IN_22 { before, now }, only for a period that began before this file got that correction: earlier versions took it off (`now` is higher), or counted VAT paid for contractors, beyond what was withheld by then, as the company’s own (`now` is lower), so ask the owner what they filed. CONTRACTOR_TAX_PAYMENT_UNNAMED { entries, amount }: `entries` took VAT off 33311 and name no contractor (no payable line with them, no link to the voucher); by what was due, `amount` counts as contractors’ VAT. Ask the owner what the tax payment slip says; if it was the company’s own VAT, [22] is too low by up to `amount`: ask for [43] of the last return filed and pass it as carriedForwardIn. Never cancel the entries for this. SALES_BESIDE_CHARGE (issue 299), only for a period that began before this file got that correction: sales whose lines earlier versions gave another value or VAT, with `netBefore`, `vatBefore`, `net` and `vat` of their lines in this return (`linesOnly`: the totals are the same, on other lines); ask the owner what they filed. `changes` (issues 289 and 291), only for a period that began before this file was updated from version 0.4.42 or earlier, when it differs from what that version showed: the `lines` before and now, the `causes` with their documents, `effect` (tooLittle, tooMuch, tooMuchSales, carried, both, selfPaid: VAT the company owes itself, deductible only once declared and paid; `otherChanges` when the period has others beside it; `paidMonthToo` when a sale’s VAT was held, so the month it was paid may need correcting too) and a `message` with what to do; it is never a record of what was filed, so ask the owner what they filed. `ownTemplates`: the sales on the company’s own templates that are on a line, by template, with their documents. `otherAccounts`, on [22] and on `ledger.inputVat`: the accounts besides 1331 that are in the figure (1332, or the one that holds VAT until payment). A sale whose VAT is held until the customer pays (issue 296, such as on 3388) counts in its own month in the same way: `heldOutputAccounts` on [22] and `otherAccounts` on `ledger.outputVat` name that account. `issues` also has EARLIER_PERIOD_CHANGED ([22] from the books can hold VAT that an earlier filed return left out: pass the filed [43] as carriedForwardIn). Each of the issues on wrong lines has `documents`, `vat`, `net` where left out, and `notes: true` for credit or debit notes of another period’s invoices, where the difference is the other way. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED. #128 (task fc1): `fctContractors` not passed is the owner’s list saved on the VAT return page (for the period’s year, or the nearest earlier year saved); `choices.fctContractors` says which (argument, saved with savedFor, savedOn and actionId, or none); a saved party since deleted is left out with issue FCT_SAVED_CONTRACTOR_GONE; `fctCandidates` lists the parties marked as foreign contractors, those with VAT withheld on their payable in the period and those in use, with their stored terms (`notDecided` names the missing ones).",
   input: vatReturnInput,
   async run(ctx, args: VatReturnArgs) {
     const { fyo } = ctx;
@@ -1002,8 +1045,83 @@ export const getVatReturnTool: ReadTool = {
     const theirs22 = theirVat?.before(p.fromDate) ?? ZERO;
     const added22 = theirs22 - (theirVat?.parts.paidTwice(p.fromDate) ?? ZERO);
     const without22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
-    const fromLedger22 =
+    // The contractors' VAT that is on 1331 and in no return, or in one and not
+    // on 1331; then what a refund booked in the period takes off.
+    const accounts = { output: outAccount.name, inputs };
+    const eve = dayBefore(p.fromDate);
+    // With one named in the call, every marked one is in use, as below; and for
+    // the earlier periods too, as there is nothing else to go by.
+    const stated22 = named.parties.size
+      ? contractorsInUse(
+          setup.terms,
+          new Set([
+            ...named.parties,
+            ...[...setup.terms]
+              .filter(([, d]) => d.foreignContractor)
+              .map(([party]) => party),
+          ]),
+          fctList
+        )
+      : null;
+    const contractorsIn = async (year: string) =>
+      args.fctContractors === undefined
+        ? await savedContractorsInUse(setups, year)
+        : stated22;
+    const contractorBillsTo = foreignBooks
+      ? []
+      : await billsLeftOut(fyo, contractorsIn, VAT_RETURN_FORM_FROM, p.toDate);
+    const allContractors = new Set([
+      ...(await setups.ever()),
+      ...named.parties,
+    ]);
+    const inUseBy = new Map<string, ContractorsInUse | null>();
+    for (let y = 2026; y <= Number(p.toDate.slice(0, 4)); y++)
+      inUseBy.set(String(y), await contractorsIn(String(y)));
+    const groups = new Map<string, string | null | undefined>([
+      ...[...setup.terms].map(([k, d]) => [k, d.vatGroup] as const),
+      ...fctList.flatMap((c) =>
+        c.vatGroup ? [[c.party, c.vatGroup] as const] : []
+      ),
+    ]);
+    const in22 = foreignBooks
+      ? null
+      : await contractorsIn22(
+          fyo,
+          accounts,
+          contractorBillsTo.filter((b) => b.date <= eve),
+          eve,
+          new Set(
+            [...allContractors].filter((x) => groups.get(x) !== 'notSubject')
+          ),
+          await withheldIsDeducted(fyo, eve, inUseBy, groups)
+        );
+    // What is set off from 1331 stays in `notDeducted`, so the VAT paid beside
+    // it (`paidTwice`) is off already.
+    const adjusted22 = in22
+      ? theirs22 -
+        in22.notDeducted +
+        in22.added.reduce((n, x) => n + x.amount, ZERO)
+      : ZERO;
+    const refund22 = foreignBooks
+      ? null
+      : await refundIn22(
+          fyo,
+          accounts,
+          allContractors,
+          contractorBillsTo,
+          p,
+          net22 + adjusted22,
+          st[42] ?? ZERO
+        );
+    /** [22] by today's rules, from what the books have on 1331 and 33311. */
+    const by22 = (net: Units) =>
+      foreignBooks
+        ? ZERO
+        : above(above(net + adjusted22) - (refund22?.off ?? ZERO));
+    /** By the rules of 0.4.59 and 0.4.60 (issue 390 alone). */
+    const by390 =
       !foreignBooks && net22 + added22 > ZERO ? net22 + added22 : ZERO;
+    const fromLedger22 = by22(net22);
     const v22 = st[22] ?? fromLedger22;
     const others22 =
       foreignBooks || st[22] !== null
@@ -1019,9 +1137,7 @@ export const getVatReturnTool: ReadTool = {
       (await balanceBefore(fyo, outAccount.name, p.fromDate));
     // Without the contractors' VAT too, as `changes` is about invoices: what
     // that changed has a notice of its own.
-    const before22 =
-      st[22] ??
-      (!foreignBooks && old22 + added22 > ZERO ? old22 + added22 : ZERO);
+    const before22 = st[22] ?? by22(old22);
 
     // agent r186 (lead's answer B(i)): the VAT withheld for the named
     // foreign contractors, from get_fct_return, month by month.
@@ -1192,6 +1308,9 @@ export const getVatReturnTool: ReadTool = {
               caveat: LEDGER_22_CAVEAT,
               ...(theirs22 !== ZERO
                 ? { contractorVatLeftOut: money(theirs22) }
+                : {}),
+              ...(in22 && in22.notDeducted !== ZERO
+                ? { contractorVatNotDeducted: money(in22.notDeducted) }
                 : {}),
               ...(others22.length ? { otherAccounts: others22 } : {}),
               ...(heldOut22.length ? { heldOutputAccounts: heldOut22 } : {}),
@@ -1436,7 +1555,29 @@ export const getVatReturnTool: ReadTool = {
         args.period.includes('Q'),
         VAT_CARRIED_RULES
       );
-      if (v22 !== without22 && carriedUntil && p.fromDate < carriedUntil)
+      const byBooksUntil = await shownBeforeUntil(
+        fyo,
+        args.period.includes('Q'),
+        VAT_ON_1331_RULES
+      );
+      // Up to 0.4.58, and then up to 0.4.60, by the rules of each: which of
+      // them this file ever ran is what the two moments say.
+      const older = carriedUntil && p.fromDate < carriedUntil;
+      const only390 = by390 !== without22;
+      if (
+        by390 !== v22 &&
+        byBooksUntil &&
+        p.fromDate < byBooksUntil &&
+        (!only390 || !carriedUntil || byBooksUntil > carriedUntil)
+      )
+        issues.push({
+          code: 'VAT_ON_1331_WAS_IN_22',
+          before: money(by390),
+          now: money(v22),
+          ...(v22 < by390 ? { higher: true } : {}),
+          message: booksWithoutWords(money(by390), money(v22), v22 < by390),
+        });
+      if (only390 && v22 !== without22 && older)
         issues.push({
           code: 'CONTRACTOR_TAX_WAS_IN_22',
           before: money(without22),
@@ -1448,9 +1589,14 @@ export const getVatReturnTool: ReadTool = {
             v22 < without22
           ),
         });
+      issues.push(
+        ...unnamedVatIssues(in22?.asks ?? [], money, '22'),
+        ...carriedInIssues(in22, refund22, st[42] ?? ZERO, v22, money)
+      );
       // What [22] would be with all of it as the company's own.
       const parts = theirVat.parts.theirs.filter((x) => x.date < p.fromDate);
-      const most = net22 + added22 + parts.reduce((n, x) => n + x.amount, ZERO);
+      const most =
+        net22 + adjusted22 + parts.reduce((n, x) => n + x.amount, ZERO);
       if (parts.length && most > v22) {
         const entries = parts.map((x) => x.name);
         const amount = money(most - v22);
@@ -1462,20 +1608,21 @@ export const getVatReturnTool: ReadTool = {
         });
       }
     }
-    // It stays on 1331 until the bill is corrected, so [22] can hold it.
+    // Bills of before the form: no count goes by them. Their VAT stays on 1331
+    // until the bill is corrected, so [22] can hold it.
     if (!foreignBooks && st[22] === null && v22 > ZERO) {
       const most = await contractorVatBefore(
         fyo,
         inUse,
         { inputs, output: outAccount.name },
         held,
-        p.fromDate
+        VAT_RETURN_FORM_FROM
       );
       if (most > ZERO)
         issues.push({
           code: 'CONTRACTOR_VAT_IN_22',
           vat: money(most < v22 ? most : v22),
-          message: `[22] comes from the books. It can still hold VAT from bills of foreign contractors that this return leaves out of [24]: up to ${money(
+          message: `[22] comes from the books. It can still hold VAT from bills of foreign contractors of before July 2026, which the return leaves out of [24]: up to ${money(
             most < v22 ? most : v22
           )}. If the last return is filed, use its [43] instead (carriedForwardIn).`,
         });
@@ -1642,7 +1789,7 @@ export const getVatReturnTool: ReadTool = {
           fctVat
         )} of VAT withheld for foreign contractors, and their entries debit 1331 by ${money(
           fctInput
-        )}: the deduction isn't booked as declared (1331 then differs from [24]). Until it is booked, [22] of later periods from the books is too low by it: use [43] of the last return filed (carriedForwardIn).`,
+        )}: the deduction isn't booked as declared (1331 then differs from [24]). Until it is booked, [22] of later periods from the books adds it (CONTRACTOR_VAT_ADDED_TO_22).`,
       });
 
     // Issue 258: named, never recomputed.

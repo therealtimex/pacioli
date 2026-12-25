@@ -332,6 +332,97 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       // The sentence about earlier versions, then the lines in a table.
       /Earlier versions of Pacioli[^{]*\[24\]\s*300[.,]000\s*200[.,]000/,
     ],
+    // Issue 391: [22] from the books.
+    [
+      { code: 'VAT_REFUND_NOT_BOOKED', amount: '300000000' },
+      /is 300[.,]000[.,]000.*ask for a VAT refund.*\[43\]/,
+    ],
+    [
+      { code: 'VAT_ON_1331_WAS_IN_22', before: '510000', now: '1310000' },
+      /510[.,]000 in \[22\]; it is 1[.,]310[.,]000 now.*with the lower figure/,
+    ],
+    [
+      {
+        code: 'VAT_ON_1331_WAS_IN_22',
+        before: '1510000',
+        now: '1310000',
+        higher: true,
+      },
+      /1[.,]510[.,]000 in \[22\]; it is 1[.,]310[.,]000 now.*higher figure/,
+    ],
+    [
+      {
+        code: 'CONTRACTOR_VAT_ADDED_TO_22',
+        amount: '1000000',
+        contractors: [
+          { party: 'X', amount: '800000', months: ['2026-12', '2027-01'] },
+          { party: 'Y', amount: '200000', months: ['2027-01'] },
+        ],
+      },
+      /adds it to \[22\].*X: 800[.,]000.*, withheld in December 2026, January 2027\. Y: 200[.,]000.*, withheld in January 2027\./,
+    ],
+    [
+      {
+        code: 'CONTRACTOR_VAT_NOT_IN_22',
+        amount: '40000',
+        from: '2026-07-01',
+        contractors: [{ party: 'X', amount: '40000', months: ['2026-06'] }],
+      },
+      /40[.,]000.* before 2026-07-01 .*is without it.*X: 40[.,]000.* June 2026/,
+    ],
+    [
+      {
+        code: 'CONTRACTOR_VAT_NOT_IN_22',
+        amount: '40000',
+        from: '2026-09-01',
+        afterMethod: true,
+        contractors: [{ party: 'X', amount: '40000', months: ['2026-07'] }],
+      },
+      /^(?!.*\[43\]).*before 2026-09-01, when you changed.*belongs in cost/,
+    ],
+    ...(
+      [
+        [
+          { ownRefund: '60000' },
+          /\[42\], so \[22\] keeps it/,
+          /takes|enter it/,
+        ],
+        [
+          { takenOff22: '60000', asks42: true },
+          /takes 60[.,]000.* off \[22\]\. If this return itself asks/,
+          /keeps it|more than/,
+        ],
+        [
+          { takenOff22: '20000', ownRefund: '40000' },
+          /40[.,]000.* keeps it.*takes 20[.,]000/,
+          /If this return itself|more than/,
+        ],
+        [
+          { beyond22: '50000' },
+          /50[.,]000.* is more than \[22\] has/,
+          /keeps it|takes/,
+        ],
+      ] as [object, RegExp, RegExp][]
+    ).map(([more, said, not]) => [
+      { code: 'VAT_OFF_1331_IN_PERIOD', amount: '60000', ...more },
+      new RegExp(`^(?!.*(${not.source})).*${said.source}`),
+    ]),
+    ...(
+      [
+        ['own', false, 'took', 'low'],
+        ['contractors', false, 'took', 'high'],
+        ['own', true, 'put', 'high'],
+        ['contractors', true, 'put', 'low'],
+      ] as const
+    ).map(([countedAs, on, did, too]) => [
+      {
+        code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+        amount: '50000',
+        countedAs,
+        ...(on ? { on } : {}),
+      },
+      new RegExp(`${did} 50[.,]000.* 1331 .* is too ${too} by it`),
+    ]),
   ] as [object, RegExp][]) {
     const { text } = await show({
       ...issue,

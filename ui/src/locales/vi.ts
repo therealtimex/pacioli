@@ -3385,7 +3385,39 @@ export default language({
     'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
-      'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai kỳ trước, hãy dùng chỉ tiêu [43] của tờ khai đó.',
+      'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn trước tháng 7/2026 của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai kỳ trước, hãy dùng chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
+      'Bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài mà đến đầu kỳ này chưa được ghi vào 1331. Tờ khai của các tháng đó có khấu trừ số thuế này, nên Pacioli cộng vào chỉ tiêu [22]. Như vậy chỉ đúng nếu bạn đã nộp các tờ khai đó với số thuế này ở chỉ tiêu [24]. Nếu bạn chỉ chọn nhà thầu cho tờ khai thuế GTGT sau khi đã nộp, hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
+      'Trước ngày {from}, bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài mà đến ngày đó chưa được ghi vào 1331. Chỉ tiêu [22] lấy từ sổ sách không có số này. Nếu một tờ khai của bạn đã khấu trừ số thuế này thì chỉ tiêu [22] đang thấp hơn đúng bằng số đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
+      'Trước ngày {from}, tức là trước khi đổi phương pháp tính thuế GTGT, bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài. Đến ngày đó số này chưa được ghi vào 1331 và chỉ tiêu [22] không gồm số này. Thuế GTGT chưa khấu trừ hết trước khi đổi phương pháp được tính vào chi phí, không ghi vào chỉ tiêu [22]: hãy hỏi kế toán.',
+    'vatReturn.issue.contractorPart':
+      '{party}: {amount}, giữ lại trong {months}.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD':
+      'Trong kỳ này, các bút toán sau đã ghi giảm {amount} thuế GTGT đầu vào trên 1331 để chuyển sang tiền, khoản phải thu hoặc loại thuế khác, chẳng hạn khi được hoàn thuế.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.own':
+      'Trong đó {own} được tính là số thuế đề nghị hoàn ở chỉ tiêu [42] của chính tờ khai này, nên chỉ tiêu [22] vẫn giữ số đó. Nếu đó là khoản hoàn thuế của kỳ trước, hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.off':
+      'Pacioli coi khoản hoàn này là đã được đề nghị ở một tờ khai trước, nên trừ {off} khỏi chỉ tiêu [22].',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.ask':
+      'Nếu chính tờ khai này đề nghị hoàn khoản đó, hãy ghi vào chỉ tiêu [42]. Khi đó chỉ tiêu [22] giữ nguyên.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
+      'Còn {beyond} vượt quá số ở chỉ tiêu [22]. Một tờ khai trước vẫn chuyển số này sang kỳ sau và có thể cần khai bổ sung: hãy hỏi kế toán.',
+    'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
+      'Chỉ tiêu [22] lấy từ sổ sách là {amount}. Từ 300 triệu đồng, bạn có thể đề nghị hoàn thuế GTGT. Nếu bạn đã đề nghị ở một tờ khai trước mà đến hết kỳ này khoản hoàn chưa được ghi sổ trên 1331 thì số này vẫn còn khoản đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. Các phiên bản đó đã bỏ sót số thuế GTGT bạn giữ lại của nhà thầu nước ngoài mà tờ khai có khấu trừ nhưng chưa ai ghi vào 1331. Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số thấp hơn, có thể bạn đã nộp thừa thuế GTGT hoặc chuyển sang kỳ sau quá ít: hãy hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. Trong số đó vẫn còn thuế GTGT không tờ khai nào khấu trừ, từ hóa đơn của nhà thầu nước ngoài trên 1331, hoặc một khoản hoàn thuế ghi sổ trong kỳ này. Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số cao hơn, có thể bạn đã nộp thiếu thuế GTGT hoặc chuyển sang kỳ sau quá nhiều: hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
+      'Các bút toán này ghi giảm {amount} trên 1331 mà không cho biết đó là thuế GTGT của ai. Pacioli tính là của chính công ty bạn. Nếu đó là thuế GTGT trên hóa đơn của nhà thầu nước ngoài thì chỉ tiêu [22] lấy từ sổ sách đang thấp hơn đúng bằng số đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.contractors':
+      'Các bút toán này ghi giảm {amount} trên 1331 mà không cho biết đó là thuế GTGT của ai. Vì số tiền trùng khớp, Pacioli tính là thuế GTGT trên hóa đơn của nhà thầu nước ngoài. Nếu đó là của chính công ty bạn thì chỉ tiêu [22] lấy từ sổ sách đang cao hơn đúng bằng số đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.own':
+      'Các bút toán này ghi {amount} vào 1331 mà không cho biết đó là thuế GTGT của ai. Pacioli tính là của chính công ty bạn. Nếu đó là thuế GTGT giữ lại của nhà thầu nước ngoài thì chỉ tiêu [22] lấy từ sổ sách đang cao hơn đúng bằng số đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors':
+      'Các bút toán này ghi {amount} vào 1331 mà không cho biết đó là thuế GTGT của ai. Vì số tiền trùng khớp, Pacioli tính là thuế GTGT giữ lại của nhà thầu nước ngoài. Nếu đó là của chính công ty bạn thì chỉ tiêu [22] lấy từ sổ sách đang thấp hơn đúng bằng số đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'Các hóa đơn này là của nhà cung cấp được đánh dấu là nhà thầu nước ngoài: {vat}. Thuế GTGT của các hóa đơn này đang có trong chỉ tiêu [24] và [25] vì ô “Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]” đang tắt. Nếu bạn giữ lại và nộp thay thuế GTGT cho họ thì thuế GTGT trên hóa đơn của họ không được khấu trừ: hãy đánh dấu ô đó trên trang tờ khai thuế GTGT. Nếu họ đã giao cho bạn hóa đơn GTGT của Việt Nam và bạn không phải nộp thay thuế GTGT, hãy nhờ trợ lý đặt thuế GTGT của họ thành “Không thuộc diện chịu thuế GTGT này”. Nếu chưa chắc, hoặc đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':

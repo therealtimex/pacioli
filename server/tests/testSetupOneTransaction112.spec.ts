@@ -287,6 +287,7 @@ async function digest(
           'vatReturnRules299',
           'vatReturnRules298',
           'vatReturnRules390',
+          'vatReturnRules391',
         ].includes(String(r.name))
       );
     });

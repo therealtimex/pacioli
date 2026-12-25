@@ -3,6 +3,7 @@ import type { Fyo } from 'fyo';
 import {
   VAT_CARRIED_RULES,
   VAT_CONTRACTOR_RULES,
+  VAT_ON_1331_RULES,
   VAT_RETURN_RULES,
   VAT_SPLIT_RULES,
 } from '../vatReturnChanges';
@@ -28,6 +29,11 @@ export async function contractorsAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
 /** The same for issue 390's. */
 export async function carriedAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
   await ranAt(fyo, VAT_CARRIED_RULES, at);
+}
+
+/** The same for issue 391's. */
+export async function on1331At(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
+  await ranAt(fyo, VAT_ON_1331_RULES, at);
 }
 
 const ranAt = (fyo: Fyo, name: string, at: string) =>

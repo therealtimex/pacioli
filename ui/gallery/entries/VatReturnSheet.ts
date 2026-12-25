@@ -8,6 +8,7 @@ import { defineEntry } from '../types';
 import {
   VAT_RETURN_CHANGED,
   VAT_RETURN_CARRIED,
+  VAT_RETURN_CARRIED_IN,
   VAT_RETURN_CONTRACTORS,
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
@@ -105,6 +106,13 @@ export default defineEntry({
       label:
         'VAT withheld for foreign contractors: [22] was lower before, and entries that name nobody',
       render: () => sheet(VAT_RETURN_CARRIED),
+    },
+    {
+      id: 'carried-from-the-books',
+      kind: 'other',
+      label:
+        '[22] from the books: higher before, an entry that names nobody, VAT added for contractors, a refund',
+      render: () => sheet(VAT_RETURN_CARRIED_IN),
     },
     {
       id: 'changed-long',

@@ -104,6 +104,19 @@ export interface VatReturnIssue {
   /** Issue 390: [22] as earlier versions had it, and now. */
   before?: string;
   now?: string;
+  /** Issue 391: whose VAT an entry on 1331 counts as; `on`: it put it there. */
+  countedAs?: 'own' | 'contractors';
+  on?: true;
+  /** Issue 391: withheld and not on 1331, by contractor, and from when on. */
+  contractors?: { party: string; amount: string; months: string[] }[];
+  from?: string;
+  /** Issue 391: `from` is the day of a change back to the deduction method. */
+  afterMethod?: true;
+  /** Issue 391: of a refund booked in the period, what became of it. */
+  ownRefund?: string;
+  takenOff22?: string;
+  beyond22?: string;
+  asks42?: true;
   parties?: string[];
   inReturn?: string;
   on1331?: string;
@@ -364,6 +377,13 @@ const SIDE_CODES = [
   'CONTRACTOR_NOT_NAMED',
   'CONTRACTOR_TAX_WAS_IN_22',
   'CONTRACTOR_TAX_PAYMENT_UNNAMED',
+  // Issue 391.
+  'CONTRACTOR_VAT_ADDED_TO_22',
+  'CONTRACTOR_VAT_NOT_IN_22',
+  'CONTRACTOR_VAT_ENTRY_UNNAMED',
+  'VAT_OFF_1331_IN_PERIOD',
+  'VAT_ON_1331_WAS_IN_22',
+  'VAT_REFUND_NOT_BOOKED',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',
@@ -380,9 +400,29 @@ const SIDE_CODES = [
 export const sideIssueKey = (i: VatReturnIssue): string | null =>
   SIDE_CODES.includes(i.code)
     ? `vatReturn.issue.${i.code}${
-        i.notes ? '.notes' : i.linesOnly ? '.lines' : i.higher ? '.higher' : ''
-      }`
+        i.afterMethod
+          ? '.method'
+          : i.notes
+          ? '.notes'
+          : i.linesOnly
+          ? '.lines'
+          : i.higher
+          ? '.higher'
+          : ''
+      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}`
     : null;
+
+/** Issue 391: what more a refund booked in the period needs said, in order. */
+export const refundIssueKeys = (i: VatReturnIssue): string[] => {
+  if (i.code !== 'VAT_OFF_1331_IN_PERIOD') return [];
+  const has = (v?: string) => Number(v ?? 0) > 0;
+  return [
+    ...(has(i.ownRefund) ? ['own'] : []),
+    ...(has(i.takenOff22) ? ['off'] : []),
+    ...(i.asks42 ? ['ask'] : []),
+    ...(has(i.beyond22) ? ['beyond'] : []),
+  ].map((part) => `vatReturn.issue.${i.code}.${part}`);
+};
 
 /**
  * ui r149 (Product/UX's v0.4.9 check S3, issues 112 and 116): which VAT

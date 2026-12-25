@@ -3645,7 +3645,39 @@ export default language({
     'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
-      'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców, którego Pacioli nie wlicza do [24]: do {vat}. Jeśli poprzednia deklaracja jest już złożona, użyj kwoty z jej pola [43].',
+      'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli poprzednia deklaracja jest już złożona, użyj kwoty z jej pola [43].',
+    'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
+      'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
+      'Przed {from} zagranicznym wykonawcom potrącono {amount} VAT, który do tego dnia nie był zaksięgowany na 1331. Pole [22] z ksiąg go nie zawiera. Jeśli któraś z deklaracji go odliczyła, pole [22] jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
+      'Przed {from}, czyli przed zmianą metody VAT, zagranicznym wykonawcom potrącono {amount} VAT. Do tego dnia nie był on zaksięgowany na 1331 i pole [22] go nie zawiera. VAT nieodliczony przed tą zmianą należy do kosztów, a nie do pola [22]: zapytaj księgowego.',
+    'vatReturn.issue.contractorPart':
+      '{party}: {amount}, potrącono: {months}.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD':
+      'W tym okresie te zapisy zdjęły z 1331 {amount} VAT naliczonego na pieniądze, należność lub inny podatek, na przykład jako zwrot.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.own':
+      '{own} z tego liczy się jako zwrot, o który występuje ta deklaracja w polu [42], więc pole [22] nadal zawiera tę kwotę. Jeśli był to starszy zwrot, użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.off':
+      'Pacioli przyjmuje, że o ten zwrot wystąpiono we wcześniejszej deklaracji, więc odejmuje {off} od pola [22].',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.ask':
+      'Jeśli o ten zwrot występuje ta deklaracja, wpisz go w polu [42]. Pole [22] pozostanie wtedy bez zmian.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
+      '{beyond} to więcej, niż jest w polu [22]. Wcześniejsza deklaracja nadal przenosiła tę kwotę i może wymagać korekty: zapytaj księgowego.',
+    'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
+      'Pole [22] z ksiąg to {amount}. Od 300 mln dongów można wystąpić o zwrot VAT. Jeśli wystąpiono o niego we wcześniejszej deklaracji, a do końca tego okresu nie zaksięgowano go na 1331, nadal jest w tej kwocie: użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. Pomijały VAT potrącony zagranicznym wykonawcom, który deklaracja odlicza, a którego nikt nie zaksięgował na 1331. Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. Zostawiały w niej VAT, którego nie odlicza żadna deklaracja, z faktur zagranicznych wykonawców na 1331, albo zwrot zaksięgowany w tym okresie. Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
+      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT z faktury zagranicznego wykonawcy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.contractors':
+      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT z faktury zagranicznego wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.own':
+      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT potrącony zagranicznemu wykonawcy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] z ostatnio złożonej deklaracji.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors':
+      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT potrącony zagranicznemu wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'Te faktury pochodzą od dostawców oznaczonych jako zagraniczni wykonawcy: {vat}. Ich VAT jest w [24] i [25], bo pole „Wpisz VAT zagranicznych wykonawców do [23] i [24]” jest wyłączone. Jeśli firma potrąca VAT tym dostawcom, VAT z ich faktur nie podlega odliczeniu: zaznacz to pole na stronie deklaracji VAT. Jeśli wystawili wietnamską fakturę VAT i nie potrąca się im VAT, poproś agenta o ustawienie ich VAT na „Nie podlega temu VAT”. Jeśli nie masz pewności albo ten okres jest już złożony, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':

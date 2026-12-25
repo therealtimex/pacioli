@@ -927,10 +927,8 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     await run(c);
     const cal = await c.calendar();
     t.equal(cal.due('2026-10'), due, what);
-    // More off 1331 than the credit, or VAT withheld and not on 1331: the
-    // tie is off by it, as before.
-    if (!/more than the credit|not booked/.test(what))
-      t.ok(cal.ties, `${what}: it ties`);
+    // More off 1331 than the credit: the tie is off by it, as before.
+    if (!/more than the credit/.test(what)) t.ok(cal.ties, `${what}: it ties`);
     t.deepEqual(
       [...new Set(cal.asks.map((x) => x.countedAs))],
       asks ? [asks] : [],
@@ -1155,6 +1153,16 @@ test('391: withheld in one month and booked in another, counted once', async (t)
   }
 });
 
+test('391: what is taken off on a period’s first day is in that period', async (t) => {
+  const c = await company();
+  await c.theirs('2026-08-05', 320);
+  await c.toCost('2026-10-01', 320);
+  const cal = await c.calendar('2026-10-20');
+  t.equal(cal.due('2026-10'), 400);
+  t.match(cal.source('2026-10'), /less \[22\] \(100000\.00\)/);
+  await closeAll();
+});
+
 test('391: a refund that a second entry takes back', async (t) => {
   for (const [what, back, due] of [
     ['the next day', [['2026-10-06', '1121', 60]], 400],
@@ -1261,6 +1269,26 @@ test('391: the questions, at their edges', async (t) => {
   t.match(cal.ask('2026-09'), /^Whose VAT did/);
   t.match(cal.ask('2026-11'), /^Whose VAT did/, 'asked again');
   await closeAll();
+});
+
+test('391: a refund beside a contractor’s bill that is on 1331', async (t) => {
+  // The calendar states [22] here, so the return doesn't count the refund.
+  for (const day of ['2026-10-01', '2026-10-05', '2026-10-31']) {
+    const c = await company();
+    await c.theirs('2026-08-05', 320);
+    const own = await c.buy('2026-08-07', 1);
+    await c.sell('2026-08-07', 1);
+    await c.post(
+      day,
+      [
+        ['1121', 60],
+        ['1331', -60],
+      ],
+      own.name
+    );
+    t.equal((await c.calendar()).due('2026-10'), 460, day);
+    await closeAll();
+  }
 });
 
 test('391: a refund by quarter, and by a named contractor', async (t) => {

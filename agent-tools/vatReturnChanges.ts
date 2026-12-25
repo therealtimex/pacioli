@@ -49,6 +49,11 @@ export const VAT_CARRIED_RULES = 'vatReturnRules390';
 /** The last version that took it off [22]. Only named to the owner. */
 export const VAT_CARRIED_BEFORE = '0.4.58';
 
+/** And by the count of contractors' VAT on 1331, with refunds (issue 391). */
+export const VAT_ON_1331_RULES = 'vatReturnRules391';
+/** The last version without it. Only named to the owner. */
+export const VAT_ON_1331_BEFORE = '0.4.60';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
@@ -233,6 +238,22 @@ export const carriedWithoutWords = (
       ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
       : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
   } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure, also after a correction: otherwise the same VAT can be counted twice, here and in [37] or [38].`;
+
+/** And by what came after it: what is on 1331 for contractors, and refunds. */
+export const booksWithoutWords = (
+  before: string,
+  now: string,
+  higher: boolean
+) =>
+  `Versions ${VAT_ON_1331_BEFORE} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. They ${
+    higher
+      ? "left VAT in it that no return deducts, from foreign contractors' bills on 1331, or a refund booked in this period"
+      : 'left out VAT withheld for foreign contractors that a return deducted and no entry had put on 1331'
+  }. "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
+    higher
+      ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
+      : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
+  } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure.`;
 
 /** Issue 390: which tax it was is decided by what was due. */
 export const unnamedVatWords = (entries: string[], amount: string) =>

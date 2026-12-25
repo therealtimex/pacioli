@@ -197,6 +197,10 @@ const said = (r: Any) =>
     .filter((i: Any) => !i.code.startsWith('FCT_'))
     .map((i: Any) => [i.code, Number(i.vat), ...(i.notes ? ['notes'] : [])]);
 
+/** Of 1331, what no return deducts and [22] is without (issue 391). */
+const notDeducted = (r: Any) =>
+  Number(r.indicators.find((i: Any) => i.id === '22').contractorVatNotDeducted);
+
 test('298: VAT on imports counts as far as it is on input VAT', async (t) => {
   const c = await company();
   const M = 1000000;
@@ -311,7 +315,7 @@ test('298: a line that owes more than it deducts', async (t) => {
   );
 });
 
-test('298: [22] can hold the seller’s VAT, whatever is in the cost', async (t) => {
+test('298: [22] is without the seller’s VAT, whatever is in the cost', async (t) => {
   const c = await company();
   await c.buy('Contractor', '2026-07-05', ['VAT-10-IN', 5000000]);
   await c.buy('Contractor', '2026-07-06', ['All in the cost', 3000000]);
@@ -325,7 +329,7 @@ test('298: [22] can hold the seller’s VAT, whatever is in the cost', async (t)
   await c.buy('Contractor', '2026-07-09', ['Import', 6000000]);
   const r = await c.read('2026-08', { carriedForwardIn: undefined });
   t.equal(
-    Number(r.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat),
+    notDeducted(r),
     1100000,
     'and all of what they owe on 33311 themselves (issue 390)'
   );
@@ -668,10 +672,11 @@ test('298: the calendar, with such a bill from before its first month', async (t
     await owed.buy('Contractor', `2026-${month}-06`, ['Abroad', 3000000]);
   }
   await saveMonthly(owed.fyo, '2026-08');
-  const opening: [string, number] = ['opening', 200000];
+  // July's return deducts the 50,000 withheld, which nobody booked (issue 391).
+  const opening: [string, number] = ['opening', 150000];
   const august: [string, number] = ['2026-08', 900000];
   // All on 1331: 33311 has the services' as foreign contractor tax.
-  await calendar(owed, '2026-08-20', [opening, august], 1100000, 'owed');
+  await calendar(owed, '2026-08-20', [opening, august], 1050000, 'owed');
   t.deepEqual(
     (await calendarOf(owed.fyo, { asOf: '2026-08-20' })).obligations
       .filter((o: Any) => /too high by that part/.test(o.source))
@@ -684,7 +689,7 @@ test('298: the calendar, with such a bill from before its first month', async (t
       owed,
       asOf,
       [opening, august, ['2026-09', 900000]],
-      1400000,
+      1350000,
       'owed'
     );
 
@@ -709,15 +714,11 @@ test('298: the calendar, with such a bill from before its first month', async (t
       800000,
       'credit'
     );
-  const { issues } = await credit.read('2026-08', {
+  const own = await credit.read('2026-08', {
     carriedForwardIn: undefined,
     fctContractors: undefined,
   });
-  t.equal(
-    Number(issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat),
-    800000,
-    'the return says that its own [22] holds it'
-  );
+  t.equal(notDeducted(own), 800000, 'the return’s own [22] is without it');
   // A contractor for whom no VAT is withheld: what their bill puts on 33311
   // is no part of the VAT left out, so the books' [22] keeps it.
   const august22 = async () => {

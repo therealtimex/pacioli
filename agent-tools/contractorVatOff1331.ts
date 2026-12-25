@@ -21,6 +21,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { ownVatEntries } from './contractorTax';
 import { above, least } from './contractorTaxPaid';
 import { parseUnits, Units, ZERO } from './decimal';
 import { ledgerDateToISO } from './money';
@@ -52,7 +53,9 @@ export interface VatOff1331 {
    * The VAT withheld that a return deducts and no entry has put on 1331, in
    * the same way.
    */
-  unbooked: { date: string; amount: Units }[];
+  unbooked: { date: string; amount: Units; party: string }[];
+  /** The same for VAT withheld on days whose return doesn't deduct it. */
+  notDeducted: { date: string; amount: Units; party: string }[];
 }
 
 interface Entry {
@@ -85,11 +88,19 @@ export async function contractorVatOff1331(
   /** Whether a return deducts what is withheld for them on that day. */
   deducts: (party: string, date: string) => boolean
 ): Promise<VatOff1331> {
-  const ans: VatOff1331 = { taken: [], asks: [], ahead: [], unbooked: [] };
+  const ans: VatOff1331 = {
+    taken: [],
+    asks: [],
+    ahead: [],
+    unbooked: [],
+    notDeducted: [],
+  };
   if (!bills.length && !withheldFor.size) return ans;
-  const entries = (await vatEntries(fyo, output, inputs)).filter(
-    (e) => e.date <= asOf
-  );
+  // One that records a sale beside a contractor's cost withholds nothing.
+  const own = await ownVatEntries(fyo, output);
+  const entries = (await vatEntries(fyo, output, inputs))
+    .filter((e) => e.date <= asOf)
+    .map((e) => (e.out < ZERO && own.has(e.name) ? { ...e, out: ZERO } : e));
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
   const ownBills = await ownBillsVat(fyo, inputs, theirs);
@@ -165,8 +176,12 @@ export async function contractorVatOff1331(
     if (now === was || !withheldFor.has(party)) return;
     noted.set(party, now);
     ans.ahead.push({ date, amount: above(now) - above(was) });
-    if (deducts(party, date))
-      ans.unbooked.push({ date, amount: above(-now) - above(-was) });
+    const amount = above(-now) - above(-was);
+    (deducts(party, date) ? ans.unbooked : ans.notDeducted).push({
+      date,
+      amount,
+      party,
+    });
   };
   const unbookedOf = (party: string) => above(-(surplus.get(party) ?? ZERO));
   const namedBy = new Map(entries.map((e) => [e.name, [...e.parties.keys()]]));
@@ -320,20 +335,20 @@ export async function vatRefunds(
   { output, inputs }: { output: string; inputs: string[] },
   contractors: Set<string>,
   bills: BillLeftOut[]
-): Promise<{ date: string; amount: Units }[]> {
+): Promise<{ name: string; date: string; amount: Units }[]> {
   const entries = (await vatEntries(fyo, output, inputs)).filter(
     (e) => ![...e.parties.keys()].some((p) => contractors.has(p))
   );
   if (!entries.some((e) => e.refund)) return [];
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
-  const ans: { date: string; amount: Units }[] = [];
+  const ans: { name: string; date: string; amount: Units }[] = [];
   const open: { amount: Units; money: Set<string> }[] = [];
   for (const e of entries) {
     if (links.get(e.name)?.bills.some((b) => theirs.has(b))) continue;
     const amount = above(e.off - above(e.out));
     if (e.refund && amount > ZERO) {
-      ans.push({ date: e.date, amount });
+      ans.push({ name: e.name, date: e.date, amount });
       open.push({ amount, money: e.money });
       continue;
     }
@@ -341,7 +356,7 @@ export async function vatRefunds(
       (x) => x.amount === -e.off && [...e.money].some((a) => x.money.has(a))
     );
     if (back < 0) continue;
-    ans.push({ date: e.date, amount: e.off });
+    ans.push({ name: e.name, date: e.date, amount: e.off });
     open.splice(back, 1);
   }
   return ans;
@@ -480,4 +495,76 @@ async function ownBillsVat(fyo: Fyo, inputs: string[], theirs: Set<string>) {
     own.set(r.referenceName, at);
   }
   return [...own.values()];
+}
+
+/**
+ * An entry on 1331 that doesn't say whose VAT it is about: asked about, with
+ * what the other answer does to the figure shown. That is the VAT to pay in the
+ * tax calendar, or [22] of the VAT return, which goes the other way.
+ */
+export function unnamedVatIssues(
+  asks: UnnamedVatEntry[],
+  money: (v: Units) => string,
+  figure: 'toPay' | '22' = 'toPay'
+) {
+  const shown =
+    figure === '22' ? '[22] from the books' : 'the VAT to pay shown here';
+  /** Too high or low, by what the VAT to pay would be. */
+  const too = (toPay: 'high' | 'low') =>
+    `${shown} is too ${
+      figure === 'toPay' ? toPay : toPay === 'high' ? 'low' : 'high'
+    } by it`;
+  const next =
+    'The next such entry should name the contractor on a payable line or link the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
+  const one = (countedAs: UnnamedVatEntry['countedAs'], on?: true) => {
+    const mine = asks.filter((x) => x.countedAs === countedAs && x.on === on);
+    if (!mine.length) return [];
+    const said = mine.map((x) =>
+      on
+        ? `${x.name} put ${money(
+            x.amount
+          )} on 1331 without naming a contractor or a bill. It is taken as ${
+            countedAs === 'contractors'
+              ? `the VAT withheld for ${x.about.join(
+                  ', '
+                )}, as the amount is the same.`
+              : `the company’s own, though it can be VAT withheld for a foreign contractor (${x.about.join(
+                  ', '
+                )}).`
+          }`
+        : countedAs === 'contractors'
+        ? `${x.name} took ${money(
+            x.amount
+          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.about.join(
+            ', '
+          )}, as the amount is the same.`
+        : `${x.name} took ${money(
+            x.amount
+          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.about.join(
+            ', '
+          )}).`
+    );
+    return [
+      {
+        code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+        entries: mine.map((x) => x.name),
+        countedAs,
+        ...(on ? { on } : {}),
+        amount: money(mine.reduce((n, x) => n + x.amount, ZERO)),
+        message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
+          countedAs === 'own'
+            ? on
+              ? `withheld for a contractor, ${too('low')}`
+              : `on one of those bills, ${too('high')}`
+            : `the company’s own, ${too(on ? 'high' : 'low')}`
+        }. ${next}`,
+      },
+    ];
+  };
+  return [
+    ...one('contractors'),
+    ...one('own'),
+    ...one('contractors', true),
+    ...one('own', true),
+  ];
 }

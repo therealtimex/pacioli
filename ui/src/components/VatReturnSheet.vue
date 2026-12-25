@@ -19,6 +19,7 @@ import {
   indicatorKey,
   isSecondary,
   notFilledKey,
+  refundIssueKeys,
   sideIssueKey,
   type VatReturn,
   type VatReturnIndicator,
@@ -27,6 +28,7 @@ import {
 } from '../lib/vatReturn';
 import { vatFctShown } from '../lib/fctChoices';
 import { contractorsVat, noticeCountWords } from '../lib/vatReturnNotices';
+import { monthOf } from '../lib/foundation';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
@@ -150,7 +152,27 @@ function issueWords(i: VatReturnIssue) {
       amount: amt(i.amount ?? '0', props.ret.currency),
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
+      from: i.from ? day(i.from) : '',
     });
+    // Issue 391: by contractor, and what a refund booked in the period does.
+    if (i.contractors)
+      return `${words} ${i.contractors
+        .map((c) =>
+          t('vatReturn.issue.contractorPart', {
+            party: c.party,
+            amount: amt(c.amount, props.ret.currency),
+            months: c.months.map((m) => monthOf(m, session.lang)).join(', '),
+          })
+        )
+        .join(' ')}`;
+    const more = refundIssueKeys(i).map((key) =>
+      t(plain(key), {
+        own: amt(i.ownRefund ?? '0', props.ret.currency),
+        off: amt(i.takenOff22 ?? '0', props.ret.currency),
+        beyond: amt(i.beyond22 ?? '0', props.ret.currency),
+      })
+    );
+    if (more.length) return [words, ...more].join(' ');
     // Issue 298: what an earlier version showed is in the table below.
     if (i.earlier) return `${words} ${t('vatReturn.issue.contractorEarlier')}`;
     // Issue 381: the amounts are each bill's own.

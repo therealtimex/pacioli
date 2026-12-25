@@ -585,6 +585,54 @@ export const VAT_RETURN_CARRIED: VatReturn = {
   ],
 };
 
+/** Issue 391: [22] from the books, with what is and isn't on 1331. */
+export const VAT_RETURN_CARRIED_IN: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'VAT_ON_1331_WAS_IN_22',
+      before: '2400000.00',
+      now: '1200000.00',
+      higher: true,
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+      entries: ['JV-1052'],
+      countedAs: 'own',
+      amount: '300000.00',
+      message: 'from the server',
+    },
+    {
+      code: 'CONTRACTOR_VAT_ADDED_TO_22',
+      amount: '1250000.00',
+      contractors: [
+        {
+          party: 'Sample Cloud Inc',
+          amount: '800000.00',
+          months: ['2026-08', '2026-09'],
+        },
+        {
+          party: 'Sample Studio Ltd',
+          amount: '450000.00',
+          months: ['2026-09'],
+        },
+      ],
+      message: 'from the server',
+    },
+    {
+      code: 'VAT_OFF_1331_IN_PERIOD',
+      entries: ['JV-1061'],
+      amount: '900000.00',
+      ownRefund: '0.00',
+      takenOff22: '900000.00',
+      beyond22: '0.00',
+      asks42: true,
+      message: 'from the server',
+    },
+  ],
+};
+
 /** Issue 298: marked, but no foreign contractor is chosen for the return. */
 export const VAT_RETURN_CONTRACTORS_NOT_NAMED: VatReturn = {
   ...VAT_RETURN_OCTOBER,

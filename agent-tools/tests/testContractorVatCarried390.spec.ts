@@ -433,7 +433,8 @@ test('390: a contractor at any time', async (t) => {
         ],
       })
     ),
-    [710, 320],
+    // Issue 391: and July's return deducts it, though nobody booked it.
+    [1030, 320],
     'named by the caller'
   );
 });
@@ -470,7 +471,7 @@ test('390: what the return says', async (t) => {
   const stated = await c.read('2026-09', { carriedForwardIn: '700000' });
   t.notOk(issue(stated, WAS) || issue(stated, UNNAMED), 'not when stated');
   t.equal(thousands(line22(stated).fromLedger), 710, 'the books’ beside it');
-  t.match(line22(september).caveat, /but no entry put on 1331/);
+  t.doesNotMatch(line22(september).caveat, /but no entry put on 1331/);
   t.match(line22(september).caveat, /beyond what was due/);
   await carriedAt(c.fyo, '2026-08-15T05:00:00.000Z');
   t.ok(issue(await c.read('2026-08'), WAS), 'updated in August: August');
@@ -494,6 +495,21 @@ test('390: what the return says', async (t) => {
     ],
     [undefined, false],
     'but it isn’t blamed for [22]'
+  );
+  // Issue 391: nor for what is withheld and not on 1331.
+  const added = await company();
+  await added.save(['Contractor']);
+  await added.withhold('07-20', 320);
+  await added.buy('08-05', 80, 'NCC', 'Assets');
+  await updatedAt(added.fyo);
+  const august391 = await added.read('2026-08');
+  t.deepEqual(
+    [
+      carried(august391)[0],
+      august391.changes.lines.some((l: Any) => l.id === '22'),
+    ],
+    [320, false],
+    'nor for VAT that nobody booked'
   );
 
   const owes = await company();
@@ -563,7 +579,8 @@ test('390: the calendar and the return are one', async (t) => {
       even(r, `${name}, on ${asOf}`);
     }
   }
-  // The issue's, by how it was paid; August sells for 1,000 of VAT.
+  // The issue's, by how it was paid; August sells for 1,320 of VAT. July's
+  // return deducts the 320 (issue 391), so its [43] is 1,030.
   for (const [name, pay, open] of [
     ['open', null, 320],
     ['named', 'link', 0],
@@ -581,7 +598,7 @@ test('390: the calendar and the return are one', async (t) => {
         pay === 'link' ? voucher(v) : undefined,
         pay === 'employee' ? '3388' : '1121'
       );
-    await c.sell('08-15', 1000);
+    await c.sell('08-15', 1320);
     await c.sell('09-15', 200);
     await c.files('2026-08', 1);
     const back = thousands(
@@ -748,10 +765,10 @@ test('390: the calendar and the return are one', async (t) => {
       `${name}: none of it is the contractor’s`
     );
     even(r, name);
-    // 1331 still has the 200: CONTRACTOR_VAT_IN_22 says so.
+    // Issue 391: without the 200, and with what August's return deducts.
     t.deepEqual(
       carried(await c.read('2026-09')),
-      [200, linked ? 150 : 320],
+      [linked ? 470 : 320, linked ? 150 : 320],
       `${name}: the return`
     );
   }
@@ -789,6 +806,7 @@ test('390: the calendar and the return are one', async (t) => {
       [200, 120],
     ],
   ] as [string, Row[], number, number[]][]) {
+    // August's [43]: 320 withheld, whatever is still to pay for July.
     const c = await company();
     await c.save(['Contractor']);
     await c.files('2026-07', 1);
@@ -800,7 +818,7 @@ test('390: the calendar and the return are one', async (t) => {
     const theirs = await c.take('08-21', 320);
     t.deepEqual(
       carried(await c.read('2026-09')),
-      [0, left, [theirs], counted],
+      [320, left, [theirs], counted],
       `${name}: [22] isn’t too high`
     );
   }
@@ -840,7 +858,8 @@ test('390: the calendar and the return are one', async (t) => {
       const r = await c.read('2026-10');
       t.deepEqual(
         carried(r),
-        [setOff === 500 ? 0 : 200, linked ? 150 : 320],
+        // Issue 391: 200 less of theirs on 1331, and what August deducts.
+        [linked ? 470 : 320, linked ? 150 : 320],
         `${name}: [22], and the return says the same of the entries`
       );
       t.deepEqual(
@@ -864,7 +883,7 @@ test('390: the calendar and the return are one', async (t) => {
   await some.take('08-20', 200);
   t.deepEqual(
     carried(await some.read('2026-09')),
-    [200, 320],
+    [320, 320],
     'set off as the return has it: 200 was due'
   );
 
@@ -1052,7 +1071,8 @@ test('390: the calendar and the return are one', async (t) => {
       ['6422', 90],
       ['331', -90, 'Contractor'],
     ]);
-    t.deepEqual(carried(await b.read('2026-08')), [0, 320], name);
+    // July's return deducts the 320; 100 of own VAT isn't paid.
+    t.deepEqual(carried(await b.read('2026-08')), [220, 320], name);
   }
   // core-dev's: their tax paid twice is no credit of the company's.
   const twice = await company();
@@ -1082,7 +1102,7 @@ test('390: the calendar and the return are one', async (t) => {
   ]);
   t.deepEqual(
     carried(await mixed.read('2026-08')),
-    [0, 320],
+    [220, 320],
     'a sale beside a contractor’s cost: only what was withheld'
   );
   const { differences } = (await mixed.read('2026-07')).ledger;

@@ -417,18 +417,23 @@ export interface BillLeftOut {
 
 /**
  * Issue 390: the input VAT that no return up to `toDate` deducts, by bill:
- * year by year with the contractors saved for that year's returns. Not with
- * those a caller names: for other periods nothing says that they were named.
+ * year by year with the contractors saved for that year's returns. With those
+ * a caller names only for [22] (issue 391), where the caller states them for
+ * the earlier returns too.
  */
 export async function billsLeftOut(
   fyo: Fyo,
-  setups: FctSetups,
+  /** The contractors in use in a year: the owner's saved ones, or as stated. */
+  setups: FctSetups | ((year: string) => Promise<ContractorsInUse | null>),
   fromDate: string,
   toDate: string
 ): Promise<BillLeftOut[]> {
   const ans: BillLeftOut[] = [];
   for (let y = Number(fromDate.slice(0, 4)); y <= +toDate.slice(0, 4); y++) {
-    const inUse = await savedContractorsInUse(setups, String(y));
+    const inUse =
+      typeof setups === 'function'
+        ? await setups(String(y))
+        : await savedContractorsInUse(setups, String(y));
     if (!inUse) continue;
     const [first, last] = [`${y}-01-01`, `${y}-12-31`];
     const { dates, bills, about } = await contractorBillsIn(

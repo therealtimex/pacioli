@@ -3462,7 +3462,39 @@ export default language({
     'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
       'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
-      '[22] comes from your books. It can still hold VAT from bills of foreign contractors that Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
+      '[22] comes from your books. It can still hold VAT from bills of foreign contractors from before July 2026, which Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
+      'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the last return you filed instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
+      'You withheld {amount} of VAT for foreign contractors before {from} that wasn’t on 1331 by that day. [22] from the books is without it. If one of your returns deducted it, [22] is too low by it: use [43] of the last return you filed instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
+      'You withheld {amount} of VAT for foreign contractors before {from}, when you changed your VAT method. It wasn’t on 1331 by that day, and [22] leaves it out. VAT that you hadn’t deducted before that change belongs in cost, not in [22]: ask your accountant.',
+    'vatReturn.issue.contractorPart':
+      '{party}: {amount}, withheld in {months}.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD':
+      'These entries took {amount} of input VAT off 1331 in this period, into money, a receivable or another tax, such as a refund.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.own':
+      '{own} of it counts as the refund that this return asks for in [42], so [22] keeps it. If it was an older refund, use [43] of the last return you filed instead.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.off':
+      'Pacioli takes it that you asked for this refund on an earlier return, so it takes {off} off [22].',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.ask':
+      'If this return itself asks for that refund, enter it in [42]. [22] then stays as it is.',
+    'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
+      '{beyond} is more than [22] has. An earlier return still carried it forward and may need correcting: ask your accountant.',
+    'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
+      '[22] from the books is {amount}. From 300 million đồng you can ask for a VAT refund. If you did so on an earlier return and the refund isn’t booked on 1331 by the end of this period, it is still in this figure: use [43] of the last return you filed instead.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. They left out VAT you had withheld for foreign contractors that a return deducts and nobody had booked on 1331. Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. They kept VAT in it that no return deducts, from foreign contractors’ bills on 1331, or a refund booked in this period. Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
+      'These entries took {amount} off 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT on a foreign contractor’s bill, [22] from the books is too low by it: use [43] of the last return you filed instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.contractors':
+      'These entries took {amount} off 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT on a foreign contractor’s bill. If it was your company’s own, [22] from the books is too high by it: use [43] of the last return you filed instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.own':
+      'These entries put {amount} on 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT withheld for a foreign contractor, [22] from the books is too high by it: use [43] of the last return you filed instead.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors':
+      'These entries put {amount} on 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT withheld for a foreign contractor. If it was your company’s own, [22] from the books is too low by it: use [43] of the last return you filed instead.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':

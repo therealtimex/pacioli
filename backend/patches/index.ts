@@ -10,6 +10,7 @@ import vatReturnRules from './vatReturnRules';
 import vatReturnRules298 from './vatReturnRules298';
 import vatReturnRules299 from './vatReturnRules299';
 import vatReturnRules390 from './vatReturnRules390';
+import vatReturnRules391 from './vatReturnRules391';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
@@ -116,5 +117,12 @@ export default [
     name: 'vatReturnRules390',
     version: '0.37.0',
     patch: vatReturnRules390,
+  },
+  {
+    // Pacioli (issue 391): the time this file began to count [22] from the
+    // books with contractors' VAT on 1331 and refunds. Kept up like the above.
+    name: 'vatReturnRules391',
+    version: '0.37.0',
+    patch: vatReturnRules391,
   },
 ] as Patch[];

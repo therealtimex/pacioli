@@ -337,35 +337,33 @@ test('298: a debit note of one with no VAT withheld', async (t) => {
   t.match(r.issues[0].message, /take back VAT on bills of foreign contractors/);
 });
 
-test('298: [22] from the books, up to what the bills put there', async (t) => {
+/** Of 1331, what no return deducts and [22] is without (issue 391). */
+const notDeducted = (r: Any) => {
+  const v = r.indicators.find(
+    (i: Any) => i.id === '22'
+  ).contractorVatNotDeducted;
+  return v === undefined ? null : Number(v);
+};
+
+test('298: [22] from the books is without what the bills put there', async (t) => {
   // Seven bills in the table, and those of February, March, May and July.
-  const r = await read('2027-09', { carriedForwardIn: undefined });
-  const [v22] = line(r, '22');
-  const said = r.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22');
-  t.ok(v22 > 0 && said, 'said');
-  t.ok(Number(said.vat) > 0 && Number(said.vat) <= v22, 'never more than [22]');
   const codes = (await read('2027-09')).issues.map((i: Any) => i.code);
   t.notOk(codes.includes('CONTRACTOR_VAT_IN_22'), 'not when it is stated');
   const first = await read('2026-08', { carriedForwardIn: undefined });
-  t.notOk(
-    first.issues.some((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22'),
-    'July’s import VAT isn’t such VAT'
-  );
+  t.equal(notDeducted(first), null, 'July’s import VAT isn’t such VAT');
   const october = await read('2026-10', { carriedForwardIn: undefined });
   t.equal(
-    Number(
-      october.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat
-    ),
+    notDeducted(october),
     600000,
     'August’s too, though it is on 33311: [22] isn’t less by that (issue 390)'
   );
   const most = async (period: string, more: Any = {}) => {
-    const { issues: all } = await read(period, {
-      carriedForwardIn: undefined,
-      ...more,
-    });
-    const i = all.find((x: Any) => x.code === 'CONTRACTOR_VAT_IN_22');
-    return i ? Number(i.vat) : null;
+    const r = await read(period, { carriedForwardIn: undefined, ...more });
+    t.notOk(
+      r.issues.some((x: Any) => x.code === 'CONTRACTOR_VAT_IN_22'),
+      `${period}: it isn’t in [22], so nothing is said`
+    );
+    return notDeducted(r);
   };
   t.equal(await most('2027-01'), 900000, 'with what December’s bill holds');
   t.equal(
@@ -545,7 +543,7 @@ test('298: VAT on imports that is half in the cost', async (t) => {
   t.deepEqual([line(r, '24'), issues(r)], [[50000], []], 'no less, no more');
 });
 
-test('298: [22] is less than those bills once an entry took VAT off', async (t) => {
+test('298: [22] once an entry took VAT off', async (t) => {
   const from = { carriedForwardIn: undefined };
   const [v22] = line(await read('2028-04', from), '22');
   await post('2028-03-10', [
@@ -553,10 +551,10 @@ test('298: [22] is less than those bills once an entry took VAT off', async (t) 
     ['1331', 50000 - v22],
   ]);
   const r = await read('2028-04', from);
-  t.deepEqual(line(r, '22'), [50000]);
-  t.equal(
-    Number(r.issues.find((i: Any) => i.code === 'CONTRACTOR_VAT_IN_22').vat),
-    50000
+  t.deepEqual(line(r, '22'), [50000], 'the company’s own, without a name');
+  t.ok(
+    r.issues.some((i: Any) => i.code === 'CONTRACTOR_VAT_ENTRY_UNNAMED'),
+    'and it asks whose it was'
   );
 });
 
