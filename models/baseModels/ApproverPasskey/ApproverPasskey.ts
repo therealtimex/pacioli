@@ -21,7 +21,8 @@ const ALWAYS = ['name', 'modified', 'modifiedBy'];
 
 /**
  * What only putting a damaged row back has (agent-tools/passkeyCopy.ts): it
- * may take the damaged one out. What goes in is checked as every link.
+ * may take the damaged one out, of this table and of ApproverAction. What goes
+ * in is checked as every link. Nothing else may import it; a test looks.
  */
 export const PASSKEY_REPAIR = Symbol('passkey repair');
 

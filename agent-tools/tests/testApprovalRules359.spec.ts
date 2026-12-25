@@ -295,7 +295,7 @@ test('what a rule can be', async (t) => {
   const rule = { kinds: [pay], approvers: ['owner'] };
   const wrong: [string, unknown][] = [
     ['not a list', {}],
-    ['an unknown part', [{ ...rule, passkey: true }]],
+    ['an unknown part', [{ ...rule, ofLater: true }]],
     ['no kinds', [{ ...rule, kinds: [] }]],
     ['no approvers', [{ ...rule, approvers: [] }]],
     ['a kind twice', [{ ...rule, kinds: [pay, pay] }]],
@@ -353,7 +353,7 @@ test('what a rule can be', async (t) => {
   t.ok(savedRules(rules));
   t.equal(savedRules(rules.replace('{', '{ ')), null, 'other spaces');
   t.equal(
-    savedRules(rules.replace('"together":0', '"passkey":true,"together":0')),
+    savedRules(rules.replace('"together":0', '"ofLater":true,"together":0')),
     null,
     'a part this version does not know is not skipped'
   );
@@ -1246,7 +1246,7 @@ test("a newer Pacioli's rules", async (t) => {
   const parts: [string, (rules: string) => Any][] = [
     [
       'a part of a rule',
-      (r) => ({ rules: r.replace('"together"', '"passkey":true,"together"') }),
+      (r) => ({ rules: r.replace('"together"', '"ofLater":true,"together"') }),
     ],
     [
       'a part of a person',

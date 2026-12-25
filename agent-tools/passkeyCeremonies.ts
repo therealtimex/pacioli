@@ -5,7 +5,9 @@
  *
  * Only the listener's routes call this, after its sign-in, and each call runs
  * in the company's queue (server/http.ts) with that company's fyo: a write
- * from beside it would be undone with a step that is refused.
+ * from beside it would be undone with a step that is refused. That sign-in is
+ * no barrier: an agent that has the owner's key has it too. So nothing here
+ * rests on it but what the owner's key may do without a passkey.
  *
  * What is open is in this process's memory alone. A restart ends it, and the
  * person starts again. The recovery code is in no answer but the one that
@@ -13,7 +15,7 @@
  * hangs on it. What a device signs is built here, never taken from the page;
  * the challenge is used up in the transaction that writes what was signed.
  */
-import { randomBytes } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
@@ -41,13 +43,16 @@ import {
   PasskeyRegistration,
   RegistrationResult,
 } from './passkeyRegistration';
+import { AgentToolError } from './errors';
 import { keepPasskeys } from './passkeyCopy';
+import { recordApproverAction } from './selfApproval';
 import {
   addPasskey,
   answered,
   askDevice,
   damageOf,
-  DAMAGED,
+  codeTakenWords,
+  damagedWords,
   maySign,
   NewPasskey,
   readPasskeys,
@@ -137,6 +142,8 @@ interface Open {
   /** The code that somebody typed to get back in. */
   code?: Buffer;
   made?: Made;
+  /** Shown on both devices while it waits (`drawNumber`). */
+  check?: string;
   asked?: { challenge: string; statement: RegistrationStatement | Signed };
   /** A chain of its own: what the chain before signed. */
   before?: { statement: NextChainStatement; assertion: PasskeyAssertion };
@@ -145,7 +152,7 @@ interface Open {
 /** From the first step to the last. */
 export const CEREMONY_MS = 10 * 60_000;
 /** Of one sign-in; the oldest goes, so nobody can keep another one out. */
-const OPEN_AT_ONCE = 5;
+export const OPEN_AT_ONCE = 5;
 const MAX_NAME = 60;
 
 const REASONS: Record<Start['kind'], string> = {
@@ -157,6 +164,9 @@ const REASONS: Record<Start['kind'], string> = {
   revoke: 'The passkey was revoked',
   settle: 'One branch of the passkeys was kept',
 };
+
+export const ENDED =
+  'This step ended: after 10 minutes, or because Pacioli restarted. Start again.';
 
 const open = new WeakMap<Fyo, Map<string, Open>>();
 const ceremonies = (fyo: Fyo) => {
@@ -181,7 +191,7 @@ function find(here: Here, id: string): Open {
   clearOld(here);
   const c = ceremonies(here.fyo).get(id);
   if (!c || c.whose !== here.who.approverCredential)
-    throw refused('This has ended. Start again.', 'CEREMONY_ENDED');
+    throw refused(ENDED, 'CEREMONY_ENDED');
   return c;
 }
 
@@ -334,6 +344,44 @@ export function sureOf<T extends { ok: boolean }>(
   );
 }
 
+const WENT_BACK = 'COUNT_WENT_BACK';
+
+/**
+ * Runs what a passkey signs for. It is all undone when it is refused, but not
+ * that there may be a copy of the passkey: nothing else ever says so.
+ */
+export async function noticingCopies<T>(
+  { fyo, who }: Here,
+  run: () => Promise<T>
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const { reason, passkey, seen, says } =
+      (error as AgentToolError).details ?? {};
+    if (reason === WENT_BACK) {
+      const detail = { passkey, seen, says };
+      const known = await fyo.db.getAllRaw('ApproverAction', {
+        fields: ['name'],
+        filters: {
+          action: 'passkey_count_went_back',
+          detail: JSON.stringify(detail),
+        },
+        limit: 1,
+      });
+      if (!known.length)
+        await recordApproverAction(fyo, {
+          action: 'passkey_count_went_back',
+          approverId: who.approverId,
+          approverKind: 'human',
+          reason: 'There may be a copy of this passkey',
+          detail,
+        });
+    }
+    throw error;
+  }
+}
+
 /** One of a company's passkeys signed: its count goes up, or it is refused. */
 export async function countUse(
   fyo: Fyo,
@@ -347,8 +395,9 @@ export async function countUse(
   })) as { signCount: number | null }[];
   if (!countsUp(row?.signCount ?? 0, signCount))
     throw refused(
-      'This passkey signed more often than Pacioli saw: there may be a copy of it. Revoke it with another one.',
-      'COUNT_WENT_BACK'
+      'Pacioli has seen this passkey sign more often than this device says it has, so there may be a copy of it. Revoke it with another of your passkeys, or with the recovery code if it is your only one.',
+      WENT_BACK,
+      { passkey: name, seen: row?.signCount ?? 0, says: signCount }
     );
   if (signCount > 0)
     await fyo.db.updateOneWay(table, name, 'signCount', {
@@ -370,27 +419,36 @@ function onlyOwner(here: Here) {
 async function soundChain(fyo: Fyo): Promise<PasskeyChain> {
   const chain = await readPasskeys(fyo);
   const { damaged } = await damageOf(fyo, chain);
-  if (damaged) throw refused(DAMAGED, damaged);
+  if (damaged) throw refused(damagedWords(damaged), damaged);
   if (chain.id === null)
     throw refused('This company has no passkey yet.', 'NO_PASSKEY');
   return chain;
 }
 
-/** The passkey `PK-…` of an owner that may sign now. */
-function signerOf(
+/** The passkey `PK-…` of this person, the owner's if not said, to sign now. */
+export function signerOf(
   here: Here,
   chain: PasskeyChain,
   name: string,
-  settles = false
+  { whose = OWNERS_PASSKEY, settles = false } = {}
 ): StoredPasskey {
+  const no = (why: string) => refused(why, 'NOT_USABLE');
   const row = [...chain.passkeys.values()].find((p) => p.name === name);
-  if (
-    !row ||
-    row.approverCredential !== OWNERS_PASSKEY ||
-    row.rpId !== here.rpId ||
-    !maySign(chain, row.credentialId, nowOf(here).toISOString(), settles)
-  )
-    throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+  if (!row) throw no('This company has no such passkey.');
+  if (row.approverCredential !== whose)
+    throw no(
+      whose === OWNERS_PASSKEY
+        ? "This isn't one of the owner's passkeys, and only those can sign for that."
+        : "This is another person's passkey."
+    );
+  if (row.rpId !== here.rpId)
+    throw no(`This passkey was set up for ${row.rpId} and works only there.`);
+  if (!maySign(chain, row.credentialId, nowOf(here).toISOString(), settles))
+    throw no(
+      row.revokedAt
+        ? 'This passkey was revoked.'
+        : "This passkey can't sign for that any more."
+    );
   return row;
 }
 
@@ -417,45 +475,24 @@ export async function stillSignsIn(fyo: Fyo, approverCredential: string) {
     throw refused('This sign-in has ended.', 'SIGN_IN_ENDED');
 }
 
-const wrong = new WeakMap<Fyo, { times: number; until: number }>();
-const FREE_TRIES = 3;
-const LONGEST_WAIT_MS = 5 * 60_000;
-
 /**
- * The recovery code in force, as somebody typed it. Wrong ones are slowed
- * down; one that can't be a code (a slip of the pen) isn't counted.
+ * The recovery code in force, as somebody typed it. Wrong ones aren't slowed
+ * down: nobody guesses 128 random bits, and whoever has the owner's key could
+ * keep the owner waiting just when nothing else is left to them.
  */
 export async function rightCode(here: Here, typed: unknown): Promise<Buffer> {
   const chain = await soundChain(here.fyo);
-  const now = nowOf(here).getTime();
-  const tries = wrong.get(here.fyo) ?? { times: 0, until: 0 };
-  if (now < tries.until)
-    throw refused('Too many wrong codes. Try again later.', 'TOO_MANY_TRIES', {
-      waitSeconds: Math.ceil((tries.until - now) / 1000),
-    });
   const code = readCode(typed);
   if (!code)
     throw refused(
       'This is no recovery code. Check each letter and digit.',
       'NOT_A_CODE'
     );
-  if (chain.codeTaken)
-    throw refused(
-      'A newer recovery code was made, and its record was changed or damaged. So this code registers nothing.',
-      'CODE_TAKEN'
-    );
-  if (recoveryPublicKey(code, chain.id!) !== chain.code?.publicKey) {
-    const times = tries.times + 1;
-    const wait =
-      times < FREE_TRIES
-        ? 0
-        : Math.min(5000 * 2 ** (times - FREE_TRIES), LONGEST_WAIT_MS);
-    wrong.set(here.fyo, { times, until: now + wait });
+  if (chain.codeTaken) throw refused(codeTakenWords, 'CODE_TAKEN');
+  if (recoveryPublicKey(code, chain.id!) !== chain.code?.publicKey)
     throw refused("This isn't the recovery code in force.", 'OTHER_CODE');
-  }
-  wrong.delete(here.fyo);
   const { endsAt } = chain.code;
-  if (endsAt !== null && !(now < Date.parse(endsAt)))
+  if (endsAt !== null && !(nowOf(here).getTime() < Date.parse(endsAt)))
     throw refused('This recovery code was used and has ended.', 'CODE_ENDED');
   return code;
 }
@@ -468,11 +505,16 @@ export async function rightCode(here: Here, typed: unknown): Promise<Buffer> {
 function named(start: Start): Start {
   if (!('deviceName' in start)) return start;
   const deviceName = String(start.deviceName ?? '')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t\r\n]+/g, ' ')
     .trim();
-  if (!deviceName || deviceName.length > MAX_NAME)
+  // Invisible ones could make one name in the owner's list look like another.
+  if (
+    !deviceName ||
+    deviceName.length > MAX_NAME ||
+    /[\p{Cc}\p{Cf}]/u.test(deviceName)
+  )
     throw refused(
-      `Give this device a name of at most ${MAX_NAME} letters.`,
+      `Give this device a name of at most ${MAX_NAME} letters, without invisible ones.`,
       'DEVICE_NAME'
     );
   return { ...start, deviceName };
@@ -498,7 +540,11 @@ export async function startCeremony(here: Here, asked: Start): Promise<Step> {
     const chain = await readPasskeys(here.fyo);
     const { damaged, traces } = await damageOf(here.fyo, chain);
     if (damaged)
-      throw refused(DAMAGED, damaged, traces.length ? { traces } : {});
+      throw refused(
+        damagedWords(damaged),
+        damaged,
+        traces.length ? { traces } : {}
+      );
     if (chain.id !== null)
       throw refused(
         'This company has passkeys. Add this one with one of them, or with the recovery code.',
@@ -526,6 +572,9 @@ export async function startCeremony(here: Here, asked: Start): Promise<Step> {
         );
         if (!revoked)
           throw refused('There is no such passkey.', 'NO_SUCH_PASSKEY');
+        // Revoked by its row alone, it can still be signed for.
+        if (revoked.revokedAt && !chain.halfRevoked.includes(revoked.name))
+          throw refused('This passkey is revoked already.', 'REVOKED_ALREADY');
         step = await askToSign(here, c, {
           v: 'passkey-revoked-1',
           ...common(here, chain.id!, by.credentialId),
@@ -535,7 +584,7 @@ export async function startCeremony(here: Here, asked: Start): Promise<Step> {
       } else {
         // It wouldn't work: nobody knows which code came last.
         if (start.kind === 'code' && chain.codeTaken)
-          throw refused(DAMAGED, 'CODE_TAKEN');
+          throw refused(damagedWords('CODE_TAKEN'), 'CODE_TAKEN');
         step = showCode(
           c,
           start.kind === 'code'
@@ -573,7 +622,7 @@ async function startToSettle(
   const kept = fork?.branches.find((b) => b.first === start.kept);
   if (!fork || !kept)
     throw refused('There is no such branch to keep.', 'NO_FORK');
-  const by = signerOf(here, chain, start.by, true);
+  const by = signerOf(here, chain, start.by, { settles: true });
   c.chain = chain.id!;
   return askToSign(here, c, {
     v: 'passkey-fork-settled-1',
@@ -661,7 +710,8 @@ export async function created(
       ...newOne(made.key),
     });
   }
-  return { ceremony: c.id, next: 'wait', check: checkNumber(made.key) };
+  c.check = drawNumber(here.fyo);
+  return { ceremony: c.id, next: 'wait', check: c.check };
 }
 
 const newOne = ({ credentialId, publicKey, algorithm }: PasskeyKey) => ({
@@ -670,11 +720,22 @@ const newOne = ({ credentialId, publicKey, algorithm }: PasskeyKey) => ({
   algorithm,
 });
 
-/** Shown on both devices, so that the owner lets in the one in their hand. */
-const checkNumber = (key: PasskeyKey) =>
-  String(sha256(key.publicKey).readUInt32BE(0) % 1_000_000)
-    .padStart(6, '0')
-    .replace(/^.../, '$& ');
+/**
+ * Shown on both devices, so that the owner lets in the one in their hand. The
+ * server draws it when the passkey is made, never one that waits already, and
+ * takes nothing from what the device sent: whoever has the owner's key sees
+ * the number of the owner's own device here, and could make keys until one
+ * gives the same.
+ */
+function drawNumber(fyo: Fyo): string {
+  const waiting = [...ceremonies(fyo).values()].map((c) => c.check);
+  for (;;) {
+    const check = String(randomInt(1_000_000))
+      .padStart(6, '0')
+      .replace(/^.../, '$& ');
+    if (!waiting.includes(check)) return check;
+  }
+}
 
 const askForFirst = (here: Here, c: Open, follows: string | null) => {
   const { credentialId, publicKey, algorithm } = c.made!.key;
@@ -745,7 +806,7 @@ export function waitingPasskeys(here: Here) {
       deviceName: deviceNameOf(c),
       addedFor: c.addedFor,
       approverId: c.approverId,
-      check: checkNumber(c.made!.key),
+      check: c.check!,
       backupEligible: c.made!.backupEligible,
       until: new Date(c.until).toISOString(),
     }));
@@ -757,7 +818,7 @@ export async function letIn(here: Here, id: string, by: string): Promise<Step> {
   clearOld(here);
   const c = ceremonies(here.fyo).get(id);
   if (!c?.made || c.start.kind !== 'add')
-    throw refused('This has ended. Start again.', 'CEREMONY_ENDED');
+    throw refused(ENDED, 'CEREMONY_ENDED');
   await stillSignsIn(here.fyo, c.addedFor);
   const chain = await soundChain(here.fyo);
   const signer = signerOf(here, chain, by);
@@ -779,53 +840,56 @@ export async function signed(
 ): Promise<Step> {
   const c = find(here, id);
   let before: Open['before'];
-  const chain = await withDbTransaction(here.fyo, async () => {
-    const { statement, random } = await answerTo(here, c, isSigned);
-    const known = await readPasskeys(here.fyo);
-    const own = statement.v === 'passkey-first-1';
-    const by = own ? undefined : known.passkeys.get(statement.passkey);
-    const key = own ? c.made!.key : by;
-    if (!key) throw refused("This passkey can't sign for that.", 'NOT_USABLE');
-    const result = sureOf<PasskeyResult>(
-      checkAssertion(assertion, {
-        key,
-        random,
-        statement,
-        origin: here.origin,
-        rpId: here.rpId,
-      })
-    );
-    if (by) await countUse(here.fyo, by, result);
-    const act = actOf(here, c);
-    const add = (
-      addedWith: NewPasskey['addedWith'],
-      proof: PasskeyProof,
-      made = c.made!
-    ) =>
-      addPasskey(
-        here.fyo,
-        act,
-        newRow(here, c, made, addedWith, nowOf(here).toISOString()),
-        proof
+  const chain = await noticingCopies(here, () =>
+    withDbTransaction(here.fyo, async () => {
+      const { statement, random } = await answerTo(here, c, isSigned);
+      const known = await readPasskeys(here.fyo);
+      const own = statement.v === 'passkey-first-1';
+      const by = own ? undefined : known.passkeys.get(statement.passkey);
+      const key = own ? c.made!.key : by;
+      if (!key)
+        throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+      const result = sureOf<PasskeyResult>(
+        checkAssertion(assertion, {
+          key,
+          random,
+          statement,
+          origin: here.origin,
+          rpId: here.rpId,
+        })
       );
-    switch (statement.v) {
-      case 'passkey-chain-1':
-        before = { statement, assertion };
-        return null;
-      case 'passkey-first-1': {
-        // It has signed twice by now.
-        const made = { ...c.made!, signCount: result.signCount };
-        return c.before
-          ? add('chain', { statement, assertion, before: c.before }, made)
-          : add('first', { statement, assertion }, made);
+      if (by) await countUse(here.fyo, by, result);
+      const act = actOf(here, c);
+      const add = (
+        addedWith: NewPasskey['addedWith'],
+        proof: PasskeyProof,
+        made = c.made!
+      ) =>
+        addPasskey(
+          here.fyo,
+          act,
+          newRow(here, c, made, addedWith, nowOf(here).toISOString()),
+          proof
+        );
+      switch (statement.v) {
+        case 'passkey-chain-1':
+          before = { statement, assertion };
+          return null;
+        case 'passkey-first-1': {
+          // It has signed twice by now.
+          const made = { ...c.made!, signCount: result.signCount };
+          return c.before
+            ? add('chain', { statement, assertion, before: c.before }, made)
+            : add('first', { statement, assertion }, made);
+        }
+        case 'passkey-added-1':
+          await stillSignsIn(here.fyo, c.addedFor);
+          return add('passkey', { statement, assertion });
+        default:
+          return recordPasskeyAct(here.fyo, act, statement, assertion);
       }
-      case 'passkey-added-1':
-        await stillSignsIn(here.fyo, c.addedFor);
-        return add('passkey', { statement, assertion });
-      default:
-        return recordPasskeyAct(here.fyo, act, statement, assertion);
-    }
-  });
+    })
+  );
   if (!chain) {
     c.before = before;
     const follows = statementHash(before!.statement).toString('hex');

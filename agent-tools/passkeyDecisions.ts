@@ -22,8 +22,11 @@ import { BatchRecord, decideBatch, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import {
   countUse,
+  ENDED,
   Here,
+  noticingCopies,
   nowOf,
+  signerOf,
   signOptions,
   stillSignsIn,
   sureOf,
@@ -39,7 +42,7 @@ import { approvedPart, passkeyOfDecision } from './passkeyDecision';
 import {
   answered,
   askDevice,
-  DAMAGED,
+  damagedWords,
   readPasskeys,
   refused,
 } from './passkeys';
@@ -95,16 +98,10 @@ export async function startDecision(
       { field: 'id', reason: 'NO_STORED_POSTING' }
     );
   const chain = await readPasskeys(fyo);
-  if (chain.broken.length) throw refused(DAMAGED, chain.broken[0]);
+  const [broken] = chain.broken;
+  if (broken) throw refused(damagedWords(broken), broken);
   const now = nowOf(here);
-  const row = [...chain.passkeys.values()].find((p) => p.name === by);
-  const key = row && usable(chain, row.credentialId, now.toISOString());
-  if (
-    !key ||
-    key.approverCredential !== who.approverCredential ||
-    key.rpId !== here.rpId
-  )
-    throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+  const key = signerOf(here, chain, by, { whose: who.approverCredential });
 
   const rules = rulesOfDecision(await rulesInForce(fyo));
   const statement: DecisionStatement = {
@@ -153,7 +150,7 @@ export async function finishDecision(
   const { fyo, who } = here;
   const asked = askedOn(fyo).get(ceremony);
   if (!asked || asked.whose !== who.approverCredential)
-    throw refused('This has ended. Start again.', 'CEREMONY_ENDED');
+    throw refused(ENDED, 'CEREMONY_ENDED');
   const { statement } = asked;
   if (
     statement.company.id !== here.company.id ||
@@ -165,63 +162,65 @@ export async function finishDecision(
       'COMPANY_CHANGED'
     );
 
-  const record = await withDbTransaction(fyo, async () => {
-    const now = nowOf(here);
-    const random = await answered(
-      fyo,
-      asked.challenge,
-      {
-        statement,
-        subject: subjectOf(statement),
-        approverCredential: who.approverCredential,
-      },
-      now
-    );
-    const chain = await readPasskeys(fyo);
-    const key = usable(chain, statement.passkey, now.toISOString());
-    if (!key) throw refused("This passkey can't sign for that.", 'NOT_USABLE');
-    const result = sureOf<PasskeyResult>(
-      checkAssertion(assertion, {
-        key,
-        random,
-        statement,
-        origin: here.origin,
-        rpId: here.rpId,
-      })
-    );
-    await countUse(fyo, key, result);
-
-    const id = statement.approval;
-    const input = {
-      decision: 'approve' as const,
-      approverId: who.approverId,
-      approverKind: 'human' as const,
-      reason: statement.reason,
-    };
-    const token = requireApproverToken(fyo);
-    const signed = {
-      passkey: statement.passkey,
-      passkeyStatement: canonical(statement),
-      passkeyAssertion: JSON.stringify(assertion),
-    };
-    const credential = who.approverCredential;
-    if (isBatch(id))
-      await decideBatch(fyo, id, input, token, credential, signed);
-    else await decideApproval(fyo, id, input, token, credential, signed);
-
-    const decided = await recordOf(fyo, id);
-    const holds = passkeyOfDecision(
-      chain,
-      decided,
-      await whatWasApproved(fyo, decided)
-    );
-    if (decided.status !== 'approved' || !holds.ok)
-      throw refused(
-        'What was signed is not what would be approved now: the request or the approval rules were changed meanwhile. Start again.',
-        'CHANGED_MEANWHILE'
+  const record = await noticingCopies(here, () =>
+    withDbTransaction(fyo, async () => {
+      const now = nowOf(here);
+      const random = await answered(
+        fyo,
+        asked.challenge,
+        {
+          statement,
+          subject: subjectOf(statement),
+          approverCredential: who.approverCredential,
+        },
+        now
       );
-    return decided;
-  });
+      const chain = await readPasskeys(fyo);
+      const key = usable(chain, statement.passkey, now.toISOString());
+      if (!key) throw refused('This passkey was revoked.', 'NOT_USABLE');
+      const result = sureOf<PasskeyResult>(
+        checkAssertion(assertion, {
+          key,
+          random,
+          statement,
+          origin: here.origin,
+          rpId: here.rpId,
+        })
+      );
+      await countUse(fyo, key, result);
+
+      const id = statement.approval;
+      const input = {
+        decision: 'approve' as const,
+        approverId: who.approverId,
+        approverKind: 'human' as const,
+        reason: statement.reason,
+      };
+      const token = requireApproverToken(fyo);
+      const signed = {
+        passkey: statement.passkey,
+        passkeyStatement: canonical(statement),
+        passkeyAssertion: JSON.stringify(assertion),
+      };
+      const credential = who.approverCredential;
+      if (isBatch(id))
+        await decideBatch(fyo, id, input, token, credential, signed);
+      else await decideApproval(fyo, id, input, token, credential, signed);
+
+      const decided = await recordOf(fyo, id);
+      const holds = passkeyOfDecision(
+        chain,
+        decided,
+        await whatWasApproved(fyo, decided)
+      );
+      if (decided.status !== 'approved' || !holds.ok)
+        throw refused(
+          'What was signed is not what would be approved now: the request or the approval rules were changed meanwhile. Start again.',
+          'CHANGED_MEANWHILE'
+        );
+      return decided;
+    })
+  );
   askedOn(fyo).delete(ceremony);
   return record;
 }

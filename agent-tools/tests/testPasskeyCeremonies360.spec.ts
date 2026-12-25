@@ -3,6 +3,7 @@
  * the company file. The device is played (passkeyDevice360.ts). All names
  * are made up (shared rule 9).
  */
+import crypto from 'crypto';
 import {
   CEREMONY_MS,
   created,
@@ -205,6 +206,11 @@ withCompany('360: a new code, a revoke, and the way back', async (t, c) => {
     'done'
   );
   t.equal(
+    await told(() => owner.start({ kind: 'revoke', by, revoked: lost })),
+    'REVOKED_ALREADY',
+    'nobody signs for nothing'
+  );
+  t.equal(
     await told(() => owner.start({ kind: 'code', by: lost })),
     'NOT_USABLE'
   );
@@ -228,36 +234,59 @@ withCompany('360: a new code, a revoke, and the way back', async (t, c) => {
   t.equal(await told(() => start(code2)), 'CODE_ENDED');
 });
 
-withCompany('360: wrong codes are slowed down', async (t, c) => {
+withCompany('360: wrong codes keep nobody waiting', async (t, c) => {
   const owner = new Person(c.fyo);
   const { code } = await owner.first();
-  const wrong = () => told(() => rightCode(owner.here, writeCode(newCode())));
   for (let i = 0; i < 20; i++)
     t.equal(
-      await told(() => rightCode(owner.here, 'a slip of the pen')),
-      'NOT_A_CODE'
+      await told(() => rightCode(owner.here, writeCode(newCode()))),
+      'OTHER_CODE'
     );
-  t.deepEqual(
-    [await wrong(), await wrong(), await wrong(), await wrong()],
-    ['OTHER_CODE', 'OTHER_CODE', 'OTHER_CODE', 'TOO_MANY_TRIES']
-  );
-  t.equal(
-    await told(() => rightCode(owner.here, code)),
-    'TOO_MANY_TRIES',
-    'the right one too: nothing is said about it'
-  );
-  owner.clock += 5_001;
-  t.equal(await wrong(), 'OTHER_CODE');
-  owner.clock += 5_001;
-  t.equal(await wrong(), 'TOO_MANY_TRIES', 'twice as long');
-  owner.clock += 5_000;
-  for (let i = 0; i < 12; i++) {
-    await wrong();
-    owner.clock += 5 * 60_000;
+  t.ok(await rightCode(owner.here, code));
+});
+
+withCompany('360: the number is the server’s own', async (t, c) => {
+  const owner = new Person(c.fyo);
+  const { device: phone } = await owner.first();
+  const drawn: number[] = [];
+  const real = crypto.randomInt;
+  // An agent with the owner's key makes a key of its choice, twice.
+  const wait = async (device: Device) =>
+    is(
+      await owner.make(
+        await owner.start({ kind: 'add', deviceName: 'Laptop' }),
+        device
+      ),
+      'wait'
+    );
+  const device = new Device();
+  (crypto as any).randomInt = () => drawn.shift();
+  try {
+    drawn.push(42, 42, 42, 7, 999_999);
+    const one = await wait(device);
+    const two = await wait(device);
+    const three = await wait(new Device());
+    t.deepEqual(
+      [one.check, two.check, three.check],
+      ['000 042', '000 007', '999 999'],
+      'one key, two numbers; and never one that waits already'
+    );
+    // Asked for, and not signed yet: it still waits, for another try.
+    const by = await owner.name(phone);
+    await letIn(owner.here, two.ceremony, by);
+    t.deepEqual(
+      waitingPasskeys(owner.here).map((w) => w.check),
+      ['000 042', '000 007', '999 999']
+    );
+    is(
+      await owner.sign(await letIn(owner.here, two.ceremony, by), phone),
+      'done'
+    );
+  } finally {
+    (crypto as any).randomInt = real;
   }
-  t.ok(await rightCode(owner.here, code), 'never longer than five minutes');
-  t.equal(await wrong(), 'OTHER_CODE');
-  t.equal(await wrong(), 'OTHER_CODE', 'and counted anew');
+  const other = await wait(new Device());
+  t.match(other.check, /^\d{3} \d{3}$/);
 });
 
 withCompany('360: what the device answers has to fit', async (t, c) => {
@@ -345,7 +374,20 @@ withCompany('360: a passkey that counts has to count up', async (t, c) => {
   };
   t.equal(await next(7), 'COUNT_WENT_BACK', 'there are two of it');
   t.equal(await next(0), 'COUNT_WENT_BACK');
+  t.equal(await next(0), 'COUNT_WENT_BACK');
   t.deepEqual([await next(8), await count()], ['done', 8]);
+  // All else is undone, but not that there may be a copy of it.
+  const noticed = (await all(c, 'ApproverAction')).filter(
+    (a) => a.action === 'passkey_count_went_back'
+  );
+  t.deepEqual(
+    noticed.map((a) => JSON.parse(a.detail)),
+    [
+      { passkey: by, seen: 7, says: 7 },
+      { passkey: by, seen: 7, says: 0 },
+    ],
+    'each once'
+  );
 });
 
 withCompany('360: a ceremony ends', async (t, c) => {
@@ -372,7 +414,13 @@ withCompany('360: a ceremony ends', async (t, c) => {
   );
   t.equal(await told(() => owner.type(many[1])), 'done');
 
-  for (const deviceName of ['', '  ', 'x'.repeat(61)])
+  const invisible = ['\u202e', '\u200b', '\u0007', '\ufeff'];
+  for (const deviceName of [
+    '',
+    '  ',
+    'x'.repeat(61),
+    ...invisible.map((x) => `La${x}ptop`),
+  ])
     t.equal(
       await told(() => owner.start({ kind: 'first', deviceName })),
       'DEVICE_NAME'

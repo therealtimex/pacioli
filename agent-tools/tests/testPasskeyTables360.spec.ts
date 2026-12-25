@@ -4,7 +4,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { PASSKEY_SETTINGS } from 'models/passkeySettings';
 import path from 'path';
 import test from 'tape';
@@ -259,5 +259,66 @@ test('360: the version that the passkeys need is the one that brings them', (t) 
     !released || /#360\b/.test(released),
     `v${PASSKEYS_NEED} is released without the passkeys (issue 360): set PASSKEYS_NEED to the release that ships them`
   );
+  t.end();
+});
+
+withCompany('360: what an approver did is written once', async (t, c) => {
+  const table = 'ApproverAction';
+  // The test company's setup recorded some.
+  const before = await c.knex(table);
+  t.ok(before.length);
+  const { name } = before[0];
+  const { db, doc } = c.fyo;
+  const ways: Record<string, () => Promise<unknown>> = {
+    update: () => db.update(table, { name, reason: 'other' }),
+    rename: () => db.rename(table, name, 'APA-9999'),
+    delete: () => db.delete(table, name),
+    deleteAll: () => db.deleteAll(table, { name }),
+  };
+  for (const [op, way] of Object.entries(ways))
+    t.match(
+      String(await refusal(way)),
+      new RegExp(`Refused to ${op} an ApproverAction`)
+    );
+  const loaded = await doc.getDoc(table, name);
+  t.match(
+    String(await refusal(() => loaded.setAndSync('reason', 'other'))),
+    /Refused to update/
+  );
+  await refusal(() => loaded.delete());
+  t.deepEqual(await c.knex(table), before, 'nothing was written');
+});
+
+test('360: only the repair has its permit', (t) => {
+  const root = path.resolve(__dirname, '../..');
+  const found: string[] = [];
+  const look = (dir: string) => {
+    for (const e of readdirSync(path.join(root, dir), {
+      withFileTypes: true,
+    })) {
+      const at = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!['tests', 'node_modules'].includes(e.name)) look(at);
+      } else if (
+        /\.(ts|vue|js|mjs)$/.test(e.name) &&
+        readFileSync(path.join(root, at), 'utf8').includes('PASSKEY_REPAIR')
+      )
+        found.push(at);
+    }
+  };
+  for (const dir of [
+    'agent-tools',
+    'backend',
+    'fyo',
+    'models',
+    'server',
+    'ui/src',
+  ])
+    look(dir);
+  t.deepEqual(found.sort(), [
+    'agent-tools/passkeyCopy.ts',
+    'models/baseModels/ApproverAction/ApproverAction.ts',
+    'models/baseModels/ApproverPasskey/ApproverPasskey.ts',
+  ]);
   t.end();
 });

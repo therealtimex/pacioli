@@ -144,9 +144,9 @@ export async function keepPasskeys(fyo: Fyo): Promise<boolean> {
 
 /** What the copy could put back; `chain` null: nothing. */
 export async function passkeyRepair(
-  fyo: Fyo
+  fyo: Fyo,
+  copy = readCopy()
 ): Promise<Repair & { copy: 'none' | 'read' }> {
-  const copy = readCopy();
   const file = await chainRows(fyo);
   const none = { chain: null, putBack: { passkeys: [], acts: [] } };
   if (!copy) return { ...none, onlyInCopy: [], copy: 'none' };
@@ -212,7 +212,8 @@ export async function putPasskeysBack(
 ): Promise<{ chain: PasskeyChain; names: string[] }> {
   const copy = readCopy();
   const result = await withDbTransaction(fyo, async () => {
-    const { chain, putBack } = await passkeyRepair(fyo);
+    // The same copy that is judged is what is written.
+    const { chain, putBack } = await passkeyRepair(fyo, copy);
     if (!copy || !chain)
       throw refused(
         'The copy beside the company file has nothing that can go back.',
@@ -228,16 +229,16 @@ export async function putPasskeysBack(
       [ACTIONS]: await wholeRows(fyo, ACTIONS, new Set(names)),
     };
     const stood = (table: string, { name }: Row) =>
-      replaced[table].some((x) => x.name === name);
+      replaced[table].find((x) => x.name === name);
     for (const row of copy.acts.filter((a) => names.includes(a.name))) {
-      const values = actValues(row);
-      if (stood(ACTIONS, row)) await fyo.db.update(ACTIONS, values);
-      else await fyo.doc.getNewDoc(ACTIONS, values, false).sync();
+      if (stood(ACTIONS, row))
+        await fyo.db.delete(ACTIONS, row.name, PASSKEY_REPAIR);
+      await fyo.db.insert(ACTIONS, actValues(row));
     }
     for (const row of copy.passkeys.filter((p) => names.includes(p.name))) {
-      if (stood(PASSKEYS, row))
-        await fyo.db.delete(PASSKEYS, row.name, PASSKEY_REPAIR);
-      await putPasskeyBack(fyo, act, chain, row);
+      const before = stood(PASSKEYS, row);
+      if (before) await fyo.db.delete(PASSKEYS, row.name, PASSKEY_REPAIR);
+      await putPasskeyBack(fyo, act, chain, row, before);
     }
     await recordApproverAction(fyo, {
       action: 'passkeys_put_back',
@@ -278,14 +279,26 @@ function actValues(row: Row): DocValueMap {
     passkey,
     passkeyStatement: statement,
     passkeyAssertion: text(row.passkeyAssertion),
+    rulesVersion: 0,
+    // When it was done, and not when it went back.
+    created: timeOf(row.created),
+    createdBy: text(row.createdBy) || '?',
+    modified: new Date(),
+    modifiedBy: text(row.createdBy) || '?',
   };
 }
+const timeOf = (v: unknown) => {
+  const at = new Date(String(v));
+  return Number.isNaN(at.getTime()) ? new Date() : at;
+};
 
 async function putPasskeyBack(
   fyo: Fyo,
   act: PasskeyAct,
   chain: PasskeyChain,
-  row: Row
+  row: Row,
+  /** The damaged one: what it says of a revoke and the count still counts. */
+  before: Row | undefined
 ) {
   const values: Record<string, unknown> = {};
   for (const { fieldname, fieldtype } of fyo.schemaMap[PASSKEYS]!.fields)
@@ -294,17 +307,26 @@ async function putPasskeyBack(
         fieldtype === 'Check' ? !!row[fieldname] : row[fieldname];
   await fyo.doc.getNewDoc(PASSKEYS, values as DocValueMap, false).sync();
   const credentialId = text(row.credentialId);
-  // Either one counts: the signed revoke, or the row as it was kept.
-  const revokedAt =
-    chain.passkeys.get(credentialId)?.revokedAt || text(row.revokedAt);
-  if (revokedAt)
+  // The earliest revoke of all: the signed one, the kept row, and the damaged.
+  // One whose time can't be read counts from ever, as in `inForce`.
+  const signed = chain.passkeys.get(credentialId)?.revokedAt;
+  const since = (r: { revokedAt: string }) => Date.parse(r.revokedAt) || 0;
+  const [first] = [
+    { revokedAt: signed ?? '', revokedBy: row.revokedBy },
+    { revokedAt: text(row.revokedAt), revokedBy: row.revokedBy },
+    { revokedAt: text(before?.revokedAt), revokedBy: before?.revokedBy },
+  ]
+    .filter((r) => r.revokedAt)
+    .sort((a, b) => since(a) - since(b));
+  if (first)
     await fyo.db.updateOneWay(PASSKEYS, row.name, 'revokedAt', {
-      revokedAt,
-      revokedBy: text(row.revokedBy) || act.approverId,
+      revokedAt: first.revokedAt,
+      revokedBy: text(first.revokedBy) || act.approverId,
     });
-  // The copy was kept when it was added: what it signed since says more.
+  // And the highest count: these, and all that it signed.
   const signCount = Math.max(
     Number(row.signCount) || 0,
+    Number(before?.signCount) || 0,
     await highestCount(fyo, credentialId)
   );
   if (signCount)

@@ -98,6 +98,7 @@ withCompany('360: a damaged row goes back as it was', async (t, c) => {
   const [first] = await row('Phone').clone();
   const [act] = await revoke().clone();
   const unlike = ({ created, createdBy, modified, modifiedBy, ...r }: any) => r;
+  const when = (row: any) => new Date(row.created).toISOString();
 
   await row('Phone').clone().update({ addProof: '{', deviceName: 'Phone' });
   t.notOk(await works(laptop));
@@ -131,7 +132,9 @@ withCompany('360: a damaged row goes back as it was', async (t, c) => {
     t.notOk(await works(laptop), JSON.stringify(damage));
     t.deepEqual((await back()).names, [act.name]);
     t.ok(await works(laptop));
-    t.deepEqual(unlike((await revoke().clone())[0]), unlike(act));
+    const [now] = await revoke().clone();
+    t.deepEqual(unlike(now), unlike(act));
+    t.equal(when(now), when(act), 'and when it was done');
   }
   t.equal(await told(back), 'NOTHING_TO_PUT_BACK');
   setPasskeysMemory(null);
@@ -222,6 +225,21 @@ withCompany('360: the count and the revoke, each alone', async (t, c) => {
   t.equal((await putBackWith('Laptop', { signCount: 9 })).signCount, 9);
   const phone = await putBackWith('Phone', { revokedAt: null });
   t.ok(phone.revokedAt, 'the signed revoke says it alone');
+
+  // What the damaged row itself still says.
+  const stood = async (deviceName: string, edit: object) => {
+    beside.text = good;
+    await row(deviceName)
+      .clone()
+      .update({ addProof: '{', ...edit });
+    await back();
+    return (await row(deviceName).clone())[0];
+  };
+  t.equal((await stood('Laptop', { signCount: 20 })).signCount, 20);
+  const sooner = '2026-01-01T00:00:00.000Z';
+  const again = await stood('Phone', { revokedAt: sooner, revokedBy: 'Mai' });
+  t.deepEqual([again.revokedAt, again.revokedBy], [sooner, 'Mai']);
+  t.equal((await stood('Tablet', { revokedAt: sooner })).revokedAt, sooner);
   setPasskeysMemory(null);
 });
 

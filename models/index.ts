@@ -5,6 +5,7 @@ import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/Accoun
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
 import { PurchasePaymentAnswer } from './regionalModels/vn/PurchasePaymentAnswer';
 import { ApprovalRuleSet } from './baseModels/ApprovalRuleSet/ApprovalRuleSet';
+import { ApproverAction } from './baseModels/ApproverAction/ApproverAction';
 import {
   ApproverChange,
   ApproverPasskey,
@@ -93,6 +94,7 @@ export const models = {
   AccountingLedgerEntry,
   AccountingSettings,
   ApprovalRuleSet,
+  ApproverAction,
   ApproverChange,
   ApproverPasskey,
   PasskeyChallenge,

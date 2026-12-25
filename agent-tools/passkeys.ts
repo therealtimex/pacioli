@@ -13,7 +13,7 @@ import { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { QueryFilter } from 'utils/db/types';
-import { AgentToolError } from './errors';
+import { AgentToolError, AgentToolErrorCode } from './errors';
 import { needVersion, PASSKEYS_NEED } from './needVersion';
 import {
   ACTION_OF,
@@ -174,14 +174,25 @@ export async function passkeyTraces(
   return [...found.values()];
 }
 
+/** The page goes by the reason; a web server in front by the status. */
+const NOT_ALLOWED: Record<string, AgentToolErrorCode> = {
+  OWNER_ONLY: 'OWNER_ONLY',
+  SIGN_IN_ENDED: 'FORBIDDEN',
+};
 export const refused = (message: string, reason: string, detail: object = {}) =>
-  new AgentToolError('CONFLICT', `${message} Nothing was saved.`, {
-    reason,
-    ...detail,
-  });
+  new AgentToolError(
+    NOT_ALLOWED[reason] ?? 'CONFLICT',
+    `${message} Nothing was saved.`,
+    { reason, ...detail }
+  );
 
-export const DAMAGED =
-  'The record of the passkeys in this company file was changed or damaged.';
+export const WAY_BACK =
+  "Put it back from the copy of the passkeys on the owner's page, or use the last good backup of the company file.";
+export const codeTakenWords = `A newer recovery code was made, and its record was changed or damaged. So this code registers nothing. ${WAY_BACK}`;
+export const damagedWords = (why: string) =>
+  why === 'FORK'
+    ? "The record of the passkeys in this company file goes on in two ways from one point. The owner says on the owner's page which one stays."
+    : `The record of the passkeys in this company file was changed or damaged. ${WAY_BACK}`;
 
 /**
  * Why nothing can be added to this chain. Beside what is left of a chain
@@ -239,16 +250,13 @@ async function link(
     if (!ends.includes(what.follows))
       throw refused(
         damaged
-          ? DAMAGED
+          ? damagedWords(damaged)
           : 'Another change of the passkeys came in between. Start again.',
         damaged ?? 'PASSKEYS_CHANGED',
         traces.length ? { traces: traces.slice(0, 20) } : {}
       );
     if (what.byCode && before.codeTaken)
-      throw refused(
-        'A newer recovery code was made, and its record was changed or damaged. So this code registers nothing.',
-        'CODE_TAKEN'
-      );
+      throw refused(codeTakenWords, 'CODE_TAKEN');
     const now = new Date().toISOString();
     if (what.by && !maySign(before, what.by, now, !!what.settles))
       throw refused("This passkey can't sign for that.", 'NOT_USABLE');
