@@ -721,7 +721,70 @@ const CASES: [
       await c.book('2026-09-05', 50);
     },
   ],
+  [
+    'booked and taken back, and nothing withheld',
+    400,
+    async (c) => {
+      await c.book('2026-08-06');
+      await c.book(LATER, -320);
+    },
+  ],
+  [
+    'the bill and its booking taken off, both with a link to it',
+    400,
+    async (c) => {
+      const bill = await c.theirs('2026-08-05', 320);
+      await c.book('2026-08-06');
+      await c.book('2026-09-10', -320, bill.name);
+      await c.book(LATER, -320, bill.name);
+    },
+  ],
+  [
+    'booked, withheld later, taken back: not booked',
+    80,
+    async (c) => {
+      await c.book('2026-08-06');
+      await c.withhold('2026-08-10');
+      await c.book(LATER, -320);
+    },
+  ],
+  [
+    'a debit note, then taken off by name with nothing there',
+    450,
+    async (c) => {
+      const bill = await c.theirs('2026-08-05', 320);
+      await c.giveBack(bill, '2026-09-10');
+      await c.book(LATER, -50);
+    },
+  ],
   // Onto 1331, and nobody says whose.
+  [
+    'a link to a bill of the company’s own; what was withheld is not booked',
+    -240,
+    async (c) => {
+      const own = await c.buy('2026-08-07', 1);
+      await c.sell('2026-08-07', 1);
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05', 320, '6422', own.name);
+    },
+  ],
+  [
+    'in an opening entry; what was withheld is not booked',
+    -240,
+    async (c) => {
+      await c.post(
+        '2026-07-31',
+        [
+          ['1331', 320],
+          ['4111', -320],
+        ],
+        undefined,
+        undefined,
+        'Opening Entry'
+      );
+      await c.withhold('2026-08-10');
+    },
+  ],
   [
     'booked without a name, then withheld',
     80,
@@ -875,6 +938,21 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     );
     await closeAll();
   }
+});
+
+test('391: after a period that the return refuses, the books count', async (t) => {
+  // August by the direct method. What July's return deducted and nobody
+  // booked isn't in them: too much to pay, never too little.
+  const c = await company(0);
+  for (const [method, effectiveFrom] of [
+    ['direct', '2026-08-01'],
+    ['deduction', '2026-09-01'],
+  ])
+    await c.set({ vatMethod: { method, effectiveFrom } });
+  await c.withhold('2026-07-10');
+  const cal = await c.calendar();
+  t.deepEqual([cal.due('2026-07'), cal.due('2026-10')], [-320, 500]);
+  await closeAll();
 });
 
 test('391: a refund asked for and not booked yet', async (t) => {
