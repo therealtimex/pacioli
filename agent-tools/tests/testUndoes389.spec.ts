@@ -8,8 +8,18 @@ import type { Test } from 'tape';
 import { postingContent } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { finishDecision, startDecision } from '../passkeyDecisions';
 import { rejectedUndone } from '../undoesRejected';
-import { Company, DAY, TOKEN, refusal, withCompany } from './rulesCompany359';
+import { Person } from './passkeyPerson360';
+import { signer } from './passkeyRules360';
+import {
+  Company,
+  DAY,
+  TOKEN,
+  refusal,
+  rule,
+  withCompany,
+} from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -278,6 +288,72 @@ on('what ends it: a person’s later yes', async (t, c, x) => {
     .update({ signature: '0'.repeat(64) });
   c.fyo.doc.removeFromCache('AgentApproval', approval.id);
   t.equal((await undoes(c, SALE, next)).person, true, 'one that is signed');
+});
+
+on('a yes that a passkey signed (issue 360)', async (t, c, x) => {
+  const sale = await x.posted(900);
+  const owner = new Person(c.fyo, {
+    approverCredential: 'owner',
+    approverId: 'human-1',
+  });
+  const { device: phone } = await owner.first();
+  const cancels = { schemaName: SALE, action: 'cancel' };
+  await signer(c, phone).save([
+    { ...rule(['owner'], null, cancels), passkey: true },
+  ]);
+  // Rejecting needs no passkey, and stores none.
+  const no = await x.no(sale);
+  const { approval } = await c.request(sale, SALE, {
+    action: 'cancel',
+    rejected: no,
+    reason: 'The customer asked for it in writing.',
+  });
+  const note = (await x.note(sale)).name as string;
+  const held = await undoes(c, SALE, note);
+  t.deepEqual(
+    [held.person, held.found?.name],
+    [true, sale],
+    'the no counts in a company with passkeys'
+  );
+  t.equal((await refusal(x.delegate(held.id))).details?.reason, NEEDS);
+  await c.decide(held.id, 'owner', 'reject', 'delegate');
+  await c.tool('discard_draft', { schemaName: SALE, name: note });
+
+  const byKey = await refusal(() => c.decide(approval.id));
+  t.equal(byKey.code, 'PASSKEY_REQUIRED', 'the key alone is no yes');
+  await x.wait();
+  const asked = await startDecision(owner.here, {
+    id: approval.id,
+    by: await owner.name(phone),
+    reason: 'checked',
+  });
+  const done = await finishDecision(
+    owner.here,
+    asked.ceremony,
+    phone.sign({
+      challenge: Buffer.from(asked.options.challenge, 'base64url'),
+      signCount: owner.counts.get(phone) ?? 0,
+    })
+  );
+  t.equal((done as Any).status, 'approved');
+  const row = () => c.knex('AgentApproval').where({ name: approval.id });
+  const [kept] = await row();
+  t.ok(kept.passkey && kept.passkeyStatement, 'signed on the device');
+
+  const next = (await x.note(sale)).name as string;
+  const free = await undoes(c, SALE, next);
+  t.equal(free.person, false, 'it ends the no, as one by the key does');
+  await row().update({ passkey: null, passkeyStatement: null });
+  c.fyo.doc.removeFromCache('AgentApproval', approval.id);
+  t.equal((await undoes(c, SALE, next)).person, true, 'only as it was signed');
+  await row().update({
+    passkey: kept.passkey,
+    passkeyStatement: kept.passkeyStatement,
+  });
+  c.fyo.doc.removeFromCache('AgentApproval', approval.id);
+  await x.delegate(free.id)();
+  await c.post(next);
+  t.ok(await c.posted(next), 'and a Delegate’s approval posts');
 });
 
 on('rejected twice', async (t, c, x) => {
