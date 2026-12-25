@@ -220,40 +220,49 @@ export const contractorChangeWords = (
       '; '
     )}. "Before" isn't a record of what was filed, so ask the owner. If the return was filed with that VAT counted, what was declared or carried forward may be wrong by it: ask the accountant soon whether it needs a supplementary return, before the tax office announces an inspection.`;
 
+/** Why [22] from the books was another figure in earlier versions. */
+export interface Was22Reason {
+  why: 'unpaid' | 'paid' | 'notBooked' | 'notDeducted' | 'refund';
+  amount: Units;
+}
+
 /**
- * Issue 390 (finance-architect, 2026-12-25): [22] was lower before; or higher,
- * when more VAT had been paid for contractors than was withheld by then.
+ * Issues 390 and 391: what earlier versions had in [22] from the books. A file
+ * can come from versions without either change, and then both can be the reason:
+ * each is named with its amount, those that made it too low first.
  */
-export const carriedWithoutWords = (
+export const was22Words = (
+  /** The last version that showed it. */
+  version: string,
   before: string,
   now: string,
-  higher: boolean
-) =>
-  `Versions of Pacioli up to ${VAT_CARRIED_BEFORE} ${
-    higher
-      ? "counted VAT paid for foreign contractors, beyond what was withheld by then, as the company's own VAT, in [22] from the books"
-      : 'took VAT withheld for foreign contractors, and not yet paid, off [22] from the books'
-  }: ${before} before, ${now} now. "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
+  higher: boolean,
+  reasons: Was22Reason[],
+  money: (v: Units) => string
+) => {
+  const said = reasons.map((r) => {
+    const x = money(r.amount);
+    switch (r.why) {
+      case 'unpaid':
+        return `They took off ${x} of VAT withheld for foreign contractors and not yet paid.`;
+      case 'notBooked':
+        return `They left out ${x} of VAT withheld for foreign contractors that a return deducted and no entry had put on 1331.`;
+      case 'paid':
+        return `They counted ${x} of VAT paid for foreign contractors, beyond what was withheld by then, as the company's own.`;
+      case 'notDeducted':
+        return `They kept ${x} of foreign contractors' VAT on 1331 that no return deducts, such as from their bills.`;
+      case 'refund':
+        return `They kept ${x} of a refund booked in this period.`;
+    }
+  });
+  return `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(
+    ' '
+  )} "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
     higher
       ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
       : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
   } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure, also after a correction: otherwise the same VAT can be counted twice, here and in [37] or [38].`;
-
-/** And by what came after it: what is on 1331 for contractors, and refunds. */
-export const booksWithoutWords = (
-  before: string,
-  now: string,
-  higher: boolean
-) =>
-  `Versions ${VAT_ON_1331_BEFORE} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. They ${
-    higher
-      ? "left VAT in it that no return deducts, from foreign contractors' bills on 1331, or a refund booked in this period"
-      : 'left out VAT withheld for foreign contractors that a return deducted and no entry had put on 1331'
-  }. "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
-    higher
-      ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
-      : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
-  } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure.`;
+};
 
 /** Issue 390: which tax it was is decided by what was due. */
 export const unnamedVatWords = (entries: string[], amount: string) =>

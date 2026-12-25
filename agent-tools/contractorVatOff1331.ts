@@ -41,6 +41,22 @@ export interface UnnamedVatEntry {
   about: string[];
 }
 
+/**
+ * What an entry does to VAT withheld for a contractor: withholds it, books it
+ * on 1331 (`booked`), or takes a booking back, which gives the VAT its own day
+ * of withholding again and not the entry's. `withBooking` is withheld and on
+ * 1331 at once, so only a later entry that takes the booking back shows it.
+ */
+export interface WithheldMove {
+  date: string;
+  party: string;
+  /** Above zero. */
+  amount: Units;
+  what: 'withheld' | 'withBooking' | 'booked' | 'takenBack';
+  /** Of VAT withheld that day: whether a return deducts it. */
+  deducted: boolean;
+}
+
 export interface VatOff1331 {
   taken: { date: string; amount: Units }[];
   asks: UnnamedVatEntry[];
@@ -49,13 +65,8 @@ export interface VatOff1331 {
    * changes: no return deducts it before it is withheld.
    */
   ahead: { date: string; amount: Units }[];
-  /**
-   * The VAT withheld that a return deducts and no entry has put on 1331, in
-   * the same way.
-   */
-  unbooked: { date: string; amount: Units; party: string }[];
-  /** The same for VAT withheld on days whose return doesn't deduct it. */
-  notDeducted: { date: string; amount: Units; party: string }[];
+  /** The VAT withheld, booked and taken back, in the entries' order. */
+  moves: WithheldMove[];
 }
 
 interface Entry {
@@ -92,8 +103,7 @@ export async function contractorVatOff1331(
     taken: [],
     asks: [],
     ahead: [],
-    unbooked: [],
-    notDeducted: [],
+    moves: [],
   };
   if (!bills.length && !withheldFor.size) return ans;
   // One that records a sale beside a contractor's cost withholds nothing.
@@ -145,8 +155,12 @@ export async function contractorVatOff1331(
     add(from, key, -part);
     return part;
   };
+  /** Withheld, and booked no more, by the entry being read. */
+  const withheld = new Map<string, Units>();
+  const unbooked = new Map<string, Units>();
   /** What an entry withheld for a contractor and put on 1331 for them. */
   const enter = (party: string, out: Units, onto: Units) => {
+    add(withheld, party, out);
     const was = surplus.get(party) ?? ZERO;
     const rest = onto - use(early, party, onto);
     const now = was - out;
@@ -160,6 +174,7 @@ export async function contractorVatOff1331(
   const beyond = (party: string, amount: Units) => {
     const part = use(held, party, amount);
     add(surplus, party, -part);
+    add(unbooked, party, part);
     add(early, party, amount - part);
   };
   const arrive = ({ invoice, party, date, vat, returnOf }: BillLeftOut) => {
@@ -173,15 +188,26 @@ export async function contractorVatOff1331(
   const noteSurplus = (party: string, date: string) => {
     const was = noted.get(party) ?? ZERO;
     const now = surplus.get(party) ?? ZERO;
-    if (now === was || !withheldFor.has(party)) return;
+    const out = withheld.get(party) ?? ZERO;
+    const back = unbooked.get(party) ?? ZERO;
+    withheld.delete(party);
+    unbooked.delete(party);
+    if (!withheldFor.has(party)) return;
     noted.set(party, now);
-    ans.ahead.push({ date, amount: above(now) - above(was) });
-    const amount = above(-now) - above(-was);
-    (deducts(party, date) ? ans.unbooked : ans.notDeducted).push({
-      date,
-      amount,
-      party,
-    });
+    if (above(now) !== above(was))
+      ans.ahead.push({ date, amount: above(now) - above(was) });
+    const deducted = deducts(party, date);
+    const move = (what: WithheldMove['what'], amount: Units) => {
+      if (amount > ZERO)
+        ans.moves.push({ date, party, amount, what, deducted });
+    };
+    // On 1331 now of what is withheld: its own first, then of earlier entries.
+    const onto = out + back - (above(-now) - above(-was));
+    const own = least(out, onto);
+    move('withBooking', own);
+    move('withheld', out - own);
+    move('takenBack', back);
+    move('booked', onto - own);
   };
   const unbookedOf = (party: string) => above(-(surplus.get(party) ?? ZERO));
   const namedBy = new Map(entries.map((e) => [e.name, [...e.parties.keys()]]));

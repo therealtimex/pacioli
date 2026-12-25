@@ -21,6 +21,7 @@ import {
   notFilledKey,
   refundIssueKeys,
   sideIssueKey,
+  was22Reasons,
   type VatReturn,
   type VatReturnIndicator,
   type VatReturnIssue,
@@ -153,6 +154,12 @@ function issueWords(i: VatReturnIssue) {
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
       from: i.from ? day(i.from) : '',
+      // Issues 390 and 391: each reason with its amount.
+      why: was22Reasons(i)
+        .map((r) =>
+          t(plain(r.key), { amount: amt(r.amount, props.ret.currency) })
+        )
+        .join(' '),
     });
     // Issue 391: by contractor, and what a refund booked in the period does.
     if (i.contractors)

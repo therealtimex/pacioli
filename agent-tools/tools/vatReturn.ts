@@ -80,14 +80,16 @@ import {
   salesSplitAnew,
   taxPutBack,
   shownBeforeUntil,
-  carriedWithoutWords,
   unnamedVatWords,
   VAT_CARRIED_RULES,
   VAT_ON_1331_RULES,
-  booksWithoutWords,
   VAT_CONTRACTOR_RULES,
   VAT_SPLIT_RULES,
   vatReturnChanges,
+  VAT_CARRIED_BEFORE,
+  VAT_ON_1331_BEFORE,
+  Was22Reason,
+  was22Words,
 } from '../vatReturnChanges';
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
 import { carBills, carBillsIssue } from '../vatCarBills';
@@ -1088,8 +1090,8 @@ export const getVatReturnTool: ReadTool = {
       : await contractorsIn22(
           fyo,
           accounts,
-          contractorBillsTo.filter((b) => b.date <= eve),
-          eve,
+          contractorBillsTo,
+          { eve, end: p.toDate },
           new Set(
             [...allContractors].filter((x) => groups.get(x) !== 'notSubject')
           ),
@@ -1564,6 +1566,36 @@ export const getVatReturnTool: ReadTool = {
       // them this file ever ran is what the two moments say.
       const older = carriedUntil && p.fromDate < carriedUntil;
       const only390 = by390 !== without22;
+      // What each rule changed; without the clip at zero they add up.
+      const reasons391: Was22Reason[] = [
+        {
+          why: 'notBooked',
+          amount: (in22?.added ?? []).reduce((n, x) => n + x.amount, ZERO),
+        },
+        {
+          why: 'notDeducted',
+          amount: (in22?.notDeducted ?? ZERO) - (theirs22 - added22),
+        },
+        { why: 'refund', amount: refund22?.off ?? ZERO },
+      ];
+      const was22 = (before: Units, version: string, all: Was22Reason[]) => {
+        const higher = v22 < before;
+        const reasons = all.filter((r) => r.amount > ZERO);
+        return {
+          before: money(before),
+          now: money(v22),
+          ...(higher ? { higher } : {}),
+          reasons: reasons.map((r) => ({ ...r, amount: money(r.amount) })),
+          message: was22Words(
+            version,
+            money(before),
+            money(v22),
+            higher,
+            reasons,
+            money
+          ),
+        };
+      };
       if (
         by390 !== v22 &&
         byBooksUntil &&
@@ -1572,22 +1604,16 @@ export const getVatReturnTool: ReadTool = {
       )
         issues.push({
           code: 'VAT_ON_1331_WAS_IN_22',
-          before: money(by390),
-          now: money(v22),
-          ...(v22 < by390 ? { higher: true } : {}),
-          message: booksWithoutWords(money(by390), money(v22), v22 < by390),
+          ...was22(by390, VAT_ON_1331_BEFORE, reasons391),
         });
       if (only390 && v22 !== without22 && older)
         issues.push({
           code: 'CONTRACTOR_TAX_WAS_IN_22',
-          before: money(without22),
-          now: money(v22),
-          ...(v22 < without22 ? { higher: true } : {}),
-          message: carriedWithoutWords(
-            money(without22),
-            money(v22),
-            v22 < without22
-          ),
+          ...was22(without22, VAT_CARRIED_BEFORE, [
+            { why: 'unpaid', amount: added22 },
+            { why: 'paid', amount: -added22 },
+            ...reasons391,
+          ]),
         });
       issues.push(
         ...unnamedVatIssues(in22?.asks ?? [], money, '22'),

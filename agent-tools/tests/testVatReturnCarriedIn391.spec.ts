@@ -744,3 +744,310 @@ test('391: the calendar and the return have the same credit', async (t) => {
   }
   await closeAll();
 });
+
+/** Takes what `book` put on 1331 off it again, with an entry of its own. */
+const takeBack = (c: Book, date: string, vat: number) =>
+  c.post(date, [
+    ['331', vat, 'X'],
+    ['1331', -vat],
+  ]);
+
+test('391: a booking taken back leaves the VAT its own day', async (t) => {
+  for (const [what, listed, withheldOn, backOn, period, right, code] of [
+    [
+      'withheld before July, in no return',
+      { 2026: ['X'] },
+      '2026-06-20',
+      '2026-08-05',
+      '2026-09',
+      710,
+      'CONTRACTOR_VAT_NOT_IN_22',
+    ],
+    [
+      'withheld in August, taken back in October',
+      { 2026: ['X'] },
+      '2026-08-20',
+      '2026-10-05',
+      '2026-11',
+      810,
+      'CONTRACTOR_VAT_ADDED_TO_22',
+    ],
+    [
+      'chosen for the year it was withheld',
+      { 2026: ['X'], 2027: [] },
+      '2026-12-20',
+      '2027-01-05',
+      '2027-02',
+      810,
+      'CONTRACTOR_VAT_ADDED_TO_22',
+    ],
+    [
+      'chosen only for the year it was taken back',
+      { 2026: [], 2027: ['X'] },
+      '2026-12-20',
+      '2027-01-05',
+      '2027-02',
+      710,
+      null,
+    ],
+  ] as [
+    string,
+    Record<string, string[]>,
+    string,
+    string,
+    string,
+    number,
+    string | null
+  ][])
+    for (const together of [false, true]) {
+      const c = await company(listed);
+      const name = `${what}${together ? ', booked in the same entry' : ''}`;
+      await c.invoice('NCC', '2026-07-03', 710);
+      if (together)
+        await c.post(withheldOn, [
+          ['331', 1900, 'X'],
+          ['1331', 100],
+          ['33311', -100],
+          ['1121', -1900],
+        ]);
+      else {
+        await c.withhold(withheldOn, 100);
+        await c.book(withheldOn, 100);
+      }
+      await takeBack(c, backOn, 100);
+      const r = await c.ret(period);
+      t.equal(r.line('22'), right, name);
+      const said = r.codes.filter((x) => /^CONTRACTOR_VAT_(NOT|ADDED)/.test(x));
+      t.deepEqual(said, code ? [code] : [], `${name}: the notice`);
+      if (code)
+        t.deepEqual(
+          r.issue(code).contractors,
+          [
+            {
+              party: 'X',
+              amount: '100000.00',
+              months: [withheldOn.slice(0, 7)],
+            },
+          ],
+          `${name}: the month it was withheld`
+        );
+      const before = backOn.slice(0, 7);
+      const cal = await c.calendar(`${period}-20`);
+      t.equal(-cal.due(before), right, `${name}: the calendar’s ${before}`);
+      const own = await c.ret(before);
+      t.equal(own.line('43'), right, `${name}: that month’s return`);
+      const during = await c.calendar(`${before}-20`);
+      t.equal(-during.due(before), right, `${name}: the same while it runs`);
+      await closeAll();
+    }
+});
+
+test('391: which booking an entry takes back', async (t) => {
+  // 100 of June, in no return, and 100 of August: June's goes first, as 1331
+  // had both, and [22] is to have August's alone.
+  const c = await company();
+  await c.invoice('NCC', '2026-07-03', 710);
+  for (const day of ['2026-06-20', '2026-08-20']) {
+    await c.withhold(day, 100);
+    await c.book(day, 100);
+  }
+  await takeBack(c, '2026-09-05', 100);
+  t.equal((await c.ret('2026-10')).line('22'), 810, 'one of them');
+  await takeBack(c, '2026-10-05', 100);
+  const both = await c.ret('2026-11');
+  t.equal(both.line('22'), 810, 'and then the other');
+  t.deepEqual(
+    both.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors[0].months,
+    ['2026-08'],
+    'August’s is added'
+  );
+  await c.book('2026-11-05', 200);
+  const again = await c.ret('2026-12');
+  t.notOk(
+    again.codes.some((x) => /^CONTRACTOR_VAT_(NOT|ADDED)/.test(x)),
+    'booked once more: nothing is missing'
+  );
+  await closeAll();
+});
+
+test('391: a booking taken back beside one for another contractor', async (t) => {
+  const c = await company({ 2026: ['X', 'Y'] });
+  await c.invoice('NCC', '2026-07-03', 710);
+  await c.withhold('2026-08-10', 100);
+  await c.withhold('2026-09-10', 100);
+  await c.withhold('2026-09-12', 50, 'Y');
+  await c.book('2026-09-15', 200);
+  await c.book('2026-10-05', 50, 'Y');
+  await takeBack(c, '2026-10-06', 100);
+  const during = await c.calendar('2026-10-20');
+  t.equal(-during.due('2026-10'), 960, 'while the month runs');
+  const later = await c.calendar('2026-11-05');
+  t.equal(-later.due('2026-10'), 960, 'and once it has ended');
+  const r = await c.ret('2026-11');
+  t.equal(r.line('22'), 960, 'the next return');
+  t.deepEqual(
+    r.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors,
+    [{ party: 'X', amount: '100000.00', months: ['2026-09'] }],
+    'the last VAT booked is the first taken back'
+  );
+  await closeAll();
+});
+
+test('391: only what was taken back leaves the month’s [22]', async (t) => {
+  // June's 100 is booked in August. September's own VAT is withheld and not
+  // booked: that isn't an entry that takes June's booking back.
+  const c = await company();
+  await c.invoice('NCC', '2026-07-03', 710);
+  await c.withhold('2026-06-20', 100);
+  await c.book('2026-08-05', 100);
+  t.equal((await c.ret('2026-09')).line('22'), 810, 'on 1331');
+  await c.withhold('2026-09-20', 100);
+  t.equal((await c.ret('2026-09')).line('22'), 810, 'and still');
+  // Half of it taken back, and other VAT that was never booked.
+  await c.withhold('2026-06-25', 30);
+  await takeBack(c, '2026-09-25', 40);
+  const r = await c.ret('2026-09');
+  t.equal(r.line('22'), 770, 'less what was taken back');
+  t.equal(
+    thousands(r.issue('CONTRACTOR_VAT_NOT_IN_22').amount),
+    70,
+    'named with the VAT that was never booked'
+  );
+  await closeAll();
+  // Taken back and booked again in one month: nothing has left it.
+  const same = await company();
+  await same.invoice('NCC', '2026-07-03', 710);
+  await same.withhold('2026-06-20', 100);
+  await same.withhold('2026-06-25', 30);
+  await same.book('2026-08-05', 100);
+  await takeBack(same, '2026-09-05', 40);
+  t.equal((await same.ret('2026-09')).line('22'), 770, 'taken back');
+  await same.book('2026-09-28', 40);
+  t.equal((await same.ret('2026-09')).line('22'), 810, 'and booked again');
+  await closeAll();
+});
+
+test('391: an entry that names nobody, booked before it is withheld', async (t) => {
+  const c = await company();
+  await c.invoice('NCC', '2026-07-03', 710);
+  await c.post('2026-10-10', [
+    ['1331', 425],
+    ['3388', -425],
+  ]);
+  t.equal((await c.ret('2026-11')).line('22'), 1135, 'nothing says whose');
+  await c.withhold('2026-11-20', 425);
+  const r = await c.ret('2026-11');
+  t.equal(r.line('22'), 710, 'the entry of the period says it');
+  t.equal(r.unnamed[0]?.countedAs, 'contractors', 'and it is asked about');
+  t.equal((await c.ret('2026-12')).line('22'), 1135, 'then it is deducted');
+  // Both in one month: its [22] is without either, so there is nothing to ask.
+  await c.post('2026-12-05', [
+    ['1331', 60],
+    ['3388', -60],
+  ]);
+  await c.withhold('2026-12-20', 60);
+  t.deepEqual(
+    (await c.ret('2026-12')).unnamed.flatMap((x) => x.amount),
+    ['425000.00'],
+    'the entries of the month itself aren’t asked about'
+  );
+  await closeAll();
+});
+
+test('391: a contractor’s bill of the period isn’t in its [22]', async (t) => {
+  const c = await company();
+  await c.invoice('NCC', '2026-07-03', 710);
+  await c.invoice('X', '2026-08-05', 1000);
+  t.equal((await c.ret('2026-08')).line('22'), 710, 'nor taken off it');
+  t.equal((await c.ret('2026-09')).line('22'), 710, 'and off the next');
+  await closeAll();
+});
+
+test('391: every reason why earlier versions had another [22]', async (t) => {
+  const reasons = (i: Any) =>
+    i?.reasons.map((r: Any) => [r.why, thousands(r.amount)]);
+  for (const [name, bill, was, now, all] of [
+    [
+      'a bill and a refund as well',
+      300,
+      910,
+      750,
+      [
+        ['unpaid', 100],
+        ['notBooked', 100],
+        ['notDeducted', 300],
+        ['refund', 60],
+      ],
+    ],
+    [
+      'only what was withheld',
+      0,
+      610,
+      810,
+      [
+        ['unpaid', 100],
+        ['notBooked', 100],
+      ],
+    ],
+  ] as const) {
+    const c = await company();
+    await c.invoice('NCC', '2026-07-03', 710);
+    await c.withhold('2026-08-20', 100);
+    if (bill) {
+      await c.invoice('X', '2026-08-05', bill);
+      await c.post('2026-10-05', [
+        ['1121', 60],
+        ['1331', -60],
+      ]);
+    }
+    await on1331At(c.fyo);
+    await carriedAt(c.fyo);
+    const i = (await c.ret('2026-10')).issue('CONTRACTOR_TAX_WAS_IN_22');
+    t.deepEqual(
+      [thousands(i?.before), thousands(i?.now), !!i?.higher],
+      [was, now, was > now],
+      name
+    );
+    t.deepEqual(reasons(i), all, `${name}: each with its amount`);
+    t.notOk(/paid for foreign contractors/.test(i?.message), 'none was paid');
+    t.match(i?.message, /took off 100000\.00 .* left out 100000\.00/, 'words');
+    // One that had 0.4.59 as well: what changed since that.
+    await on1331At(c.fyo, '2099-06-15T05:00:00.000Z');
+    const since = (await c.ret('2026-10')).issue('VAT_ON_1331_WAS_IN_22');
+    t.deepEqual(
+      [thousands(since?.before), reasons(since)],
+      [was + 100, all.slice(1)],
+      `${name}: since 0.4.60`
+    );
+    await closeAll();
+  }
+});
+
+test('391: the reasons add up when VAT was set off and paid as well', async (t) => {
+  // August's 500 of own VAT is due. 300 of it is set off by the VAT of a
+  // contractor's bill, which no return deducts, and all of it is paid.
+  const c = await company();
+  await c.invoice('KH', '2026-08-01', 500);
+  await c.invoice('X', '2026-08-05', 300);
+  await c.withhold('2026-08-20', 100);
+  await c.post('2026-08-28', [
+    ['33311', 300],
+    ['1331', -300],
+  ]);
+  await c.post('2026-09-20', [
+    ['33311', 500],
+    ['1121', -500],
+  ]);
+  await c.invoice('NCC', '2026-09-25', 710);
+  await on1331At(c.fyo);
+  await carriedAt(c.fyo);
+  const i = (await c.ret('2026-10')).issue('CONTRACTOR_TAX_WAS_IN_22');
+  const less = ['unpaid', 'notBooked'];
+  const sum = (i?.reasons ?? []).reduce(
+    (n: number, r: Any) =>
+      n + (less.includes(r.why) ? 1 : -1) * thousands(r.amount),
+    thousands(i?.before)
+  );
+  t.equal(sum, thousands(i?.now), JSON.stringify(i?.reasons));
+  await closeAll();
+});

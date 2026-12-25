@@ -101,6 +101,8 @@ export interface VatReturnIssue {
   amount?: string;
   /** Issue 390: [22] was higher in earlier versions, not lower. */
   higher?: true;
+  /** Issues 390 and 391: why it was another figure, each with its amount. */
+  reasons?: { why: string; amount: string }[];
   /** Issue 390: [22] as earlier versions had it, and now. */
   before?: string;
   now?: string;
@@ -411,6 +413,13 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           : ''
       }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}`
     : null;
+
+/** Issues 390 and 391: why [22] was another figure, as keys with amounts. */
+export const was22Reasons = (i: VatReturnIssue) =>
+  (i.reasons ?? []).map(({ why, amount }) => ({
+    key: `vatReturn.issue.was22.${why}`,
+    amount,
+  }));
 
 /** Issue 391: what more a refund booked in the period needs said, in order. */
 export const refundIssueKeys = (i: VatReturnIssue): string[] => {

@@ -321,8 +321,20 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       /1[.,]030[.,]000 in \[22\]; it is 710[.,]000 now.*with the higher figure/,
     ],
     [
-      { code: 'CONTRACTOR_TAX_WAS_IN_22', before: '390000', now: '710000' },
-      /390[.,]000 in \[22\]; it is 710[.,]000 now.*\[43\]/,
+      {
+        code: 'CONTRACTOR_TAX_WAS_IN_22',
+        before: '910000',
+        now: '750000',
+        higher: true,
+        reasons: [
+          { why: 'unpaid', amount: '100000' },
+          { why: 'notBooked', amount: '101000' },
+          { why: 'paid', amount: '102000' },
+          { why: 'notDeducted', amount: '300000' },
+          { why: 'refund', amount: '60000' },
+        ],
+      },
+      /910[.,]000 in \[22\]; it is 750[.,]000 now\. They took off 100[.,]000 .* left out 101[.,]000 .* counted 102[.,]000 .* kept 300[.,]000 .* 60[.,]000 of a refund.*\[43\]/,
     ],
     [
       {

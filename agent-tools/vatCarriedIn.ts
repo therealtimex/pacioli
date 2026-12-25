@@ -18,6 +18,7 @@ import {
   contractorVatOff1331,
   UnnamedVatEntry,
   vatRefunds,
+  WithheldMove,
 } from './contractorVatOff1331';
 import { parseUnits, Units, ZERO } from './decimal';
 import { namedDocuments } from './vatReturnSides';
@@ -54,13 +55,12 @@ export interface ContractorsIn22 {
 
 const sum = (all: Units[]) => all.reduce((n, x) => n + x, ZERO);
 
-interface Move {
+/** VAT withheld that no entry has put on 1331, and what is left of it. */
+export interface Unbooked {
+  /** The day it was withheld. */
   date: string;
   amount: Units;
   party: string;
-}
-/** VAT withheld that no entry has put on 1331, and what is left of it. */
-export interface Unbooked extends Move {
   /** Whether a return deducts it. */
   deducted: boolean;
 }
@@ -69,30 +69,95 @@ export interface Unbooked extends Move {
  * What is withheld and not booked, for [22] and for the tax calendar. An entry
  * from `from` on counts first for what a return deducts, and only then for the
  * rest: else VAT that no return may carry would be booked by it, and the later
- * VAT added once more (finance-architect, 2026-12-25). The oldest first.
+ * VAT added once more (finance-architect, 2026-12-25). The oldest first. An
+ * entry that takes a booking back does the opposite, the other way round.
  */
 export function notBooked(
-  { unbooked, notDeducted }: { unbooked: Move[]; notDeducted: Move[] },
+  /** By the entries before a day. */
+  moves: WithheldMove[],
   /** The first day of the returns this goes by. */
   from: string
 ): Unbooked[] {
-  const byDate = (a: Move, b: Move) => a.date.localeCompare(b.date);
-  const moves = [
-    ...unbooked.map((x) => ({ ...x, deducted: true })),
-    ...notDeducted.map((x) => ({ ...x, deducted: false })),
-  ].sort(byDate);
-  const open = moves.filter((x) => x.amount > ZERO);
-  for (const x of moves.filter((m) => m.amount < ZERO)) {
-    let rest = -x.amount;
-    const mine = open.filter((y) => y.party === x.party);
-    const first = mine.filter((y) => y.deducted && x.date >= from);
-    for (const y of [...first, ...mine]) {
+  const lots = moves
+    .filter((x) => x.what === 'withheld' || x.what === 'withBooking')
+    .map(({ what, ...x }) => ({
+      ...x,
+      amount: what === 'withheld' ? x.amount : ZERO,
+      onBooks: what === 'withheld' ? ZERO : x.amount,
+    }));
+  for (const x of moves) {
+    if (x.what !== 'booked' && x.what !== 'takenBack') continue;
+    let rest = x.amount;
+    const mine = lots.filter((y) => y.party === x.party);
+    if (x.what === 'booked') {
+      const first = mine.filter((y) => y.deducted && x.date >= from);
+      for (const y of [...first, ...mine]) {
+        const part = least(y.amount, rest);
+        y.amount -= part;
+        y.onBooks += part;
+        rest -= part;
+      }
+      continue;
+    }
+    const last = mine.reverse();
+    const first = last.filter((y) => !y.deducted);
+    for (const y of [...first, ...last]) {
+      const part = least(y.onBooks, rest);
+      y.onBooks -= part;
+      y.amount += part;
+      rest -= part;
+    }
+  }
+  return lots
+    .filter((x) => x.amount > ZERO)
+    .map(({ date, amount, party, deducted }) => ({
+      date,
+      amount,
+      party,
+      deducted,
+    }));
+}
+
+/**
+ * VAT withheld that was on 1331 when a period began, and that an entry of the
+ * period took off it again. What no return deducts shouldn't have been there
+ * by that entry, so it isn't in this period's [22] either.
+ */
+export function takenBackIn(
+  moves: WithheldMove[],
+  from: string,
+  /** The day before the period, and its last day. */
+  { eve, end }: { eve: string; end: string },
+  /** Of what a return deducts, or of what none does. */
+  deducted: boolean
+): Unbooked[] {
+  const openBy = (day: string) =>
+    notBooked(
+      moves.filter((x) => x.date <= day),
+      from
+    ).filter((x) => x.deducted === deducted && x.date <= eve);
+  /** What was open already, and then no more than was taken back. */
+  const was = openBy(eve);
+  const backs = moves
+    .filter((x) => x.what === 'takenBack' && x.date > eve && x.date <= end)
+    .map((x) => ({ ...x }));
+  const use = (from: { party: string; amount: Units }[], x: Unbooked) => {
+    let rest = x.amount;
+    for (const y of from) {
       const part = least(y.amount, rest);
       y.amount -= part;
       rest -= part;
     }
-  }
-  return open.filter((x) => x.amount > ZERO);
+    return x.amount - rest;
+  };
+  return openBy(end)
+    .map((x) => {
+      const same = was.filter((y) => y.party === x.party && y.date === x.date);
+      const more = { ...x, amount: x.amount - use(same, x) };
+      const mine = backs.filter((y) => y.party === x.party);
+      return { ...more, amount: use(mine, more) };
+    })
+    .filter((x) => x.amount > ZERO);
 }
 
 export function byParty(all: Unbooked[]): AddedVat[] {
@@ -106,29 +171,43 @@ export function byParty(all: Unbooked[]): AddedVat[] {
   });
 }
 
-/** The contractors' part of [22], on the day before the period. */
+/**
+ * The contractors' part of [22], on the day before the period. The period's own
+ * entries are read too: one can say whose VAT an earlier entry was about.
+ */
 export async function contractorsIn22(
   fyo: Fyo,
   accounts: { output: string; inputs: string[] },
-  bills: BillLeftOut[],
-  /** The day before the period. */
-  day: string,
+  /** Up to `end`. */
+  allBills: BillLeftOut[],
+  /** The day before the period, and its last day. */
+  { eve, end }: { eve: string; end: string },
   withheldFor: Set<string>,
   { deducts, from, afterMethod }: WithheldDeducted
 ): Promise<ContractorsIn22> {
-  const { taken, asks, ahead, unbooked, notDeducted } =
-    await contractorVatOff1331(fyo, accounts, bills, day, withheldFor, deducts);
-  const open = notBooked({ unbooked, notDeducted }, from);
+  const all = await contractorVatOff1331(
+    fyo,
+    accounts,
+    allBills,
+    end,
+    withheldFor,
+    deducts
+  );
+  const before = <T extends { date: string }>(xs: T[]) =>
+    xs.filter((x) => x.date <= eve);
+  const taken = takenBackIn(all.moves, from, { eve, end }, false);
+  const open = [...notBooked(before(all.moves), from), ...taken];
   return {
     notDeducted:
-      sum(bills.map((b) => b.vat)) -
-      sum(taken.map((x) => x.amount)) +
-      sum(ahead.map((x) => x.amount)),
+      sum(before(allBills).map((b) => b.vat)) -
+      sum(before(all.taken).map((x) => x.amount)) +
+      sum(before(all.ahead).map((x) => x.amount)) +
+      sum(taken.map((x) => x.amount)),
     added: byParty(open.filter((x) => x.deducted)),
     tooEarly: byParty(open.filter((x) => !x.deducted && x.date < from)),
     from,
     afterMethod,
-    asks,
+    asks: before(all.asks),
   };
 }
 
@@ -216,7 +295,7 @@ export function carriedInIssues(
       contractors: parts(c.tooEarly),
       message: `VAT withheld for foreign contractors before ${c.from}${
         c.afterMethod ? ', when the company changed its VAT method,' : ''
-      } wasn't on 1331 by that day, and [22] from the books is without it: ${listed(
+      } wasn't on 1331 by that day, or was taken off it again, and [22] from the books is without it: ${listed(
         c.tooEarly,
         money
       )}. ${

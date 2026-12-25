@@ -84,7 +84,12 @@ import {
   VAT_RETURN_FORM_FROM,
   withheldIsDeducted,
 } from '../../tools/vatReturn';
-import { byParty, notBooked, REFUND_FROM } from '../../vatCarriedIn';
+import {
+  byParty,
+  notBooked,
+  REFUND_FROM,
+  takenBackIn,
+} from '../../vatCarriedIn';
 import { filingWords } from '../../taxFilingFrequency';
 import { ToolContext } from '../../types';
 import {
@@ -690,7 +695,7 @@ export async function vietnam(
         byYear,
         new Map([...terms].map(([party, d]) => [party, d.vatGroup]))
       );
-      const { taken, asks, ahead, ...moves } = await contractorVatOff1331(
+      const { taken, asks, ahead, moves } = await contractorVatOff1331(
         fyo,
         { output: out, inputs },
         listedBills,
@@ -710,14 +715,21 @@ export async function vietnam(
       /** Withheld, in a return, and not on 1331, by the entries before a day. */
       const unbookedOn = (day: string) =>
         notBooked(
-          {
-            unbooked: moves.unbooked.filter((x) => x.date < day),
-            notDeducted: moves.notDeducted.filter((x) => x.date < day),
-          },
+          moves.filter((x) => x.date < day),
           withheld.from
         ).filter((x) => x.deducted);
       const unbookedBefore = (day: string) =>
         sum(unbookedOn(day).map((x) => x.amount));
+      /** On 1331 when a period began, and taken off it again by its entries. */
+      const takenBack = (first: string, end: string, deducted: boolean) =>
+        sum(
+          takenBackIn(
+            moves,
+            withheld.from,
+            { eve: dayBefore(first), end },
+            deducted
+          ).map((x) => x.amount)
+        );
       ans.issues.push(...unnamedVatIssues(asks, money));
       const asked = asksWithAmounts(asks, money);
       /** The books' own credit before a day: without that, nor the FCT. */
@@ -883,8 +895,14 @@ export async function vietnam(
             (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
             (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
             v22 +
-            // Withheld earlier and booked now: v22 has it already.
-            above(unbookedBefore(p.from) - unbookedBefore(dayAfter(to)));
+            // Withheld earlier and booked now: v22 has it already. The other
+            // way round for a booking that is taken back now.
+            above(
+              unbookedBefore(p.from) -
+                unbookedBefore(dayAfter(to)) +
+                takenBack(p.from, to, true)
+            ) -
+            takenBack(p.from, to, true);
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);
@@ -932,7 +950,9 @@ export async function vietnam(
         const on1331 = onlyInBooks - takenBefore(p.from);
         const theirsIn22 =
           on1331 !== ZERO || theirVat.any || aheadBefore(p.from) !== ZERO;
-        const { credit: atFirst, inBooks } = await carriedInto(p.from);
+        const { credit: carriedIn, inBooks } = await carriedInto(p.from);
+        // As the return: not what an entry of this period says was never there.
+        const atFirst = above(carriedIn - takenBack(p.from, p.to, false));
         creditsInto.push(atFirst);
         // Booked in this period, a refund was asked for on an earlier return,
         // so this one can't take it off. The return doesn't read the entry:

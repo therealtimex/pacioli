@@ -450,7 +450,10 @@ test('390: what the return says', async (t) => {
   const august = await c.read('2026-08');
   const was = issue(august, WAS);
   t.deepEqual([was.before, was.now].map(thousands), [390, 710]);
-  t.match(was.message, /up to 0\.4\.58 .* not yet paid, off \[22\]/);
+  t.match(
+    was.message,
+    /0\.4\.58 and earlier .* took off 320000\.00 of VAT withheld .* not yet paid\./
+  );
   t.match(was.message, /the first such period first/);
   t.match(was.message, /also after a correction/);
   t.notOk(august.changes, 'and no invoice is blamed for it');

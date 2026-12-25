@@ -574,6 +574,7 @@ export const VAT_RETURN_CARRIED: VatReturn = {
       code: 'CONTRACTOR_TAX_WAS_IN_22',
       before: '880000.00',
       now: '1200000.00',
+      reasons: [{ why: 'unpaid', amount: '320000.00' }],
       message: 'from the server',
     },
     {
@@ -594,6 +595,11 @@ export const VAT_RETURN_CARRIED_IN: VatReturn = {
       before: '2400000.00',
       now: '1200000.00',
       higher: true,
+      reasons: [
+        { why: 'notBooked', amount: '1250000.00' },
+        { why: 'notDeducted', amount: '1850000.00' },
+        { why: 'refund', amount: '600000.00' },
+      ],
       message: 'from the server',
     },
     {
