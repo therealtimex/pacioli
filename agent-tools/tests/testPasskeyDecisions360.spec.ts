@@ -12,7 +12,7 @@ import { passkeyMode } from '../approvalRules';
 import { PASSKEYS_NEED } from '../needVersion';
 import { MONEY_NEED } from '../ruleMoneyOnce';
 import { savedRules, parseRules } from '../approvalRuleShape';
-import { getApproval, signatureValid } from '../approvals';
+import { describeApproval, getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
 import { getBatch } from '../batches';
 import { finishDecision, startDecision } from '../passkeyDecisions';
@@ -721,6 +721,71 @@ withCompany(
       await told(() => c.decide(old)),
       'PASSKEY_REQUIRED NO_STORED_POSTING'
     );
+  }
+);
+
+withCompany(
+  '360: a cancel that was rejected, asked for again and approved on the device',
+  async (t, c) => {
+    // Issue 328: a rejection needs no passkey, and the last decision counts.
+    const { approve, start, finish } = await setUp(
+      c,
+      onDevice(rule(['owner'], null, CANCEL))
+    );
+    const sale = await c.sale(200);
+    await c.decide(await c.ask(sale));
+    await c.post(sale);
+    const undo = () =>
+      c.tool('cancel_document', { schemaName: 'SalesInvoice', name: sale });
+    const asked = { action: 'cancel', reason: 'It was sent twice' };
+    const first = await c.ask(sale, 'SalesInvoice', asked);
+    const signing = await start(first);
+    await c.decide(first, 'owner', 'reject');
+    t.equal(
+      await told(() => finish(signing)),
+      'CONFLICT ALREADY_DECIDED',
+      'rejected while the device was signing'
+    );
+    t.equal(await told(() => approve(first)), 'CONFLICT NOT_PENDING');
+
+    const again = await c.ask(sale, 'SalesInvoice', {
+      ...asked,
+      ...{ rejected: first, reason: 'The customer confirmed it in writing' },
+    });
+    const shown = (await describeApproval(
+      c.fyo,
+      (await getApproval(c.fyo, again))!
+    )) as any;
+    t.deepEqual(
+      [shown.rejectedBefore?.count, shown.rejectedBefore?.last[0].id],
+      [1, first],
+      'the person sees what was rejected'
+    );
+    t.equal(await told(() => c.decide(again)), 'PASSKEY_REQUIRED NO_PASSKEY');
+
+    // The clock was fast when it was rejected: an approval now would be older.
+    const [was] = await c.knex('AgentApproval').where({ name: first });
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    await c
+      .knex('AgentApproval')
+      .where({ name: first })
+      .update({ decidedAt: later });
+    t.equal(
+      await told(() => approve(again)),
+      'BUSINESS_RULE_VIOLATION REJECTED_LATER',
+      'refused with a passkey too'
+    );
+    t.equal((await getApproval(c.fyo, again))!.status, 'pending');
+    await c
+      .knex('AgentApproval')
+      .where({ name: first })
+      .update({ decidedAt: was.decidedAt });
+
+    const done = (await approve(again)) as any;
+    t.equal(done.status, 'approved', 'and the same device signs again');
+    await undo();
+    const [row] = await c.knex('SalesInvoice').where({ name: sale });
+    t.ok(row.cancelled);
   }
 );
 

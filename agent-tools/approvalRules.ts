@@ -1671,7 +1671,7 @@ export const RULES_NEED = '0.4.55';
  * takes all rules away: the decisions made under them stay.
  */
 const needVersionWithRules = (fyo: Fyo, rules: ApprovalRule[]) =>
-  // 0.4.55 and 0.4.56 can't read a rule that asks for a passkey, and would
+  // 0.4.55 to 0.4.57 can't read a rule that asks for a passkey, and would
   // only say that the rules aren't verified.
   needVersion(fyo, rules.some((r) => r.passkey) ? PASSKEYS_NEED : RULES_NEED);
 

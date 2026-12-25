@@ -248,18 +248,43 @@ withCompany('360: the oldest Pacioli that may open it', async (t, c) => {
 });
 
 test('360: the version that the passkeys need is the one that brings them', (t) => {
-  const released = readFileSync(
+  /** What is wrong with this number, by the releases in the changelog. */
+  const wrong = (changelog: string, need: string) => {
+    const releases = changelog
+      .split(/^## v/m)
+      .slice(1)
+      .map((text) => ({ version: text.split(' ')[0], text }));
+    // An entry's own "Refs": v0.4.56 names issue 360 as not in there yet.
+    const brings = releases.filter((r) => /Refs [^)\n]*#360\b/.test(r.text));
+    const first = brings[brings.length - 1]?.version;
+    if (first) return first === need ? null : `v${first} brings them`;
+    const without = releases.find((r) => !Version.gt(need, r.version));
+    return without ? `v${without.version} is out without them` : null;
+  };
+  const changelog = readFileSync(
     path.join(__dirname, '../../CHANGELOG.md'),
     'utf8'
-  )
-    .split(/^## v/m)
-    .slice(1)
-    .find((s) => s.startsWith(`${PASSKEYS_NEED} `));
-  t.ok(
-    // A bullet's own "Refs": v0.4.56 names it as not in there yet.
-    !released || /Refs [^)\n]*#360\b/.test(released),
-    `v${PASSKEYS_NEED} is released without the passkeys (issue 360): set PASSKEYS_NEED to the release that ships them`
   );
+  t.equal(
+    wrong(changelog, PASSKEYS_NEED),
+    null,
+    `PASSKEYS_NEED (${PASSKEYS_NEED}) has to be the first release with the passkeys (issue 360)`
+  );
+
+  const without = (v: string) => `## v${v} (preview)\n\nNot here yet (#360).\n`;
+  const bringing = (v: string) => `## v${v} (preview)\n\n- New (Refs #360).\n`;
+  const old = without('1.0.1');
+  for (const [releases, says] of [
+    [old, null],
+    [bringing('1.0.2') + old, null],
+    [bringing('1.0.3') + bringing('1.0.2') + old, null],
+    [without('1.0.2') + old, 'v1.0.2 is out without them'],
+    [without('1.0.3') + old, 'v1.0.3 is out without them'],
+    [bringing('1.0.3') + old, 'v1.0.3 brings them'],
+    [bringing('1.0.3') + without('1.0.2') + old, 'v1.0.3 brings them'],
+    [bringing('1.0.1'), 'v1.0.1 brings them'],
+  ] as const)
+    t.equal(wrong(releases, '1.0.2'), says, says ?? 'right');
   t.end();
 });
 

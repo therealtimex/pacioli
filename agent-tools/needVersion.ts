@@ -9,10 +9,10 @@ import { ModelNameEnum } from 'models/types';
 import { Version } from 'utils/version';
 
 /**
- * The release that brings the passkeys: 0.4.55 and 0.4.56 know the rules and
+ * The release that brings the passkeys: 0.4.55 to 0.4.57 know the rules and
  * would take a decision without one. A test asks the changelog (testPasskeyTables360).
  */
-export const PASSKEYS_NEED = '0.4.57';
+export const PASSKEYS_NEED = '0.4.58';
 
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
