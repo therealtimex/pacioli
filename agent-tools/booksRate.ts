@@ -154,7 +154,8 @@ async function readCandidates(
         date: String(r.date).slice(0, 10),
         rate,
         modified: String(r.modified ?? ''),
-        hasRate: (s) => s.currency === currency && text(s.exchangeRate) === rate,
+        hasRate: (s) =>
+          s.currency === currency && text(s.exchangeRate) === rate,
       });
     }
   const decimals = currencyDecimals(companyCurrency(fyo));
@@ -204,12 +205,11 @@ async function readCandidates(
 
 /** Every approved decision of a document, read once per request. */
 function decisionsOf(fyo: Fyo): Promise<Map<string, Decider[]>> {
-  return keptInRequest(
-    fyo,
-    'booksRateDecisions',
-    () => readDecisions(fyo),
-    [AGENT_APPROVAL, AGENT_APPROVAL_BATCH, AGENT_APPROVAL_BATCH_ITEM]
-  );
+  return keptInRequest(fyo, 'booksRateDecisions', () => readDecisions(fyo), [
+    AGENT_APPROVAL,
+    AGENT_APPROVAL_BATCH,
+    AGENT_APPROVAL_BATCH_ITEM,
+  ]);
 }
 
 const once = <T>(read: () => Promise<T>) => {
