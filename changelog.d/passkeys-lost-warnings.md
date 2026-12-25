@@ -1,3 +1,0 @@
-### Changed
-
-- **Passkeys: Pacioli warns you before you can lock yourself out** (Refs #360). Before you save the first approval rule that asks for a passkey, the page says what happens if you lose all your passkeys and the recovery code: you can never again approve what needs a passkey, or change the rules, in that company file. Once a rule asks for a passkey, Home reminds you while you have only one. Where you type the recovery code, the page says when it is safe to. Home also says when the web server’s old certificate still works, and since when. If records name a passkey that the company file no longer has, the page names them.
