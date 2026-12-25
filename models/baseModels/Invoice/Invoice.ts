@@ -1521,14 +1521,31 @@ export abstract class Invoice extends Transactional {
   _taxBase?: TaxBaseState;
 
   async loadTaxBase(): Promise<TaxBaseState> {
+    const state = await this.loadOwnTaxBase();
+    // Issue 295: and what it takes of what rounding left on its invoice. A
+    // posted return keeps that. The limit's copy (returnLimit.ts shareOf) is
+    // asked only for its total, in its own currency: worked out for it too, it
+    // read the posted returns, which can ask for that copy again, without end.
+    if (
+      this.isReturn &&
+      this.isMultiCurrency &&
+      !this.keepsStoredAmounts &&
+      !this._withoutCompletion
+    )
+      this._foreignRest = await foreignRestOf(this);
+    return state;
+  }
+
+  /**
+   * loadTaxBase without that rest: how foreignRestOf reads the documents
+   * before a return, so that reading them never asks for one.
+   */
+  async loadOwnTaxBase(): Promise<TaxBaseState> {
     const way = await this.taxBaseWay();
     const state = await this.computeTaxBase(way);
     if (way === 'spread' && (await this.postsLinesInFull(state)))
       state.linesInFull = true;
     this._taxBase = state;
-    // Issue 295: and what it takes of what rounding left on its invoice.
-    if (this.isReturn && this.isMultiCurrency && !this.keepsStoredAmounts)
-      this._foreignRest = await foreignRestOf(this);
     return state;
   }
 

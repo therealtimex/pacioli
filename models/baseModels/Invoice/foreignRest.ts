@@ -157,8 +157,15 @@ async function taxesBack(ret: Invoice, invoice: Invoice, returns: Invoice[]) {
  * is nothing, and when it can't be told: a document converted another way
  * (issue 276), more than rounding explains, or more than the return itself
  * comes to. It then posts as its rows are.
+ *
+ * The documents before it are read as they posted (loadOwnTaxBase). Only a
+ * till return that waits for its session has none yet: worked out here, each
+ * once (`known`). One that is being worked out isn't before the one that asks.
  */
-export async function foreignRestOf(ret: Invoice): Promise<ForeignRest | null> {
+export async function foreignRestOf(
+  ret: Invoice,
+  known = new Map<string, ForeignRest | null | 'asked'>()
+): Promise<ForeignRest | null> {
   const { fyo } = ret;
   if (!ret.isReturn || !ret.returnAgainst || !ret.netTotal?.isNegative())
     return null;
@@ -171,7 +178,10 @@ export async function foreignRestOf(ret: Invoice): Promise<ForeignRest | null> {
   )
     return null;
 
-  const earlier = await invoice.getSubmittedReturns(ret);
+  known.set(ret.name!, 'asked');
+  const earlier = (await invoice.getSubmittedReturns(ret)).filter(
+    (doc) => doc.keepsStoredAmounts || known.get(doc.name!) !== 'asked'
+  );
   const returns = [...earlier, ret];
   const { allBack } = stillOut(invoice, returns, (row) => String(row.item));
   const line = stillOut(invoice, returns, lineKey);
@@ -183,7 +193,12 @@ export async function foreignRestOf(ret: Invoice): Promise<ForeignRest | null> {
   ret._foreignRest = null;
   const mine = rowsOf(ret);
   for (const doc of [invoice, ...earlier]) {
-    await doc.loadTaxBase();
+    await doc.loadOwnTaxBase();
+    if (!doc.keepsStoredAmounts) {
+      const name = doc.name!;
+      if (!known.has(name)) known.set(name, await foreignRestOf(doc, known));
+      doc._foreignRest = known.get(name) as ForeignRest | null;
+    }
     if (!postedAtPrintedRate(doc)) return null;
   }
   for (const { key, foreign, base } of [
