@@ -51,6 +51,15 @@ export default defineEntry({
       render: at({ code: null }),
     },
     {
+      id: 'only-one',
+      kind: 'other',
+      label: 'One passkey, and a recovery code that was used',
+      render: at({
+        passkeys: [passkey()],
+        code: { endsAt: '2026-12-26T08:00:00.000Z' },
+      }),
+    },
+    {
       id: 'vi',
       kind: 'long',
       label: 'Several at once, in Vietnamese',

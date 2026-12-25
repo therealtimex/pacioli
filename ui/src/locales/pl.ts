@@ -6693,7 +6693,7 @@ export default language({
     'passkeys.address.certificateHelp':
       'SHA-256: 64 litery i cyfry. Weź go od administratora systemu, nigdy od agenta. Działa tylko wtedy, gdy administrator wpisał go też na listę Pacioli.',
     'passkeys.address.old':
-      'Poprzedni certyfikat nadal działa, dopóki ktoś nie zaloguje się przez nowy.',
+      'Certyfikat serwera WWW zmieniono {at}. Poprzedni nadal działa, dopóki ktoś nie zaloguje się przez nowy.',
     'passkeys.address.endOld':
       'Zakończ stary teraz',
     'passkeys.address.saved':
@@ -6746,6 +6746,8 @@ export default language({
       'Ten plik firmy nie ma kluczy dostępu, ale kopia obok pokazuje, że były. To pewnie starszy plik. Przywróć właściwy plik firmy.',
     'passkeys.trouble.damaged':
       'Zapis kluczy dostępu zmieniono lub uszkodzono, więc żaden się nie liczy. Niczego nie zatwierdzaj i użyj najnowszej dobrej kopii pliku firmy.',
+    'passkeys.trouble.traces':
+      'W tym pliku firmy nie zapisano żadnego klucza dostępu, ale te wpisy nadal go wymieniają: {names}. Jeśli nigdy tu go nie było, powiadom administratora systemu.',
     'passkeys.trouble.copyHasMore':
       'Kopia obok pliku firmy ma klucze dostępu, których brak w pliku, więc może to być starszy plik. Jeśli jest właściwy, przywróć je na własnym urządzeniu.',
     'passkeys.trouble.copyDiffers':
@@ -6760,6 +6762,10 @@ export default language({
       'W ciągu ostatnich 30 dni klucz dostępu {device} złożył podpis poza kolejnością, więc może istnieć jego kopia. Jeśli nie wiesz dlaczego, unieważnij ten klucz i dodaj nowy.',
     'passkeys.trouble.noCode':
       'Żaden kod odzyskiwania teraz nie działa. Utwórz nowy na własnym urządzeniu: bez niego utrata urządzenia odetnie Ci dostęp.',
+    'passkeys.trouble.codeEnds':
+      'Kod odzyskiwania został użyty i działa tylko do {at}. Utwórz nowy na własnym urządzeniu, zanim stracisz także to urządzenie.',
+    'passkeys.trouble.onlyOne':
+      'Masz tylko jeden klucz dostępu. Dodaj drugi na innym urządzeniu, na wypadek utraty tego.',
     'passkeys.trouble.sameElsewhere':
       'Inna otwarta tu firma ma te same klucze dostępu, więc jedna z nich jest kopią. Na własnym urządzeniu nadaj kopii jej własne klucze.',
     'passkeys.home.down':
@@ -6770,6 +6776,14 @@ export default language({
       'Otwórz Klucze dostępu',
     'rules.check.asksAgain':
       'Twoja firma ma klucze dostępu, a Pacioli teraz ich nie wymaga. Po tym zapisie znów zacznie. Aby to zakończyć, wybierz „Przestań wymagać kluczy dostępu” na stronie Klucze dostępu.',
+    'rules.check.passkeyLost':
+      'Jeśli stracisz wszystkie swoje klucze dostępu i kod odzyskiwania',
+    'rules.check.passkeyLostWhat':
+      'W tym pliku firmy nigdy już nie zatwierdzisz tego, co wymaga klucza dostępu, ani nie zmienisz reguł. Nie ma innej drogi powrotu i my też nie możemy pomóc.',
+    'rules.check.passkeyLostDo':
+      'Przechowuj kod na papierze i miej klucz dostępu na drugim urządzeniu.',
+    'rules.check.passkeyOnly':
+      'Masz teraz tylko jeden klucz dostępu. Najpierw dodaj drugi: strona Ustawienia, Klucze dostępu pokazuje gdzie.',
     'device.fork':
       'Która droga zostaje?',
     'device.fork.help':
@@ -6967,6 +6981,8 @@ export default language({
       'Nie mam już innego swojego urządzenia',
     'device.code':
       'Kod odzyskiwania',
+    'device.code.safe':
+      'Wpisuj go tylko wtedy, gdy strona Start na komputerze z Pacioli nie zgłasza nic o stronach zatwierdzania.',
     'device.newCode':
       'Utwórz nowy kod odzyskiwania',
     'device.step.code':

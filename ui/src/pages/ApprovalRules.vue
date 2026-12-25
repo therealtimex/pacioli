@@ -68,6 +68,17 @@ const asksAgain = computed(() => {
   const s = passkeys.data.value;
   return !!s?.registered && !s.asking;
 });
+/** Issue 360: so far no rule asks for one, and these do (PLAN-360 B3). */
+const firstWithPasskey = computed(
+  () =>
+    rules.value.some((r) => r.passkey) && !saved.value.some((r) => r.passkey)
+);
+const onlyOnePasskey = computed(
+  () =>
+    passkeys.data.value?.passkeys?.filter(
+      (p) => p.counts && p.approverCredential === OWNER
+    ).length === 1
+);
 const notice = ref('');
 /** Issue 360: after an older file, whoever was revoked since is looked for. */
 const toSignIns = ref(false);
@@ -767,6 +778,18 @@ const causeWords = (cause: string) =>
             t(`rules.note.${n}`)
           }}</Notice>
         </section>
+        <Notice
+          v-if="firstWithPasskey"
+          level="attention"
+          :title="t('rules.check.passkeyLost')"
+          data-test="rules-passkey-first"
+        >
+          <p>{{ t('rules.check.passkeyLostWhat') }}</p>
+          <p>{{ t('rules.check.passkeyLostDo') }}</p>
+          <p v-if="onlyOnePasskey" data-test="rules-passkey-only">
+            {{ t('rules.check.passkeyOnly') }}
+          </p>
+        </Notice>
         <Notice v-if="asksAgain" level="note" data-test="rules-asks-again">{{
           t('rules.check.asksAgain')
         }}</Notice>

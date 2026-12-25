@@ -6200,7 +6200,7 @@ export default language({
     'passkeys.address.certificateHelp':
       'SHA-256: 64 chữ và số. Hãy lấy từ quản trị viên hệ thống, không bao giờ lấy từ agent. Nó chỉ có tác dụng khi họ cũng đã đưa vào danh sách của Pacioli.',
     'passkeys.address.old':
-      'Chứng chỉ trước đó vẫn dùng được cho đến khi có người đăng nhập qua chứng chỉ mới.',
+      'Chứng chỉ của máy chủ web đã được thay lúc {at}. Chứng chỉ trước đó vẫn dùng được cho đến khi có người đăng nhập qua chứng chỉ mới.',
     'passkeys.address.endOld':
       'Ngừng chứng chỉ cũ ngay',
     'passkeys.address.saved':
@@ -6253,6 +6253,8 @@ export default language({
       'Tệp công ty này không có passkey, nhưng bản sao bên cạnh cho thấy đã từng có. Có lẽ đây là tệp cũ hơn. Hãy đưa đúng tệp công ty trở lại.',
     'passkeys.trouble.damaged':
       'Bản ghi passkey đã bị thay đổi hoặc hỏng nên không passkey nào có hiệu lực. Đừng phê duyệt gì và hãy dùng bản sao tốt mới nhất của tệp công ty.',
+    'passkeys.trouble.traces':
+      'Tệp công ty này không ghi nhận passkey nào, nhưng những mục sau vẫn nhắc đến passkey: {names}. Nếu công ty chưa từng có passkey, hãy báo cho quản trị viên hệ thống.',
     'passkeys.trouble.copyHasMore':
       'Bản sao bên cạnh tệp công ty có những passkey mà tệp không có, nên đây có thể là tệp cũ hơn. Nếu đúng là tệp cần dùng, hãy đưa chúng trở lại trên thiết bị của bạn.',
     'passkeys.trouble.copyDiffers':
@@ -6267,6 +6269,10 @@ export default language({
       'Trong 30 ngày qua passkey {device} đã ký sai thứ tự, nên có thể đang có bản sao của nó. Nếu bạn không biết vì sao, hãy thu hồi passkey đó và thêm passkey mới.',
     'passkeys.trouble.noCode':
       'Hiện không có mã khôi phục nào dùng được. Hãy tạo mã mới trên thiết bị của bạn: nếu không, mất thiết bị là bạn bị khóa ở ngoài.',
+    'passkeys.trouble.codeEnds':
+      'Mã khôi phục đã được dùng và chỉ còn hiệu lực đến {at}. Hãy tạo mã mới trên thiết bị của bạn, trước khi bạn mất cả thiết bị này.',
+    'passkeys.trouble.onlyOne':
+      'Bạn chỉ có một passkey. Hãy thêm passkey thứ hai trên một thiết bị khác, phòng khi bạn mất passkey này.',
     'passkeys.trouble.sameElsewhere':
       'Một công ty khác đang mở ở đây có cùng passkey, nên một trong hai là bản sao. Hãy tạo passkey riêng cho bản sao trên thiết bị của bạn.',
     'passkeys.home.down':
@@ -6277,6 +6283,14 @@ export default language({
       'Mở trang Passkey',
     'rules.check.asksAgain':
       'Công ty của bạn có passkey và hiện Pacioli không yêu cầu. Sau lần lưu này, nó sẽ yêu cầu lại. Để ngừng, hãy chọn “Ngừng yêu cầu passkey” trên trang Passkey.',
+    'rules.check.passkeyLost':
+      'Nếu bạn mất tất cả passkey của mình và cả mã khôi phục',
+    'rules.check.passkeyLostWhat':
+      'Trong tệp công ty này, bạn sẽ không bao giờ phê duyệt được những gì cần passkey hay thay đổi quy tắc nữa. Không còn cách nào khác để vào lại, và chúng tôi cũng không giúp được.',
+    'rules.check.passkeyLostDo':
+      'Hãy giữ mã trên giấy và có thêm passkey trên một thiết bị thứ hai.',
+    'rules.check.passkeyOnly':
+      'Hiện bạn chỉ có một passkey. Hãy thêm passkey thứ hai trước: trang Cài đặt, Passkey cho biết thêm ở đâu.',
     'device.fork':
       'Giữ hướng nào?',
     'device.fork.help':
@@ -6468,10 +6482,12 @@ export default language({
       'Tôi không còn thiết bị nào khác của mình',
     'device.code':
       'Mã khôi phục',
+    'device.code.safe':
+      'Chỉ nhập mã khi trang Tổng quan, trên máy tính chạy Pacioli, không báo điều gì về các trang phê duyệt.',
     'device.newCode':
       'Tạo mã khôi phục mới',
     'device.step.code':
-      'Hãy ghi mã khôi phục này ra giấy và cất xa các thiết bị. Đây là cách vào lại nếu bạn mất thiết bị, và chỉ hiện lúc này. Nếu bạn mất cả mọi passkey của mình lẫn mã này thì không còn cách nào khác để vào lại.',
+      'Hãy ghi mã khôi phục này ra giấy và cất xa các thiết bị. Đây là cách vào lại nếu bạn mất thiết bị, và chỉ hiện lúc này. Nếu bạn mất tất cả passkey của mình và cả mã này thì không còn cách nào khác để vào lại.',
     'device.step.typeCode':
       'Nhập lại mã từ tờ giấy',
     'device.step.create':

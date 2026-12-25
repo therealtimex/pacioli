@@ -14,7 +14,7 @@ import * as device from '../src/lib/device';
 import { translate } from '../src/lib/i18n';
 import { actInWords, RECORDED_AS, waitingWhat } from '../src/lib/waitingWords';
 import * as webauthn from '../src/lib/webauthn';
-import { mountPage, settle, waitFor } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 const PANEL = path.resolve(__dirname, '../src/components/DecidePanel.vue');
@@ -468,6 +468,12 @@ test('360 device: what the page offers, by who and what there is', async (t) => 
   ]);
   t.deepEqual(await has({ who: lan }), ['device-add'], 'somebody named');
   t.deepEqual(
+    await has({ who: lan, code: null }),
+    ['device-add'],
+    'only the owner can make a code: nothing for them to do'
+  );
+  t.ok((await has({ code: null })).includes('device-trouble'), 'the owner');
+  t.deepEqual(
     await has({ passkeys: [passkey('PK-1', { counts: false })] }),
     ['device-add', 'device-recover'],
     'none of theirs counts: the code is the way'
@@ -490,7 +496,9 @@ test('360 device: what the page offers, by who and what there is', async (t) => 
     ]
   );
   t.deepEqual(
-    await has({ damaged: { reason: 'X', words: 'This file was changed.' } }),
+    await has({
+      damaged: { reason: 'X', words: 'This file was changed.', traces: [] },
+    }),
     ['passkey-revoke', 'device-trouble']
   );
   t.end();
@@ -750,6 +758,11 @@ test('360 device: a change that needs the recovery code too', async (t) => {
   try {
     await fire('change-look', 'onClick');
     t.equal(page.byTest('change-error').length, 0, 'asked for, not refused');
+    const field = page.one('change-code')!;
+    const help = allNodes(page.root).find(
+      (n) => n.props?.id && n.props.id === field.props['aria-describedby']
+    );
+    t.ok(help && textOf(help).includes('Type it only while Home'), 'when');
     await type('change-code', 'ABCD-EFGH');
     await fire('change-look', 'onClick');
     t.equal(words(page, 'change-error'), 'refused: OTHER_CODE');

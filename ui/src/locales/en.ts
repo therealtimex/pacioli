@@ -6341,7 +6341,7 @@ export default language({
     'passkeys.address.certificateHelp':
       'SHA-256: 64 letters and digits. Take it from the System admin, never from an agent. It works only if they have put it on Pacioli’s list too.',
     'passkeys.address.old':
-      'The certificate from before still works, until somebody signs in through the new one.',
+      'The web server’s certificate was changed on {at}. The one from before still works, until somebody signs in through the new one.',
     'passkeys.address.endOld':
       'End the old one now',
     'passkeys.address.saved':
@@ -6394,6 +6394,8 @@ export default language({
       'This company file has no passkey, but the copy beside it shows that there were some. It is probably an older file. Put the right company file back.',
     'passkeys.trouble.damaged':
       'The record of the passkeys was changed or damaged, so none of them counts. Approve nothing, and use your newest good copy of the company file.',
+    'passkeys.trouble.traces':
+      'No passkey is recorded in this company file, but these still name one: {names}. If you never had one here, tell your System admin.',
     'passkeys.trouble.copyHasMore':
       'The copy beside the company file has passkeys that the file lacks, so this may be an older file. If it is the right one, put them back on your own device.',
     'passkeys.trouble.copyDiffers':
@@ -6408,6 +6410,10 @@ export default language({
       'In the last 30 days the passkey {device} signed out of turn, so there may be a copy of it. If you don’t know why, revoke that passkey and add a new one.',
     'passkeys.trouble.noCode':
       'No recovery code works now. Make a new one on your own device: without it, a lost device locks you out.',
+    'passkeys.trouble.codeEnds':
+      'The recovery code was used and works only until {at}. Make a new one on your own device, before you lose this one too.',
+    'passkeys.trouble.onlyOne':
+      'You have only one passkey. Add a second one on another device, in case you lose this one.',
     'passkeys.trouble.sameElsewhere':
       'Another company open here has the same passkeys, so one of the two is a copy. Give the copy passkeys of its own, on your own device.',
     'passkeys.home.down':
@@ -6418,6 +6424,14 @@ export default language({
       'Open Passkeys',
     'rules.check.asksAgain':
       'Your company has passkeys, and Pacioli asks for none now. After this save it asks for them again. To end that, choose “Stop asking for passkeys” on the Passkeys page.',
+    'rules.check.passkeyLost':
+      'If you lose all your passkeys and the recovery code',
+    'rules.check.passkeyLostWhat':
+      'You can never again approve what needs a passkey, or change the rules, in this company file. There is no other way back, and we can’t help either.',
+    'rules.check.passkeyLostDo':
+      'Keep the code on paper, and have a passkey on a second device.',
+    'rules.check.passkeyOnly':
+      'You have only one passkey now. Add the second one first: Settings, Passkeys shows where.',
     'device.fork':
       'Which way stays?',
     'device.fork.help':
@@ -6611,6 +6625,8 @@ export default language({
       'I have no other device of mine any more',
     'device.code':
       'Recovery code',
+    'device.code.safe':
+      'Type it only while Home, on the computer with Pacioli, shows no warning about the approval pages.',
     'device.newCode':
       'Make a new recovery code',
     'device.step.code':

@@ -19,6 +19,7 @@ import { signOnDevice } from '../lib/webauthn';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
+import HelpText from './ui/HelpText.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
 
@@ -262,8 +263,12 @@ const nameOf = (id: string) => {
           type="text"
           autocomplete="off"
           spellcheck="false"
+          :aria-describedby="`code-help-${change.change}`"
           data-test="change-code"
         />
+        <HelpText :id="`code-help-${change.change}`">{{
+          t('device.code.safe')
+        }}</HelpText>
       </div>
       <Alert v-if="error" tone="error" data-test="change-error">{{
         error

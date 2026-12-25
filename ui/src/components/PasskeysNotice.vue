@@ -39,6 +39,9 @@ const lines = computed(() => {
         ]
       : []),
     ...troubles.value.map((x) => x.words),
+    ...(s.address.oldCertificate
+      ? [t('passkeys.address.old', { at: when(s.address.changedAt ?? '') })]
+      : []),
     ...newPasskeys(s).map((p) =>
       t('passkeys.home.new', {
         device: p.deviceName,

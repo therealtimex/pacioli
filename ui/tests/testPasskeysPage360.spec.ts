@@ -75,7 +75,7 @@ const view = (more: Partial<PasskeysPageView> = {}): PasskeysPageView => ({
   },
   registered: true,
   asking: true,
-  passkeys: [passkey('PK-1')],
+  passkeys: [passkey('PK-1'), passkey('PK-2')],
   code: { endsAt: null },
   ...{ codeTaken: false, events: [] },
   damaged: null,
@@ -227,8 +227,19 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
   const ids = (more: Partial<PasskeysPageView>) =>
     passkeyTroubles((k) => k, view(more)).map((x) => `${x.id} ${x.level}`);
   const damaged = (reason: string) => ({ reason, words: 'x', traces: [] });
+  const two = [passkey('PK-1'), passkey('PK-2')];
   const copy = (canGoBack: boolean) => ({ links: 1, since: null, canGoBack });
-  t.deepEqual(ids({}), []);
+  t.deepEqual(ids({}), [], 'two passkeys and a code that works');
+  const one = (more = {}) => ({ passkeys: [two[0], passkey('PK-2', more)] });
+  for (const more of [{ counts: false }, { approverCredential: 'APC-1' }])
+    t.deepEqual(ids(one(more)), ['onlyOne attention'], Object.keys(more)[0]);
+  t.deepEqual(
+    ids({ ...one({ counts: false }), asking: false }),
+    [],
+    'no rule asks for one'
+  );
+  const endsAt = '2025-01-03T00:00:00.000Z';
+  t.deepEqual(ids({ code: { endsAt } }), ['codeEnds attention']);
   t.deepEqual(ids({ registered: false, passkeys: [], code: null }), []);
   t.deepEqual(
     ids({
@@ -258,11 +269,18 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
     'it hides no other damage'
   );
   t.deepEqual(ids({ damaged: damaged('CHANGED') }), ['damaged stop']);
+  const traces = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+    ...{ schemaName: 'AgentApproval', name: `APR-${n}` },
+  }));
+  const left = { ...damaged('NO_FIRST'), traces };
+  t.deepEqual(ids({ damaged: left }), ['damaged stop', 'traces stop']);
+  const names = passkeyTroubles(ses.t, view({ damaged: left }))[1].words;
+  t.ok(names.includes('APR-1, APR-2, APR-3, APR-4, APR-5, 2 more'), names);
   t.deepEqual(ids({ onlyInCopy: copy(true) }), ['copyHasMore attention']);
   t.deepEqual(ids({ onlyInCopy: copy(false) }), ['copyDiffers attention']);
   t.deepEqual(
     ids({
-      passkeys: [passkey('PK-1', { halfRevoked: true })],
+      passkeys: [passkey('PK-1', { halfRevoked: true }), two[1]],
       code: null,
       sameElsewhere: true,
     }),
@@ -284,7 +302,7 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
     'each once'
   );
   const at = (day: string) => new Date(`2025-${day}T00:00:00.000Z`);
-  t.equal(newPasskeys(view(), at('01-31')).length, 1);
+  t.equal(newPasskeys(view(), at('01-31')).length, 2);
   t.equal(newPasskeys(view(), at('02-02')).length, 0, 'after 30 days');
   const revoked = passkey('PK-1', { revokedAt: '2025-01-03' });
   t.equal(newPasskeys(view({ passkeys: [revoked] }), at('01-04')).length, 0);
@@ -362,8 +380,10 @@ test('360 page: the address and the certificate', async (t) => {
   }
   const old = view();
   old.address.oldCertificate = 'EE:FF';
+  old.address.changedAt = '2025-01-02T00:00:00.000Z';
   const two = await open(PAGE, old, { setApprovalSettings: {} });
   try {
+    t.ok(/2025/.exec(two.page.text('old-certificate')), 'since when');
     await two.type('approval-address-reason', 'It works');
     await two.click('old-certificate-end');
     t.deepEqual(two.of('setApprovalSettings')[0][1].approvalAddress, {
@@ -478,6 +498,19 @@ test('360 Home: what the owner should know of the passkeys', async (t) => {
     '1 change waits for a passkey',
   ])
     t.ok(said.text.includes(words), words);
+  const { address } = view();
+  const changedAt = '2025-01-02T00:00:00.000Z';
+  for (const [more, words] of [
+    [{ passkeys: [passkey('PK-1')] }, 'You have only one passkey.'],
+    [{ code: { endsAt: changedAt } }, 'was used and works only until 2025'],
+    [
+      { address: { ...address, oldCertificate: 'EE:FF', changedAt } },
+      'certificate was changed on 2025',
+    ],
+  ] as [Partial<PasskeysPageView>, string][]) {
+    const { text } = await home(view(more));
+    t.ok(text.includes(words), `${words} | ${text}`);
+  }
   const down = { ...UP, port: null, why: 'NO_LIST', problem: 'long words' };
   const other = await home(view({ listener: down }));
   t.ok(other.text.includes('can’t be used now'));

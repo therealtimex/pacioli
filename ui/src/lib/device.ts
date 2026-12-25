@@ -99,10 +99,14 @@ export const offered = (names: string[], last = lastUsed()) =>
   last !== null && names.includes(last) ? last : names[0] ?? null;
 
 type Tr = (key: string, params?: Record<string, string | number>) => string;
+/** Of what still tells of passkeys that are gone; the page has the count. */
+const TRACES_SHOWN = 5;
 /** What is wrong with a company's passkeys, in words, the worst first. */
 export function passkeyTroubles(
   t: Tr,
-  s: PasskeyState & Partial<Pick<PasskeysPageView, 'sameElsewhere'>>
+  s: PasskeyState &
+    Partial<Pick<PasskeysPageView, 'sameElsewhere'>> &
+    Partial<Pick<DeviceState, 'who'>>
 ): { id: string; level: 'stop' | 'attention'; words: string }[] {
   const out: ReturnType<typeof passkeyTroubles> = [];
   const add = (
@@ -113,18 +117,34 @@ export function passkeyTroubles(
   const isOlder = s.damaged?.reason === 'OLDER_FILE';
   if (s.damaged && !(isOlder && s.wentOn))
     add(s.fork ? 'fork' : isOlder ? 'olderFile' : 'damaged', 'stop');
+  // Of a company that never had one, too: somebody wrote it there then.
+  const left = s.damaged?.traces.map((x) => x.name) ?? [];
+  if (left.length) {
+    const more = left.length - TRACES_SHOWN;
+    const names = left.slice(0, TRACES_SHOWN);
+    if (more > 0) names.push(t('rules.newlyCovered.more', { count: more }));
+    add('traces', 'stop', { names: names.join(', ') });
+  }
   // Known, and it stays so in this file: said once, with what helps.
   if (s.wentOn)
     add('wentOn', 'attention', { at: when(s.wentOn.at), name: s.wentOn.by });
   if (s.onlyInCopy && !s.wentOn)
     add(s.onlyInCopy.canGoBack ? 'copyHasMore' : 'copyDiffers', 'attention');
   if (s.passkeys.some((p) => p.halfRevoked)) add('halfRevoked', 'attention');
-  // Without a code that works, a lost device locks its owner out.
-  if (s.registered && !s.damaged && !s.code)
-    add(
-      s.codeTaken ? 'codeTaken' : 'noCode',
-      s.codeTaken ? 'stop' : 'attention'
+  // Without a code that works, a lost device locks its owner out. Only they
+  // can make one: on another approver's own device it says nothing.
+  const isOwner = !s.who || s.who.approverCredential === 'owner';
+  if (isOwner && s.registered && !s.damaged) {
+    if (s.codeTaken) add('codeTaken', 'stop');
+    else if (!s.code) add('noCode', 'attention');
+    else if (s.code.endsAt)
+      add('codeEnds', 'attention', { at: when(s.code.endsAt) });
+    // Not on the device itself: the second one is added on another.
+    const own = s.passkeys.filter(
+      (p) => p.counts && p.approverCredential === 'owner'
     );
+    if (!s.who && s.asking && own.length === 1) add('onlyOne', 'attention');
+  }
   if (s.events.some((e) => e.action === 'passkeys_put_back'))
     add('putBack', 'attention');
   // Each passkey once, however often: the log has every time.

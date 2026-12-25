@@ -387,6 +387,48 @@ test('359 page: changing, removing, and taking it all back', async (t) => {
   t.end();
 });
 
+test('360 page: before the first rule that asks for a passkey, what is lost with them', async (t) => {
+  as('owner');
+  const passkey = (more = {}) => ({
+    ...{ counts: true, approverCredential: 'owner', ...more },
+  });
+  const askFor = async (passkeys: object[]) => {
+    const s = server(RULES);
+    s.is.passkeys = { registered: true, asking: false, passkeys };
+    const page = await open(s);
+    await click(page.byTest('rule-edit')[0]);
+    await call(page.one('rule-passkey'), 'onUpdate:modelValue', true);
+    await submit(page.one('rule-form'));
+    await click(page.one('rules-check'));
+    return page;
+  };
+  const one = await askFor([
+    passkey(),
+    passkey({ counts: false }),
+    passkey({ approverCredential: 'APC-0001' }),
+  ]);
+  try {
+    const said = one.text('rules-passkey-first');
+    for (const words of [
+      'If you lose all your passkeys and the recovery code',
+      'You can never again approve what needs a passkey, or change the rules',
+      'Keep the code on paper',
+      'You have only one passkey now.',
+    ])
+      t.ok(said.includes(words), words);
+  } finally {
+    one.unmount();
+  }
+  const two = await askFor([passkey(), passkey()]);
+  try {
+    t.equal(two.byTest('rules-passkey-first').length, 1, 'with two as well');
+    t.equal(two.byTest('rules-passkey-only').length, 0);
+  } finally {
+    two.unmount();
+  }
+  t.end();
+});
+
 test('360 page: a rule’s passkey stays when another rule changes; saving waits', async (t) => {
   as('owner');
   const [first, ...rest] = RULES.inForce!.rules;
@@ -412,6 +454,7 @@ test('360 page: a rule’s passkey stays when another rule changes; saving waits
     t.deepEqual([sent.passkey, sent.deviceBound], [true, true], 'both kept');
     t.ok(page.text('rules-notes').includes('the tax code or the VND rates'));
     t.equal(page.byTest('rules-asks-again').length, 0, 'it asks already');
+    t.equal(page.byTest('rules-passkey-first').length, 0, 'not the first');
     await type(page.one('rules-reason'), 'One less');
     s.is.refuse = new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
       change: 'CHG-000003',

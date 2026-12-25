@@ -29,6 +29,7 @@ import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -454,8 +455,12 @@ async function done(words: string) {
                       autocomplete="off"
                       spellcheck="false"
                       :aria-invalid="tried === 'recover' && !code.trim()"
+                      aria-describedby="device-code-help"
                       data-test="device-code"
                     />
+                    <HelpText id="device-code-help">{{
+                      t('device.code.safe')
+                    }}</HelpText>
                   </div>
                   <Button
                     variant="outline"

@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import type { PasskeyState } from '../lib/device';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
+import { when } from '../lib/format';
 import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -127,7 +128,7 @@ const save = () =>
       class="text-sm"
       data-test="old-certificate"
     >
-      {{ t('passkeys.address.old') }}
+      {{ t('passkeys.address.old', { at: when(address.changedAt ?? '') }) }}
     </p>
     <div class="space-y-1">
       <Label for="approval-address-reason">{{
