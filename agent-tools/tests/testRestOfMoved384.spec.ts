@@ -539,15 +539,23 @@ test('what the agent hears where a wrong return stands before the last one', asy
 
 test('less on purpose after a wrong one is no error, and is said', async (t) => {
   const s = await shop();
-  const c = await changed(s, CASES[0], true);
+  const c = await changed(
+    s,
+    { name: 'a change', rows: [{ tax: OUT10 }], change: price },
+    true
+  );
   t.equal(await c.putBack(), null);
   const from = (await s.doc('SalesInvoice', c.invoice.name!)) as Invoice;
   const doc = withReturnReason((await from.getReturnDoc()) as Invoice);
-  await doc.items![0].set('rate', s.fyo.pesa(80000));
+  await doc.items![0].set('setItemDiscountAmount', false);
+  await doc.items![0].set('itemDiscountPercent', 20);
   t.equal(await s.refusal(doc.sync()), 'not refused');
   t.ok(-doc.grandTotal!.float < c.open, 'it gives back less');
   const said = await returnNote(doc);
   t.match(said!.words.en, /Nothing of .* is left .* of .* is given back/);
+  await s.post('SalesInvoice', doc.name!);
+  const posted = (await s.doc('SalesInvoice', doc.name!)) as Invoice;
+  t.ok(posted.submitted, 'and it posts, once a person has approved it');
 });
 
 test('a line above zero on the last return is said', async (t) => {
