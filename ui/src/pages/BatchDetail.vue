@@ -77,6 +77,12 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
 import { couponShortWords } from '../lib/couponUses';
+import {
+  changedWhileOpenAbove,
+  noProofWords,
+  pricesPaidAbove,
+} from '../lib/tillPrices';
+import TillPricesNotice from '../components/TillPricesNotice.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
 import { rulesRefusal } from '../lib/rulesRefused';
@@ -151,6 +157,10 @@ const props = defineProps<{ id: string }>();
 const batch = ref<Batch | null>(null);
 /** ui r166: not-current items that changed, and year-end closes out of date. */
 const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
+/** Issue 325: why a till's sales can't be taken as paid, and the way out. */
+const noProof = computed(() =>
+  batch.value ? noProofWords(batch.value, t) : []
+);
 /** Issue 354: the ones it no longer covers for a known cause. */
 const causes = computed(() => batch.value?.staleCauses ?? []);
 /** The other changed ones, listed as before. */
@@ -931,7 +941,16 @@ const typeName = (
             <div v-else-if="r === 'changed'" data-test="not-current">
               <StaleCauseNote v-if="causes.length" :items="causes" />
               <p v-if="changedOtherwise.length" class="font-semibold">
-                {{ t('batch.notCurrent', { count: changedOtherwise.length }) }}
+                {{
+                  t(
+                    noProof.length
+                      ? 'tillPrices.notCurrent'
+                      : 'batch.notCurrent',
+                    {
+                      count: changedOtherwise.length,
+                    }
+                  )
+                }}
               </p>
               <ul v-if="changedOtherwise.length" class="list-disc pl-5">
                 <li
@@ -957,6 +976,15 @@ const typeName = (
                   >
                 </li>
               </ul>
+              <!-- Issue 325: why a till's sale isn't taken as paid. -->
+              <p
+                v-for="line in noProof"
+                :key="line"
+                class="break-words"
+                data-test="no-proof"
+              >
+                {{ line }}
+              </p>
             </div>
             <!-- Issue 327: too few uses of a coupon left, and the way out. -->
             <div v-else-if="r === 'couponsShort'" data-test="coupons-short">
@@ -1235,6 +1263,19 @@ const typeName = (
               {{ batch.requestReason }}
             </p>
           </Card>
+          <!-- Issue 325: a till's sales at the prices their customers paid. -->
+          <TillPricesNotice
+            v-if="batch.changedWhileOpen"
+            :open="batch.changedWhileOpen"
+            :decided="!!batch.decision"
+            :posted="batch.effectiveStatus === 'posted'"
+          />
+          <TillPricesNotice
+            v-if="batch.pricesPaid"
+            :paid="batch.pricesPaid"
+            :decided="!!batch.decision"
+            :posted="batch.effectiveStatus === 'posted'"
+          />
           <!-- Issue 326: as the single approval's, one row per bill. -->
           <BeforeItsBillNotice
             v-if="batch.beforeItsBill"
@@ -1894,6 +1935,27 @@ const typeName = (
               :documents="batch.items ?? []"
               batch
             />
+            <!-- Issue 325: the notices are far from here on a wide screen. -->
+            <template v-if="!batch.decision && !reader && !superseded">
+              <NoticeAbove
+                v-if="batch.changedWhileOpen?.length"
+                :title="t('tillPrices.open.title')"
+                :text="
+                  changedWhileOpenAbove(
+                    batch.changedWhileOpen,
+                    { t, tn },
+                    companyCurrency
+                  )
+                "
+                target="till-prices-open-heading"
+              />
+              <NoticeAbove
+                v-if="batch.pricesPaid?.length && !blockers.length"
+                :title="t('tillPrices.title')"
+                :text="pricesPaidAbove(batch.pricesPaid, { t, tn })"
+                target="till-prices-paid-heading"
+              />
+            </template>
             <!-- Issue 326: the notice is far from here on a wide screen. -->
             <NoticeAbove
               v-if="

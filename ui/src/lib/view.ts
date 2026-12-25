@@ -573,6 +573,12 @@ export interface PostsToDisabled {
   accounts: string[];
 }
 
+/** Issue 325: a price rule's discount, as a till's sales had it. */
+export interface TillDiscount {
+  kind: 'percentage' | 'rate' | 'amount' | 'freeItems';
+  value: string;
+}
+
 export interface Batch extends RulesView {
   /** Issue 263: apart by a payment's rounding alone, proved by the server. */
   roundedApart?: { difference: string };
@@ -641,6 +647,39 @@ export interface Batch extends RulesView {
     distributionStale?: Approval['distributionStale'];
     /** Issue 354: only because an entry before it can't be posted now. */
     afterRefused?: true;
+    /** Issue 325: why a till sale can't be taken at the price paid. */
+    noProof?: 'noRecord' | 'saleChanged' | null;
+  }[];
+  /** Issue 325: changed after the till's sales, which post as paid. */
+  pricesPaid?: {
+    kind: 'rule' | 'coupon' | 'loyaltyProgram';
+    name: string;
+    title: string;
+    item: string | null;
+    atSale: TillDiscount | null;
+    now: {
+      state: 'changed' | 'off' | 'notApplicable';
+      discount: TillDiscount | null;
+    };
+    changedAt: string | null;
+    changedBy: string | null;
+    sales: string[];
+    total: string;
+  }[];
+  /** Issue 325: rules made or changed while the till was open. */
+  changedWhileOpen?: {
+    name: string;
+    title: string;
+    item: string;
+    changedAt: string;
+    changedBy: string | null;
+    before: TillDiscount | null;
+    isNew: boolean;
+    atSale: TillDiscount;
+    sales: string[];
+    firstSaleAt: string;
+    /** Below zero: more. */
+    lessPaid: string | null;
   }[];
   /** Issue 327: a till's coupons with too few uses left for its sales. */
   couponsShort?: {
