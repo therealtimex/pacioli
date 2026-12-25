@@ -38,6 +38,7 @@ import {
   companies,
   mainCompany,
   mainRefusal,
+  needsOf,
 } from '../companies';
 import {
   archiveCompany,
@@ -253,6 +254,7 @@ async function list(ctx: RouteContext) {
                 id: MAIN_COMPANY,
                 reason: mainRefusal()?.shownAs,
                 message: mainRefusal()?.message,
+                ...needsOf(mainRefusal()),
               },
             ]
           : []),

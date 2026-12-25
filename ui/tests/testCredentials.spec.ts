@@ -829,6 +829,8 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
   // right: signed in, and the guard (testRouteGuard387) sends the owner to
   // the company list. Without a refusal a 409 there is still an error.
   const ACME_TOKEN = `pacioli-approver-${'0'.repeat(63)}e`;
+  // v0.4.59: one of main's own people, whose sign-in is in main's file.
+  const MAIN_VIEWER = `pacioli-viewer-${'0'.repeat(63)}f`;
   const person = {
     [OWNER_TOKEN]: { kind: 'owner', name: null, credential: 'owner' },
     [ACME_TOKEN]: {
@@ -842,6 +844,13 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
     session: async (tk: string) => {
       asked.push('session');
       const p = person[tk];
+      if (!p)
+        throw new ApiError(
+          401,
+          'viewer_token_invalid',
+          "This viewer sign-in was revoked or isn't known: ask the owner for a new one",
+          null
+        );
       return { company: null, role: 'approver', person: p };
     },
     check: async () => {
@@ -862,6 +871,8 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
     [OWNER_TOKEN, true],
     [ACME_TOKEN, true],
     [OWNER_TOKEN, false],
+    [MAIN_VIEWER, true],
+    [MAIN_VIEWER, false],
   ] as const) {
     ses().signOut();
     asked.length = 0;
@@ -894,6 +905,7 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
         credential: ses().session.token ? ses().session.credential : null,
         at: page.route().name,
         error: page.text('signin-error').includes('CONFLICT'),
+        said: page.text('signin-error'),
       });
     } finally {
       page.unmount();
@@ -908,6 +920,7 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
       credential: 'owner',
       at: 'home',
       error: false,
+      said: '',
     },
     'main refused, the owner: the notice and the form; the check’s 409 means a right key: signed in'
   );
@@ -920,6 +933,17 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
     [out[2].form, out[2].signedIn, out[2].error],
     [[0, 1], false, true],
     'main open: a 409 at the check is still an error, not a sign-in'
+  );
+  const en = words('en');
+  t.deepEqual(
+    [out[3].signedIn, out[3].said, out[4].signedIn, out[4].said],
+    [
+      false,
+      en['signin.mainRefused.people'],
+      false,
+      en['credentials.refused.viewerTokenInvalid'],
+    ],
+    'v0.4.59: main refused, one of its viewers: why the key isn’t known now; main open: revoked or not known, as before'
   );
   forgetCompiled();
   ses().signOut();

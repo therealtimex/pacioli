@@ -210,7 +210,14 @@ test('issue 387: while main is refused the sign-in page says why, the form under
     string,
     string
   >;
-  const page = (refusal: { code: string; reason: string } | null) =>
+  const page = (
+    refusal: {
+      code: string;
+      reason: string;
+      needs?: string;
+      others: boolean;
+    } | null
+  ) =>
     mountPage(path.join(__dirname, '../src/pages/SignIn.vue'), {
       route: '/signin',
       mocks: {
@@ -225,27 +232,69 @@ test('issue 387: while main is refused the sign-in page says why, the form under
         },
       },
     });
-  for (const [code, reason, key, shown] of [
-    ['newer_file', 'newer_file', 'newer_file', 'Code: newer_file'],
-    ['whatif_copy', 'marker', 'whatif_copy', 'Code: whatif_copy, marker'],
-    ['a_later_code', 'a_later_code', 'unknown', 'Code: a_later_code'],
-  ]) {
-    const p = await page({ code, reason });
+  // v0.4.59: a newer file names its version (Product/UX: no number the
+  // page doesn't show); the other companies' line only when there are.
+  const needs = en['signin.mainRefused.newerFileNeeds'].replace(
+    '{needs}',
+    '0.4.99'
+  );
+  for (const [code, reason, words, shown, others, version] of [
+    ['newer_file', 'newer_file', needs, 'Code: newer_file', true, '0.4.99'],
+    [
+      'newer_file',
+      'newer_file',
+      en['signin.mainRefused.newer_file'],
+      'Code: newer_file',
+      false,
+      undefined,
+    ],
+    [
+      'whatif_copy',
+      'marker',
+      en['signin.mainRefused.whatif_copy'],
+      'Code: whatif_copy, marker',
+      true,
+      undefined,
+    ],
+    [
+      'a_later_code',
+      'a_later_code',
+      en['signin.mainRefused.unknown'],
+      'Code: a_later_code',
+      false,
+      undefined,
+    ],
+  ] as const) {
+    const p = await page({
+      code,
+      reason,
+      others,
+      ...(version ? { needs: version } : {}),
+    });
     try {
       await settle();
       t.deepEqual(
         {
-          words:
-            p.text('signin-main-refused-code') === shown &&
-            p
-              .text('signin-main-refused')
-              .startsWith(en[`signin.mainRefused.${key}`]),
+          words: p.text('signin-main-refused-words'),
+          code: p.text('signin-main-refused-code'),
+          others: p.byTest('signin-main-refused-others').length,
           key: p.byTest('token').length,
           name: p.byTest('name').length,
           where: p.byTest('signin-where').length,
         },
-        { words: true, key: 1, name: 1, where: 1 },
-        `${code}: its words and "${shown}"; the key, the name and "Where is it?" under them`
+        {
+          words,
+          code: shown,
+          others: others ? 1 : 0,
+          key: 1,
+          name: 1,
+          where: 1,
+        },
+        `${code}${
+          version ? ` ${version}` : ''
+        }: its words and "${shown}", the other companies' line ${
+          others ? 'shown' : 'not shown'
+        }; the key, the name and "Where is it?" under them`
       );
     } finally {
       p.unmount();

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Sign-in names the version a company's file needs, and why a key isn't known** (Refs #387). When the company's file needs a later Pacioli, sign-in and the company list now name that version, and say to install it or a later one when there is one. Before, sign-in said the company list names the version, and it didn't. A key of one of the company's own approvers, viewers or cashiers isn't known while the file can't be opened: sign-in now says so, and that their keys work again once it opens, where it said to ask the owner for a new key. The line that the other companies' keys sign in as usual shows only when there are other companies.

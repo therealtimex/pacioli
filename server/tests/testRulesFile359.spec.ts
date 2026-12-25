@@ -220,12 +220,18 @@ test('359: a file that needs a later Pacioli', async (t) => {
     const before = folder(dir, beside);
     await start();
     t.deepEqual(folder(dir, beside), before, `${version}: nothing written`);
-    const refused = { code: 'newer_file', reason: 'newer_file' };
+    // Issue 387 (v0.4.59): with the version the file asks for.
+    const refused = {
+      code: 'newer_file',
+      reason: 'newer_file',
+      needs: version,
+    };
     for (const p of ['/health', '/api/health'])
       t.deepEqual((await call('GET', p)).json.mainRefused, refused, p);
     const list = await call('GET', '/api/companies');
-    const { message, reason: why } = list.json.broken[0];
+    const { message, reason: why, needs: listed } = list.json.broken[0];
     t.equal(why, 'newer_file');
+    t.equal(listed, version, 'the list names the version it asks for');
     t.ok(
       message.startsWith(
         `This company file needs Pacioli ${version} or later, and this is `
@@ -264,8 +270,9 @@ test('359: the same in a further company, open or archived', async (t) => {
   await start();
   const { broken } = (await call('GET', '/api/companies')).json;
   t.deepEqual(
-    broken.map((b: Any) => [b.id, b.reason]),
-    [['acme', 'newer_file']]
+    broken.map((b: Any) => [b.id, b.reason, b.needs]),
+    [['acme', 'newer_file', '99.0.0']],
+    'issue 387 (v0.4.59): with the version it asks for'
   );
   t.equal(await state(), 'in force 2: 200', 'main goes on');
   await stop();

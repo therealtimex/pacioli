@@ -130,6 +130,28 @@ export function setMainRefusal(refusal: RefusedFile | null): void {
 }
 
 /**
+ * What /health tells anybody of main's refusal: no path or evidence without
+ * a token, the reason only, and (issue 387, v0.4.59) for a file that needs
+ * a later Pacioli, the version it asks for, so sign-in can name it.
+ */
+export function refusalShown(refused: RefusedFile): {
+  code: RefusedFile['shownAs'];
+  reason: RefusedFile['reason'];
+  needs?: string;
+} {
+  return {
+    code: refused.shownAs,
+    reason: refused.reason,
+    ...needsOf(refused),
+  };
+}
+
+/** Issue 387: `{ needs }` for a file that needs a later Pacioli, else `{}`. */
+export function needsOf(refused: RefusedFile | null): { needs?: string } {
+  return refused && 'needs' in refused ? { needs: refused.needs } : {};
+}
+
+/**
  * lead r82 (#46): the companies are opening: main, then the folders beside
  * it, at boot or after the setup page. Until every folder has opened or
  * been refused, only main is registered, so a further company's token

@@ -16,6 +16,7 @@ import { api } from '../lib/useApi';
 import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
 import {
   credentialRefusalKey,
+  isCredentialTokenInvalid,
   pageMayOpen,
   personShapeOf,
   VIEWER_HOME,
@@ -52,6 +53,12 @@ const refusalKey = computed(() => {
     ? (code as typeof REFUSED_CODES[number])
     : 'unknown';
 });
+// Issue 387 (v0.4.59): a newer file names the version it asks for.
+const refusalWords = computed(() =>
+  refusalKey.value === 'newer_file' && refusal.value?.needs
+    ? t('signin.mainRefused.newerFileNeeds', { needs: refusal.value.needs })
+    : t(`signin.mainRefused.${refusalKey.value}`)
+);
 onMounted(async () => {
   refusal.value = await mainRefusal();
 });
@@ -191,6 +198,19 @@ async function submit() {
     tokenInput.value = '';
     await router.replace(next);
   } catch (err) {
+    // Issue 387 (v0.4.59): while main's file is refused, its own people's
+    // keys aren't known (their sign-ins are in that file): say why.
+    if (
+      refusal.value &&
+      err instanceof ApiError &&
+      (isCredentialTokenInvalid(err.code) ||
+        err.code === 'cashier_token_invalid')
+    ) {
+      error.value = t('signin.mainRefused.people');
+      errorField.value = 'token';
+      void focusMarked();
+      return;
+    }
     const cashierWords =
       err instanceof ApiError
         ? cashierRefusalKey(err.code) ?? credentialRefusalKey(err.code)
@@ -244,7 +264,10 @@ async function submit() {
         data-test="signin-main-refused"
         :data-code="refusal.code"
       >
-        <p>{{ t(`signin.mainRefused.${refusalKey}`) }}</p>
+        <p data-test="signin-main-refused-words">{{ refusalWords }}</p>
+        <p v-if="refusal.others" data-test="signin-main-refused-others">
+          {{ t('signin.mainRefused.others') }}
+        </p>
         <p class="text-sm text-text-muted" data-test="signin-main-refused-code">
           {{ t('signin.mainRefused.code', { code: refusalCode }) }}
         </p>

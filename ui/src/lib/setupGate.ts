@@ -23,6 +23,10 @@ let refused: Promise<MainRefusal | null> | null = null;
 export interface MainRefusal {
   code: string;
   reason: string;
+  /** Issue 387 (v0.4.59): the version a newer file asks for. */
+  needs?: string;
+  /** Other companies are open here (health says so only when there are). */
+  others: boolean;
 }
 
 /**
@@ -34,7 +38,11 @@ export function mainRefusal(): Promise<MainRefusal | null> {
     // A server (or a page's stand-in) that doesn't say: no refusal.
     refused = Promise.resolve()
       .then(() => api.health())
-      .then((h) => h.mainRefused ?? null)
+      .then((h) =>
+        h.mainRefused
+          ? { ...h.mainRefused, others: (h.companies ?? 0) > 1 }
+          : null
+      )
       .catch(() => null);
   return refused;
 }

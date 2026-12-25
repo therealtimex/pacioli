@@ -42,6 +42,8 @@ const saved = {
 };
 let running: RunningServer;
 let acme = { approverToken: '', agentToken: '' };
+/** Issue 387 (v0.4.59): one of main's own people, a viewer. */
+let mainViewer = '';
 const copies: Record<string, string> = {};
 let seq = 0;
 
@@ -122,6 +124,15 @@ test('what-if (server): copies of main and of a further company, each in its own
     approverToken: made.json.approverToken as string,
     agentToken: made.json.agentToken as string,
   };
+  const viewer = await call('POST', '/api/approvals/credentials', MAIN_TOKEN, {
+    kind: 'viewer',
+    fullName: 'Board Member',
+    approverId: 'owner',
+    approverKind: 'human',
+    reason: 'issue 387: one of main’s own people',
+  });
+  t.equal(viewer.status, 201, 'a viewer of main');
+  mainViewer = viewer.json.token as string;
   const before = await ids();
   const m = await write('create_whatif', MAIN_AGENT, {
     name: 'Main plan',
@@ -401,6 +412,14 @@ test('what-if (server): main restored from a copy (PACIOLI_DB at it): the server
     MAIN_TOKEN
   );
   const acmeSession = await call('GET', '/api/session', acme.approverToken);
+  // Issue 387 (v0.4.59): main's own people are in main's file, which isn't
+  // open: their keys are "not known" until it opens (sign-in says why).
+  const viewerSession = await call('GET', '/api/session', mainViewer);
+  t.deepEqual(
+    [viewerSession.status, (viewerSession.json.error as Any)?.code],
+    [401, 'viewer_token_invalid'],
+    'issue 387: a viewer of main: not known while main is refused'
+  );
   t.deepEqual(
     [
       ownerSession.status,

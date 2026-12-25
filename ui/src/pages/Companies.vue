@@ -155,9 +155,12 @@ const view = computed<CompaniesView | null>(() => list.data.value);
 const listState = computed(() =>
   view.value ? 'ready' : list.error.value ? 'error' : 'loading'
 );
-const brokenWords = (reason: string) => {
-  const k = brokenReasonKey(reason);
-  return k ? t(k) : reason;
+const brokenWords = (b: { reason: string; needs?: string }) => {
+  // Issue 387 (v0.4.59): a newer file names the version it asks for.
+  if (b.reason === 'newer_file' && b.needs)
+    return t('companies.broken.newerFileNeeds', { needs: b.needs });
+  const k = brokenReasonKey(b.reason);
+  return k ? t(k) : b.reason;
 };
 /**
  * #83 P4 (Product/UX on 727d3146): the count spans the alert's reasons, so
@@ -1157,7 +1160,7 @@ function switchCompany() {
                     data-test="companies-broken-row"
                   >
                     <span class="id">{{ b.id }}:</span>{{ ' '
-                    }}{{ brokenWords(b.reason) }}
+                    }}{{ brokenWords(b) }}
                   </li>
                 </ul>
               </div>

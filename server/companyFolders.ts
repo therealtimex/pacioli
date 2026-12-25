@@ -63,6 +63,8 @@ export type BrokenReason =
 const broken = new Map<string, BrokenReason>();
 /** Why a refused file isn't opened, in words, and the way out. */
 const brokenWhy = new Map<string, string>();
+/** Issue 387 (v0.4.59): the version a refused file asks for. */
+const brokenNeeds = new Map<string, string>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
 export function companiesRoot(): string | null {
@@ -326,6 +328,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
   loadWorkspaceBindings();
   broken.clear();
   brokenWhy.clear();
+  brokenNeeds.clear();
   archived.clear();
   resetRefusedTokens();
   if (!fs.existsSync(root)) return;
@@ -407,6 +410,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
         e instanceof WhatIfFileError || e instanceof NewerFileError;
       broken.set(id, refused ? e.shownAs : 'open_failed');
       if (refused) brokenWhy.set(id, e.message);
+      if (e instanceof NewerFileError) brokenNeeds.set(id, e.needs);
       logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
     }
@@ -441,6 +445,7 @@ export function brokenCompanies(): {
   id: string;
   reason: BrokenReason;
   message?: string;
+  needs?: string;
 }[] {
   // verifier-2 r61 note 1 (lead r74): a folder moved aside since the boot
   // (a copy, before an unarchive) is no longer listed. Its tokens stay
@@ -451,7 +456,13 @@ export function brokenCompanies(): {
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, reason]) => {
       const message = brokenWhy.get(id);
-      return message ? { id, reason, message } : { id, reason };
+      const needs = brokenNeeds.get(id);
+      return {
+        id,
+        reason,
+        ...(message ? { message } : {}),
+        ...(needs ? { needs } : {}),
+      };
     });
 }
 
@@ -530,6 +541,7 @@ export function resetCompanyFolders(): void {
   agentKeys.clear();
   broken.clear();
   brokenWhy.clear();
+  brokenNeeds.clear();
   archived.clear();
   resetRefusedTokens();
 }

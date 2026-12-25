@@ -94,8 +94,13 @@ export interface Health {
   status: string;
   company?: { name: string; country: string; currency: string };
   approvals?: { approverConfigured: boolean };
-  /** Issue 234: main's file was refused as a what-if copy (reason only). */
-  mainRefused?: { code: string; reason: string };
+  /**
+   * Issue 234: main's file was refused as a what-if copy (reason only);
+   * issue 387 (v0.4.59): for a file that needs a later Pacioli, the version.
+   */
+  mainRefused?: { code: string; reason: string; needs?: string };
+  /** How many companies are open, given only when there are more than one. */
+  companies?: number;
 }
 
 type Fetch = typeof fetch;

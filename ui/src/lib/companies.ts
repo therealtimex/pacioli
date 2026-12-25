@@ -172,7 +172,8 @@ export interface ListedCompany extends SessionCompany {
 export interface CompaniesView {
   owner: boolean;
   companies: ListedCompany[];
-  broken: { id: string; reason: BrokenReason | string }[];
+  /** Issue 387 (v0.4.59): `needs`, the version a newer file asks for. */
+  broken: { id: string; reason: BrokenReason | string; needs?: string }[];
   /** #64, the owner's list only. */
   archived?: ArchivedCompany[];
   /** #64, the owner's list only: New company's countries, with defaults. */

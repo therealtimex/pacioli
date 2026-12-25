@@ -6,7 +6,7 @@
  */
 import { automaticBackups } from 'backend/database/backupRoom';
 import packageJson from '../../package.json';
-import { companies, companiesOpening, mainRefusal } from '../companies';
+import { companies, companiesOpening, mainRefusal, refusalShown } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -62,7 +62,7 @@ function health(ctx: RouteContext) {
   // (the reason only: no path or evidence without a token).
   const refused = mainRefusal();
   if (refused && !companiesOpening()) {
-    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, mainRefused: { code: refused.shownAs, reason: refused.reason }, ...(companies().length > 1 ? { companies: companies().length } : {}), approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, mainRefused: refusalShown(refused), ...(companies().length > 1 ? { companies: companies().length } : {}), approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
     return;
   }
   if (!isCoreReady()) {

@@ -53,12 +53,18 @@ export default language({
 
     'signin.title': 'Đăng nhập',
     'signin.mainRefused.whatif_copy':
-      'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+      'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty.',
     'signin.mainRefused.newer_file':
-      'Tệp của công ty này cần một phiên bản Pacioli mới hơn. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cần phiên bản nào. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+      'Tệp của công ty này cần một phiên bản Pacioli mới hơn bản này. Tệp chưa bị thay đổi gì. Hãy cài một phiên bản hỗ trợ tệp này khi đã có, và tệp sẽ mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được vào danh sách công ty.',
     'signin.mainRefused.code': 'Mã lỗi: {code}',
     'signin.mainRefused.unknown':
-      'Tệp của công ty này hiện không mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết lý do. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+      'Tệp của công ty này hiện không mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết lý do.',
+    'signin.mainRefused.newerFileNeeds':
+      'Tệp của công ty này cần Pacioli {needs} trở lên. Tệp chưa bị thay đổi gì. Hãy cài phiên bản đó hoặc mới hơn khi đã có, và tệp sẽ mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được vào danh sách công ty.',
+    'signin.mainRefused.others':
+      'Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+    'signin.mainRefused.people':
+      'Mã này không được nhận ra. Khi tệp của công ty này chưa mở được, chỉ mã của chủ doanh nghiệp đăng nhập được vào công ty: mã của người duyệt, người xem và thu ngân sẽ dùng lại được khi tệp mở. Nếu đây là mã của một công ty khác ở đây thì mã đã bị thu hồi: hãy xin chủ doanh nghiệp của công ty đó mã mới.',
     'signin.intro':
       'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người duyệt. Agent không bao giờ có mã này.',
     'signin.where.file':
@@ -6587,7 +6593,7 @@ export default language({
     'rules.request.counted.debits':
       'Số được tính: tổng phát sinh Nợ, {amount}.',
     'rules.request.counted.moneyOut':
-      'Số được tính: số tiền chi ra từ tài khoản ngân hàng và tiền mặt, {amount}.',
+      'Số được tính: số tiền chi ra từ tài khoản ngân hàng và tiền mặt, {amount}, kể cả khoản chuyển giữa hai tài khoản đó.',
     'rules.request.counted.moneyIn':
       'Số được tính: số tiền thu vào tài khoản ngân hàng và tiền mặt, {amount}.',
     'rules.request.unknown':
@@ -10931,7 +10937,9 @@ export default language({
     'companies.broken.whatif_copy':
       'tệp của nó là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty: hãy đặt lại tệp sổ sách của chính công ty, hoặc khôi phục từ một bản sao lưu (backups/)',
     'companies.broken.newer_file':
-      'tệp của nó cần một phiên bản Pacioli mới hơn: hãy cài bản mới nhất để mở. Tệp chưa bị thay đổi gì',
+      'tệp của nó cần một phiên bản Pacioli mới hơn bản này: hãy cài một phiên bản hỗ trợ tệp này khi đã có để mở. Tệp chưa bị thay đổi gì',
+    'companies.broken.newerFileNeeds':
+      'tệp của nó cần Pacioli {needs} trở lên: hãy cài phiên bản đó hoặc mới hơn khi đã có để mở. Tệp chưa bị thay đổi gì',
     'companies.made': 'Đã tạo {name}.',
     'companies.token.approverToken': 'Mã người duyệt của công ty',
     'companies.token.approverTokenHelp':
@@ -11053,7 +11061,7 @@ export default language({
     'companies.refused.whatIfCopy':
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty, nên chưa mở gì. Hãy đặt lại tệp sổ sách của chính công ty rồi mở lại.',
     'companies.refused.newerFile':
-      'Tệp của công ty này cần một phiên bản Pacioli mới hơn nên chưa mở và chưa thay đổi gì. Hãy cài bản mới nhất rồi mở lại.',
+      'Tệp của công ty này cần một phiên bản Pacioli mới hơn nên chưa mở và chưa thay đổi gì. Hãy cài một phiên bản hỗ trợ tệp này khi đã có, rồi mở lại.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'Pacioli không thể giữ tên không gian làm việc này: chỉ dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự.',

@@ -54,12 +54,18 @@ export default language({
 
     'signin.title': 'Sign in',
     'signin.mainRefused.whatif_copy':
-      'This company’s file is a what-if copy, which never opens as a company’s books. The owner’s key still signs in, and the company list says how to put the company’s own file back. Keys for the other companies here sign in as usual.',
+      'This company’s file is a what-if copy, which never opens as a company’s books. Nothing in the file was changed. The owner’s key still signs in, and the company list says how to put the company’s own file back.',
     'signin.mainRefused.newer_file':
-      'This company’s file needs a later version of Pacioli. Nothing in the file was changed. The owner’s key still signs in, and the company list says which version. Keys for the other companies here sign in as usual.',
+      'This company’s file needs a later version of Pacioli than this one. Nothing in the file was changed. Install a version that supports this file, when there is one, and it opens. The owner’s key still signs in to the company list.',
     'signin.mainRefused.code': 'Code: {code}',
     'signin.mainRefused.unknown':
-      'This company’s file can’t be opened now. The owner’s key still signs in, and the company list says why. Keys for the other companies here sign in as usual.',
+      'This company’s file can’t be opened now. The owner’s key still signs in, and the company list says why.',
+    'signin.mainRefused.newerFileNeeds':
+      'This company’s file needs Pacioli {needs} or later. Nothing in the file was changed. Install that version or a later one, when there is one, and it opens. The owner’s key still signs in to the company list.',
+    'signin.mainRefused.others':
+      'Keys for the other companies here sign in as usual.',
+    'signin.mainRefused.people':
+      'This key isn’t known. While this company’s file can’t be opened, only the owner’s key signs in to it: the keys of its approvers, viewers and cashiers work again once it opens. If the key is for another company here, it was revoked: ask that company’s owner for a new one.',
     'signin.intro':
       'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver key. The agent never has this key.',
     'signin.where.file':
@@ -6731,7 +6737,7 @@ export default language({
     'rules.request.counted.debits':
       'Counted: the debits, {amount}.',
     'rules.request.counted.moneyOut':
-      'Counted: what it takes from the bank and cash accounts, {amount}.',
+      'Counted: what it takes from the bank and cash accounts, {amount}, a move between two of them too.',
     'rules.request.counted.moneyIn':
       'Counted: what it brings into the bank and cash accounts, {amount}.',
     'rules.request.unknown':
@@ -11171,7 +11177,9 @@ export default language({
     'companies.broken.whatif_copy':
       'its file is a what-if copy, which never opens as a company’s books: put the company’s own file back, or restore it from a backup (backups/)',
     'companies.broken.newer_file':
-      'its file needs a later version of Pacioli: install the newest one, and it opens. Nothing in the file was changed',
+      'its file needs a later version of Pacioli than this one: install a version that supports this file, when there is one, and it opens. Nothing in the file was changed',
+    'companies.broken.newerFileNeeds':
+      'its file needs Pacioli {needs} or later: install that version or a later one, when there is one, and it opens. Nothing in the file was changed',
     'companies.made': '{name} is made.',
     'companies.token.approverToken': 'Its approver key',
     'companies.token.approverTokenHelp':
@@ -11295,7 +11303,7 @@ export default language({
     'companies.refused.whatIfCopy':
       'This company’s file is a what-if copy, which never opens as a company’s books, so nothing was opened. Put the company’s own file back, then unarchive again.',
     'companies.refused.newerFile':
-      'This company’s file needs a later version of Pacioli, so nothing was opened or changed. Install the newest one, then unarchive again.',
+      'This company’s file needs a later version of Pacioli, so nothing was opened or changed. Install a version that supports this file, when there is one, then unarchive again.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'That isn’t a workspace name Pacioli can keep: use letters, digits, dots, dashes or underscores, at most 100 characters.',

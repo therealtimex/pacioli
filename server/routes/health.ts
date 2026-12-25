@@ -1,5 +1,10 @@
 import { companySetupPending } from '../companySetup';
-import { companies, companiesOpening, mainRefusal } from '../companies';
+import {
+  companies,
+  companiesOpening,
+  mainRefusal,
+  refusalShown,
+} from '../companies';
 import { getCoreInfo, isCoreReady } from '../core';
 import { HttpError, Router } from '../http';
 
@@ -18,7 +23,7 @@ export function register(router: Router) {
       if (refused && !companiesOpening())
         return {
           ok: true,
-          mainRefused: { code: refused.shownAs, reason: refused.reason },
+          mainRefused: refusalShown(refused),
           ...(companies().length > 1 ? { companies: companies().length } : {}),
         };
       if (!isCoreReady()) {
