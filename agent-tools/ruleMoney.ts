@@ -263,11 +263,40 @@ export async function heldBeyond(
   return first;
 }
 
+/**
+ * Issue 378: the same for an entry that was asked for or posted before the
+ * judged one. A posted one is set against what the account held when it
+ * posted, by when its ledger rows were written.
+ */
+export async function tookMoreThanHeld(
+  fyo: Fyo,
+  d: { schemaName: string; name: string },
+  content: Raw,
+  banks: ReadonlySet<string>,
+  posted: boolean
+): Promise<boolean> {
+  const lines = Array.isArray(content.accounts)
+    ? (content.accounts as Raw[])
+    : [];
+  const taken = foreignTaken(fyo, lines, banks);
+  if (!posted || !taken)
+    return (await heldBeyond(fyo, d, taken, new Map())) !== null;
+  for (const [account, amount] of taken) {
+    if (amount <= ZERO) continue;
+    const { since } = await ledgerOf(fyo, account);
+    const held = since.get(`${d.schemaName}\u0000${d.name}`);
+    if (held === undefined || held === null || amount > held) return true;
+  }
+  return false;
+}
+
 /** An account's foreign balance, and each document's part of it. */
 export interface Ledger {
   currency: string;
   total: Units | null;
   byDocument: Map<string, Units | null>;
+  /** What it held as each document posted; null: can't be read. */
+  since: Map<string, Units | null>;
 }
 
 /** Issue 378: read once in a request, while neither table is written. */
@@ -288,8 +317,11 @@ async function readLedgerOf(fyo: Fyo, account: string): Promise<Ledger> {
       'foreignCredit',
       'referenceType',
       'referenceName',
+      'created',
     ],
     filters: { account },
+    orderBy: 'created',
+    order: 'asc',
   })) as Raw[];
   // The account's own currency, also before it has rows (rf1's verifier S4).
   const [acc] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
@@ -299,17 +331,19 @@ async function readLedgerOf(fyo: Fyo, account: string): Promise<Ledger> {
   let currency = acc?.currency ? String(acc.currency) : '';
   let total: Units | null = ZERO;
   const byDocument = new Map<string, Units | null>();
+  const since = new Map<string, Units | null>();
   for (const r of rows) {
     if (!currency && r.currency) currency = String(r.currency);
     const dr = parseUnits(String(r.foreignDebit ?? '0'));
     const cr = parseUnits(String(r.foreignCredit ?? '0'));
     const net = dr === null || cr === null ? null : dr - cr;
-    total = total === null || net === null ? null : total + net;
     const key = `${String(r.referenceType)}\u0000${String(r.referenceName)}`;
+    if (!since.has(key)) since.set(key, total);
+    total = total === null || net === null ? null : total + net;
     const was = byDocument.has(key) ? byDocument.get(key)! : ZERO;
     byDocument.set(key, was === null || net === null ? null : was + net);
   }
-  return { currency, total, byDocument };
+  return { currency, total, byDocument, since };
 }
 
 /** Read once for every document of a request. */

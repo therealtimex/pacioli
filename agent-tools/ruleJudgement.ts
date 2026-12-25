@@ -54,7 +54,7 @@ import {
   movesMoney,
   wayOf,
 } from './ruleCounted';
-import { countedAtBooks, movedAtBooks } from './ruleForeign';
+import { BooksRates, countedAtBooks, movedAtBooks } from './ruleForeign';
 import {
   bankAccounts,
   kindCovers,
@@ -170,9 +170,11 @@ export async function judge(
     documents.some(movesMoney)
       ? await moneyContext(fyo, documents)
       : null;
+  const rates = new BooksRates(fyo, documents);
   const judged = [];
   for (const d of documents) {
-    const paymentType = wayOf(documentContentOf(d.content));
+    const content = documentContentOf(d.content);
+    const paymentType = wayOf(content);
     const moved = ctx && movesMoney(d) ? await movedOf(fyo, d, ctx) : null;
     const covering = rules.filter((r) =>
       r.kinds.some((k) => covers(k, d, paymentType, moved))
@@ -182,13 +184,12 @@ export async function judge(
     const byRule = new Map<string, Counted>();
     for (const r of covering) {
       // Issue 378: at that rule's books' rate; one to any amount needs none.
-      const [mine, moves] =
-        r.above === null
-          ? [own!, moved]
-          : [
-              await countedAtBooks(fyo, d, own!, r, documents),
-              moved && (await movedAtBooks(fyo, d, moved, r, documents)),
-            ];
+      let [mine, moves] = [own!, moved];
+      if (r.above !== null) {
+        const at = rates.for({ rule: r, date: String(content.date ?? '') });
+        mine = await countedAtBooks(fyo, d, mine, at);
+        moves = moves && (await movedAtBooks(moves, at));
+      }
       byRule.set(
         r.id,
         largestCounted(
@@ -219,7 +220,8 @@ export async function judge(
         .filter((r) => !exceeds(byRule.get(r.id)!, r.above) && addsUp(r))
         .map((r) => ({ d, counted: byRule.get(r.id)!, rules: [r] }))
     ),
-    judged.map(({ d, own, moved }) => ({ d, counted: own, moved }))
+    judged.map(({ d, own, moved }) => ({ d, counted: own, moved })),
+    rates
   );
   const people = [
     { id: OWNER, name: inForce.ownerName },

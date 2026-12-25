@@ -753,6 +753,8 @@ export interface Together {
     amount: string | null;
     /** `cancelled`: money that went out, cancelled since (issue 392). */
     state: 'posted' | 'approved' | 'pending' | 'cancelled';
+    /** Issue 378: why its amount isn't the one it was asked for with. */
+    why?: Counted['why'];
   }[];
   reason?: 'TOGETHER_TOO_MANY';
 }

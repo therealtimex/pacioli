@@ -24,6 +24,10 @@
  *   that party is: what no till made, and money paid to it. Which it is, is
  *   kept with the request, so naming another customer later changes nothing.
  * - More than `MAX_TOGETHER_DOCUMENTS` count as above every limit.
+ * - **In another currency** (issue 378): each counts by the judged document's
+ *   books' rate for the rule, as if it were judged now (ruleForeign.ts); what
+ *   was kept with its request is at its own rate. An entry that took more
+ *   from a foreign account than that held counts as above every limit.
  *
  * What a request counts, and for whom, is kept beside it (`counted…`), so that
  * no snapshot is read for this. Those columns aren't signed: somebody who
@@ -32,6 +36,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
   calendarDateString,
   orderCompanyTotal,
@@ -59,7 +64,15 @@ import {
   wayOf,
 } from './ruleCounted';
 import type { Moved, TillOwn } from './ruleMoney';
-import { bankAccounts, moneyMoved, paymentWay, tillOwnOf } from './ruleMoney';
+import {
+  bankAccounts,
+  moneyMoved,
+  paymentWay,
+  tillOwnOf,
+  tookMoreThanHeld,
+} from './ruleMoney';
+import type { BooksRates, Rates } from './ruleForeign';
+import { countedAtBooks, foreignMoves, movedAtBooks } from './ruleForeign';
 import type { Counted, Together } from './viewTypes';
 import type { QueryFilter } from 'utils/db/types';
 
@@ -395,6 +408,8 @@ interface Other {
   amount: Units | null;
   /** Issue 375: what it moves on bank and cash accounts; null: not asked. */
   moved: Moved | null;
+  /** Issue 378: its content, if any of it is in another currency. */
+  foreign: Raw | null;
   date: string | null;
   asked: Asked;
   /** Posted without a request: `asked` is when its draft was made. */
@@ -451,7 +466,8 @@ export async function addUp(
    * All that are judged at once, in their order: those asked for now too,
    * with what they count by their own kind and what they move.
    */
-  all: { d: Judged; counted: Counted | null; moved: Moved | null }[]
+  all: { d: Judged; counted: Counted | null; moved: Moved | null }[],
+  rates: BooksRates
 ): Promise<Map<Judged, Map<string, Together>>> {
   const out = new Map<Judged, Map<string, Together>>();
   if (!adding.length) return out;
@@ -496,6 +512,7 @@ export async function addUp(
         paymentType: wayOf(documentContentOf(d.content)),
         amount: counted!.amount === null ? null : parseUnits(counted!.amount),
         moved,
+        foreign: foreignOnly(fyo, d.schemaName, documentContentOf(d.content)),
         date: dateIn(d),
         asked: place.get(d)!,
         byDateOnly: false,
@@ -534,20 +551,19 @@ export async function addUp(
           (Math.abs(h.day - day) <= rule.together ||
             (!h.o.byDateOnly && time - h.time <= rule.together * DAY)) &&
           h.doc !== doc;
-        const found = new Map<string, Other>();
+        const inBooks = rates.for({ rule, date: dateIn(d) ?? '' });
+        const found = new Map<string, Added>();
         for (const h of heldOf(rule, key)) {
           if (!counts(h)) continue;
           const had = found.get(h.doc);
-          if (!had || larger(under(rule, h.o), under(rule, had)))
-            found.set(h.doc, h.o);
+          const one = await under(fyo, rule, h.o, inBooks);
+          if (!had || larger(one.amount, had.amount)) found.set(h.doc, one);
         }
         const tooMany =
           others.tooMany.has(key) || found.size > MAX_TOGETHER_DOCUMENTS;
         let sum: Units | null = parseUnits(counted.amount);
-        for (const o of found.values()) {
-          const amount = under(rule, o);
+        for (const { amount } of found.values())
           sum = sum === null || amount === null ? null : sum + amount;
-        }
         if (!tooMany && sum !== null && sum <= parseUnits(rule.above)!)
           continue;
         const together: Together = {
@@ -557,18 +573,16 @@ export async function addUp(
           sum: sum === null || tooMany ? null : formatUnits(sum),
           count: found.size,
           documents: [...found.values()]
-            .sort((a, b) => (before(a.asked, b.asked) ? 1 : -1))
+            .sort((a, b) => (before(a.o.asked, b.o.asked) ? 1 : -1))
             .slice(0, DOCUMENTS_SHOWN)
-            .map((o) => {
-              const amount = under(rule, o);
-              return {
-                schemaName: o.schemaName,
-                name: o.name,
-                action: o.action,
-                amount: amount === null ? null : formatUnits(amount),
-                state: o.state,
-              };
-            }),
+            .map(({ o, amount, why }) => ({
+              schemaName: o.schemaName,
+              name: o.name,
+              action: o.action,
+              amount: amount === null ? null : formatUnits(amount),
+              state: o.state,
+              ...(why ? { why } : {}),
+            })),
           ...(tooMany ? { reason: 'TOGETHER_TOO_MANY' as const } : {}),
         };
         const mineSoFar = out.get(d) ?? new Map<string, Together>();
@@ -586,17 +600,141 @@ const larger = (a: Units | null, b: Units | null) =>
  * Issue 375: what a rule counts of another document: by its own kind, or by
  * the money it moves, the larger.
  */
-function under(rule: ApprovalRule, o: Other): Units | null {
-  const own: Counted = {
+async function under(
+  fyo: Fyo,
+  rule: ApprovalRule,
+  o: Other,
+  at: Rates
+): Promise<Added> {
+  let own: Counted = {
     what: 'debits',
     amount: o.amount === null ? null : formatUnits(o.amount),
   };
+  let { moved } = o;
+  if (o.foreign) {
+    own = await countedAtBooks(fyo, { ...o, content: o.foreign }, own, at);
+    moved = moved && (await movedAtBooks(moved, at));
+  }
   const c = largestCounted(
     rule.kinds.flatMap(
-      (k) => countedUnder(k, o, o.paymentType, own, o.moved) ?? []
+      (k) => countedUnder(k, o, o.paymentType, own, moved) ?? []
     )
   );
-  return c?.amount == null ? null : parseUnits(c.amount);
+  return {
+    o,
+    amount: c?.amount == null ? null : parseUnits(c.amount),
+    why: c?.why,
+  };
+}
+
+/** One of the others, with what a rule counts of it. */
+interface Added {
+  o: Other;
+  amount: Units | null;
+  why: Counted['why'];
+}
+
+/** A document's content if any of it is in another currency, else null. */
+function foreignOnly(fyo: Fyo, schemaName: string, content: Raw): Raw | null {
+  const own = companyCurrency(fyo);
+  const is = (c: unknown) => !!c && c !== own;
+  if (schemaName === ModelNameEnum.JournalEntry)
+    return Array.isArray(content.accounts) &&
+      (content.accounts as Raw[]).some((r) => is(r.currency))
+      ? content
+      : null;
+  return HAS_CURRENCY.includes(schemaName) && is(content.currency)
+    ? content
+    : null;
+}
+const HAS_CURRENCY: readonly string[] = [
+  ...INVOICES,
+  ModelNameEnum.PurchaseOrder,
+];
+
+/**
+ * Issue 378: what was asked for in another currency, by its request. Read
+ * from the kept content, not from the document: a draft may have changed
+ * since, and change back.
+ */
+async function foreignContents(
+  fyo: Fyo,
+  found: { table: Table; row: Raw }[]
+): Promise<Map<string, Raw>> {
+  const out = new Map<string, Raw>();
+  const own = companyCurrency(fyo);
+  const has = (currency: string) => ({
+    snapshot: ['like', `%"currency":"${currency}%`],
+  });
+  for (const table of TABLES) {
+    const of = found.filter(
+      ({ table: its, row }) =>
+        its === table &&
+        (row.referenceType === ModelNameEnum.JournalEntry ||
+          HAS_CURRENCY.includes(String(row.referenceType)))
+    );
+    // An invoice's and an order's content name their currency once, so those
+    // in the company's needn't be read. An entry's name each foreign line's.
+    const total = of.filter(
+      ({ row }) => row.referenceType !== ModelNameEnum.JournalEntry
+    );
+    const inOwn = new Set(
+      (
+        await rowsOf(
+          fyo,
+          table,
+          'name',
+          total.map(({ row }) => String(row.name)),
+          ['name'],
+          has(`${own}"`)
+        )
+      ).map((r) => String(r.name))
+    );
+    const names = of
+      .map(({ row }) => String(row.name))
+      .filter((name) => !inOwn.has(name));
+    const schemaOf = new Map(
+      of.map(({ row }) => [String(row.name), String(row.referenceType)])
+    );
+    for (const r of await rowsOf(
+      fyo,
+      table,
+      'name',
+      names,
+      ['name', 'snapshot'],
+      has('')
+    )) {
+      const name = String(r.name);
+      const content = foreignOnly(
+        fyo,
+        schemaOf.get(name)!,
+        documentContentOf(contentIn(r.snapshot))
+      );
+      if (content) out.set(name, content);
+    }
+  }
+  return out;
+}
+
+/** What an earlier entry moved, with its foreign lines, as `movedOf`. */
+async function withForeign(
+  fyo: Fyo,
+  moved: Moved,
+  name: string,
+  content: Raw,
+  posting: readonly { account: unknown; debit?: unknown; credit?: unknown }[],
+  banks: ReadonlySet<string>,
+  posted: boolean
+): Promise<Moved> {
+  const d = { schemaName: ModelNameEnum.JournalEntry as string, name };
+  const foreign = foreignMoves(fyo, content, posting, banks);
+  return {
+    ...moved,
+    ...(foreign ? { foreign } : {}),
+    ...((await tookMoreThanHeld(fyo, d, content, banks, posted))
+      ? { out: null, why: { out: { why: 'MORE_THAN_HELD' as const } } }
+      : {}),
+  };
 }
 const dateIn = (d: Judged) =>
   (documentContentOf(d.content).date as string | null | undefined) ?? null;
@@ -706,6 +844,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
   // Issue 375: what each moved, from the posting kept with its request; one
   // without a readable posting by what it counts, which is never too small.
   const movedOfRow = new Map<string, Moved>();
+  const foreignOf = await foreignContents(fyo, [...found.values()]);
   if (money) {
     const banks = await bankAccounts(fyo);
     const movers = [...found.entries()].filter(([, { row }]) =>
@@ -726,15 +865,24 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       const lines = linesIn(row.posting);
       const kept =
         row.countedAmount === null ? null : parseUnits(row.countedAmount);
+      const reference = String(row.referenceName);
+      const moved = lines
+        ? moneyMoved(lines, banks, till.get(reference) ?? null)
+        : { out: kept, in: kept };
+      const content = foreignOf.get(name);
       movedOfRow.set(
         name,
-        lines
-          ? moneyMoved(
-              lines,
+        content && row.referenceType === ModelNameEnum.JournalEntry
+          ? await withForeign(
+              fyo,
+              moved,
+              reference,
+              content,
+              lines ?? [],
               banks,
-              till.get(String(row.referenceName)) ?? null
+              !!row.consumedAt
             )
-          : { out: kept, in: kept }
+          : moved
       );
       const kind = {
         schemaName: String(row.referenceType),
@@ -798,6 +946,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       paymentType: String(row.countedAs),
       amount: row.countedAmount === null ? null : parseUnits(row.countedAmount),
       moved: movedOfRow.get(String(row.name)) ?? null,
+      foreign: foreignOf.get(String(row.name)) ?? null,
       date: row.countedDate === NO_DATE ? null : String(row.countedDate),
       asked: { at: iso(row.created), id: String(row.name) },
       byDateOnly: false,
@@ -1027,7 +1176,9 @@ async function addPosted(
               ...(amount ? [amount] : []),
               ...(schemaName === ModelNameEnum.Payment ? ['paymentType'] : []),
               // A note is an invoice against another (Invoice.isReturn).
-              ...(INVOICES.includes(schemaName) ? ['returnAgainst'] : []),
+              ...(INVOICES.includes(schemaName)
+                ? ['returnAgainst', 'currency', 'grandTotal']
+                : []),
             ],
             byLedger ? state : { ...state, ...inDates }
           )
@@ -1063,13 +1214,35 @@ async function addPosted(
                 rows.map((r) => String(r.name))
               )
             : new Map<string, TillOwn>();
+        // Issue 378: an entry's lines, as its content has them.
+        const lines = new Map<string, Raw[]>();
+        if (schemaName === ModelNameEnum.JournalEntry)
+          for (const r of await rowsOf(
+            fyo,
+            ModelNameEnum.JournalEntryAccount,
+            'parent',
+            unique(rows.map((r) => r.name)),
+            [
+              ...['parent', 'account', 'currency', 'exchangeRate'],
+              ...['debit', 'credit', 'foreignDebit', 'foreignCredit'],
+              'isExchangeDifference',
+            ]
+          )) {
+            const parent = String(r.parent);
+            lines.set(parent, [...(lines.get(parent) ?? []), r]);
+          }
         for (const r of rows) {
           const name = String(r.name);
           if (sold.has(docKey({ schemaName, name }))) continue;
           const counted = amount
             ? positive(String(r[amount]))
             : debitsOf((debits.get(name) ?? []) as { debit: unknown }[]);
-          const moved = byMoney
+          const foreign = foreignOnly(
+            fyo,
+            schemaName,
+            lines.size ? { accounts: lines.get(name) } : r
+          );
+          let moved = byMoney
             ? moneyMoved(
                 (debits.get(name) ?? []) as {
                   account: unknown;
@@ -1080,6 +1253,16 @@ async function addPosted(
                 till.get(name) ?? null
               )
             : null;
+          if (moved && foreign)
+            moved = await withForeign(
+              fyo,
+              moved,
+              name,
+              foreign,
+              (debits.get(name) ?? []) as { account: unknown }[],
+              banks,
+              true
+            );
           for (const key of of.get(name) ?? [`party:${String(r.party)}`])
             add(key, {
               schemaName,
@@ -1088,6 +1271,7 @@ async function addPosted(
               paymentType: r.returnAgainst ? RETURN : typeOf(r.paymentType),
               amount: counted === null ? null : parseUnits(counted),
               moved,
+              foreign,
               date: calendarDateString(r.date),
               asked: { at: iso(r.created), id: '' },
               byDateOnly: true,
@@ -1133,6 +1317,7 @@ async function addPosted(
       paymentType: '',
       amount: units === null ? null : parseUnits(units),
       moved: null,
+      foreign: foreignOnly(fyo, ModelNameEnum.PurchaseOrder, o),
       date: calendarDateString(o.date),
       asked: { at: iso(confirmed.get(o.name) ?? o.created), id: '' },
       byDateOnly: false,

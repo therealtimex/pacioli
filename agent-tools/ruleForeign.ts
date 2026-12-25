@@ -14,6 +14,7 @@
  * - **A journal entry by its debits:** either side with its foreign lines at
  *   those rates, if that is more than the debits.
  * - **A cancel** as the document it cancels.
+ * - **Others added up with it** (`together`) at the judged document's rates.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -113,26 +114,45 @@ export function foreignMoves(
   return { lines, banks, posted };
 }
 
-/** The books' rates one rule uses for one document, each worked out once. */
-class Rates {
+/** One rule's books' rates on one document's date. */
+export interface RatesFor {
+  rule: RateRule;
+  date: string;
+}
+
+/**
+ * The books' rates of one judgement, each worked out once. `all`: everything
+ * judged in it, none of which lends a rate to another.
+ */
+export class BooksRates {
   private had = new Map<string, Promise<BooksRate | null>>();
 
-  constructor(
-    private fyo: Fyo,
-    private d: Judged,
-    private rule: RateRule,
-    private all: readonly Judged[]
-  ) {}
+  constructor(private fyo: Fyo, private all: readonly Judged[]) {}
+
+  for({ rule, date }: RatesFor) {
+    const { approvers, passkey, deviceBound } = rule;
+    return new Rates((currency) => {
+      const key = JSON.stringify([
+        ...[approvers, passkey, deviceBound],
+        ...[date, currency],
+      ]);
+      let rate = this.had.get(key);
+      if (!rate)
+        this.had.set(
+          key,
+          (rate = booksRateOf(this.fyo, currency, date, rule, this.all))
+        );
+      return rate;
+    });
+  }
+}
+
+export class Rates {
+  constructor(private read: (currency: string) => Promise<BooksRate | null>) {}
 
   /** `NoRate` when no document gives one. */
   async of(currency: string): Promise<{ books: BooksRate; rate: Units }> {
-    const { date } = documentContentOf(this.d.content);
-    if (!this.had.has(currency))
-      this.had.set(
-        currency,
-        booksRateOf(this.fyo, currency, String(date ?? ''), this.rule, this.all)
-      );
-    const books = await this.had.get(currency)!;
+    const books = await this.read(currency);
     if (!books) throw new NoRate(currency);
     return { books, rate: parseUnits(books.rate)! };
   }
@@ -183,7 +203,7 @@ const tooLow = (posted: Units, worked: Units) =>
  */
 function foreignTotal(
   fyo: Fyo,
-  d: Judged
+  d: Pick<Judged, 'schemaName' | 'content'>
 ): { currency: string; amount: Units | null } | null {
   if (
     !INVOICES.includes(d.schemaName) &&
@@ -195,20 +215,15 @@ function foreignTotal(
   return { currency: String(currency), amount: text(grandTotal) };
 }
 
-/**
- * What `rule` counts of a document whose own count is `own`. `all`:
- * everything judged at once, none of which lends a rate to another.
- */
+/** What a rule counts, at its `rates`, of a document that counts `own`. */
 export async function countedAtBooks(
   fyo: Fyo,
-  d: Judged,
+  d: Pick<Judged, 'schemaName' | 'content'>,
   own: Counted,
-  rule: RateRule,
-  all: readonly Judged[]
+  rates: Rates
 ): Promise<Counted> {
   const mine = text(own.amount);
   if (mine === null) return own;
-  const rates = new Rates(fyo, d, rule, all);
   return orWithout(
     async () => {
       const total = foreignTotal(fyo, d);
@@ -247,7 +262,7 @@ async function totalAtBooks(
 /** The larger side of an entry, with its foreign lines at those rates. */
 async function debitsAtBooks(
   fyo: Fyo,
-  d: Judged,
+  d: Pick<Judged, 'content'>,
   mine: Units,
   rates: Rates
 ): Promise<AtBooks> {
@@ -273,18 +288,11 @@ async function debitsAtBooks(
   return most;
 }
 
-/** What an entry moves, as `rule` counts it. */
-export async function movedAtBooks(
-  fyo: Fyo,
-  d: Judged,
-  moved: Moved,
-  rule: RateRule,
-  all: readonly Judged[]
-): Promise<Moved> {
+/** What an entry moves, as a rule counts it at its `rates`. */
+export async function movedAtBooks(moved: Moved, rates: Rates): Promise<Moved> {
   const { foreign } = moved;
   if (!foreign) return moved;
-  const rates = new Rates(fyo, d, rule, all);
-  const why: NonNullable<Moved['why']> = {};
+  const why: NonNullable<Moved['why']> = { ...moved.why };
   const one = async (way: 'out' | 'in') => {
     const posted = moved[way];
     if (posted === null) return null;

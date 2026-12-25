@@ -1,0 +1,214 @@
+/**
+ * Issue 378, A.2: documents added up (`together`) count at the books' rate of
+ * the one that is judged, also those whose request kept a smaller amount. All
+ * names and figures are made up (shared rule 9).
+ */
+import { JE, PAID, RECEIVED, setUp } from './euroCompany378';
+import type { Company } from './rulesCompany359';
+import { DAY, rule, told, withCompany } from './rulesCompany359';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const week = (...kinds: Any[]) => ({
+  ...rule(['owner'], '1000', ...kinds),
+  together: 7,
+});
+
+/** What the rules say of a request, with those it is added up with. */
+const asked = async (c: Company, name: string, schemaName = JE, more = {}) => {
+  const { approval } = await c.request(name, schemaName, more);
+  const { together } = approval.rulesApply?.[0] ?? {};
+  return {
+    id: approval.id as string,
+    rules: (approval.rulesApply ?? []).map((r: Any) => r.rule as string),
+    sum:
+      together?.sum === undefined
+        ? undefined
+        : together.sum && Number(together.sum),
+    of: (together?.documents ?? []).map((d: Any) => [
+      d.name,
+      d.amount && Number(d.amount),
+      ...(d.why ? [d.why] : []),
+    ]),
+  };
+};
+/** As if it came with the books: posted, and never asked for. */
+const unasked = (c: Company, id: string) =>
+  c.fyo.db.update('AgentApproval', { name: id, referenceName: 'NONE' });
+
+withCompany('378: bills at a false rate add up', async (t, c) => {
+  const { thirty } = await setUp(c);
+  await thirty();
+  await c.tool('create_party', {
+    name: 'Euro Buyer',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  const euro = (total: number, exchangeRate: string) =>
+    c.sale(total, { party: 'Euro Buyer', exchangeRate });
+  await c.rules(week());
+  const low = await euro(30, '0.01');
+  const first = await asked(c, low, 'SalesInvoice');
+  t.deepEqual(first.rules, [], '900 at the books’ rate: below by itself');
+  const second = await asked(c, await euro(10, '30'), 'SalesInvoice');
+  t.deepEqual(
+    [second.rules, second.sum, second.of],
+    [['R1'], 1200, [[low, 900, 'BOOKS_RATE']]],
+    'with the 900, not with the 0.30 its request kept'
+  );
+  await c.decide(second.id, 'owner', 'reject');
+  await c.decide(first.id, c.lan);
+  await c.post(low);
+  await unasked(c, first.id);
+  const third = await asked(c, await euro(10, '30'), 'SalesInvoice');
+  t.deepEqual(
+    [third.rules, third.sum, third.of],
+    [['R1'], 1200, [[low, 900, 'BOOKS_RATE']]],
+    'also when it was posted without a request'
+  );
+});
+
+withCompany('378: entries at a false rate add up', async (t, c) => {
+  const { income, entry, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  await c.rules(week(RECEIVED));
+  const into = (n: number, rate: string, worth: string) =>
+    entry(eur('Bank EUR', 'Debit', n, rate), usd(income, 'credit', worth));
+  const low = await into(20, '0.01', '0.20');
+  const first = await asked(c, low);
+  t.deepEqual(first.rules, [], '600 at the books’ rate');
+  const second = await asked(c, await into(20, '30', '600'));
+  t.deepEqual(
+    [second.rules, second.sum, second.of],
+    [['R1'], 1200, [[low, 600, 'BOOKS_RATE']]]
+  );
+  await c.decide(second.id, 'owner', 'reject');
+  await c.decide(first.id, c.lan);
+  await c.post(low, JE);
+  const posted = await asked(c, await into(19, '30', '570'));
+  t.deepEqual([posted.rules, posted.sum], [['R1'], 1170], 'once it posted');
+  await c.decide(posted.id, 'owner', 'reject');
+  await unasked(c, first.id);
+  const third = await asked(c, await into(18, '30', '540'));
+  t.deepEqual(
+    [third.rules, third.sum, third.of],
+    [['R1'], 1140, [[low, 600, 'BOOKS_RATE']]],
+    'also when it was posted without a request'
+  );
+});
+
+withCompany('378: one that nothing posted of adds up', async (t, c) => {
+  const { expense, cash, income, entry, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  await c.rules(week(RECEIVED));
+  const none = await entry(
+    eur('Bank EUR', 'Debit', 20, '0.00001'),
+    usd(expense, 'debit', 5),
+    usd(cash, 'credit', 5)
+  );
+  t.deepEqual((await asked(c, none)).rules, []);
+  const next = await asked(
+    c,
+    await entry(eur('Bank EUR', 'Debit', 20, '30'), usd(income, 'credit', 600))
+  );
+  t.deepEqual([next.rules, next.sum], [['R1'], 1200]);
+});
+
+withCompany('378: after one that took more than held', async (t, c) => {
+  const { income, expense, entry, post, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  const into = (n: number) =>
+    entry(eur('Bank EUR', 'Debit', n, '30'), usd(income, 'credit', n * 30));
+  const out = (n: number) =>
+    entry(usd(expense, 'debit', n * 30), eur('Bank EUR', 'Credit', n, '30'));
+  await post(await into(10));
+  // On two of its lines, so what it held is what it held before both.
+  await post(
+    await entry(
+      usd(expense, 'debit', 210),
+      eur('Bank EUR', 'Credit', 4, '30'),
+      eur('Bank EUR', 'Credit', 3, '30')
+    )
+  );
+  await c.rules(week(PAID));
+  t.deepEqual((await asked(c, await out(1))).rules, [], '7 of 10 were taken');
+  const beyond = await asked(c, await out(8));
+  t.deepEqual(beyond.rules, ['R1'], '8 of the 3 left');
+  await c.decide(beyond.id);
+  const waiting = await asked(c, await out(1));
+  t.equal(waiting.sum, null, 'while it waits to post');
+  const [name] = waiting.of.find((d: Any) => d[2] === 'MORE_THAN_HELD') ?? [];
+  t.ok(name, 'and it says which');
+  await c.decide(waiting.id, 'owner', 'reject');
+  await c.post(name, JE);
+  await post(await into(100));
+  const later = await asked(c, await out(1));
+  t.deepEqual(
+    [later.sum, later.of.find((d: Any) => d[0] === name)],
+    [null, [name, null, 'MORE_THAN_HELD']],
+    'also once the account holds enough again'
+  );
+  await unasked(c, beyond.id);
+  const unknown = await asked(c, await out(1));
+  t.deepEqual(
+    unknown.of.find((d: Any) => d[0] === name),
+    [name, null, 'MORE_THAN_HELD'],
+    'also without its request'
+  );
+});
+
+withCompany('378: with one in a currency without a rate', async (t, c) => {
+  const { cash, expense, account, entry, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  await account('Bank GBP', 'Bank Accounts', 'GBP');
+  await c.rules(week({ schemaName: JE, action: 'submit' }));
+  const pounds = await entry(
+    eur('Bank GBP', 'Debit', 1, '35'),
+    usd(cash, 'credit', 35)
+  );
+  await c.ask(pounds, JE);
+  const next = await asked(
+    c,
+    await entry(usd(expense, 'debit', 10), usd(cash, 'credit', 10))
+  );
+  t.deepEqual(
+    [next.rules, next.sum, next.of[0]],
+    [['R1'], null, [pounds, null, 'NO_BOOKS_RATE']],
+    'it can’t be added up, so above every limit'
+  );
+});
+
+withCompany('378: orders at a false rate add up', async (t, c) => {
+  const { thirty } = await setUp(c);
+  await thirty();
+  await c.tool('create_party', {
+    name: 'Euro Seller',
+    role: 'Supplier',
+    currency: 'EUR',
+  });
+  await c.rules(week({ schemaName: 'PurchaseOrder', action: 'confirm' }));
+  const order = async (total: number, exchangeRate: string) =>
+    (
+      await c.tool('create_draft_purchase_order', {
+        party: 'Euro Seller',
+        date: DAY,
+        exchangeRate,
+        items: [
+          { item: 'Service', quantity: 1, rate: `${total}.00`, tax: null },
+        ],
+      })
+    ).name as string;
+  const low = await order(30, '0.01');
+  await c.tool('confirm_order', { order: low });
+  const next = await order(10, '30');
+  t.equal(
+    await told(() => c.tool('confirm_order', { order: next })),
+    'APPROVAL_REQUIRED',
+    'the second is signed off'
+  );
+  const { sum, of } = await asked(c, next, 'PurchaseOrder', {
+    action: 'confirm',
+  });
+  t.deepEqual([sum, of], [1200, [[low, 900, 'BOOKS_RATE']]]);
+});
