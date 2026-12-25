@@ -8,6 +8,7 @@
  */
 import type { Fyo } from 'fyo';
 import { fiscalYearOf } from 'models/fiscalYear';
+import { returnsOfMixedSales } from 'models/inventory/customerReturns';
 import type { GonePart } from 'models/inventory/goneGoods';
 import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
 import { valuationMethodOf } from 'models/inventory/valuation';
@@ -537,6 +538,12 @@ const AVERAGE: HouseholdWords = {
   pl: 'Przy średnim koszcie nie wymienia się tu różnicy, która wynika tylko z podziału VAT z faktury według dni (issue 305).',
 };
 
+/** Issue 344: two facts, not why an amount is off (customerReturns.ts). */
+const SENT_BACK: HouseholdWords = {
+  en: 'Customers sent goods back from sales that took goods of more than one receipt: {returns}. Before version 0.4.59, such goods could come in at a wrong cost.',
+  vi: 'Khách đã trả lại hàng của những lần xuất bán lấy hàng từ nhiều phiếu nhập: {returns}. Trước phiên bản 0.4.59, hàng trả lại như vậy có thể được nhập kho với giá vốn sai.',
+  pl: 'Klienci zwrócili towar ze sprzedaży, która objęła towar z więcej niż jednego przyjęcia: {returns}. Przed wersją 0.4.59 taki towar mógł wrócić do magazynu z błędnym kosztem.',
+};
 const RETURNED: HouseholdWords = {
   en: "First in, first out: goods a customer sent back can have two right values. If the books have either one, they aren't named here.",
   vi: 'Với phương pháp nhập trước, xuất trước, hàng khách trả lại có thể có hai giá trị đều đúng. Nếu sổ đang ghi một trong hai thì hàng đó không được nêu ở đây.',
@@ -1520,6 +1527,11 @@ export async function wrongAmountList(
   // Filings are kept by the year the financial year ends in.
   const { end } = await fiscalYearOf(fyo, toDate);
   const filed = (await filingsOf(fyo, end.slice(0, 4))).citFinalization;
+  const sentBack = await returnsOfMixedSales(
+    fyo,
+    [...new Set(toCheck.flatMap((x) => x.receipts))],
+    toDate
+  );
   const steps = [
     [
       ASK,
@@ -1543,6 +1555,15 @@ export async function wrongAmountList(
       ? [AVERAGE]
       : (await hasMixedReturn(fyo, toDate))
       ? [RETURNED]
+      : [],
+    sentBack.length
+      ? [
+          fillReturnWords(SENT_BACK, {
+            returns: `${sentBack.slice(0, 5).join(', ')}${
+              sentBack.length > 5 ? ', …' : ''
+            }`,
+          }),
+        ]
       : [],
   ]
     .filter((x) => x.length)

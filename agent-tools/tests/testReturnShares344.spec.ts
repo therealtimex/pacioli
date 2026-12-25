@@ -7,9 +7,11 @@
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
+import { returnsOfMixedSales } from 'models/inventory/customerReturns';
 import * as share from 'models/inventory/returnedShare';
 import { keyOf, sourceOf } from 'models/inventory/valuation';
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
+import { wrongAmountList } from '../wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
 
@@ -93,6 +95,26 @@ const start = async (
       skipDocumentCache: true,
     }) as Promise<Doc>;
   return { g, a, next, bill, sell, back, now, named, fresh, receipts };
+};
+/** Month end's words name each return, and no cause. */
+const namesReturns = async (
+  t: test.Test,
+  { g }: Awaited<ReturnType<typeof start>>,
+  has: boolean,
+  label: string
+) => {
+  const back = (await g.fyo.db.getAllRaw('Shipment', {
+    fields: ['name'],
+    filters: { returnAgainst: ['!=', ''], submitted: true } as Any,
+  })) as { name: string }[];
+  const list = await wrongAmountList(g.fyo, '2026-12-31');
+  t.ok(list && back.length, `${label}: something is named`);
+  for (const words of Object.values(list?.advice ?? {}))
+    t.equal(
+      back.every((b) => words.includes(b.name)) && /0\.4\.59/.test(words),
+      has,
+      `${label}: ${has ? 'with' : 'without'} the customer's return`
+    );
 };
 /** `S`: 6 sold, `B`: 2 of them back, `1` and `2`: the receipts' bills. */
 const run = async (order: string, x: Awaited<ReturnType<typeof start>>) => {
@@ -306,6 +328,34 @@ test('FIFO: Month end names a return posted before issue 344', async (t) => {
       [null, [wrong - 440000], 440000],
       `${order}: with the amounts`
     );
+    await namesReturns(t, x, true, order);
+  }
+});
+
+test('a return is named only where its sale took from several receipts', async (t) => {
+  const last = '2026-12-31';
+  for (const method of METHODS) {
+    const x = await start(method, [100000, 100000, 100000]);
+    const [one, two, three] = x.receipts.map((r) => r.name!);
+    // 4 of each.
+    const first = await x.sell(3);
+    await x.back(first, 1);
+    const from = (of: string[], to = last) =>
+      returnsOfMixedSales(x.g.fyo, of, to);
+    if (method === FIFO)
+      t.deepEqual(await from([one, two, three]), [], 'all from the first');
+    const second = await x.sell(5);
+    const back = await x.back(second, 1);
+    const all = await from([one, two, three]);
+    t.ok(all.includes(back.name!), `${method}: from two receipts`);
+    t.deepEqual(await from([]), []);
+    t.deepEqual(await from([one, two, three], '2026-11-30'), [], 'not yet');
+    if (method === AVERAGE)
+      t.deepEqual(await from([one, two]), [], 'one of three isn’t there');
+    else {
+      t.deepEqual(all, [back.name], 'only that one');
+      t.deepEqual(await from([three]), [], 'nothing of the third was sold');
+    }
   }
 });
 
@@ -754,6 +804,7 @@ test('average cost: Month end names a return posted before issue 344', async (t)
     }
     t.equal((await x.now())[0], cost, `${order}: as it posted`);
     t.deepEqual(await x.named(), ['twoAverages'], 'without an amount');
+    await namesReturns(t, x, true, `average, ${order}`);
   }
 });
 
