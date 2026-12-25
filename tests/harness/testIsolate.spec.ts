@@ -16,7 +16,11 @@ const fixture = (n: string) =>
   path.join('tests', 'harness', 'fixtures', `${n}.fixture.ts`);
 const fixtures = ['leaky', 'clean'].map(fixture);
 
-function runTape(withHarness: boolean, files = fixtures) {
+function runTape(
+  withHarness: boolean,
+  files = fixtures,
+  more: Record<string, string> = {}
+) {
   const u = process.umask(0o022);
   process.umask(u);
   // The control run (no harness) leaves its folders: give it its own.
@@ -36,6 +40,7 @@ function runTape(withHarness: boolean, files = fixtures) {
         TMP: tmp,
         TEMP: tmp,
         PACIOLI_ISOLATE_UMASK: u.toString(8),
+        ...more,
       },
       encoding: 'utf8',
       timeout: 120_000,
@@ -229,5 +234,20 @@ test('isolate: a clock one file pins (tests/pinClock.ts) is its own: the next fi
       /^not ok \d+ in its tests: not the file before’s clock$/m.test(off.tap),
     'and the checks name it'
   );
+  t.end();
+});
+
+test('isolate: a file’s time is real when its test moves the clock (ci2)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-times-'));
+  const times = path.join(dir, 'times.jsonl');
+  const { status } = runTape(true, [fixture('movesClock')], {
+    PACIOLI_TEST_TIMES: times,
+  });
+  t.equal(status, 0, 'the fixture passes');
+  const { seconds } = JSON.parse(fs.readFileSync(times, 'utf8')) as {
+    seconds: number;
+  };
+  t.ok(seconds >= 0 && seconds < 600, `${seconds} s`);
+  fs.rmSync(dir, { recursive: true, force: true });
   t.end();
 });
