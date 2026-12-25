@@ -99,6 +99,53 @@ test('a goods return, before and after it posts', async (t) => {
   t.equal(returned!.toCorrect, undefined);
 });
 
+// Finding AR (v0.4.59): a posted return's own page.
+test('a posted return: not returned after it, and the real day', async (t) => {
+  const { g, receipt, doc } = await company('household');
+  const back = async (quantity: number, date: string, more: Any = {}) => {
+    const d = await g.write('draft_stock_return', {
+      against: { schemaName: P, name: receipt.name },
+      lines: [{ line: (receipt as Any).items[0].name, quantity }],
+      date,
+      ...more,
+    });
+    await ((await doc(P, d.name)) as Doc).submit();
+    return d.name as string;
+  };
+  const note = async (name: string) =>
+    (await goodsBackNote((await doc(P, name)) as Doc))!;
+  const first = await back(2, '2026-12-05');
+  t.deepEqual(
+    [(await note(first)).isPosted, (await note(first)).wentBackOn],
+    [true, undefined],
+    'posted, on its own day'
+  );
+  const late = await back(1, '2026-12-08', { wentBackOn: '2026-12-06' });
+  t.deepEqual(
+    numbers((await note(first)).goods, 'goes', 'notReturned'),
+    [[2, 3]],
+    'the first: 3 not returned after it, though 1 more went back since'
+  );
+  t.deepEqual(
+    numbers((await note(late)).goods, 'goes', 'notReturned'),
+    [[1, 2]],
+    'the later one: after both'
+  );
+  t.equal((await note(late)).wentBackOn, '2026-12-06', 'the real day');
+  // 518a791c's S4-1 (v0.4.60): the notes are read, but only a real day.
+  const notReal = await g.write('draft_stock_return', {
+    against: { schemaName: P, name: receipt.name },
+    lines: [{ line: (receipt as Any).items[0].name, quantity: 1 }],
+    date: '2026-12-09',
+    note: '2026-02-30: called the supplier',
+  });
+  t.equal(
+    (await note(notReal.name)).wentBackOn,
+    undefined,
+    'a day that is no day: not shown'
+  );
+});
+
 for (const [cheap, dear, has] of [
   [5, 2, 2],
   [4, 3, 1],

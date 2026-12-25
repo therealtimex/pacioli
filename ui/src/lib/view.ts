@@ -309,6 +309,9 @@ export interface GoodsBack {
   returns: { name: string; date: string }[];
   words?: { en: string; vi: string; pl: string };
   above?: { en: string; vi: string; pl: string };
+  /** Finding AR: a posted return, and the day its goods really left. */
+  isPosted?: boolean;
+  wentBackOn?: string;
   /** In a batch: the document it is about. */
   schemaName?: string;
   name?: string;

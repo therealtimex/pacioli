@@ -391,9 +391,19 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
   if (!head) return null;
   // Another draft may never post: it has taken nothing back yet.
   const isPosted = true;
+  // Finding AR (v0.4.59): a posted one says what wasn't returned after it,
+  // not after the ones posted since.
+  const later = doc.submitted ? await postedAfter(doc, head.name) : [];
   const [now, without] = [
-    await goodsBackOf(fyo, schemaName, head, { isPosted, also: doc.name }),
-    await goodsBackOf(fyo, schemaName, head, { isPosted, except: doc.name }),
+    await goodsBackOf(fyo, schemaName, head, {
+      isPosted,
+      also: doc.name,
+      except: later,
+    }),
+    await goodsBackOf(fyo, schemaName, head, {
+      isPosted,
+      except: [doc.name!, ...later],
+    }),
   ];
   const before = new Map(without.lines.map((l) => [l.row, l.left]));
   const goods = now.lines
@@ -404,12 +414,53 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
     }))
     .filter((l) => l.goes > 0);
   if (!goods.length) return null;
+  const left = wentBackOn(doc);
   return {
     kind: 'return',
     source: { schemaName, name: head.name },
     goods,
     returns: [],
+    ...(doc.submitted ? { isPosted: true } : {}),
+    ...(left ? { wentBackOn: left } : {}),
   };
+}
+
+/** The posted returns of the same receipt or shipment after this one. */
+async function postedAfter(doc: Doc, head: string): Promise<string[]> {
+  const rows = (await doc.fyo.db.getAllRaw(doc.schemaName, {
+    fields: ['name', 'date', 'created'],
+    filters: { returnAgainst: head, submitted: true, cancelled: false },
+  })) as { name: string; date: unknown; created: unknown }[];
+  const key = (r: { date: unknown; created: unknown; name: string }) =>
+    `${String(r.date).slice(0, 10)}\u0000${String(r.created ?? '')}\u0000${
+      r.name
+    }`;
+  const mine = rows.find((r) => r.name === doc.name);
+  if (!mine) return [];
+  return rows.filter((r) => key(r) > key(mine)).map((r) => r.name);
+}
+
+/**
+ * The day the goods really left, when it is before the return's date:
+ * draft_stock_return keeps it at the start of the return's notes
+ * (models/inventory/stockReturn.ts, "wentBackOn: note"). Anybody can edit
+ * the notes of a draft, so the page says it is what the notes give (518a791c
+ * and agent-dev, v0.4.60), and only a real calendar day is taken.
+ */
+function wentBackOn(doc: Doc): string | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?::|$)/.exec(String(doc.terms ?? ''));
+  if (!m) return undefined;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const real = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    real.getUTCFullYear() !== y ||
+    real.getUTCMonth() !== mo - 1 ||
+    real.getUTCDate() !== d
+  )
+    return undefined;
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  const date = String(doc.date ?? '').slice(0, 10);
+  return day < date ? day : undefined;
 }
 
 /** What went back of a receipt's or shipment's goods, by line; {} if none. */

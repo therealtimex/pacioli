@@ -7,7 +7,7 @@
  * Display only: the person can still approve.
  */
 import { computed } from 'vue';
-import { num } from '../lib/format';
+import { day, num } from '../lib/format';
 import { session, t } from '../lib/session';
 import type { GoodsBack } from '../lib/view';
 import LinkedText from './LinkedText.vue';
@@ -76,7 +76,7 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
       <ul v-if="n.kind === 'return'" class="mt-1 space-y-1">
         <li v-for="g in n.goods" :key="g.line" class="wrap-anywhere">
           {{
-            t('goodsBack.line', {
+            t(n.isPosted ? 'goodsBack.linePosted' : 'goodsBack.line', {
               item: g.item + (which(n, g) ? ` (${which(n, g)})` : ''),
               goes: num(g.goes ?? 0),
               left: num(g.notReturned ?? 0),
@@ -85,6 +85,13 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
           }}
         </li>
       </ul>
+      <p
+        v-if="n.kind === 'return' && n.wentBackOn"
+        class="mt-1"
+        data-test="goods-back-went-back-on"
+      >
+        {{ t('goodsBack.wentBackOn', { day: day(n.wentBackOn) }) }}
+      </p>
     </div>
   </Notice>
 </template>

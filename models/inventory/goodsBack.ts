@@ -54,6 +54,12 @@ export interface Source extends SourceHead {
   lines: SourceLine[];
 }
 
+/** Whether a return is one of `except`. */
+const leftOut = (except: string | string[] | undefined) => {
+  const names = new Set([except ?? []].flat());
+  return (name: string) => names.has(name);
+};
+
 /** Shipments or receipts, each line with what is left to return. */
 export async function sourceLines(
   fyo: Fyo,
@@ -67,11 +73,12 @@ export async function sourceLines(
     /** Only posted returns, and `also`; drafts count too by default. */
     isPosted?: boolean;
     also?: string;
-    /** A return to leave out. */
-    except?: string;
+    /** Returns to leave out. */
+    except?: string | string[];
   }
 ): Promise<Source[]> {
   const names = heads.map((h) => h.name);
+  const isLeftOut = leftOut(how.except);
   const delivered = (await fyo.db.getAllRaw(`${transferType}Item`, {
     fields: [
       'name',
@@ -103,7 +110,7 @@ export async function sourceLines(
   );
   const returnedFrom = new Map(
     returns
-      .filter((r) => str(r.name) !== how.except)
+      .filter((r) => !isLeftOut(str(r.name)))
       .map((r) => [str(r.name), str(r.returnAgainst)])
   );
   // What they took back, by source, place, cost centre and project.
@@ -342,14 +349,17 @@ export async function goodsBackOf(
   transferType: TransferType,
   head: { name: string; date: string; created?: string; order?: string },
   how: {
-    /** A return to leave out: the one that asks. */
-    except?: string;
+    /**
+     * Returns to leave out: the one that asks; for a posted return's page,
+     * those posted after it too (finding AR, v0.4.59).
+     */
+    except?: string | string[];
     /** `left` counts only posted returns, and the draft `also`. */
     isPosted?: boolean;
     also?: string;
   } = {}
 ): Promise<GoodsBack> {
-  const { except } = how;
+  const isLeftOut = leftOut(how.except);
   const invoiceType = INVOICE[transferType];
   const [source] = await sourceLines(
     fyo,
@@ -376,7 +386,7 @@ export async function goodsBackOf(
   const isNote = new Set(notes.map((n) => n.name));
   const back = (
     await documents(fyo, transferType, { returnAgainst: head.name })
-  ).filter((d) => d.name !== except);
+  ).filter((d) => !isLeftOut(d.name));
   const backLines = await linesIn(
     fyo,
     transferType,

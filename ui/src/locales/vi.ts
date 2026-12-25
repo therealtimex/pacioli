@@ -766,6 +766,8 @@ export default language({
     'goodsBack.returns': 'Các lần trả lại:',
     'goodsBack.waiting': 'Phiếu trả hàng nháp, chưa ghi sổ:',
     'goodsBack.line': '{item}: trả lại {goes}. Sau lần này còn {left} trên {came} chưa trả lại.',
+    'goodsBack.linePosted': '{item}: đã trả lại {goes}. Sau lần này còn {left} trên {came} chưa trả lại.',
+    'goodsBack.wentBackOn': 'Ghi chú của phiếu trả hàng ghi {day} là ngày hàng thực sự rời đi; phiếu trả hàng ghi ngày muộn hơn.',
     'goodsBack.col.back': 'Đã trả lại',
     'goodsBack.col.notReturned': 'Chưa trả lại',
     'goodsBack.of': '{left} trên {came}',

@@ -563,7 +563,10 @@ const printing = printState();
       />
       <!-- Issue 364: goods that go back, or went back before this bill. -->
       <GoodsBackNotice
-        v-if="goodsBack && (state === 'draft' || goodsBack.kind === 'bill')"
+        v-if="
+          goodsBack &&
+          (state === 'draft' || goodsBack.kind === 'bill' || goodsBack.isPosted)
+        "
         :notes="[goodsBack]"
       />
       <!-- Issue 384: what a draft return gives back beside what was charged;

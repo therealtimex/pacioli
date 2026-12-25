@@ -1594,6 +1594,10 @@ export interface GoodsBackView {
   words?: { en: string; vi: string; pl: string };
   /** `bill` that has goods that went back: to stand above the decision. */
   above?: { en: string; vi: string; pl: string };
+  /** `return`, posted: `notReturned` as it was after it (finding AR). */
+  isPosted?: boolean;
+  /** `return`: the day the goods really left, before its date. */
+  wentBackOn?: string;
 }
 
 /** Issue 364: what went back of a receipt or shipment, by line. */

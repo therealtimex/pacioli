@@ -1,0 +1,3 @@
+### Fixed
+
+- **A posted goods return's page shows what isn't returned after it, and the day the goods really left** (Refs #364). The notes of v0.4.57 said that a goods return shows its receipt and what isn't returned after it, but the page showed this only while the return was a draft. Now a posted return shows it too, counted as it was after that return, not after the ones posted since. When the goods left before the return's date, for example when it was entered late, its page names the day the return's notes give for it. Until now that day was kept only in the notes, which the page doesn't show.

@@ -905,6 +905,8 @@ export default language({
     'goodsBack.returns': 'Zwroty:',
     'goodsBack.waiting': 'Zwrot w szkicu, jeszcze niezaksięgowany:',
     'goodsBack.line': '{item}: teraz wraca {goes}. Po tym zwrocie niezwrócone: {left} z {came}.',
+    'goodsBack.linePosted': '{item}: wróciło {goes}. Po tym zwrocie niezwrócone: {left} z {came}.',
+    'goodsBack.wentBackOn': 'Według uwag zwrotu towar faktycznie wyszedł {day}; zwrot ma późniejszą datę.',
     'goodsBack.col.back': 'Zwrócono',
     'goodsBack.col.notReturned': 'Niezwrócone',
     'goodsBack.of': '{left} z {came}',

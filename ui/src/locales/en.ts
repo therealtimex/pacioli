@@ -804,6 +804,9 @@ export default language({
     'goodsBack.returns': 'Went back:',
     'goodsBack.waiting': 'Return drafted, not posted yet:',
     'goodsBack.line': '{item}: {goes} go back now. Not returned after this: {left} of {came}.',
+    // Finding AR (v0.4.59): a posted goods return's own page.
+    'goodsBack.linePosted': '{item}: {goes} went back. Not returned after this: {left} of {came}.',
+    'goodsBack.wentBackOn': 'The return’s notes give {day} as the day the goods really left; the return is dated later.',
     'goodsBack.col.back': 'Went back',
     'goodsBack.col.notReturned': 'Not returned',
     'goodsBack.of': '{left} of {came}',
