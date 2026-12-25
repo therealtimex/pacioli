@@ -53,6 +53,8 @@ import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationErr
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
+import { othersBack } from 'models/inventory/noteFirst';
+import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { isSingaporeCompany } from 'regional/sg';
 import {
   PURCHASE_INVOICE,
@@ -567,9 +569,22 @@ function coreChanged(problems: string[], tail: string) {
   );
 }
 
+/** Issue 379: goods at another price, without a bill, went back before it. */
+async function warningsOf(note: Doc) {
+  const its = await othersBack(note);
+  const open = receivedNotBilledAccount(note.fyo) ?? '';
+  return its.map((x) => ({
+    code: 'OTHER_GOODS_BACK' as const,
+    returns: x.returns,
+    message: `${x.units} of ${x.item} at another price went back before (${x.returns.join(', ')}), and no bill was for them. Ask the Human: are those the goods of this debit note? If so, their goods return is entered already: draft no other. If the goods of this note still go back, the Human asks their accountant before the note is approved: the difference between the prices can stay on ${open}`,
+  }));
+}
+
 async function describeNote(fyo: Fyo, saved: Doc, completes: boolean) {
+  const warnings = await warningsOf(saved);
   return {
     ...(await serializeInvoice(fyo, saved)),
+    ...(warnings.length ? { warnings } : {}),
     creditNote: {
       completesReturn: completes,
       exact: completes && (await isExact(saved)),
@@ -581,7 +596,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human what the message says before you ask approval. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

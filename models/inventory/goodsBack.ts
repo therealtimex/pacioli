@@ -249,6 +249,9 @@ export interface GoodsBack {
   bills: { name: string; date: string }[];
   draftBills: string[];
   notes: string[];
+  /** What the posted bills made from it have, and their posted notes. */
+  billLines: Lines;
+  noteLines: Lines;
 }
 
 interface LinkedDoc {
@@ -281,7 +284,7 @@ async function documents(
   }));
 }
 
-type Lines = Map<string, (GoodsReturn['lines'][number] & Raw)[]>;
+export type Lines = Map<string, (GoodsReturn['lines'][number] & Raw)[]>;
 
 /** The goods lines of documents, by document; quantities above zero. */
 async function linesIn(
@@ -440,6 +443,8 @@ export async function goodsBackOf(
     bills: bills.map(({ name, date }) => ({ name, date })),
     draftBills: invoices.filter((d) => !d.isPosted).map((d) => d.name),
     notes: notes.map((n) => n.name),
+    billLines,
+    noteLines,
   };
 }
 

@@ -32,6 +32,7 @@ import type {
   TransferType,
 } from './goodsBack';
 import { isAtPrice } from './lineUnits';
+import { noteFirst } from './noteFirst';
 import { SHORT, isShort } from './quantities';
 import {
   openAtPrices,
@@ -197,7 +198,7 @@ export async function draftStockReturn(
       'BILLED',
       `${input.transfer} was made from ${
         transfer.backReference
-      }, so its goods are billed there. ${noteFirst(
+      }, so its goods are billed there. ${byNote(
         words,
         transfer.backReference
       )}`
@@ -212,8 +213,12 @@ export async function draftStockReturn(
   const date = await dayFor(fyo, input, head, now);
   const picked = await pick(fyo, input, now, words);
   await assertNoSerials(fyo, picked, input.transfer);
-  if (transferType === ModelNameEnum.PurchaseReceipt)
+  if (transferType === ModelNameEnum.PurchaseReceipt) {
+    const its = picked.map((l) => ({ ...l, units: l.left }));
+    const why = await noteFirst(fyo, now, its, (r) => r.isPosted);
+    if (why) throw new StockLinkError('NOTE_FIRST', why, { field: 'lines' });
     await assertStillThere(fyo, input.transfer, picked, date);
+  }
   if (input.isCorrected)
     throw new StockLinkError(
       'CORRECTED_ALREADY',
@@ -251,7 +256,7 @@ export async function draftStockReturn(
   };
 }
 
-const noteFirst = (words: ReturnType<typeof wordsOf>, invoice: string) =>
+const byNote = (words: ReturnType<typeof wordsOf>, invoice: string) =>
   `Goods that are billed go back for a ${words.note}: ${
     words.type === 'PurchaseInvoice'
       ? 'when the supplier has credited them'
@@ -297,9 +302,10 @@ function moreThanLeft(doc: Doc, now: GoodsBack): string | null {
 }
 
 /** Why the draft of a goods return can't post, else null; it only reads. */
-export async function returnProblem(
-  doc: Doc
-): Promise<{ reason: 'TOO_MANY' | 'BILLED_SINCE'; why: string } | null> {
+export async function returnProblem(doc: Doc): Promise<{
+  reason: 'TOO_MANY' | 'BILLED_SINCE' | 'NOTE_FIRST';
+  why: string;
+} | null> {
   const against = str(doc.returnAgainst);
   const type = doc.schemaName as TransferType;
   const isTransfer =
@@ -317,7 +323,21 @@ export async function returnProblem(
   // One for a debit note goes by the note.
   if (source.backReference || doc.backReference) return null;
   const why = await billedSinceDrafted(doc, now);
-  return why ? { reason: 'BILLED_SINCE', why } : null;
+  if (why) return { reason: 'BILLED_SINCE', why };
+  if (type !== ModelNameEnum.PurchaseReceipt) return null;
+  const pending = pendingDocuments(doc.fyo, type);
+  const wait = await noteFirst(
+    doc.fyo,
+    now,
+    ((doc.items ?? []) as Doc[]).map((l) => ({
+      item: str(l.item),
+      batch: str(l.batch),
+      rate: l.rate,
+      units: Math.abs(Number(l.quantity ?? 0)),
+    })),
+    (r) => r.isPosted || pending.has(r.name)
+  );
+  return wait ? { reason: 'NOTE_FIRST', why: wait } : null;
 }
 
 /**
@@ -535,7 +555,7 @@ function tooMany(
       input.transfer
     } now: ${g.came} ${words.came}${
       became.length ? `, ${became.join(', ')}` : ''
-    }. ${g.billed ? noteFirst(words, now.bills[0].name) : ''}`.trim(),
+    }. ${g.billed ? byNote(words, now.bills[0].name) : ''}`.trim(),
     { ...at, most, lines: now.lines.map((l) => lineView(fyo, l)) }
   );
 }
