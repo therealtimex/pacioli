@@ -324,8 +324,8 @@ export async function contractorVat(
       );
     }
     if (doc.schemaName === 'JournalEntry' && doc.in < ZERO) {
-      // What takes it off 1331 again makes no VAT due either; and set off, it
-      // pays own VAT: once the input VAT that the returns deduct is used up.
+      // What takes it off 1331 again makes no VAT due either. Set off against
+      // 33311, it is what is left once the VAT that returns deduct is used up.
       const setOff = least(-doc.in, above(-doc.out));
       const undone = least(above(notDeducted), -doc.in - setOff);
       const used = least(
@@ -367,7 +367,7 @@ export async function contractorVat(
   }
   const parts = theirs.length
     ? taxParts(moves, periodStart)
-    : { theirs: [], own: [] };
+    : { theirs: [], own: [], paidTwice: () => ZERO };
   const sum = (rows: { date: string; amount: Units }[], day: string) =>
     rows.reduce((n, r) => (r.date < day ? n + r.amount : n), ZERO);
   return {

@@ -28,7 +28,8 @@ export interface TaxMove {
    * `own`: output less input VAT, due when above zero. `withheld`: for a
    * contractor. `named` and `unnamed`: taken off 33311, whatever the entry
    * credits, by one that names a contractor or none. `settled`: own VAT set
-   * off by input VAT that no return deducts.
+   * off by input VAT that no return deducts. The return asks for it all the
+   * same, so it pays nothing: see `paidTwice`.
    */
   kind: 'own' | 'withheld' | 'settled' | 'named' | 'unnamed';
   amount: Units;
@@ -47,6 +48,12 @@ export interface TaxParts {
   theirs: TaxPart[];
   /** Of entries that name a contractor: what counts as the own VAT due. */
   own: TaxPart[];
+  /**
+   * Own VAT due by a day that was `settled` and paid as well, as the return
+   * asked for it (issue 390). 33311 has it as a debit, but it is no credit to
+   * carry forward: [22] from the books goes without it.
+   */
+  paidTwice: (day: string) => Units;
 }
 
 export const least = (...of: Units[]) => of.reduce((a, b) => (b < a ? b : a));
@@ -58,7 +65,7 @@ export function taxParts(
   /** The first day of the filing period that `date` is in. */
   periodStart: (date: string) => string
 ): TaxParts {
-  const order = { own: 0, withheld: 1, settled: 2, named: 3, unnamed: 4 };
+  const order = { own: 0, settled: 0, withheld: 1, named: 2, unnamed: 3 };
   const sorted = [...moves].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -98,9 +105,8 @@ export function taxParts(
   const unnamed: (TaxPart & { own: Units })[] = [];
   const own: TaxPart[] = [];
   for (const { kind, date, amount, name = '' } of sorted) {
-    if (kind === 'own') continue;
+    if (kind === 'own' || kind === 'settled') continue;
     if (kind === 'withheld') open += amount;
-    if (kind === 'settled') ownPaid += amount;
     if (kind === 'named') {
       let more = above(amount - above(open));
       for (let i = unnamed.length - 1; i >= 0 && more > ZERO; i--) {
@@ -135,7 +141,22 @@ export function taxParts(
       rest -= part;
     }
   }
+  const before = (rows: { date: string; amount: Units }[], day: string) =>
+    rows.reduce((n, r) => (r.date < day ? n + r.amount : n), ZERO);
   return {
+    paidTwice: (day) => {
+      const setOff = before(
+        moves.filter((m) => m.kind === 'settled'),
+        day
+      );
+      const paid =
+        before(own, day) +
+        before(
+          unnamed.map((p) => ({ date: p.date, amount: p.own })),
+          day
+        );
+      return least(setOff, above(paid + setOff - dueBy(day)));
+    },
     theirs: unnamed
       .filter((p) => p.amount > ZERO)
       .map(({ name, date, amount }) => ({ name, date, amount })),

@@ -239,8 +239,44 @@ test('390: what a payment that names them gives back', (t) => {
       ['settled', '08-06', 200],
       ['unnamed', '08-20', 500],
     ]),
-    [['JV-3', 200]],
-    'own VAT that was set off isn’t due any more'
+    [],
+    'set off by VAT that no return deducts: the return asks for it still'
+  );
+  t.deepEqual(
+    decided([
+      ...first,
+      ['named', '07-20', 320],
+      ['withheld', '08-05', 50],
+      ['unnamed', '08-20', 450],
+    ]),
+    [['JV-5', 50]],
+    'what was given back is no more the contractor’s'
+  );
+  t.end();
+});
+
+test('390: own VAT set off by VAT no return deducts, and paid as well', (t) => {
+  const twice = (paid: Short[], day = '2026-10-01') =>
+    Number(
+      taxParts(
+        movesOf([['own', '07-05', 500], ['settled', '07-31', 200], ...paid]),
+        month
+      ).paidTwice(day)
+    );
+  t.equal(twice([]), 0, 'not paid: only set off');
+  t.equal(twice([['unnamed', '08-20', 300]]), 0, 'the rest paid');
+  t.equal(twice([['unnamed', '08-20', 400]]), 100, 'a part of it twice');
+  t.equal(twice([['unnamed', '08-20', 500]]), 200, 'all of it twice');
+  t.equal(twice([['named', '08-20', 500]]), 200, 'also by one that names them');
+  t.equal(
+    twice([['unnamed', '08-20', 900]]),
+    200,
+    'never more than was set off: the rest is paid too much'
+  );
+  t.equal(
+    twice([['unnamed', '08-20', 500]], '2026-08-01'),
+    0,
+    'not before it is paid'
   );
   t.end();
 });

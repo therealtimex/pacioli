@@ -94,7 +94,7 @@ const company = async () => {
       entryType,
       date: dateFromISO(`2026-${date}`),
       accounts: rows.map(([code, amount, party]) => ({
-        account: c.acc(code),
+        account: code === 'Consulting' ? code : c.acc(code),
         ...(party ? { party } : {}),
         ...(amount > 0
           ? { debit: fyo.pesa(amount * T) }
@@ -172,10 +172,10 @@ const company = async () => {
       ],
       link
     );
-  const save = (names: string[]) =>
+  const save = (names: string[], year = '2026') =>
     fyo.doc
       .getNewDoc('FctReturnChoice', {
-        year: '2026',
+        year,
         choice: 'fctContractors',
         value: JSON.stringify(names),
         approverId: 'Owner',
@@ -768,8 +768,8 @@ test('390: the calendar and the return are one', async (t) => {
     [0, 0, [both], 320],
     'none in use: their bill is deducted'
   );
-  // Taken off 1331 again, or set off: it still makes nothing due, and pays.
-  for (const [name, rows, pay, left] of [
+  // Taken off 1331 again, or set off: it still makes nothing due.
+  for (const [name, rows, pay, [left, counted]] of [
     [
       'taken off',
       [
@@ -777,7 +777,7 @@ test('390: the calendar and the return are one', async (t) => {
         ['1331', -200],
       ],
       500,
-      0,
+      [0, 320],
     ],
     [
       'set off',
@@ -786,9 +786,9 @@ test('390: the calendar and the return are one', async (t) => {
         ['1331', -200],
       ],
       300,
-      0,
+      [200, 120],
     ],
-  ] as [string, Row[], number, number][]) {
+  ] as [string, Row[], number, number[]][]) {
     const c = await company();
     await c.save(['Contractor']);
     await c.files('2026-07', 1);
@@ -800,10 +800,55 @@ test('390: the calendar and the return are one', async (t) => {
     const theirs = await c.take('08-21', 320);
     t.deepEqual(
       carried(await c.read('2026-09')),
-      [left, 0, [theirs], 320],
+      [0, left, [theirs], counted],
       `${name}: [22] isn’t too high`
     );
   }
+  // The verifier's: set off at the month's end by both balances. The calendar
+  // and the return ask for 200, which are paid; nobody is asked twice.
+  for (const setOff of [300, 500])
+    for (const linked of [false, true]) {
+      const name = `${setOff} set off${linked ? ', theirs paid by name' : ''}`;
+      const c = await company();
+      await c.save(['Contractor']);
+      await c.files('2026-07', 1);
+      await c.sell('07-05', 500);
+      await c.buy('07-06', 300);
+      await c.buy('07-07', 200, 'Contractor');
+      await c.post('07-31', [
+        ['33311', setOff],
+        ['1331', -setOff],
+      ]);
+      const first = await c.withhold('08-05', 320);
+      if (linked) await c.take('08-18', 320, voucher(first));
+      t.deepEqual(own(await c.calendar('08-19')), { '2026-07': 200 }, name);
+      await c.take('08-20', 200);
+      const paid = await c.calendar('08-25');
+      t.deepEqual(
+        open(paid),
+        [0, linked ? 0 : 320, 0],
+        `${name}: July is paid, on 25 August`
+      );
+      t.notOk(
+        paid.issues.some(
+          (x: Any) =>
+            x.code === 'FCT_VAT_PAYMENT_UNNAMED' && x.countedAs !== 'own'
+        ),
+        `${name}: none of it was the contractor’s`
+      );
+      if (linked) await c.withhold('09-10', 150);
+      const r = await c.read('2026-10');
+      t.deepEqual(
+        carried(r),
+        [setOff === 500 ? 0 : 200, linked ? 150 : 320],
+        `${name}: [22], and the return says the same of the entries`
+      );
+      t.deepEqual(
+        open(await c.calendar('09-25')),
+        [0, linked ? 150 : 320, 0],
+        `${name}: on 25 September`
+      );
+    }
   // What is set off is the VAT that the return deducts, first.
   const some = await company();
   await some.save(['Contractor']);
@@ -929,6 +974,56 @@ test('390: the calendar and the return are one', async (t) => {
     carried(await undone.read('2026-08')),
     [710, 320],
     'a sale taken back pays nobody'
+  );
+  // A receivable credited is no sale: here it pays what they are owed.
+  const against = await company();
+  await against.buy('07-05', 710);
+  await against.post('07-10', [
+    ['331', 1000, 'Contractor'],
+    ['33311', -320],
+    ['131', -680, 'KH'],
+  ]);
+  t.deepEqual(
+    carried(await against.read('2026-08')),
+    [710, 320],
+    'set off against a customer’s debt'
+  );
+  // Revenue on an account of the company's own, without a number.
+  const unnumbered = await company();
+  await unnumbered.fyo.doc
+    .getNewDoc('Account', {
+      name: 'Consulting',
+      rootType: 'Income',
+      accountType: 'Income Account',
+      parentAccount: unnumbered.acc('511'),
+    } as Any)
+    .sync();
+  await unnumbered.withhold('07-10', 320);
+  await unnumbered.post('07-20', [
+    ['1121', 1100],
+    ['Consulting', -1000],
+    ['33311', -100],
+    ['6422', 90],
+    ['331', -90, 'Contractor'],
+  ]);
+  t.deepEqual(
+    carried(await unnumbered.read('2026-08')),
+    [0, 320],
+    'revenue on an account under 511'
+  );
+  // Each year's bills go by the contractors saved for that year.
+  const years = await company();
+  await years.save([]);
+  await years.save(['Contractor'], '2027');
+  await years.files('2026-07', 1);
+  await years.sell('07-05', 500);
+  await years.buy('07-06', 200, 'Contractor');
+  await years.withhold('08-05', 320);
+  await years.take('08-20', 500);
+  t.deepEqual(
+    carried(await years.read('2027-02')).slice(0, 2),
+    [0, 120],
+    'the bill of 2026 was deducted'
   );
   // Other sales beside a contractor's cost.
   for (const [name, rows] of [

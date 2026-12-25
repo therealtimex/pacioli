@@ -999,9 +999,10 @@ export const getVatReturnTool: ReadTool = {
           (day) => billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, day)
         );
     const theirs22 = theirVat?.before(p.fromDate) ?? ZERO;
+    const added22 = theirs22 - (theirVat?.parts.paidTwice(p.fromDate) ?? ZERO);
     const without22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
     const fromLedger22 =
-      !foreignBooks && net22 + theirs22 > ZERO ? net22 + theirs22 : ZERO;
+      !foreignBooks && net22 + added22 > ZERO ? net22 + added22 : ZERO;
     const v22 = st[22] ?? fromLedger22;
     const others22 =
       foreignBooks || st[22] !== null
@@ -1019,7 +1020,7 @@ export const getVatReturnTool: ReadTool = {
     // that changed has a notice of its own.
     const before22 =
       st[22] ??
-      (!foreignBooks && old22 + theirs22 > ZERO ? old22 + theirs22 : ZERO);
+      (!foreignBooks && old22 + added22 > ZERO ? old22 + added22 : ZERO);
 
     // agent r186 (lead's answer B(i)): the VAT withheld for the named
     // foreign contractors, from get_fct_return, month by month.
@@ -1443,8 +1444,7 @@ export const getVatReturnTool: ReadTool = {
         });
       // What [22] would be with all of it as the company's own.
       const parts = theirVat.parts.theirs.filter((x) => x.date < p.fromDate);
-      const most =
-        net22 + theirs22 + parts.reduce((n, x) => n + x.amount, ZERO);
+      const most = net22 + added22 + parts.reduce((n, x) => n + x.amount, ZERO);
       if (parts.length && most > v22) {
         const entries = parts.map((x) => x.name);
         const amount = money(most - v22);

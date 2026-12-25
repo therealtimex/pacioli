@@ -103,9 +103,13 @@ Money the owner puts into the company can be booked in three ways. Which one is 
 - C changes the charter capital, so it needs the decision behind it.
 - **A household business** (organization type `household`) has no charter capital: use §11 instead.
 
-## 7. Quarter-end VAT offset (voucher KC)
+## 7. Period-end VAT offset (voucher KC)
 
-Each quarter, offset input VAT against output VAT: debit `33311`, credit `1331`, for the smaller of the two balances. What is left on 1331 is the VAT carried forward, and it must equal the VAT return.
+At the end of each period for which the company files VAT (a month or a quarter), offset input VAT against output VAT: debit `33311`, credit `1331` (and `1332` for the VAT on fixed assets that is there). The amount is [35] less [40a] from `get_vat_return` for that period; without adjustments that is the smaller of [35] and [22] + [25]. What is left on 1331 and 1332 is the VAT carried forward, [43], and a refund asked for, [42], until it is received.
+
+**With foreign contractors, don't go by the two balances** (issue 390). `33311` also holds the VAT withheld for them, which input VAT can't pay. First book the deduction of that VAT: while the return shows `FCT_VAT_NOT_ON_1331`, it isn't on 1331. `1331` can also hold VAT on their bills that the return leaves out (`CONTRACTOR_BILL_VAT`). It stays there until the bill is corrected, so 1331 is higher than [43] by it.
+
+Never credit more than 1331 and 1332 hold, nor debit more than the company's own VAT on 33311. If the amount is more than that, something in the return isn't on these accounts yet, such as VAT held until payment: ask the accountant before posting.
 
 ### 7a. Paying a foreign contractor's tax to the State (voucher BN, issue 235)
 
