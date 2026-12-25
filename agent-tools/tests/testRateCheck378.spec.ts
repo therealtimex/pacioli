@@ -3,6 +3,7 @@
  * request and in a batch, before anybody approves it. All names and figures
  * are made up (shared rule 9); the company is in USD.
  */
+import { withForeignLines } from '../foreignLines';
 import { invokeAgentTool } from '../invoke';
 import { JE, setUp } from './euroCompany378';
 import type { Company } from './rulesCompany359';
@@ -156,6 +157,20 @@ withCompany('378: in a batch', async (t, c) => {
     [[['EUR', '50', '30', 'above']], [['EUR', '49', '30', 'above']], []],
     'none is compared with another of the batch'
   );
+  await c.decideAll(batch.id);
+  await c.tool('submit_batch', { batchId: batch.id, limit: 1 });
+  t.ok(await c.posted(names[0]), 'the first has posted');
+  const rest = (
+    await invokeAgentTool(c.fyo, 'get_batch_approval', {
+      id: batch.id,
+      includeItems: true,
+    })
+  ).result as Any;
+  t.deepEqual(
+    rest.items.map((i: Any) => short(i.rateCheck)),
+    [[], [['EUR', '49', '30', 'above']], []],
+    'nor with one of it that has posted'
+  );
 });
 
 withCompany('378: the exchange gain or loss, both ways', async (t, c) => {
@@ -222,6 +237,27 @@ withCompany('378: the exchange gain or loss, both ways', async (t, c) => {
       [null, null],
     ],
     'a sale'
+  );
+  const row = { account: 'Bank EUR', debit: '30.00', credit: '0.00' };
+  const rounding = withForeignLines(c.fyo, {
+    schemaName: JE,
+    snapshot: {
+      accounts: [
+        { ...row, currency: 'EUR', foreignDebit: '1', exchangeRate: '30' },
+        {
+          account: 'X',
+          debit: '0',
+          credit: '0.01',
+          isExchangeDifference: true,
+        },
+      ],
+    },
+  });
+  t.equal(rounding.foreignLines?.exchange?.kind, 'rounding');
+  t.deepEqual(
+    Object.keys(rounding),
+    ['foreignLines'],
+    'a rounding is neither a gain nor a loss'
   );
 });
 

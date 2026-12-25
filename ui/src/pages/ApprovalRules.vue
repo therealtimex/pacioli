@@ -717,6 +717,10 @@ const causeWords = (cause: string) =>
             </li>
           </ul>
           <p>{{ t('rules.check.nobodyDo') }}</p>
+          <!-- Issue 378: no rate to compare it with yet. -->
+          <p data-test="rules-nobody-foreign">
+            {{ t('rules.check.nobodyForeign') }}
+          </p>
         </Notice>
         <Notice
           v-if="preview.tillNobodyInAll"

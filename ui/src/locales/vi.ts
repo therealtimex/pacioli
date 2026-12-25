@@ -5867,6 +5867,8 @@ export default language({
       'Trên ({currency})',
     'rules.form.aboveHelp':
       'Theo đồng tiền của công ty, chỉ nhập chữ số, ví dụ 50000000.',
+    'rules.form.foreign':
+      'Chứng từ bằng loại tiền khác được so với tỷ giá trên sổ: tỷ giá cao nhất trên một chứng từ đã ghi sổ do người có tên trong quy tắc này duyệt, trong 30 ngày gần nhất, hoặc chứng từ gần nhất trước đó. Nếu tỷ giá của chứng từ cho số thấp hơn quá 5% thì tính theo tỷ giá trên sổ. Khi chưa có chứng từ như vậy, chứng từ được coi là vượt số tiền.',
     'rules.form.sum':
       'Tính những gì vào số tiền',
     'rules.form.sumDays':
@@ -5971,6 +5973,8 @@ export default language({
       'Xác nhận, {type}: quy tắc {rules} có thể cùng áp dụng cho một chứng từ, và không ai có tên trong tất cả',
     'rules.check.nobodyDo':
       'Phải có một người có tên trong mọi quy tắc cùng áp dụng. Hãy ghi tên một người vào tất cả, hoặc đổi số tiền hay loại chứng từ.',
+    'rules.check.nobodyForeign':
+      'Chứng từ đầu tiên bằng một loại tiền khác được coi là vượt mọi số tiền cho đến khi có người trong quy tắc duyệt một chứng từ như vậy. Vì thế, nếu không ai có tên trong tất cả các quy tắc này thì không ai duyệt được, dù số tiền nhỏ đến đâu.',
     'rules.check.till':
       'Mỗi phiên bán hàng tại quầy được một người duyệt trọn. Quy tắc {rules} có thể cùng áp dụng cho một phiên, và không ai có tên trong tất cả. Phiên như vậy sẽ không duyệt được.',
     'rules.check.wouldBlock':
@@ -6627,7 +6631,7 @@ export default language({
     'rules.request.counted.moneyIn':
       'Số được tính: số tiền thu vào tài khoản ngân hàng và tiền mặt, {amount}.',
     'rules.request.atBooks':
-      'Số này tính theo tỷ giá trên sổ, {rate}: tỷ giá của chứng từ cho số thấp hơn 5% trở lên.',
+      'Số này tính theo tỷ giá trên sổ, {rate}: tỷ giá của chứng từ cho số thấp hơn quá 5%.',
     'rules.request.noRate':
       'Chưa có chứng từ {currency} nào được tính để so tỷ giá, nên chứng từ này được coi là vượt mọi hạn mức. Chỉ một lần: khi một chứng từ được người có tên trong các quy tắc này duyệt và đã ghi sổ, các chứng từ sau sẽ được so với nó.',
     'rules.request.togetherAtBooks':

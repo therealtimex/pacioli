@@ -6342,6 +6342,8 @@ export default language({
       'Powyżej ({currency})',
     'rules.form.aboveHelp':
       'W walucie firmy, same cyfry, na przykład 50000000.',
+    'rules.form.foreign':
+      'Dokument w innej walucie jest porównywany z kursem z ksiąg: najwyższym na zaksięgowanym dokumencie, który zatwierdził ktoś z tej reguły, z ostatnich 30 dni albo ostatnim wcześniejszym. Jeśli jego kurs daje o ponad 5% mniej, liczy się kurs z ksiąg. Dopóki nie ma takiego dokumentu, liczy się jako powyżej kwoty.',
     'rules.form.sum':
       'Co wlicza się do kwoty',
     'rules.form.sumDays':
@@ -6446,6 +6448,8 @@ export default language({
       'Potwierdzanie, {type}: reguły {rules} mogą objąć ten sam dokument, a nikogo nie ma we wszystkich',
     'rules.check.nobodyDo':
       'Jedna osoba musi być w każdej regule, która ma zastosowanie. Wpisz kogoś do wszystkich albo zmień kwoty lub dokumenty.',
+    'rules.check.nobodyForeign':
+      'Pierwszy dokument w innej walucie liczy się jako powyżej każdej kwoty, dopóki ktoś z reguły takiego nie zatwierdzi. Jeśli więc nikogo nie ma we wszystkich tych regułach, nikt go nie zatwierdzi, nawet na małą kwotę.',
     'rules.check.till':
       'Sesję kasy zatwierdza w całości jedna osoba. Reguły {rules} mogą objąć jedną sesję, a nikogo nie ma we wszystkich. Takiej sesji nie dałoby się zatwierdzić.',
     'rules.check.wouldBlock':

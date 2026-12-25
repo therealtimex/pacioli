@@ -6002,6 +6002,8 @@ export default language({
       'Above ({currency})',
     'rules.form.aboveHelp':
       'In the company’s currency, digits only, for example 50000000.',
+    'rules.form.foreign':
+      'A document in another currency is compared with the books’ rate: the highest on a posted document that somebody in this rule approved, in the last 30 days, or the last one before. If its own rate gives over 5 percent less, the books’ rate counts. Until there is such a document, it counts as above the amount.',
     'rules.form.sum':
       'What counts towards the amount',
     'rules.form.sumDays':
@@ -6106,6 +6108,8 @@ export default language({
       'Confirming, {type}: rules {rules} can apply to the same document, and nobody is in all of them',
     'rules.check.nobodyDo':
       'One person has to be in every rule that applies. Name somebody in all of them, or change the amounts or the documents.',
+    'rules.check.nobodyForeign':
+      'The first document in another currency counts as above every amount until somebody in the rule has approved one. So if nobody is in all of these rules, nobody can approve it, however small it is.',
     'rules.check.till':
       'A till session is approved as a whole, by one person. Rules {rules} can apply to one session, and nobody is in all of them. Such a session couldn’t be approved.',
     'rules.check.wouldBlock':

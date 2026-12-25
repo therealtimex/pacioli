@@ -168,6 +168,10 @@ function done() {
         <FieldError v-if="issues.above" field="above">{{
           t(issues.above, { decimals })
         }}</FieldError>
+        <!-- Issue 378: whose documents give the books' rate. -->
+        <HelpText data-test="rule-foreign">{{
+          t('rules.form.foreign')
+        }}</HelpText>
       </div>
       <label class="radio">
         <input
