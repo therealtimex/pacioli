@@ -43,6 +43,7 @@ import { APPROVER_ACTION } from '../selfApproval';
 import { invoiceNowBindingOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
 import { getInvoiceNowStoredData } from '../tools/invoiceNowStored';
+import { triedTwice } from './triedTwice360';
 import { handleViewRequest } from '../viewHttp';
 
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -466,7 +467,7 @@ test('2b. sweep 5 (the sweep 4a verifier’s S3-1): get_invoicenow_stored_data r
 
 test('3. without a GST number: one action and the snapshot as before gstn', async (t) => {
   const seen = new Set((await legacyActions()).map((a) => a.name as string));
-  const r = await owner({
+  const plain = {
     party: PLAIN,
     legalRegistrationNumber: '202611111C',
     isIndividual: false,
@@ -475,6 +476,14 @@ test('3. without a GST number: one action and the snapshot as before gstn', asyn
       { schemaName: 'SalesInvoice', name: n.plainSale },
       { schemaName: 'PurchaseInvoice', name: n.plainBuy },
     ],
+  };
+  // Issue 360: with passkeys, what the owner's device shows and signs.
+  const [one, two] = await triedTwice(fyo, () => owner(plain));
+  t.equal(one.length, 1);
+  t.deepEqual(one, two, 'the same each time, so it can be confirmed');
+  t.match(JSON.stringify(one), /2026-01-02T03:04:05.678Z/, 'the time signed');
+  const r = await owner({
+    ...plain,
   });
   t.equal(r.status, 200, JSON.stringify(r.payload).slice(0, 400));
   const req = (r.payload as Row).invoiceNowLegacyIdentityRequest as Row;

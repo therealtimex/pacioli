@@ -15,6 +15,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { isSingaporeCompany } from 'regional/sg';
 import { text } from 'models/baseModels/Invoice/invoiceNow';
 import { fieldError } from './errors';
+import { timeOfAct } from './recordedAct';
 import { recordApproverAction } from './selfApproval';
 export interface LegacyIdentityConfirmation {
   party: string;
@@ -98,7 +99,7 @@ export async function confirmInvoiceNowLegacyIdentity(
           row.partyLegalRegistrationSnapshot ?? null,
       });
     }
-    const confirmedAt = new Date().toISOString();
+    const confirmedAt = timeOfAct();
     const provenance = {
       kind: 'confirmed-later',
       confirmedAt,
