@@ -18,7 +18,7 @@ yarn server           # = node server/start.js
 | `PACIOLI_UI_DIR` | `ui/dist` | The built approval UI served at `/` (`yarn ui:build`). Missing → `/` answers 503 with a note. |
 | `PACIOLI_COMPANY_SETUP` | `env` | How a missing company is created (#25). `env`: from the variables below, at start. `page`: the server starts without one and waits for the setup page (`POST /api/setup/company`, below). |
 | `PACIOLI_APPROVAL_PORT` | (off) | TCP port of the approval listener (#360), the only place where a passkey is registered or used. Not set: it is off, and nothing can be signed with a passkey. See "The approval listener" below. |
-| `PACIOLI_APPROVAL_HOST` | `127.0.0.1` | The IP address of this machine that the approval listener is bound to. Only needed when the web server in front of it runs on another machine. |
+| `PACIOLI_APPROVAL_HOST` | `127.0.0.1` | The IP address of this machine that the approval listener is bound to. **Set it whenever passkeys should protect something:** the web server then has to run on another machine and can't reach `127.0.0.1` here. The default is only for a try on one computer. |
 
 Used only when `PACIOLI_DB` does not exist yet (new company):
 
@@ -90,10 +90,25 @@ the DB gets a copy before patches run.
 
 ### The approval listener (#360)
 
+**Passkeys protect nothing where an agent can restart Pacioli.** Whoever starts it
+decides its settings, and can run code of their own in it. That is so wherever
+RealTimeX starts Pacioli ("When RealTimeX starts Pacioli" below).
+
 Passkeys are registered and used only on a listener of its own, turned on with
 `PACIOLI_APPROVAL_PORT`. It speaks https with its own certificate, which is
-made at the first start and kept in `approval-listener.pem` beside the company
-file. It serves the approval pages and what they need, and nothing else.
+made at the first start with that variable and kept in `approval-listener.pem`
+beside the company file. It serves the approval pages and what they need, and
+nothing else.
+
+**`approval-listener.pem` holds a private key** (mode 0600). It is made even if
+the listener can't start yet, so that you can set the web server up before the
+list is there. Every copy of the data folder has it too. Whoever reads it could
+pose as the listener while Pacioli is stopped. The key alone approves nothing,
+but an owner's key or a recovery code that somebody types there would be theirs,
+and with both they could register a passkey. So keep copies of the folder as safe
+as the folder. If a copy got into other hands, stop Pacioli, move the
+file away and start again: Pacioli makes a new one, and the web server has to
+trust that one.
 
 It answers only a web server that shows a client certificate which **both** the
 System admin has listed and the owner has set, under the address the owner has
@@ -101,16 +116,30 @@ set. Until then it refuses every connection and logs the fingerprint of the
 certificate it was shown, and why. If it can't start, the rest of Pacioli runs
 on and `GET /api/approvals/passkeys` says why.
 
+**First decide what you want:**
+
+- **Only to see how passkeys work,** with a made-up company: "To try passkeys on
+  one computer" below. That protects nothing.
+- **To protect approvals:** the steps here. You need a second machine for the web
+  server, and a Pacioli that no agent can restart.
+
 **In this order:**
 
 1. Make the web server's certificate, on the web server ("The web server" below).
 2. Copy `pacioli-client.pem`, never the key, to the machine that runs Pacioli,
    and make the System admin's list from it.
-3. Start Pacioli with `PACIOLI_APPROVAL_PORT`. It makes its own certificate.
+3. Start Pacioli with `PACIOLI_APPROVAL_PORT` and `PACIOLI_APPROVAL_HOST`. It
+   makes its own certificate.
 4. Give that one to the web server, and set the web server up.
 5. Shut this machine out at the web server's front, and check it (below).
 6. The owner sets the address and the web server's fingerprint in Settings,
-   Passkeys, and then registers the first passkey at that address.
+   Passkeys, and then registers the first passkey at that address. **The
+   fingerprint is that of `pacioli-client.pem`,** the same as in the list. It
+   isn't that of the certificate which browsers see. This prints it:
+
+   ```sh
+   openssl x509 -in pacioli-client.pem -noout -fingerprint -sha256
+   ```
 
 **The System admin's list** is `/etc/pacioli/approval-web-servers`: one SHA-256
 fingerprint a line, with `#` for comments. Make it as root:
@@ -169,7 +198,8 @@ server {
   # ssl_certificate … for the browsers, as for any other site
 
   location / {
-    proxy_pass https://127.0.0.1:7431;            # PACIOLI_APPROVAL_PORT
+    # PACIOLI_APPROVAL_HOST and PACIOLI_APPROVAL_PORT
+    proxy_pass https://192.0.2.10:7431;
     proxy_set_header Host $http_host;             # the address the owner set
     proxy_ssl_certificate     /etc/nginx/pacioli-client.pem;
     proxy_ssl_certificate_key /etc/nginx/pacioli-client.key;
@@ -203,6 +233,133 @@ in there like a browser, and register the first passkey itself. So:
 On one person's Mac this works only with both: agents that can't use `sudo`
 without a password, and a web server that this Mac's agents can't reach.
 Without them passkeys protect nothing there.
+
+#### When RealTimeX starts Pacioli
+
+**Passkeys can be tried there, but they protect nothing.** RealTimeX runs
+Pacioli under the same account as the agents. An agent that has read the owner's
+key can give Pacioli other settings with the command below, or restart it with
+code of its own. No setting of Pacioli changes that.
+
+To try them, give Pacioli the port in its Local App settings, then stop and start
+it (tried with v0.4.59):
+
+```sh
+realtimex-pp-cli update-local-app <appId> --agent \
+  --env '{"PACIOLI_APPROVAL_PORT":"7431"}'
+realtimex-pp-cli stop-local-app <appId> --agent
+realtimex-pp-cli start-local-app <appId> --agent
+```
+
+- **`restart-local-app` isn't enough:** Pacioli then goes on with the old values.
+- **A plugin update clears the values.** Pacioli keeps them until it is next
+  started, and then the approval pages are off. So after every update set them
+  again, stop, start, and read the log. Home tells the owner when the pages are
+  off though passkeys are in use.
+- Pacioli's log and Settings, Passkeys say whether the listener is up, and if
+  not, why.
+- `<appId>` is `707b1aaa-16ed-5549-a5d6-740ccaff75aa` for the plugin. Otherwise
+  `realtimex-pp-cli list-local-apps --agent` names it.
+- **`--env` replaces every value that was set for the app before,** and doesn't
+  show them. Give all that it needs each time, for example `PACIOLI_NODE` for an
+  app that was registered by hand. `'{}'` clears them.
+- `PACIOLI_APPROVAL_HOST` goes in the same place, if the web server for the try
+  runs on another machine.
+- The plugin keeps `approval-listener.pem` in RealTimeX's folder for the app,
+  `~/.realtimex.ai/Resources/local-apps/<appId>`.
+
+**To protect approvals,** Pacioli has to run outside RealTimeX: as a service of
+the system, under an account of its own that no agent uses, and with its data
+folder and its program files out of the agents' reach. Both variables then go
+into that service's settings, which only root can change. The plugin can't run
+this way: it asks RealTimeX for its data folder. A developer install can
+(`local-app/README.md`).
+
+#### To try passkeys on one computer
+
+With a made-up company only: **this protects nothing.** You need nginx, an
+administrator's password for the list, and Pacioli's source folder after `yarn
+install` and `yarn ui:build`. Browsers take passkeys at `http://localhost`
+without a certificate, so you need no domain. A phone can't open that address.
+Tried on Debian 13 with nginx 1.26 and Chromium's simulated passkey, not yet on a
+Mac.
+
+1. Make a folder and the web server's certificate in it:
+
+   ```sh
+   mkdir ~/pacioli-trial && cd ~/pacioli-trial
+   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+     -days 30 -subj /CN=pacioli-trial \
+     -keyout pacioli-client.key -out pacioli-client.pem
+   ```
+
+2. In that folder, make the System admin's list with the commands above. They
+   replace a list that is already there: don't do this on a computer where
+   passkeys are in use.
+3. In Pacioli's source folder, start it with a data folder of its own. It goes on
+   running in this window:
+
+   ```sh
+   PACIOLI_DATA_DIR=~/pacioli-trial/books PACIOLI_COMPANY_NAME="Trial" \
+     PACIOLI_APPROVAL_PORT=7441 node local-app/start.js --port 7440
+   ```
+
+4. In another window, take out Pacioli's certificate:
+
+   ```sh
+   cd ~/pacioli-trial
+   openssl x509 -in books/approval-listener.pem -out pacioli-approvals.pem
+   ```
+
+5. Save this as `trial.conf` in the same folder:
+
+   ```nginx
+   pid nginx.pid;
+   events {}
+   http {
+     access_log off;
+     client_body_temp_path tmp-body;
+     proxy_temp_path tmp-proxy;
+     fastcgi_temp_path tmp-fastcgi;
+     uwsgi_temp_path tmp-uwsgi;
+     scgi_temp_path tmp-scgi;
+     server {
+       listen 127.0.0.1:7442;
+       location / {
+         proxy_pass https://127.0.0.1:7441;
+         proxy_set_header Host $http_host;
+         proxy_ssl_certificate     pacioli-client.pem;
+         proxy_ssl_certificate_key pacioli-client.key;
+         proxy_ssl_trusted_certificate pacioli-approvals.pem;
+         proxy_ssl_verify on;
+         proxy_ssl_name pacioli-approvals;
+       }
+     }
+   }
+   ```
+
+6. Start nginx under your own account:
+
+   ```sh
+   nginx -p "$PWD" -e nginx-error.log -c "$PWD/trial.conf"
+   ```
+
+7. Open `http://127.0.0.1:7440` and sign in with the key in
+   `~/pacioli-trial/books/approver.token`. In Settings, Passkeys, set the address
+   `http://localhost:7442` and the fingerprint of `pacioli-client.pem` (the
+   command is in step 6 of the order above).
+8. Open `http://localhost:7442`, sign in with the same key, and add the first
+   passkey. If the computer has no fingerprint reader or security key, Chrome's
+   developer tools have a simulated one (More tools, WebAuthn).
+
+Afterwards, stop both and take the list away:
+
+```sh
+nginx -p "$PWD" -e nginx-error.log -c "$PWD/trial.conf" -s stop
+sudo rm /etc/pacioli/approval-web-servers
+```
+
+Pacioli stops with Ctrl+C in its window. Then delete the folder.
 
 ## HTTP
 
