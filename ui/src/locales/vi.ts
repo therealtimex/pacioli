@@ -6651,11 +6651,11 @@ export default language({
     'rules.request.noRate':
       'Chưa có chứng từ {currency} nào được tính để so tỷ giá, nên chứng từ này được coi là vượt mọi hạn mức. Chỉ một lần: khi một chứng từ được người có tên trong các quy tắc này duyệt và đã ghi sổ, các chứng từ sau sẽ được so với nó.',
     'rules.request.entryAtBooks':
-      'Số này tính theo tỷ giá trên sổ, {rate}, hoặc theo tỷ giá của chứng từ nếu cao hơn: số ghi sổ thấp hơn quá 5%.',
+      'Số này tính theo tỷ giá trên sổ, {rate}, hoặc theo tỷ giá của chứng từ nếu cao hơn: phần ngoại tệ ghi sổ thấp hơn quá 5%.',
     'rules.request.togetherNoRate':
       'chưa có tỷ giá nào được tính cho chứng từ này',
     'rules.request.togetherMoreThanHeld':
-      'chứng từ này lấy nhiều hơn số tài khoản đang có',
+      'chứng từ này rút nhiều hơn số dư của tài khoản lúc đó',
     'rules.request.togetherAtBooks':
       'theo tỷ giá trên sổ',
     'rules.request.unknown':

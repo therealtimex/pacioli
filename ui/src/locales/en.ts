@@ -6797,7 +6797,7 @@ export default language({
     'rules.request.noRate':
       'No document in {currency} counts yet to compare its rate with, so this is above every limit. That is once: when one is approved by somebody whom these rules name, and posted, later ones are compared with it.',
     'rules.request.entryAtBooks':
-      'That is at the books’ rate, {rate}, or the document’s own where that is higher: it posts for over 5 percent less.',
+      'That is at the books’ rate, {rate}, or the document’s own where that is higher: its foreign part posts for over 5 percent less.',
     'rules.request.togetherNoRate':
       'no exchange rate counts for it yet',
     'rules.request.togetherMoreThanHeld':

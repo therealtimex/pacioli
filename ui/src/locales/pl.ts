@@ -7156,7 +7156,7 @@ export default language({
     'rules.request.noRate':
       'Nie ma jeszcze dokumentu w {currency}, z którym można porównać kurs, więc ten liczy się jako powyżej każdego limitu. To jednorazowe: gdy taki dokument zatwierdzi osoba wymieniona w tych regułach i zostanie zaksięgowany, następne będą z nim porównywane.',
     'rules.request.entryAtBooks':
-      'To kwota po kursie z ksiąg, {rate}, albo po kursie z dokumentu, jeśli jest wyższy: księgowana kwota jest o ponad 5% niższa.',
+      'To kwota po kursie z ksiąg, {rate}, albo po kursie z dokumentu, jeśli jest wyższy: część w obcej walucie jest księgowana o ponad 5% niżej.',
     'rules.request.togetherNoRate':
       'nie liczy się dla niego jeszcze żaden kurs',
     'rules.request.togetherMoreThanHeld':

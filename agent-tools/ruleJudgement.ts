@@ -464,7 +464,7 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
         }${
           what === 'total' || what === 'orderTotal'
             ? ', as its own rate gives over 5 percent less'
-            : ' or its own if higher, as it posts over 5 percent less'
+            : ' or its own if higher, as its foreign part posts over 5 percent less'
         }`
       : ''
   }`;

@@ -305,7 +305,7 @@ test('issue 378: what a rule counts by the books’ rate', async (t) => {
       },
     },
   });
-  t.ok(entry.includes('it posts for over 5 percent less'), entry);
+  t.ok(entry.includes('its foreign part posts for over 5 percent less'), entry);
   const none = await shown({
     what: 'total',
     amount: null,
