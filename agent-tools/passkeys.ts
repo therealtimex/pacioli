@@ -165,14 +165,30 @@ export async function recordedLinks(fyo: Fyo): Promise<Set<string>> {
   );
 }
 
-/** What a passkey leaves beside the chain, where it signed or was named. */
-const SIGNED = [
-  'AgentApproval',
-  'AgentApprovalBatch',
-  'ApprovalRuleSet',
-  'ApproverChange',
-  ACTIONS,
+type Trace = [schemaName: string, filters: QueryFilter];
+
+/**
+ * What a passkey leaves beside the chain, where it signed or was named. The
+ * columns have an index each; `>` is what finds a text by one, `!=` isn't.
+ */
+const RULES_TRACES: Trace[] = [
+  // Rules that ask for one were saved with one, whatever is left of it.
+  [ModelNameEnum.ApprovalRuleSet, { rules: ['like', '%"passkey":true%'] }],
+  ...signedIn(ModelNameEnum.ApprovalRuleSet),
 ];
+const OTHER_TRACES: Trace[] = [
+  ...signedIn('AgentApproval'),
+  ...signedIn('AgentApprovalBatch'),
+  ...signedIn('ApproverChange'),
+  ...signedIn(ACTIONS),
+  [ACTIONS, { action: ['in', Object.values(ADDED)] }],
+];
+function signedIn(schemaName: string): Trace[] {
+  return ['passkey', 'passkeyStatement', 'passkeyAssertion'].map((field) => [
+    schemaName,
+    { [field]: ['>', ''] },
+  ]);
+}
 
 /**
  * What names a passkey, for a file whose chain is empty: then a chain was
@@ -183,41 +199,44 @@ export async function passkeyTraces(
   fyo: Fyo
 ): Promise<{ schemaName: string; name: string }[]> {
   const found = new Map<string, { schemaName: string; name: string }>();
-  const look = async (
-    schemaName: string,
-    field: string,
-    value: (string | string[])[]
-  ) => {
-    const rows = (await fyo.db.getAllRaw(schemaName, {
+  for (const [schemaName, filters] of [...OTHER_TRACES, ...RULES_TRACES])
+    for (const { name } of (await fyo.db.getAllRaw(schemaName, {
       fields: ['name'],
-      filters: { [field]: value } as QueryFilter,
-    })) as { name: string }[];
-    for (const { name } of rows)
+      filters,
+    })) as { name: string }[])
       found.set(`${schemaName} ${name}`, { schemaName, name });
-  };
-  for (const schemaName of SIGNED)
-    for (const field of ['passkey', 'passkeyStatement', 'passkeyAssertion'])
-      await look(schemaName, field, ['!=', '']);
-  await look(ACTIONS, 'action', ['in', Object.values(ADDED)]);
-  // Rules that ask for one were saved with one, whatever is left of it.
-  await look('ApprovalRuleSet', 'rules', ['like', '%"passkey":true%']);
   return [...found.values()];
+}
+
+async function anyOf(fyo: Fyo, traces: Trace[]): Promise<boolean> {
+  for (const [schemaName, filters] of traces) {
+    const [field] = Object.keys(filters);
+    const rows = await fyo.db.getAllRaw(schemaName, {
+      fields: [field],
+      filters,
+      orderBy: field,
+      limit: 1,
+    });
+    if (rows.length) return true;
+  }
+  return false;
 }
 
 /** Whether the file holds a passkey, or anything that one left. */
 export const anyPasskeyIn = async (fyo: Fyo): Promise<boolean> =>
-  (await passkeysKept(fyo)) || (await passkeyTraces(fyo)).length > 0;
+  (await passkeysKept(fyo)) || (await anyOf(fyo, RULES_TRACES));
 
 /**
- * The same, by the settings and the passkeys' own two tables. The rules are
- * read for each document, and this doesn't go through every decision.
+ * The same, beside the rules' own rows, which their reader looks at itself:
+ * one that it is only trying out says nothing. Somebody may have emptied the
+ * passkeys' tables and left what they signed, so that counts as well.
  */
 export async function passkeysKept(fyo: Fyo): Promise<boolean> {
   const { chainId, recoveryPublicKey } = await keptChain(fyo);
   if (chainId || recoveryPublicKey) return true;
   for (const schemaName of [ModelNameEnum.ApproverPasskey, 'ApproverChange'])
     if (await fyo.db.count(schemaName)) return true;
-  return false;
+  return await anyOf(fyo, OTHER_TRACES);
 }
 
 /** The page goes by the reason; a web server in front by the status. */

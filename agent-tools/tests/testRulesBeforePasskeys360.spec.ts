@@ -18,7 +18,7 @@ import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
 import { setPasskeysMemory } from '../passkeyMemory';
 import { canonical } from '../store';
 import { Device } from './passkeyDevice360';
-import { Person } from './passkeyPerson360';
+import { is, Person } from './passkeyPerson360';
 import { ACT, hashOf, sealed, signer } from './passkeyRules360';
 import { rule, told, withCompany } from './rulesCompany359';
 
@@ -324,6 +324,177 @@ withCompany(
   }
 );
 
+withCompany('360: the passkeys gone, what they signed left', async (t, c) => {
+  const { owner, table, versions, state, forge, alone } = toolsOf(c);
+  await c.rules(rule(['owner'], '6000'));
+  t.equal(await alone(), 'posted', 'read before there is a passkey');
+  const { device: phone } = await owner.first();
+  await signer(c, phone).save([STRICT]);
+  const [first, strict] = await versions();
+  await c.knex('ApproverPasskey').delete();
+  await c
+    .knex('SingleValue')
+    .whereIn('fieldname', ['passkeyChainId', 'recoveryPublicKey'])
+    .delete();
+  await table().where({ version: strict.version }).delete();
+  for (const name of ['ApproverAction', 'AgentApproval', 'AgentApprovalBatch'])
+    await c
+      .knex(name)
+      .where({ rulesVersion: strict.version })
+      .update({ rulesVersion: 0, rulesHash: null });
+  await forge(first, { version: 2, prevHash: hashOf(first) });
+  t.equal(await state(), 'passkeys_damaged', 'by the recorded actions');
+  t.equal(await alone(), `${NO} passkeys_damaged`);
+  t.ok(await passkeyMode(c.fyo));
+
+  // One signed decision is enough.
+  await c.knex('ApproverAction').delete();
+  const { name } = (await c.knex('AgentApproval').first('name')) as any;
+  const one = () => c.knex('AgentApproval').where({ name });
+  await one().update({ passkey: 'x' });
+  t.equal(await state(), 'passkeys_damaged', 'by a decision');
+  // With that gone too, the file is like one that never had any.
+  await one().update({ passkey: null });
+  t.equal(await state(), 'version 2');
+  t.notOk(await passkeyMode(c.fyo));
+});
+
+const NOT_NULL = {
+  createdBy: 'x',
+  modifiedBy: 'x',
+  created: '2026-03-02T00:00:00.000Z',
+  modified: '2026-03-02T00:00:00.000Z',
+};
+/** Each kind of thing that tells of a passkey, put into a file without any. */
+const TRACES: Record<string, (c: Company) => Promise<unknown>> = {
+  ...Object.fromEntries(
+    ['passkeyChainId', 'recoveryPublicKey'].map((fieldname) => [
+      `the setting ${fieldname}`,
+      (c: Company) =>
+        c.knex('SingleValue').insert({
+          name: `x-${fieldname}`,
+          parent: 'AccountingSettings',
+          fieldname,
+          value: 'x',
+          ...NOT_NULL,
+        }),
+    ])
+  ),
+  ...Object.fromEntries(
+    [
+      'passkey_first',
+      'passkey_new_chain',
+      'passkey_add',
+      'passkey_recovered',
+    ].map((action) => [
+      `the action ${action}`,
+      async (c: Company) => {
+        const [one] = await c.knex('ApproverAction').limit(1);
+        await c
+          .knex('ApproverAction')
+          .insert({ ...one, name: 'APA-TRACE', action });
+      },
+    ])
+  ),
+  ...Object.fromEntries(
+    ['AgentApproval', 'ApproverAction', 'AgentApprovalBatch'].flatMap((table) =>
+      ['passkey', 'passkeyStatement', 'passkeyAssertion'].map((column) => [
+        `${table}.${column}`,
+        (c: Company) => c.knex(table).update({ [column]: 'x' }),
+      ])
+    )
+  ),
+  'a change that waited': (c) =>
+    c.knex('ApproverChange').insert({
+      name: 'CHG-1',
+      route: 'POST /x',
+      member: 'x',
+      new: '{}',
+      reason: 'x',
+      proposedBy: 'owner',
+      proposedAt: '2026-03-02T00:00:00.000Z',
+      status: 'lapsed',
+      ...NOT_NULL,
+    }),
+  'a rule that asks for one': async (c) => {
+    const [row] = await c.knex(APPROVAL_RULE_SET);
+    const rules = canonical([{ ...JSON.parse(row.rules)[0], passkey: true }]);
+    await c.knex(APPROVAL_RULE_SET).update(sealed({ ...row, rules }).row);
+  },
+  'a version that names one': async (c) => {
+    const [row] = await c.knex(APPROVAL_RULE_SET);
+    await c
+      .knex(APPROVAL_RULE_SET)
+      .update(sealed({ ...row, passkey: 'x', passkeyStatement: '{}' }).row);
+  },
+  'the copy beside the file': () =>
+    Promise.resolve(
+      setPasskeysMemory({
+        read: () => '{"passkeys":[],"acts":[]}',
+        write: () => undefined,
+      })
+    ),
+};
+
+const WHY: Record<string, string> = {
+  'a rule that asks for one': 'changed',
+  'a version that names one': 'changed',
+  'the copy beside the file': 'older',
+};
+
+// Passkey mode and the rules' reader count the same things. Where the mode is
+// on, a version by the key alone is in force only from before the passkeys.
+for (const [what, put] of Object.entries(TRACES))
+  withCompany(`360: only ${what} tells of a passkey`, async (t, c) => {
+    const { state } = toolsOf(c);
+    await c.rules(rule(['owner'], '6000'));
+    // Something of each table, as a company that approves has it.
+    await c.decide(await c.ask(await c.sale(10)));
+    await c.askAll(await c.sale(10), await c.sale(20));
+    t.equal(await state(), 'version 1');
+    t.notOk(await passkeyMode(c.fyo));
+    try {
+      await put(c);
+      t.ok(await passkeyMode(c.fyo), 'the mode is on');
+      const now = await state();
+      t.equal(now, WHY[what] ?? 'passkeys_damaged', 'and no rules hold');
+      t.equal(
+        await told(async () => c.decide(await c.ask(await c.sale(10)))),
+        `${NO} ${now}`
+      );
+    } finally {
+      setPasskeysMemory(null);
+    }
+  });
+
+withCompany('360: asking had ended, then a chain of its own', async (t, c) => {
+  const { owner, state, table, versions, forge } = toolsOf(c);
+  const { device: phone } = await owner.first();
+  const { save } = signer(c, phone);
+  await save([STRICT]);
+  await save([rule(['owner'], '6000')]);
+  t.notOk(await passkeyMode(c.fyo));
+  const tablet = new Device();
+  let step = await owner.start({
+    kind: 'chain',
+    by: await owner.name(phone),
+    deviceName: 'New',
+  });
+  step = await owner.make(await owner.type(step), tablet);
+  step = await owner.sign(step, phone);
+  is(await owner.sign(step, tablet), 'done');
+  t.equal(await state(), 'version 2', 'what it names stays in force');
+  t.ok(await passkeyMode(c.fyo), 'whoever registers one wants it asked for');
+  t.equal(
+    await told(() => c.rules(rule(['owner'], '7000'))),
+    'PASSKEY_REQUIRED NO_PASSKEY'
+  );
+  const [, two] = await versions();
+  await forge(two, { version: 3, prevHash: hashOf(two) });
+  t.equal(await state(), 'changed');
+  await table().where({ version: 3 }).delete();
+});
+
 withCompany('360: the first passkey’s row is damaged', async (t, c) => {
   const { owner, state, alone } = toolsOf(c);
   await c.rules(rule(['owner'], '6000'));
@@ -342,33 +513,6 @@ withCompany('360: the first passkey’s row is damaged', async (t, c) => {
   }
   await c.knex('ApproverPasskey').delete();
   t.equal(await alone(), `${NO} passkeys_damaged`, 'the settings still say so');
-  // Only a change that waited is left of them.
-  const kept = () =>
-    c
-      .knex('SingleValue')
-      .where({ parent: 'AccountingSettings' })
-      .whereIn('fieldname', ['passkeyChainId', 'recoveryPublicKey']);
-  const settings = await kept();
-  t.equal(settings.length, 2);
-  await kept().delete();
-  t.equal(await state(), 'version 1', 'nothing in the file says so');
-  await c.knex('ApproverChange').insert({
-    name: 'CHG-1',
-    route: 'POST /api/approvals/settings',
-    member: 'timeZone',
-    new: '{}',
-    reason: 'x',
-    proposedBy: 'owner',
-    proposedAt: new Date().toISOString(),
-    status: 'pending',
-    createdBy: 'x',
-    modifiedBy: 'x',
-    created: new Date().toISOString(),
-    modified: new Date().toISOString(),
-  });
-  t.equal(await state(), 'passkeys_damaged');
-  await c.knex('ApproverChange').delete();
-  await c.knex('SingleValue').insert(settings);
   await c.knex('ApproverPasskey').insert(row);
   t.equal(await alone(), 'posted');
 });

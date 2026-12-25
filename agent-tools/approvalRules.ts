@@ -304,6 +304,8 @@ interface ByPasskeys {
   unsigned: Set<string>;
   /** The version that the first passkey names (`FirstPasskeyStatement`). */
   anchor: VersionRef | null;
+  /** It and those below it, by their hashes. */
+  earlier: Set<string>;
   /** The file's own passkeys can't be read as they were made. */
   damaged: boolean;
   /** Only the copy beside the file shows any: an older file, probably. */
@@ -321,6 +323,10 @@ interface ByPasskeys {
  * 3. the next version after one that the passkey signed and that asks for
  *    none (`isOff`): the owner chose that. Unless it puts anything aside. A
  *    later version, deleted from the file, may have asked for one again.
+ *    And not after one that the first passkey names: whoever registers one
+ *    wants it asked for, also in a chain of its own.
+ *
+ * `passkeyMode` says the same: where it is on, no other version is in force.
  */
 async function unsignedByOwner(
   fyo: Fyo,
@@ -330,6 +336,7 @@ async function unsignedByOwner(
   beside: boolean
 ): Promise<ByPasskeys> {
   const unsigned = new Set<string>();
+  const earlier = new Set<string>();
   const kept = await passkeysKept(fyo);
   const inFile =
     kept ||
@@ -339,11 +346,16 @@ async function unsignedByOwner(
         (namesPasskey(passkeyColumnsOf(r)) || asksForPasskey(r))
     );
   if (!inFile && !beside)
-    return { unsigned, anchor: null, damaged: false, onlyBeside: false };
+    return {
+      unsigned,
+      anchor: null,
+      earlier,
+      damaged: false,
+      onlyBeside: false,
+    };
 
   const chain = await readPasskeysAgain(fyo);
   const anchor = chain.rules;
-  const earlier = new Set<string>();
   let at = anchor ? byHash.get(anchor.hash) : undefined;
   while (at && !earlier.has(at.hash)) {
     earlier.add(at.hash);
@@ -358,7 +370,7 @@ async function unsignedByOwner(
     if (
       before &&
       !namesPasskey(passkeyColumnsOf(v)) &&
-      isOff(before, byHash) &&
+      isOff(before, byHash, earlier) &&
       (v.setAside ?? null) === (before.setAside ?? null)
     )
       continue;
@@ -371,6 +383,7 @@ async function unsignedByOwner(
   return {
     unsigned,
     anchor,
+    earlier,
     damaged: chain.broken.length > 0 || (chain.id === null && kept),
     onlyBeside: !inFile,
   };
@@ -379,11 +392,16 @@ async function unsignedByOwner(
 /**
  * Whether the owner's passkey said last that none is asked for: it signed
  * this version, or one that only revokes follow. That it did sign is checked
- * where the version itself is.
+ * where the version itself is. `earlier`: those from before the passkeys.
  */
-function isOff(row: Row, byHash: Map<string, Row>): boolean {
+function isOff(
+  row: Row,
+  byHash: Map<string, Row>,
+  earlier: Set<string>
+): boolean {
   let at = row;
   for (;;) {
+    if (earlier.has(at.hash)) return false;
     if (namesPasskey(passkeyColumnsOf(at))) return !asksForPasskey(at);
     const before = byHash.get(String(at.prevHash));
     if (!before || !isPlainRevoke(checkable(at), checkable(before)))
@@ -540,6 +558,7 @@ interface Reading {
   unsigned: Set<string>;
   /** The version that the first passkey names. */
   anchor: VersionRef | null;
+  earlier: Set<string>;
   /** The versions that today's key verifies, the head first. */
   signed: Row[];
   /** What is named that isn't in the head's chain, nor put aside. */
@@ -661,13 +680,14 @@ async function read(
   const signed = rows.filter(
     (r) => isVersion(r.version) && verifies(token!, r)
   );
-  const { unsigned, anchor, damaged, onlyBeside } = await unsignedByOwner(
+  const { damaged, onlyBeside, ...signedBy } = await unsignedByOwner(
     fyo,
     signed,
     byHash,
     preview,
     withCopy && passkeysBeside()
   );
+  const { unsigned, anchor } = signedBy;
   if (
     !rows.length &&
     (last === 'nowhere' || last === 'none') &&
@@ -686,8 +706,7 @@ async function read(
         : { state: 'none' },
       rows,
       byHash,
-      unsigned,
-      anchor,
+      ...signedBy,
       signed: [],
       strangers: [],
       chain: [],
@@ -715,7 +734,7 @@ async function read(
     typeof last === 'string' || known.some((r) => r.hash === last.hash)
       ? null
       : { row: last, checked: verifies(requireApproverToken(fyo), last) };
-  const found = { rows, byHash, unsigned, anchor, signed, strangers, copy };
+  const found = { rows, byHash, ...signedBy, signed, strangers, copy };
   const unknown =
     headsOf(signed).some((r) => !contentOf(r)) ||
     (copy?.checked && !contentOf(copy.row));
@@ -1553,8 +1572,9 @@ async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {
  * rules has one, and most have no passkey.
  */
 export async function passkeyMode(fyo: Fyo): Promise<boolean> {
-  const { state, chain, byHash } = await read(fyo);
-  if (state.state === 'inForce' && isOff(chain[0], byHash)) return false;
+  const { state, chain, byHash, earlier } = await read(fyo);
+  if (state.state === 'inForce' && isOff(chain[0], byHash, earlier))
+    return false;
   const copy = copyOfRules();
   return (
     (typeof copy !== 'string' &&

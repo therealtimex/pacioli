@@ -3,7 +3,13 @@
   "label": "Approver Action",
   "naming": "manual",
   "create": false,
-  "indexes": [["rulesVersion", "rulesHash"]],
+  "indexes": [
+    ["rulesVersion", "rulesHash"],
+    ["passkey"],
+    ["passkeyStatement"],
+    ["passkeyAssertion"],
+    ["action"]
+  ],
   "fields": [
     {
       "fieldname": "name",

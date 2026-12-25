@@ -3,7 +3,12 @@
   "label": "Agent Approval Batch",
   "naming": "manual",
   "create": false,
-  "indexes": [["rulesVersion", "rulesHash"]],
+  "indexes": [
+    ["rulesVersion", "rulesHash"],
+    ["passkey"],
+    ["passkeyStatement"],
+    ["passkeyAssertion"]
+  ],
   "fields": [
     {
       "fieldname": "name",
