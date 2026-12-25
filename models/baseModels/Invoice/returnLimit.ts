@@ -28,6 +28,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import type { Invoice } from './Invoice';
+import { returnsMovedExactly } from './returnOfMoved';
 
 export interface ReturnLimit {
   /** What this return gives back, and the most it may. Magnitudes. */
@@ -76,7 +77,7 @@ export async function returnOverLimit(
     original,
     completes ? earlier.length : 0
   );
-  if (gives.gt(paid.add(rounding)))
+  if (gives.gt(paid.add(rounding)) && !(await returnsMovedExactly(ret)))
     return { gives, most: paid, over: 'share' };
 
   const none = ret.fyo.pesa(0);
@@ -120,7 +121,9 @@ export async function overpaidBy(
   const others = (await original.getSubmittedReturns(ret)).length;
   const { paid, rounding } = await paidForGoods(ret, original, others);
   const gives = magnitude(ret);
-  return gives.gt(paid.add(rounding)) ? { gives, paid } : null;
+  return gives.gt(paid.add(rounding)) && !(await returnsMovedExactly(ret))
+    ? { gives, paid }
+    : null;
 }
 
 interface Sums {
