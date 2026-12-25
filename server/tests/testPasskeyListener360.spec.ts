@@ -1,0 +1,688 @@
+/**
+ * Issue 360, part 6: the approval listener (server/passkeyListener.ts).
+ *
+ * 1. Nobody comes in but through the web server that the owner has set, by
+ *    the company's own address, and nothing of the body is read before.
+ * 2. Only the listed routes exist there.
+ * 3. A person makes the first passkey, approves and confirms changes there.
+ * 4. A new certificate and a new name lock nobody out, and let nobody in.
+ *
+ * Synthetic companies in the run's temp folder only (shared rule 9).
+ */
+import fs from 'fs';
+import https from 'https';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import { RunningServer, startServer } from 'server/app';
+import test, { Test } from 'tape';
+import { Device } from '../../agent-tools/tests/passkeyDevice360';
+import { newTlsPair, readTlsPair, TLS_FILE, TLS_NAME } from '../approvalTls';
+import { companyFyo } from '../companies';
+import { setBackupAppRoot } from '../companyArchive';
+import { Router } from '../http';
+import { approvalListener, HANDED_ON } from '../passkeyListener';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const OWNER = 'main-approver-token-for-the-listener-0123456789a';
+const AGENT = 'main-agent-token-for-the-listener-0123456789abcd';
+const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
+const saved = VARS.map((k) => [k, process.env[k]] as const);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-listener-'));
+const act = {
+  approverId: 'Sample Owner',
+  approverKind: 'human',
+  reason: 'synthetic, for a test',
+};
+const SETTINGS = '/api/approvals/settings';
+const BOOKS = 'https://books.example';
+
+/** A web server in front of it, with its own key and certificate. */
+const webServer = () => readTlsPair(newTlsPair())!;
+type WebServer = ReturnType<typeof webServer>;
+const front = webServer();
+
+let running: RunningServer | null = null;
+
+const config = (name: string) => ({
+  port: 0,
+  dbPath: path.join(dir, name, 'pacioli.books.db'),
+  newCompany: { companyName: 'Synthetic Listener Co', country: 'Vietnam' },
+  approvalListener: { host: '127.0.0.1', port: 0 },
+});
+
+/** On the main port, as today. */
+async function call(method: string, p: string, body?: unknown, token = OWNER) {
+  const res = await fetch(`${running!.url}${p}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, json: (await res.json()) as Any };
+}
+const set = (body: object, token?: string) =>
+  call('POST', SETTINGS, { ...act, ...body }, token);
+let calls = 0;
+const tool = async (name: string, body: object) => {
+  const { json } = await call(
+    'POST',
+    `/api/agent-tools/${name}`,
+    {
+      idempotencyKey: `listener360-${++calls}-abcdef`,
+      agentId: 'agent-1',
+      reason: 'synthetic, for a test',
+      ...body,
+    },
+    AGENT
+  );
+  return json.result ?? json;
+};
+
+interface Way {
+  by?: WebServer | null;
+  token?: string | null;
+  /** The address that the browser is at. */
+  at?: string;
+  /** `null`: it names none. */
+  origin?: string | null;
+}
+/** Through the web server, as a browser on a person's device. */
+function device(
+  method: string,
+  p: string,
+  body?: unknown,
+  { by = front, token = OWNER, at = BOOKS, origin = at }: Way = {}
+): Promise<{ status: number; json: Any; headers: Any }> {
+  const { port, certificate } = running!.approvals!;
+  const sent = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        ...{ host: '127.0.0.1', port, method, path: p, agent: false },
+        ...{ ca: certificate!, servername: TLS_NAME },
+        ...(by ? { key: by.key, cert: by.cert } : {}),
+        headers: {
+          host: new URL(at).host,
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(origin && method !== 'GET' ? { origin } : {}),
+          ...(sent
+            ? {
+                'content-type': 'application/json',
+                'content-length': Buffer.byteLength(sent),
+              }
+            : {}),
+        },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (d) => (text += String(d)));
+        res.on('end', () => {
+          let json: Any = null;
+          try {
+            json = JSON.parse(text);
+          } catch {
+            json = { text };
+          }
+          resolve({ status: res.statusCode!, json, headers: res.headers });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end(sent);
+  });
+}
+const codeOf = ({ status, json }: { status: number; json: Any }) => [
+  status,
+  json?.error?.code ?? json?.details?.reason ?? json?.code ?? null,
+];
+async function ok(t: Test, what: string, p: string, body: object, way?: Way) {
+  const { status, json } = await device('POST', p, body, way);
+  t.equal(status, 200, `${what}: ${JSON.stringify(json).slice(0, 200)}`);
+  return json;
+}
+/** Signs what it is asked, with the browser at this address. */
+const sign = (asked: Any, phone: Device, at = BOOKS) =>
+  phone.sign({
+    challenge: Buffer.from(asked.options.challenge, 'base64url'),
+    origin: at,
+    rpId: new URL(at).hostname,
+  });
+const make = (asked: Any, phone: Device, at = BOOKS) =>
+  phone.create({
+    challenge: Buffer.from(asked.options.challenge, 'base64url'),
+    origin: at,
+    rpId: new URL(at).hostname,
+  });
+const C = '/api/device/ceremonies';
+
+/** The first passkey, from the code to the signature. */
+async function first(t: Test, way: Way = {}) {
+  const phone = new Device();
+  const at = way.at ?? BOOKS;
+  const begun = await ok(
+    t,
+    'code',
+    C,
+    { kind: 'first', deviceName: 'Phone' },
+    way
+  );
+  const step = `${C}/${begun.ceremony}`;
+  const asked = await ok(
+    t,
+    'typed',
+    `${step}/typed`,
+    { typed: begun.code },
+    way
+  );
+  const own = await ok(
+    t,
+    'made',
+    `${step}/created`,
+    make(asked, phone, at),
+    way
+  );
+  const done = await ok(
+    t,
+    'signed',
+    `${step}/signed`,
+    sign(own, phone, at),
+    way
+  );
+  return { phone, code: begun.code as string, state: done.state };
+}
+/** Confirms what waits, on the device. */
+async function confirm(
+  t: Test,
+  change: string,
+  phone: Device,
+  extra: object = {},
+  way: Way = {}
+) {
+  const { json } = await device('GET', '/api/device', undefined, way);
+  const by = json.passkeys.find(
+    (p: Any) => p.credentialId === phone.key.credentialId
+  ).name;
+  const asked = await ok(
+    t,
+    `asked for ${change}`,
+    `/api/device/changes/${change}/start`,
+    { by, ...extra },
+    way
+  );
+  return device(
+    'POST',
+    `/api/device/changes/signed/${asked.ceremony}`,
+    sign(asked, phone, way.at),
+    way
+  );
+}
+
+test('360: the listener is off unless it is configured', async (t) => {
+  [process.env.PACIOLI_APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN] = [
+    OWNER,
+    AGENT,
+  ];
+  setBackupAppRoot(fs.mkdtempSync(path.join(dir, 'app-')));
+  running = await startServer({ ...config('a'), approvalListener: undefined });
+  t.equal(running.approvals, null);
+  t.equal(approvalListener(), null);
+  t.notOk(fs.existsSync(path.join(dir, 'a', TLS_FILE)), 'and has no key');
+  for (const p of ['/api/device', `${C}/x/signed`])
+    t.equal((await call('GET', p)).status, 404, `${p} isn't on the main port`);
+  await running.close();
+
+  running = await startServer(config('a'));
+  const { port, host, problem, fingerprint } = running.approvals!;
+  t.deepEqual([host, problem, !!port], ['127.0.0.1', null, true]);
+  t.equal(approvalListener()?.fingerprint, fingerprint);
+  const file = path.join(dir, 'a', TLS_FILE);
+  t.equal(fs.statSync(file).mode & 0o777, 0o600, 'its key is its own');
+  t.equal((await call('GET', '/api/device')).status, 404, 'still not there');
+});
+
+test('360: nobody comes in before the owner has set the way', async (t) => {
+  for (const by of [front, null])
+    for (const p of ['/', '/api/device', '/api/session'])
+      t.deepEqual(codeOf(await device('GET', p, undefined, { by })), [
+        403,
+        'other_address',
+      ]);
+
+  for (const [address, why] of [
+    [{ origin: 'http://books.example' }, 'without HTTPS'],
+    [{ origin: 'https://192.0.2.7' }, 'a number'],
+    [{ origin: 'https://books' }, 'half a name'],
+    [{ origin: `${BOOKS}/approve` }, 'a path'],
+    [{ certificate: 'AB:CD' }, 'no fingerprint'],
+  ] as const)
+    t.equal((await set({ approvalAddress: address })).status, 400, why);
+  const delegate = await set({
+    approvalAddress: { origin: BOOKS },
+    approverKind: 'delegate',
+  });
+  t.equal(delegate.status, 403, 'not a Delegate');
+  t.equal(
+    (await set({ approvalAddress: { origin: BOOKS } }, AGENT)).status,
+    403
+  );
+
+  const done = await set({
+    approvalAddress: {
+      origin: BOOKS,
+      certificate: front.fingerprint.replace(/:/g, '').toLowerCase(),
+    },
+  });
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  const { approvalAddress } = done.json.settings;
+  t.deepEqual(
+    [approvalAddress.origin, approvalAddress.rpId, approvalAddress.certificate],
+    [BOOKS, 'books.example', front.fingerprint]
+  );
+});
+
+test('360: only that web server, at that address, signed in', async (t) => {
+  const refused: [string, Way, [number, string]][] = [
+    ['no certificate', { by: null }, [403, 'other_address']],
+    ['another one', { by: webServer() }, [403, 'other_address']],
+    ['another name', { at: 'https://other.example' }, [403, 'other_address']],
+    [
+      'another port',
+      { at: 'https://books.example:8443' },
+      [403, 'other_address'],
+    ],
+    [
+      'another page',
+      { origin: 'https://evil.example' },
+      [403, 'other_address'],
+    ],
+    ['no page', { origin: null }, [403, 'other_address']],
+    ['the agent', { token: AGENT }, [403, 'FORBIDDEN']],
+    ['nobody', { token: null }, [401, 'UNAUTHORIZED']],
+    ['a wrong key', { token: 'x'.repeat(40) }, [401, 'UNAUTHORIZED']],
+  ];
+  const start = { kind: 'first', deviceName: 'Phone' };
+  for (const [what, way, answer] of refused)
+    t.deepEqual(codeOf(await device('POST', C, start, way)), answer, what);
+  const viewer = await call('POST', '/api/approvals/credentials', {
+    ...act,
+    kind: 'viewer',
+    fullName: 'Vy Viewer',
+  });
+  t.deepEqual(
+    codeOf(
+      await device('GET', '/api/device', undefined, {
+        token: viewer.json.token,
+      })
+    ),
+    [403, 'VIEWER_NOT_ALLOWED']
+  );
+
+  const page = await device('GET', '/', undefined, { token: null });
+  t.equal(page.headers['x-frame-options'], 'DENY');
+  const { status, json } = await device('GET', '/api/device');
+  t.equal(status, 200, JSON.stringify(json).slice(0, 200));
+  t.deepEqual(
+    [json.registered, json.passkeys, json.damaged, json.company.name],
+    [false, [], null, 'Synthetic Listener Co']
+  );
+});
+
+test('360: a refusal comes before the body is read', async (t) => {
+  const { port, certificate } = running!.approvals!;
+  for (const [what, by, token] of [
+    ['another web server', webServer(), OWNER],
+    ['a wrong key', front, 'y'.repeat(40)],
+  ] as const) {
+    const status = await new Promise((resolve, reject) => {
+      const req = https.request(
+        {
+          ...{ host: '127.0.0.1', port, method: 'POST', path: C, agent: false },
+          ...{ ca: certificate!, servername: TLS_NAME },
+          ...{ key: by.key, cert: by.cert },
+          headers: {
+            host: 'books.example',
+            origin: BOOKS,
+            authorization: `Bearer ${token}`,
+            'content-length': 1000,
+          },
+        },
+        (res) => {
+          resolve(res.statusCode);
+          req.destroy();
+        }
+      );
+      req.on('error', reject);
+      // One letter of a thousand: whoever waits for the rest never answers.
+      req.write('{');
+    });
+    t.ok([401, 403].includes(status as number), `${what}: ${String(status)}`);
+  }
+});
+
+test('360: only the listed routes exist there', async (t) => {
+  const listed = new Set(HANDED_ON.map(([m, p]) => `${m} ${p}`));
+  const others = running!.router.routes.filter(
+    ({ method, pattern }) => !listed.has(`${method} ${pattern}`)
+  );
+  t.ok(others.length > 100, `${others.length} others`);
+  const there: string[] = [];
+  for (const { method, pattern } of others) {
+    const p = pattern.replace(/:[a-zA-Z0-9]+/g, 'x');
+    const { status } = await device(
+      method,
+      p,
+      method === 'GET' ? undefined : {}
+    );
+    if (![404, 405].includes(status)) there.push(`${method} ${pattern}`);
+  }
+  t.deepEqual(there, [], 'none of them');
+  // By hand, so that whoever hands on one more says so here too.
+  t.deepEqual([...listed].sort(), [
+    'GET /',
+    'GET /api/approvals',
+    'GET /api/approvals/:id',
+    'GET /api/approvals/whoami',
+    'GET /api/session',
+    'GET /api/view/source-file/:sha256',
+    'GET /api/view/sources/:schemaName/:name',
+    'GET /assets/:file',
+    'POST /api/approvals/:id/decide',
+    'POST /api/approvals/changes/discard',
+  ]);
+});
+
+test('360: both ways in take their turn in one queue', async (t) => {
+  const main = new Router();
+  const beside = new Router(main);
+  const order: string[] = [];
+  const slow = main.enqueue('main', async () => {
+    await new Promise((done) => setTimeout(done, 30));
+    order.push('main');
+  });
+  const quick = beside.enqueue('main', async () => void order.push('device'));
+  await Promise.all([slow, quick]);
+  t.deepEqual(order, ['main', 'device']);
+});
+
+let phone: Device;
+let code = '';
+test('360: the first passkey, an approval and a change', async (t) => {
+  const made = await first(t);
+  [phone, code] = [made.phone, made.code];
+  t.deepEqual(
+    made.state.passkeys.map((p: Any) => [p.deviceName, p.counts, p.rpId]),
+    [['Phone', true, 'books.example']]
+  );
+  const { name } = made.state.passkeys[0];
+  t.notOk(JSON.stringify(made.state).includes(code), 'the code is shown once');
+
+  const today = new Date().toISOString().slice(0, 10);
+  const leaf = async (rootType: string) =>
+    (
+      (await companyFyo()!.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false } as Any,
+        orderBy: 'name',
+      })) as Any[]
+    )[0].name as string;
+  const draft = await tool('create_draft_journal_entry', {
+    date: today,
+    lines: [
+      { account: await leaf('Expense'), debit: '5000' },
+      { account: await leaf('Income'), credit: '5000' },
+    ],
+  });
+  const asked = await tool('request_approval', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  const id = asked.approval?.id ?? asked.id;
+  t.ok(id, JSON.stringify(asked).slice(0, 200));
+  const read = await device('GET', `/api/approvals/${id}`);
+  t.equal(read.status, 200);
+  t.deepEqual(
+    ['content-security-policy', 'x-frame-options'].map((h) => read.headers[h]),
+    ["frame-ancestors 'none'", 'DENY'],
+    'never inside another page'
+  );
+  const start = await ok(t, 'start', `/api/device/approvals/${id}/start`, {
+    by: name,
+    reason: 'checked on my phone',
+  });
+  t.equal(start.statement.approval, id);
+  const wrong = await device(
+    'POST',
+    `/api/device/approvals/signed/${start.ceremony}`,
+    sign(start, new Device())
+  );
+  t.ok(wrong.status >= 400, "another device's signature");
+  const done = await ok(
+    t,
+    'approve',
+    `/api/device/approvals/signed/${start.ceremony}`,
+    sign(start, phone)
+  );
+  t.deepEqual([done.id, done.status], [id, 'approved']);
+
+  const waits = await set({ timeZone: 'Asia/Tokyo' });
+  t.deepEqual([waits.status, waits.json.confirmOn], [202, BOOKS]);
+  const { json } = await device('GET', '/api/device');
+  t.deepEqual(
+    json.changes.map((c: Any) => c.change),
+    [waits.json.change]
+  );
+  const confirmed = await confirm(t, waits.json.change, phone);
+  t.equal(confirmed.status, 200, JSON.stringify(confirmed.json).slice(0, 200));
+  t.equal((await call('GET', SETTINGS)).json.settings.timeZone, 'Asia/Tokyo');
+});
+
+test('360: a named approver on their own device', async (t) => {
+  const asked = await set({}, OWNER);
+  t.notEqual(asked.status, 202, 'nothing asked for, nothing waits');
+  const { json: waits } = await call('POST', '/api/approvals/credentials', {
+    ...act,
+    kind: 'approver',
+    fullName: 'Mai (synthetic)',
+  });
+  t.equal(waits.waitsFor, 'passkey');
+  const made = await confirm(t, waits.change, phone);
+  const { token } = made.json;
+  t.ok(token, 'the sign-in is shown on the device that confirmed it');
+  const kept = await companyFyo()!.db.getAllRaw('ApproverChange', {
+    fields: ['name', 'new', 'status'],
+  });
+  t.equal(kept.length, 2);
+  t.notOk(JSON.stringify(kept).includes(token), 'and isn’t kept with it');
+
+  const way = { token };
+  const tablet = new Device();
+  const add = await ok(t, 'add', C, { kind: 'add', deviceName: 'Tablet' }, way);
+  const own = make(add, tablet);
+  const there = await ok(t, 'made', `${C}/${add.ceremony}/created`, own, way);
+  t.equal(there.next, 'wait');
+  const seen = async (w?: Way) =>
+    (await device('GET', '/api/device', undefined, w)).json.waiting.length;
+  t.deepEqual([await seen(), await seen(way)], [1, 0], 'the owner lets it in');
+  const back = await device(
+    'POST',
+    '/api/device/put-back',
+    { reason: 'mine' },
+    way
+  );
+  t.deepEqual(codeOf(back), [403, 'OWNER_ONLY']);
+});
+
+test('360: a text where a list is expected, and other kinds', async (t) => {
+  for (const body of [
+    {},
+    { kind: 'first' },
+    { kind: 'nothing', deviceName: 'x' },
+    { kind: 'constructor', deviceName: 'x' },
+    { kind: ['add'], deviceName: 'x' },
+    { kind: 'add', deviceName: { a: 1 } },
+  ])
+    t.equal((await device('POST', C, body)).status, 400, JSON.stringify(body));
+  for (const step of ['typed', 'created', 'let-in', 'signed'])
+    t.ok(
+      (await device('POST', `${C}/nothing/${step}`, {})).status >= 400,
+      step
+    );
+});
+
+const second = webServer();
+test('360: a new certificate locks nobody out', async (t) => {
+  const mistyped = webServer().fingerprint;
+  const wrong = await set({ approvalAddress: { certificate: mistyped } });
+  t.equal(wrong.status, 202, 'it waits for the passkey');
+  t.deepEqual(
+    codeOf(await device('GET', '/api/device', undefined, { by: second })),
+    [403, 'other_address'],
+    'a proposal lets nobody in'
+  );
+  t.equal((await confirm(t, wrong.json.change, phone)).status, 200);
+  t.equal(
+    (await device('GET', '/api/device')).status,
+    200,
+    'the old one works'
+  );
+
+  const right = await set({
+    approvalAddress: { certificate: second.fingerprint },
+  });
+  t.equal((await confirm(t, right.json.change, phone)).status, 200);
+  const address = async (by: WebServer) =>
+    (await device('GET', '/api/device', undefined, { by })).json.address;
+  t.equal((await address(front)).oldCertificate, front.fingerprint);
+  await device('GET', '/', undefined, { by: second, token: null });
+  t.equal((await device('GET', '/api/device')).status, 200, 'until a sign-in');
+  t.equal((await address(second)).oldCertificate, null, 'now it has ended');
+  t.deepEqual(codeOf(await device('GET', '/api/device')), [
+    403,
+    'other_address',
+  ]);
+  const { actions } = (await call('GET', '/api/approvals/actions?limit=5'))
+    .json;
+  t.equal(actions[0].action, 'approval_certificate_used', 'and is recorded');
+
+  const next = await set({
+    approvalAddress: { certificate: front.fingerprint },
+  });
+  const by = { by: second };
+  t.equal((await confirm(t, next.json.change, phone, {}, by)).status, 200);
+  const end = await set({ approvalAddress: { endOldCertificate: true } });
+  t.equal(end.status, 202);
+  t.equal((await confirm(t, end.json.change, phone, {}, by)).status, 200);
+  t.equal((await device('GET', '/api/device', undefined, by)).status, 403);
+  t.equal((await device('GET', '/api/device')).status, 200, 'the new one only');
+});
+
+test('360: a new name needs the recovery code as well', async (t) => {
+  const at = 'https://approve.example';
+  const moved = await set({ approvalAddress: { origin: at } });
+  t.equal(moved.status, 202);
+  t.equal((await device('GET', '/', undefined, { at })).status, 403);
+  const { json } = await device('GET', '/api/device');
+  const by = json.passkeys[0].name;
+  const start = `/api/device/changes/${moved.json.change}/start`;
+  for (const typed of [undefined, 'no code', 5])
+    t.deepEqual(codeOf(await device('POST', start, { by, typed })), [
+      409,
+      'NOT_A_CODE',
+    ]);
+  const done = await confirm(t, moved.json.change, phone, { typed: code });
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  t.equal((await device('GET', '/api/device')).status, 403, 'the old name');
+
+  const way = { at };
+  const there = await device('GET', '/api/device', undefined, way);
+  t.deepEqual(there.json.code, { endsAt: null }, "the code isn't used up");
+  const tablet = new Device();
+  const begun = await ok(
+    t,
+    'the code there',
+    C,
+    { kind: 'recover', deviceName: 'Tablet', typed: code },
+    way
+  );
+  const added = await ok(
+    t,
+    'made there',
+    `${C}/${begun.ceremony}/created`,
+    make(begun, tablet, at),
+    way
+  );
+  t.equal(added.next, 'done');
+  const back = await set({ timeZone: 'Asia/Seoul' });
+  t.equal((await confirm(t, back.json.change, tablet, {}, way)).status, 200);
+});
+
+test('360: two companies through one listener', async (t) => {
+  const made = await call('POST', '/api/companies', {
+    id: 'acme',
+    companyName: 'Synthetic Acme Co',
+    country: 'Vietnam',
+  });
+  t.equal(made.status, 200);
+  const folder = path.join(dir, 'a', 'companies', 'acme');
+  const token = fs
+    .readFileSync(path.join(folder, 'approver.token'), 'utf8')
+    .trim();
+  const acmes = webServer();
+  const ACME = 'https://acme.example';
+  const done = await set(
+    { approvalAddress: { origin: ACME, certificate: acmes.fingerprint } },
+    token
+  );
+  t.equal(done.status, 200);
+  const main = 'https://approve.example';
+  for (const [what, way, status] of [
+    ['its own', { by: acmes, at: ACME, token }, 200],
+    ["main's", { by: front, at: main, token: OWNER }, 200],
+    ["main's owner by its way", { by: acmes, at: ACME, token: OWNER }, 403],
+    ["its owner by main's way", { by: front, at: main, token }, 403],
+    ["its address, main's web server", { by: front, at: ACME, token }, 403],
+    ["main's address, its web server", { by: acmes, at: main, token }, 403],
+  ] as [string, Way, number][])
+    t.equal(
+      (await device('GET', '/api/device', undefined, way)).status,
+      status,
+      what
+    );
+  const { state } = await first(t, { by: acmes, at: ACME, token });
+  t.equal(state.company.id, 'acme');
+  await running!.close();
+});
+
+test('360: a listener that cannot start stops nothing else', async (t) => {
+  const taken = net.createServer();
+  await new Promise<void>((d) => taken.listen(0, '127.0.0.1', () => d()));
+  const { port } = taken.address() as net.AddressInfo;
+  running = await startServer({
+    ...config('b'),
+    approvalListener: { host: '127.0.0.1', port },
+  });
+  t.match(String(running.approvals!.problem), /EADDRINUSE/);
+  t.equal((await call('GET', SETTINGS)).status, 200, 'the books are open');
+  await running.close();
+  taken.close();
+
+  const file = path.join(dir, 'b', TLS_FILE);
+  fs.writeFileSync(file, 'not a key');
+  running = await startServer(config('b'));
+  t.match(String(running.approvals!.problem), /can't be read/);
+  t.equal(fs.readFileSync(file, 'utf8'), 'not a key', 'never written over');
+  t.equal((await call('GET', SETTINGS)).status, 200);
+});
+
+test('teardown', async (t) => {
+  await running?.close();
+  for (const [k, v] of saved)
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});

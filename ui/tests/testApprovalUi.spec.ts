@@ -1008,6 +1008,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
       '/api/approvals/card-clearing',
+      // Issue 360: a change that waits for a passkey, taken back: it only
+      // refuses (testPasskeyChanges360).
+      '/api/approvals/changes/discard',
       '/api/approvals/contribution-value',
       // Issue 237 round 3: a person's answer on a control finding and a
       // period's sign-off (testControlFindingRoutes237).

@@ -10,6 +10,7 @@
  *
  * A synthetic company in the run's temp folder only (shared rule 9).
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -31,6 +32,11 @@ import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { knexOf } from '../../agent-tools/tests/dbFailures';
 import { MAI, Person, told } from '../../agent-tools/tests/passkeyPerson360';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { serialized } from '../../agent-tools/invoke';
+import {
+  purchaseOrderApprovalAbove,
+  setPurchaseOrderApprovalAbove,
+} from '../../agent-tools/selfApproval';
 import { companyById, companyFyo } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { OWNER_KEY_ALONE, performer } from '../passkeyGuard';
@@ -284,6 +290,21 @@ test('360: the rules, and what is not tried first', async (t) => {
       passkey: true,
     },
   ];
+  // To end the asking, a version without any rule is one to sign as well.
+  for (const stopAsking of ['yes', 1])
+    t.equal(
+      (await post(RULES, { rules: [], from: null, stopAsking })).status,
+      400
+    );
+  const same = await post(RULES, { rules: [], from: null });
+  t.deepEqual([same.status, same.json.changed], [200, false]);
+  const none = { rules: [], from: null, stopAsking: true };
+  const stop = await waits(t, RULES, none);
+  const { statement } = await start(stop.change);
+  t.deepEqual([statement.member, statement.new], ['rules', []]);
+  t.ok(statement.payloadHash);
+  await post('/api/approvals/changes/discard', { changes: [stop.change] });
+
   const asked = await waits(t, RULES, { rules, from: null });
   t.equal((await call('GET', RULES)).json.rules.state, 'none');
   const shown = await start(asked.change);
@@ -587,6 +608,141 @@ test('360: a stored request is never a header from outside', async (t) => {
     t.equal(res.status, 401);
   }
   t.equal(await zone(), before);
+});
+
+test('360: a change that waits says so, and can be taken back', async (t) => {
+  const DISCARD = '/api/approvals/changes/discard';
+  const before = await zone();
+  const waiting = async () =>
+    (await changesWaiting(fyo, 'owner')).map((c) => c.change);
+  await post(DISCARD, { changes: 'all' });
+  t.deepEqual(await waiting(), []);
+  const one = await waits(t, SETTINGS, { timeZone: 'Asia/Tokyo' });
+  t.equal(one.waitsFor, 'passkey');
+  t.match(one.message, /^Nothing has changed yet\./);
+  t.ok(one.message.includes(one.change));
+  t.notOk('changed' in one, 'which would say that there is nothing to do');
+  const two = await waits(t, SETTINGS, { timeZone: 'Asia/Seoul' });
+  t.deepEqual(await waiting(), [one.change, two.change]);
+
+  for (const changes of [undefined, [], 'CHG-000001', [5], {}])
+    t.equal((await post(DISCARD, { changes })).status, 400);
+  t.equal((await post(DISCARD, { changes: 'all' }, AGENT)).status, 403);
+  const hers = await post(DISCARD, { changes: [one.change] }, mai);
+  t.equal(hers.json.details?.reason, 'NOT_PENDING', 'nobody else’s');
+  t.deepEqual(
+    (await post(DISCARD, { changes: 'all' }, mai)).json.discarded,
+    []
+  );
+  const both = await post(DISCARD, { changes: [one.change, 'CHG-999999'] });
+  t.equal(both.json.details?.reason, 'NOT_PENDING', 'all of them or none');
+  t.deepEqual(await waiting(), [one.change, two.change]);
+
+  // One that Mai asked for: hers, and the owner's to end.
+  const knex = (await knexOf(fyo)) as Any;
+  const three = await waits(t, SETTINGS, { timeZone: 'Asia/Manila' });
+  await knex('ApproverChange')
+    .where({ name: three.change })
+    .update({ proposedBy: 'APC-0001' });
+  const list = async (token?: string) =>
+    (await call('GET', '/api/approvals/passkeys', undefined, token)).json
+      .changes as Any[];
+  t.deepEqual(
+    (await list()).map((c) => c.proposedBy),
+    ['owner', 'owner', 'APC-0001']
+  );
+  t.deepEqual(
+    (await list(mai)).map((c) => c.change),
+    [three.change]
+  );
+  const ended = await post(DISCARD, { changes: [three.change] });
+  t.deepEqual(ended.json.discarded, [three.change]);
+
+  const asked = await start(one.change);
+  const done = await post(DISCARD, { changes: [one.change] });
+  t.deepEqual(done.json.discarded, [one.change]);
+  t.deepEqual(await waiting(), [two.change]);
+  const late = await told(() => finish(asked));
+  t.match(late, /NOT_PENDING/, 'signed after it was discarded');
+  t.equal(await zone(), before);
+  const { actions } = (await call('GET', '/api/approvals/actions?limit=1'))
+    .json;
+  t.equal(actions[0].action, 'passkey_change_discarded');
+  await post(DISCARD, { changes: 'all' });
+  t.deepEqual(await waiting(), []);
+  const page = await call('GET', '/api/approvals/passkeys');
+  t.deepEqual([page.status, page.json.changes], [200, []]);
+  t.equal(page.json.listener, null, 'the System admin has it off');
+  t.ok(page.json.passkeys.length > 0);
+});
+
+test('360: a 1099 payee needs none, and never waits', async (t) => {
+  const TIN = '123456789';
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Synthetic Payee', role: 'Supplier' })
+    .sync();
+  const payee1099 = {
+    party: 'Synthetic Payee',
+    is1099Payee: true,
+    form: 'NEC',
+    box: '1a',
+    tin: TIN,
+  };
+  const beside = await post(SETTINGS, { payee1099, timeZone: 'Asia/Tokyo' });
+  t.equal(beside.status, 400);
+  t.match(JSON.stringify(beside.json), /on its own/);
+  const done = await post(SETTINGS, { payee1099 });
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 300));
+
+  // The whole file, table by table.
+  const found: string[] = [];
+  const knex = (await knexOf(fyo)) as Any;
+  const tables = (await knex.raw(
+    "select name from sqlite_master where type = 'table'"
+  )) as { name: string }[];
+  for (const { name } of tables)
+    for (const row of (await knex(name)) as Record<string, unknown>[])
+      for (const [column, value] of Object.entries(row))
+        if (String(value).includes(TIN)) found.push(`${name}.${column}`);
+  t.deepEqual(found, ['Party.tin'], 'the number is with the payee alone');
+});
+
+test('360: what is looked at and what is written are one turn', async (t) => {
+  const limit = async () => Number(await purchaseOrderApprovalAbove(fyo));
+  await post(SETTINGS, { purchaseOrderApprovalAbove: '40' });
+  t.equal(await limit(), 40);
+  // Lowered further by something else, as soon as the limit was looked at.
+  const db = fyo.db as Any;
+  const read = db.getSingleValues;
+  // Not as part of the request that is running then.
+  const outside = (AsyncLocalStorage as Any).snapshot() as <T>(
+    run: () => T
+  ) => T;
+  let other: Promise<unknown> | null = null;
+  db.getSingleValues = function (...fields: Any[]) {
+    if (fields.some((f) => f.fieldname === 'purchaseOrderApprovalAbove'))
+      other ??= outside(() =>
+        inCompany(() =>
+          serialized(() =>
+            setPurchaseOrderApprovalAbove(fyo, {
+              value: '20',
+              ...act,
+              approverKind: 'human',
+            })
+          )
+        )
+      );
+    return read.apply(this, fields);
+  };
+  try {
+    const lowers = await post(SETTINGS, { purchaseOrderApprovalAbove: '30' });
+    t.equal(lowers.status, 200);
+    await other;
+  } finally {
+    delete db.getSingleValues;
+  }
+  t.ok(other, 'it came between');
+  t.equal(await limit(), 20, 'and isn’t raised again');
 });
 
 test('360: damaged passkeys confirm nothing', async (t) => {

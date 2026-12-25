@@ -28,6 +28,7 @@ import { HOST, ServerConfig } from './config';
 import { Router } from './http';
 import { startEInvoices, stopEInvoices } from './einvoice';
 import { passkeyGuard } from './passkeyGuard';
+import { ApprovalListener, startApprovalListener } from './passkeyListener';
 import { registerRoutes } from './routes';
 import {
   CASHIER_TOKEN_PREFIX,
@@ -48,6 +49,8 @@ export interface RunningServer {
   setupPending: boolean;
   url: string;
   port: number;
+  /** Issue 360: null unless it is configured. */
+  approvals: ApprovalListener | null;
   close: () => Promise<void>;
 }
 
@@ -59,7 +62,7 @@ export interface RunningServer {
  */
 export async function startServer(
   config: Pick<ServerConfig, 'port' | 'dbPath' | 'newCompany'> &
-    Partial<Pick<ServerConfig, 'companySetup'>>
+    Partial<Pick<ServerConfig, 'companySetup' | 'approvalListener'>>
 ): Promise<RunningServer> {
   // agent-dev r117 note 2: an approver or agent token is never of a
   // cashier's shape (it would be refused everywhere as a cashier's).
@@ -158,6 +161,14 @@ export async function startServer(
   }
 
   const { port } = server.address() as AddressInfo;
+  // Issue 360: where people approve on their own device; off unless set up.
+  const approvals = config.approvalListener
+    ? await startApprovalListener(
+        router,
+        config.approvalListener,
+        config.dbPath
+      )
+    : null;
   let closed = false;
 
   return {
@@ -167,6 +178,7 @@ export async function startServer(
       return getCoreInfo();
     },
     setupPending,
+    approvals,
     port,
     url: `http://${HOST}:${port}`,
     close: async () => {
@@ -176,6 +188,7 @@ export async function startServer(
 
       closed = true;
       await stopEInvoices();
+      await approvals?.close();
       await closeHttp(server);
       // #68: what's pending is written, before the data folder is forgotten.
       resetAgentRefusals();

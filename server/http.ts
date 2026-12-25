@@ -91,6 +91,15 @@ export type WriteGuard = (
   run: () => Promise<unknown>
 ) => Promise<unknown>;
 
+/**
+ * Issue 360: who may come in by this router, once the company is known and
+ * before anything of the body is read. It throws to refuse.
+ */
+export type Admission = (
+  req: http.IncomingMessage,
+  company: CompanyContext
+) => Promise<void>;
+
 interface Route {
   method: string;
   pattern: string;
@@ -135,6 +144,31 @@ export class Router {
   /** #46: one queue per company (one company: one queue, as before). */
   #queues = new Map<string, Promise<unknown>>();
   #guard: WriteGuard | null = null;
+  #admission: Admission | null = null;
+
+  /**
+   * `beside`: another way in to the same companies (the approval listener,
+   * issue 360). Both take a company's requests from the one queue.
+   */
+  constructor(beside?: Router) {
+    if (beside) this.#queues = beside.#queues;
+  }
+
+  /** Once, like the guard. */
+  admitBy(admission: Admission) {
+    if (this.#admission)
+      throw new Error('This router admits by a rule already');
+    this.#admission = admission;
+  }
+
+  /** The same route here as in `from`, which must have it. */
+  handOn(from: Router, method: string, pattern: string) {
+    const route = from.#routes.find(
+      (r) => r.method === method && r.pattern === pattern
+    );
+    if (!route) throw new Error(`There is no route ${method} ${pattern}`);
+    this.#routes.push(route);
+  }
 
   /** Once, before the first request: nothing takes it away again. */
   guardWrites(guard: WriteGuard) {
@@ -233,6 +267,7 @@ export class Router {
         throw e;
       }
       const run = async () => {
+        if (!route.options.noCompany) await this.#admission?.(req, company);
         const body = await readJsonBody(
           req,
           route.options.maxBodyBytes ?? MAX_BODY_BYTES

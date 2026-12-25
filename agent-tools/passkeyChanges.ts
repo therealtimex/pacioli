@@ -22,8 +22,14 @@ import type { ApproverWho } from './approverHttp';
 import { credentialOf } from './approverHttp';
 import { AgentToolError } from './errors';
 import { inOneTurn } from './invoke';
-import { Here, nowOf, signerOf, stillSignsIn } from './passkeyCeremonies';
-import { usable } from './passkeyChain';
+import {
+  Here,
+  nowOf,
+  rightCode,
+  signerOf,
+  stillSignsIn,
+} from './passkeyCeremonies';
+import { OWNERS_PASSKEY, usable } from './passkeyChain';
 import { damagedWords, readPasskeys, refused } from './passkeys';
 import { signing } from './passkeySigning';
 import { ChangeStatement, statementTimes } from './passkeyStatements';
@@ -190,6 +196,9 @@ async function assertCanConfirm(fyo: Fyo, credential: string, now: Date) {
 
 export interface ProposedChange {
   change: string;
+  /** Not saved yet: whoever reads only `success` has to see it. */
+  waitsFor: 'passkey';
+  message: string;
   /** Where the person confirms it, on their own device. */
   confirmOn: string | null;
   expiresAt: string;
@@ -232,13 +241,19 @@ export async function proposeChange(
     const same = waiting.find((r) =>
       (['route', 'new', 'proposedBy'] as const).every((k) => r[k] === row[k])
     );
-    if (!same && waiting.length >= WAITING_AT_MOST)
+    // Each person's own, so nobody can fill up somebody else's.
+    const mine = waiting.filter((r) => r.proposedBy === credential).length;
+    if (!same && mine >= WAITING_AT_MOST)
       throw refused(
-        `${waiting.length} changes wait for a passkey already. Confirm those first; one that isn't confirmed ends after a day.`,
+        `${mine} changes wait for your passkey already. Confirm or discard those first; one that isn't confirmed ends after a day.`,
         'TOO_MANY_CHANGES'
       );
     const name = same?.name ?? (await nextName(fyo));
     const proposedAt = same?.proposedAt ?? now.toISOString();
+    const confirmOn = await approvalOrigin(fyo);
+    const expiresAt = new Date(
+      Date.parse(proposedAt) + CHANGE_MS
+    ).toISOString();
     if (!same)
       await fyo.doc
         .getNewDoc(
@@ -249,8 +264,15 @@ export async function proposeChange(
         .sync();
     return {
       change: name,
-      confirmOn: await approvalOrigin(fyo),
-      expiresAt: new Date(Date.parse(proposedAt) + CHANGE_MS).toISOString(),
+      waitsFor: 'passkey' as const,
+      message: confirmOn
+        ? `Nothing has changed yet. Confirm ${name} with your passkey, on your own device at ${confirmOn}, before ${expiresAt.slice(
+            0,
+            16
+          )}Z. Otherwise it ends.`
+        : `Nothing has changed yet. ${name} waits for your passkey, but no address for the approval pages is set. The owner sets one first.`,
+      confirmOn,
+      expiresAt,
       does,
     };
   });
@@ -267,36 +289,98 @@ async function nextName(fyo: Fyo): Promise<string> {
   return `CHG-${String(n).padStart(6, '0')}`;
 }
 
-/** What waits, for whoever signed in: only they can confirm theirs. */
+/**
+ * What waits, for whoever signed in: their own, which only they confirm. The
+ * owner sees the others' too, to discard them.
+ */
 export async function changesWaiting(
   fyo: Fyo,
   credential: string,
   now = new Date()
 ) {
   return (await rowsWaiting(fyo, now))
-    .filter((r) => r.proposedBy === credential)
-    .map(({ name, route, member, reason, proposedAt }) => ({
-      change: name,
-      route,
-      member,
-      reason,
-      proposedAt,
-      expiresAt: new Date(Date.parse(proposedAt) + CHANGE_MS).toISOString(),
+    .filter((r) => [r.proposedBy, OWNERS_PASSKEY].includes(credential))
+    .map((row) => ({
+      change: row.name,
+      proposedBy: row.proposedBy,
+      route: row.route,
+      member: row.member,
+      reason: row.reason,
+      proposedAt: row.proposedAt,
+      expiresAt: new Date(Date.parse(row.proposedAt) + CHANGE_MS).toISOString(),
     }));
 }
 
+/**
+ * Ends changes that wait: one's own, and the owner anybody's. It only
+ * refuses, so it needs no passkey; whoever still wants one asks again.
+ */
+export async function discardChanges(
+  fyo: Fyo,
+  which: string[] | 'all',
+  credential: string,
+  act: {
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  },
+  now = new Date()
+): Promise<{ discarded: string[] }> {
+  return inOneTurn(() =>
+    withDbTransaction(fyo, async () => {
+      const rows = (await rowsWaiting(fyo, now)).filter(
+        (r) => credential === OWNERS_PASSKEY || r.proposedBy === credential
+      );
+      const wanted =
+        which === 'all' ? rows : rows.filter((r) => which.includes(r.name));
+      const gone =
+        which === 'all'
+          ? []
+          : which.filter((id) => !rows.some((r) => r.name === id));
+      if (gone.length) throw notWaiting(gone.join(', '));
+      for (const { name } of wanted)
+        await fyo.db.updateOneWay(TABLE, name, 'decidedAt', {
+          decidedAt: now.toISOString(),
+          status: 'discarded',
+        });
+      if (wanted.length)
+        await recordApproverAction(fyo, {
+          action: 'passkey_change_discarded',
+          ...act,
+          detail: {
+            changes: wanted.map(({ name, route, member, proposedBy }) => ({
+              change: name,
+              route,
+              member,
+              proposedBy,
+            })),
+          },
+        });
+      return { discarded: wanted.map((r) => r.name) };
+    })
+  );
+}
+const notWaiting = (id: string) =>
+  refused(
+    `${id} doesn't wait for a passkey: it was confirmed or discarded, or it ended after a day.`,
+    'NOT_PENDING'
+  );
+
+const renames = ({ action, detail }: RecordedAct) =>
+  action === 'set_approval_address' &&
+  !!(detail.to as { rpId?: unknown } | undefined)?.rpId;
+
 const changes = signing<ChangeStatement>((s) => `change ${s.change}`);
 
-async function waitingRow(here: Here, id: string): Promise<ChangeRow> {
-  const row = (await rowsWaiting(here.fyo, nowOf(here))).find(
-    (r) => r.name === id
-  );
-  if (!row)
-    throw refused(
-      `${id} doesn't wait for a passkey: it was confirmed, or it ended after a day.`,
-      'NOT_PENDING'
-    );
-  if (row.proposedBy !== here.who.approverCredential)
+async function waitingRow(
+  fyo: Fyo,
+  id: string,
+  credential: string,
+  now: Date
+): Promise<ChangeRow> {
+  const row = (await rowsWaiting(fyo, now)).find((r) => r.name === id);
+  if (!row) throw notWaiting(id);
+  if (row.proposedBy !== credential)
     throw refused('Somebody else asked for this change.', 'NOT_YOURS');
   return row;
 }
@@ -304,14 +388,28 @@ async function waitingRow(here: Here, id: string): Promise<ChangeRow> {
 /** What the person's device is asked to sign. `by`: which passkey, `PK-…`. */
 export async function startChange(
   here: Here,
-  { id, by }: { id: string; by: string },
+  {
+    id,
+    by,
+    typed,
+  }: {
+    id: string;
+    by: string;
+    /** The recovery code, for a new name of the address. */
+    typed?: unknown;
+  },
   who: ApproverWho,
   perform: Perform
 ) {
   const { fyo } = here;
   return inOneTurn(async () => {
     await stillSignsIn(fyo, here.who.approverCredential);
-    const row = await waitingRow(here, id);
+    const row = await waitingRow(
+      fyo,
+      id,
+      here.who.approverCredential,
+      nowOf(here)
+    );
     const chain = await readPasskeys(fyo);
     const [broken] = chain.broken;
     if (broken) throw refused(damagedWords(broken), broken);
@@ -329,6 +427,9 @@ export async function startChange(
     );
     if (answer.status >= 400 || saysUnchanged(answer.payload))
       return { answer };
+    // Under another name no passkey works, and only the code registers one
+    // there. So whoever moves it shows that they have it; it isn't used up.
+    if (does?.some(renames)) (await rightCode(here, typed)).fill(0);
     const statement: ChangeStatement = {
       v: 'passkey-change-1',
       chain: chain.id!,
@@ -366,7 +467,12 @@ export async function finishChange(
   return inOneTurn(async () => {
     const done = await changes
       .finish(here, ceremony, answer, async ({ statement, columns }) => {
-        const row = await waitingRow(here, statement.change);
+        const row = await waitingRow(
+          fyo,
+          statement.change,
+          here.who.approverCredential,
+          nowOf(here)
+        );
         const at = statement.issuedAt;
         // All of it is undone together if the request is refused after all.
         const first = await fyo.db.updateOneWay(TABLE, row.name, 'decidedAt', {

@@ -1,0 +1,280 @@
+/**
+ * Issue 360, part 6: the steps on a person's own device. Only the approval
+ * listener has these routes (server/passkeyListener.ts), which has checked
+ * the way in and the sign-in before they run.
+ *
+ * Who signs, for which company and at which address is read here from the
+ * sign-in and the company file, never from what the page says.
+ */
+import { approvalAddress } from '../../agent-tools/approvalAddress';
+import {
+  ApproverWho,
+  authorizeApproverWho,
+  credentialOf,
+} from '../../agent-tools/approverHttp';
+import { currentCompanyId } from '../../agent-tools/companyContext';
+import { validationError } from '../../agent-tools/errors';
+import { inOneTurn } from '../../agent-tools/invoke';
+import {
+  created,
+  Here,
+  letIn,
+  signed,
+  Start,
+  startCeremony,
+  Step,
+  typedBack,
+  waitingPasskeys,
+} from '../../agent-tools/passkeyCeremonies';
+import {
+  Answer,
+  changesWaiting,
+  finishChange,
+  startChange,
+} from '../../agent-tools/passkeyChanges';
+import { putPasskeysBack } from '../../agent-tools/passkeyCopy';
+import {
+  finishDecision,
+  startDecision,
+} from '../../agent-tools/passkeyDecisions';
+import type { PasskeyRegistration } from '../../agent-tools/passkeyRegistration';
+import { refused } from '../../agent-tools/passkeys';
+import { passkeyState } from '../../agent-tools/passkeyState';
+import { ownerApproverName } from '../../agent-tools/selfApproval';
+import { RouteContext, Router, sendJson } from '../http';
+import { performer, refusalOf } from '../passkeyGuard';
+
+type Body = Record<string, unknown>;
+
+/** A text of the body, never anything else. */
+function text(body: Body, field: string, max = 200): string {
+  const v = body[field];
+  if (typeof v === 'string' && v.trim() && v.length <= max) return v;
+  throw validationError([
+    { field, message: `a text of 1 to ${max} characters` },
+  ]);
+}
+
+/** What each step needs, by its kind; anything else of the body is dropped. */
+const STARTS: { [K in Start['kind']]: (b: Body) => Start } = {
+  first: (b) => ({ kind: 'first', deviceName: text(b, 'deviceName') }),
+  add: (b) => ({ kind: 'add', deviceName: text(b, 'deviceName') }),
+  recover: (b) => ({
+    kind: 'recover',
+    deviceName: text(b, 'deviceName'),
+    typed: text(b, 'typed'),
+  }),
+  chain: (b) => ({
+    kind: 'chain',
+    deviceName: text(b, 'deviceName'),
+    by: text(b, 'by'),
+  }),
+  code: (b) => ({ kind: 'code', by: text(b, 'by') }),
+  revoke: (b) => ({
+    kind: 'revoke',
+    by: text(b, 'by'),
+    revoked: text(b, 'revoked'),
+  }),
+  settle: (b) => ({
+    kind: 'settle',
+    by: text(b, 'by'),
+    kept: text(b, 'kept'),
+  }),
+};
+function startOf(body: Body): Start {
+  const kind = text(body, 'kind');
+  if (!Object.prototype.hasOwnProperty.call(STARTS, kind))
+    throw validationError([
+      { field: 'kind', message: `one of ${Object.keys(STARTS).join(', ')}` },
+    ]);
+  return STARTS[kind as Start['kind']](body);
+}
+
+interface Asked {
+  here: Here;
+  who: ApproverWho;
+  body: Body;
+  params: Record<string, string>;
+}
+
+async function hereOf(ctx: RouteContext): Promise<Omit<Asked, 'body'>> {
+  const { fyo } = ctx;
+  const { who } = authorizeApproverWho(ctx.req.headers, 'device');
+  const { origin, rpId } = await approvalAddress(fyo);
+  if (!origin || !rpId)
+    throw refused('No address is set for the approval pages.', 'NO_ADDRESS');
+  const [name] = await fyo.db.getSingleValues({
+    fieldname: 'companyName',
+    parent: 'AccountingSettings',
+  });
+  return {
+    who,
+    params: ctx.params,
+    here: {
+      fyo,
+      company: { id: currentCompanyId(), name: String(name?.value ?? '') },
+      origin,
+      rpId,
+      who: {
+        approverCredential: credentialOf(who),
+        approverId:
+          who.kind === 'owner'
+            ? (await ownerApproverName(fyo)) ?? 'Owner'
+            : who.fullName,
+      },
+    },
+  };
+}
+
+/** The passkeys as the page shows them after the last step. */
+const shown = async ({ here }: Asked, step: Step) => ({
+  success: true,
+  ...(step.next === 'done'
+    ? { ceremony: step.ceremony, next: step.next, state: await stateOf(here) }
+    : step),
+});
+const stateOf = async (here: Here) => {
+  const isOwner = here.who.approverCredential === 'owner';
+  return {
+    company: here.company,
+    who: here.who,
+    ...(await passkeyState(here.fyo)),
+    // Only the owner lets one in.
+    waiting: isOwner ? waitingPasskeys(here) : [],
+    changes: await changesWaiting(here.fyo, here.who.approverCredential),
+  };
+};
+const plain = (asked: object | Answer): Answer =>
+  'answer' in asked
+    ? (asked as { answer: Answer }).answer
+    : { status: 200, payload: { success: true, ...asked } };
+
+/** Each step, by its route. */
+function steps(
+  main: Router
+): [string, string, (a: Asked) => Promise<Answer>][] {
+  const step = (run: (a: Asked) => Promise<Step>) => async (a: Asked) => ({
+    status: 200,
+    payload: await shown(a, await run(a)),
+  });
+  const perform = performer(main);
+  return [
+    ['GET', '/api/device', async (a) => plain(await stateOf(a.here))],
+    [
+      'POST',
+      '/api/device/ceremonies',
+      step((a) => startCeremony(a.here, startOf(a.body))),
+    ],
+    [
+      'POST',
+      '/api/device/ceremonies/:id/typed',
+      step((a) => typedBack(a.here, a.params.id, text(a.body, 'typed'))),
+    ],
+    [
+      'POST',
+      '/api/device/ceremonies/:id/created',
+      step((a) =>
+        created(a.here, a.params.id, {
+          credentialId: text(a.body, 'credentialId', 2000),
+          authenticatorData: text(a.body, 'authenticatorData', 20_000),
+          clientDataJSON: text(a.body, 'clientDataJSON', 20_000),
+        } as PasskeyRegistration)
+      ),
+    ],
+    [
+      'POST',
+      '/api/device/ceremonies/:id/let-in',
+      step((a) => letIn(a.here, a.params.id, text(a.body, 'by'))),
+    ],
+    [
+      'POST',
+      '/api/device/ceremonies/:id/signed',
+      step((a) => signed(a.here, a.params.id, a.body)),
+    ],
+    [
+      'POST',
+      '/api/device/approvals/:id/start',
+      async ({ here, params, body }) =>
+        plain(
+          await startDecision(here, {
+            id: params.id,
+            by: text(body, 'by'),
+            reason: text(body, 'reason', 2000),
+          })
+        ),
+    ],
+    [
+      'POST',
+      '/api/device/approvals/signed/:ceremony',
+      async ({ here, params, body }) => {
+        const { id, status } = await finishDecision(
+          here,
+          params.ceremony,
+          body
+        );
+        return plain({ id, status });
+      },
+    ],
+    [
+      'POST',
+      '/api/device/changes/:id/start',
+      async ({ here, who, params, body }) =>
+        plain(
+          await startChange(
+            here,
+            {
+              id: params.id,
+              by: text(body, 'by'),
+              typed: body.typed,
+            },
+            who,
+            perform
+          )
+        ),
+    ],
+    [
+      'POST',
+      '/api/device/changes/signed/:ceremony',
+      ({ here, who, params, body }) =>
+        finishChange(here, params.ceremony, body, who, perform),
+    ],
+    [
+      'POST',
+      '/api/device/put-back',
+      async (a) => {
+        if (a.who.kind !== 'owner')
+          throw refused('Only the owner puts passkeys back.', 'OWNER_ONLY');
+        const { names } = await putPasskeysBack(a.here.fyo, {
+          approverId: a.here.who.approverId,
+          reason: text(a.body, 'reason', 2000),
+        });
+        return plain({ names, state: await stateOf(a.here) });
+      },
+    ],
+  ];
+}
+
+/** The writes among them: their own signature is their guard. */
+export const DEVICE_ROUTES: ReadonlySet<string> = new Set(
+  steps(new Router())
+    .filter(([method]) => method !== 'GET')
+    .map(([method, pattern]) => `${method} ${pattern}`)
+);
+
+export function register(router: Router, main: Router) {
+  for (const [method, pattern, run] of steps(main))
+    router.route(method, pattern, async (ctx) => {
+      let out: Answer;
+      try {
+        // One turn from reading who and where to the last write.
+        out = await inOneTurn(async () => {
+          const body =
+            ctx.body && typeof ctx.body === 'object' ? (ctx.body as Body) : {};
+          return run({ ...(await hereOf(ctx)), body });
+        });
+      } catch (error) {
+        out = refusalOf(error);
+      }
+      sendJson(ctx.res, out.status, out.payload);
+    });
+}

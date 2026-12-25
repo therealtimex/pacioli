@@ -3,6 +3,7 @@
  *
  * See server/README.md for the full list.
  */
+import { isIP } from 'net';
 import path from 'path';
 import type { CompanySetupMode } from './companySetup';
 import type { NewCompanyOptions } from './core';
@@ -23,6 +24,14 @@ export interface ServerConfig {
    * "page" starts without one and waits for POST /api/setup/company.
    */
   companySetup: CompanySetupMode;
+  /** Issue 360: off unless a port is given (server/passkeyListener.ts). */
+  approvalListener?: ApprovalListenerConfig;
+}
+
+export interface ApprovalListenerConfig {
+  /** Loopback, unless the web server in front of it is on another machine. */
+  host: string;
+  port: number;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -32,7 +41,21 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dbPath: resolveDbPath(env.PACIOLI_DB),
     newCompany: readNewCompanyOptions(env),
     companySetup: parseCompanySetup(env.PACIOLI_COMPANY_SETUP),
+    approvalListener: parseApprovalListener(env),
   };
+}
+
+function parseApprovalListener(
+  env: NodeJS.ProcessEnv
+): ApprovalListenerConfig | undefined {
+  const [port, host] = [env.PACIOLI_APPROVAL_PORT, env.PACIOLI_APPROVAL_HOST];
+  if (!port?.trim()) return undefined;
+  const address = host?.trim() || HOST;
+  if (!isIP(address))
+    throw new Error(
+      `PACIOLI_APPROVAL_HOST must be an IP address of this machine, got "${address}"`
+    );
+  return { host: address, port: parsePort(port, 'PACIOLI_APPROVAL_PORT') };
 }
 
 function parseCompanySetup(value: string | undefined): CompanySetupMode {
@@ -53,14 +76,14 @@ export function resolveDbPath(value: string | undefined): string {
   return path.resolve(raw);
 }
 
-function parsePort(value: string | undefined): number {
+function parsePort(value: string | undefined, name = 'PACIOLI_PORT'): number {
   if (value === undefined || value.trim() === '') {
     return DEFAULT_PORT;
   }
 
   const port = Number(value);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`PACIOLI_PORT must be an integer 0-65535, got "${value}"`);
+    throw new Error(`${name} must be an integer 0-65535, got "${value}"`);
   }
 
   return port;

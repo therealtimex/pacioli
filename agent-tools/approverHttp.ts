@@ -365,6 +365,7 @@ import {
 import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
 import { putLinesBack } from './linesPutBack';
 import { correctLoyaltyPoints } from './loyaltyCorrection';
+import { approvalAddressSettings, setApprovalAddress } from './approvalAddress';
 import { signedRequest } from './signedRequest';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
@@ -1177,6 +1178,29 @@ const settingsSpec = s.object({
           'A purchase order whose total in the company currency is above this needs a sign-off to be confirmed; 0: every one with a positive total; null: never (clears it).',
       })
     )
+  ),
+  // Issue 360: where people approve on their own device; the owner's only
+  // (agent-tools/approvalAddress.ts).
+  approvalAddress: s.optional(
+    s.object({
+      origin: s.optional(
+        s.string({
+          max: 300,
+          description:
+            'The address of the approval pages, such as https://approve.example.com. Its host is the passkeys’ name: under another one, none of them works.',
+        })
+      ),
+      certificate: s.optional(
+        s.string({
+          max: 200,
+          description:
+            "The SHA-256 fingerprint of the web server's client certificate. The one before works until somebody has signed in through this one.",
+        })
+      ),
+      endOldCertificate: s.optional(
+        s.boolean('true: the certificate before ends now.')
+      ),
+    })
   ),
   // #84 (lead r90 answer 3): the company's time zone, kept as the IANA name
   // given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never
@@ -3555,6 +3579,7 @@ async function handleDrafting(
         settings: await serialized(async () => ({
           requireSecondApprover: await requiresSecondApprover(fyo),
           purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+          ...(await approvalAddressSettings(fyo)),
           ...(await companyTimeZone(fyo)),
           ownerApproverName: await ownerApproverName(fyo),
           agentDraftsFor: await agentDraftsFor(fyo),
@@ -3712,6 +3737,10 @@ async function handleDrafting(
             value: input.purchaseOrderApprovalAbove,
             ...who,
           });
+    const address =
+      input.approvalAddress === undefined
+        ? null
+        : await setApprovalAddress(fyo, input.approvalAddress, who);
     const zone =
       timeZone === undefined
         ? null
@@ -4052,6 +4081,7 @@ async function handleDrafting(
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
         purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+        ...(await approvalAddressSettings(fyo)),
         ...(await companyTimeZone(fyo)),
         ownerApproverName: await ownerApproverName(fyo),
         agentDraftsFor: await agentDraftsFor(fyo),
@@ -4171,6 +4201,7 @@ async function handleDrafting(
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
+          address?.changed ||
           zone?.changed ||
           ownerName?.changed ||
           draftsFor?.changed ||
@@ -4231,6 +4262,7 @@ async function handleDrafting(
       actionId:
         second?.actionId ??
         threshold?.actionId ??
+        address?.actionId ??
         zone?.actionId ??
         ownerName?.actionId ??
         draftsFor?.actionId ??
@@ -4287,6 +4319,7 @@ async function handleDrafting(
       actionIds: [
         second?.actionId,
         threshold?.actionId,
+        address?.actionId,
         zone?.actionId,
         ownerName?.actionId,
         draftsFor?.actionId,

@@ -9,8 +9,12 @@
  */
 import { ownerCanSign, passkeyMode } from '../agent-tools/approvalRules';
 import { authorizeApproverWho } from '../agent-tools/approverHttp';
-import { httpStatusFor, toAgentToolError } from '../agent-tools/errors';
-import { serialized } from '../agent-tools/invoke';
+import {
+  httpStatusFor,
+  toAgentToolError,
+  validationError,
+} from '../agent-tools/errors';
+import { inOneTurn, serialized } from '../agent-tools/invoke';
 import { Answer, Perform, proposeChange } from '../agent-tools/passkeyChanges';
 import { purchaseOrderApprovalAbove } from '../agent-tools/selfApproval';
 import { headersOfSigned } from '../agent-tools/signedRequest';
@@ -40,6 +44,9 @@ const ANSWER =
 const COMPANIES =
   'Another company, or none: its own rules and passkeys hold there.';
 
+/** Written by the agent too, so the owner's key opens nothing by it. */
+const PAYEE = 'payee1099';
+
 /** `yes` for a member that only refuses more. */
 const TIGHTENS: Record<
   string,
@@ -64,12 +71,25 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   },
   'POST /api/approvals/:id/post': { why: 'Posting meets the gate.' },
   'POST /api/approvals/request': { why: 'It only asks for an approval.' },
+  'POST /api/approvals/changes/discard': {
+    why: 'It only refuses: whoever still wants the change asks for it again.',
+  },
 
   /* What only refuses more. */
   'POST /api/approvals/settings': {
-    why: 'Only a second approver turned on, or a lower limit for purchase orders: both refuse more.',
+    why: 'Only a second approver turned on, or a lower limit for purchase orders: both refuse more. And a 1099 payee: the agent’s own set_party_1099 writes the same.',
     when: async (ctx) => {
       const members = membersOf(ctx);
+      if (members.includes(PAYEE)) {
+        if (members.length === 1) return true;
+        // It can hold a tax number, which no stored change may keep.
+        throw validationError([
+          {
+            field: PAYEE,
+            message: 'send it on its own, without other settings',
+          },
+        ]);
+      }
       for (const m of members)
         if (!(await TIGHTENS[m]?.(bodyOf(ctx)[m], ctx))) return false;
       return members.length > 0;
@@ -185,31 +205,42 @@ export const performer =
     return router.perform(asked, headersOfSigned(as), fyo);
   };
 
+/** A refusal in the words and the shape of the approver's routes. */
+export function refusalOf(error: unknown): Answer {
+  // No company file is open: the server's own answer.
+  if (error instanceof HttpError) throw error;
+  const e = toAgentToolError(error);
+  return {
+    status: httpStatusFor(e.code),
+    payload: {
+      success: false,
+      error: e.message,
+      code: e.code,
+      details: e.details ?? null,
+    },
+  };
+}
+
 export const passkeyGuard =
   (router: Router): WriteGuard =>
   async ({ method, pattern }, ctx, run) => {
     const alone = OWNER_KEY_ALONE[`${method} ${pattern}`];
     if (alone && !alone.when) return run();
-    let answer: Answer | null;
-    try {
-      answer = await waitsFor(router, method, ctx, alone);
-    } catch (error) {
-      // No company file is open: the server's own answer.
-      if (error instanceof HttpError) throw error;
-      const e = toAgentToolError(error);
-      answer = {
-        status: httpStatusFor(e.code),
-        payload: {
-          success: false,
-          error: e.message,
-          code: e.code,
-          details: e.details ?? null,
-        },
-      };
-    }
-    // The route's own answer, and its own words where it refuses.
-    if (!answer) return run();
-    sendJson(ctx.res, answer.status, answer.payload);
+    const judged = async () => {
+      let answer: Answer | null;
+      try {
+        answer = await waitsFor(router, method, ctx, alone);
+      } catch (error) {
+        answer = refusalOf(error);
+      }
+      // The route's own answer, and its own words where it refuses.
+      if (!answer) return run();
+      sendJson(ctx.res, answer.status, answer.payload);
+    };
+    // Where it depends on what is there now, one turn from looking to writing:
+    // of two that lower a limit, the second could raise it again. No other
+    // route holds up the company's queue for longer than it did.
+    return alone ? inOneTurn(judged) : judged();
   };
 
 /** The answer in the route's place, or null: the route runs as always. */

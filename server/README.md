@@ -17,6 +17,8 @@ yarn server           # = node server/start.js
 | `PACIOLI_DB` | `./.pacioli/pacioli.books.db` | Company database file (resolved against the current directory). Missing → a new company is created there. Present → opened and pending patches/migrations run. `:memory:` works for throwaway runs. |
 | `PACIOLI_UI_DIR` | `ui/dist` | The built approval UI served at `/` (`yarn ui:build`). Missing → `/` answers 503 with a note. |
 | `PACIOLI_COMPANY_SETUP` | `env` | How a missing company is created (#25). `env`: from the variables below, at start. `page`: the server starts without one and waits for the setup page (`POST /api/setup/company`, below). |
+| `PACIOLI_APPROVAL_PORT` | (off) | TCP port of the approval listener (#360), the only place where a passkey is registered or used. Not set: it is off, and nothing can be signed with a passkey. See "The approval listener" below. |
+| `PACIOLI_APPROVAL_HOST` | `127.0.0.1` | The IP address of this machine that the approval listener is bound to. Only needed when the web server in front of it runs on another machine. |
 
 Used only when `PACIOLI_DB` does not exist yet (new company):
 
@@ -85,6 +87,42 @@ moved to `<db>.failed-<timestamp>`. A file a crash mid-setup left (tables, no
 accounts) is refused at the next start in words that say so; it is never
 moved or deleted. As in Frappe Books, a `backups/` folder next to
 the DB gets a copy before patches run.
+
+### The approval listener (#360)
+
+Passkeys are registered and used only on a listener of its own, turned on with
+`PACIOLI_APPROVAL_PORT`. It speaks https with its own certificate, which is
+made at the first start and kept in `approval-listener.pem` beside the company
+file. It serves the approval pages and what they need, and nothing else.
+
+It answers only a web server that shows the client certificate the owner has
+set, under the address the owner has set (both on the passkeys' page). Until
+then it refuses every connection and logs the fingerprint of the certificate it
+was shown. If it can't start, the rest of Pacioli runs on and
+`GET /api/approvals/passkeys` says why.
+
+The web server therefore needs a certificate and key for this one purpose. The
+account that runs Pacioli and the agents must not be able to read that key:
+whoever has it can reach the listener. For nginx:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name approvals.example.com;
+  # ssl_certificate … for the browsers, as for any other site
+
+  location / {
+    proxy_pass https://127.0.0.1:7431;            # PACIOLI_APPROVAL_PORT
+    proxy_set_header Host $http_host;             # the address the owner set
+    proxy_ssl_certificate     /etc/nginx/pacioli-client.pem;
+    proxy_ssl_certificate_key /etc/nginx/pacioli-client.key;
+    # the certificate from approval-listener.pem, without its key
+    proxy_ssl_trusted_certificate /etc/nginx/pacioli-approvals.pem;
+    proxy_ssl_verify on;
+    proxy_ssl_name pacioli-approvals;
+  }
+}
+```
 
 ## HTTP
 

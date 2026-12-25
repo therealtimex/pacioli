@@ -17,6 +17,7 @@ import * as companySetup from './companySetup';
 import * as credentials from './credentials';
 import * as health from './health';
 import * as localApp from './localApp';
+import * as passkeys from './passkeys';
 import * as setup from './setup';
 import * as till from './till';
 import * as ui from './ui';
@@ -33,6 +34,8 @@ export function registerRoutes(router: Router) {
   credentials.register(router);
   // Issue 359: the same, for "rules".
   approvalRules.register(router);
+  // Issue 360: and for "passkeys".
+  passkeys.register(router);
   approvals.register(router);
   companies.register(router);
   till.register(router);

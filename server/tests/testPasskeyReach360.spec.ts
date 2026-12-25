@@ -20,6 +20,7 @@ import { registerRoutes } from '../routes';
 const CONTROLS = [
   'requireSecondApprover',
   'purchaseOrderApprovalAbove',
+  'approvalAddress',
   'ownerApproverName',
   'agentDraftsFor',
   'requirePostingApproval',
@@ -264,16 +265,18 @@ const CALLERS: Record<string, string[]> = {
     'backend/database/bespoke.ts',
     'fyo/core/dbHandler.ts',
   ],
-  putPasskeysBack: [],
-  startDecision: [],
-  finishDecision: [],
-  startChange: [],
-  finishChange: [],
+  putPasskeysBack: ['server/routes/device.ts'],
+  startDecision: ['server/routes/device.ts'],
+  finishDecision: ['server/routes/device.ts'],
+  startChange: ['server/routes/device.ts'],
+  finishChange: ['server/routes/device.ts'],
   proposeChange: ['server/passkeyGuard.ts'],
   headersOfSigned: ['server/passkeyGuard.ts'],
-  startCeremony: [],
-  typedBack: [],
-  letIn: [],
+  startCeremony: ['server/routes/device.ts'],
+  typedBack: ['server/routes/device.ts'],
+  letIn: ['server/routes/device.ts'],
+  setApprovalAddress: ['agent-tools/approverHttp.ts'],
+  newCertificateUsed: ['server/passkeyListener.ts'],
 };
 
 test('360: who writes the controls and the passkeys', (t) => {
@@ -290,6 +293,7 @@ test('360: who writes the controls and the passkeys', (t) => {
       'agent-tools/passkeyChanges.ts',
       'agent-tools/passkeyDecisions.ts',
       'agent-tools/passkeySigning.ts',
+      'server/routes/device.ts',
     ],
     'the ceremonies'
   );
