@@ -24,6 +24,9 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { approvalsPostingGate } from '../postingGate';
 import { returnNote } from '../returnNote';
 import { Any, closeAll, make, TOKEN } from './vatCompany287';
+import { inOneRequest } from 'models/requestReads';
+import { saveApprovalRules } from '../approvalRules';
+import { rule } from './rulesCompany359';
 import { day } from './vatGoods287';
 
 /** Runs `fn` as those versions did: formulas run on a posted document too. */
@@ -833,6 +836,115 @@ test('an approval that can no longer be checked puts nothing back', async (t) =>
     filters: { targetName: a.name!, kind: 'InvoiceLinesPutBack' },
   })) as { after: string }[];
   t.equal(JSON.parse(after).signature, 'valid', 'recorded');
+});
+
+// Issue 378 part C with 384 (the Lead, rel58/LEAD.md): C keeps what a
+// request read until that table is written; putting lines back reads,
+// writes and reads again. Many invoices put back in one request, with a
+// rule on payments in force, and an approval read right after: as read
+// anew outside the request.
+test('378 with 384: many put back in one request, a rule on payments, an approval read after', async (t) => {
+  const s = await shop();
+  const { fyo } = s;
+  const invoices: Invoice[] = [];
+  for (let i = 0; i < 4; i++) {
+    const invoice = await s.sell([{ rate: fyo.pesa(90000) }]);
+    await s.send(invoice);
+    invoices.push(invoice);
+  }
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false },
+        orderBy: 'name',
+      })) as { name: string }[]
+    )[0].name;
+  await s.set('AccountingSettings', 'AccountingSettings', {
+    exchangeLossAccount: await leaf('Expense'),
+    exchangeGainAccount: await leaf('Income'),
+  });
+  const [bankGroup] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: true },
+  })) as { name: string }[];
+  await s.write('create_account', {
+    name: 'Bank EUR',
+    accountNumber: '112-09',
+    parentAccount: bankGroup.name,
+    isGroup: false,
+    currency: 'EUR',
+  });
+  const entry = async (lines: Any[]) =>
+    (
+      await s.write('create_draft_journal_entry', {
+        date: '2026-12-09',
+        entryType: 'Journal Entry',
+        userRemark: 'synthetic',
+        lines,
+      })
+    ).name as string;
+  await s.post(
+    'JournalEntry',
+    await entry([
+      { account: 'Bank EUR', foreignDebit: '100.00', exchangeRate: '27000' },
+      { account: s.acc('131'), credit: '2700000.00', party: 'KH' },
+    ])
+  );
+  await saveApprovalRules(fyo, {
+    rules: [
+      rule(['owner'], '1000000', {
+        schemaName: 'Payment',
+        action: 'submit',
+        paymentType: 'pay',
+      }),
+    ],
+    approverId: 'Chủ',
+    approverKind: 'human',
+    credential: 'owner',
+    reason: 'synthetic',
+  } as Any);
+  const out = await entry([
+    { account: await leaf('Expense'), debit: '1620000.00' },
+    { account: 'Bank EUR', foreignCredit: '60.00', exchangeRate: '27000' },
+  ]);
+  const asked = await s.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: out,
+  });
+  const id = asked.approval.id as string;
+  const seen = async () => {
+    const shown = await s.read('get_approval', { id });
+    return JSON.stringify({
+      status: shown.effectiveStatus,
+      rulesApply: shown.rulesApply ?? null,
+      counted: shown.counted ?? null,
+    });
+  };
+  const before = await seen();
+  t.ok(before.includes('"rulesApply":['), 'the rule on payments holds it');
+  const inside = await inOneRequest(fyo, async () => {
+    const first = await seen();
+    const put = await s.putBack(invoices.map((i) => i.name!));
+    return { first, put, after: await seen() };
+  });
+  t.deepEqual(
+    inside.put.payload.invoices.map((i: Any) => i.why),
+    [null, null, null, null],
+    'all four put back in the one request'
+  );
+  for (const invoice of invoices)
+    t.deepEqual(
+      await s.line(invoice),
+      [90000, null, 0, 180000],
+      `${invoice.name}: as approved`
+    );
+  t.equal(inside.first, before, 'the approval read in the request, first');
+  t.equal(
+    inside.after,
+    await seen(),
+    'and right after the put-back: as read anew outside the request'
+  );
 });
 
 test('close', closeAll);

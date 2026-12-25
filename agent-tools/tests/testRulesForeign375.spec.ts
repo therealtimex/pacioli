@@ -7,7 +7,10 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { inOneRequest } from 'models/requestReads';
+import { parseUnits } from '../decimal';
 import { judge, rulesInForce } from '../ruleJudgement';
+import { heldBeyond } from '../ruleMoney';
 import type { Company } from './rulesCompany359';
 import { DAY, refusal, rule, told, withCompany } from './rulesCompany359';
 
@@ -185,3 +188,34 @@ withCompany('375: a foreign ledger that can’t be read', async (t, c) => {
     'what it holds is unknown: never let through as fitting'
   );
 });
+
+// Issue 378 (rf1's verifier, S4-1): the kept ledger ends with a write to
+// Account too, which gives the currency of an account without rows.
+withCompany(
+  '378: in one request, a write to Account ends the kept ledger',
+  async (t, c) => {
+    await c.tool('create_account', {
+      name: 'Bank X',
+      parentAccount: 'Bank Accounts',
+      isGroup: false,
+      currency: 'EUR',
+    });
+    const held = () =>
+      heldBeyond(
+        c.fyo,
+        { schemaName: 'JournalEntry', name: 'JV-X' },
+        new Map([['Bank X', parseUnits('5')!]]),
+        new Map()
+      );
+    const seen = await inOneRequest(c.fyo, async () => {
+      const before = (await held())?.currency;
+      await c.fyo.db.update('Account', { name: 'Bank X', currency: 'USD' });
+      return [before, (await held())?.currency];
+    });
+    t.deepEqual(
+      seen,
+      ['EUR', 'USD'],
+      'the currency as the Account row says, before and after the write'
+    );
+  }
+);
