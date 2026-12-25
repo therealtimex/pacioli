@@ -432,6 +432,8 @@ export interface BatchItem {
   name: string;
   contentHash: string;
   posted: { at: string; by: string } | null;
+  /** Issue 383: the batch doesn't post it any more. */
+  wontPost?: true;
   /** A per-document flag, if the API adds one. */
   balanced?: boolean;
   snapshot?: Snapshot;

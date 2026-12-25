@@ -8868,6 +8868,14 @@ export default language({
       'Còn {count} chứng từ đã từng bị từ chối không hiện ở đây.',
     'rejectedBefore.leftOut.other':
       '{count} chứng từ trong lô này sẽ không được ghi sổ',
+    'rejectedBefore.wontPost':
+      'Sẽ không ghi sổ',
+    'rejectedBefore.rows':
+      'Những gì đã được duyệt để ghi sổ',
+    'rejectedBefore.rowsLeftOut':
+      'Bảng này vẫn gồm {names}, sẽ không được ghi sổ. Chỉ những chứng từ không có nhãn “Sẽ không ghi sổ” mới ghi sổ được.',
+    'rejectedBefore.rowsNothing':
+      'Phần chưa ghi sổ trong bảng này sẽ không được ghi sổ.',
     'rejectedBefore.leftOutBy':
       'Cũng đã bị từ chối, và lần từ chối đó được tính. Xem',
     'rejectedBefore.leftOutAs':

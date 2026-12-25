@@ -9069,6 +9069,14 @@ export default language({
       '{count} document of this batch won’t be posted',
     'rejectedBefore.leftOut.other':
       '{count} documents of this batch won’t be posted',
+    'rejectedBefore.wontPost':
+      'Won’t post',
+    'rejectedBefore.rows':
+      'What was approved for the ledger',
+    'rejectedBefore.rowsLeftOut':
+      'This table still includes {names}, which won’t be posted. Only the documents without the “Won’t post” mark can be.',
+    'rejectedBefore.rowsNothing':
+      'What isn’t posted yet from this table won’t be posted.',
     'rejectedBefore.leftOutBy':
       'Rejected too, and that counts. See',
     'rejectedBefore.leftOutAs':

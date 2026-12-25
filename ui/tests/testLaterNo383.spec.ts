@@ -46,6 +46,7 @@ const {
   changedShort,
   overruledWords,
   rejectedBeforeAbove,
+  rowsLeftOut,
 } = require('../src/lib/rejectedBefore') as typeof import('../src/lib/rejectedBefore');
 const { postingWords } =
   require('../src/lib/review') as typeof import('../src/lib/review');
@@ -228,6 +229,41 @@ test('383: a batch: what is left out isn’t waited for', (t) => {
   t.deepEqual(batchRow(batch({ status: 'pending', rejectedBefore })).flags, [
     'flag.rejectedBefore',
   ]);
+  t.end();
+});
+
+test('383: a batch: its table says what won’t post', (t) => {
+  const says = (more: Record<string, unknown>, lang: typeof LANGS[number]) =>
+    rowsLeftOut(
+      { ...LEFT, ...more } as unknown as NonNullable<Batch['leftOut']>,
+      words(lang).t
+    );
+  t.equal(
+    says({}, 'en'),
+    'This table still includes S-2, P-4, which won’t be posted. Only the documents without the “Won’t post” mark can be.'
+  );
+  t.match(says({ count: 4 }, 'en'), /S-2, P-4 and 2 more, which/);
+  t.equal(
+    says({ nothingPosts: true }, 'en'),
+    'What isn’t posted yet from this table won’t be posted.'
+  );
+  for (const lang of LANGS) {
+    const mark = words(lang).t('rejectedBefore.wontPost');
+    t.ok(says({}, lang).includes(mark), `${lang} names the mark: ${mark}`);
+  }
+  const page = fs.readFileSync(
+    path.join(__dirname, '../src/pages/BatchDetail.vue'),
+    'utf8'
+  );
+  t.match(
+    page,
+    /v-if="item\.wontPost"\s+variant="warning"\s+data-test="item-wont-post"/,
+    'its row is marked'
+  );
+  t.match(
+    page,
+    /batch\.leftOut \? 'rejectedBefore\.rows' : 'review\.posts'[\s\S]{0,300}v-if="batch\.leftOut"[\s\S]{0,120}rowsLeftOut\(batch\.leftOut, t\)/
+  );
   t.end();
 });
 

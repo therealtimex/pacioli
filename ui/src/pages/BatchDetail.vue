@@ -105,7 +105,7 @@ import ClosingReason from '../components/ClosingReason.vue';
 import RejectedInBatch from '../components/RejectedInBatch.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import TakenBackNotice from '../components/TakenBackNotice.vue';
-import { batchRejectedAbove } from '../lib/rejectedBefore';
+import { batchRejectedAbove, rowsLeftOut } from '../lib/rejectedBefore';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
@@ -1595,6 +1595,13 @@ const typeName = (
                     data-test="item-unbalanced"
                     >⚠ {{ t('doc.unbalancedShort') }}</Badge
                   >
+                  <!-- Issue 383: a rejection leaves it out. -->
+                  <Badge
+                    v-if="item.wontPost"
+                    variant="warning"
+                    data-test="item-wont-post"
+                    >{{ t('rejectedBefore.wontPost') }}</Badge
+                  >
                   <span
                     v-if="item.posted"
                     class="text-xs text-status-success-fg"
@@ -1796,7 +1803,17 @@ const typeName = (
           </Card>
 
           <Card class="p-4 sm:p-6 space-y-3" data-test="review-posts">
-            <h2 class="font-semibold text-lg">{{ t('review.posts') }}</h2>
+            <h2 class="font-semibold text-lg">
+              {{ t(batch.leftOut ? 'rejectedBefore.rows' : 'review.posts') }}
+            </h2>
+            <!-- Issue 383: the sums are those approved, not what still posts. -->
+            <p
+              v-if="batch.leftOut"
+              class="wrap-anywhere"
+              data-test="batch-rows-left-out"
+            >
+              {{ rowsLeftOut(batch.leftOut, t) }}
+            </p>
             <div class="overflow-x-auto">
               <table class="tbl" data-test="summary">
                 <thead>

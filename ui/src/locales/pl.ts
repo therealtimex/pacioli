@@ -9578,6 +9578,14 @@ export default language({
       '{count} dokumentów z tego pakietu nie zostanie zaksięgowanych',
     'rejectedBefore.leftOut.other':
       '{count} dokumentu z tego pakietu nie zostanie zaksięgowane',
+    'rejectedBefore.wontPost':
+      'Bez księgowania',
+    'rejectedBefore.rows':
+      'Co zatwierdzono do zaksięgowania',
+    'rejectedBefore.rowsLeftOut':
+      'Ta tabela nadal obejmuje to, co nie zostanie zaksięgowane: {names}. Zaksięgować można tylko dokumenty bez oznaczenia „Bez księgowania”.',
+    'rejectedBefore.rowsNothing':
+      'To, czego z tej tabeli jeszcze nie zaksięgowano, nie zostanie zaksięgowane.',
     'rejectedBefore.leftOutBy':
       'Także odrzucono i to odrzucenie się liczy. Zobacz',
     'rejectedBefore.leftOutAs':

@@ -165,6 +165,21 @@ export function batchRejectedAbove(
     : said;
 }
 
+/** Beside a batch's ledger rows: what they still include that won't post. */
+export function rowsLeftOut(
+  left: NonNullable<Batch['leftOut']>,
+  t: Words['t']
+): string {
+  if (left.nothingPosts) return t('rejectedBefore.rowsNothing');
+  const names = left.documents.slice(0, 3).map((d) => d.name);
+  const more = left.count - names.length;
+  return t('rejectedBefore.rowsLeftOut', {
+    names: `${names.join(', ')}${
+      more > 0 ? ` ${t('rejectedBefore.more', { count: more })}` : ''
+    }`,
+  });
+}
+
 /**
  * Approved, but a rejection counts instead: it cancels nothing, or (`draft`,
  * issue 383) the draft's approval no longer counts. How to go on is left out

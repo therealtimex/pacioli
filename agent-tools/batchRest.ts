@@ -191,7 +191,9 @@ export function leftOutWords(left: NotPostedView[]): string {
     .slice(0, 5)
     .map((x) =>
       x.why === 'overruled' && x.as
-        ? `${x.name} has the same type, party and total as ${
+        ? `${x.name} has the same type${
+            x.schemaName === 'JournalEntry' ? '' : ', party'
+          } and total as ${
             x.as
           }, which a person rejected in ${x.by!}, so only a person can approve it`
         : x.why === 'overruled'

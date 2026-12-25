@@ -28,6 +28,7 @@
  */
 import type { Fyo } from 'fyo';
 import { canonicalJSON } from 'models/posting/postingContent';
+import { keptInRequest } from 'models/requestReads';
 import type { ApprovalAction, ApprovalRecord } from './approvals';
 import {
   AGENT_APPROVAL,
@@ -405,60 +406,36 @@ async function goneOf(
   return gone;
 }
 
+/** What a draft and a rejection are compared by: `essence`, and the total. */
+const keysOf = (d: Content): (string | null)[] => {
+  const e = essence(d);
+  return [e && canonicalJSON([d.action, { ...e }]), partyAndTotal(d)];
+};
+
+interface RejectedDraft {
+  of: Document;
+  keys: (string | null)[];
+  gone: boolean;
+  read: () => Promise<Decision | null>;
+}
+
 /**
- * For each of `drafts`, by `keyOf`: a person's rejections of other drafts that
- * leave it to a person, each with that draft's name (`as`): of the same party
- * and total in the last seven days, or of the same essence and gone now. Read
- * once for all of them, by what was stored, signed or not. One whose content
- * can't be read isn't found: it would hold every draft of its type.
+ * The rejections of all drafts of a type since `from`, and the older ones of
+ * those that are gone. Kept for the request, as a list of approvals asks for
+ * each: any write ends that.
  */
-async function alike(
+function rejectedDrafts(
   fyo: Fyo,
-  drafts: (Decision & Document)[]
-): Promise<Map<string, Decision[]>> {
-  const out = new Map<string, Decision[]>();
-  const [same, total] = [
-    new Map<string, string[]>(),
-    new Map<string, string[]>(),
-  ];
-  const byKey = new Map<string, Decision & Document>();
-  const keysOf = (d: Content) => {
-    const e = essence(d);
-    return [e && canonicalJSON([d.action, { ...e }]), partyAndTotal(d)];
-  };
-  for (const d of drafts) {
-    if (d.action === 'cancel') continue;
-    byKey.set(keyOf(d), d);
-    const [e, p] = keysOf(d);
-    if (e) add(same, e, keyOf(d));
-    if (p) add(total, p, keyOf(d));
-  }
-  if (!same.size && !total.size) return out;
-  const found = (r: Decision, of: Document, gone: boolean) => {
-    if (r.action === 'cancel') return;
-    const [e, p] = keysOf(r);
-    const to = new Set([
-      ...((gone && e && same.get(e)) || []),
-      ...((p && total.get(p)) || []).filter((k) => recent(r, byKey.get(k)!)),
-    ]);
-    to.delete(keyOf(of));
-    if (!to.size || !byPerson(r)) return;
-    // A rejected batch can hold several of them.
-    for (const draft of to)
-      if (!out.get(draft)?.some((x) => x.id === r.id))
-        add(out, draft, { ...r, as: of.name });
-  };
-  // Only what can matter is read whole; a day more, whatever zone it is in.
-  const from =
-    Math.min(...drafts.map((d) => timeOf(d) || Date.now())) -
-    (ALIKE_DAYS + 1) * DAY;
-  const late = (at: unknown) => !(new Date(at as string).getTime() < from);
-  type Held = { name: string; referenceName: string; late: boolean };
-  const batches = new Map(
-    (await listBatches(fyo, { status: 'rejected' })).map((b) => [b.id, b])
-  );
-  const ids = [...batches.keys()];
-  for (const schemaName of new Set(drafts.map((d) => d.schemaName))) {
+  schemaName: string,
+  from: number
+): Promise<RejectedDraft[]> {
+  const read = async () => {
+    const late = (at: unknown) => !(new Date(at as string).getTime() < from);
+    type Held = { name: string; referenceName: string; late: boolean };
+    const batches = new Map(
+      (await listBatches(fyo, { status: 'rejected' })).map((b) => [b.id, b])
+    );
+    const ids = [...batches.keys()];
     const singles = (
       (await fyo.db.getAllRaw(AGENT_APPROVAL, {
         fields: ['name', 'referenceName', 'decidedAt'],
@@ -484,20 +461,25 @@ async function alike(
       schemaName,
       [...singles, ...held].map((r) => r.referenceName)
     );
+    // Only what can matter is read whole.
     const matters = (r: Held) => r.late || gone.has(r.referenceName);
+    const out: RejectedDraft[] = [];
     const own = singles.filter(matters).map((r) => r.name);
     for (let i = 0; i < own.length; i += CHUNK)
       for (const row of (await fyo.db.getAllRaw(AGENT_APPROVAL, {
-        fields: ['name', 'action', 'snapshot', 'posting'],
+        fields: ['name', 'referenceName', 'action', 'snapshot', 'posting'],
         filters: { name: ['in', own.slice(i, i + CHUNK)] },
       })) as Row[]) {
-        // Read whole only where its content says that it matters.
-        const { snapshot, posting = null } = rowToItem(row);
         const action = (row.action as ApprovalAction | null) ?? 'submit';
-        const keys = keysOf({ action, snapshot, posting });
-        if (!same.has(keys[0] ?? '') && !total.has(keys[1] ?? '')) continue;
-        const a = await getApproval(fyo, row.name as string);
-        if (a) found(a, a, gone.has(a.name));
+        if (action === 'cancel') continue;
+        const { snapshot, posting = null } = rowToItem(row);
+        const name = row.referenceName as string;
+        out.push({
+          of: { schemaName, name },
+          keys: keysOf({ action, snapshot, posting }),
+          gone: gone.has(name),
+          read: () => getApproval(fyo, row.name as string),
+        });
       }
     const rows = held.filter(matters).map((r) => r.name);
     for (let i = 0; i < rows.length; i += CHUNK)
@@ -506,10 +488,67 @@ async function alike(
         filters: { name: ['in', rows.slice(i, i + CHUNK)] },
       })) as Row[]) {
         const item = rowToItem(row);
-        const batch = batches.get(item.batch)!;
-        found(batchDecision(batch, item), item, gone.has(item.name));
+        const r = batchDecision(batches.get(item.batch)!, item);
+        out.push({
+          of: { schemaName, name: item.name },
+          keys: keysOf(r),
+          gone: gone.has(item.name),
+          read: () => Promise.resolve(r),
+        });
       }
+    return out;
+  };
+  return keptInRequest(fyo, `rejectedDrafts ${schemaName} ${from}`, read);
+}
+
+/**
+ * For each of `drafts`, by `keyOf`: a person's rejections of other drafts that
+ * leave it to a person, each with that draft's name (`as`): of the same party
+ * and total in the last seven days, or of the same essence and gone now. Read
+ * once for all of them, by what was stored, signed or not. One whose content
+ * can't be read isn't found: it would hold every draft of its type.
+ */
+async function alike(
+  fyo: Fyo,
+  drafts: (Decision & Document)[]
+): Promise<Map<string, Decision[]>> {
+  const out = new Map<string, Decision[]>();
+  const same = new Map<string, string[]>();
+  const total = new Map<string, string[]>();
+  const byKey = new Map<string, Decision & Document>();
+  for (const d of drafts) {
+    if (d.action === 'cancel') continue;
+    byKey.set(keyOf(d), d);
+    const [e, p] = keysOf(d);
+    if (e) add(same, e, keyOf(d));
+    if (p) add(total, p, keyOf(d));
   }
+  if (!same.size && !total.size) return out;
+  // Whole days, so that a list reads them once; one more, whatever zone it is.
+  const first = Math.min(...drafts.map((d) => timeOf(d) || Date.now()));
+  const from = (Math.floor(first / DAY) - ALIKE_DAYS - 1) * DAY;
+  for (const schemaName of new Set(drafts.map((d) => d.schemaName)))
+    for (const { of, keys, gone, read } of await rejectedDrafts(
+      fyo,
+      schemaName,
+      from
+    )) {
+      const [e, p] = keys;
+      const twins = (gone && e && same.get(e)) || [];
+      const equal = (p && total.get(p)) || [];
+      if (!twins.length && !equal.length) continue;
+      const r = await read();
+      if (!r || !byPerson(r)) continue;
+      const to = new Set([
+        ...twins,
+        ...equal.filter((k) => recent(r, byKey.get(k)!)),
+      ]);
+      to.delete(keyOf(of));
+      // A rejected batch can hold several of them.
+      for (const draft of to)
+        if (!out.get(draft)?.some((x) => x.id === r.id))
+          add(out, draft, { ...r, as: of.name });
+    }
   return out;
 }
 
@@ -541,7 +580,10 @@ const rejectionOf = (over: Overruled, rejections: Decision[]): Decision =>
 /**
  * What `overruledBy` is asked with for one approval of a draft: `own`
  * (`rejectionsOf`), and `alike` only where that can matter, as it reads
- * every rejection of the type: not once a person approved it.
+ * every rejection of the type: not once a person approved it. Nor for each
+ * document while `submit_batch` runs: `leftOutOf` looked for the whole batch
+ * just before, so a person's no to ANOTHER, equal draft that comes meanwhile
+ * is seen by the next call only.
  */
 export async function rejectionsAgainst(
   fyo: Fyo,
@@ -643,15 +685,21 @@ export const overruledView = (
   reason: rejection.decisionReason,
 });
 
+/** `the same type, party and total`: an entry, for one, has no party. */
+const sameAs = (d: Content): string => {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  return `the same type${content?.party ? ', party' : ''} and total`;
+};
+
 /** Why a person's rejection leaves `now` to a person. */
 function stillWhy(rejection: Decision, now: Decision): string {
-  if (rejection.as) return `this draft is of the same type, party and total`;
+  if (rejection.as) return `this draft is of ${sameAs(now)}`;
   const same = sameDraft(rejection, now);
   return same === null
     ? "Pacioli can't tell whether it was corrected since"
     : same
     ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
-    : `it still has the same party and total, less than ${ALIKE_DAYS} days later`;
+    : `it is still of ${sameAs(now)}, less than ${ALIKE_DAYS} days later`;
 }
 
 /**
@@ -849,13 +897,19 @@ export async function draftRejections(
 
 const LISTED_IN_BATCH = 20;
 
-/** The same for the documents of a batch that it hasn't posted. */
+/**
+ * The same for the documents of a batch that it hasn't posted. `wontPost`: the
+ * ids of all that it doesn't post any more, for their rows on the page.
+ */
 export async function batchRejectionsView(
   fyo: Fyo,
   batch: BatchRecord,
   items: BatchItem[]
 ): Promise<
-  Pick<BatchView, 'rejectedBefore' | 'needsPerson' | 'overruled' | 'leftOut'>
+  Pick<
+    BatchView,
+    'rejectedBefore' | 'needsPerson' | 'overruled' | 'leftOut'
+  > & { wontPost?: Set<string> }
 > {
   if (batch.supersededBy || batch.status === 'rejected') return {};
   const open = items.filter((i) => !i.consumedAt);
@@ -866,8 +920,8 @@ export async function batchRejectionsView(
     open.filter((i) => rejections.has(i.id))
   );
   const { out, taken, entry } = await leftOutOf(fyo, batch, open, rejections);
-  const nothingPosts =
-    entry || (out.size > 0 && out.size === (await unposted(fyo, open)).length);
+  const left = taken.length ? await unposted(fyo, open) : [];
+  const nothingPosts = entry || (out.size > 0 && out.size === left.length);
   const before = drafts.flatMap((item) => {
     const now = batchDecision(batch, item);
     const last = rejections
@@ -924,6 +978,7 @@ export async function batchRejectionsView(
             documents: [...out.values()].slice(0, LISTED_IN_BATCH),
             ...(nothingPosts ? { nothingPosts: true as const } : {}),
           },
+          wontPost: new Set(nothingPosts ? left.map((i) => i.id) : out.keys()),
         }
       : {}),
   };

@@ -2503,9 +2503,12 @@ export async function describeBatch(
       : {};
   // As for a single approval (describeApproval).
   if (signatureCheck === 'rulesDropped') delete byRules.rulesNotMet;
+  const { wontPost, ...rejected } = events.lapsed
+    ? { wontPost: undefined }
+    : await batchRejectionsView(fyo, batch, items);
   return {
     ...byRules,
-    ...(events.lapsed ? {} : await batchRejectionsView(fyo, batch, items)),
+    ...rejected,
     id: batch.id,
     kind: 'batch',
     action: batch.action,
@@ -2657,6 +2660,7 @@ export async function describeBatch(
                     items.filter((x) => x.id !== i.id && !x.consumedAt)
                   )),
               contentHash: i.contentHash,
+              ...(wontPost?.has(i.id) ? { wontPost: true as const } : {}),
               posted: i.consumedAt
                 ? {
                     at: i.consumedAt,

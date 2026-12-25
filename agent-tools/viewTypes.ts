@@ -1814,6 +1814,8 @@ export interface BatchItemView extends DocumentFacts {
   refundChecks?: RefundCheckView[];
   contentHash: string;
   posted: PostedView | null;
+  /** Issue 383: the batch doesn't post it any more (`leftOut`). Read live. */
+  wontPost?: true;
   /** With `?snapshots=1`. */
   snapshot?: Record<string, unknown>;
   /** #22: where import_csv made it from (the approver's detail only). */

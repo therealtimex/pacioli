@@ -75,8 +75,8 @@ const steps = (c: Company) => ({
         })),
       })
     ).batch.id as string,
-  read: async (name: string, id: string): Promise<Any> =>
-    (await invokeAgentTool(c.fyo, name, { id })).result,
+  read: async (name: string, id: string, more: Any = {}): Promise<Any> =>
+    (await invokeAgentTool(c.fyo, name, { id, ...more })).result,
   submit: (batchId: string) => c.tool('submit_batch', { batchId }),
   discard: (name: string, schemaName = SALE) =>
     c.tool('discard_draft', { schemaName, name }),
@@ -377,9 +377,15 @@ on('with a journal entry taken back nothing posts', async (t, c, x) => {
   t.match(said.message, /in a new batch/, 'says what to do');
   t.notOk(await c.posted(sale), 'looked before the first posting');
   t.notOk(await c.posted(paid, JE));
-  const view = await x.read('get_batch_approval', batch);
+  const view = await x.read('get_batch_approval', batch, {
+    includeItems: true,
+  });
   t.equal(view.leftOut?.nothingPosts, true, 'its view says so before');
   t.deepEqual(view.leftOut?.documents, said.details?.notPosted);
+  t.ok(
+    view.items.every((i: Any) => i.wontPost),
+    'every row of it, as nothing posts'
+  );
   for (const [of, name] of [
     [JE, paid],
     [SALE, sale],
@@ -719,6 +725,38 @@ on('the same party and total for seven days', async (t, c, x) => {
   t.equal((await asked()).needsPerson, true, 'the same: without a limit');
 });
 
+on('a list reads the rejections of a type once', async (t, c, x) => {
+  const old = await c.sale(900);
+  await c.decide(await c.ask(old), 'owner', 'reject');
+  const names = [await c.sale(900), await c.sale(900), await c.sale(901)];
+  for (const n of names) await c.request(n);
+  const { db } = c.fyo as Any;
+  const all = db.getAllRaw;
+  let reads = 0;
+  db.getAllRaw = (schemaName: string, options: Any) => {
+    if (
+      options?.filters?.status === 'rejected' &&
+      options.filters.referenceType
+    )
+      reads++;
+    return all.call(db, schemaName, options);
+  };
+  const out = (
+    await invokeAgentTool(c.fyo, 'list_approvals', {
+      status: 'pending',
+    }).finally(() => delete db.getAllRaw)
+  ).result as Any;
+  t.deepEqual(
+    names.map((n) => out.approvals.find((a: Any) => a.name === n)?.needsPerson),
+    [true, true, undefined]
+  );
+  t.equal(reads, 1, 'once for all of them');
+
+  await c.decide(await c.ask(names[2]), 'owner', 'reject');
+  const next = (await c.request(await c.sale(901))).approval;
+  t.equal(next.needsPerson, true, 'and again after a write');
+});
+
 on('only its date corrected: a person, for seven days', async (t, c, x) => {
   const name = await c.sale(900);
   await c.decide(await c.ask(name), 'owner', 'reject');
@@ -728,7 +766,10 @@ on('only its date corrected: a person, for seven days', async (t, c, x) => {
   t.equal(approval.rejectedBefore?.last[0].as, undefined, 'its own');
   const said = await refusal(delegated(c, approval.id));
   t.equal(said.details?.reason, NEEDS);
-  t.match(said.message, /it still has the same party and total/);
+  t.match(
+    said.message,
+    /it is still of the same type, party and total, less than 7 days later/
+  );
 });
 
 on('a payment and a journal entry like a rejected one', async (t, c) => {
@@ -743,6 +784,15 @@ on('a payment and a journal entry like a rejected one', async (t, c) => {
     await c.decide(await c.ask(await make(300), type), 'owner', 'reject');
     const like = (await c.request(await make(300), type)).approval;
     t.equal(like.needsPerson, true, type);
+    const { message } = await refusal(delegated(c, like.id));
+    t.ok(
+      message.includes(
+        type === 'Payment'
+          ? 'is of the same type, party and total.'
+          : 'is of the same type and total.'
+      ),
+      `an entry has no party: ${message}`
+    );
     const other = (await c.request(await make(301), type)).approval;
     t.equal(other.needsPerson, undefined, 'not with another total');
   }
@@ -848,9 +898,19 @@ on('made again: a Delegate’s batch leaves it out', async (t, c, x) => {
   const { old, no, name, other, yes } = await letThrough(c, x, true);
   const alone = await refusal(() => c.post(name));
   t.equal(alone.details?.reason, 'NEEDS_PERSON', 'nor by itself');
-  const view = await x.read('get_batch_approval', yes);
+  const view = await x.read('get_batch_approval', yes, {
+    includeItems: true,
+  });
   const left = [{ schemaName: SALE, name, why: 'overruled', by: no, as: old }];
   t.deepEqual(view.leftOut?.documents, left, 'its view says so');
+  t.deepEqual(
+    view.items.map((i: Any) => [i.name, i.wontPost]),
+    [
+      [name, true],
+      [other, undefined],
+    ],
+    'and which row it is'
+  );
   const out = await x.submit(yes);
   t.deepEqual(out.notPosted, left);
   t.ok(
