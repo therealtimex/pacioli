@@ -10150,6 +10150,14 @@ export default language({
       'Podobny dokument {name} odrzuciła osoba, więc zatwierdzić musi osoba. Zobacz',
     'rejectedBefore.leftOutFor':
       'Czeka na {on}.',
+    'rejectedBefore.alsoHeld.one':
+      '{count} inny dokument nie zostanie zaksięgowany tylko z powodu {entry}, bo zapisy z jednego pakietu mogą być powiązane z innymi dokumentami. Właściciel decyduje, czy jest poprawny bez {entry}.',
+    'rejectedBefore.alsoHeld.few':
+      '{count} inne dokumenty nie zostaną zaksięgowane tylko z powodu {entry}, bo zapisy z jednego pakietu mogą być powiązane z innymi dokumentami. Właściciel decyduje, czy są poprawne bez {entry}.',
+    'rejectedBefore.alsoHeld.many':
+      '{count} innych dokumentów nie zostanie zaksięgowanych tylko z powodu {entry}, bo zapisy z jednego pakietu mogą być powiązane z innymi dokumentami. Właściciel decyduje, czy są poprawne bez {entry}.',
+    'rejectedBefore.alsoHeld.other':
+      '{count} innego dokumentu nie zostanie zaksięgowane tylko z powodu {entry}, bo zapisy z jednego pakietu mogą być powiązane z innymi dokumentami. Właściciel decyduje, czy są poprawne bez {entry}.',
     'rejectedBefore.leftOutRest':
       'Pozostałe nadal można zaksięgować. Jeśli któryś z powyższych jednak jest poprawny, agent musi poprosić o niego ponownie.',
     'rejectedBefore.leftOutAll':

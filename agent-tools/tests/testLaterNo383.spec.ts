@@ -381,6 +381,11 @@ on('with a journal entry taken back nothing posts', async (t, c, x) => {
     includeItems: true,
   });
   t.equal(view.leftOut?.nothingPosts, true, 'its view says so before');
+  t.deepEqual(
+    [view.leftOut?.count, view.leftOut?.alsoHeld],
+    [1, { entry: wages, count: 2 }],
+    'AV: the other two stay out because of the entry'
+  );
   t.deepEqual(view.leftOut?.documents, said.details?.notPosted);
   t.ok(
     view.items.every((i: Any) => i.wontPost),
@@ -439,6 +444,7 @@ on('a batch of which all was taken back', async (t, c, x) => {
   const view = await x.read('get_batch_approval', batch);
   t.equal(view.leftOut?.count, 2);
   t.equal(view.leftOut?.nothingPosts, true);
+  t.equal(view.leftOut?.alsoHeld, undefined, 'no entry holds another');
   const out = await x.submit(batch);
   t.deepEqual([out.posted, out.notPosted.length], [0, 2]);
 });

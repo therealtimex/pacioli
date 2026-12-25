@@ -296,6 +296,28 @@ test('383: a batch: what the page says of both', async (t) => {
     t.match(text, /and 2 more/);
     page.unmount();
   }
+  const held = await mount('TakenBackNotice', {
+    batch: batch({
+      leftOut: {
+        count: 1,
+        documents: [
+          { ...LEFT.documents[0], schemaName: 'JournalEntry', name: 'JV-2' },
+        ],
+        nothingPosts: true,
+        alsoHeld: { entry: 'JV-2', count: 1 },
+      },
+    }),
+  });
+  t.match(
+    held.text('batch-taken-back'),
+    /2 documents of this batch won’t be posted/,
+    'AV: counted with those that only the entry holds'
+  );
+  t.match(
+    held.text('batch-also-held'),
+    /1 other document stays out only because of JV-2.*The owner decides/s
+  );
+  held.unmount();
   const rejected = {
     count: 3,
     documents: [{ ...row(), schemaName: 'SalesInvoice', name: 'S-2' }],

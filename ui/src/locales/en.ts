@@ -9637,6 +9637,10 @@ export default language({
       'A person rejected {name}, a document like it, so a person must approve it. See',
     'rejectedBefore.leftOutFor':
       'It waits for {on}.',
+    'rejectedBefore.alsoHeld.one':
+      '{count} other document stays out only because of {entry}, as journal entries of one batch can belong together with others. The owner decides whether it is right without {entry}.',
+    'rejectedBefore.alsoHeld.other':
+      '{count} other documents stay out only because of {entry}, as journal entries of one batch can belong together with others. The owner decides whether they are right without {entry}.',
     'rejectedBefore.leftOutRest':
       'The others can still be posted. If one of these is right after all, your agent must ask for it again.',
     'rejectedBefore.leftOutAll':

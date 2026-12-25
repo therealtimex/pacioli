@@ -9431,6 +9431,8 @@ export default language({
       'Một người đã từ chối {name}, một chứng từ tương tự, nên phải do một người duyệt. Xem',
     'rejectedBefore.leftOutFor':
       'Phải chờ {on}.',
+    'rejectedBefore.alsoHeld.other':
+      '{count} chứng từ khác không được ghi sổ chỉ vì {entry}, do bút toán trong một lô có thể liên quan đến các chứng từ khác. Chủ sở hữu quyết định các chứng từ đó có còn đúng khi không có {entry} hay không.',
     'rejectedBefore.leftOutRest':
       'Các chứng từ còn lại vẫn ghi sổ được. Nếu chứng từ nào ở trên vẫn đúng, agent của bạn phải xin duyệt lại.',
     'rejectedBefore.leftOutAll':

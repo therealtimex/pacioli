@@ -1010,6 +1010,14 @@ export async function batchRejectionsView(
             count: out.size,
             documents: [...out.values()].slice(0, LISTED_IN_BATCH),
             ...(nothingPosts ? { nothingPosts: true as const } : {}),
+            ...(entry && left.length > out.size
+              ? {
+                  alsoHeld: {
+                    entry: entry.name,
+                    count: left.length - out.size,
+                  },
+                }
+              : {}),
           },
           wontPost: new Set(nothingPosts ? left.map((i) => i.id) : out.keys()),
         }

@@ -55,6 +55,38 @@ export default defineEntry({
       render: () => shown([entry], { nothingPosts: true }),
     },
     {
+      id: 'held',
+      kind: 'other',
+      label: 'A journal entry, and three others that stay out because of it',
+      render: () =>
+        shown([entry], {
+          nothingPosts: true,
+          alsoHeld: { entry: 'JV-1003', count: 3 },
+        }),
+    },
+    {
+      id: 'held-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        shown(
+          [entry],
+          { nothingPosts: true, alsoHeld: { entry: 'JV-1003', count: 3 } },
+          'vi'
+        ),
+    },
+    {
+      id: 'held-pl',
+      kind: 'other',
+      label: 'The same, in Polish',
+      render: () =>
+        shown(
+          [entry],
+          { nothingPosts: true, alsoHeld: { entry: 'JV-1003', count: 3 } },
+          'pl'
+        ),
+    },
+    {
       id: 'again',
       kind: 'other',
       label: 'Like one that a person rejected',

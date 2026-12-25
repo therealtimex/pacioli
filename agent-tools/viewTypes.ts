@@ -2294,6 +2294,11 @@ export interface BatchView extends RulesView {
     documents: NotPostedView[];
     /** Nothing of it posts any more: a journal entry is left out, or all is. */
     nothingPosts?: true;
+    /**
+     * Finding AV: how many more stay out only because of a journal entry that
+     * is left out: they aren't in `count`, and the owner decides about them.
+     */
+    alsoHeld?: { entry: string; count: number };
   };
   /** Its documents that were rejected before: `documents` has the first 20. */
   rejectedBefore?: {

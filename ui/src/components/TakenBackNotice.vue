@@ -18,7 +18,9 @@ const more = computed(() => left.value.count - left.value.documents.length);
 <template>
   <Notice
     level="attention"
-    :title="tn('rejectedBefore.leftOut', left.count)"
+    :title="
+      tn('rejectedBefore.leftOut', left.count + (left.alsoHeld?.count ?? 0))
+    "
     data-test="batch-taken-back"
   >
     <ul class="list-disc space-y-1 pl-5">
@@ -56,6 +58,17 @@ const more = computed(() => left.value.count - left.value.documents.length);
         {{ t('rejectedBefore.more', { count: more }) }}
       </li>
     </ul>
+    <p
+      v-if="left.alsoHeld"
+      class="mt-1 wrap-anywhere"
+      data-test="batch-also-held"
+    >
+      {{
+        tn('rejectedBefore.alsoHeld', left.alsoHeld.count, {
+          entry: left.alsoHeld.entry,
+        })
+      }}
+    </p>
     <p class="mt-1">
       {{
         t(
