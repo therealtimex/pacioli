@@ -1138,6 +1138,12 @@ test('391: withheld in one month and booked in another, counted once', async (t)
       -120,
       -120,
     ],
+    [
+      'withheld in October and not booked: as the return, once it has ended',
+      async (c) => void (await c.withhold('2026-10-10')),
+      400,
+      80,
+    ],
   ] as [string, Run, number, number][]) {
     const c = await company(400);
     await run(c);
@@ -1187,8 +1193,73 @@ test('391: a refund that a second entry takes back', async (t) => {
     ['1331', 60],
     ['1121', -60],
   ]);
+  await c.sell('2026-11-06', 100);
   const cal = await c.calendar('2026-12-10');
   t.equal(cal.due('2026-10'), 460, 'a month later: October as before');
+  t.equal(cal.due('2026-11'), 100, 'and November’s return doesn’t read it');
+  await closeAll();
+  const two = await company(400);
+  for (const vat of [60, 100])
+    await two.post('2026-10-05', [
+      ['1121', vat],
+      ['1331', -vat],
+    ]);
+  for (const day of ['2026-10-06', '2026-10-07'])
+    await two.post(day, [
+      ['1331', 60],
+      ['1121', -60],
+    ]);
+  t.equal(
+    (await two.calendar('2026-11-05')).due('2026-10'),
+    500,
+    'each is taken back once'
+  );
+  await closeAll();
+});
+
+test('391: a refund beyond the credit, paid with the period’s VAT', async (t) => {
+  const c = await company(400);
+  await c.post('2026-10-05', [
+    ['1121', 160],
+    ['1331', -160],
+  ]);
+  await c.post('2026-11-15', [
+    ['33311', 560],
+    ['1121', -560],
+  ]);
+  await c.buy('2026-11-16', 300);
+  await c.sell('2026-12-02', 500);
+  const cal = await c.calendar('2026-12-10');
+  t.equal(cal.due('2026-10'), 560, '500, and 60 that the credit lacks');
+  t.equal(cal.due('2026-11'), -300);
+  t.equal(cal.due('2026-12'), 200, 'the 60 were due, so not paid beyond it');
+  await closeAll();
+});
+
+test('391: the questions, at their edges', async (t) => {
+  // 300 million only in the credit into the month that still runs.
+  const c = await company(299 + 300_000);
+  await c.buy('2026-09-05', 1);
+  t.match(
+    (await c.calendar('2026-10-20')).ask('2026-10'),
+    /^The credit carried forward, 300000000\.00, is counted here\./,
+    'the running month’s own credit'
+  );
+  await closeAll();
+  // After a period the return refuses, the credit is the books' again.
+  const d = await company(400);
+  for (const [method, effectiveFrom] of [
+    ['direct', '2026-10-01'],
+    ['deduction', '2026-11-01'],
+  ])
+    await d.set({ vatMethod: { method, effectiveFrom } });
+  await d.theirs('2026-08-05', 320);
+  await d.toCost('2026-08-20', 60);
+  await d.sell('2026-09-06', 900);
+  await d.sell('2026-11-06', 200);
+  const cal = await d.calendar('2026-12-10');
+  t.match(cal.ask('2026-09'), /^Whose VAT did/);
+  t.match(cal.ask('2026-11'), /^Whose VAT did/, 'asked again');
   await closeAll();
 });
 
