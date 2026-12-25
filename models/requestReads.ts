@@ -57,7 +57,9 @@ export function keptInRequest<T>(
   tables?: readonly string[]
 ): Promise<T> {
   const own = requests.get(fyo);
-  // An odd count is a write under way: what is read now may miss it.
+  // An odd count is a write under way: what is read now may miss it. Two
+  // writes at once can leave it even, but their ends raise it again, so what
+  // was read in between is not served after them.
   if (!own || fyo.db.writes % 2) return read();
   const stamp = tables
     ? tables.reduce((n, table) => n + fyo.db.writesTo(table), 0)
