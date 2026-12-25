@@ -50,6 +50,7 @@ import {
   inOrder,
   waitingSales,
 } from './heldPointsReturn';
+import { salesWithoutRecord } from './salesWithoutRecord';
 import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
@@ -580,6 +581,11 @@ export async function tillSessionView(fyo: Fyo, name: string) {
         })
     : [];
   const outside = await outsideBooksOf(fyo, name);
+  // Issue 325: said before anybody changes a price rule.
+  const noRecord =
+    status === 'posted' || status === 'closed'
+      ? []
+      : await salesWithoutRecord(fyo, name);
   const gone =
     section && batch
       ? await discardedPointsReturns(
@@ -604,6 +610,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
         ? { rejectedBy: batch.approverId }
         : {}),
       ...(outside.length ? { outsideBooks: outside } : {}),
+      ...(noRecord.length ? { salesWithoutRecord: noRecord.length } : {}),
       // Issue 375: cash taken out and entered on its own, and where that
       // entry stands; `noEntry` when nothing records it as it is now.
       ...(section?.cashOutLeft

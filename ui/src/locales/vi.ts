@@ -11731,6 +11731,8 @@ export default language({
       '{name} đóng ca tại quầy, {second} yêu cầu phê duyệt lại',
     'own.draftedAtTillBy': 'Do {name} lập tại quầy',
     'till.signInMark': 'đăng nhập thu ngân',
+    'till.withoutRecord.other':
+      'Ca này có {count} lượt bán từ phiên bản Pacioli trước 0.4.59, không có bản ghi về giá lúc bán. Cho đến khi ca được duyệt và ghi sổ, hãy giữ nguyên chính sách giá, mã giảm giá và chương trình khách hàng thân thiết: nếu thay đổi, ca có thể bị dừng lại.',
     'till.cashierOnly':
       '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',
     'till.sessions.introCashier':

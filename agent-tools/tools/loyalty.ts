@@ -40,6 +40,7 @@ import { pointsCorrectionsOf } from '../loyaltyCorrection';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { spentPointsValue } from '../pointsSpent';
 import { InferShape, s, writeFields } from '../spec';
+import { tillSalesNote } from '../till/salesWithoutRecord';
 import { ReadTool, WriteTool } from '../types';
 
 export const LOYALTY_PROGRAM = 'LoyaltyProgram';
@@ -228,7 +229,7 @@ export const updateLoyaltyProgramTool: WriteTool = {
   name: 'update_loyalty_program',
   kind: 'write',
   description:
-    'Enable or disable a loyalty program, move its last day, or change its use limit. Points already earned stay. Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop. If the program is off when a session posts, its sales earn no points, not even later, and nobody is told: say that to the owner too.',
+    'Enable or disable a loyalty program, move its last day, or change its use limit. Points already earned stay. Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (the answer then names it in `tillSalesWithoutRecord`). If the program is off when a session posts, its sales earn no points, not even later, and nobody is told: say that to the owner too.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -252,7 +253,7 @@ export const updateLoyaltyProgramTool: WriteTool = {
       await loadDoc(fyo, LOYALTY_PROGRAM, input.name, 'name')
     );
     return {
-      result: { ...after, before },
+      result: { ...after, before, ...(await tillSalesNote(fyo)) },
       reference: { schemaName: LOYALTY_PROGRAM, name: input.name },
     };
   },

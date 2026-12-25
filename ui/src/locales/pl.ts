@@ -12573,6 +12573,14 @@ export default language({
       'Zmianę zamknęła osoba: {name}; ponownie o zatwierdzenie prosi: {second}',
     'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
+    'till.withoutRecord.one':
+      'Na tej zmianie jest {count} sprzedaż sprzed wersji Pacioli 0.4.59, bez zapisu ceny. Do zatwierdzenia i zaksięgowania zmiany nie zmieniaj reguł cenowych, kuponów ani programów lojalnościowych: mogłoby to ją zatrzymać.',
+    'till.withoutRecord.few':
+      'Na tej zmianie są {count} sprzedaże sprzed wersji Pacioli 0.4.59, bez zapisu cen. Do zatwierdzenia i zaksięgowania zmiany nie zmieniaj reguł cenowych, kuponów ani programów lojalnościowych: mogłoby to ją zatrzymać.',
+    'till.withoutRecord.many':
+      'Na tej zmianie jest {count} sprzedaży sprzed wersji Pacioli 0.4.59, bez zapisu cen. Do zatwierdzenia i zaksięgowania zmiany nie zmieniaj reguł cenowych, kuponów ani programów lojalnościowych: mogłoby to ją zatrzymać.',
+    'till.withoutRecord.other':
+      'Na tej zmianie jest {count} sprzedaży sprzed wersji Pacioli 0.4.59, bez zapisu cen. Do zatwierdzenia i zaksięgowania zmiany nie zmieniaj reguł cenowych, kuponów ani programów lojalnościowych: mogłoby to ją zatrzymać.',
     'till.cashierOnly':
       'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',
     'till.sessions.introCashier':

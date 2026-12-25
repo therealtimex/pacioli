@@ -1247,6 +1247,13 @@ const payWords = computed(() => {
               )
             }}
           </p>
+          <!-- Issue 325: a price rule changed now would stop these. -->
+          <Notice
+            v-if="sess.salesWithoutRecord"
+            level="attention"
+            data-test="till-sales-without-record"
+            >{{ tn('till.withoutRecord', sess.salesWithoutRecord) }}</Notice
+          >
           <Notice
             v-if="cashierOnly"
             level="note"

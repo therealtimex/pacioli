@@ -434,6 +434,8 @@ export interface TillSession {
     /** Issue 201 (verdict v21 S2): its loyalty points moved: saved (on its receipt) and now. */
     points?: { saved: number; now: number };
   }[];
+  /** Issue 325: its sales from before 0.4.59, without a record of the price. */
+  salesWithoutRecord?: number;
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
   /** Issue 199: who rejected its request; never their reason. */

@@ -11982,6 +11982,10 @@ export default language({
       'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',
     'till.signInMark': 'cashier sign-in',
+    'till.withoutRecord.one':
+      'This session has {count} sale from before Pacioli 0.4.59, without a record of its price. Until the session is approved and posted, leave price rules, coupons and loyalty programs as they are: a change could stop it.',
+    'till.withoutRecord.other':
+      'This session has {count} sales from before Pacioli 0.4.59, without a record of their prices. Until the session is approved and posted, leave price rules, coupons and loyalty programs as they are: a change could stop it.',
     'till.cashierOnly':
       '{name} opened this session with their cashier sign-in: only they sell or take returns in it. You can close it, or discard a sale in it.',
     'till.sessions.introCashier':

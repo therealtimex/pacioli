@@ -157,6 +157,48 @@ for (const [how, values, noProof] of BROKEN)
     await finish(t, s);
   });
 
+test('325: an open session with sales from an older version is named', async (t) => {
+  const noted = async (name: string, input: Any) =>
+    (await c.write(name, input)).tillSalesWithoutRecord;
+  const discount = (value: string) => ({ kind: 'percentage', value });
+  const item = await c.item();
+  const rule = await c.rule(item);
+  const session = await c.open();
+  const sale = await c.sell(session, [[item, 1]]);
+  t.equal(
+    await noted('update_pricing_rule', {
+      name: rule,
+      discount: discount('20'),
+    }),
+    undefined,
+    'its sale has a record'
+  );
+  const view = async () => (await c.sessionOf(session)).salesWithoutRecord;
+  t.equal(await view(), undefined, 'nor does the till say anything');
+  await back(rule);
+  const [r] = await c.records({ referenceName: sale });
+  await knex(ModelNameEnum.AuditRecord).where({ name: r.name }).del();
+  t.equal(await view(), 1, 'the till says it before anybody changes a rule');
+  const said = await noted('update_pricing_rule', {
+    name: rule,
+    discount: discount('20'),
+  });
+  t.deepEqual([said.sessions, said.sales], [[session], 1]);
+  t.match(said.message, /has 1 sale from before .* can stop it from being/);
+  await back(rule);
+  const batch = await c.close(session);
+  t.equal(await view(), 1, 'closed and waiting: still');
+  await finish(t, { session, batch });
+  t.equal(await view(), undefined, 'posted: over');
+  t.equal(
+    await noted('update_pricing_rule', {
+      name: rule,
+      discount: discount('20'),
+    }),
+    undefined
+  );
+});
+
 test('325: a sale made before its content had another field', async (t) => {
   // As a version that signs less would have written it; and with the total
   // changed since.

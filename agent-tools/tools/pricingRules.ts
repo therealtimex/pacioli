@@ -24,6 +24,7 @@ import { FieldIssue, validationError } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
+import { tillSalesNote } from '../till/salesWithoutRecord';
 import { ReadTool, WriteTool } from '../types';
 
 export const PRICING_RULE = 'PricingRule';
@@ -277,7 +278,10 @@ export const createPricingRuleTool: WriteTool = {
     const name = doc.name as string;
     await call.attach(PRICING_RULE, name);
     return {
-      result: serializeRule(await loadDoc(fyo, PRICING_RULE, name, 'name')),
+      result: {
+        ...serializeRule(await loadDoc(fyo, PRICING_RULE, name, 'name')),
+        ...(await tillSalesNote(fyo)),
+      },
       reference: { schemaName: PRICING_RULE, name },
     };
   },
@@ -304,7 +308,7 @@ export const updatePricingRuleTool: WriteTool = {
   name: 'update_pricing_rule',
   kind: 'write',
   description:
-    'Change a pricing rule: enable or disable it, or change its title, items (replaced as a list), discount, priority, coupon-only flag, limits or dates. Fields left out stay. Returns the rule before and after. Refused if it would make a coupon code naming it point at a rule that is not coupon-only. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`changedWhileOpen`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop.',
+    'Change a pricing rule: enable or disable it, or change its title, items (replaced as a list), discount, priority, coupon-only flag, limits or dates. Fields left out stay. Returns the rule before and after. Refused if it would make a coupon code naming it point at a rule that is not coupon-only. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`changedWhileOpen`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (the answer then names it in `tillSalesWithoutRecord`).',
   input: updateRuleInput,
   async run(ctx, input: InferShape<typeof updateRuleInput.shape>, call) {
     const { fyo } = ctx;
@@ -351,7 +355,7 @@ export const updatePricingRuleTool: WriteTool = {
       await loadDoc(fyo, PRICING_RULE, input.name, 'name')
     );
     return {
-      result: { ...after, before },
+      result: { ...after, before, ...(await tillSalesNote(fyo)) },
       reference: { schemaName: PRICING_RULE, name: input.name },
     };
   },
@@ -567,7 +571,7 @@ export const updateCouponCodeTool: WriteTool = {
   name: 'update_coupon_code',
   kind: 'write',
   description:
-    'Enable or disable a coupon code, move its last day, or change its use limit (not below the uses so far). Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop.',
+    'Enable or disable a coupon code, move its last day, or change its use limit (not below the uses so far). Returns it before and after. While a till is open (list_till_sessions), tell the owner before you change it: who approves the session sees it (`pricesPaid`), and a sale from before Pacioli 0.4.59 has no record of its price, so its session would stop (the answer then names it in `tillSalesWithoutRecord`).',
   input: updateCouponInput,
   async run(ctx, input: InferShape<typeof updateCouponInput.shape>, call) {
     const { fyo } = ctx;
@@ -597,7 +601,7 @@ export const updateCouponCodeTool: WriteTool = {
       await loadDoc(fyo, COUPON_CODE, input.code, 'code')
     );
     return {
-      result: { ...after, before },
+      result: { ...after, before, ...(await tillSalesNote(fyo)) },
       reference: { schemaName: COUPON_CODE, name: input.code },
     };
   },
