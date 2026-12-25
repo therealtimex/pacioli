@@ -85,6 +85,11 @@ export interface PasskeyState {
     since: string | null;
     canGoBack: boolean;
   } | null;
+  /**
+   * Somebody with the owner's key went on with this file as an older one, and
+   * it still is: when, and who they said they were.
+   */
+  wentOn: { at: string; by: string } | null;
 }
 
 /** A change that waits for the passkey of whoever asked for it. */

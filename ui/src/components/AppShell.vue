@@ -8,7 +8,7 @@
  * logic (the API, the router, the watchers) and passes the state in; the
  * page is the slot.
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import AccountMenu from './AccountMenu.vue';
 import MenuDrawer from './MenuDrawer.vue';
@@ -49,6 +49,21 @@ function focusMenu() {
   menuButton.value?.focus();
 }
 defineExpose({ focusMenu });
+
+/** Issue 360: the link that was pressed, for the focus to go back to. */
+let pressed: HTMLElement | null = null;
+watch(
+  () => session.blocked,
+  (is) => {
+    if (is) pressed = document.activeElement as HTMLElement | null;
+  },
+  { flush: 'sync' }
+);
+function closeBlocked() {
+  session.blocked = '';
+  if (pressed?.isConnected) pressed.focus();
+  pressed = null;
+}
 </script>
 
 <template>
@@ -95,9 +110,7 @@ defineExpose({ focusMenu });
               ></template
             >
           </button>
-          <span class="font-bold text-lg flex-shrink-0">{{
-            t('app.title')
-          }}</span>
+          <span class="font-bold text-lg flex-shrink-0">{{ t('app.title') }}</span>
           <span
             v-if="session.token && session.company"
             class="bar-company text-text-muted truncate min-w-0"
@@ -177,13 +190,14 @@ defineExpose({ focusMenu });
             :class="{ 'sticky top-0 z-10': session.device }"
           >
             <Alert tone="info" data-test="route-blocked"
-              >{{ t(session.blocked)
-              }}<!-- Issue 360: there it lies over the page, which stays. -->
+              ><p>{{ t(session.blocked) }}</p>
+              <!-- Issue 360: there it lies over the page, which stays. -->
               <Button
                 v-if="session.device"
+                class="mt-2"
                 size="sm"
                 data-test="route-blocked-close"
-                @click="session.blocked = ''"
+                @click="closeBlocked"
                 >{{ t('sources.close') }}</Button
               ></Alert
             >

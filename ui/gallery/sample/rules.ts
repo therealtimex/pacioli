@@ -67,6 +67,7 @@ export const NO_RULES: RulesPageView = {
   withoutRules: { decisions: [], more: 0 },
   currency: 'VND',
   hasTill: false,
+  noChange: null,
 };
 export const RULES: RulesPageView = {
   ...NO_RULES,
@@ -136,6 +137,8 @@ export const OLDER_FILE: RulesToConfirmView = {
   more: 0,
   file: 'none',
   endsSignIns: [],
+  endsAgain: [],
+  cannotBeMet: [],
   lapses: 0,
   seen: 'c'.repeat(64),
 };
@@ -166,6 +169,8 @@ export const TO_CONFIRM: RulesToConfirmView = {
   more: 0,
   file: null,
   endsSignIns: [MAI],
+  endsAgain: [],
+  cannotBeMet: [],
   lapses: 2,
   seen: 'd'.repeat(64),
 };
@@ -174,6 +179,20 @@ export const OLDER_WITH_RULES: RulesToConfirmView = {
   ...OLDER_FILE,
   offered: TO_CONFIRM.offered,
   file: null,
+};
+/** The same, where the owner revoked somebody after this backup. */
+export const OLDER_ENDS_AGAIN: RulesToConfirmView = {
+  ...OLDER_WITH_RULES,
+  offered: [
+    {
+      ...FILE_VERSION,
+      rules: [PAYMENTS, { ...CANCELS, approvers: [MAI.id] }],
+    },
+    TO_CONFIRM.offered[1],
+  ],
+  endsAgain: [{ ...MAI, at: '2026-12-20T03:00:00.000Z' }],
+  cannotBeMet: ['R2'],
+  lapses: 2,
 };
 export const UNVERIFIED: RulesPageView = {
   ...NO_RULES,

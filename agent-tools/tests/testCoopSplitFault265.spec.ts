@@ -68,6 +68,9 @@ import {
   draftIncomeDistributionTool,
   getIncomeDistributionTool,
 } from '../tools/incomeDistribution';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -106,7 +109,9 @@ async function cooperative(
   };
   /** What the owner says so the year can be split. */
   const say = (request: CooperativeSplitRequest) =>
-    saveCooperativeSplit(fyo, request, owner);
+    twice.run(fyo, Object.keys(request)[0], () =>
+      saveCooperativeSplit(fyo, request, owner)
+    );
   const agree = (party: string) =>
     say({ memberAgreement: { party, began: '2026-01-01' } });
   const accounts = (await fyo.db.getAllRaw('Account', {
@@ -926,10 +931,9 @@ test('the owner names the accountant’s entry: the year is done, and no other i
   const next = await entry('2027-02-03', '4211', '3388');
   const second = await name('2026', next);
   t.equal(await again(), 'DISTRIBUTION_POSTED');
-  const back = await withdrawDistributionEntry(fyo, {
-    change: second.actionId!,
-    ...who,
-  });
+  const back = await twice.run(fyo, 'withdrawDistributionEntry', () =>
+    withdrawDistributionEntry(fyo, { change: second.actionId!, ...who })
+  );
   t.ok(back.changed, back.words);
   t.equal(await again(), 'accepted', 'withdrawn: open again');
   t.equal(
@@ -2437,6 +2441,11 @@ test('the approver of a sale to a member sees the agreement it counts under, or 
       },
     ]
   );
+  t.end();
+});
+
+test('360: each can be confirmed with a passkey', (t) => {
+  twice.all(t, ['withdrawDistributionEntry']);
   t.end();
 });
 

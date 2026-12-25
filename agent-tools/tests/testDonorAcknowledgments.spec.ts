@@ -39,6 +39,7 @@ import { handleViewRequest } from '../viewHttp';
 import { handleApprovalsRequest } from '../approverHttp';
 import { renderDonorLetter } from '../print/donorLetterPdf';
 import { settlementsOf } from 'models/regionalModels/us/donorAcknowledgment';
+import { triedTwice } from './triedTwice360';
 
 /** PACIOLI_RECEIPT_OUT=<dir>: keep the letters for a look (as the statement PDFs). */
 function keep(name: string, base64: string) {
@@ -1422,6 +1423,20 @@ test('views and the approver POSTs', async (t) => {
     reason: 'checked',
   });
   t.equal(p.status, 200, 'the Human sets a value');
+  // Issue 360: another one, only tried: it can be confirmed with a passkey.
+  const [one, two] = await triedTwice(fyo, () =>
+    approverPost('contribution-value', {
+      schemaName: 'SalesInvoice',
+      name: D.sponsor,
+      value: '121.00',
+      description: '2 festival tickets',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    })
+  );
+  t.equal(one.length, 1, 'it says what changes');
+  t.deepEqual(two, one, 'the same at one signed time');
   const l = await approverPost('donor-letter', {
     party: 'Donor Beta',
     year: 2026,

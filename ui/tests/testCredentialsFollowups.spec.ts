@@ -624,10 +624,20 @@ test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.equal(app.text('route-blocked'), en['route.blocked.owner'], 'shown');
   // Issue 360: on a person's own device it lies over the page, so it closes.
   t.notOk(app.byTest('route-blocked-close').length, 'not here');
+  // The link that was pressed gets the focus back.
+  const link = { isConnected: true, focused: 0, focus: () => link.focused++ };
+  const doc = globalThis.document as Any;
+  const had = Object.getOwnPropertyDescriptor(doc, 'activeElement');
+  Object.defineProperty(doc, 'activeElement', {
+    ...{ value: link, configurable: true, writable: true },
+  });
   Object.assign(ses().session, { device: true, blocked: 'device.notHere' });
   await settle();
   (app.one('route-blocked-close').props.onClick as Any)({});
   t.equal((ses().session as Any).blocked, '');
+  t.equal(link.focused, 1, 'back to the link');
+  if (had) Object.defineProperty(doc, 'activeElement', had);
+  else delete doc.activeElement;
   (ses().session as Any).device = false;
   app.unmount();
   (ses().session as Any).blocked = '';

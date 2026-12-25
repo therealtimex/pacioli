@@ -6043,7 +6043,7 @@ export default language({
     'rules.olderFile.goOn':
       'Tiếp tục với tệp cũ này',
     'rules.olderFile.then':
-      'Chỉ khi đây là tệp mới nhất bạn có. Những gì làm sau bản sao lưu này không có trong tệp: chứng từ, phê duyệt, passkey và các quy tắc phê duyệt mới hơn. Người duyệt mà bạn đã thu hồi đăng nhập từ đó đến nay lại đăng nhập được, nên hãy xem lại họ sau đó.',
+      'Chỉ khi đây là tệp mới nhất bạn có. Những gì làm sau bản sao lưu này không có trong tệp: chứng từ, phê duyệt, passkey và các quy tắc phê duyệt mới hơn.',
     'rules.olderFile.stays':
       'Việc này không mở thêm điều gì khác. Trong tệp này, không thể đặt hay sửa quy tắc phê duyệt chỉ bằng khóa phê duyệt của bạn, và không thể đăng ký passkey đầu tiên. Câu trả lời của bạn được ghi lại và chỉ có hiệu lực cho tệp này.',
     'rules.olderFile.after':
@@ -6054,6 +6054,16 @@ export default language({
       'Các quy tắc mới hơn mà tệp này không có',
     'rules.olderFile.newerNote':
       'Chúng nằm trong bản sao bên cạnh tệp và không thể chọn ở đây.',
+    'rules.olderFile.endsAgain':
+      '{name}: bạn đã thu hồi mã đăng nhập này lúc {at}, sau bản sao lưu này. Tiếp tục sẽ thu hồi lại.',
+    'rules.olderFile.others':
+      'Pacioli không biết hết những mã đăng nhập bạn đã thu hồi sau bản sao lưu này, nên người bạn đã chặn có thể lại đăng nhập được. Sau đó hãy xem lại trang Mã đăng nhập.',
+    'rules.olderFile.cannotBeMet':
+      'Quy tắc {rule}: không ai được nêu trong đó duyệt được trong tệp này. Những gì thuộc quy tắc này không còn duyệt hay ghi sổ được ở đây. Nếu điều đó quan trọng, hãy dùng bản sao tốt mới nhất.',
+    'rules.noChange.older_file':
+      'Bạn đã tiếp tục với một tệp công ty cũ, nên quy tắc của tệp giữ nguyên: muốn sửa cần passkey của bạn, mà tệp này không có. Để sửa, hãy đưa bản sao tốt mới nhất của tệp công ty trở lại.',
+    'rules.noChange.no_passkey':
+      'Sửa quy tắc cần passkey của bạn, mà hiện không passkey nào của bạn có hiệu lực. Hãy thêm một passkey trên thiết bị của bạn, bằng mã khôi phục.',
     'rules.olderFile.send':
       'Tiếp tục với tệp cũ này',
     'rules.home.olderFile':
@@ -6222,6 +6232,8 @@ export default language({
       'Pacioli không còn yêu cầu passkey.',
     'passkeys.trouble.fork':
       'Bản ghi passkey rẽ thành hai hướng, có lẽ vì hai bản sao của tệp công ty này cùng được dùng. Không passkey nào có hiệu lực cho đến khi bạn chọn hướng giữ lại trên thiết bị của mình.',
+    'passkeys.trouble.wentOn':
+      'Lúc {at}, {name} đã dùng khóa của chủ sở hữu để tiếp tục với một tệp công ty cũ. Nếu không phải bạn, hãy đưa đúng tệp công ty trở lại ngay. Trong tệp này không sửa được quy tắc và không thêm được passkey: bản sao tốt mới nhất của tệp công ty sẽ có lại cả hai.',
     'passkeys.trouble.olderFile':
       'Tệp công ty này không có passkey, nhưng bản sao bên cạnh cho thấy đã từng có. Có lẽ đây là tệp cũ hơn. Hãy đưa đúng tệp công ty trở lại.',
     'passkeys.trouble.damaged':
@@ -6409,12 +6421,16 @@ export default language({
       'Tên thiết bị này',
     'device.name.needed':
       'Hãy đặt tên thiết bị để sau này nhận ra.',
+    'device.first.machineWhy':
+      'Vì sao máy tính đó không được mở địa chỉ này: một chương trình ở đó có khóa của bạn có thể vào như chính bạn và tự thêm passkey đầu tiên.',
+    'device.first.more':
+      'Cần kiểm tra gì sau đó, và passkey không ngăn được điều gì',
     'device.first.title':
       'Trước passkey đầu tiên',
     'device.first.had':
       'Pacioli không tìm thấy passkey nào của công ty này. Nếu bạn đã từng có, tệp này đã bị thay đổi: đừng tiếp tục và hãy dùng bản sao tốt mới nhất.',
     'device.first.machine':
-      'Máy chạy Pacioli không được mở được địa chỉ này. Nếu không, một chương trình trên máy đó có khóa của bạn có thể vào như bạn và tự thêm passkey đầu tiên. Hãy nhờ người cài đặt kiểm tra.',
+      'Hãy hỏi người đã thiết lập: máy tính chạy Pacioli có mở được địa chỉ này không? Nếu mở được, đừng tiếp tục.',
     'device.first.limit':
       'Passkey chặn chương trình có khóa của bạn. Nó không chặn chương trình còn ghi lại được tệp công ty và bản sao bên cạnh: chương trình đó có thể tạo ra tệp chưa từng có passkey.',
     'device.first.restart':
@@ -11831,7 +11847,7 @@ export default language({
     'settings.log.action.passkey_change_discarded': 'Đã bỏ một thay đổi đang chờ passkey',
     'settings.log.action.set_approval_address': "Đã thay đổi địa chỉ hoặc chứng chỉ của trang phê duyệt",
     'settings.log.action.approval_certificate_used': "Lần đăng nhập đầu tiên qua chứng chỉ mới: chứng chỉ cũ đã hết hiệu lực",
-    'settings.log.action.older_file_accepted': "Đã tiếp tục với một tệp công ty cũ, không có quy tắc",
+    'settings.log.action.older_file_accepted': "Đã tiếp tục với một tệp công ty cũ",
     'settings.log.action.set_vnd_statement_rates': "Đã đặt tỷ giá cho báo cáo bằng VND",
     'settings.log.action.record_vnd_rates': "Đã ghi tỷ giá VND",
     'settings.log.action.set_related_party': "Đã đặt bên liên quan: {name}",

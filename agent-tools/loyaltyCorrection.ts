@@ -92,8 +92,7 @@ export async function correctLoyaltyPoints(
         detail,
       },
       undefined,
-      // An entry's name is a new one each time it is written.
-      { ...detail, entries: of }
+      ['entries']
     );
     return {
       party: done.party,

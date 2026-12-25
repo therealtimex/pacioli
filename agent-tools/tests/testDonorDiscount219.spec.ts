@@ -13,6 +13,9 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -640,7 +643,7 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   }
   t.ok(held, 'unknown write-off holds the entire letter');
   const review = (await list(2026, 'Fee')).contributions[0].settlementReviews[0];
-  const marked = await setDonorSettlementPurpose(
+  const marked = await twice.run(fyo, 'donor-settlement-purpose', () => setDonorSettlementPurpose(
     fyo,
     {
       invoice: String(one.name),
@@ -651,7 +654,7 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
       evidence: 'Synthetic processor record shows gross 1000 and fee 29',
     },
     { by: 'test-owner', reason: 'reviewed processor record', key: `test-220-${++seq}`, tool: 'test' }
-  );
+  ));
   t.ok(marked.auditRecord, 'owner choice leaves an audit record');
   t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00', '0.00'], 'confirmed fee keeps gross');
   const letter = await write('print_donor_letter', {
@@ -1062,6 +1065,11 @@ test('verdict v24 S4-2: the old way, a percent off before tax on a taxed line', 
     '805.37',
     '1,252.80 charged before tax, by the bases 900 (1,000 less 10 % of 1,000) and 500; not 802.80 (10 % of the taxed 1,080)'
   );
+  t.end();
+});
+
+test('360: each can be confirmed with a passkey', (t) => {
+  twice.all(t, ['donor-settlement-purpose']);
   t.end();
 });
 

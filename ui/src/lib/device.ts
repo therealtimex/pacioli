@@ -10,6 +10,7 @@ import type {
   PasskeysPageView,
   PasskeyState,
 } from '../../../agent-tools/passkeyViewTypes';
+import { when } from './format';
 import type { CreateOptions, SignOptions } from './webauthn';
 
 export type { DeviceState, PasskeyShown, PasskeysPageView, PasskeyState };
@@ -109,7 +110,10 @@ export function passkeyTroubles(
     level: 'stop' | 'attention',
     params: Record<string, string> = {}
   ) => out.push({ id, level, words: t(`passkeys.trouble.${id}`, params) });
-  if (s.damaged)
+  // Known, and it stays so in this file: said once, with what helps.
+  if (s.wentOn)
+    add('wentOn', 'attention', { at: when(s.wentOn.at), name: s.wentOn.by });
+  else if (s.damaged)
     add(
       s.fork
         ? 'fork'
@@ -118,7 +122,7 @@ export function passkeyTroubles(
         : 'damaged',
       'stop'
     );
-  if (s.onlyInCopy)
+  if (s.onlyInCopy && !s.wentOn)
     add(s.onlyInCopy.canGoBack ? 'copyHasMore' : 'copyDiffers', 'attention');
   if (s.passkeys.some((p) => p.halfRevoked)) add('halfRevoked', 'attention');
   // Without a code that works, a lost device locks its owner out.

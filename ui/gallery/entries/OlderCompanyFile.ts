@@ -3,7 +3,11 @@ import type { RulesToConfirmView } from '../../../agent-tools/ruleViewTypes';
 import OlderCompanyFile from '../../src/components/OlderCompanyFile.vue';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { OLDER_FILE, OLDER_WITH_RULES } from '../sample/rules';
+import {
+  OLDER_ENDS_AGAIN,
+  OLDER_FILE,
+  OLDER_WITH_RULES,
+} from '../sample/rules';
 import { answered, WAITING } from '../sampleApi';
 import { defineEntry } from '../types';
 
@@ -52,6 +56,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Its own rules hold afterwards; newer ones can’t be chosen',
       render: older(OLDER_WITH_RULES),
+    },
+    {
+      id: 'ends-again',
+      kind: 'other',
+      label: 'A sign-in revoked since, and a rule nobody can meet then',
+      render: older(OLDER_ENDS_AGAIN),
     },
     {
       id: 'stopped',

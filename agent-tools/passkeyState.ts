@@ -6,7 +6,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { approvalAddress } from './approvalAddress';
-import { passkeyMode } from './approvalRules';
+import { passkeyMode, wentOnWithOlderFile } from './approvalRules';
 import { Fork, PasskeyChain, usable } from './passkeyChain';
 import { lackedLinks, passkeyRepair } from './passkeyCopy';
 import { damagedWords, damageOf, readPasskeys } from './passkeys';
@@ -145,5 +145,6 @@ export async function passkeyState(
       since: lacked.since,
       canGoBack: (await passkeyRepair(fyo)).chain !== null,
     },
+    wentOn: await wentOnWithOlderFile(fyo),
   };
 }

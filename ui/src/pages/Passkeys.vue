@@ -224,7 +224,7 @@ async function copyCertificate() {
           <ul class="list-disc space-y-1 p-4 pl-8 text-sm sm:p-6 sm:pl-10">
             <li>{{ t('passkeys.do.stops') }}</li>
             <li>{{ t('device.first.limit') }}</li>
-            <li>{{ t('device.first.machine') }}</li>
+            <li>{{ t('device.first.machineWhy') }}</li>
             <li>{{ t('device.first.restart') }}</li>
             <li>{{ t('rules.note.passkey') }}</li>
           </ul>

@@ -69,6 +69,8 @@ const asksAgain = computed(() => {
   return !!s?.registered && !s.asking;
 });
 const notice = ref('');
+/** Issue 360: after an older file, whoever was revoked since is looked for. */
+const toSignIns = ref(false);
 const waits = ref('');
 const listState = computed(() =>
   page.error.value && !view.value ? 'error' : !view.value ? 'loading' : 'ready'
@@ -137,6 +139,7 @@ const change = (list: RuleToSave[]) => {
   edited.value = list;
   editing.value = null;
   notice.value = '';
+  toSignIns.value = false;
   waits.value = '';
   checkError.value = '';
 };
@@ -308,9 +311,17 @@ const causeWords = (cause: string) =>
     <Alert v-if="page.error.value && view" tone="error">{{
       page.error.value
     }}</Alert>
-    <Alert v-if="notice" tone="ok" tabindex="-1" data-test="rules-notice">{{
-      notice
-    }}</Alert>
+    <Alert v-if="notice" tone="ok" tabindex="-1" data-test="rules-notice"
+      ><p>{{ notice }}</p>
+      <Button
+        v-if="toSignIns"
+        class="mt-2"
+        size="sm"
+        :to="{ name: 'credentials' }"
+        data-test="rules-to-sign-ins"
+        >{{ t('rules.form.signIns') }}</Button
+      ></Alert
+    >
     <Alert v-if="waits" tone="info" tabindex="-1" data-test="rules-wait">{{
       waits
     }}</Alert>
@@ -326,7 +337,10 @@ const causeWords = (cause: string) =>
           :to-confirm="view.toConfirm"
           :owner-name="view.ownerName"
           :currency="view.currency"
-          @confirmed="confirmed('rules.olderFile.done')"
+          @confirmed="
+            confirmed('rules.olderFile.done');
+            toSignIns = true;
+          "
           @changed="page.load"
         />
         <RulesToConfirm
@@ -381,7 +395,7 @@ const causeWords = (cause: string) =>
                 {{ t(`rules.signIn.${p.signIn}`, { name: p.name }) }}
               </li>
             </ul>
-            <p>
+            <p v-if="!view.noChange">
               {{
                 t(
                   without.some((p) => p.signIn === 'changed')
@@ -390,7 +404,7 @@ const causeWords = (cause: string) =>
                 )
               }}
             </p>
-            <template #action>
+            <template v-if="!view.noChange" #action>
               <Button size="sm" :to="{ name: 'credentials' }">{{
                 t('rules.form.signIns')
               }}</Button>
@@ -402,6 +416,18 @@ const causeWords = (cause: string) =>
             :title="t(isChanged ? 'rules.listChanged' : 'rules.list')"
           >
             <div class="space-y-4 p-4 sm:p-6">
+              <Notice
+                v-if="view.noChange"
+                level="attention"
+                data-test="rules-no-change"
+              >
+                <p>{{ t(`rules.noChange.${view.noChange}`) }}</p>
+                <template v-if="view.noChange === 'no_passkey'" #action>
+                  <Button size="sm" :to="{ name: 'passkeys' }">{{
+                    t('passkeys.home.open')
+                  }}</Button>
+                </template>
+              </Notice>
               <p
                 v-if="view.inForce && !isChanged"
                 class="text-sm text-text-muted"
@@ -461,6 +487,7 @@ const causeWords = (cause: string) =>
                         v-if="formHolds(r)"
                         variant="outline"
                         size="sm"
+                        :disabled="Boolean(view.noChange)"
                         :aria-label="t('rules.edit.of', { rule: `R${i + 1}` })"
                         data-test="rule-edit"
                         @click="edit(i)"
@@ -472,6 +499,7 @@ const causeWords = (cause: string) =>
                         :aria-label="
                           t('rules.remove.of', { rule: `R${i + 1}` })
                         "
+                        :disabled="Boolean(view.noChange)"
                         data-test="rule-remove"
                         @click="remove(i)"
                         >{{ t('rules.remove') }}</Button
@@ -510,6 +538,7 @@ const causeWords = (cause: string) =>
               <div v-if="editing === null" class="flex flex-wrap gap-2">
                 <Button
                   :variant="isChanged ? 'outline' : 'primary'"
+                  :disabled="Boolean(view.noChange)"
                   data-test="rules-add"
                   @click="edit('new')"
                   >{{ t('rules.add') }}</Button

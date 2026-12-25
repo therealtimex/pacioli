@@ -48,7 +48,9 @@ import {
   LAN,
   MAI,
   NAM,
+  named,
   NO_RULES,
+  OLDER_ENDS_AGAIN,
   OLDER_FILE,
   OLDER_WITH_RULES,
   ON_REQUEST,
@@ -572,6 +574,46 @@ test('360 page: an older company file', async (t) => {
   } finally {
     withRules.unmount();
   }
+  // Who is ended again, what lapses, and a rule that nobody can meet then.
+  const ends = await open(
+    server({ ...UNVERIFIED, toConfirm: OLDER_ENDS_AGAIN })
+  );
+  t.ok(ends.text('older-file-sign-ins').includes('Mai Sample: you revoked'));
+  t.ok(ends.text('older-file-sign-ins').includes('Pacioli can’t tell about'));
+  t.ok(ends.text('older-file-sign-ins').includes('2 approved requests'));
+  t.ok(ends.text('older-file-not-met').includes('Rule R2: nobody it names'));
+  ends.unmount();
+
+  // Afterwards: to the sign-ins, and no change to the rules is offered.
+  const s2 = server({ ...UNVERIFIED, toConfirm: OLDER_WITH_RULES });
+  const after = await open(s2);
+  await type(after.one('older-file-reason'), 'My only backup');
+  s2.is.rules = {
+    ...RULES,
+    inForce: { ...IN_FORCE, people: [named(MAI, 'revoked')] },
+    noChange: 'older_file',
+  };
+  await submit(allNodes(after.root).find((n) => n.props.onSubmit));
+  t.equal(after.byTest('rules-to-sign-ins').length, 1, 'look through them');
+  t.ok(after.text('rules-no-change').includes('put the newest good copy'));
+  for (const id of ['rules-add', 'rule-edit', 'rule-remove'])
+    t.ok(
+      after.byTest(id).every((n) => n.props.disabled),
+      `${id}: not here`
+    );
+  t.ok(after.byTest('rule-words').length > 0, 'the rules can still be read');
+  const who = after.text('rules-sign-ins');
+  t.ok(who.includes('Mai Sample: the sign-in is revoked'));
+  t.notOk(who.includes('change the rule here'), 'no advice that can’t be done');
+  after.unmount();
+  const none = await open(server({ ...RULES, noChange: 'no_passkey' }));
+  t.ok(none.text('rules-no-change').includes('with your recovery code'));
+  none.unmount();
+  const free = await open(server(RULES));
+  t.equal(free.byTest('rules-no-change').length, 0);
+  t.notOk(free.one('rules-add')!.props.disabled);
+  free.unmount();
+
   const trace = await open(
     server({
       ...UNVERIFIED,

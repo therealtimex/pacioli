@@ -382,19 +382,30 @@ export const approvalOrigin = async (fyo: Fyo): Promise<string | null> =>
     | string
     | undefined) || null;
 
+const withoutNames = (detail: Record<string, unknown>, lists: string[]) => ({
+  ...detail,
+  ...Object.fromEntries(
+    lists.map((key) => [
+      key,
+      (detail[key] as { name: string }[]).map(({ name: _, ...rest }) => rest),
+    ])
+  ),
+});
+
 export async function recordApproverAction(
   fyo: Fyo,
   args: Omit<ApproverActionRecord, 'id' | 'at'>,
   signing?: ActionSigning,
   /**
-   * Issue 360: what a person's device shows and signs of it, without what is
-   * only made while it is written, such as a new row's name.
+   * Issue 360: lists in the detail whose rows got their names only now. A
+   * person's device shows and signs everything but those names: they are
+   * others each time.
    */
-  shown = args.detail
+  listsWithNewNames: string[] = []
 ): Promise<string> {
   const id = signing?.id ?? (await nextActionId(fyo));
   const detail = JSON.stringify(args.detail);
-  noteAct(args.action, shown);
+  noteAct(args.action, withoutNames(args.detail, listsWithNewNames));
   await fyo.doc
     .getNewDoc(
       APPROVER_ACTION,

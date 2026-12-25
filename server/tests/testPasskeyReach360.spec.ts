@@ -243,7 +243,7 @@ const CALLERS: Record<string, string[]> = {
   ],
   confirmApprovalRules: ['server/credentials.ts'],
   confirmRulesHere: ['server/routes/approvalRules.ts'],
-  goOnWithOlderFile: ['server/routes/approvalRules.ts'],
+  goOnWithOlderFile: ['server/credentials.ts'],
   recordRevoke: ['server/credentials.ts'],
   makeCredential: ['server/routes/credentials.ts'],
   revokeCredential: ['server/routes/credentials.ts'],

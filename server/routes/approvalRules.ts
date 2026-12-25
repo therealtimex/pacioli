@@ -11,7 +11,7 @@
  *   POST /api/approvals/rules/confirm       { choice, seen, approverId, … }
  *        → { actionId }: which rules apply, when Pacioli can't trust them
  *   POST /api/approvals/rules/older-file    { seen, approverId, … }
- *        → { actionId }: go on with an older file as it is, without rules
+ *        → { actionId }: go on with an older file as it is
  *   POST /api/approvals/rules/confirm-here  { shown, approverId, … }
  *        → { actionId }: once, on a computer that hasn't run with them
  *
@@ -23,7 +23,6 @@
 import { authorizeOwner } from '../../agent-tools/approverHttp';
 import {
   confirmRulesHere,
-  goOnWithOlderFile,
   saveApprovalRules,
 } from '../../agent-tools/approvalRules';
 import type { RulesChoice } from '../../agent-tools/approvalRules';
@@ -32,7 +31,7 @@ import { serialized } from '../../agent-tools/invoke';
 import { previewRules, rulesPage } from '../../agent-tools/ruleSettings';
 import type { VersionRef } from '../../agent-tools/ruleViewTypes';
 import { signedRequest } from '../../agent-tools/signedRequest';
-import { confirmRules } from '../credentials';
+import { acceptOlderFile, confirmRules } from '../credentials';
 import { RouteContext, Router } from '../http';
 import {
   actOf,
@@ -148,7 +147,7 @@ export function register(router: Router) {
       const seen = String(body.seen ?? '');
       const fyo = await fyoOf();
       return {
-        body: await serialized(() => goOnWithOlderFile(fyo, { ...act, seen })),
+        body: await serialized(() => acceptOlderFile(fyo, { ...act, seen })),
       };
     })
   );

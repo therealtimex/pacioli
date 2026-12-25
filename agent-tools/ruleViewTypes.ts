@@ -200,6 +200,13 @@ export interface RulesToConfirmView {
   file: 'none' | 'unsigned' | null;
   /** The sign-ins that the confirmation revokes, whatever is chosen. */
   endsSignIns: { id: string; name: string }[];
+  /**
+   * `before_passkeys`: revoked after this backup, as the newer rules' copy
+   * says under today's key. Going on revokes them again, at that time.
+   */
+  endsAgain: { id: string; name: string; at: string }[];
+  /** Those of the file's own rules that nobody can meet after that, by id. */
+  cannotBeMet: string[];
   /** How many approvals by revoked sign-ins, not yet posted, lapse with it. */
   lapses: number;
   seen: string;
@@ -225,6 +232,12 @@ export interface RulesPageView {
   newlyCovered?: NewlyCovered | null;
   /** Issue 375: the accounts typed Bank or Cash, which the rules on payments read. */
   moneyAccounts?: string[];
+  /**
+   * Issue 360: why the owner can't change the rules here at all. It takes
+   * their passkey, and none counts: `older_file`, they went on with a file
+   * from before it; `no_passkey`, otherwise.
+   */
+  noChange: 'older_file' | 'no_passkey' | null;
 }
 
 /** Issue 375: the owner is told once what the rules count since this version. */

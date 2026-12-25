@@ -6530,7 +6530,7 @@ export default language({
     'rules.olderFile.goOn':
       'Pracuj dalej z tym starszym plikiem',
     'rules.olderFile.then':
-      'Tylko jeśli to najnowszy plik, jaki masz. Nie ma w nim niczego, co zrobiono po tej kopii: dokumentów, zatwierdzeń, kluczy dostępu ani nowszych reguł zatwierdzania. Osoby zatwierdzające, których logowanie od tego czasu cofnięto, znów mogą się zalogować, więc przejrzyj je potem.',
+      'Tylko jeśli to najnowszy plik, jaki masz. Nie ma w nim niczego, co zrobiono po tej kopii: dokumentów, zatwierdzeń, kluczy dostępu ani nowszych reguł zatwierdzania.',
     'rules.olderFile.stays':
       'To nie otwiera niczego więcej. W tym pliku nie można ustawić ani zmienić reguł zatwierdzania samym Twoim kluczem zatwierdzania ani zarejestrować pierwszego klucza dostępu. Twoja odpowiedź jest zapisywana i dotyczy tylko tego pliku.',
     'rules.olderFile.after':
@@ -6541,6 +6541,16 @@ export default language({
       'Nowsze reguły, których w tym pliku nie ma',
     'rules.olderFile.newerNote':
       'Są w kopii obok pliku i nie można ich tu wybrać.',
+    'rules.olderFile.endsAgain':
+      '{name}: ten login cofnięto {at}, po tej kopii. Praca z tym plikiem cofnie go ponownie.',
+    'rules.olderFile.others':
+      'Pacioli nie wie o każdym loginie cofniętym po tej kopii, więc ktoś, komu odebrano dostęp, może znów się zalogować. Przejrzyj potem stronę Loginy.',
+    'rules.olderFile.cannotBeMet':
+      'Reguła {rule}: nikt, kogo wskazuje, nie może zatwierdzać w tym pliku. Tego, co obejmuje, nie można tu już zatwierdzić ani zaksięgować. Jeśli to ważne, przywróć najnowszą dobrą kopię.',
+    'rules.noChange.older_file':
+      'Pracujesz dalej ze starszym plikiem firmy, więc jego reguły zostają takie, jakie są: zmiana wymaga Twojego klucza dostępu, a w tym pliku go nie ma. Aby je zmienić, przywróć najnowszą dobrą kopię pliku firmy.',
+    'rules.noChange.no_passkey':
+      'Zmiana reguł wymaga Twojego klucza dostępu, a żaden z Twoich teraz nie działa. Dodaj klucz na własnym urządzeniu, używając kodu odzyskiwania.',
     'rules.olderFile.send':
       'Pracuj dalej z tym starszym plikiem',
     'rules.home.olderFile':
@@ -6715,6 +6725,8 @@ export default language({
       'Pacioli nie wymaga już klucza dostępu.',
     'passkeys.trouble.fork':
       'Zapis kluczy dostępu biegnie dwiema drogami, zapewne dlatego, że używano dwóch kopii tego pliku firmy. Żaden klucz się nie liczy, dopóki na własnym urządzeniu nie wskażesz, która droga zostaje.',
+    'passkeys.trouble.wentOn':
+      '{at}: {name}, z kluczem właściciela, pracuje dalej ze starszym plikiem firmy. Jeśli to nie Ty, przywróć teraz właściwy plik. W tym pliku nie można zmieniać reguł ani dodać klucza dostępu: jedno i drugie wróci z najnowszą dobrą kopią pliku firmy.',
     'passkeys.trouble.olderFile':
       'Ten plik firmy nie ma kluczy dostępu, ale kopia obok pokazuje, że były. To pewnie starszy plik. Przywróć właściwy plik firmy.',
     'passkeys.trouble.damaged':
@@ -6908,12 +6920,16 @@ export default language({
       'Nazwa tego urządzenia',
     'device.name.needed':
       'Nazwij to urządzenie, aby je potem rozpoznać.',
+    'device.first.machineWhy':
+      'Dlaczego tamten komputer nie może otwierać tego adresu: program, który ma tam Twój klucz do Pacioli, mógłby wejść tak jak Ty i sam dodać pierwszy klucz dostępu.',
+    'device.first.more':
+      'Co sprawdzić potem i czego klucz dostępu nie zatrzymuje',
     'device.first.title':
       'Przed pierwszym kluczem dostępu',
     'device.first.had':
       'Pacioli nie znajduje klucza dostępu tej firmy. Jeśli był, ten plik został zmieniony: nie kontynuuj i użyj najnowszej dobrej kopii.',
     'device.first.machine':
-      'Komputer, na którym działa Pacioli, nie może otwierać tego adresu. Inaczej program, który ma tam Twój klucz do Pacioli, mógłby wejść tak jak Ty i sam dodać pierwszy klucz dostępu. Poproś osobę, która to konfigurowała, o sprawdzenie.',
+      'Zapytaj osobę, która to konfigurowała: czy komputer, na którym działa Pacioli, może otworzyć ten adres? Jeśli tak, nie kontynuuj.',
     'device.first.limit':
       'Klucz dostępu zatrzymuje program, który ma Twój klucz do Pacioli. Nie zatrzyma takiego, który może też nadpisać plik firmy i kopię obok: ten może utworzyć plik, który nigdy nie miał kluczy dostępu.',
     'device.first.restart':
@@ -12737,7 +12753,7 @@ export default language({
     'settings.log.action.passkey_change_discarded': 'Odrzucono zmianę, która czekała na klucz dostępu',
     'settings.log.action.set_approval_address': "Zmieniono adres lub certyfikat stron zatwierdzania",
     'settings.log.action.approval_certificate_used': "Pierwsze logowanie przez nowy certyfikat: poprzedni wygasł",
-    'settings.log.action.older_file_accepted': "Dalsza praca ze starszym plikiem firmy, bez reguł",
+    'settings.log.action.older_file_accepted': "Dalsza praca ze starszym plikiem firmy",
     'settings.log.action.set_vnd_statement_rates': "Ustawiono kursy do sprawozdań w VND",
     'settings.log.action.record_vnd_rates': "Zapisano kursy VND",
     'settings.log.action.set_related_party': "Ustawiono podmiot powiązany: {name}",

@@ -81,6 +81,7 @@ const view = (more: Partial<PasskeysPageView> = {}): PasskeysPageView => ({
   damaged: null,
   fork: null,
   onlyInCopy: null,
+  wentOn: null,
   changes: [],
   sameElsewhere: false,
   listener: UP,
@@ -183,6 +184,16 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
   t.deepEqual(ids({ damaged: damaged('OLDER_FILE'), registered: false }), [
     'olderFile stop',
   ]);
+  t.deepEqual(
+    ids({
+      damaged: damaged('OLDER_FILE'),
+      registered: false,
+      onlyInCopy: copy(false),
+      wentOn: { at: '2026-12-25T04:00:00.000Z', by: 'Sample Owner' },
+    }),
+    ['wentOn attention'],
+    'known: said once, and no new alarm'
+  );
   t.deepEqual(ids({ damaged: damaged('CHANGED') }), ['damaged stop']);
   t.deepEqual(ids({ onlyInCopy: copy(true) }), ['copyHasMore attention']);
   t.deepEqual(ids({ onlyInCopy: copy(false) }), ['copyDiffers attention']);
@@ -225,7 +236,7 @@ test('360 page: before any passkey, what they do and don’t stop', async (t) =>
       'This company has no passkey.',
       'The approval pages are turned off.',
       'a file that never had passkeys',
-      'must not be able to open this address',
+      'must not open this address',
       'Whoever can restart Pacioli',
       'the tax code or the VND rates',
     ])

@@ -44,6 +44,9 @@ import { organizationTypeOn } from 'models/organizationType';
 import { companyToday } from 'models/companyTimeZone';
 import { CLOSING_ENTRY_TYPE } from 'models/closing/yearEnd';
 import { validateJournalParties } from 'models/baseModels/JournalEntry/journalParty';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -389,10 +392,9 @@ test('changes in date order; a partner who leaves; the latest withdrawn first; t
     ),
     `the words (${notLatest?.message})`
   );
-  const out = (await withdrawPartnerShares(p, {
-    change: october.actionId,
-    ...owner,
-  })) as Any;
+  const out = (await twice.run(p, 'withdrawPartnerShares', () =>
+    withdrawPartnerShares(p, { change: october.actionId, ...owner })
+  )) as Any;
   t.equal(out.changed, true, 'the latest withdrawn');
   const rows = (await p.db.getAllRaw('PartnerShare', {
     fields: ['party', 'withdrawn'],
@@ -944,6 +946,11 @@ test('a fiscal year that starts after today: into a partnership from today, not 
     `Changed to a partnership or multi-member LLC from ${today}: nothing is posted yet. The owner records the partners from ${today}, the partnership's first day.`,
     'no books’-start words'
   );
+  t.end();
+});
+
+test('360: it can be confirmed with a passkey', (t) => {
+  twice.all(t, ['withdrawPartnerShares']);
   t.end();
 });
 

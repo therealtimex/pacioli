@@ -16,9 +16,12 @@ import {
   approvedWithoutRules,
   mayBeNamed,
   namedPeople,
+  ownerCanSign,
+  passkeyMode,
   rulesHistory,
   rulesToConfirm,
   saveApprovalRules,
+  wentOnWithOlderFile,
 } from './approvalRules';
 import type { PreviewPass } from './approvalRules';
 import type { ApprovalRecord } from './approvals';
@@ -93,6 +96,7 @@ export async function rulesPage(fyo: Fyo): Promise<RulesPageView> {
       : await approvedWithoutRules(fyo),
     currency: String(fyo.singles.SystemSettings?.currency ?? ''),
     hasTill: await hasTill(fyo),
+    noChange: await noChange(fyo),
     ...(state.state === 'inForce'
       ? {
           newlyCovered: await newlyCoveredOf(fyo),
@@ -128,12 +132,21 @@ export async function newlyCoveredOf(fyo: Fyo): Promise<NewlyCovered | null> {
   };
 }
 
+async function noChange(fyo: Fyo): Promise<RulesPageView['noChange']> {
+  if (!(await passkeyMode(fyo)) || (await ownerCanSign(fyo))) return null;
+  return (await wentOnWithOlderFile(fyo)) ? 'older_file' : 'no_passkey';
+}
+
 async function toConfirm(fyo: Fyo): Promise<RulesPageView['toConfirm']> {
   const shown = await rulesToConfirm(fyo);
   if (!shown) return null;
   const { revokedBefore, ...view } = shown;
   let lapses = 0;
-  for (const { id } of [...view.endsSignIns, ...revokedBefore])
+  for (const { id } of [
+    ...view.endsSignIns,
+    ...view.endsAgain,
+    ...revokedBefore,
+  ])
     lapses += (await openApprovalsOf(fyo, id)).length;
   return { ...view, lapses };
 }

@@ -40,6 +40,9 @@ import {
 } from 'models/sCorp/accounts';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -745,9 +748,9 @@ test('the owner withdraws the latest change, latest first, and records an earlie
   const tooEarly = await settings(fyo, {
     withdrawShareholding: { change: issueId },
   });
-  const out = await settings(fyo, {
-    withdrawShareholding: { change: sale.payload.actionId },
-  });
+  const out = await twice.run(fyo, 'withdrawShareholding', () =>
+    settings(fyo, { withdrawShareholding: { change: sale.payload.actionId } })
+  );
   // Withdrawn: the sale no longer counts (A holds the 90 again).
   const between = (await read(fyo, { asOf: '2026-03-16' })).shareholders.map(
     (x: Any) => [x.party, x.shares]
@@ -1076,6 +1079,11 @@ test('Shareholder Distributions: made on first use beside Capital Stock, used ag
     ['ACCOUNT_CLOSED', true, 'NOT_AN_EQUITY_ACCOUNT', true],
     'closed: refused; an expense account by that name: refused (distributions are equity)'
   );
+  t.end();
+});
+
+test('360: it can be confirmed with a passkey', (t) => {
+  twice.all(t, ['withdrawShareholding']);
   t.end();
 });
 

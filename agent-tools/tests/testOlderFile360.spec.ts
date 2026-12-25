@@ -7,13 +7,19 @@
 import { createHmac } from 'crypto';
 import {
   approvalRules,
-  goOnWithOlderFile,
+  keepConfirmed,
   passkeyMode,
   rulesToConfirm,
   saveApprovalRules,
 } from '../approvalRules';
-import { revokeCredential } from '../../server/credentials';
+import {
+  acceptOlderFile,
+  makeCredential,
+  revokeCredential,
+} from '../../server/credentials';
 import { setRulesMemory } from '../keptRules';
+import { passkeyState } from '../passkeyState';
+import { rulesPage } from '../ruleSettings';
 import { setPasskeysMemory } from '../passkeyMemory';
 import { approverActionVerifies } from '../selfApproval';
 import { canonical } from '../store';
@@ -29,7 +35,13 @@ import {
   withCompany,
 } from './rulesCompany359';
 
-const TABLES = ['ApproverPasskey', 'ApprovalRuleSet', 'ApproverAction'];
+const TABLES = [
+  'ApproverPasskey',
+  'ApprovalRuleSet',
+  'ApproverAction',
+  'ApproverCredential',
+  'AgentApprovalEvent',
+];
 const KEPT = ['passkeyChainId', 'recoveryPublicKey'];
 
 /** The company file, and the two copies beside it. */
@@ -73,7 +85,7 @@ async function folder(c: Company) {
   };
   const way = async () => (await rulesToConfirm(c.fyo))?.way;
   const goOn = async (over: object = {}) =>
-    goOnWithOlderFile(c.fyo, {
+    acceptOlderFile(c.fyo, {
       ...ACT,
       seen: (await rulesToConfirm(c.fyo))?.seen ?? '',
       ...over,
@@ -378,6 +390,176 @@ withCompany(
     t.equal((await c.knex('ApprovalRuleSet')).length, 2);
     t.equal(beside.rules, copy);
     t.equal(await told(() => c.rules()), 'PASSKEY_REQUIRED NO_PASSKEY');
+  })
+);
+
+withCompany(
+  '360: sign-ins that the owner revoked after the backup',
+  cleared(async (t, c) => {
+    const { beside, backup, owner, now, goOn } = await folder(c);
+    const signIn = async (id: string) =>
+      (await c.knex('ApproverCredential').where({ name: id }))[0];
+    const view = async () => (await rulesPage(c.fyo)).toConfirm!;
+    const revokesOf = async (id: string) =>
+      (await c.knex('ApproverAction').where({ action: 'credential_revoke' }))
+        .map((r: any) => JSON.parse(r.detail))
+        .filter((d: any) => d.credential === id);
+
+    // Lan approves small ones beside the owner, larger ones alone.
+    await c.rules(rule(['owner', c.lan], '100'), rule([c.lan], '1000'));
+    const [small, large, later] = [
+      await c.sale(200),
+      await c.sale(2000),
+      await c.sale(3000),
+    ];
+    await c.decide(await c.ask(small), c.lan);
+    const approved = await c.ask(large);
+    await c.decide(approved, c.lan);
+    const older = await backup();
+
+    const { device } = await owner().first();
+    const same = beside.rules!;
+    await older();
+    let v = await view();
+    t.deepEqual([v.endsAgain, v.cannotBeMet, v.lapses], [[], [], 0], 'nobody');
+    await goOn();
+    t.equal((await signIn(c.lan)).revokedAt, null, 'nobody was revoked');
+    t.equal(beside.rules, same);
+
+    // Then one is, and somebody new is named and revoked too.
+    await older();
+    beside.keys = null;
+    const again = await owner().first();
+    const kim = async (fullName: string) =>
+      (await makeCredential(c.fyo, { kind: 'approver', fullName }, c.who))
+        .credential.id;
+    const third = await kim('Kim');
+    await signer(c, again.device).save([rule(['owner', c.lan, third], '50')]);
+    await revokeCredential(c.fyo, c.lan, c.who);
+    await revokeCredential(c.fyo, third, c.who);
+    t.equal(await now(), 'inForce');
+    const newest = await backup();
+    const copy = beside.rules!;
+    const { revokedAt } = await signIn(c.lan);
+
+    // A copy that today's key didn't sign says nothing about anybody.
+    for (const rules of [
+      JSON.stringify({ ...JSON.parse(copy), setBy: 'x' }),
+      '{',
+    ]) {
+      await older();
+      beside.rules = rules;
+      v = await view();
+      t.deepEqual([v.endsAgain, v.cannotBeMet, v.lapses], [[], [], 0]);
+      await goOn();
+      t.equal((await signIn(c.lan)).revokedAt, null, 'nor ends any sign-in');
+    }
+
+    // In this file the number of the new one is somebody else's, made before
+    // the copy was there: Pacioli doesn't give a number that it names.
+    await older();
+    beside.rules = null;
+    t.equal(await kim('Noor'), third, 'the same number');
+    beside.rules = copy;
+    v = await view();
+    t.deepEqual(
+      v.endsAgain.map(({ id, name, at }) => [id, name, Date.parse(at)]),
+      [[c.lan, 'Lan', Date.parse(revokedAt)]],
+      'the one that is still let in here, since when'
+    );
+    t.deepEqual(v.cannotBeMet, ['R2'], 'a rule for that person alone');
+    t.equal(v.lapses, 2, 'what they approved and nobody posted');
+    const { seen } = v;
+    beside.rules = JSON.stringify({ ...JSON.parse(copy), setBy: 'x' });
+    t.equal(await told(() => goOn({ seen })), 'CONFLICT RULES_CHANGED');
+    beside.rules = copy;
+
+    // Both or nothing.
+    await c.knex.raw(
+      `create trigger stop before update on ApproverCredential begin select raise(abort, 'no'); end`
+    );
+    t.notEqual(await told(() => goOn()), 'accepted');
+    await c.knex.raw('drop trigger stop');
+    t.equal(await now(), 'before_passkeys', 'no answer without the revokes');
+    t.equal((await signIn(c.lan)).revokedAt, null);
+
+    const { actionId } = await goOn({ reason: 'My only backup' });
+    t.equal(await now(), 'inForce', 'the revoke is a version of its own');
+    const lan = await signIn(c.lan);
+    t.equal(Date.parse(lan.revokedAt), Date.parse(revokedAt), 'when it was');
+    t.equal(lan.revokeReason, 'My only backup');
+    t.equal((await signIn(third)).revokedAt, null, 'nobody else');
+    const [{ detail }] = await c
+      .knex('ApproverAction')
+      .where({ name: actionId });
+    t.deepEqual(JSON.parse(detail).signInsRevoked, [c.lan]);
+    const [record] = await revokesOf(c.lan);
+    t.deepEqual(
+      [record.with, record.lapsed.length],
+      ['older_file_accepted', 2],
+      'recorded as part of it'
+    );
+    t.notEqual(await told(() => c.post(small)), 'accepted', 'it has lapsed');
+    t.notEqual(await told(() => c.decide(approved, c.lan)), 'accepted');
+    t.equal(
+      (await refusal(() => c.request(later))).details?.reason ??
+        (await c.view(await c.ask(later))).rules?.reason,
+      'NOBODY_CAN_APPROVE',
+      'as the page said of that rule'
+    );
+
+    // The pages: the rules can't be changed here, and who went on, and when.
+    t.equal((await rulesPage(c.fyo)).noChange, 'older_file');
+    const { wentOn } = await passkeyState(c.fyo);
+    t.equal(wentOn?.by, 'human-1');
+    t.ok(Math.abs(Date.now() - Date.parse(wentOn!.at)) < 60_000);
+
+    // The newer file's copy is never written over, and it finds its own.
+    await keepConfirmed(c.fyo);
+    t.equal(beside.rules, copy, 'the copy stays the newer file’s');
+    await newest();
+    t.equal(await now(), 'inForce', 'the newest file, put back, isn’t asked');
+    t.equal(beside.rules, copy);
+    t.equal((await rulesPage(c.fyo)).noChange, null);
+    t.equal((await passkeyState(c.fyo)).wentOn, null);
+    t.ok(device && again.device);
+  })
+);
+
+withCompany(
+  '360: a sign-in revoked after a backup from before any rules',
+  cleared(async (t, c) => {
+    const { beside, backup, owner, now, goOn } = await folder(c);
+    const signIn = c.knex('ApproverCredential').where({ name: c.lan });
+    const older = await backup();
+    await c.rules(rule(['owner', c.lan], '100'));
+    await owner().first();
+    await revokeCredential(c.fyo, c.lan, c.who);
+    const copy = beside.rules!;
+    await older();
+    const v = (await rulesPage(c.fyo)).toConfirm!;
+    t.deepEqual(
+      [v.endsAgain.map((p) => p.id), v.cannotBeMet, v.file],
+      [[c.lan], [], 'none']
+    );
+
+    // Only that list says that it was revoked here meanwhile.
+    await revokeCredential(c.fyo, c.lan, c.who);
+    t.equal(
+      await told(() => goOn({ seen: v.seen })),
+      'CONFLICT RULES_CHANGED',
+      'not on what isn’t so any more'
+    );
+    await older();
+    await goOn({ seen: v.seen });
+    t.equal(await now(), 'none');
+    t.ok((await signIn.clone())[0].revokedAt, 'ended without rules too');
+    t.equal(beside.rules, copy);
+    t.notEqual(
+      await told(async () => c.decide(await c.ask(await c.sale(200)), c.lan)),
+      'accepted',
+      'and approves nothing'
+    );
   })
 );
 

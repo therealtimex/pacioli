@@ -266,9 +266,13 @@ async function done(words: string) {
               : t('device.requests.none')
           }}
         </p>
-        <Button :to="{ name: 'list' }" data-test="device-open-requests">{{
-          t('device.requests.open')
-        }}</Button>
+        <Button
+          :to="{ name: 'list' }"
+          :variant="requests.data.value ? 'primary' : 'outline'"
+          :size="requests.data.value ? 'default' : 'sm'"
+          data-test="device-open-requests"
+          >{{ t('device.requests.open') }}</Button
+        >
       </Card>
 
       <PasskeySteps
@@ -314,7 +318,10 @@ async function done(words: string) {
         >
       </Card>
 
-      <Card data-test="device-changes">
+      <Card
+        v-if="state.registered || changes.length"
+        data-test="device-changes"
+      >
         <div class="p-4 sm:p-6 space-y-3">
           <h2 class="font-semibold text-lg">{{ t('device.changes') }}</h2>
           <p v-if="!changes.length">{{ t('device.changes.none') }}</p>
@@ -392,9 +399,6 @@ async function done(words: string) {
             <ul class="list-disc space-y-2 pl-4">
               <li>{{ t('device.first.had') }}</li>
               <li>{{ t('device.first.machine') }}</li>
-              <li>{{ t('device.first.limit') }}</li>
-              <li>{{ t('device.first.restart') }}</li>
-              <li>{{ t('device.first.check') }}</li>
             </ul>
           </Notice>
           <p v-if="!isOwner && !state.registered">
@@ -424,6 +428,15 @@ async function done(words: string) {
               @click="add('first')"
               >{{ t('device.add.first') }}</Button
             >
+            <details v-if="!state.registered" data-test="device-first-more">
+              <summary>{{ t('device.first.more') }}</summary>
+              <ul class="list-disc space-y-2 pl-4 pt-3 text-sm">
+                <li>{{ t('device.first.check') }}</li>
+                <li>{{ t('device.first.machineWhy') }}</li>
+                <li>{{ t('device.first.limit') }}</li>
+                <li>{{ t('device.first.restart') }}</li>
+              </ul>
+            </details>
             <template v-else>
               <Button data-test="device-add" @click="add('add')">{{
                 t('device.add.add')

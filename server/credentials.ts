@@ -46,6 +46,8 @@ import {
 import { AgentToolError } from '../agent-tools/errors';
 import {
   confirmApprovalRules,
+  EndedSignIn,
+  goOnWithOlderFile,
   idsNamed,
   keepRevoke,
   recordRevoke,
@@ -318,7 +320,7 @@ async function writeRevoke(
   { id, kind, fullName }: CredentialRow,
   who: ApproverAct,
   revokedAt: Date,
-  isRecorded = false
+  { isRecorded = false, with: partOf }: Partial<EndedSignIn> = {}
 ): Promise<LapsedApproval[]> {
   const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
     skipDocumentCache: true,
@@ -354,6 +356,7 @@ async function writeRevoke(
       kind,
       fullName,
       lapsed: open.map((l) => l.id),
+      ...(partOf ? { with: partOf } : {}),
     },
   });
   return open;
@@ -369,19 +372,33 @@ const dateOr = (at: string) =>
  * written, or nothing. So are those that were revoked before and whose rows
  * don't say so any more, as in an older file put back: at the time it was.
  */
-export async function confirmRules(
+export const confirmRules = (
   fyo: Fyo,
   act: Parameters<typeof confirmApprovalRules>[1]
-): Promise<{ actionId: string }> {
+): Promise<{ actionId: string }> =>
+  endingSignIns(fyo, act, (revoke) => confirmApprovalRules(fyo, act, revoke));
+
+/** Issue 360: the owner goes on with an older file: the same, with it. */
+export const acceptOlderFile = (
+  fyo: Fyo,
+  act: Parameters<typeof goOnWithOlderFile>[1]
+): Promise<{ actionId: string }> =>
+  endingSignIns(fyo, act, (revoke) => goOnWithOlderFile(fyo, act, revoke));
+
+async function endingSignIns<T>(
+  fyo: Fyo,
+  act: ApproverAct,
+  run: (revoke: (ended: EndedSignIn[]) => Promise<void>) => Promise<T>
+): Promise<T> {
   await loadPersonCredentials(fyo);
   const refused = new Map<string, () => void>();
   try {
-    return await confirmApprovalRules(fyo, act, async (ended) => {
+    return await run(async (ended) => {
       const rows: CredentialRow[] = [];
       for (const { id } of ended) rows.push((await getCredential(fyo, id))!);
       for (const row of rows) refused.set(row.id, refuseFromNow(fyo, row));
-      for (const [i, { at, isRecorded }] of ended.entries())
-        await writeRevoke(fyo, rows[i], act, dateOr(at), isRecorded);
+      for (const [i, end] of ended.entries())
+        await writeRevoke(fyo, rows[i], act, dateOr(end.at), end);
     });
   } catch (e) {
     // The confirmation can be written and its copy beside the file not.

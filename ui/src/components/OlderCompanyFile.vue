@@ -4,8 +4,10 @@
  * the file lacks. It is probably older, so nothing is approved or posted until
  * the owner puts the right one back, or goes on with this one as it is, with
  * its own rules or none. Those, the newer ones that can't be chosen, and what
- * it doesn't open are said before the button. It asks the owner to look; it protects against nobody who can write
- * in the company's folder, and doesn't say that it does.
+ * it doesn't open are said before the button. So are the sign-ins that end
+ * again, as the owner had revoked them since, and a rule that nobody can meet
+ * then. It asks the owner to look; it protects against nobody who can write in
+ * the company's folder, and doesn't say that it does.
  */
 import { computed, ref } from 'vue';
 import type {
@@ -17,7 +19,7 @@ import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
 import { isRulesChanged } from '../lib/rulesRefused';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
 import Alert from './ui/Alert.vue';
@@ -44,6 +46,13 @@ const nameIn = (v: OfferedVersion | null) => (id: string) =>
   id === OWNER
     ? t('rules.owner')
     : v?.people.find((p) => p.id === id)?.name ?? id;
+
+/** As they are numbered above it. */
+const notMet = computed(() =>
+  (own.value?.rules ?? []).flatMap((r, n) =>
+    props.toConfirm.cannotBeMet.includes(r.id) ? [`R${n + 1}`] : []
+  )
+);
 
 const reason = ref('');
 const tried = ref(false);
@@ -133,6 +142,32 @@ async function send() {
             />
           </div>
         </details>
+        <Notice
+          v-if="toConfirm.cannotBeMet.length"
+          level="attention"
+          data-test="older-file-not-met"
+        >
+          <p v-for="rule in notMet" :key="rule">
+            {{ t('rules.olderFile.cannotBeMet', { rule }) }}
+          </p>
+        </Notice>
+        <section class="space-y-2" data-test="older-file-sign-ins">
+          <p class="font-medium">{{ t('credentials.title') }}</p>
+          <ul
+            v-if="toConfirm.endsAgain.length"
+            class="list-disc space-y-1 pl-5 text-sm"
+          >
+            <li v-for="p in toConfirm.endsAgain" :key="p.id">
+              {{
+                t('rules.olderFile.endsAgain', { name: p.name, at: when(p.at) })
+              }}
+            </li>
+          </ul>
+          <p v-if="toConfirm.lapses" class="text-sm">
+            {{ tn('rules.confirm.lapses', toConfirm.lapses) }}
+          </p>
+          <p class="text-sm">{{ t('rules.olderFile.others') }}</p>
+        </section>
         <p class="text-sm" data-test="older-file-stays">
           {{ t('rules.olderFile.stays') }}
         </p>

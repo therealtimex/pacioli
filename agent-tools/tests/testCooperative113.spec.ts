@@ -52,6 +52,9 @@ import {
   withdrawCooperativeCharter,
   withdrawCooperativeMember,
 } from '../cooperative';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -404,10 +407,9 @@ test('the charter: the Law’s floors and 100% refused in words; one change a da
     'CHARTER_NOT_LATEST',
     'only the latest is withdrawn'
   );
-  const w = await withdrawCooperativeCharter(co, {
-    change: second.actionId!,
-    ...owner,
-  });
+  const w = await twice.run(co, 'withdrawCooperativeCharter', () =>
+    withdrawCooperativeCharter(co, { change: second.actionId!, ...owner })
+  );
   t.equal(
     w.words,
     'The change from 2026-07-01 was withdrawn; the rules from 2026-01-01 apply.',
@@ -595,10 +597,9 @@ test('members: admitted, kinds changed, leaving recorded, the latest withdrawn; 
     ],
     'a member’s latest first'
   );
-  const w = await withdrawCooperativeMember(co, {
-    change: left.actionId!,
-    ...owner,
-  });
+  const w = await twice.run(co, 'withdrawCooperativeMember', () =>
+    withdrawCooperativeMember(co, { change: left.actionId!, ...owner })
+  );
   t.equal(
     w.words,
     "Withdrew Thành viên B (synthetic)'s change from 2026-06-30 (leaving). The row stays in the history, marked withdrawn.",
@@ -1516,6 +1517,11 @@ test('task d113: a charter measuring use by purchases compares, and warns on, th
     ['costs', null, false, []],
     'no costs: no ratio and no warning'
   );
+});
+
+test('360: each can be confirmed with a passkey', (t) => {
+  twice.all(t, ['withdrawCooperativeCharter', 'withdrawCooperativeMember']);
+  t.end();
 });
 
 test('teardown', async (t) => {

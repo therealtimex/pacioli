@@ -57,6 +57,7 @@ export const passkeysView = (
   damaged: null,
   fork: null,
   onlyInCopy: null,
+  wentOn: null,
   changes: [],
   sameElsewhere: false,
   listener: null,

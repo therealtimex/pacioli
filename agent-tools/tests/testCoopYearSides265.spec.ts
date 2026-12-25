@@ -44,6 +44,9 @@ import { invokeAgentTool } from '../invoke';
 import { memberAgreementOf } from '../linePurpose';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -230,7 +233,9 @@ async function books(
   };
   /** What the owner says, saved as the settings route saves it. */
   const say = (request: CooperativeSplitRequest) =>
-    saveCooperativeSplit(fyo, request, owner);
+    twice.run(fyo, Object.keys(request)[0], () =>
+      saveCooperativeSplit(fyo, request, owner)
+    );
   const agree = (began: string, ended?: string) =>
     say({ memberAgreement: { party: MEMBER, began, ended } });
   const state = (kind: ValueKind, given: Record<string, unknown> = {}) =>
@@ -2160,12 +2165,14 @@ async function nameAccountants(
     ],
   });
   const entry = await b.post('JournalEntry', String(made.name));
-  await nameDistributionEntry(b.fyo, {
-    fiscalYear,
-    entry,
-    ...SAID,
-    approverKind: 'human',
-  });
+  await twice.run(b.fyo, 'distributionEntry', () =>
+    nameDistributionEntry(b.fyo, {
+      fiscalYear,
+      entry,
+      ...SAID,
+      approverKind: 'human',
+    })
+  );
   return entry;
 }
 
@@ -3001,6 +3008,19 @@ test('every purpose offered for a line is taken by the save, every other is refu
   t.ok(offers[2].includes('member-services:household'), offers[2]);
   t.ok(offers[3].includes('member-services: '), offers[3]);
   t.equal(offers[4], 'others: fund:', 'several parties');
+  t.end();
+});
+
+test('360: each can be confirmed with a passkey', (t) => {
+  twice.all(t, [
+    'cooperativeYear',
+    'cooperativePurposes',
+    'memberAgreement',
+    'withdrawCooperativeYear',
+    'withdrawCooperativePurpose',
+    'withdrawMemberAgreement',
+    'distributionEntry',
+  ]);
   t.end();
 });
 

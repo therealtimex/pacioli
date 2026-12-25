@@ -371,14 +371,35 @@ test('360 device: the first passkey, step by step', async (t) => {
     }
   );
   try {
-    const note = words(page, 'device-first-note');
+    // What to check now stands right before the button, the rest after it.
+    const all = words(page, 'device-passkeys');
+    const button = all.indexOf('Add the first passkey');
     for (const said of [
-      'must not be able to open this address',
+      'If you had one, this file was changed',
+      'can the comp',
+    ])
+      t.ok(
+        words(page, 'device-first-note').includes(said) &&
+          all.indexOf(said) < button,
+        `before it: ${said}`
+      );
+    for (const said of [
+      'must not open this address',
       'never had passkeys',
       'Whoever can restart Pacioli',
       'look on Home',
     ])
-      t.ok(note.includes(said), `before it: ${said}`);
+      t.ok(
+        words(page, 'device-first-more').includes(said) &&
+          all.indexOf(said) > button,
+        `and to open below it: ${said}`
+      );
+    t.equal(page.byTest('device-changes').length, 0, 'no change can wait yet');
+    t.equal(
+      page.one('device-open-requests')!.props['data-variant'],
+      'primary',
+      'requests wait'
+    );
     t.ok(words(page, 'device-requests').includes('2 requests wait.'));
     await fire('device-add-first', 'onClick');
     t.deepEqual(names(), ['device', 'waitingCount'], 'not without a name');
@@ -416,6 +437,11 @@ test('360 device: what the page offers, by who and what there is', async (t) => 
       DEVICE,
       {},
       { device: [wholeState(more)], waitingCount: [0] }
+    );
+    t.equal(
+      page.one('device-open-requests')!.props['data-variant'],
+      'outline',
+      'quiet while no request waits'
     );
     const ids = [
       'device-add-first',

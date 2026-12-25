@@ -573,7 +573,7 @@ interface Reading {
   /** The file itself has a passkey, or a trace of one. */
   inFile: boolean;
   /** The owner went on with it as an older file (`goOnWithOlderFile`). */
-  goneOn?: true;
+  goneOn?: WentOn;
 }
 
 /** The copy beside the file, as a version. */
@@ -623,6 +623,8 @@ function keepAsLastRan(head: Row): boolean {
 async function keepWhatApplies(fyo: Fyo): Promise<boolean> {
   // A transaction around it may still be undone; the next reading keeps it.
   if (inDbTransaction(fyo)) return false;
+  // Beside an older file the copy stays the newer file's.
+  if ((await read(fyo)).goneOn) return true;
   const [head] = (await read(fyo, { withCopy: false })).chain;
   return keepAsLastRan(head);
 }
@@ -640,6 +642,12 @@ export async function keepConfirmed(fyo: Fyo): Promise<void> {
 
 /** The owner went on with an older file as it is (`goOnWithOlderFile`). */
 const OLDER_FILE_ACCEPTED = 'older_file_accepted';
+
+/** When, and by whom as they said it: with the owner's key. */
+export interface WentOn {
+  at: string;
+  by: string;
+}
 
 /** What the owner accepted: exactly this file beside exactly those copies. */
 interface AcceptedFile {
@@ -668,7 +676,11 @@ async function olderFile(
   { rows, inFile }: Pick<Reading, 'rows' | 'inFile'>,
   last: ReturnType<typeof copyOfRules>,
   preview: PreviewPass | null
-): Promise<{ lacked: LackedLinks; own: Reading; accepted: boolean } | null> {
+): Promise<{
+  lacked: LackedLinks;
+  own: Reading;
+  accepted: WentOn | null;
+} | null> {
   const rulesCopy = nameOfCopy(last);
   // First, as it costs nothing: so is every company with passkeys and rules.
   if (inFile && (rows.length || rulesCopy)) return null;
@@ -680,19 +692,24 @@ async function olderFile(
 
   const token = requireApproverToken(fyo);
   const answers = (await fyo.db.getAllRaw(APPROVER_ACTION, {
-    fields: ACTION_SIGNED_FIELDS,
+    fields: [...ACTION_SIGNED_FIELDS, 'created'],
     filters: { action: OLDER_FILE_ACCEPTED },
   })) as Record<string, unknown>[];
-  const accepted = answers.some((r) => {
+  const accepted = answers.find(({ created: _, ...r }) => {
     if (!actionRowVerifies(token, r)) return false;
     const a = JSON.parse(String(r.detail)) as AcceptedFile;
     return (
       canonical(a.lacked) === canonical(lacked.links) &&
-      (a.rulesCopy === rulesCopy || chain.some((v) => v.hash === rulesCopy)) &&
+      a.rulesCopy === rulesCopy &&
       stillThat(chain, a.version, preview)
     );
   });
-  return { lacked, own, accepted };
+  return {
+    ...{ lacked, own },
+    accepted: accepted
+      ? { at: String(accepted.created), by: String(accepted.approverId) }
+      : null,
+  };
 }
 
 /** Whether only revokes were added since: nothing else is the owner's here. */
@@ -743,7 +760,7 @@ async function read(
     ? await olderFile(fyo, { rows, inFile: !onlyBeside }, last, preview)
     : null;
   // The copies stay as they are: they are the newer file's.
-  if (older?.accepted) return { ...older.own, goneOn: true };
+  if (older?.accepted) return { ...older.own, goneOn: older.accepted };
   if (
     !rows.length &&
     (last === 'nowhere' || last === 'none') &&
@@ -976,6 +993,8 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
   const everybody = vouched.length
     ? null
     : everybodyNamed(copy ? [...rows, copy.row] : rows, now, ENDS);
+  const asItIs = why === 'before_passkeys';
+  const endsAgain = asItIs ? revokedSince(copy, now) : [];
   const offered = from.flatMap((r): OfferedVersion[] => {
     const content = contentOf(r);
     if (!content || !isVersion(r.version)) return [];
@@ -1011,8 +1030,19 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       },
     ];
   });
-  // Going on with an older file changes no sign-in.
-  const asItIs = why === 'before_passkeys';
+  // Going on with an older file ends only those that the owner had revoked.
+  const own = asItIs ? offered.find((o) => o.from === 'file') : undefined;
+  const cannotBeMet = (own?.rules ?? [])
+    .filter(
+      ({ approvers }) =>
+        !approvers.some(
+          (id) =>
+            id === OWNER ||
+            (own!.people.some((p) => p.id === id && p.signIn === 'same') &&
+              !endsAgain.some((p) => p.id === id))
+        )
+    )
+    .map(({ id }) => id);
   const endsSignIns = [...((asItIs ? null : everybody)?.values() ?? [])]
     .filter((p) => p.revokedAt === ENDS && now.has(p.id))
     .map(({ id, name }) => ({ id, name }));
@@ -1041,6 +1071,8 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       ? 'unsigned'
       : null,
     endsSignIns,
+    endsAgain,
+    cannotBeMet,
     revokedBefore,
     seen: sha256(
       canonical([
@@ -1051,11 +1083,30 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
         offered.map((o) => o.people),
         endsSignIns,
         revokedBefore,
-        ...(state.lacked ? [state.lacked.links, copyOfRules()] : []),
+        ...(state.lacked
+          ? [state.lacked.links, copyOfRules(), endsAgain, cannotBeMet]
+          : []),
       ])
     ),
   };
 }
+
+/**
+ * Whom the owner revoked after an older file was made: the newer rules' copy
+ * says so, today's key signed it, and the file would still let them in. The
+ * same sign-in, not another person's that got this number in this file.
+ */
+const revokedSince = (
+  copy: Reading['copy'],
+  now: Map<string, SignInNow>
+): RulesToConfirm['endsAgain'] =>
+  (copy?.checked ? savedPeople(copy.row.people) ?? [] : []).flatMap((p) => {
+    const s = now.get(p.id);
+    const isTheirs = s && (!s.verified || s.digest === p.digest);
+    return p.revokedAt && isTheirs && !s.inRow
+      ? [{ id: p.id, name: s.name, at: p.revokedAt }]
+      : [];
+  });
 
 const refOf = (r: Row): VersionRef => ({
   version: r.version as number,
@@ -1089,6 +1140,8 @@ export interface EndedSignIn {
   at: string;
   /** Its revoke is recorded already. */
   isRecorded: boolean;
+  /** The owner's act that it is part of, for its own record. */
+  with?: string;
 }
 
 async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
@@ -1660,6 +1713,10 @@ export async function passkeyMode(fyo: Fyo): Promise<boolean> {
   );
 }
 
+/** If this company goes on with an older file: since when. */
+export const wentOnWithOlderFile = async (fyo: Fyo): Promise<WentOn | null> =>
+  (await read(fyo)).goneOn ?? null;
+
 /** For the first passkey to name: null, if there is none that is in force. */
 export async function rulesHead(fyo: Fyo): Promise<VersionRef | null> {
   const state = await approvalRules(fyo);
@@ -1913,7 +1970,8 @@ export async function confirmRulesHere(
  */
 export async function goOnWithOlderFile(
   fyo: Fyo,
-  act: OwnersAct & { seen: string }
+  act: OwnersAct & { seen: string },
+  revoke: (ended: EndedSignIn[]) => Promise<void>
 ): Promise<{ actionId: string }> {
   return withDbTransaction(fyo, async () => {
     assertOwner(act);
@@ -1924,8 +1982,8 @@ export async function goOnWithOlderFile(
         'CONFLICT',
         "This isn't an older company file from before its passkeys. Nothing was saved."
       );
-    if (act.seen !== (await toConfirm(fyo, reading)).seen)
-      throw changedSinceShown();
+    const { seen, endsAgain } = await toConfirm(fyo, reading);
+    if (act.seen !== seen) throw changedSinceShown();
     // One that has a passkey, or a trace of one, isn't from before them.
     if (!act.passkey && (reading.inFile || (await ownerCanSign(fyo))))
       throw needsOwnersPasskey();
@@ -1944,7 +2002,12 @@ export async function goOnWithOlderFile(
         approverId: act.approverId,
         approverKind: act.approverKind,
         reason: act.reason,
-        detail: { ...accepted },
+        detail: {
+          ...accepted,
+          ...(endsAgain.length
+            ? { signInsRevoked: endsAgain.map((p) => p.id) }
+            : {}),
+        },
       },
       {
         id: await nextActionId(fyo),
@@ -1953,6 +2016,14 @@ export async function goOnWithOlderFile(
         rulesHash: version?.hash ?? null,
       }
     );
+    // Once the answer is there, each is a plain revoke in the file's own rules.
+    if (endsAgain.length)
+      await revoke(
+        endsAgain.map(({ id, at }) => ({
+          ...{ id, at, isRecorded: false },
+          with: OLDER_FILE_ACCEPTED,
+        }))
+      );
     if (!(await read(fyo)).goneOn)
       throw new AgentToolError(
         'EXECUTION_ERROR',

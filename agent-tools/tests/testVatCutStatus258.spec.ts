@@ -24,6 +24,9 @@ import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 import { vatCutStatus } from '../vatCutStatus';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { firstOfEach } from './triedTwice360';
+
+const twice = firstOfEach();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -64,7 +67,9 @@ const settings = (body?: Record<string, unknown>) =>
     { getFyo: () => fyo }
   ) as Promise<{ status: number; payload: Any }>;
 const extend = (cuts: Any[], more: Record<string, unknown> = {}) =>
-  settings({ vatCutExtensions: { cuts }, ...more });
+  twice.run(fyo, 'vatCutExtensions', () =>
+    settings({ vatCutExtensions: { cuts }, ...more })
+  );
 const rows = async () =>
   (await fyo.db.getAllRaw('TaxFilingChoice', { fields: ['name'] })).length;
 
@@ -454,6 +459,11 @@ test("update_item changes an item's tax, on the record", async (t) => {
     ['Ghế nhóm'],
     'off the list'
   );
+  t.end();
+});
+
+test('360: each can be confirmed with a passkey', (t) => {
+  twice.all(t, ['vatCutExtensions']);
   t.end();
 });
 

@@ -6181,7 +6181,7 @@ export default language({
     'rules.olderFile.goOn':
       'Go on with this older file',
     'rules.olderFile.then':
-      'Only if it is the newest one you have. What was done after this backup isn’t in it: documents, approvals, the passkeys and newer approval rules. Approvers whose sign-in you revoked since then can sign in again, so look through them afterwards.',
+      'Only if it is the newest one you have. What was done after this backup isn’t in it: documents, approvals, the passkeys and newer approval rules.',
     'rules.olderFile.stays':
       'It opens nothing else. In this file, approval rules can’t be made or changed with your approver key alone, and no first passkey can be registered. Your answer is recorded and holds for this file only.',
     'rules.olderFile.after':
@@ -6192,6 +6192,16 @@ export default language({
       'Newer rules that this file doesn’t have',
     'rules.olderFile.newerNote':
       'They are in the copy beside the file and can’t be chosen here.',
+    'rules.olderFile.endsAgain':
+      '{name}: you revoked this sign-in on {at}, after this backup. Going on revokes it again.',
+    'rules.olderFile.others':
+      'Pacioli can’t tell about every sign-in you revoked after this backup, so somebody you shut out may be able to sign in again. Look through Sign-ins afterwards.',
+    'rules.olderFile.cannotBeMet':
+      'Rule {rule}: nobody it names can approve in this file. What it covers can’t be approved or posted here any more. If that matters, put the newest good copy back instead.',
+    'rules.noChange.older_file':
+      'You went on with an older company file, so its rules stay as they are: a change needs your passkey, and this file has none. To change them, put the newest good copy of the company file back.',
+    'rules.noChange.no_passkey':
+      'A change to the rules needs your passkey, and none of yours counts now. Add one on your own device, with your recovery code.',
     'rules.olderFile.send':
       'Go on with this older file',
     'rules.home.olderFile':
@@ -6362,6 +6372,8 @@ export default language({
       'Pacioli asks for no passkey any more.',
     'passkeys.trouble.fork':
       'The record of the passkeys goes on in two ways, probably because two copies of this company file were in use. No passkey counts until you say on your own device which one stays.',
+    'passkeys.trouble.wentOn':
+      'On {at} {name}, with the owner’s key, went on with an older company file. If that wasn’t you, put the right company file back now. Rules can’t be changed in this file, and no passkey added: the newest good copy of the company file brings both back.',
     'passkeys.trouble.olderFile':
       'This company file has no passkey, but the copy beside it shows that there were some. It is probably an older file. Put the right company file back.',
     'passkeys.trouble.damaged':
@@ -6551,12 +6563,16 @@ export default language({
       'Name of this device',
     'device.name.needed':
       'Give this device a name, so that you know it again.',
+    'device.first.machineWhy':
+      'Why that computer must not open this address: a program there that has your key could come in as you do, and add the first passkey itself.',
+    'device.first.more':
+      'What to check afterwards, and what a passkey doesn’t stop',
     'device.first.title':
       'Before the first passkey',
     'device.first.had':
       'Pacioli finds no passkey for this company. If you had one, this file was changed: don’t go on, and use your newest good copy.',
     'device.first.machine':
-      'The computer that runs Pacioli must not be able to open this address. A program there that has your key could otherwise come in as you do, and add the first passkey itself. Ask whoever set this up to check it.',
+      'Ask whoever set this up: can the computer that runs Pacioli open this address? If it can, don’t go on.',
     'device.first.limit':
       'A passkey stops a program that has your key. It doesn’t stop one that can also rewrite the company file and the copy beside it: that can make a file that never had passkeys.',
     'device.first.restart':
@@ -12097,7 +12113,7 @@ export default language({
     'settings.log.action.passkey_change_discarded': 'Change that waited for a passkey was discarded',
     'settings.log.action.set_approval_address': "Address or certificate of the approval pages changed",
     'settings.log.action.approval_certificate_used': "First sign-in through the new certificate: the old one ended",
-    'settings.log.action.older_file_accepted': "Went on with an older company file, without rules",
+    'settings.log.action.older_file_accepted': "Went on with an older company file",
     'settings.log.action.set_vnd_statement_rates': "VND statement rates set",
     'settings.log.action.record_vnd_rates': "VND rates recorded",
     'settings.log.action.set_related_party': "Related party set: {name}",
