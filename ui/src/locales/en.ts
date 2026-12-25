@@ -8903,9 +8903,13 @@ export default language({
     'rejectedBefore.clock':
       'This can’t be approved yet: {id}, the last rejection, was recorded at a later time than this computer shows now. Check the computer’s date and time, and leave this request waiting.',
     'rejectedBefore.overruledLater':
-      'This was approved, but the same cancellation was rejected later, in {id}. The later decision counts, so nothing is cancelled. If the document has to go after all, your agent must ask again.',
+      'This was approved, but the same cancellation was also rejected, in {id}. The rejection counts, so nothing is cancelled.',
     'rejectedBefore.overruledPerson':
-      'A Delegate approved this, but a person had rejected the same cancellation, in {id}. So nothing is cancelled. If the document has to go after all, your agent must ask again and a person must approve it.',
+      'A Delegate approved this, but a person had rejected the same cancellation, in {id}. So nothing is cancelled.',
+    'rejectedBefore.askAgain':
+      'If the document has to go after all, your agent must ask again.',
+    'rejectedBefore.askAgainPerson':
+      'If the document has to go after all, your agent must ask again and a person must approve it.',
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",

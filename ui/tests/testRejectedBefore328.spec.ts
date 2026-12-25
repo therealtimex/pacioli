@@ -258,7 +258,14 @@ test('328: approved but overruled: no "the agent cancels it next"', (t) => {
   for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {
     t.equal(postingNotice({ ...r, overruled: { by: 'APR-1009', why } }), null);
     for (const lang of LANGS) {
-      const text = overruledWords({ by: 'APR-1009', why }, words(lang).t);
+      const o = { by: 'APR-1009', why };
+      const text = overruledWords(o, words(lang).t, false);
+      const short = overruledWords(o, words(lang).t, true);
+      t.ok(
+        text.startsWith(`${short} `) && short.includes('APR-1009'),
+        'once it was asked for again, not told to ask again'
+      );
+      t.notOk(/[{}]|rejectedBefore\./.test(text), text);
       t.ok(text.includes('APR-1009'), text);
       t.equal(
         /Delegate|người được ủy quyền|pełnomocnik/i.test(text),
@@ -312,6 +319,12 @@ test('328: approved but overruled: the badge doesn’t say approved alone', asyn
     'utf8'
   );
   t.ok(page.includes(':overruled="!!approval.overruled"'));
+  t.ok(
+    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{ overruledWords\(approval\.overruled, t, !!newerRequest\) \}\}<\/Notice/.test(
+      page
+    ),
+    'and the page says why'
+  );
   const list = fs.readFileSync(
     path.resolve(__dirname, '../src/pages/ApprovalList.vue'),
     'utf8'

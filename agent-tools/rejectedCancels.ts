@@ -241,7 +241,7 @@ export async function cancelOverruled(
     atGate: true,
     because:
       over.why === 'REJECTED_LATER'
-        ? `It was approved in ${approved.id}, but rejected later in ${over.by}: the later decision counts.`
+        ? `It was approved in ${approved.id}, but the rejection in ${over.by} counts.`
         : `It was approved in ${approved.id} by a Delegate, but a person rejected it in ${over.by}: only a person can approve it now.`,
     details: {
       ...details,

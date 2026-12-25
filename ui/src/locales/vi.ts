@@ -8712,9 +8712,13 @@ export default language({
     'rejectedBefore.clock':
       'Chưa duyệt được: lần từ chối gần nhất, {id}, được ghi vào thời điểm muộn hơn giờ hiện tại của máy tính này. Hãy kiểm tra ngày giờ của máy tính và để yêu cầu này chờ.',
     'rejectedBefore.overruledLater':
-      'Yêu cầu này đã được duyệt, nhưng sau đó cũng việc hủy này bị từ chối trong {id}. Quyết định sau được tính, nên không có gì bị hủy. Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại.',
+      'Yêu cầu này đã được duyệt, nhưng cũng việc hủy này đã bị từ chối trong {id}. Lần từ chối được tính, nên không có gì bị hủy.',
     'rejectedBefore.overruledPerson':
-      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối cũng việc hủy này trong {id}. Vì vậy không có gì bị hủy. Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại và phải do một người duyệt.',
+      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối cũng việc hủy này trong {id}. Vì vậy không có gì bị hủy.',
+    'rejectedBefore.askAgain':
+      'Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại.',
+    'rejectedBefore.askAgainPerson':
+      'Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại và phải do một người duyệt.',
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',

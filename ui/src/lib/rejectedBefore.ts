@@ -50,17 +50,25 @@ export function rejectedBeforeAbove(
   ].join(' ');
 }
 
-/** Approved, but it cancels nothing: a rejection counts instead. */
-export const overruledWords = (
+/**
+ * Approved, but it cancels nothing: a rejection counts instead. How to go on
+ * is left out once it was asked for again: the page links that request.
+ */
+export function overruledWords(
   o: NonNullable<ApprovalView['overruled']>,
-  t: Words['t']
-): string =>
-  t(
-    o.why === 'NEEDS_PERSON'
-      ? 'rejectedBefore.overruledPerson'
-      : 'rejectedBefore.overruledLater',
+  t: Words['t'],
+  askedAgain: boolean
+): string {
+  const person = o.why === 'NEEDS_PERSON';
+  const says = t(
+    person ? 'rejectedBefore.overruledPerson' : 'rejectedBefore.overruledLater',
     { id: o.by }
   );
+  if (askedAgain) return says;
+  return `${says} ${t(
+    person ? 'rejectedBefore.askAgainPerson' : 'rejectedBefore.askAgain'
+  )}`;
+}
 
 /** Why approving it was refused, or null for any other refusal. */
 export function cancelNotApprovable(

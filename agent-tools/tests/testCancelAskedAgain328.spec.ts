@@ -9,8 +9,9 @@
  */
 import test, { Test } from 'tape';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
-import { decideApproval, getApproval } from '../approvals';
+import { decideApproval, getApproval, listApprovalRecords } from '../approvals';
 import { correctionOf } from '../householdOwnerAnswers';
+import { overruledBy } from '../rejectedCancels';
 import { Company, TOKEN, refusal, rule, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -422,7 +423,7 @@ spec('the last decision counts, at the gate too', async (t, x, c) => {
   );
   t.ok(
     e.message.includes(
-      `It was approved in ${a}, but rejected later in APR-8001: the later decision counts. Ask again only if`
+      `It was approved in ${a}, but the rejection in APR-8001 counts. Ask again only if`
     ) && e.message.endsWith('Nothing was posted.'),
     e.message
   );
@@ -646,6 +647,120 @@ spec(
     await x.decide(out.approval.id, 'approve');
     await x.undo(name);
     t.ok(await x.isCancelled(name));
+  }
+);
+
+// No tool makes a person's own request for a cancel today; the gate reads
+// both ways of asking all the same.
+spec('a rejection of a person’s own request counts too', async (t, x, c) => {
+  const name = await x.posted();
+  const one = (await x.ask(name)).approval.id as string;
+  await x.decide(one, 'approve');
+  const [row] = await c.knex('AgentApproval').where({ name: one });
+  const later = (hours: number) =>
+    new Date(Date.parse(row.decidedAt) + hours * HOUR).toISOString();
+  await c.knex('AgentApproval').insert({
+    ...row,
+    name: 'APR-8101',
+    status: 'rejected',
+    draftedBy: 'Somebody',
+    decidedAt: later(-1),
+    decisionReason: 'not mine',
+    requestReason: 'my own',
+  });
+  const theirs = () =>
+    c.knex('AgentApproval').where({ name: 'APR-8101' }).first();
+  t.ok((await theirs()).draftedBy, 'of a person');
+  // Rejected at the very time of the approval: the approval cancels nothing.
+  await c
+    .knex('AgentApproval')
+    .where({ name: 'APR-8101' })
+    .update({ decidedAt: row.decidedAt });
+  const gate = await refusal(() => x.undo(name));
+  t.deepEqual(
+    [gate.code, gate.details.rejected, gate.details.approved],
+    ['APPROVAL_REJECTED', 'APR-8101', one],
+    'at the gate'
+  );
+  t.notOk(await x.isCancelled(name));
+  const out = await x.again(name, 'APR-8101');
+  t.deepEqual(
+    [out.alreadyRequested, out.approval.status],
+    [false, 'pending'],
+    'asking: the approval doesn’t stand for the new request'
+  );
+  await x.decide(out.approval.id, 'reject');
+  // The agent's own latest was rejected; theirs is the newer rejection.
+  await c.knex('AgentApproval').where({ name: one }).update({
+    status: 'superseded',
+  });
+  await c
+    .knex('AgentApproval')
+    .where({ name: 'APR-8101' })
+    .update({ decidedAt: later(1) });
+  const refused = await refusal(() => x.undo(name));
+  t.deepEqual(
+    [refused.code, refused.details.rejected, refused.details.count],
+    ['APPROVAL_REJECTED', 'APR-8101', 2],
+    'the refusal counts and names both'
+  );
+});
+
+spec('the same reason in other bytes is the same', async (t, x, c) => {
+  const reason = 'Khách hàng đã trả hàng';
+  const name = await x.posted();
+  const one = (await x.ask(name, { reason })).approval.id as string;
+  await x.decide(one, 'reject');
+  // The tools compose what they are given; a stored one may be older.
+  for (const [stored, asked] of [
+    ['NFC', 'NFD'],
+    ['NFD', 'NFC'],
+  ]) {
+    await c
+      .knex('AgentApproval')
+      .where({ name: one })
+      .update({ requestReason: reason.normalize(stored) });
+    const e = await refusal(() =>
+      x.ask(name, { rejected: one, reason: reason.normalize(asked) })
+    );
+    t.deepEqual(
+      [e.code, e.details.field],
+      ['VALIDATION_ERROR', 'reason'],
+      `${stored}, then ${asked}`
+    );
+  }
+});
+
+spec(
+  'without the approver token, nobody is known to be a Delegate',
+  async (t, x, c) => {
+    const name = await x.posted();
+    const one = (await x.ask(name)).approval.id as string;
+    await x.decide(one, 'reject', 'delegate');
+    const two = (await x.again(name, one)).approval.id as string;
+    await x.decide(two, 'approve', 'delegate');
+    const records = await listApprovalRecords(c.fyo, {
+      schemaName: SALE,
+      name,
+      action: 'cancel',
+    });
+    const approved = records.find((a) => a.id === two)!;
+    t.equal(
+      overruledBy(approved, records),
+      null,
+      'a Delegate after a Delegate'
+    );
+    const token = process.env.PACIOLI_APPROVER_TOKEN;
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    try {
+      t.deepEqual(
+        overruledBy(approved, records),
+        { by: one, why: 'NEEDS_PERSON' },
+        'the signature can’t be checked, so it counts as a person’s'
+      );
+    } finally {
+      if (token !== undefined) process.env.PACIOLI_APPROVER_TOKEN = token;
+    }
   }
 );
 

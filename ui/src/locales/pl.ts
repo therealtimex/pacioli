@@ -9392,9 +9392,13 @@ export default language({
     'rejectedBefore.clock':
       'Nie można tego jeszcze zatwierdzić: ostatnie odrzucenie, {id}, zapisano z czasem późniejszym niż obecny czas tego komputera. Sprawdź datę i godzinę komputera i zostaw ten wniosek jako oczekujący.',
     'rejectedBefore.overruledLater':
-      'To zatwierdzono, ale później to samo anulowanie odrzucono we wniosku {id}. Liczy się późniejsza decyzja, więc nic nie zostanie anulowane. Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie.',
+      'To zatwierdzono, ale to samo anulowanie także odrzucono we wniosku {id}. Liczy się odrzucenie, więc nic nie zostanie anulowane.',
     'rejectedBefore.overruledPerson':
-      'Zatwierdził to pełnomocnik, ale to samo anulowanie odrzuciła osoba we wniosku {id}. Dlatego nic nie zostanie anulowane. Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie, a zatwierdzić musi osoba.',
+      'Zatwierdził to pełnomocnik, ale to samo anulowanie odrzuciła osoba we wniosku {id}. Dlatego nic nie zostanie anulowane.',
+    'rejectedBefore.askAgain':
+      'Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie.',
+    'rejectedBefore.askAgainPerson':
+      'Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie, a zatwierdzić musi osoba.',
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',
