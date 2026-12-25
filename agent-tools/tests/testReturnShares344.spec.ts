@@ -375,6 +375,19 @@ test('average cost: rather no return than a wrong one', async (t) => {
       { movementType: 'MaterialReceipt', date: at('03T09:00:00') },
       [{ item: a, toLocation: g.location, quantity: 1, rate: 1e5 }]
     );
+  /** All of the second goes back to the supplier: the first is left. */
+  const sentBack: Step = async ({ g, a }) => {
+    const [, last] = (await g.fyo.db.getAllRaw('PurchaseReceipt', {
+      fields: ['name'],
+      orderBy: 'date',
+      order: 'asc',
+    })) as { name: string }[];
+    return g.post(
+      'PurchaseReceipt',
+      { party: 'NCC', date: at('03T09:00:00'), returnAgainst: last.name },
+      [{ item: a, location: g.location, quantity: -4, rate: 1e5 }]
+    );
+  };
   const [one, two] = [receive('01T09:00:00'), receive('02T09:00:00')];
   const sale = sell('04T10:00:00', 2);
   const CASES: [string, boolean, Step[]][] = [
@@ -383,6 +396,7 @@ test('average cost: rather no return than a wrong one', async (t) => {
     ['at another place', false, [one, receive('02T09:00:00', 'Kho 2'), sale]],
     ['sold out before', false, [one, sell('01T12:00:00', 4), two, sale]],
     ['others came in as well', false, [one, two, found, sale]],
+    ['one went back before', false, [one, two, sentBack, sale]],
   ];
   for (const [label, has, steps] of CASES) {
     const x = await start(AVERAGE, []);
@@ -391,7 +405,7 @@ test('average cost: rather no return than a wrong one', async (t) => {
     const sold = done[steps.indexOf(sale)] as Doc;
     const back = await x.back(sold, 1, '2026-12-05');
     const receipts = done
-      .filter((d) => d.schemaName === 'PurchaseReceipt')
+      .filter((d) => d.schemaName === 'PurchaseReceipt' && !d.returnAgainst)
       .map((d) => d.name as string);
     t.equal(receipts.length, 2);
     t.deepEqual(
