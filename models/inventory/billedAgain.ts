@@ -770,6 +770,62 @@ async function whyNotAnother(
   return null;
 }
 
+/**
+ * Issue 364: of a receipt's units that no bill is for now, how many never were
+ * on one, by item and batch: the least and the most. A bill after a debit note
+ * doesn't say which of the two its units were. `except`: the bill that asks.
+ */
+export async function neverBilled(
+  fyo: Fyo,
+  receipt: string,
+  except?: string
+): Promise<Map<string, { open: number; least: number; most: number }>> {
+  const account = receivedNotBilledAccount(fyo);
+  const out = new Map<string, { open: number; least: number; most: number }>();
+  if (!account) return out;
+  const { bills, notes } = await documentsOf(fyo, receipt, except);
+  const returns = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    fields: ['name', 'backReference'],
+    filters: { returnAgainst: receipt, ...standing },
+  })) as { name: string; backReference: string | null }[];
+  const came = await unitsIn(fyo, [receipt], ModelNameEnum.PurchaseReceipt);
+  const back = await unitsIn(
+    fyo,
+    returns
+      .filter((r) => !notes.includes(r.backReference ?? ''))
+      .map((r) => r.name),
+    ModelNameEnum.PurchaseReceipt
+  );
+  const open = await openUnits(fyo, receipt, account, except);
+  const times = await postedAt(fyo, [...bills, ...notes]);
+  const inOrder = [...bills, ...notes].sort((a, b) =>
+    (times.get(a) ?? '') < (times.get(b) ?? '') ? -1 : 1
+  );
+  const has = new Map<string, Map<string, number>>();
+  for (const name of inOrder)
+    has.set(name, await unitsIn(fyo, [name], type, account));
+  for (const [key, n] of came) {
+    // `free`: on no bill at that time, those a note took off too.
+    let [free, least, most] = [n, n, n];
+    for (const name of inOrder) {
+      const its = has.get(name)!.get(key) ?? 0;
+      free = units(notes.includes(name) ? free + its : Math.max(0, free - its));
+      if (notes.includes(name)) continue;
+      // It took none of those that a note took off, or as many as it could.
+      least = Math.max(0, units(least - its));
+      most = Math.min(most, free);
+    }
+    const left = open.get(key) ?? 0;
+    const gone = back.get(key) ?? 0;
+    out.set(key, {
+      open: left,
+      least: Math.min(left, Math.max(0, units(least - gone))),
+      most: Math.min(left, Math.max(0, units(most - gone))),
+    });
+  }
+  return out;
+}
+
 /** Issue 343: what a bill bills again. */
 export interface BilledAgain {
   receipt: string;

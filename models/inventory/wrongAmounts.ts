@@ -56,6 +56,7 @@ import {
   valuedEntries,
   Valuer,
 } from './valuation';
+import type { ValuedEntry } from './valuation';
 import {
   add,
   dayOf,
@@ -77,7 +78,7 @@ export { hasMixedReturn } from './wrongAmountsRead';
 import { putNotesRight, readNotes } from './wrongAmountsNotes';
 import { walk } from './wrongAmountsWalk';
 import type { Walked } from './wrongAmountsWalk';
-import { isProvenRight, wentByLine } from './wrongAmountsProof';
+import { enteredLate, isProvenRight, wentByLine } from './wrongAmountsProof';
 export type { CantTell, WrongAmounts } from './wrongAmountsParts';
 
 const LAST_DAY = '9999-12-31';
@@ -273,9 +274,20 @@ async function afterBills(
     rightOf(r, average ? null : walked);
     putNotesRight(r, walked, average);
     const isByLine = wentByLine(r.name, entries);
-    if (!isByLine && !r.cant) continue;
-    r.isRight = await isProvenRight(fyo, r, entries, stock, account, toDate);
-    if (!r.isRight) r.cant ??= 'returned';
+    const late = average
+      ? await enteredLate(fyo, r, entries, byName)
+      : new Set<ValuedEntry>();
+    if (!isByLine && !r.cant && !late.size) continue;
+    r.isRight = await isProvenRight(
+      fyo,
+      r,
+      entries,
+      stock,
+      account,
+      toDate,
+      late
+    );
+    if (!r.isRight && (isByLine || r.cant)) r.cant ??= 'returned';
   }
   const out = result(fyo, receipts, walked, average, account, left);
   return { read: receipts, out };

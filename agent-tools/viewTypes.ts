@@ -1023,6 +1023,8 @@ export interface ApprovalView extends RulesView {
   keptVat?: KeptVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
   billedAgain?: BilledAgainView;
+  /** Issue 364: goods that go back, or went back before this bill. */
+  goodsBack?: GoodsBackView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /** Issue 265: a sale that counts with a member. Display only. */
@@ -1396,10 +1398,64 @@ export interface CashCostView {
   note: string;
 }
 
+/** Issue 364: agent-tools/goodsBackNote.ts. Display only. */
+export interface GoodsBackView {
+  /** A goods return, or a bill for goods of which some went back. */
+  kind: 'return' | 'bill';
+  source: { schemaName: string; name: string };
+  goods: {
+    item: string;
+    batch?: string;
+    /** `return`: the line of the receipt or shipment. */
+    line?: string;
+    location?: string;
+    rate?: string;
+    came?: number;
+    goes?: number;
+    /** Not on a return after this one. */
+    notReturned?: number;
+    /** `bill`: went back without a note, and how many of them it has. */
+    back?: number;
+    included?: number;
+  }[];
+  /** `bill`: the returns it is about. */
+  returns: { name: string; date: string }[];
+  /** `bill`, posted: what of it isn't to be paid, VAT included. */
+  notOwed?: string;
+  words?: { en: string; vi: string; pl: string };
+  /** `bill` that has goods that went back: to stand above the decision. */
+  above?: { en: string; vi: string; pl: string };
+}
+
+/** Issue 364: what went back of a receipt or shipment, by line. */
+export interface ReturnedView {
+  lines: {
+    line: string;
+    item: string;
+    batch?: string;
+    location: string;
+    rate: string;
+    came: number;
+    /** On posted returns: a draft has taken nothing back yet. */
+    back: number;
+    notReturned: number;
+  }[];
+  returns: {
+    schemaName: string;
+    name: string;
+    date: string;
+    status: 'Draft' | 'Posted';
+  }[];
+  /** Bills that still have goods that went back. */
+  toCorrect?: { name: string; words: { en: string; vi: string; pl: string } }[];
+}
+
 /** Issue 343: agent-tools/billedAgainNote.ts, on a bill after a debit note. */
 export interface BilledAgainView {
   receipt: string;
   units: { item: string; quantity: number }[];
+  /** Issue 364: of the goods no bill is for now, those never on one. */
+  neverBilled?: { item: string; quantity: number }[];
   /** The debit notes that took these units off, the oldest first. */
   notes: string[];
   /** Bills after such a note, before this one. */
@@ -2070,6 +2126,8 @@ export interface BatchView extends RulesView {
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
+  /** Issue 364: as goodsBack, by document. Display only. */
+  goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;

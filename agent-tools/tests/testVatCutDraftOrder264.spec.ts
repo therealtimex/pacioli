@@ -362,8 +362,8 @@ test('part of December’s own goods come back', async (t) => {
   t.equal(own.details?.reason ?? null, null, 'its own shipment: taken');
   t.deepEqual(
     [own.items?.[0].tax, own.items?.[0].quantity, own.grandTotal],
-    ['VAT-8-OUT', 6, '6480000.00'],
-    'what left, to be credited'
+    ['VAT-8-OUT', 4, '4320000.00'],
+    'what stayed out (issue 364)'
   );
   t.end();
 });
@@ -391,7 +391,7 @@ test('back and sent again in December: both shipments at 8 %, in any order', asy
       const d = await fromShipment(o.shipments[i]);
       t.equal(
         d.grandTotal,
-        i === 0 ? '6480000.00' : '2160000.00',
+        i === 0 ? '4320000.00' : '2160000.00',
         `${what}: shipment ${i + 1} taken`
       );
       made[i] = d.name;
@@ -412,13 +412,9 @@ test('invoiced from the order, back, then from the shipment: refused', async (t)
   await bill(o, 2);
   await giveBack(o.shipments[0], 2);
   const e = await fromShipment(o.shipments[0]);
-  t.equal(e.details?.reason, 'VAT_CUT_ENDED', 'the same 2, not twice');
-  t.match(e.message, /can have 0 at 8%, not 2/);
-  t.doesNotMatch(
-    e.message,
-    /credit note/,
-    'crediting them there to bill them here again isn’t the way'
-  );
+  // Issue 364: nothing of it stayed out.
+  t.equal(e.details?.linkCode, 'NOTHING_TO_INVOICE', 'the same 2, not twice');
+  t.match(e.message, /everything on .* went back/);
   t.end();
 });
 
@@ -514,7 +510,7 @@ test('an invoice already without the goods that came back: no more is free', asy
   const e = await fromShipment(o.shipments[0]);
   t.match(
     String(e.message),
-    /4 units .* can have 3 at 8%, not 6/,
+    /4 units .* can have 3 at 8%, not 4/,
     'the 1 counts'
   );
   await discard(a);

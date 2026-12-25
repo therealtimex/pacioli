@@ -101,6 +101,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1262,6 +1263,11 @@ const typeName = (
             v-if="batch.billedAgains?.length"
             :notes="batch.billedAgains"
           />
+          <!-- Issue 364: goods that go back, or went back before a bill. -->
+          <GoodsBackNotice
+            v-if="batch.goodsBacks?.length"
+            :notes="batch.goodsBacks"
+          />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"
             :notes="batch.vatsInCost"
@@ -1908,6 +1914,26 @@ const typeName = (
               :title="t('keptVat.title')"
               :text="t('keptVat.above')"
               target="kept-vat-heading"
+            />
+            <!-- Issue 364: bills that have goods that went back already. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.goodsBacks?.some((n) => n.above)
+              "
+              :title="t('goodsBack.above')"
+              :text="
+                batch.goodsBacks
+                  .filter((n) => n.above)
+                  .map(
+                    (n) =>
+                      `${n.name}: ${n.above![session.lang] ?? n.above!.en}`
+                  )
+                  .join(' ')
+              "
+              target="goods-back-heading"
             />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice

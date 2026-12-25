@@ -7,13 +7,16 @@
  * Right: goods received, not yet invoiced, has exactly what is still to come
  * for units sent back or not billed, and each unit in stock is worth what one
  * of the lines kept cost (at average cost, all of them their average). The
- * rest is then on the cost of goods sold. Read-only.
+ * rest is then on the cost of goods sold. Units that a debit note took off and
+ * that didn't go back keep what the bill put on them, until they do or another
+ * bill is for them (issue 364). Read-only.
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { linesOf } from './noteSwaps';
+import { postedAt } from './receiptBilling';
 import { decimalsOf, isSwap, keyOf, sourceOf } from './valuation';
 import type { ValuedEntry, Valuer } from './valuation';
 import { dayOf, goodsKey, near } from './wrongAmountsParts';
@@ -36,6 +39,31 @@ export function wentByLine(receipt: string, entries: ValuedEntry[]): boolean {
   );
 }
 
+/**
+ * Issue 364: at average cost, the units that went back on a return entered after
+ * a bill that is dated after it: by goods, and of each stock entry. The bill's
+ * VAT or discount on them is on the goods kept until its debit note takes it.
+ */
+export async function enteredLate(
+  fyo: Fyo,
+  r: Receipt,
+  entries: ValuedEntry[],
+  invoices: Map<string, { date: string }>
+): Promise<Set<ValuedEntry>> {
+  const its = entries.filter((e) => e.quantity < 0 && e.lot === r.name);
+  if (!its.length || !r.bills.length || r.notes.length) return new Set();
+  const times = await postedAt(fyo, r.bills);
+  return new Set(
+    its.filter((e) =>
+      r.bills.some(
+        (b) =>
+          (invoices.get(b)?.date ?? '') > e.date &&
+          (times.get(b) ?? '~') < e.created
+      )
+    )
+  );
+}
+
 export async function isProvenRight(
   fyo: Fyo,
   r: Receipt,
@@ -43,7 +71,8 @@ export async function isProvenRight(
   /** The stock after `entries`. */
   stock: Valuer,
   account: string,
-  toDate: string
+  toDate: string,
+  late: Set<ValuedEntry> = new Set()
 ): Promise<boolean> {
   const least = 10 ** -decimalsOf(fyo);
   const bills = await Promise.all(
@@ -74,12 +103,13 @@ export async function isProvenRight(
         g,
         billed.filter((l) => l.key === key)
       ),
-      noted.filter((l) => l.key === key)
+      noted.filter((l) => l.key === key),
+      late
     );
     if (!now) return false;
     open += now.open;
     const slack = least * (its.length + rows + 1);
-    if (!isWorth(r.name, its, now.kept, stock, slack)) return false;
+    if (!isWorth(r.name, its, now, stock, slack)) return false;
   }
   const names = new Set([
     ...r.bills,
@@ -202,8 +232,9 @@ function keptOf(
   g: Goods,
   entries: ValuedEntry[],
   billed: BillLine[],
-  noted: BillLine[]
-): { kept: Kept[]; open: number } | null {
+  noted: BillLine[],
+  late: Set<ValuedEntry>
+): { kept: Kept[]; open: number; more?: number } | null {
   const sum = (list: { units: number }[]) =>
     near(list.reduce((a, x) => a + x.units, 0));
   const back = entries.filter((e) => e.quantity < 0 && e.lot === receipt);
@@ -223,26 +254,65 @@ function keptOf(
     if (!noted.every((l, i) => less(its[i], l.units))) return null;
     return { kept, open: 0 };
   }
+  // Issue 364: more was credited than went back: the rest is still to go.
+  if (noted.length && sum(billed) === sum(came) && sum(noted) > sent) {
+    const its = noted.map((l) => kept.find((x) => isLine(x, l)));
+    if (!noted.every((l, i) => less(its[i], l.units))) return null;
+    const still = group(noted);
+    for (const e of back) {
+      const price = (e.lots ?? []).find((l) => l.own)?.own?.price;
+      const from = still.filter(
+        (x) => still.length === 1 || x.price === Number(price ?? NaN)
+      );
+      if (from.length !== 1 || !less(from[0], -e.quantity)) return null;
+    }
+    return {
+      kept: [...kept, ...still],
+      open: -still.reduce((a, x) => a + x.units * (x.price + x.part), 0),
+    };
+  }
   // Until a note comes, a goods return says by its price what went back.
   if (noted.length || (billed.length && sum(billed) !== sum(came))) return null;
   let open = 0;
+  let more = 0;
   for (const e of back) {
     const price = (e.lots ?? []).find((l) => l.own)?.own?.price;
     const its = kept.filter(
       (x) => kept.length === 1 || x.price === Number(price ?? NaN)
     );
     if (its.length !== 1 || !less(its[0], -e.quantity)) return null;
-    if (billed.length) open -= e.quantity * (its[0].price + its[0].part);
+    const part = late.has(e) ? 0 : its[0].part;
+    more -= e.quantity * (its[0].part - part) * restOf(entries, e);
+    if (billed.length) open -= e.quantity * (its[0].price + part);
   }
   if (!billed.length) open = -kept.reduce((a, x) => a + x.units * x.price, 0);
-  return { kept, open };
+  return { kept, open, more };
+}
+
+/**
+ * At average cost, how much of what a goods return left on the others in stock
+ * is still there: sales after it took their share, in the order they posted.
+ */
+function restOf(entries: ValuedEntry[], e: ValuedEntry): number {
+  const its = [...entries].sort((a, b) => (a.created < b.created ? -1 : 1));
+  let held = 0;
+  let rest = 1;
+  let isAfter = false;
+  for (const x of its) {
+    const was = held;
+    held += x.quantity;
+    if (isAfter && x.quantity < 0) rest *= was > 0 ? held / was : 0;
+    if (x === e) isAfter = true;
+  }
+  return rest;
 }
 
 /** Whether what is in stock is worth what units of these lines cost. */
 function isWorth(
   receipt: string,
   entries: ValuedEntry[],
-  kept: Kept[],
+  /** `more`: what those in stock have on top, until a debit note comes. */
+  { kept, more = 0 }: { kept: Kept[]; more?: number },
   stock: Valuer,
   slack: number
 ): boolean {
@@ -253,8 +323,9 @@ function isWorth(
   const each = (x: Kept) => x.price + x.part;
   // What is there has all the value: none stays behind on no goods.
   for (const s of keys) {
+    // (At average cost the lots don't have what is there until a note comes.)
     const has = s.layers.reduce((n, l) => n + l.value.float, 0);
-    if (Math.abs(s.value.float - has) > slack) return false;
+    if (!more && Math.abs(s.value.float - has) > slack) return false;
     if (!near(s.quantity.value) && Math.abs(s.value.float) > slack)
       return false;
   }
@@ -271,7 +342,7 @@ function isWorth(
     const worth = kept.reduce((a, x) => a + x.units * each(x), 0);
     const units = keys.reduce((a, s) => a + s.quantity.value, 0);
     const has = keys.reduce((a, s) => a + s.value.float, 0);
-    const right = all ? (worth * units) / all : 0;
+    const right = (all ? (worth * units) / all : 0) + more;
     return Math.abs(has - right) <= slack;
   }
   const lot = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);

@@ -15,6 +15,7 @@ import {
   journalParty,
   type BeforeItsBill,
   type BilledAgain,
+  type GoodsBack,
   type KeptVat,
   type CostsNothingRow,
   type PointsBack,
@@ -77,6 +78,7 @@ import { saveKey } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
 import PaymentsCredits from '../components/PaymentsCredits.vue';
 import DocumentHistory from '../components/DocumentHistory.vue';
+import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import EInvoiceCard from '../components/EInvoiceCard.vue';
@@ -162,6 +164,9 @@ const keptVat = computed(
   () => doc.data.value?.document.keptVat as KeptVat | undefined
 );
 /** Issue 343: units a debit note took off, billed again. */
+const goodsBack = computed(
+  () => doc.data.value?.document.goodsBack as GoodsBack | undefined
+);
 const billedAgain = computed(
   () => doc.data.value?.document.billedAgain as BilledAgain | undefined
 );
@@ -534,6 +539,11 @@ const printing = printState();
       <BilledAgainNotice
         v-if="state === 'draft' && billedAgain"
         :notes="[billedAgain]"
+      />
+      <!-- Issue 364: goods that go back, or went back before this bill. -->
+      <GoodsBackNotice
+        v-if="goodsBack && (state === 'draft' || goodsBack.kind === 'bill')"
+        :notes="[goodsBack]"
       />
       <!-- Issue 287: a bill's VAT that is part of the cost. -->
       <VatInCostNotice

@@ -31,6 +31,7 @@ import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
 import { billedAgainField } from './billedAgainNote';
+import { goodsBackField } from './goodsBackNote';
 import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
 import { partOfInvoiceField } from './partOfInvoice';
@@ -413,6 +414,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await keptVatField(doc)),
     // Issue 343: units billed again after a debit note.
     ...(await billedAgainField(doc)),
+    // Issue 364: goods that went back before the bill.
+    ...(await goodsBackField(doc)),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
     // Issue #5: a foreign-currency invoice's amounts above are in its
     // currency except outstandingAmount (company currency); the company

@@ -25,6 +25,7 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  GoodsBackView,
   CantPostView,
   KeptVatView,
   OpeningBesideView,
@@ -139,6 +140,7 @@ import {
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { goodsBackNote } from './goodsBackNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -1854,6 +1856,7 @@ export async function describeApproval(
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
   let again: BilledAgainView | null = null;
+  let goodsBack: GoodsBackView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
@@ -1977,6 +1980,7 @@ export async function describeApproval(
       partOfInvoice = await partOfInvoiceNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
+    if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit')
@@ -2152,6 +2156,7 @@ export async function describeApproval(
     ...(partOfInvoice ? { partOfInvoice } : {}),
     ...(kept ? { keptVat: kept } : {}),
     ...(again ? { billedAgain: again } : {}),
+    ...(goodsBack ? { goodsBack } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
     ...(memberAgreement ? { memberAgreement } : {}),

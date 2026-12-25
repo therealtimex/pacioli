@@ -840,6 +840,18 @@ export default language({
     'links.allShipped': 'Wydano całość.',
     'links.col.item': 'Pozycja',
     'links.col.quantity': 'Ilość',
+    // Issue 364: goods that go back before they are billed.
+    'goodsBack.title': 'Zwracany towar',
+    'goodsBack.billTitle': 'Zwrócony towar',
+    'goodsBack.above': 'Część tego towaru już zwrócono',
+    'goodsBack.fromReceipt': 'Wraca do dostawcy z przyjęcia {name}.',
+    'goodsBack.fromShipment': 'Klient zwraca go z wydania {name}.',
+    'goodsBack.returns': 'Zwroty:',
+    'goodsBack.waiting': 'Zwrot w szkicu, jeszcze niezaksięgowany:',
+    'goodsBack.line': '{item}: teraz wraca {goes}. Po tym zwrocie niezwrócone: {left} z {came}.',
+    'goodsBack.col.back': 'Zwrócono',
+    'goodsBack.col.notReturned': 'Niezwrócone',
+    'goodsBack.of': '{left} z {came}',
     // r27: #20, where a batch or serial number is.
     'nav.stockTrace': 'Partie i numery seryjne',
     'stock.trace.title': 'Partie i numery seryjne',
@@ -968,6 +980,9 @@ export default language({
       'VAT w koszcie',
     'vatInCost.is':
       'VAT z tej faktury, {amount}, jest częścią kosztu.',
+    // Issue 364: a posted bill with debit notes.
+    'vatInCost.isAfterNotes':
+      'Częścią kosztu jest {amount} VAT z tej faktury. Przed fakturami korygującymi było to {before}.',
     'vatInCost.selfOwed':
       'Z tego {vat} to VAT, który firma sama musi zapłacić urzędowi skarbowemu; dostawca go nie naliczył. Nie można go odliczyć, więc jest częścią kosztu. Jeśli nie został jeszcze zadeklarowany, zapytaj księgowego, w której deklaracji i do kiedy go wykazać.',
     'vatInCost.isMany':

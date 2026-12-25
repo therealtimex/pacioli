@@ -62,7 +62,26 @@ async function entry(g: Any, date: string, amount: number, userRemark: string) {
   return d;
 }
 
-for (const method of METHODS) {
+// Issue 364: at average cost nothing is wrong there: what the bill put on the
+// goods sent back is on the others until the debit note takes it.
+test('wrong amounts, average cost: sent back, and the debit note is to come', async (t) => {
+  const { g, item, receipt } = await received('MovingAverage');
+  const bill = await g.billOf(receipt, '2026-12-14', { [item]: {} });
+  await g.sendBack(receipt, item, '2026-12-06', 4);
+  await g.ship(item, '2026-12-20', 6);
+  t.equal(
+    await wrongAmountList(g.fyo, YEARS[0]),
+    null,
+    'no entry is asked for'
+  );
+  await g.noteOf(bill, '2026-12-21', { [item]: 4 });
+  t.equal(await wrongAmountList(g.fyo, YEARS[0]), null);
+  const its = await g.balances('3389', '156', '632');
+  t.deepEqual(its, { '3389': 0, '156': 0, '632': 660000 }, 'by itself');
+});
+
+// First in, first out: the others have their own VAT only.
+for (const method of ['FIFO'] as const) {
   test(`wrong amounts, ${method}: goods sent back before the bill's day`, async (t) => {
     const { g, receipt, lists } = await sentBack(method);
     const [y26, y27] = await lists();
@@ -135,7 +154,9 @@ for (const method of METHODS) {
     t.deepEqual(states(other), ['open'], 'another amount');
     t.deepEqual(other!.lines[0].possible, []);
   });
+}
 
+for (const method of METHODS) {
   test(`wrong amounts, ${method}: a sale before the bill's day, stock left`, async (t) => {
     const { g, item, receipt, lists } = await received(method);
     await g.billOf(receipt, '2026-12-14', { [item]: {} });

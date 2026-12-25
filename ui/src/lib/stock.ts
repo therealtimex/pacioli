@@ -227,6 +227,23 @@ export interface StockLinks {
         quantity: number;
       }[]
     | null;
+  /** Issue 364: what went back of a receipt or shipment, by line. */
+  returned: Returned | null;
+}
+
+export interface Returned {
+  lines: {
+    line: string;
+    item: string;
+    batch?: string;
+    location: string;
+    rate: string;
+    came: number;
+    back: number;
+    notReturned: number;
+  }[];
+  returns: (LinkedDocument & { date: string })[];
+  toCorrect?: { name: string; words: { en: string; vi: string; pl: string } }[];
 }
 
 function linked(v: unknown): LinkedDocument | null {
@@ -273,9 +290,11 @@ export function stockLinks(
             quantity: Number(r.quantity),
           }))
       : null,
+    returned: (doc.returned as Returned | undefined) ?? null,
   };
   const any =
     out.madeFrom ||
+    out.returned ||
     out.stockTransfers.length ||
     out.invoices.length ||
     out.notTransferred !== null;

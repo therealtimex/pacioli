@@ -91,8 +91,10 @@ export interface VatLeft {
 export interface VatInCostNote extends NoDeduction {
   /** The day whose rule applies: the bill's own invoice date, else its date. */
   date: string;
-  /** The bill's VAT, in the company's currency. */
+  /** The bill's VAT, in the company's currency; posted, less its notes'. */
   amount: string;
+  /** Issue 364: posted, with debit notes: what it was before them. */
+  before?: string;
   /**
    * Issue 351: the part of it that the company has to pay to the tax office
    * itself, such as on a service from abroad; null when there is none.
@@ -639,6 +641,21 @@ async function reverseChargeOf(invoice: Invoice): Promise<Money> {
   return owed;
 }
 
+/** The bill's posted debit notes. */
+async function postedNotesOf(invoice: Invoice): Promise<Invoice[]> {
+  const { fyo } = invoice;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name'],
+    filters: { returnAgainst: invoice.name!, ...LIVE },
+  })) as { name: string }[];
+  return await Promise.all(
+    rows.map(
+      async ({ name }) =>
+        (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
+    )
+  );
+}
+
 /**
  * Issue 351: how much of the VAT in the cost the company owes itself, less
  * what the bill's posted debit notes took back. Null when nothing is left.
@@ -650,19 +667,9 @@ async function selfOwedOf(
   const { fyo } = invoice;
   const own = await reverseChargeOf(invoice);
   if (!own.isPositive() || own.isZero()) return null;
-  const notes = invoice.submitted
-    ? ((await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-        fields: ['name'],
-        filters: { returnAgainst: invoice.name!, ...LIVE },
-      })) as { name: string }[])
-    : [];
   let left = own;
-  for (const { name } of notes)
-    left = left.add(
-      await reverseChargeOf(
-        (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
-      )
-    );
+  for (const note of invoice.submitted ? await postedNotesOf(invoice) : [])
+    left = left.add(await reverseChargeOf(note));
   if (own.gt(inCost))
     left = roundHalfAwayFromZero(inCost.mul(left).div(own), decimalsOf(fyo));
   return left.isPositive() && !left.isZero() ? left : null;
@@ -693,15 +700,20 @@ async function noteOfVat(
     return null;
   const inCost = await vatInCostOf(invoice);
   if (!inCost) return null;
-  const amount = [...inCost.shares.values()].reduce(
-    (a, m) => a.add(m),
-    doc.fyo.pesa(0)
-  );
+  const sum = (its: NonNullable<Awaited<ReturnType<typeof vatInCostOf>>>) =>
+    [...its.shares.values()].reduce((a, m) => a.add(m), doc.fyo.pesa(0));
+  const all = sum(inCost);
   const date = vatDayOf(invoice);
-  if (amount.isZero() || !date) return null;
+  if (all.isZero() || !date) return null;
   const who = await noDeductionOn(doc.fyo, date);
   if (!who) return null;
-  const selfOwed = await selfOwedOf(invoice, amount);
+  const selfOwed = await selfOwedOf(invoice, all);
+  // Issue 364: a posted bill's, less what its debit notes took off the cost.
+  let amount = all;
+  for (const debitNote of doc.submitted ? await postedNotesOf(invoice) : []) {
+    const its = await vatInCostOf(debitNote);
+    if (its) amount = amount.sub(sum(its).abs());
+  }
   if (doc.submitted && !selfOwed) return null;
   const left = doc.submitted ? [] : await leftOf(invoice);
   const earlier = doc.submitted ? null : await earlierYearOf(invoice);
@@ -709,6 +721,7 @@ async function noteOfVat(
     ...who,
     date,
     amount: moneyToString(amount),
+    ...(amount.eq(all) ? {} : { before: moneyToString(all) }),
     selfOwed: selfOwed ? moneyToString(selfOwed) : null,
     left,
     earlierYear: earlier ? moneyToString(earlier) : null,
@@ -722,7 +735,11 @@ async function noteOfVat(
           : 'The bill keeps its VAT as the supplier printed it'
       }; ${note.amount} ${doc.submitted ? 'is in' : 'posts to'} the cost, not ${
         doc.submitted ? 'on' : 'to'
-      } 133.`,
+      } 133.${
+        note.before
+          ? ` It was ${note.before} before the bill's debit notes.`
+          : ''
+      }`,
       ...(note.selfOwed
         ? [
             `${note.selfOwed} of it is VAT that the company has to pay to the tax office itself; the supplier didn't charge it. If it isn't declared yet, tell the owner to ask the accountant on which return to declare it, and by when.`,

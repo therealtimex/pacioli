@@ -713,6 +713,18 @@ export default language({
     'links.allShipped': 'Đã xuất kho đủ.',
     'links.col.item': 'Mặt hàng',
     'links.col.quantity': 'Số lượng',
+    // Issue 364: goods that go back before they are billed.
+    'goodsBack.title': 'Hàng trả lại',
+    'goodsBack.billTitle': 'Hàng đã trả lại',
+    'goodsBack.above': 'Một phần số hàng này đã được trả lại',
+    'goodsBack.fromReceipt': 'Trả lại nhà cung cấp, theo phiếu nhập kho mua hàng {name}.',
+    'goodsBack.fromShipment': 'Khách trả lại, theo phiếu xuất kho bán hàng {name}.',
+    'goodsBack.returns': 'Các lần trả lại:',
+    'goodsBack.waiting': 'Phiếu trả hàng nháp, chưa ghi sổ:',
+    'goodsBack.line': '{item}: trả lại {goes}. Sau lần này còn {left} trên {came} chưa trả lại.',
+    'goodsBack.col.back': 'Đã trả lại',
+    'goodsBack.col.notReturned': 'Chưa trả lại',
+    'goodsBack.of': '{left} trên {came}',
     // r27: #20, where a batch or serial number is.
     'nav.stockTrace': 'Lô và số sê-ri',
     'stock.trace.title': 'Lô hàng và số sê-ri',
@@ -841,6 +853,9 @@ export default language({
       'Thuế GTGT tính vào chi phí hoặc giá gốc',
     'vatInCost.is':
       'Thuế GTGT của hóa đơn này, {amount}, được tính vào chi phí hoặc giá gốc.',
+    // Issue 364: a posted bill with debit notes.
+    'vatInCost.isAfterNotes':
+      'Thuế GTGT của hóa đơn này được tính vào chi phí hoặc giá gốc là {amount}. Trước khi có chứng từ trả lại hàng mua là {before}.',
     'vatInCost.selfOwed':
       'Trong đó {vat} là thuế GTGT mà bạn phải tự nộp cho cơ quan thuế; nhà cung cấp không thu khoản này. Bạn không được khấu trừ nên số đó được tính vào chi phí hoặc giá gốc. Nếu chưa kê khai, hãy hỏi kế toán phải khai trên tờ khai nào và hạn nộp.',
     'vatInCost.isMany':

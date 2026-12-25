@@ -72,6 +72,7 @@ import { linePurposeInput, linePurposeIssues } from '../linePurpose';
 import { organizationTypeOn } from 'models/organizationType';
 import { counterpartOf } from 'models/baseModels/Tax/counterpartTax';
 import { TaxSide, taxSideOf } from 'models/baseModels/Tax/taxSide';
+import { returnProblem } from 'models/inventory/stockReturn';
 import { ModelNameEnum } from 'models/types';
 import {
   JOURNAL_ENTRY,
@@ -2284,6 +2285,18 @@ export async function assertSubmittable(fyo: Fyo, doc: Doc) {
   await assertSettlementCovered(fyo, doc);
   await assertPricingCurrent(fyo, doc);
   await assertTransferWithinInvoice(fyo, doc);
+  await assertReturnStands(doc);
+}
+
+/** Issue 364: a goods return that others or a bill have overtaken. */
+async function assertReturnStands(doc: Doc) {
+  const problem = await returnProblem(doc);
+  if (!problem) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${String(doc.schemaName)} ${String(doc.name)}: ${problem.why}. Nothing was posted.`,
+    { field: 'name', schemaName: doc.schemaName, name: doc.name, reason: problem.reason }
+  );
 }
 
 /**

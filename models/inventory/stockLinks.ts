@@ -46,14 +46,23 @@ import {
   draftNotesOf,
 } from './billedAgain';
 import type { BillableAgain } from './billedAgain';
+import { goodsBackOf, goodsKey, isUntold, q, sourceLines } from './goodsBack';
+import type { GoodsBack } from './goodsBack';
 import type { StockTransfer } from './StockTransfer';
 
 export class StockLinkError extends ValidationError {
   code: string;
-  constructor(code: string, message: string) {
+  /** Issue 364: what the refusal is about, for the one who asked. */
+  details?: Record<string, unknown>;
+  constructor(
+    code: string,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'StockLinkError';
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -167,6 +176,22 @@ interface InvoiceRow {
   returnAgainst?: string | null;
 }
 
+/** Issue 364: goods of a receipt or shipment that went back. */
+export interface ReturnedGoods {
+  item: string;
+  batch: string | null;
+  /** On posted returns, in the stock unit. */
+  quantity: number;
+  /** On returns that are drafts still. */
+  onDrafts: number;
+  returns: { name: string; date: string; posted: boolean }[];
+  /**
+   * The first bill is without them; false when at which of the prices they
+   * went back can't be told: then its quantities are to be corrected.
+   */
+  leftOut: boolean;
+}
+
 /** The invoice for a posted Shipment or PurchaseReceipt not made from one. */
 export async function draftInvoiceFromStockTransfer(
   fyo: Fyo,
@@ -178,7 +203,13 @@ export async function draftInvoiceFromStockTransfer(
     /** Issue 340: the supplier's VAT invoice, as stored (Vietnam). */
     vatInvoice?: { series?: string; number?: string; date?: string };
   } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
-): Promise<DraftedLink & { taxChosen: ChosenTax[]; notBilled?: string[] }> {
+): Promise<
+  DraftedLink & {
+    taxChosen: ChosenTax[];
+    notBilled?: string[];
+    returned?: ReturnedGoods[];
+  }
+> {
   const transfer = (await posted(
     fyo,
     input.transferType,
@@ -237,6 +268,14 @@ export async function draftInvoiceFromStockTransfer(
     }
   }
   if (again) await onlyAgain(invoice, again);
+  const now = await goodsBackOf(fyo, input.transferType, {
+    name: input.transfer,
+    date: toCalendarDate(transfer.date as Date | string) ?? '',
+    order: transfer.order,
+  });
+  const returned = returnedOf(fyo, now);
+  const isFewer = !again && returned.some((r) => r.leftOut);
+  if (isFewer) await onlyKept(invoice, transfer, returned);
   if (!invoice.account) {
     throw new StockLinkError(
       'VALIDATION_ERROR',
@@ -251,6 +290,10 @@ export async function draftInvoiceFromStockTransfer(
       ? { shipmentDate: toCalendarDate(transfer.date as Date | string) ?? '' }
       : {}),
   });
+  if (isFewer) {
+    taxChosen = await withoutEmpty(invoice, taxChosen);
+    await invoice.runFormulas();
+  }
   // After the taxes, which are stated by the receipt's lines.
   if (again) {
     taxChosen = await withoutEmpty(invoice, taxChosen);
@@ -290,6 +333,7 @@ export async function draftInvoiceFromStockTransfer(
       quantity,
     })),
     ...(again?.refused.length ? { notBilled: again.refused } : {}),
+    ...(returned.length ? { returned } : {}),
   };
 }
 
@@ -331,6 +375,72 @@ async function againOf(
       ].join('. ')
     );
   return { ...can, refuse };
+}
+
+/** What went back of a transfer's goods, by item and batch. */
+export function returnedOf(fyo: Fyo, now: GoodsBack): ReturnedGoods[] {
+  return [...now.goods].flatMap(([key, g]) => {
+    const its = now.returns.filter((r) =>
+      r.lines.some((l) => goodsKey(l) === key)
+    );
+    if (!its.length) return [];
+    return [
+      {
+        item: g.item,
+        batch: g.batch || null,
+        quantity: g.back,
+        onDrafts: g.backDrafts,
+        returns: its
+          .map((r) => ({ name: r.name, date: r.date, posted: r.isPosted }))
+          .sort((a, b) => (a.date + a.name < b.date + b.name ? -1 : 1)),
+        leftOut: g.back > 0 && !isUntold(fyo, now, key),
+      },
+    ];
+  });
+}
+
+/** Issue 364: the first bill's lines, each for the units that were kept. */
+async function onlyKept(
+  invoice: Invoice,
+  transfer: StockTransfer,
+  returned: ReturnedGoods[]
+) {
+  const isOut = new Set(
+    returned.filter((r) => r.leftOut).map((r) => goodsKey(r))
+  );
+  const [source] = await sourceLines(
+    invoice.fyo,
+    transfer.schemaName,
+    [{ name: transfer.name!, date: '', created: '', order: '' }],
+    { isByPrice: true, isPosted: true }
+  );
+  const kept = new Map(source.lines.map((l) => [l.row, l.left]));
+  // By position: `StockTransfer.getInvoice` skips the same rows, those without
+  // an item or a quantity, and makes one line of each other, in this order.
+  const rows = (transfer.items ?? []).filter((r) => r.item && r.quantity);
+  for (const [i, row] of (invoice.items ?? []).entries()) {
+    const left = kept.get(rows[i]?.name ?? '');
+    if (left === undefined || !isOut.has(goodsKey(row))) continue;
+    if (q(left - Number(row.quantity ?? 0)) === 0) continue;
+    const { rate } = row;
+    row.quantity = left;
+    row.transferQuantity = left;
+    if (rate) await row.set('rate', rate);
+  }
+  if ((invoice.items ?? []).some((r) => r.quantity)) return;
+  const names = [
+    ...new Set(
+      returned.flatMap((r) =>
+        r.returns.filter((x) => x.posted).map((x) => x.name)
+      )
+    ),
+  ];
+  throw new StockLinkError(
+    'NOTHING_TO_INVOICE',
+    `everything on ${transfer.name!} went back (${names.join(
+      ', '
+    )}), so there is nothing to invoice`
+  );
 }
 
 /** The invoice's lines, at most the units given for each item and batch. */

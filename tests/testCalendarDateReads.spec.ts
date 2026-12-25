@@ -90,8 +90,12 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/inventory/invoiceReturnStock.ts': [1, `${IN_MEMORY} (the note)`],
   'models/inventory/stockLinks.ts': [
-    3,
+    4,
     `${IN_MEMORY} (the invoice, the stock document)`,
+  ],
+  'models/inventory/stockReturn.ts': [
+    2,
+    `${IN_MEMORY} (the stock document, and a return of it)`,
   ],
   'models/inventory/traceReads.ts': [2, `${DATE_FIELD} (a batch's dates)`],
   'models/microTaxGroup.ts': [

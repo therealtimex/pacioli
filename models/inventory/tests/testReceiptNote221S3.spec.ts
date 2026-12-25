@@ -30,6 +30,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
+import { wholeBill } from 'tests/wholeBill';
 import { asBefore323 } from './noteBefore323';
 
 let fyo: Fyo;
@@ -1102,15 +1103,11 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
           } else if (invoiceAt.includes(step) && unbilled.length) {
             const x = unbilled[Math.floor(r1() * unbilled.length)];
             const qs = some([10, 10]);
-            const drafted = await draftInvoiceFromStockTransfer(fyo, {
-              transferType: 'PurchaseReceipt',
-              transfer: x.doc.name!,
-              date: next(),
-            });
-            const inv = (await fyo.doc.getDoc(
-              'PurchaseInvoice',
-              drafted.name
-            )) as Invoice;
+            const inv = await wholeBill(
+              fyo,
+              x.doc.name!,
+              new Date(`${next()}T00:00:00`)
+            );
             await lines(inv, qs, (l, q) =>
               l.setMultiple({
                 quantity: q,

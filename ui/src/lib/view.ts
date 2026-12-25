@@ -269,6 +269,29 @@ export interface BilledAgain {
   schemaName?: string;
   name?: string;
 }
+/** Issue 364: agent-tools/viewTypes.ts GoodsBackView. */
+export interface GoodsBack {
+  kind: 'return' | 'bill';
+  source: { schemaName: string; name: string };
+  goods: {
+    item: string;
+    batch?: string;
+    line?: string;
+    location?: string;
+    rate?: string;
+    came?: number;
+    goes?: number;
+    notReturned?: number;
+    back?: number;
+    included?: number;
+  }[];
+  returns: { name: string; date: string }[];
+  words?: { en: string; vi: string; pl: string };
+  above?: { en: string; vi: string; pl: string };
+  /** In a batch: the document it is about. */
+  schemaName?: string;
+  name?: string;
+}
 /** Issue 326: agent-tools/viewTypes.ts BeforeItsBill. */
 export interface BeforeItsBill {
   bill: string;
@@ -643,6 +666,8 @@ export interface Batch extends RulesView {
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   billedAgains?: BilledAgain[];
+  /** Issue 364: as goodsBack, each with its document. */
+  goodsBacks?: GoodsBack[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -936,8 +961,10 @@ export interface PartOfInvoice {
 export interface VatInCost {
   who: 'micro' | 'household' | 'landlord' | 'direct';
   group: number | null;
-  /** The bill's VAT, in the company's currency. */
+  /** The bill's VAT, in the company's currency; posted, less its notes'. */
   amount: string;
+  /** Issue 364: posted, with debit notes: what it was before them. */
+  before?: string;
   /** Issue 351: what of it the company pays to the tax office itself. */
   selfOwed: string | null;
   /** Goods that would leave something on 3389. */
@@ -1122,6 +1149,8 @@ export interface Approval extends RulesView {
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
   billedAgain?: BilledAgain;
+  /** Issue 364: goods that go back, or went back before this bill. */
+  goodsBack?: GoodsBack;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: {
     fiscalYear: string;

@@ -63,6 +63,7 @@ import { openingStockView } from '../openings';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
+import { goodsBackField, returnedField } from '../goodsBackNote';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
 import { beforeItsBillIn } from '../beforeItsBill';
 import { costsNothingIn } from '../costsNothing';
@@ -744,6 +745,9 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           ...(doc.order ? { order: doc.order as string } : {}),
           // #19: its invoice (madeFrom), or the invoices made from it.
           ...(await stockLinksOf(fyo, doc)),
+          // Issue 364: what went back, by line; a return, what it takes.
+          ...(await returnedField(doc)),
+          ...(await goodsBackField(doc)),
         }),
     items: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,

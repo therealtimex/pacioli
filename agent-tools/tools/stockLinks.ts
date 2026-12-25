@@ -20,6 +20,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { withDbTransaction } from 'models/dbTransaction';
+import type { ReturnedGoods } from 'models/inventory/stockLinks';
 import {
   StockLinkError,
   draftInvoiceFromStockTransfer,
@@ -29,8 +30,15 @@ import {
   draftStockReturnForInvoiceReturn,
   latestFirst,
 } from 'models/inventory/invoiceReturnStock';
+import { goodsBackOf } from 'models/inventory/goodsBack';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { stockDatesUpdatedAt } from 'models/inventory/stockOrder';
+import {
+  draftStockReturn,
+  lineView,
+  waysOut,
+} from 'models/inventory/stockReturn';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
@@ -46,6 +54,7 @@ import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
 import { microGroupOnDeducts } from '../micro';
 import { dateToISO } from '../money';
 import { InferShape, s, writeFields } from '../spec';
+import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
 import { chosenIn, withNotes } from '../taxChosen';
 import {
   assertSaleInCut,
@@ -75,13 +84,28 @@ const LINK_CODES: Record<string, AgentToolErrorCode> = {
   // #61 part 2: a note's goods return.
   ALREADY_RETURNED: 'CONFLICT',
   NOTHING_TO_RETURN: 'BUSINESS_RULE_VIOLATION',
+  // Issue 364: goods that go back before they are billed.
+  BILLED: 'BUSINESS_RULE_VIOLATION',
+  TOO_MANY: 'BUSINESS_RULE_VIOLATION',
+  NOT_THERE: 'BUSINESS_RULE_VIOLATION',
+  SERIAL_NUMBERS: 'BUSINESS_RULE_VIOLATION',
+  CORRECTED_ALREADY: 'BUSINESS_RULE_VIOLATION',
+  INVOICE_SENT: 'BUSINESS_RULE_VIOLATION',
+  NOT_ON_IT: 'VALIDATION_ERROR',
+  WHICH_LINE: 'VALIDATION_ERROR',
+  DATE: 'VALIDATION_ERROR',
+  ASK_IF_CORRECTED: 'VALIDATION_ERROR',
+  ASK_IF_INVOICED: 'VALIDATION_ERROR',
 };
 
 /** The core's StockLinkError as the agent sees it; its code kept. */
 function linkToolError(error: StockLinkError, sourceField: string) {
+  const { field: own, ...more } = error.details ?? {};
   const field =
-    error.code === 'LOCATION_REQUIRED' ||
-    (error.code === 'NOT_FOUND' && /^Location /.test(error.message))
+    typeof own === 'string'
+      ? own
+      : error.code === 'LOCATION_REQUIRED' ||
+        (error.code === 'NOT_FOUND' && /^Location /.test(error.message))
       ? 'location'
       : sourceField;
   return new AgentToolError(
@@ -90,6 +114,7 @@ function linkToolError(error: StockLinkError, sourceField: string) {
     {
       field,
       linkCode: error.code,
+      ...more,
       issues: [{ field, message: error.message }],
     }
   );
@@ -340,6 +365,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         : undefined;
       let chosen: ChosenTax[] = [];
       let notBilled: string[] | undefined;
+      let returned: ReturnedGoods[] | undefined;
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
           () =>
@@ -360,6 +386,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         );
         chosen = drafted.taxChosen;
         notBilled = drafted.notBilled;
+        returned = drafted.returned;
         await call.attach(drafted.schemaName, drafted.name);
         if (chosen.length) await call.checkpoint({ taxChosen: chosen });
         const doc = await loadDoc(
@@ -382,6 +409,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
             deliveredOn
           )),
           ...(notBilled ? { notBilled } : {}),
+          ...(returned ? { returned } : {}),
           // Issue 340: as a typed bill's (237): a warning, never a refusal.
           ...(await withControlFindings(fyo, {
             schemaName: invoiceType,
@@ -601,6 +629,174 @@ export const draftStockReturnForNote: WriteTool = {
     };
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Issue 364: goods that go back before they are billed               */
+/* ------------------------------------------------------------------ */
+
+const stockReturnInput = s.object({
+  ...writeFields,
+  against: s.object({
+    schemaName: s.enum(
+      ['PurchaseReceipt', 'Shipment'] as const,
+      'PurchaseReceipt: goods go back to the supplier. Shipment: a customer brings goods back.'
+    ),
+    name: s.string({
+      max: 200,
+      description: 'The posted receipt or shipment, e.g. "PREC-1001".',
+    }),
+  }),
+  lines: s.array(
+    s.object({
+      line: s.optional(
+        s.string({
+          max: 200,
+          description:
+            "The receipt's or shipment's line, as `details.lines[].line` of a refusal or `returned.lines[].line` of its document names it. Needed when the item is on several lines with different prices, places or batches.",
+        })
+      ),
+      item: s.optional(
+        s.string({ max: 200, description: 'The item, when no line is named.' })
+      ),
+      batch: s.optional(s.string({ max: 200 })),
+      quantity: s.quantity('How many went back, in the stock unit.'),
+    }),
+    { min: 1, max: 200 }
+  ),
+  date: s.optional(
+    s.date('The day the return posts on, YYYY-MM-DD. Default: today.')
+  ),
+  wentBackOn: s.optional(
+    s.date(
+      'The day the goods really went back, when `date` is a later one (its month is closed, or a bill was posted since). It is written on the return.'
+    )
+  ),
+  note: s.optional(
+    s.string({
+      max: 1000,
+      description: "Why they went back, in the owner's language.",
+    })
+  ),
+  stockCorrected: s.optional(
+    s.boolean(
+      "The Human's answer when the call was refused with ASK_IF_CORRECTED: whether the stock was corrected for these goods already, by an entry or a stock count. Never your guess."
+    )
+  ),
+  invoiceSent: s.optional(
+    s.boolean(
+      'Vietnam, a Shipment: the Human\'s answer to "Has an e-invoice for this delivery been sent already?", also one that isn\'t in Pacioli. Ask it first; never guess.'
+    )
+  ),
+});
+
+const STOCK_RETURN_NEXT =
+  'request_approval { schemaName, name }, then submit_document once approved. The bill or invoice made from it afterwards offers the goods kept';
+
+function assertNoInvoiceSent(
+  fyo: Fyo,
+  against: { schemaName: string; name: string },
+  sent: boolean | undefined
+): void {
+  if (against.schemaName !== 'Shipment' || !isVietnamCompany(fyo)) return;
+  if (sent === false) return;
+  throw new StockLinkError(
+    sent ? 'INVOICE_SENT' : 'ASK_IF_INVOICED',
+    sent
+      ? `An e-invoice for ${against.name} was sent, so its goods are billed. Enter that invoice as it was sent (draft_invoice_from_shipment), then the credit note (create_draft_credit_note), then the goods with draft_stock_return_for_note. The seller corrects the e-invoice, unless both agreed that the buyer issues one. Nothing was drafted`
+      : `Ask the Human first: "Has an e-invoice for this delivery (${against.name}) been sent already?", then call again with invoiceSent. Nothing was drafted`,
+    { field: 'invoiceSent' }
+  );
+}
+
+export const draftStockReturnTool: WriteTool = {
+  name: 'draft_stock_return',
+  kind: 'write',
+  description:
+    "Issue 364: draft the return of goods that go back BEFORE they are billed: to a supplier, against its posted purchase receipt, or from a customer, against its posted shipment. One DRAFT (returnAgainst, isReturn), as draft_stock_return_for_note makes for goods that are billed; it posts nothing: request_approval, the approver approves, then submit_document. Goods go back at the price of their own line; a customer's at what the shipment took out. The result shows `posting`, `left` per line after it, and `warnings`: DRAFT_BILL (a bill for these goods is a draft: look at its quantities), EARLIER_YEAR (tell the Human to ask the accountant before it is approved). Refused with details.linkCode: BILLED or TOO_MANY (for goods that are billed: the debit or credit note first, then draft_stock_return_for_note; `most` can go back now), WHICH_LINE (several prices, places or batches: `lines` has them; ask the Human which goods went back, never guess, and name the `line`), NOT_THERE (sold, used or moved since: the message has the two ways out, both for the Human or the accountant to choose), ASK_IF_CORRECTED and ASK_IF_INVOICED (a question for the Human first), DATE (before the receipt, in closed books, or before a posted bill), NOT_ON_IT (the item or line isn't on it), CORRECTED_ALREADY and INVOICE_SENT (after those answers), SERIAL_NUMBERS. Don't use it for goods the supplier or you billed already, or to correct a wrong receipt nobody billed: cancel that one.",
+  input: stockReturnInput,
+  async run(ctx, raw: InferShape<typeof stockReturnInput.shape>, call) {
+    const { fyo } = ctx;
+    const { schemaName, name } = raw.against;
+    if (
+      call.reference &&
+      (await loadRaw(fyo, schemaName, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        schemaName,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          ...(await serializeStockDocument(fyo, doc)),
+          left: await leftAgainst(fyo, schemaName, name),
+          // The first run's answer was lost: not known, never "none".
+          warnings: null,
+          resumed: true,
+          next: STOCK_RETURN_NEXT,
+        },
+        reference: call.reference,
+      };
+    }
+    const issues = raw.lines.flatMap((l, i) =>
+      l.line || l.item
+        ? []
+        : [{ field: `lines[${i}]`, message: 'name a line or an item' }]
+    );
+    if (issues.length) throw validationError(issues);
+    const { drafted, saved } = await viaCore(async () => {
+      assertNoInvoiceSent(fyo, raw.against, raw.invoiceSent);
+      return withDbTransaction(fyo, async () => {
+        const made = await draftStockReturn(fyo, {
+          transferType: schemaName,
+          transfer: name,
+          lines: raw.lines,
+          date: raw.date,
+          wentBackOn: raw.wentBackOn,
+          note: raw.note,
+          isCorrected: raw.stockCorrected,
+        });
+        const doc = await loadDoc(
+          fyo,
+          made.schemaName,
+          made.name,
+          'idempotencyKey'
+        );
+        const refusal =
+          (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
+        if (refusal)
+          throw new StockLinkError(
+            'NOT_THERE',
+            `it couldn't post: ${refusal} ${
+              schemaName === PURCHASE_RECEIPT ? waysOut(fyo, name) : ''
+            }`.trim(),
+            { field: 'lines' }
+          );
+        await call.attach(made.schemaName, made.name);
+        return { drafted: made, saved: doc };
+      });
+    }, 'against.name');
+    return {
+      result: {
+        ...(await serializeStockDocument(fyo, saved)),
+        left: drafted.left,
+        warnings: drafted.notes,
+        next: STOCK_RETURN_NEXT,
+      },
+      reference: { schemaName, name: drafted.name },
+    };
+  },
+};
+
+async function leftAgainst(
+  fyo: Fyo,
+  schemaName: 'PurchaseReceipt' | 'Shipment',
+  name: string
+) {
+  const { lines } = await goodsBackOf(fyo, schemaName, { name, date: '' });
+  return lines.map((l) => lineView(fyo, l));
+}
 
 export const draftReceiptFromInvoice = fromInvoiceTool('PurchaseInvoice');
 export const draftShipmentFromInvoice = fromInvoiceTool('SalesInvoice');

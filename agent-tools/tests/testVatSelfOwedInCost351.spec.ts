@@ -161,14 +161,19 @@ test('351: a posted debit note takes its part off', async (t) => {
     const first = await note(d.name, '1');
     t.deepEqual(said(await read(c, d.name)), [whole, whole], 'a draft: no');
     await c.post(PI, first);
-    t.deepEqual(said(await read(c, d.name)), [whole, half], 'half is left');
+    t.deepEqual(said(await read(c, d.name)), [half, half], 'half is left');
+    t.equal(
+      (await read(c, d.name)).vatInCost.before,
+      whole,
+      'issue 364: and what it was before the note'
+    );
     t.equal(said(await read(c, first)), null, 'the note itself says nothing');
     const second = await note(d.name, '1');
     await c.post(PI, second);
     t.equal(said(await read(c, d.name)), null, 'all of it: nothing to pay');
     t.equal((await c.balances('33311'))['33311'], 0, 'as on 33311');
     await c.post(PI, second, 'cancel');
-    t.deepEqual(said(await read(c, d.name)), [whole, half], 'cancelled: back');
+    t.deepEqual(said(await read(c, d.name)), [half, half], 'cancelled: back');
     await c.post(PI, first, 'cancel');
     await c.post(PI, d.name, 'cancel');
   }

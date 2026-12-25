@@ -104,6 +104,7 @@ import KeepsCostNote from '../components/KeepsCostNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
@@ -1185,6 +1186,11 @@ usePageTitle(() =>
               v-if="approval.billedAgain"
               :notes="[approval.billedAgain]"
             />
+            <!-- Issue 364: goods that go back, or went back before it. -->
+            <GoodsBackNotice
+              v-if="approval.goodsBack"
+              :notes="[approval.goodsBack]"
+            />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->
             <VatInCostNotice
               v-if="approval.vatInCost"
@@ -1476,6 +1482,16 @@ usePageTitle(() =>
               v-if="!approval.decision && !reader && approval.partOfInvoice"
               :title="t('partOfInvoice.title')"
               :text="partsAbove(approval.partOfInvoice, t)"
+            />
+            <!-- Issue 364: it bills goods that went back already. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.goodsBack?.above"
+              :title="t('goodsBack.above')"
+              :text="
+                approval.goodsBack.above[session.lang] ??
+                approval.goodsBack.above.en
+              "
+              target="goods-back-heading"
             />
             <!-- Issue 335: a cancelled bill's discount can't come back yet. -->
             <NoticeAbove

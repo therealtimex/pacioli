@@ -12,6 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { stockValueTie } from 'models/inventory/stockReads';
 import { withReturnReason } from 'tests/helpers';
+import { wholeBill } from 'tests/wholeBill';
 import { Any, Company, group, make, status } from './vatCompany287';
 
 export const day = (d: string) => new Date(`${d}T00:00:00`);
@@ -119,18 +120,29 @@ export async function goods(
         filters: { item: name, location: at },
       })) as Any[]
     ).reduce((a: number, e) => a + Number(e.value), 0);
-  /** The bill made from a receipt; `lines` by item, the others dropped. */
+  /**
+   * The bill made from a receipt; `lines` by item, the others dropped. The first
+   * is for all that came in; a further one as Pacioli drafts it.
+   */
   const billOf = async (
     receipt: Doc,
     date: string,
     lines: Record<string, DocValueMap>
   ) => {
-    const d = await draftInvoiceFromStockTransfer(fyo, {
-      transferType: 'PurchaseReceipt',
-      transfer: receipt.name!,
-      date,
+    const isFurther = await fyo.db.count('PurchaseInvoice', {
+      filters: { backReference: receipt.name!, submitted: true },
     });
-    const bill = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Invoice;
+    const drafted = async () => {
+      const { name } = await draftInvoiceFromStockTransfer(fyo, {
+        transferType: 'PurchaseReceipt',
+        transfer: receipt.name!,
+        date,
+      });
+      return (await fyo.doc.getDoc('PurchaseInvoice', name)) as Invoice;
+    };
+    const bill = isFurther
+      ? await drafted()
+      : await wholeBill(fyo, receipt.name!, day(date));
     const rows = bill.items as Doc[];
     for (let i = rows.length - 1; i >= 0; i--)
       if (!lines[rows[i].item as string]) await bill.remove('items', i);

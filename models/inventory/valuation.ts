@@ -486,6 +486,14 @@ export async function withPendingStockEntries<T>(
   }
 }
 
+/** Issue 364: the documents of a type whose entries count as posted now. */
+export const pendingDocuments = (fyo: Fyo, schemaName: string): Set<string> =>
+  new Set(
+    (pendingStock.get(fyo) ?? [])
+      .filter((e) => e.referenceType === schemaName)
+      .map((e) => e.referenceName)
+  );
+
 /**
  * The stock entries a stock draft would write (Shipment, PurchaseReceipt,
  * StockMovement), valued as it would post now (within any projection);

@@ -23,6 +23,18 @@ export async function books(
     [{ item: a, quantity: 10, rate: 100000 }],
     '2026-12-01'
   );
+  // At average cost the debit note that is to come puts all right, so Month end
+  // says nothing yet (issue 364). It can't follow goods that were moved.
+  if (method === 'MovingAverage')
+    for (const [fromLocation, toLocation] of [
+      [g.location, 'Kho 2'],
+      ['Kho 2', g.location],
+    ])
+      await g.post(
+        'StockMovement',
+        { movementType: 'MaterialTransfer', date: day('2026-12-02') },
+        [{ item: a, fromLocation, toLocation, quantity: 1, rate: 100000 }]
+      );
   await g.billOf(r, '2026-12-14', { [a]: {} });
   if (sold) await g.ship(a, '2026-12-05', sold);
   if (used) await g.issue(a, '2026-12-05', used);

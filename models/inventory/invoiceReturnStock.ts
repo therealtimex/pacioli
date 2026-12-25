@@ -41,9 +41,26 @@ import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { toCalendarDate } from 'utils/dates';
 import { openAfterNote } from './billedAgain';
+import {
+  goodsBackOf,
+  goodsKey,
+  openForNotes,
+  q,
+  rateOf,
+  sourceLines,
+  str,
+} from './goodsBack';
+import type {
+  GoodsReturn,
+  Raw,
+  Source,
+  SourceLine,
+  TransferType,
+} from './goodsBack';
 import { lineOf } from './linePrices';
+import { postedAt } from './receiptBilling';
 import { inStockOrder, stockDatesUpdatedAt } from './stockOrder';
 import {
   DraftedLink,
@@ -52,7 +69,7 @@ import {
   lineSummary,
   posted,
 } from './stockLinks';
-import type { StockTransfer } from './StockTransfer';
+import { draftReturnOf } from './stockReturn';
 
 export interface DraftedReturn extends DraftedLink {
   /** The shipment or receipt it returns. */
@@ -84,44 +101,12 @@ export interface ReturnWarning {
   returns: OtherReturn[];
 }
 
-type Raw = Record<string, unknown>;
-
-/** Rounds away float noise from summed quantities. */
-const q = (n: number) => Math.round(n * 1e9) / 1e9;
-const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const lineKey = (item: string, batch: string) => `${item}\u0000${batch}`;
 const wantedKey = (
   item: string,
   batch: string,
   dims: { costCenter: string; project: string }
 ) => `${lineKey(item, batch)}\u0000${dims.costCenter}\u0000${dims.project}`;
-const placeKey = (item: string, batch: string, location: string) =>
-  `${item}\u0000${batch}\u0000${location}`;
-
-interface SourceLine {
-  item: string;
-  batch: string;
-  location: string;
-  rate: unknown;
-  orderItem: string;
-  description: unknown;
-  /** #42: the source line's cost centre and project, carried back. */
-  costCenter: string;
-  project: string;
-  /** Delivered. */
-  units: number;
-  /** Left to return: delivered less returns not cancelled. */
-  left: number;
-}
-
-interface Source {
-  name: string;
-  date: string;
-  created: string;
-  order: string;
-  lines: SourceLine[];
-}
-
 export async function draftStockReturnForInvoiceReturn(
   fyo: Fyo,
   input: {
@@ -298,6 +283,29 @@ export async function draftStockReturnForInvoiceReturn(
     w.quantity = goes;
     if (!goes) wanted.delete(k);
   }
+  // Issue 364: goods that had gone before their bill don't go back again.
+  const gone = await goneBeforeBill(fyo, input.invoiceType, invoice);
+  for (const [k, w] of gone ? wanted : []) {
+    const key = goodsKey(w);
+    const g = gone!.get(key);
+    if (!g?.names.length || again?.units.has(key)) continue;
+    const goes = Math.min(w.quantity, g.open);
+    g.open = q(g.open - goes);
+    if (goes === w.quantity) continue;
+    const less = q(w.quantity - goes);
+    notReturned.push({
+      item: w.item,
+      batch: w.batch || null,
+      quantity: less,
+      message: `${less} of ${w.item}${
+        w.batch ? ` (batch ${w.batch})` : ''
+      } went back already, before they were billed (${g.names.join(
+        ', '
+      )}), so they don't go back again for ${input.creditNote}`,
+    });
+    w.quantity = goes;
+    if (!goes) wanted.delete(k);
+  }
   const picked = new Map<string, { source: Source; lines: SourceLine[] }>();
   for (const w of wanted.values()) {
     if (w.serial) {
@@ -338,7 +346,6 @@ export async function draftStockReturnForInvoiceReturn(
       [...s.lines]
         .reverse()
         .filter((l) => l.item === w.item && (!w.batch || l.batch === w.batch));
-    const rateOf = (l: SourceLine) => Number(str(l.rate) || 0);
     // Issue 358: goods go back at the price of their line, so where a receipt
     // has several, those at the note's price come first.
     if (!sales && sources.some((s) => new Set(linesOf(s).map(rateOf)).size > 1))
@@ -412,39 +419,11 @@ export async function draftStockReturnForInvoiceReturn(
         continue;
       }
       const { source, lines } = p;
-      const doc = fyo.doc.getNewDoc(transferType, {
+      const doc = await draftReturnOf(fyo, transferType, source, lines, {
         party: note.party,
-        date: parseCalendarDate(date),
-        returnAgainst: source.name,
+        date,
         backReference: input.creditNote,
-        ...(source.order ? { order: source.order } : {}),
-      }) as StockTransfer;
-      for (const l of lines) {
-        const unit = (await fyo.getValue(
-          ModelNameEnum.Item,
-          l.item,
-          'unit'
-        )) as string;
-        await doc.append('items', {
-          item: l.item,
-          unit,
-          transferUnit: unit,
-          transferQuantity: -l.left,
-          quantity: -l.left,
-          unitConversionFactor: 1,
-          location: l.location,
-          batch: l.batch || null,
-          rate: fyo.pesa(str(l.rate) || 0),
-          description: str(l.description) || null,
-          ...(l.orderItem ? { orderItem: l.orderItem } : {}),
-          // #42 (verifier-2 r75): the source line's cost centre and
-          // project, so its cost of sales comes back where it went out (a
-          // return line takes no default).
-          costCenter: l.costCenter || null,
-          project: l.project || null,
-        });
-      }
-      await doc.sync();
+      });
       out.push({
         schemaName: transferType,
         name: doc.name!,
@@ -456,11 +435,13 @@ export async function draftStockReturnForInvoiceReturn(
     return out;
   });
   const warnings: ReturnWarning[] = [];
-  const others = await otherReturnsOf(
-    fyo,
-    input.invoiceType,
-    sources.map((s) => s.name)
-  );
+  const others = (
+    await otherReturnsOf(
+      fyo,
+      input.invoiceType,
+      sources.map((s) => s.name)
+    )
+  ).filter((o) => !gone?.get(goodsKey(o))?.isTold);
   if (others.length) {
     warnings.push({
       code: 'OTHER_RETURNS',
@@ -564,143 +545,24 @@ async function sourcesOf(
     return [];
   }
   const names = [...byName.keys()];
-  const delivered = (await fyo.db.getAllRaw(`${transferType}Item`, {
-    fields: [
-      'parent',
-      'idx',
-      'item',
-      'batch',
-      'location',
-      'quantity',
-      'rate',
-      'orderItem',
-      'description',
-      'costCenter',
-      'project',
-    ],
-    filters: { parent: ['in', names] },
-    orderBy: 'idx',
-    order: 'asc',
-  })) as Raw[];
-  // Their returns not cancelled, drafts included.
-  const returns = (await fyo.db.getAllRaw(transferType, {
-    fields: ['name', 'returnAgainst'],
-    filters: { returnAgainst: ['in', names], cancelled: false },
-  })) as Raw[];
-  const returnedFrom = new Map(
-    returns.map((r) => [str(r.name), str(r.returnAgainst)])
+  const sources = await sourceLines(
+    fyo,
+    transferType,
+    names.map((name) => {
+      const { row } = byName.get(name)!;
+      return {
+        name,
+        date: str(row.date),
+        created: str(row.created),
+        order: str(row.order),
+      };
+    }),
+    {
+      isByPrice: invoiceType === 'PurchaseInvoice',
+      isMine: (name, r) =>
+        !byName.get(name)!.orderOnly || orderItems.includes(str(r.orderItem)),
+    }
   );
-  // What they took back, by source, place, cost centre and project.
-  const returned = new Map<string, number>();
-  /** Issue 358: of that, at each price: what goes back to a supplier. */
-  const atPrice = new Map<string, number>();
-  const rateOf = (r: { rate?: unknown }) => Number(str(r.rate) || 0);
-  const dimsKey = (r: { costCenter?: unknown; project?: unknown }) =>
-    `${str(r.costCenter)}\u0000${str(r.project)}`;
-  if (returns.length) {
-    for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
-      fields: [
-        'parent',
-        'item',
-        'batch',
-        'location',
-        'quantity',
-        'rate',
-        'costCenter',
-        'project',
-      ],
-      filters: { parent: ['in', [...returnedFrom.keys()]] },
-    })) as Raw[]) {
-      const k = `${returnedFrom.get(str(r.parent))!}\u0000${placeKey(
-        str(r.item),
-        str(r.batch),
-        str(r.location)
-      )}\u0000${dimsKey(r)}`;
-      returned.set(k, q((returned.get(k) ?? 0) - Number(r.quantity ?? 0)));
-      const at = `${k}\u0000${rateOf(r)}`;
-      atPrice.set(at, q((atPrice.get(at) ?? 0) - Number(r.quantity ?? 0)));
-    }
-  }
-
-  const sources: Source[] = names.map((name) => ({
-    name,
-    date: str(byName.get(name)!.row.date),
-    created: str(byName.get(name)!.row.created),
-    order: str(byName.get(name)!.row.order),
-    lines: [],
-  }));
-  const sourceOf = new Map(sources.map((s) => [s.name, s]));
-  for (const r of delivered) {
-    const name = str(r.parent);
-    const { orderOnly } = byName.get(name)!;
-    if (orderOnly && !orderItems.includes(str(r.orderItem))) {
-      continue;
-    }
-    const quantity = Number(r.quantity ?? 0);
-    if (!(quantity > 0)) {
-      continue;
-    }
-    sourceOf.get(name)!.lines.push({
-      item: str(r.item),
-      batch: str(r.batch),
-      location: str(r.location),
-      rate: r.rate,
-      orderItem: str(r.orderItem),
-      description: r.description,
-      costCenter: str(r.costCenter),
-      project: str(r.project),
-      units: quantity,
-      left: quantity,
-    });
-  }
-  // A return's lines come off its source's lines of the same item, batch
-  // and location, the last first: those with the return line's own cost
-  // centre and project first (#42, lead core-task r70 §2e), then any. Of a
-  // receipt's, those at the return line's price before the others.
-  for (const s of invoiceType === 'PurchaseInvoice' ? sources : []) {
-    for (const l of [...s.lines].reverse()) {
-      const k = `${s.name}\u0000${placeKey(
-        l.item,
-        l.batch,
-        l.location
-      )}\u0000${dimsKey(l)}`;
-      const at = `${k}\u0000${rateOf(l)}`;
-      const off = Math.min(atPrice.get(at) ?? 0, l.left);
-      if (!(off > 0)) continue;
-      l.left = q(l.left - off);
-      atPrice.set(at, q(atPrice.get(at)! - off));
-      returned.set(k, q(returned.get(k)! - off));
-    }
-  }
-  for (const s of sources) {
-    for (const l of [...s.lines].reverse()) {
-      const k = `${s.name}\u0000${placeKey(
-        l.item,
-        l.batch,
-        l.location
-      )}\u0000${dimsKey(l)}`;
-      const back = returned.get(k) ?? 0;
-      const off = Math.min(back, l.left);
-      l.left = q(l.left - off);
-      returned.set(k, q(back - off));
-    }
-  }
-  for (const s of sources) {
-    for (const l of [...s.lines].reverse()) {
-      const place = `${s.name}\u0000${placeKey(l.item, l.batch, l.location)}`;
-      for (const [k, back] of returned) {
-        if (!(l.left > 0)) {
-          break;
-        }
-        if (!k.startsWith(`${place}\u0000`) || !(back > 0)) {
-          continue;
-        }
-        const off = Math.min(back, l.left);
-        l.left = q(l.left - off);
-        returned.set(k, q(back - off));
-      }
-    }
-  }
   return latestFirst(sources, await stockDatesUpdatedAt(fyo));
 }
 
@@ -779,4 +641,72 @@ async function otherReturnsOf(
     out.set(k, o);
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What a bill's notes still send back, of goods that went without a note. */
+interface Gone {
+  open: number;
+  /** The returns posted before the bill, without a note. */
+  names: string[];
+  /** What each return was for is told: none is to be looked at. */
+  isTold: boolean;
+}
+
+/**
+ * Issue 364: for an invoice made from its receipt or shipment, the goods that
+ * went back without a note, by item and batch. Those that had gone when it was
+ * billed count for its note where it bills them all the same. Null for others.
+ */
+async function goneBeforeBill(
+  fyo: Fyo,
+  invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
+  invoice: string
+): Promise<Map<string, Gone> | null> {
+  const transferType = INVOICE_TO_TRANSFER[invoiceType] as TransferType;
+  const name = str(await fyo.getValue(invoiceType, invoice, 'backReference'));
+  if (!name || !(await fyo.db.exists(transferType, name))) return null;
+  const now = await goodsBackOf(fyo, transferType, { name, date: '' });
+  const hand = now.returns.filter((r) => !r.note);
+  if (!hand.length) return null;
+  const times = await postedAt(fyo, [invoice, ...hand.map((r) => r.name)]);
+  // Of free goods it posts no amounts: then its stock entries say when.
+  const isPosted = hand.filter((r) => r.isPosted && !times.has(r.name));
+  for (const e of isPosted.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+        fields: ['referenceName', 'created'],
+        filters: {
+          referenceType: transferType,
+          referenceName: ['in', isPosted.map((r) => r.name)],
+        },
+      })) as { referenceName: string; created: string }[])
+    : [])
+    times.set(e.referenceName, String(e.created));
+  const billedAt = times.get(invoice) ?? '';
+  const isEarly = (r: GoodsReturn) =>
+    r.isPosted && (times.get(r.name) ?? '~') < billedAt;
+  const out = new Map<string, Gone>();
+  for (const [key, g] of now.goods) {
+    const of = (keep: (r: GoodsReturn) => boolean) =>
+      now.returns
+        .filter(keep)
+        .flatMap((r) => r.lines)
+        .filter((l) => goodsKey(l) === key)
+        .reduce((a, l) => a + l.units, 0);
+    const others = of((r) => !r.note);
+    const early = of((r) => !r.note && isEarly(r));
+    out.set(key, {
+      open: openForNotes({
+        came: g.came,
+        onBills: g.onBills,
+        noted: g.noted,
+        forNotes: of((r) => Boolean(r.note)),
+        others: early,
+      }),
+      names: hand
+        .filter((r) => isEarly(r) && r.lines.some((l) => goodsKey(l) === key))
+        .map((r) => r.name),
+      isTold: others === early || g.onBills <= q(g.came - others),
+    });
+  }
+  return out;
 }

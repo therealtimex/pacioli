@@ -451,6 +451,7 @@ import {
   draftReceiptFromInvoice,
   draftShipmentFromInvoice,
   draftStockReturnForNote,
+  draftStockReturnTool,
 } from './tools/stockLinks';
 
 import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
@@ -565,6 +566,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftInvoiceFromShipment,
     // #61 part 2: a credit or debit note's goods return.
     draftStockReturnForNote,
+    // Issue 364: goods that go back before they are billed.
+    draftStockReturnTool,
     // #20: where each batch and serial number is.
     whereIsBatchTool,
     whereIsSerialTool,

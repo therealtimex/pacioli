@@ -56,6 +56,11 @@ const reasons = computed(() => {
             count: String(notes.length),
             amount: total(notes),
           })
+        : notes[0].before
+        ? t('vatInCost.isAfterNotes', {
+            amount: total(notes),
+            before: amt(notes[0].before, props.currency),
+          })
         : t('vatInCost.is', { amount: total(notes) }),
     ].join(' '),
   }));

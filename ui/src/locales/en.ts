@@ -747,6 +747,18 @@ export default language({
     'links.allShipped': 'All of it has been shipped.',
     'links.col.item': 'Item',
     'links.col.quantity': 'Quantity',
+    // Issue 364: goods that go back before they are billed.
+    'goodsBack.title': 'Goods that go back',
+    'goodsBack.billTitle': 'Goods that went back',
+    'goodsBack.above': 'Some of these goods went back already',
+    'goodsBack.fromReceipt': 'They go back to the supplier from purchase receipt {name}.',
+    'goodsBack.fromShipment': 'The customer brings them back from shipment {name}.',
+    'goodsBack.returns': 'Went back:',
+    'goodsBack.waiting': 'Return drafted, not posted yet:',
+    'goodsBack.line': '{item}: {goes} go back now. Not returned after this: {left} of {came}.',
+    'goodsBack.col.back': 'Went back',
+    'goodsBack.col.notReturned': 'Not returned',
+    'goodsBack.of': '{left} of {came}',
     // r27: #20, where a batch or serial number is.
     'nav.stockTrace': 'Batches and serials',
     'stock.trace.title': 'Batches and serial numbers',
@@ -874,6 +886,9 @@ export default language({
       'VAT in the cost',
     'vatInCost.is':
       'The VAT on this bill, {amount}, is part of the cost.',
+    // Issue 364: a posted bill with debit notes.
+    'vatInCost.isAfterNotes':
+      '{amount} of VAT on this bill is part of the cost. It was {before} before the debit notes.',
     'vatInCost.selfOwed':
       '{vat} of this is VAT that you have to pay to the tax office yourself; the supplier didn’t charge it. You can’t deduct it, so it is part of the cost. If it isn’t declared yet, ask your accountant on which return to declare it, and by when.',
     'vatInCost.isMany':
