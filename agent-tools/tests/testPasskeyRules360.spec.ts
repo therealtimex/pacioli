@@ -133,6 +133,7 @@ withCompany('360: only what the device signed', async (t, c) => {
     'other rules': { change: { new: [] } },
     'other rules before': { change: { old: null } },
     'another reason': { change: { reason: 'other' } },
+    'another kind of act': { change: { v: 'passkey-withdrawal-1' } },
     'another member': { change: { member: 'approvalOrigin' } },
     'another version before': { change: { prevHash: null } },
     'another payload': { change: { payloadHash: '0'.repeat(64) } },

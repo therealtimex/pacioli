@@ -457,6 +457,15 @@ withCompany('360: a passkey signed all of its decision', async (t, c) => {
   );
   t.equal(signedBy(phone, { chain: 'other' }), 'NOT_USABLE');
   t.equal(signedBy(phone, { rpId: 'other.example' }), 'NOT_USABLE');
+  // Another act about the same approval, content, posting and rules.
+  for (const act of [
+    { decision: 'withdraw' },
+    { decision: 'reject' },
+    { v: 'passkey-withdrawal-1' },
+    { v: 'passkey-change-1' },
+    { action: 'confirm' },
+  ])
+    t.equal(signedBy(phone, act), 'OTHER_STATEMENT', JSON.stringify(act));
   for (const [name, from, to] of [
     ['signed at another time', -9e6, -9e6 + STATEMENT_MS],
     ['open for longer', -STATEMENT_MS, STATEMENT_MS],

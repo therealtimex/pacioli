@@ -59,7 +59,8 @@ export const hashOf = (row: any) =>
 /** With what, and what the statement says otherwise. */
 export interface How {
   device?: Device;
-  change?: Partial<ChangeStatement>;
+  /** What it signs instead; `v` also of an act there isn't yet. */
+  change?: Partial<Omit<ChangeStatement, 'v'>> & { v?: string };
 }
 
 export function signer({ fyo }: Pick<Company, 'fyo'>, phone: Device) {
@@ -68,7 +69,7 @@ export function signer({ fyo }: Pick<Company, 'fyo'>, phone: Device) {
     at: Date,
     { device = phone, change = {} }: How = {}
   ) => {
-    const statement: ChangeStatement = {
+    const statement = {
       v: 'passkey-change-1',
       chain: (await readPasskeys(fyo)).id!,
       company: { id: 'main', name: 'Công ty Hoa Sen' },
@@ -82,7 +83,7 @@ export function signer({ fyo }: Pick<Company, 'fyo'>, phone: Device) {
       proposedBy: 'human-1',
       ...v,
       ...change,
-    };
+    } as ChangeStatement;
     const challenge = challengeFor(randomBytes(32), statement);
     return {
       passkey: statement.passkey,

@@ -131,6 +131,9 @@ test('issue 360: whatever is not exactly this statement is refused', (t) => {
     );
 
   for (const [field, value] of Object.entries({
+    // An act that comes later (issue 268), by its kind or by its word.
+    v: 'passkey-withdrawal-1',
+    decision: 'withdraw',
     chain: 'chain-2',
     company: { id: 'b', name: 'Công ty Hoa Sen' },
     rpId: 'other.example',
@@ -351,6 +354,7 @@ test('issue 360: a passkey registered with the code can be checked for good', (t
   t.ok(codeSigned(key, statement, signature), 'with nothing secret');
   t.equal(recoveryPublicKey(Buffer.from(code), CHAIN), key, 'typed again');
   for (const [field, value] of Object.entries({
+    v: 'passkey-withdrawal-1',
     chain: 'chain-2',
     rpId: 'other.example',
     newPasskey: new Device().key.credentialId,
