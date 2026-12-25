@@ -46,6 +46,7 @@ import {
 import { readPasskeysAgain } from './passkeys';
 import { PostingLine, postingHashOf } from './postingPreview';
 import type { Judged } from './ruleCounted';
+import { countedAtBooks } from './booksRate';
 import {
   countedOf,
   countedUnder,
@@ -178,16 +179,22 @@ export async function judge(
     );
     const own = covering.length ? await countedOf(fyo, d) : null;
     /** What each rule counts of it: by its kinds, the largest. */
-    const byRule = new Map(
-      covering.map((r) => [
+    const byRule = new Map<string, Counted>();
+    for (const r of covering) {
+      // Issue 378: at that rule's books' rate; one to any amount needs none.
+      const mine =
+        r.above === null
+          ? own!
+          : await countedAtBooks(fyo, d, own!, r, documents);
+      byRule.set(
         r.id,
         largestCounted(
           r.kinds.flatMap(
-            (k) => countedUnder(k, d, paymentType, own!, moved) ?? []
+            (k) => countedUnder(k, d, paymentType, mine, moved) ?? []
           )
-        )!,
-      ])
-    );
+        )!
+      );
+    }
     const counted = largestCounted([...byRule.values()]);
     judged.push({ d, counted, own, moved, covering, byRule });
   }
@@ -329,10 +336,25 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
         ? 'no amount that can be read'
         : `${beyond.holds} ${beyond.currency}`
     }: taking more than an account holds counts as above every limit)`;
+  const { why, currency, booksRate } = j.counted;
+  if (why === 'NO_BOOKS_RATE') {
+    const who = peopleWords(j.whoCanApprove);
+    return ` (there is no ${currency!} rate yet that counts for ${rulesWords([
+      j,
+    ])}, so its own can't be compared and it counts as above every limit${
+      who
+        ? `: once ${who} approved one ${currency!} document, after checking its rate, later ones are compared with it`
+        : ''
+    })`;
+  }
   if (amount === null)
     return ' (its amount could not be read, so it counts as above the limit)';
   const own = `counted: ${money(amount)}${
     what === 'debits' ? ', its debits' : ''
+  }${
+    booksRate
+      ? `, at the books' rate of ${booksRate.rate} for 1 ${booksRate.currency} from ${booksRate.document.name}, as its own rate gives over 5 percent less`
+      : ''
   }`;
   const by = j.applies.find((r) => r.together)?.together;
   if (!by) return ` (${own})`;

@@ -197,7 +197,16 @@ withCompany(
     });
     const { device: phone } = await owner.first();
     const laptop = await owner.another(phone);
-    await signer(c, phone).save([{ ...rule([OWNER], '1000'), passkey: true }]);
+    await signer(c, phone).save([
+      {
+        // Not on sales: the key alone could approve none of them then.
+        ...rule([OWNER], null, {
+          schemaName: 'SalesInvoice',
+          action: 'cancel',
+        }),
+        passkey: true,
+      },
+    ]);
     const signed = async (
       rate: string,
       device: Device,

@@ -63,21 +63,16 @@ import { companyCurrency } from './helpers';
 import { passkeyOfDecision } from './passkeyDecision';
 import { readPasskeysAgain } from './passkeys';
 import type { Decided } from './ruleJudgement';
+import type { Judged } from './ruleCounted';
+import { INVOICES } from './ruleCounted';
 import { whatWasApproved } from './ruleJudgement';
+import type { BooksRate, Counted } from './viewTypes';
 
 /** How far below the books' rate a count may be (A.2) and B's warning. */
 export const RATE_TOLERANCE_PERCENT = 5n;
 export const RATE_WINDOW_DAYS = 30;
 
 const ONE = 10n ** BigInt(SCALE);
-
-/** The books' rate as a rule uses it, with the document it comes from. */
-export interface BooksRate {
-  currency: string;
-  /** Units of the company's currency for one unit of `currency`. */
-  rate: string;
-  document: { schemaName: string; name: string; date: string };
-}
 
 /** Who decided, as `inList` reads it, and whether it was before the rules. */
 interface Decider {
@@ -482,4 +477,59 @@ export function belowBooks(
   return abs(counted) * 100n < books * (100n - RATE_TOLERANCE_PERCENT)
     ? books
     : null;
+}
+
+/**
+ * What a document's one total is in another currency: an invoice's, a note's
+ * or an order's, also when that is cancelled. Null for one in the company's
+ * currency, and for the kinds that are counted by their lines.
+ */
+function foreignTotal(
+  fyo: Fyo,
+  d: Judged
+): { currency: string; amount: Units | null; date: string } | null {
+  if (
+    !INVOICES.includes(d.schemaName) &&
+    d.schemaName !== ModelNameEnum.PurchaseOrder
+  )
+    return null;
+  const { currency, grandTotal, date } = documentContentOf(d.content);
+  if (!currency || currency === companyCurrency(fyo)) return null;
+  return {
+    currency: String(currency),
+    amount: text(grandTotal),
+    date: String(date ?? ''),
+  };
+}
+
+/**
+ * A.2: what `rule` counts of a document whose own count is `own`: never more
+ * than 5 percent below what the books' rate gives. Without such a rate (A.3)
+ * it can't be compared, and counts as above every limit. `all`: everything
+ * judged at once, none of which lends a rate to another.
+ */
+export async function countedAtBooks(
+  fyo: Fyo,
+  d: Judged,
+  own: Counted,
+  rule: RateRule,
+  all: readonly Judged[]
+): Promise<Counted> {
+  const foreign = foreignTotal(fyo, d);
+  const mine = text(own.amount);
+  if (!foreign || mine === null) return own;
+  const { currency, amount, date } = foreign;
+  if (amount === ZERO) return own;
+  const books = await booksRateOf(fyo, currency, date, rule, all);
+  if (!books || amount === null)
+    return { ...own, amount: null, why: 'NO_BOOKS_RATE', currency };
+  const more = belowBooks(mine, amount, text(books.rate)!);
+  return more === null
+    ? own
+    : {
+        ...own,
+        amount: formatUnits(more),
+        why: 'BOOKS_RATE',
+        booksRate: books,
+      };
 }

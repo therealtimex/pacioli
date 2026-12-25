@@ -684,10 +684,28 @@ export interface Counted {
   what: 'total' | 'payment' | 'orderTotal' | 'debits' | 'moneyOut' | 'moneyIn';
   /** In the company's currency; null: it couldn't be read. */
   amount: string | null;
-  /** Issue 375: why it is above every limit, besides an amount not read. */
-  why?: 'MORE_THAN_HELD';
+  /**
+   * Issue 375: why it is above every limit, besides an amount not read.
+   * Issue 378: `BOOKS_RATE`: `amount` is at the books' rate, as the document's
+   * own gives over 5 percent less. `NO_BOOKS_RATE`: above every limit, as no
+   * document that counts for the rule gives a rate of `currency`.
+   */
+  why?: 'MORE_THAN_HELD' | 'BOOKS_RATE' | 'NO_BOOKS_RATE';
+  /** With `BOOKS_RATE`: the rate, and the document it comes from. */
+  booksRate?: BooksRate;
+  /** With `NO_BOOKS_RATE`. */
+  currency?: string;
   /** With `MORE_THAN_HELD`: the account, its currency, what it holds and what is taken. */
   beyond?: HeldBeyond;
+}
+
+/** Issue 378: the books' rate as a rule uses it (booksRate.ts). */
+export interface BooksRate {
+  currency: string;
+  /** Units of the company's currency for one unit of `currency`. */
+  rate: string;
+  /** The posted document that gives it. */
+  document: { schemaName: string; name: string; date: string };
 }
 
 /** Issue 375: an entry takes more from a foreign account than it holds. */
