@@ -102,6 +102,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
+import ReturnNotice from '../components/ReturnNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1268,6 +1269,11 @@ const typeName = (
             v-if="batch.goodsBacks?.length"
             :notes="batch.goodsBacks"
           />
+          <!-- Issue 384: as the single approval's. -->
+          <ReturnNotice
+            v-if="batch.returnNotes?.length"
+            :notes="batch.returnNotes"
+          />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"
             :notes="batch.vatsInCost"
@@ -1934,6 +1940,18 @@ const typeName = (
                   .join(' ')
               "
               target="goods-back-heading"
+            />
+            <!-- Issue 384: a return that may give back a wrong amount. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.returnNotes?.some((n) => n.kind === 'charged')
+              "
+              :title="t('returnNote.title')"
+              :text="t('returnNote.above')"
+              target="return-note-heading"
             />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice

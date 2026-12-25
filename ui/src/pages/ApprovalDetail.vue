@@ -125,6 +125,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import ReturnNotice from '../components/ReturnNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1191,6 +1192,11 @@ usePageTitle(() =>
               v-if="approval.goodsBack"
               :notes="[approval.goodsBack]"
             />
+            <!-- Issue 384: what a return gives back beside what was charged. -->
+            <ReturnNotice
+              v-if="approval.returnNote"
+              :notes="[approval.returnNote]"
+            />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->
             <VatInCostNotice
               v-if="approval.vatInCost"
@@ -1492,6 +1498,17 @@ usePageTitle(() =>
                 approval.goodsBack.above.en
               "
               target="goods-back-heading"
+            />
+            <!-- Issue 384: this return may give back a wrong amount. -->
+            <NoticeAbove
+              v-if="
+                !approval.decision &&
+                !reader &&
+                approval.returnNote?.kind === 'charged'
+              "
+              :title="t('returnNote.title')"
+              :text="t('returnNote.above')"
+              target="return-note-heading"
             />
             <!-- Issue 335: a cancelled bill's discount can't come back yet. -->
             <NoticeAbove

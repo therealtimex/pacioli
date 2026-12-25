@@ -3012,6 +3012,8 @@ export default language({
       'Earlier versions of Pacioli counted these sales wrongly in this return: {netBefore} before tax and {vatBefore} VAT. Now it is {net} and {vat}. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Earlier versions of Pacioli put part of these sales on the wrong lines of this return. The totals are the same: {net} before tax and {vat} VAT. If you have filed this period, compare each line with the return you filed, and ask your accountant whether to correct it.',
+    'vatReturn.issue.TAX_PUT_BACK':
+      'The owner put the tax on these invoices back to what was approved. An earlier version of Pacioli had changed it after they posted, so this return showed other figures before. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
     'vatReturn.changes.what':
@@ -8940,6 +8942,69 @@ export default language({
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
     'keptVat.above':
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
+    'changedInvoices.title': 'Changed invoices',
+    'changedInvoices.intro':
+      'Earlier versions of Pacioli (up to 0.4.57) changed the lines of these invoices after they had posted, when their goods were sent or received. Their totals and the books stayed right. But a return for a part of one would give back a wrong amount. Where the lines can be put back, do that first.',
+    'changedInvoices.none': 'No posted invoice has changed lines.',
+    'changedInvoices.counts': 'Can be put back: {can}. Need checking: {rest}.',
+    'changedInvoices.can': 'Can be put back',
+    'changedInvoices.rest': 'Need checking',
+    'changedInvoices.showAll': 'Show all {count}',
+    'changedInvoices.choose': 'Put back {invoice}',
+    'changedInvoices.notYet': 'Not yet',
+    'changedInvoices.cant': 'Can’t be put back',
+    'changedInvoices.line':
+      '{item}: {what} {approved} when approved, {now} now.',
+    'changedInvoices.field.rate': 'price',
+    'changedInvoices.field.tax': 'tax',
+    'changedInvoices.field.itemDiscountAmount': 'discount per unit',
+    'changedInvoices.field.itemDiscountPercent': 'discount',
+    'changedInvoices.field.description': 'description',
+    'changedInvoices.field.pricingRule': 'pricing rule',
+    'changedInvoices.nothing': 'none',
+    'changedInvoices.notes':
+      'Returned since: {returns}. Compare these with what was charged: they may have given back a wrong amount. If one did, ask your accountant.',
+    'changedInvoices.why.noApproval':
+      'It posted without an approval in Pacioli, so there is nothing to put it back to.',
+    'changedInvoices.why.notGenuine':
+      'Its approval doesn’t match its signature, so Pacioli doesn’t rely on it. The invoice as you issued it says what was charged. Ask your accountant to look at it.',
+    'changedInvoices.why.keyReplaced':
+      'Pacioli can’t check the approval of this invoice any more, usually because the approver key was replaced since. So it leaves the lines as they are. When something comes back, the return shows the price that was charged. Check its discount and tax yourself.',
+    'changedInvoices.why.otherAmounts':
+      'More than its prices, discounts and taxes differs from what was approved. Ask your accountant to look at it.',
+    'changedInvoices.why.discountUnclear':
+      'Pacioli can’t tell whether a discount was an amount or a percentage. Ask your accountant to look at it.',
+    'changedInvoices.why.tillOpen':
+      'The till has paid out a return of it, and that session hasn’t posted. Close the session and approve its batch first, then put the lines back here.',
+    'changedInvoices.why.nothingMoved': 'Its lines are already as approved.',
+    'changedInvoices.what':
+      'The chosen invoices get the prices, discounts and taxes that were approved. Nothing posts, and their totals and the books stay as they are.',
+    'changedInvoices.vat': 'The VAT list and VAT return change for {months}',
+    'changedInvoices.vatFiled':
+      'The tax on a line changed too. Have you filed the return for one of these months, or its quarter? Ask your accountant before you put the lines back.',
+    'changedInvoices.vatWrong':
+      'Its tax is wrong in the VAT list and VAT return for {month} too. Ask your accountant before you file that return, or whether to correct it if you have filed it.',
+    'changedInvoices.reason': 'Reason (kept with the change)',
+    'changedInvoices.needReason': 'Say why.',
+    'changedInvoices.send': 'Put back the lines of {count} invoice(s)',
+    'changedInvoices.ownerOnly': 'Only the owner can put these lines back.',
+    'changedInvoices.done': 'Lines put back: {count} invoice(s)',
+    'changedInvoices.notDone': 'Not put back:',
+    'changedInvoices.after':
+      'You can take goods back from these invoices again. If you had already made a return for one, delete that draft and make it again.',
+    'changedInvoices.notice.title': 'Invoices with changed lines: {count}',
+    'changedInvoices.notice.text':
+      'An earlier version of Pacioli changed them after they had posted. Put the lines back before you take anything back from a customer or send anything back to a supplier. If a tax changed, do it before you file the VAT return too.',
+    'changedInvoices.notice.open': 'See the changed invoices',
+    'changedInvoices.here.title':
+      'The lines of this invoice were changed after it had posted',
+    'changedInvoices.here.can':
+      'An earlier version of Pacioli did that. The total is right. The owner can put the lines back.',
+    'changedInvoices.here.cant':
+      'An earlier version of Pacioli did that. The total is right. The lines can’t be put back: check the amount of every return.',
+    'returnNote.title': 'Check the amount of this return',
+    'returnNote.above':
+      'The lines of an invoice returned here were changed after it had posted, so the amount of the return can be wrong. Read the notice before you decide.',
     'keptVat.title': 'VAT of a cancelled bill',
     'beforeItsBill.title': 'Dated before a bill that was entered earlier',
     'beforeItsBill.titlePassed': 'Dated before goods that were entered earlier',
@@ -9784,6 +9849,12 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_LINES_CHANGED':
+      'Pay nothing back yet, and call the owner: nothing was recorded. The prices on this sale were changed after it was paid, so the return would give back a wrong amount. The owner puts them back on the page Changed invoices. Then make the return again.',
+    'till.refusal.returnLinesStay':
+      'Pay nothing back yet, and call the owner: nothing was recorded. The prices on this sale were changed after it was paid, and they can’t be put back, so a part of it can’t be returned. All that is left of it can, in one return here. What the customer keeps is then a new sale, at today’s price. If that isn’t what they paid, the owner decides.',
+    'till.refusal.RETURN_NOT_EXACT':
+      'Pay nothing back yet, and call the owner: nothing was recorded. With this return, the sale would not have given back exactly what was paid. The owner asks the accountant how to record it.',
     'till.refusal.RETURN_OVER_SALE':
       'Pay nothing back yet: nothing was recorded. These goods can’t be returned on their own, because that would give back more than is left of the sale. Return everything that is left of it in one return.',
     'till.refusal.returnOverEarlier':
@@ -11395,6 +11466,8 @@ export default language({
     'settings.log.action.set_s_corp_opening_aaa': "Opening AAA set",
     'settings.log.action.set_shareholder_payroll_code': "Payroll code set: {name}",
     'settings.log.action.add_equity_group': 'Equity group added: {name}',
+    'settings.log.action.put_lines_back':
+      'Invoice lines put back to what was approved: {name}',
     'settings.log.action.answer_purchase_payment': 'Purchase payment answered',
     'settings.log.action.answer_control_finding': 'Control finding answered',
     'settings.log.action.match_fixed_asset_entry': 'Fixed asset entry matched',

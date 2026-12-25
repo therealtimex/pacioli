@@ -24,6 +24,7 @@ import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import RaisedByReturnNotice from '../components/RaisedByReturnNotice.vue';
+import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
 import YearStartNotice from '../components/YearStartNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
@@ -617,6 +618,8 @@ const owner = computed(hasOwnerMenu);
                 :bills="check.data.value.lateBills.bills"
                 :count="check.data.value.lateBills.count"
               />
+              <!-- Issue 384: a changed tax also stands in the VAT list. -->
+              <ChangedInvoicesNotice />
               <WrongAmountsNotice
                 v-if="check.data.value.wrongAmounts"
                 :list="check.data.value.wrongAmounts"

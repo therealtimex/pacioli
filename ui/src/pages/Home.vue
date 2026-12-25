@@ -82,6 +82,7 @@ import Label from '../components/ui/Label.vue';
 import NeedsYou from '../components/ui/NeedsYou.vue';
 import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microOwner';
 import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
+import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -1040,6 +1041,8 @@ onMounted(() => {
     </Notice>
     <!-- Issue 359: the approval rules, what waits for the owner. -->
     <ApprovalRulesNotice v-if="isOwnerSignIn()" />
+    <!-- Issue 384: posted invoices whose lines the owner can put back. -->
+    <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
     <!-- #84: a company whose country gives no one zone shows its times in
          UTC: said here, on Home only, until a zone is picked. -->
     <Notice

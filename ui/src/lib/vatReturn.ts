@@ -337,6 +337,8 @@ const SIDE_CODES = [
   'SALES_WITH_CHARGE',
   'SALES_BESIDE_HELD_VAT',
   'SALES_BESIDE_CHARGE',
+  // Issue 384.
+  'TAX_PUT_BACK',
 ];
 /** The words' key; `.notes`: of a note whose invoice is in another period. */
 export const sideIssueKey = (i: VatReturnIssue): string | null =>

@@ -72,6 +72,7 @@ import Form1120 from './pages/Form1120.vue';
 import Form1120S from './pages/Form1120S.vue';
 import Form1065 from './pages/Form1065.vue';
 import MonthEnd from './pages/MonthEnd.vue';
+import ChangedInvoices from './pages/ChangedInvoices.vue';
 import ControlFindings from './pages/ControlFindings.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -340,6 +341,12 @@ export const router = createRouter({
       path: '/control-findings',
       name: 'control-findings',
       component: ControlFindings,
+    },
+    // Issue 384: posted invoices whose lines an earlier version changed.
+    {
+      path: '/changed-invoices',
+      name: 'changed-invoices',
+      component: ChangedInvoices,
     },
     // r20: #37 and #38.
     { path: '/assets', name: 'fixed-assets', component: FixedAssets },

@@ -3186,6 +3186,8 @@ export default language({
       'Wcześniejsze wersje Pacioli źle liczyły te faktury sprzedaży w tej deklaracji: {netBefore} przed podatkiem i {vatBefore} VAT. Teraz jest {net} i {vat}. Jeśli deklaracja za ten okres została złożona, porównaj ją z tymi kwotami i zapytaj księgowego, czy trzeba ją skorygować. Jeśli VAT przeniesiono w [43], sprawdź też późniejsze deklaracje.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Wcześniejsze wersje Pacioli umieściły część tych faktur sprzedaży w złych polach tej deklaracji. Sumy są takie same: {net} przed podatkiem i {vat} VAT. Jeśli deklaracja za ten okres została złożona, porównaj z nią każde pole i zapytaj księgowego, czy trzeba ją skorygować.',
+    'vatReturn.issue.TAX_PUT_BACK':
+      'Właściciel przywrócił podatek na tych fakturach do zatwierdzonego. Wcześniejsza wersja Pacioli zmieniła go po zaksięgowaniu, więc ta deklaracja pokazywała wcześniej inne kwoty. Jeśli deklaracja za ten okres została złożona, porównaj ją ze złożoną i zapytaj księgowego, czy ją skorygować. Jeśli VAT przeszedł na następny okres w [43], sprawdź też późniejsze deklaracje.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
     'vatReturn.changes.what':
@@ -9429,6 +9431,71 @@ export default language({
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',
     'keptVat.above':
       'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
+    'changedInvoices.title': 'Zmienione faktury',
+    'changedInvoices.intro':
+      'Wcześniejsze wersje Pacioli (do 0.4.57) zmieniły pozycje tych faktur po zaksięgowaniu, przy wydaniu lub przyjęciu towaru. Ich sumy i księgi pozostały prawidłowe. Zwrot części takiej faktury oddałby jednak złą kwotę. Tam, gdzie pozycje da się przywrócić, najpierw je przywróć.',
+    'changedInvoices.none':
+      'Żadna zaksięgowana faktura nie ma zmienionych pozycji.',
+    'changedInvoices.counts': 'Do przywrócenia: {can}. Do sprawdzenia: {rest}.',
+    'changedInvoices.can': 'Do przywrócenia',
+    'changedInvoices.rest': 'Do sprawdzenia',
+    'changedInvoices.showAll': 'Pokaż wszystkie ({count})',
+    'changedInvoices.choose': 'Przywróć {invoice}',
+    'changedInvoices.notYet': 'Jeszcze nie',
+    'changedInvoices.cant': 'Nie da się przywrócić',
+    'changedInvoices.line':
+      '{item}: {what} {approved} przy zatwierdzeniu, teraz {now}.',
+    'changedInvoices.field.rate': 'cena',
+    'changedInvoices.field.tax': 'podatek',
+    'changedInvoices.field.itemDiscountAmount': 'rabat na sztukę',
+    'changedInvoices.field.itemDiscountPercent': 'rabat',
+    'changedInvoices.field.description': 'opis',
+    'changedInvoices.field.pricingRule': 'reguła cenowa',
+    'changedInvoices.nothing': 'brak',
+    'changedInvoices.notes':
+      'Zwroty od tego czasu: {returns}. Porównaj je z tym, co naliczono: mogły oddać złą kwotę. Jeśli tak się stało, zapytaj księgowego.',
+    'changedInvoices.why.noApproval':
+      'Zaksięgowano ją bez zatwierdzenia w Pacioli, więc nie ma do czego jej przywrócić.',
+    'changedInvoices.why.notGenuine':
+      'Jej zatwierdzenie nie zgadza się z podpisem, więc Pacioli na nim nie polega. Faktura w postaci, w jakiej została wystawiona, mówi, ile naliczono. Poproś księgowego, żeby to sprawdził.',
+    'changedInvoices.why.keyReplaced':
+      'Pacioli nie może już sprawdzić zatwierdzenia tej faktury, zwykle dlatego, że klucz zatwierdzającego został od tego czasu wymieniony. Dlatego nie zmienia pozycji. Przy zwrocie towaru zwrot pokazuje naliczoną cenę. Rabat i podatek sprawdź samodzielnie.',
+    'changedInvoices.why.otherAmounts':
+      'Nie tylko ceny, rabaty i podatki różnią się od zatwierdzonych. Poproś księgowego, żeby to sprawdził.',
+    'changedInvoices.why.discountUnclear':
+      'Pacioli nie potrafi ustalić, czy rabat był kwotą, czy procentem. Poproś księgowego, żeby to sprawdził.',
+    'changedInvoices.why.tillOpen':
+      'Kasa wypłaciła już jej zwrot, a ta zmiana kasy nie jest zaksięgowana. Najpierw zamknij zmianę kasy i zatwierdź jej partię, a potem przywróć pozycje tutaj.',
+    'changedInvoices.why.nothingMoved':
+      'Jej pozycje są już takie, jak zatwierdzono.',
+    'changedInvoices.what':
+      'Wybrane faktury odzyskają zatwierdzone ceny, rabaty i podatki. Nic nie zostanie zaksięgowane, a ich sumy i księgi się nie zmienią.',
+    'changedInvoices.vat': 'Ewidencja i deklaracja VAT zmienią się za {months}',
+    'changedInvoices.vatFiled':
+      'Zmienił się też podatek w pozycji. Czy deklaracja za któryś z tych miesięcy lub jego kwartał została już złożona? Zanim przywrócisz pozycje, zapytaj księgowego.',
+    'changedInvoices.vatWrong':
+      'Jej podatek jest zły także w ewidencji i deklaracji VAT za {month}. Zapytaj księgowego, zanim złożysz tę deklarację, a jeśli już ją złożono, czy ją skorygować.',
+    'changedInvoices.reason': 'Powód (zapisany ze zmianą)',
+    'changedInvoices.needReason': 'Podaj powód.',
+    'changedInvoices.send': 'Przywróć pozycje faktur: {count}',
+    'changedInvoices.ownerOnly': 'Te pozycje może przywrócić tylko właściciel.',
+    'changedInvoices.done': 'Przywrócono pozycje faktur: {count}',
+    'changedInvoices.notDone': 'Nie przywrócono:',
+    'changedInvoices.after':
+      'Z tych faktur można znowu przyjmować zwroty. Jeśli masz już szkic zwrotu do którejś z nich, usuń go i przygotuj zwrot jeszcze raz.',
+    'changedInvoices.notice.title': 'Faktury ze zmienionymi pozycjami: {count}',
+    'changedInvoices.notice.text':
+      'Wcześniejsza wersja Pacioli zmieniła je po zaksięgowaniu. Przywróć pozycje, zanim przyjmiesz zwrot od klienta lub odeślesz coś dostawcy. Jeśli zmienił się podatek, zrób to także przed złożeniem deklaracji VAT.',
+    'changedInvoices.notice.open': 'Zobacz zmienione faktury',
+    'changedInvoices.here.title':
+      'Pozycje tej faktury zmieniono po zaksięgowaniu',
+    'changedInvoices.here.can':
+      'Zrobiła to wcześniejsza wersja Pacioli. Suma jest prawidłowa. Właściciel może przywrócić pozycje.',
+    'changedInvoices.here.cant':
+      'Zrobiła to wcześniejsza wersja Pacioli. Suma jest prawidłowa. Pozycji nie da się przywrócić: sprawdź kwotę każdego zwrotu.',
+    'returnNote.title': 'Sprawdź kwotę tego zwrotu',
+    'returnNote.above':
+      'Pozycje faktury, której dotyczy zwrot, zmieniono po jej zaksięgowaniu, więc kwota zwrotu może być zła. Przeczytaj uwagę, zanim zdecydujesz.',
     'keptVat.title': 'VAT z anulowanej faktury',
     'beforeItsBill.title': 'Data wcześniejsza niż faktura wprowadzona wcześniej',
     'beforeItsBill.titlePassed': 'Data wcześniejsza niż ruch towaru wprowadzony wcześniej',
@@ -10318,6 +10385,12 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_LINES_CHANGED':
+      'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Ceny w tej sprzedaży zmieniono po zapłacie, więc zwrot oddałby złą kwotę. Właściciel przywraca je na stronie Zmienione faktury. Potem zrób zwrot jeszcze raz.',
+    'till.refusal.returnLinesStay':
+      'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Ceny w tej sprzedaży zmieniono po zapłacie i nie da się ich przywrócić, więc nie można zwrócić jej części. Można zwrócić tutaj wszystko, co z niej zostało, jednym zwrotem. To, co klient zatrzymuje, jest wtedy nową sprzedażą, po dzisiejszej cenie. Jeśli to inna cena niż zapłacona, decyduje właściciel.',
+    'till.refusal.RETURN_NOT_EXACT':
+      'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Z tym zwrotem oddano by łącznie inną kwotę, niż zapłacono. Właściciel pyta księgowego, jak to zapisać.',
     'till.refusal.RETURN_OVER_SALE':
       'Na razie nic nie wypłacaj: nic nie zapisano. Tego towaru nie można zwrócić osobno, bo oddano by więcej, niż zostało ze sprzedaży. Zwróć wszystko, co z niej zostało, jednym zwrotem.',
     'till.refusal.returnOverEarlier':
@@ -12003,6 +12076,8 @@ export default language({
     'settings.log.action.set_s_corp_opening_aaa': "Ustawiono AAA na początek roku",
     'settings.log.action.set_shareholder_payroll_code': "Ustawiono kod płacowy: {name}",
     'settings.log.action.add_equity_group': 'Dodano grupę Kapitał własny: {name}',
+    'settings.log.action.put_lines_back':
+      'Przywrócono zatwierdzone pozycje faktury: {name}',
     'settings.log.action.answer_purchase_payment': 'Odpowiedziano o zapłacie faktury zakupu',
     'settings.log.action.answer_control_finding': 'Odpowiedziano na ustalenie kontroli',
     'settings.log.action.match_fixed_asset_entry': 'Dopasowano zapis do środka trwałego',

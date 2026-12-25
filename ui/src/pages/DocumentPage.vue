@@ -91,6 +91,8 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import ReturnNotice from '../components/ReturnNotice.vue';
+import type { ReturnNoteView } from '../../../agent-tools/viewTypes';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -162,6 +164,14 @@ const pointsSpent = computed(
 /** Issue 330: VAT a sale kept from its receipt's cancelled bill. */
 const keptVat = computed(
   () => doc.data.value?.document.keptVat as KeptVat | undefined
+);
+/** Issue 384. */
+const returnNote = computed(
+  () => doc.data.value?.document.returnNote as ReturnNoteView | undefined
+);
+const linesChanged = computed(
+  () =>
+    doc.data.value?.document.linesChanged as { canPutBack: boolean } | undefined
 );
 /** Issue 343: units a debit note took off, billed again. */
 const goodsBack = computed(
@@ -545,6 +555,31 @@ const printing = printState();
         v-if="goodsBack && (state === 'draft' || goodsBack.kind === 'bill')"
         :notes="[goodsBack]"
       />
+      <!-- Issue 384: what a draft return gives back beside what was charged;
+           a posted invoice whose lines an earlier version changed. -->
+      <ReturnNotice
+        v-if="state === 'draft' && returnNote"
+        :notes="[returnNote]"
+      />
+      <Notice
+        v-if="linesChanged"
+        level="attention"
+        :title="t('changedInvoices.here.title')"
+        data-test="document-lines-changed"
+      >
+        {{
+          t(
+            linesChanged.canPutBack
+              ? 'changedInvoices.here.can'
+              : 'changedInvoices.here.cant'
+          )
+        }}
+        <template #action
+          ><router-link :to="{ name: 'changed-invoices' }" class="link">{{
+            t('changedInvoices.notice.open')
+          }}</router-link></template
+        >
+      </Notice>
       <!-- Issue 287: a bill's VAT that is part of the cost. -->
       <VatInCostNotice
         v-if="vatInCost && (state === 'draft' || vatInCost.selfOwed)"

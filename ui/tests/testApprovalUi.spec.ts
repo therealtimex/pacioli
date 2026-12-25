@@ -1032,6 +1032,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       // issue 293 part 2: when a purchase bill was due, or how it was paid
       // (testPurchasePaymentAnswerRoute293).
       '/api/approvals/purchase-payment-answer',
+      // Issue 384: posted invoices' lines put back, owner only, posts nothing
+      // (testLinesPutBack384).
+      '/api/approvals/put-lines-back',
       '/api/approvals/request',
       // Issue 359: the owner's approval rules, owner only, decide nothing
       // (testRulesRoutes359).

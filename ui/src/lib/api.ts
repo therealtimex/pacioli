@@ -1996,6 +1996,23 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', 'api/approvals/loyalty-points-correction', body),
 
     /**
+     * Issue 384: the owner puts posted invoices' lines back to what was
+     * approved; each by itself, `why` for one that wasn't.
+     */
+    putLinesBack: (
+      token: string,
+      body: {
+        invoices: { schemaName: string; name: string }[];
+        reason: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{
+        invoices: { schemaName: string; name: string; why: string | null }[];
+      }>(token, 'POST', 'api/approvals/put-lines-back', body),
+
+    /**
      * Issue 237 round 3: sign off a period's findings as read (`digest`);
      * CONFLICT (FINDINGS_CHANGED, details.digest) when they changed since.
      */

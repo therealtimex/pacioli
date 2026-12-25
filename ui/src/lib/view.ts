@@ -41,6 +41,7 @@ import type {
   PaymentSettleView as PaymentSettle,
   RefundCheckView,
   ReplacementView as Replacement,
+  ReturnNoteView,
   RulesView,
 } from '../../../agent-tools/viewTypes';
 
@@ -668,6 +669,8 @@ export interface Batch extends RulesView {
   billedAgains?: BilledAgain[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
+  /** Issue 384: as an approval's, by document. */
+  returnNotes?: (ReturnNoteView & { name: string })[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -1151,6 +1154,8 @@ export interface Approval extends RulesView {
   billedAgain?: BilledAgain;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
+  /** Issue 384: agent-tools/returnNote.ts. */
+  returnNote?: ReturnNoteView;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: {
     fiscalYear: string;

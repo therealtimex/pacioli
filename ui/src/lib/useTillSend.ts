@@ -219,6 +219,12 @@ export function tillRefusalText(
         }
       );
   }
+  // Issue 384: a sale whose lines the owner can't put back either.
+  if (
+    err.code === 'RETURN_LINES_CHANGED' &&
+    (err.details as { canPutBack?: boolean } | null)?.canPutBack === false
+  )
+    return t('till.refusal.returnLinesStay');
   const earlier = earlierOverReturn(err);
   if (earlier) return t('till.refusal.returnOverEarlier', earlier);
   if (err.code === 'RETURN_REDEEMED_POINTS' && session.role !== 'cashier')

@@ -2942,6 +2942,8 @@ export default language({
       'Các phiên bản Pacioli trước đã tính sai các hóa đơn bán này trong tờ khai: {netBefore} chưa thuế và {vatBefore} thuế GTGT. Nay là {net} và {vat}. Nếu bạn đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển kỳ sau ở chỉ tiêu [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Các phiên bản Pacioli trước đã ghi một phần của các hóa đơn bán này vào sai chỉ tiêu trong tờ khai. Tổng số không đổi: {net} chưa thuế và {vat} thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này, hãy so từng chỉ tiêu với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không.',
+    'vatReturn.issue.TAX_PUT_BACK':
+      'Chủ doanh nghiệp đã khôi phục thuế trên các hóa đơn này về nội dung đã duyệt. Một phiên bản Pacioli trước đây đã thay đổi thuế sau khi ghi sổ, nên trước đó tờ khai này hiện số liệu khác. Nếu đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển sang kỳ sau ở [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Một kỳ trước đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38].',
     'vatReturn.changes.what':
@@ -8749,6 +8751,70 @@ export default language({
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',
     'keptVat.above':
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
+    'changedInvoices.title': 'Hóa đơn bị thay đổi',
+    'changedInvoices.intro':
+      'Các phiên bản Pacioli trước đây (đến 0.4.57) đã thay đổi các dòng của những hóa đơn này sau khi ghi sổ, lúc xuất hoặc nhận hàng. Tổng tiền và sổ sách vẫn đúng. Nhưng nếu trả lại một phần, số tiền hoàn sẽ sai. Hóa đơn nào khôi phục được thì hãy khôi phục các dòng trước.',
+    'changedInvoices.none': 'Không có hóa đơn đã ghi sổ nào bị thay đổi dòng.',
+    'changedInvoices.counts': 'Khôi phục được: {can}. Cần kiểm tra: {rest}.',
+    'changedInvoices.can': 'Khôi phục được',
+    'changedInvoices.rest': 'Cần kiểm tra',
+    'changedInvoices.showAll': 'Hiển thị tất cả {count}',
+    'changedInvoices.choose': 'Khôi phục {invoice}',
+    'changedInvoices.notYet': 'Chưa thể',
+    'changedInvoices.cant': 'Không khôi phục được',
+    'changedInvoices.line':
+      '{item}: {what} {approved} khi được duyệt, nay là {now}.',
+    'changedInvoices.field.rate': 'đơn giá',
+    'changedInvoices.field.tax': 'thuế',
+    'changedInvoices.field.itemDiscountAmount': 'chiết khấu mỗi đơn vị',
+    'changedInvoices.field.itemDiscountPercent': 'chiết khấu',
+    'changedInvoices.field.description': 'mô tả',
+    'changedInvoices.field.pricingRule': 'quy tắc giá',
+    'changedInvoices.nothing': 'không có',
+    'changedInvoices.notes':
+      'Đã trả hàng sau đó: {returns}. Hãy so với số tiền đã tính: các phiếu này có thể đã hoàn sai số tiền. Nếu có phiếu sai, hãy hỏi kế toán.',
+    'changedInvoices.why.noApproval':
+      'Hóa đơn được ghi sổ mà không qua phê duyệt trong Pacioli, nên không có gì để khôi phục theo.',
+    'changedInvoices.why.notGenuine':
+      'Phê duyệt của hóa đơn không khớp với chữ ký, nên Pacioli không dựa vào đó. Hóa đơn đã phát hành cho biết số tiền đã tính. Hãy nhờ kế toán xem lại.',
+    'changedInvoices.why.keyReplaced':
+      'Pacioli không còn kiểm tra được phê duyệt của hóa đơn này, thường là vì mã người duyệt đã được thay từ đó. Vì vậy các dòng được giữ nguyên. Khi có hàng trả lại, phiếu trả hiển thị số tiền hàng đã tính. Hãy tự kiểm tra chiết khấu và thuế.',
+    'changedInvoices.why.otherAmounts':
+      'Không chỉ đơn giá, chiết khấu và thuế khác với nội dung đã duyệt. Hãy nhờ kế toán xem lại.',
+    'changedInvoices.why.discountUnclear':
+      'Pacioli không xác định được chiết khấu là số tiền hay tỷ lệ phần trăm. Hãy nhờ kế toán xem lại.',
+    'changedInvoices.why.tillOpen':
+      'Quầy đã trả tiền cho một phiếu trả của hóa đơn này và ca đó chưa ghi sổ. Hãy đóng ca và duyệt lô của ca trước, rồi khôi phục các dòng tại đây.',
+    'changedInvoices.why.nothingMoved': 'Các dòng đã đúng như khi được duyệt.',
+    'changedInvoices.what':
+      'Các hóa đơn được chọn sẽ có lại đơn giá, chiết khấu và thuế đã được duyệt. Không ghi sổ thêm gì; tổng tiền và sổ sách giữ nguyên.',
+    'changedInvoices.vat': 'Bảng kê và tờ khai thuế GTGT thay đổi ở {months}',
+    'changedInvoices.vatFiled':
+      'Thuế trên dòng cũng đã bị thay đổi. Bạn đã nộp tờ khai của tháng nào trong số này, hoặc quý có tháng đó, chưa? Nếu rồi, hãy hỏi kế toán trước khi khôi phục.',
+    'changedInvoices.vatWrong':
+      'Thuế của hóa đơn này cũng sai trên bảng kê và tờ khai thuế GTGT {month}. Hãy hỏi kế toán trước khi nộp tờ khai đó; nếu đã nộp, hãy hỏi có cần khai bổ sung không.',
+    'changedInvoices.reason': 'Lý do (lưu cùng thay đổi)',
+    'changedInvoices.needReason': 'Hãy ghi lý do.',
+    'changedInvoices.send': 'Khôi phục các dòng của {count} hóa đơn',
+    'changedInvoices.ownerOnly':
+      'Chỉ chủ doanh nghiệp mới khôi phục được các dòng này.',
+    'changedInvoices.done': 'Đã khôi phục các dòng: {count} hóa đơn',
+    'changedInvoices.notDone': 'Chưa khôi phục:',
+    'changedInvoices.after':
+      'Có thể nhận trả hàng từ các hóa đơn này trở lại. Nếu đã lập phiếu trả nháp cho hóa đơn nào, hãy xóa bản nháp đó và lập lại.',
+    'changedInvoices.notice.title': 'Hóa đơn bị thay đổi dòng: {count}',
+    'changedInvoices.notice.text':
+      'Một phiên bản Pacioli trước đây đã thay đổi chúng sau khi ghi sổ. Hãy khôi phục các dòng trước khi nhận hàng khách trả hoặc trả hàng cho nhà cung cấp. Nếu thuế bị thay đổi, hãy làm việc này trước khi nộp tờ khai thuế GTGT.',
+    'changedInvoices.notice.open': 'Xem các hóa đơn bị thay đổi',
+    'changedInvoices.here.title':
+      'Các dòng của hóa đơn này đã bị thay đổi sau khi ghi sổ',
+    'changedInvoices.here.can':
+      'Do một phiên bản Pacioli trước đây. Tổng tiền vẫn đúng. Chủ doanh nghiệp có thể khôi phục các dòng.',
+    'changedInvoices.here.cant':
+      'Do một phiên bản Pacioli trước đây. Tổng tiền vẫn đúng. Không khôi phục được các dòng: hãy kiểm tra số tiền của từng phiếu trả hàng.',
+    'returnNote.title': 'Hãy kiểm tra số tiền của phiếu trả này',
+    'returnNote.above':
+      'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
     'keptVat.title': 'Thuế GTGT của hóa đơn đã hủy',
     'beforeItsBill.title': 'Có ngày trước hóa đơn đã nhập trước đó',
     'beforeItsBill.titlePassed': 'Có ngày trước lần xuất hoặc trả lại hàng đã ghi sổ trước đó',
@@ -9574,6 +9640,12 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_LINES_CHANGED':
+      'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Giá trên giao dịch này đã bị thay đổi sau khi khách trả tiền, nên phiếu trả sẽ hoàn sai số tiền. Chủ cửa hàng khôi phục giá trên trang Hóa đơn bị thay đổi. Sau đó hãy lập lại phiếu trả.',
+    'till.refusal.returnLinesStay':
+      'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Giá trên giao dịch này đã bị thay đổi sau khi khách trả tiền và không khôi phục được, nên không trả lại một phần được. Có thể trả lại toàn bộ phần còn lại trong một phiếu trả tại quầy này. Phần khách giữ lại khi đó là một lần bán mới, theo giá hôm nay. Nếu giá đó khác số tiền khách đã trả, chủ cửa hàng quyết định.',
+    'till.refusal.RETURN_NOT_EXACT':
+      'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Với phiếu trả này, tổng số tiền hoàn của giao dịch sẽ không đúng bằng số khách đã trả. Chủ cửa hàng hỏi kế toán cách ghi nhận.',
     'till.refusal.RETURN_OVER_SALE':
       'Đừng hoàn tiền vội: chưa ghi nhận gì. Không thể trả riêng các món này, vì như vậy sẽ hoàn nhiều hơn số còn lại của giao dịch. Hãy trả hết phần còn lại trong một phiếu trả hàng.',
     'till.refusal.returnOverEarlier':
@@ -11143,6 +11215,8 @@ export default language({
     'settings.log.action.set_s_corp_opening_aaa': "Đã đặt AAA đầu năm",
     'settings.log.action.set_shareholder_payroll_code': "Đã đặt mã trong bảng lương: {name}",
     'settings.log.action.add_equity_group': 'Đã thêm nhóm Vốn chủ sở hữu: {name}',
+    'settings.log.action.put_lines_back':
+      'Đã khôi phục các dòng hóa đơn theo nội dung đã duyệt: {name}',
     'settings.log.action.answer_purchase_payment': 'Đã trả lời về việc thanh toán hóa đơn mua',
     'settings.log.action.answer_control_finding': 'Đã trả lời phát hiện kiểm soát',
     'settings.log.action.match_fixed_asset_entry': 'Đã khớp bút toán với tài sản cố định',
