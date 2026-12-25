@@ -471,6 +471,40 @@ withCompany(
 );
 
 withCompany(
+  "392: an entry whose money can't be told still counts once cancelled",
+  async (t, c) => {
+    const bank = await c.leaf({ accountType: 'Bank' });
+    const expense = await c.leaf({ rootType: 'Expense' });
+    await c.rules(
+      week([c.lan], '500', { schemaName: 'JournalEntry', action: 'submit' })
+    );
+    const entry = async () => {
+      const name = await c.journal([expense, 300, 0], [bank, 0, 300]);
+      return { name, id: await c.ask(name, 'JournalEntry') };
+    };
+    const old = await entry();
+    await c.decide(old.id);
+    await c.post(old.name, 'JournalEntry');
+    // As an older file has it: the request kept no posting and no amount.
+    await c
+      .knex('AgentApproval')
+      .where({ name: old.id })
+      .update({ posting: null, countedAmount: null });
+    await c.decide(await c.ask(old.name, 'JournalEntry', { action: 'cancel' }));
+    await c.tool('cancel_document', {
+      schemaName: 'JournalEntry',
+      name: old.name,
+    });
+    const [applies] = (await c.view((await entry()).id)).rulesApply ?? [];
+    t.deepEqual(
+      applies?.together?.documents?.map((d: Any) => [d.name, d.state]),
+      [[old.name, 'cancelled']],
+      'out not known: counts, as cancelled'
+    );
+  }
+);
+
+withCompany(
   '392: a payment posted in a batch still counts once cancelled',
   async (t, c) => {
     const { pay, of } = pays(c);

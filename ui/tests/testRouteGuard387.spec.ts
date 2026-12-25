@@ -12,7 +12,7 @@ import type { GuardState } from '../src/lib/routeGuard';
 import { guard } from '../src/lib/routeGuard';
 import type { Role } from '../src/lib/session';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle } from './sfc';
+import { forgetCompiled, forgetPageMocks, mountPage, settle } from './sfc';
 
 /** The app's pages, by name, with a path to each (params filled in). */
 const routes = new Map(
@@ -312,4 +312,52 @@ test('issue 387: while main is refused the sign-in page says why, the form under
     open.unmount();
   }
   t.end();
+});
+
+test('issue 387: the other companies’ line only when the server counts more than one', async (t) => {
+  // The real setupGate this time (518a791c, v0.4.60): what /health says
+  // decides it. Compiled afresh for each, as setupGate asks once.
+  const shown: Record<string, number> = {};
+  // The test above mocked setupGate for this file: no page is mounted now,
+  // so forget that, and load the real one afresh under the mock each time
+  // (it asks /health once).
+  forgetPageMocks();
+  const gate = require.resolve('../src/lib/setupGate');
+  for (const companies of [undefined, 1, 2] as const) {
+    forgetCompiled();
+    delete require.cache[gate];
+    const p = await mountPage(path.join(__dirname, '../src/pages/SignIn.vue'), {
+      route: '/signin',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            health: async () => ({
+              mainRefused: { code: 'newer_file', reason: 'newer_file' },
+              ...(companies === undefined ? {} : { companies }),
+            }),
+          },
+          token: () => '',
+          handleError: () => undefined,
+        },
+      },
+    });
+    try {
+      await settle();
+      t.equal(
+        p.byTest('signin-main-refused').length,
+        1,
+        `${companies}: refused`
+      );
+      shown[String(companies)] = p.byTest('signin-main-refused-others').length;
+    } finally {
+      p.unmount();
+    }
+  }
+  forgetCompiled();
+  delete require.cache[gate];
+  t.deepEqual(
+    shown,
+    { undefined: 0, 1: 0, 2: 1 },
+    'no count, or main alone: not shown; another company: shown'
+  );
 });
