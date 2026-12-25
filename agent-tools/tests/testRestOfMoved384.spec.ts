@@ -348,6 +348,9 @@ test('a wrong return of one item, made up for on another', async (t) => {
         `${label}: the approval says what is on the wrong one: ${l}`
       );
     }
+    rest.postedBases = () => Promise.reject(new Error('a fault'));
+    const unchecked = await returnNote(rest);
+    t.match(unchecked!.words.en, /couldn't check/, `${label}: a fault is said`);
   }
 });
 

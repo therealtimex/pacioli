@@ -77,6 +77,12 @@ const NETTED: Record<
     `Suma i podatek są prawidłowe, ale w ${notes} oddano złą kwotę za ${from}, a ten zwrot wyrównuje ją na ${to}: ${amount} jest w złej z tych dwóch pozycji${taxes ? ', także w kwotach przed podatkiem dla każdej stawki' : ''}. Poproś księgowego o korektę.`,
 };
 
+const UNCHECKED = (invoice: string): ReturnNote['words'] => ({
+  en: `Pacioli couldn't check whether an earlier return of ${invoice} gave back a wrong amount for one of its items. Compare the returns with ${invoice}, item by item, before you approve this one.`,
+  vi: `Pacioli không kiểm tra được liệu một phiếu trả trước của ${invoice} có hoàn sai số tiền cho mặt hàng nào không. Hãy đối chiếu các phiếu trả với ${invoice} theo từng mặt hàng trước khi duyệt phiếu này.`,
+  pl: `Pacioli nie mogło sprawdzić, czy wcześniejszy zwrot z ${invoice} nie oddał złej kwoty za którąś z pozycji. Zanim zatwierdzisz ten zwrot, porównaj zwroty z ${invoice}, pozycja po pozycji.`,
+});
+
 const NOT_COUNTED: Record<
   Lang,
   (entry: string, notes: string, why: string) => string
@@ -141,18 +147,21 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   // All of it, and exactly what was charged: nothing to compare.
   if (sums?.given.eq(sums.total)) {
     const linked = await entriesLinked(ret);
-    const netted = await nettedLines(ret);
+    // Only words: a fault in them never keeps the approval's page from opening.
+    const netted = await nettedLines(ret).catch(() => 'unchecked' as const);
     if (!netted && !linked?.counted.length && !linked?.not.length) return null;
+    const lines = netted === 'unchecked' ? null : netted;
     const { counted, not } = linked ?? { counted: [], not: [] };
     const its = counted.map(({ name }) => name).join(', ');
     const of = [...new Set(counted.flatMap((e) => e.notes))].join(', ');
     const say = (lang: Lang, counts: string) =>
       [
         ...(its ? [counts] : []),
-        ...(netted?.pairs ?? []).map(({ amount, from, to, taxes }) =>
+        ...(netted === 'unchecked' ? [UNCHECKED(invoice)[lang]] : []),
+        ...(lines?.pairs ?? []).map(({ amount, from, to, taxes }) =>
           NETTED[lang](
-            money(amount, netted!.inBooks ? books : currency)[lang],
-            netted!.notes.join(', '),
+            money(amount, lines!.inBooks ? books : currency)[lang],
+            lines!.notes.join(', '),
             from,
             to,
             taxes
