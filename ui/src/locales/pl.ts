@@ -6251,13 +6251,13 @@ export default language({
     'rules.who.some':
       'Zatwierdza jedna z osób: {people}',
     'rules.together.one':
-      'Sumowane z innymi w ciągu {count} dnia',
+      'Sumowane z innymi, z datą lub prośbą o zatwierdzenie w ciągu {count} dnia od siebie',
     'rules.together.few':
-      'Sumowane z innymi w ciągu {count} dni',
+      'Sumowane z innymi, z datą lub prośbą o zatwierdzenie w ciągu {count} dni od siebie',
     'rules.together.many':
-      'Sumowane z innymi w ciągu {count} dni',
+      'Sumowane z innymi, z datą lub prośbą o zatwierdzenie w ciągu {count} dni od siebie',
     'rules.together.other':
-      'Sumowane z innymi w ciągu {count} dnia',
+      'Sumowane z innymi, z datą lub prośbą o zatwierdzenie w ciągu {count} dnia od siebie',
     'rules.togetherNot':
       'Każdy dokument liczy się osobno',
     'rules.list':
@@ -6331,7 +6331,7 @@ export default language({
     'rules.form.days':
       'W ciągu ilu dni',
     'rules.form.daysHelp':
-      'Tego samego klienta lub dostawcy. Bez niego: na tym samym koncie bankowym lub kasowym albo tego samego towaru. Dzięki temu jednej płatności dla nich nie da się w tych dniach podzielić na kilka małych.',
+      'Tego samego klienta lub dostawcy. Bez niego: na tym samym koncie bankowym lub kasowym albo tego samego towaru. Dzięki temu jednej płatności dla nich nie da się w tych dniach podzielić na kilka małych. Dokument sumuje się z tymi, których data lub prośba o zatwierdzenie jest w tych dniach od niego, więc wpisy z całego miesiąca, o których zatwierdzenie poproszono jednego dnia, sumują się razem.',
     'rules.form.who':
       'Kto może zatwierdzać',
     'rules.form.whoHelp':
@@ -7068,13 +7068,13 @@ export default language({
     'rules.request.above':
       'Reguła {rule}: powyżej {amount}',
     'rules.request.together.one':
-      'Sumowane z {count} innym dokumentem ({of}), dni: {days}. Razem {sum}',
+      'Sumowane z {count} innym dokumentem ({of}) z datą lub prośbą o zatwierdzenie nie dalej od tego niż o tyle dni: {days}. Razem {sum}',
     'rules.request.together.few':
-      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+      'Sumowane z {count} innymi dokumentami ({of}) z datą lub prośbą o zatwierdzenie nie dalej od tego niż o tyle dni: {days}. Razem {sum}',
     'rules.request.together.many':
-      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+      'Sumowane z {count} innymi dokumentami ({of}) z datą lub prośbą o zatwierdzenie nie dalej od tego niż o tyle dni: {days}. Razem {sum}',
     'rules.request.together.other':
-      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+      'Sumowane z {count} innymi dokumentami ({of}) z datą lub prośbą o zatwierdzenie nie dalej od tego niż o tyle dni: {days}. Razem {sum}',
     'rules.request.togetherUnknown':
       'Nie dało się zsumować innych dokumentów ({of}), więc ten liczy się jako powyżej kwoty',
     'rules.request.state.posted':

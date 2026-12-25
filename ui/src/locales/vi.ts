@@ -5787,7 +5787,7 @@ export default language({
     'rules.who.some':
       'Một trong những người này duyệt: {people}',
     'rules.together.other':
-      'Cộng gộp với các chứng từ khác trong vòng {count} ngày',
+      'Cộng gộp với các chứng từ khác có ngày chứng từ hoặc ngày đề nghị duyệt cách nhau không quá {count} ngày',
     'rules.togetherNot':
       'Mỗi chứng từ tính riêng',
     'rules.list':
@@ -5856,7 +5856,7 @@ export default language({
     'rules.form.days':
       'Trong vòng bao nhiêu ngày',
     'rules.form.daysHelp':
-      'Của cùng khách hàng hoặc nhà cung cấp. Nếu không có: cùng tài khoản ngân hàng hoặc tiền mặt, hoặc cùng mặt hàng. Nhờ vậy, trong số ngày đó, một khoản trả cho họ không thể chia thành nhiều khoản nhỏ.',
+      'Của cùng khách hàng hoặc nhà cung cấp. Nếu không có: cùng tài khoản ngân hàng hoặc tiền mặt, hoặc cùng mặt hàng. Nhờ vậy, trong số ngày đó, một khoản trả cho họ không thể chia thành nhiều khoản nhỏ. Một chứng từ được cộng gộp với các chứng từ có ngày chứng từ hoặc ngày đề nghị duyệt trong số ngày đó tính từ nó, nên các bút toán của cả tháng được đề nghị duyệt cùng một ngày sẽ cộng gộp với nhau.',
     'rules.form.who':
       'Ai được duyệt',
     'rules.form.whoHelp':
@@ -6569,7 +6569,7 @@ export default language({
     'rules.request.above':
       'Quy tắc {rule}: trên {amount}',
     'rules.request.together.other':
-      'Cộng gộp với {count} chứng từ khác của {of} trong vòng {days} ngày: tổng cộng {sum}',
+      'Cộng gộp với {count} chứng từ khác của {of} có ngày chứng từ hoặc ngày đề nghị duyệt cách chứng từ này không quá {days} ngày: tổng cộng {sum}',
     'rules.request.togetherUnknown':
       'Không cộng gộp được các chứng từ khác của {of}, nên chứng từ này được tính là vượt số tiền',
     'rules.request.state.posted':

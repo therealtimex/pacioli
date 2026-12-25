@@ -219,7 +219,7 @@ test('359 page: the rules in force, in words', async (t) => {
   const page = await open(server(RULES));
   try {
     t.deepEqual(page.byTest('rule-words').slice(0, 2).map(linesOf), [
-      'Rule R1 | Posting: Payment made | Above 50,000,000 VND | Approved by one of: You (the owner), Mai Sample | Added up with others within 7 days',
+      'Rule R1 | Posting: Payment made | Above 50,000,000 VND | Approved by one of: You (the owner), Mai Sample | Added up with others dated or asked for within 7 days of each other',
       'Rule R2 | Cancelling: Everything that posts | Any amount | Approved only by: You (the owner)',
     ]);
     t.equal(page.byTest('rules-check').length, 0, 'nothing to save');
@@ -942,7 +942,7 @@ test('359 request: which rules, what was counted, who can approve', async (t) =>
   const one = await shown(ON_REQUEST);
   for (const said of [
     'Rule R1: above 50,000,000',
-    'Added up with 1 other document of Sample Supplies within 7 days: 65,000,000',
+    'Added up with 1 other document of Sample Supplies, dated or asked for within 7 days of it: 65,000,000',
     'Payment PAY-1019',
     '(posted)',
     'Counted: the payment, 30,000,000',

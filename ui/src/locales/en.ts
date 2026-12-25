@@ -5918,9 +5918,9 @@ export default language({
     'rules.who.some':
       'Approved by one of: {people}',
     'rules.together.one':
-      'Added up with others within {count} day',
+      'Added up with others dated or asked for within {count} day of each other',
     'rules.together.other':
-      'Added up with others within {count} days',
+      'Added up with others dated or asked for within {count} days of each other',
     'rules.togetherNot':
       'Each document counts by itself',
     'rules.list':
@@ -5990,7 +5990,7 @@ export default language({
     'rules.form.days':
       'Within so many days',
     'rules.form.daysHelp':
-      'With the same customer or supplier. Without one: on the same bank or cash account, or of the same item. So one payment to them can’t be made as several small ones within those days.',
+      'With the same customer or supplier. Without one: on the same bank or cash account, or of the same item. So one payment to them can’t be made as several small ones within those days. A document is added up with those dated or asked for within those days of it, so entries of a whole month asked for on one day add up together.',
     'rules.form.who':
       'Who can approve',
     'rules.form.whoHelp':
@@ -6711,9 +6711,9 @@ export default language({
     'rules.request.above':
       'Rule {rule}: above {amount}',
     'rules.request.together.one':
-      'Added up with {count} other document of {of} within {days} days: {sum} together',
+      'Added up with {count} other document of {of}, dated or asked for within {days} days of it: {sum} together',
     'rules.request.together.other':
-      'Added up with {count} other documents of {of} within {days} days: {sum} together',
+      'Added up with {count} other documents of {of}, dated or asked for within {days} days of it: {sum} together',
     'rules.request.togetherUnknown':
       'The other documents of {of} couldn’t be added up, so this counts as above the amount',
     'rules.request.state.posted':

@@ -83,7 +83,7 @@ withCompany('359: two payments to one party', async (t, c) => {
   t.equal(e.code, 'RULE_NOT_MET');
   t.ok(
     e.message.includes(
-      `together with ${one.name}, also Seller within 7 days: $ 600.00`
+      `together with ${one.name}, also Seller, dated or asked for within 7 days of it: $ 600.00`
     ),
     e.message
   );

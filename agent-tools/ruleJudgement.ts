@@ -342,7 +342,7 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
     count > names.length ? ` and ${count - names.length} more` : ''
   }, ${by.by === 'party' ? 'also' : `also on ${by.by}`} ${
     by.of
-  } within ${days} days: ${
+  }, dated or asked for within ${days} days of it: ${
     sum !== null
       ? money(sum)
       : reason
