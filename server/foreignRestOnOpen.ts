@@ -8,7 +8,8 @@
  * cent away from what they posted.
  *
  * An approval given with a passkey can't be checked while the passkeys are
- * damaged (issue 360): the return is left as it is until they are repaired.
+ * damaged (issue 360), and none can without the approver's key: the return is
+ * left as it is until they are repaired, or the key is there.
  *
  * It only fills empty values, so no backup is taken: no value that existed is
  * changed, and no ledger row is touched. It never stops the open; what fails
@@ -16,11 +17,13 @@
  */
 import type { Fyo } from 'fyo';
 import { restoreForeignRest } from 'models/baseModels/Invoice/foreignRest';
+import { approverToken } from '../agent-tools/approvals';
 import { signedBy } from '../agent-tools/linesPutBack';
 
 /** Returns the documents filled. */
 export const fillForeignRest = (fyo: Fyo): Promise<string[]> =>
   restoreForeignRest(fyo, async (approval) => {
+    if (!approverToken()) return null;
     const signature = await signedBy(fyo, approval);
     return signature === 'passkeysDamaged' ? null : signature === 'valid';
   });

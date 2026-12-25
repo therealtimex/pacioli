@@ -95,7 +95,7 @@ import {
   validateForeignInvoice,
 } from './foreignInvoice';
 import type { ForeignRest } from './foreignInvoice';
-import { foreignRestOf } from './foreignRest';
+import { foreignRestOf, NONE } from './foreignRest';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -832,7 +832,10 @@ export abstract class Invoice extends Transactional {
     // #122: the posted discount reads the tax base state.
     await this.loadTaxBase();
     if (this.submitted && this._submitting && this.fieldMap.foreignRest)
-      this.foreignRest = foreignRestText(this.fyo, this._foreignRest ?? null);
+      // An empty text: a return that took nothing (foreignRest.ts).
+      this.foreignRest =
+        foreignRestText(this.fyo, this._foreignRest ?? null) ??
+        (this.isReturn && this.isMultiCurrency ? NONE : null);
     await this.validateDiscountAccount();
     await validateBatch(this);
     await this._validatePricingRule();

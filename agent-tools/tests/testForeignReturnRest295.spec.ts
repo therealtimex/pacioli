@@ -115,7 +115,7 @@ for (const purchase of [false, true])
     t.deepEqual(await c.left(names([sale, ...back])), {}, 'nothing is left');
     t.deepEqual(
       back.map((d) => d.foreignRest ?? null),
-      [null, null, '{"lines":{"0":"0.01"},"taxes":{}}'],
+      ['', '', '{"lines":{"0":"0.01"},"taxes":{}}'],
       'only the last one kept anything'
     );
     const open = [sale, ...back].map(async (d) =>
@@ -159,7 +159,7 @@ for (const purchase of [false, true])
       'the third takes a đồng of the goods and one of their 10% VAT'
     );
     docs.push(await c.postReturn(sale, null));
-    t.equal(docs[4].foreignRest ?? null, null, 'the 8% goods leave nothing');
+    t.equal(docs[4].foreignRest, '', 'the 8% goods leave nothing');
     t.deepEqual(await c.left(names(docs)), {}, 'every account is at zero');
     await c.fyo.close();
     t.end();
@@ -248,9 +248,39 @@ test('issue 295: the opening fills only what rounding explains', async (t) => {
       });
     }
   };
+  // Which returns' ledger rows an opening reads.
+  const looksAt = async () => {
+    const read = c.fyo.db.getAllRaw.bind(c.fyo.db);
+    const looked = new Set<string>();
+    c.fyo.db.getAllRaw = ((table: string, options: Any) => {
+      if (table === 'AccountingLedgerEntry')
+        for (const name of [options.filters.referenceName].flat(2))
+          if (name !== 'in') looked.add(name);
+      return read(table, options);
+    }) as Any;
+    try {
+      const filled = await fillForeignRest(c.fyo);
+      return { filled, looked: [...looked].sort() };
+    } finally {
+      c.fyo.db.getAllRaw = read as Any;
+    }
+  };
+  const all = names(docs.slice(1));
+  t.deepEqual(await looksAt(), { filled: [], looked: [] }, 'posted here: told');
+  for (const name of all)
+    await c.fyo.db.update(last.schemaName, { name, foreignRest: null });
+  t.deepEqual(
+    await looksAt(),
+    { filled: [last.name], looked: [...all].sort() },
+    'from an older version: each once'
+  );
+  t.deepEqual(await looksAt(), { filled: [], looked: [] }, 'and not again');
   await lose();
   await shift(0.5);
-  t.deepEqual(await fillForeignRest(c.fyo), [], 'left empty, not hidden');
+  for (const what of ['left empty, not hidden', 'and looked at again']) {
+    const { filled, looked } = await looksAt();
+    t.deepEqual([filled, looked.includes(last.name!)], [[], true], what);
+  }
   await shift(-0.5);
   t.deepEqual(await fillForeignRest(c.fyo), [last.name], 'put right: filled');
   await c.fyo.close();
@@ -274,7 +304,7 @@ for (const purchase of [false, true])
       back.map(() => -6),
       'each gives back 0.06, the last one too'
     );
-    t.equal(back[19].foreignRest ?? null, null, 'it takes nothing');
+    t.equal(back[19].foreignRest, '', 'it takes nothing');
     // Ten: 0.56 less 9 x 0.06 is 0.02, which the last one can be.
     const ten = await c.sell([{ quantity: 10, rate: 0.05 }], 1.1115, {
       purchase,
@@ -291,8 +321,8 @@ for (const purchase of [false, true])
     let last13 = thirteen;
     for (let i = 0; i < 13; i++) last13 = await c.postReturn(thirteen, [1]);
     t.deepEqual(
-      [c.units(last13.baseGrandTotal), last13.foreignRest ?? null],
-      [-6, null],
+      [c.units(last13.baseGrandTotal), last13.foreignRest],
+      [-6, ''],
       'of thirteen the last is 0.06 too, not 0.00'
     );
     // Beside another line: the small one can't, so neither line does.
@@ -306,7 +336,7 @@ for (const purchase of [false, true])
     );
     const both: Invoice[] = [];
     for (let i = 0; i < 20; i++) both.push(await c.postReturn(two, [1, 1]));
-    t.equal(both[19].foreignRest ?? null, null, 'all or nothing');
+    t.equal(both[19].foreignRest, '', 'all or nothing');
     t.deepEqual(
       sorted(await c.ledger(names([both[19]]))),
       sorted(await c.ledger(names([both[0]]))),

@@ -62,6 +62,8 @@ interface Row {
 
 const EPSILON = 1e-9;
 const DISCOUNT = 'discount';
+/** Stored for a posted return that took nothing; null: not told yet. */
+export const NONE = '';
 
 const lineKey = (row: Record<string, unknown>) =>
   JSON.stringify([
@@ -327,13 +329,17 @@ function less(a: Nets, b: Nets): Nets {
  * that hold more than their rows at the rate, or whose approval says so. A
  * file that no older Pacioli has opened has none of them.
  *
+ * One that took nothing gets an empty text: told, so that no later opening
+ * looks at it again. A new posting has it from the start. An older version
+ * drops the field, and then each is looked at once more.
+ *
  * No other field and no ledger row changes. Returns the documents filled.
  */
 export async function restoreForeignRest(
   fyo: Fyo,
   isGenuine: (approval: PostedWith) => Promise<boolean | null>
 ): Promise<string[]> {
-  const found: { schemaName: string; name: string; foreignRest: string }[] = [];
+  const told: { schemaName: string; name: string; foreignRest: string }[] = [];
   for (const schemaName of [
     ModelNameEnum.SalesInvoice,
     ModelNameEnum.PurchaseInvoice,
@@ -353,19 +359,23 @@ export async function restoreForeignRest(
       })) as unknown as PostedReturn[]
     ).filter((r) => r.returnAgainst && isForeignCurrencyDoc(fyo, r.currency));
     const names = returns.map((r) => r.name);
-    for (const name of new Set([
+    const look = new Set([
       ...(await signedToTake(fyo, schemaName, names)),
       ...(await notAtTheRate(fyo, schemaName, returns)),
-    ])) {
-      const foreignRest = await restOf(fyo, schemaName, name, isGenuine);
-      if (foreignRest) found.push({ schemaName, name, foreignRest });
+    ]);
+    for (const name of names) {
+      const foreignRest = look.has(name)
+        ? await restOf(fyo, schemaName, name, isGenuine)
+        : NONE;
+      if (foreignRest !== null) told.push({ schemaName, name, foreignRest });
     }
   }
-  if (found.length)
+  if (told.length)
     await withDbTransaction(fyo, async () => {
-      for (const { schemaName, name, foreignRest } of found)
+      for (const { schemaName, name, foreignRest } of told)
         await fyo.db.update(schemaName, { name, foreignRest });
     });
+  const found = told.filter((f) => f.foreignRest !== NONE);
   // Read before it was filled, a return may be kept there as not told.
   if (found.length) clearPostedReadingCaches();
   return found.map((f) => f.name);
@@ -464,7 +474,7 @@ async function notAtTheRate(
   return out;
 }
 
-/** The text to keep for a posted return; null: at the rate, or not told yet. */
+/** The text to keep for a posted return; NONE: at the rate. Null: not told yet. */
 async function restOf(
   fyo: Fyo,
   schemaName: string,
@@ -519,7 +529,7 @@ async function restOf(
   if (genuine === null) return null;
   if (approval && genuine) {
     const { foreignRest } = approval.snapshot;
-    if (!foreignRest) return null;
+    if (!foreignRest) return NONE;
     const signed = readForeignRest(fyo, JSON.stringify(foreignRest));
     const text = foreignRestText(fyo, signed);
     if (text && (await posts(text))) return text;
@@ -527,12 +537,14 @@ async function restOf(
 
   // Which way it took its discount off can be told by its ledger rows, and
   // those don't tell while this is missing (wayItsLedgerTells): each is tried.
+  let nothing = false;
   for (const way of [undefined, 'spread', 'old'] as const) {
     const tried = await load();
     tried._postingWay = way;
     const over = less(ledger, await posting(tried, false));
     if (!over.size) {
-      if (way === undefined) return null;
+      if (way === undefined) return NONE;
+      nothing = true;
       continue;
     }
     // Issue 276: one whose total was the same at both rates can have posted
@@ -565,7 +577,7 @@ async function restOf(
       const net = asDebit(gap, row);
       other.set(key, other.get(key)?.add(net) ?? net);
     }
-    if (!less(over, other).size) return null;
+    if (!less(over, other).size) return NONE;
 
     const rest: ForeignRest = { lines: {}, taxes: {} };
     const placed = [...over].every(([key, net]) => {
@@ -585,7 +597,8 @@ async function restOf(
     const text = foreignRestText(fyo, rest);
     if (text && (await posts(text))) return text;
   }
-  return null;
+  // More than rounding explains: not told, so it is looked at again.
+  return nothing ? NONE : null;
 }
 
 /**

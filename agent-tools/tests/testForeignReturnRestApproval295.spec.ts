@@ -244,7 +244,7 @@ test('issue 295: nothing but its posting sets it', async (t) => {
   await draft.submit();
   t.deepEqual(
     [await c.rest(one), await c.cents(one)],
-    [null, -1112],
+    ['', -1112],
     'nor at its posting'
   );
   const no = await why(() =>
@@ -434,7 +434,7 @@ test('issue 295: a posted one’s approval, once an older version dropped it', a
   process.env.PACIOLI_APPROVER_TOKEN = 'another-approver-key-of-this-company';
   t.equal(await filledWith(first), lineTwo, 'another key now: the ledger');
   delete process.env.PACIOLI_APPROVER_TOKEN;
-  t.equal(await filledWith(first), lineTwo, 'no key: the ledger');
+  t.equal(await filledWith(first), null, 'no key: it waits');
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
 
   const last = posted['the last of two lines on one account'][2];
@@ -450,8 +450,8 @@ test('issue 295: a posted one’s approval, once an older version dropped it', a
   // Others for the same return that it wasn't posted with, never used.
   for (const [of, lines, says, what] of [
     [first, { 1: '0.01' }, lineOne, 'says another line'],
-    [none, { 0: '0.01', 1: '-0.01' }, null, 'says a cent; its own none'],
-  ] as [string, Any, string | null, string][]) {
+    [none, { 0: '0.01', 1: '-0.01' }, '', 'says a cent; its own none'],
+  ] as [string, Any, string, string][]) {
     const used = await approvalOf(of);
     for (const other of ['0 before', 'z after'])
       await db.insert('AgentApproval', {
@@ -471,10 +471,10 @@ test('issue 295: a posted one’s approval, once an older version dropped it', a
   const { foreignRest: _, ...nothing } = JSON.parse(took);
   const tooMuch = { largest: '0.05', lines: { 0: '0.05' }, taxes: {} };
   for (const [what, genuine, content, says] of [
-    ['none', true, nothing, null],
+    ['none', true, nothing, ''],
     ['none, not genuine', false, nothing, lineTwo],
     ['too much', true, { ...nothing, foreignRest: tooMuch }, lineTwo],
-  ] as [string, boolean, Any, string | null][]) {
+  ] as [string, boolean, Any, string][]) {
     await db.update('AgentApproval', {
       name: id,
       snapshot: JSON.stringify(content),
@@ -624,7 +624,7 @@ test('issue 295: only rounding is taken', async (t) => {
   }
   t.deepEqual(
     [await c.rest(three), await c.cents(three)],
-    [null, -1112],
+    ['', -1112],
     'more than rounding: it posts as its rows are, and hides nothing'
   );
   await c.fyo.close();
@@ -682,7 +682,7 @@ for (const purchase of [false, true])
         const { largest, ...signed } = asked[i].foreignRest ?? {};
         if (largest) took++;
         const kept = await c.rest(name);
-        if (JSON.stringify(largest ? signed : null) !== (kept ?? 'null'))
+        if ((largest ? JSON.stringify(signed) : '') !== kept)
           wrong.push(`#${n} ${name}: ${JSON.stringify(signed)}, kept ${kept}`);
       }
       const net = await c.net(invoice.name!, ...names);
