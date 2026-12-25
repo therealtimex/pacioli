@@ -15,6 +15,12 @@
  *   since (issue 384) keeps its rate. Before the company had rules, whoever
  *   could approve could approve everything: a document posted then, or a
  *   decision made then, counts for every rule.
+ * - **A rule that asks for a passkey** (issue 360) is there because a program
+ *   may have the approver key, and a document below its limit needs no
+ *   passkey. So only a decision that meets that rule as it is now gives it a
+ *   rate: with a passkey that still counts, and none from before the rules.
+ *   The others above may raise that rate, never give it: leaving them out
+ *   could lower it, as the highest counts.
  * - **Posted documents:** not cancelled ones, not the document being judged
  *   and none of the same batch, so a batch can't move its own count.
  * - **Two windows,** the 30 days up to the document's date and the 30 days
@@ -54,6 +60,10 @@ import {
 import type { Units } from './decimal';
 import { abs, formatUnits, parseUnits, SCALE, ZERO } from './decimal';
 import { companyCurrency } from './helpers';
+import { passkeyOfDecision } from './passkeyDecision';
+import { readPasskeysAgain } from './passkeys';
+import type { Decided } from './ruleJudgement';
+import { whatWasApproved } from './ruleJudgement';
 
 /** How far below the books' rate a count may be (A.2) and B's warning. */
 export const RATE_TOLERANCE_PERCENT = 5n;
@@ -75,8 +85,16 @@ interface Decider {
   approverCredential: string | null;
   rulesVersion: number | null;
   decidedAt: string | null;
-  /** The signed content of the document, or null if it doesn't verify. */
-  signed: () => Promise<Record<string, unknown> | null>;
+  /** Whether it names a passkey; `usablePasskey` says whether that counts. */
+  passkey: boolean;
+  /** What was signed of the document, or null if it doesn't verify. */
+  signed: () => Promise<Signed | null>;
+}
+
+interface Signed {
+  content: Record<string, unknown>;
+  /** The approval or the batch. */
+  by: Decided;
 }
 
 interface Candidate {
@@ -93,6 +111,8 @@ interface Candidate {
 /** What a rule asks of a rate's document: its list of approvers. */
 export interface RateRule {
   approvers: readonly string[];
+  passkey?: boolean;
+  deviceBound?: boolean;
 }
 
 const key = (schemaName: string, name: string) => `${schemaName}\u0000${name}`;
@@ -226,6 +246,7 @@ async function readDecisions(fyo: Fyo): Promise<Map<string, Decider[]>> {
     'approverCredential',
     'rulesVersion',
     'decidedAt',
+    'passkey',
   ];
   for (const r of (await fyo.db.getAllRaw(AGENT_APPROVAL, {
     fields: [...fields, 'referenceType', 'referenceName', 'action'],
@@ -258,7 +279,11 @@ async function readDecisions(fyo: Fyo): Promise<Map<string, Decider[]>> {
     const k = key(String(i.referenceType), String(i.referenceName));
     add(k, {
       ...deciderOf(batchOf.get(id)!),
-      signed: async () => (await verified.get(id)!())?.get(k) ?? null,
+      signed: async () => {
+        const batch = await verified.get(id)!();
+        const content = batch?.contents.get(k);
+        return batch && content ? { content, by: batch.by } : null;
+      },
     });
   }
   return by;
@@ -269,24 +294,33 @@ const deciderOf = (r: Record<string, unknown>) => ({
   approverCredential: (r.approverCredential as string) || null,
   rulesVersion: Number(r.rulesVersion) || null,
   decidedAt: r.decidedAt ? String(r.decidedAt) : null,
+  passkey: !!r.passkey,
 });
 
 /** An approval's signed document content, if it verifies. */
-async function signedApproval(
-  fyo: Fyo,
-  id: string
-): Promise<Record<string, unknown> | null> {
+async function signedApproval(fyo: Fyo, id: string): Promise<Signed | null> {
   const [row] = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
-    fields: [...new Set([...APPROVAL_SIGNED_FIELDS, 'action', 'snapshot'])],
+    fields: [
+      ...new Set([
+        ...APPROVAL_SIGNED_FIELDS,
+        'action',
+        'snapshot',
+        'passkeyAssertion',
+      ]),
+    ],
     filters: { name: id },
   })) as Record<string, unknown>[];
   if (!row) return null;
   const a = rowToApproval(row);
   if (!signatureValid(requireApproverToken(fyo), a)) return null;
-  return verifiedContent(a.contentHash, a.snapshot);
+  const content = verifiedContent(a.contentHash, a.snapshot);
+  return content && { content, by: a };
 }
 
-type BatchContent = Map<string, Record<string, unknown>> | null;
+type BatchContent = {
+  contents: Map<string, Record<string, unknown>>;
+  by: Decided;
+} | null;
 
 /** A batch's signed contents, by document, if the batch verifies. */
 async function signedBatch(fyo: Fyo, id: string): Promise<BatchContent> {
@@ -299,7 +333,7 @@ async function signedBatch(fyo: Fyo, id: string): Promise<BatchContent> {
     const content = verifiedContent(i.contentHash, i.snapshot);
     if (content) all.set(key(i.schemaName, i.name), content);
   }
-  return all;
+  return { contents: all, by: b };
 }
 
 /** The snapshot's document content, if it is what the hash was taken of. */
@@ -311,11 +345,38 @@ function verifiedContent(
   return documentContentOf(snapshot) ?? null;
 }
 
+/**
+ * Whether the passkey of a decision counts for a rule now. `posted` is left
+ * out on purpose, though the document has posted: that asks whether it may
+ * stay, and takes a passkey that was revoked, or whose chain was started
+ * anew, since. A doubted device lends no rate.
+ */
+async function usablePasskey(
+  fyo: Fyo,
+  by: Decided,
+  { deviceBound }: RateRule
+): Promise<boolean> {
+  const signed = passkeyOfDecision(
+    await readPasskeysAgain(fyo),
+    by,
+    await whatWasApproved(fyo, by)
+  );
+  return signed.ok && (!deviceBound || signed.deviceBound);
+}
+
 /** The days a window starts and ends, as YYYY-MM-DD. */
 const windowOf = (end: string) => ({
   from: DateTime.fromISO(end).minus({ days: RATE_WINDOW_DAYS }).toISODate()!,
   to: end,
 });
+
+async function first<T>(
+  all: readonly T[],
+  test: (one: T) => Promise<boolean>
+): Promise<T | null> {
+  for (const one of all) if (await test(one)) return one;
+  return null;
+}
 
 /**
  * The books' rate of `currency` for `rule`, for a document dated `date`;
@@ -339,22 +400,31 @@ export async function booksRateOf(
   const rulesSince = await firstRulesSetAt(fyo);
   const before = (at: string | null) =>
     !!rulesSince && !!at && Date.parse(at) < Date.parse(rulesSince);
-  const named = (d: Decider) =>
-    (d.approverKind === 'human' &&
-      rule.approvers.includes(d.approverCredential ?? OWNER)) ||
-    (!d.rulesVersion && before(d.decidedAt));
-  const seen = new Map<Candidate, Promise<boolean>>();
-  const counts = (c: Candidate) => {
-    if (!seen.has(c)) seen.set(c, countsNow(c));
-    return seen.get(c)!;
-  };
-  const countsNow = async (c: Candidate) => {
+  const inList = (d: Decider) =>
+    d.approverKind === 'human' &&
+    rule.approvers.includes(d.approverCredential ?? OWNER);
+  /** By somebody the rule names, or from before the rules: the plan's. */
+  const lends = async (c: Candidate) => {
     const ds = decisions.get(key(c.schemaName, c.name)) ?? [];
     if (!ds.length) return before(c.modified);
     for (const d of ds) {
-      if (!named(d)) continue;
+      if (!inList(d) && (d.rulesVersion || !before(d.decidedAt))) continue;
       const signed = await d.signed();
-      if (signed && c.hasRate(signed)) return true;
+      if (signed && c.hasRate(signed.content)) return true;
+    }
+    return false;
+  };
+  /** By one that meets a rule with a passkey; the cheap tests first. */
+  const meets = async (c: Candidate) => {
+    for (const d of decisions.get(key(c.schemaName, c.name)) ?? []) {
+      if (!d.passkey || !inList(d)) continue;
+      const signed = await d.signed();
+      if (
+        signed &&
+        c.hasRate(signed.content) &&
+        (await usablePasskey(fyo, signed.by, rule))
+      )
+        return true;
     }
     return false;
   };
@@ -362,19 +432,34 @@ export async function booksRateOf(
     a.rate === b.rate ? (a.date < b.date ? 1 : -1) : a.rate < b.rate ? 1 : -1
   );
   const byDate = [...all].sort((a, b) => (a.date < b.date ? 1 : -1));
-  const inWindow = async (end: string) => {
-    const { from, to } = windowOf(end);
-    for (const c of byRate)
-      if (c.date >= from && c.date <= to && (await counts(c))) return c;
-    for (const c of byDate) if (c.date < from && (await counts(c))) return c;
-    return null;
-  };
   const today = DateTime.local().toISODate()!;
-  const found = [await inWindow(date.slice(0, 10)), await inWindow(today)];
-  const best = found.reduce<Candidate | null>(
-    (a, c) => (!c ? a : !a || c.rate > a.rate ? c : a),
-    null
-  );
+  /** The higher of what the two windows give, of the documents that count. */
+  const highest = async (counts: (c: Candidate) => Promise<boolean>) => {
+    const seen = new Map<Candidate, Promise<boolean>>();
+    const asked = (c: Candidate) => {
+      if (!seen.has(c)) seen.set(c, counts(c));
+      return seen.get(c)!;
+    };
+    let best: Candidate | null = null;
+    for (const end of [date.slice(0, 10), today]) {
+      const { from, to } = windowOf(end);
+      const found =
+        (await first(
+          byRate.filter((c) => c.date >= from && c.date <= to),
+          asked
+        )) ??
+        (await first(
+          byDate.filter((c) => c.date < from),
+          asked
+        ));
+      if (found && (!best || found.rate > best.rate)) best = found;
+    }
+    return best;
+  };
+  const given = rule.passkey ? await highest(meets) : null;
+  if (rule.passkey && !given) return null;
+  const lent = await highest(lends);
+  const best = given && (!lent || given.rate >= lent.rate) ? given : lent;
   if (!best) return null;
   return {
     currency,

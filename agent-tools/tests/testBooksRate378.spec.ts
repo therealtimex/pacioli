@@ -7,6 +7,10 @@
 import { OWNER } from '../approvalRuleShape';
 import { belowBooks, booksRateOf, lineRate } from '../booksRate';
 import { parseUnits } from '../decimal';
+import { finishDecision, startDecision } from '../passkeyDecisions';
+import type { Device, Signing } from './passkeyDevice360';
+import { Person } from './passkeyPerson360';
+import { signer } from './passkeyRules360';
 import type { Company } from './rulesCompany359';
 import { rule, withCompany } from './rulesCompany359';
 
@@ -141,6 +145,151 @@ withCompany(
       '2.00',
       'the higher of the two windows'
     );
+    await euro(c, '1.00', '2026-01-01');
+    t.equal(
+      (await rateOf(c, [OWNER], '2026-01-02'))?.rate,
+      '1.50',
+      'also when that is today’s'
+    );
+    await c
+      .knex('AgentApproval')
+      .where({ referenceName: inside })
+      .update({ referenceName: 'SINV-x' });
+    t.equal(
+      (await rateOf(c, [OWNER]))?.rate,
+      '1.50',
+      'one without a decision, since the rules, gives none'
+    );
+  }
+);
+
+/** Approved on the owner's own device: one request, or a batch. */
+async function onDevice(
+  owner: Person,
+  device: Device,
+  id: string,
+  how: Partial<Signing> = {}
+) {
+  const { ceremony, options } = await startDecision(owner.here, {
+    id,
+    by: await owner.name(device),
+    reason: 'synthetic',
+  });
+  await finishDecision(
+    owner.here,
+    ceremony,
+    device.sign({
+      challenge: Buffer.from(options.challenge, 'base64url'),
+      signCount: owner.counts.get(device) ?? 0,
+      ...how,
+    })
+  );
+}
+
+withCompany(
+  '378: a rule with a passkey: only a passkey gives it a rate',
+  async (t, c) => {
+    await setUp(c);
+    const old = await euro(c, '1.20', '2026-03-01');
+    const owner = new Person(c.fyo, {
+      approverCredential: 'owner',
+      approverId: 'human-1',
+    });
+    const { device: phone } = await owner.first();
+    const laptop = await owner.another(phone);
+    await signer(c, phone).save([{ ...rule([OWNER], '1000'), passkey: true }]);
+    const signed = async (
+      rate: string,
+      device: Device,
+      how: Partial<Signing> = {},
+      date = '2026-03-01'
+    ) => {
+      const name = await c.sale(100, {
+        party: 'Euro Buyer',
+        date,
+        exchangeRate: rate,
+      });
+      await onDevice(owner, device, await c.ask(name), how);
+      await c.post(name);
+      return name;
+    };
+    const withKey = { approvers: [OWNER], passkey: true };
+    const rate = async (r: Any = withKey, exclude: Any[] = []) =>
+      booksRateOf(c.fyo, 'EUR', '2026-03-02', r, exclude);
+    t.equal((await rate({ approvers: [OWNER] }))?.document.name, old);
+    t.equal(await rate(), null, 'none from before the rules');
+    await euro(c, '0.01', '2026-03-01');
+    t.equal(await rate(), null, 'nor from the approver key alone');
+
+    const first = await signed('1.10', phone);
+    t.equal(
+      (await rate())?.document.name,
+      old,
+      'once a passkey gave one, the others may raise it'
+    );
+    const only = [{ schemaName: 'SalesInvoice', name: old }];
+    t.equal((await rate(withKey, only))?.document.name, first, 'never lower');
+    t.equal((await rate(withKey, only))?.rate, '1.10');
+    t.equal(
+      await booksRateOf(c.fyo, 'EUR', '2026-03-02', {
+        approvers: [c.lan],
+        passkey: true,
+      }),
+      null,
+      'by somebody the rule names'
+    );
+
+    await owner.sign(
+      await owner.start({
+        kind: 'revoke',
+        by: await owner.name(laptop),
+        revoked: await owner.name(phone),
+      }),
+      laptop
+    );
+    t.equal(await rate(), null, 'its passkey was revoked since');
+    t.equal(
+      (await rate({ approvers: [OWNER] }))?.rate,
+      '1.20',
+      'a rule without a passkey: as before'
+    );
+
+    // An older one by a passkey, above what the key alone approved since.
+    const january = await signed('1.35', laptop, {}, '2026-01-10');
+    t.equal((await rate())?.document.name, january, 'the higher of the two');
+    const older = [{ schemaName: 'SalesInvoice', name: january }];
+
+    // A batch, signed as a whole.
+    const inBatch = await c.sale(100, {
+      party: 'Euro Buyer',
+      date: '2026-03-01',
+      exchangeRate: '1.30',
+    });
+    const { batch } = await c.tool('request_batch_approval', {
+      documents: [{ schemaName: 'SalesInvoice', name: inBatch }],
+    });
+    await onDevice(owner, laptop, batch.id as string);
+    const done = await c.tool('submit_batch', { batchId: batch.id });
+    t.equal(done.complete, true, 'the batch posts');
+    t.equal(
+      (await rate(withKey, older))?.document.name,
+      inBatch,
+      'by the new passkey'
+    );
+    const bound = { ...withKey, deviceBound: true };
+    t.equal((await rate(bound, older))?.document.name, inBatch, 'stays put');
+    // Present, verified, and one that can be copied to other devices.
+    const copied = await signed('1.40', laptop, { flags: 0x0d });
+    t.equal((await rate())?.document.name, copied);
+    const others = [...older, { schemaName: 'SalesInvoice', name: inBatch }];
+    t.equal((await rate(withKey, others))?.document.name, copied);
+    t.equal(await rate(bound, others), null, 'gives none where a rule asks');
+    await c
+      .knex('AgentApprovalBatch')
+      .where({ name: batch.id })
+      .update({ passkeyStatement: '{}' });
+    const batched = [...older, { schemaName: 'SalesInvoice', name: copied }];
+    t.equal(await rate(withKey, batched), null, 'only as it was signed');
   }
 );
 
