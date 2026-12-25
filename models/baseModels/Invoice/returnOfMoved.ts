@@ -88,7 +88,7 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
       original.name!,
       lines
     );
-  if (all) await assertMakesUpForAll(ret, original);
+  if (all) await assertMakesUpForAll(ret, original, all.exact);
   if (all?.exact) return;
   // Also where only lines are changed that this return takes nothing of: one
   // before took all of them.
@@ -119,7 +119,11 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
  * what is still to be given back. On sales and purchases together: one line
  * may make up for another at the same tax (netsToReturn).
  */
-async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
+async function assertMakesUpForAll(
+  ret: Invoice,
+  original: Invoice,
+  exact = true
+) {
   if (!(await movedAtAll(ret, original))) return;
   const completion = await ret.getReturnCompletion();
   const { fyo } = ret;
@@ -137,12 +141,19 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
     ? completion.stranded?.isPositive() ||
       (await leavesAccounts(ret, original, before, completion.linked?.counted))
     : !!(await returnOverLimit(ret));
+  // Money would stay open. While the lines are changed, notExactWords has both
+  // sums. Someone may give back less on purpose: the return as it is filled in
+  // comes out then, and the approval has both sums (returnNote.ts).
+  const short =
+    !exact &&
+    !(await linesChanged(original)) &&
+    (!!ret._entriesAsIf || !(await comesOut(ret, original, [])));
   const given = before.reduce(
     (sum, doc) => sum.add((doc.grandTotal ?? none).abs()),
     none
   );
   const left = (original.grandTotal ?? none).abs().sub(given);
-  if (!vat.length && !wrongRest && !left.isNegative()) return;
+  if (!vat.length && !wrongRest && !short && !left.isNegative()) return;
   // Those that went by the changed lines, where that is known.
   const went = await wentByMovedLines(original, before);
   const moved = before.filter((doc) => went.has(doc.name!));
@@ -208,6 +219,30 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
 }
 
 /**
+ * Whether the return of all that is left, as it is filled in, passes every
+ * check with `entries` as if they had been posted. Tried on a new document.
+ */
+async function comesOut(
+  ret: Invoice,
+  original: Invoice,
+  entries: LinkedEntry[]
+): Promise<boolean> {
+  const doc = await original.getReturnDoc(entries);
+  if (!doc) return false;
+  doc.date = ret.date;
+  doc.tillSession = ret.tillSession;
+  await doc.runFormulas();
+  try {
+    doc.validateReturnGivesBack();
+    await doc.validateReturnLimit();
+    return true;
+  } catch (error) {
+    if (error instanceof ValidationError) return false;
+    throw error;
+  }
+}
+
+/**
  * The line's account of a journal entry that puts right the VAT that `notes`
  * gave back too much of, so that all that is left can then be returned; null
  * where no such entry does. Tried as if it had been posted: after goods with
@@ -228,24 +263,12 @@ async function entryThatHelps(
   const all = [...taxes.values()].reduce((sum, a) => sum.add(a), none);
   const accounts = new Set(original.items!.map((row) => row.account as string));
   for (const account of accounts) {
-    const doc = await original.getReturnDoc([
-      {
-        name: '',
-        notes: notes.map((note) => note.name!),
-        left: new Map([...taxes, [account, all.neg()]]),
-      },
-    ]);
-    if (!doc) return null;
-    doc.date = ret.date;
-    doc.tillSession = ret.tillSession;
-    await doc.runFormulas();
-    try {
-      doc.validateReturnGivesBack();
-      await doc.validateReturnLimit();
-      return account;
-    } catch (error) {
-      if (!(error instanceof ValidationError)) throw error;
-    }
+    const entry = {
+      name: '',
+      notes: notes.map((note) => note.name!),
+      left: new Map([...taxes, [account, all.neg()]]),
+    };
+    if (await comesOut(ret, original, [entry])) return account;
   }
   return null;
 }
@@ -400,7 +423,8 @@ export async function nettedLines(ret: Invoice): Promise<Netted | null> {
         for (const { line, quantity } of list) {
           if (doc === ret) mine.add(line);
           const units = Math.abs(doc.items![j].quantity ?? 0);
-          left[line] = left[line].sub(bases[j].abs().mul(quantity).div(units));
+          // A line above zero charges: it takes nothing back.
+          left[line] = left[line].add(bases[j].mul(quantity).div(units));
         }
     }
     for (const [line, item] of original.items!.entries())

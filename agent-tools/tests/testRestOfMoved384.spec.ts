@@ -13,6 +13,7 @@ import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { approvalsPostingGate } from '../postingGate';
 import { returnNote } from '../returnNote';
+import { withReturnReason } from 'tests/helpers';
 import { closingTest, returnsCompany } from './returnsWithin';
 import {
   Case,
@@ -456,6 +457,31 @@ test('what the agent hears where a wrong return stands before the last one', asy
         /WRONG gave back a wrong amount.*125[.,]000.* more than was charged for all of it has already been given back/,
     },
     {
+      name: 'more discount is left than the last goods cost',
+      rows: [
+        { quantity: 4, tax: OUT10, percent: 50 },
+        { quantity: 1, tax: 'OUT8' },
+        { quantity: 3, tax: 'OUT8', percent: 33 },
+      ],
+      change: async (its: Any, invoice: Invoice) => {
+        await to(1, at(145000))(its, invoice);
+        await to(2, at(55000))(its, invoice);
+        for (const [row, discountPercentage] of [
+          [0, 10],
+          [2, 50],
+        ]) {
+          const [{ name }] = await its.fyo.db.getAll('PricingRule', {
+            filters: { title: `Giảm ${invoice.items![row].item!}` },
+          });
+          await its.set('PricingRule', name, { discountPercentage });
+        }
+      },
+      wrong: [2, 1, 3],
+      part: [1, 0, 0],
+      words:
+        /WRONG gave back a wrong amount.* 119[.,]280.* is still to be given back/,
+    },
+    {
       name: 'nobody can put the lines back',
       rows: [{ quantity: 4, rate: String(typed), percent: 10 }],
       change: async (its: Any, invoice: Invoice) => {
@@ -474,7 +500,17 @@ test('what the agent hears where a wrong return stands before the last one', asy
       await s.post('SalesInvoice', note.name);
       return note.name as string;
     };
-    const wrong = await nobodyCan(() => post(its.wrong));
+    // By the document itself, as the app then made it: the tool looks closer.
+    const wrong = await nobodyCan(async () => {
+      const from = (await s.doc('SalesInvoice', c.invoice.name!)) as Invoice;
+      const doc = withReturnReason((await from.getReturnDoc()) as Invoice);
+      for (const [i, units] of [...its.wrong.entries()].reverse() as Any)
+        if (units) await doc.items![i].set('quantity', -units);
+        else await doc.remove('items', i);
+      await doc.sync();
+      await s.post('SalesInvoice', doc.name!);
+      return doc.name!;
+    });
     if (its.gave) {
       await s.fyo.db.update('SalesInvoice', {
         name: wrong,
@@ -491,7 +527,27 @@ test('what the agent hears where a wrong return stands before the last one', asy
     t.match(said, /cancel (it|WRONG), then return all/, 'and the way on');
     t.doesNotMatch(said, /The core changed|discounts come to more/);
     t.equal(error.details?.reason, 'RETURN_NOT_EXACT', 'as described');
+    const core = () => s.refusal(s.note(c.invoice));
+    const inCore = await (its.left ? nobodyCan(core) : core());
+    t.match(
+      inCore.split(wrong).join('WRONG'),
+      its.words,
+      'the app and the till hear the same'
+    );
   }
+});
+
+test('less on purpose after a wrong one is no error, and is said', async (t) => {
+  const s = await shop();
+  const c = await changed(s, CASES[0], true);
+  t.equal(await c.putBack(), null);
+  const from = (await s.doc('SalesInvoice', c.invoice.name!)) as Invoice;
+  const doc = withReturnReason((await from.getReturnDoc()) as Invoice);
+  await doc.items![0].set('rate', s.fyo.pesa(80000));
+  t.equal(await s.refusal(doc.sync()), 'not refused');
+  t.ok(-doc.grandTotal!.float < c.open, 'it gives back less');
+  const said = await returnNote(doc);
+  t.match(said!.words.en, /Nothing of .* is left .* of .* is given back/);
 });
 
 test('a line above zero on the last return is said', async (t) => {
