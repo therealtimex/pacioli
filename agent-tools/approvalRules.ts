@@ -95,6 +95,7 @@ import {
   recordApproverAction,
 } from './selfApproval';
 import { countMoneyOnce } from './ruleMoneyOnce';
+import { countRatesOnce } from './ruleRatesOnce';
 import { needVersion, PASSKEYS_NEED } from './needVersion';
 import { countRequests } from './ruleTogether';
 import type {
@@ -1840,6 +1841,7 @@ async function write(
   await needVersionWithRules(fyo, next.rules);
   // Issue 375: the first rules saved by this version count money from now.
   await countMoneyOnce(fyo, true);
+  await countRatesOnce(fyo);
   return recordApproverAction(
     fyo,
     {

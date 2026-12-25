@@ -3,6 +3,9 @@
  * Issue 378: a company in USD with euro accounts, and entries on them. All
  * names and figures are made up (shared rule 9).
  */
+import { finishDecision, startDecision } from '../passkeyDecisions';
+import type { Device, Signing } from './passkeyDevice360';
+import type { Person } from './passkeyPerson360';
 import type { Company } from './rulesCompany359';
 import { DAY } from './rulesCompany359';
 
@@ -86,3 +89,26 @@ export const setUp = async (c: Company) => {
     thirty,
   };
 };
+
+/** Approved on the owner's own device: one request, or a batch. */
+export async function onDevice(
+  owner: Person,
+  device: Device,
+  id: string,
+  how: Partial<Signing> = {}
+) {
+  const { ceremony, options } = await startDecision(owner.here, {
+    id,
+    by: await owner.name(device),
+    reason: 'synthetic',
+  });
+  await finishDecision(
+    owner.here,
+    ceremony,
+    device.sign({
+      challenge: Buffer.from(options.challenge, 'base64url'),
+      signCount: owner.counts.get(device) ?? 0,
+      ...how,
+    })
+  );
+}

@@ -9,8 +9,7 @@ import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import test from 'tape';
 import { Version } from 'utils/version';
 import { passkeyMode } from '../approvalRules';
-import { PASSKEYS_NEED } from '../needVersion';
-import { MONEY_NEED } from '../ruleMoneyOnce';
+import { PASSKEYS_NEED, RATES_NEED } from '../needVersion';
 import { savedRules, parseRules } from '../approvalRuleShape';
 import { describeApproval, getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
@@ -1068,13 +1067,16 @@ withCompany('360: which Pacioli the file needs', async (t, c) => {
   const needs = async () => (await at())[0]?.value;
   const expected = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
   await c.rules(rule(['owner'], null));
-  // Issue 375: any rules need the release that counts money under them.
-  t.equal(await needs(), expected(MONEY_NEED));
+  // Issue 378: any rules need the release that counts at the books' rate.
+  t.equal(await needs(), expected(RATES_NEED));
   // As if the first passkey hadn't raised it already.
   const { rulesAre } = await setUp(c);
   await at().update({ value: '0.4.1' });
   await rulesAre(onDevice(rule(['owner'], null)));
-  t.equal(await needs(), expected(PASSKEYS_NEED), 'one that knows passkeys');
+  t.notOk(
+    Version.gt(expected(PASSKEYS_NEED), String(await needs())),
+    'one that knows passkeys'
+  );
 });
 
 withCompany('360: rules that ask for one are a trace', async (t, c) => {

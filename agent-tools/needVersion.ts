@@ -14,6 +14,12 @@ import { Version } from 'utils/version';
  */
 export const PASSKEYS_NEED = '0.4.59';
 
+/**
+ * Issue 378: the release whose rules count foreign documents at the books'
+ * rate (ruleRatesOnce.ts). A test asks the changelog (testRatesOnce378).
+ */
+export const RATES_NEED = '0.4.61';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

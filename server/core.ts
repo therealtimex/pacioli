@@ -21,6 +21,7 @@
  *   - closeCore()        close the database
  */
 import { countMoneyOnce } from 'agent-tools/ruleMoneyOnce';
+import { countRatesOnce } from 'agent-tools/ruleRatesOnce';
 import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
 import { DatabaseManager } from 'backend/database/manager';
 import {
@@ -399,11 +400,13 @@ async function openCompany(fyo: Fyo, dbPath: string) {
 async function rulesCountMoneyOnOpen(fyo: Fyo, dbPath: string) {
   try {
     await countMoneyOnce(fyo);
+    // Issue 378: and foreign documents at the books' rate.
+    await countRatesOnce(fyo);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.warn(
       `[pacioli] approval rules: ${dbPath} was not made ready to count ` +
-        `money moved by journal entries (${detail}); the rules refuse ` +
+        `as this version does (${detail}); the rules refuse ` +
         'until the next open does it'
     );
   }

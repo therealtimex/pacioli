@@ -89,7 +89,9 @@ withCompany('378: no rate yet, and the first one', async (t, c) => {
   const said = await refusal(() => c.decide(small.id));
   t.ok(
     /no EUR rate yet that counts for approval rule R1/.test(said.message) &&
-      /once \S.* approved one EUR document/.test(said.message),
+      /That is once: after \S.* approved one EUR document, having/.test(
+        said.message
+      ),
     said.message
   );
   const name = await post(await euro(2, '30'), c.lan);

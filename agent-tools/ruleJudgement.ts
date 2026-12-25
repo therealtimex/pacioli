@@ -54,7 +54,12 @@ import {
   movesMoney,
   wayOf,
 } from './ruleCounted';
-import { BooksRates, countedAtBooks, movedAtBooks } from './ruleForeign';
+import {
+  BooksRates,
+  countedAtBooks,
+  foreignOnly,
+  movedAtBooks,
+} from './ruleForeign';
 import {
   bankAccounts,
   kindCovers,
@@ -62,7 +67,9 @@ import {
   movedOf,
   paymentWay,
 } from './ruleMoney';
-import { countMoneyOnce } from './ruleMoneyOnce';
+import { RATES_NEED } from './needVersion';
+import { countMoneyOnce, MONEY_NEED } from './ruleMoneyOnce';
+import { countRatesOnce } from './ruleRatesOnce';
 import { addUp } from './ruleTogether';
 import { ownerApproverName } from './selfApproval';
 import type { Counted, PersonRef, RuleApplied, RulesView } from './viewTypes';
@@ -74,6 +81,8 @@ export interface RulesInForce {
   ownerName: string | null;
   /** Issue 375: since when the rules on payments count money (ruleMoneyOnce.ts). */
   moneySince: string;
+  /** Issue 378: since when they count at the books' rate (ruleRatesOnce.ts). */
+  ratesSince: string;
 }
 
 export interface Judgement {
@@ -83,6 +92,10 @@ export interface Judgement {
   applies: RuleApplied[];
   whoCanApprove: PersonRef[];
   signInsChanged: PersonRef[];
+  /** Issue 378: some of it is in another currency. */
+  foreign: boolean;
+  /** Everybody a rule can name who can sign in now. */
+  people: PersonRef[];
 }
 
 /** Null in a company without rules; throws when they can't be trusted. */
@@ -97,37 +110,56 @@ export async function rulesInForce(
     rules: state,
     people: await namedPeople(fyo, state.people),
     ownerName: await ownerApproverName(fyo),
-    moneySince: await moneySinceOrRefuse(fyo),
+    ...(await countedSinceOrRefuse(fyo)),
   };
 }
 
 /**
- * Issue 375: when the rules began to count money; done here if the file's
- * opening didn't. Until then they can't be trusted: what they count isn't
+ * Issues 375 and 378: when the rules began to count money, and at the books'
+ * rate; done here if the file's opening didn't. Until then they can't be trusted: what they count isn't
  * what they will count.
  */
-async function moneySinceOrRefuse(fyo: Fyo): Promise<string> {
-  let since: string | null = null;
+async function countedSinceOrRefuse(
+  fyo: Fyo
+): Promise<Pick<RulesInForce, 'moneySince' | 'ratesSince'>> {
   let why = '';
   try {
-    since = await countMoneyOnce(fyo);
+    const moneySince = await countMoneyOnce(fyo);
+    const ratesSince = await countRatesOnce(fyo);
+    if (moneySince && ratesSince) return { moneySince, ratesSince };
   } catch (error) {
     why = ` (${error instanceof Error ? error.message : String(error)})`;
   }
-  if (since) return since;
   throw new AgentToolError(
     'APPROVAL_RULES_UNVERIFIED',
-    `The approval rules can't be used yet: this version counts journal entries that move money under the rules on payments, and getting the company file ready for that failed${why}. Nothing was approved or posted. Open the company file again; if it happens again, ask whoever set up Pacioli.`,
+    `The approval rules can't be used yet: this version counts more under them than an older one did, and getting the company file ready for that failed${why}. Nothing was approved or posted. Open the company file again; if it happens again, ask whoever set up Pacioli.`,
     { reason: 'NOT_COUNTED' }
   );
 }
 
-const NEWLY_COUNTED =
-  'journal entries that move money on a bank or cash account as payments';
-
 /** Issue 375: a decision made before this version counted money. */
 const decidedBefore = (by: Decided, since: string) =>
   !(Date.parse(by.decidedAt ?? '') >= Date.parse(since));
+
+/** What the rules count now and didn't when `j` was decided. */
+const newlyCounted = (inForce: RulesInForce, j: Judgement, by: Decided) => [
+  ...(decidedBefore(by, inForce.moneySince)
+    ? [
+        {
+          version: MONEY_NEED,
+          what: 'journal entries that move money on a bank or cash account as payments',
+        },
+      ]
+    : []),
+  ...(j.foreign && decidedBefore(by, inForce.ratesSince)
+    ? [
+        {
+          version: RATES_NEED,
+          what: "documents in another currency at the books' rate",
+        },
+      ]
+    : []),
+];
 
 const exceeds = (counted: Counted, above: string | null) => {
   if (above === null || counted.amount === null) return true;
@@ -143,7 +175,10 @@ const exceeds = (counted: Counted, above: string | null) => {
  * With a `decision`, only whether it stands is asked, so nothing is added up
  * (ruleTogether.ts) where the answer can't change it:
  * - made under the rules in force, it was judged with what came before it,
- *   and its signature says so. Since then that can only have become less;
+ *   and its signature says so. Since then that can only have become less.
+ *   But for the books' rate (issue 378): that can have risen. Then the
+ *   document's own count is judged at it again, as always; the sum isn't, so
+ *   that nothing approved waits again for the documents before it;
  * - made under any rules by somebody whom the rule names, and with a passkey
  *   where it asks for one, it meets the rule.
  *
@@ -152,6 +187,8 @@ const exceeds = (counted: Counted, above: string | null) => {
  * - a replaced request is never decided, and only a waiting one is replaced;
  * - a batch is replaced while it waits, or by its till session, and then
  *   never posts; a lapse ends the whole batch;
+ * - a decision from before a version that counts more (`moneySince`, and for
+ *   a foreign document `ratesSince`) was judged with less: it is added up;
  * - `rulesVersion` and `rulesHash` are signed, so nobody can claim the skip;
  * - the gate refuses an invoice's automatic payment;
  * - an account changes its name or type only while it has no entries.
@@ -170,7 +207,13 @@ export async function judge(
     documents.some(movesMoney)
       ? await moneyContext(fyo, documents)
       : null;
-  const rates = new BooksRates(fyo, documents);
+  // Approved together, posted one by one: none lends a rate to the next.
+  const rates = new BooksRates(fyo, [
+    ...documents,
+    ...(decision && 'batchHash' in decision
+      ? await documentsIn(fyo, decision.id)
+      : []),
+  ]);
   const judged = [];
   for (const d of documents) {
     const content = documentContentOf(d.content);
@@ -200,9 +243,10 @@ export async function judge(
       );
     }
     const counted = largestCounted([...byRule.values()]);
-    judged.push({ d, counted, own, moved, covering, byRule });
+    const foreign = foreignOnly(fyo, d.schemaName, content) !== null;
+    judged.push({ d, counted, own, moved, covering, byRule, foreign });
   }
-  const addsUp = (r: ApprovalRule) =>
+  const addsUp = (r: ApprovalRule, foreign: boolean) =>
     r.together > 0 &&
     !(
       decision?.rulesVersion &&
@@ -210,14 +254,17 @@ export async function judge(
         decision.rulesHash === hash &&
         // Issue 375: one made before this version counted money was
         // judged with less than it counts now.
-        !decidedBefore(decision, inForce.moneySince)) ||
+        !decidedBefore(decision, inForce.moneySince) &&
+        !(foreign && decidedBefore(decision, inForce.ratesSince))) ||
         meetsRule(r, decision))
     );
   const together = await addUp(
     fyo,
-    judged.flatMap(({ d, covering, byRule }) =>
+    judged.flatMap(({ d, covering, byRule, foreign }) =>
       covering
-        .filter((r) => !exceeds(byRule.get(r.id)!, r.above) && addsUp(r))
+        .filter(
+          (r) => !exceeds(byRule.get(r.id)!, r.above) && addsUp(r, foreign)
+        )
         .map((r) => ({ d, counted: byRule.get(r.id)!, rules: [r] }))
     ),
     judged.map(({ d, own, moved }) => ({ d, counted: own, moved })),
@@ -227,7 +274,7 @@ export async function judge(
     { id: OWNER, name: inForce.ownerName },
     ...inForce.people.filter((p) => p.signIn === 'same'),
   ];
-  return judged.map(({ d, counted, covering, byRule }) => {
+  return judged.map(({ d, counted, covering, byRule, foreign }) => {
     const applies = covering.flatMap((r): RuleApplied[] => {
       const { id: rule, above, approvers, passkey, deviceBound } = r;
       const asks = {
@@ -258,8 +305,25 @@ export async function judge(
         .filter((p) => p.signIn === 'changed')
         .filter((p) => applies.some((r) => r.approvers.includes(p.id)))
         .map(({ id, name }) => ({ id, name })),
+      foreign,
+      people: people.map(({ id, name }) => ({ id, name })),
     };
   });
+}
+
+/** The documents of a batch, by name only. */
+async function documentsIn(
+  fyo: Fyo,
+  batch: string
+): Promise<Pick<Judged, 'schemaName' | 'name'>[]> {
+  const rows = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+    fields: ['referenceType', 'referenceName'],
+    filters: { batch },
+  })) as { referenceType: string; referenceName: string }[];
+  return rows.map((r) => ({
+    schemaName: r.referenceType,
+    name: r.referenceName,
+  }));
 }
 
 interface Decider {
@@ -327,6 +391,37 @@ const rulesWords = (js: Judgement[]) => {
   const rules = [...new Set(js.flatMap((j) => j.applies.map((r) => r.rule)))];
   return `approval rule${rules.length > 1 ? 's' : ''} ${rules.join(' and ')}`;
 };
+/** Issue 378, A.3: the rules that apply because no rate counts for them. */
+const withoutRate = (j: Judgement) =>
+  j.applies.filter((r) => (r.counted ?? j.counted)?.why === 'NO_BOOKS_RATE');
+
+/** Why it counts as above every limit, and that this is once. */
+const noRateWords = (j: Judgement) => {
+  const currency = j.counted!.currency!;
+  const rules = withoutRate(j);
+  const which = rulesWords([{ ...j, applies: rules }]);
+  const who = peopleWords(j.whoCanApprove);
+  const how = rules.some((r) => r.passkey) ? ' with a passkey' : '';
+  return ` (there is no ${currency} rate yet that counts for ${which}, so its own can't be compared and it counts as above every limit${
+    who
+      ? `. That is once: after ${who} approved one ${currency} document${how}, having checked its rate, later ones are compared with it`
+      : ''
+  })`;
+};
+
+/**
+ * Two rules whose lists share nobody, where one applies only because it has
+ * no rate yet: who could be added, so that somebody can approve the first.
+ */
+const helpWithoutRate = (j: Judgement) => {
+  if (!withoutRate(j).length || j.applies.length !== 2) return null;
+  const named = (r: RuleApplied) =>
+    peopleWords(j.people.filter((p) => r.approvers.includes(p.id)));
+  const [a, b] = j.applies;
+  return named(a) && named(b)
+    ? `add ${named(b)} to rule ${a.rule}, or ${named(a)} to rule ${b.rule}`
+    : null;
+};
 const countedWords = (fyo: Fyo, j: Judgement) => {
   if (!j.counted || j.applies.every((r) => r.above === null)) return '';
   const money = (amount: string) => fyo.format(fyo.pesa(amount), 'Currency');
@@ -341,17 +436,8 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
         ? 'no amount that can be read'
         : `${beyond.holds} ${beyond.currency}`
     }: taking more than an account holds counts as above every limit)`;
-  const { why, currency, booksRate } = j.counted;
-  if (why === 'NO_BOOKS_RATE') {
-    const who = peopleWords(j.whoCanApprove);
-    return ` (there is no ${currency!} rate yet that counts for ${rulesWords([
-      j,
-    ])}, so its own can't be compared and it counts as above every limit${
-      who
-        ? `: once ${who} approved one ${currency!} document, after checking its rate, later ones are compared with it`
-        : ''
-    })`;
-  }
+  const { why, booksRate } = j.counted;
+  if (why === 'NO_BOOKS_RATE') return noRateWords(j);
   if (amount === null)
     return ' (its amount could not be read, so it counts as above the limit)';
   const own = `counted: ${money(amount)}${
@@ -416,7 +502,11 @@ export function assertSomebodyCanApprove(
           none
         )} under ${rulesWords([
           none,
-        ])}: no person who can sign in now is in every list. Tell the owner, who has to change the rules. No approval was requested.`
+        ])}: no person who can sign in now is in every list. Tell the owner${
+          helpWithoutRate(none)
+            ? `: ${helpWithoutRate(none)!}`
+            : ', who has to change the rules'
+        }. No approval was requested.`
       : `${field}: no one person can approve all of these documents under ${rulesWords(
           judged
         )}. ${
@@ -655,17 +745,25 @@ function decisionRefused(
       )} now asks for a decision by ${who}`
     );
   if (!meets(j, by)) {
+    const newly = newlyCounted(inForce, j, by);
+    const what = newly.map((n) => n.what).join(', and ');
+    const rate = [j.counted, ...j.applies.map((r) => r.counted)].find(
+      (c) => c?.booksRate
+    )?.booksRate;
     const e = no(
       'NOT_MET',
       `not by somebody ${rulesWords([j])} asks for: ${who}${
-        decidedBefore(by, inForce.moneySince)
-          ? `. It was approved before this version counted ${NEWLY_COUNTED}`
+        rate
+          ? `. The books' rate of ${rate.currency} is now ${rate.rate} (${rate.document.schemaName} ${rate.document.name}), and it counts at that. Change nothing, also not its rate`
           : ''
-      }`
+      }${what ? `. It was approved before this version counted ${what}` : ''}`
     );
     // Issue 375: the same reason, so an agent does as before; and why.
-    if (decidedBefore(by, inForce.moneySince))
-      Object.assign(e.details!, { countsSince: `0.4.56: ${NEWLY_COUNTED}` });
+    if (newly.length)
+      Object.assign(e.details!, {
+        countsSince: `${newly[newly.length - 1].version}: ${what}`,
+      });
+    if (rate) Object.assign(e.details!, { booksRate: rate });
     return e;
   }
   const lacks = firstWithoutPasskey([j], by);

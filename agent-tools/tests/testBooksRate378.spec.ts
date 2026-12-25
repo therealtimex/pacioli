@@ -7,7 +7,7 @@
 import { OWNER } from '../approvalRuleShape';
 import { belowBooks, booksRateOf, lineRate } from '../booksRate';
 import { parseUnits } from '../decimal';
-import { finishDecision, startDecision } from '../passkeyDecisions';
+import { onDevice } from './euroCompany378';
 import type { Device, Signing } from './passkeyDevice360';
 import { Person } from './passkeyPerson360';
 import { signer } from './passkeyRules360';
@@ -162,29 +162,6 @@ withCompany(
     );
   }
 );
-
-/** Approved on the owner's own device: one request, or a batch. */
-async function onDevice(
-  owner: Person,
-  device: Device,
-  id: string,
-  how: Partial<Signing> = {}
-) {
-  const { ceremony, options } = await startDecision(owner.here, {
-    id,
-    by: await owner.name(device),
-    reason: 'synthetic',
-  });
-  await finishDecision(
-    owner.here,
-    ceremony,
-    device.sign({
-      challenge: Buffer.from(options.challenge, 'base64url'),
-      signCount: owner.counts.get(device) ?? 0,
-      ...how,
-    })
-  );
-}
 
 withCompany(
   '378: a rule with a passkey: only a passkey gives it a rate',

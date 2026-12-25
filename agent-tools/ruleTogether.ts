@@ -72,7 +72,13 @@ import {
   tookMoreThanHeld,
 } from './ruleMoney';
 import type { BooksRates, Rates } from './ruleForeign';
-import { countedAtBooks, foreignMoves, movedAtBooks } from './ruleForeign';
+import {
+  countedAtBooks,
+  foreignMoves,
+  foreignOnly,
+  hasCurrency,
+  movedAtBooks,
+} from './ruleForeign';
 import type { Counted, Together } from './viewTypes';
 import type { QueryFilter } from 'utils/db/types';
 
@@ -634,24 +640,6 @@ interface Added {
   why: Counted['why'];
 }
 
-/** A document's content if any of it is in another currency, else null. */
-function foreignOnly(fyo: Fyo, schemaName: string, content: Raw): Raw | null {
-  const own = companyCurrency(fyo);
-  const is = (c: unknown) => !!c && c !== own;
-  if (schemaName === ModelNameEnum.JournalEntry)
-    return Array.isArray(content.accounts) &&
-      (content.accounts as Raw[]).some((r) => is(r.currency))
-      ? content
-      : null;
-  return HAS_CURRENCY.includes(schemaName) && is(content.currency)
-    ? content
-    : null;
-}
-const HAS_CURRENCY: readonly string[] = [
-  ...INVOICES,
-  ModelNameEnum.PurchaseOrder,
-];
-
 /**
  * Issue 378: what was asked for in another currency, by its request. Read
  * from the kept content, not from the document: a draft may have changed
@@ -671,7 +659,7 @@ async function foreignContents(
       ({ table: its, row }) =>
         its === table &&
         (row.referenceType === ModelNameEnum.JournalEntry ||
-          HAS_CURRENCY.includes(String(row.referenceType)))
+          hasCurrency(String(row.referenceType)))
     );
     // An invoice's and an order's content name their currency once, so those
     // in the company's needn't be read. An entry's name each foreign line's.

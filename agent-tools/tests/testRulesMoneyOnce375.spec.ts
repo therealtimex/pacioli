@@ -16,6 +16,7 @@ import { openCompanyFyo } from 'server/core';
 import { saveApprovalRules } from '../approvalRules';
 import { Version } from 'utils/version';
 import { rulesInForce } from '../ruleJudgement';
+import { RATES_NEED } from '../needVersion';
 import { MONEY_NEED, moneyCountedSince } from '../ruleMoneyOnce';
 import { OWNER, refusal, rule, TOKEN, withCompany } from './rulesCompany359';
 
@@ -25,8 +26,11 @@ type Any = any;
 const PAID = { schemaName: 'Payment', action: 'submit', paymentType: 'pay' };
 const MARK = { source: 'pacioli:issue-375', kind: 'SettingChanged' };
 
-/** What this version raises a file to (RUNNING while numbered below). */
-const NEEDS = Version.gt(MONEY_NEED, RUNNING) ? RUNNING : MONEY_NEED;
+/**
+ * What this version raises a file to (RUNNING while numbered below): issue
+ * 378's, the later one (ruleRatesOnce.ts).
+ */
+const NEEDS = Version.gt(RATES_NEED, RUNNING) ? RUNNING : RATES_NEED;
 const setNeeded = (c: Any, value: string) =>
   c
     .knex('SingleValue')
@@ -50,8 +54,8 @@ withCompany('375: done once, with the first rules', async (t, c) => {
   await c.rules(rule(['owner'], '1000', PAID));
   const since = await moneyCountedSince(c.fyo);
   t.ok(since, 'the moment is kept');
-  const expected = Version.gt(MONEY_NEED, RUNNING) ? RUNNING : MONEY_NEED;
-  t.equal(await needed(c), expected, 'an older Pacioli may not open it');
+  t.ok(Version.gt(RATES_NEED, MONEY_NEED), 'issue 378 needs a later one');
+  t.equal(await needed(c), NEEDS, 'an older Pacioli may not open it');
   await c.rules(rule(['owner'], '2000', PAID));
   t.equal(
     (await c.knex('AuditRecord').where(MARK)).length,

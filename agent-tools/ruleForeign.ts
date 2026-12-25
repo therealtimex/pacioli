@@ -114,6 +114,25 @@ export function foreignMoves(
   return { lines, banks, posted };
 }
 
+/** A document's content if any of it is in another currency, else null. */
+export function foreignOnly(
+  fyo: Fyo,
+  schemaName: string,
+  content: Raw
+): Raw | null {
+  const own = companyCurrency(fyo);
+  const is = (c: unknown) => !!c && c !== own;
+  if (schemaName === ModelNameEnum.JournalEntry)
+    return Array.isArray(content.accounts) &&
+      (content.accounts as Raw[]).some((r) => is(r.currency))
+      ? content
+      : null;
+  return hasCurrency(schemaName) && is(content.currency) ? content : null;
+}
+/** Of the documents with one total. A function: the files load in a cycle. */
+export const hasCurrency = (schemaName: string) =>
+  INVOICES.includes(schemaName) || schemaName === ModelNameEnum.PurchaseOrder;
+
 /** One rule's books' rates on one document's date. */
 export interface RatesFor {
   rule: RateRule;
@@ -127,7 +146,10 @@ export interface RatesFor {
 export class BooksRates {
   private had = new Map<string, Promise<BooksRate | null>>();
 
-  constructor(private fyo: Fyo, private all: readonly Judged[]) {}
+  constructor(
+    private fyo: Fyo,
+    private all: readonly Pick<Judged, 'schemaName' | 'name'>[]
+  ) {}
 
   for({ rule, date }: RatesFor) {
     const { approvers, passkey, deviceBound } = rule;
@@ -174,18 +196,23 @@ class NoRate extends Error {
   constructor(readonly currency: string) {
     super(`no books' rate of ${currency}`);
   }
+
+  /** Why it counts as above every limit. */
+  get why(): Pick<Counted, 'why' | 'currency'> {
+    return { why: 'NO_BOOKS_RATE', currency: this.currency };
+  }
 }
 
 /** What `work` gives; where it needs a rate there is none of, `without`. */
 async function orWithout<T>(
   work: () => Promise<T>,
-  without: (currency: string) => T
+  without: (no: NoRate) => T
 ): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (!(error instanceof NoRate)) throw error;
-    return without(error.currency);
+    return without(error);
   }
 }
 
@@ -205,11 +232,7 @@ function foreignTotal(
   fyo: Fyo,
   d: Pick<Judged, 'schemaName' | 'content'>
 ): { currency: string; amount: Units | null } | null {
-  if (
-    !INVOICES.includes(d.schemaName) &&
-    d.schemaName !== ModelNameEnum.PurchaseOrder
-  )
-    return null;
+  if (!hasCurrency(d.schemaName)) return null;
   const { currency, grandTotal } = documentContentOf(d.content);
   if (!currency || currency === companyCurrency(fyo)) return null;
   return { currency: String(currency), amount: text(grandTotal) };
@@ -241,7 +264,7 @@ export async function countedAtBooks(
           }
         : own;
     },
-    (currency) => ({ ...own, amount: null, why: 'NO_BOOKS_RATE', currency })
+    (no) => ({ ...own, amount: null, ...no.why })
   );
 }
 
@@ -302,8 +325,8 @@ export async function movedAtBooks(moved: Moved, rates: Rates): Promise<Moved> {
         if (at) why[way] = { why: 'BOOKS_RATE', booksRate: at.books };
         return at ? at.amount : posted;
       },
-      (currency) => {
-        why[way] = { why: 'NO_BOOKS_RATE', currency };
+      (no) => {
+        why[way] = no.why;
         return null;
       }
     );

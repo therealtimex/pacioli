@@ -101,7 +101,7 @@ async function newestRules(fyo: Fyo): Promise<string | null> {
   return row ? String(row.name) : null;
 }
 
-const hasRules = async (fyo: Fyo) =>
+export const hasRules = async (fyo: Fyo) =>
   (
     await fyo.db.getAllRaw(ModelNameEnum.ApprovalRuleSet, {
       fields: ['name'],
