@@ -1,15 +1,15 @@
 name: Test
 
-# imac-ci-queue (the lead's call, 12-12): macOS runners are scarce, and every
-# push to master queued 7 macOS jobs that nothing cancelled, so runs waited
-# hours. Now:
-# - each push and pull request: the test legs on Ubuntu in UTC,
-#   Asia/Ho_Chi_Minh and America/Los_Angeles, one macOS leg
-#   (Asia/Ho_Chi_Minh), and run-month and ui-build on Ubuntu;
-# - nightly, on a v* tag, and by hand with "full": all of that plus the macOS
-#   legs it leaves out (tests in UTC and America/Los_Angeles, and run-month
-#   and ui-build in one job, macos-small);
-# - a newer run of the same ref and kind cancels the older one.
+# Everything that runs on Ubuntu: the test legs in UTC, Asia/Ho_Chi_Minh and
+# America/Los_Angeles, the type-check, run-month and ui-build. The same on each
+# push to master and pull request, nightly, on a v* tag and by hand.
+# macOS runners are scarce (imac-ci-queue, 12-12), and since task ci2 each
+# macOS job is a run of its own: macos-test-utc.yml, macos-test-vietnam.yml,
+# macos-test-los-angeles.yml and macos-small.yml. A push to master starts one
+# of them, Vietnam's; a tag, the night and a person can start all four.
+# .github/release-runs.json lists the runs a release must have, and
+# `node scripts/releaseRuns.js <tag or commit>` says how each of them stands.
+# A newer run of the same ref and kind cancels the older one.
 on:
   push:
     branches: [master]
@@ -24,107 +24,32 @@ on:
     # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
     - cron: '0 11 * * *'
   workflow_dispatch:
-    inputs:
-      full:
-        description: 'Run the full macOS set (as nightly and on v* tags)'
-        type: boolean
-        default: false
 
 # One group per ref and kind: a newer push cancels the older push run of that
-# branch or pull request, and a full run (nightly, tag or by hand) is only
-# ever cancelled by a newer full run, never by a push.
+# branch or pull request, and a nightly, tag or manual run is only ever
+# cancelled by a newer one of those, never by a push.
 concurrency:
-  group: test-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.full) && 'full' || 'push' }}
+  group: test-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
   cancel-in-progress: true
 
 jobs:
-  # Decides once whether this is a full run; the jobs below read it.
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      full: ${{ steps.plan.outputs.full }}
-    steps:
-      - id: plan
-        env:
-          FULL: ${{ (github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.full) && 'true' || 'false' }}
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          echo "full=$FULL" >> "$GITHUB_OUTPUT"
-          if [ "$FULL" = true ]; then
-            echo "The full set: the per-push legs and every macOS leg ($EVENT, $REF)."
-          else
-            echo "The per-push set: the Ubuntu legs and one macOS test leg ($EVENT, $REF)."
-          fi
-
   test:
-    needs: plan
-    runs-on: ${{ matrix.os }}
+    name: test (ubuntu-latest, ${{ matrix.tz }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        # #55: Linux (no macOS fonts, another file system) and macOS, in UTC,
-        # Vietnam's zone, and a zone west of UTC (dates that fall on the day
-        # before).
-        os: [ubuntu-latest, macos-latest]
+        # #55: UTC, Vietnam's zone, and a zone west of UTC (dates that fall on
+        # the day before).
         tz: ['UTC', 'Asia/Ho_Chi_Minh', 'America/Los_Angeles']
-        # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on
-        # it), and the only Node Pacioli supports.
-        node: ['24.22.2']
-        # Task ci2: on Ubuntu each time zone runs in three parts, on three
-        # machines (scripts/test.sh --part): whole, a leg took up to 84
-        # minutes. A Mac runs all of it, since GitHub has few of them.
-        part: ['1/3', '2/3', '3/3', '1/1']
-        # Outside a full run, macOS runs Asia/Ho_Chi_Minh only. In a full
-        # run the os here matches no runner, so nothing is left out.
-        exclude:
-          - os: ubuntu-latest
-            part: '1/1'
-          - os: macos-latest
-            part: '1/3'
-          - os: macos-latest
-            part: '2/3'
-          - os: macos-latest
-            part: '3/3'
-          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
-            tz: 'UTC'
-          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
-            tz: 'America/Los_Angeles'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-
-      # scripts/runner.sh runs under zsh: macOS has it, Ubuntu doesn't.
-      - name: Install zsh (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y zsh
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
-      # ui r149 (brief 10 H3c): the UI and the gallery built once for the
-      # run (ui/tests/prebuilt.ts keeps them by a hash of their sources);
-      # testApprovalUi and testGallery copy them instead of building each
-      # time. A failed or stale build here is no failure: they build then.
-      - name: Build the UI and the gallery once
-        continue-on-error: true
-        run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
-
-      # core r103 (brief 10): test.sh runs the suite in shards (min(4,
-      # cores) at once, fewer when memory is short, and more of them when the
-      # files outgrow 160 a shard), each its own tape process with a heap ceiling from the
-      # memory budget (tools r193, the macOS out-of-memory), and
-      # transpile-only: the typecheck job below type-checks once for the run.
-      - name: Run tests
-        env:
-          TZ: ${{ matrix.tz }}
-          PACIOLI_TEST_TYPECHECK: '0'
-        run: yarn test --part ${{ matrix.part }}
+        # Task ci2: each time zone runs in three parts, on three machines
+        # (scripts/test.sh --part): whole, a leg took up to 84 minutes. A Mac
+        # runs all of it, since GitHub has few of them.
+        part: ['1/3', '2/3', '3/3']
+    uses: ./.github/workflows/test-leg.yml
+    with:
+      os: ubuntu-latest
+      tz: ${{ matrix.tz }}
+      part: ${{ matrix.part }}
 
   # core r103 (brief 10, H2): the type-check, once, for the server,
   # agent-tools, the tests and ui/tests (tsconfig.typecheck.json), the UI
@@ -157,7 +82,7 @@ jobs:
   # country, run again on a second company in another time zone and compared
   # row by row (tests/invariants/run-month.mjs --compare-tz, invariant 10).
   # Its own job, so a run-month failure reads apart from `yarn test`.
-  # On Ubuntu every run; on macOS too in a full run (macos-small below).
+  # On Ubuntu every run; on macOS too for a release and nightly (macos-small.yml).
   run-month:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -196,7 +121,7 @@ jobs:
           --compare-tz "${{ matrix.compare }}"
           --port 17439
 
-  # On Ubuntu every run; on macOS too in a full run (macos-small below).
+  # On Ubuntu every run; on macOS too for a release and nightly (macos-small.yml).
   ui-build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -216,61 +141,4 @@ jobs:
         run: yarn install --frozen-lockfile
 
       - name: Build the approval UI
-        run: yarn ui:build
-
-  # Task ci2: run-month's three countries and ui-build on macOS, one after
-  # another on one Mac. As four jobs of 1 to 4 minutes each waited for a Mac
-  # of its own, and GitHub drops a job that has waited 15 minutes or more: one
-  # of them cost a release a new round. A step runs also when an earlier one
-  # failed, so one run names every failure. testCiWorkflow.spec.ts compares
-  # the months with run-month's above.
-  macos-small:
-    needs: plan
-    if: ${{ needs.plan.outputs.full == 'true' }}
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24.22.2'
-
-      - name: Install dependencies
-        id: install
-        run: yarn install --frozen-lockfile
-
-      - name: Run a month (United States, UTC vs Asia/Ho_Chi_Minh)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          TZ: UTC
-        run: >-
-          node tests/invariants/run-month.mjs
-          --country "United States"
-          --compare-tz "Asia/Ho_Chi_Minh"
-          --port 17439
-
-      - name: Run a month (Japan, Asia/Ho_Chi_Minh vs America/Los_Angeles)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          TZ: Asia/Ho_Chi_Minh
-        run: >-
-          node tests/invariants/run-month.mjs
-          --country "Japan"
-          --compare-tz "America/Los_Angeles"
-          --port 17440
-
-      - name: Run a month (India, America/Los_Angeles vs UTC)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          TZ: America/Los_Angeles
-        run: >-
-          node tests/invariants/run-month.mjs
-          --country "India"
-          --compare-tz "UTC"
-          --port 17441
-
-      - name: Build the approval UI
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: yarn ui:build

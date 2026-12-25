@@ -17,7 +17,7 @@
  * before; so does any failure of the cache (a full disk, a folder that
  * can't be read): the spec still gets a fresh build.
  *
- * CI (.github/workflows/test.yml) warms the cache in a step of its own
+ * CI (.github/workflows/test-leg.yml) warms the cache in a step of its own
  * before `yarn test` (`./scripts/runner.sh ui/tests/prebuilt.ts warm`), so
  * the shards copy instead of building.
  */

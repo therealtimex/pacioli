@@ -1,9 +1,12 @@
 /**
- * Task ci2: .github/workflows/test.yml, read as text (no YAML reader is a
- * dependency). macOS runs in one job, macos-small, what Ubuntu runs in
- * run-month's jobs and ui-build: a country added to one and not to the other
- * fails here. And the parts of the test legs: on each system they are one
- * whole, and every spec file is in exactly one of them.
+ * Task ci2: .github/workflows, read as text (no YAML reader is a dependency).
+ * - .github/release-runs.json lists every run a v* tag starts, with its jobs'
+ *   names as GitHub gives them.
+ * - The test legs: Ubuntu and macOS run the same time zones, and in each of
+ *   them the parts are one whole, with every spec file in exactly one.
+ * - macos-small runs what Ubuntu runs in run-month's jobs and ui-build: a
+ *   country added to one and not to the other fails here.
+ * - A push to master starts one Mac job.
  */
 import fs from 'fs';
 import path from 'path';
@@ -25,113 +28,198 @@ const { partFiles } = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
   ) => string[];
 };
 
-const workflow = fs.readFileSync(
-  path.join(ROOT, '.github', 'workflows', 'test.yml'),
-  'utf8'
+const FOLDER = path.join(ROOT, '.github', 'workflows');
+/** Each workflow file's text, without its comments. */
+const workflows = new Map(
+  fs
+    .readdirSync(FOLDER)
+    .sort()
+    .map((file) => [
+      file,
+      fs
+        .readFileSync(path.join(FOLDER, file), 'utf8')
+        .split('\n')
+        .filter((l) => !/^\s*#/.test(l))
+        .join('\n'),
+    ])
 );
+const list = JSON.parse(
+  fs.readFileSync(path.join(ROOT, '.github', 'release-runs.json'), 'utf8')
+) as {
+  repository: string;
+  runs: { workflow: string; beforePublishing: boolean; jobs: string[] }[];
+};
 
-/** One job's lines, without comments, from its name to the next job's. */
-function job(name: string): string {
-  const jobs = workflow.slice(workflow.indexOf('\njobs:\n') + 7);
-  const lines = jobs.split('\n').filter((l) => !/^\s*#/.test(l));
-  const from = lines.indexOf(`  ${name}:`);
-  if (from < 0) return '';
-  const next = lines.findIndex((l, i) => i > from && /^ {2}\S/.test(l));
-  return lines.slice(from, next < 0 ? undefined : next).join('\n');
+const LEG = 'test-leg.yml';
+const MACS = [
+  'macos-small.yml',
+  'macos-test-los-angeles.yml',
+  'macos-test-utc.yml',
+  'macos-test-vietnam.yml',
+];
+const ZONES = ['America/Los_Angeles', 'Asia/Ho_Chi_Minh', 'UTC'];
+
+/** A file's jobs, each name with its lines. */
+function jobsOf(file: string): [string, string][] {
+  const text = workflows.get(file) ?? '';
+  const jobs = text.slice(text.indexOf('\njobs:\n') + 7);
+  return jobs
+    .split(/^ {2}(?=[\w-]+:$)/m)
+    .slice(1)
+    .map((j) => [j.slice(0, j.indexOf(':')), j]);
 }
+const job = (file: string, name: string) =>
+  jobsOf(file).find(([n]) => n === name)?.[1] ?? '';
+/** What starts a file: its lines from `on:` to the next key. */
+const startedBy = (file: string) =>
+  /^on:\n((?: .*\n|\n)*)/m.exec(workflows.get(file) ?? '')?.[1] ?? '';
+/** The `push:` part of it. */
+const pushOf = (file: string) =>
+  /^ {2}push:\n((?: {4}.*\n)*)/m.exec(startedBy(file))?.[1] ?? '';
 /** A job's steps, each from its `- name:`. */
 const stepsOf = (text: string) => text.split(/^ {6}(?=- )/m).slice(1);
 const all = (text: string, re: RegExp) =>
   [...text.matchAll(re)].map((m) => m.slice(1).join(' | ')).sort();
+const unquoted = (s: string) => s.trim().replace(/^'(.*)'$/, '$1');
 
-test('ci: the macOS job runs every month that Ubuntu runs', (t) => {
-  const ubuntu = all(
-    job('run-month'),
-    /- country: '([^']+)'\n +tz: '([^']+)'\n +compare: '([^']+)'/g
-  );
-  const listed = /country: \[([^\]]+)\]/.exec(job('run-month'))?.[1] ?? '';
-  t.deepEqual(
-    ubuntu.map((m) => m.split(' | ')[0]),
-    all(listed, /'([^']+)'/g),
-    'each country has its two time zones'
-  );
-  const macos = all(
-    job('macos-small'),
-    /TZ: (\S+)\n +run: >-\n +node tests\/invariants\/run-month\.mjs\n +--country "([^"]+)"\n +--compare-tz "([^"]+)"/g
-  ).map((m) => {
-    const [tz, country, compare] = m.split(' | ');
-    return [country, tz, compare].join(' | ');
-  });
-  t.deepEqual(macos.sort(), ubuntu, 'the same countries and time zones');
-  t.ok(macos.length >= 3, `${macos.length} months`);
-  const ports = all(job('macos-small'), /--port (\d+)/g);
-  t.equal(new Set(ports).size, macos.length, 'each on a port of its own');
-  t.end();
-});
-
-test('ci: a step of the macOS job runs also when an earlier one failed', (t) => {
-  const steps = stepsOf(job('macos-small'));
-  const checks = steps.filter((s) => /^ +run: /m.test(s) && !/id: /.test(s));
-  t.equal(checks.length, 4, 'three months and the build');
-  for (const s of checks)
-    t.ok(
-      s.includes(
-        "if: ${{ !cancelled() && steps.install.outcome == 'success' }}"
-      ),
-      s.split('\n')[0]
+/** A job's matrix: one row for each machine; one empty row without a matrix. */
+function rowsOf(text: string): Record<string, string>[] {
+  const matrix = /^ {6}matrix:\n((?: {8}.*\n?)*)/m.exec(text)?.[1] ?? '';
+  let rows: Record<string, string>[] = [{}];
+  for (const [, key, values] of matrix.matchAll(/^ {8}(\w+): \[(.*)\]$/gm))
+    rows = rows.flatMap((row) =>
+      values.split(',').map((v) => ({ ...row, [key]: unquoted(v) }))
     );
-  t.ok(checks.some((s) => s.includes('run: yarn ui:build')));
-  t.ok(job('ui-build').includes('run: yarn ui:build'));
-  t.end();
-});
+  if (Object.keys(rows[0]).length) return rows;
+  const included = [...matrix.matchAll(/^ {10}- (\w+): (.*)$/gm)];
+  return included.length
+    ? included.map(([, key, value]) => ({ [key]: unquoted(value) }))
+    : rows;
+}
+const filled = (text: string, row: Record<string, string>) =>
+  text.replace(/\$\{\{ matrix\.(\w+) \}\}/g, (_, key: string) => row[key]);
 
-test('ci: which jobs take a Mac, and when', (t) => {
-  t.deepEqual(
-    [
-      'plan',
-      'test',
-      'typecheck',
-      'run-month',
-      'ui-build',
-      'macos-small',
-    ].filter((name) => job(name).includes('macos-latest')),
-    ['test', 'macos-small']
-  );
-  t.ok(
-    job('macos-small').includes("if: ${{ needs.plan.outputs.full == 'true' }}"),
-    'the small job in a full run only'
-  );
-  t.notOk(/continue-on-error/.test(job('macos-small')), 'no failure hidden');
-  t.end();
-});
-
-/** The parts a system runs: the matrix's, less those it excludes. */
-function partsOn(os: string) {
-  const text = job('test');
-  const listed = /^ +part: \[([^\]]+)\]/m.exec(text)?.[1] ?? '';
-  const out = all(text, /- os: (\S+)\n +part: '([^']+)'/g);
-  return all(listed, /'([^']+)'/g).filter((p) => !out.includes(`${os} | ${p}`));
+/** The names GitHub gives a file's jobs. */
+function jobNames(file: string): string[] {
+  return jobsOf(file).flatMap(([id, text]) => {
+    const name = /^ {4}name: (.*)$/m.exec(text)?.[1];
+    const called = /^ {4}uses: \.\/\.github\/workflows\/(\S+)$/m.exec(text);
+    return rowsOf(text).flatMap((row) => {
+      const values = Object.values(row);
+      const own = name
+        ? filled(name, row)
+        : id + (values.length ? ` (${values.join(', ')})` : '');
+      return called
+        ? jobNames(called[1]).map((inner) => `${own} / ${inner}`)
+        : [own];
+    });
+  });
 }
 
-test('ci: on each system the test parts are one whole, each spec in one', (t) => {
-  t.ok(job('test').includes('run: yarn test --part ${{ matrix.part }}\n'));
+/** Every call of the test leg by the listed runs: system, time zone, part. */
+const legs = list.runs.flatMap(({ workflow }) =>
+  jobsOf(workflow)
+    .filter(([, text]) => text.includes(`uses: ./.github/workflows/${LEG}`))
+    .flatMap(([, text]) =>
+      rowsOf(text).map((row) => {
+        const given = (key: string) =>
+          unquoted(
+            filled(
+              new RegExp(`^ {6}${key}: (.*)$`, 'm').exec(text)?.[1] ?? '',
+              row
+            )
+          );
+        return { os: given('os'), tz: given('tz'), part: given('part') };
+      })
+    )
+);
+
+test('ci: the list has every run a tag starts, and its jobs', (t) => {
+  t.deepEqual(
+    list.runs.map((r) => r.workflow).sort(),
+    [...workflows.keys()].filter((f) => /tags: \['v\*'\]/.test(pushOf(f))),
+    'the files a v* tag starts'
+  );
+  for (const { workflow, jobs } of list.runs) {
+    t.ok(jobs.length, `${workflow}: ${jobs.length} jobs`);
+    t.deepEqual([...jobs].sort(), jobNames(workflow).sort(), workflow);
+  }
+  t.deepEqual(
+    list.runs.filter((r) => !r.beforePublishing).map((r) => r.workflow),
+    [
+      'macos-test-utc.yml',
+      'macos-test-vietnam.yml',
+      'macos-test-los-angeles.yml',
+      'macos-small.yml',
+    ],
+    'only the macOS checks may end after a release is published'
+  );
+  t.equal(list.repository, 'therealtimex/pacioli');
+  t.end();
+});
+
+test('ci: no check of a release is left out, or hides a failure', (t) => {
+  for (const { workflow } of list.runs) {
+    const text = workflows.get(workflow) ?? '';
+    t.notOk(/continue-on-error/.test(text), `${workflow}: no failure hidden`);
+    t.notOk(/^ +exclude:/m.test(text), `${workflow}: nothing excluded`);
+    t.deepEqual(
+      jobsOf(workflow)
+        .filter(([, j]) => /^ {4}if:/m.test(j))
+        .map(([name]) => name),
+      [],
+      `${workflow}: no job on a condition`
+    );
+  }
+  const steps = stepsOf(job(LEG, 'run'));
+  t.deepEqual(
+    steps
+      .filter((s) => /continue-on-error|\|\|/.test(s))
+      .map((s) => s.split('\n')[0]),
+    ['- name: Build the UI and the gallery once'],
+    `${LEG}: only the build that the specs do again`
+  );
+  const tests = steps.filter((s) => s.includes('- name: Run tests\n'));
+  t.equal(tests.length, 1);
+  t.notOk(/^ +if:/m.test(tests[0]), 'the tests on no condition');
+  t.ok(tests[0].includes('TZ: ${{ inputs.tz }}\n'), 'in the time zone given');
+  t.ok(
+    /run: yarn test --part \$\{\{ inputs\.part \}\}\n*$/.test(tests[0]),
+    'and the part given'
+  );
+  t.ok(job(LEG, 'run').includes('runs-on: ${{ inputs.os }}\n'));
+  t.end();
+});
+
+test('ci: in each time zone the test parts are one whole, each spec in one', (t) => {
   const times = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'tests', 'shardTimes.json'), 'utf8')
   ) as Record<string, number>;
   // One that has no time yet, as a file added later.
   const specs = [...trackedSpecs(ROOT), 'ui/tests/testAddedLater.spec.ts'];
   t.ok(specs.length > 1000, `${specs.length} spec files`);
+  t.deepEqual(
+    [...new Set(legs.map((l) => l.os))].sort(),
+    ['macos-latest', 'ubuntu-latest'],
+    'two systems'
+  );
   for (const [os, count] of [
     ['ubuntu-latest', 3],
     ['macos-latest', 1],
   ] as [string, number][]) {
-    const parts = partsOn(os);
-    t.deepEqual(
-      parts,
-      Array.from({ length: count }, (_, i) => `${i + 1}/${count}`),
-      `${os}: every part, once`
-    );
-    const files = parts.map((p) => partFiles(specs, p, times));
+    const here = legs.filter((l) => l.os === os);
+    t.deepEqual([...new Set(here.map((l) => l.tz))].sort(), ZONES, os);
+    const whole = Array.from({ length: count }, (_, i) => `${i + 1}/${count}`);
+    for (const tz of ZONES)
+      t.deepEqual(
+        here
+          .filter((l) => l.tz === tz)
+          .map((l) => l.part)
+          .sort(),
+        whole,
+        `${os}, ${tz}: every part, once`
+      );
+    const files = whole.map((p) => partFiles(specs, p, times));
     t.ok(
       files.every((f) => f.length),
       `${os}: ${files.map((f) => f.length).join(' + ')} files`
@@ -142,7 +230,72 @@ test('ci: on each system the test parts are one whole, each spec in one', (t) =>
       `${os}: each file once`
     );
   }
-  // No part is left out in one time zone alone.
-  t.notOk(/tz: \S+\n +part:|part: \S+\n +tz:/.test(job('test')));
+  t.end();
+});
+
+test('ci: the macOS job runs every month that Ubuntu runs', (t) => {
+  const months = job('test.yml', 'run-month');
+  const ubuntu = all(
+    months,
+    /- country: '([^']+)'\n +tz: '([^']+)'\n +compare: '([^']+)'/g
+  );
+  const listed = /country: \[([^\]]+)\]/.exec(months)?.[1] ?? '';
+  t.deepEqual(
+    ubuntu.map((m) => m.split(' | ')[0]),
+    all(listed, /'([^']+)'/g),
+    'each country has its two time zones'
+  );
+  const small = job('macos-small.yml', 'macos-small');
+  const macos = all(
+    small,
+    /TZ: (\S+)\n +run: >-\n +node tests\/invariants\/run-month\.mjs\n +--country "([^"]+)"\n +--compare-tz "([^"]+)"/g
+  ).map((m) => {
+    const [tz, country, compare] = m.split(' | ');
+    return [country, tz, compare].join(' | ');
+  });
+  t.deepEqual(macos.sort(), ubuntu, 'the same countries and time zones');
+  t.ok(macos.length >= 3, `${macos.length} months`);
+  const ports = all(small, /--port (\d+)/g);
+  t.equal(new Set(ports).size, macos.length, 'each on a port of its own');
+  t.end();
+});
+
+test('ci: a step of the macOS job runs also when an earlier one failed', (t) => {
+  const steps = stepsOf(job('macos-small.yml', 'macos-small'));
+  const checks = steps.filter((s) => /^ +run: /m.test(s) && !/id: /.test(s));
+  t.equal(checks.length, 4, 'three months and the build');
+  for (const s of checks)
+    t.ok(
+      s.includes(
+        "if: ${{ !cancelled() && steps.install.outcome == 'success' }}"
+      ),
+      s.split('\n')[0]
+    );
+  t.ok(checks.some((s) => s.includes('run: yarn ui:build')));
+  t.ok(job('test.yml', 'ui-build').includes('run: yarn ui:build'));
+  t.end();
+});
+
+test('ci: which runs take a Mac, and when', (t) => {
+  const onMac = [...workflows.keys()].filter((f) =>
+    /macos-latest/.test(workflows.get(f) ?? '')
+  );
+  t.deepEqual(onMac, MACS);
+  for (const file of MACS) {
+    t.equal(jobNames(file).length, 1, `${file}: one job, so one Mac`);
+    t.ok(/^ {2}workflow_dispatch:$/m.test(startedBy(file)), 'by hand');
+    t.ok(/^ {2}schedule:$/m.test(startedBy(file)), 'nightly');
+  }
+  t.deepEqual(
+    MACS.filter((f) => /branches:|pull_request:/.test(startedBy(f))),
+    ['macos-test-vietnam.yml'],
+    'a push to master or a pull request starts one of them'
+  );
+  // A newer run cancels an older one of its own file only.
+  const groups = list.runs
+    .map((r) => /^ {2}group: (.*)$/m.exec(workflows.get(r.workflow) ?? '')?.[1])
+    .filter(Boolean);
+  t.equal(new Set(groups).size, groups.length, 'each its own group');
+  t.equal(groups.length, MACS.length + 1);
   t.end();
 });
