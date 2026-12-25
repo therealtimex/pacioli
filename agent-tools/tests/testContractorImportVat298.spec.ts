@@ -613,7 +613,7 @@ test('298: the calendar, with such a bill from before its first month', async (t
     for (const o of r.obligations as Any[])
       if (o.kind === 'VAT' && /leaves out/.test(o.source))
         t.ok(
-          /if an entry has taken that VAT off 1331 since, this is too high by it/.test(
+          /if an entry has taken a part of it off 1331 again without naming the contractor or the bill, this is too high by that part/.test(
             o.source
           ),
           `${name}: ${o.id}`
