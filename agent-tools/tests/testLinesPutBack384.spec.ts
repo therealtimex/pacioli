@@ -517,6 +517,43 @@ test('what the approver reads of a right return; what the tool says', async (t) 
   }
 });
 
+test('a discount on the line that the invoice never gave', async (t) => {
+  // From Frappe Books: an amount typed, then unticked, so the total is without
+  // it. Old versions ticked it again when the goods were sent with rules on.
+  const s = await shop();
+  const { fyo } = s;
+  const invoice = await s.sell([{}], 2);
+  await fyo.db.update('SalesInvoiceItem', {
+    name: invoice.items![0].name!,
+    itemDiscountAmount: fyo.pesa(10000),
+    setItemDiscountAmount: true,
+  });
+  fyo.doc.removeFromCache('SalesInvoice', invoice.name!);
+  // It posted in Frappe Books: Pacioli has no approval of it.
+  const read = fyo.db.getAllRaw.bind(fyo.db);
+  fyo.db.getAllRaw = (schemaName, options) =>
+    /^AgentApproval/.test(schemaName) &&
+    options?.filters?.referenceName === invoice.name
+      ? Promise.resolve([])
+      : read(schemaName, options);
+  try {
+    const part = s.write('create_draft_credit_note', {
+      invoiceType: 'SalesInvoice',
+      invoice: invoice.name,
+      date: '2026-12-08',
+      returnReason: 'Khách trả',
+      lines: [{ item: invoice.items![0].item, quantity: 1 }],
+    });
+    t.match(
+      await s.refusal(part),
+      /nothing was saved/,
+      'refused, not 90,000 for goods sold at 100,000'
+    );
+  } finally {
+    fyo.db.getAllRaw = read;
+  }
+});
+
 test('what else has to agree before a line is put back', async (t) => {
   const s = await shop();
   const { fyo } = s;

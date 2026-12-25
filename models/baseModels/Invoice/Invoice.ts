@@ -143,6 +143,7 @@ import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { carryOver, netsToReturn } from './chargedNets';
 import { countLinkedEntries, lineOfEntry } from './linkedEntries';
 import type { LinkedEntries } from './linkedEntries';
+import { putBackBefore } from './approvedLines';
 import {
   assertLinesAsApproved,
   assertPaidLinesBack,
@@ -4216,14 +4217,19 @@ export abstract class Invoice extends Transactional {
       items.every((item) => !lineDiscountOf(item)) &&
       (await this.hasMovedDiscounts(original, takes));
     const remainder = await this.remainderTest(original);
+    // Issue 384: a return before used up a line's discount, so the completion
+    // left none. Only where the owner put the lines back since: elsewhere the
+    // invoice's line can have a discount that it never gave.
+    const usedUp =
+      items.some((item) => item._replacedDiscount?.by.isZero()) &&
+      (await putBackBefore(original)).notes.size > 0;
     for (const [j, item] of items.entries()) {
       const was = item._replacedDiscount;
       item._replacedDiscount = undefined;
       if (
         was &&
-        // Issue 384: nothing left of it, the line reads as one without any.
         (item.setItemDiscountAmount ||
-          (was.by.isZero() && !item.itemDiscountPercent)) &&
+          (usedUp && was.by.isZero() && !item.itemDiscountPercent)) &&
         item.itemDiscountAmount?.eq(was.by)
       ) {
         item.setItemDiscountAmount = was.setItemDiscountAmount;
