@@ -219,3 +219,47 @@ withCompany(
     );
   }
 );
+
+// Issue 378 (rf1's verifier on rel58, S3-1): what a foreign bank holds is
+// read from the kept ledger, so in one request a posting on that bank must
+// end it: the second read sees the new rows.
+withCompany(
+  '378: in one request, a posting on the bank ends the kept ledger',
+  async (t, c) => {
+    await euroBank(c, 'Bank EUR');
+    const recv = await c.leaf({ accountType: 'Receivable' });
+    const holds = async () =>
+      (
+        await heldBeyond(
+          c.fyo,
+          { schemaName: 'JournalEntry', name: 'JV-X' },
+          new Map([['Bank EUR', parseUnits('1000')!]]),
+          new Map()
+        )
+      )?.holds;
+    // Made and approved first: those steps write to Account too, which
+    // would end the kept ledger by themselves. Between the two reads there
+    // is only the posting, which writes ledger rows and no Account row.
+    const more = await entry(c, [
+      { account: 'Bank EUR', foreignDebit: '50.00', exchangeRate: '30' },
+      { account: recv, credit: '1500.00', party: 'Buyer' },
+    ]);
+    await c.decide(await c.ask(more, 'JournalEntry'));
+    const accounts = c.fyo.db.writesTo('Account');
+    const seen = await inOneRequest(c.fyo, async () => {
+      const before = await holds();
+      await c.post(more, 'JournalEntry');
+      return [before, await holds()];
+    });
+    t.equal(
+      c.fyo.db.writesTo('Account'),
+      accounts,
+      'the posting wrote no Account row, so only the ledger can end what was kept'
+    );
+    t.deepEqual(
+      seen,
+      ['100.00', '150.00'],
+      'what the bank holds, before and after a posting on it in the same request'
+    );
+  }
+);
