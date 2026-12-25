@@ -41,6 +41,7 @@ import {
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { knexOf } from './dbFailures';
 import {
   invoiceNowBindingOf,
   InvoiceNowBound,
@@ -792,13 +793,16 @@ test('6b. S3-2: the later identity must be the one the owner’s action recorded
     name: kind.name,
     partyLegalRegistrationSnapshot: otherKind,
   });
-  await fyo.db.update('ApproverAction', {
-    name: kindAction,
-    detail: JSON.stringify({
-      ...detail,
-      after: { partyLegalRegistrationSnapshot: otherKind },
-    }),
-  });
+  // Written past Pacioli, which refuses to change a recorded action.
+  const knex = await knexOf(fyo);
+  await knex('ApproverAction')
+    .where({ name: kindAction })
+    .update({
+      detail: JSON.stringify({
+        ...detail,
+        after: { partyLegalRegistrationSnapshot: otherKind },
+      }),
+    });
   const k = await bind(kind.name);
   t.equal(
     !k.ok && k.code,
