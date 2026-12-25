@@ -379,7 +379,8 @@ function tooFewError(
           ? ` for ${later.referenceType} ${later.referenceName} (${date})`
           : ` on ${date}`
       }. Nothing was cancelled.`,
-      ...(why ? [`It can't be cancelled first: ${why}.`] : []),
+      // Its name alone (`whyItKeeps`) would be no reason.
+      ...(why && why !== label ? [`It can't be cancelled first: ${why}.`] : []),
       ...(stay.length
         ? [
             `${
@@ -555,6 +556,8 @@ async function costsOf(
  * Asks each of the steps `first` what a cancel of `doc` is asked, with those
  * before it cancelled: `more` are later documents it needs cancelled as well;
  * those in `fail` can't be cancelled, and why. `base`: cancelled before all.
+ * `into`: of those that stay as their goods went on, the document that stays
+ * for good at the end of it, by `labelOf`.
  */
 async function stepsThatFail(
   fyo: Fyo,
@@ -562,6 +565,7 @@ async function stepsThatFail(
   base: Set<string>,
   stay: Map<string, KeepsWhy>,
   kept: Map<string, string>,
+  into: Map<string, string>,
   known: Known
 ) {
   const more: LaterDocument[] = [];
@@ -569,6 +573,10 @@ async function stepsThatFail(
   const { lockDate } = await getPeriodLock(fyo);
   const fixed = async (d: StockDocument) =>
     (await whyTheyStay(fyo, [d], lockDate)).size > 0;
+  const staying = async (d?: StockDocument) => {
+    const by = d && ((await fixed(d)) ? labelOf(d) : into.get(labelOf(d)));
+    return by ? { by } : {};
+  };
   // The others only took goods out: that is never refused for any of it.
   for (const d of await broughtIn(fyo, first)) {
     const at = first.indexOf(d);
@@ -576,11 +584,7 @@ async function stepsThatFail(
     const step = await fyo.doc.getDoc(d.referenceType, d.referenceName);
     const below = await cancelWorthBelow(step, without, kept, known.readStored);
     if (below?.final) {
-      const { by } = below;
-      fail.set(idOf(d), {
-        why: 'USED_BY',
-        ...(by && (await fixed(by)) ? { by: labelOf(by) } : {}),
-      });
+      fail.set(idOf(d), { why: 'USED_BY', ...(await staying(below.by)) });
       continue;
     }
     more.push(...(below?.cancelFirst ?? []));
@@ -614,10 +618,7 @@ async function stepsThatFail(
         continue;
       }
     }
-    fail.set(idOf(d), {
-      why: 'USED_BY',
-      ...(stays ? { by: labelOf(by) } : {}),
-    });
+    fail.set(idOf(d), { why: 'USED_BY', ...(await staying(by)) });
   }
   return { more, fail };
 }
@@ -736,14 +737,19 @@ async function search(
       ? await costsOfCancel(doc, { without: base, stay, known })
       : await costsOf(doc, base, stay, known);
     const kept = new Map<string, string>();
+    const into = new Map<string, string>();
     for (const [id, why] of stay) {
       const [referenceType, referenceName] = partsOf(id);
       const d = { referenceType, referenceName, date: '', lines: [] };
       const k = { ...d, cost: fyo.pesa(0), through: [], ...why };
       kept.set(labelOf(k), whyItKeeps(k));
+      if (why.why === 'USED_BY' && why.by) into.set(labelOf(k), why.by);
     }
-    for (const k of costs.keeps)
-      if (k.why === 'USED_BY') kept.set(labelOf(k), whyItKeeps(k));
+    for (const k of costs.keeps) {
+      if (k.why !== 'USED_BY') continue;
+      kept.set(labelOf(k), whyItKeeps(k));
+      if (k.by) into.set(labelOf(k), k.by);
+    }
     let first = costs.cancelFirst;
     const counted = first.length > 0;
     // Until nothing more turns up, or a step can't be cancelled.
@@ -787,7 +793,15 @@ async function search(
       }
       await add(bills);
       if (first.length > n) continue;
-      const steps = await stepsThatFail(fyo, ask, base, stay, kept, known);
+      const steps = await stepsThatFail(
+        fyo,
+        ask,
+        base,
+        stay,
+        kept,
+        into,
+        known
+      );
       if (steps.fail.size) {
         for (const [id, why] of steps.fail) stay.set(id, why);
         break;
@@ -797,7 +811,7 @@ async function search(
         n || kept.size
           ? await cancelWorthBelow(doc, has, kept, known.readStored)
           : asIs;
-      if (below?.final) throw new ValidationError(below.final);
+      if (below?.final) throw new WorthLeftError(below.final, n);
       await add(below?.cancelFirst ?? []);
       if (first.length > n) continue;
       const e = await tooFewLeft(doc, has);

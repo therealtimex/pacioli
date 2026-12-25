@@ -111,6 +111,7 @@ export class TooFewLeftError extends ValidationError {
  * no steps are named.
  */
 export class WorthLeftError extends ValidationError {
+  /** How many that can be made again depend on it: at least these. */
   dependents: number;
   constructor(message: string, dependents: number) {
     super(message);

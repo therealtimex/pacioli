@@ -613,6 +613,62 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  for (const [name, hops] of [
+    ['Kenaf two', 2],
+    ['Kenaf three', 3],
+  ] as [string, number][])
+    test(`${method}: ${hops} transfers in a row: the reason is the shipment at the end (small head, verdict v1)`, async (t) => {
+      await goods(name);
+      const at = [A, B, `${name} C`, `${name} D`];
+      for (const place of at.slice(2))
+        await fyo.doc.getNewDoc('Location', { name: place }).sync();
+      const first = await receive(1, name, 100, 8);
+      await receive(1, name, 100, 10);
+      await bill(await ship(2, name, 100));
+      const trips: Any[] = [];
+      for (let i = 0; i < hops; i++)
+        trips.push(
+          await move(MaterialTransfer, 3 + i, [
+            { item: name, quantity: 60, from: at[i], to: at[i + 1] },
+          ])
+        );
+      const billed = await ship(8, name, 50, at[hops]);
+      await bill(billed);
+      const { message } = await tooFew(first);
+      const why = `goods of StockMovement ${trips[0].name} went on into Shipment ${billed.name}, which stays`;
+      // By average it is in the list of those that keep their cost.
+      if (fifo)
+        t.ok(message.includes(`It can't be cancelled first: ${why}.`), message);
+      for (const trip of trips)
+        t.notOk(
+          message.includes(`cancelled first: StockMovement ${trip.name}`),
+          `${trip.name}: never its name in place of the reason`
+        );
+      t.end();
+    });
+
+  test(`${method}: goods worth less than nothing because of one that stays: how many were found`, async (t) => {
+    for (const [name, open] of [
+      ['Istle', 0],
+      ['Sunn', 4],
+    ] as [string, number][]) {
+      await goods(name);
+      const first = await receive(1, name, 100, 10);
+      await receive(1, name, 100, 1);
+      for (let i = 0; i < open; i++) await ship(2, name, 5);
+      const stays = await ship(3, name, 30);
+      const invoice = await bill(stays);
+      const e = await cancel(first).then(
+        () => null,
+        (x: Error) => x
+      );
+      t.ok(e instanceof WorthLeftError, `its own refusal: ${e?.message}`);
+      t.ok(e?.message.includes(`was invoiced (${invoice})`), 'and why');
+      t.equal((e as WorthLeftError).dependents, open, `${open} can go first`);
+    }
+    t.end();
+  });
+
   test(`${method}: the same with issue 208's refusal`, async (t) => {
     await goods('Tin');
     const first = await receive(1, 'Tin', 10, 10);
