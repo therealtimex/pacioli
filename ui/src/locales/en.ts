@@ -53,6 +53,13 @@ export default language({
     'app.signedInAs': 'Signed in as {name}',
 
     'signin.title': 'Sign in',
+    'signin.mainRefused.whatif_copy':
+      'This company’s file is a what-if copy, which never opens as a company’s books. The owner’s key still signs in, and the company list says how to put the company’s own file back. Keys for the other companies here sign in as usual.',
+    'signin.mainRefused.newer_file':
+      'This company’s file needs a later version of Pacioli. Nothing in the file was changed. The owner’s key still signs in, and the company list says which version. Keys for the other companies here sign in as usual.',
+    'signin.mainRefused.code': 'Code: {code}',
+    'signin.mainRefused.unknown':
+      'This company’s file can’t be opened now. The owner’s key still signs in, and the company list says why. Keys for the other companies here sign in as usual.',
     'signin.intro':
       'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver key. The agent never has this key.',
     'signin.where.file':

@@ -17,7 +17,27 @@ export function setupNeeded(): Promise<boolean> {
   return check;
 }
 
-let refused: Promise<boolean> | null = null;
+let refused: Promise<MainRefusal | null> | null = null;
+
+/** Issue 234: why main's file was refused (/api/health's `mainRefused`). */
+export interface MainRefusal {
+  code: string;
+  reason: string;
+}
+
+/**
+ * Issue 387: why main's file was refused, or null (asked once, as
+ * `mainRefused`): the sign-in page says it.
+ */
+export function mainRefusal(): Promise<MainRefusal | null> {
+  if (!refused)
+    // A server (or a page's stand-in) that doesn't say: no refusal.
+    refused = Promise.resolve()
+      .then(() => api.health())
+      .then((h) => h.mainRefused ?? null)
+      .catch(() => null);
+  return refused;
+}
 
 /**
  * Issue 234 (RFC 10 §8 C7): main's file was refused at start as a what-if
@@ -25,13 +45,8 @@ let refused: Promise<boolean> | null = null;
  * router keeps main's sign-in at the company list, where the refusal is
  * named (asked once; a server that doesn't say, or doesn't answer: no).
  */
-export function mainRefused(): Promise<boolean> {
-  if (!refused)
-    refused = api
-      .health()
-      .then((h) => Boolean(h.mainRefused))
-      .catch(() => false);
-  return refused;
+export async function mainRefused(): Promise<boolean> {
+  return Boolean(await mainRefusal());
 }
 
 /** The company was just created (or already exists): no more setup. */

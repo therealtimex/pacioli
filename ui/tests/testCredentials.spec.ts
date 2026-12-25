@@ -823,6 +823,109 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
   t.end();
 });
 
+test('issue 387: with main refused, the owner’s key and a further company’s key sign in', async (t) => {
+  // The server lets both in (testWhatIfRefusal234); the owner's check of
+  // the approvals meets main's refusal (409), which means the key was
+  // right: signed in, and the guard (testRouteGuard387) sends the owner to
+  // the company list. Without a refusal a 409 there is still an error.
+  const ACME_TOKEN = `pacioli-approver-${'0'.repeat(63)}e`;
+  const person = {
+    [OWNER_TOKEN]: { kind: 'owner', name: null, credential: 'owner' },
+    [ACME_TOKEN]: {
+      kind: 'approver',
+      name: 'Acme Approver',
+      credential: 'CRED-0009',
+    },
+  } as Record<string, Any>;
+  const asked: string[] = [];
+  const api = {
+    session: async (tk: string) => {
+      asked.push('session');
+      const p = person[tk];
+      return { company: null, role: 'approver', person: p };
+    },
+    check: async () => {
+      asked.push('check');
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        'This company file needs Pacioli 0.4.99 or later',
+        null
+      );
+    },
+  };
+  // SignIn was compiled above with the real setupGate: compile it again
+  // with the stand-in (and again after, without it).
+  forgetCompiled();
+  const out: Any[] = [];
+  for (const [tk, refused] of [
+    [OWNER_TOKEN, true],
+    [ACME_TOKEN, true],
+    [OWNER_TOKEN, false],
+  ] as const) {
+    ses().signOut();
+    asked.length = 0;
+    const page = await mountPage(path.join(pages, 'SignIn.vue'), {
+      route: '/signin',
+      mocks: {
+        ...mocks(api, ''),
+        'lib/setupGate': {
+          mainRefusal: async () =>
+            refused ? { code: 'newer_file', reason: 'newer_file' } : null,
+          mainRefused: async () => refused,
+        },
+      },
+    });
+    try {
+      await settle();
+      const form = [
+        page.byTest('signin-main-refused').length,
+        page.byTest('token').length,
+      ];
+      fire(page.one('token') ?? undefined, tk);
+      await settle();
+      if (tk === OWNER_TOKEN) fire(page.one('name') ?? undefined, 'Sample Owner');
+      await settle();
+      await submit(page.one('signin'));
+      out.push({
+        form,
+        asked: [...asked],
+        signedIn: Boolean(ses().session.token),
+        credential: ses().session.token ? ses().session.credential : null,
+        at: page.route().name,
+        error: page.text('signin-error').includes('CONFLICT'),
+      });
+    } finally {
+      page.unmount();
+    }
+  }
+  t.deepEqual(
+    out[0],
+    {
+      form: [1, 1],
+      asked: ['session', 'check'],
+      signedIn: true,
+      credential: 'owner',
+      at: 'home',
+      error: false,
+    },
+    'main refused, the owner: the notice and the form; the check’s 409 means a right key: signed in'
+  );
+  t.deepEqual(
+    [out[1].form, out[1].asked, out[1].signedIn, out[1].credential],
+    [[1, 1], ['session'], true, 'CRED-0009'],
+    'main refused, a further company’s approver: signed in under its own name'
+  );
+  t.deepEqual(
+    [out[2].form, out[2].signedIn, out[2].error],
+    [[0, 1], false, true],
+    'main open: a 409 at the check is still an error, not a sign-in'
+  );
+  forgetCompiled();
+  ses().signOut();
+  t.end();
+});
+
 test('#95: a viewer reads: no decide, post, new or print; the banner', async (t) => {
   const en = words('en');
   const detail = async (who: 'owner' | 'viewer') => {

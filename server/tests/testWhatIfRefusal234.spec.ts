@@ -390,6 +390,29 @@ test('what-if (server): main restored from a copy (PACIOLI_DB at it): the server
     [409, 'whatif_copy', true],
     'main’s other routes (ctx.fyo): 409 whatif_copy, with the words'
   );
+  // Issue 387: what the sign-in page asks, with main refused. The owner's
+  // key and a further company's key sign in (the session); the owner's
+  // check of the approvals then meets main's refusal, which the page takes
+  // as a right key (the guard sends the owner to the company list).
+  const ownerSession = await call('GET', '/api/session', MAIN_TOKEN);
+  const ownerCheck = await call(
+    'GET',
+    '/api/approvals?status=pending&limit=1',
+    MAIN_TOKEN
+  );
+  const acmeSession = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [
+      ownerSession.status,
+      (ownerSession.json.person as Any)?.kind,
+      ownerCheck.status,
+      ownerCheck.json.code,
+      acmeSession.status,
+      acmeSession.json.role,
+    ],
+    [200, 'owner', 409, 'CONFLICT', 200, 'approver'],
+    'issue 387: the owner’s key and acme’s sign in; the owner’s check of the approvals meets main’s refusal (409)'
+  );
   t.deepEqual(
     (await tool('list_whatif', acme.agentToken)).copies.map((c: Any) => c.id),
     ['acme-plan'],

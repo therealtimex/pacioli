@@ -281,8 +281,9 @@ test('issue 247 access: one rule for the router, the menu and Sign in; four role
     'the menu’s sections by pageMayOpen'
   );
   t.ok(
-    /!pageMayOpen\('cashier', false, toName, to\.path\)/.test(
-      read('router.ts')
+    // Issue 387: the guard is lib/routeGuard.ts, which router.ts calls.
+    /!pageMayOpen\('cashier', false, to\.name, to\.path\)/.test(
+      read('lib/routeGuard.ts')
     ),
     'the router’s cashier guard by pageMayOpen'
   );

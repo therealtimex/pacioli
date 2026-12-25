@@ -4,12 +4,14 @@
  * (GET api/approvals?status=pending&limit=1). Nothing about approvals is
  * shown on this page.
  */
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { rememberName, rememberedName } from '../lib/signinName';
+import { mainRefusal } from '../lib/setupGate';
+import type { MainRefusal } from '../lib/setupGate';
 import { api } from '../lib/useApi';
 import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
 import {
@@ -30,6 +32,29 @@ import TokenWhere from '../components/TokenWhere.vue';
 
 const router = useRouter();
 const route = useRoute();
+/**
+ * Issue 387: main's file was refused and nobody is signed in: this page is
+ * the only one there is, so it says why. The owner's key signs in as ever,
+ * and the company list names the way out.
+ */
+const refusal = ref<MainRefusal | null>(null);
+const REFUSED_CODES = ['whatif_copy', 'newer_file'] as const;
+// The server's code, and its reason when that says more (a what-if
+// copy's reason): for whoever helps, not words of their own.
+const refusalCode = computed(() => {
+  const r = refusal.value;
+  if (!r) return '';
+  return r.reason && r.reason !== r.code ? `${r.code}, ${r.reason}` : r.code;
+});
+const refusalKey = computed(() => {
+  const code = refusal.value?.code;
+  return (REFUSED_CODES as readonly string[]).includes(code ?? '')
+    ? (code as typeof REFUSED_CODES[number])
+    : 'unknown';
+});
+onMounted(async () => {
+  refusal.value = await mainRefusal();
+});
 const tokenInput = ref('');
 /**
  * #76 S2-4 (lead: A): the last name used on this device is offered as
@@ -138,7 +163,20 @@ async function submit() {
       void focusMarked();
       return;
     }
-    await api.check(token);
+    // Issue 387: while main's file is refused its approvals answer 409
+    // with the refusal; the session took the owner's key already, so it is
+    // right: signed in, and the guard sends the owner to the company list.
+    await api.check(token).catch((e: unknown) => {
+      if (
+        !(
+          refusal.value &&
+          e instanceof ApiError &&
+          e.status === 409 &&
+          e.code === 'CONFLICT'
+        )
+      )
+        throw e;
+    });
     // #95: the owner's key says so (an older server doesn't: still the
     // owner, as before).
     signIn(token, name.value.trim(), 'approver', null, me?.credential ?? null);
@@ -193,6 +231,17 @@ async function submit() {
       autocomplete="off"
       @submit.prevent="submit"
     >
+      <Notice
+        v-if="refusal"
+        level="attention"
+        data-test="signin-main-refused"
+        :data-code="refusal.code"
+      >
+        <p>{{ t(`signin.mainRefused.${refusalKey}`) }}</p>
+        <p class="text-sm text-text-muted" data-test="signin-main-refused-code">
+          {{ t('signin.mainRefused.code', { code: refusalCode }) }}
+        </p>
+      </Notice>
       <p data-test="signin-where-line">{{ t('signin.where.line') }}</p>
       <details class="text-sm" data-test="signin-where">
         <summary class="link cursor-pointer w-fit">

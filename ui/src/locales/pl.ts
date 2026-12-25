@@ -61,6 +61,13 @@ export default language({
     'app.signedInAs': 'Zalogowano jako {name}',
 
     'signin.title': 'Zaloguj się',
+    'signin.mainRefused.whatif_copy':
+      'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy. Klucz właściciela nadal loguje, a lista firm podpowie, jak odłożyć własny plik firmy na miejsce. Klucze innych firm tutaj logują jak zwykle.',
+    'signin.mainRefused.newer_file':
+      'Plik tej firmy wymaga nowszej wersji Pacioli. W pliku nic nie zmieniono. Klucz właściciela nadal loguje, a lista firm poda, której wersji potrzeba. Klucze innych firm tutaj logują jak zwykle.',
+    'signin.mainRefused.code': 'Kod: {code}',
+    'signin.mainRefused.unknown':
+      'Pliku tej firmy nie można teraz otworzyć. Klucz właściciela nadal loguje, a lista firm poda przyczynę. Klucze innych firm tutaj logują jak zwykle.',
     'signin.intro':
       'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się kluczem zatwierdzającego. Agent nigdy nie ma tego klucza.',
     'signin.where.file':

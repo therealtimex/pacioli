@@ -1,0 +1,237 @@
+/**
+ * Issue 387: with main's file refused and nobody signed in, the page never
+ * loaded: the guard sent sign-in to the company list and back, for ever.
+ * Here the whole guard (lib/routeGuard): every page, with every sign-in,
+ * with main open, refused or not there yet, and with a further company,
+ * ends on one page, and where it ends is said.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import type { GuardState } from '../src/lib/routeGuard';
+import { guard } from '../src/lib/routeGuard';
+import type { Role } from '../src/lib/session';
+import { LANGUAGES } from '../src/locales';
+import { mountPage, settle } from './sfc';
+
+/** The app's pages, by name, with a path to each (params filled in). */
+const routes = new Map(
+  [
+    ...fs
+      .readFileSync(path.join(__dirname, '../src/router.ts'), 'utf8')
+      .matchAll(/path:\s*'([^']+)',\s*name:\s*'([^']+)'/g),
+  ].map((m) => [m[2], m[1].replace(/:[a-zA-Z]+/g, 'X')])
+);
+
+interface SignIn {
+  label: string;
+  token: boolean;
+  role: Role;
+  named: boolean;
+}
+const SIGN_INS: SignIn[] = [
+  { label: 'nobody', token: false, role: 'approver', named: false },
+  { label: 'the owner', token: true, role: 'approver', named: false },
+  { label: 'a named approver', token: true, role: 'approver', named: true },
+  { label: 'a viewer', token: true, role: 'viewer', named: false },
+  { label: 'a cashier', token: true, role: 'cashier', named: false },
+];
+const MAINS = ['open', 'refused', 'none yet'] as const;
+type Main = typeof MAINS[number];
+
+const stateOf = (
+  who: SignIn,
+  main: Main,
+  company: string | null
+): GuardState => ({
+  setupNeeded: () => Promise.resolve(main === 'none yet'),
+  token: who.token,
+  role: who.role,
+  named: who.named,
+  company,
+  mainRefused: () => Promise.resolve(main === 'refused'),
+});
+
+/** Where `from` ends, and the pages on the way; null if it never ends. */
+async function walk(from: string, s: GuardState) {
+  const seen = [from];
+  let at = from;
+  for (let i = 0; i < 10; i++) {
+    const p = routes.get(at) ?? '/';
+    const answer = await guard({ name: at, path: p, fullPath: p }, s);
+    if (answer === true) return { end: at, seen };
+    if (seen.includes(answer.name))
+      return { end: null, seen: [...seen, answer.name] };
+    seen.push(answer.name);
+    at = answer.name;
+  }
+  return { end: null, seen };
+}
+
+test('387: the pages are read from router.ts', (t) => {
+  t.ok(routes.size >= 40, `${routes.size} pages`);
+  for (const n of ['signin', 'companies', 'setup-company', 'home', 'till'])
+    t.ok(routes.has(n), `${n} is one`);
+  t.end();
+});
+
+test('387: every page, sign-in and state of main ends on one page', async (t) => {
+  let walks = 0;
+  const endless: string[] = [];
+  for (const who of SIGN_INS)
+    for (const main of MAINS)
+      for (const company of [null, 'co-2'])
+        for (const page of routes.keys()) {
+          walks++;
+          const { end, seen } = await walk(page, stateOf(who, main, company));
+          if (!end)
+            endless.push(
+              `${who.label}, main ${main}, ${company ?? 'main'}: ${seen.join(
+                ' → '
+              )}`
+            );
+        }
+  t.ok(walks > 1000, `${walks} walks`);
+  t.deepEqual(endless, [], 'none goes round');
+  t.end();
+});
+
+/** Where every page ends for a sign-in: the set of end pages. */
+async function endsOf(who: SignIn, main: Main, company: string | null) {
+  const ends = new Set<string>();
+  for (const page of routes.keys())
+    ends.add((await walk(page, stateOf(who, main, company))).end ?? 'ENDLESS');
+  return [...ends].sort();
+}
+
+test('387: where each one ends', async (t) => {
+  const [nobody, owner, named, viewer, cashier] = SIGN_INS;
+  t.deepEqual(
+    await endsOf(nobody, 'refused', null),
+    ['signin'],
+    'nobody, main refused: sign-in, which says why'
+  );
+  t.deepEqual(
+    await endsOf(nobody, 'open', null),
+    ['signin'],
+    'nobody, main open: sign-in'
+  );
+  t.deepEqual(
+    await endsOf(nobody, 'none yet', null),
+    ['setup-company'],
+    'no company yet: the setup page, signed in or not'
+  );
+  t.deepEqual(
+    await endsOf(owner, 'none yet', null),
+    ['setup-company'],
+    'the owner, no company yet: the setup page'
+  );
+  t.deepEqual(
+    await endsOf(owner, 'refused', null),
+    ['companies'],
+    'the owner, main refused: the company list, which names the way out'
+  );
+  const namedEnds = await endsOf(named, 'refused', null);
+  t.ok(
+    !namedEnds.includes('companies') && !namedEnds.includes('ENDLESS'),
+    'a named approver, main refused: never the company list, which isn’t theirs'
+  );
+  t.ok(
+    (await endsOf(owner, 'refused', 'co-2')).length > 5,
+    'the owner of a further company, main refused: its pages open'
+  );
+  t.ok(
+    (await endsOf(owner, 'open', null)).includes('home'),
+    'the owner, main open: the pages open'
+  );
+  t.notOk(
+    (await endsOf(viewer, 'refused', null)).includes('companies'),
+    'a viewer is never sent to the company list'
+  );
+  const till = await endsOf(cashier, 'refused', null);
+  t.ok(
+    till.includes('till') && !till.includes('companies'),
+    'a cashier stays at the till’s pages'
+  );
+  t.end();
+});
+
+test('387: sign-in without a token stays, and names the page to come back to', async (t) => {
+  const s = stateOf(SIGN_INS[0], 'refused', null);
+  t.equal(
+    await guard({ name: 'signin', path: '/signin', fullPath: '/signin' }, s),
+    true,
+    'sign-in stays'
+  );
+  t.deepEqual(
+    await guard(
+      { name: 'companies', path: '/companies', fullPath: '/companies' },
+      s
+    ),
+    { name: 'signin', query: { next: '/companies' } },
+    'the company list goes to sign-in, and back after it'
+  );
+  t.end();
+});
+
+test('issue 387: while main is refused the sign-in page says why, the form under it', async (t) => {
+  // Keys still sign in then (testCredentials: the owner's and a further
+  // company's), so the form stays under the words.
+  const en = LANGUAGES.find((l) => l.code === 'en')!.messages as Record<
+    string,
+    string
+  >;
+  const page = (refusal: { code: string; reason: string } | null) =>
+    mountPage(path.join(__dirname, '../src/pages/SignIn.vue'), {
+      route: '/signin',
+      mocks: {
+        'lib/setupGate': {
+          mainRefusal: async () => refusal,
+          mainRefused: async () => Boolean(refusal),
+        },
+        'lib/useApi': {
+          api: {},
+          token: () => '',
+          handleError: () => undefined,
+        },
+      },
+    });
+  for (const [code, reason, key, shown] of [
+    ['newer_file', 'newer_file', 'newer_file', 'Code: newer_file'],
+    ['whatif_copy', 'marker', 'whatif_copy', 'Code: whatif_copy, marker'],
+    ['a_later_code', 'a_later_code', 'unknown', 'Code: a_later_code'],
+  ]) {
+    const p = await page({ code, reason });
+    try {
+      await settle();
+      t.deepEqual(
+        {
+          words:
+            p.text('signin-main-refused-code') === shown &&
+            p
+              .text('signin-main-refused')
+              .startsWith(en[`signin.mainRefused.${key}`]),
+          key: p.byTest('token').length,
+          name: p.byTest('name').length,
+          where: p.byTest('signin-where').length,
+        },
+        { words: true, key: 1, name: 1, where: 1 },
+        `${code}: its words and "${shown}"; the key, the name and "Where is it?" under them`
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  const open = await page(null);
+  try {
+    await settle();
+    t.deepEqual(
+      [open.byTest('signin-main-refused').length, open.byTest('token').length],
+      [0, 1],
+      'main open: no refusal, the key is asked for'
+    );
+  } finally {
+    open.unmount();
+  }
+  t.end();
+});

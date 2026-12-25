@@ -52,6 +52,13 @@ export default language({
     'app.signedInAs': 'Đăng nhập: {name}',
 
     'signin.title': 'Đăng nhập',
+    'signin.mainRefused.whatif_copy':
+      'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+    'signin.mainRefused.newer_file':
+      'Tệp của công ty này cần một phiên bản Pacioli mới hơn. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cần phiên bản nào. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
+    'signin.mainRefused.code': 'Mã lỗi: {code}',
+    'signin.mainRefused.unknown':
+      'Tệp của công ty này hiện không mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết lý do. Mã của các công ty khác ở đây vẫn đăng nhập như thường.',
     'signin.intro':
       'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người duyệt. Agent không bao giờ có mã này.',
     'signin.where.file':

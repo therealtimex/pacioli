@@ -26,7 +26,9 @@ import type {
   Counted,
   Together,
 } from '../../agent-tools/viewTypes';
+import type { RefusedFile } from '../../server/companies';
 import type { RuleNote } from '../src/lib/approvalRules';
+import type { personShapeOf } from '../src/lib/credentials';
 import type { changeKind } from '../src/lib/fixedAssetWarnings';
 import type { Lang } from '../src/lib/i18n';
 import { pack } from '../src/locales';
@@ -50,6 +52,7 @@ const PAGES = [
   'pages/ApprovalRules.vue',
   'pages/ApprovalDetail.vue',
   'pages/ApprovalList.vue',
+  'pages/SignIn.vue',
 ].map((f) => ({ f, source: page(f) }));
 
 /** A list a page holds in its source: `['a', 'b']` after `before`. */
@@ -115,6 +118,17 @@ const SETS: Record<string, string[]> = {
     saleTwice: true,
     orderTwice: true,
     walkIn: true,
+  }),
+  // Issue 387: why main's file was refused, on the sign-in page.
+  'signin.mainRefused.': every<RefusedFile['shownAs'] | 'unknown'>({
+    whatif_copy: true,
+    newer_file: true,
+    unknown: true,
+  }),
+  // The sign-in page: a named approver's or a viewer's own key.
+  'signin.person.': every<NonNullable<ReturnType<typeof personShapeOf>>>({
+    approver: true,
+    viewer: true,
   }),
   'rules.check.nobody.': ACTIONS,
   'list.action.': ACTIONS,

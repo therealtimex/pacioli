@@ -7,12 +7,8 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { keepPlace } from './lib/keepPlace';
 import { isNamedApprover, session } from './lib/session';
 import { mainRefused, setupNeeded } from './lib/setupGate';
-import {
-  nextBlocked,
-  pageMayOpen,
-  redirectFor,
-  VIEWER_HOME,
-} from './lib/credentials';
+import { nextBlocked } from './lib/credentials';
+import { guard } from './lib/routeGuard';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import ApprovalRules from './pages/ApprovalRules.vue';
@@ -459,64 +455,30 @@ export const router = createRouter({
 // First of the guards: the next one waits on the server.
 router.beforeEach((to, from) => place.leaving(to, from));
 
-// #25: while the server has no company yet, every page is the setup page.
-router.beforeEach(async (to) => {
-  if (await setupNeeded()) {
-    return to.name === 'setup-company' ? true : { name: 'setup-company' };
-  }
-  if (to.name === 'setup-company') {
-    return { name: session.token ? 'home' : 'signin' };
-  }
-  if (!session.token && to.name !== 'signin') {
-    return {
-      name: 'signin',
-      query: to.fullPath !== '/' ? { next: to.fullPath } : {},
-    };
-  }
-  if (session.token && to.name === 'signin') {
-    return {
-      name:
-        session.role === 'cashier'
-          ? 'till'
-          : session.role === 'viewer'
-          ? VIEWER_HOME
-          : 'home',
-    };
-  }
-  // #95: a viewer reads the pages whose views a viewer may read, and
-  // nothing else; a named approver never the owner's own pages.
-  const named = isNamedApprover();
+// #25, #65, #95, issues 234 and 387: where each page goes (lib/routeGuard).
+router.beforeEach((to) => {
   const toName = String(to.name ?? '');
-  // r139 (Product/UX S4 2): and says why, in one line, where it lands; the
-  // line lasts for that page.
-  session.blocked = nextBlocked(
-    session.role,
-    named,
-    toName,
-    Boolean(to.redirectedFrom),
-    session.blocked
+  const named = isNamedApprover();
+  return guard(
+    { name: toName, path: to.path, fullPath: to.fullPath },
+    {
+      setupNeeded,
+      token: Boolean(session.token),
+      role: session.role,
+      named,
+      company: session.company?.id ?? null,
+      mainRefused,
+    },
+    // r139 (Product/UX S4 2): and says why, in one line, where it lands; the
+    // line lasts for that page.
+    () => {
+      session.blocked = nextBlocked(
+        session.role,
+        named,
+        toName,
+        Boolean(to.redirectedFrom),
+        session.blocked
+      );
+    }
   );
-  const instead = redirectFor(session.role, named, toName);
-  if (instead) return { name: instead };
-  // Issue 234: main's file refused (a what-if copy): main's sign-in stays
-  // at the company list, which names why and the way out. A further
-  // company's sign-in, once known, goes on as before.
-  if (
-    toName !== 'companies' &&
-    session.role !== 'cashier' &&
-    session.role !== 'viewer' &&
-    (!session.company || session.company.id === 'main') &&
-    (await mainRefused())
-  )
-    return { name: 'companies' };
-  // #65: a cashier reaches the till's own pages only (lib/cashiers), and
-  // (issue 247) the pages every sign-in opens: lib/credentials pageMayOpen,
-  // Sign in's and the menu's rule too.
-  if (
-    session.role === 'cashier' &&
-    !pageMayOpen('cashier', false, toName, to.path)
-  ) {
-    return { name: 'till' };
-  }
-  return true;
 });

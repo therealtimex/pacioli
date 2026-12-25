@@ -5883,9 +5883,10 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
   const src = (f: string) =>
     fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
   t.ok(
-    /if \(await setupNeeded\(\)\) \{\s*return to\.name === 'setup-company' \? true : \{ name: 'setup-company' \};/.test(
-      src('router.ts')
-    ),
+    // Issue 387: the guard is lib/routeGuard.ts, which router.ts calls.
+    /if \(await s\.setupNeeded\(\)\)\s*return to\.name === 'setup-company' \? true : \{ name: 'setup-company' \};/.test(
+      src('lib/routeGuard.ts')
+    ) && /guard\(/.test(src('router.ts')),
     'while the server has no company, every page is the setup page'
   );
   // #58: the page is checked mounted in "ui r18 add" (the token typed as a
@@ -30690,8 +30691,9 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     t.ok(
       // Issue 247: by lib/credentials pageMayOpen (the till's pages by
       // cashierMayOpen, and the pages every sign-in opens: Settings).
-      /if \(\s*session\.role === 'cashier' &&\s*!pageMayOpen\('cashier', false, toName, to\.path\)\s*\) \{\s*return \{ name: 'till' \};/.test(
-        src('router.ts')
+      // Issue 387: in lib/routeGuard.ts, which router.ts calls.
+      /if \(\s*s\.role === 'cashier' &&\s*!pageMayOpen\('cashier', false, to\.name, to\.path\)\s*\)\s*return \{ name: 'till' \};/.test(
+        src('lib/routeGuard.ts')
       ) &&
         (() => {
           // In handleError: after a refused token signs out, before the
