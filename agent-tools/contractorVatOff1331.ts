@@ -93,10 +93,7 @@ export async function contractorVatOff1331(
     while (waiting.length && waiting[0].date <= e.date) {
       const { invoice, party, vat, returnOf } = waiting.shift()!;
       if (vat > ZERO) open.push({ invoice, party, vat });
-      else {
-        const rest = -vat - takeOff(-vat, (b) => b.invoice === returnOf);
-        takeOff(rest, (b) => b.party === party);
-      }
+      else takeOff(-vat, (b) => b.invoice === returnOf);
     }
     const named = [...e.parties.keys()];
     if (named.length === 1)

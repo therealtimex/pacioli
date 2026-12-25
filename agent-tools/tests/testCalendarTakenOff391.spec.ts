@@ -107,6 +107,21 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     await doc.submit();
     return doc.name as string;
   };
+  const toCost = (date: string, vat: number, bill?: string) =>
+    post(
+      date,
+      [
+        ['6422', vat],
+        ['1331', -vat],
+      ],
+      bill
+    );
+  const giveBack = async (bill: Any, date: string) => {
+    const note = withReturnReason(await bill.getReturnDoc()) as Any;
+    note.date = dateFromISO(date);
+    await note.sync();
+    await note.submit();
+  };
   const calendar = async (asOf = '2026-12-10') => {
     const cal = JSON.parse(
       JSON.stringify(
@@ -121,6 +136,8 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     return {
       due: (id: string) => Number(of(id)?.amount ?? 0) / T,
       source: (id: string) => String(of(id)?.source ?? ''),
+      /** The question that stands with the amount. */
+      ask: (id: string) => (of(id)?.ask ?? []).join(' ') as string,
       asks: cal.issues.filter(
         (x: Any) => x.code === 'CONTRACTOR_VAT_ENTRY_UNNAMED'
       ) as Any[],
@@ -130,7 +147,7 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
   await sell('2026-08-06', 300);
   if (own) await buy('2026-08-07', own);
   await sell('2026-10-06', 500);
-  return { ...c, invoice, sell, buy, theirs, post, calendar };
+  return { ...c, invoice, sell, buy, theirs, post, toCost, giveBack, calendar };
 };
 
 const LATER = '2026-09-20';
@@ -153,10 +170,7 @@ const CASES: [
     400,
     async (c) => {
       await c.theirs('2026-08-05', 320);
-      await c.post(LATER, [
-        ['6422', 320],
-        ['1331', -320],
-      ]);
+      await c.toCost(LATER, 320);
     },
     'contractors',
   ],
@@ -165,10 +179,25 @@ const CASES: [
     400,
     async (c) => {
       await c.theirs('2026-08-05', 320);
-      await c.post('2026-08-20', [
-        ['6422', 320],
-        ['1331', -320],
-      ]);
+      await c.toCost('2026-08-20', 320);
+    },
+    'contractors',
+  ],
+  [
+    'on the day of the bill',
+    400,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.toCost('2026-08-05', 320);
+    },
+    'contractors',
+  ],
+  [
+    'on the first day of the month to pay',
+    400,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.toCost('2026-10-01', 320);
     },
     'contractors',
   ],
@@ -177,10 +206,7 @@ const CASES: [
     80,
     async (c) => {
       await c.buy('2026-08-02', 320);
-      await c.post('2026-08-03', [
-        ['6422', 320],
-        ['1331', -320],
-      ]);
+      await c.toCost('2026-08-03', 320);
       await c.buy('2026-08-04', 320);
       await c.theirs('2026-08-05', 320);
     },
@@ -201,14 +227,7 @@ const CASES: [
     400,
     async (c) => {
       const bill = await c.theirs('2026-08-05', 320);
-      await c.post(
-        LATER,
-        [
-          ['6422', 120],
-          ['1331', -120],
-        ],
-        bill.name
-      );
+      await c.toCost(LATER, 120, bill.name);
     },
   ],
   [
@@ -216,14 +235,7 @@ const CASES: [
     430,
     async (c) => {
       const bill = await c.theirs('2026-08-05', 320);
-      await c.post(
-        LATER,
-        [
-          ['6422', 350],
-          ['1331', -350],
-        ],
-        bill.name
-      );
+      await c.toCost(LATER, 350, bill.name);
     },
   ],
   [
@@ -232,14 +244,8 @@ const CASES: [
     async (c) => {
       await c.theirs('2026-08-05', 320);
       await c.theirs('2026-08-06', 70);
-      await c.post('2026-09-10', [
-        ['6422', 70],
-        ['1331', -70],
-      ]);
-      await c.post(LATER, [
-        ['6422', 320],
-        ['1331', -320],
-      ]);
+      await c.toCost('2026-09-10', 70);
+      await c.toCost(LATER, 320);
     },
     'contractors',
   ],
@@ -249,10 +255,7 @@ const CASES: [
     async (c) => {
       await c.theirs('2026-08-05', 320);
       await c.theirs('2026-08-06', 70);
-      await c.post(LATER, [
-        ['6422', 390],
-        ['1331', -390],
-      ]);
+      await c.toCost(LATER, 390);
     },
     'contractors',
   ],
@@ -261,11 +264,7 @@ const CASES: [
     430,
     async (c) => {
       await c.theirs('2026-08-05', 30);
-      for (const date of ['2026-09-10', LATER])
-        await c.post(date, [
-          ['6422', 30],
-          ['1331', -30],
-        ]);
+      for (const date of ['2026-09-10', LATER]) await c.toCost(date, 30);
     },
     'contractors',
   ],
@@ -274,15 +273,9 @@ const CASES: [
     400,
     async (c) => {
       const bill = await c.theirs('2026-08-05', 320);
-      const note = withReturnReason(await bill.getReturnDoc()) as Any;
-      note.date = dateFromISO('2026-09-10');
-      await note.sync();
-      await note.submit();
+      await c.giveBack(bill, '2026-09-10');
       await c.theirs('2026-09-11', 50);
-      await c.post(LATER, [
-        ['6422', 50],
-        ['1331', -50],
-      ]);
+      await c.toCost(LATER, 50);
     },
     'contractors',
   ],
@@ -325,10 +318,7 @@ const CASES: [
     460,
     async (c) => {
       await c.theirs('2026-08-05', 320);
-      await c.post(LATER, [
-        ['6422', 60],
-        ['1331', -60],
-      ]);
+      await c.toCost(LATER, 60);
     },
     'own',
   ],
@@ -362,14 +352,7 @@ const CASES: [
       await c.theirs('2026-08-05', 60);
       const own = await c.buy('2026-08-06', 60);
       await c.sell('2026-08-06', 60);
-      await c.post(
-        LATER,
-        [
-          ['6422', 60],
-          ['1331', -60],
-        ],
-        own.name
-      );
+      await c.toCost(LATER, 60, own.name);
     },
   ],
   [
@@ -425,14 +408,7 @@ const CASES: [
     async (c) => {
       await c.theirs('2026-08-05', 320);
       const bill = await c.theirs('2026-08-06', 70);
-      await c.post(
-        LATER,
-        [
-          ['6422', 100],
-          ['1331', -100],
-        ],
-        bill.name
-      );
+      await c.toCost(LATER, 100, bill.name);
     },
   ],
   [
@@ -509,6 +485,50 @@ const CASES: [
       ]);
     },
   ],
+  [
+    'withheld VAT booked twice, taken back, then the bill’s taken off',
+    80,
+    async (c) => {
+      await c.theirs('2026-08-05', 320);
+      await c.post('2026-08-10', [
+        ['331', 6400, 'Contractor'],
+        ['1121', -6080],
+        ['33311', -320],
+      ]);
+      for (const date of ['2026-08-11', '2026-08-12'])
+        await c.post(date, [
+          ['1331', 320],
+          ['331', -320, 'Contractor'],
+        ]);
+      for (const date of ['2026-09-10', LATER])
+        await c.post(date, [
+          ['331', 320, 'Contractor'],
+          ['1331', -320],
+        ]);
+    },
+  ],
+  [
+    'a debit note on one bill, the other bill to cost',
+    400,
+    async (c) => {
+      const first = await c.theirs('2026-08-05', 320);
+      const second = await c.theirs('2026-08-06', 70);
+      await c.giveBack(second, '2026-09-10');
+      await c.toCost(LATER, 320, first.name);
+    },
+  ],
+  [
+    'a bill to cost, then its debit note, then the other bill',
+    80,
+    async (c) => {
+      const first = await c.theirs('2026-08-05', 320);
+      const second = await c.theirs('2026-08-06', 320);
+      await c.buy('2026-08-07', 320);
+      await c.toCost('2026-09-08', 320, first.name);
+      await c.giveBack(first, '2026-09-10');
+      await c.toCost(LATER, 320, second.name);
+    },
+  ],
   // Nobody says: the company's own, if anything speaks for it.
   [
     'a bill’s amount set off against another tax',
@@ -528,10 +548,7 @@ const CASES: [
       await c.theirs('2026-08-05', 60);
       await c.buy('2026-08-06', 60);
       await c.sell('2026-08-06', 60);
-      await c.post(LATER, [
-        ['6422', 60],
-        ['1331', -60],
-      ]);
+      await c.toCost(LATER, 60);
     },
     'own',
   ],
@@ -540,10 +557,7 @@ const CASES: [
     400,
     async (c) => {
       await c.theirs('2026-08-05', 60);
-      await c.post(LATER, [
-        ['6422', 60],
-        ['1331', -60],
-      ]);
+      await c.toCost(LATER, 60);
       await c.buy('2026-09-25', 60);
       await c.sell('2026-09-25', 60);
     },
@@ -608,17 +622,14 @@ test('391: the words, the opening and the running month', async (t) => {
   const still = await c.calendar();
   t.match(still.source('2026-10'), /1331 still holds VAT on foreign contract/);
   t.match(still.source('2026-10'), /without naming the contractor or the bill/);
-  await c.post(LATER, [
-    ['6422', 320],
-    ['1331', -320],
-  ]);
+  await c.toCost(LATER, 320);
   const gone = await c.calendar();
   t.notOk(/1331 still holds/.test(gone.source('2026-10')), 'not any more');
   t.match(
-    gone.source('2026-10'),
-    /; JV-\S+ is taken as the VAT on PINV-\S+, as the amount is the same; if it was the company’s own VAT, this is too low by it$/
+    gone.ask('2026-10'),
+    /^Whose VAT did JV-\S+ take off 1331 on 2026-09-20, 320000\.00\? It is counted as the VAT on PINV-\S+, as the amount is the same\. If it was the company’s own, more is to pay: up to 320000\.00\.$/
   );
-  t.notOk(/is taken as/.test(gone.source('2026-09')), 'nor before it');
+  t.equal(gone.ask('2026-09'), '', 'nor before it');
   t.deepEqual(
     gone.asks.map((x) => [x.entries.length, x.countedAs, Number(x.amount) / T]),
     [[1, 'contractors', 320]]
@@ -627,7 +638,7 @@ test('391: the words, the opening and the running month', async (t) => {
   t.match(gone.source('2026-09'), /1331 still holds/, 'but in September');
   const running = await c.calendar('2026-09-25');
   t.equal(running.due('2026-09'), -100, 'the month it runs in');
-  t.match(running.source('2026-09'), /is taken as the VAT on/);
+  t.match(running.ask('2026-09'), /^Whose VAT did/);
   t.equal(
     (await c.calendar('2026-09-15')).asks.length,
     0,
@@ -645,7 +656,8 @@ test('391: the words, the opening and the running month', async (t) => {
   ]);
   const after = await opening.calendar();
   t.equal(after.due('opening'), 300, 'the same with the entry');
-  t.match(after.source('opening'), /is taken as the VAT on/);
+  t.match(after.ask('opening'), /^Whose VAT did/);
+  t.equal(after.ask('2026-10'), '', 'the opening takes it up');
   t.notOk(/leaves out/.test(after.source('opening')), 'none left on 1331');
   t.equal(after.due('2026-10'), 500);
   t.ok(after.ties);
@@ -661,5 +673,53 @@ test('391: the words, the opening and the running month', async (t) => {
   t.equal(byQuarter.due('2026-Q3'), -100);
   t.equal(byQuarter.due('2026-Q4'), 400, 'by quarter');
   t.ok(byQuarter.ties);
+  await closeAll();
+});
+
+test('391: the question stands with each amount it can change', async (t) => {
+  const c = await company();
+  await c.theirs('2026-08-05', 320);
+  await c.toCost('2026-08-20', 60);
+  await c.sell('2026-11-06', 200);
+  const cal = await c.calendar('2026-12-10');
+  t.equal(cal.ask('2026-08'), '', 'August’s own return doesn’t read it');
+  t.equal(cal.due('2026-09'), -40);
+  t.match(
+    cal.ask('2026-09'),
+    /It is counted as the company’s own\. If it was VAT on a foreign contractor’s bill \(PINV-\S+\), less is to pay: up to 60000\.00\.$/,
+    'a credit has it'
+  );
+  t.equal(cal.due('2026-10'), 460);
+  t.match(cal.ask('2026-10'), /^Whose VAT did/, 'and the period to pay');
+  t.equal(cal.due('2026-11'), 200);
+  t.equal(cal.ask('2026-11'), '', 'which takes it up');
+
+  const { cashForecast } = await import('../finance/forecast');
+  const text = JSON.stringify(
+    await cashForecast(
+      { fyo: c.fyo } as Any,
+      { horizon: '13weeks', asOf: '2026-11-01', tax: true } as Any
+    )
+  );
+  t.ok(
+    /"obligation":"vn-vat-2026-10",(?:(?!"obligation").)*"ask":\["Whose VAT did/.test(
+      text
+    ),
+    'the forecast too'
+  );
+  await closeAll();
+
+  // More than there is to pay: the next period can have it as well.
+  const small = await company();
+  await small.theirs('2026-08-05', 700);
+  await small.sell('2026-09-06', 50);
+  await small.post('2026-08-20', [
+    ['6422', 90],
+    ['1331', -90],
+  ]);
+  const more = await small.calendar();
+  t.equal(more.due('2026-09'), 40);
+  t.match(more.ask('2026-09'), /^Whose VAT did/);
+  t.match(more.ask('2026-10'), /^Whose VAT did/, 'what is left of it');
   await closeAll();
 });

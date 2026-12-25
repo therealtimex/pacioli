@@ -47,7 +47,7 @@ import {
   contractorVat,
   filingPeriodStart,
 } from '../../contractorTax';
-import type { TaxPart } from '../../contractorTaxPaid';
+import { least, TaxPart } from '../../contractorTaxPaid';
 import {
   contractorVatOff1331,
   UnnamedVatEntry,
@@ -153,6 +153,51 @@ function unnamedVatIssues(
     ];
   };
   return [...one('contractors'), ...one('own')];
+}
+
+/**
+ * The same questions, for the amounts they can change: `ask` stands with the
+ * amount in the answer. A period to pay takes the difference up, so the ones
+ * after it are right whatever the owner says.
+ */
+function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
+  const left = new Map(asks.map((x) => [x, x.amount]));
+  return {
+    /** Starts from the books again, so all of them count again. */
+    again: () => asks.forEach((x) => left.set(x, x.amount)),
+    /** For an amount that the entries before `day` count in. */
+    with: (amount: Units, day: string): { ask?: string[] } => {
+      const mine = asks.filter((x) => x.date < day && left.get(x)! > ZERO);
+      let rest = above(amount);
+      for (const x of mine) {
+        // Counted as own, it can be more than there is to pay in one period.
+        const part =
+          x.countedAs === 'own' ? least(left.get(x)!, rest) : left.get(x)!;
+        if (rest > ZERO) left.set(x, left.get(x)! - part);
+        if (x.countedAs === 'own') rest -= part;
+      }
+      return mine.length
+        ? {
+            ask: mine.map(
+              (x) =>
+                `Whose VAT did ${x.name} take off 1331 on ${x.date}, ${money(
+                  x.amount
+                )}? ${
+                  x.countedAs === 'contractors'
+                    ? `It is counted as the VAT on ${x.bills.join(
+                        ', '
+                      )}, as the amount is the same. If it was the company’s own, more is to pay: up to ${money(
+                        x.amount
+                      )}.`
+                    : `It is counted as the company’s own. If it was VAT on a foreign contractor’s bill (${x.bills.join(
+                        ', '
+                      )}), less is to pay: up to ${money(x.amount)}.`
+                }`
+            ),
+          }
+        : {};
+    },
+  };
 }
 
 export type VatFrequency = 'monthly' | 'quarterly';
@@ -657,17 +702,7 @@ export async function vietnam(
       const takenBefore = (day: string) =>
         sum(taken.filter((x) => x.date < day).map((x) => x.amount));
       ans.issues.push(...unnamedVatIssues(asks, money));
-      /** For a source: the entries before a day that the amount alone tells. */
-      const byAmount = (day: string) =>
-        asks
-          .filter((x) => x.countedAs === 'contractors' && x.date < day)
-          .map(
-            (x) =>
-              `; ${x.name} is taken as the VAT on ${x.bills.join(
-                ', '
-              )}, as the amount is the same; if it was the company’s own VAT, this is too low by it`
-          )
-          .join('');
+      const asked = asksWithAmounts(asks, money);
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
@@ -677,6 +712,9 @@ export async function vietnam(
         (onlyInBooks - takenBefore(day));
       const creditAtStart = await creditBefore(start);
       const onlyBefore = before.vat - takenBefore(start);
+      const openingNet = -creditAtStart - theirVat.ownBillsBefore(start);
+      const openingAsk =
+        openingNet > ZERO ? asked.with(openingNet, start) : undefined;
       // Issue 391: what a period takes as [22] is the books' credit the day
       // before, so entries on 1331, such as a refund, count. VAT paid beyond
       // what was due isn't in it, and VAT still unpaid doesn't lower it: with
@@ -847,9 +885,12 @@ export async function vietnam(
                       theirs.owed
                     )} on 33311), which the return leaves out; ${UNLESS_TAKEN_OFF}`
                   : ''
-              }${byAmount(dayAfter(to))}`,
+              }`,
               date,
-              extra: ended ? {} : { soFar: true, to },
+              extra: {
+                ...(ended ? {} : { soFar: true, to }),
+                ...asked.with(amount, dayAfter(to)),
+              },
             })
           );
           continue;
@@ -875,6 +916,7 @@ export async function vietnam(
           if (!code) throw e;
           prevNet = null;
           due = null;
+          asked.again();
           items.push(
             obligation({
               ...base,
@@ -937,8 +979,9 @@ export async function vietnam(
                       ? 'this calendar’s own credit from before it, without the VAT withheld for foreign contractors'
                       : 'the books’ credit without VAT paid beyond what was due, and not lowered by VAT still unpaid'
                   }`
-            }${byAmount(p.from)}`,
+            }`,
             date,
+            extra: asked.with(amount, p.from),
           })
         );
       }
@@ -949,7 +992,6 @@ export async function vietnam(
       // paid, no return deducts it, and 1331 has it.
       const ownCredit = creditAtStart;
       const ownBills = theirVat.ownBillsBefore(start);
-      const openingNet = -ownCredit - ownBills;
       const unpaidOwn = above(ownCredit + ownBills) - above(ownCredit);
       const opening =
         openingNet > ZERO
@@ -970,7 +1012,7 @@ export async function vietnam(
                       onlyBefore
                     )} of VAT on foreign contractors’ bills, which the return leaves out of [24]; ${UNLESS_TAKEN_OFF}`
                   : ''
-              }${byAmount(start)}`,
+              }`,
               date: {
                 used: null,
                 basis: 'none',
@@ -978,6 +1020,7 @@ export async function vietnam(
               },
               layer: 1,
               queue: 'vn-vat',
+              extra: openingAsk,
             })
           : null;
       const { overpaid } = allocate(
