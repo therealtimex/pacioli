@@ -298,8 +298,12 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       ],
       message: 'from the server',
     });
-    t.match(text, /X-1: 2[.,]000[.,]000[.,]000.* 40[.,]000[.,]000 /, text);
-    t.match(text, /X-2: 3[.,]400[.,]000[.,]000.* 180[.,]000[.,]000 /);
+    t.match(
+      text,
+      /X-1: 2[.,]000[.,]000[.,]000.* 40[.,]000[.,]000 of its VAT/,
+      text
+    );
+    t.match(text, /X-2: 3[.,]400[.,]000[.,]000.* 180[.,]000[.,]000 of its VAT/);
     t.notOk(/from the server|vatReturn|[{}]/.test(text), 'in its own words');
     t.equal(links.length, 2, 'both bills are linked');
     t.ok(links.every((l) => /PurchaseInvoice\/X-/.test(l)));

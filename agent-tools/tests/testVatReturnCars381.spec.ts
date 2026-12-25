@@ -14,13 +14,23 @@ type Line = [
   account: string,
   net: number,
   tax: string | null,
-  quantity?: number
+  quantity?: number,
+  /** Percent off the line. */
+  discount?: number
 ];
 
-const company = async (type: string, more: Any = {}) => {
+const company = async (
+  type: string,
+  more: { asset?: string; method?: string } = {}
+) => {
   const c = await make(
     type,
-    { vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' } },
+    {
+      vatMethod: {
+        method: more.method ?? 'deduction',
+        effectiveFrom: '2026-01-01',
+      },
+    },
     false
   );
   const { fyo } = c;
@@ -68,12 +78,13 @@ const company = async (type: string, more: Any = {}) => {
       party: 'NCC',
       account: c.acc('331'),
       date: dateFromISO('2026-08-05'),
-      items: lines.map(([account, net, tax, quantity = 1]) => ({
+      items: lines.map(([account, net, tax, quantity = 1, off = 0]) => ({
         item: 'Dịch vụ',
         quantity,
         rate: fyo.pesa(net),
         tax,
         account: c.acc(account),
+        ...(off ? { itemDiscountPercent: off } : {}),
       })),
       ...set,
     } as Any) as Any;
@@ -181,6 +192,22 @@ test('issue 381: which bills it asks about', async (t) => {
       ],
       null,
     ],
+    [
+      'a registration fee at 0% is not in the price',
+      [
+        ['2111', 2000 * M, 'VAT-10-IN'],
+        ['2111', 240 * M, 'VAT-0-IN'],
+      ],
+      [2000 * M, 40 * M],
+    ],
+    [
+      'nor one without tax',
+      [
+        ['2111', 1590 * M, 'VAT-10-IN'],
+        ['2111', 191 * M, null],
+      ],
+      null,
+    ],
     ['at 8%', [['2111', 2000 * M, 'Assets 8']], [2000 * M, 32 * M]],
     [
       'the VAT over the limit is in the cost already',
@@ -230,6 +257,26 @@ test('issue 381: debit notes, discounts and other periods', async (t) => {
     'what is left of it'
   );
 
+  await c.fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: c.acc('515'),
+  });
+  const [less, below] = [
+    await c.buy([['2111', 2000 * M, 'VAT-10-IN', 1, 10]]),
+    await c.buy([['2111', 2000 * M, 'VAT-10-IN', 1, 25]]),
+  ];
+  t.equal(less.grandTotal.float, 1980 * M, 'the discount is on the bill');
+  const discounted = (await c.read()).bills;
+  t.deepEqual(
+    discounted.find(([name]) => name === less.name),
+    [less.name, 1800 * M, 20 * M],
+    'the price after a discount'
+  );
+  t.notOk(
+    discounted.some(([name]) => name === below.name),
+    'a discount that brings it below the limit'
+  );
+
   const later = await c.buy([['2111', 2000 * M, 'VAT-10-IN']], {
     date: dateFromISO('2026-09-03'),
   });
@@ -244,7 +291,7 @@ test('issue 381: debit notes, discounts and other periods', async (t) => {
   );
   t.deepEqual(
     (await c.read('2026-Q3')).bills.map(([name]) => name).sort(),
-    [cheaper.name, later.name].sort(),
+    [cheaper.name, less.name, later.name].sort(),
     'a quarter has both months'
   );
   t.end();
@@ -297,6 +344,26 @@ test('issue 381: a foreign currency, and a contractor', async (t) => {
     date: dateFromISO('2026-09-05'),
   });
   t.deepEqual((await c.read('2026-09')).bills, [[usd.name, 2000 * M, 40 * M]]);
+  t.end();
+});
+
+test('issue 381: a quarter with days when VAT went into the cost', async (t) => {
+  const c = await company('tt133', { method: 'direct' });
+  const inCost = await c.buy([['2111', 2000 * M, 'VAT-10-IN']]);
+  t.equal(inCost.vatPostedTo, 'Cost', 'it is in the cost');
+  await c.set({
+    vatMethod: { method: 'deduction', effectiveFrom: '2026-09-01' },
+  });
+  const later = await c.buy([['2111', 2000 * M, 'VAT-10-IN']], {
+    date: dateFromISO('2026-09-05'),
+  });
+  const { bills, line } = await c.read('2026-Q3');
+  t.equal(line('25'), 200 * M, 'only the later one is deducted');
+  t.deepEqual(
+    bills,
+    [[later.name, 2000 * M, 40 * M]],
+    'and only that one is asked about'
+  );
   t.end();
 });
 

@@ -12,7 +12,8 @@
  * - The limit is for each car, and the bill's lines don't say how many cars
  *   they are. The VAT over it is the most it can be: that of one car.
  * - Debit notes in the same return are taken off their bill. One in a later
- *   return isn't seen, nor is import duty as a part of the price.
+ *   return isn't seen, nor are import duty and special consumption tax, which
+ *   are in an imported car's price (Art. 5(2)).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -127,10 +128,7 @@ export async function carBills(
   };
 
   /** By bill, with its debit notes: price, VAT deducted, VAT there is. */
-  const found = new Map<
-    string,
-    { bill: boolean; net: Units; vat: Units; charged: Units }
-  >();
+  const found = new Map<string, { net: Units; vat: Units; charged: Units }>();
   for (const invoice of new Set(lines.map((l) => l.parent))) {
     const inReturn = vatOf.get(invoice) ?? ZERO;
     if (inReturn === ZERO) continue;
@@ -144,7 +142,9 @@ export async function carBills(
     let [all, input, charged] = [ZERO, ZERO, ZERO];
     for (const [i, rows] of (await taxRowsByLine(doc)).entries()) {
       const isAsset = accounts.has(String(taxed[i].account));
-      if (isAsset && rows.length) net = net.add(rows[0].fullAmount);
+      // Not a fee without VAT, such as for the registration.
+      if (isAsset && rows.some((r) => r.details.rate > 0))
+        net = net.add(rows[0].fullAmount);
       for (const { details, taxAmount } of rows) {
         const amount = u(taxAmount.store);
         const { account, rate, payment_account: later } = details;
@@ -171,12 +171,10 @@ export async function carBills(
       : inBooks(net, doc.exchangeRate || 1);
     const of = (doc.isReturn && (doc.returnAgainst as string)) || invoice;
     const at = found.get(of) ?? {
-      bill: false,
       net: ZERO,
       vat: ZERO,
       charged: ZERO,
     };
-    if (of === invoice) at.bill = true;
     at.net += u(inVnd.store);
     // The return's own VAT, by the lines' shares: a stated VAT, or one in
     // another currency, isn't the rate's to the đồng.
@@ -187,8 +185,9 @@ export async function carBills(
 
   const DONG = parseUnits('1')!;
   const bills: CarBill[] = [];
-  for (const [invoice, { bill, net, vat, charged }] of found) {
-    if (!bill || net <= LIMIT) continue;
+  for (const [invoice, { net, vat, charged }] of found) {
+    // Also a debit note without its bill: it is below zero.
+    if (net <= LIMIT) continue;
     const over = vat - (charged * LIMIT) / net;
     const whole = ((over + DONG / 2n) / DONG) * DONG;
     if (over > ZERO && whole > ZERO)
@@ -209,6 +208,6 @@ export function carBillsIssue(bills: CarBill[]): CarBillsIssue | null {
     code: 'BILLS_CAR_LIMIT',
     documents: bills.map((b) => b.invoice),
     bills,
-    message: `Bills with more than 1.6 billion đồng before VAT on fixed assets: ${who}. Ask the Human: is there a passenger car with up to 9 seats on one of them that costs more than 1.6 billion đồng before VAT? If there is, only the VAT on the first 1.6 billion of each such car can be deducted, unless it is used as a business to carry goods or passengers, or for tourism or hotels, or a car dealer has it for display and test drives (Decree 181/2025 Art. 24(4)). The amount over the limit is for one car; with several on a bill it is less. This return deducts all of the VAT and doesn't change [25]: ask the accountant before it is filed, as [25] and the lines worked out from it may have to be corrected on the form.`,
+    message: `Bills with more than 1.6 billion đồng before VAT on fixed assets: ${who}. Ask the Human: is there a passenger car with up to 9 seats on one of them that costs more than 1.6 billion đồng before VAT? If there is, only the VAT on the first 1.6 billion of each such car can be deducted, unless it is used in the business of carrying goods or passengers, of tourism or of hotels, or a car dealer has it for display and test drives (Decree 181/2025 Art. 24(4)). The amount over the limit is for one car; with several on a bill it is less. The price of a car the company imported itself includes import duty and special consumption tax, which aren't counted here. This return doesn't apply the limit to [25]: ask the accountant before it is filed, as [25] and the lines worked out from it may have to be corrected on the form.`,
   };
 }

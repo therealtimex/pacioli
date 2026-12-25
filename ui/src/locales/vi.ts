@@ -2945,9 +2945,9 @@ export default language({
     'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
       'Các hóa đơn mua này đã thanh toán, nhưng các lần thanh toán đã chuyển từ {account} một số khác với thuế GTGT của hóa đơn: số đúng là {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, nên các chỉ tiêu là đúng. Sổ sách thì chưa đúng: trang Khóa sổ cuối kỳ nêu từng hóa đơn và cách sửa.',
     'vatReturn.issue.BILLS_CAR_LIMIT':
-      'Ở đây có hóa đơn mua tài sản cố định trên 1,6 tỷ đồng chưa có thuế GTGT. Trên hóa đơn có xe ô tô chở người từ 9 chỗ trở xuống nào có giá cao hơn mức đó không? Nếu có, bạn chỉ được khấu trừ thuế GTGT của phần giá đến 1,6 tỷ đồng cho mỗi xe như vậy. Quy định này không áp dụng nếu bạn dùng xe để kinh doanh vận tải hàng hóa, hành khách, kinh doanh du lịch, khách sạn, hoặc nếu bạn kinh doanh ô tô và dùng xe để làm mẫu và lái thử. Tờ khai này đang khấu trừ toàn bộ thuế GTGT, nên hãy hỏi kế toán trước khi nộp.',
+      'Ở đây có hóa đơn mua tài sản cố định trên 1,6 tỷ đồng (giá chưa có thuế GTGT). Trên hóa đơn có xe ô tô chở người từ 9 chỗ trở xuống nào có giá cao hơn mức đó không? Nếu có, bạn chỉ được khấu trừ thuế GTGT của phần giá đến 1,6 tỷ đồng cho mỗi xe như vậy. Nếu bạn tự nhập khẩu xe thì giá xe gồm cả thuế nhập khẩu và thuế tiêu thụ đặc biệt. Mức này không áp dụng cho xe dùng vào kinh doanh vận chuyển hàng hóa, hành khách, kinh doanh du lịch, khách sạn, hoặc xe mà doanh nghiệp kinh doanh ô tô dùng để làm mẫu và lái thử. Tờ khai này chưa áp dụng mức đó, nên hãy hỏi kế toán trước khi nộp.',
     'vatReturn.issue.carBill':
-      '{invoice}: {net} chưa có thuế GTGT; nếu là một xe thì {vat} tiền thuế GTGT vượt mức được khấu trừ.',
+      '{invoice}: {net} chưa có thuế GTGT. Nếu đó là một xe thì {vat} tiền thuế GTGT không được khấu trừ. Nếu là nhiều xe thì số này ít hơn.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

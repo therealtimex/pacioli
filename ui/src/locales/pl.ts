@@ -3204,9 +3204,9 @@ export default language({
     'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
       'Te faktury zakupu są zapłacone, ale płatności przeniosły z {account} inną kwotę niż ich VAT: prawidłowa kwota to {vat}. Ta deklaracja liczy ją w [24] i [25] w miesiącu faktury, więc jej pozycje są prawidłowe. Księgi nie są: Zamknięcie miesiąca podaje każdą z tych faktur i sposób poprawienia.',
     'vatReturn.issue.BILLS_CAR_LIMIT':
-      'Jest tu faktura na środki trwałe za ponad 1,6 miliarda đồng przed VAT. Czy jest na niej samochód osobowy z najwyżej 9 miejscami, który kosztuje więcej? Jeśli tak, możesz odliczyć tylko VAT od pierwszych 1,6 miliarda ceny każdego takiego samochodu. Nie dotyczy to samochodu używanego w działalności do przewozu towarów lub osób, w turystyce lub hotelarstwie ani samochodu, który dealer ma do pokazów i jazd próbnych. Ta deklaracja odlicza cały VAT, więc zapytaj księgowego przed złożeniem.',
+      'Jest tu faktura na środki trwałe za ponad 1,6 miliarda đồng przed VAT. Czy jest na niej samochód osobowy z najwyżej 9 miejscami, który kosztuje więcej? Jeśli tak, możesz odliczyć tylko VAT od pierwszych 1,6 miliarda ceny każdego takiego samochodu. Jeśli samochód został sprowadzony przez Twoją firmę, jego cena obejmuje cło i podatek akcyzowy. Limit nie dotyczy samochodu używanego w działalności polegającej na przewozie towarów lub osób, w turystyce lub hotelarstwie ani samochodu, który dealer ma do pokazów i jazd próbnych. Ta deklaracja nie stosuje tego limitu, więc zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.carBill':
-      '{invoice}: {net} przed VAT, a przy jednym samochodzie {vat} VAT ponad limit.',
+      '{invoice}: {net} przed VAT. Jeśli to jeden samochód, nie można odliczyć {vat} VAT. Przy kilku samochodach ta kwota jest mniejsza.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
