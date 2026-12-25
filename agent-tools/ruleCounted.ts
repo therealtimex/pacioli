@@ -119,15 +119,14 @@ export function countedUnder(
   const inward =
     paymentWay(k) === 'in' ||
     (paymentWay(k) === 'both' &&
-      moved.in !== null &&
       moved.out !== null &&
-      moved.in > moved.out);
+      (moved.in === null || moved.in > moved.out));
   const money: Counted = {
     what: inward ? 'moneyIn' : 'moneyOut',
     amount: units === null ? null : formatUnits(units),
     ...(!inward && moved.beyond
       ? { why: 'MORE_THAN_HELD' as const, beyond: moved.beyond }
-      : {}),
+      : moved.why?.[inward ? 'in' : 'out']),
   };
   return byKind ? largestCounted([own, money])! : money;
 }

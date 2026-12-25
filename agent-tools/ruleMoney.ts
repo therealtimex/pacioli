@@ -18,8 +18,8 @@
  * row whose amount can't be read. Both count as above every limit.
  *
  * Limits, said on the rules page: an account that isn't typed Bank or Cash
- * pays without these rules; foreign amounts count at the document's rate
- * (issue 378).
+ * pays without these rules. Foreign amounts count at no less than the books'
+ * rate, less 5 percent (issue 378, ruleForeign.ts).
  */
 import { keptInRequest } from 'models/requestReads';
 import type { Fyo } from 'fyo';
@@ -31,7 +31,9 @@ import { documentContentOf } from './approvals';
 import type { Units } from './decimal';
 import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { PostingLine } from './postingPreview';
-import type { HeldBeyond } from './viewTypes';
+import type { ForeignMoves } from './ruleForeign';
+import { foreignMoves } from './ruleForeign';
+import type { Counted, HeldBeyond } from './viewTypes';
 
 type Raw = Record<string, unknown>;
 
@@ -41,6 +43,12 @@ export interface Moved {
   in: Units | null;
   /** It takes more from a foreign account than that holds: `out` is null. */
   beyond?: HeldBeyond;
+  /** Issue 378: of an entry with foreign lines, to set against a rate. */
+  foreign?: ForeignMoves;
+  /** Issue 378: why a rule counts another amount than what posts. */
+  why?: Partial<
+    Record<'out' | 'in', Pick<Counted, 'why' | 'booksRate' | 'currency'>>
+  >;
 }
 
 export const NOTHING_MOVED: Moved = { out: ZERO, in: ZERO };
@@ -106,12 +114,16 @@ export function paymentWay(k: RuleKind): 'out' | 'in' | 'both' | null {
 export function movesFor(k: RuleKind, moved: Moved): boolean {
   const way = paymentWay(k);
   if (!way) return false;
-  const some = (u: Units | null) => u === null || u > ZERO;
-  return way === 'out'
-    ? some(moved.out)
-    : way === 'in'
-    ? some(moved.in)
-    : some(moved.out) || some(moved.in);
+  // Issue 378: foreign money at so low a rate that nothing posts moves too.
+  const { foreign } = moved;
+  const some = (u: Units | null, side: 'credit' | 'debit') =>
+    u === null ||
+    u > ZERO ||
+    !!foreign?.lines.some(
+      (l) => l.side === side && foreign.banks.has(l.account)
+    );
+  const [out, inn] = [some(moved.out, 'credit'), some(moved.in, 'debit')];
+  return way === 'out' ? out : way === 'in' ? inn : out || inn;
 }
 
 /** What a payment kind counts of an entry: null is above every limit. */
@@ -342,13 +354,17 @@ export async function movedOf(
   },
   ctx: MoneyContext
 ): Promise<Moved> {
-  const moved = moneyMoved(
-    await d.posting(),
+  const posting = await d.posting();
+  const posted = moneyMoved(
+    posting,
     ctx.banks,
     ctx.tillOwn.get(d.name) ?? null
   );
-  if (d.schemaName !== ModelNameEnum.JournalEntry) return moved;
-  const { accounts } = documentContentOf(d.content);
+  if (d.schemaName !== ModelNameEnum.JournalEntry) return posted;
+  const content = documentContentOf(d.content);
+  const foreign = foreignMoves(fyo, content, posting, ctx.banks);
+  const moved: Moved = foreign ? { ...posted, foreign } : posted;
+  const { accounts } = content;
   const lines = Array.isArray(accounts) ? (accounts as Raw[]) : [];
   const beyond = await heldBeyond(
     fyo,

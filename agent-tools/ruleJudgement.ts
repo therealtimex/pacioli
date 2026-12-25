@@ -46,7 +46,6 @@ import {
 import { readPasskeysAgain } from './passkeys';
 import { PostingLine, postingHashOf } from './postingPreview';
 import type { Judged } from './ruleCounted';
-import { countedAtBooks } from './booksRate';
 import {
   countedOf,
   countedUnder,
@@ -55,6 +54,7 @@ import {
   movesMoney,
   wayOf,
 } from './ruleCounted';
+import { countedAtBooks, movedAtBooks } from './ruleForeign';
 import {
   bankAccounts,
   kindCovers,
@@ -182,15 +182,18 @@ export async function judge(
     const byRule = new Map<string, Counted>();
     for (const r of covering) {
       // Issue 378: at that rule's books' rate; one to any amount needs none.
-      const mine =
+      const [mine, moves] =
         r.above === null
-          ? own!
-          : await countedAtBooks(fyo, d, own!, r, documents);
+          ? [own!, moved]
+          : [
+              await countedAtBooks(fyo, d, own!, r, documents),
+              moved && (await movedAtBooks(fyo, d, moved, r, documents)),
+            ];
       byRule.set(
         r.id,
         largestCounted(
           r.kinds.flatMap(
-            (k) => countedUnder(k, d, paymentType, mine, moved) ?? []
+            (k) => countedUnder(k, d, paymentType, mine, moves) ?? []
           )
         )!
       );
@@ -353,7 +356,13 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
     what === 'debits' ? ', its debits' : ''
   }${
     booksRate
-      ? `, at the books' rate of ${booksRate.rate} for 1 ${booksRate.currency} from ${booksRate.document.name}, as its own rate gives over 5 percent less`
+      ? `, at the books' rate of ${booksRate.rate} for 1 ${
+          booksRate.currency
+        } from ${booksRate.document.name}${
+          what === 'total' || what === 'orderTotal'
+            ? ', as its own rate gives over 5 percent less'
+            : ' or its own if higher, as it posts over 5 percent less'
+        }`
       : ''
   }`;
   const by = j.applies.find((r) => r.together)?.together;
