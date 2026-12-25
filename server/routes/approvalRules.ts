@@ -30,6 +30,7 @@ import { OWNER } from '../../agent-tools/approvalRuleShape';
 import { serialized } from '../../agent-tools/invoke';
 import { previewRules, rulesPage } from '../../agent-tools/ruleSettings';
 import type { VersionRef } from '../../agent-tools/ruleViewTypes';
+import { signedRequest } from '../../agent-tools/signedRequest';
 import { confirmRules } from '../credentials';
 import { RouteContext, Router } from '../http';
 import {
@@ -63,7 +64,9 @@ function choiceIn(v: unknown): RulesChoice {
 const actIn = (ctx: RouteContext, known: string[]) => {
   const body = bodyOf(ctx);
   onlyKnown(body, [...known, ...WHO]);
-  return { body, act: { ...actOf(body), credential: OWNER } };
+  // Issue 360: once the owner's passkey confirmed it, and only then.
+  const passkey = signedRequest(ctx.req.headers)?.passkey;
+  return { body, act: { ...actOf(body), credential: OWNER, passkey } };
 };
 
 export function register(router: Router) {

@@ -10,6 +10,7 @@
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { noteAct } from './recordedAct';
 import { AGENT_TOOL_CALL } from './store';
 
 export type ConfigAuditKind =
@@ -112,6 +113,11 @@ export async function recordConfigAudit(
   a: ConfigAudit
 ): Promise<string> {
   const name = configAuditName(a.key, a.targetName);
+  noteAct(a.kind, {
+    target: `${a.targetType} ${a.targetName}`,
+    before: a.before ?? null,
+    after: a.after ?? null,
+  });
   const record = fyo.doc.getNewDoc(ModelNameEnum.AuditRecord, {
     name,
     run: `agent-tool:${a.key}`,

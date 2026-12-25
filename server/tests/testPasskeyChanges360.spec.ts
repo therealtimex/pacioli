@@ -1,0 +1,703 @@
+/**
+ * Issue 360, part 5: with passkeys, what the owner's key opened alone waits
+ * for the owner's passkey (server/passkeyGuard.ts, passkeyChanges.ts).
+ *
+ * 1. Without a passkey every route answers as before.
+ * 2. With one, a write that loosens is stored and changes nothing; what only
+ *    refuses more goes through; a refusal is the route's own.
+ * 3. On the device, the same request runs by its own route, once, and only
+ *    if it does exactly what was signed.
+ *
+ * A synthetic company in the run's temp folder only (shared rule 9).
+ */
+import { execFile } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import type { Fyo } from 'fyo';
+import { getPeriodLock } from 'models/closing/periodLock';
+import { storedTimeZone } from 'models/companyTimeZone';
+import { RunningServer, startServer } from 'server/app';
+import test, { Test } from 'tape';
+import type { ApproverWho } from '../../agent-tools/approverHttp';
+import {
+  changesWaiting,
+  finishChange,
+  Perform,
+  proposeChange,
+  startChange,
+} from '../../agent-tools/passkeyChanges';
+import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
+import { knexOf } from '../../agent-tools/tests/dbFailures';
+import { MAI, Person, told } from '../../agent-tools/tests/passkeyPerson360';
+import { runInCompany } from '../../agent-tools/companyContext';
+import { companyById, companyFyo } from '../companies';
+import { setBackupAppRoot } from '../companyArchive';
+import { OWNER_KEY_ALONE, performer } from '../passkeyGuard';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const OWNER = 'main-approver-token-for-passkey-changes-0123456789';
+const AGENT = 'main-agent-token-for-passkey-changes-0123456789ab';
+const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
+const saved = VARS.map((k) => [k, process.env[k]] as const);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-changes-'));
+const act = {
+  approverId: 'Sample Owner',
+  approverKind: 'human',
+  reason: 'synthetic, for a test',
+};
+const ME: ApproverWho = { kind: 'owner' };
+const SETTINGS = '/api/approvals/settings';
+const LOCK = '/api/approvals/period-lock';
+const RULES = '/api/approvals/rules';
+
+let running: RunningServer | null = null;
+let fyo: Fyo;
+let owner: Person;
+let phone: Device;
+/** Mai's sign-in: a named approver without a passkey. */
+let mai = '';
+
+async function call(method: string, p: string, body?: unknown, token = OWNER) {
+  const res = await fetch(`${running!.url}${p}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, json: (await res.json()) as Any };
+}
+const post = (p: string, body: object, token?: string) =>
+  call('POST', p, { ...act, ...body }, token);
+const zone = () => storedTimeZone(fyo);
+/** As a request of this company runs. */
+const inCompany = <T>(run: () => Promise<T>) =>
+  runInCompany(companyById('main')!, run);
+const rowsOf = async (table: string, fields = ['name']) =>
+  (await fyo.db.getAllRaw(table, {
+    fields,
+    orderBy: 'name',
+    order: 'asc',
+  })) as Any[];
+
+const start = async (id: string) =>
+  (await startChange(
+    owner.here,
+    { id, by: await owner.name(phone) },
+    ME,
+    performer(running!.router)
+  )) as Any;
+const sign = (asked: Any, device = phone) =>
+  device.sign({ challenge: Buffer.from(asked.options.challenge, 'base64url') });
+const finish = (asked: Any, device = phone) =>
+  finishChange(
+    owner.here,
+    asked.ceremony,
+    sign(asked, device),
+    ME,
+    performer(running!.router)
+  );
+
+/** Asks for a change that has to wait. */
+async function waits(t: Test, p: string, body: object): Promise<Any> {
+  const { status, json } = await post(p, body);
+  t.equal(status, 202, `${p} waits: ${JSON.stringify(json).slice(0, 200)}`);
+  return json;
+}
+
+test('360: before any passkey', async (t) => {
+  [process.env.PACIOLI_APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN] = [
+    OWNER,
+    AGENT,
+  ];
+  setBackupAppRoot(fs.mkdtempSync(path.join(dir, 'app-')));
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(dir, 'pacioli.books.db'),
+    newCompany: {
+      companyName: 'Synthetic Change Org',
+      country: 'United States',
+    },
+  });
+  fyo = companyFyo()!;
+  const done = await post(SETTINGS, { timeZone: 'Asia/Bangkok' });
+  t.equal(done.status, 200, 'the key alone, as before');
+  const org = await post(SETTINGS, { organizationType: 'nonprofit' });
+  t.equal(org.status, 200, JSON.stringify(org.json).slice(0, 200));
+  t.equal(await zone(), 'Asia/Bangkok');
+  t.deepEqual(await rowsOf('ApproverChange'), []);
+
+  owner = new Person(fyo);
+  phone = (await owner.first()).device;
+  await fyo.db.update('AccountingSettings', { approvalOrigin: ORIGIN });
+});
+
+test('360: a change waits, and changes nothing', async (t) => {
+  const actions = (await rowsOf('ApproverAction')).length;
+  const asked = await waits(t, SETTINGS, { timeZone: 'Asia/Tokyo' });
+  t.equal(asked.change, 'CHG-000001');
+  t.equal(asked.confirmOn, ORIGIN, 'where it is confirmed');
+  t.equal(asked.does.length, 1, 'what it would record');
+  t.match(JSON.stringify(asked.does), /Asia\/Tokyo/);
+  t.match(JSON.stringify(asked.does), /Asia\/Bangkok/, 'and from what');
+  t.equal(await zone(), 'Asia/Bangkok', 'nothing is changed');
+  t.equal(
+    (await rowsOf('ApproverAction')).length,
+    actions,
+    'nothing is recorded'
+  );
+  const again = await waits(t, SETTINGS, { timeZone: 'Asia/Tokyo' });
+  t.equal(again.change, asked.change, 'the same request waits once');
+  t.equal(again.expiresAt, asked.expiresAt, 'and no longer for that');
+
+  t.equal((await changesWaiting(fyo, 'owner')).length, 1);
+  t.equal((await changesWaiting(fyo, 'APC-0001')).length, 0);
+  const later = new Date(Date.now() + 25 * 3_600_000);
+  t.equal((await changesWaiting(fyo, 'owner', later)).length, 0, 'a day');
+});
+
+test('360: what does not wait', async (t) => {
+  const wrong = await post(SETTINGS, { timeZone: 'Nowhere/Atall' });
+  t.equal(wrong.status, 400, 'a refusal is the route’s own');
+  t.match(JSON.stringify(wrong.json), /timeZone/);
+  t.equal((await post(SETTINGS, { colour: 'red' })).status, 400);
+  t.equal((await post(SETTINGS, {}, AGENT)).status, 403, 'not the agent');
+  t.equal((await post(SETTINGS, {}, 'nobody')).status, 401);
+  t.equal((await changesWaiting(fyo, 'owner')).length, 1, 'none is stored');
+
+  const on = await post(SETTINGS, { requireSecondApprover: true });
+  t.equal(on.status, 200, 'it only refuses more');
+  await waits(t, SETTINGS, { requireSecondApprover: false });
+  await waits(t, SETTINGS, {
+    requireSecondApprover: true,
+    timeZone: 'Asia/Seoul',
+  });
+
+  const limit = (purchaseOrderApprovalAbove: unknown) =>
+    post(SETTINGS, { purchaseOrderApprovalAbove });
+  t.equal((await limit('100')).status, 200, 'a first limit');
+  t.equal((await limit('50')).status, 200, 'a lower one');
+  t.equal((await limit('60')).status, 202, 'a higher one');
+  t.equal((await limit(null)).status, 202, 'none');
+
+  t.equal((await post(LOCK, { lockDate: '2026-01-31' })).status, 200);
+  t.equal((await post(LOCK, { lockDate: '2026-02-28' })).status, 200);
+  await waits(t, LOCK, { lockDate: '2026-01-31', reopen: true });
+  await waits(t, LOCK, { lockDate: null, reopen: true });
+  t.equal((await getPeriodLock(fyo)).lockDate, '2026-02-28', 'it stays closed');
+});
+
+test('360: confirmed on the device', async (t) => {
+  const [{ change }] = await changesWaiting(fyo, 'owner');
+  const asked = await start(change);
+  t.equal(asked.statement.route, `POST ${SETTINGS}`);
+  t.equal(asked.statement.member, 'timeZone');
+  t.deepEqual(asked.statement.new, { ...act, timeZone: 'Asia/Tokyo' });
+  t.equal(asked.statement.does.length, 1);
+
+  const stranger = new Device();
+  t.notEqual(await told(() => finish(asked, stranger)), 'done', 'not another');
+  t.equal(await zone(), 'Asia/Bangkok');
+
+  const twice = await start(change);
+  const done = await finish(twice);
+  t.equal(done.status, 200, JSON.stringify(done.payload));
+  t.equal(await zone(), 'Asia/Tokyo');
+  const [row] = await rowsOf('ApproverChange', [
+    'name',
+    'status',
+    'decidedAt',
+    'passkey',
+    'passkeyStatement',
+  ]);
+  t.deepEqual(
+    [row.status, row.decidedAt, row.passkey],
+    ['confirmed', twice.statement.issuedAt, phone.key.credentialId]
+  );
+  t.deepEqual(JSON.parse(row.passkeyStatement), twice.statement);
+  const actions = await rowsOf('ApproverAction', ['name', 'action', 'detail']);
+  t.ok(
+    actions.some(
+      (a) => a.action === 'passkey_change' && a.detail.includes(change)
+    ),
+    'recorded'
+  );
+
+  t.equal(await told(() => finish(twice)), 'CEREMONY_ENDED', 'once');
+  t.equal(await told(() => finish(asked)), 'NOT_PENDING', 'nor by the other');
+  t.equal(await told(() => start(change)), 'NOT_PENDING');
+  t.equal(await zone(), 'Asia/Tokyo');
+});
+
+test('360: only what was signed', async (t) => {
+  const one = await waits(t, SETTINGS, { timeZone: 'Asia/Seoul' });
+  const other = await waits(t, SETTINGS, { timeZone: 'Asia/Dubai' });
+  const first = await start(one.change);
+  t.equal((await finish(await start(other.change))).status, 200);
+  const counted = await rowsOf('ApproverAction');
+  t.equal(
+    await told(() => finish(first)),
+    'CHANGED_MEANWHILE',
+    'it would replace something else now'
+  );
+  t.equal(await zone(), 'Asia/Dubai');
+  t.equal((await rowsOf('ApproverAction')).length, counted.length, 'undone');
+  t.equal((await finish(await start(one.change))).status, 200, 'asked again');
+  t.equal(await zone(), 'Asia/Seoul');
+
+  const back = await waits(t, SETTINGS, { timeZone: 'Asia/Dubai' });
+  const same = await start(back.change);
+  await fyo.singles.SystemSettings!.setAndSync('timeZone', 'Asia/Dubai');
+  t.notEqual(await told(() => finish(same)), 'done', 'nothing to change now');
+});
+
+test('360: a change that an agent tool writes for the owner', async (t) => {
+  const { change, does } = await waits(t, '/api/approvals/donor-restrictions', {
+    action: 'create',
+    name: 'Roof (synthetic)',
+    purpose: 'A new roof',
+    kind: 'Purpose',
+  });
+  t.equal(does[0].action, 'DonorRestrictionAdded', 'its audit record');
+  t.equal(does[0].detail.before, null);
+  t.match(JSON.stringify(does[0].detail.after), /A new roof/);
+  t.deepEqual(await rowsOf('DonorRestriction'), []);
+  const asked = await start(change);
+  t.deepEqual(asked.statement.does, does);
+  const done = await finish(asked);
+  t.equal(done.status, 200, JSON.stringify(done.payload));
+  t.equal((await rowsOf('DonorRestriction')).length, 1);
+});
+
+test('360: the rules, and what is not tried first', async (t) => {
+  const from = (await call('GET', RULES)).json.rules;
+  t.equal(from.state, 'none');
+  const rules = [
+    {
+      approvers: ['owner'],
+      above: null,
+      kinds: [{ schemaName: 'SalesInvoice', action: 'submit' }],
+      together: 0,
+      passkey: true,
+    },
+  ];
+  const asked = await waits(t, RULES, { rules, from: null });
+  t.equal((await call('GET', RULES)).json.rules.state, 'none');
+  const shown = await start(asked.change);
+  t.equal(shown.statement.member, 'rules', JSON.stringify(shown).slice(0, 300));
+  t.ok(shown.statement.payloadHash);
+  const done = await finish(shown);
+  t.equal(done.status, 200, JSON.stringify(done.payload));
+  t.equal((await call('GET', RULES)).json.rules.state, 'inForce');
+
+  const person = await waits(t, '/api/approvals/credentials', {
+    kind: 'approver',
+    fullName: 'Mai (synthetic)',
+  });
+  t.equal(person.does, null);
+  t.equal((await rowsOf('ApproverCredential')).length, 0, 'nobody is let in');
+  const made = await finish(await start(person.change));
+  t.equal(made.status, 201, 'the route’s own answer');
+  t.equal((await rowsOf('ApproverCredential')).length, 1);
+  mai = (made.payload as Any).token;
+});
+
+test('360: agents always need their key', async (t) => {
+  const ALWAYS = '/api/agent-access/always';
+  const on = await post(ALWAYS, { always: true });
+  t.deepEqual([on.status, on.json.changed], [200, true], 'on: at once');
+  const words = await post(ALWAYS, { always: true, reason: '' });
+  t.equal(words.status, 400, 'its own refusal, in its own words');
+  t.equal(words.json.success, undefined);
+  const off = await waits(t, ALWAYS, { always: false });
+  t.equal(off.does, null, 'not tried first');
+  const again = await post(ALWAYS, { always: true });
+  t.deepEqual([again.status, again.json.changed], [200, false], 'still on');
+  const done = await finish(await start(off.change));
+  t.deepEqual([done.status, (done.payload as Any).changed], [200, true]);
+});
+
+test('360: a covered document, with the owner’s key alone', async (t) => {
+  let n = 0;
+  const tool = async (name: string, input: object) => {
+    const { status, json } = await call(
+      'POST',
+      `/api/agent-tools/${name}`,
+      {
+        ...input,
+        idempotencyKey: `changes360-${++n}-abcdefgh`,
+        agentId: 'agent-1',
+        reason: 'synthetic',
+      },
+      AGENT
+    );
+    t.equal(status, 200, `${name}: ${JSON.stringify(json).slice(0, 300)}`);
+    return json.result;
+  };
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    )[0].name;
+  await tool('create_party', {
+    name: 'Buyer',
+    role: 'Customer',
+    defaultAccount: '1110 - Accounts receivable',
+  });
+  await tool('create_item', {
+    name: 'Service',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  const { name } = await tool('create_draft_sales_invoice', {
+    party: 'Buyer',
+    date: '2026-06-01',
+    items: [{ item: 'Service', quantity: 1, rate: '10.00', tax: null }],
+  });
+  const { approval } = await tool('request_approval', {
+    schemaName: 'SalesInvoice',
+    name,
+    action: 'submit',
+  });
+  const decide = `/api/approvals/${String(approval.id)}/decide`;
+  for (const approverKind of ['human', 'delegate']) {
+    const no = await post(decide, { decision: 'approve', approverKind });
+    t.equal(no.status, 403, `${approverKind}: ${JSON.stringify(no.json)}`);
+  }
+  // The command line has no browser, so no device either.
+  const cli = (what: string) =>
+    new Promise<{ code: number; said: string }>((done) =>
+      execFile(
+        process.execPath,
+        [
+          path.join(__dirname, '../../agent-tools/approvals-cli.mjs'),
+          what,
+          String(approval.id),
+          '--reason',
+          'synthetic',
+          '--approver',
+          'Sample Owner',
+          '--base-url',
+          running!.url,
+        ],
+        { env: { ...process.env, PACIOLI_APPROVER_TOKEN: OWNER } },
+        (error, out, err) => done({ code: error ? 1 : 0, said: out + err })
+      )
+    );
+  const refused = await cli('approve');
+  t.equal(refused.code, 1);
+  t.match(refused.said, /passkey/, refused.said.slice(-400));
+  t.match(refused.said, /books\.example/, 'and says where');
+  const status = async () =>
+    (await call('GET', `/api/approvals/${String(approval.id)}`)).json.approval
+      .status;
+  t.equal(await status(), 'pending');
+  t.equal((await cli('show')).code, 0, 'it still shows');
+  t.equal((await cli('reject')).code, 0, 'and rejects');
+  t.equal(await status(), 'rejected');
+});
+
+test('360: a named approver changes nothing without their own passkey', async (t) => {
+  const letter = { schemaName: 'JournalEntry', name: 'JV-1', value: '5.00' };
+  const no = await post('/api/approvals/contribution-value', letter, mai);
+  t.deepEqual(
+    [no.status, no.json.code, no.json.details?.reason],
+    [403, 'PASSKEY_REQUIRED', 'NO_PASSKEY'],
+    JSON.stringify(no.json)
+  );
+  const lock = await post(LOCK, { lockDate: null, reopen: true }, mai);
+  t.equal(lock.status, 403, 'nor what is the owner’s');
+
+  const { change } = await waits(t, SETTINGS, { timeZone: 'Asia/Manila' });
+  const other = new Person(fyo, MAI);
+  t.equal(
+    await told(() =>
+      startChange(
+        other.here,
+        { id: change, by: 'PK-0001' },
+        { kind: 'approver', id: 'APC-0001', fullName: 'Mai (synthetic)' },
+        performer(running!.router)
+      )
+    ),
+    'NOT_YOURS'
+  );
+});
+
+test('360: nothing comes between', async (t) => {
+  const before = await zone();
+  const { change } = await waits(t, SETTINGS, { timeZone: 'Asia/Kolkata' });
+  // Other people's requests, while each step runs.
+  const read = () => post(LOCK, { lockDate: '2026-03-31' });
+  const [asked, ...locks] = await Promise.all([
+    start(change),
+    read(),
+    read(),
+    read(),
+  ]);
+  t.deepEqual(
+    locks.map((l) => l.status),
+    [200, 200, 200]
+  );
+  t.equal(await zone(), before, 'the try is undone, and only the try');
+  t.equal((await getPeriodLock(fyo)).lockDate, '2026-03-31', 'theirs stays');
+  const [done, late] = await Promise.all([
+    finish(asked),
+    post(LOCK, { lockDate: '2026-04-30' }),
+  ]);
+  t.deepEqual([done.status, late.status], [200, 200]);
+  t.equal(await zone(), 'Asia/Kolkata');
+  t.equal((await getPeriodLock(fyo)).lockDate, '2026-04-30');
+});
+
+test('360: another request in the middle of a step', async (t) => {
+  // Sent while the route runs, and given time to come between.
+  const meanwhile = (lockDate: string) => {
+    const sent: { status: number }[] = [];
+    const all: Promise<unknown>[] = [];
+    const perform: Perform = async (asked, as) => {
+      all.push(post(LOCK, { lockDate }).then((r) => sent.push(r)));
+      await new Promise((done) => setTimeout(done, 300));
+      return performer(running!.router)(asked, as);
+    };
+    return { sent, all, perform };
+  };
+  const stays = async (m: ReturnType<typeof meanwhile>, day: string) => {
+    await Promise.all(m.all);
+    t.equal(m.sent[0]?.status, 200);
+    t.equal((await getPeriodLock(fyo)).lockDate, day, `${day} is kept`);
+  };
+  const a = meanwhile('2026-05-01');
+  const asked = {
+    method: 'POST',
+    path: SETTINGS,
+    body: { ...act, timeZone: 'Asia/Tehran' },
+  };
+  const proposed = await inCompany(() =>
+    proposeChange(fyo, asked, ME, a.perform)
+  );
+  await stays(a, '2026-05-01');
+  const id = (proposed as Any).change as string;
+  const b = meanwhile('2026-05-02');
+  await inCompany(async () =>
+    startChange(owner.here, { id, by: await owner.name(phone) }, ME, b.perform)
+  );
+  await stays(b, '2026-05-02');
+});
+
+test('360: only as it was signed, whatever the run does', async (t) => {
+  const real = performer(running!.router);
+  /** Why it is refused, by the ceremony or in the route's answer. */
+  const with_ = async (asked: Any, perform: Perform, here = owner.here) => {
+    let reason = 'done';
+    const thrown = await told(async () => {
+      const { status, payload } = await finishChange(
+        here,
+        asked.ceremony,
+        sign(asked),
+        ME,
+        perform
+      );
+      if (status >= 400) reason = (payload as Any).details?.reason;
+    });
+    return thrown === 'done' ? reason : thrown;
+  };
+  const actions = async () => (await rowsOf('ApproverAction')).length;
+
+  const { change } = await waits(t, SETTINGS, { timeZone: 'Asia/Kabul' });
+  const before = [await zone(), await actions()];
+  const other: Perform = (asked, as) =>
+    real({ ...asked, body: { ...asked.body, timeZone: 'Asia/Karachi' } }, as);
+  t.equal(await with_(await start(change), other), 'CHANGED_MEANWHILE');
+  t.deepEqual([await zone(), await actions()], before, 'undone');
+
+  const { here } = owner;
+  for (const elsewhere of [
+    { ...here, company: { ...here.company, id: 'acme' } },
+    { ...here, company: { ...here.company, name: 'Another Co' } },
+    { ...here, rpId: 'other.example' },
+  ])
+    t.equal(
+      await with_(await start(change), real, elsewhere),
+      'COMPANY_CHANGED'
+    );
+
+  // The rules: another version, and none at all.
+  const { version, hash } = (await call('GET', RULES)).json.rules.inForce;
+  const rule = (above: string) => [
+    {
+      approvers: ['owner'],
+      above,
+      kinds: [{ schemaName: 'SalesInvoice', action: 'submit' }],
+      together: 0,
+      passkey: true,
+    },
+  ];
+  const asked = await waits(t, RULES, {
+    rules: rule('100'),
+    from: { version, hash },
+  });
+  const looser: Perform = (a, as) =>
+    real({ ...a, body: { ...a.body, rules: rule('100000') } }, as);
+  t.equal(await with_(await start(asked.change), looser), 'CHANGED_MEANWHILE');
+  const nothing: Perform = () =>
+    Promise.resolve({ status: 200, payload: { success: true } });
+  t.equal(await with_(await start(asked.change), nothing), 'CHANGED_MEANWHILE');
+  t.equal(
+    (await call('GET', RULES)).json.rules.inForce.hash,
+    hash,
+    'as before'
+  );
+
+  // Refused after all: the route's answer, and nothing is kept.
+  const bad = await waits(t, '/api/approvals/credentials', {
+    kind: 'nobody',
+    fullName: 'Synthetic',
+  });
+  const count = await actions();
+  const no = await finish(await start(bad.change));
+  t.equal(no.status, 400, JSON.stringify(no.payload));
+  t.equal(await actions(), count, 'not recorded as confirmed');
+  t.ok(
+    (await changesWaiting(fyo, 'owner')).some((c) => c.change === bad.change),
+    'it still waits'
+  );
+});
+
+test('360: a stored request is never a header from outside', async (t) => {
+  const before = await zone();
+  for (const headers of <Record<string, string>[]>[
+    { authorization: 'Bearer x', who: 'owner' },
+    { passkey: phone.key.credentialId, 'x-pacioli-signed': 'yes' },
+  ]) {
+    const res = await fetch(`${running!.url}${SETTINGS}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...act, timeZone: 'Asia/Baku' }),
+    });
+    t.equal(res.status, 401);
+  }
+  t.equal(await zone(), before);
+});
+
+test('360: damaged passkeys confirm nothing', async (t) => {
+  const { change } = await waits(t, SETTINGS, { timeZone: 'Asia/Baku' });
+  const [{ name }] = await rowsOf('ApproverPasskey');
+  const { rpId } = owner.here;
+  // As another program writes it.
+  const knex = (await knexOf(fyo)) as Any;
+  const set = (value: string) =>
+    knex('ApproverPasskey').where({ name }).update({ rpId: value });
+  await set('other.example');
+  const no = await post(SETTINGS, { timeZone: 'Asia/Tbilisi' });
+  t.deepEqual(
+    [no.status, no.json.details?.reason],
+    [409, 'OTHER_SETTINGS'],
+    'said as it is'
+  );
+  t.match(no.json.error, /changed or damaged/);
+  t.notEqual(await told(() => start(change)), 'done');
+  t.equal((await post(LOCK, { lockDate: '2026-05-31' })).status, 200);
+  await set(rpId);
+  t.equal((await finish(await start(change))).status, 200, 'put right');
+});
+
+test('360: a passkey that may have been copied', async (t) => {
+  const { change } = await waits(t, SETTINGS, { timeZone: 'Asia/Omsk' });
+  const signs = async (signCount: number) => {
+    const asked = await start(change);
+    const challenge = Buffer.from(asked.options.challenge, 'base64url');
+    return finishChange(
+      owner.here,
+      asked.ceremony,
+      phone.sign({ challenge, signCount }),
+      ME,
+      performer(running!.router)
+    );
+  };
+  t.equal((await signs(7)).status, 200);
+  const back = await waits(t, SETTINGS, { timeZone: 'Australia/Perth' });
+  t.equal(back.does.length, 1);
+  const asked = await start(back.change);
+  const challenge = Buffer.from(asked.options.challenge, 'base64url');
+  const again = () =>
+    finishChange(
+      owner.here,
+      asked.ceremony,
+      phone.sign({ challenge, signCount: 5 }),
+      ME,
+      performer(running!.router)
+    );
+  t.equal(await told(again), 'COUNT_WENT_BACK');
+  t.equal(await zone(), 'Asia/Omsk');
+  t.equal(
+    (await rowsOf('ApproverAction', ['name', 'action'])).filter(
+      (a) => a.action === 'passkey_count_went_back'
+    ).length,
+    1,
+    'said, though the change is undone'
+  );
+});
+
+/** Every write that waits for a passkey. A new route turns up here. */
+const WAITS = [
+  'POST /api/approvals/card-clearing',
+  'POST /api/approvals/contribution-value',
+  'POST /api/approvals/credentials',
+  'POST /api/approvals/donor-letter',
+  'POST /api/approvals/donor-restrictions',
+  'POST /api/approvals/donor-settlement-purpose',
+  'POST /api/approvals/loyalty-points-correction',
+  'POST /api/approvals/property-units',
+  'POST /api/approvals/rules',
+  'POST /api/approvals/rules/confirm',
+  'POST /api/approvals/rules/confirm-here',
+];
+
+test('360: every write either waits or says why not', (t) => {
+  const writes = running!.router.routes
+    .filter((r) => !['GET', 'HEAD'].includes(r.method))
+    .map((r) => `${r.method} ${r.pattern}`);
+  t.deepEqual(
+    writes.filter((w) => !OWNER_KEY_ALONE[w]).sort(),
+    WAITS,
+    'these wait'
+  );
+  t.deepEqual(
+    Object.keys(OWNER_KEY_ALONE).filter((k) => !writes.includes(k)),
+    [],
+    'and no exception is for a route that is not there'
+  );
+  t.ok(Object.values(OWNER_KEY_ALONE).every(({ why }) => why.length > 6));
+  t.end();
+});
+
+test('360: before there is a company, the server’s own answer', async (t) => {
+  await running!.close();
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(dir, 'none', 'pacioli.books.db'),
+    companySetup: 'page',
+    newCompany: {},
+  });
+  const { status, json } = await post(SETTINGS, { timeZone: 'Asia/Tokyo' });
+  t.deepEqual([status, json.error?.code], [503, 'setup_required']);
+});
+
+test('teardown', async (t) => {
+  await running?.close();
+  for (const [k, v] of saved)
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});

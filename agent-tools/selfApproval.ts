@@ -29,6 +29,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
+import { noteAct } from './recordedAct';
 import {
   THRESHOLD_FIELD,
   signOffThreshold,
@@ -375,6 +376,12 @@ export async function approverActionVerifies(
   return !!row && actionRowVerifies(token, row);
 }
 
+/** Issue 360: where a person approves on their own device, or null. */
+export const approvalOrigin = async (fyo: Fyo): Promise<string | null> =>
+  ((await fyo.getValue('AccountingSettings', 'approvalOrigin')) as
+    | string
+    | undefined) || null;
+
 export async function recordApproverAction(
   fyo: Fyo,
   args: Omit<ApproverActionRecord, 'id' | 'at'>,
@@ -382,6 +389,7 @@ export async function recordApproverAction(
 ): Promise<string> {
   const id = signing?.id ?? (await nextActionId(fyo));
   const detail = JSON.stringify(args.detail);
+  noteAct(args.action, args.detail);
   await fyo.doc
     .getNewDoc(
       APPROVER_ACTION,

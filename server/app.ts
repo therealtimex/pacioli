@@ -27,6 +27,7 @@ import {
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
 import { startEInvoices, stopEInvoices } from './einvoice';
+import { passkeyGuard } from './passkeyGuard';
 import { registerRoutes } from './routes';
 import {
   CASHIER_TOKEN_PREFIX,
@@ -76,6 +77,8 @@ export async function startServer(
   }
   const router = new Router();
   registerRoutes(router);
+  // Issue 360: with passkeys the owner's key alone loosens nothing.
+  router.guardWrites(passkeyGuard(router));
 
   const server = http.createServer((req, res) => {
     void router.handle(req, res);

@@ -365,6 +365,7 @@ import {
 import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
 import { putLinesBack } from './linesPutBack';
 import { correctLoyaltyPoints } from './loyaltyCorrection';
+import { signedRequest } from './signedRequest';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
 export interface ApprovalsRequest {
@@ -2324,7 +2325,7 @@ const settingsSpec = s.object({
   reason: s.string({ max: 2000 }),
 });
 /** The settings a POST can change: the spec's fields but who and why. */
-const SETTINGS_FIELDS = Object.keys(settingsSpec.shape).filter(
+export const SETTINGS_FIELDS = Object.keys(settingsSpec.shape).filter(
   (f) =>
     !['organizationTypeFrom', 'approverId', 'approverKind', 'reason'].includes(
       f
@@ -2917,6 +2918,9 @@ export function authorizeCredential(headers: IncomingMessage['headers']): {
   // #95: named approvers and viewers need it too: decisions are signed
   // with the company's key whoever decides.
   const token = requireApproverToken();
+  // Issue 360: a request that the person's passkey confirmed, run again.
+  const signed = signedRequest(headers);
+  if (signed) return { token, who: signed.who };
   const bearer = bearerOf(headers);
   if (!bearer) {
     throw new AgentToolError(

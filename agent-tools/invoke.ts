@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { Fyo } from 'fyo';
 import { inOneRequest } from 'models/requestReads';
 import { assertCompanyKnown, currentCompanyId } from './companyContext';
@@ -36,9 +37,47 @@ export interface InvokeResult {
 // so one company's writes never wait on another's; with one company there
 // is one queue, as before.
 const queues = new Map<string, Promise<unknown>>();
+
+/** One place in the queue that takes in what is queued within it. */
+interface Turn {
+  company: string;
+  last: Promise<unknown>;
+  open: boolean;
+}
+const turns = new AsyncLocalStorage<Turn>();
+
+/**
+ * Issue 360: runs `fn` in one place of the queue, together with everything
+ * that it queues itself, in that order. A route's handler queues its own
+ * writes; run again as part of a larger act, nothing else may come between.
+ */
+export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
+  return serialized(() => {
+    const turn: Turn = {
+      company: currentCompanyId(),
+      last: Promise.resolve(),
+      open: true,
+    };
+    return turns.run(turn, async () => {
+      try {
+        return await fn();
+      } finally {
+        await turn.last;
+        turn.open = false;
+      }
+    });
+  });
+}
+
 export function serialized<T>(fn: () => Promise<T>): Promise<T> {
   assertCompanyKnown('A queued write');
   const company = currentCompanyId();
+  const turn = turns.getStore();
+  if (turn?.open && turn.company === company) {
+    const next = turn.last.then(fn, fn);
+    turn.last = next.catch(() => undefined);
+    return next;
+  }
   const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
   queues.set(
     company,

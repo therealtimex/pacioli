@@ -67,6 +67,8 @@ export type ChangeStatement = Common & {
   new: unknown;
   reason: string;
   proposedBy: string;
+  /** What it records, each with before and after; null: it wasn't tried. */
+  does?: { action: string; detail: Record<string, unknown> }[] | null;
   /** Rules only: the head they follow, and the SHA-256 of all of the new. */
   prevHash?: string | null;
   payloadHash?: string;

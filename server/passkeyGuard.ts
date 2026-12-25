@@ -1,0 +1,236 @@
+/**
+ * Issue 360, part 5: once a company has passkeys, every write that the
+ * owner's key, or a named approver's sign-in, opens waits for that person's
+ * passkey (agent-tools/passkeyChanges.ts). Except those listed here, each with
+ * why it loosens nothing.
+ *
+ * It fails closed: a route added later needs a passkey until it is listed,
+ * and a test reads the router itself and names the ones that aren't.
+ */
+import { ownerCanSign, passkeyMode } from '../agent-tools/approvalRules';
+import { authorizeApproverWho } from '../agent-tools/approverHttp';
+import { httpStatusFor, toAgentToolError } from '../agent-tools/errors';
+import { serialized } from '../agent-tools/invoke';
+import { Answer, Perform, proposeChange } from '../agent-tools/passkeyChanges';
+import { purchaseOrderApprovalAbove } from '../agent-tools/selfApproval';
+import { headersOfSigned } from '../agent-tools/signedRequest';
+import { getPeriodLock } from '../models/closing/periodLock';
+import { companyFyo } from './companies';
+import { HttpError, RouteContext, Router, sendJson, WriteGuard } from './http';
+
+type Body = Record<string, unknown>;
+const bodyOf = (ctx: RouteContext): Body =>
+  ctx.body && typeof ctx.body === 'object' ? (ctx.body as Body) : {};
+const WHO = ['approverId', 'approverKind', 'reason'];
+const membersOf = (ctx: RouteContext) =>
+  Object.keys(bodyOf(ctx)).filter((k) => !WHO.includes(k));
+
+/** Why a write needs no passkey, and, if not always, when it doesn't. */
+export interface Alone {
+  why: string;
+  when?: (ctx: RouteContext) => Promise<boolean>;
+}
+
+const AGENT =
+  'The agent’s key: it drafts, asks and reads, and posts only what was approved.';
+const TILL = 'Drafts of a till; a person decides the session’s batch.';
+const DRAFT = 'A draft, or its papers: posting needs an approval.';
+const ANSWER =
+  'An answer that no approval, posting or closing of a period goes by.';
+const COMPANIES =
+  'Another company, or none: its own rules and passkeys hold there.';
+
+/** `yes` for a member that only refuses more. */
+const TIGHTENS: Record<
+  string,
+  (value: unknown, ctx: RouteContext) => Promise<boolean> | boolean
+> = {
+  requireSecondApprover: (v) => v === true,
+  purchaseOrderApprovalAbove: async (v, ctx) => {
+    if (typeof v !== 'string' && typeof v !== 'number') return false;
+    const now = await purchaseOrderApprovalAbove(ctx.fyo);
+    try {
+      return now === null || !ctx.fyo.pesa(v).gt(ctx.fyo.pesa(now));
+    } catch {
+      return false;
+    }
+  },
+};
+
+export const OWNER_KEY_ALONE: Record<string, Alone> = {
+  /* Decisions, asking and posting: the gate asks for what the rules ask. */
+  'POST /api/approvals/:id/decide': {
+    why: 'What a rule covers with a passkey can’t be approved this way (ruleJudgement.ts); rejecting only refuses.',
+  },
+  'POST /api/approvals/:id/post': { why: 'Posting meets the gate.' },
+  'POST /api/approvals/request': { why: 'It only asks for an approval.' },
+
+  /* What only refuses more. */
+  'POST /api/approvals/settings': {
+    why: 'Only a second approver turned on, or a lower limit for purchase orders: both refuse more.',
+    when: async (ctx) => {
+      const members = membersOf(ctx);
+      for (const m of members)
+        if (!(await TIGHTENS[m]?.(bodyOf(ctx)[m], ctx))) return false;
+      return members.length > 0;
+    },
+  },
+  'POST /api/approvals/period-lock': {
+    why: 'Only a later date: it closes more.',
+    when: async (ctx) => {
+      const { lockDate, ...rest } = bodyOf(ctx);
+      if (typeof lockDate !== 'string') return false;
+      if (Object.keys(rest).some((k) => !WHO.includes(k))) return false;
+      const now = (await serialized(() => getPeriodLock(ctx.fyo))).lockDate;
+      return /^\d{4}-\d\d-\d\d$/.test(lockDate) && (!now || lockDate >= now);
+    },
+  },
+  'POST /api/approvals/credentials/:id/revoke': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+  'POST /api/agent-access/always': {
+    why: 'Only turned on: then agents always need their key.',
+    when: (ctx) => Promise.resolve(bodyOf(ctx).always === true),
+  },
+  'POST /api/approvals/rules/preview': { why: 'Nothing of it is kept.' },
+  'POST /api/approvals/rules/older-file': {
+    why: 'Only where the file has no passkey of the owner’s that counts: there is none to ask for, and it opens nothing else.',
+    when: (ctx) => serialized(async () => !(await ownerCanSign(ctx.fyo))),
+  },
+
+  /* Answers that nothing goes by. */
+  'POST /api/approvals/control-finding-answer': { why: ANSWER },
+  'POST /api/approvals/control-signoff': { why: ANSWER },
+  'POST /api/approvals/household-owner-answer': { why: ANSWER },
+  'POST /api/approvals/purchase-payment-answer': { why: ANSWER },
+  'POST /api/approvals/fixed-asset-match': { why: ANSWER },
+  'POST /api/agent-access/dismiss': {
+    why: 'Refused calls put aside; recorded.',
+  },
+
+  /* Drafts and their papers. */
+  'POST /api/ui/drafts/fund-transfer': { why: DRAFT },
+  'POST /api/ui/drafts/journal-entry': { why: DRAFT },
+  'POST /api/ui/drafts/journal-entry-links': { why: DRAFT },
+  'POST /api/ui/drafts/purchase-invoice': { why: DRAFT },
+  'POST /api/ui/drafts/restriction-release': { why: DRAFT },
+  'POST /api/ui/drafts/sales-invoice': { why: DRAFT },
+  'POST /api/ui/drafts/source-attach': { why: DRAFT },
+  'POST /api/ui/drafts/source-detach': { why: DRAFT },
+  'POST /api/ui/drafts/source-put-back': { why: DRAFT },
+  'POST /api/ui/records/source-put-back': {
+    why: 'Only the bytes whose SHA-256 the record has are taken.',
+  },
+  'POST /api/card-clearing/payout': { why: DRAFT },
+  'POST /api/einvoices/:invoice/retry': {
+    why: 'Sends again what was issued for a posted invoice.',
+  },
+
+  /* Reads that take their question in the body. */
+  'POST /api/view/fct-return': { why: 'A read.' },
+  'POST /api/view/pit-finalisation': { why: 'A read.' },
+  'POST /api/view/pit-return': { why: 'A read.' },
+
+  /* The till. */
+  'POST /api/till/cashiers': { why: 'A cashier never decides.' },
+  'POST /api/till/cashiers/:id/revoke': { why: 'A cashier never decides.' },
+  'POST /api/till/sessions': { why: TILL },
+  'POST /api/till/sessions/:name/:what': { why: TILL },
+  'POST /api/till/sessions/:name/sales/:invoice/discard': { why: TILL },
+
+  /* Companies and the agent's key. */
+  'POST /api/agent-token': { why: 'The agent’s key never approves.' },
+  'POST /api/companies': { why: COMPANIES },
+  'PATCH /api/companies/:id': {
+    why: 'A name. What a passkey signs names the company by its id too.',
+  },
+  'POST /api/companies/:id/archive': { why: 'Takes a company out of use.' },
+  'POST /api/companies/:id/unarchive': {
+    why: 'Opens the file that is there, and its rules are checked as after a restore.',
+  },
+  'POST /api/companies/:id/approver-token': {
+    why: 'A new key makes that company’s rules wait for its owner’s passkey.',
+  },
+  'POST /api/companies/:id/agent-token': {
+    why: 'The agent’s key never approves.',
+  },
+  'POST /api/companies/:id/agent-token/replace': {
+    why: 'The agent’s key never approves.',
+  },
+  'POST /api/companies/:id/workspace': { why: 'Which agents may ask.' },
+  'POST /api/companies/:id/workspace/unbind': { why: 'Which agents may ask.' },
+  'POST /api/setup/claim': { why: 'Before there is a company.' },
+  'POST /api/setup/company': { why: 'Before there is a company.' },
+
+  /* The agent's own surface: its key opens nothing of the owner's. */
+  'POST /api/agent-tools/:tool': { why: AGENT },
+  'POST /api/agent-tools/attach_source': { why: AGENT },
+  'POST /api/agent-tools/create_draft_expense_claim': { why: AGENT },
+  'POST /api/agent-tools/finance/budget-variance': { why: AGENT },
+  'POST /api/agent-tools/finance/cash-bridge': { why: AGENT },
+  'POST /api/agent-tools/finance/cash-forecast': { why: AGENT },
+  'POST /api/agent-tools/finance/chase-list': { why: AGENT },
+  'POST /api/agent-tools/finance/explain-change': { why: AGENT },
+  'POST /api/agent-tools/finance/kpis': { why: AGENT },
+  'POST /api/agent-tools/finance/payment-behaviour': { why: AGENT },
+  'POST /api/agent-tools/finance/tax-calendar': { why: AGENT },
+};
+
+/** Runs a stored request by its own route, as the person who confirmed it. */
+export const performer =
+  (router: Router): Perform =>
+  async (asked, as) => {
+    const fyo = companyFyo();
+    if (!fyo) throw new Error('No company file is open');
+    return router.perform(asked, headersOfSigned(as), fyo);
+  };
+
+export const passkeyGuard =
+  (router: Router): WriteGuard =>
+  async ({ method, pattern }, ctx, run) => {
+    const alone = OWNER_KEY_ALONE[`${method} ${pattern}`];
+    if (alone && !alone.when) return run();
+    let answer: Answer | null;
+    try {
+      answer = await waitsFor(router, method, ctx, alone);
+    } catch (error) {
+      // No company file is open: the server's own answer.
+      if (error instanceof HttpError) throw error;
+      const e = toAgentToolError(error);
+      answer = {
+        status: httpStatusFor(e.code),
+        payload: {
+          success: false,
+          error: e.message,
+          code: e.code,
+          details: e.details ?? null,
+        },
+      };
+    }
+    // The route's own answer, and its own words where it refuses.
+    if (!answer) return run();
+    sendJson(ctx.res, answer.status, answer.payload);
+  };
+
+/** The answer in the route's place, or null: the route runs as always. */
+async function waitsFor(
+  router: Router,
+  method: string,
+  ctx: RouteContext,
+  alone?: Alone
+): Promise<Answer | null> {
+  const { fyo } = ctx;
+  if (!(await serialized(() => passkeyMode(fyo)))) return null;
+  // Whoever may not make it is told so by the route, as always.
+  const { who } = authorizeApproverWho(ctx.req.headers, ctx.path);
+  if (await alone?.when?.(ctx)) return null;
+  const proposed = await proposeChange(
+    fyo,
+    { method, path: ctx.path, body: bodyOf(ctx) },
+    who,
+    performer(router)
+  );
+  return 'answer' in proposed
+    ? proposed.answer
+    : { status: 202, payload: { success: true, ...proposed } };
+}

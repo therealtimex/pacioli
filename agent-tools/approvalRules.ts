@@ -531,6 +531,17 @@ async function keepWhatApplies(fyo: Fyo): Promise<boolean> {
   return keepAsLastRan(head);
 }
 
+/**
+ * After a confirmation: the owner is told if the copy can't be written, as
+ * Pacioli would ask again. Within a larger act, whoever runs that calls it
+ * after the act is kept (`finishChange`).
+ */
+export async function keepConfirmed(fyo: Fyo): Promise<void> {
+  if (inDbTransaction(fyo)) return;
+  if ((await approvalRules(fyo)).state === 'none') return;
+  if (!(await keepWhatApplies(fyo))) throw notKept();
+}
+
 /** The owner went on with an older file as it is (`goOnWithOlderFile`). */
 const OLDER_FILE_ACCEPTED = 'older_file_accepted';
 
@@ -750,7 +761,7 @@ function savedPeople(json: unknown): SignedPerson[] | null {
 }
 
 /** Whether the owner has a passkey that counts now, by the file's chain. */
-async function ownerCanSign(fyo: Fyo): Promise<boolean> {
+export async function ownerCanSign(fyo: Fyo): Promise<boolean> {
   const chain = await readPasskeysAgain(fyo);
   const now = new Date().toISOString();
   return [...chain.passkeys.values()].some(
@@ -1700,7 +1711,7 @@ export async function confirmRulesHere(
       }
     );
   });
-  if (!(await keepWhatApplies(fyo))) throw notKept();
+  await keepConfirmed(fyo);
   return { actionId };
 }
 
@@ -1728,7 +1739,7 @@ export async function goOnWithOlderFile(
       );
     if (act.seen !== (await toConfirm(fyo, reading)).seen)
       throw changedSinceShown();
-    if (await ownerCanSign(fyo)) throw needsOwnersPasskey();
+    if (!act.passkey && (await ownerCanSign(fyo))) throw needsOwnersPasskey();
     const accepted: AcceptedFile = {
       lacked: state.lacked.links,
       rulesCopy: null,
@@ -1980,6 +1991,6 @@ export async function confirmApprovalRules(
     });
     return { actionId };
   });
-  if (!(await keepWhatApplies(fyo))) throw notKept();
+  await keepConfirmed(fyo);
   return confirmed;
 }

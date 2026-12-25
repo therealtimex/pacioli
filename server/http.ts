@@ -81,6 +81,16 @@ export interface RouteOptions {
   agentSurface?: boolean;
 }
 
+/**
+ * Issue 360: stands before every write (server/passkeyGuard.ts). `run` is the
+ * route's own handler; what the guard returns is the answer.
+ */
+export type WriteGuard = (
+  route: { method: string; pattern: string; noCompany: boolean },
+  ctx: RouteContext,
+  run: () => Promise<unknown>
+) => Promise<unknown>;
+
 interface Route {
   method: string;
   pattern: string;
@@ -124,6 +134,13 @@ export class Router {
   #routes: Route[] = [];
   /** #46: one queue per company (one company: one queue, as before). */
   #queues = new Map<string, Promise<unknown>>();
+  #guard: WriteGuard | null = null;
+
+  /** Once, before the first request: nothing takes it away again. */
+  guardWrites(guard: WriteGuard) {
+    if (this.#guard) throw new Error('The writes have a guard already');
+    this.#guard = guard;
+  }
 
   get(pattern: string, handler: RouteHandler, options: RouteOptions = {}) {
     return this.route('GET', pattern, handler, options);
@@ -260,7 +277,15 @@ export class Router {
           },
         };
 
-        return await route.handler(ctx);
+        const handle = async () => await route.handler(ctx);
+        if (!this.#guard || method === 'GET' || method === 'HEAD')
+          return await handle();
+        const { pattern, options } = route;
+        return await this.#guard(
+          { method, pattern, noCompany: !!options.noCompany },
+          ctx,
+          handle
+        );
       };
 
       // #64: counted from here (same tick as the token's resolution) until
@@ -306,6 +331,53 @@ export class Router {
       next.catch(() => undefined)
     );
     return next;
+  }
+
+  /**
+   * Issue 360: a stored request, by its own route, in the current company and
+   * with headers that the server made (agent-tools/signedRequest.ts). Its
+   * answer comes back instead of going out. No guard: that let it through.
+   */
+  async perform(
+    {
+      method,
+      path,
+      body,
+    }: Pick<RouteContext, 'method' | 'path'> & { body: unknown },
+    headers: http.IncomingHttpHeaders,
+    fyo: Fyo
+  ): Promise<{ status: number; payload: unknown }> {
+    const match = this.#match(method, path);
+    if (!match || match === 'method-not-allowed')
+      throw new HttpError(404, 'not_found', `No route for ${path}`);
+    let status = 200;
+    let sent: string | null = null;
+    const res = {
+      get headersSent() {
+        return sent !== null;
+      },
+      get writableEnded() {
+        return sent !== null;
+      },
+      writeHead: (code: number) => void (status = code),
+      end: (text?: string) => void (sent = text ?? ''),
+    } as unknown as http.ServerResponse;
+    try {
+      const result = await match.route.handler({
+        req: { headers, method, url: path } as http.IncomingMessage,
+        res,
+        method,
+        path,
+        params: match.params,
+        query: new URLSearchParams(),
+        body,
+        fyo,
+      });
+      if (sent === null) sendJson(res, 200, result ?? null);
+    } catch (error) {
+      sendError(res, error);
+    }
+    return { status, payload: JSON.parse(sent || 'null') as unknown };
   }
 
   #match(
