@@ -92,6 +92,8 @@ const props = defineProps<{
    * and one line says why; Reject stays. The server refuses it anyway.
    */
   personOnly?: boolean;
+  /** Issue 328: a person rejected this cancel before: as `personOnly`. */
+  rejectedByPerson?: boolean;
   /**
    * Issue 359: an approval rule applies: a Delegate meets none, so Approve
    * isn't offered to one either, with its own words.
@@ -284,7 +286,7 @@ const canApprove = computed(() => props.blockers.length === 0);
 /** The one-tap reasons offered: Approve's (none when it isn't offered). */
 const quickApprove = computed(() =>
   canApprove.value &&
-    !((props.personOnly || props.byRules) && decider.kind === 'delegate')
+    !personOnlyHidesApprove.value
     ? props.quickReasons ?? QUICK_APPROVE
     : []
 );
@@ -302,7 +304,8 @@ const staleHidesApprove = computed(
 /** Issue 233 round 2: a Delegate never approves what a person must. */
 const personOnlyHidesApprove = computed(
   () =>
-    Boolean(props.personOnly || props.byRules) && decider.kind === 'delegate'
+    Boolean(props.personOnly || props.rejectedByPerson || props.byRules) &&
+    decider.kind === 'delegate'
 );
 
 /**
@@ -747,7 +750,13 @@ async function send() {
         level="note"
         data-test="approve-person-only"
         >{{
-          t(personOnly ? 'budgetApproval.personOnly' : 'rules.request.delegate')
+          t(
+            personOnly
+              ? 'budgetApproval.personOnly'
+              : rejectedByPerson
+              ? 'rejectedBefore.personOnly'
+              : 'rules.request.delegate'
+          )
         }}</Notice
       >
       <div class="flex flex-wrap gap-2">
@@ -862,7 +871,7 @@ async function send() {
           >
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
           </p>
-          <!-- Issue 328: said before a cancel is rejected, which is final. -->
+          <!-- Issue 328: said before a cancel is rejected. -->
           <p
             v-if="cancel && choice === 'reject' && !decidedElsewhere"
             class="font-semibold"

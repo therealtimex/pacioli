@@ -877,6 +877,7 @@ export default language({
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
+    'flag.rejectedBefore': 'Wcześniej odrzucone',
     'flag.vatWrongSide': 'Zły szablon podatku',
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
@@ -1614,7 +1615,7 @@ export default language({
     'decide.cancelDiscardFirst': 'Poproś agenta, aby najpierw usunął każdy z wymienionych szkiców: {documents}.',
     'decide.cancelCancelFirst': 'Poproś agenta, aby najpierw anulował każdy z wymienionych zaksięgowanych dokumentów: {documents}.',
     'decide.cancelLeaveWaiting': 'Wróć i zostaw ten wniosek jako oczekujący. Gdy to zostanie naprawione, zatwierdź ten sam wniosek.',
-    'decide.keepIsFinal': 'Jeśli najpierw trzeba załatwić coś innego, zostaw ten wniosek jako oczekujący. Jeśli wybierzesz „Zachowaj ten dokument”, nie będzie można ponownie poprosić o jego anulowanie.',
+    'decide.keepIsFinal': 'Jeśli najpierw trzeba załatwić coś innego, zostaw ten wniosek jako oczekujący. Jeśli zachowasz dokument, agent może później poprosić ponownie. Zobaczysz wtedy, że to anulowanie było już odrzucone.',
     'decide.reading': 'Połączenie zostało przerwane, zanim przyszła odpowiedź. Sprawdzanie, co zostało zdecydowane; może to potrwać kilka minut.',
     'decide.noAnswer': 'Pacioli nie odpowiada, więc nie wiadomo jeszcze, czy zapadła decyzja w sprawie {id}. Być może nadal nad tym pracuje. Sprawdź ponownie, zanim zrobisz cokolwiek innego.',
     'decide.stillWaiting': 'Nie zapadła żadna decyzja: {id} nadal czeka. Możesz wysłać ponownie albo wrócić.',
@@ -9335,6 +9336,44 @@ export default language({
       '{replacement} ma zastąpić ten zapis. W księgach może pozostać tylko jeden z nich, inaczej kwota zostanie policzona dwa razy. Jeśli zachowasz ten dokument, {replacement} nie może zostać zaksięgowany, a jeśli już jest zaksięgowany, trzeba go anulować.',
     'dateGoes.above':
       'W przeciwnym razie większość błędów można poprawić nowym zapisem: poproś agenta o jego przygotowanie i zostaw ten wniosek jako oczekujący. Gdy ten zapis zostanie zaksięgowany, wybierz „{keep}”: razem z anulowaniem błąd zostałby skorygowany dwa razy.',
+    'rejectedBefore.title':
+      'To anulowanie było już odrzucone',
+    'rejectedBefore.above.one':
+      '{count} raz: {date}, {who}: „{reason}”.',
+    'rejectedBefore.above.few':
+      '{count} razy, ostatnio: {date}, {who}: „{reason}”.',
+    'rejectedBefore.above.many':
+      '{count} razy, ostatnio: {date}, {who}: „{reason}”.',
+    'rejectedBefore.above.other':
+      '{count} razy, ostatnio: {date}, {who}: „{reason}”.',
+    'rejectedBefore.now':
+      'Teraz agent pisze: „{reason}”.',
+    'rejectedBefore.someone':
+      'osoba, której nazwiska nie zapisano',
+    'rejectedBefore.delegate':
+      'pełnomocnik {id}',
+    'rejectedBefore.noDate':
+      'data nieznana',
+    'rejectedBefore.asked':
+      'Agent napisał wtedy: {reason}',
+    'rejectedBefore.older.one':
+      'Nie pokazano tu {count} starszego odrzucenia.',
+    'rejectedBefore.older.few':
+      'Nie pokazano tu {count} starszych odrzuceń.',
+    'rejectedBefore.older.many':
+      'Nie pokazano tu {count} starszych odrzuceń.',
+    'rejectedBefore.older.other':
+      'Nie pokazano tu {count} starszych odrzuceń.',
+    'rejectedBefore.wait':
+      'Twój agent może ponownie poprosić o to anulowanie najwcześniej: {at}.',
+    'rejectedBefore.personOnly':
+      'To anulowanie odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
+    'rejectedBefore.clock':
+      'Nie można tego jeszcze zatwierdzić: ostatnie odrzucenie, {id}, zapisano z czasem późniejszym niż obecny czas tego komputera. Sprawdź datę i godzinę komputera i zostaw ten wniosek jako oczekujący.',
+    'rejectedBefore.overruledLater':
+      'To zatwierdzono, ale później to samo anulowanie odrzucono we wniosku {id}. Liczy się późniejsza decyzja, więc nic nie zostanie anulowane. Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie.',
+    'rejectedBefore.overruledPerson':
+      'Zatwierdził to pełnomocnik, ale to samo anulowanie odrzuciła osoba we wniosku {id}. Dlatego nic nie zostanie anulowane. Jeśli dokument jednak trzeba anulować, agent musi poprosić ponownie, a zatwierdzić musi osoba.',
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',

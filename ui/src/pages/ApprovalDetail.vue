@@ -65,6 +65,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
+import RejectedBefore from '../components/RejectedBefore.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
 import { rulesRefusal } from '../lib/rulesRefused';
@@ -108,6 +109,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { dateGoesAbove } from '../lib/dateGoes';
+import { overruledWords, rejectedBeforeAbove } from '../lib/rejectedBefore';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -673,6 +675,7 @@ const posting = computed(() => {
       lapsed: a.lapsed,
       rulesNotMet: a.rulesNotMet,
       rulesUnverified: a.rulesUnverified,
+      overruled: a.overruled,
     })
   );
 });
@@ -782,6 +785,13 @@ usePageTitle(() =>
           decided
           top
         />
+        <!-- Issue 328: approved, but a rejection counts instead. -->
+        <Notice
+          v-if="approval.overruled"
+          level="attention"
+          data-test="cancel-overruled"
+          >{{ overruledWords(approval.overruled, t) }}</Notice
+        >
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
            them. -->
@@ -991,6 +1001,12 @@ usePageTitle(() =>
               :waiting="!approval.decision && approval.status === 'pending'"
             />
           </Card>
+
+          <!-- Issue 328: who rejected this cancel before, and why. -->
+          <RejectedBefore
+            v-if="approval.rejectedBefore"
+            :rejected="approval.rejectedBefore"
+          />
 
           <Card class="p-4 sm:p-6 space-y-3" data-test="review-documents">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1423,7 +1439,7 @@ usePageTitle(() =>
               :effective-status="approval.effectiveStatus"
               :drafted-by="approval.draftedBy"
               :cant-post="!!approval.vatWrongSide || !!stopShown.cantPost"
-              :held="isHeldByRules(approval)"
+              :held="isHeldByRules(approval) || !!approval.overruled"
               :replayed="replayed"
               :next="next"
             />
@@ -1472,6 +1488,19 @@ usePageTitle(() =>
               :title="t('dateGoes.title')"
               :text="dateGoesAbove(approval.dateGoes, t)"
             />
+            <!-- Issue 328: this cancel was rejected before. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.rejectedBefore"
+              :title="t('rejectedBefore.title')"
+              :text="
+                rejectedBeforeAbove(
+                  approval.rejectedBefore,
+                  approval.requestReason,
+                  { t, tn }
+                )
+              "
+              target="rejected-before-heading"
+            />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice
               v-if="!approval.decision && !reader && approval.cashCost"
@@ -1493,6 +1522,7 @@ usePageTitle(() =>
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
               :person-only="approval.schemaName === 'Budget'"
+              :rejected-by-person="!!approval.needsPerson"
               :by-rules="!!approval.rulesApply?.length"
               :rules-reason="
                 rulesReason(approval, session.credential, {

@@ -30,6 +30,7 @@ import type { CloseApproval, OtherEntry } from './vnClose';
 import { vatSideRefusalWords } from './vatSide';
 import { couponShortRefusal } from './couponUses';
 import { settledRefusalWords } from './settledSince';
+import { cancelNotApprovable } from './rejectedBefore';
 import { amt, day } from './format';
 import { approvalStaleWords } from './incomeDistribution';
 import type { Approval } from './view';
@@ -262,6 +263,9 @@ export function refusalText(
   // Task lp1: approving what an invoice no longer owes.
   const settled = settledRefusalWords(err, t);
   if (settled) return settled;
+  // Issue 328: approving a cancel that was rejected before.
+  const rejected = cancelNotApprovable(err.details, t);
+  if (rejected) return rejected;
   // Issue 327: a till's coupon with too few uses left.
   const coupons = couponShortRefusal(err.details, { t, tn });
   if (coupons) return `${coupons} ${t('couponShort.nothingApproved')}`;

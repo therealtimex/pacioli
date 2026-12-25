@@ -26,6 +26,11 @@ import type { CloseApproval, OtherEntry, VnCloseFacts } from './vnClose';
 import type { DistributionCheck } from './distributionChecks';
 import type { VatWrongSideMark } from './vatSide';
 import type {
+  ApprovalView,
+  RejectedBeforeView,
+} from '../../../agent-tools/viewTypes';
+export type { ApprovalView, RejectedBeforeView };
+import type {
   BudgetApprovalFacts,
   DistributionStale,
 } from '../../../agent-tools/viewTypes';
@@ -1217,6 +1222,12 @@ export interface Approval extends RulesView {
   discountGoes?: { bill: string; note: string };
   /** Issue 345: once cancelled, it can't be entered again on its date. */
   dateGoes?: DateGoes;
+  /** Issue 328: a cancel's earlier rejections, read live (not signed). */
+  rejectedBefore?: RejectedBeforeView;
+  /** Issue 328: a person rejected it before, so a person decides it. */
+  needsPerson?: true;
+  /** Issue 328: approved, but a rejection counts instead. */
+  overruled?: ApprovalView['overruled'];
   /** Issue 293: bills it pays in cash (not signed). */
   cashCost?: CashCost;
   receiptDiscount?: ReceiptDiscount;
@@ -2146,6 +2157,9 @@ export function approvalRow(a: Approval): ListRow {
   const flags: string[] = [];
   if (approvalImbalance(a)) flags.push('flag.unbalancedDocs');
   if (a.snapshotValid === false) flags.push('flag.integrity');
+  // Issue 328: not to be taken for a first request.
+  if (a.rejectedBefore && a.status === 'pending')
+    flags.push('flag.rejectedBefore');
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
@@ -3376,8 +3390,11 @@ export function postingNotice(r: {
   needsSecondApprover?: true;
   rulesNotMet?: string;
   rulesUnverified?: string;
+  overruled?: ApprovalView['overruled'];
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
+  // Issue 328: nor a cancel that a rejection overrules.
+  if (r.overruled) return null;
   // Issue 359: nor what the approval rules hold back.
   if (isHeldByRules(r)) return null;
   // A lapsed approval or batch posts nothing: no next step to offer.

@@ -72,8 +72,8 @@ export const isRefusalReason = (reason: string, t: Translate): boolean =>
   reason.trim().startsWith(t('decide.wouldRefuse', { reason: '' }).trim());
 
 /**
- * Issue 328: a cancel's refusal never points to a rejection, because a
- * rejected cancel can't be asked for again.
+ * Issue 328: a cancel's refusal never points to a rejection: leaving it
+ * waiting is shorter than asking for it again.
  */
 function cancelRefusedWords(r: PostingRefused, t: Translate): string {
   const first = (status: string, key: string) => {

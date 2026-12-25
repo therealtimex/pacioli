@@ -310,13 +310,13 @@ test('328: a cancel that is refused is left waiting, not rejected', async (t) =>
   page.unmount();
 });
 
-test('328: before a cancel is rejected, the page says that it is final', async (t) => {
+test('328: before a cancel is rejected, the page says what follows', async (t) => {
   const page = await panel(() => new Promise(() => undefined), CANCEL);
   await page.click('quick-reason-keep');
   await page.click('reject');
   t.equal(
     page.text('confirm-keep-final'),
-    'If something else must go first, leave this request waiting. If you choose “Keep this document”, its cancellation can’t be asked for again.'
+    'If something else must go first, leave this request waiting. If you keep the document, your agent may ask again later. You will then see that it was rejected before.'
   );
   page.unmount();
 

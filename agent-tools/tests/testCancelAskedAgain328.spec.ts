@@ -8,6 +8,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import test, { Test } from 'tape';
+import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { decideApproval, getApproval } from '../approvals';
 import { Company, TOKEN, refusal, rule, withCompany } from './rulesCompany359';
 
@@ -255,7 +256,7 @@ spec('where `rejected` doesn’t belong', async (t, x, c) => {
   );
 });
 
-spec('it waits after the second and the third rejection', async (t, x) => {
+spec('it waits after the second and the third rejection', async (t, x, c) => {
   await onClock(async (at) => {
     for (const [count, wait] of [
       [2, DAY],
@@ -282,6 +283,18 @@ spec('it waits after the second and the third rejection', async (t, x) => {
       t.ok(
         /Rejected \d times\. It can't be asked for again before \d+ \w+ \d{4}, \d\d:\d\d \(.+\)\. Tell the owner now\. After that, ask again only if the reason for the rejection is gone: /.test(
           e.message
+        ),
+        e.message
+      );
+      // Told to the minute, and never a minute that is still too early.
+      const { timeZone } = await companyTimeZone(c.fyo);
+      const minute = Math.ceil(from / 60000) * 60000;
+      t.ok(
+        e.message.includes(
+          `, ${wallClockIn(new Date(minute), timeZone).slice(
+            11,
+            16
+          )} (${timeZone})`
         ),
         e.message
       );
@@ -421,6 +434,19 @@ spec('the last decision counts, at the gate too', async (t, x, c) => {
     (await refusal(() => x.ask(name))).code,
     'APPROVAL_REJECTED',
     'the overruled one doesn’t stand for a new request'
+  );
+  const pay = await c.payment('Receive', 100, {
+    for: [
+      { referenceType: SALE, referenceName: name, amount: c.fyo.pesa(100) },
+    ],
+    paymentAccount: await c.leaf({ accountType: 'Cash' }),
+  });
+  await c.decide(await c.ask(pay, 'Payment'));
+  await c.post(pay, 'Payment');
+  t.equal(
+    (await refusal(() => x.ask(name))).details.next,
+    'name_rejection',
+    'and what was rejected is said before what stands in the way'
   );
 
   // Asked for earlier, approved after the rejection: that is the last word.
@@ -580,6 +606,170 @@ spec('with the owner’s approval rules', async (t, x, c) => {
   await c.decide(second, c.lan);
   await x.undo(name);
   t.ok(await x.isCancelled(name), 'by the person the rule names');
+});
+
+spec('the newest rejection is the one decided last', async (t, x, c) => {
+  await onClock(async (at) => {
+    const name = await x.posted();
+    const [first, second] = await rejectedTimes(x, name, 2, at);
+    const row = (id: string) => c.knex('AgentApproval').where({ name: id });
+    at((await x.decidedAt(second)) + 30 * DAY);
+    const older = await refusal(() => x.again(name, first));
+    t.deepEqual(
+      [older.details.next, older.details.rejected],
+      ['name_rejection', second],
+      'an older one is not enough'
+    );
+    // Decided in the other order than asked for.
+    const { decidedAt } = (await getApproval(c.fyo, second))!;
+    await row(first).update({
+      decidedAt: new Date(Date.parse(decidedAt!) + HOUR).toISOString(),
+    });
+    t.equal(
+      (await refusal(() => x.again(name, second))).details.rejected,
+      first,
+      'by the time of the decision, not the number'
+    );
+    // One that doesn't say when may be the last word: nothing passes it.
+    const third = (await x.again(name, first)).approval.id as string;
+    await row(second).update({ decidedAt: null });
+    const e = await refusal(() => x.decide(third, 'approve'));
+    t.deepEqual(
+      [e.details.reason, e.details.rejected],
+      ['REJECTED_LATER', second]
+    );
+    t.match(e.message, /does not say when/);
+    await row(second).update({ decidedAt });
+    await x.decide(third, 'approve');
+    t.notOk((await c.view(third)).needsPerson, 'only while it waits');
+    await x.undo(name);
+    t.ok(await x.isCancelled(name));
+    at((await x.decidedAt(first)) + 2 * HOUR);
+    t.deepEqual(
+      [
+        (await c.view(first)).rejectedBefore.askAgainFrom,
+        (await c.view(third)).overruled,
+      ],
+      [null, undefined],
+      'once cancelled there is nothing to ask for'
+    );
+    await row(first).update({ decidedAt: '2099-01-01T00:00:00.000Z' });
+    t.equal((await c.view(third)).overruled, undefined, 'nor to overrule');
+    await row(third).update({ status: 'superseded', consumedAt: null });
+    t.equal((await c.view(third)).rejectedBefore, undefined, 'a replaced one');
+  });
+});
+
+spec('a person’s no counts behind a Delegate’s', async (t, x) => {
+  await onClock(async (at) => {
+    const name = await x.posted();
+    const [first] = await rejectedTimes(x, name, 1, at);
+    const second = (await x.again(name, first)).approval.id as string;
+    await x.decide(second, 'reject', 'delegate');
+    at((await x.decidedAt(second)) + 2 * DAY);
+    const { approval } = await x.again(name, second);
+    t.equal(approval.needsPerson, true);
+    const e = await refusal(() => x.decide(approval.id, 'approve', 'delegate'));
+    t.deepEqual(
+      [e.details.reason, e.details.rejected],
+      ['CANCEL_NEEDS_PERSON', first]
+    );
+    await x.decide(approval.id, 'approve');
+    await x.undo(name);
+    t.ok(await x.isCancelled(name));
+  });
+});
+
+spec('an approval the rules don’t take opens no other way', async (t, x, c) => {
+  const name = await x.posted(100);
+  const first = (await x.ask(name)).approval.id as string;
+  await x.decide(first, 'reject');
+  const second = (await x.again(name, first)).approval.id as string;
+  await c.decide(second, c.minh);
+  await c.rules(rule([c.lan], '50.00', { schemaName: SALE, action: 'cancel' }));
+  const e = await refusal(() => x.ask(name, { reason: 'the rules changed' }));
+  t.deepEqual(
+    [e.code, e.details.next, e.details.rejected],
+    ['APPROVAL_REJECTED', 'name_rejection', first],
+    'the rejection is still named'
+  );
+  t.equal(await x.requests(name), 2);
+  const third = (await x.again(name, first)).approval.id as string;
+  await c.decide(third, c.lan);
+  await x.undo(name);
+  t.ok(await x.isCancelled(name));
+});
+
+spec('rejections count whichever agent asked', async (t, x, c) => {
+  await onClock(async (at) => {
+    const name = await x.posted();
+    const one = (await x.ask(name, { agentId: 'agent-1' })).approval
+      .id as string;
+    await x.decide(one, 'reject');
+    at((await x.decidedAt(one)) + HOUR);
+    const two = (await x.again(name, one, { agentId: 'agent-2' })).approval
+      .id as string;
+    await x.decide(two, 'reject');
+    for (const agentId of ['agent-1', 'agent-2', 'agent-3']) {
+      const e = await refusal(() => x.again(name, two, { agentId }));
+      t.deepEqual(
+        [e.details.next, e.details.count, e.details.rejected],
+        ['wait', 2, two],
+        agentId
+      );
+    }
+    const { requestReason } = (await getApproval(c.fyo, one))!;
+    const e = await refusal(() =>
+      x.ask(name, { agentId: 'agent-3', rejected: two, reason: requestReason })
+    );
+    t.deepEqual(
+      [e.code, e.details.field],
+      ['VALIDATION_ERROR', 'reason'],
+      'nor with another agent’s words'
+    );
+  });
+});
+
+spec(
+  'the rules add up what is asked for, not what was rejected',
+  async (t, x, c) => {
+    const cancelPayment = (name: string, more: Any = {}) =>
+      c.request(name, 'Payment', { action: 'cancel', ...more });
+    const paid = async () => {
+      const name = await c.payment('Pay', 300);
+      await c.decide(await c.ask(name, 'Payment'));
+      await c.post(name, 'Payment');
+      return name;
+    };
+    const [one, two] = [await paid(), await paid()];
+    await c.rules({
+      ...rule([c.lan], '500', { schemaName: 'Payment', action: 'cancel' }),
+      together: 7,
+    });
+    const applied = async (id: string) =>
+      ((await c.view(id)).rulesApply ?? []).map((r: Any) => r.together?.sum);
+    const first = (await cancelPayment(one)).approval.id as string;
+    await x.decide(first, 'reject');
+    const second = (await cancelPayment(two)).approval.id as string;
+    t.deepEqual(await applied(second), [], 'the rejected one doesn’t count');
+    const again = (
+      await cancelPayment(one, { rejected: first, reason: 'agreed now' })
+    ).approval.id as string;
+    t.deepEqual(await applied(again), ['600.00'], 'once, not twice');
+    t.equal((await refusal(() => c.decide(again))).code, 'RULE_NOT_MET');
+    await c.decide(again, c.lan);
+    await c.tool(CANCEL, { schemaName: 'Payment', name: one });
+    t.ok((await c.fyo.doc.getDoc('Payment', one)).cancelled);
+  }
+);
+
+spec('a long reason is kept whole', async (t, x) => {
+  const name = await x.posted();
+  const first = (await x.ask(name)).approval.id as string;
+  const why = `${'đ '.repeat(900)}end`;
+  await x.decide(first, 'reject', 'human', why);
+  const { approval } = await x.again(name, first);
+  t.equal(approval.rejectedBefore.last[0].reason, why);
 });
 
 test('328: teardown', (t) => {

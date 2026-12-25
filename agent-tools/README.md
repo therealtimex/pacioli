@@ -45,7 +45,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | Same key is still running; retry with the same key |
 | `BUSINESS_RULE_VIOLATION` | 422 | A rule in `models/` refused the operation (core message kept verbatim) |
 | `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
-| `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected / covers different content than the draft has now |
+| `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected (a cancel may be asked for again: `details.next` says how) / covers different content than the draft has now |
 | `APPROVAL_RULES_NOT_MET` | 409 | Approved, but not as the company's approval rules ask now (`reason`): request approval again |
 | `RULE_NOT_MET` | 403 | This person can't approve it under the approval rules; `whoCanApprove` says who can |
 | `APPROVAL_RULES_UNVERIFIED` | 403 | The approval rules can't be trusted: nothing is approved or posted until the owner confirms them |

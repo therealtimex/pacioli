@@ -784,6 +784,7 @@ export default language({
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
     'flag.integrity': 'Integrity problem',
+    'flag.rejectedBefore': 'Rejected before',
     'flag.vatWrongSide': 'Wrong tax template',
     'flag.vatCut': '8% VAT has ended',
     'flag.vatCutLeft': '8% VAT may have applied',
@@ -1499,7 +1500,7 @@ export default language({
     'decide.cancelDiscardFirst': 'Ask your agent to discard each draft listed here first: {documents}.',
     'decide.cancelCancelFirst': 'Ask your agent to cancel each posted document listed here first: {documents}.',
     'decide.cancelLeaveWaiting': 'Go back and leave this request waiting. Once that is put right, approve this same request.',
-    'decide.keepIsFinal': 'If something else must go first, leave this request waiting. If you choose “Keep this document”, its cancellation can’t be asked for again.',
+    'decide.keepIsFinal': 'If something else must go first, leave this request waiting. If you keep the document, your agent may ask again later. You will then see that it was rejected before.',
     'decide.reading': 'The connection ended before the answer came. Reading what was decided; this can take several minutes.',
     'decide.noAnswer': 'No answer from Pacioli, so it isn’t known yet whether {id} was decided. It may still be working on it. Check again before you do anything else.',
     'decide.stillWaiting': 'Nothing was decided: {id} is still waiting. You can send it again, or go back.',
@@ -8858,6 +8859,36 @@ export default language({
       '{replacement} is to replace this entry. Only one of the two may stay in the books, or the amount counts twice. If you keep this document, {replacement} must not be posted, or has to be cancelled if it is posted already.',
     'dateGoes.above':
       'Otherwise a new entry can correct most mistakes: ask your agent for one, and leave this request waiting. Once that entry is posted, choose “{keep}”: with the cancel too, the mistake would be corrected twice.',
+    'rejectedBefore.title':
+      'This cancellation was rejected before',
+    'rejectedBefore.above.one':
+      '{count} time, on {date} by {who}: “{reason}”.',
+    'rejectedBefore.above.other':
+      '{count} times, last on {date} by {who}: “{reason}”.',
+    'rejectedBefore.now':
+      'The agent now writes: “{reason}”.',
+    'rejectedBefore.someone':
+      'someone whose name isn’t recorded',
+    'rejectedBefore.delegate':
+      'the Delegate {id}',
+    'rejectedBefore.noDate':
+      'an unknown date',
+    'rejectedBefore.asked':
+      'The agent had written: {reason}',
+    'rejectedBefore.older.one':
+      '{count} older rejection isn’t shown here.',
+    'rejectedBefore.older.other':
+      '{count} older rejections aren’t shown here.',
+    'rejectedBefore.wait':
+      'Your agent can’t ask for this cancellation again before {at}.',
+    'rejectedBefore.personOnly':
+      'A person rejected this cancellation before, so a Delegate can’t approve it. Decide as yourself.',
+    'rejectedBefore.clock':
+      'This can’t be approved yet: {id}, the last rejection, was recorded at a later time than this computer shows now. Check the computer’s date and time, and leave this request waiting.',
+    'rejectedBefore.overruledLater':
+      'This was approved, but the same cancellation was rejected later, in {id}. The later decision counts, so nothing is cancelled. If the document has to go after all, your agent must ask again.',
+    'rejectedBefore.overruledPerson':
+      'A Delegate approved this, but a person had rejected the same cancellation, in {id}. So nothing is cancelled. If the document has to go after all, your agent must ask again and a person must approve it.',
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",

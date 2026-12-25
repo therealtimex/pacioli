@@ -750,6 +750,7 @@ export default language({
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
     'flag.integrity': 'Lỗi toàn vẹn',
+    'flag.rejectedBefore': 'Đã từng bị từ chối',
     'flag.vatWrongSide': 'Sai mẫu thuế',
     'flag.vatCut': 'Hết thuế suất 8%',
     'flag.vatCutLeft': 'Có thể phải là 8%',
@@ -1453,7 +1454,7 @@ export default language({
     'decide.cancelDiscardFirst': 'Trước tiên, hãy yêu cầu agent bỏ từng bản nháp trong danh sách này: {documents}.',
     'decide.cancelCancelFirst': 'Trước tiên, hãy yêu cầu agent hủy từng chứng từ đã ghi sổ trong danh sách này: {documents}.',
     'decide.cancelLeaveWaiting': 'Hãy quay lại và để yêu cầu này chờ. Khi đã xử lý xong việc đó, hãy duyệt chính yêu cầu này.',
-    'decide.keepIsFinal': 'Nếu cần xử lý việc khác trước, hãy để yêu cầu này chờ. Nếu chọn “Giữ chứng từ này”, không thể xin hủy chứng từ này lần nữa.',
+    'decide.keepIsFinal': 'Nếu cần xử lý việc khác trước, hãy để yêu cầu này chờ. Nếu bạn giữ chứng từ, agent của bạn có thể xin hủy lại sau này. Khi đó bạn sẽ thấy là việc hủy đã từng bị từ chối.',
     'decide.reading': 'Kết nối bị ngắt trước khi có câu trả lời. Đang đọc xem đã quyết định gì; việc này có thể mất vài phút.',
     'decide.noAnswer': 'Pacioli chưa trả lời, nên chưa biết {id} đã được quyết định hay chưa. Có thể vẫn đang xử lý. Hãy kiểm tra lại trước khi làm việc khác.',
     'decide.stillWaiting': 'Chưa có quyết định nào: {id} vẫn đang chờ. Bạn có thể gửi lại hoặc quay lại.',
@@ -8672,6 +8673,32 @@ export default language({
       '{replacement} được soạn để thay bút toán này. Chỉ một trong hai được giữ lại trong sổ, nếu không số tiền sẽ bị tính hai lần. Nếu giữ chứng từ này thì không được ghi sổ {replacement}, hoặc phải hủy nó nếu đã ghi sổ.',
     'dateGoes.above':
       'Nếu chưa, phần lớn sai sót có thể sửa bằng một bút toán mới: hãy nhờ agent của bạn soạn, và để yêu cầu này chờ. Khi bút toán đó đã ghi sổ, hãy chọn “{keep}”: nếu vẫn hủy thì sai sót sẽ bị sửa hai lần.',
+    'rejectedBefore.title':
+      'Việc hủy này đã từng bị từ chối',
+    'rejectedBefore.above.other':
+      '{count} lần, gần nhất ngày {date}, người từ chối: {who}: “{reason}”.',
+    'rejectedBefore.now':
+      'Lần này agent viết: “{reason}”.',
+    'rejectedBefore.someone':
+      'không ghi rõ tên',
+    'rejectedBefore.delegate':
+      'người được ủy quyền {id}',
+    'rejectedBefore.noDate':
+      'không rõ',
+    'rejectedBefore.asked':
+      'Khi đó agent viết: {reason}',
+    'rejectedBefore.older.other':
+      'Còn {count} lần từ chối cũ hơn không hiện ở đây.',
+    'rejectedBefore.wait':
+      'Agent của bạn chưa thể xin hủy lại chứng từ này trước {at}.',
+    'rejectedBefore.personOnly':
+      'Một người đã từng từ chối việc hủy này, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
+    'rejectedBefore.clock':
+      'Chưa duyệt được: lần từ chối gần nhất, {id}, được ghi vào thời điểm muộn hơn giờ hiện tại của máy tính này. Hãy kiểm tra ngày giờ của máy tính và để yêu cầu này chờ.',
+    'rejectedBefore.overruledLater':
+      'Yêu cầu này đã được duyệt, nhưng sau đó cũng việc hủy này bị từ chối trong {id}. Quyết định sau được tính, nên không có gì bị hủy. Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại.',
+    'rejectedBefore.overruledPerson':
+      'Người được ủy quyền đã duyệt yêu cầu này, nhưng một người đã từ chối cũng việc hủy này trong {id}. Vì vậy không có gì bị hủy. Nếu vẫn cần hủy chứng từ, agent của bạn phải xin lại và phải do một người duyệt.',
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',

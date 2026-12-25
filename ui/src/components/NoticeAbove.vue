@@ -22,7 +22,9 @@ function jump() {
   const heading = document.querySelector<HTMLElement>(
     `[data-test="${props.target ?? ''}"]`
   );
-  heading?.closest('.ui-notice')?.scrollIntoView({ block: 'center' });
+  (heading?.closest('.ui-notice') ?? heading)?.scrollIntoView({
+    block: 'center',
+  });
   heading?.focus({ preventScroll: true });
 }
 </script>
