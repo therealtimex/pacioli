@@ -14,12 +14,14 @@
  *    for its first company, with the version of this checkout's package.json.
  *    The log must not say that the compiler was needed.
  * 4. It is stopped and started once more.
+ * 5. One of the scripts that check a company file, `books:unposted`, runs as
+ *    package.json says, on a file with nothing in it.
  *
  * It prints the seconds and the memory of both starts. Only the 30 s are a
  * limit: the machines differ. CI runs it for every platform
  * (.github/workflows/plugin.yml). Local only: nothing is installed.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -173,6 +175,22 @@ async function start(name, { home, current, sdkPort }) {
   return problems;
 }
 
+/** What `yarn books:unposted --db <file>` runs, by the system's own shell. */
+function script({ folder, current }) {
+  const file = path.join(folder, 'nothing in it.db');
+  fs.writeFileSync(file, '');
+  const { scripts } = JSON.parse(
+    fs.readFileSync(path.join(current, 'package.json'), 'utf8')
+  );
+  const { status, stdout, stderr } = spawnSync(
+    `${scripts['books:unposted']} --db "${file}"`,
+    { cwd: current, shell: true, encoding: 'utf8', timeout: LIMIT_S * 1000 }
+  );
+  const ran = status === 0 && stdout.startsWith('0 submitted document(s)');
+  log(`books:unposted: ${ran ? 'ran' : `rc ${status}: ${stdout}${stderr}`}`);
+  return ran ? [] : ["books:unposted doesn't run"];
+}
+
 const archive = archiveOf(process.argv[2]);
 const folder = fs.realpathSync.native(
   fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli check start '))
@@ -199,6 +217,7 @@ const sdk = http.createServer((req, res) => {
 const sdkPort = await listen(sdk);
 for (const name of ['first start', 'second start'])
   problems.push(...(await start(name, { home, current, sdkPort })));
+problems.push(...script({ folder, current }));
 sdk.closeAllConnections();
 sdk.close();
 

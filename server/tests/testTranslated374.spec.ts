@@ -237,6 +237,38 @@ test('374: a built app may lie in any folder, and be moved', (t) => {
   t.end();
 });
 
+test('374: the scripts that check a company file need no zsh', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli 374 '));
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.symlinkSync(process.execPath, path.join(dir, 'node'));
+  const file = path.join(dir, 'nothing in it.db');
+  fs.writeFileSync(file, '');
+  const scripts = Object.entries(packageJson.scripts).filter(([name]) =>
+    name.startsWith('books:')
+  );
+  t.equal(scripts.length, 5);
+  for (const [name, command] of scripts) {
+    // As yarn runs it, with nothing but Node to be found.
+    const run = (more = '') =>
+      spawnSync(command + more, {
+        cwd: root,
+        shell: true,
+        env: { PATH: dir, HOME: dir },
+        encoding: 'utf8',
+        timeout: 120_000,
+      });
+    const usage = run();
+    t.equal(usage.status, 2, `${name}: without a file it says how, exit 2`);
+    t.ok(usage.stderr.startsWith(`usage: yarn ${name} --db `));
+    const read = run(` --db "${file}"`);
+    // The one that also repairs wants a company in the file.
+    if (name === 'books:outstanding')
+      t.match(read.stderr, /no such table: SingleValue/, `${name}: read it`);
+    else t.deepEqual([read.status, read.stdout[0]], [0, '0'], name);
+  }
+  t.end();
+});
+
 test('374: /api/health names the version while it starts and waits for a company', async (t) => {
   const health = async (port: number) => {
     const answer = await fetch(`http://127.0.0.1:${port}/api/health`);

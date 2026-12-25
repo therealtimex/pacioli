@@ -1,5 +1,7 @@
 /**
- * Cross-platform launcher for the Pacioli headless server (`yarn server`).
+ * Cross-platform launcher for the Pacioli headless server (`yarn server`),
+ * and for a script named after it (`yarn books:unposted`), which reads its
+ * flags from process.argv. It needs no shell: many a Linux has no zsh.
  *
  * server/register.js lets Node load the TypeScript (translated by the build,
  * or now by ts-node, without a type check for a fast start) and the tsconfig

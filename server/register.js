@@ -1,6 +1,7 @@
 /**
- * Lets plain Node load Pacioli's TypeScript: the server (server/start.js)
- * and, in a built app, the scripts people run (scripts/runner.sh).
+ * Lets plain Node load Pacioli's TypeScript: the server and the scripts that
+ * check a company file (server/start.js, on every platform) and, in a built
+ * app, what scripts/runner.sh runs.
  *
  * Issue 374: a built app has its files translated once, by the build
  * (server/translate.js). They are loaded here; the compiler isn't, which was
