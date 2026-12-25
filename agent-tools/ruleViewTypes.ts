@@ -12,6 +12,11 @@ export interface RuleKind {
   action: RuleAction;
   /** Payments only: money in (`receive`) or out (`pay`); absent for both. */
   paymentType?: 'pay' | 'receive';
+  /**
+   * Issue 375: invoices only, and only `true`: a credit note to a customer
+   * or a debit note from a supplier. Absent: invoices and notes alike.
+   */
+  isReturn?: true;
 }
 
 export interface ApprovalRule {
@@ -185,6 +190,21 @@ export interface RulesPageView {
   currency: string;
   /** Whether the company sells at a till, whose sessions can't be split. */
   hasTill: boolean;
+  /**
+   * Issue 375: what this version counts that the rules in force didn't when
+   * they were saved, until the owner saves them again; null: nothing to tell.
+   */
+  newlyCovered?: NewlyCovered | null;
+  /** Issue 375: the accounts typed Bank or Cash, which the rules on payments read. */
+  moneyAccounts?: string[];
+}
+
+/** Issue 375: the owner is told once what the rules count since this version. */
+export interface NewlyCovered {
+  since: string;
+  words: string;
+  /** Approved before, not posted, and now needing somebody else. */
+  waiting: { requests: StoppedRequest[]; more: number };
 }
 
 /** A request the new rules would stop. */

@@ -6159,6 +6159,22 @@ export default language({
       'Zmień',
     'rules.edit.of':
       'Zmień regułę {rule}',
+    'rules.edit.cantHold':
+      'Ta reguła ma rodzaj dokumentu, którego formularz nie pokazuje, więc nie otwiera się tutaj: zapis z formularza by ją zmienił. Aby ją zmienić, usuń ją i zapisz od nowa.',
+    'rules.newlyCovered.title': 'Twoje reguły obejmują więcej niż wcześniej',
+    'rules.newlyCovered.help':
+      'Od Pacioli 0.4.56 reguły dotyczące płatności liczą też polecenia księgowania, które przenoszą pieniądze na koncie bankowym lub kasowym. Wynagrodzenia, podatki, przelewy między własnymi kontami firmy, wypłaty z kart i przeszacowania zaksięgowane jako polecenia wymagają teraz zatwierdzających z reguły.',
+    'rules.newlyCovered.waiting.one':
+      '{count} wcześniej zatwierdzony wniosek wymaga teraz kogoś innego: {requests}.',
+    'rules.newlyCovered.waiting.few':
+      '{count} wcześniej zatwierdzone wnioski wymagają teraz kogoś innego: {requests}.',
+    'rules.newlyCovered.waiting.many':
+      '{count} wcześniej zatwierdzonych wniosków wymaga teraz kogoś innego: {requests}.',
+    'rules.newlyCovered.waiting.other':
+      '{count} wcześniej zatwierdzonego wniosku wymaga teraz kogoś innego: {requests}.',
+    'rules.newlyCovered.more': 'jeszcze {count}',
+    'rules.newlyCovered.until':
+      'Ta informacja zostanie tu, dopóki ponownie nie zapiszesz reguł.',
     'rules.remove':
       'Usuń',
     'rules.remove.of':
@@ -6183,6 +6199,8 @@ export default language({
       'Przy anulowaniu',
     'rules.form.order':
       'Zamówienie zakupu (przy potwierdzaniu)',
+    'rules.form.notesToo':
+      '„Faktura sprzedaży” obejmuje też faktury korygujące sprzedaży, a „Faktura zakupu” faktury korygujące zakupu. Zaznacz tylko korektę, aby objąć wyłącznie korekty.',
     'rules.form.amount':
       'Od jakiej kwoty',
     'rules.form.above':
@@ -6225,8 +6243,10 @@ export default language({
       'Podaj pełne dni, od 1 do {max}.',
     'rules.note.any':
       '„Wszystko, co się księguje” nie obejmuje zamówień zakupu ani budżetów, które niczego nie księgują. Zamówienia zakupu zaznacz osobno. Budżety nie mogą mieć reguły.',
-    'rules.note.payOnly':
-      'Polecenie księgowania też może przenieść pieniądze z konta bankowego lub kasowego albo na nie. Ta reguła nie obejmuje poleceń księgowania: zaznacz je, jeśli ma obejmować.',
+    'rules.note.paysBankCash':
+      'Ta reguła obejmuje też polecenia księgowania, które przenoszą pieniądze na koncie typu Bank lub Gotówka. Pieniądze wypłacone z konta innego typu, takiego jak karta lub portfel, nie są objęte: zaznacz też „Polecenie księgowania”, jeśli mają być. To obejmuje każde polecenie księgowania, także takie, które nie przenosi pieniędzy.',
+    'rules.note.paysBankCashIn':
+      'Ta reguła obejmuje też polecenia księgowania, które przenoszą pieniądze na koncie typu Bank lub Gotówka. Pieniądze wypłacone z konta innego typu lub wpłacone na nie, takiego jak karta lub portfel, nie są objęte: zaznacz też „Polecenie księgowania”, jeśli mają być. To obejmuje każde polecenie księgowania, także takie, które nie przenosi pieniędzy.',
     'rules.note.billTwice':
       'Liczy się i faktura zakupu, i jej płatność, więc zakup za 30 milionów liczy się jako 60. Jeśli tego nie chcesz, zrób osobną regułę dla każdego.',
     'rules.note.saleTwice':
@@ -6386,7 +6406,7 @@ export default language({
     'rules.limits.title':
       'Czego reguły nie robią',
     'rules.limits.split':
-      'Kwoty podzielone między różnych klientów, dostawców lub konta nie są sumowane. Podobnie płatność i zapis w dzienniku oraz dokumenty odległe o więcej dni, niż ustawisz. Twój agent może dodać dostawcę, więc sprawdzaj nowych.',
+      'Kwoty podzielone między różnych klientów, dostawców lub konta nie są sumowane, podobnie jak dokumenty odległe o więcej dni, niż ustawisz. Zapisy w dzienniku sumują się według konta bankowego lub kasowego, płatności według kontrahenta: zapis, którego wiersze nie wskazują dostawcy, nie jest doliczany do płatności tego dostawcy. Twój agent może dodać dostawcę, więc sprawdzaj nowych.',
     'rules.limits.agent':
       'Twój agent nadal może robić szkice i prosić o zatwierdzenie. Nigdy nie zatwierdza i nie może zmienić reguł.',
     'rules.limits.repairs':
@@ -10004,6 +10024,22 @@ export default language({
     'till.section.entryShort':
       'Polecenie księgowania zamknięcia zapisuje niedobór {amount} na koncie {account}.',
     'till.section.cashOut': 'Wypłacono {amount} do {account}.',
+    'till.section.cashOutLeft':
+      'Wypłata {amount} do {account} nie jest w tej partii: nikt nie mógł zatwierdzić zmiany razem z nią, więc zapisano ją osobno jako {entry}, które wymaga własnego zatwierdzenia.',
+    'till.section.cashOutBefore':
+      'Wcześniej wnioskowano: {amount} do {account}, {at}.',
+    'till.session.cashOutLeft':
+      'Wypłata {amount} do {account} jest zapisana osobno jako {entry}: {state}.',
+    'till.session.cashOutNoEntry':
+      'Żaden zapis nie księguje tej wypłaty: konto gotówki kasy w księgach nadal ma {amount}.',
+    'till.session.cashOutState.draft': 'szkic, jeszcze bez wniosku',
+    'till.session.cashOutState.asked': 'czeka na zatwierdzenie',
+    'till.session.cashOutState.approved':
+      'zatwierdzone, jeszcze niezaksięgowane',
+    'till.session.cashOutState.rejected':
+      'odrzucone, nie zostanie zaksięgowane',
+    'till.session.cashOutState.posted': 'zaksięgowane',
+    'till.session.cashOutState.gone': 'usunięte lub anulowane',
     'till.section.counts': 'Stany według nominałów',
     'till.problem.title':
       'Ta część kasowa się nie sumuje. Nie zatwierdzaj jej; poproś o sprawdzenie zmiany.',

@@ -24,6 +24,7 @@
  * record and enforce a policy between people who share it; they are not a
  * security boundary against the token holder.
  */
+import { cashOutMakersOf } from './till/cashOutMakers';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
@@ -116,9 +117,17 @@ export async function selfApprovalOf(
     approverKind: 'human' | 'delegate';
   },
   // #95: the credential deciding (`owner` or APC-…); see draftedForSelf.
-  credential: string | null = null
+  credential: string | null = null,
+  /**
+   * Issue 375: the documents decided, whose till cash-out entries have the
+   * session's makers (cashOutMakers.ts); none: as before.
+   */
+  documents: readonly { schemaName: string; name: string }[] = []
 ): Promise<boolean> {
   if (input.decision !== 'approve') return false;
+  const cashOut = documents.length
+    ? await cashOutMakersOf(fyo, documents)
+    : [];
   if (draftedForSelf(record, input, credential)) {
     if (await requiresSecondApprover(fyo)) {
       // #95 r94 (Product/UX S3 4, lead item 5): one sentence for both
@@ -139,11 +148,16 @@ export async function selfApprovalOf(
     }
     return true;
   }
-  const maker = [
-    record.draftedBy,
-    record.till?.alsoMadeBy ?? null,
-    record.till?.countedBy ?? null,
-  ].find((m) => samePrincipal(m, input.approverId));
+  const maker =
+    // Unreadable: nobody counts as not having made it.
+    cashOut === null
+      ? input.approverId
+      : [
+          record.draftedBy,
+          record.till?.alsoMadeBy ?? null,
+          record.till?.countedBy ?? null,
+          ...cashOut,
+        ].find((m) => samePrincipal(m, input.approverId));
   if (!maker) return false;
 
   if (input.approverKind === 'delegate') {
@@ -184,8 +198,26 @@ export async function assertSelfApprovalAllowed(
     approverId?: string | null;
     till?: { alsoMadeBy?: string } | null;
   },
-  details: Record<string, unknown>
+  details: Record<string, unknown>,
+  /** Issue 375: as for selfApprovalOf, read again at posting. */
+  documents: readonly { schemaName: string; name: string }[] = []
 ) {
+  if (documents.length && (await requiresSecondApprover(fyo))) {
+    const makers = await cashOutMakersOf(fyo, documents);
+    const by = record.approverId ?? null;
+    if (makers === null || makers.some((m) => samePrincipal(m, by)))
+      throw new AgentToolError(
+        'SECOND_APPROVER_REQUIRED',
+        makers === null
+          ? `${record.id} posts the cash taken out at the close of a till session whose makers can't be read, and this company requires a second approver: it can't be known that ${
+              by ?? '?'
+            } didn't make it. Request approval again. Nothing was posted.`
+          : `${record.id} was approved by ${
+              by ?? '?'
+            }, who made the till session whose cash taken out it posts, and this company requires a second approver: someone else must approve it. Request approval again. Nothing was posted.`,
+        { ...details, approvalId: record.id, approverId: by }
+      );
+  }
   if (record.selfApproved && (await requiresSecondApprover(fyo))) {
     // Task lp1 (#182): of two makers, the one who approved it.
     const by = record.till?.alsoMadeBy ? record.approverId : record.draftedBy;

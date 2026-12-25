@@ -95,6 +95,7 @@ import {
   nextActionId,
   recordApproverAction,
 } from './selfApproval';
+import { countMoneyOnce } from './ruleMoneyOnce';
 import { countRequests } from './ruleTogether';
 import type {
   ApprovalRule,
@@ -1290,6 +1291,8 @@ async function write(
   // For `together`: whatever was asked for while there were no rules.
   await countRequests(fyo);
   await needVersionWithRules(fyo);
+  // Issue 375: the first rules saved by this version count money from now.
+  await countMoneyOnce(fyo, true);
   return recordApproverAction(
     fyo,
     {

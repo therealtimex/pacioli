@@ -5832,6 +5832,18 @@ export default language({
       'Change',
     'rules.edit.of':
       'Change rule {rule}',
+    'rules.edit.cantHold':
+      'This rule has a kind of document this form can’t show, so it isn’t opened here: saving from the form would change it. Remove it and write it again to change it.',
+    'rules.newlyCovered.title': 'Your rules hold more than before',
+    'rules.newlyCovered.help':
+      'Since Pacioli 0.4.56, the rules on payments also count journal entries that move money on a bank or cash account. Wages, taxes, transfers between the company’s own accounts, card payouts and revaluations booked as entries now need the rule’s approvers.',
+    'rules.newlyCovered.waiting.one':
+      '{count} request approved before now needs somebody else: {requests}.',
+    'rules.newlyCovered.waiting.other':
+      '{count} requests approved before now need somebody else: {requests}.',
+    'rules.newlyCovered.more': '{count} more',
+    'rules.newlyCovered.until':
+      'This stays here until you save the rules again.',
     'rules.remove':
       'Remove',
     'rules.remove.of':
@@ -5856,6 +5868,8 @@ export default language({
       'When they are cancelled',
     'rules.form.order':
       'Purchase order (when it is confirmed)',
+    'rules.form.notesToo':
+      '“Sales invoice” also covers credit notes, and “Purchase invoice” debit notes. Tick only the note to cover just those.',
     'rules.form.amount':
       'From what amount',
     'rules.form.above':
@@ -5898,8 +5912,10 @@ export default language({
       'Give whole days, from 1 to {max}.',
     'rules.note.any':
       '“Everything that posts” doesn’t cover purchase orders or budgets, which post nothing. For purchase orders, tick them too. Budgets can’t have a rule.',
-    'rules.note.payOnly':
-      'A journal entry can also move money out of or into a bank or cash account. This rule doesn’t cover journal entries: tick them too if it should.',
+    'rules.note.paysBankCash':
+      'This rule also holds journal entries that move money on an account of the type Bank or Cash. Money paid from an account of another type, such as a card or a wallet, isn’t covered: tick “Journal entry” too if it should be. That holds every journal entry, also one that moves no money.',
+    'rules.note.paysBankCashIn':
+      'This rule also holds journal entries that move money on an account of the type Bank or Cash. Money paid from or into an account of another type, such as a card or a wallet, isn’t covered: tick “Journal entry” too if it should be. That holds every journal entry, also one that moves no money.',
     'rules.note.billTwice':
       'A bill and its payment are both counted, so a purchase of 30 million counts as 60. Make a rule for each if you don’t want that.',
     'rules.note.saleTwice':
@@ -6051,7 +6067,7 @@ export default language({
     'rules.limits.title':
       'What the rules don’t do',
     'rules.limits.split':
-      'Amounts split over different customers, suppliers or accounts aren’t added up. Nor are a payment and a journal entry, or documents further apart than the days you set. Your agent can add a supplier, so look at new ones.',
+      'Amounts split over different customers, suppliers or accounts aren’t added up, nor are documents further apart than the days you set. Entries add up by the bank or cash account, payments by the party: an entry whose lines name no supplier isn’t added to that supplier’s payments. Your agent can add a supplier, so look at new ones.',
     'rules.limits.agent':
       'Your agent can still make drafts and ask for approvals. It never approves and can’t change the rules.',
     'rules.limits.repairs':
@@ -9479,6 +9495,20 @@ export default language({
     'till.section.entryShort':
       'The closing entry records the {amount} short in {account}.',
     'till.section.cashOut': '{amount} taken out to {account}.',
+    'till.section.cashOutLeft':
+      '{amount} taken out to {account} isn’t in this batch: nobody could approve the session with it, so it is entered on its own as {entry}, which needs its own approval.',
+    'till.section.cashOutBefore':
+      'Asked for before: {amount} to {account}, {at}.',
+    'till.session.cashOutLeft':
+      'The {amount} taken out to {account} is entered on its own as {entry}: {state}.',
+    'till.session.cashOutNoEntry':
+      'No entry posts this cash-out: the till’s cash account in the books still holds the {amount}.',
+    'till.session.cashOutState.draft': 'a draft, not asked for yet',
+    'till.session.cashOutState.asked': 'waiting for approval',
+    'till.session.cashOutState.approved': 'approved, not posted yet',
+    'till.session.cashOutState.rejected': 'rejected, so it won’t post',
+    'till.session.cashOutState.posted': 'posted',
+    'till.session.cashOutState.gone': 'discarded or cancelled',
     'till.section.counts': 'The counts by note and coin',
     'till.problem.title':
       'This till section doesn’t add up. Don’t approve it; ask for the session to be checked.',

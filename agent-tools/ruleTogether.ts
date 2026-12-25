@@ -43,12 +43,20 @@ import type { PostingLine } from './postingPreview';
 import type { Asked, Judged } from './ruleCounted';
 import {
   countedOf,
+  countedUnder,
   covers,
   debitsOf,
   INVOICES,
+  largestCounted,
+  MONEY_MOVERS,
+  movesMoney,
   positive,
+  RETURN,
   typeOf,
+  wayOf,
 } from './ruleCounted';
+import type { Moved, TillOwn } from './ruleMoney';
+import { bankAccounts, moneyMoved, paymentWay, tillOwnOf } from './ruleMoney';
 import type { Counted, Together } from './viewTypes';
 import type { QueryFilter } from 'utils/db/types';
 
@@ -83,14 +91,6 @@ const unique = (all: unknown[]) => [
   ...new Set(all.filter((v): v is string => typeof v === 'string' && v !== '')),
 ];
 
-async function bankAccounts(fyo: Fyo): Promise<Set<string>> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
-    filters: { accountType: ['in', ['Bank', 'Cash']] },
-  })) as { name: string }[];
-  return new Set(rows.map((r) => r.name));
-}
-
 /** What a till sold to its walk-in customer: added up with nothing. */
 const TILL = 'till:';
 
@@ -104,13 +104,19 @@ function keysOf(d: Judged, banks: Set<string>, tillSold: boolean): string[] {
     return unique(rows(content.items).map((r) => r.item)).map(
       (item) => `item:${item}`
     );
-  return unique([
-    content.account,
-    content.paymentAccount,
-    ...rows(content.accounts).map((r) => r.account),
-  ])
-    .filter((account) => banks.has(account))
-    .map((account) => `account:${account}`);
+  return [
+    // Issue 375: an entry adds up with each party on its rows too.
+    ...unique(rows(content.accounts).map((r) => r.party)).map(
+      (p) => `party:${p}`
+    ),
+    ...unique([
+      content.account,
+      content.paymentAccount,
+      ...rows(content.accounts).map((r) => r.account),
+    ])
+      .filter((account) => banks.has(account))
+      .map((account) => `account:${account}`),
+  ];
 }
 
 /**
@@ -217,12 +223,14 @@ export async function countedColumns(
   const keys = await keysFor(fyo, documents, await bankAccounts(fyo));
   const out: CountedColumns[] = [];
   for (const d of documents) {
-    const { date, paymentType } = documentContentOf(d.content);
+    const content = documentContentOf(d.content);
+    const { date } = content;
     out.push({
       countedFor: JSON.stringify(keys.get(d)),
       countedAmount: (await countedOf(fyo, d)).amount,
       countedDate: String(date ?? NO_DATE),
-      countedAs: paymentType ? typeOf(paymentType) : '',
+      // Issue 375: a note's `return` too, so a note's kind finds it later.
+      countedAs: wayOf(content),
     });
   }
   return out;
@@ -300,6 +308,69 @@ function* inParts<T>(all: T[]): Generator<T[]> {
   for (let i = 0; i < all.length; i += AT_ONCE) yield all.slice(i, i + AT_ONCE);
 }
 
+/**
+ * Issue 375, once: requests for journal entries and invoices made since
+ * `since` are counted again, so that an entry adds up by the parties on its
+ * rows too, and a note is known as one (`countedAs`). Waiting, approved and
+ * posted ones alike; the columns aren't signed, and this can run twice
+ * without harm.
+ */
+export async function recountEntries(fyo: Fyo, since: string): Promise<number> {
+  let n = 0;
+  for (const table of TABLES) {
+    // Only what counts otherwise now: entries, and invoices that are notes
+    // (their content says isReturn); an invoice's count is as it was.
+    const of = async (filters: Record<string, unknown>) =>
+      (
+        (await fyo.db.getAllRaw(table, {
+          fields: ['name'],
+          filters: { ...filters, created: ['>=', since] },
+        })) as { name: string }[]
+      ).map((r) => r.name);
+    const names = [
+      ...(await of({ referenceType: ModelNameEnum.JournalEntry })),
+      ...(await of({
+        referenceType: ['in', [...INVOICES]],
+        snapshot: ['like', '%"isReturn":true%'],
+      })),
+    ];
+    for (const some of inParts(names)) {
+      const full = (await fyo.db.getAllRaw(table, {
+        fields: [
+          'name',
+          'referenceType',
+          'referenceName',
+          ...(table === 'AgentApproval' ? ['action'] : []),
+          'snapshot',
+          'posting',
+        ],
+        filters: { name: ['in', some] },
+      })) as Raw[];
+      const columns = await countedColumns(
+        fyo,
+        full.map((r) => ({
+          schemaName: String(r.referenceType),
+          name: String(r.referenceName),
+          action: (r.action ?? 'submit') as ApprovalAction,
+          content: contentIn(r.snapshot),
+          posting: () =>
+            linesIn(r.posting) ?? ([{ debit: '?' }] as PostingLine[]),
+          asked: null,
+        }))
+      );
+      for (const [i, r] of full.entries()) {
+        await fyo.db.update(table, {
+          name: String(r.name),
+          countedFor: columns[i].countedFor,
+          countedAs: columns[i].countedAs,
+        });
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
 /** With the rules' first version, and any later one: what is still missing. */
 export async function countRequests(fyo: Fyo): Promise<void> {
   for (const table of TABLES)
@@ -319,6 +390,8 @@ interface Other {
   paymentType: string;
   /** Null: it can't be read. */
   amount: Units | null;
+  /** Issue 375: what it moves on bank and cash accounts; null: not asked. */
+  moved: Moved | null;
   date: string | null;
   asked: Asked;
   /** Posted without a request: `asked` is when its draft was made. */
@@ -370,8 +443,11 @@ const comesIn = (d: Pick<Other, 'schemaName' | 'action' | 'paymentType'>) =>
 export async function addUp(
   fyo: Fyo,
   adding: Adding[],
-  /** All that are judged at once, in their order: those asked for now too. */
-  all: { d: Judged; counted: Counted | null }[]
+  /**
+   * All that are judged at once, in their order: those asked for now too,
+   * with what they count by their own kind and what they move.
+   */
+  all: { d: Judged; counted: Counted | null; moved: Moved | null }[]
 ): Promise<Map<Judged, Map<string, Together>>> {
   const out = new Map<Judged, Map<string, Together>>();
   if (!adding.length) return out;
@@ -407,14 +483,15 @@ export async function addUp(
       key,
       list.filter((o) => !askingNow.has(docKey(o)))
     );
-  for (const { d, counted } of asking)
+  for (const { d, counted, moved } of asking)
     for (const key of counted ? keysAdded(d) : [])
       others.of.get(key)?.push({
         schemaName: d.schemaName,
         name: d.name,
         action: d.action,
-        paymentType: typeOf(documentContentOf(d.content).paymentType),
+        paymentType: wayOf(documentContentOf(d.content)),
         amount: counted!.amount === null ? null : parseUnits(counted!.amount),
+        moved,
         date: dateIn(d),
         asked: place.get(d)!,
         byDateOnly: false,
@@ -428,7 +505,9 @@ export async function addUp(
     const had = held.get(at);
     if (had) return had;
     const list = (others.of.get(key) ?? [])
-      .filter((o) => rule.kinds.some((k) => covers(k, o, o.paymentType)))
+      .filter((o) =>
+        rule.kinds.some((k) => covers(k, o, o.paymentType, o.moved))
+      )
       .map((o) => ({
         o,
         doc: docKey(o),
@@ -455,13 +534,16 @@ export async function addUp(
         for (const h of heldOf(rule, key)) {
           if (!counts(h)) continue;
           const had = found.get(h.doc);
-          if (!had || larger(h.o.amount, had.amount)) found.set(h.doc, h.o);
+          if (!had || larger(under(rule, h.o), under(rule, had)))
+            found.set(h.doc, h.o);
         }
         const tooMany =
           others.tooMany.has(key) || found.size > MAX_TOGETHER_DOCUMENTS;
         let sum: Units | null = parseUnits(counted.amount);
-        for (const o of found.values())
-          sum = sum === null || o.amount === null ? null : sum + o.amount;
+        for (const o of found.values()) {
+          const amount = under(rule, o);
+          sum = sum === null || amount === null ? null : sum + amount;
+        }
         if (!tooMany && sum !== null && sum <= parseUnits(rule.above)!)
           continue;
         const together: Together = {
@@ -473,13 +555,16 @@ export async function addUp(
           documents: [...found.values()]
             .sort((a, b) => (before(a.asked, b.asked) ? 1 : -1))
             .slice(0, DOCUMENTS_SHOWN)
-            .map(({ schemaName, name, action, amount, state }) => ({
-              schemaName,
-              name,
-              action,
-              amount: amount === null ? null : formatUnits(amount),
-              state,
-            })),
+            .map((o) => {
+              const amount = under(rule, o);
+              return {
+                schemaName: o.schemaName,
+                name: o.name,
+                action: o.action,
+                amount: amount === null ? null : formatUnits(amount),
+                state: o.state,
+              };
+            }),
           ...(tooMany ? { reason: 'TOGETHER_TOO_MANY' as const } : {}),
         };
         const mineSoFar = out.get(d) ?? new Map<string, Together>();
@@ -492,6 +577,23 @@ export async function addUp(
 
 const larger = (a: Units | null, b: Units | null) =>
   b !== null && (a === null || a > b);
+
+/**
+ * Issue 375: what a rule counts of another document: by its own kind, or by
+ * the money it moves, the larger.
+ */
+function under(rule: ApprovalRule, o: Other): Units | null {
+  const own: Counted = {
+    what: 'debits',
+    amount: o.amount === null ? null : formatUnits(o.amount),
+  };
+  const c = largestCounted(
+    rule.kinds.flatMap(
+      (k) => countedUnder(k, o, o.paymentType, own, o.moved) ?? []
+    )
+  );
+  return c?.amount == null ? null : parseUnits(c.amount);
+}
 const dateIn = (d: Judged) =>
   (documentContentOf(d.content).date as string | null | undefined) ?? null;
 
@@ -526,8 +628,13 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       ] as const)
     : null;
   const since = new Date(range.since - range.days * DAY).toISOString();
-  const covered = (o: Pick<Other, 'schemaName' | 'action' | 'paymentType'>) =>
-    rules.some((r) => r.kinds.some((k) => covers(k, o, o.paymentType)));
+  const covered = (
+    o: Pick<Other, 'schemaName' | 'action' | 'paymentType'>,
+    moved: Moved | null = null
+  ) =>
+    rules.some((r) => r.kinds.some((k) => covers(k, o, o.paymentType, moved)));
+  // Issue 375: whether a payment kind may cover an entry by its money.
+  const money = rules.some((r) => r.kinds.some((k) => paymentWay(k)));
 
   const found = new Map<string, { table: Table; row: Raw; keys: string[] }>();
   for (const table of TABLES) {
@@ -539,6 +646,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       'consumedAt',
       'created',
       ...['countedFor', 'countedAmount', 'countedDate', 'countedAs'],
+      ...(money ? ['posting'] : []),
     ];
     const take = (row: Raw) => {
       const of = (read(row.countedFor) as unknown as string[] | null) ?? [];
@@ -548,7 +656,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
         action: (row.action ?? 'submit') as ApprovalAction,
         paymentType: String(row.countedAs),
       };
-      if (mine.length && covered(kind))
+      if (mine.length && (covered(kind) || (money && movesMoney(kind))))
         found.set(String(row.name), { table, row, keys: mine });
     };
     const oneByOne = keys.length <= KEYS_ONE_BY_ONE;
@@ -587,6 +695,47 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
     }
   }
 
+  // Issue 375: what each moved, from the posting kept with its request; one
+  // without a readable posting by what it counts, which is never too small.
+  const movedOfRow = new Map<string, Moved>();
+  if (money) {
+    const banks = await bankAccounts(fyo);
+    const movers = [...found.entries()].filter(([, { row }]) =>
+      movesMoney({
+        schemaName: String(row.referenceType),
+        action: (row.action ?? 'submit') as ApprovalAction,
+      })
+    );
+    const till = await tillOwnOf(
+      fyo,
+      movers
+        .filter(
+          ([, { row }]) => row.referenceType === ModelNameEnum.JournalEntry
+        )
+        .map(([, { row }]) => String(row.referenceName))
+    );
+    for (const [name, { row }] of movers) {
+      const lines = linesIn(row.posting);
+      const kept =
+        row.countedAmount === null ? null : parseUnits(row.countedAmount);
+      movedOfRow.set(
+        name,
+        lines
+          ? moneyMoved(
+              lines,
+              banks,
+              till.get(String(row.referenceName)) ?? null
+            )
+          : { out: kept, in: kept }
+      );
+      const kind = {
+        schemaName: String(row.referenceType),
+        action: (row.action ?? 'submit') as ApprovalAction,
+        paymentType: String(row.countedAs),
+      };
+      if (!covered(kind, movedOfRow.get(name))) found.delete(name);
+    }
+  }
   const live = await liveOnes(fyo, [...found.values()]);
   for (const { row, keys: of, state } of live) {
     const other: Other = {
@@ -595,6 +744,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       action: (row.action ?? 'submit') as ApprovalAction,
       paymentType: String(row.countedAs),
       amount: row.countedAmount === null ? null : parseUnits(row.countedAmount),
+      moved: movedOfRow.get(String(row.name)) ?? null,
       date: row.countedDate === NO_DATE ? null : String(row.countedDate),
       asked: { at: iso(row.created), id: String(row.name) },
       byDateOnly: false,
@@ -609,7 +759,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
         requestKey(row.referenceType, row.referenceName, row.action ?? 'submit')
       )
   );
-  await addPosted(fyo, others, { rules, dated, since, recorded });
+  await addPosted(fyo, others, { rules, dated, since, recorded, money });
   return others;
 }
 
@@ -714,9 +864,12 @@ async function addPosted(
     dated: readonly [string, string] | null;
     since: string;
     recorded: Set<string>;
+    /** Issue 375: a payment kind may cover entries by their money. */
+    money: boolean;
   }
 ) {
-  const { rules, dated, since, recorded } = args;
+  const { rules, dated, since, recorded, money } = args;
+  const banks = money ? await bankAccounts(fyo) : new Set<string>();
   const kinds = rules.flatMap((r) => r.kinds);
   const named = (by: string) =>
     [...others.of.keys()]
@@ -763,7 +916,10 @@ async function addPosted(
   if (inDates)
     for (const schemaName of POSTABLE_SCHEMAS)
       for (const action of ['submit', 'cancel'] as const) {
+        const byMoney =
+          money && action === 'submit' && MONEY_MOVERS.includes(schemaName);
         if (
+          !byMoney &&
           !kinds.some(
             (k) =>
               k.action === action &&
@@ -771,28 +927,29 @@ async function addPosted(
           )
         )
           continue;
+        // Issue 375: an entry by each party on its rows too.
         const byLedger =
           schemaName === ModelNameEnum.JournalEntry
             ? {
-                by: 'account',
+                by: ['account', 'party'],
                 table: ModelNameEnum.AccountingLedgerEntry,
               }
             : schemaName === ModelNameEnum.StockMovement
-            ? { by: 'item', table: ModelNameEnum.StockLedgerEntry }
+            ? { by: ['item'], table: ModelNameEnum.StockLedgerEntry }
             : null;
         const of = new Map<string, Set<string>>();
-        if (byLedger)
+        for (const by of byLedger?.by ?? [])
           for (const r of await rowsOf(
             fyo,
-            byLedger.table,
-            byLedger.by,
-            named(byLedger.by),
-            [byLedger.by, 'referenceName'],
+            byLedger!.table,
+            by,
+            named(by),
+            [by, 'referenceName'],
             { referenceType: schemaName, ...inDates }
           )) {
             const name = String(r.referenceName);
             const keys = of.get(name) ?? new Set();
-            of.set(name, keys.add(`${byLedger.by}:${String(r[byLedger.by])}`));
+            of.set(name, keys.add(`${by}:${String(r[by])}`));
           }
         const state = { submitted: true, cancelled: action === 'cancel' };
         const amount = INVOICES.includes(schemaName)
@@ -813,18 +970,20 @@ async function addPosted(
               ...(byLedger ? [] : ['party']),
               ...(amount ? [amount] : []),
               ...(schemaName === ModelNameEnum.Payment ? ['paymentType'] : []),
+              // A note is an invoice against another (Invoice.isReturn).
+              ...(INVOICES.includes(schemaName) ? ['returnAgainst'] : []),
             ],
             byLedger ? state : { ...state, ...inDates }
           )
         );
         const debits = new Map<string, Raw[]>();
-        if (!amount)
+        if (!amount || byMoney)
           for (const r of await rowsOf(
             fyo,
             ModelNameEnum.AccountingLedgerEntry,
             'referenceName',
             unique(rows.map((r) => r.name)),
-            ['referenceName', 'debit', 'reverts'],
+            ['referenceName', 'account', 'debit', 'credit', 'reverts'],
             { referenceType: schemaName }
           )) {
             if (r.reverts) continue;
@@ -841,19 +1000,38 @@ async function addPosted(
             party: r.party,
           }))
         );
+        const till =
+          byMoney && schemaName === ModelNameEnum.JournalEntry
+            ? await tillOwnOf(
+                fyo,
+                rows.map((r) => String(r.name))
+              )
+            : new Map<string, TillOwn>();
         for (const r of rows) {
           const name = String(r.name);
           if (sold.has(docKey({ schemaName, name }))) continue;
           const counted = amount
             ? positive(String(r[amount]))
             : debitsOf((debits.get(name) ?? []) as { debit: unknown }[]);
+          const moved = byMoney
+            ? moneyMoved(
+                (debits.get(name) ?? []) as {
+                  account: unknown;
+                  debit: unknown;
+                  credit: unknown;
+                }[],
+                banks,
+                till.get(name) ?? null
+              )
+            : null;
           for (const key of of.get(name) ?? [`party:${String(r.party)}`])
             add(key, {
               schemaName,
               name,
               action,
-              paymentType: typeOf(r.paymentType),
+              paymentType: r.returnAgainst ? RETURN : typeOf(r.paymentType),
               amount: counted === null ? null : parseUnits(counted),
+              moved,
               date: calendarDateString(r.date),
               asked: { at: iso(r.created), id: '' },
               byDateOnly: true,
@@ -898,6 +1076,7 @@ async function addPosted(
       action: 'confirm',
       paymentType: '',
       amount: units === null ? null : parseUnits(units),
+      moved: null,
       date: calendarDateString(o.date),
       asked: { at: iso(confirmed.get(o.name) ?? o.created), id: '' },
       byDateOnly: false,

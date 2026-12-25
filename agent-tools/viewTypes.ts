@@ -638,9 +638,26 @@ export interface DistributionCheckView {
 
 /** What of a document is held against a rule's amount. */
 export interface Counted {
-  what: 'total' | 'payment' | 'orderTotal' | 'debits';
+  /**
+   * Issue 375: `moneyOut` and `moneyIn` are what a document moves on bank
+   * and cash accounts, under "Payment made" and "Payment received".
+   */
+  what: 'total' | 'payment' | 'orderTotal' | 'debits' | 'moneyOut' | 'moneyIn';
   /** In the company's currency; null: it couldn't be read. */
   amount: string | null;
+  /** Issue 375: why it is above every limit, besides an amount not read. */
+  why?: 'MORE_THAN_HELD';
+  /** With `MORE_THAN_HELD`: the account, its currency, what it holds and what is taken. */
+  beyond?: HeldBeyond;
+}
+
+/** Issue 375: an entry takes more from a foreign account than it holds. */
+export interface HeldBeyond {
+  account: string;
+  currency: string;
+  /** Before this document, less what came before it in the same request. */
+  holds: string | null;
+  takes: string;
 }
 
 export interface RuleApplied {
@@ -653,6 +670,8 @@ export interface RuleApplied {
   together?: Together;
   /** In a batch: the document that `together` is about. */
   of?: { schemaName: string; name: string };
+  /** Issue 375: what this rule counted, only when it isn't the document's `counted`. */
+  counted?: Counted;
 }
 
 /** Documents asked for before one, that count with it (issue 359). */

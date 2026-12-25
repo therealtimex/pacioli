@@ -44,7 +44,11 @@ import {
 } from '../approvals';
 import { sourceHashOf } from '../batches';
 import { closingWayOut, discardCovers, recordLapses } from '../lapse';
-import { assertNotTillDocument } from '../till/tillWall';
+import {
+  assertNotTillDocument,
+  CASH_OUT_NO_ENTRY_WORDS,
+  cashOutLeftNaming,
+} from '../till/tillWall';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -86,6 +90,18 @@ interface Discarded {
    * takes the grant (it never counted) with it.
    */
   grant?: { grant: string; kind: string; removed: boolean } | null;
+  /**
+   * Issue 375 (agent-dev's reading 3): a till session's cash-out entered on
+   * its own, rejected, discarded after the session posted: that cash now
+   * has no entry. Absent for any other draft.
+   */
+  cashOutLeft?: {
+    session: string;
+    account: string;
+    amount: string;
+    noEntry: true;
+    words: string;
+  };
 }
 
 function refuse(
@@ -252,7 +268,19 @@ export const discardDraft: WriteTool = {
     } catch {
       snapshot = null;
     }
+    const cashOut = await cashOutLeftNaming(fyo, schemaName, name);
     const out: Discarded = {
+      ...(cashOut
+        ? {
+            cashOutLeft: {
+              session: cashOut.session,
+              account: cashOut.left.account,
+              amount: cashOut.left.amount,
+              noEntry: true as const,
+              words: `${name} was the cash taken out at the close of till session ${cashOut.session} (${cashOut.left.amount} to ${cashOut.left.account}). ${CASH_OUT_NO_ENTRY_WORDS}`,
+            },
+          }
+        : {}),
       discarded: { schemaName, name },
       contentHash,
       sourceHash: await sourceHashOf(fyo, schemaName, name),

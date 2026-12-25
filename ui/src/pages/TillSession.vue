@@ -453,6 +453,38 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :cashier="cashier"
         />
         <Alert
+          v-if="s.data.value.cashOutLeft"
+          :tone="s.data.value.cashOutLeft.noEntry ? 'warn' : 'info'"
+          data-test="till-cash-out-left"
+          :data-state="s.data.value.cashOutLeft.state"
+        >
+          <p>
+            {{
+              t('till.session.cashOutLeft', {
+                amount: amt(
+                  s.data.value.cashOutLeft.amount,
+                  s.data.value.currency
+                ),
+                account: s.data.value.cashOutLeft.account,
+                entry: s.data.value.cashOutLeft.entry,
+                state: t(
+                  `till.session.cashOutState.${s.data.value.cashOutLeft.state}`
+                ),
+              })
+            }}
+          </p>
+          <p v-if="s.data.value.cashOutLeft.noEntry">
+            {{
+              t('till.session.cashOutNoEntry', {
+                amount: amt(
+                  s.data.value.cashOutLeft.amount,
+                  s.data.value.currency
+                ),
+              })
+            }}
+          </p>
+        </Alert>
+        <Alert
           v-for="c in s.data.value.changedReturns ?? []"
           :key="c.invoice"
           tone="warn"

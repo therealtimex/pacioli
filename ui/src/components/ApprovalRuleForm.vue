@@ -124,6 +124,13 @@ function done() {
             />
             <span>{{ t('rules.form.order') }}</span>
           </label>
+          <p
+            v-if="action === 'submit'"
+            class="text-sm text-text-muted"
+            data-test="rule-kind-notes"
+          >
+            {{ t('rules.form.notesToo') }}
+          </p>
         </div>
       </div>
       <FieldError v-if="issues.kinds" field="kinds">{{

@@ -172,6 +172,8 @@ import {
   receiptOf,
 } from 'models/inventory/receiptDiscount';
 import {
+  CashOutBefore,
+  CashOutLeft,
   TillHeader,
   TillSection,
   TillSectionItem,
@@ -768,6 +770,14 @@ function parseTill(value: unknown): TillHeader | null {
     return null;
   }
 }
+
+/** Issue 375: the cash-out lines of two till headers say the same. */
+const sameCashOutLines = (
+  a: TillHeader | null | undefined,
+  b: TillHeader | null | undefined
+) =>
+  JSON.stringify([a?.cashOutLeft ?? null, a?.cashOutBefore ?? null]) ===
+  JSON.stringify([b?.cashOutLeft ?? null, b?.cashOutBefore ?? null]);
 
 export function rowToItem(row: Record<string, unknown>): BatchItem {
   let snapshot: Record<string, unknown> = {};
@@ -1404,6 +1414,9 @@ export async function requestBatchApproval(
     // Task lp1 (#182): with an exact count the drafts are the same ones, so a
     // waiting batch that names other makers would stand for this request.
     samePerson(b.till?.alsoMadeBy, till?.alsoMadeBy) &&
+    // Issue 375: nor one whose header says another cash-out was left out,
+    // or another one asked for before; both absent stand as before.
+    sameCashOutLines(b.till, till) &&
     (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
@@ -2760,6 +2773,10 @@ export async function requestTillSessionBatch(
     reason?: string;
     resumeId?: string | null;
     onCreate?: (id: string) => Promise<void>;
+    /** Issue 375: the cash-out left out of this batch, signed in its header. */
+    cashOutLeft?: CashOutLeft | null;
+    /** Issue 375: the cash-outs asked for before, signed in its header. */
+    cashOutBefore?: CashOutBefore[] | null;
   }
 ): Promise<TillSessionRequest> {
   const rows = (await fyo.db.getAllRaw('TillSession', {
@@ -2883,6 +2900,10 @@ export async function requestTillSessionBatch(
       ...(prevBatch && postedCount > 0 ? [prevBatch.id] : []),
     ],
     ...cashiersOtherMakers(args, s),
+    ...(args.cashOutLeft ? { cashOutLeft: args.cashOutLeft } : {}),
+    ...(args.cashOutBefore?.length
+      ? { cashOutBefore: args.cashOutBefore }
+      : {}),
   };
 
   // Posting order: what each later document needs is posted before it.
@@ -4262,7 +4283,13 @@ export async function decideBatch(
   const under = rulesOfDecision(target === 'approved' ? rules : null);
 
   // #11: the drafter approving their own UI batch.
-  const selfApproved = await selfApprovalOf(fyo, batch, input, credential);
+  const selfApproved = await selfApprovalOf(
+    fyo,
+    batch,
+    input,
+    credential,
+    (await getBatchItems(fyo, batch.id)).map(docOfItem)
+  );
 
   const decidedAt = new Date().toISOString();
   const signed: BatchRecord = {
@@ -4343,6 +4370,10 @@ const judgedItem = (
 });
 
 const askedOf = (i: BatchItem) => ({ at: i.requestedAt ?? '', id: i.id });
+const docOfItem = (i: BatchItem) => ({
+  schemaName: i.schemaName,
+  name: i.name,
+});
 
 /** Issue 359: a stored document of a batch, as the rules judge it. */
 const asAskedFor = (fyo: Fyo) => (i: BatchItem) =>
@@ -4539,12 +4570,17 @@ export async function findBatchItemFor(
       invalid.push(batch.id);
       continue;
     }
-    await assertSelfApprovalAllowed(fyo, batch, {
-      field: 'name',
-      schemaName: args.schemaName,
-      documentName: args.name,
-      batchId: batch.id,
-    });
+    await assertSelfApprovalAllowed(
+      fyo,
+      batch,
+      {
+        field: 'name',
+        schemaName: args.schemaName,
+        documentName: args.name,
+        batchId: batch.id,
+      },
+      [{ schemaName: args.schemaName, name: args.name }]
+    );
     const refused = await args.refusedByRules?.(batch, askedOf(item));
     if (refused) {
       rulesNotMet ??= refused;

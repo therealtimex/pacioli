@@ -35,7 +35,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
-import { companyTimeZone, dateIn } from 'models/companyTimeZone';
+import { companyTimeZone, dateIn, wallClockIn } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { ModelNameEnum } from 'models/types';
@@ -560,6 +560,10 @@ export async function lastCloseOf(
       cashOut = credits.sub(short);
     }
   }
+  // Issue 375: cash taken out and entered on its own has left the drawer
+  // too, whether that entry has posted yet or not (lead's reading 1).
+  const left = await cashOutLeftOf(fyo, session);
+  if (left) cashOut = cashOut.add(money(fyo, left.amount));
   return {
     session,
     closingTotal,
@@ -1236,6 +1240,40 @@ export async function expectedPerMethod(
     );
 }
 
+/**
+ * Issue 375 (rf1's verifier, S4 5): the cash expected of many sessions at
+ * once, as expectedPerMethod's cash row: the opening, plus what was taken
+ * in cash, less what was refunded in cash. One query for all of them.
+ */
+export async function expectedCashOfSessions(
+  fyo: Fyo,
+  sessions: readonly { name: string; openingTotal: unknown }[]
+): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  if (!sessions.length) return out;
+  const cash = cashMethodOf(await paymentMethods(fyo));
+  for (const s of sessions) out.set(s.name, money(fyo, s.openingTotal));
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: [
+      'tillSession',
+      'paymentMethod',
+      'paymentType',
+      'amount',
+      'cancelled',
+    ],
+    filters: { tillSession: ['in', sessions.map((s) => s.name)] },
+  })) as Record<string, unknown>[];
+  for (const p of payments) {
+    const name = String(p.tillSession);
+    const was = out.get(name);
+    if (!was || Number(p.cancelled)) continue;
+    if (String(p.paymentMethod || cash) !== cash) continue;
+    const amount = money(fyo, p.amount);
+    out.set(name, p.paymentType === 'Pay' ? was.sub(amount) : was.add(amount));
+  }
+  return out;
+}
+
 export interface ClosingCount {
   session: string;
   closingTotal: Money;
@@ -1335,6 +1373,68 @@ export interface ClosingEntry {
 }
 
 /**
+ * The cash taken out at a close, checked: an account (not a group) other
+ * than the till's cash account, more than 0 and at most the closing count.
+ * The closing entry's, and issue 375's entry of its own.
+ */
+async function checkedCashOut(
+  fyo: Fyo,
+  s: Record<string, unknown>,
+  given: unknown
+): Promise<{ account: string; amount: Money }> {
+  const cashAccount = String(s.cashAccount);
+  const { account, amount } = cashOutGiven(fyo, given);
+  const acc = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'isGroup'],
+    filters: { name: account },
+  })) as Record<string, unknown>[];
+  if (!acc.length || Number(acc[0].isGroup) || account === cashAccount) {
+    throw new TillSessionError(
+      'INVALID_CASH_OUT',
+      `Cash out: ${account} must be an account (not a group) other than the till's ${cashAccount}.`
+    );
+  }
+  // Task lp1 (#182): less than the currency's smallest unit is nothing.
+  const least = currencyDecimals(
+    String(fyo.singles.SystemSettings?.currency ?? '')
+  );
+  if (
+    !money(fyo, amount.round(least)).gt(0) ||
+    amount.gt(money(fyo, s.closingTotal))
+  ) {
+    throw new TillSessionError(
+      'INVALID_CASH_OUT',
+      `Cash out: the amount must be more than 0 and at most the closing count (${fyo.format(
+        money(fyo, s.closingTotal),
+        'Currency'
+      )}).`
+    );
+  }
+  return { account, amount };
+}
+
+/**
+ * Issue 375: a cash-out as given, checked as the closing entry checks it
+ * (INVALID_CASH_OUT), its amount at the currency's minor unit, as the
+ * till's section shows it. The session must be counted.
+ */
+export async function checkTillCashOut(
+  fyo: Fyo,
+  session: string,
+  given: unknown
+): Promise<{ account: string; amount: string }> {
+  const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['cashAccount', 'closingTotal'],
+    filters: { name: session },
+  })) as Record<string, unknown>[];
+  const { account, amount } = await checkedCashOut(fyo, s ?? {}, given);
+  const d = currencyDecimals(
+    String(fyo.singles.SystemSettings?.currency ?? '')
+  );
+  return { account, amount: amount.round(d) };
+}
+
+/**
  * Pacioli (#21, lead r11 item 5): the closing entry of a counted session,
  * one journal entry draft (`tillSession` set), dated the closing count's
  * day:
@@ -1422,36 +1522,7 @@ export async function draftTillClosingEntry(
   }
 
   let cashOut: ClosingEntry['cashOut'] = null;
-  if (input.cashOut) {
-    const { account, amount } = cashOutGiven(fyo, input.cashOut);
-    const acc = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-      fields: ['name', 'isGroup'],
-      filters: { name: account },
-    })) as Record<string, unknown>[];
-    if (!acc.length || Number(acc[0].isGroup) || account === cashAccount) {
-      throw new TillSessionError(
-        'INVALID_CASH_OUT',
-        `Cash out: ${account} must be an account (not a group) other than the till's ${cashAccount}.`
-      );
-    }
-    // Task lp1 (#182): less than the currency's smallest unit is nothing.
-    const least = currencyDecimals(
-      String(fyo.singles.SystemSettings?.currency ?? '')
-    );
-    if (
-      !money(fyo, amount.round(least)).gt(0) ||
-      amount.gt(money(fyo, s.closingTotal))
-    ) {
-      throw new TillSessionError(
-        'INVALID_CASH_OUT',
-        `Cash out: the amount must be more than 0 and at most the closing count (${fyo.format(
-          money(fyo, s.closingTotal),
-          'Currency'
-        )}).`
-      );
-    }
-    cashOut = { account, amount };
-  }
+  if (input.cashOut) cashOut = await checkedCashOut(fyo, s, input.cashOut);
 
   // A draft made earlier for this session is replaced. If a batch holds it,
   // that batch can no longer post it (its item is gone): the session's
@@ -1574,6 +1645,148 @@ export async function draftTillClosingEntry(
   });
   await doc.setAndSync({ closingEntry: entry });
   return { session: input.session, entry, difference, overShort, cashOut };
+}
+
+/**
+ * Issue 375 (lead, reading-lead-code-1.md): the cash taken out at a close,
+ * as its own journal entry, when nobody could approve the session's batch
+ * with it. One per session: `entry` is the one there is, kept when it says
+ * the same, drafted again when it is still a draft that says something else.
+ * Not the session's (no `tillSession`): it needs its own approval, as any
+ * entry that pays does. Its `referenceNumber` names the session, so the
+ * till's wall finds it (tillWall.ts), and its remark says what was asked
+ * for before, so its approver reads it.
+ */
+export async function draftCashOutEntry(
+  fyo: Fyo,
+  input: {
+    session: string;
+    cashOut: { account: string; amount: string };
+    before: readonly { account: string; amount: string; at: string }[];
+    entry: string | null;
+    by: string;
+  }
+): Promise<string> {
+  const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['cashAccount', 'closedAt', 'closingTotal'],
+    filters: { name: input.session },
+  })) as Record<string, unknown>[];
+  const cashAccount = String(s.cashAccount);
+  const { account, amount } = await checkedCashOut(fyo, s, input.cashOut);
+  const fmt = (m: Money | string) => fyo.format(money(fyo, m), 'Currency');
+  // rf1's verifier S4 6: when, as the company's clock shows it.
+  const { timeZone } = await companyTimeZone(fyo);
+  const when = (at: string) => {
+    const d = new Date(at);
+    return Number.isNaN(d.getTime())
+      ? at
+      : `${wallClockIn(d, timeZone)
+          .replace('T', ' ')
+          .slice(0, 16)} ${timeZone}`;
+  };
+  const userRemark = [
+    `Cash taken out at the close of till session ${input.session}: ${fmt(
+      amount
+    )} to ${account}. Left out of the session's batch, which nobody could approve with it.`,
+    ...(input.before.length
+      ? [
+          `Asked for before: ${input.before
+            .map((b) => `${fmt(b.amount)} to ${b.account} (${when(b.at)})`)
+            .join('; ')}.`,
+        ]
+      : []),
+  ].join(' ');
+  if (
+    input.entry &&
+    (await fyo.db.exists(ModelNameEnum.JournalEntry, input.entry))
+  ) {
+    const old = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, input.entry, {
+      skipDocumentCache: true,
+    });
+    const rows = (old.accounts ?? []) as Doc[];
+    const same =
+      old.userRemark === userRemark &&
+      rows.length === 2 &&
+      rows[0].account === account &&
+      money(fyo, rows[0].debit).eq(amount) &&
+      rows[1].account === cashAccount &&
+      money(fyo, rows[1].credit).eq(amount);
+    if (same || old.submitted) return input.entry;
+    // Changed while a draft: drafted again, and a request for the old one
+    // covers it no longer (as for the closing entry).
+    await recordNumberSeriesDiscard(old, {
+      by: input.by,
+      reason: 'the cash taken out was drafted again',
+      source: 'till_cash_out_redraft',
+      referenceType: ModelNameEnum.TillSession,
+      referenceName: input.session,
+    });
+    await old.delete();
+  }
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: new Date(
+      `${dateIn(
+        new Date(String(s.closedAt)),
+        (await companyTimeZone(fyo)).timeZone
+      )}T00:00:00`
+    ),
+    referenceNumber: input.session,
+    userRemark,
+  });
+  await je.append('accounts', { account, debit: amount });
+  await je.append('accounts', { account: cashAccount, credit: amount });
+  await je.sync();
+  return je.name!;
+}
+
+/** Issue 375: the cash-out entry goes, while a draft: one entry again. */
+export async function discardCashOutEntry(
+  fyo: Fyo,
+  input: { session: string; entry: string; by: string }
+): Promise<void> {
+  if (!(await fyo.db.exists(ModelNameEnum.JournalEntry, input.entry))) return;
+  const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, input.entry, {
+    skipDocumentCache: true,
+  });
+  if (doc.submitted) return;
+  await recordNumberSeriesDiscard(doc, {
+    by: input.by,
+    reason: 'the cash taken out went back into the session',
+    source: 'till_cash_out_redraft',
+    referenceType: ModelNameEnum.TillSession,
+    referenceName: input.session,
+  });
+  await doc.delete();
+}
+
+/**
+ * Issue 375: the cash-out left out of a session's batch, as its latest
+ * batch's signed header names it; null when there is none.
+ */
+export async function cashOutLeftOf(
+  fyo: Fyo,
+  session: string
+): Promise<{ account: string; amount: string; entry: string } | null> {
+  const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['batch'],
+    filters: { name: session },
+  })) as { batch?: unknown }[];
+  if (!s?.batch) return null;
+  const [b] = (await fyo.db.getAllRaw('AgentApprovalBatch', {
+    fields: ['till'],
+    filters: { name: String(s.batch) },
+  })) as { till?: unknown }[];
+  try {
+    const left = (
+      JSON.parse(String(b?.till ?? 'null')) as {
+        cashOutLeft?: { account: string; amount: string; entry: string };
+      } | null
+    )?.cashOutLeft;
+    return left ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

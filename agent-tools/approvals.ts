@@ -3436,7 +3436,13 @@ export async function decideApproval(
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
-  const selfApproved = await selfApprovalOf(fyo, approval, input, credential);
+  const selfApproved = await selfApprovalOf(
+    fyo,
+    approval,
+    input,
+    credential,
+    [{ schemaName: approval.schemaName, name: approval.name }]
+  );
 
   const decidedAt = new Date().toISOString();
   // #95: a named approver's credential is stored and signed; the owner
@@ -3910,7 +3916,9 @@ export async function findCurrentApproval(
       overruled ??= over;
       continue;
     }
-    await assertSelfApprovalAllowed(fyo, candidate, base);
+    await assertSelfApprovalAllowed(fyo, candidate, base, [
+      { schemaName: candidate.schemaName, name: candidate.name },
+    ]);
     const refused = await args.refusedByRules?.(candidate, askedOf(candidate));
     if (refused) {
       rulesNotMet ??= refused;

@@ -5704,6 +5704,17 @@ export default language({
       'Sửa',
     'rules.edit.of':
       'Sửa quy tắc {rule}',
+    'rules.edit.cantHold':
+      'Quy tắc này có loại chứng từ mà biểu mẫu không hiển thị được, nên không mở ở đây: lưu từ biểu mẫu sẽ làm thay đổi quy tắc. Muốn đổi, hãy xóa và viết lại quy tắc.',
+    'rules.newlyCovered.title':
+      'Quy tắc của bạn nay áp dụng cho nhiều chứng từ hơn',
+    'rules.newlyCovered.help':
+      'Từ Pacioli 0.4.56, quy tắc về thanh toán còn tính cả bút toán làm tiền ra vào tài khoản ngân hàng hoặc tiền mặt. Lương, thuế, chuyển tiền giữa các tài khoản của công ty, tiền thẻ về tài khoản và đánh giá lại ghi bằng bút toán nay cần người duyệt của quy tắc.',
+    'rules.newlyCovered.waiting.other':
+      '{count} đề nghị đã duyệt trước đây nay cần người khác duyệt: {requests}.',
+    'rules.newlyCovered.more': 'thêm {count}',
+    'rules.newlyCovered.until':
+      'Thông báo này còn đến khi bạn lưu lại các quy tắc.',
     'rules.remove':
       'Bỏ',
     'rules.remove.of':
@@ -5728,6 +5739,8 @@ export default language({
       'Khi hủy',
     'rules.form.order':
       'Đơn mua hàng (khi xác nhận)',
+    'rules.form.notesToo':
+      '“Hóa đơn bán hàng” bao gồm cả chứng từ hàng bán trả lại, và “Hóa đơn mua hàng” cả chứng từ trả lại hàng mua. Chỉ đánh dấu loại trả lại nếu chỉ muốn áp dụng cho chúng.',
     'rules.form.amount':
       'Từ số tiền nào',
     'rules.form.above':
@@ -5770,8 +5783,10 @@ export default language({
       'Hãy nhập số ngày nguyên, từ 1 đến {max}.',
     'rules.note.any':
       '“Mọi chứng từ ghi sổ” không gồm đơn mua hàng và ngân sách, vì chúng không ghi sổ. Với đơn mua hàng, hãy chọn thêm. Ngân sách không đặt quy tắc được.',
-    'rules.note.payOnly':
-      'Bút toán cũng có thể chuyển tiền ra hoặc vào tài khoản ngân hàng hay tiền mặt. Quy tắc này không gồm bút toán: hãy chọn thêm nếu muốn.',
+    'rules.note.paysBankCash':
+      'Quy tắc này cũng giữ các bút toán làm tiền ra hoặc vào trên tài khoản loại Ngân hàng hay Tiền mặt. Tiền chi từ tài khoản loại khác, như thẻ hay ví điện tử, thì không: hãy chọn thêm “Bút toán” nếu cần. Khi đó mọi bút toán đều cần duyệt, cả bút toán không làm tiền ra vào.',
+    'rules.note.paysBankCashIn':
+      'Quy tắc này cũng giữ các bút toán làm tiền ra hoặc vào trên tài khoản loại Ngân hàng hay Tiền mặt. Tiền chi từ hoặc thu vào tài khoản loại khác, như thẻ hay ví điện tử, thì không: hãy chọn thêm “Bút toán” nếu cần. Khi đó mọi bút toán đều cần duyệt, cả bút toán không làm tiền ra vào.',
     'rules.note.billTwice':
       'Hóa đơn mua và khoản thanh toán của nó đều được tính, nên một lần mua 30 triệu tính thành 60. Nếu không muốn vậy, hãy đặt một quy tắc cho mỗi loại.',
     'rules.note.saleTwice':
@@ -5919,7 +5934,7 @@ export default language({
     'rules.limits.title':
       'Những gì quy tắc không làm',
     'rules.limits.split':
-      'Các khoản chia cho nhiều khách hàng, nhà cung cấp hoặc tài khoản khác nhau không được cộng gộp. Một khoản thanh toán và một bút toán cũng vậy, cũng như các chứng từ cách nhau quá số ngày bạn đặt. Trợ lý của bạn có thể thêm nhà cung cấp, nên hãy xem các nhà cung cấp mới.',
+      'Các khoản chia cho nhiều khách hàng, nhà cung cấp hoặc tài khoản khác nhau không được cộng gộp, các chứng từ cách nhau quá số ngày bạn đặt cũng vậy. Bút toán được cộng theo tài khoản ngân hàng hoặc tiền mặt, thanh toán theo đối tượng: một bút toán mà các dòng không ghi nhà cung cấp sẽ không được cộng vào các khoản thanh toán cho nhà cung cấp đó. Trợ lý của bạn có thể thêm nhà cung cấp, nên hãy xem các nhà cung cấp mới.',
     'rules.limits.agent':
       'Trợ lý của bạn vẫn lập được bản nháp và xin duyệt. Trợ lý không bao giờ duyệt và không đổi được quy tắc.',
     'rules.limits.repairs':
@@ -9271,6 +9286,20 @@ export default language({
     'till.section.entryShort':
       'Bút toán đóng ca ghi khoản thiếu {amount} vào {account}.',
     'till.section.cashOut': 'Rút {amount} về {account}.',
+    'till.section.cashOutLeft':
+      'Khoản rút {amount} về {account} không nằm trong lô này: không ai duyệt được ca cùng với khoản rút, nên khoản này được ghi riêng thành {entry} và cần được duyệt riêng.',
+    'till.section.cashOutBefore':
+      'Đã đề nghị trước đó: {amount} về {account}, {at}.',
+    'till.session.cashOutLeft':
+      'Khoản rút {amount} về {account} được ghi riêng thành {entry}: {state}.',
+    'till.session.cashOutNoEntry':
+      'Không có bút toán nào ghi khoản rút này: tài khoản tiền mặt của quầy trên sổ vẫn còn {amount}.',
+    'till.session.cashOutState.draft': 'bản nháp, chưa đề nghị duyệt',
+    'till.session.cashOutState.asked': 'đang chờ duyệt',
+    'till.session.cashOutState.approved': 'đã duyệt, chưa ghi sổ',
+    'till.session.cashOutState.rejected': 'đã bị từ chối, sẽ không ghi sổ',
+    'till.session.cashOutState.posted': 'đã ghi sổ',
+    'till.session.cashOutState.gone': 'đã bỏ hoặc đã hủy',
     'till.section.counts': 'Số đếm theo mệnh giá',
     'till.problem.title':
       'Phần quầy này không khớp số. Đừng phê duyệt; hãy yêu cầu kiểm tra lại ca.',

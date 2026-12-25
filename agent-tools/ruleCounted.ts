@@ -10,6 +10,8 @@ import type { ApprovalAction } from './approvals';
 import { documentContentOf } from './approvals';
 import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { PostingLine } from './postingPreview';
+import type { Moved } from './ruleMoney';
+import { movedFor, movesFor, paymentWay } from './ruleMoney';
 import type { Counted } from './viewTypes';
 
 /** When an approval was asked for; two of one moment stand by their ids. */
@@ -38,19 +40,101 @@ export const INVOICES: readonly string[] = [
 
 export const typeOf = (paymentType: unknown) =>
   String(paymentType).toLowerCase();
+
+/** Issue 375: an invoice that is a credit or debit note, as `covers` reads it. */
+export const RETURN = 'return';
+
+/**
+ * What `covers` is told of a document besides its kind: a payment's way
+ * (pay, receive) or a note's `return`; nothing for the rest.
+ */
+export const wayOf = (content: Record<string, unknown>) =>
+  content.paymentType
+    ? typeOf(content.paymentType)
+    : content.isReturn
+    ? RETURN
+    : '';
+/**
+ * Whether a kind covers a document. `moved`: what a journal entry moves on
+ * bank and cash accounts (ruleMoney.ts, issue 375); a payment kind covers
+ * the entry when it moves money its way.
+ */
 export const covers = (
   k: RuleKind,
   d: Pick<Judged, 'schemaName' | 'action'>,
-  paymentType: unknown
+  paymentType: unknown,
+  moved: Moved | null = null
 ) =>
-  k.action === d.action &&
-  (k.schemaName === d.schemaName ||
-    // `any` is of what posts: never a budget's or an order's confirm.
-    (k.schemaName === 'any' && d.action !== 'confirm')) &&
-  (!k.paymentType ||
-    // Neither in nor out: covered by both.
-    !['pay', 'receive'].includes(typeOf(paymentType)) ||
-    k.paymentType === typeOf(paymentType));
+  (k.action === d.action &&
+    (k.schemaName === d.schemaName ||
+      // `any` is of what posts: never a budget's or an order's confirm.
+      (k.schemaName === 'any' && d.action !== 'confirm')) &&
+    (!k.paymentType ||
+      // Neither in nor out: covered by both.
+      !['pay', 'receive'].includes(typeOf(paymentType)) ||
+      k.paymentType === typeOf(paymentType)) &&
+    // Issue 375: a note's kind covers notes only.
+    (!k.isReturn || typeOf(paymentType) === RETURN)) ||
+  (moved !== null && movesMoney(d) && movesFor(k, moved));
+
+/** Issue 375: the documents a payment kind covers by their money. */
+export const movesMoney = (d: Pick<Judged, 'schemaName' | 'action'>) =>
+  MONEY_MOVERS.includes(d.schemaName) && d.action === 'submit';
+
+/** The only documents that ever post to a bank or cash account (the census). */
+export const MONEY_MOVERS: readonly string[] = [
+  ModelNameEnum.JournalEntry,
+  ModelNameEnum.Payment,
+];
+
+/**
+ * What one kind counts of a document: by its own kind as before, by the
+ * money it moves (issue 375), and the larger of the two when both cover it.
+ * Null when the kind doesn't cover it.
+ */
+export function countedUnder(
+  k: RuleKind,
+  d: Pick<Judged, 'schemaName' | 'action'>,
+  paymentType: unknown,
+  own: Counted,
+  moved: Moved | null
+): Counted | null {
+  const byKind = covers(k, d, paymentType);
+  if (!moved || !movesMoney(d) || !movesFor(k, moved))
+    return byKind ? own : null;
+  const units = movedFor(k, moved);
+  const inward =
+    paymentWay(k) === 'in' ||
+    (paymentWay(k) === 'both' &&
+      moved.in !== null &&
+      moved.out !== null &&
+      moved.in > moved.out);
+  const money: Counted = {
+    what: inward ? 'moneyIn' : 'moneyOut',
+    amount: units === null ? null : formatUnits(units),
+    ...(!inward && moved.beyond
+      ? { why: 'MORE_THAN_HELD' as const, beyond: moved.beyond }
+      : {}),
+  };
+  return byKind ? largestCounted([own, money])! : money;
+}
+
+/** -1, 0 or 1; an amount that can't be read is the largest. */
+function compare(a: string | null, b: string | null): number {
+  const ua = a === null ? null : parseUnits(a);
+  const ub = b === null ? null : parseUnits(b);
+  if (ua === null || ub === null)
+    return ua === null && ub === null ? 0 : ua === null ? 1 : -1;
+  return ua === ub ? 0 : ua > ub ? 1 : -1;
+}
+
+/** The largest of several counts (the first of equal ones), or null. */
+export function largestCounted(all: readonly Counted[]): Counted | null {
+  let best: Counted | null = null;
+  for (const c of all)
+    if (!best || compare(c.amount, best.amount) > 0) best = c;
+  return best;
+}
 
 /** Money as text, without its sign. */
 export const positive = (v: unknown) => {

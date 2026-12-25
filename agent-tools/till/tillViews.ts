@@ -12,6 +12,7 @@
  * - `till-return-source` (an earlier sale's returnable lines).
  * Amounts are decimal strings at the currency's minor unit.
  */
+import { cashOutEntryState } from './cashOutEntry';
 import { isSingaporeCompany } from 'regional/sg';
 import { Fyo } from 'fyo';
 import type { RawValueMap } from 'fyo/core/types';
@@ -440,6 +441,24 @@ export async function tillSessionsView(
   return { sessions };
 }
 
+/**
+ * Issue 375 (lead, reading-lead-code-1.md point 5): the entry the session's
+ * cash-out went into: a draft, asked for, approved, rejected, posted, or
+ * gone (cancelled, or no longer there). Rejected or gone: this money has no
+ * entry, and the page says so.
+ */
+async function cashOutLeftView(
+  fyo: Fyo,
+  left: { account: string; amount: string; entry: string }
+) {
+  const state = await cashOutEntryState(fyo, left.entry);
+  return {
+    ...left,
+    state,
+    ...(state === 'rejected' || state === 'gone' ? { noEntry: true } : {}),
+  };
+}
+
 export async function tillSessionView(fyo: Fyo, name: string) {
   const s = (
     await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
@@ -513,6 +532,8 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     !held.length &&
     !taxSales.length &&
     !section?.cashOut &&
+    // Issue 375: nor when cash taken out was entered on its own.
+    !section?.cashOutLeft &&
     s.closingTotal != null &&
     (status === 'rejected' ||
       (status === 'approved' && !!(await lapseOf(fyo, batch.id)))) &&
@@ -532,7 +553,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
           closedBy: (s.closedBy as string) || null,
           closingTotal: s.closingTotal,
           closingEntry: (s.closingEntry as string) || null,
-          cashOut: Boolean(section?.cashOut),
+          cashOut: Boolean(section?.cashOut || section?.cashOutLeft),
         });
   // Issue 222: a return of the session, paid back at what it was saved at,
   // that gives back another figure now (an earlier return of the same sale
@@ -581,6 +602,11 @@ export async function tillSessionView(fyo: Fyo, name: string) {
         ? { rejectedBy: batch.approverId }
         : {}),
       ...(outside.length ? { outsideBooks: outside } : {}),
+      // Issue 375: cash taken out and entered on its own, and where that
+      // entry stands; `noEntry` when nothing records it as it is now.
+      ...(section?.cashOutLeft
+        ? { cashOutLeft: await cashOutLeftView(fyo, section.cashOutLeft) }
+        : {}),
       name,
       till: (s.till as string) || null,
       cashier: s.cashier as string,
