@@ -22,7 +22,8 @@ import {
   tillLabel,
   type TillSection,
 } from '../../lib/till';
-import { t, tn } from '../../lib/session';
+import { session, t, tn } from '../../lib/session';
+import { splitAround } from '../../lib/association';
 import { amt, num, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
 import OutsideBooks from './OutsideBooks.vue';
@@ -65,6 +66,25 @@ const allTotals = computed(
   () => onlyTotal(lines.value.opening) && onlyTotal(lines.value.closing)
 );
 const cur = computed(() => s.value.currency);
+/**
+ * Finding AN (v0.4.59): the cash-out entered on its own is a link to its
+ * page, where it stands, for whoever may open a document (not a cashier).
+ */
+const ENTRY = '\u0000ENTRY\u0000';
+const cashOutLeftParts = computed(() => {
+  const left = s.value.cashOutLeft;
+  if (!left) return null;
+  const [before, after] = splitAround(
+    t('till.section.cashOutLeft', {
+      amount: amt(left.amount, cur.value),
+      account: left.account,
+      entry: ENTRY,
+    }),
+    ENTRY
+  );
+  return { before, after, entry: left.entry };
+});
+const linksDocuments = computed(() => session.role !== 'cashier');
 const outdated = computed(() =>
   (s.value.pointsReturns ?? []).some((r) => r.stillCounted)
 );
@@ -392,13 +412,23 @@ const cashTaken = computed(() =>
       class="text-sm"
       data-test="till-section-cash-out-left"
     >
-      {{
-        t('till.section.cashOutLeft', {
-          amount: amt(s.cashOutLeft.amount, cur),
-          account: s.cashOutLeft.account,
-          entry: s.cashOutLeft.entry,
-        })
-      }}
+      <template v-if="cashOutLeftParts"
+        >{{ cashOutLeftParts.before }}
+        <router-link
+          v-if="linksDocuments"
+          :to="{
+            name: 'document',
+            params: {
+              schemaName: 'JournalEntry',
+              name: cashOutLeftParts.entry,
+            },
+          }"
+          class="link"
+          data-test="till-section-cash-out-entry"
+          >{{ cashOutLeftParts.entry }}</router-link
+        ><template v-else>{{ cashOutLeftParts.entry }}</template
+        >{{ cashOutLeftParts.after }}</template
+      >
     </p>
     <ul
       v-if="s.cashOutBefore?.length"

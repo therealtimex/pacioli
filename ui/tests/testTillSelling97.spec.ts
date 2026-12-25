@@ -763,6 +763,48 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 }
 
+test('finding AN (v0.4.59): the till card links the cash-out entered on its own, for all but a cashier', async (t) => {
+  const restore = withWindow();
+  const out: unknown[] = [];
+  for (const role of ['approver', 'cashier']) {
+    mocks('en', {}, role);
+    const card = mountSfc(path.join(components, 'TillSectionCard.vue'), {
+      section: {
+        ...section,
+        cashOutLeft: {
+          account: '1121 Bank',
+          amount: '25000000',
+          entry: 'JV-1018',
+        },
+      },
+      source: 'stored',
+    });
+    try {
+      await settle();
+      const left = card.byTest('till-section-cash-out-left');
+      const link = card.byTest('till-section-cash-out-entry');
+      out.push([
+        left ? textOf(left).replace(/\s+/g, ' ').trim() : null,
+        link ? textOf(link).trim() : null,
+      ]);
+    } finally {
+      card.unmount();
+    }
+  }
+  const words = `${A(
+    '25000000'
+  )} taken out to 1121 Bank isn’t in this batch: nobody could approve the session with it, so it is entered on its own as JV-1018, which your agent asks approval for by itself. Its page says where it stands.`;
+  t.deepEqual(
+    out,
+    [
+      [words, 'JV-1018'],
+      [words, null],
+    ],
+    'the same words; the owner gets JV-1018 as a link, a cashier its number'
+  );
+  restore();
+});
+
 test('#97 lead: the agent’s till views say how a count by total reads', (t) => {
   const doc = fs.readFileSync(
     path.resolve(__dirname, '../../agent-tools/VIEW.md'),

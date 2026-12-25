@@ -1569,6 +1569,72 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     );
     t.end();
   });
+
+  test(`finding AN (v0.4.59) ${lang}: the cash-out entered on its own links to its page, for all but a cashier`, async (t) => {
+    const { amt } = await import('../src/lib/format');
+    const { translate } = await import('../src/lib/i18n');
+    const out: unknown[] = [];
+    for (const role of ['approver', 'cashier']) {
+      const page = await mountPage(path.join(pages, 'TillSession.vue'), {
+        props: { name: 'TILL-0082' },
+        route: '/till/sessions/TILL-0082',
+        mocks: mocks(
+          lang,
+          {
+            view: async () => ({
+              session: {
+                ...openSession,
+                name: 'TILL-0082',
+                openingCount: [],
+                openingTotal: '220.00',
+                ledgerAtOpen: '220.00',
+                openingDifference: null,
+                expectedFrom: null,
+                expectedAtOpen: null,
+                batch: null,
+                expected: null,
+                section: null,
+                tie: null,
+                cashOutLeft: {
+                  account: '1121 Bank',
+                  amount: '25.00',
+                  entry: 'JV-1018',
+                  state: 'draft',
+                  noEntry: false,
+                },
+              },
+            }),
+          },
+          role
+        ),
+      });
+      try {
+        await waitFor(() => page.byTest('till-cash-out-left').length > 0);
+        const link = page.byTest('till-cash-out-entry')[0];
+        out.push([
+          flatText(page.one('till-cash-out-left')),
+          link ? String(link.props.href ?? '') : null,
+        ]);
+      } finally {
+        page.unmount();
+      }
+    }
+    const words = translate(lang, 'till.session.cashOutLeft', {
+      amount: amt('25.00', 'USD'),
+      account: '1121 Bank',
+      entry: 'JV-1018',
+      state: translate(lang, 'till.session.cashOutState.draft'),
+    });
+    t.deepEqual(
+      out,
+      [
+        [words, '/doc/JournalEntry/JV-1018'],
+        [words, null],
+      ],
+      'the same words for both; the owner gets a link to JV-1018, the cashier its number'
+    );
+    t.end();
+  });
 }
 
 test('#80 cleanup: restore the shared session for the next spec', (t) => {

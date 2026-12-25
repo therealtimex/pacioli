@@ -32,6 +32,7 @@ import {
   type TillSession,
 } from '../lib/till';
 import { session as signedIn, t, tn } from '../lib/session';
+import { splitAround } from '../lib/association';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { ApiError } from '../lib/api';
 import Badge from '../components/ui/Badge.vue';
@@ -74,6 +75,25 @@ const s = useLoad(
     ).session,
   () => props.name
 );
+/**
+ * Finding AN (v0.4.59): the cash-out entered on its own is a link to its
+ * page, for whoever may open a document (a cashier reads its number).
+ */
+const ENTRY = '\u0000ENTRY\u0000';
+const cashOutLeftParts = computed(() => {
+  const left = s.data.value?.cashOutLeft;
+  if (!left) return null;
+  const [before, after] = splitAround(
+    t('till.session.cashOutLeft', {
+      amount: amt(left.amount, s.data.value!.currency),
+      account: left.account,
+      entry: ENTRY,
+      state: t(`till.session.cashOutState.${left.state}`),
+    }),
+    ENTRY
+  );
+  return { before, after, entry: left.entry };
+});
 /** ui r140: the till's notes for its section (the card reads nothing). */
 const tillNotes = useTillNotes(() => s.data.value?.section?.till);
 onMounted(s.load);
@@ -458,20 +478,22 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           data-test="till-cash-out-left"
           :data-state="s.data.value.cashOutLeft.state"
         >
-          <p>
-            {{
-              t('till.session.cashOutLeft', {
-                amount: amt(
-                  s.data.value.cashOutLeft.amount,
-                  s.data.value.currency
-                ),
-                account: s.data.value.cashOutLeft.account,
-                entry: s.data.value.cashOutLeft.entry,
-                state: t(
-                  `till.session.cashOutState.${s.data.value.cashOutLeft.state}`
-                ),
-              })
-            }}
+          <p v-if="cashOutLeftParts">
+            {{ cashOutLeftParts.before }}
+            <router-link
+              v-if="signedIn.role !== 'cashier'"
+              :to="{
+                name: 'document',
+                params: {
+                  schemaName: 'JournalEntry',
+                  name: cashOutLeftParts.entry,
+                },
+              }"
+              class="link"
+              data-test="till-cash-out-entry"
+              >{{ cashOutLeftParts.entry }}</router-link
+            ><template v-else>{{ cashOutLeftParts.entry }}</template
+            >{{ cashOutLeftParts.after }}
           </p>
           <p v-if="s.data.value.cashOutLeft.noEntry">
             {{

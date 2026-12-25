@@ -10824,14 +10824,14 @@ export default language({
       'Polecenie księgowania zamknięcia zapisuje niedobór {amount} na koncie {account}.',
     'till.section.cashOut': 'Wypłacono {amount} do {account}.',
     'till.section.cashOutLeft':
-      'Wypłata {amount} do {account} nie jest w tej partii: nikt nie mógł zatwierdzić zmiany razem z nią, więc zapisano ją osobno jako {entry}, które wymaga własnego zatwierdzenia.',
+      'Wypłata {amount} do {account} nie jest w tej partii: nikt nie mógł zatwierdzić zmiany razem z nią, więc zapisano ją osobno jako {entry}, o którego zatwierdzenie agent poprosi osobno. Jego strona pokazuje, na jakim jest etapie.',
     'till.section.cashOutBefore':
       'Wcześniej wnioskowano: {amount} do {account}, {at}.',
     'till.session.cashOutLeft':
       'Wypłata {amount} do {account} jest zapisana osobno jako {entry}: {state}.',
     'till.session.cashOutNoEntry':
-      'Żaden zapis nie księguje tej wypłaty: konto gotówki kasy w księgach nadal ma {amount}.',
-    'till.session.cashOutState.draft': 'szkic, jeszcze bez wniosku',
+      'Żaden zapis nie księguje tej wypłaty: konto gotówki kasy w księgach nadal ma {amount}. Jeśli pieniądze naprawdę opuściły szufladę, poproś agenta o zapis, który je przenosi, albo odłóż je do szuflady.',
+    'till.session.cashOutState.draft': 'szkic, o którego zatwierdzenie agent jeszcze nie poprosił',
     'till.session.cashOutState.asked': 'czeka na zatwierdzenie',
     'till.session.cashOutState.approved':
       'zatwierdzone, jeszcze niezaksięgowane',

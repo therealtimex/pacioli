@@ -10040,14 +10040,14 @@ export default language({
       'Bút toán đóng ca ghi khoản thiếu {amount} vào {account}.',
     'till.section.cashOut': 'Rút {amount} về {account}.',
     'till.section.cashOutLeft':
-      'Khoản rút {amount} về {account} không nằm trong lô này: không ai duyệt được ca cùng với khoản rút, nên khoản này được ghi riêng thành {entry} và cần được duyệt riêng.',
+      'Khoản rút {amount} về {account} không nằm trong lô này: không ai duyệt được ca cùng với khoản rút, nên khoản này được ghi riêng thành {entry}, và trợ lý sẽ đề nghị duyệt riêng cho nó. Trang của nó cho biết tình trạng hiện tại.',
     'till.section.cashOutBefore':
       'Đã đề nghị trước đó: {amount} về {account}, {at}.',
     'till.session.cashOutLeft':
       'Khoản rút {amount} về {account} được ghi riêng thành {entry}: {state}.',
     'till.session.cashOutNoEntry':
-      'Không có bút toán nào ghi khoản rút này: tài khoản tiền mặt của quầy trên sổ vẫn còn {amount}.',
-    'till.session.cashOutState.draft': 'bản nháp, chưa đề nghị duyệt',
+      'Không có bút toán nào ghi khoản rút này: tài khoản tiền mặt của quầy trên sổ vẫn còn {amount}. Nếu tiền đã thật sự ra khỏi két, hãy nhờ trợ lý lập bút toán chuyển khoản tiền đó, hoặc đặt tiền lại vào két.',
+    'till.session.cashOutState.draft': 'bản nháp mà trợ lý chưa đề nghị duyệt',
     'till.session.cashOutState.asked': 'đang chờ duyệt',
     'till.session.cashOutState.approved': 'đã duyệt, chưa ghi sổ',
     'till.session.cashOutState.rejected': 'đã bị từ chối, sẽ không ghi sổ',

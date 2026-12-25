@@ -1,0 +1,3 @@
+### Fixed
+
+- **The cash taken out at a till's close, entered on its own, is a link, and says who asks for its approval** (Refs #375). When nobody could approve a till session together with the cash taken out, Pacioli enters that cash-out as an entry of its own. The close page and the session page now link to it, and say that your agent asks approval for it by itself and that its page says where it stands. Before, they named it as plain text and said it "needs its own approval", as if a request were already waiting. If it was rejected and the money did leave the drawer, the session page now says what to do: ask your agent for an entry that moves it, or put it back in the drawer. A cashier reads its number.

@@ -10263,14 +10263,14 @@ export default language({
       'The closing entry records the {amount} short in {account}.',
     'till.section.cashOut': '{amount} taken out to {account}.',
     'till.section.cashOutLeft':
-      '{amount} taken out to {account} isn’t in this batch: nobody could approve the session with it, so it is entered on its own as {entry}, which needs its own approval.',
+      '{amount} taken out to {account} isn’t in this batch: nobody could approve the session with it, so it is entered on its own as {entry}, which your agent asks approval for by itself. Its page says where it stands.',
     'till.section.cashOutBefore':
       'Asked for before: {amount} to {account}, {at}.',
     'till.session.cashOutLeft':
       'The {amount} taken out to {account} is entered on its own as {entry}: {state}.',
     'till.session.cashOutNoEntry':
-      'No entry posts this cash-out: the till’s cash account in the books still holds the {amount}.',
-    'till.session.cashOutState.draft': 'a draft, not asked for yet',
+      'No entry posts this cash-out: the till’s cash account in the books still holds the {amount}. If the money did leave the drawer, ask your agent for an entry that moves it, or put it back in the drawer.',
+    'till.session.cashOutState.draft': 'a draft that your agent hasn’t asked approval for yet',
     'till.session.cashOutState.asked': 'waiting for approval',
     'till.session.cashOutState.approved': 'approved, not posted yet',
     'till.session.cashOutState.rejected': 'rejected, so it won’t post',
