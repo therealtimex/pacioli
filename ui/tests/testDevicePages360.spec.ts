@@ -365,8 +365,15 @@ const wholeState = (more: object = {}) => ({
   waiting: [],
   changes: [],
   code: { endsAt: null },
+  wentOn: null,
+  sees: SEES,
   ...more,
 });
+const SEES = {
+  ...{ record: 'record-1', links: ['l1', 'l2'], keyId: 'key-1' },
+  code: { hash: 'c1', endsAt: null },
+  rules: { state: 'none' },
+};
 const DEVICE = 'pages/Device.vue';
 const STEPS = 'components/PasskeySteps.vue';
 const CHANGE = 'components/WaitingChange.vue';
@@ -444,9 +451,207 @@ test('360 device: the first passkey, step by step', async (t) => {
     t.equal(page.byTest('passkey-steps').length, 0);
     t.equal(page.byTest('passkey-row').length, 1, 'it is listed');
     t.equal(page.byTest('device-notice').length, 1);
+    t.equal(page.byTest('device-seen').length, 0, 'made here: no news to it');
   } finally {
     page.unmount();
   }
+  t.end();
+});
+
+test('394 device: what this device saw last time', async (t) => {
+  const KEY = 'pacioli.device.seen';
+  const { localStorage } = g.window;
+  localStorage.removeItem(KEY);
+  const visit = async (more: object = {}) => {
+    const p = await part(
+      DEVICE,
+      {},
+      { device: [wholeState(more)], waitingCount: [0] }
+    );
+    const on = (id: string) => p.page.byTest(id).length;
+    const findings = () =>
+      p.page.byTest('seen-finding').map((n) => n.props['data-finding']);
+    return { ...p, on, findings };
+  };
+  const one = await visit();
+  t.equal(one.on('device-seen'), 0);
+  t.ok(words(one.page, 'seen-note').includes('for the first time'));
+  one.page.unmount();
+  const two = await visit();
+  t.deepEqual([two.on('device-seen'), two.on('seen-note')], [0, 0], 'silent');
+  two.page.unmount();
+
+  const older = { sees: { ...SEES, links: ['l1'], keyId: 'key-2' } };
+  const three = await visit(older);
+  t.deepEqual(three.findings(), ['chainBack', 'keyOther']);
+  t.equal(three.page.one('device-seen')!.props['data-level'], 'stop');
+  const whole = textOf(three.page.root);
+  t.ok(
+    whole.indexOf('isn’t what this device saw') <
+      whole.indexOf(words(three.page, 'device-requests').slice(0, 8)),
+    'above everything'
+  );
+  t.equal(three.on('seen-advice'), 0);
+  await three.fire('seen-not-me', 'onClick');
+  t.ok(words(three.page, 'seen-advice').includes('Approve nothing.'));
+  t.ok(/font-bold/.test(String(three.page.one('seen-advice')!.props.class)));
+  const warned = words(three.page, 'device-seen');
+  t.ok(
+    warned.indexOf('Approve nothing.') <
+      warned.indexOf(words(three.page, 'seen-finding').slice(0, 20)),
+    'what to do comes before what was found'
+  );
+  t.equal(three.calls.length, 2, 'nothing is sent');
+  three.page.unmount();
+  const four = await visit(older);
+  t.deepEqual(four.findings(), ['chainBack', 'keyOther'], 'it comes back');
+  await four.fire('seen-me', 'onClick');
+  t.equal(four.on('device-seen'), 0);
+  four.page.unmount();
+  const five = await visit(older);
+  t.equal(five.on('device-seen'), 0, 'answered: silent from then on');
+  five.page.unmount();
+
+  // One that has to be put right first, by the owner.
+  localStorage.removeItem(KEY);
+  const revokedAt = '2026-03-03T00:00:00.000Z';
+  const revoked = [passkey('PK-1'), passkey('PK-2', { revokedAt })];
+  (await visit({ passkeys: revoked })).page.unmount();
+  const wentOn = { at: revokedAt, by: 'Sample Owner', reason: 'New disk' };
+  const back = { passkeys: [passkey('PK-1'), passkey('PK-2')], wentOn };
+  const six = await visit(back);
+  t.deepEqual(six.findings(), ['revokedBack']);
+  t.deepEqual(
+    ['seen-first', 'seen-show-how', 'seen-me', 'seen-not-me'].map(six.on),
+    [1, 1, 0, 0],
+    'whose doing it was isn’t asked before it is safe'
+  );
+  t.ok(words(six.page, 'seen-went-on').includes('New disk'));
+  t.ok(words(six.page, 'seen-went-on').includes('doesn’t prove'));
+  const doc = g.document as Any;
+  const { querySelector } = doc;
+  const asked: string[] = [];
+  doc.querySelector = (sel: string) => {
+    asked.push(sel);
+    return null;
+  };
+  try {
+    await six.fire('seen-fix', 'onClick');
+    await six.fire('seen-show-how', 'onClick');
+    t.deepEqual(
+      ['seen-how', 'seen-show-how', 'seen-fix'].map(six.on),
+      [1, 0, 0],
+      'the link moves into the steps'
+    );
+    await six.fire('seen-go', 'onClick');
+    await settle();
+    await new Promise((done) => setTimeout(done, 20));
+  } finally {
+    doc.querySelector = querySelector;
+  }
+  t.ok(words(six.page, 'seen-how').includes('first ask the System admin'));
+  t.ok(words(six.page, 'seen-step').includes('Revoke the passkey “'));
+  t.deepEqual(
+    asked.filter((sel) => sel !== '#device-seen-how'),
+    ['#revoke-PK-2', '#revoke-PK-2'],
+    'to its own button'
+  );
+  t.ok(
+    six.page.byTest('passkey-revoke').some((n) => n.props.id === 'revoke-PK-2'),
+    'which is there'
+  );
+  six.page.unmount();
+  // An old code works again: to the button that makes a new one.
+  localStorage.removeItem(KEY);
+  const withCode = (hash: string) => ({
+    sees: { ...SEES, code: { hash, endsAt: null } },
+  });
+  (await visit(withCode('c1'))).page.unmount();
+  (await visit(withCode('c2'))).page.unmount();
+  const old = await visit(withCode('c1'));
+  t.deepEqual(old.findings(), ['codeBack']);
+  t.equal(words(old.page, 'seen-fix'), 'Make a new recovery code');
+  t.equal(old.page.one('device-new-code')!.props.id, 'device-new-code');
+  old.page.unmount();
+  const without = await visit({
+    ...withCode('c1'),
+    passkeys: [passkey('PK-1', { counts: false })],
+  });
+  if (without.on('seen-show-how')) {
+    await without.fire('seen-show-how', 'onClick');
+    t.deepEqual(
+      [without.on('seen-go'), without.on('seen-fix')],
+      [0, 0],
+      'no link to a button that isn’t there'
+    );
+    t.equal(without.on('seen-elsewhere'), 1);
+  } else t.fail('it is still to be put right');
+  without.page.unmount();
+  localStorage.removeItem(KEY);
+  (await visit({ passkeys: revoked })).page.unmount();
+
+  // Damaged: the page says that, and what was seen before is kept.
+  const damaged = { reason: 'FORK', words: 'x', traces: [] };
+  const seven = await visit({ damaged, passkeys: [] });
+  t.equal(seven.on('device-seen'), 0);
+  seven.page.unmount();
+  const eight = await visit({ passkeys: revoked });
+  t.equal(eight.on('device-seen'), 0);
+  eight.page.unmount();
+
+  const who = { approverCredential: 'APC-1', approverId: 'Lan' };
+  (await visit({ who })).page.unmount();
+  const nine = await visit({ who, ...older });
+  t.ok(words(nine.page, 'seen-me').includes('The owner confirmed it to me'));
+  nine.page.unmount();
+
+  localStorage.setItem(KEY, '{');
+  const ten = await visit();
+  t.deepEqual([ten.on('seen-lost'), ten.on('device-seen')], [1, 0]);
+  ten.page.unmount();
+  const { getItem } = localStorage;
+  localStorage.getItem = () => {
+    throw new Error('none here');
+  };
+  try {
+    const none = await visit(older);
+    t.deepEqual(
+      [none.on('seen-cannot'), none.on('seen-note'), none.on('device-seen')],
+      [1, 0, 0],
+      'it doesn’t say that all is as it was'
+    );
+    none.page.unmount();
+  } finally {
+    localStorage.getItem = getItem;
+    localStorage.removeItem(KEY);
+  }
+  t.end();
+});
+
+test('394 device: only a passkey made here is no news', async (t) => {
+  g.window.localStorage.removeItem('pacioli.device.seen');
+  const first = wholeState();
+  const more = wholeState({ passkeys: [passkey('PK-1'), passkey('PK-9')] });
+  const revoke = await part(
+    DEVICE,
+    {},
+    {
+      device: [first, more],
+      waitingCount: [0],
+      startPasskeyStep: [{ ceremony: 'C1', next: 'sign', options: 'x' }],
+      passkeyStep: [{ ceremony: 'C1', next: 'done' }],
+    }
+  );
+  await revoke.fire('passkey-revoke', 'onClick');
+  await revoke.fire('passkey-next', 'onSubmit');
+  t.ok(revoke.names().includes('passkeyStep'), 'something else was done here');
+  t.equal(
+    revoke.page.one('seen-finding')?.props['data-finding'],
+    'passkeyNew',
+    'and one that came meanwhile is said'
+  );
+  revoke.page.unmount();
+  g.window.localStorage.removeItem('pacioli.device.seen');
   t.end();
 });
 

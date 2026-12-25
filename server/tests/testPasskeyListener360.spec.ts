@@ -388,6 +388,12 @@ test('360: only that web server, at that address, signed in', async (t) => {
     [json.registered, json.passkeys, json.damaged, json.company.name],
     [false, [], null, 'Synthetic Listener Co']
   );
+  const { record, links, code, rules, keyId } = json.sees;
+  t.deepEqual(
+    [record, links, code, rules],
+    [null, [], null, { state: 'none' }]
+  );
+  t.match(keyId, /^[0-9a-f]{16}$/, 'the key’s id, never the key');
 });
 
 test('360: the list is looked at for each request', async (t) => {

@@ -102,10 +102,9 @@ const save = () =>
         data-test="approval-origin"
       />
       <HelpText>{{ t('passkeys.address.originHelp') }}</HelpText>
-      <HelpText
-        v-if="registered && newOrigin"
-        data-test="approval-origin-new"
-        >{{ t('passkeys.address.originNew') }}</HelpText
+      <HelpText v-if="registered && newOrigin" data-test="approval-origin-new"
+        >{{ t('passkeys.address.originNew') }}
+        {{ t('passkeys.address.originSeen') }}</HelpText
       >
     </div>
     <div class="space-y-1">

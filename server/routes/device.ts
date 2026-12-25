@@ -13,6 +13,7 @@ import {
   credentialOf,
 } from '../../agent-tools/approverHttp';
 import { currentCompanyId } from '../../agent-tools/companyContext';
+import { deviceSees } from '../../agent-tools/deviceSees';
 import { validationError } from '../../agent-tools/errors';
 import { inOneTurn } from '../../agent-tools/invoke';
 import {
@@ -140,6 +141,7 @@ const stateOf = async (here: Here): Promise<DeviceState> => {
     company: here.company,
     who: here.who,
     ...(await passkeyState(here.fyo)),
+    sees: await deviceSees(here.fyo),
     // Only the owner lets one in.
     waiting: isOwner ? waitingPasskeys(here) : [],
     changes: await changesWaiting(here.fyo, here.who.approverCredential),

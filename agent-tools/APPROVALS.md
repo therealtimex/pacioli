@@ -762,6 +762,15 @@ A named approver, or the owner, can have a **passkey** on their own phone or com
 5. **The listener's own key** (`approval-listener.pem`, in the data folder). Whoever reads it can pose as the listener while Pacioli is stopped, and collect what is typed there. With that key alone they decide nothing. But with the owner's key and a recovery code that somebody typed there, they can register a passkey from any device that reaches the approval address. So type the code only while Home shows no trouble with the approval pages.
 6. **Some company facts.** The agent can still change those that its own tools write, such as the tax code or the VND rates. It can't approve or post with them.
 
+**What a person's device notices (issue 394).** The approval page remembers in the browser, for each company and sign-in, what it saw on the last visit: the passkeys, the last step of their record, the recovery code by a hash, the approval rules by their hashes, and the approver key's id. No key, code or amount. On the next visit it says above everything else what doesn't follow from that: a passkey that is gone, new, or no longer revoked; a record that went back or is another one; an old recovery code that works again; older, other or no rules; another approver key. So it can tell of limits 1 and 4, which Pacioli can't from inside the file.
+- **It only warns.** It blocks nothing, and only somebody who opens the page sees it. Not answered, it comes back. The owner answers "That was me"; a named approver says that the owner confirmed it. While a revoked passkey or an old code works again, the owner puts that right first.
+- **What the file says about itself takes no warning away.** The owner's key is enough to go on with an older file, so the page shows the reason given and that it proves nobody.
+- **A named approver** hears of other people's passkeys only that some are gone or work again.
+- **It knows nothing** on a first visit, in another browser or a private window, after the browser's data was cleared, or under a new address. It says so on a first visit. A change made and undone between two visits goes unnoticed, and so does whatever isn't listed here, such as an invoice.
+- **Limit 2 stays:** whoever runs their own code in Pacioli can change this page too.
+
+`GET /api/device` has what the device compares in `sees` (`agent-tools/deviceSees.ts`); the comparison is `ui/src/lib/deviceMemory.ts`.
+
 ## Budget approvals (issue 233)
 
 A person makes a draft budget official. The second approval that isn't for a posting, after the purchase order's sign-off (lead LEAD-OK-233, L-1 to L-4; design: team/task/tz1/233/DESIGN-233b.md).

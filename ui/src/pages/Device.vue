@@ -22,6 +22,7 @@ import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { hasPasskeys } from '../lib/webauthn';
+import DeviceMemory from '../components/DeviceMemory.vue';
 import PasskeyList from '../components/PasskeyList.vue';
 import PasskeySteps from '../components/PasskeySteps.vue';
 import RecoveryCodeHelp from '../components/RecoveryCodeHelp.vue';
@@ -100,13 +101,19 @@ const notice = ref('');
 const deviceName = ref('');
 const code = ref('');
 const tried = ref('');
-const running = ref<{ title: string; begin: () => Promise<PasskeyStep> } | null>(
-  null
-);
+const running = ref<{
+  title: string;
+  /** Whether a passkey comes of it. */
+  makes: boolean;
+  begin: () => Promise<PasskeyStep>;
+} | null>(null);
+/** Of the passkeys made or let in here, this device needs no warning. */
+const made = ref(0);
 function start(title: string, begin: PasskeyStart) {
   notice.value = '';
   running.value = {
     title: t(title),
+    makes: ['first', 'add', 'recover', 'chain'].includes(begin.kind),
     begin: () => api.startPasskeyStep(token(), begin),
   };
 }
@@ -140,6 +147,7 @@ function letIn(w: { ceremony: string; approverId: string }) {
   notice.value = '';
   running.value = {
     title: t('device.waiting.letIn', { name: w.approverId }),
+    makes: true,
     begin: () => api.passkeyStep(token(), w.ceremony, 'let-in', { by: by.value }),
   };
 }
@@ -155,6 +163,8 @@ async function putBack() {
   }
 }
 async function done(words: string) {
+  // Closed without a word: nothing was made.
+  if (words && running.value?.makes) made.value++;
   running.value = null;
   notice.value = words;
   await lookAgain();
@@ -177,6 +187,12 @@ async function done(words: string) {
           t('device.who', { name: session.name, company: state.company.name })
         }}
       </p>
+      <DeviceMemory
+        :state="state"
+        :made="made"
+        :can-act="Boolean(isOwner && by && !running)"
+        @go="(to) => void focusAfter(to)"
+      />
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="device-notice">{{
         notice
       }}</Alert>
@@ -360,6 +376,7 @@ async function done(words: string) {
           <template #action="{ passkey: p }">
             <Button
               v-if="isOwner && by && !p.revokedAt"
+              :id="`revoke-${p.name}`"
               size="sm"
               variant="outline"
               :disabled="Boolean(running)"
@@ -470,6 +487,7 @@ async function done(words: string) {
               </details>
               <Button
                 v-if="isOwner && by"
+                id="device-new-code"
                 variant="outline"
                 data-test="device-new-code"
                 @click="start('device.newCode', { kind: 'code', by })"

@@ -6853,6 +6853,80 @@ export default language({
       '{count} zmian czeka na klucz dostępu. Jeśli któraś nie pochodzi od Ciebie, odrzuć ją.',
     'passkeys.home.waiting.other':
       '{count} zmiany czeka na klucz dostępu. Jeśli któraś nie pochodzi od Ciebie, odrzuć ją.',
+    'passkeys.address.originSeen':
+      'Twoje urządzenia pamiętają to, co widziały, według adresu. Pod nowym adresem zaczynają od nowa i nie powiedzą, co zmieniło się wcześniej.',
+    'device.seen.title':
+      'To nie jest to, co to urządzenie widziało {at}',
+    'device.seen.titleNew':
+      'To urządzenie nie zna tej firmy',
+    'device.seen.recordGone':
+      'Były klucze dostępu. Teraz żaden nie jest zapisany.',
+    'device.seen.recordOther':
+      'Klucze dostępu są inne niż te, które widziało to urządzenie.',
+    'device.seen.chainBack':
+      'W zapisie kluczy dostępu brakuje ostatniej rzeczy, którą widziało tam to urządzenie. Może pochodzić ze starszego pliku firmy.',
+    'device.seen.passkeyGone':
+      'Klucza dostępu „{device}” już nie ma.',
+    'device.seen.revokedBack':
+      'Klucz dostępu „{device}” był unieważniony, a teraz nie jest. Właściciel może unieważnić go ponownie na tej stronie.',
+    'device.seen.codeBack':
+      'Znów działa stary kod odzyskiwania: użyty lub zastąpiony. Właściciel może utworzyć nowy kod na tej stronie, a stary przestanie działać.',
+    'device.seen.othersChanged':
+      'Klucze dostępu innych osób zniknęły albo działają znowu mimo unieważnienia. Zapytaj właściciela.',
+    'device.seen.rulesOff':
+      'Reguły zatwierdzania wymagały klucza dostępu. Teraz żadna go nie wymaga.',
+    'device.seen.rulesGone':
+      'To urządzenie widziało wersję {seen} reguł zatwierdzania. Teraz nie ma żadnych.',
+    'device.seen.rulesOlder':
+      'To urządzenie widziało wersję {seen} reguł zatwierdzania. Teraz obowiązuje starsza wersja {now}.',
+    'device.seen.rulesOther':
+      'To urządzenie widziało wersję {seen} reguł zatwierdzania. Teraz obowiązuje wersja {now}, która z niej nie wynika. Zapisana {at} przez: {name}.',
+    'device.seen.keyOther':
+      'Klucz zatwierdzającego został wymieniony. Jeśli to nie Ty, powiadom administratora systemu.',
+    'device.seen.passkeyNew':
+      'Klucz dostępu „{device}” jest nowy dla tego urządzenia. Dodano go {at}.',
+    'device.seen.maybeCopy':
+      'Zna jej klucze dostępu, z firmy „{name}”. Czy tę firmę przeniesiono lub skopiowano?',
+    'device.seen.newCompany':
+      'Zna tutaj firmy: {names}. Jeśli to ma być jedna z nich, plik firmy zmieniono.',
+    'device.seen.firstTime':
+      'To urządzenie zagląda tu pierwszy raz. Od teraz pamięta klucze dostępu i reguły zatwierdzania i ostrzeże Cię, jeśli będą inne, niż widziało.',
+    'device.seen.rulesNewer':
+      'Od Twojej ostatniej wizyty zmieniono reguły zatwierdzania. Wersję {now} zapisano {at}, zapisujący: {name}.',
+    'device.seen.wentOn':
+      'Według pliku {at} wybrano dalszą pracę ze starszym plikiem firmy (zapisano: {name}). Podany powód: „{reason}”. Wystarczy do tego klucz właściciela, więc to nie dowodzi, kto to był.',
+    'device.seen.advice':
+      'Niczego nie zatwierdzaj. Poproś administratora systemu, aby porównał plik firmy z najnowszą dobrą kopią.',
+    'device.seen.comesBack':
+      'To ostrzeżenie będzie wracać, dopóki sprawa się nie wyjaśni.',
+    'device.seen.putRight':
+      'Niczego nie zatwierdzaj, dopóki to nie zostanie naprawione.',
+    'device.seen.how':
+      'Jak to naprawić',
+    'device.seen.howUnsure':
+      'Starszy plik firmy nie został przywrócony przez Ciebie? Najpierw poproś administratora systemu, aby porównał plik z najnowszą dobrą kopią.',
+    'device.seen.revoke':
+      'Unieważnij ponownie klucz dostępu „{device}”',
+    'device.seen.howThen':
+      'Jeśli potem coś nadal będzie się różnić, ta strona zapyta, czy to Twoje działanie.',
+    'device.seen.howElsewhere':
+      'Do tego potrzebny jest Twój działający klucz dostępu. Otwórz tę stronę na urządzeniu, które go ma.',
+    'device.seen.me':
+      'To ja',
+    'device.seen.notMe':
+      'To nie ja',
+    'device.seen.told':
+      'Właściciel mi to potwierdził',
+    'device.seen.notTold':
+      'Nikt mi o tym nie mówił',
+    'device.seen.known':
+      'Znam tę firmę',
+    'device.seen.unknown':
+      'Coś się nie zgadza',
+    'device.seen.cannot':
+      'Ta przeglądarka nic nie zapamiętuje dla tej strony, więc strona nie powie Ci, co zmieniło się od ostatniej wizyty.',
+    'device.seen.lost':
+      'Nie da się odczytać tego, co pamiętało to urządzenie, więc zaczyna od nowa. Przejrzyj klucze dostępu poniżej.',
     'device.title':
       'Twoje urządzenie',
     'device.who':

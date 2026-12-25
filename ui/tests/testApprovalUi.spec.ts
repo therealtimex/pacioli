@@ -4683,8 +4683,17 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
   t.deepEqual(
     localWrites,
     // Issue 360: and which passkey (PK-…) signed on this device last.
-    ['LAST_KEY', 'LANG_KEY'],
-    'localStorage holds only the language and the last passkey’s name'
+    // Issue 394: and what this device saw (testDeviceMemory394: no key in it).
+    ['LAST_KEY', 'KEY', 'LANG_KEY'],
+    'localStorage holds only the language, the last passkey’s name and what this device saw'
+  );
+  const memory = files.find((f) => f.endsWith('deviceMemory.ts'));
+  t.ok(memory, 'the device’s memory is looked at');
+  t.notOk(
+    /token|sessionStorage|SESSION_KEY/.test(
+      memory ? fs.readFileSync(memory, 'utf8') : ''
+    ),
+    'and it never touches the sign-in key'
   );
   t.ok(
     /sessionStorage\.setItem\(SESSION_KEY/.test(all),

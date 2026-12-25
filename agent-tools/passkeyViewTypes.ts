@@ -90,7 +90,37 @@ export interface PasskeyState {
    * it still is: when, and as whom it is recorded. Null if a passkey of the
    * owner's counts in it.
    */
-  wentOn: { at: string; by: string } | null;
+  wentOn: { at: string; by: string; reason: string } | null;
+}
+
+/**
+ * Issue 394: what a device remembers of a company and compares the next time
+ * (agent-tools/deviceSees.ts, ui/src/lib/deviceMemory.ts): hashes, numbers
+ * and names; no key, code or amount.
+ */
+export interface DeviceSees {
+  /** Which record of passkeys it is; null: none. */
+  record: string | null;
+  /** Its links by their hashes, the oldest first. */
+  links: string[];
+  /** The newest recovery code, by a hash of its public key. */
+  code: { hash: string; endsAt: string | null } | null;
+  rules:
+    | { state: 'none' }
+    | { state: 'unverified' }
+    | {
+        state: 'inForce';
+        version: number;
+        hash: string;
+        /** The versions that it follows, by their hashes. */
+        before: string[];
+        /** Whether one of them asks for a passkey. */
+        asks: boolean;
+        setBy: string;
+        setAt: string;
+      };
+  /** Which approver key signs here: its id, a hash. */
+  keyId: string;
 }
 
 /** A change that waits for the passkey of whoever asked for it. */
@@ -126,6 +156,7 @@ export interface PasskeysPageView extends PasskeyState {
 export interface DeviceState extends PasskeyState {
   company: { id: string; name: string };
   who: { approverCredential: string; approverId: string };
+  sees: DeviceSees;
   /** The owner only: new passkeys to let in. */
   waiting: {
     ceremony: string;

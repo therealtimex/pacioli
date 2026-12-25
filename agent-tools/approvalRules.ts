@@ -649,6 +649,7 @@ const OLDER_FILE_ACCEPTED = 'older_file_accepted';
 export interface WentOn {
   at: string;
   by: string;
+  reason: string;
 }
 
 /** What the owner accepted: exactly this file beside exactly those copies. */
@@ -704,6 +705,7 @@ async function olderFile(
     .map((r) => ({
       ...(JSON.parse(String(r.detail)) as AcceptedFile),
       by: String(r.approverId),
+      reason: String(r.reason ?? ''),
     }))
     .filter(
       (a) =>
@@ -714,7 +716,9 @@ async function olderFile(
     .sort((a, b) => (a.at < b.at ? 1 : -1));
   return {
     ...{ lacked, own },
-    accepted: accepted ? { at: accepted.at, by: accepted.by } : null,
+    accepted: accepted
+      ? { at: accepted.at, by: accepted.by, reason: accepted.reason }
+      : null,
   };
 }
 

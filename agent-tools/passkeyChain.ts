@@ -141,6 +141,8 @@ export interface PasskeyChain {
   id: string | null;
   /** The hash that the next link follows. */
   head: string | null;
+  /** Every link that holds, by its hash, the oldest first; `head` is the last. */
+  links: string[];
   /**
    * By credential id, revoked ones too: what they signed stays checkable.
    * `revokedAt` is the earlier of what the row and a signed revoke say.
@@ -594,6 +596,7 @@ export function passkeyChain(
   return {
     id: end.id,
     head: end.head,
+    links: end.used.map((i) => i.hash),
     passkeys: end.passkeys,
     code: end.code,
     rules: end.rules,

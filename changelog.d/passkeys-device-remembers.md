@@ -1,0 +1,3 @@
+### Added
+
+- **Passkeys: your own device remembers what it last saw, and warns when something doesn't follow from it** (Refs #394). On the approval page it says, above everything else, if a passkey is gone, new or no longer revoked, if an old recovery code works again, if older or other approval rules are in force, or if the approver key was replaced. So it can notice an older company file even when the copies beside it were put back too, which Pacioli can't tell by itself. It only warns, and on a first visit, in another browser or under a new address it has nothing to compare with. It keeps no key, code or amount.

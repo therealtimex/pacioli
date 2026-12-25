@@ -511,7 +511,7 @@ withCompany(
     // The pages: the rules can't be changed here, and who went on, and when.
     t.equal((await rulesPage(c.fyo)).noChange, 'older_file');
     const { wentOn } = await passkeyState(c.fyo);
-    t.equal(wentOn?.by, 'human-1');
+    t.deepEqual([wentOn?.by, wentOn?.reason], ['human-1', 'My only backup']);
     t.ok(Math.abs(Date.now() - Date.parse(wentOn!.at)) < 60_000);
     await c
       .knex('ApproverAction')

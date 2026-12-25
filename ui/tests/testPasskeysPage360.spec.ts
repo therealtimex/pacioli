@@ -265,12 +265,20 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
       damaged: damaged('OLDER_FILE'),
       registered: false,
       onlyInCopy: copy(false),
-      wentOn: { at: '2026-12-25T04:00:00.000Z', by: 'Sample Owner' },
+      wentOn: {
+        at: '2026-12-25T04:00:00.000Z',
+        by: 'Sample Owner',
+        reason: 'x',
+      },
     }),
     ['wentOn attention'],
     'known: said once, and no new alarm'
   );
-  const wentOn = { at: '2026-12-25T04:00:00.000Z', by: 'Sample Owner' };
+  const wentOn = {
+    at: '2026-12-25T04:00:00.000Z',
+    by: 'Sample Owner',
+    reason: 'x',
+  };
   t.deepEqual(
     ids({ damaged: damaged('CHANGED'), wentOn }),
     ['damaged stop', 'wentOn attention'],

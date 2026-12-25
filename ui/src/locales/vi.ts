@@ -6354,6 +6354,80 @@ export default language({
       'Tạo passkey riêng cho tệp này',
     'passkeys.home.waiting.other':
       '{count} thay đổi đang chờ passkey. Nếu có thay đổi bạn không yêu cầu, hãy bỏ nó.',
+    'passkeys.address.originSeen':
+      'Thiết bị của bạn ghi nhớ những gì đã thấy theo địa chỉ. Ở địa chỉ mới, chúng bắt đầu lại và không cho bạn biết được những gì đã thay đổi trước đó.',
+    'device.seen.title':
+      'Đây không phải là những gì thiết bị này đã thấy lúc {at}',
+    'device.seen.titleNew':
+      'Thiết bị này không biết công ty này',
+    'device.seen.recordGone':
+      'Trước đây có passkey. Bây giờ không còn passkey nào được ghi nhận.',
+    'device.seen.recordOther':
+      'Các passkey không phải là những passkey mà thiết bị này đã thấy.',
+    'device.seen.chainBack':
+      'Bản ghi passkey thiếu mục cuối cùng mà thiết bị này đã thấy trong đó. Có thể bản ghi đến từ một tệp công ty cũ hơn.',
+    'device.seen.passkeyGone':
+      'Passkey “{device}” không còn nữa.',
+    'device.seen.revokedBack':
+      'Passkey “{device}” đã bị thu hồi, nhưng bây giờ lại không bị thu hồi. Chủ sở hữu có thể thu hồi lại trên trang này.',
+    'device.seen.codeBack':
+      'Một mã khôi phục cũ, đã được dùng hoặc đã được thay, lại dùng được. Chủ sở hữu có thể tạo mã mới trên trang này, và mã cũ sẽ hết hiệu lực.',
+    'device.seen.othersChanged':
+      'Passkey của người khác đã bị lấy đi, hoặc lại dùng được sau khi bị thu hồi. Hãy hỏi chủ sở hữu.',
+    'device.seen.rulesOff':
+      'Quy tắc phê duyệt trước đây yêu cầu passkey. Bây giờ không quy tắc nào yêu cầu nữa.',
+    'device.seen.rulesGone':
+      'Thiết bị này đã thấy phiên bản {seen} của quy tắc phê duyệt. Bây giờ không có quy tắc nào.',
+    'device.seen.rulesOlder':
+      'Thiết bị này đã thấy phiên bản {seen} của quy tắc phê duyệt. Bây giờ phiên bản cũ hơn là {now} đang có hiệu lực.',
+    'device.seen.rulesOther':
+      'Thiết bị này đã thấy phiên bản {seen} của quy tắc phê duyệt. Bây giờ phiên bản {now} đang có hiệu lực, và nó không nối tiếp phiên bản đó. {name} lưu lúc {at}.',
+    'device.seen.keyOther':
+      'Khóa phê duyệt đã được thay. Nếu không phải bạn làm, hãy báo cho quản trị viên hệ thống.',
+    'device.seen.passkeyNew':
+      'Passkey “{device}” là mới đối với thiết bị này. Passkey được thêm lúc {at}.',
+    'device.seen.maybeCopy':
+      'Thiết bị biết các passkey này, từ “{name}”. Công ty đó đã được chuyển đi hay sao chép chưa?',
+    'device.seen.newCompany':
+      'Các công ty mà thiết bị biết ở đây: {names}. Nếu công ty này đáng lẽ là một trong số đó, tệp công ty đã bị thay đổi.',
+    'device.seen.firstTime':
+      'Thiết bị này xem trang này lần đầu. Từ bây giờ, thiết bị ghi nhớ các passkey và quy tắc phê duyệt, và cảnh báo bạn nếu chúng không còn như đã thấy.',
+    'device.seen.rulesNewer':
+      'Quy tắc phê duyệt đã được thay đổi kể từ lần bạn vào trước. {name} lưu phiên bản {now} lúc {at}.',
+    'device.seen.wentOn':
+      'Tệp ghi rằng {name} đã tiếp tục với một tệp công ty cũ hơn lúc {at}. Lý do được nêu: “{reason}”. Chỉ cần khóa của chủ sở hữu là làm được việc đó, nên điều này không chứng minh đó là ai.',
+    'device.seen.advice':
+      'Đừng phê duyệt gì. Hãy nhờ quản trị viên hệ thống so sánh tệp công ty với bản sao tốt mới nhất của bạn.',
+    'device.seen.comesBack':
+      'Cảnh báo này còn hiện lại cho đến khi mọi việc được làm rõ.',
+    'device.seen.putRight':
+      'Đừng phê duyệt gì cho đến khi khắc phục xong.',
+    'device.seen.how':
+      'Cách khắc phục',
+    'device.seen.howUnsure':
+      'Bạn không tự đưa tệp công ty cũ trở lại? Vậy trước tiên hãy nhờ quản trị viên hệ thống so sánh tệp với bản sao tốt mới nhất của bạn.',
+    'device.seen.revoke':
+      'Thu hồi lại passkey “{device}”',
+    'device.seen.howThen':
+      'Nếu sau đó vẫn còn điều gì khác, trang này sẽ hỏi đó có phải là bạn không.',
+    'device.seen.howElsewhere':
+      'Việc này cần một passkey còn dùng được của bạn. Hãy mở trang này trên thiết bị có passkey đó.',
+    'device.seen.me':
+      'Đó là tôi',
+    'device.seen.notMe':
+      'Không phải tôi',
+    'device.seen.told':
+      'Chủ sở hữu đã xác nhận với tôi',
+    'device.seen.notTold':
+      'Không ai cho tôi biết',
+    'device.seen.known':
+      'Tôi biết công ty này',
+    'device.seen.unknown':
+      'Điều này không đúng',
+    'device.seen.cannot':
+      'Trình duyệt này không lưu gì cho trang này, nên trang không cho bạn biết được những gì đã thay đổi kể từ lần bạn vào trước.',
+    'device.seen.lost':
+      'Không đọc được những gì thiết bị này đã ghi nhớ, nên thiết bị bắt đầu lại. Hãy xem kỹ các passkey bên dưới.',
     'device.title':
       'Thiết bị của bạn',
     'device.who':

@@ -6497,6 +6497,80 @@ export default language({
       '{count} change waits for a passkey. If you didn’t ask for it, discard it.',
     'passkeys.home.waiting.other':
       '{count} changes wait for a passkey. If you didn’t ask for one of them, discard it.',
+    'passkeys.address.originSeen':
+      'Your devices remember by the address what they saw. At a new one they start again and can’t tell you what changed before.',
+    'device.seen.title':
+      'This isn’t what this device saw on {at}',
+    'device.seen.titleNew':
+      'This device doesn’t know this company',
+    'device.seen.recordGone':
+      'There were passkeys. Now no passkey is recorded at all.',
+    'device.seen.recordOther':
+      'The passkeys are others than the ones this device saw.',
+    'device.seen.chainBack':
+      'The record of the passkeys lacks the last thing this device saw in it. It may come from an older company file.',
+    'device.seen.passkeyGone':
+      'The passkey “{device}” is gone.',
+    'device.seen.revokedBack':
+      'The passkey “{device}” was revoked, and now it isn’t. The owner can revoke it again on this page.',
+    'device.seen.codeBack':
+      'An old recovery code works again: one that was used or replaced. The owner can make a new code on this page, and the old one ends.',
+    'device.seen.othersChanged':
+      'Passkeys of other people were taken away, or work again after they were revoked. Ask the owner.',
+    'device.seen.rulesOff':
+      'The approval rules asked for a passkey. Now nothing asks for one.',
+    'device.seen.rulesGone':
+      'This device saw version {seen} of the approval rules. Now there are none.',
+    'device.seen.rulesOlder':
+      'This device saw version {seen} of the approval rules. Now the older version {now} is in force.',
+    'device.seen.rulesOther':
+      'This device saw version {seen} of the approval rules. Now version {now} is in force, and it doesn’t follow from that one. Saved on {at} by {name}.',
+    'device.seen.keyOther':
+      'The approver key was replaced. If you didn’t do that, tell the System admin.',
+    'device.seen.passkeyNew':
+      'The passkey “{device}” is new to this device. It was added on {at}.',
+    'device.seen.maybeCopy':
+      'It knows its passkeys, from “{name}”. Was that company moved or copied?',
+    'device.seen.newCompany':
+      'The companies it knows here: {names}. If this should be one of them, the company file was changed.',
+    'device.seen.firstTime':
+      'This device looks here for the first time. From now on it remembers the passkeys and the approval rules, and warns you if they aren’t as it saw them.',
+    'device.seen.rulesNewer':
+      'The approval rules were changed since your last visit. Version {now} was saved on {at} by {name}.',
+    'device.seen.wentOn':
+      'The file says that {name} went on with an older company file on {at}. Reason given: “{reason}”. The owner’s key is enough for that, so it doesn’t prove who it was.',
+    'device.seen.advice':
+      'Approve nothing. Ask the System admin to compare the company file with your newest good copy.',
+    'device.seen.comesBack':
+      'This warning comes back until it is cleared up.',
+    'device.seen.putRight':
+      'Approve nothing until this is put right.',
+    'device.seen.how':
+      'How to put this right',
+    'device.seen.howUnsure':
+      'You didn’t put an older company file back yourself? Then first ask the System admin to compare the file with your newest good copy.',
+    'device.seen.revoke':
+      'Revoke the passkey “{device}” again',
+    'device.seen.howThen':
+      'If something is still different after that, this page asks whether it was you.',
+    'device.seen.howElsewhere':
+      'This takes a passkey of yours that works. Open this page on the device that has it.',
+    'device.seen.me':
+      'That was me',
+    'device.seen.notMe':
+      'That wasn’t me',
+    'device.seen.told':
+      'The owner confirmed it to me',
+    'device.seen.notTold':
+      'Nobody told me',
+    'device.seen.known':
+      'I know this company',
+    'device.seen.unknown':
+      'That isn’t right',
+    'device.seen.cannot':
+      'This browser keeps nothing for this page, so the page can’t tell you what has changed since your last visit.',
+    'device.seen.lost':
+      'What this device remembered can’t be read, so it starts again. Look through the passkeys below.',
     'device.title':
       'Your device',
     'device.who':
