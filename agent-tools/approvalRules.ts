@@ -86,6 +86,7 @@ import { AgentToolError } from './errors';
 import type { KeptRules } from './keptRules';
 import { keepRules, keptRules } from './keptRules';
 import { loadedDigestOf } from './personCredential';
+import { timeOfAct } from './recordedAct';
 import {
   actionRowVerifies,
   ACTION_SIGNED_FIELDS,
@@ -657,6 +658,8 @@ interface AcceptedFile {
   rulesCopy: string | null;
   /** The file's own version of the rules, if it has any. */
   version: VersionRef | null;
+  /** When: signed with the rest, unlike the row's own `created`. */
+  at: string;
 }
 
 /**
@@ -692,23 +695,25 @@ async function olderFile(
 
   const token = requireApproverToken(fyo);
   const answers = (await fyo.db.getAllRaw(APPROVER_ACTION, {
-    fields: [...ACTION_SIGNED_FIELDS, 'created'],
+    fields: ACTION_SIGNED_FIELDS,
     filters: { action: OLDER_FILE_ACCEPTED },
   })) as Record<string, unknown>[];
-  const accepted = answers.find(({ created: _, ...r }) => {
-    if (!actionRowVerifies(token, r)) return false;
-    const a = JSON.parse(String(r.detail)) as AcceptedFile;
-    return (
-      canonical(a.lacked) === canonical(lacked.links) &&
-      a.rulesCopy === rulesCopy &&
-      stillThat(chain, a.version, preview)
-    );
-  });
+  const [accepted] = answers
+    .filter((r) => actionRowVerifies(token, r))
+    .map((r) => ({
+      ...(JSON.parse(String(r.detail)) as AcceptedFile),
+      by: String(r.approverId),
+    }))
+    .filter(
+      (a) =>
+        canonical(a.lacked) === canonical(lacked.links) &&
+        a.rulesCopy === rulesCopy &&
+        stillThat(chain, a.version, preview)
+    )
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
   return {
     ...{ lacked, own },
-    accepted: accepted
-      ? { at: String(accepted.created), by: String(accepted.approverId) }
-      : null,
+    accepted: accepted ? { at: accepted.at, by: accepted.by } : null,
   };
 }
 
@@ -1713,9 +1718,12 @@ export async function passkeyMode(fyo: Fyo): Promise<boolean> {
   );
 }
 
-/** If this company goes on with an older file: since when. */
+/**
+ * If this company goes on with an older file where no passkey of the owner's
+ * counts: since when. With one that counts, nothing is closed there.
+ */
 export const wentOnWithOlderFile = async (fyo: Fyo): Promise<WentOn | null> =>
-  (await read(fyo)).goneOn ?? null;
+  (await ownerCanSign(fyo)) ? null : (await read(fyo)).goneOn ?? null;
 
 /** For the first passkey to name: null, if there is none that is in force. */
 export async function rulesHead(fyo: Fyo): Promise<VersionRef | null> {
@@ -1994,6 +2002,7 @@ export async function goOnWithOlderFile(
       lacked: state.lacked.links,
       rulesCopy: nameOfCopy(copyOfRules()),
       version,
+      at: timeOfAct(),
     };
     const actionId = await recordApproverAction(
       fyo,

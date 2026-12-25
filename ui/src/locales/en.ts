@@ -6373,7 +6373,7 @@ export default language({
     'passkeys.trouble.fork':
       'The record of the passkeys goes on in two ways, probably because two copies of this company file were in use. No passkey counts until you say on your own device which one stays.',
     'passkeys.trouble.wentOn':
-      'On {at} {name}, with the owner’s key, went on with an older company file. If that wasn’t you, put the right company file back now. Rules can’t be changed in this file, and no passkey added: the newest good copy of the company file brings both back.',
+      'On {at} somebody with the owner’s key (recorded as {name}) went on with an older company file. If that wasn’t you, put the right company file back now. Rules can’t be changed in this file, and no passkey added: the newest good copy of the company file brings both back.',
     'passkeys.trouble.olderFile':
       'This company file has no passkey, but the copy beside it shows that there were some. It is probably an older file. Put the right company file back.',
     'passkeys.trouble.damaged':

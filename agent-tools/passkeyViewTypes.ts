@@ -87,7 +87,8 @@ export interface PasskeyState {
   } | null;
   /**
    * Somebody with the owner's key went on with this file as an older one, and
-   * it still is: when, and who they said they were.
+   * it still is: when, and as whom it is recorded. Null if a passkey of the
+   * owner's counts in it.
    */
   wentOn: { at: string; by: string } | null;
 }

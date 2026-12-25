@@ -110,18 +110,12 @@ export function passkeyTroubles(
     level: 'stop' | 'attention',
     params: Record<string, string> = {}
   ) => out.push({ id, level, words: t(`passkeys.trouble.${id}`, params) });
+  const isOlder = s.damaged?.reason === 'OLDER_FILE';
+  if (s.damaged && !(isOlder && s.wentOn))
+    add(s.fork ? 'fork' : isOlder ? 'olderFile' : 'damaged', 'stop');
   // Known, and it stays so in this file: said once, with what helps.
   if (s.wentOn)
     add('wentOn', 'attention', { at: when(s.wentOn.at), name: s.wentOn.by });
-  else if (s.damaged)
-    add(
-      s.fork
-        ? 'fork'
-        : s.damaged.reason === 'OLDER_FILE'
-        ? 'olderFile'
-        : 'damaged',
-      'stop'
-    );
   if (s.onlyInCopy && !s.wentOn)
     add(s.onlyInCopy.canGoBack ? 'copyHasMore' : 'copyDiffers', 'attention');
   if (s.passkeys.some((p) => p.halfRevoked)) add('halfRevoked', 'attention');

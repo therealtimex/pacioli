@@ -513,6 +513,15 @@ withCompany(
     const { wentOn } = await passkeyState(c.fyo);
     t.equal(wentOn?.by, 'human-1');
     t.ok(Math.abs(Date.now() - Date.parse(wentOn!.at)) < 60_000);
+    await c
+      .knex('ApproverAction')
+      .where({ action: 'older_file_accepted' })
+      .update({ created: '2020-01-01T00:00:00.000Z' });
+    t.deepEqual(
+      (await passkeyState(c.fyo)).wentOn,
+      wentOn,
+      'when: as it was signed'
+    );
 
     // The newer file's copy is never written over, and it finds its own.
     await keepConfirmed(c.fyo);
@@ -578,6 +587,22 @@ withCompany(
     t.equal(await way(), 'passkey', 'the owner can sign here');
     t.equal(await told(() => goOn()), 'PASSKEY_REQUIRED NO_PASSKEY');
     t.equal(await now(), 'before_passkeys');
+    const passkey = {
+      at: new Date().toISOString(),
+      sign: () => {
+        throw new Error('no rules change');
+      },
+    };
+    await goOn({ passkey });
+    t.equal(await now(), 'none');
+    const s = await passkeyState(c.fyo);
+    t.equal(s.wentOn, null, 'not said where the passkey went on with it');
+    // The copy's passkey is told, and can't go back: nothing here names it.
+    t.deepEqual(
+      [s.onlyInCopy?.links, s.onlyInCopy?.canGoBack, s.damaged],
+      [1, false, null]
+    );
+    t.equal((await rulesPage(c.fyo)).noChange, null, 'nor are rules closed');
     beside.keys = null;
     t.equal(await now(), 'none');
     await signer(c, device).save(RULE);

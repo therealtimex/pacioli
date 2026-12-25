@@ -6233,7 +6233,7 @@ export default language({
     'passkeys.trouble.fork':
       'Bản ghi passkey rẽ thành hai hướng, có lẽ vì hai bản sao của tệp công ty này cùng được dùng. Không passkey nào có hiệu lực cho đến khi bạn chọn hướng giữ lại trên thiết bị của mình.',
     'passkeys.trouble.wentOn':
-      'Lúc {at}, {name} đã dùng khóa của chủ sở hữu để tiếp tục với một tệp công ty cũ. Nếu không phải bạn, hãy đưa đúng tệp công ty trở lại ngay. Trong tệp này không sửa được quy tắc và không thêm được passkey: bản sao tốt mới nhất của tệp công ty sẽ có lại cả hai.',
+      'Lúc {at}, có người dùng khóa của chủ sở hữu (ghi nhận là {name}) đã tiếp tục với một tệp công ty cũ. Nếu không phải bạn, hãy đưa đúng tệp công ty trở lại ngay. Trong tệp này không sửa được quy tắc và không thêm được passkey: bản sao tốt mới nhất của tệp công ty sẽ có lại cả hai.',
     'passkeys.trouble.olderFile':
       'Tệp công ty này không có passkey, nhưng bản sao bên cạnh cho thấy đã từng có. Có lẽ đây là tệp cũ hơn. Hãy đưa đúng tệp công ty trở lại.',
     'passkeys.trouble.damaged':

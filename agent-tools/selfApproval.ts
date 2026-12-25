@@ -385,10 +385,15 @@ export const approvalOrigin = async (fyo: Fyo): Promise<string | null> =>
 const withoutNames = (detail: Record<string, unknown>, lists: string[]) => ({
   ...detail,
   ...Object.fromEntries(
-    lists.map((key) => [
-      key,
-      (detail[key] as { name: string }[]).map(({ name: _, ...rest }) => rest),
-    ])
+    lists.map((key) => {
+      const rows = detail[key];
+      if (!Array.isArray(rows))
+        throw new Error(`${key} is no list in what is recorded`);
+      return [
+        key,
+        (rows as { name: string }[]).map(({ name: _, ...rest }) => rest),
+      ];
+    })
   ),
 });
 

@@ -6726,7 +6726,7 @@ export default language({
     'passkeys.trouble.fork':
       'Zapis kluczy dostępu biegnie dwiema drogami, zapewne dlatego, że używano dwóch kopii tego pliku firmy. Żaden klucz się nie liczy, dopóki na własnym urządzeniu nie wskażesz, która droga zostaje.',
     'passkeys.trouble.wentOn':
-      '{at}: {name}, z kluczem właściciela, pracuje dalej ze starszym plikiem firmy. Jeśli to nie Ty, przywróć teraz właściwy plik. W tym pliku nie można zmieniać reguł ani dodać klucza dostępu: jedno i drugie wróci z najnowszą dobrą kopią pliku firmy.',
+      '{at}: ktoś z kluczem właściciela (zapisano: {name}) wybrał dalszą pracę ze starszym plikiem firmy. Jeśli to nie Ty, przywróć teraz właściwy plik. W tym pliku nie można zmieniać reguł ani dodać klucza dostępu: jedno i drugie wróci z najnowszą dobrą kopią pliku firmy.',
     'passkeys.trouble.olderFile':
       'Ten plik firmy nie ma kluczy dostępu, ale kopia obok pokazuje, że były. To pewnie starszy plik. Przywróć właściwy plik firmy.',
     'passkeys.trouble.damaged':

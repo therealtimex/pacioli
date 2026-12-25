@@ -194,6 +194,12 @@ test('360: what is wrong with the passkeys, the worst first', (t) => {
     ['wentOn attention'],
     'known: said once, and no new alarm'
   );
+  const wentOn = { at: '2026-12-25T04:00:00.000Z', by: 'Sample Owner' };
+  t.deepEqual(
+    ids({ damaged: damaged('CHANGED'), wentOn }),
+    ['damaged stop', 'wentOn attention'],
+    'it hides no other damage'
+  );
   t.deepEqual(ids({ damaged: damaged('CHANGED') }), ['damaged stop']);
   t.deepEqual(ids({ onlyInCopy: copy(true) }), ['copyHasMore attention']);
   t.deepEqual(ids({ onlyInCopy: copy(false) }), ['copyDiffers attention']);
