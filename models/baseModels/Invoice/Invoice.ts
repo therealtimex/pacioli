@@ -140,7 +140,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
-import { assertLinesAsApproved } from './returnOfMoved';
+import { assertLinesAsApproved, wentByMovedLines } from './returnOfMoved';
 import {
   assertReturnWithinSale,
   overpaidBy,
@@ -3825,9 +3825,13 @@ export abstract class Invoice extends Transactional {
       // Issue 192: one that lost its line's discount and gave back too much.
       // What is left of the sale is then what settles it: the last return
       // takes that, and the sale and its returns still come to 0.
+      // Issue 384: nor is it one that went by lines an earlier version had
+      // changed: what is left then makes up for that one, more or less.
       if (
-        changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
-        (changed.length && !(await overpaidBy(ret)))
+        changed.length &&
+        !(await wentByMovedLines(ret, original)) &&
+        (changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
+          !(await overpaidBy(ret)))
       ) {
         return null;
       }
@@ -3861,13 +3865,24 @@ export abstract class Invoice extends Transactional {
         )
       )
     );
+    // Pacioli (Spike 04 r2): per account and rate for a Vietnam company.
+    const perRate = isVietnamCompany(this.fyo);
+    // Issue 384: a return by changed lines can have taken more discount than
+    // its line had. Where a line's discount posts on the line's own account,
+    // what it took too much of is given back there, as part of the amount.
+    const tooMuch =
+      perRate &&
+      !this.discountAfterTax &&
+      lineDiscounts.some((own) => own.isNegative());
     if (
       (
         await this.returnTermsDifferences(
           original,
           takes,
           remainingDiscount,
-          lineDiscounts
+          tooMuch
+            ? lineDiscounts.map((d) => (d.isNegative() ? zero : d))
+            : lineDiscounts
         )
       ).length
     ) {
@@ -3894,8 +3909,6 @@ export abstract class Invoice extends Transactional {
         lineAmounts[last === -1 ? lineAmounts.length - 1 : last].add(residue);
     }
 
-    // Pacioli (Spike 04 r2): per account and rate for a Vietnam company.
-    const perRate = isVietnamCompany(this.fyo);
     const taxes = new Map<
       string,
       { account: string; rate: number; amount: Money }
@@ -3917,6 +3930,15 @@ export abstract class Invoice extends Transactional {
     let discount = await postedOwnDiscount(original, this);
     for (const ret of earlier)
       discount = discount.sub(await postedOwnDiscount(ret, this));
+
+    if (tooMuch) {
+      for (const [j, own] of lineDiscounts.entries()) {
+        if (!own.isNegative()) continue;
+        lineAmounts[j] = lineAmounts[j].sub(own);
+        discount = discount.sub(own);
+        lineDiscounts[j] = zero;
+      }
+    }
 
     let idx = 0;
     return {

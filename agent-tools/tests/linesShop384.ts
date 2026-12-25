@@ -50,9 +50,23 @@ export async function shop() {
     await c.post(schemaName, doc.name!);
     return (await c.doc(schemaName, doc.name!)) as Invoice;
   };
+  for (const [name, code, rate] of [
+    ['OUT8', '33311', 8],
+    ['IN10', '1331', 10],
+    ['IN8', '1331', 8],
+  ] as const)
+    await fyo.doc
+      .getNewDoc('Tax', { name, details: [{ account: c.acc(code), rate }] })
+      .sync();
   let n = 0;
   /** `quantity` sold on 5 December at 100,000 in the item list, then posted. */
-  const sell = async (more: Any[] = [{}], quantity = 2, head: Any = {}) => {
+  const sell = async (
+    more: Any[] = [{}],
+    quantity = 2,
+    head: Any = {},
+    /** A supplier's bill instead. */
+    bill = false
+  ) => {
     const rows: Any[] = [];
     for (const row of more) {
       const item = `Món ${++n}`;
@@ -90,11 +104,11 @@ export async function shop() {
       rows.push({ item, quantity, ...own });
     }
     return draft(
-      'SalesInvoice',
+      bill ? 'PurchaseInvoice' : 'SalesInvoice',
       {
-        party: 'KH',
+        party: bill ? 'NCC' : 'KH',
         date: day('2026-12-05'),
-        account: c.acc('131'),
+        account: c.acc(bill ? '331' : '131'),
         ...head,
       },
       rows
@@ -103,17 +117,17 @@ export async function shop() {
   /** Its goods are sent, by the old version unless `now`. */
   const send = async (invoice: Invoice, now = false) => {
     const run = async () => {
-      const from = (await c.doc('SalesInvoice', invoice.name!)) as Invoice;
+      const from = (await c.doc(invoice.schemaName, invoice.name!)) as Invoice;
       const doc = (await from.getStockTransfer()) as StockTransfer;
       await doc.set('date', day('2026-12-07'));
       for (const row of doc.items!) await row.set('location', c.location);
       await doc.sync();
-      await c.post('Shipment', doc.name!);
+      await c.post(doc.schemaName, doc.name!);
     };
     return now ? run() : asBefore(run);
   };
   const note = async (invoice: Invoice, units?: number) => {
-    const from = (await c.doc('SalesInvoice', invoice.name!)) as Invoice;
+    const from = (await c.doc(invoice.schemaName, invoice.name!)) as Invoice;
     const doc = withReturnReason((await from.getReturnDoc()) as Invoice);
     if (units) for (const row of doc.items!) await row.set('quantity', -units);
     await doc.sync();
@@ -140,7 +154,12 @@ export async function shop() {
       () => 'not refused',
       (error: Error) => error.message
     );
-  const putBack = async (names: string[], more: Any = {}, key = TOKEN) =>
+  const putBack = async (
+    names: string[],
+    more: Any = {},
+    key = TOKEN,
+    schemaName = 'SalesInvoice'
+  ) =>
     (await handleApprovalsRequest(
       {
         method: 'POST',
@@ -148,7 +167,7 @@ export async function shop() {
         id: 'put-lines-back',
         query: {},
         body: {
-          invoices: names.map((name) => ({ schemaName: 'SalesInvoice', name })),
+          invoices: names.map((name) => ({ schemaName, name })),
           reason: 'Giá đã đổi',
           approverId: 'Chủ',
           approverKind: 'human',
@@ -160,7 +179,7 @@ export async function shop() {
     )) as Any;
   const list = () => c.read('list_changed_invoices');
   const line = async (invoice: Invoice) => {
-    const [row] = ((await c.doc('SalesInvoice', invoice.name!)) as Invoice)
+    const [row] = ((await c.doc(invoice.schemaName, invoice.name!)) as Invoice)
       .items!;
     return [
       row.rate!.float,

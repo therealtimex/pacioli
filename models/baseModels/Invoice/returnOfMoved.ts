@@ -59,7 +59,10 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
   // A return of everything gives back the right sum, but a part of it can post
   // on the discount account, as the changed line's discount isn't the one
   // charged. Not refused at the till: the sum is right and the customer waits.
-  if (all?.exact && (ret.tillSession || !lines.length)) return;
+  if (all?.exact && (ret.tillSession || !lines.length)) {
+    await assertNothingBelowZero(ret, original);
+    return;
+  }
   if (
     lines.length &&
     (await getPostingGate(ret.fyo)?.canPutLinesBack?.(original))
@@ -69,6 +72,7 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
       original.name!,
       lines
     );
+  if (all) await assertNothingBelowZero(ret, original);
   if (all?.exact) return;
   const charged = lines.length > 0 || !!(await chargedFor(ret));
   // Right in the invoice's currency but not in the books': also after its
@@ -84,6 +88,64 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
       lines,
       false
     );
+}
+
+/**
+ * A return before this one, by the changed lines, can have given back more VAT,
+ * or more of the goods at one tax, than the invoice charged. The rest would
+ * then charge that again, on a return, and in another month than the mistake:
+ * refused, with the return that is wrong and what is still to be given back.
+ */
+async function assertNothingBelowZero(ret: Invoice, original: Invoice) {
+  if (!(await wasMoved(ret, original))) return;
+  const completion = await ret.getReturnCompletion();
+  if (!completion) return;
+  const { fyo } = ret;
+  const none = fyo.pesa(0);
+  const before = await original.getSubmittedReturns(ret);
+  // A return's amounts are negative; those of a rebate's rate are not.
+  const vat = completion.taxes.filter(
+    ({ amount, rate }) =>
+      !amount.isZero() && amount.isNegative() === Number(rate) < 0
+  );
+  let wrong = before.filter((doc) =>
+    (doc.taxes ?? []).some(({ account, rate }) =>
+      vat.some((row) => row.account === account && row.rate === (rate ?? 0))
+    )
+  );
+  if (!vat.length) {
+    const goods = new Map<string, Money>();
+    for (const [j, item] of (ret.items ?? []).entries()) {
+      const net = completion.lineAmounts[j].add(completion.lineDiscounts[j]);
+      goods.set(item.tax ?? '', (goods.get(item.tax ?? '') ?? none).add(net));
+    }
+    const over = [...goods].filter(([, net]) => net.isPositive());
+    if (!over.length) return;
+    wrong = before.filter((doc) =>
+      doc.items!.some((row) => over.some(([tax]) => tax === (row.tax ?? '')))
+    );
+  }
+  if (!wrong.length) wrong = before;
+  const { t } = fyo;
+  const names = wrong.map((doc) => doc.name!).join(', ');
+  const money = (amount: Money) =>
+    fyo.format(amount, ret.fieldMap.grandTotal, ret);
+  const given = before.reduce(
+    (sum, doc) => sum.add((doc.grandTotal ?? none).abs()),
+    none
+  );
+  const open = money((original.grandTotal ?? none).abs().sub(given));
+  const tooMuch = money(vat.reduce((sum, r) => sum.add(r.amount.abs()), none));
+  const begin = vat.length
+    ? t`This return takes all that is left of ${original.name!}, but ${names} gave back ${tooMuch} more VAT than was charged. ${open} is still to be given back.`
+    : t`This return takes all that is left of ${original.name!}, but ${names} gave back more than was charged for its goods. ${open} is still to be given back.`;
+  if ([ret, ...before].some((doc) => doc.tillSession))
+    throw new ReturnNotExactError(
+      t`${begin} Don't give anything back yet: ask your accountant how to record it.`
+    );
+  throw new ReturnNotExactError(
+    t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, ask your accountant first how to give it back. Otherwise cancel it, then return all of these goods in one return.`
+  );
 }
 
 /** Whether the till saved `ret` with this total: that money is paid out. */
@@ -138,6 +200,21 @@ export async function wasMoved(
   const { notes } = await putBackBefore(original);
   const others = await original.getSubmittedReturns(ret);
   return others.some((doc) => notes.has(doc.name!));
+}
+
+/**
+ * Whether `note`, a posted return, went by the changed lines: it stood before
+ * the owner put them back, or they are still changed. Its price, discount or
+ * tax can then differ from the invoice's, and nobody chose that.
+ */
+export async function wentByMovedLines(
+  note: Invoice,
+  original: Invoice
+): Promise<boolean> {
+  const { notes } = await putBackBefore(original);
+  if (notes.has(note.name!)) return true;
+  const moved = await movedInvoice(original);
+  return !!moved && typeof moved !== 'string' && moved.money;
 }
 
 /**
