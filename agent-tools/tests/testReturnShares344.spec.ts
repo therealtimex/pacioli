@@ -333,29 +333,72 @@ test('FIFO: Month end names a return posted before issue 344', async (t) => {
 });
 
 test('a return is named only where its sale took from several receipts', async (t) => {
-  const last = '2026-12-31';
   for (const method of METHODS) {
     const x = await start(method, [100000, 100000, 100000]);
     const [one, two, three] = x.receipts.map((r) => r.name!);
     // 4 of each.
-    const first = await x.sell(3);
-    await x.back(first, 1);
-    const from = (of: string[], to = last) =>
+    const early = await x.back(await x.sell(3), 1);
+    const late = await x.back(await x.sell(5), 1);
+    const from = (of: string[], to = '2026-12-31') =>
       returnsOfMixedSales(x.g.fyo, of, to);
-    if (method === FIFO)
-      t.deepEqual(await from([one, two, three]), [], 'all from the first');
-    const second = await x.sell(5);
-    const back = await x.back(second, 1);
     const all = await from([one, two, three]);
-    t.ok(all.includes(back.name!), `${method}: from two receipts`);
     t.deepEqual(await from([]), []);
     t.deepEqual(await from([one, two, three], '2026-11-30'), [], 'not yet');
-    if (method === AVERAGE)
+    if (method === AVERAGE) {
+      t.deepEqual(all, [early.name], 'not after goods came back');
       t.deepEqual(await from([one, two]), [], 'one of three isn’t there');
-    else {
-      t.deepEqual(all, [back.name], 'only that one');
+    } else {
+      t.deepEqual(all, [late.name], 'the first took of one only');
       t.deepEqual(await from([three]), [], 'nothing of the third was sold');
     }
+  }
+});
+
+test('average cost: rather no return than a wrong one', async (t) => {
+  const at = (time: string) => new Date(`2026-12-${time}`);
+  type Step = (x: Awaited<ReturnType<typeof start>>) => Promise<unknown>;
+  const receive =
+    (time: string, location?: string): Step =>
+    ({ g, a }) =>
+      g.post('PurchaseReceipt', { party: 'NCC', date: at(time) }, [
+        { item: a, location: location ?? g.location, quantity: 4, rate: 1e5 },
+      ]);
+  const sell =
+    (time: string, quantity: number): Step =>
+    ({ g, a }) =>
+      g.post('Shipment', { party: 'KH', date: at(time) }, [
+        { item: a, location: g.location, quantity, rate: 150000 },
+      ]);
+  const found: Step = ({ g, a }) =>
+    g.post(
+      'StockMovement',
+      { movementType: 'MaterialReceipt', date: at('03T09:00:00') },
+      [{ item: a, toLocation: g.location, quantity: 1, rate: 1e5 }]
+    );
+  const [one, two] = [receive('01T09:00:00'), receive('02T09:00:00')];
+  const sale = sell('04T10:00:00', 2);
+  const CASES: [string, boolean, Step[]][] = [
+    ['two receipts at its place', true, [one, two, sale]],
+    ['later the same day', false, [one, sale, receive('04T15:00:00')]],
+    ['at another place', false, [one, receive('02T09:00:00', 'Kho 2'), sale]],
+    ['sold out before', false, [one, sell('01T12:00:00', 4), two, sale]],
+    ['others came in as well', false, [one, two, found, sale]],
+  ];
+  for (const [label, has, steps] of CASES) {
+    const x = await start(AVERAGE, []);
+    const done: Any[] = [];
+    for (const step of steps) done.push(await step(x));
+    const sold = done[steps.indexOf(sale)] as Doc;
+    const back = await x.back(sold, 1, '2026-12-05');
+    const receipts = done
+      .filter((d) => d.schemaName === 'PurchaseReceipt')
+      .map((d) => d.name as string);
+    t.equal(receipts.length, 2);
+    t.deepEqual(
+      await returnsOfMixedSales(x.g.fyo, receipts, '2026-12-31'),
+      has ? [back.name] : [],
+      label
+    );
   }
 });
 

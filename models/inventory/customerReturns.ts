@@ -8,15 +8,56 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { ValuationMethod } from './types';
-import { sourceOf, valuationMethodOf } from './valuation';
+import { sourceOf, valuationMethodOf, valuedEntries } from './valuation';
+import { placeOf } from './wrongAmountsParts';
 
 const dayOf = (date: unknown) => storedCalendarDate(date as string) ?? '';
 
 /**
+ * At average cost: the sales of `sales` that took goods of several receipts,
+ * all of them in `receipts`, with the goods. The average is one item's in one
+ * place, and of what came in since it last had none. Where anything but a
+ * receipt came in, or some went back to a supplier, none is named: rather none
+ * than a wrong one.
+ */
+async function mixedAtAverage(
+  fyo: Fyo,
+  sales: string[],
+  items: string[],
+  receipts: string[],
+  toDate: string
+): Promise<{ sale: string; item: string }[]> {
+  const { Shipment, PurchaseReceipt } = ModelNameEnum;
+  const out: { sale: string; item: string }[] = [];
+  const its = new Map<string, { from: Set<string>; isSure: boolean }>();
+  for (const e of await valuedEntries(fyo, toDate, items)) {
+    const place = placeOf(e);
+    const at = its.get(place) ?? { from: new Set<string>(), isSure: true };
+    its.set(place, at);
+    const isReceipt = e.referenceType === PurchaseReceipt;
+    if (e.quantity > 0) {
+      if (isReceipt) at.from.add(e.referenceName);
+      else at.isSure = false;
+    } else if (e.quantity < 0) {
+      if (isReceipt) at.isSure = false;
+      if (
+        e.referenceType === Shipment &&
+        sales.includes(e.referenceName) &&
+        at.isSure &&
+        at.from.size > 1 &&
+        [...at.from].every((r) => receipts.includes(r))
+      )
+        out.push({ sale: e.referenceName, item: e.item });
+    }
+    // The next average starts anew.
+    if (e.quantity && e.balanceQuantity < 1e-9) its.delete(place);
+  }
+  return out;
+}
+
+/**
  * The returns up to `toDate` of sales that took goods of several receipts, one
- * of `receipts` among them. First in, first out, the sale's lots say so. At
- * average cost only where `receipts` has every receipt of the item by then:
- * rather none than a wrong one.
+ * of `receipts` among them. First in, first out, the sale's lots say so.
  */
 export async function returnsOfMixedSales(
   fyo: Fyo,
@@ -25,15 +66,18 @@ export async function returnsOfMixedSales(
 ): Promise<string[]> {
   if (!receipts.length) return [];
   const { Shipment, StockLedgerEntry, PurchaseReceipt } = ModelNameEnum;
-  const shipments = (await fyo.db.getAllRaw(Shipment, {
-    fields: ['name', 'date', 'returnAgainst'],
-    filters: { submitted: true, cancelled: false },
-    orderBy: 'date',
-    order: 'asc',
-  })) as { name: string; date: string; returnAgainst: string | null }[];
-  const returns = shipments.filter(
-    (s) => s.returnAgainst && dayOf(s.date) <= toDate
-  );
+  const returns = (
+    (await fyo.db.getAllRaw(Shipment, {
+      fields: ['name', 'date', 'returnAgainst'],
+      filters: {
+        submitted: true,
+        cancelled: false,
+        returnAgainst: ['!=', ''],
+      } as Record<string, unknown> as Record<string, boolean>,
+      orderBy: 'date',
+      order: 'asc',
+    })) as { name: string; date: string; returnAgainst: string | null }[]
+  ).filter((r) => r.returnAgainst && dayOf(r.date) <= toDate);
   if (!returns.length) return [];
   const sales = [...new Set(returns.map((r) => r.returnAgainst!))];
   const sold = (await fyo.db.getAllRaw(StockLedgerEntry, {
@@ -50,30 +94,14 @@ export async function returnsOfMixedSales(
     mixed.set(sale, (mixed.get(sale) ?? new Set<string>()).add(item));
   if (valuationMethodOf(fyo) === ValuationMethod.MovingAverage) {
     const items = [...new Set(sold.map((r) => r.item))];
-    const came = (await fyo.db.getAllRaw(StockLedgerEntry, {
-      fields: ['referenceName', 'item', 'date', 'quantity'],
-      filters: { referenceType: PurchaseReceipt, item: ['in', items] },
-    })) as {
-      referenceName: string;
-      item: string;
-      date: string;
-      quantity: number;
-    }[];
-    const dateOf = new Map(shipments.map((s) => [s.name, dayOf(s.date)]));
-    for (const { referenceName: sale, item } of sold) {
-      const from = new Set(
-        came
-          .filter(
-            (c) =>
-              c.item === item &&
-              Number(c.quantity) > 0 &&
-              dayOf(c.date) <= dateOf.get(sale)!
-          )
-          .map((c) => c.referenceName)
-      );
-      if (from.size > 1 && [...from].every((r) => receipts.includes(r)))
-        isMixed(sale, item);
-    }
+    for (const { sale, item } of await mixedAtAverage(
+      fyo,
+      sales,
+      items,
+      receipts,
+      toDate
+    ))
+      isMixed(sale, item);
   } else {
     const ours = new Set(receipts.map((r) => sourceOf(PurchaseReceipt, r)));
     for (const { referenceName: sale, item, lots } of sold) {

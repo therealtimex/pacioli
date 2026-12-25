@@ -541,7 +541,7 @@ const AVERAGE: HouseholdWords = {
 /** Issue 344: two facts, not why an amount is off (customerReturns.ts). */
 const SENT_BACK: HouseholdWords = {
   en: 'Customers sent goods back from sales that took goods of more than one receipt: {returns}. Before version 0.4.59, such goods could come in at a wrong cost.',
-  vi: 'Khách đã trả lại hàng của những lần xuất bán lấy hàng từ nhiều phiếu nhập: {returns}. Trước phiên bản 0.4.59, hàng trả lại như vậy có thể được nhập kho với giá vốn sai.',
+  vi: 'Khách đã trả lại hàng của những lần xuất bán lấy hàng từ nhiều phiếu nhập: {returns}. Trước phiên bản 0.4.59, hàng trả lại như vậy có thể đã được nhập lại kho với giá vốn sai.',
   pl: 'Klienci zwrócili towar ze sprzedaży, która objęła towar z więcej niż jednego przyjęcia: {returns}. Przed wersją 0.4.59 taki towar mógł wrócić do magazynu z błędnym kosztem.',
 };
 const RETURNED: HouseholdWords = {
