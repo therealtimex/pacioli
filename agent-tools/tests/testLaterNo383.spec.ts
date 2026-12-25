@@ -723,6 +723,8 @@ on('the same party and total for seven days', async (t, c, x) => {
   await x.discard(old);
   t.equal((await asked(other)).needsPerson, undefined, 'another day');
   t.equal((await asked()).needsPerson, true, 'the same: without a limit');
+  await daysAgo(c, no, 60);
+  t.equal((await asked()).needsPerson, true, 'also two months later');
 });
 
 on('a list reads the rejections of a type once', async (t, c, x) => {
