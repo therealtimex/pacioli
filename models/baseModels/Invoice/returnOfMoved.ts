@@ -25,6 +25,7 @@ import {
   takesAsApproved,
 } from './approvedLines';
 import type { MovedLine, StoredTerms } from './approvedLines';
+import { chargedNets } from './chargedNets';
 import type { Invoice } from './Invoice';
 import type { LinkedEntries, LinkedEntry, NotCounted } from './linkedEntries';
 import { allTogether, returnOverLimit } from './returnLimit';
@@ -181,10 +182,16 @@ async function assertMakesUpForAll(ret: Invoice, original: Invoice) {
         .trim()
     );
   const way = entry && ` ${entry}`;
+  // After the accountant's entry, "Otherwise" would read as "without one".
+  const cancel = way
+    ? t`If none of that is so, cancel ${names}`
+    : wrong.length > 1
+    ? t`Otherwise cancel them`
+    : t`Otherwise cancel it`;
   throw new ReturnNotExactError(
     wrong.length > 1
-      ? t`${begin} If one of ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} Otherwise cancel them, then return all of these goods in one return.`
-      : t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} Otherwise cancel it, then return all of these goods in one return.`
+      ? t`${begin} If one of ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} ${cancel}, then return all of these goods in one return.`
+      : t`${begin} If ${names} is from an earlier month, or its VAT return is filed, or an e-invoice, a refund or a goods return belongs to it, don't cancel it: ask your accountant first how to give it back.${way} ${cancel}, then return all of these goods in one return.`
   );
 }
 
@@ -193,7 +200,7 @@ const WHY_NOT: Record<NotCounted, string> = {
     'it is linked to another invoice or its return too, and one entry counts for one invoice',
   later: 'its date is after the date of this return',
   otherAccount:
-    "it is on an account other than the invoice's lines and its VAT",
+    "it uses an account that is neither one of the invoice's lines nor its VAT",
   otherAmount: "its VAT isn't what was given back too much, or a part of that",
 };
 
@@ -221,16 +228,38 @@ async function leavesAccounts(
   const { fyo } = ret;
   if (original.isMultiCurrency) return false;
   if ([ret, ...before].some((doc) => doc.tillSession)) return false;
+  const { lines, left, most } = await leftOnAccounts(
+    ret,
+    original,
+    before,
+    entries
+  );
+  let together = fyo.pesa(0);
+  for (const [account, amount] of left)
+    if (lines.has(account)) together = together.add(amount);
+    else if (amount.abs().gt(most)) return true;
+  return together.abs().gt(most);
+}
+
+/**
+ * What the invoice, the returns before and `ret` leave on each account once
+ * `ret` has posted, the accounts of their lines, and what rounding can leave.
+ */
+async function leftOnAccounts(
+  ret: Invoice,
+  original: Invoice,
+  before: Invoice[],
+  entries: LinkedEntry[]
+): Promise<{ lines: Set<string>; left: Map<string, Money>; most: Money }> {
+  const { fyo } = ret;
   const lines = new Set(
     [original, ...before, ret].flatMap((doc) =>
       doc.items!.map((item) => item.account as string)
     )
   );
-  const sums = new Map<string, Money>();
-  const add = (account: string, amount: Money) => {
-    const key = lines.has(account) ? '' : account;
-    sums.set(key, (sums.get(key) ?? fyo.pesa(0)).add(amount));
-  };
+  const left = new Map<string, Money>();
+  const add = (account: string, amount: Money) =>
+    left.set(account, (left.get(account) ?? fyo.pesa(0)).add(amount));
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['account', 'debit', 'credit'],
     filters: {
@@ -241,16 +270,118 @@ async function leavesAccounts(
   })) as { account: string; debit: string; credit: string }[];
   for (const { account, debit, credit } of rows)
     add(account, fyo.pesa(debit).sub(credit));
-  for (const { left } of entries)
-    for (const [account, amount] of left)
+  for (const { left: its } of entries)
+    for (const [account, amount] of its)
       add(account, original.isSales ? amount.neg() : amount);
   const none = fyo.pesa(0);
-  for (const entry of (await ret.getPosting())?.entries ?? [])
-    add(entry.account!, (entry.debit ?? none).sub(entry.credit ?? none));
-  const most = ret.minorUnit.mul(
-    (original.items!.length + 1) * (before.length + 2)
-  );
-  return [...sums.values()].some((sum) => sum.abs().gt(most));
+  // One that waits for its till session has no rows yet.
+  for (const doc of [...before.filter((its) => !its.submitted), ret])
+    for (const entry of (await doc.getPosting())?.entries ?? [])
+      add(entry.account!, (entry.debit ?? none).sub(entry.credit ?? none));
+  const most = ret.minorUnit
+    .mul((original.items!.length + 1) * (before.length + 2))
+    .mul(original.isMultiCurrency ? ret.exchangeRate ?? 1 : 1);
+  return { lines, left, most };
+}
+
+export interface Netted {
+  /** The returns that gave back a wrong amount. */
+  notes: string[];
+  /** `from`: what they were wrong for; `to`: what `ret` makes up for it on. */
+  pairs: {
+    amount: Money;
+    from: string;
+    to: string;
+    /** The two have different taxes: the sales at each are off as well. */
+    taxes: boolean;
+  }[];
+  /** Of the amounts: the invoice's, or the books' where the lines can't tell. */
+  inBooks: boolean;
+}
+
+/**
+ * Where `ret`, the return of all that is left, makes up on one line for what
+ * a return before gave back wrong on another (carryOver): the sums are right,
+ * and the two lines aren't, which the approval says. By the lines' accounts
+ * where nothing says what a changed line charged. Null when none does.
+ */
+export async function nettedLines(ret: Invoice): Promise<Netted | null> {
+  const original = await originalOf(ret);
+  if (!(await movedAtAll(ret, original))) return null;
+  const before = await original.getSubmittedReturns(ret);
+  if (!before.length) return null;
+  type Side = { of: string; tax: string; mine: boolean; left: Money };
+  const sides: Side[] = [];
+  const nets = await chargedNets(original);
+  const inBooks = !nets && (await linesChanged(original));
+  const taxed = new Set(original.items!.map((item) => item.tax ?? '')).size > 1;
+  let most: Money;
+  if (inBooks) {
+    const its = await leftOnAccounts(
+      ret,
+      original,
+      before,
+      (await entriesLinked(ret))?.counted ?? []
+    );
+    most = its.most;
+    for (const of of [...its.lines].sort())
+      sides.push({
+        of,
+        tax: '',
+        mine: ret.items!.some(({ account }) => account === of),
+        left: its.left.get(of) ?? ret.fyo.pesa(0),
+      });
+  } else {
+    most = ret.minorUnit.mul(before.length + 2);
+    const left = (nets ?? (await original.postedBases())).map((net) =>
+      net.abs()
+    );
+    const mine = new Set<number>();
+    const docs = [...before, ret];
+    for (const [at, doc] of docs.entries()) {
+      const bases = await doc.postedBases();
+      const takes = await doc.getReturnTakes(original, docs.slice(0, at));
+      for (const [j, list] of takes.entries())
+        for (const { line, quantity } of list) {
+          if (doc === ret) mine.add(line);
+          const units = Math.abs(doc.items![j].quantity ?? 0);
+          left[line] = left[line].sub(bases[j].abs().mul(quantity).div(units));
+        }
+    }
+    for (const [line, item] of original.items!.entries())
+      sides.push({
+        of: `${item.item!} (${item.account!})`,
+        tax: item.tax ?? '',
+        mine: mine.has(line),
+        left: left[line],
+      });
+  }
+  const pairs: Netted['pairs'] = [];
+  // With the same tax first, as carryOver does.
+  const both = sides.flatMap((a) => sides.map((b) => [a, b] as const));
+  const same = both.filter(([a, b]) => a.tax === b.tax);
+  for (const [a, b] of [...same, ...both.filter((x) => !same.includes(x))]) {
+    if (!a.left.isPositive() || !b.left.isNegative()) continue;
+    const amount = a.left.lt(b.left.abs()) ? a.left : b.left.abs();
+    if (amount.lte(most)) continue;
+    a.left = a.left.sub(amount);
+    b.left = b.left.add(amount);
+    const [from, to] = a.mine && !b.mine ? [b, a] : [a, b];
+    pairs.push({
+      amount,
+      from: from.of,
+      to: to.of,
+      taxes: inBooks ? taxed : a.tax !== b.tax,
+    });
+  }
+  if (!pairs.length) return null;
+  const { notes } = await putBackBefore(original);
+  const wrong = before.filter((doc) => notes.has(doc.name!));
+  return {
+    notes: (wrong.length ? wrong : before).map((doc) => doc.name!),
+    pairs,
+    inBooks,
+  };
 }
 
 /** Whether the till saved `ret` with these goods and total: it is paid out. */

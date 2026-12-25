@@ -12,6 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { approvalsPostingGate } from '../postingGate';
+import { returnNote } from '../returnNote';
 import { closingTest, returnsCompany } from './returnsWithin';
 import {
   Case,
@@ -145,7 +146,7 @@ for (const its of CASES)
       );
       t.match(
         words,
-        /earlier month, or its VAT return is filed.*ask your accountant first.*Otherwise cancel it, then return all/,
+        /earlier month, or its VAT return is filed.*ask your accountant first.*(Otherwise cancel it|If none of that is so, cancel [SP]INV-\d+), then return all/,
         'what to ask before it is cancelled, and the way on'
       );
       await s.post(c.invoice.schemaName, note, 'cancel');
@@ -286,6 +287,67 @@ closingTest('outside Vietnam the discount has its own account', async (t) => {
     }
   } finally {
     Doc.prototype.submit = submit;
+  }
+});
+
+test('a wrong return of one item, made up for on another', async (t) => {
+  const s = await shop();
+  for (const [other, wrong] of [
+    ['5113', true],
+    ['5111', true],
+    ['5113', false],
+  ] as const) {
+    const c = await changed(
+      s,
+      {
+        name: 'a price',
+        rows: [
+          { tax: OUT10 },
+          { tax: OUT10, rate: String(typed), account: s.acc(other) },
+        ],
+        change: (its, invoice) =>
+          wrong ? price(its, invoice) : Promise.resolve(),
+      },
+      false
+    );
+    const [goods, repair] = c.invoice.items!;
+    const note = await nobodyCan(async () => {
+      const { name } = await s.write('create_draft_credit_note', {
+        invoiceType: 'SalesInvoice',
+        invoice: c.invoice.name,
+        date: '2026-12-08',
+        returnReason: 'Khách trả',
+        lines: [{ item: goods.item, quantity: 3 }],
+      });
+      await s.post('SalesInvoice', name);
+      return name as string;
+    });
+    c.notes.push(note);
+    if (wrong) t.equal(await c.putBack(), null);
+    const rest = await s.note(c.invoice);
+    const said = await returnNote(rest);
+    const label = `${other}, ${wrong ? 'a wrong one' : 'a right one'} before`;
+    t.equal(rest.grandTotal!.float, wrong ? -478500 : -330000, label);
+    if (!wrong) {
+      t.equal(said, null, `${label}: nothing to say`);
+      continue;
+    }
+    const names = [
+      note,
+      `${goods.item!} (${goods.account!})`,
+      `${repair.item!} (${repair.account!})`,
+    ];
+    for (const [l, amount] of [
+      ['en', '135,000'],
+      ['vi', '135.000'],
+      ['pl', '135\u00a0000'],
+    ] as const) {
+      const at = [...names, amount].map((its) => said!.words[l].indexOf(its));
+      t.ok(
+        at.every((i, j) => i >= 0 && (!j || i > at[j - 1])),
+        `${label}: the approval says what is on the wrong one: ${l}`
+      );
+    }
   }
 });
 

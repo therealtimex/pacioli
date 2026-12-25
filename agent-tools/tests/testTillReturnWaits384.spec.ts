@@ -163,6 +163,12 @@ test('a session that was closed, or approved, before the update', async (t) => {
     await change(sale, { rate: 55000 });
     const page = await c.pageOf(batch);
     t.notOk(page.till?.heldReturns, 'the batch is not one to reject');
+    const said = page.returnNotes?.find((n: Any) => n.name === paid);
+    if (!approved) {
+      t.match(said?.words.en, /paid the right amount.*can't post yet/);
+      t.match(said?.words.vi, /đã hoàn đúng số tiền.*trang Hóa đơn bị thay/);
+      t.match(said?.words.pl, /w prawidłowej kwocie.*„Zmienione faktury”/);
+    }
     if (approved) {
       const stopped = JSON.stringify(await c.post(batch));
       t.match(stopped, /gave back the right amount/, 'posting says why');

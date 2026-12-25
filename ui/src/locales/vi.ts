@@ -10744,7 +10744,7 @@ export default language({
     'till.refusal.SESSION_HOLDS_TAX_SALE':
       'Ca này có một giao dịch bán dùng thuế mua vào, không thể ghi sổ. Trang của ca cho biết giao dịch nào và cần làm gì.',
     'till.refusal.SESSION_RETURN_WAITS':
-      'Chưa đóng ca được. Phiếu trả {invoice} đã hoàn đúng số tiền, nhưng một phiên bản Pacioli trước đã làm thay đổi giá trên giao dịch gốc {sale} sau khi giao dịch đó đã ghi sổ. Chủ cửa hàng khôi phục các dòng của {sale} trên trang Hóa đơn bị thay đổi. Sau đó đóng ca lại: phiếu {invoice} giữ nguyên, không phải trả tiền lần nữa.',
+      'Chưa đóng ca được. Phiếu trả {invoice} đã hoàn đúng số tiền, nhưng một phiên bản Pacioli trước đã làm thay đổi các dòng của giao dịch gốc {sale} sau khi giao dịch đó đã ghi sổ. Chủ cửa hàng cần khôi phục các dòng của {sale} trên trang Hóa đơn bị thay đổi. Sau đó đóng ca lại: phiếu {invoice} giữ nguyên, không phải trả tiền lần nữa.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ca này có phiếu trả hàng của một giao dịch đã thanh toán bằng điểm thưởng, Pacioli chưa thể ghi sổ. Hãy mở trang của ca để xem cần làm gì. Chưa có gì được ghi sổ.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

@@ -13,7 +13,9 @@ import {
   allGivenBack,
   chargedFor,
   entriesLinked,
+  nettedLines,
   rightTotal,
+  waitsForLines,
 } from 'models/baseModels/Invoice/returnOfMoved';
 import type { NotCounted } from 'models/baseModels/Invoice/linkedEntries';
 import { getPostingGate } from 'models/posting/gate';
@@ -49,6 +51,32 @@ function moneyIn(amount: Money, currency: string, lang: Lang): string {
   return `${grouped}${its ? `${decimal}${its}` : ''}`;
 }
 
+/** What the till paid too much or too little: the last return makes up for it. */
+const LATER: ReturnNote['words'] = {
+  en: "The session can still post. Don't pay out or record the difference while more of this sale can come back: the last return makes up for it. If nothing more comes back, ask your accountant how to record it.",
+  vi: 'Ca vẫn ghi sổ được. Khi hàng của giao dịch này còn có thể được trả lại, đừng trả thêm hay ghi sổ phần chênh lệch: phiếu trả cuối cùng sẽ bù phần đó. Nếu không còn hàng nào được trả lại, hãy hỏi kế toán cách ghi nhận.',
+  pl: 'Zmianę kasy nadal można zaksięgować. Dopóki z tej sprzedaży może jeszcze coś wrócić, nie wypłacaj ani nie księguj tej różnicy: wyrówna ją ostatni zwrot. Jeśli nic więcej nie wróci, zapytaj księgowego, jak ją zapisać.',
+};
+
+/** A wrong return is made up for on another line (nettedLines). */
+const NETTED: Record<
+  Lang,
+  (
+    amount: string,
+    notes: string,
+    from: string,
+    to: string,
+    taxes: boolean
+  ) => string
+> = {
+  en: (amount, notes, from, to, taxes) =>
+    `The total and the tax are right, but ${notes} gave back a wrong amount for ${from}, and this return makes up for it on ${to}: ${amount} is on the wrong one of the two${taxes ? ', also in the amounts before tax at each tax rate' : ''}. Ask your accountant to correct it.`,
+  vi: (amount, notes, from, to, taxes) =>
+    `Tổng tiền và thuế đúng, nhưng ${notes} đã hoàn sai số tiền của ${from}, và phiếu này bù lại trên ${to}: ${amount} đang nằm sai ở một trong hai mục này${taxes ? ', kể cả trong số tiền trước thuế theo từng thuế suất' : ''}. Hãy nhờ kế toán điều chỉnh.`,
+  pl: (amount, notes, from, to, taxes) =>
+    `Suma i podatek są prawidłowe, ale w ${notes} oddano złą kwotę za ${from}, a ten zwrot wyrównuje ją na ${to}: ${amount} jest w złej z tych dwóch pozycji${taxes ? ', także w kwotach przed podatkiem dla każdej stawki' : ''}. Poproś księgowego o korektę.`,
+};
+
 const NOT_COUNTED: Record<
   Lang,
   (entry: string, notes: string, why: string) => string
@@ -72,7 +100,7 @@ const WHY_NOT: Record<NotCounted, ReturnNote['words']> = {
     pl: 'ma datę późniejszą niż ten zwrot',
   },
   otherAccount: {
-    en: "it is on an account other than the invoice's lines and its VAT",
+    en: "it uses an account that is neither one of the invoice's lines nor its VAT",
     vi: 'bút toán có tài khoản khác với tài khoản các dòng và thuế GTGT của hóa đơn',
     pl: 'jest na koncie innym niż konta pozycji faktury i jej VAT',
   },
@@ -89,26 +117,48 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   const ret = doc as Invoice;
   const books = String(doc.fyo.singles.SystemSettings?.currency ?? '');
   const currency = ret.currency || books;
-  const money = (amount: Money): ReturnNote['words'] => {
+  const money = (amount: Money, its = currency): ReturnNote['words'] => {
     const named = (lang: Lang) =>
-      `${moneyIn(amount, currency, lang)}${
-        currency === books ? '' : ` ${currency}`
+      `${moneyIn(amount, its, lang)}${
+        currency === books ? '' : ` ${its}`
       }`;
     return { en: named('en'), vi: named('vi'), pl: named('pl') };
   };
   const invoice = ret.returnAgainst!;
   const { schemaName } = doc;
+  if (ret.tillSession && (await waitsForLines(ret)))
+    return {
+      kind: 'charged',
+      schemaName,
+      invoice,
+      words: {
+        en: `The till paid the right amount for this return, but it can't post yet: an earlier version of Pacioli changed the lines of ${invoice} after it had posted. The owner puts them back on the page Changed invoices. Then it can be approved.`,
+        vi: `Quầy đã hoàn đúng số tiền cho phiếu trả này, nhưng chưa ghi sổ được: một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Chủ cửa hàng cần khôi phục các dòng đó trên trang Hóa đơn bị thay đổi, sau đó mới duyệt được.`,
+        pl: `Kasa wypłaciła ten zwrot w prawidłowej kwocie, ale nie można go jeszcze zaksięgować: wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Właściciel musi je przywrócić na stronie „Zmienione faktury”. Potem można go zatwierdzić.`,
+      },
+    };
   const sums = await allGivenBack(ret);
   // All of it, and exactly what was charged: nothing to compare.
   if (sums?.given.eq(sums.total)) {
     const linked = await entriesLinked(ret);
-    if (!linked || !(linked.counted.length || linked.not.length)) return null;
-    const its = linked.counted.map(({ name }) => name).join(', ');
-    const of = [...new Set(linked.counted.flatMap((e) => e.notes))].join(', ');
+    const netted = await nettedLines(ret);
+    if (!netted && !linked?.counted.length && !linked?.not.length) return null;
+    const { counted, not } = linked ?? { counted: [], not: [] };
+    const its = counted.map(({ name }) => name).join(', ');
+    const of = [...new Set(counted.flatMap((e) => e.notes))].join(', ');
     const say = (lang: Lang, counts: string) =>
       [
         ...(its ? [counts] : []),
-        ...linked.not.map((e) =>
+        ...(netted?.pairs ?? []).map(({ amount, from, to, taxes }) =>
+          NETTED[lang](
+            money(amount, netted!.inBooks ? books : currency)[lang],
+            netted!.notes.join(', '),
+            from,
+            to,
+            taxes
+          )
+        ),
+        ...not.map((e) =>
           NOT_COUNTED[lang](e.name, e.notes.join(', '), WHY_NOT[e.why][lang])
         ),
       ].join(' ');
@@ -119,7 +169,9 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
       words: {
         en: say(
           'en',
-          `This return counts ${its}, the journal entry that corrects the VAT of ${of}. Without it, the amounts would be different. Check that entry before you approve this return, and don't cancel it afterwards.`
+          counted.length > 1
+            ? `This return counts ${its}, the journal entries that correct the VAT of ${of}. Without them, the amounts would be different. Check those entries before you approve this return, and don't cancel them afterwards.`
+            : `This return counts ${its}, the journal entry that corrects the VAT of ${of}. Without it, the amounts would be different. Check that entry before you approve this return, and don't cancel it afterwards.`
         ),
         vi: say(
           'vi',
@@ -127,7 +179,9 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
         ),
         pl: say(
           'pl',
-          `Ten zwrot uwzględnia ${its}, czyli zapis korygujący VAT z ${of}. Bez niego kwoty byłyby inne. Sprawdź ten zapis, zanim zatwierdzisz zwrot, i nie anuluj go później.`
+          counted.length > 1
+            ? `Ten zwrot uwzględnia ${its}, czyli zapisy korygujące VAT z ${of}. Bez nich kwoty byłyby inne. Sprawdź te zapisy, zanim zatwierdzisz zwrot, i nie anuluj ich później.`
+            : `Ten zwrot uwzględnia ${its}, czyli zapis korygujący VAT z ${of}. Bez niego kwoty byłyby inne. Sprawdź ten zapis, zanim zatwierdzisz zwrot, i nie anuluj go później.`
         ),
       },
     };
@@ -153,16 +207,16 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
     const paid = (ret.grandTotal ?? doc.fyo.pesa(0)).abs();
     const off = paid.sub(right);
     if (off.isZero()) return null;
-    const [was, due, by] = [paid, right, off.abs()].map(money);
+    const [was, due, by] = [paid, right, off.abs()].map((its) => money(its));
     const more = off.isPositive();
     return {
       kind: 'charged',
       schemaName,
       invoice,
       words: {
-        en: `The till has already paid this return out: ${was.en}. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${due.en} was charged for these goods, discount and tax included, so the customer was paid ${by.en} too ${more ? 'much' : 'little'}. The session can still post: ask your accountant how to record the difference.`,
-        vi: `Quầy đã trả ${was.vi} cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${due.vi}, đã gồm chiết khấu và thuế, nên khách được hoàn ${more ? 'thừa' : 'thiếu'} ${by.vi}. Ca vẫn ghi sổ được: hãy hỏi kế toán cách ghi nhận phần chênh lệch.`,
-        pl: `Kasa już wypłaciła ten zwrot: ${was.pl}. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${due.pl}, z rabatem i podatkiem, więc klient dostał o ${by.pl} za ${more ? 'dużo' : 'mało'}. Zmianę kasy nadal można zaksięgować: zapytaj księgowego, jak zapisać różnicę.`,
+        en: `The till has already paid this return out: ${was.en}. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${due.en} was charged for these goods, discount and tax included, so the customer was paid ${by.en} too ${more ? 'much' : 'little'}. ${LATER.en}`,
+        vi: `Quầy đã trả ${was.vi} cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${due.vi}, đã gồm chiết khấu và thuế, nên khách được hoàn ${more ? 'thừa' : 'thiếu'} ${by.vi}. ${LATER.vi}`,
+        pl: `Kasa już wypłaciła ten zwrot: ${was.pl}. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${due.pl}, z rabatem i podatkiem, więc klient dostał o ${by.pl} za ${more ? 'dużo' : 'mało'}. ${LATER.pl}`,
       },
     };
   }
@@ -172,9 +226,9 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
       schemaName,
       invoice,
       words: {
-        en: `The till has already paid this return out. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${amount.en} was charged for these goods, before discount and tax. With the discount and the tax on the receipt, that is what the customer should have been paid. If they were paid something else, the session can still post: ask your accountant about the difference.`,
-        vi: `Quầy đã trả tiền cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${amount.vi}, trước chiết khấu và thuế. Tính thêm chiết khấu và thuế trên biên lai, đó là số tiền khách phải được hoàn. Nếu khách đã nhận số khác, ca vẫn ghi sổ được: hãy hỏi kế toán về phần chênh lệch.`,
-        pl: `Kasa już wypłaciła ten zwrot. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${amount.pl}, przed rabatem i podatkiem. Po uwzględnieniu rabatu i podatku z paragonu tyle klient powinien był dostać. Jeśli dostał inną kwotę, zmianę kasy nadal można zaksięgować: o różnicę zapytaj księgowego.`,
+        en: `The till has already paid this return out. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${amount.en} was charged for these goods, before discount and tax. With the discount and the tax on the receipt, that is what the customer should have been paid. If they were paid something else: ${LATER.en}`,
+        vi: `Quầy đã trả tiền cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${amount.vi}, trước chiết khấu và thuế. Tính thêm chiết khấu và thuế trên biên lai, đó là số tiền khách phải được hoàn. Nếu khách đã nhận số khác: ${LATER.vi}`,
+        pl: `Kasa już wypłaciła ten zwrot. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${amount.pl}, przed rabatem i podatkiem. Po uwzględnieniu rabatu i podatku z paragonu tyle klient powinien był dostać. Jeśli dostał inną kwotę: ${LATER.pl}`,
       },
     };
   // Its refusal says that the owner puts them back.

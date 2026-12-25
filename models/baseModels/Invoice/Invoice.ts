@@ -2563,7 +2563,8 @@ export abstract class Invoice extends Transactional {
       }));
     };
 
-    const byNets = !!completion.completion.stranded;
+    // Worked out by nets (netsToReturn): there, also when it is 0.
+    const byNets = completion.completion.stranded !== undefined;
     const state = newAllocation(await basesAsLines(original));
     for (const ret of earlier) {
       allocateReturnLines(state, await basesAsLines(ret));
@@ -4219,7 +4220,8 @@ export abstract class Invoice extends Transactional {
     const remainder = await this.remainderTest(original);
     // Issue 384: a return before used up a line's discount, so the completion
     // left none. Only where the owner put the lines back since: elsewhere the
-    // invoice's line can have a discount that it never gave.
+    // invoice's line can have a discount that it never gave. With no return
+    // before the lines were put back, none used it up.
     const usedUp =
       items.some((item) => item._replacedDiscount?.by.isZero()) &&
       (await putBackBefore(original)).notes.size > 0;

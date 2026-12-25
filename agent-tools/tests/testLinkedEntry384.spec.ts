@@ -8,9 +8,10 @@
 import test from 'tape';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withReturnReason } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { returnNote } from '../returnNote';
-import { Case, changed, shop, Shop, tax, typed } from './linesShop384';
-import { Any, closeAll } from './vatCompany287';
+import { Case, changed, price, shop, Shop, tax, typed } from './linesShop384';
+import { Any, closeAll, TOKEN } from './vatCompany287';
 import { day } from './vatGoods287';
 
 const CASES: (Case & { entry: number; code: string })[] = [
@@ -57,14 +58,16 @@ async function entry(
 ) {
   const sale = c.invoice.isSales;
   const line = from || c.invoice.items!.at(-1)!.account!;
-  const [debit, credit] = sale ? [line, s.acc(code)] : [s.acc(code), line];
+  // Below 0: the other way round.
+  const [debit, credit] =
+    sale === amount > 0 ? [line, s.acc(code)] : [s.acc(code), line];
   const { name, draft } = await s.write('create_draft_journal_entry', {
     date,
     entryType: 'Journal Entry',
     userRemark: 'VAT given back that was never charged',
     lines: [
-      { account: debit, debit: String(amount) },
-      { account: credit, credit: String(amount) },
+      { account: debit, debit: String(Math.abs(amount)) },
+      { account: credit, credit: String(Math.abs(amount)) },
     ],
     ...(link
       ? {
@@ -87,7 +90,7 @@ for (const its of CASES)
     const words = await s.refusal(s.note(c.invoice));
     t.match(
       words,
-      /accountant can put that VAT right with a journal entry .* linked to /,
+      /accountant can put that VAT right with a journal entry .* linked to .*If none of that is so, cancel [SP]INV-\d+, then/,
       'the refusal names it'
     );
     const name = await entry(s, c, its.code, its.entry);
@@ -103,6 +106,76 @@ for (const its of CASES)
     c.notes.push(rest.name!, name);
     t.deepEqual(await c.left(), [], 'every account at 0');
   });
+
+test('an entry cancelled or posted after the approval', async (t) => {
+  const s = await shop();
+  const approve = async (name: string) => {
+    const { approval } = await s.write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name,
+    });
+    await decideApproval(
+      s.fyo,
+      approval.id,
+      {
+        decision: 'approve',
+        approverId: 'Chủ',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      TOKEN
+    );
+  };
+  const submit = (name: string) =>
+    s.write('submit_document', { schemaName: 'SalesInvoice', name });
+  const stands = async (name: string) =>
+    !(await s.doc('SalesInvoice', name)).submitted;
+
+  const gone = await changed(s, CASES[0], true);
+  await gone.putBack();
+  const first = await entry(s, gone, '33311', 10000);
+  const rest = await s.note(gone.invoice);
+  await approve(rest.name!);
+  await s.post('JournalEntry', first, 'cancel');
+  t.match(
+    await s.refusal(submit(rest.name!)),
+    /more VAT than was charged/,
+    'cancelled after the approval: the return is refused'
+  );
+  t.ok(await stands(rest.name!), 'and nothing posted');
+
+  // The wrong return gave back too little VAT here, not too much.
+  const its = { name: 'a price', rows: [{ tax: 'VAT-10-OUT' }], change: price };
+  const later = await changed(s, its, true);
+  await later.putBack();
+  const second = await s.note(later.invoice);
+  await approve(second.name!);
+  const its4500 = await entry(s, later, '33311', -4500);
+  t.match(
+    await s.refusal(submit(second.name!)),
+    /would not post what approval .* covers/,
+    'one that changes its VAT, posted after the approval: not on that one'
+  );
+  t.ok(await stands(second.name!), 'and nothing posted');
+  const asked = (await s.doc('SalesInvoice', second.name!)) as Invoice;
+  t.ok((await returnNote(asked))?.words.en.includes(its4500), 'it is named');
+  await approve(second.name!);
+  await submit(second.name!);
+  later.notes.push(second.name!, its4500);
+  t.deepEqual(await later.left(), [], 'approved again: every account at 0');
+
+  const twice = await changed(s, CASES[0], true);
+  await twice.putBack();
+  const one = await entry(s, twice, '33311', 10000);
+  const last = await s.note(twice.invoice);
+  await approve(last.name!);
+  await entry(s, twice, '33311', 10000);
+  await submit(last.name!);
+  const done = (await s.doc('SalesInvoice', last.name!)) as Invoice;
+  t.equal(-done.grandTotal!.float, twice.open, 'a second for the same VAT');
+  twice.notes.push(last.name!, one);
+  t.deepEqual(await twice.left(), [], 'counts for nothing: as approved');
+});
 
 test('no other entry counts', async (t) => {
   const s = await shop();
@@ -126,9 +199,9 @@ test('no other entry counts', async (t) => {
   const much = await entry(s, c, '33311', 10001);
   await refused('more VAT than was given too much', much, /^its VAT isn't/);
   const owed = await entry(s, c, '33311', 10000, { from: s.acc('131') });
-  await refused("on the customer's account", owed, /^it is on an account/);
+  await refused("on the customer's account", owed, /^it uses an account/);
   const third = await entry(s, c, '33311', 10000, { from: s.acc('711') });
-  await refused('on an account of nobody', third, /^it is on an account/);
+  await refused('on an account of nobody', third, /^it uses an account/);
 
   const other = await changed(s, its, true);
   const both = await entry(s, c, '33311', 10000, { also: other.notes[0] });
