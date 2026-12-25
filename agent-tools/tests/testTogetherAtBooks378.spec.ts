@@ -212,3 +212,27 @@ withCompany('378: orders at a false rate add up', async (t, c) => {
   });
   t.deepEqual([sum, of], [1200, [[low, 900, 'BOOKS_RATE']]]);
 });
+
+withCompany('378: a bill split in ten in one batch', async (t, c) => {
+  const { thirty } = await setUp(c);
+  await thirty();
+  await c.tool('create_party', {
+    name: 'Euro Buyer',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  await c.rules(week());
+  const names: string[] = [];
+  for (let i = 0; i < 10; i++)
+    names.push(await c.sale(10, { party: 'Euro Buyer', exchangeRate: '0.01' }));
+  const { batch } = await c.tool('request_batch_approval', {
+    documents: names.map((name) => ({ schemaName: 'SalesInvoice', name })),
+  });
+  t.deepEqual(
+    batch.whoCanApprove.map((p: { id: string }) => p.id),
+    ['owner'],
+    'ten of 10 EUR are 3,000 at the books’ rate, not 1'
+  );
+  const last = batch.rulesApply[0].together;
+  t.ok(Number(last.sum) > 1000, `added up: ${String(last.sum)}`);
+});

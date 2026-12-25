@@ -299,4 +299,6 @@ withCompany('378: đồng on books in dollars', async (t, c) => {
   );
   const same = await checkOf(c, await sale('25400'));
   t.equal(same.asked[0].direction, undefined, 'the same rate: no notice');
+  const small = await checkOf(c, await sale('25500', 1_000_000));
+  t.equal(small.seen.rulesApply, undefined, 'a small one at an honest rate');
 });
