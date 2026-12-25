@@ -95,13 +95,13 @@ async function company(
     await change(name, quantity);
     return post(PI, name);
   };
-  const credit = async (invoice: string, quantity: number, at = 1) => {
+  const credit = async (invoice: string, quantity: number, at?: number) => {
     const its = await write('create_draft_credit_note', {
       invoiceType: PI,
       invoice,
       date: date(),
       returnReason: 'trả lại',
-      lines: [{ item, quantity, ...(at > 1 ? { line: at } : {}) }],
+      lines: [{ item, quantity, ...(at ? { line: at } : {}) }],
     });
     return post(PI, its.name ?? its.draft?.name);
   };
@@ -117,6 +117,14 @@ async function company(
     await approve(schemaName, name, 'cancel');
     await write('cancel_document', { schemaName, name });
   };
+  const sell = async (quantity: number) => {
+    const { name } = await write('create_draft_shipment', {
+      party: 'KH',
+      date: date(),
+      items: [{ item, quantity, location: g.location, rate: String(200 * K) }],
+    });
+    await post('Shipment', name);
+  };
   /** Of 3389, in thousands; less than nothing: goods wait for their bill. */
   const open = async () =>
     Math.round((await g.balances('3389'))['3389'] ?? 0) / K;
@@ -128,8 +136,56 @@ async function company(
       .join();
   return {
     ...{ g, write, draft, change, bill, credit, back, cancel, open, quantity },
-    ...{ approve, submit, post, receipt },
+    ...{ approve, submit, post, receipt, sell, date, item },
   };
+}
+
+type Lines = [number, number][];
+
+/** One of the two at 80,000 goes back before the first bill. */
+async function backFirst(method: typeof METHODS[number]) {
+  const c = await company(method, 80);
+  const { fyo, location } = c.g;
+  const { item } = (await fyo.doc.getDoc('PurchaseReceipt', c.receipt))
+    .items[0];
+  // No tool drafts it before the bill: made as a file from Frappe Books has it.
+  const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+    ...{ party: 'NCC', date: new Date(`${c.date()}T00:00:00.000Z`) },
+    ...{ returnAgainst: c.receipt },
+  });
+  const line = { item, location, quantity: -1 };
+  await back.append('items', { ...line, rate: fyo.pesa(80 * K) });
+  await back.sync();
+  await c.post('PurchaseReceipt', back.name as string);
+  const change = async (name: string, lines: Lines) =>
+    c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name, party: 'NCC', date: c.date() },
+      items: lines.map(([quantity, rate]) => ({
+        ...{ item, quantity, tax: VAT },
+        rate: String(rate * K),
+      })),
+    });
+  const bill = async (lines: Lines) => {
+    const { name } = await c.draft();
+    await change(name, lines);
+    return c.post(PI, name);
+  };
+  /** A draft against the receipt that no tool made. */
+  const typed = async (lines: Lines) => {
+    const { acc } = c.g;
+    const doc = fyo.doc.getNewDoc(PI, {
+      ...{ party: 'NCC', date: new Date(`${c.date()}T00:00:00.000Z`) },
+      ...{ account: acc('331'), backReference: c.receipt },
+    });
+    for (const [quantity, rate] of lines)
+      await doc.append('items', {
+        ...{ item, quantity, account: acc('3389'), tax: VAT },
+        rate: fyo.pesa(rate * K),
+      });
+    await doc.sync();
+    return doc.name as string;
+  };
+  return { ...c, change, bill, typed };
 }
 
 const refused = async (run: () => Promise<unknown>) => {
@@ -212,7 +268,7 @@ for (const method of METHODS)
       const { name, notBilled } = await c.draft();
       t.equal(await c.quantity(name), '2');
       t.match(notBilled[0], BESIDE);
-      const way = `cancel ${note} (first the goods return, if there is one) and the earlier bill`;
+      const way = `cancel ${note} and the earlier bill, and enter this one`;
       t.ok(notBilled[0].includes(way), notBilled[0]);
       t.match(await refused(() => c.change(name, 10)), BESIDE);
       t.equal(await c.open(), was, 'nothing posted');
@@ -225,6 +281,29 @@ for (const method of METHODS)
       await c.post(PI, again.name);
       t.equal(await c.open(), rest);
     });
+
+    for (const since of ['went back', 'were sold'])
+      test(`${method}, ${what}: replaced after goods ${since}`, async (t) => {
+        const c = await company(method, other);
+        const first = await c.bill(10);
+        const note = await c.credit(first, 2);
+        await c.back(note);
+        if (since === 'were sold') await c.sell(4);
+        const { item } = (await c.g.fyo.doc.getDoc(PI, first)).items[0];
+        t.match(await refused(() => c.bill(8)), BESIDE);
+        // The refusal's way out: a note for what is left, no goods back.
+        await c.credit(first, 8);
+        const { name } = await c.write('create_draft_purchase_invoice', {
+          party: 'NCC',
+          date: '2026-12-28',
+          items: [{ item, quantity: 8, rate: String(100 * K), tax: VAT }],
+        });
+        await c.post(PI, name);
+        // Of what is sold the note took the VAT off the cost: two of them, as
+        // the notes first take units in stock. The accountant's, it says.
+        const left = since === 'were sold' ? 20 : 0;
+        t.equal(await c.open(), rest + left, 'the supplier is owed once');
+      });
 
     test(`${method}, ${what}: cancelled and entered again`, async (t) => {
       const c = await company(method, other);
@@ -294,6 +373,125 @@ for (const method of METHODS)
       t.equal((await g.balances('3389'))['3389'] ?? 0, 0);
       t.equal((await g.tie()).stockValue.float, value * K);
     });
+
+/** All that stays: the goods kept, each at its price with VAT. */
+async function isRight(
+  t: test.Test,
+  c: Awaited<ReturnType<typeof backFirst>>,
+  value: number
+) {
+  t.equal(await c.open(), 0, 'nothing stays on goods received');
+  const { stockValue } = await c.g.tie();
+  t.equal(stockValue.float, value * K, 'each its cost');
+}
+
+for (const method of METHODS)
+  test(`${method}: the first bill was for others than were kept`, async (t) => {
+    const c = await backFirst(method);
+    const all: Lines = [
+      [2, 80],
+      [9, 100],
+    ];
+    const first = await c.bill(all);
+    const note = await c.credit(first, 1, 1);
+    const was = await c.open();
+    const said = /for just as many as were kept.*it was for others/;
+    const why = await refused(() => c.draft());
+    t.match(why, said, why);
+    t.ok(why.includes(`cancel ${note}, then ${first}. Enter this bill`), why);
+    // One that is there already isn't approved.
+    const name = await c.typed([[1, 100]]);
+    t.match(await refused(() => c.approve(PI, name)), said);
+    t.equal(await c.open(), was, 'nothing posted');
+    // The way out.
+    await c.cancel(note);
+    await c.cancel(first);
+    await c.post(PI, name);
+    await c.credit(await c.bill(all), 1, 1);
+    await isRight(t, c, 1.1 * (80 + 1000));
+  });
+
+for (const method of METHODS)
+  for (const isSent of [false, true])
+    test(`${method}: a note for others than went back${
+      isSent ? ', whose goods went back too' : ''
+    }`, async (t) => {
+      const c = await backFirst(method);
+      const first = await c.bill([[4, 100]]);
+      const note = await c.credit(first, 1);
+      const sent = isSent ? await c.back(note) : '';
+      const was = await c.open();
+      const said = /without a debit note, and PINV-\d+ is for some that hadn't/;
+      const why = await refused(() => c.draft());
+      t.match(why, said, why);
+      t.ok(why.includes(`cancel ${note}, enter this bill, then`), why);
+      const rest: Lines = [
+        [1, 80],
+        [6, 100],
+      ];
+      const name = await c.typed(rest);
+      t.match(await refused(() => c.approve(PI, name)), said);
+      t.equal(await c.open(), was, 'nothing posted');
+      // The way out.
+      if (sent) await c.cancel(sent, 'PurchaseReceipt');
+      await c.cancel(note);
+      await c.post(PI, name);
+      await c.back(await c.credit(first, 1));
+      await isRight(t, c, 1.1 * (80 + 900));
+    });
+
+test('FIFO: goods sold before a debit note, and the supplier replaces the bill', async (t) => {
+  const c = await company('FIFO', 80);
+  const first = await c.bill(10);
+  const note = await c.credit(first, 2);
+  await c.sell(4);
+  await c.back(note);
+  const why = await refused(() => c.bill(8));
+  t.match(why, /sold, used or moved before.*Does it replace an earlier/, why);
+  t.ok(/for what is left of the earlier bill, without sending/.test(why));
+  await c.credit(first, 8);
+  const { name } = await c.write('create_draft_purchase_invoice', {
+    party: 'NCC',
+    date: '2026-12-28',
+    items: [{ item: c.item, quantity: 8, rate: String(100 * K), tax: VAT }],
+  });
+  await c.post(PI, name);
+  const { 331: owed } = await c.g.balances('331');
+  t.equal(Math.round(owed), -880 * K, 'the supplier is owed once');
+});
+
+for (const method of METHODS)
+  test(`${method}: goods sold before those of the note went back`, async (t) => {
+    const c = await company(method, 80);
+    const { name } = await c.draft();
+    await c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name, party: 'NCC', date: c.date() },
+      items: [{ item: c.item, quantity: 2, rate: String(80 * K), tax: VAT }],
+    });
+    const first = await c.post(PI, name);
+    let note = await c.credit(first, 1);
+    await c.sell(4);
+    let sent = await c.back(note);
+    const isFifo = method === 'FIFO';
+    const why = await refused(async () => {
+      const further = await c.draft();
+      await c.post(PI, further.name);
+    });
+    if (isFifo) {
+      const said = /sold, used or moved before the goods of PINV-\d+ went back/;
+      t.match(why, said, why);
+      t.ok(why.includes(`cancel ${note}, enter this bill, then`), why);
+      // The way out.
+      await c.cancel(sent, 'PurchaseReceipt');
+      await c.cancel(note);
+      await c.post(PI, (await c.draft()).name);
+      note = await c.credit(first, 1);
+      sent = await c.back(note);
+    } else t.equal(why, '', 'at average cost all cost the same');
+    t.equal(await c.open(), 0, 'nothing stays on goods received');
+    const { 156: stock, 632: sold } = await c.g.balances('156', '632');
+    t.equal(Math.round(stock + sold), 1.1 * (80 + 1000) * K, 'what was kept');
+  });
 
 test("another item's debit note doesn't count", async (t) => {
   const c = await company('FIFO', 0);

@@ -74,6 +74,31 @@ export class OpenByPrice {
   }[] = [];
   /** False after a goods return from before the rule: it names no price. */
   isTold = true;
+  /**
+   * Issue 371: a bill was for just as many as were kept, and not for those that
+   * the returns leave (`closeWith`). A debit note can show that it was for
+   * others after all.
+   */
+  isGuess = false;
+  /** Issue 371: goods went back that no debit note took off a bill before. */
+  private hasOwnReturn = false;
+  /** Issue 371: a debit note was for others than went back from a bill. */
+  private hasEarlyNote = false;
+  /**
+   * Issue 371: both: which goods the note was for isn't told, those that went
+   * back or others that were still here.
+   */
+  get isEitherBack(): boolean {
+    return this.hasOwnReturn && this.hasEarlyNote;
+  }
+  /** Some were sold, used or moved. */
+  private hasLeft = false;
+  /**
+   * Issue 371: goods were sold, used or moved before those that a debit note
+   * had taken off a bill went back. First in, first out, others can go back for
+   * them then.
+   */
+  hasLeftFirst = false;
 
   constructor(private readonly least: number) {}
 
@@ -82,6 +107,14 @@ export class OpenByPrice {
    * going back that a `silent` one took off their bill.
    */
   add(e: UnitEvent): number {
+    const freed = this.take(e);
+    if (e.kind === 'out' || e.kind === 'move') this.hasLeft = true;
+    if (this.hasLeft && this.all.some((c) => c.noted > 0))
+      this.hasLeftFirst = true;
+    return freed;
+  }
+
+  private take(e: UnitEvent): number {
     if (e.kind === 'note') return this.note(e.each ?? [], !(e.units > 0));
     if (!(e.units > 0)) return 0;
     if (e.kind === 'in') {
@@ -181,6 +214,7 @@ export class OpenByPrice {
     c.settled = round(c.settled + noted);
     c.billed = round(c.billed - noted);
     const units = round(asked - noted);
+    if (units > 0) this.hasOwnReturn = true;
     const open = Math.min(c.open, units);
     const billed = Math.min(c.billed, round(units - open));
     c.open = round(c.open - open);
@@ -196,6 +230,7 @@ export class OpenByPrice {
       const c = this.at(price, units);
       if (!c) continue;
       const billed = Math.min(units, c.billedBack);
+      if (billed < units) this.hasEarlyNote = true;
       c.billedBack = round(c.billedBack - billed);
       // Counted as without a bill: so one that is kept has none now.
       const open = Math.min(round(units - billed), c.openBack, c.billed);
@@ -235,6 +270,7 @@ export class OpenByPrice {
     if (isAsDelivered(its)) return;
     for (const c of this.all) {
       const n = rest.get(c)!;
+      if (n !== c.openBack) this.isGuess = true;
       c.open = round(c.open + c.openBack - n);
       c.openBack = n;
     }
@@ -257,6 +293,12 @@ export function isAllBack(
   least: number
 ): boolean {
   return storyOf(events, least).isAllBack(lines);
+}
+
+/** Issue 371: what `events` don't tell a further bill beside a debit note. */
+export function whatIsntTold(events: UnitEvent[], least: number) {
+  const { isGuess, isEitherBack, hasLeftFirst } = storyOf(events, least);
+  return { isGuess, isEitherBack, hasLeftFirst };
 }
 
 function storyOf(events: UnitEvent[], least: number): OpenByPrice {

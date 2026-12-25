@@ -337,7 +337,7 @@ test("refused from the receipt, then entered without it: the goods don't come in
       }
     });
     t.ok(why.test(refused), `${label}: ${refused}`);
-    t.ok(/don't receive the goods again/.test(refused), label);
+    t.ok(/don't receive the goods again/i.test(refused), label);
     const d = await typed(g, [{ item: a, quantity: again, rate: '100000' }]);
     t.deepEqual(leftIn(d), [['billed', [r.name], null]], label);
     t.ok(/don't receive the goods again/.test(d.vatInCost.message), label);

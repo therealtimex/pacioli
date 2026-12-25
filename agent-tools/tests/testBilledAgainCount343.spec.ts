@@ -378,7 +378,7 @@ test('an item the receipt has at two prices is refused, with what to do', async 
   await x.g.noteOf(bill, '2026-12-05', { [x.a]: 2 });
   const why = await said(x.draft);
   t.ok(/has it at more than one price/.test(why), why);
-  t.ok(/don't receive the goods again/.test(why));
+  t.ok(/don't receive the goods again/i.test(why));
 });
 
 test('two items: the draft has what can be billed of each', async (t) => {
