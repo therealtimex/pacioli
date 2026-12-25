@@ -302,3 +302,57 @@ withCompany('378: đồng on books in dollars', async (t, c) => {
   const small = await checkOf(c, await sale('25500', 1_000_000));
   t.equal(small.seen.rulesApply, undefined, 'a small one at an honest rate');
 });
+
+withCompany('378: none counts for the rule yet', async (t, c) => {
+  const { entry, eur, usd, cash } = await setUp(c);
+  const euro = await euroSales(c);
+  // Rules first, for amounts that no entry has: Lan's counts for no rule.
+  await c.rules(
+    rule(['owner'], '1000', { schemaName: 'SalesInvoice', action: 'submit' })
+  );
+  const none = await checkOf(c, await euro(1, '0.01'));
+  t.deepEqual(short(none.asked), [['EUR', '0.01', null, null]], 'none at all');
+  await c.decide(none.id, 'owner', 'reject');
+  const from = await entry(
+    eur('Euro Loan', 'Debit', 1, '30'),
+    usd(cash, 'credit', 30)
+  );
+  await c.decide(await c.ask(from, JE), c.lan);
+  await c.post(from, JE);
+  const low = await checkOf(c, await euro(10, '0.01'));
+  t.deepEqual(short(low.asked), [['EUR', '0.01', '30', 'below']]);
+  t.deepEqual(
+    [low.asked[0].books.counts, low.asked[0].books.document.name],
+    [false, from],
+    'the books’ is shown, and that it doesn’t count'
+  );
+  t.equal(low.asked[0].warning, 'RATE_FAR_FROM_BOOKS');
+  t.equal(low.seen.counted.why, 'NO_BOOKS_RATE', 'still above every limit');
+});
+
+withCompany('378: a fault in the comparison is said', async (t, c) => {
+  const { thirty } = await setUp(c);
+  await thirty();
+  const euro = await euroSales(c);
+  const { id, asked } = await checkOf(c, await euro(1, '0.01'));
+  t.equal(asked.length, 1);
+  const db = c.fyo.db as Any;
+  const { getAllRaw } = db;
+  db.getAllRaw = (schema: string, options: Any) =>
+    schema === JE + 'Account' && options?.filters?.currency === 'EUR'
+      ? Promise.reject(new Error('made up'))
+      : getAllRaw.call(db, schema, options);
+  try {
+    const seen = await read(c, 'get_approval', id);
+    t.equal(seen.id, id, 'the request can still be read');
+    t.deepEqual([seen.rateCheck, seen.rateCheckUnavailable], [undefined, true]);
+  } finally {
+    db.getAllRaw = getAllRaw;
+  }
+  const seen = await read(c, 'get_approval', id);
+  t.deepEqual(
+    [seen.rateCheck, seen.rateCheckUnavailable],
+    [asked, undefined],
+    'and compared again the next time'
+  );
+});

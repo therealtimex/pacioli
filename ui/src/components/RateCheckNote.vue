@@ -10,11 +10,16 @@ import type { RateCheckView } from '../../../agent-tools/viewTypes';
 import { rateInWords } from '../lib/bankRate';
 import { documentTypeName } from '../lib/docTypes';
 import { day } from '../lib/format';
+import { rateHeading } from '../lib/rateCheck';
 import { t } from '../lib/session';
 import Notice from './ui/Notice.vue';
 
 defineProps<{
   rates: RateCheckView[];
+  /** It couldn't be worked out. */
+  unavailable?: boolean;
+  /** Its place in a batch, for the jump from above the decision. */
+  position?: number;
   /** The books' currency. */
   currency: string | null;
 }>();
@@ -22,14 +27,31 @@ defineProps<{
 
 <template>
   <div class="text-sm space-y-2 min-w-0" data-test="rate-check">
+    <p class="font-semibold">
+      <span tabindex="-1" :data-test="rateHeading(position)">{{
+        t('rateCheck.title')
+      }}</span>
+    </p>
+    <Notice
+      v-if="unavailable"
+      level="attention"
+      data-test="rate-check-unavailable"
+      >{{ t('rateCheck.unavailable') }}</Notice
+    >
     <div v-for="r in rates" :key="r.currency" class="space-y-1 break-words">
       <p>{{ t('rateCheck.own', { rate: rateInWords(r.own) }) }}</p>
       <p v-if="r.books" data-test="rate-check-books">
         {{
-          t('rateCheck.books', {
-            rate: rateInWords(r.books),
-            date: day(r.books.document.date),
-          })
+          t(
+            r.books.counts === false
+              ? 'rateCheck.notCounted'
+              : 'rateCheck.books',
+            {
+              rate: rateInWords(r.books),
+              currency: r.currency,
+              date: day(r.books.document.date),
+            }
+          )
         }}
         <router-link
           :to="{

@@ -1471,14 +1471,30 @@ export default language({
     'rate.dongFor': '{rate} VND for 1 {currency}',
     'rate.for': '{rate} {books} for 1 {currency}',
     // Issue 318: an approval's lines in another currency.
+    'rateCheck.title':
+      'Exchange rate',
+    'rateCheck.unavailable':
+      'Pacioli couldn’t compare this document’s exchange rate with the books’ rate. Check it yourself before you approve.',
+    'rateCheck.titleAbove':
+      'Check the exchange rate',
+    'rateCheck.aboveFar':
+      'More than 5 percent away from the books’ rate: {names}.',
+    'rateCheck.aboveNone':
+      'No books’ rate to compare with yet: {names}.',
+    'rateCheck.aboveUnknown':
+      'Couldn’t be compared with the books’ rate: {names}.',
+    'rateCheck.aboveDo':
+      'Check the rate against the contract, the customs declaration or the bank’s document.',
     'rateCheck.own':
       'Exchange rate in this document: {rate}.',
     'rateCheck.books':
       'The books’ rate: {rate}. It comes from this document, dated {date}:',
+    'rateCheck.notCounted':
+      'No {currency} rate counts for these rules yet. The highest one in the books that a person approved: {rate}. It comes from this document, dated {date}:',
     'rateCheck.none':
       'The books have no {currency} rate to compare it with yet. Check it against the contract, the customs declaration or the bank’s document before you approve.',
     'rateCheck.below':
-      'These rates are more than 5 percent apart: in {currency}, this document gives less than at the books’ rate. Check its rate against the contract, the customs declaration or the bank’s document before you approve.',
+      'These rates are more than 5 percent apart: in {currency}, this document gives less than at the books’ rate. Check its rate against the contract, the customs declaration or the bank’s document before you approve. If the books’ rate is the wrong one, the document it comes from has to be cancelled and entered again.',
     'rateCheck.above':
       'These rates are more than 5 percent apart: in {currency}, this document gives more than at the books’ rate. Check its rate against the contract, the customs declaration or the bank’s document before you approve.',
     'foreignLines.title': 'Amounts in another currency',
@@ -6780,6 +6796,12 @@ export default language({
       'That is at the books’ rate, {rate}: the document’s own gives over 5 percent less.',
     'rules.request.noRate':
       'No document in {currency} counts yet to compare its rate with, so this is above every limit. That is once: when one is approved by somebody whom these rules name, and posted, later ones are compared with it.',
+    'rules.request.entryAtBooks':
+      'That is at the books’ rate, {rate}, or the document’s own where that is higher: it posts for over 5 percent less.',
+    'rules.request.togetherNoRate':
+      'no exchange rate counts for it yet',
+    'rules.request.togetherMoreThanHeld':
+      'it took more than its account held',
     'rules.request.togetherAtBooks':
       'at the books’ rate',
     'rules.request.unknown':

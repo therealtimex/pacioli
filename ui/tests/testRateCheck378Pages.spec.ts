@@ -10,6 +10,7 @@ import { far, near, noRate } from '../gallery/rateCheck';
 import { ON_REQUEST } from '../gallery/sample/rules';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
+import { rateAbove } from '../src/lib/rateCheck';
 import * as shared from '../src/lib/session';
 import { mountPage, settle, textOf } from './sfc';
 import { globalsAtLoad, takeBack } from './takeBack';
@@ -160,6 +161,18 @@ test('issue 378: both rates on the approval’s page, before the decision', asyn
   t.ok(first.text('rate-check-none').includes('no EUR rate'));
   t.equal(first.one('rate-check-books'), null);
   first.unmount();
+  const low = far('below');
+  const other = await approval({
+    rateCheck: [{ ...low, books: { ...low.books!, counts: false } }],
+  });
+  t.ok(
+    other
+      .text('rate-check-books')
+      .includes('No USD rate counts for these rules yet. The highest one'),
+    'one that counts for no rule yet'
+  );
+  t.ok(other.one('rate-check-far'), 'with the notice');
+  other.unmount();
   const own = await approval({ rateCheck: undefined });
   t.equal(own.one('rate-check'), null, 'the company’s own currency: nothing');
   own.unmount();
@@ -182,6 +195,70 @@ test('issue 378: a batch says it on the document’s row, closed too', async (t)
   t.equal(m.byTest('rate-check').length, 1, 'only on the foreign one');
   t.ok(m.text('rate-check-far').includes('gives less'));
   m.unmount();
+  t.end();
+});
+
+test('issue 378: above the decision, which rates to check', async (t) => {
+  const above = async (more: Any, open = approval) => {
+    const m = await open(more);
+    const one = m.one('notice-above');
+    const said = one ? m.text('notice-above') : null;
+    if (one) t.ok(m.before('notice-above', 'decide'), 'before the decision');
+    const heading = m.byTest('rate-check-heading').length;
+    m.unmount();
+    return { said, heading };
+  };
+  const low = await above({});
+  t.ok(low.said?.includes('More than 5 percent away'), low.said ?? 'none');
+  t.ok(low.said?.includes('JV-1001'), 'the document by its name');
+  t.equal(low.heading, 1, 'and where the jump goes');
+  const none = await above({ rateCheck: [noRate()] });
+  t.ok(none.said?.includes('No books’ rate to compare with yet: JV-1001.'));
+  const fault = await above({
+    rateCheck: undefined,
+    rateCheckUnavailable: true,
+  });
+  t.ok(fault.said?.includes('Couldn’t be compared'), 'a fault is said');
+  t.equal(fault.heading, 1, 'with the whole of it by the document');
+  t.equal((await above({ rateCheck: [near()] })).said, null, 'near: nothing');
+  t.equal((await above({ rateCheck: undefined })).said, null);
+  t.end();
+});
+
+test('issue 378: above a batch’s decision, the documents by name', async (t) => {
+  const item = (position: number, more: Any) => ({
+    ...ENTRY,
+    name: `JV-100${position}`,
+    position,
+    posted: null,
+    ...more,
+  });
+  const m = await batch({
+    items: [
+      item(1, { rateCheck: [near()] }),
+      item(2, { rateCheck: [noRate()] }),
+      item(3, { rateCheck: [far('above')] }),
+      item(4, { rateCheck: undefined }),
+    ],
+  });
+  const said = m.text('notice-above');
+  t.ok(
+    said.includes('More than 5 percent away from the books’ rate: JV-1003.')
+  );
+  t.ok(said.includes('No books’ rate to compare with yet: JV-1002.'));
+  t.notOk(/JV-1001|JV-1004/.test(said), 'not the others');
+  t.ok(m.before('notice-above', 'decide'));
+  t.equal(m.byTest('rate-check-heading-3').length, 1);
+  m.unmount();
+  const all = await batch({ items: [item(1, { rateCheck: [near()] })] });
+  t.equal(all.one('notice-above'), null, 'all near: nothing');
+  all.unmount();
+  const { text, target } = rateAbove(
+    [1, 2, 3, 4, 5, 6, 7].map((n) => item(n, {})),
+    shared.t
+  )!;
+  t.ok(text.includes('JV-1005 and 2 more'), text);
+  t.equal(target, 'rate-check-heading-1', 'the first of them');
   t.end();
 });
 
@@ -214,6 +291,21 @@ test('issue 378: what a rule counts by the books’ rate', async (t) => {
     ),
     at
   );
+  const entry = await shown({
+    what: 'moneyOut',
+    amount: '1500',
+    why: 'BOOKS_RATE',
+    booksRate: {
+      currency: 'USD',
+      rate: '26100.00',
+      document: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1',
+        date: '2026-07-01',
+      },
+    },
+  });
+  t.ok(entry.includes('it posts for over 5 percent less'), entry);
   const none = await shown({
     what: 'total',
     amount: null,
@@ -238,6 +330,25 @@ test('issue 378: what a rule counts by the books’ rate', async (t) => {
     ],
   });
   t.ok(together.includes('at the books’ rate'), together);
+  const whys = await shown(ON_REQUEST.counted, {
+    rulesApply: [
+      {
+        ...rule,
+        together: {
+          ...rule.together!,
+          documents: ['NO_BOOKS_RATE', 'MORE_THAN_HELD'].map((why) => ({
+            ...rule.together!.documents![0],
+            name: why,
+            amount: null,
+            why,
+          })),
+        },
+      },
+    ],
+  });
+  t.ok(whys.includes('no exchange rate counts for it yet'), whys);
+  t.ok(whys.includes('it took more than its account held'));
+  t.notOk(whys.includes('couldn’t be read'));
   t.notOk((await shown(ON_REQUEST.counted)).includes('books’ rate'));
   t.end();
 });

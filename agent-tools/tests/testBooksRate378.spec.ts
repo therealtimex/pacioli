@@ -312,6 +312,11 @@ withCompany('378: an entry line’s rate, and the 5 percent', async (t) => {
     '5 percent below: as it is'
   );
   t.equal(
+    belowBooks(u('94.99'), u('100'), u('1')),
+    u('100'),
+    'a hundredth more than 5 percent: the books’ amount'
+  );
+  t.equal(
     belowBooks(u('95.1'), u('-100'), u('1')),
     null,
     '4.9 percent below, a credit: as it is'

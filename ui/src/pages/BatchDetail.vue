@@ -144,6 +144,7 @@ import NoticeAbove from '../components/NoticeAbove.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
+import { rateAbove } from '../lib/rateCheck';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import { tiesRefund } from '../lib/refunds';
@@ -837,6 +838,9 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+
+/** Issue 378: the documents whose exchange rate to check first. */
+const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
 </script>
 
 <template>
@@ -1746,8 +1750,10 @@ const typeName = (
                 />
                 <!-- Issue 378: its rate beside the books', before the decision. -->
                 <RateCheckNote
-                  v-if="item.rateCheck"
-                  :rates="item.rateCheck"
+                  v-if="item.rateCheck || item.rateCheckUnavailable"
+                  :rates="item.rateCheck ?? []"
+                  :unavailable="item.rateCheckUnavailable"
+                  :position="item.position"
                   :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
@@ -2108,6 +2114,13 @@ const typeName = (
               :title="t('rejectedBefore.batchTitle')"
               :text="batchRejectedAbove(batch.rejectedBefore, { t, tn })"
               target="rejected-in-batch-heading"
+            />
+            <!-- Issue 378: exchange rates to check, out of sight from here. -->
+            <NoticeAbove
+              v-if="!batch.decision && !reader && !superseded && ratesAbove"
+              :title="t('rateCheck.titleAbove')"
+              :text="ratesAbove.text"
+              :target="ratesAbove.target"
             />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice

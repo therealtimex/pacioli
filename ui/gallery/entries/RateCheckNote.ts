@@ -53,6 +53,15 @@ export default defineEntry({
       render: shown([far('below'), { ...noRate(), currency: 'JPY' }]),
     },
     {
+      id: 'unavailable',
+      kind: 'other',
+      label: 'It couldn’t be compared',
+      render: () =>
+        as(SIGNED_IN.vnOwner, () =>
+          h(RateCheckNote, { rates: [], unavailable: true, currency: 'VND' })
+        ),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A document’s name in one unbroken word',

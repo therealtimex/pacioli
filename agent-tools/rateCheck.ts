@@ -12,6 +12,7 @@
  * - **A journal entry** has a rate per line: each currency's is the one that
  *   is farthest from the books' rate.
  * - Only while it can still post, and not for a cancel, which changes no rate.
+ * - A fault gives `rateCheckUnavailable`: the page opens and says so.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -42,6 +43,12 @@ export interface RateChecked {
   snapshot?: Raw | null;
   /** Whether it can still post, or be confirmed. */
   open: boolean;
+}
+
+interface RateCheckFound {
+  rateCheck?: RateCheckView[];
+  /** It couldn't be worked out. */
+  rateCheckUnavailable?: true;
 }
 
 /** Any document that a person approved. */
@@ -92,7 +99,7 @@ const apart = (own: Units, books: Units) =>
 export function rateChecker(
   fyo: Fyo,
   all: readonly { schemaName: string; name: string }[]
-): (d: RateChecked) => Promise<{ rateCheck?: RateCheckView[] }> {
+): (d: RateChecked) => Promise<RateCheckFound> {
   const rates = new BooksRates(fyo, all);
   let inForce: Promise<RulesInForce | null> | null = null;
   // Rules that can't be trusted are said beside it, and hold everything.
@@ -102,7 +109,7 @@ export function rateChecker(
       throw error;
     }));
 
-  return async (d) => {
+  const compared = async (d: RateChecked): Promise<RateCheckFound> => {
     const content = documentContentOf(d.snapshot ?? {}) ?? {};
     if (!d.open || d.action === 'cancel') return {};
     if (!foreignOnly(fyo, d.schemaName, content)) return {};
@@ -115,14 +122,20 @@ export function rateChecker(
         )
     );
     const date = String(content.date ?? '');
-    const booksOf = async (currency: string) => {
+    const booksOf = async (
+      currency: string
+    ): Promise<(BooksRate & { counts?: false }) | null> => {
       let best: BooksRate | null = null;
       for (const rule of covering.length ? covering : [ANYBODY]) {
         const one = await rates.for({ rule, date }).read(currency);
         if (one && (!best || parseUnits(one.rate)! > parseUnits(best.rate)!))
           best = one;
       }
-      return best;
+      if (best || !covering.length) return best;
+      // The approval that decides the rate for those rules: with what the
+      // books have, though it counts for none of them.
+      const other = await rates.for({ rule: ANYBODY, date }).read(currency);
+      return other && { ...other, counts: false as const };
     };
     const rateCheck: RateCheckView[] = [];
     for (const [currency, own] of ratesIn(fyo, content)) {
@@ -140,12 +153,20 @@ export function rateChecker(
       rateCheck.push({
         currency,
         own: view(far.stored),
-        books: { ...view(books.rate), document: books.document },
+        books: {
+          ...view(books.rate),
+          document: books.document,
+          ...(books.counts === false ? { counts: false } : {}),
+        },
         ...(direction ? { warning: 'RATE_FAR_FROM_BOOKS', direction } : {}),
       });
     }
     return rateCheck.length ? { rateCheck } : {};
   };
+  // It is there to be read beside the document: a fault in it is said, and
+  // never keeps the request from being shown, decided or answered.
+  return (d) =>
+    compared(d).catch(() => ({ rateCheckUnavailable: true as const }));
 }
 
 /** `{ rateCheck }` for one request; nothing for one in the company's currency. */

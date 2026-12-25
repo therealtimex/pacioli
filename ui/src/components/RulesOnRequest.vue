@@ -53,11 +53,24 @@ const countedText = computed(() => {
   });
   const rate = c.booksRate;
   return rate
-    ? `${words} ${t('rules.request.atBooks', {
-        rate: lineRate(rate.rate, rate.currency, currency.value),
-      })}`
+    ? `${words} ${t(
+        // Of an entry, what posts may be less though its own rate isn't.
+        c.what === 'total' || c.what === 'orderTotal'
+          ? 'rules.request.atBooks'
+          : 'rules.request.entryAtBooks',
+        { rate: lineRate(rate.rate, rate.currency, currency.value) }
+      )}`
     : words;
 });
+const togetherAmount = (d: {
+  amount: string | null;
+  why?: string | null;
+}): string =>
+  d.why === 'NO_BOOKS_RATE'
+    ? t('rules.request.togetherNoRate')
+    : d.why === 'MORE_THAN_HELD'
+    ? t('rules.request.togetherMoreThanHeld')
+    : money(d.amount);
 const togetherText = (r: RuleApplied) => {
   const s = r.together;
   if (!s) return '';
@@ -127,7 +140,7 @@ const togetherText = (r: RuleApplied) => {
                 class="link"
                 >{{ documentTypeName(t, d.schemaName) }}
                 {{ d.name }}</router-link
-              >: {{ money(d.amount)
+              >: {{ togetherAmount(d)
               }}{{
                 d.why === 'BOOKS_RATE'
                   ? `, ${t('rules.request.togetherAtBooks')}`

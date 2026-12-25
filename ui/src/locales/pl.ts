@@ -1594,14 +1594,30 @@ export default language({
     'rate.dongFor': '{rate} VND za 1 {currency}',
     'rate.for': '{rate} {books} za 1 {currency}',
     // Issue 318: an approval's lines in another currency.
+    'rateCheck.title':
+      'Kurs waluty',
+    'rateCheck.unavailable':
+      'Pacioli nie udało się porównać kursu tego dokumentu z kursem z ksiąg. Sprawdź go przed zatwierdzeniem.',
+    'rateCheck.titleAbove':
+      'Sprawdź kurs waluty',
+    'rateCheck.aboveFar':
+      'Ponad 5% różnicy względem kursu z ksiąg: {names}.',
+    'rateCheck.aboveNone':
+      'Brak kursu z ksiąg do porównania: {names}.',
+    'rateCheck.aboveUnknown':
+      'Nie udało się porównać z kursem z ksiąg: {names}.',
+    'rateCheck.aboveDo':
+      'Sprawdź kurs z umową, zgłoszeniem celnym lub dokumentem z banku.',
     'rateCheck.own':
       'Kurs w tym dokumencie: {rate}.',
     'rateCheck.books':
       'Kurs z ksiąg: {rate}. Pochodzi z tego dokumentu z dnia {date}:',
+    'rateCheck.notCounted':
+      'Dla tych reguł nie liczy się jeszcze żaden kurs {currency}. Najwyższy w księgach, zatwierdzony przez człowieka: {rate}. Pochodzi z tego dokumentu z dnia {date}:',
     'rateCheck.none':
       'W księgach nie ma jeszcze kursu {currency} do porównania. Przed zatwierdzeniem sprawdź go z umową, zgłoszeniem celnym lub dokumentem z banku.',
     'rateCheck.below':
-      'Te kursy różnią się o ponad 5%: w {currency} ten dokument daje mniej niż po kursie z ksiąg. Przed zatwierdzeniem sprawdź jego kurs z umową, zgłoszeniem celnym lub dokumentem z banku.',
+      'Te kursy różnią się o ponad 5%: w {currency} ten dokument daje mniej niż po kursie z ksiąg. Przed zatwierdzeniem sprawdź jego kurs z umową, zgłoszeniem celnym lub dokumentem z banku. Jeśli błędny jest kurs z ksiąg, dokument, z którego pochodzi, trzeba anulować i wprowadzić ponownie.',
     'rateCheck.above':
       'Te kursy różnią się o ponad 5%: w {currency} ten dokument daje więcej niż po kursie z ksiąg. Przed zatwierdzeniem sprawdź jego kurs z umową, zgłoszeniem celnym lub dokumentem z banku.',
     'foreignLines.title': 'Kwoty w innej walucie',
@@ -7139,6 +7155,12 @@ export default language({
       'To kwota po kursie z ksiąg, {rate}: kurs z dokumentu daje o ponad 5% mniej.',
     'rules.request.noRate':
       'Nie ma jeszcze dokumentu w {currency}, z którym można porównać kurs, więc ten liczy się jako powyżej każdego limitu. To jednorazowe: gdy taki dokument zatwierdzi osoba wymieniona w tych regułach i zostanie zaksięgowany, następne będą z nim porównywane.',
+    'rules.request.entryAtBooks':
+      'To kwota po kursie z ksiąg, {rate}, albo po kursie z dokumentu, jeśli jest wyższy: księgowana kwota jest o ponad 5% niższa.',
+    'rules.request.togetherNoRate':
+      'nie liczy się dla niego jeszcze żaden kurs',
+    'rules.request.togetherMoreThanHeld':
+      'pobrał więcej, niż było na jego koncie',
     'rules.request.togetherAtBooks':
       'po kursie z ksiąg',
     'rules.request.unknown':

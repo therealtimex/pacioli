@@ -240,6 +240,11 @@ export interface RateCheckView {
     | (NonNullable<ForeignLineView['rate']> & {
         /** The posted document that gives it. */
         document: { schemaName: string; name: string; date: string };
+        /**
+         * No rate counts yet for the rules that cover it; this is the highest
+         * that a person approved.
+         */
+        counts?: false;
       })
     | null;
   /** More than 5 percent apart. */
@@ -708,7 +713,7 @@ export interface Counted {
   /**
    * Issue 375: why it is above every limit, besides an amount not read.
    * Issue 378: `BOOKS_RATE`: `amount` is at the books' rate, as the document's
-   * own gives over 5 percent less. `NO_BOOKS_RATE`: above every limit, as no
+   * own rate, or what it posts, gives over 5 percent less. `NO_BOOKS_RATE`: above every limit, as no
    * document that counts for the rule gives a rate of `currency`.
    */
   why?: 'MORE_THAN_HELD' | 'BOOKS_RATE' | 'NO_BOOKS_RATE';
@@ -1104,6 +1109,8 @@ export interface ApprovalView extends RulesView {
   exchangeLoss?: string;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: RateCheckView[];
+  /** It couldn't be worked out: a person has to check the rate. */
+  rateCheckUnavailable?: true;
   /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent
@@ -1921,6 +1928,8 @@ export interface BatchItemView extends DocumentFacts {
   exchangeLoss?: string;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: RateCheckView[];
+  /** It couldn't be worked out: a person has to check the rate. */
+  rateCheckUnavailable?: true;
   /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent

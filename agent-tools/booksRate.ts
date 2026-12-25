@@ -37,6 +37,7 @@ import type { Fyo } from 'fyo';
 import { rateString } from 'models/baseModels/Invoice/bookRate';
 import { DateTime } from 'luxon';
 import { currencyDecimals } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { keptInRequest } from 'models/requestReads';
 import { ModelNameEnum } from 'models/types';
 import { OWNER } from './approvalRuleShape';
@@ -135,6 +136,18 @@ export function lineRate(
   return (given * ONE) / foreign;
 }
 
+const PART = 500;
+/** Rows by many names, some at a time: SQLite takes 32,766 in one query. */
+async function inParts(
+  names: string[],
+  read: (part: string[]) => Promise<Record<string, unknown>[]>
+): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let i = 0; i < names.length; i += PART)
+    for (const row of await read(names.slice(i, i + PART))) out.push(row);
+  return out;
+}
+
 /** A rate as text: as stored where `rate` had to be rounded. */
 export const storedText = (stored: unknown, rate: Units) =>
   /\.\d{13,}$/.test(rateString(stored))
@@ -197,14 +210,12 @@ async function readCandidates(
   if (!lines.length) return found;
   const entries = new Map(
     (
-      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-        fields: ['name', 'date', 'modified'],
-        filters: {
-          name: ['in', [...new Set(lines.map((l) => String(l.parent)))]],
-          submitted: true,
-          cancelled: false,
-        },
-      })) as Record<string, unknown>[]
+      await inParts([...new Set(lines.map((l) => String(l.parent)))], (names) =>
+        fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+          fields: ['name', 'date', 'modified'],
+          filters: { name: ['in', names], submitted: true, cancelled: false },
+        })
+      )
     ).map((e) => [String(e.name), e])
   );
   const onLine = (s: Record<string, unknown>, rate: Units) =>
@@ -268,10 +279,14 @@ async function readDecisions(fyo: Fyo): Promise<Map<string, Decider[]>> {
     filters: { status: 'approved' },
   })) as Record<string, unknown>[];
   if (!batches.length) return by;
-  const items = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
-    fields: ['batch', 'referenceType', 'referenceName'],
-    filters: { batch: ['in', batches.map((b) => String(b.name))] },
-  })) as Record<string, unknown>[];
+  const items = await inParts(
+    batches.map((b) => String(b.name)),
+    (names) =>
+      fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['batch', 'referenceType', 'referenceName'],
+        filters: { batch: ['in', names] },
+      })
+  );
   const batchOf = new Map(batches.map((b) => [String(b.name), b]));
   const verified = new Map<string, () => Promise<BatchContent>>();
   for (const i of items) {
@@ -438,7 +453,7 @@ export async function booksRateOf(
     a.rate === b.rate ? (a.date < b.date ? 1 : -1) : a.rate < b.rate ? 1 : -1
   );
   const byDate = [...all].sort((a, b) => (a.date < b.date ? 1 : -1));
-  const today = DateTime.local().toISODate()!;
+  const today = companyTodaySync(fyo);
   /** The higher of what the two windows give, of the documents that count. */
   const highest = async (counts: (c: Candidate) => Promise<boolean>) => {
     const seen = new Map<Candidate, Promise<boolean>>();

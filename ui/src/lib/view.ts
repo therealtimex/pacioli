@@ -453,6 +453,7 @@ export interface BatchItem {
   foreignLines?: ForeignLines;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: import('../../../agent-tools/viewTypes').RateCheckView[];
+  rateCheckUnavailable?: true;
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
   /** Issue 197: earned points later sales used, read live. */
@@ -1324,6 +1325,7 @@ export interface Approval extends RulesView {
   foreignLines?: ForeignLines;
   /** Issue 378: its rate beside the books', while it can still post. */
   rateCheck?: import('../../../agent-tools/viewTypes').RateCheckView[];
+  rateCheckUnavailable?: true;
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
   /** Issue 197: earned points later sales used, read live. */

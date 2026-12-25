@@ -139,6 +139,81 @@ withCompany('378: euros settled or bought with dollars', async (t, c) => {
   t.deepEqual(plain.rules, [], 'without euros as before');
 });
 
+/** finance-architect's runs on the code: other money hid the false rate. */
+withCompany('378: beside other money in the entry', async (t, c) => {
+  const { cash, expense, income, entry, post, ask, eur, usd, thirty } =
+    await setUp(c);
+  await thirty();
+  await post(
+    await entry(eur('Bank EUR', 'Debit', 40, '30'), usd(income, 'credit', 1200))
+  );
+  await c.rules(
+    rule(['owner'], '3500', PAID),
+    rule(['owner'], '3500', RECEIVED)
+  );
+  const paid = async (rate: string, left: string) =>
+    ask(
+      await entry(
+        eur('Euro Loan', 'Debit', 100, rate),
+        usd(expense, 'debit', 2900),
+        usd(cash, 'credit', left)
+      )
+    );
+  const false1 = await paid('0.01', '2901');
+  t.deepEqual(
+    [false1.rules, false1.counted?.what, false1.why, false1.amount],
+    [['R1'], 'moneyOut', 'BOOKS_RATE', 5900],
+    '100 EUR at 30 and the 2,900 beside them'
+  );
+  const honest = await paid('30', '5900');
+  t.deepEqual([honest.amount, honest.why], [5900, undefined], 'as it posts');
+  const got = await ask(
+    await entry(
+      eur('Euro Loan', 'Credit', 100, '0.01'),
+      usd(income, 'credit', 2900),
+      usd(cash, 'debit', 2901)
+    )
+  );
+  t.deepEqual(
+    [got.rules, got.counted?.what, got.why, got.amount],
+    [['R2'], 'moneyIn', 'BOOKS_RATE', 5900],
+    'the other way round'
+  );
+  const both = await ask(
+    await entry(
+      eur('Euro Loan', 'Debit', 100, '0.01'),
+      usd(expense, 'debit', 2900),
+      eur('Bank EUR', 'Credit', 40, '30'),
+      usd(cash, 'credit', 1701)
+    )
+  );
+  t.equal(both.amount, 5900, '40 EUR of it from the euro account');
+});
+
+withCompany('378: a loan taken at a false rate, paid back', async (t, c) => {
+  const { cash, expense, entry, post, ask, eur, usd, thirty } = await setUp(c);
+  await thirty();
+  await post(
+    await entry(
+      eur('Euro Loan', 'Credit', 101, '0.01'),
+      usd(cash, 'debit', '1.01')
+    )
+  );
+  await c.rules(rule(['owner'], '3500', PAID));
+  const back = await ask(
+    await entry(
+      eur('Euro Loan', 'Debit', 100, '30'),
+      usd(expense, 'debit', 2900),
+      usd(cash, 'credit', 5900)
+    )
+  );
+  t.deepEqual(
+    [back.amount, back.why],
+    [5900, undefined],
+    'at an honest 30: once, not twice'
+  );
+});
+
 withCompany('378: an entry by its debits, and its cancel', async (t, c) => {
   const { income, expense, cash, entry, post, ask, eur, usd, thirty } =
     await setUp(c);

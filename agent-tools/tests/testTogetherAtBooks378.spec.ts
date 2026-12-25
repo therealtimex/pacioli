@@ -236,3 +236,38 @@ withCompany('378: a bill split in ten in one batch', async (t, c) => {
   const last = batch.rulesApply[0].together;
   t.ok(Number(last.sum) > 1000, `added up: ${String(last.sum)}`);
 });
+
+/** `foreignContents` leaves out what names the company's currency. */
+withCompany('378: a document names one currency, once', async (t, c) => {
+  const { fyo } = c;
+  const totals = ['SalesInvoice', 'PurchaseInvoice', 'PurchaseOrder'];
+  for (const schemaName of totals) {
+    const { fields } = fyo.schemaMap[schemaName]!;
+    t.ok(
+      fields.some((f) => f.fieldname === 'currency'),
+      `${schemaName} has a currency`
+    );
+    for (const f of fields as Any[]) {
+      if (f.fieldtype !== 'Table') continue;
+      const rows = fyo.schemaMap[f.target]!.fields.map((r) => r.fieldname);
+      t.notOk(rows.includes('currency'), `${schemaName}.${f.fieldname}: none`);
+    }
+  }
+  await setUp(c);
+  await c.tool('create_party', {
+    name: 'Euro Buyer',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  const name = await c.sale(10, { party: 'Euro Buyer', exchangeRate: '30' });
+  const { approval } = await c.request(name);
+  const { snapshot } = await c
+    .knex('AgentApproval')
+    .where({ name: approval.id })
+    .first();
+  t.deepEqual(
+    String(snapshot).match(/"currency":"[^"]*"/g),
+    ['"currency":"EUR"'],
+    'in what is kept with its request too'
+  );
+});

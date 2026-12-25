@@ -111,6 +111,7 @@ import NoticeAbove from '../components/NoticeAbove.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
+import { rateAbove } from '../lib/rateCheck';
 import { dateGoesAbove } from '../lib/dateGoes';
 import {
   overruledWords,
@@ -732,6 +733,11 @@ const block = computed(() => recordState(Boolean(approval.value), error.value));
 const documentName = (a: Approval) =>
   `${typeName(a.schemaName, contentOf(a.snapshot))} ${a.name}`;
 usePageTitle(() => (approval.value ? documentName(approval.value) : null));
+
+/** Issue 378: the documents whose exchange rate to check first. */
+const ratesAbove = computed(
+  () => approval.value && rateAbove([approval.value], t)
+);
 </script>
 
 <template>
@@ -1355,8 +1361,9 @@ usePageTitle(() => (approval.value ? documentName(approval.value) : null));
             />
             <!-- Issue 378: its rate beside the books', before the decision. -->
             <RateCheckNote
-              v-if="approval.rateCheck"
-              :rates="approval.rateCheck"
+              v-if="approval.rateCheck || approval.rateCheckUnavailable"
+              :rates="approval.rateCheck ?? []"
+              :unavailable="approval.rateCheckUnavailable"
               :currency="companyCurrency"
             />
             <!-- Issue 231: what the entry is related to; the rows this
@@ -1514,6 +1521,13 @@ usePageTitle(() => (approval.value ? documentName(approval.value) : null));
               :title="t(titleKey(approval.beforeItsBill))"
               :text="billsAbove(approval.beforeItsBill, t)"
               target="before-its-bill-heading"
+            />
+            <!-- Issue 378: exchange rates to check, out of sight from here. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && ratesAbove"
+              :title="t('rateCheck.titleAbove')"
+              :text="ratesAbove.text"
+              :target="ratesAbove.target"
             />
             <!-- Issue 330: as issue 326's, when VAT can count twice. -->
             <NoticeAbove

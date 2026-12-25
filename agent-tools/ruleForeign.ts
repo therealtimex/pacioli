@@ -10,7 +10,8 @@
  *   foreign bank or cash account, at the higher of the line's own rate and the
  *   books'. Money taken out posts at the account's average, which an earlier
  *   entry at a false rate can have made small. Money on an account in the
- *   company's currency that settles or buys a foreign amount: that amount.
+ *   company's currency that settles or buys a foreign amount: that amount, beside
+ *   what else it paid for.
  * - **A journal entry by its debits:** either side with its foreign lines at
  *   those rates, if that is more than the debits.
  * - **A cancel** as the document it cancels.
@@ -372,28 +373,56 @@ async function wayAtBooks(
     from ??= books;
   }
   if (own > ZERO) {
-    // What that money settled or bought of each currency, net in the entry.
-    let worked = ZERO;
-    let books: BooksRate | null = null;
-    for (const currency of new Set(lines.map((l) => l.currency))) {
-      const ofIt = lines.filter((l) => l.currency === currency);
-      const got = ofIt.filter((l) => l.side !== side);
-      const net = ofIt.reduce(
-        (n, l) => (l.side === side ? n - l.amount : n + l.amount),
-        ZERO
-      );
-      if (net <= ZERO) continue;
-      const at = await rates.of(currency);
-      books ??= at.books;
-      worked += atRate(
-        net,
-        got.reduce((r, l) => higher(l.rate, r), at.rate)
-      );
-    }
-    if (books && tooLow(own, worked) !== null) {
-      sum += worked - own;
-      from ??= books;
+    const at = await ownAtBooks(lines, side, own, rates);
+    if (at) {
+      sum += at.amount - own;
+      from ??= at.books;
     }
   }
   return from ? { amount: sum, books: from } : null;
+}
+
+/**
+ * The `own` money of an entry, in the company's currency, by what it settled
+ * or bought of each currency, net in the entry. Null when that isn't more.
+ * - **The whole** is worth at least all of those together.
+ * - **Each by itself:** what the entry's rates make of it is in that money, so
+ *   where they give more than 5 percent less, the books' takes its place. Other
+ *   money in the entry can't hide it.
+ */
+async function ownAtBooks(
+  lines: readonly ForeignLine[],
+  side: Side,
+  own: Units,
+  rates: Rates
+): Promise<AtBooks> {
+  let whole = ZERO;
+  let parts = own;
+  let first: BooksRate | null = null;
+  let low: BooksRate | null = null;
+  for (const currency of new Set(lines.map((l) => l.currency))) {
+    const ofIt = lines.filter((l) => l.currency === currency);
+    const net = (of: (l: ForeignLine) => Units) =>
+      ofIt.reduce((n, l) => (l.side === side ? n - of(l) : n + of(l)), ZERO);
+    const amount = net((l) => l.amount);
+    if (amount <= ZERO) continue;
+    const { books, rate } = await rates.of(currency);
+    first ??= books;
+    const worked = atRate(
+      amount,
+      ofIt.reduce((r, l) => (l.side === side ? r : higher(l.rate, r)), rate)
+    );
+    whole += worked;
+    // By the lines' rates, not by what posts: money taken out posts at the
+    // account's average, and the difference is on a line of its own.
+    const said = net((l) =>
+      l.rate === null ? l.posted : atRate(l.amount, l.rate)
+    );
+    if (said > ZERO && tooLow(said, worked) === null) continue;
+    parts += worked - said;
+    low ??= books;
+  }
+  const more = tooLow(own, whole) === null ? ZERO : whole;
+  if (low && parts >= more) return { amount: parts, books: low };
+  return first && more > ZERO ? { amount: more, books: first } : null;
 }
