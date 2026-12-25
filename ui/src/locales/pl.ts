@@ -6451,6 +6451,8 @@ export default language({
       'Pacioli nie może sprawdzić, kto ustawił te reguły: nic, co ich dotyczy, nie jest podpisane dzisiejszym kluczem zatwierdzania.',
     'rules.confirm.why.copy_unreadable':
       'Pacioli nie może odczytać, z jakimi regułami ostatnio działała ta firma, więc nie wie, czy nie przywrócono starszego pliku firmy.',
+    'rules.confirm.why.passkeys_damaged':
+      'Właściciel podpisał te reguły kluczem dostępu (passkey), a klucze dostępu tej firmy zostały uszkodzone albo zmienione poza Pacioli. Najpierw napraw klucze dostępu na ich własnej stronie.',
     'rules.confirm.why.unknown_rule':
       'Te reguły ustawiła nowsza wersja Pacioli, a ta nie zna wszystkiego, czego wymagają.',
     'rules.confirm.why.olderCopy':

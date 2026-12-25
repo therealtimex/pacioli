@@ -44,6 +44,8 @@ export interface ApprovalRule {
  * - `older`: the versions are whole, but something names one that the file
  *   doesn't have, or Pacioli last ran with one (the copy beside the file);
  * - `copy_unreadable`: the versions are whole, but that copy can't be read;
+ * - `passkeys_damaged`: the owner's passkey signed them, and the passkeys can't
+ *   be trusted (issue 360). Those are put right first, on their own page;
  * - `unknown_rule`: the head is whole, but this version of Pacioli doesn't
  *   know all it asks for.
  */
@@ -52,6 +54,7 @@ export type UnverifiedWhy =
   | 'cannot_check'
   | 'older'
   | 'copy_unreadable'
+  | 'passkeys_damaged'
   | 'unknown_rule';
 
 /**

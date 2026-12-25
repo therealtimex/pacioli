@@ -596,3 +596,24 @@ export const usable = (
     ? p
     : null;
 };
+
+/**
+ * Whether it could sign at a time that is long past: also one of a chain
+ * before this one, until this one started.
+ */
+export function usableThen(
+  chain: PasskeyChain,
+  credentialId: string,
+  when: string
+): StoredPasskey | null {
+  const p = chain.passkeys.get(credentialId);
+  if (!p || p.chain === chain.id) return usable(chain, credentialId, when);
+  const started = [...chain.passkeys.values()]
+    .filter((k) => k.chain === chain.id)
+    .map((k) => at(k.addedAt));
+  return !chain.broken.length &&
+    inForce(p, when) &&
+    at(when) < Math.min(...started)
+    ? p
+    : null;
+}

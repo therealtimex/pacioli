@@ -6108,6 +6108,8 @@ export default language({
       'Pacioli can’t check who set these rules: nothing about them is signed with today’s approver key.',
     'rules.confirm.why.copy_unreadable':
       'Pacioli can’t read which rules it last ran this company with, so it can’t tell whether an older company file was put back.',
+    'rules.confirm.why.passkeys_damaged':
+      'The owner signed these rules with a passkey, and this company’s passkeys were damaged or changed outside Pacioli. Put the passkeys right first, on their own page.',
     'rules.confirm.why.unknown_rule':
       'A newer Pacioli set these rules, and this one doesn’t know everything they ask for.',
     'rules.confirm.why.olderCopy':

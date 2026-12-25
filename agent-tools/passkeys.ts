@@ -33,6 +33,7 @@ import {
   PasskeyKey,
   statementHash,
 } from './passkeyCheck';
+import { passkeysBeside } from './passkeyMemory';
 import { STATEMENT_MS } from './passkeyStatements';
 import { nextActionId } from './selfApproval';
 
@@ -203,6 +204,15 @@ export async function passkeyTraces(
   return [...found.values()];
 }
 
+/** Whether the file holds a passkey, or anything that one left. */
+export async function anyPasskeyIn(fyo: Fyo): Promise<boolean> {
+  const { chainId, recoveryPublicKey } = await keptChain(fyo);
+  if (chainId || recoveryPublicKey) return true;
+  for (const schemaName of [ModelNameEnum.ApproverPasskey, 'ApproverChange'])
+    if (await fyo.db.count(schemaName)) return true;
+  return (await passkeyTraces(fyo)).length > 0;
+}
+
 /** The page goes by the reason; a web server in front by the status. */
 const NOT_ALLOWED: Record<string, AgentToolErrorCode> = {
   OWNER_ONLY: 'OWNER_ONLY',
@@ -224,12 +234,15 @@ export const codeTakenWords = `A newer recovery code was made, and its record wa
 export const damagedWords = (why: string) =>
   why === 'FORK'
     ? "The record of the passkeys in this company file goes on in two ways from one point. The owner says on the owner's page which one stays."
+    : why === 'OLDER_FILE'
+    ? 'This company file has no passkey, but the copy beside it shows that there were some. The file is probably an older one. Put the right company file back.'
     : `The record of the passkeys in this company file was changed or damaged. ${WAY_BACK}`;
 
 /**
  * Why nothing can be added to this chain. Beside what is left of a chain
  * there is no first passkey: whoever is refused at a fork could damage the
- * first row and start anew.
+ * first row and start anew. The same beside an older file: the copy of the
+ * passkeys says that there were some.
  */
 export async function damageOf(fyo: Fyo, chain: PasskeyChain) {
   const traces = chain.id === null ? await passkeyTraces(fyo) : [];
@@ -237,6 +250,8 @@ export async function damageOf(fyo: Fyo, chain: PasskeyChain) {
     chain.broken[0] ??
     (traces.length || (chain.id === null && chain.changed.length)
       ? 'NO_FIRST'
+      : chain.id === null && passkeysBeside()
+      ? 'OLDER_FILE'
       : null);
   return { damaged, traces };
 }

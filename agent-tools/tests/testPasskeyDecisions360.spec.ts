@@ -8,7 +8,7 @@ import { randomBytes } from 'crypto';
 import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import test from 'tape';
 import { Version } from 'utils/version';
-import { RULES_NEED } from '../approvalRules';
+import { passkeyMode, RULES_NEED } from '../approvalRules';
 import { PASSKEYS_NEED } from '../needVersion';
 import { savedRules, parseRules } from '../approvalRuleShape';
 import { getApproval, signatureValid } from '../approvals';
@@ -16,13 +16,14 @@ import { postUiBatch } from '../approverPost';
 import { getBatch } from '../batches';
 import { finishDecision, startDecision } from '../passkeyDecisions';
 import { challengeFor } from '../passkeyCheck';
-import { passkeyOfDecision } from '../passkeyDecision';
+import { NO_PASSKEY_COLUMNS, passkeyOfDecision } from '../passkeyDecision';
 import { STATEMENT_MS } from '../passkeyStatements';
 import { passkeyTraces, readPasskeys } from '../passkeys';
 import { whatWasApproved } from '../ruleJudgement';
 import { canonical } from '../store';
 import { Device, PRESENT, VERIFIED } from './passkeyDevice360';
 import { is, Person } from './passkeyPerson360';
+import { sealed, signer } from './passkeyRules360';
 import { closeSession, openSession, recordSale } from '../till/tillWrites';
 import {
   DAY,
@@ -49,9 +50,8 @@ async function setUp(c: Company, ...rules: object[]) {
     approverId: 'human-1',
   });
   const { device: phone } = await owner.first();
-  await c.rules(
-    ...(rules.length ? rules : [onDevice(rule(['owner', c.lan], '100'))])
-  );
+  const { save } = signer(c, phone);
+  await save(rules.length ? rules : [onDevice(rule(['owner', c.lan], '100'))]);
   const start = async (id: string, person = owner, device = phone) =>
     startDecision(person.here, {
       id,
@@ -98,7 +98,18 @@ async function setUp(c: Company, ...rules: object[]) {
     c
       .knex(id.startsWith('APB') ? 'AgentApprovalBatch' : 'AgentApproval')
       .where({ name: id });
-  return { owner, phone, start, finish, approve, withPasskey, columns };
+  /** Rules, saved with the owner's passkey. */
+  const rulesAre = (...list: object[]) => save(list);
+  return {
+    owner,
+    phone,
+    start,
+    finish,
+    approve,
+    withPasskey,
+    columns,
+    rulesAre,
+  };
 }
 
 test('360: a rule that asks for a passkey', (t) => {
@@ -370,7 +381,7 @@ withCompany('360: a passkey signed all of its decision', async (t, c) => {
 });
 
 withCompany('360: what changed while the person signs', async (t, c) => {
-  const { start, finish, owner, phone, columns } = await setUp(c);
+  const { start, finish, owner, phone, columns, rulesAre } = await setUp(c);
   owner.counts.set(phone, 5);
   const sale = await c.sale(200);
   const id = await c.ask(sale);
@@ -386,16 +397,16 @@ withCompany('360: what changed while the person signs', async (t, c) => {
 
   // Other rules: what was signed names the ones before.
   asked = await start(id);
-  await c.rules(onDevice(rule(['owner'], '50')));
+  await rulesAre(onDevice(rule(['owner'], '50')));
   t.equal(await told(() => finish(asked)), 'PASSKEY_REQUIRED OTHER_STATEMENT');
   asked = await start(id);
-  await c.rules(rule(['owner'], '50'));
+  await rulesAre(rule(['owner'], '50'));
   t.equal(
     await told(() => finish(asked)),
     'CONFLICT CHANGED_MEANWHILE',
     'also where they ask for no passkey any more'
   );
-  await c.rules(onDevice(rule(['owner'], '50')));
+  await rulesAre(onDevice(rule(['owner'], '50')));
 
   // The document itself.
   asked = await start(id);
@@ -419,11 +430,11 @@ withCompany('360: what changed while the person signs', async (t, c) => {
 });
 
 withCompany('360: a decision from before the rule asked', async (t, c) => {
-  const { approve } = await setUp(c, rule(['owner'], null));
+  const { approve, rulesAre } = await setUp(c, rule(['owner'], null));
   const sale = await c.sale(200);
   const id = await c.ask(sale);
   await c.decide(id);
-  await c.rules(onDevice(rule(['owner'], null)));
+  await rulesAre(onDevice(rule(['owner'], null)));
   const origin = 'https://approve.example.test';
   await c.fyo.db.update('AccountingSettings', { approvalOrigin: origin });
   await c.fyo.singles.AccountingSettings!.load();
@@ -445,12 +456,12 @@ withCompany('360: a decision from before the rule asked', async (t, c) => {
   await approve(next.id);
 
   // Later rules, which ask for the same: what it signed still counts.
-  await c.rules(onDevice(rule(['owner'], '50')));
+  await rulesAre(onDevice(rule(['owner'], '50')));
   await c.post(sale);
   t.ok(await c.posted(sale));
 
   // Rules that no passkey is asked by, and one signed all the same.
-  await c.rules(rule(['owner'], null));
+  await rulesAre(rule(['owner'], null));
   const free = await c.sale(200);
   await approve(await c.ask(free));
   await c.post(free);
@@ -476,8 +487,16 @@ withCompany('360: only one kept on one device', async (t, c) => {
 });
 
 withCompany('360: a named approver’s passkey', async (t, c) => {
-  const { withPasskey, approve, start, finish, owner, phone, columns } =
-    await setUp(c, onDevice(rule([c.lan], null)));
+  const {
+    withPasskey,
+    approve,
+    start,
+    finish,
+    owner,
+    phone,
+    columns,
+    rulesAre,
+  } = await setUp(c, onDevice(rule([c.lan], null)));
   const lan = await withPasskey(c.lan, 'Lan');
   const minh = await withPasskey(c.minh, 'Minh');
   const sale = await c.sale(200);
@@ -531,7 +550,7 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
   );
 
   // Their sign-in ends while the device asks them.
-  await c.rules(onDevice(rule([c.minh], null)));
+  await rulesAre(onDevice(rule([c.minh], null)));
   const asked = await start(idTwo, minh.person, minh.device);
   await c
     .knex('ApproverCredential')
@@ -585,7 +604,7 @@ withCompany('360: a batch', async (t, c) => {
 withCompany(
   '360: a cancel stores no posting, a submit has to',
   async (t, c) => {
-    const { approve, start, columns } = await setUp(
+    const { approve, start, columns, rulesAre } = await setUp(
       c,
       onDevice(rule(['owner'], null, CANCEL))
     );
@@ -601,7 +620,7 @@ withCompany(
     const [row] = await c.knex('SalesInvoice').where({ name: sale });
     t.ok(row.cancelled);
 
-    await c.rules(onDevice(rule(['owner'], null)));
+    await rulesAre(onDevice(rule(['owner'], null)));
     const old = await c.ask(await c.sale(200));
     await columns(old).update({ posting: null });
     t.equal(await told(() => start(old)), 'PASSKEY_REQUIRED NO_STORED_POSTING');
@@ -687,6 +706,29 @@ withCompany('360: a till session', async (t, c) => {
 
 withCompany('360: with a damaged record of the passkeys', async (t, c) => {
   const { approve, start, owner, phone } = await setUp(c);
+  // The rules themselves are signed with a passkey: nothing posts at all.
+  const small = await c.sale(5);
+  const forSmall = await c.ask(small);
+  await c.decide(forSmall);
+  const proof = await c.knex('ApproverPasskey');
+  await c.knex('ApproverPasskey').update({ addProof: '{}' });
+  t.equal(
+    await told(() => c.post(small)),
+    'APPROVAL_RULES_UNVERIFIED passkeys_damaged'
+  );
+  await c.knex('ApproverPasskey').update({ addProof: proof[0].addProof });
+  await c.post(small);
+  t.ok(await c.posted(small), 'put right, it posts');
+
+  // Should they ever hold without one, what they cover still needs it.
+  const [version] = await c.knex('ApprovalRuleSet');
+  await c
+    .knex('ApprovalRuleSet')
+    .update(sealed({ ...version, ...NO_PASSKEY_COLUMNS }).row);
+  await c
+    .knex('ApproverAction')
+    .update({ rulesVersion: null, rulesHash: null });
+  await c.knex('AgentApproval').where({ name: forSmall }).delete();
   const laptop = await owner.another(phone);
   const [sale, free, waits] = [
     await c.sale(200),
@@ -724,27 +766,42 @@ withCompany('360: with a damaged record of the passkeys', async (t, c) => {
 });
 
 withCompany('360: which Pacioli the file needs', async (t, c) => {
-  const needs = async () =>
-    (
-      await c
-        .knex('SingleValue')
-        .where({ parent: 'SystemSettings', fieldname: MIN_APP_VERSION })
-    )[0]?.value;
+  const at = () =>
+    c
+      .knex('SingleValue')
+      .where({ parent: 'SystemSettings', fieldname: MIN_APP_VERSION });
+  const needs = async () => (await at())[0]?.value;
   const expected = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
   await c.rules(rule(['owner'], null));
   t.equal(await needs(), expected(RULES_NEED));
-  await c.rules(onDevice(rule(['owner'], null)));
+  // As if the first passkey hadn't raised it already.
+  const { rulesAre } = await setUp(c);
+  await at().update({ value: '0.4.1' });
+  await rulesAre(onDevice(rule(['owner'], null)));
   t.equal(await needs(), expected(PASSKEYS_NEED), 'one that knows passkeys');
 });
 
 withCompany('360: rules that ask for one are a trace', async (t, c) => {
   await c.rules(rule(['owner'], null));
   t.deepEqual(await passkeyTraces(c.fyo), []);
-  await c.rules(onDevice(rule(['owner'], null)));
+  t.equal(await passkeyMode(c.fyo), false);
+  await setUp(c);
+  await c.knex('ApproverPasskey').delete();
+  await c.knex('ApproverAction').where('action', 'like', 'passkey%').delete();
+  await c
+    .knex('SingleValue')
+    .whereIn('fieldname', ['passkeyChainId', 'recoveryPublicKey'])
+    .delete();
+  await c.knex('ApprovalRuleSet').update({
+    passkey: null,
+    passkeyStatement: null,
+    passkeyAssertion: null,
+  });
   const traces = await passkeyTraces(c.fyo);
   t.deepEqual(
     traces.map((x) => x.schemaName),
     ['ApprovalRuleSet'],
     'that one alone, though no passkey is left'
   );
+  t.equal(await passkeyMode(c.fyo), true, 'and the owner’s key opens nothing');
 });

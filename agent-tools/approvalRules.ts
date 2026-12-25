@@ -109,6 +109,21 @@ import type {
   VersionCause,
   VersionRef,
 } from './ruleViewTypes';
+import {
+  asksForPasskey,
+  isPlainRevoke,
+  namesPasskey,
+  signedByOwner,
+  VersionToCheck,
+  VersionToSign,
+} from './passkeyVersion';
+import {
+  NO_PASSKEY_COLUMNS,
+  PasskeyColumns,
+  passkeyColumnsOf,
+} from './passkeyDecision';
+import { passkeysBeside } from './passkeyMemory';
+import { anyPasskeyIn, readPasskeysAgain } from './passkeys';
 import { signInRows, signInVerifies } from './signInSignature';
 import { canonical } from './store';
 
@@ -135,6 +150,11 @@ export type { NamedPerson, VersionRef };
  * What a version says. All of it is signed, and nothing else of a row (its
  * name, when it was created) is read, shown or used.
  */
+const PASSKEY_COLUMNS = [
+  'passkey',
+  'passkeyStatement',
+  'passkeyAssertion',
+] as const;
 const SIGNED_COLUMNS = [
   'version',
   'rules',
@@ -148,6 +168,7 @@ const SIGNED_COLUMNS = [
   'setAt',
   'actionId',
   'keyId',
+  ...PASSKEY_COLUMNS,
 ] as const;
 type Content = Record<typeof SIGNED_COLUMNS[number], unknown>;
 type Stored = Content & { signature: unknown };
@@ -180,6 +201,21 @@ const withHash = (row: Stored): Row => ({
   ...row,
   hash: sha256(canonical([payloadOf(row), row.signature ?? null])),
 });
+/**
+ * Issue 360: what the owner's passkey signs of a version: all of it, but for
+ * the passkey's own columns, and the number of the action, which another act
+ * may take before the device answers. The action names the version's hash.
+ */
+const payloadHashOf = (row: Content) =>
+  sha256(
+    payloadOf({
+      ...row,
+      actionId: null,
+      passkey: null,
+      passkeyStatement: null,
+      passkeyAssertion: null,
+    })
+  );
 const signatureOf = (token: string, row: Content) =>
   createHmac('sha256', token).update(payloadOf(row)).digest('hex');
 
@@ -228,13 +264,17 @@ async function ruleRows(fyo: Fyo): Promise<Row[]> {
 /**
  * From `row` down to where its chain starts, joined by hash and without a
  * gap; null when it breaks off. It starts at version 1, or at a confirmation
- * above a head whose chain was broken (`confirmApprovalRules`).
+ * above a head whose chain was broken (`confirmApprovalRules`). One that the
+ * owner's passkey should have signed (`unsignedByOwner`) breaks it as well.
  */
-function chainOf(row: Row, byHash: Map<string, Row>): Row[] | null {
+function chainOf(
+  row: Row,
+  { byHash, unsigned }: Pick<Reading, 'byHash' | 'unsigned'>
+): Row[] | null {
   const chain: Row[] = [];
   let at: Row | undefined = row;
   while (at) {
-    if (!isVersion(at.version)) return null;
+    if (!isVersion(at.version) || unsigned.has(at.hash)) return null;
     chain.push(at);
     if (at.prevHash === null) return chain;
     const before: Row | undefined = byHash.get(String(at.prevHash));
@@ -243,6 +283,59 @@ function chainOf(row: Row, byHash: Map<string, Row>): Row[] | null {
   }
   return null;
 }
+
+/**
+ * Issue 360: a version of rules that aren't kept (`previewRules`). It is a
+ * parameter of that one call, so nothing else in the process can use it.
+ */
+export interface PreviewPass {
+  version: string | null;
+}
+
+/** What each version's passkey signed, for as long as the chain is the same. */
+const checkedVersions = new WeakMap<object, Map<string, boolean>>();
+
+/**
+ * Issue 360: the versions that needed the owner's passkey and that it didn't
+ * sign. It is needed after a version that asks for one in any rule, after
+ * such a version was put aside, and wherever a version says that it has one.
+ */
+async function unsignedByOwner(
+  fyo: Fyo,
+  signed: Row[],
+  byHash: Map<string, Row>,
+  preview: PreviewPass | null
+): Promise<{ unsigned: Set<string>; damaged: boolean }> {
+  const unsigned = new Set<string>();
+  let damaged = false;
+  for (const v of signed) {
+    if (v.hash === preview?.version) continue;
+    const before = v.prevHash ? byHash.get(String(v.prevHash)) : undefined;
+    const had = new Set(jsonList<NamedPair>(before?.setAside).map(pairKey));
+    const putAside = jsonList<NamedPair>(v.setAside)
+      .filter((p) => !had.has(pairKey(p)))
+      .map((p) => byHash.get(String(p.hash)));
+    const needs =
+      namesPasskey(passkeyColumnsOf(v)) ||
+      [before, ...putAside].some((r) => r && asksForPasskey(r));
+    if (!needs || (before && isPlainRevoke(checkable(v), checkable(before))))
+      continue;
+    const chain = await readPasskeysAgain(fyo);
+    damaged ||= chain.broken.length > 0;
+    const known = checkedVersions.get(chain) ?? new Map<string, boolean>();
+    checkedVersions.set(chain, known);
+    const holds =
+      known.get(v.hash) ??
+      signedByOwner(chain, checkable(v), before ?? null, payloadHashOf(v));
+    known.set(v.hash, holds);
+    if (!holds) unsigned.add(v.hash);
+  }
+  return { unsigned, damaged };
+}
+const checkable = (r: Row): VersionToCheck => ({
+  ...r,
+  ...passkeyColumnsOf(r),
+});
 
 const namingTables = () => [
   AGENT_APPROVAL,
@@ -374,6 +467,8 @@ interface Reading {
   state: RulesState;
   rows: Row[];
   byHash: Map<string, Row>;
+  /** Those that the owner's passkey should have signed, and didn't. */
+  unsigned: Set<string>;
   /** The versions that today's key verifies, the head first. */
   signed: Row[];
   /** What is named that isn't in the head's chain, nor put aside. */
@@ -394,6 +489,8 @@ function copyOfRules(): Row | Exclude<KeptRules['at'], 'kept'> {
   const { row } = kept;
   const isValue = (v: unknown) =>
     v === null || typeof v === 'string' || typeof v === 'number';
+  // 0.4.55 kept it without these.
+  for (const c of PASSKEY_COLUMNS) row[c] ??= null;
   if (!isVersion(row.version) || !STORED_COLUMNS.every((c) => isValue(row[c])))
     return 'unreadable';
   return withHash(
@@ -425,11 +522,17 @@ function keepAsLastRan(head: Row): boolean {
 async function keepWhatApplies(fyo: Fyo): Promise<boolean> {
   // A transaction around it may still be undone; the next reading keeps it.
   if (inDbTransaction(fyo)) return false;
-  const [head] = (await read(fyo, false)).chain;
+  const [head] = (await read(fyo, { withCopy: false })).chain;
   return keepAsLastRan(head);
 }
 
-async function read(fyo: Fyo, withCopy = true): Promise<Reading> {
+async function read(
+  fyo: Fyo,
+  {
+    withCopy = true,
+    preview = null,
+  }: { withCopy?: boolean; preview?: PreviewPass | null } = {}
+): Promise<Reading> {
   const rows = await ruleRows(fyo);
   const byHash = new Map(rows.map((r) => [r.hash, r]));
   const last = withCopy ? copyOfRules() : 'nowhere';
@@ -442,6 +545,7 @@ async function read(fyo: Fyo, withCopy = true): Promise<Reading> {
       state: { state: 'none' },
       rows,
       byHash,
+      unsigned: new Set(),
       signed: [],
       strangers: [],
       chain: [],
@@ -453,7 +557,13 @@ async function read(fyo: Fyo, withCopy = true): Promise<Reading> {
   const head = signed[0] as Row | undefined;
   const aside = new Set(jsonList<NamedPair>(head?.setAside).map(pairKey));
   const kept = rows.filter((r) => !aside.has(pairKey(pairOf(r))));
-  const chain = (head && chainOf(head, byHash)) ?? [];
+  const { unsigned, damaged } = await unsignedByOwner(
+    fyo,
+    signed,
+    byHash,
+    preview
+  );
+  const chain = (head && chainOf(head, { byHash, unsigned })) ?? [];
   const whole =
     !!head &&
     signed[1]?.version !== head.version &&
@@ -470,7 +580,7 @@ async function read(fyo: Fyo, withCopy = true): Promise<Reading> {
     typeof last === 'string' || known.some((r) => r.hash === last.hash)
       ? null
       : { row: last, checked: verifies(token, last) };
-  const found = { rows, byHash, signed, strangers, copy };
+  const found = { rows, byHash, unsigned, signed, strangers, copy };
   const unknown =
     headsOf(signed).some((r) => !contentOf(r)) ||
     (copy?.checked && !contentOf(copy.row));
@@ -524,6 +634,8 @@ async function read(fyo: Fyo, withCopy = true): Promise<Reading> {
           !rows.length && copy?.checked
           ? 'older'
           : 'unsigned'
+        : !whole && damaged
+        ? 'passkeys_damaged'
         : !whole
         ? 'changed'
         : copy || strangers.length
@@ -600,16 +712,16 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       ? 'changed'
       : 'older';
   const now = await signInsAndRevokes(fyo);
-  const ofFile =
-    why === 'unknown_rule'
-      ? []
-      : signed.length
-      ? headsOf(signed)
-      : why === 'cannot_check'
-      ? rows
-      : [];
+  const first = why === 'unknown_rule' || why === 'passkeys_damaged';
+  const ofFile = first
+    ? []
+    : signed.length
+    ? headsOf(signed)
+    : why === 'cannot_check'
+    ? rows
+    : [];
   const from =
-    copy && why !== 'unknown_rule'
+    copy && !first
       ? [...ofFile.filter((r) => r.hash !== copy.row.hash), copy.row]
       : ofFile;
   const everybody = vouched.length
@@ -1015,8 +1127,11 @@ const inOrder = (people: Map<string, SignedPerson>) =>
   [...people.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 /** The company's rules as its file has them now. */
-export async function approvalRules(fyo: Fyo): Promise<RulesState> {
-  return (await read(fyo)).state;
+export async function approvalRules(
+  fyo: Fyo,
+  preview: PreviewPass | null = null
+): Promise<RulesState> {
+  return (await read(fyo, { preview })).state;
 }
 
 /** The sign-ins that any version names, checked or not: never given again. */
@@ -1042,6 +1157,8 @@ function whyWords(s: Unverified): string {
       return "Pacioli can't check who set this company's approval rules: nothing about them is signed with today's approver key";
     case 'copy_unreadable':
       return "Pacioli can't read which approval rules it last ran this company with, so it can't tell whether an older company file was put back";
+    case 'passkeys_damaged':
+      return "This company's approval rules were signed with a passkey, and its passkeys were damaged or changed outside Pacioli";
     case 'older':
       if (s.lastRan && s.lastRan.version === s.missing?.version)
         return `Pacioli last ran this company with version ${
@@ -1071,6 +1188,8 @@ export const unverifiedRules = (s: Unverified) =>
     `${whyWords(s)}. Nothing is approved or posted until ${
       s.why === 'unknown_rule'
         ? 'Pacioli is updated'
+        : s.why === 'passkeys_damaged'
+        ? "the owner has looked at the passkeys' page"
         : 'the owner confirms which rules apply'
     }. Tell the owner.`,
     { reason: s.why }
@@ -1195,6 +1314,14 @@ interface OwnersAct {
   credential: string;
   /** The owner's own words. */
   reason: string;
+  /** Issue 360: signed on the owner's device (passkeyChanges.ts). */
+  passkey?: SignedOnDevice;
+}
+export interface SignedOnDevice {
+  /** The statement's `issuedAt`: all that the act writes has this time. */
+  at: string;
+  /** The columns, if exactly this is what was signed; it throws if not. */
+  sign: (version: VersionToSign) => PasskeyColumns;
 }
 
 /** Here too, so that no route can forget it. */
@@ -1210,6 +1337,7 @@ function assertOwner(act: OwnersAct) {
 const after = (on: Row | undefined) => ({
   version: on ? (on.version as number) + 1 : 1,
   prevHash: on?.hash ?? null,
+  old: on ? (JSON.parse(String(on.rules)) as ApprovalRule[]) : null,
 });
 
 /**
@@ -1229,6 +1357,82 @@ const needVersionWithRules = (fyo: Fyo, rules: ApprovalRule[]) =>
   // the rules aren't verified.
   needVersion(fyo, rules.some((r) => r.passkey) ? PASSKEYS_NEED : RULES_NEED);
 
+async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {
+  const rows = await ruleRows(fyo);
+  const { unsigned, damaged } = await unsignedByOwner(
+    fyo,
+    rows.filter((r) => r.hash === hash && verifies(token, r)),
+    new Map(rows.map((r) => [r.hash, r])),
+    null
+  );
+  if (unsigned.has(hash))
+    throw new AgentToolError(
+      'PASSKEY_REQUIRED',
+      `The approval rules ask for a passkey, so they are changed only with the owner's passkey${
+        damaged
+          ? ", and the passkeys are damaged: look at the passkeys' page first"
+          : ", on the owner's own device"
+      }. Nothing was saved.`,
+      { reason: damaged ? 'PASSKEYS_DAMAGED' : 'NO_PASSKEY' }
+    );
+}
+
+/**
+ * Issue 360: whether what loosens needs the owner's passkey. It does as soon
+ * as anything in the company file, or beside it, says that there is one: the
+ * approver key alone could otherwise take away what says so. Only the
+ * passkey itself ends it, by saving rules that ask for none.
+ *
+ * A copy of the rules that can't be read says nothing: every company with
+ * rules has one, and most have no passkey.
+ */
+export async function passkeyMode(fyo: Fyo): Promise<boolean> {
+  const { state, chain } = await read(fyo);
+  const head = chain[0] as Row | undefined;
+  if (
+    state.state === 'inForce' &&
+    head &&
+    namesPasskey(passkeyColumnsOf(head)) &&
+    !asksForPasskey(head)
+  )
+    return false;
+  const copy = copyOfRules();
+  return (
+    (typeof copy !== 'string' &&
+      (namesPasskey(passkeyColumnsOf(copy)) || asksForPasskey(copy))) ||
+    passkeysBeside() ||
+    (await anyPasskeyIn(fyo))
+  );
+}
+
+/** For what the owner's key does alone while there are no passkeys. */
+async function assertSignedAct(fyo: Fyo, act: Pick<OwnersAct, 'passkey'>) {
+  if (act.passkey || !(await passkeyMode(fyo))) return;
+  throw new AgentToolError(
+    'PASSKEY_REQUIRED',
+    "This company has passkeys, so this is confirmed with the owner's passkey, on the owner's own device. Nothing was saved.",
+    { reason: 'NO_PASSKEY' }
+  );
+}
+
+/**
+ * The first rule that asks for a passkey: whoever saves it has one, and a
+ * way back if it is lost. Nobody could approve or change it otherwise.
+ */
+async function assertCanAskForPasskeys(fyo: Fyo, passkey?: SignedOnDevice) {
+  const { code, codeTaken } = await readPasskeysAgain(fyo);
+  if (passkey && code && !codeTaken) return;
+  throw new AgentToolError(
+    'PASSKEY_REQUIRED',
+    `A rule can ask for a passkey once the owner has ${
+      passkey
+        ? 'a recovery code that works: make a new one first'
+        : 'one, and saves the rule with it: register it first'
+    }. Nothing was saved.`,
+    { reason: passkey ? 'NO_RECOVERY_CODE' : 'NO_PASSKEY' }
+  );
+}
+
 /** Writes a version and its approver action, both signed. */
 async function write(
   fyo: Fyo,
@@ -1237,13 +1441,15 @@ async function write(
     action: string;
     version: number;
     prevHash: string | null;
+    old: ApprovalRule[] | null;
     rules: ApprovalRule[];
     people: SignedPerson[];
     cause: VersionCause;
     took: Took | null;
     setAside: NamedPair[];
     detail: Record<string, unknown>;
-  }
+  },
+  preview: PreviewPass | null = null
 ): Promise<string> {
   const token = requireApproverToken(fyo);
   const { version } = next;
@@ -1253,7 +1459,8 @@ async function write(
       `The approval rules can have ${MAX_RULES_VERSION} versions at most. Nothing was saved.`
     );
   const actionId = await nextActionId(fyo);
-  const content: Content = {
+  const unsigned: Content = {
+    ...NO_PASSKEY_COLUMNS,
     version,
     rules: canonical(next.rules),
     people: next.people.length ? canonical(next.people) : null,
@@ -1263,9 +1470,19 @@ async function write(
     took: next.took ? canonical(next.took) : null,
     setAside: next.setAside.length ? canonical(next.setAside) : null,
     setBy: act.approverId,
-    setAt: new Date().toISOString(),
+    setAt: act.passkey?.at ?? new Date().toISOString(),
     actionId,
     keyId: keyIdFor(token),
+  };
+  const content: Content = {
+    ...unsigned,
+    ...act.passkey?.sign({
+      old: next.old,
+      new: next.rules,
+      reason: act.reason,
+      prevHash: next.prevHash,
+      payloadHash: payloadHashOf(unsigned),
+    }),
   };
   const { hash, ...row } = withHash({
     ...content,
@@ -1277,6 +1494,9 @@ async function write(
   await fyo.doc
     .getNewDoc(APPROVAL_RULE_SET, { name, ...row } as DocValueMap, false)
     .sync();
+  if (preview) preview.version = hash;
+  // As every reader will take it, whoever wrote it.
+  else await assertOwnerSigned(fyo, token, hash);
   // For `together`: whatever was asked for while there were no rules.
   await countRequests(fyo);
   await needVersionWithRules(fyo, next.rules);
@@ -1305,7 +1525,8 @@ export async function saveApprovalRules(
     rules: unknown;
     /** The version that the owner changed; null: there were none. */
     from?: VersionRef | null;
-  }
+  },
+  preview: PreviewPass | null = null
 ): Promise<{ changed: boolean; actionId: string | null }> {
   const saved = await withDbTransaction(fyo, async () => {
     assertOwner(act);
@@ -1325,21 +1546,32 @@ export async function saveApprovalRules(
     );
     if (canonical(before) === canonical(rules))
       return { changed: false, actionId: null };
+    if (!preview) {
+      await assertSignedAct(fyo, act);
+      const asks = (r: ApprovalRule) => r.passkey;
+      if (rules.some(asks) && !before.some(asks))
+        await assertCanAskForPasskeys(fyo, act.passkey);
+    }
     const on = chain[0] as Row | undefined;
-    const actionId = await write(fyo, act, {
-      action: SET_APPROVAL_RULES,
-      ...after(on),
-      rules,
-      people,
-      cause: 'set',
-      took: null,
-      // Only the head's own list counts, so it is carried on.
-      setAside: jsonList<NamedPair>(on?.setAside),
-      detail: {
-        before,
-        after: rules,
+    const actionId = await write(
+      fyo,
+      act,
+      {
+        action: SET_APPROVAL_RULES,
+        ...after(on),
+        rules,
+        people,
+        cause: 'set',
+        took: null,
+        // Only the head's own list counts, so it is carried on.
+        setAside: jsonList<NamedPair>(on?.setAside),
+        detail: {
+          before,
+          after: rules,
+        },
       },
-    });
+      preview
+    );
     return { changed: true, actionId };
   });
   // Also the first time on this computer: the owner had them on the page.
@@ -1368,6 +1600,7 @@ export async function confirmRulesHere(
     const { version, hash } = state;
     if (act.shown.version !== version || act.shown.hash !== hash)
       throw changedSinceShown();
+    await assertSignedAct(fyo, act);
     return recordApproverAction(
       fyo,
       {
@@ -1501,13 +1734,15 @@ export async function confirmApprovalRules(
         'CONFLICT',
         'The approval rules need no confirmation. Nothing was saved.'
       );
-    // An older Pacioli never writes over what it doesn't understand.
-    if (reading.state.why === 'unknown_rule')
+    // An older Pacioli never writes over what it doesn't understand. And with
+    // damaged passkeys nobody could sign the confirmation.
+    if (['unknown_rule', 'passkeys_damaged'].includes(reading.state.why))
       throw unverifiedRules(reading.state);
     const { rows, byHash, signed, copy } = reading;
     const vouched = vouchedFor(reading);
     const state = await toConfirm(fyo, reading);
     if (act.seen !== state.seen) throw changedSinceShown();
+    await assertSignedAct(fyo, act);
     const { choice } = act;
     const heads = signed.length ? headsOf(signed) : [];
     const chosen =
@@ -1517,7 +1752,7 @@ export async function confirmApprovalRules(
           : byHash.get(choice.hash)
         : undefined;
     const now = await signInsAndRevokes(fyo);
-    const endedAt = new Date().toISOString();
+    const endedAt = act.passkey?.at ?? new Date().toISOString();
     const everybody = vouched.length
       ? null
       : everybodyNamed(copy ? [...rows, copy.row] : rows, now, endedAt);
@@ -1571,9 +1806,9 @@ export async function confirmApprovalRules(
     // It builds on the head. If the head's chain is broken, a new one starts
     // above it; if today's key verifies nothing, at 1: what can't be checked
     // says nothing about the number either.
-    const bases = heads.filter((r) => chainOf(r, byHash));
+    const bases = heads.filter((r) => chainOf(r, reading));
     const on = bases.find((r) => r === chosen) ?? bases[0];
-    const chain = (on && chainOf(on, byHash)) ?? [];
+    const chain = (on && chainOf(on, reading)) ?? [];
     const named = await namedOthers(fyo, chain);
     const setAside = [
       ...rows.filter((r) => !chain.includes(r)).map(pairOf),
@@ -1587,7 +1822,7 @@ export async function confirmApprovalRules(
       action: CONFIRM_APPROVAL_RULES,
       ...(on
         ? after(on)
-        : { version: after(signed[0]).version, prevHash: null }),
+        : { version: after(signed[0]).version, prevHash: null, old: null }),
       rules,
       people,
       cause: state.why,

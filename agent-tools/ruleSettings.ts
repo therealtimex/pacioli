@@ -20,6 +20,7 @@ import {
   rulesToConfirm,
   saveApprovalRules,
 } from './approvalRules';
+import type { PreviewPass } from './approvalRules';
 import type { ApprovalRecord } from './approvals';
 import {
   actionMismatch,
@@ -153,16 +154,22 @@ export async function previewRules(
   act: Pick<Parameters<typeof saveApprovalRules>[1], 'rules' | 'from'>
 ): Promise<RulesPreview> {
   const before = await rulesInForce(fyo);
+  // Without a passkey, as nothing of it is kept.
+  const pass: PreviewPass = { version: null };
   try {
     await withDbTransaction(fyo, async () => {
-      const { changed } = await saveApprovalRules(fyo, {
-        ...act,
-        approverId: OWNER,
-        approverKind: 'human',
-        credential: OWNER,
-        reason: 'preview',
-      });
-      const after = await rulesInForce(fyo);
+      const { changed } = await saveApprovalRules(
+        fyo,
+        {
+          ...act,
+          approverId: OWNER,
+          approverKind: 'human',
+          credential: OWNER,
+          reason: 'preview',
+        },
+        pass
+      );
+      const after = await rulesInForce(fyo, pass);
       throw new Undo(after ? await outlook(fyo, before, after, changed) : null);
     });
   } catch (error) {

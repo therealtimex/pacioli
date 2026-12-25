@@ -3,12 +3,8 @@
  * and what is put back from it. All names are made up (shared rule 9).
  */
 import { usable } from '../passkeyChain';
-import {
-  keepPasskeys,
-  passkeyRepair,
-  putPasskeysBack,
-  setPasskeysMemory,
-} from '../passkeyCopy';
+import { keepPasskeys, passkeyRepair, putPasskeysBack } from '../passkeyCopy';
+import { setPasskeysMemory } from '../passkeyMemory';
 import { readPasskeys } from '../passkeys';
 import { Device } from './passkeyDevice360';
 import { all, Company, is, OWNER, Person, told } from './passkeyPerson360';
@@ -207,6 +203,27 @@ withCompany('360: an older file, with a copy that has more', async (t, c) => {
     beside.text = text;
     t.equal((await passkeyRepair(c.fyo)).copy, 'none', `copy: ${text}`);
   }
+  setPasskeysMemory(null);
+});
+
+withCompany('360: no first passkey in an older file', async (t, c) => {
+  const { beside } = await company(c);
+  for (const table of [PASSKEYS, ACTIONS, 'PasskeyChallenge'])
+    await c.knex(table).delete();
+  await c
+    .knex('SingleValue')
+    .whereIn('fieldname', ['passkeyChainId', 'recoveryPublicKey'])
+    .delete();
+  const first = () => new Person(c.fyo).first();
+  const kept = beside.text;
+  for (const text of [kept, '{']) {
+    beside.text = text;
+    t.equal(await told(first), 'OLDER_FILE', 'the copy shows that some were');
+  }
+  t.deepEqual(await all(c, PASSKEYS), []);
+  beside.text = null;
+  await first();
+  t.equal((await all(c, PASSKEYS)).length, 1, 'with no copy it is the first');
   setPasskeysMemory(null);
 });
 

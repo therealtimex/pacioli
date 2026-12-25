@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { RulesMemory, setRulesMemory } from '../agent-tools/keptRules';
-import { setPasskeysMemory } from '../agent-tools/passkeyCopy';
+import { setPasskeysMemory } from '../agent-tools/passkeyMemory';
 import { besideCompanyFile } from './agentKeyMemory';
 
 export const RULES_FILE = 'approval-rules.json';

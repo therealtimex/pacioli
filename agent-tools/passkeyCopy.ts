@@ -16,7 +16,6 @@ import { PASSKEY_REPAIR } from 'models/baseModels/ApproverPasskey/ApproverPasske
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { currentCompanyId } from './companyContext';
-import type { RulesMemory } from './keptRules';
 import {
   ACTION_OF,
   ActStatement,
@@ -24,6 +23,7 @@ import {
   StoredPasskey,
 } from './passkeyChain';
 import { fromBase64url, readAuthenticatorData } from './passkeyCheck';
+import { passkeysMemory } from './passkeyMemory';
 import { ChainRows, Repair, repairFrom } from './passkeyRepair';
 import {
   chainRows,
@@ -33,11 +33,6 @@ import {
   refused,
 } from './passkeys';
 import { recordApproverAction } from './selfApproval';
-
-let memory: RulesMemory | null = null;
-export function setPasskeysMemory(m: RulesMemory | null): void {
-  memory = m;
-}
 
 const PASSKEYS = ModelNameEnum.ApproverPasskey;
 const ACTIONS = 'ApproverAction';
@@ -58,7 +53,7 @@ const isRows = (v: unknown): v is Row[] =>
 /** Null: there is none, or it can't be read. */
 function readCopy(): Kept | null {
   try {
-    const text = memory?.read(currentCompanyId());
+    const text = passkeysMemory()?.read(currentCompanyId());
     if (!text) return null;
     const { passkeys, acts } = JSON.parse(text) as Partial<Kept>;
     return isRows(passkeys) && isRows(acts) ? { passkeys, acts } : null;
@@ -100,6 +95,7 @@ async function wholeRows(
 
 /** Adds what the file has and the copy lacks. False: it can't be written. */
 export async function keepPasskeys(fyo: Fyo): Promise<boolean> {
+  const memory = passkeysMemory();
   if (!memory) return true;
   try {
     const { passkeys, acts } = await chainRows(fyo);

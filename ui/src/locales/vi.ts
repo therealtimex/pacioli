@@ -5973,6 +5973,8 @@ export default language({
       'Pacioli không kiểm tra được ai đã đặt các quy tắc này: không có gì về chúng được ký bằng khóa phê duyệt hiện tại.',
     'rules.confirm.why.copy_unreadable':
       'Pacioli không đọc được lần trước nó chạy công ty này với quy tắc nào, nên không biết có phải một tệp công ty cũ đã được đưa trở lại hay không.',
+    'rules.confirm.why.passkeys_damaged':
+      'Chủ sở hữu đã ký các quy tắc này bằng passkey, và passkey của công ty này đã bị hỏng hoặc bị sửa bên ngoài Pacioli. Trước hết hãy xử lý passkey ở trang riêng của chúng.',
     'rules.confirm.why.unknown_rule':
       'Một bản Pacioli mới hơn đã đặt các quy tắc này, và bản này không biết hết những gì chúng yêu cầu.',
     'rules.confirm.why.olderCopy':

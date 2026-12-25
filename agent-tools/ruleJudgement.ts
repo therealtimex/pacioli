@@ -24,7 +24,7 @@ import { getPostingGate } from 'models/posting/gate';
 import { WHATIF_GATE_ID } from 'models/whatif/trace';
 import type { ApprovalRule } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
-import type { NamedPerson, RulesState } from './approvalRules';
+import type { NamedPerson, PreviewPass, RulesState } from './approvalRules';
 import {
   approvalRules,
   approvedWithoutRules,
@@ -84,8 +84,11 @@ export interface Judgement {
 }
 
 /** Null in a company without rules; throws when they can't be trusted. */
-export async function rulesInForce(fyo: Fyo): Promise<RulesInForce | null> {
-  const state = await approvalRules(fyo);
+export async function rulesInForce(
+  fyo: Fyo,
+  preview: PreviewPass | null = null
+): Promise<RulesInForce | null> {
+  const state = await approvalRules(fyo, preview);
   if (state.state === 'none') return null;
   if (state.state === 'unverified') throw unverifiedRules(state);
   return {

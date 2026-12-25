@@ -41,7 +41,9 @@ const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
 
-const canChoose = computed(() => props.toConfirm.why !== 'unknown_rule');
+const canChoose = computed(
+  () => !['unknown_rule', 'passkeys_damaged'].includes(props.toConfirm.why)
+);
 const nameIn = (people: NamedPerson[]) => (id: string) =>
   id === OWNER
     ? t('credentials.draftsFor.owner')
