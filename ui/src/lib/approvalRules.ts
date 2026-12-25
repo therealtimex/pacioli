@@ -156,7 +156,8 @@ export type RuleNote =
   | 'billTwice'
   | 'saleTwice'
   | 'orderTwice'
-  | 'walkIn';
+  | 'walkIn'
+  | 'passkey';
 
 /** Keys of `rules.note.*`, in the order they are said. */
 export function ruleNotes(rule: RuleToSave, hasTill: boolean): RuleNote[] {

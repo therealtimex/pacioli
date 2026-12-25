@@ -16,6 +16,7 @@ import path from 'path';
 import test from 'tape';
 import type {
   MayBeNamed,
+  RulesPageView,
   OfferedVersion,
   RulesHistoryEntry,
   RulesToConfirmView,
@@ -95,12 +96,21 @@ const SETS: Record<string, string[]> = {
     unchecked: true,
     setAside: true,
   }),
-  // `older` has two sentences of its own (olderCopy, olderNamed).
-  'rules.confirm.why.': every<Exclude<RulesToConfirmView['why'], 'older'>>({
+  // `older` has two sentences of its own (olderCopy, olderNamed), and
+  // `before_passkeys` a page part of its own (issue 360: OlderCompanyFile).
+  'rules.confirm.why.': every<
+    Exclude<RulesToConfirmView['why'], 'older' | 'before_passkeys'>
+  >({
     changed: true,
     cannot_check: true,
     copy_unreadable: true,
     unknown_rule: true,
+    passkeys_damaged: true,
+  }),
+  // Issue 360: why the owner can't change the rules here at all.
+  'rules.noChange.': every<NonNullable<RulesPageView['noChange']>>({
+    older_file: true,
+    no_passkey: true,
   }),
   'rules.confirm.file.': every<NonNullable<RulesToConfirmView['file']>>({
     none: true,
@@ -118,6 +128,7 @@ const SETS: Record<string, string[]> = {
     saleTwice: true,
     orderTwice: true,
     walkIn: true,
+    passkey: true,
   }),
   // Issue 387: why main's file was refused, on the sign-in page.
   'signin.mainRefused.': every<RefusedFile['shownAs'] | 'unknown'>({
