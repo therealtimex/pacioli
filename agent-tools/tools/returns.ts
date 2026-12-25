@@ -52,6 +52,8 @@ import { Money } from 'pesa';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { allTogether } from 'models/baseModels/Invoice/returnLimit';
+import { chargedFor, MovedLinesError, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
 import { othersBack } from 'models/inventory/noteFirst';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
@@ -558,7 +560,14 @@ async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[])
 /** Whether the core made `doc` the completing (exact) return of its invoice. */
 async function isExact(doc: Doc) {
   const completion = await (doc as ReturnCapable).getReturnCompletion?.();
-  return completion !== null && completion !== undefined;
+  if (completion !== null && completion !== undefined) return true;
+  // Issue 384: all that is left of an invoice whose lines are changed, for
+  // exactly what was charged: the lines say what was paid, not what the
+  // invoice's changed ones say.
+  const ret = doc as Invoice;
+  if (!(await chargedFor(ret))) return false;
+  const invoice = (await ret.fyo.doc.getDoc(ret.schemaName, ret.returnAgainst)) as Invoice;
+  return !!(await allTogether(ret, invoice))?.exact;
 }
 
 function coreChanged(problems: string[], tail: string) {
@@ -604,7 +613,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human the message\'s question before you ask approval. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human the message\'s question before you ask approval. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused. Issue 384: refused for an invoice whose lines a version up to 0.4.57 changed after it posted. The words say whether the owner puts the lines back (then make the return again) or, where nobody can, to return all that is left (leave out `lines`); details.reason is RETURN_LINES_CHANGED, with returnAgainst and canPutBack, or RETURN_NOT_EXACT. Call list_changed_invoices and tell the owner.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;
@@ -628,6 +637,13 @@ export const createDraftCreditNote: WriteTool = {
     // #90 (agent r220): the core's restriction refusal at save, on the
     // input line it is (a split's parts are rows of their own).
     await doc.sync().catch((err: unknown) => {
+      if (err instanceof MovedLinesError || err instanceof ReturnNotExactError)
+        throw new AgentToolError('BUSINESS_RULE_VIOLATION', `${err.message} Nothing was saved.`, {
+          returnAgainst: invoice.name,
+          ...(err instanceof MovedLinesError
+            ? { reason: 'RETURN_LINES_CHANGED', canPutBack: err.canPutBack }
+            : { reason: 'RETURN_NOT_EXACT' }),
+        });
       if (!(err instanceof RestrictionError) || err.line === undefined || !err.field) throw err;
       const at = lines[err.line]?.at;
       const mapped = toAgentToolError(err);
