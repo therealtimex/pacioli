@@ -608,6 +608,32 @@ spec('with the owner’s approval rules', async (t, x, c) => {
   t.ok(await x.isCancelled(name), 'by the person the rule names');
 });
 
+spec(
+  'after an overruled approval, asking again is a new request',
+  async (t, x, c) => {
+    const name = await x.posted();
+    const one = (await x.ask(name)).approval.id as string;
+    await x.decide(one, 'reject', 'delegate');
+    const two = (await x.again(name, one)).approval.id as string;
+    await x.decide(two, 'approve', 'delegate');
+    // By a person after all: the Delegate's approval counts no more.
+    await c
+      .knex('AgentApproval')
+      .where({ name: one })
+      .update({ approverKind: 'human' });
+    const out = await x.again(name, one);
+    t.deepEqual(
+      [out.alreadyRequested, out.approval.status, out.approval.needsPerson],
+      [false, 'pending', true],
+      'not the approval that cancels nothing'
+    );
+    t.notEqual(out.approval.id, two);
+    await x.decide(out.approval.id, 'approve');
+    await x.undo(name);
+    t.ok(await x.isCancelled(name));
+  }
+);
+
 spec('the newest rejection is the one decided last', async (t, x, c) => {
   await onClock(async (at) => {
     const name = await x.posted();
