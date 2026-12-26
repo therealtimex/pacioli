@@ -210,6 +210,37 @@ const WAYS: Record<string, (c: Company, x: Steps) => Promise<Way>> = {
   },
 };
 
+on('an order says that its approval was taken back', async (t, c, x) => {
+  const w = await WAYS['a sign-off, the rules changed and put back'](c, x);
+  const { order } = (await invokeAgentTool(c.fyo, 'get_order', { order: w.name }))
+    .result as Any;
+  const { approval } = order.signOff;
+  t.equal(approval.id, w.approved);
+  t.equal(approval.overruled?.by, w.rejected, 'by the later rejection');
+});
+
+on('a batch: only what was rejected before it was approved', async (t, c, x) => {
+  const names = [await c.sale(900), await c.sale(800)];
+  const early = await c.ask(names[1]);
+  await c.decide(early, 'owner', 'reject');
+  await x.wait();
+  const batch = (await c.askAll(...names)).id;
+  await c.decideAll(batch);
+  await x.wait();
+  await c.decide(await c.ask(names[0]), 'owner', 'reject');
+  const view = await x.read('get_batch_approval', batch);
+  t.equal(view.rejectedBefore?.count, 1, 'the later one is not "before"');
+  t.deepEqual(
+    view.rejectedBefore?.documents.map((d: Any) => d.name),
+    [names[1]]
+  );
+  t.deepEqual(
+    view.overruled?.map((d: Any) => d.name),
+    [names[0]],
+    'it is what takes the approval back'
+  );
+});
+
 for (const [what, make] of Object.entries(WAYS))
   test(`383: ${what}: refused, and the draft can go`, async (t) => {
     const c = await company();

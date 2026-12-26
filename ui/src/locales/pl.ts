@@ -10142,19 +10142,19 @@ export default language({
     'rejectedBefore.batchAbove.one':
       '{count} dokument z tego pakietu był już odrzucony: {name}, {who}: „{reason}”.',
     'rejectedBefore.batchAbove.few':
-      '{count} dokumenty z tego pakietu były już odrzucone. Jeden z nich: {name}, {who}: „{reason}”.',
+      'Wcześniejsze odrzucenia dotyczą {count} dokumentów z tego pakietu. Jeden z nich: {name}, {who}: „{reason}”.',
     'rejectedBefore.batchAbove.many':
-      '{count} dokumentów z tego pakietu było już odrzuconych. Jeden z nich: {name}, {who}: „{reason}”.',
+      'Wcześniejsze odrzucenia dotyczą {count} dokumentów z tego pakietu. Jeden z nich: {name}, {who}: „{reason}”.',
     'rejectedBefore.batchAbove.other':
-      '{count} dokumentu z tego pakietu było już odrzucone. Jeden z nich: {name}, {who}: „{reason}”.',
+      'Wcześniejsze odrzucenia dotyczą {count} dokumentu z tego pakietu. Jeden z nich: {name}, {who}: „{reason}”.',
     'rejectedBefore.batchMore.one':
-      'Nie pokazano tu jeszcze {count} dokumentu, który był już odrzucony.',
+      'Wcześniejsze odrzucenie dotyczy jeszcze {count} dokumentu z tego pakietu, którego tu nie pokazano.',
     'rejectedBefore.batchMore.few':
-      'Nie pokazano tu jeszcze {count} dokumentów, które były już odrzucone.',
+      'Wcześniejsze odrzucenia dotyczą jeszcze {count} dokumentów z tego pakietu, których tu nie pokazano.',
     'rejectedBefore.batchMore.many':
-      'Nie pokazano tu jeszcze {count} dokumentów, które były już odrzucone.',
+      'Wcześniejsze odrzucenia dotyczą jeszcze {count} dokumentów z tego pakietu, których tu nie pokazano.',
     'rejectedBefore.batchMore.other':
-      'Nie pokazano tu jeszcze {count} dokumentu, który był już odrzucony.',
+      'Wcześniejsze odrzucenia dotyczą jeszcze {count} dokumentu z tego pakietu, którego tu nie pokazano.',
     'rejectedBefore.leftOut.one':
       '{count} dokument z tego pakietu nie zostanie zaksięgowany',
     'rejectedBefore.leftOut.few':

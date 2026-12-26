@@ -9641,11 +9641,11 @@ export default language({
     'rejectedBefore.batchAbove.one':
       '{count} document of this batch was rejected before: {name}, by {who}: “{reason}”.',
     'rejectedBefore.batchAbove.other':
-      '{count} documents of this batch were rejected before. One of them: {name}, by {who}: “{reason}”.',
+      'Earlier rejections concern {count} documents of this batch. One of them: {name}, by {who}: “{reason}”.',
     'rejectedBefore.batchMore.one':
-      '{count} more document that was rejected before isn’t shown here.',
+      'An earlier rejection concerns {count} more document of this batch, not shown here.',
     'rejectedBefore.batchMore.other':
-      '{count} more documents that were rejected before aren’t shown here.',
+      'Earlier rejections concern {count} more documents of this batch, not shown here.',
     'rejectedBefore.leftOut.one':
       '{count} document of this batch won’t be posted',
     'rejectedBefore.leftOut.other':

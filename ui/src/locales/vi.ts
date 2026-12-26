@@ -9439,9 +9439,9 @@ export default language({
     'rejectedBefore.batchTitle':
       'Những lần từ chối trước liên quan đến lô này',
     'rejectedBefore.batchAbove.other':
-      '{count} chứng từ trong lô này đã từng bị từ chối. Trong đó có {name}, người từ chối: {who}: “{reason}”.',
+      'Lô này có {count} chứng từ liên quan đến lần từ chối trước, trong đó có {name}, người từ chối: {who}: “{reason}”.',
     'rejectedBefore.batchMore.other':
-      'Còn {count} chứng từ đã từng bị từ chối không hiện ở đây.',
+      'Còn {count} chứng từ khác trong lô này liên quan đến lần từ chối trước, không hiện ở đây.',
     'rejectedBefore.leftOut.other':
       '{count} chứng từ trong lô này sẽ không được ghi sổ',
     'rejectedBefore.wontPost':

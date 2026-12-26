@@ -20,6 +20,7 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { handleApprovalsRequest } from '../approverHttp';
+import { decideBatch } from '../batches';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -231,7 +232,7 @@ async function custodian(fyo: Fyo, number: string, name: string) {
 
 test('a rise drafts Dr 1490 / Cr 4950 at the month end, posted only through approval; then nothing to adjust', async (t) => {
   const fyo = await company();
-  const { ask, approve, submit, value, adjust } = tools(fyo);
+  const { run, ask, approve, submit, value, adjust } = tools(fyo);
   const n = await names(fyo);
   await book(fyo, '2026-01-05', [
     ['1410', 400000, 0],
@@ -315,6 +316,48 @@ test('a rise drafts Dr 1490 / Cr 4950 at the month end, posted only through appr
     'approved, not posted'
   );
   t.equal(await ledgerOn(fyo, '1490'), 0, 'still nothing in the ledger');
+
+  // Issue 383: a later rejection takes the approval back, so nothing here
+  // says "submit it" any more.
+  const other = await run('create_draft_journal_entry', {
+    date: '2026-01-31',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: n.get('1490'), debit: '1' },
+      { account: n.get('4950'), credit: '1' },
+    ],
+  });
+  await new Promise((done) => setTimeout(done, 5));
+  const { batch } = await run('request_batch_approval', {
+    documents: [a.name, other.name].map((name) => ({
+      schemaName: ModelNameEnum.JournalEntry,
+      name,
+    })),
+  });
+  await decideBatch(
+    fyo,
+    batch.id,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'synthetic',
+    },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    await refusal(adjust('2026-01-31')),
+    [
+      'FAIR_VALUE_ADJUSTMENT_WAITING',
+      `A fair value adjustment for 2026-01-31 is already drafted (${a.name}) and isn't posted. Ask for its approval, or discard it, before drafting another. Nothing was saved.`,
+    ],
+    'approved, and rejected later'
+  );
+  await run('discard_draft', {
+    schemaName: ModelNameEnum.JournalEntry,
+    name: other.name,
+  });
+  await approve(await ask(a.name));
   await submit(a.name);
   t.equal(await ledgerOn(fyo, '1490'), 12000, '1490 holds 12,000 once posted');
   t.equal(await ledgerOn(fyo, '4950'), -12000, '4950 credited 12,000');

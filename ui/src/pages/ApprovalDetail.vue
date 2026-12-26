@@ -979,12 +979,14 @@ const ratesAbove = computed(
             </p>
             <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. ui
                r185 (Product/UX's v0.4.16 check): an out-of-date close
-               can't be approved, so no "Approving posts …" line. -->
+               can't be approved, so no "Approving posts …" line. Issue 383:
+               nor an approval that a later rejection took back. -->
             <p
               v-if="
                 approval.action !== 'cancel' &&
                 !approvalOutOfDate(approval) &&
-                !approval.vatWrongSide
+                !approval.vatWrongSide &&
+                !approval.overruled
               "
               class="font-medium"
               data-test="approving-posts"

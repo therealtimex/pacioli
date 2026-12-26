@@ -53,6 +53,8 @@ async function rowsWith(
  * it from one document. Asked the other way round, as a batch may have 5,000.
  * Not a payment for the draft credit notes of its invoice: without them more is
  * open on the invoice, never less, so it posts as it was approved.
+ * `accounts` is a safety net: an entry that names a draft invoice can't be
+ * drafted today (JournalReferenceError).
  */
 async function naming(
   fyo: Fyo,

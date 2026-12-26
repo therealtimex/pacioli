@@ -326,7 +326,7 @@ test('383: a batch: what the page says of both', async (t) => {
   const text = list.text('rejected-in-batch');
   for (const part of ['S-2', 'Wrong date.', 'APR-1001', 'stayed the same'])
     t.ok(text.includes(part), part);
-  t.match(text, /2 more documents that were rejected before aren’t shown/);
+  t.match(text, /Earlier rejections concern 2 more documents of this batch, not shown here/);
   list.unmount();
   for (const lang of LANGS) {
     const above = batchRejectedAbove(rejected, words(lang));
@@ -474,6 +474,21 @@ test('389: the cancel of what it undoes was rejected', (t) => {
     );
     t.ok(inBatch.startsWith('S-2 ') && inBatch.includes('S-1'), inBatch);
     t.ok(inBatch.endsWith(w.tn('rejectedBefore.batchMore', 1)));
+    // One rejected itself comes first; of the other only the cancel of what
+    // it takes back was. The sentence is true of both.
+    const mixed = batchRejectedAbove(
+      {
+        count: 2,
+        documents: [
+          { ...row(), schemaName: 'SalesInvoice', name: 'S-3' },
+          { ...one, schemaName: 'SalesInvoice', name: 'S-2' },
+        ],
+      },
+      w
+    );
+    t.ok(mixed.includes('2') && mixed.includes('S-3'), mixed);
+    if (lang === 'en')
+      t.ok(mixed.startsWith('Earlier rejections concern 2 documents'), mixed);
   }
   t.end();
 });

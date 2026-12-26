@@ -1006,6 +1006,29 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     } finally {
       m.unmount();
     }
+    // Issue 383: approved, and a later rejection took it back.
+    const back = {
+      ...single({ ...POSTING, name: 'JV-1013' }),
+      status: 'approved',
+      effectiveStatus: 'approved',
+      overruled: { by: 'APR-0302', why: 'REJECTED_LATER' },
+    };
+    const taken = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      fakeApi({ approval: () => back as typeof plain }).api,
+      lang
+    );
+    try {
+      await waitFor(() => taken.byTest('review-summary').length > 0);
+      t.notOk(
+        taken.byTest('approving-posts').length ||
+          flatText(taken.root).includes(T('doc.post')),
+        'taken back: nothing says that approving posts it'
+      );
+    } finally {
+      taken.unmount();
+    }
     t.end();
   });
 }
