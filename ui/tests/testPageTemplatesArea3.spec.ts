@@ -124,6 +124,11 @@ function stubApi(
             return Promise.reject(
               new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
             );
+          // Issue 309: the trial balance's section has its own read.
+          if (view === 'old-books')
+            return Promise.resolve({
+              oldBooks: { comparison: null, comparisons: [] },
+            });
           return Promise.resolve(mode(view, q));
         };
       },
@@ -677,7 +682,8 @@ test('task ga3: the trial balance: its accounts open their ledgers; not balancin
     t.deepEqual(
       [stateOf(empty.m.root), empty.table, flat(empty.m.one('report-empty'))],
       [
-        ['empty'],
+        // The table, and the comparisons under it: neither has any.
+        ['empty', 'empty'],
         null,
         en('report.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
       ]
