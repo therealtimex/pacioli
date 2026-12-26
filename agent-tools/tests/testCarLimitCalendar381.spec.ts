@@ -103,8 +103,10 @@ test('issue 381: [37] in the calendar', async (t) => {
   await c.send({ bill: bill.name, period: '2026-08', enteredIn: null });
   await c.sell(100, c.today);
   const month = c.today.slice(0, 7);
+  // As at 2026: the calendar lists twelve months back, whatever today is.
+  const october = (await c.calendar('2026-12-10')).due('2026-10');
+  t.equal(october, 100, 'no longer there');
   const running = await c.calendar(c.today);
-  t.equal(running.due('2026-10'), 100, 'no longer there');
   t.equal(running.due(month), 140, 'but here');
   t.match(running.source(month), /only when \[37\] is stated/);
   t.ok(running.tie.ties);

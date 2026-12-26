@@ -74,14 +74,17 @@ for (const type of ['tt133', 'tt99'])
 
 test('319: which accounts an invoice’s line may name', async (t) => {
   const c = await make('tt133', DEDUCTS);
-  for (const account of ['5113', '242', '2111', '3388', '131', '711'])
+  for (const account of ['5111', '242', '2111', '3388', '131', '711'])
     t.deepEqual(
       await codes(sell(c, [on(account)])),
       ['LINE_ACCOUNT_NOT_ALLOWED'],
       account
     );
-  const e = await sell(c, [on('5113')]).catch((x: Any) => x);
+  const e = await sell(c, [on('5111')]).catch((x: Any) => x);
   t.deepEqual(e.details.issues[0].allowed, ['deferredIncome']);
+  const own = await sell(c, [on('5113')]);
+  t.equal(own.items[0].account, c.acc('5113'), 'the item’s own, by its code');
+  t.equal(own.deferredLines, undefined);
   t.deepEqual(await codes(sell(c, [on('99999')])), ['LINE_ACCOUNT_NOT_USABLE']);
   t.deepEqual(await codes(sell(c, [on('3387', { item: 'Hàng' })])), [
     'LINE_ACCOUNT_STOCK_ITEM',

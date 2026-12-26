@@ -109,14 +109,17 @@ for (const type of ['tt133', 'tt99'])
 
 test('319: which accounts, and what an update keeps', async (t) => {
   const c = await make('tt133', DEDUCTS);
-  for (const account of ['6422', '153', '1331', '3387', '3388', '331'])
+  for (const account of ['6421', '153', '1331', '3387', '3388', '331'])
     t.deepEqual(
       await codes(c.bill({ items: [on(account)] })),
       ['LINE_ACCOUNT_NOT_ALLOWED'],
       account
     );
-  const refused = await c.bill({ items: [on('6422')] }).catch((e: Any) => e);
+  const refused = await c.bill({ items: [on('6421')] }).catch((e: Any) => e);
   t.deepEqual(refused.details.issues[0].allowed, ['fixedAsset', 'prepaid']);
+  const own = await c.bill({ items: [on('6422')] });
+  t.equal(own.items[0].account, c.acc('6422'), 'the item’s own, by its code');
+  t.equal(own.prepaidLines, undefined);
   t.deepEqual(await codes(c.bill({ items: [on('99999')] })), [
     'LINE_ACCOUNT_NOT_USABLE',
   ]);
