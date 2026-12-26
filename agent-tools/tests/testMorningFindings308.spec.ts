@@ -21,6 +21,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
+import { keyIdFor } from '../approvals';
 import { NOT_CHECKED, typed } from '../controls/morningWords';
 import { invokeAgentTool, serialized } from '../invoke';
 import { setSourcesDir } from '../sources/store';
@@ -274,14 +275,18 @@ test('two real bills of the same amount: a question, no proposal', async (t) => 
 test('a report that nobody confirmed comes again the next morning, and says so', async (t) => {
   morning(7);
   const [, b] = await pair('MF One', '2026-12-06', '140.00', 1);
+  const [, gone] = await pair('MF One', '2026-12-06', '141.00', 1);
   const r = await take();
+  t.equal(r.findings, 2);
   morning(7, '17');
   t.deepEqual(await take('restarted'), { status: 'alreadyGiven' });
   morning(6);
   t.deepEqual(await take(), { status: 'alreadyGiven' }, 'the clock went back');
   morning(8);
+  await discard(gone);
   const again = await take();
   t.equal(again.status, 'report');
+  t.equal(again.findings, 1);
   t.notEqual(again.report, r.report);
   t.match(again.message, /You may have had part of this on 7 Dec 2026\./);
   t.deepEqual(
@@ -574,7 +579,12 @@ test('a copy tells nothing', async (t) => {
         at: '2026-12-30T00:00:00Z',
         documents,
         cameWith: [],
-        ownKeys: [],
+        ownKeys:
+          documents === 'try'
+            ? [APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN!].map((k) =>
+                keyIdFor(k)
+              )
+            : [],
       }),
     } as Any);
   await mark('read');
@@ -588,11 +598,16 @@ test('a copy tells nothing', async (t) => {
       'read only: as any write'
     );
   }
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = 'test-agent-token-308-of-the-copy';
+  await mark('try');
+  const r = await take().catch((e) => e as Any);
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   await fyo.db.update('SystemSettings', { companyCopy: '' } as Any);
+  t.deepEqual(r, { status: 'off' }, 'one to try things in');
   t.equal((await take()).status, 'report', 'the books do');
 });
 
-test('more that has to be a question, and what the bank shows', async (t) => {
+test('more that has to be a question', async (t) => {
   const first = async (day: number) => {
     morning(day);
     const r = await take();
@@ -638,6 +653,129 @@ test('more that has to be a question, and what the bank shows', async (t) => {
     r.message,
     /The books are closed for the date of .*Which one should stay\?/
   );
+});
+
+test('a told draft that matches again for another reason is news', async (t) => {
+  pinClock('2027-01-05T08:30:00Z');
+  const [a, b] = await pair('MF Two', '2027-01-02', '43.00', 1);
+  t.equal((await clear()).proposal?.name, b);
+  await write('update_draft_invoice', {
+    schemaName: PI,
+    name: b,
+    party: 'MF Two',
+    date: '2027-01-02',
+    items: [{ item: 'MF Service', quantity: 1, rate: '43.00', tax: null }],
+    supplierReference: nextNumber(),
+  });
+  pinClock('2027-01-06T08:30:00Z');
+  const r = await clear();
+  t.equal(r.status, 'report');
+  t.ok(r.message?.includes(`${a} and ${b}. Is this the same bill?`), r.message);
+  await discard(b);
+});
+
+test('an entry cancelled between the read and the write is not told', async (t) => {
+  pinClock('2027-01-07T08:30:00Z');
+  await choose('all');
+  await clear();
+  pinClock('2027-01-08T08:30:00Z');
+  const { name } = await write('create_draft_journal_entry', {
+    date: '2027-01-08',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: 'Cost of Goods Sold', debit: '56.00' },
+      { account: 'Cash', credit: '56.00' },
+    ],
+  });
+  await post('JournalEntry', name);
+  await approve('JournalEntry', name, 'cancel');
+  const real = fyo.db.getAllRaw.bind(fyo.db);
+  const isRead = new Promise<void>((done) => {
+    (fyo.db as Any).getAllRaw = async (schemaName: string, options: Any) => {
+      if (schemaName === 'ControlFindingAnswer') done();
+      return await real(schemaName, options);
+    };
+  });
+  const running = take();
+  await isRead;
+  (fyo.db as Any).getAllRaw = real;
+  const cancelled = write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name,
+  });
+  const r = await running;
+  await cancelled;
+  t.deepEqual(r, { status: 'nothing' });
+});
+
+test('two payments alike: what the bank shows of them', async (t) => {
+  pinClock('2027-01-11T08:30:00Z');
+  await choose('paidTwice');
+  await clear();
+  const p = [
+    await post('Payment', await pay('MF Two', '2027-01-11', '78.00')),
+    await post('Payment', await pay('MF Two', '2027-01-11', '78.00')),
+  ];
+  const csv = [
+    'Date,Description,Reference,Amount',
+    '2027-01-11,Supplier,R-1,-78.00',
+    '2027-01-12,Supplier,R-2,-78.00',
+  ];
+  const account = 'Cash';
+  await write('import_bank_statement', {
+    account,
+    content: csv.join('\n'),
+    mapping: {
+      date: 'Date',
+      description: 'Description',
+      reference: 'Reference',
+      amount: 'Amount',
+    },
+  });
+  const lines = (await fyo.db.getAllRaw('BankStatementLine', {
+    fields: ['name'],
+    orderBy: 'date',
+    order: 'asc',
+  })) as Any[];
+  const bankLine = (payment: string) =>
+    write('reconcile_bank_line', { line: lines.shift()!.name, payment });
+  await bankLine(p[0]);
+  t.match(
+    (await take()).message,
+    /The bank shows one so far\. Did this go out twice\?/
+  );
+  await bankLine(p[1]);
+  pinClock('2027-01-12T08:30:00Z');
+  t.match(
+    (await clear()).message,
+    /The bank shows both\. Did this go out twice\?/
+  );
+});
+
+test('all: one entry with two findings is one thing', async (t) => {
+  pinClock('2027-03-15T08:30:00Z');
+  await choose('all');
+  await clear();
+  pinClock('2027-03-16T08:30:00Z');
+  const { name } = await write('create_draft_journal_entry', {
+    date: '2027-03-16',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: 'Office Rent', debit: '57.00' },
+      { account: 'Secured Loans', credit: '57.00' },
+    ],
+  });
+  await post('JournalEntry', name);
+  const before = (await rows()).length;
+  const r = await clear();
+  t.equal(r.findings, 1);
+  t.match(
+    r.message,
+    new RegExp(
+      `^The manual entry ${name} of 16 Mar 2027, 57 USD, has nothing to back it\\. What is behind it\\?\\nLast`
+    )
+  );
+  t.equal((await rows()).length, before + 2, 'both are remembered');
 });
 
 test('what is typed is one line, short, and no link', (t) => {

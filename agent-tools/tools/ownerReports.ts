@@ -12,11 +12,9 @@ import {
 } from 'models/taxFilingChoices';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
-import { reasonOf } from '../controls/findings';
 import {
   isNew,
   LINE,
-  ofWhat,
   readFindings,
   stillOpen,
   Told,
@@ -152,7 +150,7 @@ export const takeNewFindingsTool: WriteTool = {
     const read = before as Read;
     const now = new Date();
     if (read.is === 'off') return { result: { status: 'off' } };
-    const { what, language } = read.tell;
+    const { language } = read.tell;
     const notices = await noticesOf(fyo, KIND);
     const last = lastReport(fyo, notices.values());
     if (isGivenToday(fyo, last, now))
@@ -166,7 +164,7 @@ export const takeNewFindingsTool: WriteTool = {
         result: { status: 'notChecked', message: NOT_CHECKED[language] },
       };
     }
-    const fresh = ofWhat(read.found, what).filter((t) => isNew(t, notices));
+    const fresh = read.found.filter((t) => isNew(t, notices));
     const byName = (told: Told[]) =>
       new Set(
         told
@@ -185,12 +183,7 @@ export const takeNewFindingsTool: WriteTool = {
     const facts = await factsOf(fyo, first);
     const message = messageOf(
       {
-        first: {
-          ...first,
-          finding: Object.assign({}, first.finding, {
-            reason: reasonOf(first.finding),
-          }),
-        },
+        first,
         facts,
         named,
         counted,

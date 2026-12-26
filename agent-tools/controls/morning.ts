@@ -70,7 +70,6 @@ export const LINE = {
   noSupport: 8,
   unusualPair: 9,
 } as const;
-const LAST_PAID_TWICE = LINE.billsAlikeDraft;
 
 /** A finding with what the order and the comparison need. */
 export interface Told {
@@ -281,10 +280,6 @@ export function isNew(told: Told, notices: Map<string, Notice>): boolean {
     return !!then && isWorse(now, then);
   });
 }
-
-/** Those of the lines that the owner wants to hear of. */
-export const ofWhat = (told: Told[], what: Tell): Told[] =>
-  what === 'all' ? told : told.filter((t) => t.line <= LAST_PAID_TWICE);
 
 /**
  * Asked again in the turn that writes, for what is told by name (`whole`): is
