@@ -198,6 +198,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'approval-rules',
   // Issue 360: how people approve on their own device.
   'passkeys',
+  // Issue 310: whom the agent may ask.
+  'asking',
   // issue 120 (task inf0, lic): confirming older invoices' UEN.
   'invoicenow-confirm',
   // issue 120 (task gn1): correcting a customer's GST registration number.

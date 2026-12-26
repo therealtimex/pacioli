@@ -7538,6 +7538,302 @@ export default language({
       'Wpuść je tylko, jeśli to urządzenie pokazuje ten sam numer i wiesz, kto je trzyma.',
     'device.waiting.letIn':
       'Wpuść: {name}',
+    'copy.does.askPeople':
+      'Jeśli Twój agent może pytać osoby o transakcje, zatwierdź potem każdą z nich ponownie w: Ustawienia, Osoby, które agent może pytać.',
+    'passkeys.what.askPerson':
+      'Osoba, którą agent może pytać',
+    'passkeys.what.askLimits':
+      'Jak często i kiedy agent może pytać',
+    'passkeys.what.askStart':
+      'Włączenie pytań do osób',
+    'passkeys.what.askGoOn':
+      'Dalsze pytanie osób z listy',
+    'settings.log.action.approve_ask_person':
+      'Agent może pytać: {name}',
+    'settings.log.action.remove_ask_person':
+      'Agent nie może już pytać: {name}',
+    'settings.log.action.set_ask_limits':
+      'Zmieniono limity pytań do osób',
+    'settings.log.action.start_asking':
+      'Włączono pytania do osób',
+    'settings.log.action.stop_asking':
+      'Zatrzymano nowe pytania do osób',
+    'settings.log.action.go_on_asking':
+      'Przejrzano osoby, które agent może pytać, po starszym pliku',
+    'asking.title':
+      'Osoby, które agent może pytać',
+    'asking.settingsHelp':
+      'Zatwierdź osobę, zanim agent będzie mógł zapytać o jej transakcje.',
+    'asking.intro':
+      'Agent może pytać te osoby o pojedyncze transakcje, na przykład „Czego to dotyczyło?”. Każdą osobę i jej adres zatwierdzasz samodzielnie. Ich odpowiedzi niczego nie zatwierdzają.',
+    'asking.on':
+      'Pytania są włączone',
+    'asking.off':
+      'Pytania są wyłączone',
+    'asking.honest':
+      'Pacioli nigdy niczego nie wysyła. Wiadomość wysyła Twój agent, a te limity działają u agenta, który trzyma się instrukcji. Agent z własnym kanałem może pisać do każdego bez pytania Pacioli.',
+    'asking.oldAgents':
+      'Jeśli agenta skonfigurowano przed tą wersją Pacioli, jego instrukcje nadal zabraniają mu pisać do kogokolwiek. Zaktualizuj BOOKS.md i DELEGATE.md w jego obszarze roboczym.',
+    'asking.nobodyYet':
+      'Najpierw zatwierdź osobę. Potem włączysz tu pytania.',
+    'asking.start':
+      'Włącz pytania',
+    'asking.stop':
+      'Zatrzymaj nowe pytania',
+    'asking.goOn':
+      'Lista przejrzana: kontynuuj',
+    'asking.stopped.copy':
+      'To jest kopia Twoich ksiąg, więc nikt nie jest stąd pytany.',
+    'asking.stopped.restored':
+      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany.',
+    'asking.stopped.earlierKey':
+      'Limity ustawiono wcześniejszym kluczem właściciela, więc nikt nie jest pytany. Sprawdź je i włącz pytania ponownie.',
+    'asking.stopped.changed':
+      'Limity zmieniono poza Pacioli, więc nikt nie jest pytany. Sprawdź je i włącz pytania ponownie.',
+    'asking.people':
+      'Osoby',
+    'asking.none':
+      'Jeszcze nikogo. Zatwierdź osobę, zanim agent będzie mógł zapytać o jej transakcje.',
+    'asking.ofCompany':
+      'Ta firma: {accounts}',
+    'asking.add':
+      'Zatwierdź osobę',
+    'asking.read':
+      'Przeczytaj i zatwierdź',
+    'asking.change':
+      'Zmień',
+    'asking.changeOf':
+      'Zmień: {person}',
+    'asking.again':
+      'Zatwierdź ponownie',
+    'asking.againOf':
+      'Zatwierdź ponownie: {person}',
+    'asking.remove':
+      'Usuń',
+    'asking.removeOf':
+      'Usuń: {person}',
+    'asking.state.entered':
+      'Jeszcze niezatwierdzona, więc nie jest pytana. Wpis zniknie sam po dniu.',
+    'asking.state.earlierKey':
+      'Zatwierdzona wcześniejszym kluczem właściciela, więc nie jest pytana. Zatwierdź tę osobę ponownie.',
+    'asking.state.changed':
+      'Zmieniona poza Pacioli, więc nie jest pytana. Sprawdź adres, a potem zatwierdź tę osobę ponownie lub ją usuń.',
+    'asking.state.partyChanged':
+      '{party} to już nie ten sam klient lub dostawca, więc osoba nie jest pytana. Usuń ją.',
+    'asking.state.standsForMany':
+      '{party} jest lub był klientem kasy i oznacza wiele osób, więc osoba nie jest pytana. Usuń ją.',
+    'asking.state.accountChanged':
+      'Konto bankowe nie jest już to samo, więc osoba nie jest pytana. Zatwierdź ją ponownie.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'wietnamski',
+    'asking.language.en':
+      'angielski',
+    'asking.language.pl':
+      'polski',
+    'asking.form.of':
+      'Kto to jest?',
+    'asking.form.of.party':
+      'Osoba u jednego klienta lub dostawcy, pytana o jego dokumenty',
+    'asking.form.of.company':
+      'Osoba w tej firmie, pytana o niewyjaśnione jeszcze pozycje z banku',
+    'asking.form.party':
+      'Klient lub dostawca',
+    'asking.form.partyUnknown':
+      'Nie ma klienta ani dostawcy o tej nazwie. Nic nie zapisano.',
+    'asking.form.accounts':
+      'Konta bankowe, o które można pytać tę osobę',
+    'asking.form.accountsHelp':
+      'Jeśli podasz 4 ostatnie cyfry numeru konta, wiadomość je wymieni, aby ta osoba wiedziała, o które konto chodzi. Pacioli nie zna tego numeru. Możesz to pominąć.',
+    'asking.form.noAccounts':
+      'Ta firma nie ma w księgach żadnego konta bankowego.',
+    'asking.form.end':
+      'Ostatnie 4 cyfry',
+    'asking.form.name':
+      'Imię i nazwisko',
+    'asking.form.channel':
+      'Kanał',
+    'asking.form.language':
+      'Język wiadomości',
+    'asking.form.email':
+      'Adres e-mail',
+    'asking.form.phone':
+      'Numer telefonu albo @nazwa w Telegramie',
+    'asking.form.addressHelp':
+      'Weź go ze źródła, o którym wiesz, że należy do tej osoby, nigdy od agenta. Inny adres później to nowe zatwierdzenie.',
+    'asking.form.badEmail':
+      'Podaj adres e-mail jednej osoby, a nie listę.',
+    'asking.form.badPhone':
+      'Podaj numer telefonu jednej osoby, od 8 do 15 cyfr, a nie grupy.',
+    'asking.form.badTelegram':
+      'Podaj numer telefonu lub @nazwę jednej osoby, a nie grupy.',
+    'asking.form.need.party':
+      'Podaj klienta lub dostawcę.',
+    'asking.form.need.accounts':
+      'Wybierz co najmniej jedno konto bankowe.',
+    'asking.form.need.end':
+      'Podaj dokładnie 4 cyfry albo je pomiń.',
+    'asking.form.need.name':
+      'Podaj imię i nazwisko.',
+    'asking.form.need.address':
+      'Podaj adres.',
+    'asking.form.continue':
+      'Dalej',
+    'asking.approve.title':
+      'Sprawdź, zanim zatwierdzisz',
+    'asking.approve.replaces':
+      'To zatwierdzenie kończy wcześniejsze zatwierdzenie tej osoby.',
+    'asking.approve.staysOff':
+      'Zatwierdzenie nie włącza pytań. Włączysz je poniżej.',
+    'asking.approve.send':
+      'Zatwierdź: {person}',
+    'asking.approve.back':
+      'Wróć',
+    'asking.approve.notNow':
+      'Nie teraz',
+    'asking.shown.language':
+      'Język wiadomości: {language}',
+    'asking.shown.party':
+      'Agent może wtedy pytać: {person}, o każdy dokument: {party}.',
+    'asking.shown.many':
+      'Nie zatwierdzaj tego dla nazwy, która oznacza wielu klientów.',
+    'asking.shown.company':
+      'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
+    'asking.shown.example':
+      'Jak może wyglądać wiadomość (przykład)',
+    'asking.shown.fields':
+      'Może podać tylko: {fields}.',
+    'asking.field.personName':
+      'imię i nazwisko tej osoby',
+    'asking.field.companyName':
+      'nazwę Twojej firmy',
+    'asking.field.documentKind':
+      'rodzaj dokumentu',
+    'asking.field.theirNumber':
+      'numer, który oni znają',
+    'asking.field.ownNumber':
+      'numer w Pacioli',
+    'asking.field.documentDate':
+      'datę dokumentu',
+    'asking.field.amount':
+      'kwotę dokumentu',
+    'asking.field.lineDate':
+      'datę pozycji z banku',
+    'asking.field.lineAmount':
+      'jej kwotę',
+    'asking.field.direction':
+      'czy to wpływ, czy wypłata',
+    'asking.field.accountEnd':
+      'ostatnie 4 cyfry Twojego konta',
+    'asking.field.sentence':
+      'jedno zdanie agenta',
+    'asking.field.messageNumber':
+      'numer wiadomości',
+    'asking.limits':
+      'Limity',
+    'asking.limits.now':
+      'Najwyżej {day} dziennie łącznie i {person} dziennie do jednej osoby, {weekdays}, od {from} do {to} ({zone}).',
+    'asking.limits.off':
+      'Nie w dni: {days}',
+    'asking.limits.noneOff':
+      'Nie podano dni wolnych. Pacioli nie zna świąt.',
+    'asking.limits.change':
+      'Zmień limity',
+    'asking.limits.perDay':
+      'Wiadomości dziennie łącznie',
+    'asking.limits.perPerson':
+      'Wiadomości dziennie do jednej osoby',
+    'asking.limits.weekdays':
+      'Dni',
+    'asking.limits.from':
+      'Od',
+    'asking.limits.to':
+      'Do',
+    'asking.limits.zone':
+      'Na przykład 09:00, w strefie czasowej firmy: {zone}.',
+    'asking.limits.daysOff':
+      'Dni wolne',
+    'asking.limits.daysOffHelp':
+      'Pacioli nie zna świąt. Dodaj dni, w których nikogo nie należy pytać.',
+    'asking.limits.addDay':
+      'Dodaj ten dzień',
+    'asking.limits.dropDay':
+      'Usuń {day}',
+    'asking.limits.save':
+      'Zapisz limity',
+    'asking.limits.need.perDay':
+      'Podaj liczbę od 1 do 50.',
+    'asking.limits.need.perPerson':
+      'Podaj liczbę od 1 do 5, nie większą niż łączna liczba dziennie.',
+    'asking.limits.need.weekdays':
+      'Wybierz co najmniej jeden dzień.',
+    'asking.limits.need.hours':
+      'Podaj dwie godziny, na przykład 09:00 i 17:00, późniejszą jako drugą.',
+    'asking.done.approved':
+      'Agent może teraz pytać: {person}.',
+    'asking.done.approvedOff':
+      'Zatwierdzono: {person}. Pytania są nadal wyłączone: włącz je poniżej, gdy zechcesz.',
+    'asking.done.removed':
+      'Agent nie może już pytać: {person}. Adres usunięto z pliku firmy.',
+    'asking.done.discarded':
+      'Odrzucono. Osoby {person} nie zatwierdzono.',
+    'asking.done.limits':
+      'Zapisano limity.',
+    'asking.done.on':
+      'Włączono pytania.',
+    'asking.done.off':
+      'Zatrzymano pytania.',
+    'asking.done.goOn':
+      'Potwierdzono te osoby i limity.',
+    'asking.reason.enter':
+      'Wpisano w: Osoby, które agent może pytać',
+    'asking.reason.discard':
+      'Nie zatwierdzono',
+    'asking.reason.approve':
+      'Zatwierdzono w: Osoby, które agent może pytać',
+    'asking.reason.remove':
+      'Usunięto w: Osoby, które agent może pytać',
+    'asking.reason.limits':
+      'Zmieniono limity w: Osoby, które agent może pytać',
+    'asking.reason.start':
+      'Włączył właściciel',
+    'asking.reason.stop':
+      'Zatrzymał właściciel',
+    'asking.reason.goOn':
+      'Właściciel przejrzał osoby i limity',
+    'asking.refused.standsForMany':
+      'Ta nazwa jest lub była klientem kasy, więc jej dokumenty należą do wielu osób. Nikogo nie można o nie pytać. Nic nie zmieniono.',
+    'asking.refused.copy':
+      'To jest kopia Twoich ksiąg, więc nikogo nie można stąd pytać. Nic nie zmieniono.',
+    'asking.refused.restored':
+      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj. Najpierw przejrzyj osoby i limity, a potem kontynuuj. Nic nie zmieniono.',
+    'asking.refused.account':
+      'Konto bankowe nie jest już to samo. Wpisz tę osobę ponownie. Nic nie zmieniono.',
+    'asking.refused.already':
+      'Ktoś jest już zatwierdzony z tym adresem. Nic nie zmieniono.',
+    'asking.refused.nobody':
+      'Najpierw zatwierdź osobę. Nic nie zmieniono.',
+    'asking.refused.notAsShown':
+      'To już nie jest to, co Ci pokazano. Sprawdź ponownie. Nic nie zmieniono.',
+    'asking.refused.notEntered':
+      'Tę osobę w międzyczasie zatwierdzono lub odrzucono albo wpisano ją ponad dzień temu. W razie potrzeby wpisz ją ponownie. Nic nie zmieniono.',
+    'asking.refused.party':
+      'Ten klient lub dostawca nie jest już ten sam. Wpisz tę osobę ponownie. Nic nie zmieniono.',
+    'asking.refused.gone':
+      'Tę osobę w międzyczasie usunięto. Nic nie zmieniono.',
+    'asking.refused.tooMany':
+      'Zbyt wiele osób jest wpisanych i jeszcze niezatwierdzonych. Najpierw je zatwierdź lub odrzuć. Nic nie zmieniono.',
     'device.changes':
       'Zmiany czekające na klucz dostępu',
     'passkeys.what.sgIdentifiers':

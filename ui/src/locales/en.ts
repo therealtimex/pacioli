@@ -7182,6 +7182,302 @@ export default language({
       'Let it in only if that device shows the same number and you know who holds it.',
     'device.waiting.letIn':
       'Let {name} in',
+    'copy.does.askPeople':
+      'If your agent may ask people about transactions, approve each of them again afterwards, under Settings, People your agent may ask.',
+    'passkeys.what.askPerson':
+      'A person your agent may ask',
+    'passkeys.what.askLimits':
+      'How often and when your agent may ask people',
+    'passkeys.what.askStart':
+      'Turning on questions to people',
+    'passkeys.what.askGoOn':
+      'Going on with the people your agent may ask',
+    'settings.log.action.approve_ask_person':
+      'Your agent may ask: {name}',
+    'settings.log.action.remove_ask_person':
+      'Your agent may no longer ask: {name}',
+    'settings.log.action.set_ask_limits':
+      'Limits for questions to people changed',
+    'settings.log.action.start_asking':
+      'Questions to people turned on',
+    'settings.log.action.stop_asking':
+      'New questions to people stopped',
+    'settings.log.action.go_on_asking':
+      'People your agent may ask looked through, after an older file',
+    'asking.title':
+      'People your agent may ask',
+    'asking.settingsHelp':
+      'Approve a person before your agent can ask about their transactions.',
+    'asking.intro':
+      'Your agent may ask these people about single transactions, such as “What was this for?”. You approve each person and their address yourself. Their answers approve nothing.',
+    'asking.on':
+      'Questions are on',
+    'asking.off':
+      'Questions are off',
+    'asking.honest':
+      'Pacioli never sends anything. Your agent sends the message, and these limits hold for an agent that keeps to its instructions. An agent with a channel of its own can write to anybody without asking Pacioli.',
+    'asking.oldAgents':
+      'If your agent was set up before this version of Pacioli, its instructions still forbid it to write to anybody. Update BOOKS.md and DELEGATE.md in its workspace.',
+    'asking.nobodyYet':
+      'Approve a person first. Then you can turn on questions here.',
+    'asking.start':
+      'Turn on questions',
+    'asking.stop':
+      'Stop new questions',
+    'asking.goOn':
+      'I have looked through them: go on',
+    'asking.stopped.copy':
+      'This is a copy of your books, so nobody is asked from here.',
+    'asking.stopped.restored':
+      'This company file may be older than what you last did here, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked.',
+    'asking.stopped.earlierKey':
+      'The limits were set with an earlier owner’s key, so nobody is asked. Look at them and turn on questions again.',
+    'asking.stopped.changed':
+      'The limits were changed outside Pacioli, so nobody is asked. Look at them and turn on questions again.',
+    'asking.people':
+      'People',
+    'asking.none':
+      'Nobody yet. Approve a person before your agent can ask about their transactions.',
+    'asking.ofCompany':
+      'This company: {accounts}',
+    'asking.add':
+      'Approve a person',
+    'asking.read':
+      'Read and approve',
+    'asking.change':
+      'Change',
+    'asking.changeOf':
+      'Change {person}',
+    'asking.again':
+      'Approve again',
+    'asking.againOf':
+      'Approve {person} again',
+    'asking.remove':
+      'Remove',
+    'asking.removeOf':
+      'Remove {person}',
+    'asking.state.entered':
+      'Not approved yet, so not asked. It goes by itself after a day.',
+    'asking.state.earlierKey':
+      'Approved with an earlier owner’s key, so not asked. Approve this person again.',
+    'asking.state.changed':
+      'Changed outside Pacioli, so not asked. Check the address, then approve this person again or remove them.',
+    'asking.state.partyChanged':
+      '{party} isn’t the same customer or supplier any more, so not asked. Remove this person.',
+    'asking.state.standsForMany':
+      '{party} is, or was, a till’s customer and stands for many people, so not asked. Remove this person.',
+    'asking.state.accountChanged':
+      'A bank account isn’t the same any more, so not asked. Approve this person again.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'Vietnamese',
+    'asking.language.en':
+      'English',
+    'asking.language.pl':
+      'Polish',
+    'asking.form.of':
+      'Who is it?',
+    'asking.form.of.party':
+      'Somebody at one customer or supplier, asked about its documents',
+    'asking.form.of.company':
+      'Somebody at this company, asked about bank lines nobody has explained yet',
+    'asking.form.party':
+      'Customer or supplier',
+    'asking.form.partyUnknown':
+      'No customer or supplier has this name. Nothing was saved.',
+    'asking.form.accounts':
+      'Bank accounts this person may be asked about',
+    'asking.form.accountsHelp':
+      'If you give the last 4 digits of an account’s number, the message names them, so that this person knows which account is meant. Pacioli doesn’t have the number. You can leave them out.',
+    'asking.form.noAccounts':
+      'This company has no bank account in its books.',
+    'asking.form.end':
+      'Last 4 digits',
+    'asking.form.name':
+      'Their name',
+    'asking.form.channel':
+      'Channel',
+    'asking.form.language':
+      'Language of the message',
+    'asking.form.email':
+      'E-mail address',
+    'asking.form.phone':
+      'Telephone number, or @name on Telegram',
+    'asking.form.addressHelp':
+      'Take it from something you know is theirs, never from your agent. Another address later is a new approval.',
+    'asking.form.badEmail':
+      'Enter one person’s e-mail address, not a list.',
+    'asking.form.badPhone':
+      'Enter one person’s telephone number, 8 to 15 digits, not a group’s.',
+    'asking.form.badTelegram':
+      'Enter one person’s telephone number or @name, not a group’s.',
+    'asking.form.need.party':
+      'Enter the customer or supplier.',
+    'asking.form.need.accounts':
+      'Choose at least one bank account.',
+    'asking.form.need.end':
+      'Enter exactly 4 digits, or leave them out.',
+    'asking.form.need.name':
+      'Enter their name.',
+    'asking.form.need.address':
+      'Enter their address.',
+    'asking.form.continue':
+      'Continue',
+    'asking.approve.title':
+      'Check before you approve',
+    'asking.approve.replaces':
+      'Approving this ends the earlier approval of this person.',
+    'asking.approve.staysOff':
+      'Approving doesn’t turn on questions. You do that below.',
+    'asking.approve.send':
+      'Approve {person}',
+    'asking.approve.back':
+      'Back',
+    'asking.approve.notNow':
+      'Not now',
+    'asking.shown.language':
+      'Message in: {language}',
+    'asking.shown.party':
+      'Your agent may then ask {person} about every document of {party}.',
+    'asking.shown.many':
+      'Don’t approve this for a name that stands for many customers.',
+    'asking.shown.company':
+      'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
+    'asking.shown.example':
+      'What a message can look like (made up)',
+    'asking.shown.fields':
+      'It can name only: {fields}.',
+    'asking.field.personName':
+      'this person’s name',
+    'asking.field.companyName':
+      'your company’s name',
+    'asking.field.documentKind':
+      'what kind of document it is',
+    'asking.field.theirNumber':
+      'the number they know it by',
+    'asking.field.ownNumber':
+      'Pacioli’s number',
+    'asking.field.documentDate':
+      'its date',
+    'asking.field.amount':
+      'its amount',
+    'asking.field.lineDate':
+      'the date of the bank line',
+    'asking.field.lineAmount':
+      'its amount',
+    'asking.field.direction':
+      'whether it came in or went out',
+    'asking.field.accountEnd':
+      'the last 4 digits of your account',
+    'asking.field.sentence':
+      'one sentence by your agent',
+    'asking.field.messageNumber':
+      'the message’s number',
+    'asking.limits':
+      'Limits',
+    'asking.limits.now':
+      'At most {day} a day in all and {person} a day to one person, {weekdays}, {from} to {to} ({zone}).',
+    'asking.limits.off':
+      'Not on: {days}',
+    'asking.limits.noneOff':
+      'No days off are entered. Pacioli doesn’t know public holidays.',
+    'asking.limits.change':
+      'Change the limits',
+    'asking.limits.perDay':
+      'Messages a day in all',
+    'asking.limits.perPerson':
+      'Messages a day to one person',
+    'asking.limits.weekdays':
+      'Days',
+    'asking.limits.from':
+      'From',
+    'asking.limits.to':
+      'To',
+    'asking.limits.zone':
+      'Such as 09:00, in the company’s time zone: {zone}.',
+    'asking.limits.daysOff':
+      'Days off',
+    'asking.limits.daysOffHelp':
+      'Pacioli doesn’t know public holidays. Add the days when nobody should be asked.',
+    'asking.limits.addDay':
+      'Add this day',
+    'asking.limits.dropDay':
+      'Remove {day}',
+    'asking.limits.save':
+      'Save the limits',
+    'asking.limits.need.perDay':
+      'Enter a number from 1 to 50.',
+    'asking.limits.need.perPerson':
+      'Enter a number from 1 to 5, no higher than the number a day in all.',
+    'asking.limits.need.weekdays':
+      'Choose at least one day.',
+    'asking.limits.need.hours':
+      'Enter two times such as 09:00 and 17:00, the later one second.',
+    'asking.done.approved':
+      'Your agent may now ask {person}.',
+    'asking.done.approvedOff':
+      '{person} is approved. Questions are still off: turn them on below when you are ready.',
+    'asking.done.removed':
+      'Your agent may no longer ask {person}. Their address is gone from this company file.',
+    'asking.done.discarded':
+      'Discarded. {person} wasn’t approved.',
+    'asking.done.limits':
+      'Limits saved.',
+    'asking.done.on':
+      'Questions are on.',
+    'asking.done.off':
+      'Questions stopped.',
+    'asking.done.goOn':
+      'These people and limits are confirmed.',
+    'asking.reason.enter':
+      'Entered in People your agent may ask',
+    'asking.reason.discard':
+      'Not approved',
+    'asking.reason.approve':
+      'Approved in People your agent may ask',
+    'asking.reason.remove':
+      'Removed in People your agent may ask',
+    'asking.reason.limits':
+      'Limits changed in People your agent may ask',
+    'asking.reason.start':
+      'Turned on by the owner',
+    'asking.reason.stop':
+      'Stopped by the owner',
+    'asking.reason.goOn':
+      'The owner looked through the people and limits',
+    'asking.refused.standsForMany':
+      'That name is, or was, a till’s customer, so its documents are many people’s. Nobody can be asked about them. Nothing was changed.',
+    'asking.refused.copy':
+      'This is a copy of your books, so nobody can be asked from here. Nothing was changed.',
+    'asking.refused.restored':
+      'This company file may be older than what you last did here. Look through the people and limits first, then say to go on. Nothing was changed.',
+    'asking.refused.account':
+      'A bank account isn’t the same any more. Enter this person again. Nothing was changed.',
+    'asking.refused.already':
+      'Somebody is approved with this address already. Nothing was changed.',
+    'asking.refused.nobody':
+      'Approve a person first. Nothing was changed.',
+    'asking.refused.notAsShown':
+      'This isn’t what you were shown any more. Look at it again. Nothing was changed.',
+    'asking.refused.notEntered':
+      'This person was approved or discarded meanwhile, or entered more than a day ago. Enter them again if you need to. Nothing was changed.',
+    'asking.refused.party':
+      'That customer or supplier isn’t the same any more. Enter this person again. Nothing was changed.',
+    'asking.refused.gone':
+      'This person was removed meanwhile. Nothing was changed.',
+    'asking.refused.tooMany':
+      'Too many people are entered and not approved yet. Approve or discard those first. Nothing was changed.',
     'device.changes':
       'Changes that wait for a passkey',
     'passkeys.what.sgIdentifiers':

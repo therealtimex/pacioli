@@ -13,6 +13,7 @@ import { guard } from './lib/routeGuard';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import ApprovalRules from './pages/ApprovalRules.vue';
+import Asking from './pages/Asking.vue';
 import Passkeys from './pages/Passkeys.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
@@ -445,6 +446,8 @@ export const router = createRouter({
     },
     // Issue 360: the passkeys (the owner only), from Settings.
     { path: '/settings/passkeys', name: 'passkeys', component: Passkeys },
+    // Issue 310: whom the agent may ask (the owner only), from Settings.
+    { path: '/settings/asking', name: 'asking', component: Asking },
     // #22: the CSV mappings and imports (in Lists).
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     // #43: budgets against actuals (in Reports), read-only.

@@ -305,7 +305,7 @@ export async function approvePerson(
   if (mark !== body.mark)
     throw conflict(
       'This person is not entered as it was shown.',
-      'CHANGED_MEANWHILE'
+      'NOT_AS_SHOWN'
     );
   // As on the day it was entered: the row holds which record it was.
   const [row] = await rowsOf(fyo, PEOPLE, id);
@@ -455,7 +455,7 @@ export async function goOnAsking(
   )
     throw conflict(
       "These aren't the people who are approved now. Look through the list again.",
-      'CHANGED_MEANWHILE'
+      'NOT_AS_SHOWN'
     );
   const on = s.on && isNote(s.note) && !s.note.stopped;
   await withDbTransaction(fyo, () =>

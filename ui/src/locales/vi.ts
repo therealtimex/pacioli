@@ -7037,6 +7037,302 @@ export default language({
       'Chỉ cho phép nếu thiết bị đó hiện cùng số này và bạn biết ai đang giữ nó.',
     'device.waiting.letIn':
       'Cho phép {name}',
+    'copy.does.askPeople':
+      'Nếu trợ lý của bạn được hỏi người khác về giao dịch, sau đó hãy duyệt lại từng người trong Cài đặt, Những người trợ lý được hỏi.',
+    'passkeys.what.askPerson':
+      'Một người trợ lý được hỏi',
+    'passkeys.what.askLimits':
+      'Trợ lý được hỏi bao nhiêu lần và khi nào',
+    'passkeys.what.askStart':
+      'Bật việc hỏi người khác',
+    'passkeys.what.askGoOn':
+      'Tiếp tục với những người trợ lý được hỏi',
+    'settings.log.action.approve_ask_person':
+      'Trợ lý được hỏi: {name}',
+    'settings.log.action.remove_ask_person':
+      'Trợ lý không còn được hỏi: {name}',
+    'settings.log.action.set_ask_limits':
+      'Đã đổi giới hạn hỏi người khác',
+    'settings.log.action.start_asking':
+      'Đã bật việc hỏi người khác',
+    'settings.log.action.stop_asking':
+      'Đã dừng câu hỏi mới cho người khác',
+    'settings.log.action.go_on_asking':
+      'Đã xem lại những người trợ lý được hỏi, sau một tệp cũ hơn',
+    'asking.title':
+      'Những người trợ lý được hỏi',
+    'asking.settingsHelp':
+      'Hãy duyệt một người trước khi trợ lý có thể hỏi về giao dịch của họ.',
+    'asking.intro':
+      'Trợ lý được hỏi những người này về từng giao dịch, ví dụ “Khoản này là gì?”. Bạn tự duyệt từng người và địa chỉ của họ. Câu trả lời của họ không phải là phê duyệt.',
+    'asking.on':
+      'Đang bật hỏi',
+    'asking.off':
+      'Đang tắt hỏi',
+    'asking.honest':
+      'Pacioli không bao giờ gửi gì. Trợ lý của bạn gửi tin nhắn, và các giới hạn này có hiệu lực với trợ lý làm đúng hướng dẫn. Trợ lý có kênh nhắn tin riêng có thể viết cho bất kỳ ai mà không hỏi Pacioli.',
+    'asking.oldAgents':
+      'Nếu trợ lý của bạn được thiết lập trước phiên bản Pacioli này, hướng dẫn của trợ lý vẫn cấm viết cho người khác. Hãy cập nhật BOOKS.md và DELEGATE.md trong không gian làm việc của trợ lý.',
+    'asking.nobodyYet':
+      'Hãy duyệt một người trước. Sau đó bạn có thể bật hỏi tại đây.',
+    'asking.start':
+      'Bật hỏi',
+    'asking.stop':
+      'Dừng câu hỏi mới',
+    'asking.goOn':
+      'Tôi đã xem lại: tiếp tục',
+    'asking.stopped.copy':
+      'Đây là bản sao sổ kế toán của bạn, nên không ai được hỏi từ đây.',
+    'asking.stopped.restored':
+      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi.',
+    'asking.stopped.earlierKey':
+      'Các giới hạn được đặt bằng khóa chủ sở hữu trước đây, nên không ai được hỏi. Hãy xem lại và bật hỏi lại.',
+    'asking.stopped.changed':
+      'Các giới hạn đã bị thay đổi bên ngoài Pacioli, nên không ai được hỏi. Hãy xem lại và bật hỏi lại.',
+    'asking.people':
+      'Người được hỏi',
+    'asking.none':
+      'Chưa có ai. Hãy duyệt một người trước khi trợ lý có thể hỏi về giao dịch của họ.',
+    'asking.ofCompany':
+      'Công ty này: {accounts}',
+    'asking.add':
+      'Duyệt một người',
+    'asking.read':
+      'Xem và duyệt',
+    'asking.change':
+      'Thay đổi',
+    'asking.changeOf':
+      'Thay đổi {person}',
+    'asking.again':
+      'Duyệt lại',
+    'asking.againOf':
+      'Duyệt lại {person}',
+    'asking.remove':
+      'Gỡ',
+    'asking.removeOf':
+      'Gỡ {person}',
+    'asking.state.entered':
+      'Chưa được duyệt nên không được hỏi. Mục này tự mất sau một ngày.',
+    'asking.state.earlierKey':
+      'Được duyệt bằng khóa chủ sở hữu trước đây nên không được hỏi. Hãy duyệt lại người này.',
+    'asking.state.changed':
+      'Đã bị thay đổi bên ngoài Pacioli nên không được hỏi. Hãy kiểm tra địa chỉ, rồi duyệt lại hoặc gỡ người này.',
+    'asking.state.partyChanged':
+      '{party} không còn là khách hàng hoặc nhà cung cấp như trước nên không được hỏi. Hãy gỡ người này.',
+    'asking.state.standsForMany':
+      '{party} đang hoặc đã từng là khách hàng của quầy và đại diện cho nhiều người nên không được hỏi. Hãy gỡ người này.',
+    'asking.state.accountChanged':
+      'Một tài khoản ngân hàng không còn như trước nên không được hỏi. Hãy duyệt lại người này.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'Tiếng Việt',
+    'asking.language.en':
+      'Tiếng Anh',
+    'asking.language.pl':
+      'Tiếng Ba Lan',
+    'asking.form.of':
+      'Người này là ai?',
+    'asking.form.of.party':
+      'Người của một khách hàng hoặc nhà cung cấp, được hỏi về chứng từ của họ',
+    'asking.form.of.company':
+      'Người của công ty này, được hỏi về các dòng ngân hàng chưa ai giải thích',
+    'asking.form.party':
+      'Khách hàng hoặc nhà cung cấp',
+    'asking.form.partyUnknown':
+      'Không có khách hàng hoặc nhà cung cấp nào có tên này. Chưa lưu gì.',
+    'asking.form.accounts':
+      'Các tài khoản ngân hàng người này được hỏi',
+    'asking.form.accountsHelp':
+      'Nếu bạn nhập 4 số cuối của số tài khoản, tin nhắn sẽ nêu các số đó để người này biết tài khoản nào. Pacioli không có số tài khoản. Bạn có thể để trống.',
+    'asking.form.noAccounts':
+      'Công ty này chưa có tài khoản ngân hàng nào trong sổ.',
+    'asking.form.end':
+      '4 số cuối',
+    'asking.form.name':
+      'Tên của họ',
+    'asking.form.channel':
+      'Kênh',
+    'asking.form.language':
+      'Ngôn ngữ của tin nhắn',
+    'asking.form.email':
+      'Địa chỉ e-mail',
+    'asking.form.phone':
+      'Số điện thoại, hoặc @tên trên Telegram',
+    'asking.form.addressHelp':
+      'Hãy lấy từ nguồn bạn biết chắc là của họ, đừng lấy từ trợ lý. Đổi địa chỉ sau này cần duyệt lại.',
+    'asking.form.badEmail':
+      'Hãy nhập địa chỉ e-mail của một người, không phải danh sách.',
+    'asking.form.badPhone':
+      'Hãy nhập số điện thoại của một người, 8 đến 15 chữ số, không phải của nhóm.',
+    'asking.form.badTelegram':
+      'Hãy nhập số điện thoại hoặc @tên của một người, không phải của nhóm.',
+    'asking.form.need.party':
+      'Hãy nhập khách hàng hoặc nhà cung cấp.',
+    'asking.form.need.accounts':
+      'Hãy chọn ít nhất một tài khoản ngân hàng.',
+    'asking.form.need.end':
+      'Hãy nhập đúng 4 chữ số hoặc để trống.',
+    'asking.form.need.name':
+      'Hãy nhập tên của họ.',
+    'asking.form.need.address':
+      'Hãy nhập địa chỉ của họ.',
+    'asking.form.continue':
+      'Tiếp tục',
+    'asking.approve.title':
+      'Kiểm tra trước khi duyệt',
+    'asking.approve.replaces':
+      'Khi bạn duyệt, lần duyệt trước của người này hết hiệu lực.',
+    'asking.approve.staysOff':
+      'Duyệt không bật việc hỏi. Bạn bật ở bên dưới.',
+    'asking.approve.send':
+      'Duyệt {person}',
+    'asking.approve.back':
+      'Quay lại',
+    'asking.approve.notNow':
+      'Để sau',
+    'asking.shown.language':
+      'Ngôn ngữ của tin nhắn: {language}',
+    'asking.shown.party':
+      'Khi đó trợ lý được hỏi {person} về mọi chứng từ của {party}.',
+    'asking.shown.many':
+      'Đừng duyệt nếu tên này đại diện cho nhiều khách hàng.',
+    'asking.shown.company':
+      'Khi đó trợ lý được hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
+    'asking.shown.example':
+      'Một tin nhắn có thể trông như sau (ví dụ)',
+    'asking.shown.fields':
+      'Tin nhắn chỉ có thể nêu: {fields}.',
+    'asking.field.personName':
+      'tên của người này',
+    'asking.field.companyName':
+      'tên công ty của bạn',
+    'asking.field.documentKind':
+      'loại chứng từ',
+    'asking.field.theirNumber':
+      'số chứng từ mà họ biết',
+    'asking.field.ownNumber':
+      'số chứng từ trong Pacioli',
+    'asking.field.documentDate':
+      'ngày chứng từ',
+    'asking.field.amount':
+      'số tiền trên chứng từ',
+    'asking.field.lineDate':
+      'ngày của dòng ngân hàng',
+    'asking.field.lineAmount':
+      'số tiền',
+    'asking.field.direction':
+      'tiền vào hay tiền ra',
+    'asking.field.accountEnd':
+      '4 số cuối tài khoản của bạn',
+    'asking.field.sentence':
+      'một câu do trợ lý viết',
+    'asking.field.messageNumber':
+      'số của tin nhắn',
+    'asking.limits':
+      'Giới hạn',
+    'asking.limits.now':
+      'Tối đa {day} tin nhắn một ngày và {person} tin nhắn một ngày cho một người, {weekdays}, từ {from} đến {to} ({zone}).',
+    'asking.limits.off':
+      'Không hỏi vào: {days}',
+    'asking.limits.noneOff':
+      'Chưa nhập ngày nghỉ nào. Pacioli không biết các ngày lễ.',
+    'asking.limits.change':
+      'Thay đổi giới hạn',
+    'asking.limits.perDay':
+      'Số tin nhắn một ngày',
+    'asking.limits.perPerson':
+      'Số tin nhắn một ngày cho một người',
+    'asking.limits.weekdays':
+      'Các ngày',
+    'asking.limits.from':
+      'Từ',
+    'asking.limits.to':
+      'Đến',
+    'asking.limits.zone':
+      'Ví dụ 09:00, theo múi giờ của công ty: {zone}.',
+    'asking.limits.daysOff':
+      'Ngày nghỉ',
+    'asking.limits.daysOffHelp':
+      'Pacioli không biết các ngày lễ. Hãy thêm những ngày không nên hỏi ai.',
+    'asking.limits.addDay':
+      'Thêm ngày này',
+    'asking.limits.dropDay':
+      'Bỏ {day}',
+    'asking.limits.save':
+      'Lưu giới hạn',
+    'asking.limits.need.perDay':
+      'Hãy nhập số từ 1 đến 50.',
+    'asking.limits.need.perPerson':
+      'Hãy nhập số từ 1 đến 5, không lớn hơn tổng số một ngày.',
+    'asking.limits.need.weekdays':
+      'Hãy chọn ít nhất một ngày.',
+    'asking.limits.need.hours':
+      'Hãy nhập hai giờ, ví dụ 09:00 và 17:00, giờ sau muộn hơn.',
+    'asking.done.approved':
+      'Bây giờ trợ lý được hỏi {person}.',
+    'asking.done.approvedOff':
+      'Đã duyệt {person}. Việc hỏi vẫn đang tắt: hãy bật ở bên dưới khi bạn sẵn sàng.',
+    'asking.done.removed':
+      'Trợ lý không còn được hỏi {person}. Địa chỉ của người này đã bị xóa khỏi tệp công ty.',
+    'asking.done.discarded':
+      'Đã bỏ. {person} chưa được duyệt.',
+    'asking.done.limits':
+      'Đã lưu giới hạn.',
+    'asking.done.on':
+      'Đã bật hỏi.',
+    'asking.done.off':
+      'Đã dừng hỏi.',
+    'asking.done.goOn':
+      'Đã xác nhận những người và giới hạn này.',
+    'asking.reason.enter':
+      'Nhập trong Những người trợ lý được hỏi',
+    'asking.reason.discard':
+      'Không duyệt',
+    'asking.reason.approve':
+      'Duyệt trong Những người trợ lý được hỏi',
+    'asking.reason.remove':
+      'Gỡ trong Những người trợ lý được hỏi',
+    'asking.reason.limits':
+      'Đổi giới hạn trong Những người trợ lý được hỏi',
+    'asking.reason.start':
+      'Chủ sở hữu bật',
+    'asking.reason.stop':
+      'Chủ sở hữu dừng',
+    'asking.reason.goOn':
+      'Chủ sở hữu đã xem lại những người và giới hạn',
+    'asking.refused.standsForMany':
+      'Tên này đang hoặc đã từng là khách hàng của quầy, nên chứng từ là của nhiều người. Không ai được hỏi về các chứng từ đó. Chưa thay đổi gì.',
+    'asking.refused.copy':
+      'Đây là bản sao sổ kế toán của bạn, nên không thể hỏi ai từ đây. Chưa thay đổi gì.',
+    'asking.refused.restored':
+      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây. Hãy xem lại những người và giới hạn trước, rồi chọn tiếp tục. Chưa thay đổi gì.',
+    'asking.refused.account':
+      'Một tài khoản ngân hàng không còn như trước. Hãy nhập lại người này. Chưa thay đổi gì.',
+    'asking.refused.already':
+      'Đã có người được duyệt với địa chỉ này. Chưa thay đổi gì.',
+    'asking.refused.nobody':
+      'Hãy duyệt một người trước. Chưa thay đổi gì.',
+    'asking.refused.notAsShown':
+      'Nội dung này không còn như bạn đã xem. Hãy xem lại. Chưa thay đổi gì.',
+    'asking.refused.notEntered':
+      'Người này đã được duyệt hoặc bỏ trong lúc đó, hoặc được nhập hơn một ngày trước. Hãy nhập lại nếu cần. Chưa thay đổi gì.',
+    'asking.refused.party':
+      'Khách hàng hoặc nhà cung cấp đó không còn như trước. Hãy nhập lại người này. Chưa thay đổi gì.',
+    'asking.refused.gone':
+      'Người này đã bị gỡ trong lúc đó. Chưa thay đổi gì.',
+    'asking.refused.tooMany':
+      'Có quá nhiều người đã nhập mà chưa được duyệt. Hãy duyệt hoặc bỏ những người đó trước. Chưa thay đổi gì.',
     'device.changes':
       'Thay đổi đang chờ passkey',
     'passkeys.what.sgIdentifiers':

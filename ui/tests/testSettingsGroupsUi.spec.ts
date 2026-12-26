@@ -328,12 +328,14 @@ test('set3 1: the nine groups in order; Tax only for Vietnam; the log last', asy
         // Issue 359: a page of its own.
         'approval-rules',
         'passkeys',
+        // Issue 310: whom the agent may ask.
+        'asking',
         'second-approver',
         'drafts-for',
         'po-threshold',
         'books-closed',
       ],
-      'Approvals: who approves, the rules, the passkeys, second approver, whom the agent drafts for, the sign-off, books closed'
+      'Approvals: who approves, the rules, the passkeys, whom the agent may ask, second approver, whom the agent drafts for, the sign-off, books closed'
     );
   } finally {
     vn.unmount();

@@ -1,0 +1,418 @@
+/**
+ * Issue 310: Settings → People your agent may ask, the owner's menu and what
+ * a person's own device shows, with the server mocked. All people are made up.
+ */
+import path from 'path';
+import test from 'tape';
+import type {
+  AskingView,
+  AskPerson,
+  EnteredPerson,
+} from '../../agent-tools/asking/viewTypes';
+import { ApiError } from '../src/lib/api';
+import { askingRefusal, limitsWords, weekdaysWords } from '../src/lib/asking';
+import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
+import type { Lang } from '../src/lib/money';
+import { passkeyWords, WAITS_FOR_PASSKEY } from '../src/lib/passkeyWords';
+import { pack } from '../src/locales';
+import { mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const src = path.resolve(__dirname, '../src');
+const g = globalThis as Any;
+const added: string[] = [];
+const define = (name: string, value: unknown) => {
+  if (name in g) return;
+  Object.defineProperty(g, name, { configurable: true, value });
+  added.push(name);
+};
+const kept: Record<string, string> = {};
+const storage = {
+  getItem: (k: string) => kept[k] ?? null,
+  setItem: (k: string, v: string) => void (kept[k] = v),
+  removeItem: (k: string) => void delete kept[k],
+};
+define('navigator', { language: 'en' });
+define('window', {
+  addEventListener() {},
+  removeEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  sessionStorage: storage,
+  localStorage: storage,
+});
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const ses =
+  require('../src/lib/session') as typeof import('../src/lib/session');
+const before = { ...ses.session, decider: { ...ses.session.decider } };
+
+const PHONE = '0900 111 4567';
+const lan: AskPerson = {
+  ...{ id: 'ASK-1', person: 'Lan (sample)', party: 'Sample Supplies' },
+  ...{ accounts: [], channel: 'zalo', address: PHONE, addressEnd: '4567' },
+  ...{ language: 'vi', state: 'approved', replaces: null },
+  ...{ approvedAt: '2026-12-01T00:00:00.000Z', approvedBy: 'Sample Owner' },
+};
+const LIMITS = {
+  ...{ perDay: 5, perPerson: 1, from: '09:00', to: '17:00' },
+  ...{ weekdays: [1, 2, 3, 4, 5], daysOff: [] as string[] },
+};
+const view = (more: Partial<AskingView> = {}): AskingView => ({
+  ...{ stopped: 'switchedOff', limits: LIMITS, timeZone: 'Asia/Ho_Chi_Minh' },
+  ...{ people: [], bankAccounts: ['1121 - Bank', '1122 - Other bank'] },
+  ...more,
+});
+const entered: EnteredPerson = {
+  entered: { ...lan, id: 'ASK-9', state: 'entered', approvedAt: null },
+  ...{ mark: 'mark-9', example: 'Hello, an example.' },
+  fields: ['personName', 'amount'],
+};
+const WAITS = new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
+  ...{ change: 'CHG-000009', confirmOn: 'https://approve.example.test' },
+});
+
+type Answer = unknown | (() => unknown);
+async function open(
+  file: string,
+  answers: Record<string, Answer>,
+  { lang = 'en' as Lang, props = {}, credential = 'owner', device = false } = {}
+) {
+  ses.signIn('synthetic-key', 'Sample Owner', 'approver', null, credential);
+  Object.assign(ses.session, {
+    ...{ lang, companyView: null, device },
+    ...{ zoneLoading: false, companyLoading: false },
+  });
+  const calls: Any[][] = [];
+  const api = Object.fromEntries(
+    Object.entries(answers).map(([name, value]) => [
+      name,
+      (_token: string, ...args: Any[]) => {
+        calls.push([name, ...args]);
+        const out = typeof value === 'function' ? value(...args) : value;
+        return out instanceof Error
+          ? Promise.reject(out)
+          : Promise.resolve(out);
+      },
+    ])
+  );
+  const page = await mountPage(path.join(src, file), {
+    props,
+    mocks: {
+      'lib/useApi': {
+        token: () => 'synthetic-key',
+        handleError: (e: Any) => {
+          const w = passkeyWords(e);
+          const k = askingRefusal(e);
+          return w ? ses.t(w.key, w.params) : k ? ses.t(k) : String(e.message);
+        },
+        api,
+      },
+    },
+  } as Any);
+  await settle();
+  const fire = async (
+    n: TestNode | null | undefined,
+    on: string,
+    arg: Any = { preventDefault() {} }
+  ) => {
+    for (const f of [n?.props[on]].flat() as Any[])
+      if (typeof f === 'function') await f(arg);
+    await settle();
+  };
+  return {
+    page,
+    calls,
+    of: (name: string) => calls.filter((c) => c[0] === name),
+    click: (id: string, n = 0) => fire(page.byTest(id)[n], 'onClick'),
+    submit: (id: string) => fire(page.one(id), 'onSubmit'),
+    type: (id: string, value: string) =>
+      fire(page.one(id), 'onInput', { target: { value } }),
+    whole: () => textOf(page.root).replace(/\s+/g, ' '),
+  };
+}
+const PAGE = 'pages/Asking.vue';
+
+test('310 page: the owner’s only', (t) => {
+  t.ok(OWNER_PAGES.has('asking'));
+  t.equal(redirectFor('approver', true, 'asking'), 'home');
+  t.equal(redirectFor('viewer', false, 'asking'), 'list');
+  t.equal(redirectFor('approver', false, 'asking'), null);
+  t.end();
+});
+
+test('310 page: never used, then the first person, then turned on', async (t) => {
+  let now = view();
+  const s = await open(PAGE, {
+    asking: () => now,
+    enterPerson: entered,
+    approvePerson: () => {
+      now = view({ people: [lan] });
+      return { id: 'ASK-9' };
+    },
+    setAskLimits: () => {
+      now = view({ stopped: null, people: [lan] });
+      return { changed: true };
+    },
+  });
+  t.match(s.whole(), /Questions are off/);
+  t.notOk(s.page.one('asking-start'), 'nobody yet: nothing to turn on');
+  t.match(
+    s.whole(),
+    /5 a day in all and 1 a day to one person, Mon–Fri, 09:00 to 17:00/
+  );
+
+  await s.click('asking-add');
+  await s.submit('ask-form');
+  t.equal(s.of('enterPerson').length, 0, 'nothing typed, nothing sent');
+  t.match(s.whole(), /Enter the customer or supplier/);
+  await s.type('ask-party', 'Sample Supplies');
+  await s.type('ask-name', 'Lan (sample)');
+  await s.type('ask-address-field', PHONE);
+  await s.submit('ask-form');
+  const [[, body]] = s.of('enterPerson');
+  t.deepEqual(
+    [body.party, body.person, body.address, body.accounts, body.replaces],
+    ['Sample Supplies', 'Lan (sample)', PHONE, undefined, undefined]
+  );
+  t.ok(body.reason, 'with a reason');
+  t.equal(textOf(s.page.one('ask-address')!), PHONE, 'the exact address');
+  t.match(s.whole(), /stands for many customers/);
+  t.match(s.whole(), /Hello, an example\./);
+  t.match(s.whole(), /It can name only: this person’s name, its amount\./);
+  t.match(s.whole(), /Pacioli never sends anything/, 'where it is decided');
+  t.match(s.whole(), /Approving doesn’t turn on questions/);
+  t.equal(s.of('approvePerson').length, 0, 'only shown so far');
+
+  await s.click('asking-approve-send');
+  t.deepEqual(
+    s.of('approvePerson').map(([, b]) => [b.contact, b.mark]),
+    [['ASK-9', 'mark-9']]
+  );
+  t.match(textOf(s.page.one('asking-notice')!), /Questions are still off/);
+  t.equal(s.of('setAskLimits').length, 0, 'approving turned nothing on');
+  t.notOk(s.whole().includes(PHONE), 'the list has only the end of it');
+  t.match(s.whole(), /·· 4567/);
+
+  await s.click('asking-start');
+  t.deepEqual(
+    s.of('setAskLimits').map(([, b, on]) => [b.limits, on]),
+    [[LIMITS, true]],
+    'under the limits in view'
+  );
+  t.match(s.whole(), /Questions are on/);
+  t.match(textOf(s.page.one('asking-old-agents')!), /BOOKS\.md/);
+  t.ok(s.page.one('asking-stop'));
+});
+
+test('310 page: back keeps what was typed, a refusal too', async (t) => {
+  let n = 0;
+  const s = await open(PAGE, {
+    asking: view(),
+    enterPerson: () =>
+      ++n === 1
+        ? entered
+        : n === 2
+        ? new ApiError(400, 'VALIDATION_ERROR', 'x', { field: 'address' })
+        : new ApiError(409, 'STANDS_FOR_MANY', 'x', { field: 'party' }),
+    removePerson: { id: 'ASK-9' },
+  });
+  await s.click('asking-add');
+  await s.type('ask-party', 'Sample Supplies');
+  await s.type('ask-name', 'Lan (sample)');
+  await s.type('ask-address-field', PHONE);
+  await s.submit('ask-form');
+  await s.click('asking-approve-back');
+  t.equal(s.of('removePerson')[0][1].contact, 'ASK-9', 'what was entered goes');
+  t.notOk(s.page.one('asking-approve'));
+  await s.submit('ask-form');
+  t.equal(s.of('enterPerson')[1][1].address, PHONE, 'still filled in');
+  t.match(s.whole(), /Enter one person’s telephone number/, 'at its field');
+  await s.submit('ask-form');
+  t.match(textOf(s.page.one('ask-form-error')!), /till’s customer/);
+  t.equal(s.of('approvePerson').length, 0);
+});
+
+test('310 page: somebody of this company, by bank account', async (t) => {
+  const s = await open(PAGE, {
+    asking: view({
+      people: [
+        {
+          ...{ ...lan, id: 'ASK-2', party: null, state: 'earlierKey' },
+          accounts: [{ account: '1121 - Bank', end: '1234' }],
+        },
+      ],
+    }),
+    enterPerson: entered,
+  });
+  t.match(s.whole(), /This company: 1121 - Bank \(·· 1234\)/);
+  t.match(s.whole(), /earlier owner’s key, so not asked/);
+  t.equal(textOf(s.page.one('asking-change')!), 'Approve again');
+  await s.click('asking-change');
+  await s.submit('ask-form');
+  const [[, body]] = s.of('enterPerson');
+  t.deepEqual(
+    [body.accounts, body.party, body.replaces],
+    [[{ account: '1121 - Bank', end: '1234' }], undefined, 'ASK-2'],
+    'in the place of the one before'
+  );
+});
+
+test('310 page: it waits for the passkey', async (t) => {
+  const s = await open(PAGE, {
+    asking: view({ people: [{ ...lan, state: 'entered' }] }),
+    enteredPerson: entered,
+    approvePerson: WAITS,
+  });
+  t.notOk(s.page.one('asking-start'), 'entered isn’t approved');
+  await s.click('asking-read');
+  await s.click('asking-approve-send');
+  t.equal(s.page.one('asking-error')!.props['data-tone'] ?? 'info', 'info');
+  t.match(textOf(s.page.one('asking-error')!), /CHG-000009 waits/);
+  t.notOk(s.page.one('asking-notice'), 'and isn’t said to be done');
+});
+
+test('310 page: an older file is looked through first; a copy asks nobody', async (t) => {
+  const s = await open(PAGE, {
+    asking: view({ stopped: 'restored', people: [lan] }),
+    goOnAsking: { changed: true },
+    removePerson: { id: 'ASK-1' },
+  });
+  for (const id of ['asking-add', 'asking-change', 'asking-start'])
+    t.notOk(s.page.one(id), `${id}: not before that`);
+  t.ok(s.page.one('asking-remove'), 'but somebody can go');
+  await s.click('asking-go-on');
+  t.deepEqual(s.of('goOnAsking')[0][1].people, ['ASK-1'], 'whom they saw');
+
+  const copy = await open(PAGE, {
+    asking: view({ stopped: 'copy', people: [lan] }),
+  });
+  t.match(copy.whole(), /copy of your books, so nobody is asked/);
+  for (const id of ['asking-add', 'asking-start', 'asking-limits-change'])
+    t.notOk(copy.page.one(id), `${id}: not in a copy`);
+});
+
+test('310 page: the limits', async (t) => {
+  const s = await open(PAGE, {
+    asking: view(),
+    setAskLimits: { changed: true },
+  });
+  await s.click('asking-limits-change');
+  await s.type('ask-per-person', '9');
+  await s.submit('ask-limits-form');
+  t.equal(s.of('setAskLimits').length, 0);
+  t.match(s.whole(), /Enter a number from 1 to 5/);
+  await s.type('ask-per-person', '2');
+  await s.type('ask-to', '12:30');
+  await s.submit('ask-limits-form');
+  const [[, body, on]] = s.of('setAskLimits');
+  t.deepEqual(body.limits, { ...LIMITS, perPerson: 2, to: '12:30' });
+  t.notOk(on, 'saving them turns nothing on');
+  const words = limitsWords(LIMITS, 'Asia/Omsk', ses.t, 'en');
+  t.ok(words.includes('Asia/Omsk'));
+  t.equal(weekdaysWords([1, 3, 7], 'en'), 'Mon, Wed, Sun');
+});
+
+test('310 menu: stop at once, never turn on', async (t) => {
+  const props = { open: true };
+  const s = await open(
+    'components/StopQuestions.vue',
+    { askingSwitch: { stopped: null }, stopAsking: { changed: true } },
+    { props }
+  );
+  await s.click('stop-questions-do');
+  t.equal(s.of('stopAsking').length, 1, 'one click');
+  t.match(s.whole(), /Questions stopped/);
+  t.notOk(s.page.one('stop-questions-do'), 'no way back on from here');
+  const failed = await open(
+    'components/StopQuestions.vue',
+    {
+      askingSwitch: { stopped: null },
+      stopAsking: new ApiError(500, 'EXECUTION_ERROR', 'The disk is full.'),
+    },
+    { props }
+  );
+  await failed.click('stop-questions-do');
+  t.match(failed.whole(), /The disk is full/);
+  t.ok(failed.page.one('stop-questions-do'), 'and it can be tried again');
+  for (const [why, answer, o] of [
+    ['off', { stopped: 'switchedOff' }, {}],
+    ['not known', new Error('x'), {}],
+    ['a named approver', { stopped: null }, { credential: 'APC-1' }],
+    ['their own device', { stopped: null }, { device: true }],
+  ] as [string, unknown, object][]) {
+    const no = await open(
+      'components/StopQuestions.vue',
+      { askingSwitch: answer },
+      { props, ...o }
+    );
+    t.notOk(no.page.one('stop-questions'), `${why}: not there`);
+  }
+});
+
+test('310 device: the whole address beside what is signed', async (t) => {
+  const s = await open(
+    'components/WaitingChange.vue',
+    {
+      startChange: {
+        ...{ ceremony: 'c', options: {}, person: entered },
+        statement: {
+          does: [
+            {
+              action: 'approve_ask_person',
+              detail: { person: lan.person, addressEnd: '4567' },
+            },
+          ],
+          new: {},
+        },
+      },
+    },
+    {
+      props: {
+        change: {
+          ...{ change: 'CHG-9', route: 'POST /api/asking/approve' },
+          ...{ member: '', proposedBy: 'owner', reason: 'x' },
+          proposedAt: '2026-12-12T09:14:00.000Z',
+          expiresAt: '2026-12-13T09:14:00.000Z',
+        },
+        ...{ by: 'PK-1', mine: true },
+      },
+      device: true,
+    }
+  );
+  t.match(s.whole(), /A person your agent may ask/);
+  await s.click('change-look');
+  t.equal(textOf(s.page.one('ask-address')!), PHONE);
+  t.match(s.whole(), /Your agent may ask: Lan \(sample\)/);
+});
+
+test('310 words: every state, refusal and field, in three languages', (t) => {
+  const keys = [
+    ...[
+      ...['entered', 'earlierKey', 'changed', 'partyChanged'],
+      ...['standsForMany', 'accountChanged'],
+    ].map((s) => `asking.state.${s}`),
+    ...['copy', 'restored', 'noteUnreadable', 'earlierKey', 'changed'].map(
+      (s) => `asking.stopped.${s}`
+    ),
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const { messages } = pack(lang);
+    for (const k of keys) t.ok((messages as Any)[k], `${lang} ${k}`);
+    for (const reason of ['NOBODY', 'NOT_AS_SHOWN', 'ACCOUNT', 'PARTY'])
+      t.ok(
+        (messages as Any)[
+          askingRefusal(new ApiError(409, 'CONFLICT', 'x', { reason }))!
+        ],
+        `${lang} ${reason}`
+      );
+  }
+  t.equal(askingRefusal(new ApiError(409, 'CONFLICT', 'x', {})), null);
+  t.end();
+});
+
+test('teardown', (t) => {
+  Object.assign(ses.session, before);
+  for (const name of added) delete g[name];
+  t.end();
+});

@@ -688,6 +688,7 @@ async function load(): Promise<boolean> {
       // approver) leaves its rows out, not the page.
       readSettingsView(tk),
       isOwnerSignIn() ? readCredentials(tk) : Promise.resolve([]),
+      isOwnerSignIn() ? readAsking(tk) : undefined,
     ]);
     view.value = v;
     credentials.value = c;
@@ -756,6 +757,15 @@ async function readSettingsView(tk: string): Promise<SettingsView | null> {
   }
 }
 /** task set3: the owner's sign-ins, for the drafts-for row's choices. */
+/** Issue 310: whether the agent may ask people; null: not known. */
+const asksPeople = ref<boolean | null>(null);
+async function readAsking(tk: string) {
+  try {
+    asksPeople.value = (await api.askingSwitch(tk)).stopped === null;
+  } catch {
+    asksPeople.value = null;
+  }
+}
 async function readCredentials(tk: string): Promise<Credential[]> {
   try {
     return (await api.credentials(tk)).credentials;
@@ -2308,6 +2318,19 @@ function zoneChange(a: ApproverAction): string {
             :value="t('passkeys.settingsValue')"
             :to="{ name: 'passkeys' }"
             data-row="passkeys"
+          />
+          <!-- Issue 310: whom the agent may ask about a transaction. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn()"
+            kind="open"
+            id-base="asking"
+            :label="t('asking.title')"
+            :value="
+              asksPeople === null ? '' : t(asksPeople ? 'asking.on' : 'asking.off')
+            "
+            :help="t('asking.settingsHelp')"
+            :to="{ name: 'asking' }"
+            data-row="asking"
           />
           <SettingsRow
             kind="change"

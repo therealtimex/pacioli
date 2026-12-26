@@ -1,5 +1,6 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal } from './api';
+import { askingRefusal } from './asking';
 import { cashierRefusalKey } from './cashiers';
 import { COPY_REFUSALS } from './companyCopy';
 import {
@@ -50,6 +51,9 @@ export function handleError(err: unknown): string {
     // Issue 360: a change that waits for a passkey, or a passkey refused.
     const passkey = passkeyWords(err);
     if (passkey) return t(passkey.key, passkey.params);
+    // Issue 310: whom the agent may ask.
+    const asking = askingRefusal(err);
+    if (asking) return t(asking);
     // Issue 376: what a copy doesn't do.
     const copy = COPY_REFUSALS[err.code];
     if (copy) return t(copy);

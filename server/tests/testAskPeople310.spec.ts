@@ -209,11 +209,11 @@ test('310 people: entered, read, approved', async (t) => {
 
   const { id } = json.entered;
   const wrong = await ask('approve', { contact: id, mark: 'f'.repeat(64) });
-  t.deepEqual(codes(wrong), [409, 'CONFLICT', 'CHANGED_MEANWHILE']);
+  t.deepEqual(codes(wrong), [409, 'CONFLICT', 'NOT_AS_SHOWN']);
   // The row is changed between reading it and saying yes.
   await db().update('AskContact', { name: id, address: '0900 999 9999' });
   const moved = await ask('approve', { contact: id, mark: json.mark });
-  t.deepEqual(codes(moved), [409, 'CONFLICT', 'CHANGED_MEANWHILE']);
+  t.deepEqual(codes(moved), [409, 'CONFLICT', 'NOT_AS_SHOWN']);
   await db().update('AskContact', { name: id, address: PHONE });
 
   const done = await ask('approve', { contact: id, mark: json.mark });
@@ -538,7 +538,7 @@ test('310 people: a file put back from before', async (t) => {
   t.deepEqual(codes(await ask('go-on', { people: [] })), [
     409,
     'CONFLICT',
-    'CHANGED_MEANWHILE',
+    'NOT_AS_SHOWN',
   ]);
   const hung = (await view()).people.find((p: Any) => p.person === 'Hùng Mẫu');
   t.equal((await ask('remove', { contact: hung.id })).status, 200);

@@ -1108,6 +1108,10 @@ const WAITS = [
   'POST /api/approvals/rules',
   'POST /api/approvals/rules/confirm',
   'POST /api/approvals/rules/confirm-here',
+  // Issue 310: what lets the agent ask; `limits` waits too, unless lower.
+  'POST /api/asking/approve',
+  'POST /api/asking/go-on',
+  'POST /api/asking/start',
   // Issue 376; `change` waits too when documents may then be tried.
   'POST /api/company-copy/books',
 ];

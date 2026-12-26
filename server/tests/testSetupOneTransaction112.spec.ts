@@ -948,7 +948,13 @@ const ASK_TABLES = [
   'AskMessage',
   'AskReply',
 ];
-const GATE_ASK: Record<string, string> = {};
+const GATE_ASK: Record<string, string> = {
+  'us-standard': '5ea0d798e3914e85',
+  'us-nonprofit': '82230964b4030689',
+  'vn-tt133': '2eedc3afbdc69afc',
+  'vn-tt99': '3090dd2f10ff1a56',
+  india: 'bd4a987f97b2f6dd',
+};
 
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};

@@ -38,11 +38,14 @@ export function addressOf(channel: AskChannel, value: unknown): string {
   ]);
 }
 
-/** The same address in another spelling is the same. */
+/**
+ * The same address in another spelling is the same: +84 912 345 678 is
+ * 0912 345 678, so a telephone number counts by its last 9 digits.
+ */
 export const sameAddress = (address: string) =>
   address.includes('@')
     ? address.toLowerCase()
-    : address.replace(/\D/g, '').replace(/^0+/, '');
+    : address.replace(/\D/g, '').slice(-9);
 
 /** What lists and the approver log show of it: never enough to write to. */
 export const endOf = (address: string) =>

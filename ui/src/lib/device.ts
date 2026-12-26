@@ -4,6 +4,7 @@
  * routes these need (server/passkeyListener.ts HANDED_ON), so no other page
  * opens there; and the passkeys' own page opens nowhere else.
  */
+import type { EnteredPerson } from '../../../agent-tools/asking/viewTypes';
 import type {
   DeviceState,
   PasskeyShown,
@@ -43,6 +44,8 @@ export interface ChangeToSign {
     old?: unknown;
     new: unknown;
   };
+  /** Issue 310: whom it approves, as shown when they were entered. */
+  person?: EnteredPerson;
 }
 
 export const DEVICE_HOME = 'device';

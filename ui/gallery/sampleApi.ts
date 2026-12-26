@@ -22,6 +22,7 @@ import { defineComponent, getCurrentInstance, h, inject, provide } from 'vue';
 import type { InjectionKey, VNodeChild } from 'vue';
 import { ApiError, isTokenRefusal } from '../src/lib/api';
 import type { Api } from '../src/lib/api';
+import { askingRefusal } from '../src/lib/asking';
 import { cashierRefusalKey } from '../src/lib/cashiers';
 import {
   credentialRefusalKey,
