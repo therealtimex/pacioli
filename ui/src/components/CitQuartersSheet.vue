@@ -16,7 +16,13 @@ import { session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { provisionalShortWords } from '../lib/taxDue';
 import { accountCode } from '../lib/vatReturn';
-import { exemptionIssueWords, percentOf } from '../lib/citQuarters';
+import {
+  cameBackWords,
+  citRowNotes,
+  exemptionIssueWords,
+  paymentIssueWords,
+  percentOf,
+} from '../lib/citQuarters';
 import type { CitQuarters } from '../lib/citQuarters';
 import { formatAmount } from '../lib/money';
 import type { TaxLedgerRow } from '../lib/pitReturn';
@@ -115,6 +121,8 @@ function issueWords(i: CitQuarters['issues'][number]) {
     money
   );
   if (exempt) return exempt;
+  const payment = paymentIssueWords(i, t, money);
+  if (payment) return payment;
   const key = `citQuarters.issue.${i.code}`;
   const w = t(key);
   return w === key ? i.message : w;
@@ -130,7 +138,11 @@ function settles(d: TaxLedgerRow) {
     .map(([k, v]) => `${t(`citQuarters.settles.${k}`)} ${money(v)}`)
     .join('; ');
 }
-function rowWords(
+const rowWords = (
+  kind: 'entries' | 'payments' | 'differences',
+  d: TaxLedgerRow
+) => [figureWords(kind, d), ...citRowNotes(d, t, money, day)].join(' · ');
+function figureWords(
   kind: 'entries' | 'payments' | 'differences',
   d: TaxLedgerRow
 ) {
@@ -277,6 +289,31 @@ const lists = computed(() =>
         })
       }}
     </p>
+    <ul
+      v-if="cit.openingOwed.takenBack?.length || cit.openingOwed.reopened"
+      class="list-disc space-y-1 pl-5 text-sm"
+      data-test="cit-quarters-opening-back"
+    >
+      <li v-for="x in cit.openingOwed.takenBack ?? []" :key="x.name">
+        {{ cameBackWords(x, t, money, day) }}
+      </li>
+      <li v-for="x in cit.openingOwed.reopened ?? []" :key="`again ${x.name}`">
+        {{
+          t('citQuarters.reopened', {
+            amount: money(x.amount),
+            date: day(x.date),
+            name: x.name,
+          })
+        }}
+      </li>
+      <li v-if="cit.openingOwed.reopened">
+        {{
+          t('citQuarters.earlierUnpaid', {
+            amount: money(cit.openingOwed.unpaid ?? '0'),
+          })
+        }}
+      </li>
+    </ul>
     <p v-if="cit.priorYearInQ1" class="text-sm" data-test="cit-quarters-prior">
       {{
         t('citQuarters.priorYear', {

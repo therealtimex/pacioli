@@ -49,6 +49,12 @@ export interface TaxLedgerRow {
   /** cit-quarters: what a payment settles (opening, Q1 …, ahead). */
   settles?: Record<string, string>;
   afterYearEnd?: boolean;
+  /** cit-quarters (issue 400): why it, or this part of it, isn't counted. */
+  reason?: string;
+  accounts?: string[];
+  part?: boolean;
+  /** cit-quarters: what came back of a payment, and by which entries. */
+  takenBack?: { name: string; date: string; amount: string }[];
 }
 
 export interface PitReturn {

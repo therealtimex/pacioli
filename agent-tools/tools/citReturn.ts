@@ -81,6 +81,8 @@ import { CIT_RATE_SOURCE, citRateCheck } from './citRateCheck';
 import { hasRelatedParty, interestCapBlock } from './interestCap';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 
+/** Issue 400: money that came back, by the entry. */
+type CameBack = { name: string; date: string; amount: string };
 /** The quarter reader fields consumed by annual finalisation. */
 interface QuarterPayment {
   schemaName?: unknown;
@@ -91,7 +93,8 @@ interface QuarterPayment {
 interface QuarterRead {
   ledger: Record<string, unknown> & { payments: QuarterPayment[] };
   vndLedger?: Record<string, unknown> & { payments: QuarterPayment[] };
-  openingOwed: { amount: string };
+  openingOwed: { overpaid?: string; takenBack?: CameBack[] };
+  cameBackLater?: CameBack[];
   quarters: { setAside: string }[];
   exemption?: {
     priorYear: number;
@@ -557,7 +560,9 @@ export const getCitReturnTool: ReadTool = {
     const e1 = c17;
     const e = e1;
 
-    // G: get_cit_quarters for the year, its 80% against E.
+    // G: get_cit_quarters for the year, its 80% against E. What came back
+    // after the last day to file doesn't change the return.
+    const cutoff = `${y + 1}-03-31`;
     const quarters = (await readCitQuarters(
       ctx,
       {
@@ -577,12 +582,13 @@ export const getCitReturnTool: ReadTool = {
           ? { fctPayments: args.fctPayments }
           : {}),
       },
-      figures ? { figures } : {}
+      { ...(figures ? { figures } : {}), backsUntil: cutoff }
     )) as unknown as QuarterRead;
     const sourceLedger = quarters.vndLedger ?? quarters.ledger;
-    const opening = u(quarters.openingOwed.amount);
-    const g1 = opening < ZERO ? -opening : ZERO;
-    const cutoff = `${y + 1}-03-31`;
+    const g1Back = quarters.openingOwed.takenBack ?? [];
+    const g1 =
+      u(quarters.openingOwed.overpaid ?? '0') -
+      g1Back.reduce((n, x) => n + u(x.amount), ZERO);
     const own = ['Q1', 'Q2', 'Q3', 'Q4', 'ahead'];
     const g2Rows: Record<string, unknown>[] = [];
     const lateRows: Record<string, unknown>[] = [];
@@ -633,6 +639,18 @@ export const getCitReturnTool: ReadTool = {
           )
           .join('; ')}.`,
       });
+    const backLater = quarters.cameBackLater ?? [];
+    if (backLater.length)
+      issues.push({
+        code: 'CIT_BACK_AFTER_FILING_DEADLINE',
+        entries: [...new Set(backLater.map((x) => x.name))],
+        rows: backLater,
+        message: `Came back after ${cutoff}, the last day to file, so G1 and G2 still count it: ${backLater
+          .map((x) => `${x.amount} on ${x.date} (${x.name})`)
+          .join(
+            '; '
+          )}. The next year's figures have it. If the tax never reached the tax office, ask your accountant whether this return needs a correction.`,
+      });
     if (b13 < ZERO)
       issues.push({
         code: 'CIT_LOSS_YEAR',
@@ -645,6 +663,9 @@ export const getCitReturnTool: ReadTool = {
     // Decree 141/2026's, a note only.
     const fromQuarters = new Set([
       'LEDGER_DIFFERS',
+      // Issue 400: what G2 counts and a person should check.
+      'CIT_PAYMENT_CHECK',
+      'CIT_PAYMENT_SHARED',
       'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR',
       'CIT_MAY_BE_EXEMPT',
       'CIT_EXEMPTION_CHECK',
@@ -815,6 +836,7 @@ export const getCitReturnTool: ReadTool = {
         ind('G1', 'Thuế TNDN nộp thừa kỳ trước chuyển sang kỳ này', g1, {
           ...books,
           from: 'an overpayment on 3334 at 1 January',
+          ...(g1Back.length ? { takenBack: g1Back } : {}),
         }),
         ind('G2', 'Thuế TNDN đã tạm nộp trong năm', g2, {
           ...books,

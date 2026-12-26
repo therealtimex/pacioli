@@ -5,6 +5,11 @@
  * get_cit_quarters (3334).
  */
 import type { Fyo } from 'fyo';
+import {
+  booksCurrency,
+  exchangeAccounts,
+} from 'models/regionalModels/vn/vndFigures';
+import { OPENING_ENTRY_TYPE } from 'reports/statements/ledger';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { ledgerDateToISO } from '../money';
 
@@ -34,6 +39,14 @@ export interface TaxDoc {
    * a foreign contractor), so a tax withheld for one is told apart.
    */
   payableParties: Set<string>;
+  /** Issue 400: an opening entry; it says what was owed, never a payment. */
+  opening: boolean;
+  /** Its accounts that only hold an exchange difference on the money paid. */
+  exchange: Set<string>;
+  /** On books in another currency: đồng the books can't tell apart. */
+  within?: Units;
+  /** On such books: the other taxes that share its đồng. */
+  sharedWith?: string[];
 }
 
 export interface AccountKinds {
@@ -43,6 +56,8 @@ export interface AccountKinds {
   payable: Set<string>;
   /** agent r186: 821 and its sub-accounts, the CIT expense. */
   citExpense: Set<string>;
+  /** Issue 400: each account's number. */
+  numbers: Map<string, string>;
 }
 
 export async function accountKinds(fyo: Fyo): Promise<AccountKinds> {
@@ -55,6 +70,7 @@ export async function accountKinds(fyo: Fyo): Promise<AccountKinds> {
     accountNumber?: string;
   }[];
   return {
+    numbers: new Map(rows.map((a) => [a.name, a.accountNumber ?? ''])),
     money: new Set(
       rows
         .filter((a) => a.accountType === 'Bank' || a.accountType === 'Cash')
@@ -114,9 +130,51 @@ export async function taxDocs(
       owed: ZERO,
       other: new Map<string, Units>(),
       payableParties: new Set<string>(),
+      opening: false,
+      exchange: new Set<string>(),
     };
     doc.owed += u(r.credit) - u(r.debit);
     docs.set(key, doc);
+  }
+  const entries = [...docs.values()].filter(
+    (d) => d.schemaName === 'JournalEntry'
+  );
+  const byName = new Map(entries.map((d) => [d.name, d]));
+  const onExchange = exchangeAccounts(fyo);
+  const foreignBooks = booksCurrency(fyo) !== 'VND';
+  for (let i = 0; i < entries.length; i += 500) {
+    const names = entries.slice(i, i + 500).map((d) => d.name);
+    for (const h of (await fyo.db.getAllRaw('JournalEntry', {
+      fields: ['name', 'entryType'],
+      filters: { name: ['in', names] } as never,
+    })) as { name: string; entryType: string }[])
+      if (h.entryType === OPENING_ENTRY_TYPE)
+        byName.get(h.name)!.opening = true;
+    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: [
+        'parent',
+        'account',
+        'currency',
+        'fxAdjustment',
+        'isExchangeDifference',
+      ],
+      filters: { parent: ['in', names] } as never,
+    })) as Record<string, unknown>[];
+    // Money of another currency: a manual line on an exchange account is its
+    // difference too.
+    const twoCurrencies = new Set(
+      lines
+        .filter((l) => l.currency && l.currency !== booksCurrency(fyo))
+        .map((l) => l.parent as string)
+    );
+    for (const l of lines)
+      if (
+        l.fxAdjustment ||
+        l.isExchangeDifference ||
+        (onExchange.has(l.account as string) &&
+          (foreignBooks || twoCurrencies.has(l.parent as string)))
+      )
+        byName.get(l.parent as string)!.exchange.add(l.account as string);
   }
   for (const doc of docs.values()) {
     for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -135,10 +193,20 @@ export async function taxDocs(
       );
     }
   }
-  return [...docs.values()].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
-  );
+  return [...docs.values()].sort(inDayOrder);
 }
+
+/** By day, then as they were entered: JV-999 comes before JV-1002. */
+export const inDayOrder = (
+  a: { date: string; name: string },
+  b: { date: string; name: string }
+) =>
+  a.date.localeCompare(b.date) ||
+  a.name.localeCompare(b.name, undefined, { numeric: true });
+
+/** Issue 400: what left bank and cash in the document, net. */
+export const moneyOut = (doc: TaxDoc, money: Set<string>): Units =>
+  [...doc.other].reduce((n, [a, v]) => (money.has(a) ? n - v : n), ZERO);
 
 /** Every other account of the document is in `set`. */
 export const onlyAgainst = (doc: TaxDoc, set: Set<string>) =>

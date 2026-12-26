@@ -126,7 +126,7 @@ export async function setFctChoices(
           `${prefix}fctPayments[${i}]`,
           `${n} is not a payment from ${CIT_ACCOUNT} for ${year} (dated ${year}-01-01 to ${
             Number(year) + 1
-          }-12-31, debited against bank or cash alone, or against bank or cash and a contractor's payable). ${NOTHING}`
+          }-12-31, debited, with money leaving bank or cash). ${NOTHING}`
         );
     next.set('fctPayments', names);
   }

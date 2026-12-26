@@ -10,8 +10,9 @@ import type { CitLedger, CitVndSource } from './citVnd';
  * each quarter's last day to pay is the server's (issue 109 F). This file checks the page's inputs, says the
  * view's answer and refusals in words and writes the plain CSV.
  */
-import { csvCell } from './vatReturn';
+import { accountCode, csvCell } from './vatReturn';
 import { wholeDong } from './pitReturn';
+import type { TaxLedgerRow } from './pitReturn';
 
 export interface CitQuarter {
   quarter: string;
@@ -38,7 +39,16 @@ export interface CitQuarters {
   /** The fourth quarter's, where the 80% is measured. */
   deadline: { confirmed: boolean; date: string; note: string };
   quarters: CitQuarter[];
-  openingOwed: { amount: string; paid: string; note: string };
+  openingOwed: {
+    amount: string;
+    paid: string;
+    note: string;
+    /** Issue 400: what came back of a balance overpaid on 1 January. */
+    takenBack?: CameBack[];
+    /** Tax of an earlier year owed again, as its payment came back. */
+    reopened?: CameBack[];
+    unpaid?: string;
+  };
   priorYearInQ1: {
     amount: string;
     paid: string;
@@ -177,6 +187,67 @@ export function exemptionIssueWords(
     });
   return null;
 }
+
+/**
+ * Issue 400: a payment that is counted and that a person should look at, on the
+ * quarters and on the return; null for any other issue.
+ */
+export function paymentIssueWords(
+  i: { code: string } & Record<string, unknown>,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  money: (v: string) => string
+): string | null {
+  if (i.code === 'CIT_PAYMENT_CHECK' && Array.isArray(i.checks))
+    return (i.checks as { name: string; amount: string; accounts: string[] }[])
+      .map((c) =>
+        t('citQuarters.issue.paymentCheck', {
+          name: c.name,
+          amount: money(c.amount),
+          accounts: c.accounts.map(accountCode).join(', '),
+        })
+      )
+      .join(' ');
+  if (i.code === 'CIT_PAYMENT_SHARED' && Array.isArray(i.shared))
+    return t('citQuarters.issue.paymentShared', {
+      names: (i.shared as { name: string }[]).map((x) => x.name).join(', '),
+    });
+  return null;
+}
+
+/** Issue 400: money that came back, by the entry. */
+export interface CameBack {
+  name: string;
+  date: string;
+  amount: string;
+}
+export const cameBackWords = (
+  x: CameBack,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  money: (v: string) => string,
+  day: (v: string) => string
+) =>
+  t('citQuarters.ledger.cameBack', {
+    amount: money(x.amount),
+    date: day(x.date),
+    name: x.name,
+  });
+
+/** Issue 400: why an entry isn't counted, and what came back of a payment. */
+export const citRowNotes = (
+  d: TaxLedgerRow,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  money: (v: string) => string,
+  day: (v: string) => string
+): string[] => [
+  ...(d.reason
+    ? [
+        t(`citQuarters.leftOut.${d.reason}`, {
+          accounts: (d.accounts ?? []).map(accountCode).join(', '),
+        }),
+      ]
+    : []),
+  ...(d.takenBack ?? []).map((x) => cameBackWords(x, t, money, day)),
+];
 
 /** The first year: the first finalised under Circular 89/2026. */
 export const CIT_FIRST_YEAR = 2026;

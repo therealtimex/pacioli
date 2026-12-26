@@ -319,7 +319,8 @@ const fctShown = computed(() =>
   cit.value
     ? citFctShown(
         fctLedger.value?.withheld.length ?? 0,
-        cit.value.choices?.fctPayments
+        cit.value.choices?.fctPayments,
+        cit.value.ledger.differences
       )
     : false
 );

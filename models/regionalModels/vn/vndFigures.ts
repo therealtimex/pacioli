@@ -273,7 +273,8 @@ export async function invoiceVnd(doc: Doc, rate: string): Promise<InvoiceVnd> {
   };
 }
 
-function exchangeAccounts(fyo: Fyo): Set<string> {
+/** The exchange gain, loss and revaluation accounts. */
+export function exchangeAccounts(fyo: Fyo): Set<string> {
   const s = fyo.singles.AccountingSettings;
   return new Set(
     [

@@ -1058,15 +1058,23 @@ test('verify2 r119 M1: the company’s own CIT beside a supplier’s payable is 
   );
   const diff = (name: string) =>
     (r.ledger.differences as Any[]).find((d) => d.name === name);
-  for (const [doc, what] of [
-    [own, 'the set-aside beside a supplier payment'],
-    [ownPaid, 'the payment beside a supplier payment'],
-    [combined, 'an unnamed combined voucher'],
-  ] as const)
-    t.ok(
-      diff(doc.name) && /party's payable/.test(diff(doc.name).why),
-      `${what}: a difference, and the words say why`
-    );
+  t.ok(
+    diff(own.name) && /party's payable/.test(diff(own.name).why),
+    'the set-aside beside a supplier payment: a difference, and the words say why'
+  );
+  // Issue 400: the money covers the tax too, and the owner said that none of
+  // the payments is a contractor's.
+  t.deepEqual(
+    [ownPaid, combined].map((doc) => {
+      const row = (r.ledger.payments as Any[]).find((p) => p.name === doc.name);
+      return [row?.amount, diff(doc.name)];
+    }),
+    [
+      ['10000000.00', undefined],
+      ['1000000.00', undefined],
+    ],
+    'a payment beside a supplier payment counts'
+  );
   t.equal(r.ledger.ties, false, 'the tie says to look');
   t.ok(codes(r).includes('LEDGER_DIFFERS'), 'LEDGER_DIFFERS');
 

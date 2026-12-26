@@ -48,6 +48,8 @@ export interface CitReturnIndicator {
   /** B4, issue 293: paid in cash in the year, and in the one before. */
   notByBank?: NotByBank | null;
   notByBankYearBefore?: NotByBank | null;
+  /** G1, issue 400: what came back of it. */
+  takenBack?: { name: string; date: string; amount: string }[];
   /** G2: the payments counted, and the window they're counted in. */
   payments?: CitReturnPayment[];
   window?: { from: string; to: string; note: string };

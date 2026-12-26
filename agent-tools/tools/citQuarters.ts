@@ -29,13 +29,15 @@
  * From the ledger, 3334 in the year, and payments to the end of the next:
  * - set aside: 3334 credited against 821 (agent r186: only 821), by the
  *   entry's quarter; debited against an expense, a reduction;
- * - paid: 3334 debited against bank or cash alone. Payments settle the
+ * - paid: 3334 debited with money leaving bank or cash, whatever else is in
+ *   the entry (issue 400, cit/citPayments.ts). Payments settle the
  *   oldest amount first (the opening balance, an earlier year's tax booked
  *   in Q1 when stated, then Q1, Q2 …), so each quarter shows what was paid
  *   and what not yet; a payment after 31 December settles only this year's
  *   open amounts, named `paidAfterYearEnd`;
- * - anything else on 3334 in the year is a difference, named (`ties`
- *   false).
+ * - money that comes back on 3334 takes back what was paid;
+ * - anything else on 3334 is a difference, named with its reason (`ties`
+ *   false when it is dated in the year).
  *
  * An earlier year's finalisation shortfall is usually booked Dr 821 /
  * Cr 3334 in Q1 (r183, verifier r137 S3-2): it isn't this year's
@@ -60,6 +62,19 @@ import { ReadTool, ToolContext } from '../types';
 import { vatMethodNotSaved } from '../vatMethod';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { CitVndFigures, prepareCitVnd, citVndIssues } from '../cit/vndFigures';
+import {
+  Back,
+  LeftOut,
+  leftOutWords,
+  linkedEntries,
+  maybeContractors,
+  mayPay,
+  moneyBackIn,
+  Paid,
+  paymentIn,
+  PaymentRead,
+  takeBack,
+} from '../cit/citPayments';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { citExemptionCheck } from './citExemption';
@@ -68,6 +83,8 @@ import { organizationTypeOn } from 'models/organizationType';
 import {
   accountKinds,
   docRow,
+  inDayOrder,
+  moneyOut,
   onlyAgainst,
   owedBefore,
   TaxDoc,
@@ -85,13 +102,24 @@ export const CIT_QUARTERS_SOURCE = {
     'The rule for quarters that ended before 1 July 2026 (Decree 126/2020/NĐ-CP): they are given no date.',
 };
 
+/** The first year this reads (Circular 89/2026). */
+const FIRST_YEAR = 2026;
+type PaidRow = { name: string; date: string; amount: string };
+const pos = (v: Units) => (v > ZERO ? v : ZERO);
+const sumOf = (xs: Units[]) => xs.reduce((a, b) => a + b, ZERO);
+/** Money that came back after the year, by entry: off the year, or off later. */
+interface BacksRead {
+  own: Map<string, Units>;
+  next: Map<string, Units>;
+}
+
 /** r183 (S3-2): the caveat on the 80% line. */
 export const CIT_PRIOR_YEAR_CAVEAT =
   'An amount set aside on 3334 against 821 early in the year may be an earlier year’s tax: the finalisation shortfall is usually booked in Q1, before that year’s finalisation is due. It isn’t this year’s provisional tax, and its payment would count toward this year’s 80%. State it as priorYearInQ1 to leave it out.';
 
 const cit = s.object({
   year: s.int({
-    min: 2026,
+    min: FIRST_YEAR,
     max: 2100,
     description:
       'The tax year (calendar). From 2026, the first year finalised under Circular 89/2026.',
@@ -135,16 +163,14 @@ export const CIT_QUARTERS_CHOICES_NOTE =
 
 /**
  * #128 (task fc1): a payment that may pay a foreign contractor's CIT: it
- * debits 3334 against bank or cash alone, or, settling a contractor in one
- * voucher, against bank or cash and the contractor's payable (verify2 r119
- * M1). The read and the owner's save check the same way.
+ * debits 3334 with money leaving bank or cash, whatever else is in the entry
+ * (issue 400): the contractor's VAT is often paid with it, and a contractor
+ * can be settled in one voucher (verify2 r119 M1). The read and the owner's
+ * save check the same way.
  */
-export function paysFctOf(kinds: { money: Set<string>; payable: Set<string> }) {
-  const moneyOrPayable = new Set([...kinds.money, ...kinds.payable]);
+export function paysFctOf(kinds: { money: Set<string> }) {
   return (doc: TaxDoc) =>
-    doc.owed < ZERO &&
-    (onlyAgainst(doc, kinds.money) ||
-      (onlyAgainst(doc, moneyOrPayable) && doc.payableParties.size > 0));
+    doc.owed < ZERO && !doc.opening && moneyOut(doc, kinds.money) > ZERO;
 }
 
 /**
@@ -206,7 +232,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts; #235: one whose issue-231 links name a quarter’s set-aside entry settles that quarter first, `linkedTo` on its row). Each quarter’s `dueOn` is its payment’s last day (Decree 252/2026 Art. 24(2); null for a quarter that ended before 1 July 2026); `deadline.date` is the fourth quarter’s, and `deadline.note` says what it leaves out (public holidays). `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24(3): interest on the shortfall from the day after `deadline.date`; `shortfall` is what was short on that day, `paidLate` what was paid after it and `stillShort` what is left, null with `otherPaid` while a payment of the next year may be for the rest of this year’s tax: the next year’s saved `priorYearInQ1` settles that, and is given as `restOfYear`; `meetsShare` is as of that day; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax). An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31; that year’s own form: B02-DN 10 + 22 + 31 on Circular 99, B02-DNSN line 01 for a micro-enterprise, #116) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked; CIT_EXEMPTION_PRIOR_TT132, with `priorYearRevenue` null and `priorTt132` the years, for a micro-enterprise whose prior year is a fiscal year on Circular 132, which has no B02-DNSN: take its revenue from the statements filed for it); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom. #128 (task fc1): `fctPayments` not passed is the list the owner saved for the year on the CIT quarters page (an empty list passed: none); `choices.fctPayments` says which (argument, saved with savedOn and actionId, or none), a saved payment no longer one is left out with issue FCT_SAVED_PAYMENT_GONE (its `payments` and the CIT `account`), and `ledger.fct.candidates` lists the payments that could be one. #116 piece 5: a micro-enterprise’s quarters are given for the years its CIT return is (get_cit_return’s refusals, the same details.reason: CIT_RETURN_TYPE_CHANGED, CIT_RETURN_TT132_YEAR, CIT_RETURN_NO_TAX_GROUP, CIT_RETURN_TAX_GROUP_CHANGED, CIT_RETURN_CIT_ON_REVENUE, CIT_RETURN_FOREIGN_BOOKS). vatMethodNotSaved: the owner hasn\'t saved the VAT method, so VAT that belongs in the cost may be missing from it: ask them once, as its message says.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 with money leaving bank or cash, whatever else is in the entry, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts, and first the next year’s quarter that its links name; #235: one whose issue-231 links name a quarter’s set-aside entry settles that quarter first, `linkedTo` on its row). Each quarter’s `dueOn` is its payment’s last day (Decree 252/2026 Art. 24(2); null for a quarter that ended before 1 July 2026); `deadline.date` is the fourth quarter’s, and `deadline.note` says what it leaves out (public holidays). `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24(3): interest on the shortfall from the day after `deadline.date`; `shortfall` is what was short on that day, `paidLate` what was paid after it and `stillShort` what is left, null with `otherPaid` while a payment of the next year may be for the rest of this year’s tax: the next year’s saved `priorYearInQ1` settles that, and is given as `restOfYear`; `meetsShare` is as of that day; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax). An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). Issue 400: `ledger.differences` gives what isn’t counted, an entry or a `part` of one, with its `reason` and `why`: opening, reduced (it also lowers 821), notFromBank, moneyIn, against (what stands against other `accounts` than money), contractors, nothingToTakeBack, notSetAside; one dated after the year (`afterYearEnd`) while tax of the year is open. Such a debit may still be a payment: before the Human pays what shows as unpaid, have them look at the payment slip. CIT_PAYMENT_CHECK: a payment is counted, and a part of its entry stands against another account, so ask whether the tax was paid. Money that comes back on 3334 (`ledger.broughtBack`) takes back what was paid: an overpaid opening first (`openingOwed.takenBack`), then the payment its links name, then the latest (`takenBack` on its row). When it was a payment of the year before, that tax is owed again: `openingOwed.reopened`, with what is left of it in `unpaid` (`ofEarlierYear` on the row: its links name an earlier year’s payment, so it is off no payment of this one; when that year is two or more back, it is only named, nothingToTakeBack, and the tax it had paid is owed again: tell the Human). On books in another currency a payment is the đồng that left, shared over the entry’s taxes by their amounts in the books: CIT_PAYMENT_SHARED, so take the amount for the return from the payment slip. agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 with money leaving bank or cash (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`; one first settles what the opening balance holds of the contractors’ tax of the year before, `ofOpening` and `openingOwed.contractors`; the company’s own overpayment by then is `openingOwed.overpaid`; the list saved for either year counts). While the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED; and while 3334 holds tax that isn’t against 821 and nobody has said which payments are the contractors’ (or the owner’s list was saved before the entry), an entry with lines besides money isn’t counted (`reason` contractors): ask the owner to say it on the CIT quarters page, also when there is none. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31; that year’s own form: B02-DN 10 + 22 + 31 on Circular 99, B02-DNSN line 01 for a micro-enterprise, #116) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked; CIT_EXEMPTION_PRIOR_TT132, with `priorYearRevenue` null and `priorTt132` the years, for a micro-enterprise whose prior year is a fiscal year on Circular 132, which has no B02-DNSN: take its revenue from the statements filed for it); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom. #128 (task fc1): `fctPayments` not passed is the list the owner saved for the year on the CIT quarters page (an empty list passed: none); `choices.fctPayments` says which (argument, saved with savedOn and actionId, or none), a saved payment no longer one is left out with issue FCT_SAVED_PAYMENT_GONE (its `payments` and the CIT `account`), and `ledger.fct.candidates` lists the payments that could be one. #116 piece 5: a micro-enterprise’s quarters are given for the years its CIT return is (get_cit_return’s refusals, the same details.reason: CIT_RETURN_TYPE_CHANGED, CIT_RETURN_TT132_YEAR, CIT_RETURN_NO_TAX_GROUP, CIT_RETURN_TAX_GROUP_CHANGED, CIT_RETURN_CIT_ON_REVENUE, CIT_RETURN_FOREIGN_BOOKS). vatMethodNotSaved: the owner hasn\'t saved the VAT method, so VAT that belongs in the cost may be missing from it: ask them once, as its message says.',
   input: cit,
   async run(ctx, args: CitArgs) {
     // #116 piece 5 (Product/UX S2-3): a micro-enterprise's quarters, for
@@ -239,6 +265,14 @@ export async function readCitQuarters(
      * made after this day isn't named gone. The tool never passes it.
      */
     asOf?: string;
+    /**
+     * Issue 400 (the annual return): money that came back after this day, the
+     * last one to file, changes nothing. What it would have taken off the
+     * year is in `cameBackLater`.
+     */
+    backsUntil?: string;
+    /** Issue 400: filled for the next year's reading (`yearBefore`). */
+    tellBacks?: BacksRead;
   } = {}
 ): Promise<Record<string, unknown>> {
   const { fyo } = ctx;
@@ -295,16 +329,13 @@ export async function readCitQuarters(
   const asOf = opts.asOf;
   const docs = asOf ? allDocs.filter((d) => d.date <= asOf) : allDocs;
   // agent r186: the payments the caller says pay a contractor's CIT.
-  // verify2 r119 M1: a payment debits 3334 against bank or cash alone,
-  // or, settling a contractor in one voucher, against bank or cash and
-  // the contractor's payable (debited for a party).
   const paysFct = paysFctOf(kinds);
   for (const [i, n] of (args.fctPayments ?? []).entries()) {
     const doc = allDocs.find((d) => d.name === n);
     if (!doc || !paysFct(doc))
       throw fieldError(
         `fctPayments[${i}]`,
-        `${n} is not a payment from ${code} dated ${yearFrom} to ${readTo} (debited against bank or cash alone, or against bank or cash and a contractor's payable)`
+        `${n} is not a payment from ${code} dated ${yearFrom} to ${readTo} (debited, with money leaving bank or cash)`
       );
   }
   // #128 (task fc1): not passed, the payments the owner saved for the
@@ -347,15 +378,128 @@ export async function readCitQuarters(
       ([a, v]) => v === ZERO || !kinds.citExpense.has(a)
     );
 
+  // Issue 400: tax on the account that may be a contractor's, and nobody has
+  // said which payments are the contractors'. A list the owner saved before
+  // the entry doesn't speak of it (`mayPay` has the months).
+  const early = figures
+    ? figures.taxDocuments(`${y - 1}-10-01`, `${y - 1}-12-31`)
+    : await taxDocs(
+        fyo,
+        account.name,
+        `${y - 1}-10-01`,
+        `${y - 1}-12-31`,
+        kinds.payable
+      );
+  const theirs = [...early, ...docs].filter((d) => maybeContractors(d, kinds));
+  // The list of the payment's own year speaks of it, and so does that of the
+  // year before: each year's page offers the payments of the next one too.
+  const savedOf = async (year: number, mine: (d: TaxDoc) => boolean) =>
+    args.fctPayments === undefined && docs.some(mine)
+      ? {
+          list: (await savedFctChoices(fyo, year)).fctPayments,
+          docs: docs.filter(mine),
+        }
+      : null;
+  const savedLists = [
+    ...(savedFct ? [{ list: savedFct, docs }] : []),
+    await savedOf(y - 1, (d) => d.date <= yearTo),
+    await savedOf(y + 1, (d) => d.date > yearTo),
+  ];
+  // A list can name an entry that is no payment any more: not one of theirs.
+  const isPayment = (d: TaxDoc) =>
+    d.owed < ZERO && moneyOut(d, kinds.money) > ZERO;
+  for (const x of savedLists)
+    for (const d of x?.docs ?? [])
+      if (isPayment(d) && x?.list?.value.includes(d.name)) fctNames.add(d.name);
+  const saidOf = (d: TaxDoc) =>
+    args.fctPayments !== undefined ||
+    savedLists.some(
+      (x) =>
+        !!x?.list?.savedOn && d.date <= x.list.savedOn && x.docs.includes(d)
+    );
+  // What the opening balance holds of the contractors' tax: booked in the last
+  // quarter of the year before, less what was paid of it then. A payment named
+  // as theirs settles that first, so it leaves no hole that the company's own
+  // payments would fill. The company's own tax can be overpaid in the same
+  // balance, which then shows less than was overpaid, or less than is owed to
+  // them. That much is known by its payment: one named as theirs, for which
+  // they had no tax booked in this year.
+  const namedBefore = new Set(
+    (
+      await Promise.all([y - 1, y - 2].map((x) => savedFctChoices(fyo, x)))
+    ).flatMap((x) => x.fctPayments?.value ?? [])
+  );
+  let booked = ZERO;
+  for (const d of [...early].sort(inDayOrder)) {
+    if (maybeContractors(d, kinds) || (isPayment(d) && namedBefore.has(d.name)))
+      booked += d.owed;
+    if (booked < ZERO) booked = ZERO;
+  }
+  const inBalance = booked < pos(opening) ? booked : pos(opening);
+  let hidden = ZERO;
+  let theirsPaid = ZERO;
+  const ofOpening = new Map<string, Units>();
+  const itsDocs = docs.filter((d) => d.date <= yearTo).sort(inDayOrder);
+  let thisYears = ZERO;
+  for (const d of itsDocs) {
+    if (!isPayment(d) || !fctNames.has(d.name)) continue;
+    let left = -d.owed;
+    const take = (most: Units) => {
+      const x = left < pos(most) ? left : pos(most);
+      left -= x;
+      return x;
+    };
+    const first = take(inBalance + hidden - theirsPaid);
+    thisYears += take(
+      sumOf(
+        itsDocs
+          .filter((x) => x.date <= d.date && maybeContractors(x, kinds))
+          .map((x) => x.owed)
+      ) - thisYears
+    );
+    const more = take(booked - inBalance - hidden);
+    hidden += more;
+    theirsPaid += first + more;
+    if (first + more > ZERO) ofOpening.set(d.name, first + more);
+  }
+  const theirsBefore = inBalance + hidden;
+  const overpaidBefore = pos(-opening) + hidden;
+  const heldBack = (d: TaxDoc) =>
+    !saidOf(d) && theirs.some((x) => mayPay(d.date, x.date));
+
   const setAside = qs.map(() => ZERO);
   const entries: Record<string, unknown>[] = [];
   const payments: {
     date: string;
     amount: Units;
     after: boolean;
+    within: Units;
     row: Record<string, unknown>;
   }[] = [];
   const differences: Record<string, unknown>[] = [];
+  // Issue 400: left out after the year; named while the year has tax open.
+  const leftOutLater: Record<string, unknown>[] = [];
+  const backs: (Back & { inYear: boolean })[] = [];
+  const toCheck: { doc: TaxDoc; read: PaymentRead }[] = [];
+  const leaveOut = (
+    doc: TaxDoc,
+    reason: LeftOut,
+    amount: Units,
+    accounts: string[] = [],
+    why = leftOutWords(reason, accounts, code)
+  ) =>
+    (doc.date <= yearTo ? differences : leftOutLater).push(
+      docRow(doc, {
+        amount: money(amount),
+        reason,
+        why,
+        ...(accounts.length ? { accounts } : {}),
+        ...(amount === (doc.owed < ZERO ? -doc.owed : doc.owed)
+          ? {}
+          : { part: true }),
+        ...(doc.date > yearTo ? { afterYearEnd: true } : {}),
+      })
+    );
   // agent r186 (109q reading S3-3): CIT withheld for a party (a foreign
   // contractor's, on its payable) and the payments named as paying it.
   const fctWithheld: Record<string, unknown>[] = [];
@@ -376,7 +520,14 @@ export async function readCitQuarters(
       );
     } else if (fctNames.has(doc.name)) {
       if (inYear) fctPaidInYear += -doc.owed;
-      fctPaid.push(docRow(doc, { kind: 'fctPayment', afterYearEnd: !inYear }));
+      const before = ofOpening.get(doc.name);
+      fctPaid.push(
+        docRow(doc, {
+          kind: 'fctPayment',
+          afterYearEnd: !inYear,
+          ...(before ? { ofOpening: money(before) } : {}),
+        })
+      );
     } else if (
       inYear &&
       onlyAgainst(doc, kinds.citExpense) &&
@@ -390,32 +541,184 @@ export async function readCitQuarters(
           kind: doc.owed > ZERO ? 'setAside' : 'reduced',
         })
       );
-    } else if (doc.owed < ZERO && onlyAgainst(doc, kinds.money)) {
-      const row = docRow(doc, { kind: 'payment' });
-      payments.push({
-        date: doc.date,
-        amount: -doc.owed,
-        after: !inYear,
-        row,
-      });
-    } else if (inYear)
-      differences.push(
-        docRow(doc, {
-          why: `on ${code} but neither a CIT amount set aside or reduced (against 821) nor a payment (against bank or cash alone)${
-            onlyAgainst(doc, kinds.expense)
-              ? ': against an expense other than 821, which may be a foreign contractor’s CIT the company bears (put the contractor’s payable on the entry) or a misposting'
-              : doc.payableParties.size
-              ? `: with a party's payable (${[...doc.payableParties].join(
-                  ', '
-                )}); the company's own CIT or its payment belongs in an entry of its own, and a payment of a foreign contractor's CIT with the contractor's payable is named in fctPayments`
-              : ''
-          }`,
-        })
+    } else if (doc.owed < ZERO && !onlyAgainst(doc, kinds.citExpense)) {
+      // After the year too, but for tax reduced then: that is the next year's.
+      const read = paymentIn(doc, kinds, heldBack(doc));
+      if (read.paid > ZERO)
+        payments.push({
+          date: doc.date,
+          amount: read.paid,
+          after: !inYear,
+          within: doc.within ?? ZERO,
+          row: docRow(doc, {
+            kind: 'payment',
+            amount: money(read.paid),
+            ...(doc.within ? { within: money(doc.within) } : {}),
+          }),
+        });
+      if (read.rest > ZERO)
+        leaveOut(doc, read.reason as LeftOut, read.rest, read.accounts);
+      else if (read.against > ZERO) toCheck.push({ doc, read });
+    } else if (moneyBackIn(doc, kinds) > ZERO) {
+      const back = moneyBackIn(doc, kinds);
+      if (heldBack(doc)) leaveOut(doc, 'contractors', doc.owed);
+      else {
+        backs.push({
+          name: doc.name,
+          date: doc.date,
+          amount: back,
+          links:
+            doc.schemaName === 'JournalEntry'
+              ? await linkedEntries(fyo, doc.name)
+              : [],
+          inYear,
+        });
+        if (doc.owed > back) leaveOut(doc, 'notSetAside', doc.owed - back);
+      }
+    } else if (inYear && doc.owed !== ZERO)
+      leaveOut(
+        doc,
+        'notSetAside',
+        doc.owed,
+        [],
+        `on ${code} but neither a CIT amount set aside or reduced (against 821) nor a payment (money leaving bank or cash)${
+          onlyAgainst(doc, kinds.expense)
+            ? ': against an expense other than 821, which may be a foreign contractor’s CIT the company bears (put the contractor’s payable on the entry) or a misposting'
+            : doc.payableParties.size
+            ? `: with a party's payable (${[...doc.payableParties].join(
+                ', '
+              )}); the company's own CIT or its payment belongs in an entry of its own, and a payment of a foreign contractor's CIT with the contractor's payable is named in fctPayments`
+            : ''
+        }`
       );
     // After 31 December only payments count (for this year's open
     // amounts); anything else there belongs to the next year.
   }
-  const pos = (v: Units) => (v > ZERO ? v : ZERO);
+  const paidInYear =
+    payments.filter((x) => !x.after).reduce((n, x) => n + x.amount, ZERO) -
+    backs.filter((x) => x.inYear).reduce((n, x) => n + x.amount, ZERO);
+  // Issue 400: what came back, off the payments it takes back.
+  const paidRows = payments.map((p) => ({
+    name: p.row.name as string,
+    date: p.date,
+    amount: p.amount,
+  }));
+  const names = new Set(paidRows.map((p) => p.name));
+  // The year before has the last word on money that came back in this one and
+  // whose entry names one of its payments. Its own reading says how much is
+  // off its payments (`own`) and off this year's (`next`). Both name the same
+  // payment, as its list has every payment up to the end of this year, and so
+  // each one before the money came back. It asks the year
+  // before it in turn, back to the first; each year goes by the choices saved
+  // for it and by every entry, so neither `fctPayments` nor `backsUntil` is
+  // passed on.
+  let asked: BacksRead | null = null;
+  const yearBefore = async (why: { name: string }[]) => {
+    if (asked) return asked;
+    const got: BacksRead = { own: new Map(), next: new Map() };
+    try {
+      await readCitQuarters(
+        ctx,
+        { year: y - 1, citAccount: args.citAccount, priorYearInQ1: '0' },
+        { books: opts.books, asOf, tellBacks: got }
+      );
+    } catch (e) {
+      if (!(e instanceof AgentToolError)) throw e;
+      throw new AgentToolError(
+        e.code,
+        `For ${y - 1}, read because money came back in ${y} (${why
+          .map((x) => x.name)
+          .join(', ')}): ${e.message}`,
+        { ...e.details, year: y - 1 }
+      );
+    }
+    return (asked = got);
+  };
+  const elsewhere = backs.filter(
+    (b) => b.links.length && !b.links.some((l) => names.has(l))
+  );
+  const earlierPays = elsewhere.length
+    ? new Set(
+        (
+          await taxDocs(
+            fyo,
+            account.name,
+            '2000-01-01',
+            `${y - 1}-12-31`,
+            kinds.payable
+          )
+        )
+          .filter(isPayment)
+          .map((d) => d.name)
+      )
+    : null;
+  for (const b of elsewhere)
+    if (b.links.some((l) => earlierPays?.has(l)))
+      b.earlier =
+        b.inYear && y > FIRST_YEAR
+          ? b.amount - ((await yearBefore([b])).next.get(b.name) ?? ZERO)
+          : b.amount;
+  const tooLate = (x: { date: string }) =>
+    !!opts.backsUntil && x.date > opts.backsUntil;
+  const after = takeBack(
+    paidRows,
+    backs.filter((x) => !tooLate(x)),
+    overpaidBefore
+  );
+  const inAll = backs.some(tooLate)
+    ? takeBack(paidRows, backs, overpaidBefore)
+    : after;
+  if (opts.tellBacks) {
+    const add = (to: Map<string, Units>, rows: Paid[] = []) =>
+      rows
+        .filter((x) => x.date > yearTo)
+        .forEach((x) => to.set(x.name, (to.get(x.name) ?? ZERO) + x.amount));
+    add(opts.tellBacks.own, after.opening);
+    for (const p of payments)
+      add(
+        p.after ? opts.tellBacks.next : opts.tellBacks.own,
+        after.by.get(p.row.name as string)
+      );
+  }
+  const rowsOf = (all: Paid[]) =>
+    all.map((x) => ({ ...x, amount: money(x.amount) }));
+  const cameBackLater = [
+    ...inAll.opening,
+    ...payments
+      .filter((p) => !p.after)
+      .flatMap((p) => inAll.by.get(p.row.name as string) ?? []),
+  ].filter(tooLate);
+  for (const p of payments) {
+    const by = after.by.get(p.row.name as string);
+    if (!by) continue;
+    p.amount = after.left.get(p.row.name as string) ?? ZERO;
+    p.row.takenBack = rowsOf(by);
+  }
+  // A payment of the year before that came back in this one: its tax is owed
+  // again on top of the opening balance, as that year's own reading has it.
+  // What came off a balance overpaid on 1 January is that year's money too.
+  const reopened: Paid[] = [];
+  const beyond = after.beyond.filter((x) => x.date <= yearTo);
+  if (beyond.length && y > FIRST_YEAR) {
+    let left =
+      sumOf([...(await yearBefore(beyond)).own.values()]) -
+      sumOf(after.opening.map((x) => x.amount));
+    for (const x of beyond) {
+      const amount = left < x.amount ? left : x.amount;
+      if (amount <= ZERO) break;
+      reopened.push({ ...x, amount });
+      x.amount -= amount;
+      left -= amount;
+    }
+  }
+  const owedAgain = reopened.reduce((n, x) => n + x.amount, ZERO);
+  for (const x of after.beyond)
+    if (x.amount > ZERO)
+      leaveOut(
+        docs.find((d) => d.name === x.name) as TaxDoc,
+        'nothingToTakeBack',
+        x.amount
+      );
   if (prior !== null && prior > pos(setAside[0]))
     throw fieldError(
       'priorYearInQ1',
@@ -444,11 +747,11 @@ export async function readCitQuarters(
   // Payments settle the oldest amount first.
   const labels = ['opening', 'priorYearInQ1', 'Q1', 'Q2', 'Q3', 'Q4'];
   const owed = [
-    pos(opening),
+    pos(opening) + hidden + owedAgain,
     priorYear,
     ...setAside.map((v, i) => pos(i === 0 ? v - priorYear : v)),
   ];
-  const paid = owed.map(() => ZERO);
+  const paid = owed.map((_, i) => (i === 0 ? theirsPaid : ZERO));
   // Q4's last day (a year from 2026 always has one): the 80% is measured
   // on it, and interest runs on what is short then (Art. 24(3)).
   const q4Due = qs[3].deadline as TaxDeadline;
@@ -474,22 +777,39 @@ export async function readCitQuarters(
   for (const e of entries)
     if (e.kind === 'setAside' && e.schemaName === 'JournalEntry')
       quarterOfEntry.set(e.name as string, (e.quarter as number) + 1);
-  const linkedSlots = async (row: Record<string, unknown>) => {
-    if (row.schemaName !== 'JournalEntry' || !quarterOfEntry.size) return [];
-    const links = (await fyo.db.getAllRaw('JournalEntryLink', {
-      fields: ['linkedType', 'linkedName'],
-      filters: { parent: row.name as string },
-    })) as { linkedType: string; linkedName: string }[];
-    const slots = links
-      .filter((l) => l.linkedType === 'JournalEntry')
-      .map((l) => quarterOfEntry.get(l.linkedName))
+  // One of the next year whose links name a quarter of that year pays that
+  // quarter first, there and here. Its first quarter is less this year's rest.
+  const nextQuarterOf = new Map<string, number>();
+  const nextOpen = [-(rest ?? ZERO), ZERO, ZERO, ZERO];
+  for (const d of docs)
+    if (d.date > yearTo && onlyAgainst(d, kinds.citExpense)) {
+      const i = Math.floor((Number(d.date.slice(5, 7)) - 1) / 3);
+      nextOpen[i] += d.owed;
+      if (d.owed > ZERO) nextQuarterOf.set(d.name, i);
+    }
+  const linkedSlots = async (
+    row: Record<string, unknown>,
+    quarterOf: Map<string, number>
+  ) => {
+    if (row.schemaName !== 'JournalEntry' || !quarterOf.size) return [];
+    const slots = (await linkedEntries(fyo, row.name as string))
+      .map((n) => quarterOf.get(n))
       .filter((i): i is number => i !== undefined);
     return [...new Set(slots)].sort((x, z) => x - z);
   };
   for (const pay of payments) {
     let left = pay.amount;
     const applied: Record<string, string> = {};
-    const linked = await linkedSlots(pay.row);
+    const linked = await linkedSlots(pay.row, quarterOfEntry);
+    let ofNextYear = ZERO;
+    if (pay.after)
+      for (const i of await linkedSlots(pay.row, nextQuarterOf)) {
+        const open = pos(nextOpen[i]);
+        const take = open < left ? open : left;
+        nextOpen[i] -= take;
+        ofNextYear += take;
+        left -= take;
+      }
     if (linked.length) pay.row.linkedTo = linked.map((i) => labels[i]);
     const order = [
       ...linked,
@@ -499,7 +819,12 @@ export async function readCitQuarters(
       if (left <= ZERO) break;
       const open = owed[i] - paid[i];
       if (open <= ZERO) continue;
-      const take = open < left ? open : left;
+      // Issue 393: what books in another currency can't tell apart is
+      // neither open nor paid beyond.
+      const apart = open - left;
+      const close = apart <= pay.within && -apart <= pay.within;
+      const take = close || open < left ? open : left;
+      if (close) left = take;
       paid[i] += take;
       if (pay.after) paidAfter[i] += take;
       if (pay.date > q4Due.dueOn) paidLateOf[i] += take;
@@ -518,9 +843,10 @@ export async function readCitQuarters(
       }
     }
     const settlesThisYear = Object.keys(applied).length > 0;
+    if (pay.after && left + ofNextYear > ZERO)
+      applied.notThisYear = money(left + ofNextYear);
     if (left > ZERO) {
       if (pay.after) otherPaid += left;
-      if (pay.after) applied.notThisYear = money(left);
       else {
         ahead += left;
         applied.ahead = money(left);
@@ -658,17 +984,68 @@ export async function readCitQuarters(
         )}). If any of it is an earlier year's finalisation shortfall, it isn't this year's provisional tax and its payment counts toward this year's 80% here: state it as priorYearInQ1.`,
     });
   const ties = differences.length === 0;
-  if (!ties)
+  // A payment for the fourth quarter is made in January.
+  if (owed.some((v, i) => v > paid[i])) differences.push(...leftOutLater);
+  if (differences.length)
     issues.push({
       code: 'LEDGER_DIFFERS',
-      entries: differences.map((d) => d.name),
-      message: `${differences
-        .map((d) => `${String(d.name)} (${String(d.date)})`)
-        .join(', ')} ${
-        differences.length === 1 ? 'is' : 'are'
-      } on ${code} but neither a CIT amount set aside (against 821) nor a payment (against bank or cash alone): the quarters leave ${
-        differences.length === 1 ? 'it' : 'them'
-      } out.`,
+      entries: [...new Set(differences.map((d) => d.name as string))],
+      message: `The quarters leave out what ${differences
+        .map(
+          (d) =>
+            `${String(d.name)} (${String(d.date)}) ${
+              d.side === 'debit' ? 'takes off' : 'puts on'
+            } ${code}, ${String(d.amount)}${d.part ? ' of it' : ''}: ${String(
+              d.why
+            )}`
+        )
+        .join('; ')}.`,
+    });
+  if (toCheck.length)
+    issues.push({
+      code: 'CIT_PAYMENT_CHECK',
+      entries: toCheck.map((x) => x.doc.name),
+      checks: toCheck.map(({ doc, read }) => ({
+        name: doc.name,
+        date: doc.date,
+        amount: money(read.against),
+        accounts: read.accounts,
+      })),
+      message: toCheck
+        .map(
+          ({ doc, read }) =>
+            `${doc.name} (${
+              doc.date
+            }) is counted as a payment of tax, and ${money(
+              read.against
+            )} of the entry stands against ${read.accounts.join(
+              ', '
+            )}: check that the tax was paid.`
+        )
+        .join(' '),
+    });
+  const shared = figures
+    ? payments.flatMap((p) => {
+        const w = docs.find((d) => d.name === p.row.name)?.sharedWith;
+        return w?.length ? [{ name: p.row.name as string, with: w }] : [];
+      })
+    : [];
+  if (shared.length)
+    issues.push({
+      code: 'CIT_PAYMENT_SHARED',
+      entries: shared.map((x) => x.name),
+      shared,
+      message: shared
+        .map(
+          (x) =>
+            `The đồng of ${x.name} are shared out between ${[
+              account.name,
+              ...x.with,
+            ].join(
+              ' and '
+            )} by the books' amounts. Take the amount for the return from the payment slip.`
+        )
+        .join(' '),
     });
   // agent r186 (lead's answer A(a)): a contractor's CIT payment looks
   // like the company's own, so ask when the year withholds and nothing
@@ -700,7 +1077,6 @@ export async function readCitQuarters(
     });
   const totalSetAside = sum(setAside);
   const thisYearSetAside = totalSetAside - priorYear;
-  const paidInYear = sum(payments.filter((x) => !x.after).map((x) => x.amount));
 
   const exemption = exemptionCheck
     ? (({ issue, ...rest }) => (void issue, rest))(exemptionCheck)
@@ -726,6 +1102,14 @@ export async function readCitQuarters(
       'opening + setAside + fctWithheld − paidInYear − fctPaidInYear = closing, when ties',
     entries,
     payments: paymentRows,
+    // Issue 400: money that came back on the account, taken off payments.
+    broughtBack: backs.map((x) => ({
+      name: x.name,
+      date: x.date,
+      amount: money(x.amount),
+      links: x.links,
+      ...(x.earlier ? { ofEarlierYear: money(x.earlier) } : {}),
+    })),
     // agent r186: a party's CIT withheld, and its payments as named.
     fct: {
       withheld: fctWithheld,
@@ -775,9 +1159,30 @@ export async function readCitQuarters(
     quarters,
     openingOwed: {
       amount: money(opening),
-      paid: money(paid[0]),
+      paid: money(paid[0] - hidden),
+      // The company's own tax overpaid by then: G1, before what came back.
+      ...(overpaidBefore > ZERO ? { overpaid: money(overpaidBefore) } : {}),
       note: 'Owed on 1 January (an earlier year): payments settle it first.',
+      // Issue 400: what came back of a balance overpaid on 1 January.
+      ...(after.opening.length ? { takenBack: rowsOf(after.opening) } : {}),
+      // And tax paid in an earlier year, owed again as the payment came back.
+      ...(reopened.length
+        ? { reopened: rowsOf(reopened), unpaid: money(owed[0] - paid[0]) }
+        : {}),
+      // Of the amount, the contractors' tax of the year before.
+      ...(theirsBefore > ZERO
+        ? {
+            contractors: {
+              amount: money(theirsBefore),
+              paid: money(theirsPaid),
+              entries: early
+                .filter((d) => maybeContractors(d, kinds))
+                .map((d) => docRow(d, {})),
+            },
+          }
+        : {}),
     },
+    ...(cameBackLater.length ? { cameBackLater: rowsOf(cameBackLater) } : {}),
     priorYearInQ1:
       prior === null
         ? null

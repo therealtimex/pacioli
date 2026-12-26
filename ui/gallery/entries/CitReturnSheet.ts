@@ -88,6 +88,39 @@ const refusedNote = () =>
     }
   );
 
+/** Issue 400: some of what was overpaid came back, and more after the filing. */
+const CAME_BACK: CitReturn = {
+  ...CIT_RETURN_PAYABLE,
+  result: { kind: 'payable', amount: '26000000.00' },
+  indicators: CIT_RETURN_PAYABLE.indicators.map((i) =>
+    i.id === 'G'
+      ? { ...i, value: '220000000.00' }
+      : ['I', 'I1'].includes(i.id)
+      ? { ...i, value: '26000000.00' }
+      : i.id === 'G1'
+      ? {
+          ...i,
+          value: '20000000.00',
+          takenBack: [
+            {
+              name: 'JV-SAMPLE-1010',
+              date: '2026-06-15',
+              amount: '30000000.00',
+            },
+          ],
+        }
+      : i
+  ),
+  issues: [
+    ...CIT_RETURN_PAYABLE.issues,
+    {
+      code: 'CIT_BACK_AFTER_FILING_DEADLINE',
+      message: '',
+      entries: ['JV-SAMPLE-1011'],
+    },
+  ],
+};
+
 export default defineEntry({
   id: 'cit-return-sheet',
   title: 'CIT return (03/TNDN)',
@@ -107,6 +140,12 @@ export default defineEntry({
       kind: 'default',
       label: 'A profit, a fine not deductible, still to pay; the rate check',
       render: () => sheet(CIT_RETURN_PAYABLE),
+    },
+    {
+      id: 'came-back',
+      kind: 'other',
+      label: 'Some of what was overpaid came back, and more after the filing',
+      render: () => sheet(CAME_BACK),
     },
     {
       id: 'micro',

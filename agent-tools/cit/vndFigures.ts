@@ -19,7 +19,8 @@ import { evaluateForm, TbRow } from '../forms/engine';
 import { ledgerDateToISO } from '../money';
 import type { ToolContext } from '../types';
 import { assertFormForCompany } from '../tools/forms';
-import { taxDocs, TaxDoc } from '../tools/taxLedger';
+import { Dong, dongFigures } from '../finance/tax/dong';
+import { moneyOut, taxDocs, TaxDoc } from '../tools/taxLedger';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
 type Account = {
@@ -55,6 +56,12 @@ export class CitVndFigures {
   readonly taxAccount: string;
   private readonly tax: TaxDoc[];
   private readonly openingNames: Set<string>;
+  /**
+   * Issue 400: what a payment paid of the tax, by document: its share of the
+   * đồng that left. The tax was booked at another day's rate, so the dollars it
+   * takes off at this entry's rate aren't what was paid.
+   */
+  readonly paid = new Map<string, Dong>();
   private readonly gross214 = new Map<
     string,
     Map<string, { debit: Units; credit: Units }>
@@ -132,14 +139,18 @@ export class CitVndFigures {
     return this.tax
       .filter((d) => d.date >= from && d.date <= to)
       .map((d) => {
-        const source = this.documents.get(
-          refKey({ referenceType: d.schemaName, referenceName: d.name })
-        );
+        const key = refKey({
+          referenceType: d.schemaName,
+          referenceName: d.name,
+        });
+        const source = this.documents.get(key);
+        const paid = this.paid.get(key);
         if (!source)
           throw new Error(`Missing preflighted CIT source ${d.name}`);
         return {
           ...d,
-          owed: -u(source.byAccount[this.taxAccount]),
+          owed: paid ? -paid.vnd : -u(source.byAccount[this.taxAccount]),
+          ...(paid ? { within: paid.within, sharedWith: paid.sharedWith } : {}),
           other: new Map(
             Object.entries(source.byAccount)
               .filter(([a]) => a !== this.taxAccount)
@@ -444,6 +455,23 @@ export async function prepareCitVnd(
       headMap.get(r.referenceName),
       depreciationRefs.has(key)
     );
+  }
+  const moneyAccounts = new Set(
+    accounts
+      .filter((a) => ['Bank', 'Cash'].includes(a.accountType))
+      .map((a) => a.name)
+  );
+  const payments = taxes.filter(
+    (d) => d.owed < ZERO && moneyOut(d, moneyAccounts) > ZERO
+  );
+  const share = await dongFigures(fyo, payments);
+  for (const d of payments) {
+    const its = await share.part(d, [taxAccount.name], d.owed);
+    if (its)
+      prepared.paid.set(
+        refKey({ referenceType: d.schemaName, referenceName: d.name }),
+        its
+      );
   }
   return prepared;
 }

@@ -144,31 +144,46 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
       ? ((atPath(spendRead.answer, 'spendable.unknown') as unknown[]) ?? [])
           .length
       : 0;
-    b.source(
-      'cash.spendable',
-      spendLabel,
-      getTaxCalendarTool,
-      spendIn,
-      spendRead,
-      'spendable.spendable',
-      (v) =>
-        notSized
-          ? w(
-              `Spendable after tax set aside: ${en(v)}; ${notSized} tax ${
-                notSized === 1 ? 'item' : 'items'
-              } can't be sized yet, so it may be lower by ${
-                notSized === 1 ? 'it' : 'them'
-              }`,
-              `Có thể chi sau khi để riêng tiền thuế: ${vi(
-                v
-              )}; ${notSized} khoản thuế chưa xác định được số tiền, nên số này có thể thấp hơn`
-            )
-          : w(
-              `Spendable after tax set aside: ${en(v)}`,
-              `Có thể chi sau khi để riêng tiền thuế: ${vi(v)}`
-            ),
-      { path: 'spendable', fields: ['cash', 'total', 'dueWithin30', 'unknown'] }
-    );
+    // Issue 393: dollars and đồng aren't added, so there is no figure.
+    const inTwo =
+      spendRead.ok && atPath(spendRead.answer, 'spendable.spendable') === null;
+    if (inTwo)
+      b.unavailable('cash.spendable', 'UNKNOWN', spendLabel, {
+        fact:
+          atPath(spendRead.answer, 'spendable.why') === 'TAX_NOT_KNOWN'
+            ? "some tax in đồng isn't known yet, so what is left to spend isn't worked out"
+            : "the tax is in đồng and the cash isn't, so what is left to spend isn't worked out",
+        source: { tool: getTaxCalendarTool.name, input: spendIn },
+      });
+    else
+      b.source(
+        'cash.spendable',
+        spendLabel,
+        getTaxCalendarTool,
+        spendIn,
+        spendRead,
+        'spendable.spendable',
+        (v) =>
+          notSized
+            ? w(
+                `Spendable after tax set aside: ${en(v)}; ${notSized} tax ${
+                  notSized === 1 ? 'item' : 'items'
+                } can't be sized yet, so it may be lower by ${
+                  notSized === 1 ? 'it' : 'them'
+                }`,
+                `Có thể chi sau khi để riêng tiền thuế: ${vi(
+                  v
+                )}; ${notSized} khoản thuế chưa xác định được số tiền, nên số này có thể thấp hơn`
+              )
+            : w(
+                `Spendable after tax set aside: ${en(v)}`,
+                `Có thể chi sau khi để riêng tiền thuế: ${vi(v)}`
+              ),
+        {
+          path: 'spendable',
+          fields: ['cash', 'total', 'dueWithin30', 'unknown'],
+        }
+      );
   } else
     b.unavailable('cash.spendable', 'NOT_BUILT', spendLabel, {
       issue: '#235, no tax calendar for this country',
@@ -967,6 +982,7 @@ export async function taxLines(
     const taxIn = { asOf, horizon: '13weeks' };
     const tax = await b.read(getTaxCalendarTool, taxIn);
     if (tax.ok) {
+      const books = atPath(tax.answer, 'currency');
       const obligations =
         (atPath(tax.answer, 'obligations') as Record<string, unknown>[]) ?? [];
       obligations.forEach((o, k) => {
@@ -987,7 +1003,15 @@ export async function taxLines(
           (v, d) => taxWords(String(v), d ?? {}),
           {
             path: `obligations[${k}]`,
-            fields: ['id', 'kind', 'label', 'period', 'date', 'status'],
+            fields: [
+              'id',
+              'kind',
+              'label',
+              'period',
+              'date',
+              'status',
+              ...(o.currency === books ? [] : ['currency']),
+            ],
           }
         );
       });
@@ -1149,15 +1173,17 @@ function taxWords(v: string, d: Record<string, unknown>): Words {
   const due = (d.date as { used?: string | null } | undefined)?.used;
   const overdue = d.status === 'overdue';
   const name = obligationName(d);
+  // Issue 393: only an amount that isn't in the books' currency says so.
+  const dong = d.currency ? ' đồng' : '';
   return w(
-    `${name.en}: ${en(v)}${
+    `${name.en}: ${en(v)}${dong}${
       due
         ? `, ${overdue ? 'overdue since' : 'due'} ${dateWords(due, 'en', {
             weekday: true,
           })}`
         : ', no due date'
     }`,
-    `${name.vi}: ${vi(v)}${
+    `${name.vi}: ${vi(v)}${dong}${
       due
         ? `, ${overdue ? 'quá hạn từ' : 'hạn'} ${dateWords(due, 'vi', {
             weekday: true,

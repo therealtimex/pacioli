@@ -4,6 +4,8 @@ import { amt, day } from '../lib/format';
 import { t } from '../lib/session';
 import { accountCode } from '../lib/vatReturn';
 import type { CitLedger } from '../lib/citVnd';
+import type { TaxLedgerRow } from '../lib/pitReturn';
+import { citRowNotes } from '../lib/citQuarters';
 import Card from './ui/Card.vue';
 import Badge from './ui/Badge.vue';
 const props = defineProps<{ ledger: CitLedger; currency: string }>();
@@ -28,6 +30,8 @@ const lists = computed(() =>
     { key: 'differences', rows: props.ledger.differences },
   ].filter((l) => l.rows.length)
 );
+const notesOf = (d: TaxLedgerRow) =>
+  citRowNotes(d, t, (v) => `${amt(v, props.currency)} ${props.currency}`, day);
 </script>
 <template>
   <section class="space-y-2" data-test="cit-ledger-check">
@@ -91,6 +95,7 @@ const lists = computed(() =>
           <span class="whitespace-nowrap"
             >{{ amt(d.amount, currency) }} {{ currency }}</span
           >
+          <template v-for="w in notesOf(d)" :key="w"> · {{ w }}</template>
         </li>
       </ul>
     </div>

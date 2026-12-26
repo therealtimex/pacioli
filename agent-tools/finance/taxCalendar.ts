@@ -201,7 +201,33 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
   );
   const sized = all.filter((o) => o.basis !== 'unknown');
   const cashNow = u(moneyToString(cash.closingCash[0]));
-  const spendable = spendableOf(all, cashNow, asOf, ans.held.length > 0);
+  // Issue 393: in Vietnam, on books in another currency, what the returns give
+  // is in đồng. The two are never added.
+  const twoCurrencies = country === 'vn' && currency !== 'VND';
+  const inBooks = sized.filter((o) => o.currency === currency);
+  const inDong = sized.filter((o) => o.currency !== currency);
+  const totalsOf = (its: Obligation[]) => ({
+    unpaid: money(its.reduce((a, o) => a + unpaidOf(o), ZERO)),
+    overdue: money(
+      its
+        .filter((o) => statusOf(o, asOf) === 'overdue')
+        .reduce((a, o) => a + unpaidOf(o), ZERO)
+    ),
+  });
+  const spendable = spendableOf(
+    all,
+    cashNow,
+    asOf,
+    ans.held.length > 0,
+    twoCurrencies ? currency : null,
+    // What is still to be booked is on no account: the final remainder.
+    (o) =>
+      o.kind !== 'CIT final' &&
+      ans.ties.some(
+        (t) =>
+          t.balance !== ZERO && t.accounts.some((a) => o.accounts.includes(a))
+      )
+  );
   return {
     preview:
       'A preview from the books: a person checks each amount and date before paying. Nothing is filed or paid here.',
@@ -225,6 +251,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     overpaid: ans.overpaid.map((x) => ({
       queue: x.queue,
       amount: money(x.amount),
+      ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
       note: 'paid beyond every amount owed: a credit on the account, never cash',
     })),
     // Issue 293: named by VAT period; in none of the amounts here.
@@ -249,6 +276,14 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     citEightyPercent: ans.citLine,
     ties: ans.ties.map((t) => {
       // §8.6: what was paid beyond every amount is a credit on the account.
+      if (t.notCompared)
+        return {
+          queue: t.queue,
+          accounts: t.accounts,
+          balance: money(t.balance),
+          compared: false,
+          reason: t.notCompared,
+        };
       const over = ans.overpaid
         .filter((x) => x.queue === t.queue)
         .reduce((a, x) => a + x.amount, ZERO);
@@ -272,12 +307,8 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       };
     }),
     totals: {
-      unpaid: money(sized.reduce((a, o) => a + unpaidOf(o), ZERO)),
-      overdue: money(
-        sized
-          .filter((o) => statusOf(o, asOf) === 'overdue')
-          .reduce((a, o) => a + unpaidOf(o), ZERO)
-      ),
+      ...totalsOf(inBooks),
+      ...(twoCurrencies ? { inVnd: totalsOf(inDong) } : {}),
     },
     spendable,
     // Round 3: the accounts the calendar reads (the forecast's recurring
@@ -412,10 +443,14 @@ function spendableOf(
   all: Obligation[],
   cashNow: Units,
   asOf: string,
-  held: boolean
+  held: boolean,
+  /** Issue 393: the books' currency, where other amounts are in đồng. */
+  books: string | null,
+  /** Whether the books have anything on the accounts of an unknown amount. */
+  onAccount: (o: Obligation) => boolean
 ) {
   const in30 = addDaysIso(asOf, 30);
-  const layered = all.filter(
+  const open = all.filter(
     (o) =>
       // unpaidOf is zero for a credit or an amount not known.
       o.layer !== null &&
@@ -423,6 +458,11 @@ function spendableOf(
       !o.extra?.notInLayers &&
       unpaidOf(o) > ZERO
   );
+  const layered = open.filter((o) => !books || o.currency === books);
+  const inDong = open.filter((o) => !layered.includes(o));
+  const soon = (o: Obligation) => !!o.date.used && o.date.used <= in30;
+  const dongTotal = sum(inDong.map(unpaidOf));
+  const dongDue = inDong.filter(soon);
   const layers = ([1, 2, 3] as const).map((layer) => {
     const of = layered.filter((o) => o.layer === layer);
     return {
@@ -437,16 +477,45 @@ function spendableOf(
     };
   });
   const total = sum(layers.map((l) => l.amount));
-  const due = layered.filter((o) => !!o.date.used && o.date.used <= in30);
+  const due = layered.filter(soon);
   const dueWithin30 = sum(due.map(unpaidOf));
   const left = cashNow - total;
   const unknown = all.filter((o) => o.basis === 'unknown');
-  const undated = layered.filter((o) => !o.date.used);
+  const undated = open.filter((o) => !o.date.used);
+  // Nor is tax in đồng free to spend while its amount isn't known.
+  const inTwo =
+    inDong.length > 0 ||
+    unknown.some((o) => !!books && o.currency !== books && onAccount(o));
   return {
     cash: money(cashNow),
     layers: layers.map((l) => ({ ...l, amount: money(l.amount) })),
     total: money(total),
-    spendable: money(left),
+    // Null: dollars and đồng can't be taken off one another.
+    spendable: inTwo ? null : money(left),
+    ...(inTwo
+      ? {
+          why: inDong.length
+            ? ('TAX_IN_VND' as const)
+            : ('TAX_NOT_KNOWN' as const),
+        }
+      : {}),
+    ...(books
+      ? {
+          inVnd: {
+            total: money(dongTotal),
+            obligations: inDong.map((o) => ({
+              id: o.id,
+              label: o.label,
+              unpaid: money(unpaidOf(o)),
+            })),
+            dueWithin30: {
+              amount: money(sum(dongDue.map(unpaidOf))),
+              until: in30,
+              obligations: dongDue.map((o) => o.id),
+            },
+          },
+        }
+      : {}),
     dueWithin30: {
       amount: money(dueWithin30),
       until: in30,
@@ -455,7 +524,11 @@ function spendableOf(
     undated: undated.map((o) => o.id),
     credits: all
       .filter((o) => o.amount !== null && o.amount < ZERO)
-      .map((o) => ({ id: o.id, amount: money(o.amount as Units) })),
+      .map((o) => ({
+        id: o.id,
+        amount: money(o.amount as Units),
+        ...(books ? { currency: o.currency } : {}),
+      })),
     unknown: unknown.map((o) => ({ id: o.id, fact: o.fact ?? null })),
     notInLayers: all
       .filter((o) => !!o.extra?.notInLayers && unpaidOf(o) > ZERO)
@@ -465,13 +538,16 @@ function spendableOf(
           held: 'tax held until customers pay is not in the layers: in Vietnam it is already in the VAT return; in the United States and Singapore it becomes payable as customers pay (see held)',
         }
       : {}),
-    sentence: spendableSentence(
-      cashNow,
-      total,
-      left,
-      dueWithin30,
-      unknown.length
-    ),
+    sentence:
+      books && inTwo
+        ? sentenceInTwo(
+            books,
+            { cash: cashNow, tax: total, due: dueWithin30 },
+            { tax: dongTotal, due: sum(dongDue.map(unpaidOf)) },
+            unknown.length,
+            unknown.every((o) => o.currency !== books)
+          )
+        : spendableSentence(cashNow, total, left, dueWithin30, unknown.length),
   };
 }
 
@@ -523,6 +599,86 @@ export function spendableSentence(
         : ` ${unknown} khoản thuế chưa xác định được số tiền.`
       : '';
     return `${head}; ${soon}.${tail}`;
+  };
+  return { parts, en: say('en'), vi: say('vi') };
+}
+
+/** Issue 393: the same, where the tax is in two currencies: nothing is added. */
+function sentenceInTwo(
+  books: string,
+  own: { cash: Units; tax: Units; due: Units },
+  dong: { tax: Units; due: Units },
+  unknown: number,
+  unknownInDong: boolean
+) {
+  // Only amounts that aren't known: a zero would read as nothing to pay.
+  if (own.tax === ZERO && dong.tax === ZERO) {
+    const cash = (lang: 'en' | 'vi') =>
+      `${own.cash < ZERO ? '−' : ''}${sayAmount(own.cash, lang)} ${books}`;
+    return {
+      parts: [
+        { kind: 'cash', amount: money(own.cash), currency: books },
+        { kind: 'unknown', count: String(unknown) },
+      ],
+      en: `Cash: ${cash(
+        'en'
+      )}. What is left to spend isn't worked out: ${unknown} tax item${
+        unknown === 1 ? '' : 's'
+      }${unknownInDong ? ' in đồng' : ''} can't be sized yet.`,
+      vi: `Tiền hiện có: ${cash(
+        'vi'
+      )}. Chưa tính được số tiền còn có thể chi: ${unknown} khoản thuế ${
+        unknownInDong ? 'tính bằng đồng ' : ''
+      }chưa xác định được số tiền.`,
+    };
+  }
+  const parts = [
+    { kind: 'cash', amount: money(own.cash), currency: books },
+    { kind: 'tax', amount: money(own.tax), currency: books },
+    { kind: 'tax', amount: money(dong.tax), currency: 'VND' },
+    {
+      kind: 'dueWithin30',
+      amount: money(own.due),
+      currency: books,
+      days: '30',
+    },
+    {
+      kind: 'dueWithin30',
+      amount: money(dong.due),
+      currency: 'VND',
+      days: '30',
+    },
+    ...(unknown ? [{ kind: 'unknown', count: String(unknown) }] : []),
+  ];
+  const say = (lang: 'en' | 'vi') => {
+    const en = lang === 'en';
+    const x = (v: Units) => `${sayAmount(v, lang)} ${books}`;
+    const both = (o: Units, d: Units) =>
+      [
+        ...(d !== ZERO || o === ZERO ? [`${sayAmount(d, lang)} đồng`] : []),
+        ...(o !== ZERO ? [x(o)] : []),
+      ].join(en ? ' and ' : ' và ');
+    const cash = `${own.cash < ZERO ? '−' : ''}${x(own.cash)}`;
+    const tail = !unknown
+      ? ''
+      : en
+      ? ` ${unknown} tax item${unknown === 1 ? '' : 's'} can't be sized yet.`
+      : ` ${unknown} khoản thuế chưa xác định được số tiền.`;
+    return en
+      ? `Cash: ${cash}. Tax already owed or building up: ${both(
+          own.tax,
+          dong.tax
+        )}, of which ${both(
+          own.due,
+          dong.due
+        )} is due within 30 days. What is left to spend isn't worked out, as the tax is in đồng and the cash in ${books}.${tail}`
+      : `Tiền hiện có: ${cash}. Thuế đã phải nộp hoặc đang phát sinh: ${both(
+          own.tax,
+          dong.tax
+        )}, trong đó ${both(
+          own.due,
+          dong.due
+        )} đến hạn trong 30 ngày tới. Chưa tính được số tiền còn có thể chi, vì thuế tính bằng đồng còn tiền theo ${books}.${tail}`;
   };
   return { parts, en: say('en'), vi: say('vi') };
 }

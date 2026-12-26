@@ -51,6 +51,23 @@ const NOT_MEASURED: CitQuarters = {
   },
 };
 
+/** Issue 400: a payment of the year before was sent back in January. */
+const CAME_BACK: CitQuarters = {
+  ...CIT_2026_SHORT,
+  openingOwed: {
+    ...CIT_2026_SHORT.openingOwed,
+    reopened: [
+      { name: 'JV-SAMPLE-1010', date: '2026-01-05', amount: '12500000.00' },
+    ],
+    unpaid: '12500000.00',
+  },
+  ledger: {
+    ...CIT_2026_SHORT.ledger,
+    paidInYear: '222500000.00',
+    closing: '32500000.00',
+  },
+};
+
 export default defineEntry({
   id: 'cit-quarters-sheet',
   title: 'Provisional CIT by quarter',
@@ -71,6 +88,12 @@ export default defineEntry({
       label:
         'Short of the 80%; Q1 may include an earlier year’s tax (the caveat)',
       render: () => sheet(CIT_2026_SHORT),
+    },
+    {
+      id: 'came-back',
+      kind: 'other',
+      label: 'An earlier year’s payment came back: its tax is owed again',
+      render: () => sheet(CAME_BACK),
     },
     {
       id: 'focus',

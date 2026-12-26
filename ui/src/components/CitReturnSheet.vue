@@ -18,7 +18,11 @@ import { formatAmount } from '../lib/money';
 import { hasNotByBank } from '../lib/notByBank';
 import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
-import { exemptionIssueWords } from '../lib/citQuarters';
+import {
+  cameBackWords,
+  exemptionIssueWords,
+  paymentIssueWords,
+} from '../lib/citQuarters';
 import type { LateBill, WrongAmountList } from '../lib/view';
 import { referenceLink } from '../lib/views';
 import {
@@ -166,6 +170,10 @@ function issueWords(i: CitReturnIssue) {
       year: props.ret.year,
       date: day(`${props.ret.year + 1}-03-31`),
     });
+  if (i.code === 'CIT_BACK_AFTER_FILING_DEADLINE')
+    return t('citReturn.issue.backLate', {
+      date: day(`${props.ret.year + 1}-03-31`),
+    });
   const exempt = exemptionIssueWords(
     i.code,
     props.ret.year,
@@ -174,6 +182,8 @@ function issueWords(i: CitReturnIssue) {
     money
   );
   if (exempt) return exempt;
+  const payment = paymentIssueWords(i, t, money);
+  if (payment) return payment;
   const key = `citQuarters.issue.${i.code}`;
   const w = t(key);
   return w === key ? i.message : w;
@@ -392,6 +402,15 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                   </button></span
                 >
               </template>
+              <ul
+                v-if="i.id === 'G1' && i.takenBack?.length"
+                class="mt-1 space-y-0.5 text-xs"
+                data-test="cit-return-g1-back"
+              >
+                <li v-for="x in i.takenBack" :key="x.name">
+                  {{ cameBackWords(x, t, money, day) }}
+                </li>
+              </ul>
               <!-- [G2]: the payments counted, and their window. -->
               <template v-if="i.id === 'G2' && i.window">
                 <span

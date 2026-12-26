@@ -41,7 +41,8 @@ import {
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { taxDeadline } from 'regional/vnTaxDeadlines';
-import { ZERO, Units } from '../../decimal';
+import { roundHalfAwayFromZero, Units, WHOLE, ZERO } from '../../decimal';
+import { companyDecimals } from '../../tools/imports';
 import {
   contractorDocuments,
   contractorVat,
@@ -66,7 +67,8 @@ import {
   savedContractorsInUse,
 } from '../../vatContractorBills';
 import type { NotByBankView } from '../../viewTypes';
-import { readCitQuarters } from '../../tools/citQuarters';
+import { Back, leftOutSentence, takeBack } from '../../cit/citPayments';
+import { CIT_ACCOUNT, readCitQuarters } from '../../tools/citQuarters';
 import {
   citI1,
   fiscalYearStartsJanuary,
@@ -74,7 +76,7 @@ import {
 } from '../../tools/citReturn';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { payrollCreditOf } from '../../tools/pitReturn';
-import { TaxDoc } from '../../tools/taxLedger';
+import { inDayOrder, TaxDoc } from '../../tools/taxLedger';
 import {
   balanceBefore,
   getVatReturnTool,
@@ -120,6 +122,14 @@ import {
   u,
   unpaidOf,
 } from './common';
+import {
+  allocateInTwo,
+  dongFigures,
+  notApart,
+  NOT_COMPARED,
+  notKnownWithout,
+  settlingOf,
+} from './dong';
 
 /** What contractorVatOff1331 can't tell (issue 391). */
 const UNLESS_TAKEN_OFF =
@@ -181,6 +191,23 @@ function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
   };
 }
 
+/** Issue 393: nothing compares the two there, so this is said. */
+const vatInNoReturn = (entries: string[], amount: string, currency: string) =>
+  `More can be to pay than shown: ${entries.join(', ')} put${
+    entries.length === 1 ? 's' : ''
+  } ${amount} ${currency} on 33311 that isn’t on an invoice in the return, so it isn’t counted here. Ask the accountant what it is.`;
+/** Issue 393: what a period in đồng can't take from books in dollars. */
+const creditInBooks = (credit: string, currency: string) =>
+  `The books have a VAT credit of ${credit} ${currency} from before this period, and it isn’t taken off here: its đồng aren’t known. Ask the owner for [43] of the last return filed. If it was above zero, less is to pay than shown.`;
+const CREDIT_NOT_KNOWN =
+  'The return of the period before can’t be worked out, so no credit from it is taken off here. Ask the owner for [43] of the last return filed. If it was above zero, less is to pay than shown.';
+const journal = ({ name }: { name: string }) => ({
+  schemaName: 'JournalEntry',
+  name,
+});
+const refundNotInDong = (entry: string) =>
+  `The VAT to pay can be higher than shown: ${entry} took VAT off 1331, such as a refund, and its đồng aren’t known, so it isn’t counted here. Record its rate with set_vnd_rates.`;
+
 const refundQuestion = (
   toPay: boolean,
   credit: string,
@@ -216,6 +243,19 @@ export interface Tie {
    * return deducts.
    */
   contractorVat?: Units;
+  /** Issue 393: why the two can't be compared (two currencies). */
+  notCompared?: string;
+}
+
+/** An entry on 3334 that the quarters leave out, with the reason. */
+interface CitLeftOut {
+  name: string;
+  date: string;
+  amount: string;
+  side: string;
+  reason: string;
+  why: string;
+  part?: boolean;
 }
 
 export interface CountryAnswer {
@@ -236,7 +276,8 @@ export interface CountryAnswer {
   obligations: Obligation[];
   filingDates: Record<string, unknown>[];
   ties: Tie[];
-  overpaid: { queue: string; amount: Units }[];
+  /** `currency` where it isn't the books' own. */
+  overpaid: { queue: string; amount: Units; currency?: string }[];
   issues: Record<string, unknown>[];
   choices: Record<string, unknown>;
   lateCharges: Record<string, unknown>[];
@@ -344,6 +385,8 @@ export async function vietnam(
     cannotKnow: [],
   };
   const currency = booksCurrency(fyo);
+  /** Issue 393: then a return's figures are in đồng, the ledger's aren't. */
+  const foreign = currency !== 'VND';
   const orgType = await organizationTypeOn(fyo, asOf);
   if (orgType === 'household') {
     ans.issues.push({
@@ -765,12 +808,10 @@ export async function vietnam(
           due = above(-inBooks);
           paidFrom = day;
         }
-        // On books in another currency the returns are in VND: as they are.
-        const credit =
-          currency !== 'VND' && prevNet !== undefined && prevNet !== null
-            ? above(-prevNet)
-            : above(inBooks - paid + due);
-        return { credit, inBooks: above(inBooks) };
+        return {
+          credit: above(inBooks - paid + due),
+          inBooks: above(inBooks),
+        };
       };
       const periodIs = (amount: Units) => {
         due = (due ?? ZERO) + above(amount);
@@ -832,6 +873,14 @@ export async function vietnam(
       );
       /** What each listed period took as its credit, and its item. */
       const creditsInto: Units[] = [];
+      // Issue 393: on books in another currency, the last return's own credit
+      // in đồng. undefined: no return before; null: its figure is unknown.
+      let dongNet: Units | null | undefined;
+      // What took VAT off the credit that still goes on, in no known đồng.
+      let notCounted: string[] = [];
+      const refundsInDong = foreign
+        ? await dongFigures(fyo, refunds.map(journal))
+        : null;
       const carried: { item: Obligation; credit: Units; to: string }[] = [];
       for (const p of periods) {
         const ended = p.to <= asOf;
@@ -865,7 +914,7 @@ export async function vietnam(
           // Not the balance alone: a payment beyond what was owed is in it,
           // and is allocated to this period as well (#235 round 4).
           const v22 = (await carriedInto(p.from)).credit;
-          creditsInto.push(v22);
+          creditsInto.push(foreign ? above(-(dongNet ?? ZERO)) : v22);
           // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
           const heldNet = -heldIn(p.from, to);
@@ -941,7 +990,6 @@ export async function vietnam(
         }
         // The books' [22] would take that VAT in: the last [43] is known here
         // (as the return's CONTRACTOR_VAT_IN_22 advises), or it is taken off.
-        // On books in another currency the return's [22] is 0 unless stated.
         let last43: string | null = null;
         // Issue 390: nor does the return read the entries as at `asOf`.
         const on1331 = onlyInBooks - takenBefore(p.from);
@@ -950,20 +998,31 @@ export async function vietnam(
         const { credit: carriedIn, inBooks } = await carriedInto(p.from);
         // As the return: not what an entry of this period says was never there.
         const atFirst = above(carriedIn - takenBack(p.from, p.to, false));
-        creditsInto.push(atFirst);
         // Booked in this period, a refund was asked for on an earlier return,
         // so this one can't take it off. The return doesn't read the entry:
         // what the credit doesn't cover any more is to pay.
+        const back = refunds.filter((x) => x.date >= p.from && x.date <= p.to);
+        const refundDong = refundsInDong
+          ? await Promise.all(
+              back.map((x) => refundsInDong.part(journal(x), inputs, x.amount))
+            )
+          : [];
         const refund = above(
           sum(
-            refunds
-              .filter((x) => x.date >= p.from && x.date <= p.to)
-              .map((x) => x.amount)
+            back.map((x, k) =>
+              // One with no đồng figure: the return below refuses, or asks.
+              foreign
+                ? (refundDong[k]?.vnd ?? ZERO) * (x.amount < ZERO ? -1n : 1n)
+                : x.amount
+            )
           )
         );
-        const credit = above(atFirst - refund);
-        const beyondCredit = above(refund - atFirst);
-        if (currency === 'VND' && (theirsIn22 || credit !== inBooks))
+        /** The last return's credit; in đồng, where it is known. */
+        const before22 = foreign ? above(-(dongNet ?? ZERO)) : atFirst;
+        creditsInto.push(before22);
+        const credit = above(before22 - refund);
+        const beyondCredit = above(refund - before22);
+        if (foreign ? credit > ZERO : theirsIn22 || credit !== inBooks)
           last43 = money(credit);
         let ret: Record<string, unknown>;
         try {
@@ -975,6 +1034,7 @@ export async function vietnam(
           const code = refusalCode(e);
           if (!code) throw e;
           prevNet = null;
+          dongNet = null;
           due = null;
           asked.again();
           items.push(
@@ -982,6 +1042,7 @@ export async function vietnam(
               ...base,
               id: `vn-vat-${p.key}`,
               label: `VAT ${p.key}`,
+              currency: 'VND',
               amount: null,
               basis: 'unknown',
               method: null,
@@ -1007,12 +1068,46 @@ export async function vietnam(
         const amount =
           (v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO) + beyondCredit;
         onlyInBooks += theirs.vat;
+        // Nor is a period known without its credit from before in đồng.
+        const inDollars =
+          foreign && dongNet === undefined && atFirst !== ZERO
+            ? creditInBooks(money(atFirst), currency)
+            : foreign && dongNet === null
+            ? CREDIT_NOT_KNOWN
+            : null;
+        const lost = foreign
+          ? [
+              ...(credit > ZERO ? notCounted : []),
+              ...back.filter((_, k) => !refundDong[k]).map((x) => x.name),
+            ]
+          : [];
+        notCounted = lost;
+        // Issue 393: VAT an entry adds, in no return.
+        const added = foreign
+          ? (
+              (
+                ret.ledger as {
+                  differences?: {
+                    name: string;
+                    outputVat: string;
+                    payableParties?: string[];
+                  }[];
+                }
+              ).differences ?? []
+            ).filter((d) => !d.payableParties && u(d.outputVat) > ZERO)
+          : [];
         prevNet = amount;
-        periodIs(amount);
-        if (amount === ZERO) continue;
+        if (foreign) {
+          dongNet = amount;
+          // The ledger's own credit starts again from the books.
+          due = null;
+        } else periodIs(amount);
+        if (amount === ZERO && !inDollars && !lost.length && !added.length)
+          continue;
         items.push(
           obligation({
             ...base,
+            currency: 'VND',
             id: `vn-vat-${p.key}`,
             label: `VAT ${p.key}`,
             amount,
@@ -1021,6 +1116,8 @@ export async function vietnam(
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
               last43 === null
                 ? ''
+                : foreign
+                ? `, with carriedForwardIn ${last43}, the credit of the return before it`
                 : `, with carriedForwardIn ${last43}, not [22] from the books: ${
                     on1331 !== ZERO
                       ? `1331 still holds VAT on foreign contractors’ bills that no return deducts; ${UNLESS_TAKEN_OFF}`
@@ -1040,16 +1137,36 @@ export async function vietnam(
                 : ''
             }`,
             date,
-            extra: asked.with(amount, p.from),
+            extra: foreign
+              ? {
+                  ...(inDollars || lost.length || added.length
+                    ? {
+                        ask: [
+                          ...(inDollars ? [inDollars] : []),
+                          ...(added.length
+                            ? [
+                                vatInNoReturn(
+                                  added.map((d) => d.name),
+                                  money(sum(added.map((d) => u(d.outputVat)))),
+                                  currency
+                                ),
+                              ]
+                            : []),
+                          ...lost.map(refundNotInDong),
+                        ],
+                      }
+                    : {}),
+                }
+              : asked.with(amount, p.from),
           })
         );
         carried.push({ item: items[items.length - 1], credit, to: p.to });
       }
-      // On books in another currency the limit can't be compared.
-      if (
-        currency !== 'VND' ||
-        creditsInto.some((credit) => credit >= REFUND_FROM)
-      )
+      // The limit is in đồng: a credit that only the ledger of books in
+      // another currency gives can't be compared.
+      const onlyLedger =
+        foreign && !carried.some((x) => x.item.currency === 'VND');
+      if (onlyLedger || creditsInto.some((credit) => credit >= REFUND_FROM))
         for (const { item, credit, to } of carried) {
           const toPay = (item.amount ?? ZERO) > ZERO;
           if (credit > ZERO && (toPay || item === items[items.length - 1]))
@@ -1057,7 +1174,11 @@ export async function vietnam(
               ...item.extra,
               ask: [
                 ...((item.extra?.ask as string[] | undefined) ?? []),
-                refundQuestion(toPay, money(credit), dayAfter(to)),
+                refundQuestion(
+                  toPay,
+                  foreign ? `${money(credit)} ${item.currency}` : money(credit),
+                  dayAfter(to)
+                ),
               ],
             };
         }
@@ -1099,16 +1220,35 @@ export async function vietnam(
               extra: openingAsk,
             })
           : null;
-      const { overpaid } = allocate(
-        opening,
-        items,
-        // Issue 391: the opening is the balance the day before, so it is
-        // already without what was paid or corrected by then.
-        ownPayments.filter((x) => x.date >= start),
-        ownCorrections.filter((x) => x.date >= start)
-      );
-      if (overpaid > ZERO)
-        ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
+      // Issue 391: the opening is the balance the day before, so it is
+      // already without what was paid or corrected by then.
+      const paidSince = ownPayments.filter((x) => x.date >= start);
+      const correctedSince = ownCorrections.filter((x) => x.date >= start);
+      if (foreign) {
+        const { overpaid, noDong } = allocateInTwo(
+          opening,
+          items,
+          await settlingOf(
+            await dongFigures(fyo, [...paidSince, ...correctedSince]),
+            // Input VAT set off in the same entry isn't money paid.
+            [out, ...inputs],
+            paidSince,
+            correctedSince
+          ),
+          currency
+        );
+        notKnownWithout(items, noDong);
+        for (const x of overpaid) ans.overpaid.push({ queue: 'vn-vat', ...x });
+      } else {
+        const { overpaid } = allocate(
+          opening,
+          items,
+          paidSince,
+          correctedSince
+        );
+        if (overpaid > ZERO)
+          ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
+      }
       if (opening) ans.obligations.push(opening);
       ans.obligations.push(...items);
       // The tie (§4.4): own 33311 less 1331 against Σ unpaid; only the last
@@ -1156,6 +1296,9 @@ export async function vietnam(
               .map(unpaidOf)
           ) + (lastNet < ZERO ? lastNet : ZERO),
         ...(theirsOnly !== ZERO ? { contractorVat: theirsOnly } : {}),
+        ...(items.some((o) => o.currency !== currency)
+          ? { notCompared: NOT_COMPARED }
+          : {}),
       });
     }
     // §8.4: held VAT is listed, already in the return: what each document's
@@ -1251,6 +1394,8 @@ export async function vietnam(
       ? { value: money(facts.annualFinalised), from: 'argument' }
       : { value: null, from: 'none' };
   const fctCitPayments = new Set<string>();
+  /** Of such a payment, what settles tax from before: [of it, the whole]. */
+  const fctOfOpening = new Map<string, [Units, Units]>();
   // The bank and cash accounts, read once (employerShare).
   let moneyNames: Set<string> | null = null;
   if (cit) {
@@ -1290,8 +1435,8 @@ export async function vietnam(
       // paid in due-date order after the opening item; a payment whose
       // issue-231 links name the entry that booked an obligation pays it
       // first. Quarters' amounts are get_cit_quarters' set-asides (as at
-      // asOf); payments are its own (Dr 3334 against bank or cash alone,
-      // never the contractor's).
+      // asOf); payments are its own (issue 400: what an entry pays on 3334,
+      // whatever else is in it, never the contractor's).
       interface CitItem {
         o: Obligation;
         year: number;
@@ -1300,7 +1445,12 @@ export async function vietnam(
         booked?: Units;
       }
       const items: CitItem[] = [];
-      const citPays = new Map<string, Payment>();
+      const citPays = new Map<string, Payment & { within: Units }>();
+      // Issue 400: money that came back, and what the quarters leave out.
+      const citBacks = new Map<string, Back>();
+      const citLeftOut = new Map<string, CitLeftOut>();
+      const citAsks = new Set<string>();
+      let citOverpaidBefore = ZERO;
       const lines: {
         y: number;
         base: Units;
@@ -1321,6 +1471,7 @@ export async function vietnam(
         kind?: string;
         quarter?: number;
         afterYearEnd?: boolean;
+        within?: string;
       };
       const citArgs = (y: number, extra: Record<string, unknown> = {}) => {
         const yearFacts = y === citYear ? facts : {};
@@ -1361,7 +1512,7 @@ export async function vietnam(
               period: { from: `${y}-01-01`, to: `${y}-12-31` },
               accounts: [cit],
               amount: null,
-              currency,
+              currency: 'VND',
               basis: 'unknown',
               method: null,
               source: 'get_cit_quarters',
@@ -1379,10 +1530,19 @@ export async function vietnam(
           );
           continue;
         }
-        let ledger = q.ledger as {
+        // Issue 393: on books in another currency, its figures in đồng.
+        let ledger = (q.vndLedger ?? q.ledger) as {
           entries: Row[];
           payments: Row[];
-          fct?: { payments?: { name: string }[] };
+          broughtBack?: {
+            name: string;
+            date: string;
+            amount: string;
+            links: string[];
+            ofEarlierYear?: string;
+          }[];
+          differences?: CitLeftOut[];
+          fct?: { payments?: (Row & { ofOpening?: string })[] };
         };
         // K3 2: year N's tax booked late in N+1. The owner's saved
         // priorYearInQ1 wins; then a 3334 credit against 821 in Q1 whose
@@ -1437,7 +1597,7 @@ export async function vietnam(
                 citArgs(y, { priorYearInQ1: money(prior) }),
                 { asOf }
               );
-              ledger = q.ledger as typeof ledger;
+              ledger = (q.vndLedger ?? q.ledger) as typeof ledger;
               for (const b of booked)
                 ans.assumptions.push(
                   `${money(b.amount)} of the 3334 credit on ${b.row.date} (${
@@ -1479,9 +1639,21 @@ export async function vietnam(
         for (const iss of (q.issues ?? []) as Record<string, unknown>[])
           if (
             iss.code === 'CIT_PROVISIONAL_SHORT' ||
-            iss.code === 'CIT_FCT_PAYMENTS_UNSTATED'
-          )
+            iss.code === 'CIT_FCT_PAYMENTS_UNSTATED' ||
+            iss.code === 'CIT_PAYMENT_CHECK'
+          ) {
             ans.issues.push({ ...iss, from: `get_cit_quarters ${y}` });
+            if (iss.code === 'CIT_PAYMENT_CHECK')
+              citAsks.add(String(iss.message));
+          }
+        for (const b of ledger.broughtBack ?? [])
+          citBacks.set(b.name, {
+            ...b,
+            amount: u(b.amount),
+            ...(b.ofEarlierYear ? { earlier: u(b.ofEarlierYear) } : {}),
+          });
+        for (const d of ledger.differences ?? [])
+          if (d.reason) citLeftOut.set(`${d.name} ${d.reason}`, d);
         for (const p of ledger.payments ?? [])
           if (!p.afterYearEnd && !citPays.has(p.name))
             citPays.set(p.name, {
@@ -1489,35 +1661,88 @@ export async function vietnam(
               name: p.name,
               date: p.date,
               amount: u(p.amount),
+              within: u(p.within),
             });
         // The opening item, for the first year read only (a later year's
         // opening is this calendar's earlier obligations).
-        const op = q.openingOwed as { amount: string; paid: string };
-        if (y === firstYear && u(op.amount) > ZERO) {
-          items.push({
-            year: y,
-            bookedBy: new Set(),
-            o: obligation({
-              id: `vn-cit-opening-${y}`,
-              kind: 'CIT',
-              label: `CIT owed on 1 January ${y}`,
-              country: 'VN',
-              period: null,
-              accounts: [cit],
-              amount: u(op.amount),
-              currency,
-              basis: 'owed',
-              method: 'returnTool',
-              source: `get_cit_quarters ${y} openingOwed`,
-              date: {
-                used: null,
-                basis: 'none',
-                reason: 'an earlier year: its due day is not read here',
-              },
-              layer: 3,
-              queue: 'vn-cit',
-            }),
+        const op = q.openingOwed as {
+          amount: string;
+          paid: string;
+          overpaid?: string;
+          takenBack?: { amount: string }[];
+          reopened?: { amount: string }[];
+          contractors?: {
+            amount: string;
+            entries: { name: string; amount: string }[];
+          };
+        };
+        const sumRows = (rows: { amount: string }[] = []) =>
+          sum(rows.map((x) => u(x.amount)));
+        // Of it, the contractors' tax that has an item of its own here.
+        const theirs = u(op.contractors?.amount ?? '0');
+        const listed = sumRows(
+          op.contractors?.entries.filter((e) =>
+            fctItems.some((o) => o.id === `vn-fct-${e.name}`)
+          )
+        );
+        const theirsHere = theirs > listed ? theirs - listed : ZERO;
+        const owedBefore =
+          above(u(op.amount) - theirs) + theirsHere + sumRows(op.reopened);
+        if (y === firstYear) citOverpaidBefore = u(op.overpaid ?? '0');
+        if (y === firstYear && owedBefore > ZERO) {
+          const lastDay =
+            taxDeadline('finalisation', `${y - 1}-12-31`)?.dueOn ??
+            `${y}-03-31`;
+          const o = obligation({
+            id: `vn-cit-opening-${y}`,
+            kind: 'CIT',
+            label: op.reopened
+              ? `CIT of years before ${y}`
+              : `CIT owed on 1 January ${y}`,
+            country: 'VN',
+            period: null,
+            accounts: [cit],
+            amount: owedBefore,
+            currency: 'VND',
+            basis: 'owed',
+            method: 'returnTool',
+            source: `get_cit_quarters ${y} openingOwed`,
+            // The last day for any tax of an earlier year: the return's.
+            date: {
+              ...ruleDate(taxDeadline('finalisation', `${y - 1}-12-31`)),
+              used: lastDay,
+              basis: 'rule',
+            },
+            layer: 3,
+            queue: 'vn-cit',
+            ...(asOf <= lastDay
+              ? {
+                  extra: {
+                    ask: [
+                      'Part of it may be due already: ask your accountant.',
+                    ],
+                  },
+                }
+              : {}),
           });
+          let theirsLeft = theirsHere;
+          for (const p of ledger.fct?.payments ?? []) {
+            const part = u(p.ofOpening ?? '0');
+            const take = part < theirsLeft ? part : theirsLeft;
+            if (take <= ZERO) continue;
+            theirsLeft -= take;
+            fctOfOpening.set(p.name, [take, u(p.amount)]);
+            o.paid += take;
+            o.payments.push({
+              schemaName: p.schemaName,
+              name: p.name,
+              date: p.date,
+              amount: take,
+            });
+          }
+          // Listed like any other amount owed, with the question beside it.
+          ans.obligations.push(o);
+          items.push({ o, year: y, bookedBy: new Set() });
         }
         const quarters = q.quarters as {
           quarter: string;
@@ -1559,7 +1784,7 @@ export async function vietnam(
             period: { from: r.fromDate, to: r.toDate },
             accounts: [cit],
             amount,
-            currency,
+            currency: 'VND',
             basis: 'estimated',
             method: 'returnTool',
             source: `get_cit_quarters ${y} ${r.quarter} (set aside on 3334${
@@ -1660,7 +1885,7 @@ export async function vietnam(
               period: { from: `${y}-01-01`, to: yearEnd },
               accounts: [cit],
               amount: amount > ZERO ? amount : ZERO,
-              currency,
+              currency: 'VND',
               basis: 'estimated',
               method,
               source,
@@ -1698,7 +1923,8 @@ export async function vietnam(
             const due = citI1({
               e1,
               e5: u(ind.E5),
-              g1: u(ind.G1),
+              // As at this day: also less what came back since the return.
+              g1: u(op.overpaid ?? '0') - sumRows(op.takenBack),
               g2: setAsideYear - moved,
             });
             const it = remainder(
@@ -1787,8 +2013,14 @@ export async function vietnam(
           a.o.id.localeCompare(b.o.id)
       );
       let citOver = ZERO;
-      const paysInOrder = [...citPays.values()].sort(
-        (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+      const paysInOrder = [...citPays.values()].sort(inDayOrder);
+      const back = takeBack(
+        paysInOrder,
+        // One whose entry names a payment of the list is taken off that one.
+        [...citBacks.values()].map((b) =>
+          b.links.some((l) => citPays.has(l)) ? { ...b, earlier: undefined } : b
+        ),
+        citOverpaidBefore
       );
       for (const p of paysInOrder) {
         const links =
@@ -1798,7 +2030,8 @@ export async function vietnam(
         const first = links?.size
           ? order.filter((it) => [...it.bookedBy].some((n) => links.has(n)))
           : [];
-        let left = p.amount;
+        let left = back.left.get(p.name) ?? p.amount;
+        const cameBack = back.by.get(p.name) ?? [];
         for (const it of [
           ...first,
           ...order.filter((x) => !first.includes(x)),
@@ -1806,8 +2039,20 @@ export async function vietnam(
           if (left <= ZERO) break;
           const room = unpaidOf(it.o);
           if (room <= ZERO) continue;
-          const take = left < room ? left : room;
-          left -= take;
+          // Issue 393: what books in another currency can't tell apart.
+          const apart = room > left ? room - left : left - room;
+          const close = apart > ZERO && apart <= p.within;
+          const take = close || left >= room ? room : left;
+          left = close ? ZERO : left - take;
+          const notes = [
+            ...(close ? [notApart(apart)] : []),
+            ...cameBack.map(
+              (x) =>
+                `${money(x.amount)} đồng of it came back on ${x.date} (${
+                  x.name
+                }) and isn't counted`
+            ),
+          ];
           it.o.paid += take;
           it.o.payments.push({
             schemaName: p.schemaName,
@@ -1815,12 +2060,37 @@ export async function vietnam(
             date: p.date,
             amount: take,
             ...(first.includes(it) ? { linked: true } : {}),
+            ...(notes.length ? { note: notes.join('; ') } : {}),
           });
         }
         if (left > ZERO) citOver += left;
       }
       if (citOver > ZERO)
-        ans.overpaid.push({ queue: 'vn-cit', amount: citOver });
+        ans.overpaid.push({
+          queue: 'vn-cit',
+          amount: citOver,
+          ...(foreign ? { currency: 'VND' } : {}),
+        });
+      // Issue 400: what isn't counted stands beside the oldest amount open.
+      for (const d of citLeftOut.values())
+        citAsks.add(leftOutSentence(d, d.why, CIT_ACCOUNT, !!d.part));
+      if (citLeftOut.size)
+        ans.issues.push({
+          code: 'CIT_ENTRIES_NOT_COUNTED',
+          entries: [...new Set([...citLeftOut.values()].map((d) => d.name))],
+          message: [...citLeftOut.values()]
+            .map((d) => leftOutSentence(d, d.why, CIT_ACCOUNT, !!d.part))
+            .join(' '),
+        });
+      const oldest = order.find((it) => unpaidOf(it.o) > ZERO);
+      if (oldest && citAsks.size)
+        oldest.o.extra = {
+          ...(oldest.o.extra ?? {}),
+          ask: [
+            ...((oldest.o.extra?.ask as string[] | undefined) ?? []),
+            ...citAsks,
+          ],
+        };
       for (const l of lines) {
         const qs = items.filter(
           (it) => it.year === l.y && it.o.kind === 'CIT provisional'
@@ -1863,6 +2133,7 @@ export async function vietnam(
         balance: (await creditBalance(fyo, cit, asOf)) - fctCitBalance(),
         unpaid: sum(items.map((it) => unpaidOf(it.o))),
         ...(notBooked > ZERO ? { notBooked } : {}),
+        ...(foreign ? { notCompared: NOT_COMPARED } : {}),
       });
     }
   }
@@ -1880,7 +2151,7 @@ export async function vietnam(
       period: { from: `${y}-01-01`, to: `${y}-12-31` },
       accounts: cit ? [cit] : [],
       amount: null,
-      currency,
+      currency: 'VND',
       basis: 'unknown',
       method: null,
       source: 'get_cit_return',
@@ -1929,10 +2200,15 @@ export async function vietnam(
     // The contractor's CIT paid (get_cit_quarters' fctPayments) in the window.
     for (const doc of await ledgerDocs(fyo, [cit], win, asOf)) {
       if (!fctCitPayments.has(doc.name)) continue;
+      // Issue 400: often in one entry with the contractor's VAT.
       const p = payPart(doc, [cit], null);
-      if (p.pay > ZERO) {
-        fctPayments.push({ ...ref(doc), amount: p.pay });
-        fctCitPaid += p.pay;
+      const all = p.mixed.length ? -netCredit(doc, cit) : p.pay;
+      const [part, whole] = fctOfOpening.get(doc.name) ?? [ZERO, WHOLE];
+      const pay =
+        all - roundHalfAwayFromZero((all * part) / whole, companyDecimals(fyo));
+      if (pay > ZERO) {
+        fctPayments.push({ ...ref(doc), amount: pay });
+        fctCitPaid += pay;
       }
     }
   }
@@ -2305,6 +2581,8 @@ function toTaxDoc(doc: LedgerDoc, accounts: string[]): TaxDoc {
     owed: sum(accounts.map((a) => netCredit(doc, a))),
     other,
     payableParties: new Set(),
+    opening: false,
+    exchange: new Set(),
   };
 }
 

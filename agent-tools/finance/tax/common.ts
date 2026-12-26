@@ -61,6 +61,8 @@ export interface Payment {
   offset?: Units;
   /** Its issue-231 links name the entry that booked this obligation. */
   linked?: boolean;
+  /** What the books can't tell of it (issue 393). */
+  note?: string;
 }
 
 export interface Correction {
@@ -69,6 +71,8 @@ export interface Correction {
   date: string;
   amount: Units;
   why: string;
+  /** What the books can't tell of it (issue 393). */
+  note?: string;
 }
 
 export interface Obligation {

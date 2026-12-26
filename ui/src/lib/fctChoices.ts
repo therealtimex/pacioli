@@ -173,8 +173,13 @@ export const namedPayments = (c: FctPaymentCandidate[]) =>
 /** Product/UX fc1 B: the CIT section shows when the year withholds, or a list is saved. */
 export const citFctShown = (
   withheld: number,
-  source: FctChoiceSource | undefined
-) => withheld > 0 || source?.from === 'saved';
+  source: FctChoiceSource | undefined,
+  /** Issue 400: what isn't counted, where one waits for the owner's answer. */
+  notCounted: { reason?: string }[] = []
+) =>
+  withheld > 0 ||
+  source?.from === 'saved' ||
+  notCounted.some((d) => d.reason === 'contractors');
 
 /** Focus a section's target and bring it into view (fc1 S3-2/S3-3). */
 export function focusTarget(el: HTMLElement | null | undefined) {

@@ -91,6 +91,7 @@ type Source = 'openItems' | 'recurring' | 'runRate' | 'overdue' | 'tax';
  * cycle).
  */
 interface CalendarView {
+  currency: string;
   coveredAccounts: string[];
   obligations: Record<string, unknown>[];
   unknown: Record<string, unknown>[];
@@ -588,10 +589,28 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   // Issue 391: what the owner has to say about the amount goes with it.
   const askOf = (o: { ask?: unknown }) =>
     o.ask ? { ask: o.ask as string[] } : {};
+  // Issue 393: tax in đồng, on books in another currency, is in no row.
+  const taxInVnd: {
+    obligation: string;
+    label: string;
+    date: string | null;
+    unpaid: string;
+    ask?: string[];
+  }[] = [];
   if (cal)
     for (const o of cal.obligations) {
       const unpaid = fyo.pesa(String(o.unpaid));
       if (!unpaid.isPositive()) continue;
+      if (o.currency !== cal.currency) {
+        taxInVnd.push({
+          obligation: String(o.id),
+          label: String(o.label),
+          date: (o.date as { used: string | null }).used,
+          unpaid: String(o.unpaid),
+          ...askOf(o),
+        });
+        continue;
+      }
       const date = o.date as { used: string | null; source?: string };
       if (!date.used) {
         undatedTax.push({
@@ -741,11 +760,12 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     );
     const inOverdue = of(overdue);
     const inBeyond = of(beyond);
-    const dated = cal.obligations
+    const inBooks = cal.obligations.filter((o) => o.currency === cal.currency);
+    const dated = inBooks
       .filter((o) => (o.date as { used: string | null }).used)
       .reduce((a, o) => a.add(fyo.pesa(String(o.unpaid))), zero);
     const notInLayers = new Set(cal.spendable.notInLayers.map((x) => x.id));
-    const datedOutOfLayers = cal.obligations
+    const datedOutOfLayers = inBooks
       .filter(
         (o) =>
           (o.date as { used: string | null }).used &&
@@ -766,6 +786,14 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
         ties: total.eq(dated),
       },
       undated: undatedTax,
+      ...(taxInVnd.length
+        ? {
+            inVnd: {
+              obligations: taxInVnd,
+              note: `This tax is in đồng and the forecast in ${cal.currency}: it is in no row, and the cash shown is before it.`,
+            },
+          }
+        : {}),
       unknown: cal.unknown.map((o) => ({
         obligation: o.id,
         label: o.label,

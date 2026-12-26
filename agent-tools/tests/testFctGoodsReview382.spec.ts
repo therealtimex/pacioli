@@ -589,5 +589,11 @@ test('382: what the approver of a waiting payment is told', async (t) => {
     [['changed', 400_000]],
     'and in a batch'
   );
+  t.ok(
+    /reject the batch \(all of it goes back\)/.test(
+      (view.batch ?? view).fctGoods[0].message
+    ),
+    'the agent reads what a rejection takes back'
+  );
   await closeAll();
 });
