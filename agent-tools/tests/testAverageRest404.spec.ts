@@ -211,7 +211,7 @@ test('against a delivery whose goods had all left', async (t) => {
     const no = await c.no(() => c.send(gone, [[item, units]]));
     t.match(
       no,
-      /Nothing was posted\. No .* came in, on 2026-11-03, so none of them came with that receipt\. Return them against the receipt that they came with\./,
+      /Nothing was posted\. No .* came in, on 2026-11-03, so none of them came with that receipt\. Return them against the receipt that they came with, or from the warehouse where that receipt's goods are\./,
       `${what}: refused, with the way on`
     );
     t.deepEqual(await c.stock(item), before, `${what}: nothing was posted`);

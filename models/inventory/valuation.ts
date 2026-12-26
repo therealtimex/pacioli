@@ -2786,7 +2786,7 @@ export async function documentLineValues(
         : rest.why === 'later'
         ? `${item} moved again after that day. Date this return ${rest.date} or later.`
         : rest.why === 'before'
-        ? `No ${item} was left at ${location} when the goods that are there now came in, on ${rest.date}, so none of them came with that receipt. Return them against the receipt that they came with.`
+        ? `No ${item} was left at ${location} when the goods that are there now came in, on ${rest.date}, so none of them came with that receipt. Return them against the receipt that they came with, or from the warehouse where that receipt's goods are.`
         : `The goods that are gone went to ${
             rest.account
           }, an asset, and the difference is part of its cost. First cancel ${list(
