@@ -212,11 +212,11 @@ test('309: a viewer, no comparison, a failure', async (t) => {
   t.notOk(viewer.one('old-books-again'), 'and compares nothing');
   viewer.unmount();
   const none = await section({ comparison: null, comparisons: [] });
-  t.ok(flat(none.root).includes('No comparison yet.'));
+  t.ok(flat(none.root).includes('Moved from other software?'));
   none.unmount();
   const failed = await section(new ApiError(500, 'INTERNAL_ERROR', 'no'));
   t.ok(flat(failed.root).includes('Compare with old books'));
-  t.notOk(flat(failed.root).includes('No comparison yet'), 'never "none"');
+  t.notOk(flat(failed.root).includes('Moved from'), 'never "none"');
   failed.unmount();
   const many = await section(
     oldBooksOf(

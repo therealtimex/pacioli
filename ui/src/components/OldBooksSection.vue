@@ -207,7 +207,6 @@ const side = (n: string | null) =>
       @retry="view.load"
     >
       <template #empty>{{ t('oldBooks.none') }}</template>
-      <template #empty-description>{{ t('oldBooks.noneHelp') }}</template>
       <ul class="space-y-3">
         <li v-for="x in list" :key="x.comparison">
           <Card

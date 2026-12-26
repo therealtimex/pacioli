@@ -2243,9 +2243,7 @@ export default language({
     'oldBooks.title':
       'Đối chiếu với sổ cũ',
     'oldBooks.none':
-      'Chưa có lần đối chiếu nào.',
-    'oldBooks.noneHelp':
-      'Bạn chuyển từ phần mềm khác? Hãy đưa bảng cân đối số phát sinh cũ cho agent của bạn và nhờ đối chiếu số dư đầu kỳ.',
+      'Bạn chuyển từ phần mềm khác? Hãy nhờ agent của bạn đối chiếu bảng cân đối số phát sinh cũ với số dư đầu kỳ ở đây.',
     'oldBooks.meta':
       'Số dư đầu kỳ ngày {day}. {who} đối chiếu lúc {when}',
     'oldBooks.outcome.MATCHES':
@@ -2323,7 +2321,7 @@ export default language({
     'oldBooks.note.notClosed':
       'Trong tệp, tài khoản doanh thu, chi phí hoặc kết quả vẫn còn số dư ({codes}). Hãy khóa sổ năm trong sổ cũ trước, rồi xuất lại tệp.',
     'oldBooks.note.drafts':
-      'Còn một bút toán đầu kỳ khác là bản nháp nên chưa được tính ở đây: {names}.',
+      'Lúc đối chiếu còn một bút toán đầu kỳ khác là bản nháp nên chưa được tính: {names}.',
     'oldBooks.note.before':
       'Đã ghi sổ trong Pacioli trước ngày {day}: {n} dòng sổ cái, dòng đầu tiên ngày {first}. Các dòng này được tính vào số dư ở đây.',
     'oldBooks.note.yearResult':

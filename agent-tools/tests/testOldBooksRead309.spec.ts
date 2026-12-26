@@ -9,7 +9,7 @@ import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { formatUnits } from '../decimal';
+import { ZERO, formatUnits, parseUnits } from '../decimal';
 import { invokeAgentTool } from '../invoke';
 import { chartOf, movedSince, openingBooks, stampOf } from '../oldBooks/books';
 import { compareOpening } from '../oldBooks/compareOpening';
@@ -141,6 +141,45 @@ test('309: from the draft of the opening entry to the balances', async (t) => {
   const before = await stampOf(fyo, DAY);
   await createSubAccount(fyo, { parent: '242', code: '242-01', name: 'Mới' });
   t.deepEqual(movedSince(before, await stampOf(fyo, DAY)), ['accounts']);
+  t.end();
+});
+
+test('309: the exact debit, and accounts without a number', async (t) => {
+  const fyo = await company('tt133');
+  const amounts = ['12345678901234.56', '0.0000001', '0.0000001', '7.45'];
+  const [a, b] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false },
+    limit: 2,
+  })) as { name: string }[];
+  for (const amount of amounts) {
+    const doc = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: new Date(2026, 11, 31),
+      accounts: [
+        { account: a.name, debit: fyo.pesa(amount), credit: fyo.pesa(0) },
+        { account: b.name, debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+      ],
+    });
+    await doc.sync();
+    await doc.submit();
+  }
+  const was = await stampOf(fyo, DAY);
+  const sum = amounts.reduce((n, x) => n + parseUnits(x)!, ZERO);
+  t.equal(was.debit, formatUnits(sum), 'to the last digit');
+  t.equal(was.debit, '12345678901242.0100002');
+
+  const [root] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountNumber: null },
+    limit: 1,
+  })) as { name: string }[];
+  await fyo.db.rename('Account', root.name, `${root.name} (mới)`);
+  t.deepEqual(
+    movedSince(was, await stampOf(fyo, DAY)),
+    ['accounts'],
+    'one without a number has another name'
+  );
   t.end();
 });
 

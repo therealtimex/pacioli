@@ -12,7 +12,11 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
-import { compareAgain, getComparison } from '../oldBooks/comparisons';
+import {
+  compareAgain,
+  getComparison,
+  keepComparison,
+} from '../oldBooks/comparisons';
 import {
   keptSourcesDir,
   putBackSources,
@@ -157,6 +161,18 @@ test('309: compared, kept and read again', async (t) => {
   t.deepEqual(now.postedBefore, { rows: 2, first: '2026-12-30' });
   t.equal(now.comparedBy, 'Chủ DN Mẫu');
   t.equal(now.file.givenBy, 'old-books', 'who gave the file stays');
+  t.equal(
+    await keepComparison(fyo, {
+      day: DAY,
+      fileName: 'x.csv',
+      content: OLD,
+      given: { delimiter: ',', foreignBalances: [], headingConfirmed: false },
+      by: 'x',
+      callKey: 'again-1',
+    }),
+    id,
+    'a call that was cut short and is sent again finds what it kept'
+  );
   const all = await read(fyo, 'get_old_trial_balance_comparison', {
     comparison: c.comparison,
   });

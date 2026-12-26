@@ -250,7 +250,13 @@ export async function stampOf(fyo: Fyo, toDate: string): Promise<Stamp> {
   const { whole, part, ...counts } = await fyo.db.getLedgerStamp(toDate);
   const debit =
     parseUnits(whole)! + BigInt(part) * (parseUnits('0.00000000001') ?? ZERO);
-  const chart = [...(await chartOf(fyo))].sort(([a], [b]) => (a < b ? -1 : 1));
+  // One without a number is shown by its name, so a new name counts too.
+  const accounts = await accountsOf(fyo);
+  const unnumbered = accounts.filter((a) => !codeOf(a)).map((a) => a.name);
+  const chart = [
+    ...(await chartOf(fyo)),
+    ...unnumbered.map((name) => [name, null] as const),
+  ].sort(([a], [b]) => (a < b ? -1 : 1));
   return {
     toDate,
     ...counts,

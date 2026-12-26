@@ -2314,9 +2314,7 @@ export default language({
     'oldBooks.title':
       'Compare with old books',
     'oldBooks.none':
-      'No comparison yet.',
-    'oldBooks.noneHelp':
-      'Moved from other software? Give your agent the old trial balance and ask it to compare the opening balances.',
+      'Moved from other software? Ask your agent to compare your old trial balance with the opening balances here.',
     'oldBooks.meta':
       'Opening balances on {day}. Compared {when} by {who}',
     'oldBooks.outcome.MATCHES':
@@ -2394,7 +2392,7 @@ export default language({
     'oldBooks.note.notClosed':
       'Revenue, cost or result accounts still have a balance in the file ({codes}). Close the year in the old books first, then export it again.',
     'oldBooks.note.drafts':
-      'Another opening entry is still a draft and doesn’t count here: {names}.',
+      'Another opening entry was still a draft when this was compared, so it isn’t in it: {names}.',
     'oldBooks.note.before':
       'Posted in Pacioli before {day}: {n} ledger rows, the first on {first}. They count in its balances here.',
     'oldBooks.note.yearResult':

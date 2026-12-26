@@ -2486,9 +2486,7 @@ export default language({
     'oldBooks.title':
       'Porównanie ze starymi księgami',
     'oldBooks.none':
-      'Nie ma jeszcze porównania.',
-    'oldBooks.noneHelp':
-      'Przechodzisz z innego programu? Daj agentowi stare zestawienie obrotów i sald i poproś o porównanie bilansu otwarcia.',
+      'Przechodzisz z innego programu? Poproś agenta, aby porównał stare zestawienie obrotów i sald z bilansem otwarcia tutaj.',
     'oldBooks.meta':
       'Bilans otwarcia na {day}. Porównanie: {when}, {who}',
     'oldBooks.outcome.MATCHES':
@@ -2566,7 +2564,7 @@ export default language({
     'oldBooks.note.notClosed':
       'Konta przychodów, kosztów lub wyniku mają w pliku saldo ({codes}). Najpierw zamknij rok w starych księgach i wyeksportuj plik ponownie.',
     'oldBooks.note.drafts':
-      'Inny zapis otwarcia jest nadal szkicem i nie liczy się tutaj: {names}.',
+      'W chwili porównania inny zapis otwarcia był jeszcze szkicem i nie jest tu liczony: {names}.',
     'oldBooks.note.before':
       'Zaksięgowane w Pacioli przed {day}: wierszy księgi {n}, pierwszy z {first}. Liczą się tu w saldach.',
     'oldBooks.note.yearResult':
