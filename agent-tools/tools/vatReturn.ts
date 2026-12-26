@@ -1359,9 +1359,13 @@ export const getVatReturnTool: ReadTool & {
       }
       return unpaidIn22(
         [...days, p.fromDate].map(
-          (day) => theirVat.withoutPayments(day) + in22.asDeducted(day)
+          (day) =>
+            theirVat.withoutPayments(day) +
+            in22.asDeducted(day) -
+            // Issue 381: a car's part that no return deducted was no credit.
+            (carLimits?.leftOutBefore(day) ?? ZERO)
         ),
-        net22 + adjusted22
+        net22 + adjusted22 - carOff22
       );
     };
     /** [22] by today's rules, from what the books have on 1331 and 33311. */

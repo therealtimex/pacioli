@@ -73,6 +73,11 @@ export interface CarLimitRead {
   off: Units;
   /** What comes off [22]. */
   off22: Units;
+  /**
+   * What returns that ended before a day left out and 1331 still had then,
+   * paid or not: for [22] beside VAT that is unpaid.
+   */
+  leftOutBefore: (day: string) => Units;
   /** The answers about this return's bills. */
   bills: CarLimitOnBill[];
 }
@@ -184,7 +189,15 @@ export async function carLimitsOn(
     unpaid: ((period: string, day: string) => Promise<Units | null>) | null;
   }
 ): Promise<CarLimitRead> {
-  const out: CarLimitRead = { off: ZERO, off22: ZERO, bills: [] };
+  /** By the first day on which it is so. */
+  const leftOut: { from: string; amount: Units }[] = [];
+  const out: CarLimitRead = {
+    off: ZERO,
+    off22: ZERO,
+    leftOutBefore: (day) =>
+      leftOut.filter((x) => x.from <= day).reduce((n, x) => n + x.amount, ZERO),
+    bills: [],
+  };
   const eve = addDays(p.fromDate, -1);
   const open = new Map<string, Units | null>();
   /** What the books' [22] has too much of one bill's amount. */
@@ -258,6 +271,18 @@ export async function carLimitsOn(
     const moved = total(of?.taken ?? []);
     const counts = same ? a.counts : [];
     const off22 = await carried(counts, now?.after ?? [], entries);
+    if (off22 !== null)
+      leftOut.push(
+        ...counts.map((c) => ({
+          from: addDays(vatPeriod(returnOf(c)).toDate, 1),
+          amount: parseUnits(c.amount)!,
+        })),
+        ...(now?.after ?? []).map((x) => ({
+          from: addDays(vatPeriod(x.period).toDate, 1),
+          amount: -parseUnits(x.back)!,
+        })),
+        ...entries.map((e) => ({ from: addDays(e.date, 1), amount: -e.dong }))
+      );
     const inReturn = same ? await notesOn(a, now.after) : null;
     const later = counts.some(
       (c) =>

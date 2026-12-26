@@ -1071,9 +1071,7 @@ export async function vietnam(
         const credit = above(before22 - refund);
         const beyondCredit = above(refund - before22);
         if (
-          foreign
-            ? credit > ZERO
-            : theirsIn22 || credit !== inBooks || cars.any
+          foreign ? credit > ZERO : theirsIn22 || credit !== inBooks || cars.any
         )
           last43 = money(credit);
         const in37 = cars.counted('37', p.from, p.to);

@@ -151,6 +151,42 @@ test('issue 381: tax that the amount raised, unpaid and paid', async (t) => {
   t.equal((await c.read('2026-12')).line('22'), 50);
 });
 
+test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) => {
+  // October's [22] is 0 by the books: what August owes is more than the credit.
+  const tooLow = async (c: Company) =>
+    Number((await c.read('2026-10')).issue('UNPAID_VAT_IN_22')?.amount ?? 0) /
+    1_000_000;
+  // The car in the month with the credit, 50 of which 40 can't be deducted.
+  const c = await company(MONTHLY);
+  await c.sell(1000, '2026-08-10');
+  const bill = await c.buy([[2000]], '2026-09-05');
+  await c.sell(1500, '2026-09-10');
+  t.equal(await tooLow(c), 50);
+  const said = await c.answer(bill, [2000], { period: '2026-09', filed: null });
+  t.equal(said.status, 200);
+  t.deepEqual(await on22(c, '2026-10'), [0]);
+  t.equal(await tooLow(c), 10, 'only what September really carries on');
+  await c.entry(
+    '2026-09-30',
+    [
+      ['2111', 40],
+      ['1331', -40],
+    ],
+    [bill]
+  );
+  t.equal(await tooLow(c), 10, 'the same once the entry has posted');
+
+  // The car in the month that owes: the credit after it is whole.
+  const d = await company(MONTHLY);
+  const other = await d.buy([[2000]]);
+  await d.sell(3000, '2026-08-10');
+  await d.buy([[500, 1, '6422']], '2026-09-03');
+  t.equal(await tooLow(d), 50);
+  await d.answer(other, [2000], { filed: null });
+  t.deepEqual(await on22(d, '2026-10'), [0]);
+  t.equal(await tooLow(d), 50);
+});
+
 test('issue 381: where Pacioli can’t tell', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);
