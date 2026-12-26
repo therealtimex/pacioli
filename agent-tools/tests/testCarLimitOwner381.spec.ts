@@ -185,7 +185,7 @@ test('issue 381: the accountant’s split, and the return that has it', async (t
   await no(split(20, 20, '2026-08'), /isn't a return after 2026-08/);
   await no(split(20, 20, '2099-01'), /that has begun/);
   await no(of({ enteredIn: month }), /Nothing of .* belongs in \[37\]/);
-  await no(of({}), /one of cars, split or enteredIn/);
+  await no(of({}), /one of cars, split, afterNote or enteredIn/);
   t.equal(await c.line25(), 200);
 
   t.deepEqual(placed(await split(20, 20, month)), {
