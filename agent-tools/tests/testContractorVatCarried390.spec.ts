@@ -455,7 +455,10 @@ test('390: what the return says', async (t) => {
     /0\.4\.58 and earlier .* took off 320000\.00 of VAT withheld .* not yet paid\./
   );
   t.match(was.message, /the first such period first/);
-  t.match(was.message, /also after a correction/);
+  t.match(
+    was.message,
+    /as first filed .*supplementary return has been filed since/
+  );
   t.notOk(august.changes, 'and no invoice is blamed for it');
   t.notOk(issue(august, UNNAMED), 'the payment came later');
   const september = await c.read('2026-09');

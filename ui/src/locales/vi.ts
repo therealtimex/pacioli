@@ -3627,7 +3627,7 @@ export default language({
     'vatReturn.issue.contractorEarlier':
       'Các phiên bản Pacioli trước đã tính thuế GTGT trên mọi hóa đơn và chứng từ trả lại hàng mua của các nhà thầu mà bạn giữ lại và nộp thay thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này có tính số thuế đó, hãy sớm hỏi kế toán có cần khai bổ sung không.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
-      'Một kỳ trước đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38].',
+      'Một kỳ trước đó đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38]. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước khi điền các chỉ tiêu [22], [37] và [38].',
     'vatReturn.contractorChanges.title':
       'Nhà thầu nước ngoài hoặc điều khoản của họ đã thay đổi sau hạn nộp tờ khai',
     'vatReturn.contractorChanges.what':

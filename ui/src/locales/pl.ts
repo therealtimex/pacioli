@@ -3888,7 +3888,7 @@ export default language({
     'vatReturn.issue.contractorEarlier':
       'Wcześniejsze wersje Pacioli uwzględniały VAT ze wszystkich faktur i korekt zakupu od wykonawców, którym firma potrąca VAT. Jeśli deklarację za ten okres złożono z tym VAT, jak najszybciej zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
-      'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
+      'Zmienił się wcześniejszy okres. W polu [22] wpisz kwotę z pola [43] pierwotnej deklaracji za poprzedni okres, a nie kwotę z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38]. Jeśli potem złożono korektę deklaracji, zapytaj księgowego, zanim wypełnisz pola [22], [37] i [38].',
     'vatReturn.contractorChanges.title':
       'Zagraniczni wykonawcy lub ich warunki zmienili się po terminie złożenia deklaracji',
     'vatReturn.contractorChanges.what':

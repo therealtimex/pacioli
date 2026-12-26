@@ -1132,7 +1132,7 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   t.match(p.text('vat-return-changes-now'), /corrected in different returns/);
   t.match(
     flat(row(p.root, '22')),
-    /use \[43\] of the last return you filed/,
+    /use \[43\] of the return for the period just before this one, as you first filed it/,
     'the note is under [22]'
   );
   t.match(p.text('vat-return-issues'), /An earlier period has changed/);

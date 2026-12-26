@@ -56,7 +56,7 @@ export const VAT_ON_1331_BEFORE = '0.4.62';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
-  'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
+  'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as first filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. Ask the owner whether a supplementary return has been filed since. If so, the accountant decides [22], [37] and [38] first.';
 
 export interface VatReturnChangeCause {
   /** `besideCharge`: issue 299's sales, when none of the others says it. */
@@ -261,7 +261,7 @@ export const was22Words = (
     higher
       ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
       : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
-  } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the last return filed (carriedForwardIn), not this figure, also after a correction: otherwise the same VAT can be counted twice, here and in [37] or [38].`;
+  } whether it needs a supplementary return, the first such period first. In any return still to be filed, [22] is [43] of the return for the period just before it, as first filed (carriedForwardIn), not this figure. If a supplementary return has been filed since, the accountant decides [22], [37] and [38] first: otherwise the same VAT can be counted twice.`;
 };
 
 /** Issue 390: which tax it was is decided by what was due. */

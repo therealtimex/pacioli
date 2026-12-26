@@ -216,7 +216,7 @@ test('291 changes: December on 1332, and January with and without [38]', async (
   t.ok(warned(books), 'from the books: [22] comes with the sentence');
   t.match(
     books.issues.find((i: Any) => i.code === 'EARLIER_PERIOD_CHANGED').message,
-    /use \[43\] of the last return you filed.*counted twice/
+    /use \[43\] of the return for the period just before this one, as first filed.*counted twice.*supplementary return/
   );
   const stated = await read('2027-01', { carriedForwardIn: filed });
   t.deepEqual(
