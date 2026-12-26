@@ -912,6 +912,205 @@ test('391: the calendar’s running month, and VAT withheld before the form', as
   await closeAll();
 });
 
+test('391: booked, taken back, and more withheld later', async (t) => {
+  type C = Awaited<ReturnType<typeof company>>;
+  const back = (c: C, date: string, vat = 100) => c.book(date, -vat);
+  // [22] of October, and its months not on 1331: what a return deducts, and not.
+  for (const [name, right, added, early, story] of [
+    [
+      'June’s, booked in July',
+      860,
+      ['2026-09'],
+      ['2026-06'],
+      async (c: C) => {
+        await c.withhold('2026-06-05', 100);
+        await c.book('2026-07-05', 100);
+        await c.withhold('2026-09-05', 150);
+      },
+    ],
+    [
+      'June’s, booked in July, taken back in August',
+      860,
+      ['2026-09'],
+      ['2026-06'],
+      async (c: C) => {
+        await c.withhold('2026-06-05', 100);
+        await c.book('2026-07-05', 100);
+        await back(c, '2026-08-05');
+        await c.withhold('2026-09-05', 150);
+      },
+    ],
+    [
+      'the same, and booked once more',
+      860,
+      ['2026-09'],
+      ['2026-06'],
+      async (c: C) => {
+        await c.withhold('2026-06-05', 100);
+        await c.book('2026-07-05', 100);
+        await back(c, '2026-08-05');
+        await c.book('2026-08-20', 100);
+        await c.withhold('2026-09-05', 150);
+      },
+    ],
+    [
+      'a part of it taken back',
+      860,
+      ['2026-09'],
+      ['2026-06'],
+      async (c: C) => {
+        await c.withhold('2026-06-05', 100);
+        await c.book('2026-07-05', 100);
+        await back(c, '2026-08-05', 60);
+        await c.withhold('2026-09-05', 150);
+      },
+    ],
+    [
+      'July’s',
+      960,
+      ['2026-07', '2026-09'],
+      undefined,
+      async (c: C) => {
+        await c.withhold('2026-07-05', 100);
+        await c.book('2026-08-05', 100);
+        await back(c, '2026-08-20');
+        await c.withhold('2026-09-05', 150);
+      },
+    ],
+  ] as const) {
+    const c = await company();
+    await c.invoice('NCC', '2026-07-01', 710);
+    await story(c);
+    const r = await c.ret('2026-10');
+    const months = (code: string) => r.issue(code)?.contractors[0].months;
+    t.deepEqual(
+      [
+        r.line('22'),
+        months('CONTRACTOR_VAT_ADDED_TO_22'),
+        months('CONTRACTOR_VAT_NOT_IN_22'),
+      ],
+      [right, added, early],
+      name
+    );
+    t.equal(
+      (await c.calendar('2026-11-10')).due('2026-10'),
+      -right,
+      `${name}: so has the calendar`
+    );
+    await closeAll();
+  }
+});
+
+test('391: a booking for two later months, half of it taken back', async (t) => {
+  const c = await company();
+  await c.invoice('NCC', '2026-07-01', 710);
+  await c.withhold('2026-06-05', 100);
+  await c.book('2026-07-05', 100);
+  await c.book('2026-08-05', -50);
+  await c.withhold('2026-09-05', 50);
+  await c.withhold('2026-10-05', 80);
+  const r = await c.ret('2026-11');
+  t.deepEqual(
+    [r.line('22'), r.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors[0].months],
+    [840, ['2026-10']],
+    'the last one is taken back first'
+  );
+  await closeAll();
+});
+
+test('391: a running month, and what its entries book', async (t) => {
+  type C = Awaited<ReturnType<typeof company>>;
+  // The credit so far, and once the month has ended.
+  for (const [name, listed, month, sofar, ended, story] of [
+    [
+      'no return deducts it',
+      [],
+      '2026-07',
+      710,
+      710,
+      async (c: C) => {
+        await c.withhold('2026-07-19', 190);
+        await c.book('2026-07-19', 190);
+      },
+    ],
+    [
+      'nor what was withheld the month before',
+      [],
+      '2026-08',
+      710,
+      710,
+      async (c: C) => {
+        await c.withhold('2026-07-19', 190);
+        await c.book('2026-08-05', 190);
+      },
+    ],
+    [
+      'a booking of June’s counts first for what a return deducts',
+      ['X'],
+      '2026-08',
+      1230,
+      1290,
+      async (c: C) => {
+        await c.withhold('2026-06-25', 260);
+        await c.book('2026-07-20', 260);
+        await c.withhold('2026-08-12', 320);
+      },
+    ],
+    [
+      'an earlier one still waits, and this one is booked',
+      ['X'],
+      '2026-08',
+      1130,
+      1130,
+      async (c: C) => {
+        await c.withhold('2026-07-11', 80);
+        await c.withhold('2026-08-06', 340);
+        await c.book('2026-08-18', 340);
+      },
+    ],
+    [
+      'an earlier booking taken back, and this one not booked',
+      ['X'],
+      '2026-08',
+      810,
+      950,
+      async (c: C) => {
+        await c.withhold('2026-07-11', 100);
+        await c.book('2026-07-12', 100);
+        await c.book('2026-08-05', -100);
+        await c.withhold('2026-08-06', 140);
+      },
+    ],
+    [
+      'the same, and no return deducts them',
+      [],
+      '2026-08',
+      710,
+      710,
+      async (c: C) => {
+        await c.withhold('2026-07-11', 100);
+        await c.book('2026-07-12', 100);
+        await c.book('2026-08-05', -100);
+        await c.withhold('2026-08-06', 140);
+      },
+    ],
+  ] as const) {
+    const c = await company({ 2026: [...listed] });
+    await c.invoice('NCC', '2026-07-01', 710);
+    await story(c);
+    const next = `2026-${month === '2026-07' ? '08' : '09'}-10`;
+    t.deepEqual(
+      [
+        (await c.calendar(`${month}-25`)).due(month),
+        (await c.calendar(next)).due(month),
+      ],
+      [-sofar, -ended],
+      name
+    );
+    await closeAll();
+  }
+});
+
 test('391: a booking is taken back from what was withheld before', async (t) => {
   const c = await company();
   const withheldAndBooked = (date: string) =>

@@ -78,6 +78,18 @@ export function notBooked(
   /** The first day of the returns this goes by. */
   from: string
 ): Unbooked[] {
+  return lotsOf(moves, from)
+    .filter((x) => x.amount > ZERO)
+    .map(({ date, amount, party, deducted }) => ({
+      date,
+      amount,
+      party,
+      deducted,
+    }));
+}
+
+/** Each VAT withheld: what of it is on 1331, and what isn't (`amount`). */
+function lotsOf(moves: WithheldMove[], from: string) {
   const lots = moves
     .map(({ what, ...x }, at) => ({
       ...x,
@@ -101,24 +113,50 @@ export function notBooked(
       }
       continue;
     }
-    // Nothing withheld after it.
+    // Of what was withheld before it. A booking before it can be for later VAT
+    // by the rule above: then that is what it takes back.
     const last = mine.filter((y) => y.at < at).reverse();
     const first = last.filter((y) => !y.deducted);
-    for (const y of [...first, ...last]) {
+    for (const y of [...first, ...last, ...mine.reverse()]) {
       const part = least(y.onBooks, rest);
       y.onBooks -= part;
       y.amount += part;
       rest -= part;
     }
   }
-  return lots
-    .filter((x) => x.amount > ZERO)
-    .map(({ date, amount, party, deducted }) => ({
-      date,
-      amount,
-      party,
-      deducted,
-    }));
+  return lots;
+}
+
+/**
+ * What entries of a running period put on 1331 for contractors, less what its
+ * return deducts of it: the VAT withheld in it, as far as what is withheld and
+ * not on 1331 didn't grow. [22] has what was withheld before, but for what no
+ * return deducts and these entries took off again.
+ */
+export function notByThisPeriod(
+  moves: WithheldMove[],
+  from: string,
+  period: { eve: string; end: string }
+): Units {
+  const by = (day: string) =>
+    lotsOf(
+      moves.filter((x) => x.date <= day),
+      from
+    );
+  const [was, now] = [by(period.eve), by(period.end)];
+  const onBooks = (all: typeof now) => sum(all.map((x) => x.onBooks));
+  const open = (all: typeof now) =>
+    sum(all.filter((x) => x.deducted).map((x) => x.amount));
+  const back = (deducted: boolean) =>
+    sum(takenBackIn(moves, from, period, deducted).map((x) => x.amount));
+  const withheld = now.filter((x) => x.deducted && x.date > period.eve);
+  return (
+    onBooks(now) -
+    onBooks(was) -
+    sum(withheld.map((x) => x.amount + x.onBooks)) +
+    above(open(now) - open(was) - back(true)) +
+    back(false)
+  );
 }
 
 /**

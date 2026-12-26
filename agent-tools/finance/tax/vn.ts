@@ -88,6 +88,7 @@ import {
   byParty,
   notBooked,
   REFUND_FROM,
+  notByThisPeriod,
   takenBackIn,
 } from '../../vatCarriedIn';
 import { filingWords } from '../../taxFilingFrequency';
@@ -712,15 +713,12 @@ export async function vietnam(
         sum(ahead.filter((x) => x.date < day).map((x) => x.amount));
       const takenBefore = (day: string) =>
         sum(taken.filter((x) => x.date < day).map((x) => x.amount));
-      /** Withheld and not on 1331, by the entries before a day. */
-      const notOn1331 = (day: string) =>
+      /** What a return deducts and isn't on 1331, by the entries before a day. */
+      const unbookedOn = (day: string) =>
         notBooked(
           moves.filter((x) => x.date < day),
           withheld.from
-        );
-      /** Of it, what a return deducts. */
-      const unbookedOn = (day: string) =>
-        notOn1331(day).filter((x) => x.deducted);
+        ).filter((x) => x.deducted);
       const unbookedBefore = (day: string) =>
         sum(unbookedOn(day).map((x) => x.amount));
       /** On 1331 when a period began, and taken off it again by its entries. */
@@ -898,15 +896,10 @@ export async function vietnam(
             (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
             (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
             v22 +
-            // Withheld earlier and booked now: v22 has it already, or no return
-            // deducts it. The other way round for a booking taken back now.
-            above(
-              sum(notOn1331(p.from).map((x) => x.amount)) -
-                sum(notOn1331(dayAfter(to)).map((x) => x.amount)) +
-                takenBack(p.from, to, true) +
-                takenBack(p.from, to, false)
-            ) -
-            takenBack(p.from, to, true);
+            notByThisPeriod(moves, withheld.from, {
+              eve: dayBefore(p.from),
+              end: to,
+            });
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);
