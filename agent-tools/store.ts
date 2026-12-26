@@ -206,6 +206,8 @@ export class AgentCallStore {
           throw err;
         }
 
+        // An earlier run's row may have been undone with a larger act.
+        this.untold.delete(args.key);
         return { kind: 'run', handle: this.handle(args.key, null), resumed: false };
       }
 

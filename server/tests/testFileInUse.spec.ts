@@ -348,6 +348,13 @@ test('in use: a patch at the opening', async (t) => {
   );
 });
 
+const inUse = (t: Test, what: string, out: { status: number; json: Any }) => {
+  const words = JSON.stringify(out.json);
+  t.ok(out.status >= 500, `${what}: ${out.status}`);
+  t.ok(words.includes('Another program is using the company file'), words);
+  outside(t, what);
+};
+
 const LEDGER = 'SELECT count(*) FROM AccountingLedgerEntry';
 test('in use: through the server, a journal entry and the till', async (t) => {
   await start();
@@ -382,13 +389,7 @@ test('in use: through the server, a journal entry and the till', async (t) => {
       approverKind: 'human',
       reason: 'checked',
     });
-  const inUse = (what: string, out: { status: number; json: Any }) => {
-    const words = JSON.stringify(out.json);
-    t.ok(out.status >= 500, `${what}: ${out.status}`);
-    t.ok(words.includes('Another program is using the company file'), words);
-    outside(t, what);
-  };
-  inUse('approve', await whileRead(() => approve(one.id)));
+  inUse(t, 'approve', await whileRead(() => approve(one.id)));
   const post = () =>
     tool('submit_document', { schemaName: 'JournalEntry', name: one.name });
   const dismissed = await whileRead(() =>
@@ -398,15 +399,15 @@ test('in use: through the server, a journal entry and the till', async (t) => {
       reason: 'seen',
     })
   );
-  inUse('one plain write', dismissed);
+  inUse(t, 'one plain write', dismissed);
   t.deepEqual(
     [dismissed.status, dismissed.json.error.code],
     [503, 'file_busy']
   );
   t.equal((await approve(one.id)).status, 200, 'then it is approved');
   const [before] = inFile(LEDGER) as number[];
-  inUse('post', await whileRead(post));
-  inUse('post, at its commit', await whileCommitted(post));
+  inUse(t, 'post', await whileRead(post));
+  inUse(t, 'post, at its commit', await whileCommitted(post));
   t.deepEqual(inFile(LEDGER), [before], 'nothing is posted');
   const posted = await post();
   t.equal(posted.status, 200, JSON.stringify(posted.json).slice(0, 300));
@@ -458,8 +459,8 @@ test('in use: through the server, a journal entry and the till', async (t) => {
   });
   const sell = (n: number) =>
     call(`/api/till/sessions/${session}/sales`, OWNER, sale(n));
-  inUse('a sale', await whileRead(() => sell(1)));
-  inUse('a sale, at its commit', await whileCommitted(() => sell(1)));
+  inUse(t, 'a sale', await whileRead(() => sell(1)));
+  inUse(t, 'a sale, at its commit', await whileCommitted(() => sell(1)));
   // The same key: neither is its call still running, nor is it there twice.
   const again = await sell(1);
   t.equal(again.status, 200, JSON.stringify(again.json).slice(0, 300));
@@ -496,6 +497,101 @@ test('in use: through the server, a journal entry and the till', async (t) => {
   t.deepEqual(sold(), names, 'each sale is in the file once');
   await stop();
   t.deepEqual(sold(), names, 'after closing too');
+});
+
+test('in use: the number of a draft entry, and a setting', async (t) => {
+  await start();
+  const [cost, cash] = ['632', '1111'].map(
+    (n) =>
+      (
+        inFile(`SELECT name FROM Account WHERE accountNumber = '${n}'`) as Any
+      )[0]
+  );
+  const draft = (key: string) =>
+    call('/api/agent-tools/create_draft_journal_entry', AGENT, {
+      idempotencyKey: key,
+      agentId: 'shop-agent',
+      reason: 'sample',
+      entryType: 'Journal Entry',
+      date: '2026-03-02',
+      lines: [
+        { account: cost, debit: '10' },
+        { account: cash, credit: '10' },
+      ],
+    });
+  const entries = () =>
+    (inFile('SELECT name FROM JournalEntry ORDER BY name') as string[]).map(
+      (name) => Number(/\d+$/.exec(name)![0])
+    );
+  const before = entries();
+  // The other program begins once the call is recorded.
+  const { update } = DatabaseCore.prototype;
+  DatabaseCore.prototype.update = async function (schemaName, values) {
+    if (schemaName !== 'NumberSeries')
+      return await update.call(this, schemaName, values);
+    DatabaseCore.prototype.update = update;
+    await whileRead(() => update.call(this, schemaName, values));
+  };
+  const no = await draft('in-use-number-1-abcdefgh');
+  t.equal(DatabaseCore.prototype.update, update, 'it was held there');
+  inUse(t, 'a draft, at its number', no);
+  for (const key of [1, 2, 3]) {
+    const out = await draft(`in-use-number-${key}-abcdefgh`);
+    t.equal(out.status, 200, JSON.stringify(out.json).slice(0, 300));
+  }
+  const last = before[before.length - 1];
+  t.deepEqual(
+    entries(),
+    [...before, last + 1, last + 2, last + 3],
+    'each is made once, and no number is skipped'
+  );
+  // The same document in hand can be saved again.
+  const held = await fyo().doc.getDoc('Party', 'P1');
+  const mail = (value: string) => said(() => held.setAndSync('email', value));
+  t.notEqual(await whileRead(() => mail('no@sample.test')), 'done');
+  t.equal(await mail('yes@sample.test'), 'done');
+  // A setting: the one instance goes on with what is stored.
+  const settings = fyo().singles.AccountingSettings!;
+  const { fullname } = settings;
+  const set = (value: string) =>
+    said(() => settings.setAndSync('fullname', value));
+  t.notEqual(await whileRead(() => set('Not Saved')), 'done');
+  t.equal(settings.fullname, fullname);
+  t.equal(await set('Saved'), 'done');
+  t.equal(fyo().singles.AccountingSettings, settings);
+  t.deepEqual(
+    inFile("SELECT value FROM SingleValue WHERE fieldname = 'fullname'"),
+    ['Saved']
+  );
+  await stop();
+});
+
+test('in use: a call undone with the act it was made in', async (t) => {
+  await start();
+  const store = new AgentCallStore(fyo());
+  const begin = () =>
+    store.begin({
+      key: 'in-use-undone-abcdefgh',
+      tool: 'sample',
+      agentId: 'shop-agent',
+      reason: 'sample',
+      requestHash: 'same',
+      request: {},
+    });
+  const undone = await said(() =>
+    withDbTransaction(fyo(), async () => {
+      await begin();
+      (store as Any).update = () => Promise.reject(new Error('not told'));
+      await store.complete('in-use-undone-abcdefgh', { made: 1 });
+    })
+  );
+  delete (store as Any).update;
+  t.equal(undone, 'Error: not told');
+  t.equal((await begin()).kind, 'run', 'it runs');
+  await store.complete('in-use-undone-abcdefgh', { made: 2 });
+  const again = (await begin()) as Any;
+  t.deepEqual([again.kind, again.record?.response], ['replay', { made: 2 }]);
+  await stop();
 });
 
 test('in use: cleanup', async (t) => {

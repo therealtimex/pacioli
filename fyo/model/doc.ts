@@ -936,12 +936,35 @@ export class Doc extends Observable<DocValue | Doc[]> {
     try {
       await this.fyo.db.update(this.schemaName, data);
     } catch (err) {
+      this.modified = modified;
+      this.modifiedBy = modifiedBy;
+      await this._forgetUnsaved();
       throw await getDbSyncError(err as Error, this, this.fyo);
     }
     await this._syncValues(data);
 
     return this;
   }
+
+  /**
+   * Issue 401: the database refused the write, so this instance holds what
+   * isn't stored. Whoever reads the document next must get the stored one: a
+   * number series that is ahead of the file refused every later entry. Single
+   * documents keep their instance (models/dbTransaction.ts), so it is read
+   * again.
+   */
+  async _forgetUnsaved() {
+    if (!this.schema.isSingle) {
+      if (this.name) this.fyo.doc.removeFromCache(this.schemaName, this.name);
+      return;
+    }
+    try {
+      await this.load();
+    } catch {
+      // The write's own error is the one to tell.
+    }
+  }
+
   /**
    * Pacioli (Spike 03 / WP1.4): a write that submits or cancels a document
    * that posts to the ledger must pass the posting gate first, with the
