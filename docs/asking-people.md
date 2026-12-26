@@ -32,7 +32,7 @@ Your agent asks Pacioli for the message when it can send at once. The text is go
 
 If the agent doesn't know, or says nothing, the message is under **Handed to your agent; sending unconfirmed** on this page, and nothing more goes to that person. Look in the channel and choose **It was sent** or **It wasn't sent**. After the second, the question can go out again in a new message, within the limits.
 
-Every message is on this page, word for word.
+The newest 100 messages are on this page, word for word. The company file keeps all of them.
 
 An answer approves nothing and changes nothing. Check a new bank account with the person another way.
 
@@ -47,7 +47,7 @@ With passkeys, approving, turning on and every looser limit wait for yours. Remo
 ## When nobody is asked, whatever the page says
 
 - **In a copy** of the books ([several companies](several-companies.md)).
-- **After an older company file was put back.** It would bring back people you removed and limits you lowered. Pacioli keeps a small file beside the company file, `asking.json`, which counts what you changed here. If the company file is behind it, or it can't be read, or a message is missing or was changed in the company file, nobody is asked until you have looked through the people and the limits and said to go on. If the whole folder is put back, with that file, Pacioli can't tell.
+- **After an older company file was put back.** It would bring back people you removed and limits you lowered. Pacioli keeps a small file beside the company file, `asking.json`, which counts what you changed here and the messages. If the company file is behind it, or it can't be read, or a message is missing or was changed in the company file, nobody is asked until you have looked through the people and the limits and said to go on. If the whole folder is put back, with that file, Pacioli can't tell.
 - **After the owner's key was replaced.** Every person has to be approved again.
 - **After somebody changed a person or a limit in the file itself**, outside Pacioli. Then it no longer counts as yours.
 - If the customer, supplier or bank account isn't the same record any more.
