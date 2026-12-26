@@ -232,17 +232,24 @@ for (const sale of [false, true])
       sale
     );
 
-inCompany('an earlier return stopped two schedules', async (t, c) => {
-  const a = await c.invoice('2026-03-02', 6);
-  const half = { total: String(3 * M), months: 3 };
-  await c.plan('A1', a, half);
-  await c.plan('A2', a, half);
-  await c.month('2026-03');
-  await c.giveBack(a, '2026-03-20', 2);
-  const said = await asked(c, await c.draftBack(a, '2026-04-20', 4));
-  t.deepEqual(names(said).sort(), ['A1', 'A2']);
-  for (const x of said) onlyLater(t, x.words, x.schedule);
-});
+for (const byHand of [false, true])
+  inCompany(
+    `an earlier return stopped two schedules${
+      byHand ? ', and an entry by hand covers it' : ''
+    }`,
+    async (t, c) => {
+      const a = await c.invoice('2026-03-02', 6);
+      const half = { total: String(3 * M), months: 3 };
+      await c.plan('A1', a, half);
+      await c.plan('A2', a, half);
+      await c.month('2026-03');
+      await c.giveBack(a, '2026-03-20', 2);
+      if (byHand) await c.byHand('2026-03-31', 2);
+      const said = await asked(c, await c.draftBack(a, '2026-04-20', 4));
+      t.deepEqual(names(said).sort(), ['A1', 'A2']);
+      for (const x of said) onlyLater(t, x.words, x.schedule);
+    }
+  );
 
 inCompany('an earlier return that left nothing too much', async (t, c) => {
   const a = await c.invoice('2026-03-02', 6);
