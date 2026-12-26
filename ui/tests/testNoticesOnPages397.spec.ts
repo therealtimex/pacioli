@@ -559,37 +559,42 @@ test('258: sales of two periods are named on the return, printed too', async (t)
   for (const lang of ['en', 'vi', 'pl'] as const) {
     signIn(lang);
     const { amt, day } = await import('../src/lib/format');
-    const names = (rows: { name: string; date: string }[]) =>
-      rows.map((r) => `${r.name} (${day(r.date)})`).join(', ');
-    const sold = {
-      count: '22',
-      vat: amt(SOLD.vat, 'VND'),
-      names: `${names(
-        SOLD.sales
-          .slice(0, 20)
-          .map((s) => ({ name: s.name, date: s.invoiceDate }))
-      )} ${said(lang, 'vatReturn.acrossMore', { count: '2' })}`,
+    const on = (key: string, date: string) =>
+      said(lang, `vatReturn.${key}`, { date: day(date) });
+    const vat = amt(SOLD.vat, 'VND');
+    const few = {
+      ...SOLD,
+      count: 2,
+      sales: SOLD.sales.slice(0, 2),
     };
-    const p = await sheet({
+    const names = (key: string, date: string) =>
+      few.sales.map((s) => `${s.name}, ${on(key, date)}`).join('; ');
+    let p = await sheet({
       ...VAT_RETURN_OCTOBER,
-      vatCut: undefined,
       salesAcross: {
-        invoicedLater: SOLD,
-        deliveredEarlier: SOLD,
+        invoicedLater: few,
+        deliveredEarlier: few,
         notInvoiced: LEFT,
         message: 'for the agent',
       },
     });
     for (const [key, vars] of [
-      ['invoicedLater', sold],
-      ['deliveredEarlier', sold],
-      ['notInvoiced', { names: names(LEFT.shipments) }],
+      [
+        'invoicedLater',
+        { count: '2', vat, names: names('acrossInvoiced', '2027-01-05') },
+      ],
+      [
+        'deliveredEarlier',
+        { count: '2', vat, names: names('acrossDelivered', '2026-12-30') },
+      ],
+      [
+        'notInvoiced',
+        { names: `SHPM-7, ${on('acrossDelivered', '2026-12-31')}` },
+      ],
     ] as const) {
       const notice = p.one(`vat-return-${key}`);
       t.ok(
-        flat(notice).includes(
-          said(lang, `vatReturn.${key}`, vars).replace(/\s+/g, ' ')
-        ),
+        flat(notice).includes(said(lang, `vatReturn.${key}`, vars)),
         `${lang}: ${key}: ${flat(notice).slice(0, 90)}`
       );
       t.notOk(
@@ -600,8 +605,44 @@ test('258: sales of two periods are named on the return, printed too', async (t)
         ),
         `${lang}: ${key}: printed too`
       );
+      t.equal(p.one(`vat-return-${key}-toggle`), null, 'nothing to unfold');
     }
     t.notOk(flat(p.root).includes('for the agent'), `${lang}: its own words`);
+    p.unmount();
+
+    p = await sheet({
+      ...VAT_RETURN_OCTOBER,
+      salesAcross: { invoicedLater: SOLD, message: '' },
+    });
+    const list = () => p.one('vat-return-invoicedLater-list');
+    const toggle = () => p.one('vat-return-invoicedLater-toggle');
+    const isFolded = () =>
+      String(list()?.props.class).includes('vat-return-print-only');
+    t.ok(
+      flat(p.one('vat-return-invoicedLater')).startsWith(
+        said(lang, 'vatReturn.invoicedLaterMany', { count: '22', vat })
+      ),
+      `${lang}: many: the sentence without the names`
+    );
+    t.ok(isFolded(), 'folded, and on paper');
+    t.equal(
+      flat(toggle()),
+      said(lang, 'vatReturn.acrossShow', { count: '22' })
+    );
+    await p.click('vat-return-invoicedLater-toggle');
+    t.notOk(isFolded(), 'unfolded');
+    t.equal(flat(toggle()), said(lang, 'vatReturn.acrossHide'));
+    t.ok(
+      flat(list()).includes(
+        `SINV-1, Sample party, ${on('acrossInvoiced', '2027-01-05')}`
+      ) &&
+        flat(list()).endsWith(
+          said(lang, 'vatReturn.acrossMore', { count: '1' })
+        ),
+      `${lang}: one a line, and how many more`
+    );
+    await p.click('vat-return-invoicedLater-toggle');
+    t.ok(isFolded(), 'folded again');
     p.unmount();
   }
   signIn();

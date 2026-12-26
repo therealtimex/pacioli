@@ -11,11 +11,12 @@
  * - `deliveredEarlier`: invoiced in the period and delivered before it. This
  *   return has that VAT.
  * - `notInvoiced`: posted shipments of the period with goods that no posted
- *   invoice bills, less what came back. Their VAT is on no return.
+ *   invoice bills, less what came back. With no invoice at all, their VAT is
+ *   on no return. One that isn't linked to the shipment isn't found.
  *
  * The day is a posted shipment's, else the one stated on the line
- * (deliveryDay.ts `saleDay`), at any rate. A service at 10% without a stated
- * day isn't known. Lines without VAT aren't named. A part of a line counts by
+ * (deliveryDay.ts `saleDay`), at any rate. A sale at 10% keeps no stated
+ * day (`deliveredOn` is kept at 8%), so a service at 10% isn't known. Lines without VAT aren't named. A part of a line counts by
  * its quantity. What was credited since comes off.
  *
  * Read-only: named, never counted. No figure of the return changes.
@@ -47,7 +48,7 @@ const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
   ModelNameEnum;
 /** SQLite takes a limited number of values in one query. */
 const PART = 500;
-/** How many are named, each list. */
+/** How many a list has; the page and `message` say how many more there are. */
 const NAMED = 50;
 /** A line that may end with `withDeliveredOn`'s day; read exactly after. */
 const STATED = '%/____)%';
@@ -119,38 +120,68 @@ const INVOICE = [
   'party',
   'backReference',
   'returnAgainst',
-  'grandTotal',
   'submitted',
   'cancelled',
 ];
 
-/** The sales with a line that states a delivery day. */
-async function statedSales(fyo: Fyo): Promise<string[]> {
+/** The sales with a line that states a delivery day from `from` to `to`. */
+async function statedSales(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<string[]> {
   const rows = (await fyo.db.getAllRaw(SalesInvoiceItem, {
     fields: ['parent', 'description'],
     filters: { description: ['like', STATED] },
   })) as Row[];
-  return parentsOf(rows.filter((r) => deliveredOnOf(r.description)));
+  return parentsOf(
+    rows.filter((r) => {
+      const day = deliveredOnOf(r.description);
+      return !!day && day >= from && day <= to;
+    })
+  );
 }
 
-/** What of a sale's VAT is left after its posted credit notes, 0 to 1. */
-async function leftOf(fyo: Fyo, sales: Row[]): Promise<Map<string, number>> {
+/**
+ * What of a sale's VAT is left after its posted credit notes, 0 to 1: by the
+ * VAT on both. Goods without VAT on the same invoice change nothing.
+ */
+async function leftOf(
+  fyo: Fyo,
+  sales: Row[],
+  accounts: Set<string>
+): Promise<Map<string, number>> {
+  const names = sales.map((r) => text(r.name));
   const notes = (
     await inParts(
       fyo,
       SalesInvoice,
-      ['returnAgainst', 'grandTotal', 'submitted', 'cancelled'],
+      ['name', 'returnAgainst', 'submitted', 'cancelled'],
       'returnAgainst',
-      sales.map((r) => text(r.name))
+      names
     )
   ).filter(isLive);
+  const vat = new Map<string, number>();
+  for (const r of await inParts(
+    fyo,
+    ModelNameEnum.TaxSummary,
+    ['parent', 'account', 'amount'],
+    'parent',
+    [...names, ...notes.map((n) => text(n.name))]
+  )) {
+    const of = text(r.parent);
+    if (accounts.has(text(r.account)))
+      vat.set(of, (vat.get(of) ?? 0) + Math.abs(Number(r.amount)));
+  }
+  const back = new Map<string, number>();
+  for (const n of notes) {
+    const of = text(n.returnAgainst);
+    back.set(of, (back.get(of) ?? 0) + (vat.get(text(n.name)) ?? 0));
+  }
   return new Map(
-    sales.map((r) => {
-      const total = Math.abs(Number(r.grandTotal));
-      const back = notes
-        .filter((n) => n.returnAgainst === r.name)
-        .reduce((sum, n) => sum + Math.abs(Number(n.grandTotal)), 0);
-      return [text(r.name), total ? Math.max(0, 1 - back / total) : 0];
+    names.map((name) => {
+      const all = vat.get(name) ?? 0;
+      return [name, all ? Math.max(0, 1 - (back.get(name) ?? 0) / all) : 0];
     })
   );
 }
@@ -205,8 +236,8 @@ async function acrossOf(
 ): Promise<SalesAcross | null> {
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
   if (!sales.length) return null;
-  const left = await leftOf(fyo, sales);
   const accounts = await outputVatAccounts(fyo);
+  const left = await leftOf(fyo, sales, accounts);
   const found: SaleAcross[] = [];
   let total = fyo.pesa(0);
   for (const r of sales) {
@@ -231,14 +262,10 @@ async function acrossOf(
     });
   }
   if (!found.length) return null;
-  found.sort((a, b) =>
-    a.invoiceDate === b.invoiceDate
-      ? a.name < b.name
-        ? -1
-        : 1
-      : a.invoiceDate < b.invoiceDate
-      ? -1
-      : 1
+  found.sort(
+    (a, b) =>
+      a.invoiceDate.localeCompare(b.invoiceDate) ||
+      a.name.localeCompare(b.name, 'en', { numeric: true })
   );
   return {
     count: found.length,
@@ -272,7 +299,7 @@ async function invoicedLater(fyo: Fyo, from: string, to: string, out: Row[]) {
         ordersOf(lines)
       )
     ),
-    ...(await statedSales(fyo)),
+    ...(await statedSales(fyo, from, to)),
   ];
   const sales = [
     ...(await inParts(fyo, SalesInvoice, INVOICE, 'backReference', shipped)),
@@ -395,8 +422,10 @@ async function notInvoiced(
   const rows = open
     .filter((r) => found.has(text(r.name)))
     .map((r) => ({ name: text(r.name), party: text(r.party), date: dayOf(r) }))
-    .sort((a, b) =>
-      a.date + a.name.padStart(20) < b.date + b.name.padStart(20) ? -1 : 1
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.name.localeCompare(b.name, 'en', { numeric: true })
     );
   return rows.length
     ? { count: rows.length, shipments: rows.slice(0, NAMED) }
@@ -567,9 +596,9 @@ const namesOf = (rows: { name: string; at: string }[], count: number) =>
     .slice(0, 20)
     .map((r) => `${r.name} (${dmy(r.at)})`)
     .join(', ') + (count > 20 ? `, and ${count - 20} more` : '');
-const salesNames = (x: SalesAcross) =>
+const salesNames = (x: SalesAcross, at: 'invoiceDate' | 'delivered') =>
   namesOf(
-    x.sales.map((r) => ({ name: r.name, at: r.invoiceDate })),
+    x.sales.map((r) => ({ name: r.name, at: r[at] })),
     x.count
   );
 
@@ -582,8 +611,9 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
         x.invoicedLater.count
       }, with ${x.invoicedLater.vat} ${
         x.invoicedLater.currency
-      } of VAT (${salesNames(
-        x.invoicedLater
+      } of VAT after credit notes (invoice dates: ${salesNames(
+        x.invoicedLater,
+        'invoiceDate'
       )}). This return doesn't have that VAT; the return for the invoice's period does.`
     );
   if (x.deliveredEarlier)
@@ -592,7 +622,10 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
         x.deliveredEarlier.count
       }, with ${x.deliveredEarlier.vat} ${
         x.deliveredEarlier.currency
-      } of VAT (${salesNames(x.deliveredEarlier)}). This return has that VAT.`
+      } of VAT after credit notes (delivery days: ${salesNames(
+        x.deliveredEarlier,
+        'delivered'
+      )}). This return has that VAT.`
     );
   if (out.length)
     out.push(
@@ -600,10 +633,10 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
     );
   if (x.notInvoiced)
     out.push(
-      `Delivered in this period and not invoiced yet: ${namesOf(
+      `Delivered in this period, and Pacioli finds no posted invoice for them: ${namesOf(
         x.notInvoiced.shipments.map((r) => ({ name: r.name, at: r.date })),
         x.notInvoiced.count
-      )}. Their VAT is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
+      )}. First look for an invoice to that customer for these goods that isn't linked to the shipment (made by hand or imported), or that is still a draft, and don't draft a second one. If there is a posted one, its VAT is on the return for the invoice's date. If there is none, the VAT is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
     );
   out.push('No figure is changed.');
   return out.join(' ');

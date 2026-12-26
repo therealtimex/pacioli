@@ -1005,13 +1005,27 @@ export default language({
     'vatReturn.cutKept':
       'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only.',
     'vatReturn.invoicedLater':
-      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
+      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
     'vatReturn.deliveredEarlier':
-      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT ({names}). This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
+      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT after credit notes ({names}). This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
     'vatReturn.notInvoiced':
-      'Delivered in this period and not invoiced yet: {names}. Their VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
+      'Delivered in this period, and Pacioli finds no invoice for it: {names}. If there is one, it isn’t linked to the shipment, and its VAT is on the return for the invoice’s date. If there is none, the VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
+    'vatReturn.invoicedLaterMany':
+      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes. This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
+    'vatReturn.deliveredEarlierMany':
+      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT after credit notes. This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
+    'vatReturn.notInvoicedMany':
+      'Delivered in this period, and Pacioli finds no invoice for it: {count} shipments. If there is one, it isn’t linked to the shipment, and its VAT is on the return for the invoice’s date. If there is none, the VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
     'vatReturn.acrossMore':
       'and {count} more',
+    'vatReturn.acrossInvoiced':
+      'invoiced {date}',
+    'vatReturn.acrossDelivered':
+      'delivered {date}',
+    'vatReturn.acrossShow':
+      'Show documents ({count})',
+    'vatReturn.acrossHide':
+      'Hide documents',
     'vatCutRow.showAll':
       'Show all {n}',
     'vatCutRow.fewer':

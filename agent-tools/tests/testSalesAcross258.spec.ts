@@ -103,13 +103,18 @@ async function back(shipment: string, date: string, quantity: number) {
   await ret.sync();
   return post('Shipment', ret.name);
 }
-async function credit(invoice: string, date: string, quantity?: number) {
+async function credit(
+  invoice: string,
+  date: string,
+  quantity?: number,
+  item = 'Ghế 10'
+) {
   const note = await write('create_draft_credit_note', {
     invoiceType: 'SalesInvoice',
     invoice,
     date,
     returnReason: 'trả lại hàng',
-    ...(quantity ? { lines: [{ item: 'Ghế 10', quantity }] } : {}),
+    ...(quantity ? { lines: [{ item, quantity }] } : {}),
   });
   return post('SalesInvoice', note.name);
 }
@@ -204,7 +209,7 @@ test('shipped in February, invoiced in March, at 10 %', async (t) => {
     ],
   });
   t.ok(
-    feb.salesAcross.message.includes(`${draft} (05/03/2027)`) &&
+    feb.salesAcross.message.includes(`invoice dates: ${draft} (05/03/2027)`) &&
       feb.salesAcross.message.includes('It goes on one only'),
     'the agent reads the same'
   );
@@ -224,6 +229,27 @@ test('shipped in February, invoiced in March, at 10 %', async (t) => {
     { ...NOTHING, later: { [draft]: 300000 } },
     'less what was credited'
   );
+  t.end();
+});
+
+test('two rates on one invoice: a credit note takes off its own VAT', async (t) => {
+  const sold = async (day: string) => {
+    const s = await write('create_draft_shipment', {
+      party: CUSTOMER,
+      date: '2026-08-29',
+      items: [goods('Ghế 10', 1), goods('Sách 0', 9)].map((g) => ({
+        ...g,
+        location: LOCATION,
+      })),
+    });
+    return bill(await post('Shipment', s.name), day);
+  };
+  const [books, chair] = [await sold('2026-09-02'), await sold('2026-09-03')];
+  await credit(books, '2026-09-05', 9, 'Sách 0');
+  await credit(chair, '2026-09-05', 1);
+  const left = { [books]: 100000 };
+  t.deepEqual(await named('2026-08'), { ...NOTHING, later: left });
+  t.deepEqual(await named('2026-09'), { ...NOTHING, earlier: left });
   t.end();
 });
 

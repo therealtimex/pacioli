@@ -215,7 +215,7 @@ export interface SaleAcross {
   name: string;
   party: string;
   invoiceDate: string;
-  /** The last day some of it was delivered, in the period asked about. */
+  /** The last day some of it was delivered: in the period, or before it. */
   delivered: string;
   vat: string;
 }
