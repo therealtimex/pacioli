@@ -2597,7 +2597,7 @@ export default language({
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Konta jeszcze się nie zgadzają z plikiem {file} od {from} do {day}, porównanie z {compared}. Pacioli nie zna przyczyny różnic; sprawdź każdą z księgowym.',
     'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
-      'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}, poza zaokrągleniami: importu albo starego programu, którego zestawienie jest w pełnych dongach. Przy każdym koncie poniżej podano, które to.',
+      'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}, poza zaokrągleniami: importu, starego programu albo obu; stare zestawienie jest w pełnych dongach. Przy każdym koncie poniżej podano, które to.',
     'oldBooks.rounding.import':
       'Zaokrąglone przez import: {amount}',
     'oldBooks.rounding.oldBooks':
@@ -2634,6 +2634,8 @@ export default language({
       'Import przeniósł już {amount} z {from} na {to}. W tym okresie ten sam zapis jest w obu księgach, więc Pacioli ma go dwa razy.',
     'oldBooks.note.apartAtEnd':
       'Na końcu {amount} jest w Pacioli na {to}, a w starych księgach na {from}. Sprawdź, czy należy to do kwoty przeniesionej na początku.',
+    'oldBooks.note.roundedBefore':
+      'To, co zostaje, to mniej niż 1 dong na każdym koncie i tylko w saldach. Mogło to powstać przez zaokrąglenia starego programu we wcześniejszych miesiącach. Aby to sprawdzić, porównaj od {day}, ze starym zestawieniem i starym dziennikiem za te same dni.',
     'oldBooks.summaryPeriod.WITH_JOURNAL':
       'Konta nie zgadzają się jeszcze z plikiem {file} za okres od {from} do {day}, porównanie z {compared}. Zapisy, które się różnią, są poniżej; omów każdy z księgowym.',
     'oldBooks.giveJournal':

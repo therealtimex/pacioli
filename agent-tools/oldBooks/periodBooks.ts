@@ -29,6 +29,8 @@ export interface PeriodBooks
   rounding: Map<string, Rounded>;
   /** The books open on its first day, with nothing before it. */
   isStart: boolean;
+  /** The day of the last posted opening entry up to then. */
+  opensOn: string | null;
   /** Documents of these days that aren't posted; the first names. */
   drafts: { count: number; names: string[] };
   /** What is posted in these days, but the opening, by document. */
@@ -113,6 +115,11 @@ export async function periodBooks(
     })),
     rounding: sumOf(rounding),
     isStart: start.entries.some((e) => e.isPosted) && !start.before,
+    opensOn: entries.reduce<string | null>(
+      (last, { isOpening, date }) =>
+        isOpening && date <= from && date > (last ?? '') ? date : last,
+      null
+    ),
     ...(await documentsOf(fyo, from, to)),
     posted: [...byDocument.values()].map(([first, ...more]): PostedEntry => {
       const lines: PostedEntry['lines'] = new Map();

@@ -165,6 +165,8 @@ export interface OldBooksPeriod extends OldBooksCommon {
   differences: OldBooksPeriodLine[];
   rounded: OldBooksPeriodLine[];
   balancesAgree: boolean;
+  /** What is left can be the old software's rounding of earlier days. */
+  roundedBefore?: { compareFrom: string } | null;
   bothSides: {
     code: string;
     at: 'opening' | 'closing';

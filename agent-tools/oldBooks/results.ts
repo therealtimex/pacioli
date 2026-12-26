@@ -4,7 +4,7 @@
  * was taken for, or when the books aren't ready: nothing is kept then.
  */
 import type { Fyo } from 'fyo';
-import { isFiscalYearStartOn } from 'models/fiscalYear';
+import { fiscalYearStartOn, isFiscalYearStartOn } from 'models/fiscalYear';
 import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { companyDecimals } from '../tools/imports';
@@ -14,7 +14,11 @@ import { Line, Move, compareOpening } from './compareOpening';
 import { MEASURES, PeriodLine, Together, comparePeriod } from './comparePeriod';
 import { FileProblem, OldFile, readOldFile } from './file';
 import { OldJournal, readOldJournal } from './journal';
-import { OldRounding, withOldRounding } from './oldRounding';
+import {
+  OldRounding,
+  canBeOfEarlierDays,
+  withOldRounding,
+} from './oldRounding';
 import { PeriodBooks, periodBooks } from './periodBooks';
 
 export interface ForeignGiven {
@@ -443,6 +447,11 @@ export async function periodResult(
   const { period: c, byAccount }: OldRounding = causes
     ? withOldRounding(compared, causes, file)
     : { period: compared, byAccount: new Map() };
+  // Where a longer comparison could show the rounding of the days before.
+  const yearStart = await fiscalYearStartOn(fyo, from);
+  const first =
+    books.opensOn && books.opensOn > yearStart ? books.opensOn : yearStart;
+  const isOfBefore = first < from && canBeOfEarlierDays(c, file);
   // The balances at its end, as those with which the next day opens.
   const foreign = foreignOf(
     await openingBooks(fyo, dayAt(to, 1)),
@@ -459,6 +468,8 @@ export async function periodResult(
       rounded: c.rounded.map(periodLineOut),
       /** Every opening and closing agrees, apart from rounding. */
       balancesAgree: c.balancesAgree,
+      /** What is left can be the old software's rounding before these days. */
+      roundedBefore: isOfBefore ? { compareFrom: first } : null,
       columnsReversed: c.isReversed,
       bothSides: c.bothSides.map((b) => ({
         code: b.code,

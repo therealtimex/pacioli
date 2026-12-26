@@ -7,7 +7,13 @@
  * account, rounded to a whole amount, is the trial balance's figure. Any other
  * rest stays without a cause, however small.
  */
-import { Units, ZERO, roundHalfAwayFromZero } from '../decimal';
+import {
+  Units,
+  ZERO,
+  abs,
+  parseUnits,
+  roundHalfAwayFromZero,
+} from '../decimal';
 import { isMemo } from './beside';
 import type { Causes, Sides } from './causes';
 import {
@@ -39,13 +45,8 @@ export function withOldRounding(
   const byAccount = new Map<string, Sides>();
   if (!file.isWhole) return { period, byAccount };
 
-  // One figure of the file for one account here. A code that an import changed
-  // or joined has a sum of figures, each rounded by itself.
-  const isChanged = new Set(
-    [...period.moves, ...period.together.flatMap((g) => g.moves)].flatMap(
-      (m) => [m.from, m.to]
-    )
-  );
+  // One figure of the file behind the account. Two of them, as where an import
+  // changed a code to one that was in use, are each rounded by themselves.
   const leaves = file.rows.filter(
     (r) => !isMemo(r.code) && !file.hierarchy.parents.has(r.code)
   );
@@ -58,12 +59,7 @@ export function withOldRounding(
   const shown = new Map<string, Partial<Record<Measure, Units>>>();
   for (const r of leaves) {
     const { code } = r;
-    if (
-      period.codeOf(code) !== code ||
-      counted.get(code) !== 1 ||
-      isChanged.has(code)
-    )
-      continue;
+    if (period.codeOf(code) !== code || counted.get(code) !== 1) continue;
     const rest = rests.get(code) ?? { debit: ZERO, credit: ZERO };
     const debit = roundedBy(r.periodDr + rest.debit, r.periodDr);
     const credit = roundedBy(r.periodCr + rest.credit, r.periodCr);
@@ -89,4 +85,28 @@ export function withOldRounding(
     }
   );
   return { period: { ...period, ...outcomeOf(lines, file) }, byAccount };
+}
+
+/**
+ * What is left can be the old software's rounding of earlier days: less than 1
+ * for each account, and in the balances only. The file has such an opening
+ * balance whole, so these days can't show it; from the start of the year can.
+ */
+export function canBeOfEarlierDays(
+  { outcome, differences }: Pick<Period, 'outcome' | 'differences'>,
+  file: Pick<OldFile, 'isWhole'>
+): boolean {
+  const one = parseUnits('1')!;
+  const rest = (l: PeriodLine, m: Measure) => l.figures[m]?.rest ?? ZERO;
+  return (
+    file.isWhole &&
+    outcome === 'DOES_NOT_MATCH' &&
+    differences.every(
+      (l) =>
+        rest(l, 'debit') === ZERO &&
+        rest(l, 'credit') === ZERO &&
+        abs(rest(l, 'opening')) < one &&
+        abs(rest(l, 'closing')) < one
+    )
+  );
 }

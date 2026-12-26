@@ -742,6 +742,7 @@ const roundedInBoth = (): OldBooksComparison => {
     outcome: 'MATCHES_APART_FROM_ROUNDING',
     differences: [],
     rounded: [line],
+    roundedBefore: { compareFrom: '2027-01-01' },
     causes,
   };
 };
@@ -772,9 +773,13 @@ test('309: whose rounding it is, and what is left', async (t) => {
   const page = await section(oldBooksOf(roundedInBoth()));
   t.ok(page.text('old-books-result').includes('or that of the old software'));
   t.deepEqual(all(page, 'old-books-part').map(flat), [
-    'Rounded by the import: -0.8',
-    'Rounded by the old software: -0.2',
+    'Rounded by the import: −0.8',
+    'Rounded by the old software: −0.2',
   ]);
+  t.ok(
+    page.text('old-books-notes').includes('To see it, compare from '),
+    'the way on'
+  );
   const rest = page.text('old-books-rest');
   t.ok(rest.includes('Only rounding. The old trial balance'), rest);
   t.ok(rest.includes('6422, Debit: the journal has 0.2 less.'), rest);
@@ -802,7 +807,7 @@ test('309: whose rounding it is, and what is left', async (t) => {
     })
   );
   t.ok(
-    mixed.text('old-books-differences').includes('The rest: -500'),
+    mixed.text('old-books-differences').includes('The rest: −500'),
     'the rest beside them'
   );
   const both = mixed.text('old-books-rest');
@@ -817,7 +822,7 @@ test('309: whose rounding it is, and what is left', async (t) => {
     })
   );
   t.ok(
-    plain.text('old-books-differences').includes('Rounded by the import: -0.8'),
+    plain.text('old-books-differences').includes('Rounded by the import: −0.8'),
     'the import’s part is named without a journal too'
   );
   plain.unmount();

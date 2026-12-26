@@ -13,7 +13,11 @@ import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
+import { formatUnits, parseUnits } from '../decimal';
 import { invokeAgentTool } from '../invoke';
+import { comparePeriod } from '../oldBooks/comparePeriod';
+import { readOldFile } from '../oldBooks/file';
+import { canBeOfEarlierDays, withOldRounding } from '../oldBooks/oldRounding';
 import { setSourcesDir } from '../sources/store';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-rounding-'));
@@ -71,12 +75,15 @@ async function company(posted: number) {
   });
   for (const { name } of [drafts[0], ...documents.slice(0, posted)])
     await ((await fyo.doc.getDoc('JournalEntry', name)) as any).submit();
-  const compare = (trialBalance: string, journal: string | null = JOURNAL) =>
+  const compare = (
+    trialBalance: string,
+    journal: string | null = JOURNAL,
+    days = { fromDate: DAY, toDate: '2027-01-31' }
+  ) =>
     write('compare_old_trial_balance', {
       trialBalance,
       fileName: 'CDSPS 01-2027.csv',
-      fromDate: DAY,
-      toDate: '2027-01-31',
+      ...days,
       ...(journal ? { journal, journalFileName: 'NKC 2027.csv' } : {}),
     });
   return { fyo, compare };
@@ -146,6 +153,145 @@ test('309 rounding: the journal’s totals, rounded, are the old figures', async
     'a file that isn’t in whole amounts doesn’t round'
   );
   await fyo.close();
+});
+
+const u = (n: string) => parseUnits(n)!;
+/** `rests`: the journal less the file, on the credit side. */
+function rounded(
+  file: string,
+  here: [code: string, opening: string, credit: string][],
+  rests: [code: string, credit: string][],
+  moves: { from: string; to: string; amount: null }[] = []
+) {
+  const old = readOldFile(file, new Map());
+  const period = comparePeriod({
+    file: old,
+    pacioli: here.map(([code, opening, credit]) => ({
+      code,
+      name: code,
+      parent: null,
+      opening: u(opening),
+      debit: u('0'),
+      credit: u(credit),
+    })),
+    moves,
+    rounding: new Map(),
+    isStart: false,
+    decimals: 2,
+  });
+  const none = { debit: u('0'), credit: u('0') };
+  const { period: now, byAccount } = withOldRounding(
+    period,
+    {
+      accounts: rests.map(([code, credit]) => ({
+        code,
+        explained: none,
+        rest: { debit: u('0'), credit: u(credit) },
+      })),
+    },
+    old
+  );
+  return {
+    outcome: now.outcome,
+    parts: [...now.differences, ...now.rounded].flatMap((l) =>
+      (['credit', 'closing'] as const).map((m) => {
+        const f = l.figures[m];
+        return `${l.code} ${m} ${f?.oldRounding ? 'old' : 'none'} ${
+          f ? formatUnits(f.rest, 2) : 'agrees'
+        }`;
+      })
+    ),
+    accounts: [...byAccount.keys()],
+  };
+}
+
+test('309 rounding: an opening balance counts for the closing one', (t) => {
+  const file = '1111,Tiền mặt,5000,,,1,4999,\n4111,Vốn góp,,5000,,,,5000';
+  t.deepEqual(
+    rounded(
+      file,
+      [
+        ['1111', '5000', '0.6'],
+        ['4111', '-5000', '0'],
+      ],
+      [['1111', '-0.4']]
+    ),
+    {
+      outcome: 'MATCHES_APART_FROM_ROUNDING',
+      parts: ['1111 credit old 0.00', '1111 closing old 0.00'],
+      accounts: ['1111'],
+    }
+  );
+  t.end();
+});
+
+test('309 rounding: two old accounts behind one figure aren’t named', (t) => {
+  const file = '4118,Quỹ,,,,1,,1\n441,Nguồn vốn,,,,1,,1';
+  const r = rounded(
+    file,
+    [['4118', '0', '1.6']],
+    [['4118', '-0.4']],
+    [{ from: '441', to: '4118', amount: null }]
+  );
+  t.equal(r.outcome, 'DOES_NOT_MATCH');
+  t.deepEqual(r.accounts, [], JSON.stringify(r.parts));
+  t.end();
+});
+
+test('309 rounding: the month after, and the way on', async (t) => {
+  const { fyo, compare } = await company(3);
+  const FEB = { fromDate: '2027-02-01', toDate: '2027-02-28' };
+  /** February without a movement, as the old software prints it. */
+  const feb = (cost: string, owed: string) =>
+    [
+      '1111,Tiền mặt,4500,,,,4500,',
+      `3388,Phải trả khác,,${owed},,,,${owed}`,
+      '4111,Vốn góp,,5000,,,,5000',
+      `6422,Chi phí QLDN,${cost},,,,${cost},`,
+    ].join('\n');
+  const c = await compare(feb('2000501', '2000001'), JOURNAL, FEB);
+  t.equal(c.outcome, 'DOES_NOT_MATCH', 'these days don’t show it');
+  t.ok(partsIn(c).includes('6422 opening: -0.80, none, -0.20'));
+  t.deepEqual(c.roundedBefore, { compareFrom: DAY });
+
+  const off = await compare(feb('2000503', '2000003'), JOURNAL, FEB);
+  t.equal(off.roundedBefore, null, 'more than rounding can do');
+
+  const both = await compare(sheet('2000501', '2000001'), JOURNAL, {
+    ...FEB,
+    fromDate: DAY,
+  });
+  t.equal(both.outcome, 'MATCHES_APART_FROM_ROUNDING', 'from that day it is');
+  t.equal(both.roundedBefore, null);
+  const start = await compare(sheet('2000501', '2000001'), null);
+  t.equal(start.roundedBefore, null, 'nothing is before the first day');
+  await fyo.close();
+});
+
+test('309 rounding: what can come from earlier days', (t) => {
+  const can = (rests: Record<string, string>, isWhole = true) =>
+    canBeOfEarlierDays(
+      {
+        outcome: 'DOES_NOT_MATCH',
+        differences: [
+          {
+            figures: Object.fromEntries(
+              Object.entries(rests).map(([m, rest]) => [m, { rest: u(rest) }])
+            ),
+          },
+        ] as any,
+      },
+      { isWhole }
+    );
+  t.ok(can({ opening: '-0.2', closing: '-0.2' }));
+  // Old balance 0.4, printed 0; with 0.2 more it is printed 1.
+  t.ok(can({ closing: '-0.8' }), 'only the closing one was rounded up');
+  t.notOk(can({ opening: '-1', closing: '-1' }), 'a whole đồng');
+  t.notOk(can({ opening: '0.2', closing: '-1' }));
+  t.notOk(can({ debit: '0.2', closing: '0.2' }), 'a movement differs');
+  t.notOk(can({ credit: '0.2', closing: '-0.2' }));
+  t.notOk(can({ opening: '0.2', closing: '0.2' }, false), 'not in whole đồng');
+  t.end();
 });
 
 test('309 rounding: beside another cause, only its own part', async (t) => {

@@ -193,6 +193,12 @@ const notes = computed(() => {
   if (x.kind === 'period') {
     if (x.outcome === 'DOES_NOT_MATCH' && x.balancesAgree)
       out.push(t('oldBooks.note.balancesAgree'));
+    if (x.roundedBefore)
+      out.push(
+        t('oldBooks.note.roundedBefore', {
+          day: day(x.roundedBefore.compareFrom),
+        })
+      );
   }
   if (x.kind === 'opening' && x.notClosed.length)
     out.push(t('oldBooks.note.notClosed', { codes: x.notClosed.join(', ') }));

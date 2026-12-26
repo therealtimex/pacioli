@@ -2425,7 +2425,7 @@ export default language({
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. Pacioli doesn’t know the cause of a difference; look at each one with your accountant.',
     'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
-      'The accounts match the file {file} from {from} to {day}, compared on {compared}, apart from rounding: the import’s, or that of the old software, whose trial balance is in whole đồng. Each account below says which.',
+      'The accounts match the file {file} from {from} to {day}, compared on {compared}, apart from rounding: the import’s, that of the old software, or both; its trial balance is in whole đồng. Each account below says which.',
     'oldBooks.rounding.import':
       'Rounded by the import: {amount}',
     'oldBooks.rounding.oldBooks':
@@ -2462,6 +2462,8 @@ export default language({
       'The import had already put {amount} of {from} on {to}. In this period the same entry stands in both books, so Pacioli has it twice.',
     'oldBooks.note.apartAtEnd':
       'At the end, {amount} is on {to} in Pacioli and on {from} in the old books. Check that this belongs to the amount moved at the start.',
+    'oldBooks.note.roundedBefore':
+      'What is left is less than 1 đồng for each account, and only in the balances. The old software’s rounding in earlier months can do that. To see it, compare from {day}, with the old trial balance and the old journal for the same days.',
     'oldBooks.summaryPeriod.WITH_JOURNAL':
       'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. The entries that differ are below; look at each one with your accountant.',
     'oldBooks.giveJournal':

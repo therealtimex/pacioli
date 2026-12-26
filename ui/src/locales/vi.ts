@@ -2353,7 +2353,7 @@ export default language({
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Pacioli không biết nguyên nhân chênh lệch; hãy xem từng khoản cùng kế toán của bạn.',
     'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
-      'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}, ngoại trừ phần làm tròn: do khi nhập, hoặc do phần mềm cũ, vì bảng cân đối cũ chỉ ghi số tròn đồng. Từng tài khoản bên dưới ghi rõ phần nào.',
+      'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}, chỉ còn chênh lệch do làm tròn: khi nhập vào Pacioli, trong phần mềm cũ, hoặc cả hai, vì bảng cân đối cũ chỉ ghi số tròn đồng. Từng tài khoản bên dưới ghi rõ là do đâu.',
     'oldBooks.rounding.import':
       'Làm tròn khi nhập: {amount}',
     'oldBooks.rounding.oldBooks':
@@ -2390,6 +2390,8 @@ export default language({
       'Lúc chuyển dữ liệu, {amount} của {from} đã được đưa vào {to}. Trong kỳ này, bút toán đó lại có ở cả hai sổ, nên Pacioli ghi nhận hai lần.',
     'oldBooks.note.apartAtEnd':
       'Cuối kỳ, {amount} nằm ở {to} trong Pacioli nhưng ở {from} trong sổ cũ. Hãy kiểm tra xem khoản này có thuộc số đã chuyển lúc bắt đầu không.',
+    'oldBooks.note.roundedBefore':
+      'Phần còn lại chưa đến 1 đồng ở mỗi tài khoản và chỉ nằm ở số dư. Có thể do phần mềm cũ làm tròn ở các tháng trước. Để biết rõ, hãy đối chiếu từ ngày {day}, với bảng cân đối cũ và nhật ký cũ của cùng những ngày đó.',
     'oldBooks.summaryPeriod.WITH_JOURNAL':
       'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Các bút toán khác nhau nằm bên dưới; hãy xem từng bút toán cùng kế toán.',
     'oldBooks.giveJournal':
