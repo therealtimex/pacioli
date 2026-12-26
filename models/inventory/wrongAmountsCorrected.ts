@@ -314,7 +314,9 @@ function ofLine(
   entries: Entry[],
   all: WrongAmounts[],
   /** Those for others of its goods: see `Corrected.kin`. */
-  kin: Entry[] = []
+  kin: Entry[] = [],
+  /** Too much for another receipt: see `tooMany`. */
+  spare: Entry[] = []
 ) {
   const out: Corrected = {
     done: false,
@@ -536,6 +538,7 @@ function ofLine(
     (e) =>
       ![...its, ...evened].includes(e) &&
       (kin.includes(e) ||
+        spare.includes(e) ||
         (free.includes(e) && !has(e, [...own, ...shared]) && isForThese(e)))
   );
   // Several receipts off by as much: which of them it is for, nobody can say.
@@ -616,6 +619,20 @@ function ofLine(
   return { out, fits, oppositeOf };
 }
 
+/**
+ * Entries that a receipt has only through another entry's number ("same as
+ * JV-1001") while its entries leave 3389 off: each can be meant for another
+ * receipt that is off by as much.
+ */
+const tooMany = (lines: { out: Corrected }[], entries: Entry[]): Entry[] => {
+  const named = new Set(
+    lines.flatMap(({ out }) =>
+      (out.off ?? []).flatMap((o) => o.entries.map((e) => e.name))
+    )
+  );
+  return entries.filter((e) => !e.documents.length && named.has(e.name));
+};
+
 /** What `entries` leave of each line; `all`: the lines found with it. */
 export function correctedAll(
   fyo: Fyo,
@@ -634,6 +651,7 @@ export function correctedAll(
   );
   const names = new Set(entries.map((e) => e.name));
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimalsOf(fyo) / 2;
+  const spare = tooMany(first, entries);
   const each = first.map((x) => {
     const its = entries.filter(
       (e) =>
@@ -648,8 +666,8 @@ export function correctedAll(
     const all_ = [...its, ...more].sort(byDate);
     const { left } = withoutTakenBack(all_, names, isZero);
     const kin = its.filter((e) => left.includes(e));
-    return kin.length
-      ? { line: x.line, ...ofLine(fyo, x.line, entries, all, kin) }
+    return kin.length || (spare.length && x.line.open.length)
+      ? { line: x.line, ...ofLine(fyo, x.line, entries, all, kin, spare) }
       : x;
   });
   const wanted = each.flatMap((x) => x.out.possible);

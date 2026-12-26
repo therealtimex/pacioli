@@ -151,6 +151,32 @@ test('the opposite is named where the stock is still wrong too', async (t) => {
   await closeAll();
 });
 
+test("an entry that names only the other receipt's", async (t) => {
+  // Its one number leads to E1, which has its own: so it can be for E3.
+  const [e1, e3] = await receipts(2);
+  const one = await numbered(e1);
+  t.ok((await of(e3)).isAsked, 'before it, the entry is asked for');
+  const two = await bare(e3, OFF, `same as ${one}`);
+  const said = await isCautious(t, e3, 'E3', [two]);
+  t.deepEqual(said.possible, [two], 'offered where it is missing');
+  await isCautious(t, e1, 'E1', [one, two]);
+  // The accountant gives it E3's number instead.
+  await (await e1.g.fyo.doc.getDoc('JournalEntry', two)).cancel();
+  await numbered(e3);
+  for (const x of [e1, e3]) t.equal((await of(x)).state, 'corrected');
+  await closeAll();
+});
+
+test("what replaces the other receipt's is only for that one", async (t) => {
+  const [e1, e3] = await receipts(2);
+  const one = await numbered(e1);
+  await bare(e1, -OFF, `takes back ${one}`);
+  await bare(e1, OFF, `replaces ${one}`);
+  t.equal((await of(e1)).state, 'corrected');
+  t.ok((await of(e3)).isAsked, 'nothing is too much at E1');
+  await closeAll();
+});
+
 test('three receipts and two entries without a number', async (t) => {
   const all = await receipts(3);
   const one = await bare(all[0], OFF, 'a');
