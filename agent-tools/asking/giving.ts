@@ -275,6 +275,7 @@ export async function giveOut(
       outcome: null,
       outcomeAt: null,
       outcomeBy: null,
+      noReminder: false,
     };
     await writeMessage(fyo, key, message);
     for (const id of message.questions)
@@ -401,7 +402,7 @@ export async function giveAgain(
 /* ---- what became of it ---- */
 
 /** Also while questions are stopped: it says what has happened already. */
-async function settle(
+export async function settle(
   fyo: Fyo,
   number: number,
   outcome: Outcome,

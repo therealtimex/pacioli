@@ -4,7 +4,7 @@
  */
 import test from 'tape';
 import { endOf, phoneOf } from '../asking/address';
-import { tightens } from '../asking/limits';
+import { mayRemind, tightens } from '../asking/limits';
 import {
   AboutDocument,
   AboutLine,
@@ -30,7 +30,10 @@ const line: AboutLine = {
   accountEnd: '4321',
   sentence: 'What was this for?',
 };
-const to = { personName: 'Lan', companyName: 'Sample Co', messageNumber: 12 };
+const to = {
+  ...{ personName: 'Lan', companyName: 'Sample Co', messageNumber: 12 },
+  askedOn: '2026-12-01',
+};
 
 test('310 message: names what was promised, and nothing else', (t) => {
   const named = (parts: object, about: object) =>
@@ -57,7 +60,7 @@ test('310 message: names what was promised, and nothing else', (t) => {
 
 test('310 message: the text, word for word', (t) => {
   t.equal(
-    messageText('en', { ...to, about: [bill] }),
+    messageText('en', { ...to, askedOn: null, about: [bill] }),
     [
       'Hello Lan,',
       'This is the automated bookkeeping assistant of Sample Co. We have a question about:',
@@ -67,14 +70,56 @@ test('310 message: the text, word for word', (t) => {
       'Message 12',
     ].join('\n\n')
   );
-  const vi = messageText('vi', { ...to, about: [bill] });
+  const vi = messageText('vi', { ...to, askedOn: null, about: [bill] });
   t.match(
     vi,
     /Hóa đơn của bên anh\/chị HD-77 ngày 03\/12\/2026, 5\.000\.000 VND/
   );
   t.match(vi, /không xác nhận công nợ của bên nào/);
-  const pl = messageText('pl', { ...to, about: [line] });
+  const pl = messageText('pl', { ...to, askedOn: null, about: [line] });
   t.match(pl, /wydatek 1\u00a0234,50 USD z 04\.12\.2026/);
+  t.end();
+});
+
+test('310 message: the second time says so, and never that somebody owes', (t) => {
+  for (const [lang, said] of [
+    ['en', 'We asked you about this on 1 December 2026 and may have'],
+    ['vi', 'Chúng tôi đã hỏi anh/chị về việc này ngày 01/12/2026 và'],
+    ['pl', 'Pytaliśmy o to 01.12.2026 i mogliśmy przeoczyć'],
+  ] as const) {
+    const second = messageText(lang, { ...to, about: [bill] });
+    const first = messageText(lang, { ...to, askedOn: null, about: [bill] });
+    t.ok(second.includes(said), lang);
+    t.notOk(first.includes(said), `${lang}: not in a first one`);
+    t.equal(
+      second
+        .split('\n\n')
+        .filter((p) => !p.includes(said))
+        .join('\n\n'),
+      first,
+      `${lang}: one line more, nothing else`
+    );
+    t.notOk(/remind|nhắc|ponagl|przypomn/i.test(second), `${lang}: its words`);
+  }
+  t.end();
+});
+
+test('310 limits: two working days before anybody is asked again', (t) => {
+  const week = { weekdays: [1, 2, 3, 4, 5], daysOff: ['2026-06-17'] };
+  const may = (asked: string, today: string, of = week) =>
+    mayRemind(of, asked, today);
+  // 2026-06-15 is a Monday.
+  t.notOk(may('2026-06-15', '2026-06-15'), 'the same day');
+  t.notOk(may('2026-06-15', '2026-06-16'), 'one day');
+  t.notOk(may('2026-06-15', '2026-06-17'), 'a day off counts for nothing');
+  t.ok(may('2026-06-15', '2026-06-18'));
+  t.notOk(may('2026-06-19', '2026-06-22'), 'Friday to Monday is one');
+  t.ok(may('2026-06-19', '2026-06-23'));
+  t.ok(
+    may('2026-06-19', '2026-06-21', { weekdays: [6, 7], daysOff: [] }),
+    'by the owner’s weekdays'
+  );
+  t.notOk(may('2026-06-19', '2026-06-01'), 'a clock moved back');
   t.end();
 });
 

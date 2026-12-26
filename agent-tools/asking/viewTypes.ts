@@ -110,6 +110,8 @@ export type AskedField =
   | 'accountEnd'
   | 'readyQuestion'
   | 'sentence'
+  /** In a reminder. */
+  | 'askedOn'
   | 'messageNumber';
 
 /** A person entered, before the owner approves them. */

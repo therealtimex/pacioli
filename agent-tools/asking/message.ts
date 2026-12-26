@@ -38,6 +38,8 @@ export interface MessageParts {
   personName: string;
   companyName: string;
   messageNumber: number;
+  /** A reminder: the day of the message before, YYYY-MM-DD. */
+  askedOn?: string | null;
   about: AboutDocument[] | AboutLine[];
 }
 
@@ -52,6 +54,7 @@ export const FIELDS_OF: Record<'party' | 'company', AskedField[]> = {
     'documentDate',
     'amount',
     'readyQuestion',
+    'askedOn',
     'messageNumber',
   ],
   company: [
@@ -61,6 +64,7 @@ export const FIELDS_OF: Record<'party' | 'company', AskedField[]> = {
     'direction',
     'accountEnd',
     'sentence',
+    'askedOn',
     'messageNumber',
   ],
 };
@@ -73,6 +77,8 @@ interface Words {
   ours: (number: string) => string;
   line: Record<'in' | 'out', (amount: string, day: string) => string>;
   account: (end: string) => string;
+  /** Never "remind": beside an invoice that reads as asking for payment. */
+  asked: (day: string) => string;
   answer: string;
   closing: string;
   number: (n: number) => string;
@@ -106,6 +112,8 @@ const WORDS: Record<AskLanguage, Words> = {
       out: (a, d) => `${a} paid out on ${d}`,
     },
     account: (e) => `our account ending in ${e}`,
+    asked: (d) =>
+      `We asked you about this on ${d} and may have missed your answer.`,
     answer: 'Please answer in this conversation.',
     closing:
       "This is not a request to pay and doesn't confirm what anyone owes. Your answer approves nothing.",
@@ -133,6 +141,8 @@ const WORDS: Record<AskLanguage, Words> = {
       out: (a, d) => `${a} chi ngày ${d}`,
     },
     account: (e) => `tài khoản của chúng tôi có số cuối ${e}`,
+    asked: (d) =>
+      `Chúng tôi đã hỏi anh/chị về việc này ngày ${d} và có thể đã bỏ sót câu trả lời.`,
     answer: 'Vui lòng trả lời ngay trong cuộc trò chuyện này.',
     closing:
       'Đây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của anh/chị không phải là phê duyệt.',
@@ -160,6 +170,7 @@ const WORDS: Record<AskLanguage, Words> = {
       out: (a, d) => `wydatek ${a} z ${d}`,
     },
     account: (e) => `nasze konto o końcówce ${e}`,
+    asked: (d) => `Pytaliśmy o to ${d} i mogliśmy przeoczyć Państwa odpowiedź.`,
     answer: 'Prosimy o odpowiedź w tej rozmowie.',
     closing:
       'To nie jest wezwanie do zapłaty i nie potwierdza niczyjego długu. Państwa odpowiedź niczego nie zatwierdza.',
@@ -221,6 +232,7 @@ export function messageText(lang: AskLanguage, m: MessageParts): string {
     ...items.map(
       (a, i) => `${several ? `${i + 1}. ` : ''}${aboutIn(w, a)}\n${a.sentence}`
     ),
+    ...(m.askedOn ? [w.asked(dayIn(w, m.askedOn))] : []),
     w.answer,
     w.closing,
     w.number(m.messageNumber),

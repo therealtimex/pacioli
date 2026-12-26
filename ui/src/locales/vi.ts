@@ -7253,6 +7253,8 @@ export default language({
       'một trong những câu hỏi bên dưới',
     'asking.field.sentence':
       'một câu do trợ lý viết',
+    'asking.field.askedOn':
+      'ngày đã hỏi trước đó',
     'asking.field.messageNumber':
       'số của tin nhắn',
     'asking.messages':

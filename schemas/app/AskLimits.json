@@ -68,6 +68,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "repliesFrom",
+      "label": "Answers Counted From",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
       "fieldname": "changedAt",
       "label": "Changed At",
       "fieldtype": "Data",
@@ -92,7 +98,5 @@
       "readOnly": true
     }
   ],
-  "keywordFields": [
-    "name"
-  ]
+  "keywordFields": ["name"]
 }

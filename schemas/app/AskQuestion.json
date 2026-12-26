@@ -81,6 +81,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "draftLinkedAt",
+      "label": "Draft Linked At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "closedAt",
       "label": "Closed At",
       "fieldtype": "Data",
@@ -93,8 +99,5 @@
       "readOnly": true
     }
   ],
-  "keywordFields": [
-    "name",
-    "referenceName"
-  ]
+  "keywordFields": ["name", "referenceName"]
 }

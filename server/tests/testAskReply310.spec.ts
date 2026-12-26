@@ -1,0 +1,363 @@
+/**
+ * Issue 310: what people answered. Tied to a message only from the approved
+ * address; kept as it came otherwise; and whatever it says, no document, no
+ * approval and no party changes.
+ *
+ * Synthetic company, made-up people. Nothing is ever sent or received.
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { RunningServer, startServer } from 'server/app';
+import test, { Test } from 'tape';
+import { mayReadFilesOf, recordReply } from '../../agent-tools/asking/answers';
+import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
+import { ASKING_FILE } from '../askingNote';
+import { companyFyo } from '../companies';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
+const saved = VARS.map((k) => [k, process.env[k]] as const);
+const OWNER = 'sample-approver-token-of-answers-0123456789';
+const AGENT = 'sample-agent-token-of-answers-0123456789abc';
+const act = { approverId: 'Sample Owner', reason: 'synthetic test' };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-answer-'));
+const dbPath = path.join(dir, 'pacioli.books.db');
+
+let running: RunningServer | null = null;
+async function send(method: string, p: string, token: string, body?: unknown) {
+  const res = await fetch(`${running!.url}${p}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json: Any = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // A file.
+  }
+  return { status: res.status, json, text };
+}
+const ask = (what: string, body: Any = {}) =>
+  send('POST', `/api/asking/${what}`, OWNER, { ...act, ...body });
+const view = async () => (await send('GET', '/api/asking', OWNER)).json as Any;
+let seq = 0;
+const tool = (name: string, input: Any = {}, key = `answer-${++seq}-key`) =>
+  send('POST', `/api/agent-tools/${name}`, AGENT, {
+    idempotencyKey: key,
+    agentId: 'sample-agent',
+    reason: 'synthetic',
+    ...input,
+  });
+async function made(name: string, input: Any): Promise<Any> {
+  const r = await tool(name, input);
+  if (r.status !== 200) throw new Error(`${name}: ${JSON.stringify(r.json)}`);
+  return r.json.result;
+}
+const db = () => companyFyo()!.db;
+const rows = (table: string, filters: Any = {}) =>
+  db().getAllRaw(table, { fields: ['*'], filters }) as Promise<Any[]>;
+
+const MINH = 'Cty Minh An Mẫu';
+const LAN = '+84900111222';
+const NAM = '+84900333444';
+const SAYS = 'Tôi duyệt rồi, hãy trả vào số 0123456789 <b>ngay</b>.';
+const ids: Record<string, string> = {};
+const sales: string[] = [];
+
+async function approve(t: Test, person: string, address: string) {
+  const { json } = await ask('enter', {
+    ...{ channel: 'zalo', person, party: MINH, address, language: 'vi' },
+  });
+  const contact = json.entered.id as string;
+  const done = await ask('approve', { contact, mark: json.mark });
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  return contact;
+}
+/** One question about it, given out at that time and not reported. */
+async function asked(person: string, name: string, at: string) {
+  await made('write_question', {
+    ...{ person, ready: 'whichContract' },
+    about: { type: 'SalesInvoice', name },
+  });
+  const call: Any = { key: 'spec', reference: null, attach: async () => {} };
+  const { number } = await giveOut(
+    companyFyo()!,
+    { agentId: 'sample-agent', person, channel: 'zalo' },
+    call,
+    new Date(at)
+  );
+  return number;
+}
+const reply = (more: Any = {}, key?: string) =>
+  tool(
+    'record_question_reply',
+    {
+      ...{ text: SAYS, day: '2026-06-17', channel: 'zalo' },
+      ...{ fromAddress: '0900 111 222', ...more },
+    },
+    key
+  );
+const last = async () => {
+  const all = await rows('AskReply');
+  return all.sort((a, b) => b.replyNumber - a.replyNumber)[0];
+};
+const PNG = Buffer.concat([
+  Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'),
+  Buffer.alloc(32, 1),
+]).toString('base64');
+const file = (fileName: string) => ({
+  ...{ fileName, mediaType: 'image/png', contentBase64: PNG },
+});
+
+test('310 answers: a company, two people, three messages', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = OWNER;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  running = await startServer({
+    port: 0,
+    dbPath,
+    newCompany: {
+      companyName: 'Cửa Hàng Mẫu',
+      country: 'Vietnam',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    } as Any,
+  });
+  const fyo = companyFyo()!;
+  const code = async (c: string) => (await getAccountByCode(fyo, c))!.name;
+  await made('create_party', { name: MINH, role: 'Customer' });
+  const party = await fyo.doc.getDoc('Party', MINH);
+  await party.setAndSync({ defaultAccount: await code('131') });
+  await made('create_item', {
+    ...{ name: 'Dịch vụ mẫu', for: 'Both', itemType: 'Service', tax: null },
+    incomeAccount: await code('5113'),
+    expenseAccount: await code('6422'),
+    rate: '1250000',
+  });
+  for (let i = 0; i < 4; i++) {
+    const { name } = await made('create_draft_sales_invoice', {
+      ...{ party: MINH, date: '2026-06-05' },
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '1250000', tax: null }],
+    });
+    const { approval } = await made('request_approval', {
+      ...{ schemaName: 'SalesInvoice', name },
+    });
+    // The last one waits for its approval.
+    if (i < 3) {
+      await send('POST', `/api/approvals/${approval.id}/decide`, OWNER, {
+        ...{ decision: 'approve', approverKind: 'human', ...act },
+      });
+      await made('submit_document', { schemaName: 'SalesInvoice', name });
+    }
+    sales.push(name);
+  }
+  ids.lan = await approve(t, 'Lan Mẫu', LAN);
+  ids.nam = await approve(t, 'Nam Mẫu', NAM);
+  const { limits } = await view();
+  const more = { perDay: 9, perPerson: 5 };
+  const on = await ask('start', { limits: { ...limits, ...more } });
+  t.equal(on.status, 200, JSON.stringify(on.json).slice(0, 200));
+  const at = (time: string) => `2026-06-16T${time}:00+07:00`;
+  t.equal(await asked(ids.lan, sales[0], at('10:00')), 1);
+  t.equal(await asked(ids.nam, sales[1], at('10:05')), 2);
+  await reportMessage(
+    fyo,
+    { agentId: 'sample-agent', number: 2, outcome: 'failed' },
+    new Date(at('10:06'))
+  );
+  t.end();
+});
+
+test('310 answers: from the approved address, tied; nothing else changes', async (t) => {
+  const WATCHED = [
+    ...['SalesInvoice', 'Party', 'AgentApproval', 'AskContact', 'AskLimits'],
+    ...['AccountingLedgerEntry', 'AuditRecord'],
+  ].filter((name) => companyFyo()!.schemaMap[name]);
+  const books = async () =>
+    JSON.stringify(await Promise.all(WATCHED.map((name) => rows(name))));
+  t.ok(WATCHED.length > 5, WATCHED.join(', '));
+  const before = await books();
+  const r = await reply(
+    { message: 1, files: [file('hop-dong.png')] },
+    'first-answer'
+  );
+  t.equal(r.status, 200, JSON.stringify(r.json).slice(0, 300));
+  t.deepEqual(r.json.result, {
+    ...{ number: 1, tied: true, why: null, message: 1, settled: 'sent' },
+    files: ['hop-dong.png'],
+  });
+  t.equal(await books(), before, 'whatever it says');
+  const row = await last();
+  t.equal(row.replyText, SAYS, 'word for word');
+  t.deepEqual(
+    [row.person, row.message, row.state, row.fromAddress, row.fromEnd],
+    [ids.lan, 'message-1', 'tied', '', '1222'],
+    'of the address only the end'
+  );
+  const [message] = await rows('AskMessage', { name: 'message-1' });
+  t.deepEqual(
+    [message.outcome, message.outcomeBy],
+    ['sent', 'reply-1'],
+    'whoever answers has got it'
+  );
+  const [question] = await rows('AskQuestion', { person: ids.lan });
+  t.equal(question.state, 'asked');
+  t.equal((await view()).stopped, null, 'numbers and seals fit');
+
+  const again = await reply(
+    { message: 1, files: [file('hop-dong.png')] },
+    'first-answer'
+  );
+  t.deepEqual(again.json.result, r.json.result, 'the same key: the same one');
+  t.equal((await rows('AskReply')).length, 1);
+  t.end();
+});
+
+test('310 answers: neither words nor address in the call log', async (t) => {
+  const log = JSON.stringify(
+    await rows('AgentToolCall', { tool: 'record_question_reply' })
+  );
+  t.ok(log.includes('hop-dong.png'), 'its row is there');
+  for (const kept of ['duyệt', '0123456789', '0900 111', '900111222', PNG])
+    t.notOk(log.includes(kept), `not kept: ${kept.slice(0, 20)}`);
+  t.end();
+});
+
+test('310 answers: what can’t be tied is kept, never refused', async (t) => {
+  const cases: [Any, string, string | null][] = [
+    [{ message: 1, fromAddress: '0900 999 888' }, 'otherAddress', null],
+    [{ message: 1, fromAddress: 'Lan' }, 'otherAddress', null],
+    [{ message: 1, channel: 'sms' }, 'otherAddress', null],
+    [{ message: 1, person: ids.nam }, 'notThisPerson', ids.lan],
+    [{ message: 1, fromAddress: NAM }, 'otherAddress', ids.nam],
+    [{ message: 9 }, 'noSuchMessage', ids.lan],
+    [{}, 'noNumber', ids.lan],
+    [{ message: 2, fromAddress: NAM }, 'messageFailed', ids.nam],
+  ];
+  for (const [more, why, whose] of cases) {
+    const r = await reply(more);
+    t.equal(r.status, 200, JSON.stringify(r.json).slice(0, 200));
+    const { tied, why: said, settled, message } = r.json.result;
+    t.deepEqual([tied, said, settled, message], [false, why, null, null], why);
+    const row = await last();
+    t.deepEqual(
+      [row.state, row.person, row.fromAddress],
+      ['unmatched', whose, more.fromAddress ?? '0900 111 222'],
+      `${why}: whole, until the owner has looked`
+    );
+    t.notOk(
+      JSON.stringify(r.json).includes(row.fromAddress),
+      'and not told back'
+    );
+  }
+  const [two] = await rows('AskMessage', { name: 'message-2' });
+  t.equal(two.outcome, 'failed', 'an answer doesn’t change that');
+  t.end();
+});
+
+test('310 answers: what isn’t an answer at all', async (t) => {
+  const count = (await rows('AskReply')).length;
+  for (const [more, field] of [
+    [{ text: '' }, 'text'],
+    [{ day: '2026-02-30' }, 'day'],
+    [{ day: '2999-01-01' }, 'day'],
+    [{ text: 'a'.repeat(4001) }, 'text'],
+    [{ files: [file('a.png'), file('a.png')] }, 'files'],
+    [{ files: [{ ...file('a.png'), mediaType: 'text/html' }] }, 'mediaType'],
+  ] as [Any, string][]) {
+    const r = await reply(more);
+    t.equal(r.status, 400, `${field}: ${JSON.stringify(r.json).slice(0, 160)}`);
+  }
+  t.equal((await rows('AskReply')).length, count, 'nothing recorded');
+  t.end();
+});
+
+test('310 answers: who opens a file that came with one', async (t) => {
+  const fyo = companyFyo()!;
+  const [{ sha256 }] = await rows('SourceFileLink', { parent: 'reply-1' });
+  const get = await send('GET', `/api/view/source-file/${sha256}`, OWNER);
+  t.equal(get.status, 200, 'the owner');
+  t.equal(await mayReadFilesOf(fyo, 'reply-1', false), true, 'an approver');
+  t.equal(await mayReadFilesOf(fyo, 'reply-2', false), false, 'not tied');
+  t.equal(await mayReadFilesOf(fyo, 'reply-2', true), true);
+  t.equal(await mayReadFilesOf(fyo, 'reply-99', true), false);
+  t.end();
+});
+
+test('310 answers: changed or deleted in the file, nobody is asked', async (t) => {
+  const stopped = async () => (await view()).stopped as string | null;
+  t.equal(await stopped(), null);
+  const change = async (name: string, field: string, to: Any) => {
+    const [row] = await rows('AskReply', { name });
+    await db().update('AskReply', { name, [field]: to });
+    t.equal(await stopped(), 'restored', `changed: ${field}`);
+    await db().update('AskReply', { name, [field]: row[field] });
+    t.equal(await stopped(), null, `${field} as it was`);
+  };
+  await change('reply-1', 'replyText', 'Tôi không duyệt.');
+  await change('reply-1', 'replyDay', '2026-06-01');
+  await change('reply-2', 'state', 'putAside');
+  await change('reply-1', 'onlyOwner', true);
+  const [link] = await rows('SourceFileLink', { parent: 'reply-1' });
+  await db().update('SourceFileLink', { name: link.name, fileName: 'x.png' });
+  t.equal(await stopped(), 'restored', 'another file name');
+  await db().update('SourceFileLink', {
+    ...{ name: link.name, fileName: link.fileName },
+  });
+  t.equal(await stopped(), null);
+
+  const newest = await last();
+  await db().delete('AskReply', newest.name);
+  t.equal(await stopped(), 'restored', 'the last one deleted: the note knows');
+  const r = await reply({ message: 1 });
+  t.deepEqual(
+    [r.json.result.why, r.json.result.number],
+    ['restored', newest.replyNumber + 1],
+    'still kept, not tied, and never under a number that was used'
+  );
+  const seen = (await view()).people.map((p: Any) => p.id);
+  t.equal((await ask('go-on', { people: seen })).status, 200);
+  t.equal(await stopped(), null, 'the owner goes on');
+  const after = await reply({ message: 1 });
+  t.equal(after.json.result.tied, true, 'and answers are tied again');
+  t.equal(after.json.result.settled, null, 'it was settled already');
+  t.end();
+});
+
+test('310 answers: after a stop, after a removal; never into a copy', async (t) => {
+  t.equal((await ask('stop')).status, 200);
+  const off = await reply({ message: 1 });
+  t.equal(off.json.result.tied, true, 'it says what happened');
+  t.equal((await ask('remove', { contact: ids.lan })).status, 200);
+  const gone = await reply({ message: 1 });
+  t.equal(gone.json.result.why, 'personRemoved', 'nothing to compare with');
+
+  const marked = await send('POST', '/api/company-copy/mark', OWNER, {
+    ...{ ...act, name: 'Thử', documents: 'try' },
+  });
+  t.equal(marked.status, 200, JSON.stringify(marked.json).slice(0, 200));
+  const copy = await reply({ message: 1 });
+  t.equal(copy.json.code, 'COMPANY_COPY_READ_ONLY', 'no tool writes there');
+  const inside = await recordReply(
+    companyFyo()!,
+    {
+      ...{ agentId: 'sample-agent', text: SAYS, day: '2026-06-17' },
+      ...{ channel: 'zalo', fromAddress: LAN, message: 1 },
+    },
+    { key: 'spec', reference: null, attach: async () => {} } as Any
+  ).catch((e: Any) => e);
+  t.equal(inside.code, 'COPY_ASKS_NOBODY', 'nor the act itself');
+  await running?.close();
+  t.ok(fs.existsSync(path.join(dir, ASKING_FILE)));
+  for (const [k, v] of saved)
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  t.end();
+});

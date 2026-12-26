@@ -100,14 +100,17 @@
       "readOnly": true
     },
     {
+      "fieldname": "noReminder",
+      "label": "No Reminder",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
       "fieldname": "seal",
       "label": "Seal",
       "fieldtype": "Data",
       "readOnly": true
     }
   ],
-  "keywordFields": [
-    "name",
-    "person"
-  ]
+  "keywordFields": ["name", "person"]
 }

@@ -14,6 +14,13 @@
       "required": true
     },
     {
+      "fieldname": "replyNumber",
+      "label": "Number",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
       "fieldname": "person",
       "label": "Person",
       "fieldtype": "Data",
@@ -22,6 +29,12 @@
     {
       "fieldname": "message",
       "label": "Message",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
       "fieldtype": "Data",
       "readOnly": true
     },
@@ -78,15 +91,42 @@
       "required": true
     },
     {
+      "fieldname": "why",
+      "label": "Why Not Tied",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "seenIn",
+      "label": "Seen In Decisions",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "onlyOwner",
+      "label": "Only for the Owner",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "readAt",
+      "label": "Read by the Owner At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "sourceFiles",
       "label": "Source Files",
       "fieldtype": "Table",
       "readOnly": true,
       "target": "SourceFileLink"
+    },
+    {
+      "fieldname": "seal",
+      "label": "Seal",
+      "fieldtype": "Data",
+      "readOnly": true
     }
   ],
-  "keywordFields": [
-    "name",
-    "person"
-  ]
+  "keywordFields": ["name", "person"]
 }

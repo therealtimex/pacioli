@@ -188,6 +188,8 @@ import {
   recordReadBy,
   type ReaderWho,
 } from './approverHttp';
+import { mayReadFilesOf } from './asking/answers';
+import { REPLY } from './asking/replies';
 import { forViewer, noGrantsWords } from './tools/grants';
 import {
   assertSessionVisible,
@@ -5210,7 +5212,14 @@ export async function handleSourceFileRequest(
       route: 'source-file',
       path: `/api/view/source-file/${sha}`,
     });
-    const records = await linksWithHash(fyo, sha);
+    const records: Awaited<ReturnType<typeof linksWithHash>> = [];
+    // Issue 310: a file that came with an answer, unless it is on a document.
+    for (const r of await linksWithHash(fyo, sha))
+      if (
+        r.schemaName !== REPLY ||
+        (await mayReadFilesOf(fyo, r.name, who.kind === 'owner'))
+      )
+        records.push(r);
     // Lead tools-task r8: also the version a live approval signed, after the
     // draft's file was replaced, so the approver can compare the two.
     const approved = records.length ? null : await approvedSourceFile(fyo, sha);

@@ -27,10 +27,11 @@ const memory: NoteMemory = {
     }
     const n = JSON.parse(text) as Partial<Record<string, unknown>> | null;
     if (n && isCount(n.acts) && isCount(n.lastMessage))
-      if (typeof n.stopped === 'boolean')
+      if (isCount(n.lastReply) && typeof n.stopped === 'boolean')
         return {
           acts: n.acts,
           lastMessage: n.lastMessage,
+          lastReply: n.lastReply,
           stopped: n.stopped,
         };
     throw new Error(`${ASKING_FILE} doesn't say what the owner did last`);
@@ -66,7 +67,10 @@ const memory: NoteMemory = {
 export function newAskingNote(id: string): void {
   const file = besideCompanyFile(id, ASKING_FILE);
   if (file && fs.existsSync(file))
-    memory.write(id, { acts: 0, lastMessage: 0, stopped: true });
+    memory.write(id, {
+      ...{ acts: 0, lastMessage: 0, lastReply: 0 },
+      stopped: true,
+    });
 }
 
 /** The server keeps it; outside a server nothing is remembered. */

@@ -68,3 +68,33 @@ export const tightens = (now: AskLimitValues, to: AskLimitValues): boolean =>
   to.to <= now.to &&
   to.weekdays.every((d) => now.weekdays.includes(d)) &&
   now.daysOff.every((d) => to.daysOff.includes(d));
+
+const WAIT_DAYS = 2;
+const DAY_MS = 86_400_000;
+
+/**
+ * Whether two of the owner's working days have passed since `asked`: asked on
+ * a Friday, a reminder may go out on Tuesday. Days are YYYY-MM-DD in the
+ * company's time zone.
+ */
+export function mayRemind(
+  limits: Pick<AskLimitValues, 'weekdays' | 'daysOff'>,
+  asked: string,
+  today: string
+): boolean {
+  let passed = 0;
+  for (
+    let at = Date.parse(`${asked}T00:00:00Z`) + DAY_MS;
+    at <= Date.parse(`${today}T00:00:00Z`);
+    at += DAY_MS
+  ) {
+    const day = new Date(at);
+    if (
+      limits.weekdays.includes(day.getUTCDay() || 7) &&
+      !limits.daysOff.includes(day.toISOString().slice(0, 10)) &&
+      ++passed === WAIT_DAYS
+    )
+      return true;
+  }
+  return false;
+}

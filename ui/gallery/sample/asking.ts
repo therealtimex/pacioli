@@ -65,6 +65,7 @@ export const ENTERED: EnteredPerson = {
     'documentDate',
     'amount',
     'readyQuestion',
+    'askedOn',
     'messageNumber',
   ],
   ready: [
@@ -91,6 +92,7 @@ export const ENTERED_COMPANY: EnteredPerson = {
     'direction',
     'accountEnd',
     'sentence',
+    'askedOn',
     'messageNumber',
   ],
   ready: [],

@@ -127,9 +127,5 @@
       "readOnly": true
     }
   ],
-  "keywordFields": [
-    "name",
-    "personName",
-    "party"
-  ]
+  "keywordFields": ["name", "personName", "party"]
 }

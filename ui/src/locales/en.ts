@@ -7398,6 +7398,8 @@ export default language({
       'one of the questions below',
     'asking.field.sentence':
       'one sentence by your agent',
+    'asking.field.askedOn':
+      'the day we asked before',
     'asking.field.messageNumber':
       'the message’s number',
     'asking.messages':

@@ -38,6 +38,8 @@ export interface AskMessage {
   outcome: Outcome | null;
   outcomeAt: string | null;
   outcomeBy: string | null;
+  /** The owner: they needn't be asked again. */
+  noReminder: boolean;
 }
 
 /** The order of the seal. */
@@ -56,10 +58,11 @@ const FIELDS = [
   'outcome',
   'outcomeAt',
   'outcomeBy',
+  'noReminder',
 ] as const;
 type Row = Record<string, unknown>;
 
-const keyed = (key: string, v: string, parts: unknown[]) =>
+export const keyed = (key: string, v: string, parts: unknown[]) =>
   createHmac('sha256', key)
     .update([v, JSON.stringify(parts)].join('\0'))
     .digest('hex');
@@ -90,16 +93,43 @@ function messageOf(row: Row): AskMessage {
     outcome: text(row.outcome) as Outcome | null,
     outcomeAt: text(row.outcomeAt),
     outcomeBy: text(row.outcomeBy),
+    noReminder: !!row.noReminder,
   };
 }
 
-export interface Messages {
+export interface Numbered<T> {
   /** Newest first; only those whose seal fits. */
-  all: AskMessage[];
+  all: T[];
   /** The highest number in the file, whatever its seal. */
   highest: number;
   /** From `from` on there is each number once, with its seal. */
   whole: boolean;
+}
+export type Messages = Numbered<AskMessage>;
+
+/** `rows`: all there are, the highest number first. */
+export function numbered<T>(
+  rows: Row[],
+  from: number,
+  numberOf: (row: Row) => number,
+  fitsSeal: (row: Row) => boolean,
+  as: (row: Row) => T
+): Numbered<T> {
+  const all: T[] = [];
+  let whole = true;
+  // Counted down from the highest: each has to be the next one.
+  let next: number | null = null;
+  for (const row of rows) {
+    const n = numberOf(row);
+    const fits = fitsSeal(row);
+    if (n >= from) {
+      whole &&= fits && (next === null || n === next);
+      next = n - 1;
+    }
+    if (fits) all.push(as(row));
+  }
+  if (next !== null && next !== from - 1) whole = false;
+  return { all, highest: rows.length ? numberOf(rows[0]) : 0, whole };
 }
 
 export async function readMessages(fyo: Fyo, from: number): Promise<Messages> {
@@ -109,21 +139,13 @@ export async function readMessages(fyo: Fyo, from: number): Promise<Messages> {
     order: 'desc',
   })) as Row[];
   const key = rows.length ? await storedKey(fyo) : null;
-  const all: AskMessage[] = [];
-  let whole = true;
-  // Counted down from the highest: each has to be the next one.
-  let next: number | null = null;
-  for (const row of rows) {
-    const n = Number(row.messageNumber);
-    const fits = !!key && sameSignature(sealOf(key, row), row.seal);
-    if (n >= from) {
-      whole &&= fits && (next === null || n === next);
-      next = n - 1;
-    }
-    if (fits) all.push(messageOf(row));
-  }
-  if (next !== null && next !== from - 1) whole = false;
-  return { all, highest: Number(rows[0]?.messageNumber ?? 0), whole };
+  return numbered(
+    rows,
+    from,
+    (r) => Number(r.messageNumber),
+    (r) => !!key && sameSignature(sealOf(key, r), r.seal),
+    messageOf
+  );
 }
 
 /**

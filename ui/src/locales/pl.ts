@@ -7754,6 +7754,8 @@ export default language({
       'jedno z pytań poniżej',
     'asking.field.sentence':
       'jedno zdanie agenta',
+    'asking.field.askedOn':
+      'dzień poprzedniego pytania',
     'asking.field.messageNumber':
       'numer wiadomości',
     'asking.messages':

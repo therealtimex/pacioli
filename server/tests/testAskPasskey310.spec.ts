@@ -212,7 +212,12 @@ test('310 passkey: only “it wasn’t sent” waits', async (t) => {
       ...{ addressEnd: '@x', addressMark: 'x', questions: [] },
       givenOutAt: '2026-06-16T02:00:00.000Z',
       goodUntil: '2026-06-16T02:10:00.000Z',
-      ...{ outcome: 'unknown', outcomeAt: null, outcomeBy: null },
+      ...{
+        outcome: 'unknown',
+        outcomeAt: null,
+        outcomeBy: null,
+        noReminder: false,
+      },
     });
   };
   const outcomes = async () =>

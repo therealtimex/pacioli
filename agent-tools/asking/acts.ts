@@ -482,9 +482,10 @@ export async function goOnAsking(
   await refuseInCopy(fyo);
   const s = await readSwitch(fyo);
   if (!s.behind && !s.clockAhead) return { changed: false };
-  if (s.messages.highest >= LAST_SANE)
+  const highest = Math.max(s.messages.highest, s.replies.highest);
+  if (highest >= LAST_SANE)
     throw conflict(
-      `The company file has a message numbered ${s.messages.highest}, which Pacioli never gives. Going on can't get past it: put back a backup from before it was there.`,
+      `The company file has a message or an answer numbered ${highest}, which Pacioli never gives. Going on can't get past it: put back a backup from before it was there.`,
       'MADE_UP_NUMBER'
     );
   const now = (await people(fyo)).filter((p) => p.state === 'approved');
@@ -544,6 +545,10 @@ async function act(
     sane(note?.lastMessage ?? 0),
     sane(s.messages.highest)
   );
+  const lastReply = Math.max(
+    sane(note?.lastReply ?? 0),
+    sane(s.replies.highest)
+  );
   await writeSigned(fyo, LIMITS, LIMITS_ROW, {
     asking: on,
     perDay: limits.perDay,
@@ -555,6 +560,7 @@ async function act(
     acts,
     // Whatever is missing up to here, the owner has said to go on.
     numbersFrom: change.goOn ? lastMessage + 1 : s.numbersFrom,
+    repliesFrom: change.goOn ? lastReply + 1 : s.repliesFrom,
     changedAt: timeOfAct(),
     changedBy: who.approverId,
   });
@@ -562,6 +568,7 @@ async function act(
   writeNoteWith(fyo, {
     acts: stays ? Math.max((note?.acts ?? 0) + 1, acts + 1) : acts,
     lastMessage,
+    lastReply,
     // While it stays behind, what the note said stopped stays so.
     stopped: !on || (stays && (note?.stopped ?? true)),
   });
