@@ -55,9 +55,7 @@ export async function leftoverInvoices(
       const invoice = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
       const its = await leftoverDiscounts(invoice);
       if (!its) continue;
-      // Issue 384's: its owner puts that line back (list_changed_invoices).
-      const moved = await movedInvoice(invoice);
-      if (moved && typeof moved === 'object' && moved.money) continue;
+      if (await isChanged(invoice)) continue;
       const wrong = its.unclear || its.lines.some((line) => line.readsWrong);
       out.push({
         schemaName,
@@ -168,6 +166,7 @@ export async function percentLines(fyo: Fyo): Promise<PercentLine[]> {
     for (const name of [...names].sort()) {
       const invoice = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
       if (!invoice.submitted || invoice.cancelled || invoice.isReturn) continue;
+      if (await isChanged(invoice)) continue;
       for (const [at, line] of invoice.items!.entries()) {
         if (!keepsPercent(line)) continue;
         const its = await shortReturns(invoice, at, line.rate!);
@@ -184,6 +183,12 @@ export async function percentLines(fyo: Fyo): Promise<PercentLine[]> {
     }
   }
   return out;
+}
+
+/** Issue 384's: its owner puts its lines back (list_changed_invoices). */
+async function isChanged(invoice: Invoice): Promise<boolean> {
+  const moved = await movedInvoice(invoice);
+  return !!moved && typeof moved === 'object' && !!moved.money;
 }
 
 const hasSeveralRates = (invoice: Invoice) =>
