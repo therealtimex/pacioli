@@ -35,6 +35,7 @@ import {
   authorizeApproverWho,
   credentialOf,
 } from '../agent-tools/approverHttp';
+import { setApprovalPages } from '../agent-tools/approvalPages';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { httpStatusFor, toAgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
@@ -99,6 +100,7 @@ export type ListenerProblem = NoWebServers | 'PORT_TAKEN' | 'NOT_STARTED';
 let current: ApprovalListener | null = null;
 /** Null: the System admin hasn't turned it on. */
 export const approvalListener = () => current;
+setApprovalPages(() => !!current?.port);
 
 const NOT_HERE =
   'Approvals are signed only through the web server that the owner has set. This connection, or the address it asks for, is another one.';

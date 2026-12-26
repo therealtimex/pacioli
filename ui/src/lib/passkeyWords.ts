@@ -88,7 +88,8 @@ export function passkeyWords(err: Refused): Words | null {
           params: { change: waits.change, address: waits.confirmOn },
         }
       : { key: 'passkey.waitsNoAddress', params: { change: waits.change } };
-  const { reason } = (err.details ?? {}) as { reason?: unknown };
-  const is = PASSKEY_REFUSALS[`${err.code} ${String(reason)}`];
+  const { reason, pagesOff } = (err.details ?? {}) as Record<string, unknown>;
+  let is = PASSKEY_REFUSALS[`${err.code} ${String(reason)}`];
+  if (is === 'needed' && pagesOff) is = 'neededOff';
   return is ? { key: `passkey.refused.${is}`, params: {} } : null;
 }

@@ -23,6 +23,7 @@ import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency'
 import { hasApprovalRules } from 'models/posting/approvalRulesNamed';
 import { getPostingGate } from 'models/posting/gate';
 import { WHATIF_GATE_ID } from 'models/whatif/trace';
+import { passkeyRequired } from './approvalPages';
 import type { ApprovalRule } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
 import type { NamedPerson, PreviewPass, RulesState } from './approvalRules';
@@ -638,8 +639,7 @@ function assertPasskey(
   const { j, rule, why } = lacks;
   const what = batch ? `Approval batch ${batch} (${labelOf(j)})` : labelOf(j);
   const where = approvalAddress(fyo);
-  throw new AgentToolError(
-    'PASSKEY_REQUIRED',
+  throw passkeyRequired(
     `Approval rule ${rule} asks for a passkey: ${what} is approved on the approver's own device, ${
       where.words
     }. ${
@@ -789,8 +789,7 @@ function decisionRefused(
   const lacks = firstWithoutPasskey([j], by);
   const where = approvalAddress(fyo);
   if (lacks)
-    return new AgentToolError(
-      'PASSKEY_REQUIRED',
+    return passkeyRequired(
       `${labelOf(j)} is approved (${by.id}), but approval rule ${
         lacks.rule
       } asks for a passkey, and ${

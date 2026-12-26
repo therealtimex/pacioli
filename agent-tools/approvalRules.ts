@@ -67,6 +67,7 @@ import {
   namedRulesVersions,
 } from 'models/posting/approvalRulesNamed';
 import { ModelNameEnum } from 'models/types';
+import { passkeyRequired } from './approvalPages';
 import { OWNER, parseRules, savedRules } from './approvalRuleShape';
 import {
   AGENT_APPROVAL,
@@ -1698,8 +1699,7 @@ async function assertOwnerSigned(fyo: Fyo, token: string, hash: string) {
     passkeysBeside()
   );
   if (unsigned.has(hash))
-    throw new AgentToolError(
-      'PASSKEY_REQUIRED',
+    throw passkeyRequired(
       `The approval rules ask for a passkey, so they are changed only with the owner's passkey${
         damaged
           ? ", and the passkeys are damaged: look at the passkeys' page first"
@@ -1752,8 +1752,7 @@ async function assertSignedAct(fyo: Fyo, act: Pick<OwnersAct, 'passkey'>) {
   throw needsOwnersPasskey();
 }
 const needsOwnersPasskey = () =>
-  new AgentToolError(
-    'PASSKEY_REQUIRED',
+  passkeyRequired(
     "This company has passkeys, so this is confirmed with the owner's passkey, on the owner's own device. Nothing was saved.",
     { reason: 'NO_PASSKEY' }
   );
@@ -1765,8 +1764,7 @@ const needsOwnersPasskey = () =>
  */
 async function assertCanAskForPasskeys(fyo: Fyo, passkey?: SignedOnDevice) {
   if (passkey && codeWorks(await readPasskeysAgain(fyo), passkey.at)) return;
-  throw new AgentToolError(
-    'PASSKEY_REQUIRED',
+  throw passkeyRequired(
     `A rule can ask for a passkey once the owner has ${
       passkey
         ? 'a recovery code that works: make a new one first'

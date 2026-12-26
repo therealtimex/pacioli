@@ -94,3 +94,20 @@ test('360: every refusal in words, in every language', (t) => {
     t.equal(passkeyWords(other), null, other.code);
   t.end();
 });
+
+/** BC of the check of v0.4.62: the owner looked for a page that wasn't there. */
+test('360: a passkey is needed and the approval pages don’t run', (t) => {
+  const err = (details: object) => ({ code: 'PASSKEY_REQUIRED', details });
+  const needed = { reason: 'NO_PASSKEY' };
+  t.equal(passkeyWords(err(needed))?.key, 'passkey.refused.needed');
+  const off = passkeyWords(err({ ...needed, pagesOff: true }));
+  t.equal(off?.key, 'passkey.refused.neededOff');
+  t.equal(
+    passkeyWords(err({ reason: 'NO_RECOVERY_CODE', pagesOff: true }))?.key,
+    'passkey.refused.needsCode',
+    'another reason keeps its words'
+  );
+  for (const { code, messages } of LANGUAGES)
+    t.ok((messages as Record<string, string>)[off!.key], code);
+  t.end();
+});

@@ -18,6 +18,7 @@ import { DocValueMap } from 'fyo/core/types';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { SignedOnDevice } from './approvalRules';
+import { passkeyRequired } from './approvalPages';
 import { CONFIRM_APPROVAL_RULES, keepConfirmed } from './approvalRules';
 import type { ApproverWho } from './approverHttp';
 import { credentialOf } from './approverHttp';
@@ -196,8 +197,7 @@ async function assertCanConfirm(fyo: Fyo, credential: string, now: Date) {
       !!usable(chain, p.credentialId, now.toISOString())
   );
   if (can) return;
-  throw new AgentToolError(
-    'PASSKEY_REQUIRED',
+  throw passkeyRequired(
     credential === 'owner'
       ? "This company has passkeys, so this is confirmed with the owner's passkey. This company file has none that counts. Nothing was saved."
       : 'This company has passkeys, so whoever changes this confirms it with their own, and you have none here. Ask the owner to add yours. Nothing was saved.',

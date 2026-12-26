@@ -6995,6 +6995,8 @@ export default language({
       'Chưa có gì thay đổi. {change} đang chờ passkey của bạn, nhưng chưa đặt địa chỉ cho trang phê duyệt. Chủ sở hữu cần đặt địa chỉ trước.',
     'passkey.refused.needed':
       'Việc này cần passkey, xác nhận trên thiết bị của bạn. Chưa có gì thay đổi. Nếu bạn chưa có passkey, chủ sở hữu cho phép bạn thêm.',
+    'passkey.refused.neededOff':
+      'Việc này cần passkey, nhưng các trang phê duyệt, nơi thêm và dùng passkey, đang không chạy. Chưa có gì thay đổi. Hãy nhờ quản trị viên hệ thống bật lên.',
     'passkey.refused.noPosting':
       'Nội dung ghi sổ không được lưu khi yêu cầu phê duyệt, nên không passkey nào ký được. Hãy yêu cầu phê duyệt lại.',
     'passkey.refused.needsCode':

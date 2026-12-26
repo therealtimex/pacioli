@@ -7139,6 +7139,8 @@ export default language({
       'Nothing has changed yet. {change} waits for your passkey, but no address for the approval pages is set. The owner sets one first.',
     'passkey.refused.needed':
       'This needs a passkey, confirmed on your own device. Nothing was changed. If you have no passkey yet, the owner lets you add one.',
+    'passkey.refused.neededOff':
+      'This needs a passkey, and the approval pages, where a passkey is added and used, aren’t running. Nothing was changed. Ask the System admin to turn them on.',
     'passkey.refused.noPosting':
       'What this posts wasn’t stored when approval was asked for, so no passkey can sign it. Ask for approval again.',
     'passkey.refused.needsCode':
