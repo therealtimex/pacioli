@@ -24,6 +24,16 @@ export const LIMITS_ROW = 'limits';
 export const REMOVED = 'remove_ask_person';
 export const APPROVED = 'approve_ask_person';
 
+const ENTERED_MS = 24 * 3_600_000;
+/**
+ * Entered more than a day ago and never approved: it can't be approved any
+ * more, and isn't shown. The row itself goes at the owner's next act, since
+ * reading writes nothing.
+ */
+export const enteredTooLongAgo = (row: Row, now = new Date()): boolean =>
+  row.state === 'entered' &&
+  !(now.getTime() < Date.parse(String(row.enteredAt)) + ENTERED_MS);
+
 /** Small on purpose; the owner may choose others. */
 export const FIRST_LIMITS: AskLimitValues = {
   perDay: 5,
@@ -197,12 +207,20 @@ function personOf(fyo: Fyo, row: Row, b: Books): AskPerson {
   };
 }
 
-/** Everybody who isn't removed, by name; or only the one with this id. */
+/**
+ * Everybody who isn't removed, by name; or only the one with this id. Nobody
+ * who was entered too long ago.
+ */
 export async function people(fyo: Fyo, id?: string): Promise<AskPerson[]> {
   const rows = await rowsOf(fyo, PEOPLE, id);
   const b = await books(fyo, rows);
   return rows
-    .filter((r) => r.state !== 'removed' && !b.removed.has(String(r.name)))
+    .filter(
+      (r) =>
+        r.state !== 'removed' &&
+        !b.removed.has(String(r.name)) &&
+        !enteredTooLongAgo(r)
+    )
     .map((r) => personOf(fyo, r, b))
     .sort((x, y) => x.person.localeCompare(y.person));
 }

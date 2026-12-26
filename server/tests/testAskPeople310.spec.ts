@@ -419,6 +419,41 @@ test('310 people: a changed address is a new approval', async (t) => {
   t.ok(inBytes('+849002228888'), 'where the new one is');
 });
 
+test('310 people: entered and forgotten', async (t) => {
+  const { json } = await ask('enter', { ...lan, address: '0977 000 777' });
+  const { id } = json.entered;
+  const ago = (ms: number) =>
+    db().update('AskContact', {
+      name: id,
+      enteredAt: new Date(Date.now() - ms).toISOString(),
+    });
+  const HOUR = 3_600_000;
+  await ago(23.9 * HOUR);
+  t.equal((await send('GET', `/api/asking/entered/${id}`, key)).status, 200);
+  await ago(24.1 * HOUR);
+  // Nothing has happened since, so the row is still there.
+  t.deepEqual(tablesWith('+84977000777'), ['AskContact']);
+  t.notOk(
+    (await view()).people.some((p: Any) => p.id === id),
+    'not shown'
+  );
+  t.deepEqual(codes(await send('GET', `/api/asking/entered/${id}`, key)), [
+    409,
+    'CONFLICT',
+    'NOT_ENTERED',
+  ]);
+  t.deepEqual(
+    codes(await ask('approve', { contact: id, mark: json.mark })),
+    [409, 'CONFLICT', 'NOT_ENTERED'],
+    'nor approved, though it is as it was shown'
+  );
+  const other = await ask('enter', { ...lan, address: '0977 000 778' });
+  t.equal(other.status, 200);
+  t.notOk(inBytes('+84977000777'), 'gone at the owner’s next act');
+  const { id: contact } = other.json.entered;
+  t.equal((await ask('remove', { contact })).status, 200);
+});
+
 test('310 people: who is removed leaves nothing in the file', async (t) => {
   // Several, removed from the middle: SQLite uses a single freed place again
   // soon, and would hide what is left in the others.

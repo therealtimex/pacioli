@@ -39,6 +39,7 @@ import { PEOPLE, Row, rowsOf, writeSigned, LIMITS } from './signedRow';
 import {
   APPROVED,
   bankAccounts,
+  enteredTooLongAgo,
   LIMITS_ROW,
   madeAt,
   people,
@@ -63,8 +64,6 @@ export interface OwnerAct {
 type Body = Record<string, unknown>;
 
 const LANGUAGES: AskLanguage[] = ['vi', 'en', 'pl'];
-/** Entered and never approved: gone after this, at the owner's next act. */
-const ENTERED_MS = 24 * 3_600_000;
 const ENTERED_AT_MOST = 50;
 
 const conflict = (message: string, reason: string) =>
@@ -167,7 +166,11 @@ async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
     return await withDbTransaction(fyo, fn);
   } finally {
     await fyo.db.overwriteFreed(false);
-    // The act is done by now, whatever becomes of this.
+    // The act is done by now, whatever becomes of this. Not where a passkey
+    // confirms it: that has a transaction of its own around this one, still
+    // open here. An address replaced so stays in the `-wal` of a file that
+    // another program put into WAL mode, until the owner's next act without
+    // a passkey, or until Pacioli closes the file.
     if (!inDbTransaction(fyo))
       await fyo.db.emptyWriteAheadLog().catch(() => undefined);
   }
@@ -179,7 +182,7 @@ async function clearOldEntries(fyo: Fyo, now: Date): Promise<number> {
   );
   let left = entered.length;
   for (const r of entered) {
-    if (now.getTime() < Date.parse(String(r.enteredAt)) + ENTERED_MS) continue;
+    if (!enteredTooLongAgo(r, now)) continue;
     await deleteEntered(fyo, String(r.name));
     left--;
   }
