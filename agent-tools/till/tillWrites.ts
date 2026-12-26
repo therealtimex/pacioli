@@ -700,11 +700,11 @@ async function refuseUnknownItems(
         ? `Check the exact ${one ? 'name' : 'names'}, or ask the owner to add ${
             one ? 'it' : 'them'
           }`
-        : // An item added beside a renamed one would take the sale.
+        : // An item added for a mistyped name would take the sale.
           `${
             one
-              ? 'It may have been renamed: use its name as it is now. Add it'
-              : 'They may have been renamed: use their names as they are now. Add one'
+              ? 'Check the spelling: it must be exactly as in the item list. Add it'
+              : 'Check the spelling: they must be exactly as in the item list. Add one'
           } with create_item only if the owner says that it is new, with the account and tax they give`
     }. Nothing was recorded.`,
     { field: 'lines', items: unknown }

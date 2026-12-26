@@ -263,12 +263,12 @@ export function tillRefusalText(
     ]
       .filter(Boolean)
       .join(' ');
-  // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
-  // owner's language, not the server's English after the words.
   const unknown = unknownItems(err);
   if (unknown) return unknown;
   const taxSide = itemTaxSide(err);
   if (taxSide) return taxSide;
+  // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
+  // owner's language, not the server's English after the words.
   const items = customerAccountingItems(err);
   if (items)
     return t('till.refusal.customerAccountingItems', {
