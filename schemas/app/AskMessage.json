@@ -1,0 +1,95 @@
+{
+  "name": "AskMessage",
+  "label": "Message to a Person",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Message to a Person Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "messageNumber",
+      "label": "Number",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "person",
+      "label": "Person",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "First or Reminder",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "messageText",
+      "label": "Text",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "addressEnd",
+      "label": "Address, Last Characters",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "givenOutAt",
+      "label": "Given Out At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "goodUntil",
+      "label": "Good Until",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "outcomeAt",
+      "label": "Outcome At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "outcomeBy",
+      "label": "Outcome By",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": [
+    "name",
+    "person"
+  ]
+}

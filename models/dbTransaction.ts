@@ -29,6 +29,21 @@ import { asNotSaved, NotSavedError } from 'utils/sqlError';
 
 const depth = new WeakMap<Fyo, number>();
 let counter = 0;
+/** Per open transaction, innermost last: what its end still has to do. */
+const lastSteps = new WeakMap<Fyo, (() => void)[][]>();
+
+/**
+ * Issue 310: runs `step` as the last thing before the outermost transaction
+ * commits, for what is kept beside the company file and has to be there
+ * before the change is. If it throws, nothing is committed. A transaction
+ * that is undone, a nested one too, never runs it. If the commit itself then
+ * fails, `step` has run: what it wrote is ahead of the file.
+ */
+export function beforeCommit(fyo: Fyo, step: () => void): void {
+  const open = lastSteps.get(fyo);
+  if (!open?.length) throw new Error('beforeCommit: no transaction is open');
+  open[open.length - 1].push(step);
+}
 
 /** True while `withDbTransaction` runs on this fyo. */
 export function inDbTransaction(fyo: Fyo): boolean {
@@ -67,9 +82,15 @@ export async function withDbTransaction<T>(
   }
   const outermost = !inDbTransaction(fyo);
   depth.set(fyo, (depth.get(fyo) ?? 0) + 1);
+  const open = lastSteps.get(fyo) ?? [];
+  lastSteps.set(fyo, open);
+  const mine: (() => void)[] = [];
+  open.push(mine);
   try {
     const result = await fn();
+    if (outermost) for (const step of mine) step();
     await fyo.db.releaseSavepoint(name);
+    if (!outermost) open[open.length - 2].push(...mine);
     return result;
   } catch (error) {
     try {
@@ -82,6 +103,7 @@ export async function withDbTransaction<T>(
     await forgetUndone(fyo);
     throw outermost ? asNotSaved(error) : error;
   } finally {
+    open.pop();
     depth.set(fyo, (depth.get(fyo) ?? 1) - 1);
   }
 }

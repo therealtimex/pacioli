@@ -1,0 +1,221 @@
+/**
+ * Issue 310: whom the agent may ask now, and whether anybody at all. Read
+ * from the file each time, so a stop, a removal or another owner's key holds
+ * from the next question on, also for a message given out but not sent yet.
+ */
+import type { Fyo } from 'fyo';
+import { companyTimeZone } from 'models/companyTimeZone';
+import { ModelNameEnum } from 'models/types';
+import { companyCopy } from '../companyCopy';
+import { APPROVER_ACTION } from '../selfApproval';
+import { isNote, NoteRead, readNote } from './note';
+import { LIMITS, PEOPLE, Row, rowsOf, signingOf } from './signedRow';
+import { tillCustomers } from './standsForMany';
+import type {
+  AskAccount,
+  AskingStopped,
+  AskingView,
+  AskLimitValues,
+  AskPerson,
+  AskPersonState,
+} from './viewTypes';
+
+export const LIMITS_ROW = 'limits';
+export const REMOVED = 'remove_ask_person';
+export const APPROVED = 'approve_ask_person';
+
+/** Small on purpose; the owner may choose others. */
+export const FIRST_LIMITS: AskLimitValues = {
+  perDay: 5,
+  perPerson: 1,
+  from: '09:00',
+  to: '17:00',
+  weekdays: [1, 2, 3, 4, 5],
+  daysOff: [],
+};
+
+/** The limits' row and the note beside the file, together. */
+export interface Switch {
+  /** Only what today's key signed; otherwise the first limits, and off. */
+  limits: AskLimitValues;
+  on: boolean;
+  signing: 'none' | 'signed' | 'earlierKey' | 'changed';
+  /** The owner's acts, by the file. */
+  acts: number;
+  note: NoteRead;
+  /** The file may be older than what the owner did last. */
+  behind: boolean;
+}
+
+const list = <T>(text: unknown): T[] => {
+  const v: unknown = JSON.parse(String(text || '[]'));
+  if (!Array.isArray(v)) throw new Error('no list');
+  return v as T[];
+};
+
+export async function readSwitch(fyo: Fyo): Promise<Switch> {
+  const [row] = await rowsOf(fyo, LIMITS, LIMITS_ROW);
+  const signing = row ? signingOf(fyo, LIMITS, row) : 'none';
+  const acts = Number(row?.acts ?? 0);
+  const note = readNote();
+  const people = await fyo.db.getAllRaw(PEOPLE.table, { fields: ['state'] });
+  // Entered only: nobody said yes to anything yet.
+  const any = !!row || people.some((p) => p.state !== 'entered');
+  return {
+    limits:
+      row && signing === 'signed'
+        ? {
+            perDay: Number(row.perDay),
+            perPerson: Number(row.perPerson),
+            from: String(row.fromTime),
+            to: String(row.toTime),
+            weekdays: list<number>(row.weekdays),
+            daysOff: list<string>(row.daysOff),
+          }
+        : FIRST_LIMITS,
+    on: signing === 'signed' && !!row.asking,
+    signing,
+    acts,
+    note,
+    behind:
+      note !== 'nowhere' &&
+      (isNote(note)
+        ? // A row that was changed may say any number.
+          note.acts > acts || (note.acts > 0 && signing === 'changed')
+        : any),
+  };
+}
+
+export function whyStopped(s: Switch, isCopy: boolean): AskingStopped | null {
+  if (isCopy) return 'copy';
+  if (s.behind) return s.note === 'unreadable' ? 'noteUnreadable' : 'restored';
+  if (s.signing === 'earlierKey' || s.signing === 'changed') return s.signing;
+  // The file or the note: either is enough.
+  return !s.on || (isNote(s.note) && s.note.stopped) ? 'switchedOff' : null;
+}
+
+/** What each person is checked against, read once. */
+interface Books {
+  parties: Map<string, string>;
+  tills: Set<string>;
+  banks: Map<string, string>;
+  /** By the approver log, whatever their row says. */
+  removed: Set<string>;
+}
+
+export async function bankAccounts(fyo: Fyo): Promise<Map<string, string>> {
+  const rows = await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'created'],
+    filters: { accountType: 'Bank', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  });
+  return new Map(rows.map((r) => [String(r.name), String(r.created)]));
+}
+
+/** When this customer or supplier was made: another one can get its name. */
+export async function madeAt(fyo: Fyo, party: string): Promise<string | null> {
+  const [row] = await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['created'],
+    filters: { name: party },
+  });
+  return row ? String(row.created) : null;
+}
+
+/**
+ * Whoever was removed, or replaced by a new approval, as the owner's acts say
+ * it. A made-up act can end an approval, but never bring one back.
+ */
+export async function recordedRemovals(fyo: Fyo): Promise<Set<string>> {
+  const acts = await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ['detail'],
+    filters: { action: ['in', [REMOVED, APPROVED]] },
+  });
+  const out = new Set<string>();
+  for (const { detail } of acts)
+    try {
+      const d = JSON.parse(String(detail)) as Record<string, unknown>;
+      if (typeof d.removed === 'string') out.add(d.removed);
+    } catch {
+      // Not one of Pacioli's.
+    }
+  return out;
+}
+
+async function books(fyo: Fyo, rows: Row[]): Promise<Books> {
+  const parties = new Map<string, string>();
+  for (const party of new Set(rows.map((r) => String(r.party ?? '')))) {
+    const made = party ? await madeAt(fyo, party) : null;
+    if (made !== null) parties.set(party, made);
+  }
+  return {
+    parties,
+    tills: await tillCustomers(fyo),
+    banks: await bankAccounts(fyo),
+    removed: await recordedRemovals(fyo),
+  };
+}
+
+type StoredAccount = AskAccount & { created: string };
+const accountsIn = (row: Row): StoredAccount[] =>
+  list<StoredAccount>(row.bankAccounts);
+
+function stateOf(fyo: Fyo, row: Row, b: Books): AskPersonState {
+  if (row.state === 'entered') return 'entered';
+  const signing = signingOf(fyo, PEOPLE, row);
+  if (signing !== 'signed') return signing;
+  if (!row.party)
+    return accountsIn(row).every((a) => b.banks.get(a.account) === a.created)
+      ? 'approved'
+      : 'accountChanged';
+  const party = String(row.party);
+  if (b.parties.get(party) !== String(row.partyCreated)) return 'partyChanged';
+  return b.tills.has(party) ? 'standsForMany' : 'approved';
+}
+
+function personOf(fyo: Fyo, row: Row, b: Books): AskPerson {
+  const text = (v: unknown) => (v ? String(v) : null);
+  let accounts: AskAccount[] = [];
+  try {
+    accounts = accountsIn(row).map(({ account, end }) => ({ account, end }));
+  } catch {
+    // Changed in the file: its signature says so.
+  }
+  return {
+    id: String(row.name),
+    person: String(row.personName),
+    party: text(row.party),
+    accounts,
+    channel: row.channel as AskPerson['channel'],
+    address: String(row.address ?? ''),
+    addressEnd: String(row.addressEnd ?? ''),
+    language: row.language as AskPerson['language'],
+    state: stateOf(fyo, row, b),
+    replaces: text(row.replaces),
+    approvedAt: text(row.approvedAt),
+    approvedBy: text(row.approvedBy),
+  };
+}
+
+/** Everybody who isn't removed, by name; or only the one with this id. */
+export async function people(fyo: Fyo, id?: string): Promise<AskPerson[]> {
+  const rows = await rowsOf(fyo, PEOPLE, id);
+  const b = await books(fyo, rows);
+  return rows
+    .filter((r) => r.state !== 'removed' && !b.removed.has(String(r.name)))
+    .map((r) => personOf(fyo, r, b))
+    .sort((x, y) => x.person.localeCompare(y.person));
+}
+
+/** For the owner's page alone: it has the whole addresses. */
+export async function askingView(fyo: Fyo): Promise<AskingView> {
+  const s = await readSwitch(fyo);
+  const { sendsNothing } = await companyCopy(fyo);
+  return {
+    stopped: whyStopped(s, sendsNothing),
+    limits: s.limits,
+    timeZone: (await companyTimeZone(fyo)).timeZone,
+    people: await people(fyo),
+    bankAccounts: [...(await bankAccounts(fyo)).keys()],
+  };
+}

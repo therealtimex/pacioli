@@ -1,0 +1,524 @@
+/**
+ * Issue 310: what the owner does about asking people: approve a person, one
+ * by one, change or remove them, set the limits, turn questions on or stop
+ * them, and go on after an older file was put back. The owner's only, as a
+ * Human with the owner's key: never a Delegate, a named approver or a tool.
+ *
+ * **The address is only in that person's row.** So approving takes two steps.
+ * `enterPerson` keeps what was typed, which allows nothing yet; `approvePerson`
+ * names that row and the mark of what was shown. What waits for a passkey, what
+ * it signs and the approver log therefore hold the mark and the address's last
+ * characters. A removed person's row is emptied of it, and one that was entered
+ * and never approved goes after a day, at the owner's next act.
+ *
+ * Every act counts up in the limits' row and in the note beside the file
+ * (note.ts). While the file may be older than the note, only what refuses more
+ * is taken, and it doesn't end that.
+ */
+import { randomBytes } from 'crypto';
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { companyTodaySync } from 'models/companyTimeZone';
+import { ModelNameEnum } from 'models/types';
+import { companyCopy } from '../companyCopy';
+import { AgentToolError, validationError } from '../errors';
+import { timeOfAct } from '../recordedAct';
+import {
+  assertDeciderName,
+  personName,
+  recordApproverAction,
+} from '../selfApproval';
+import { rowSignature } from '../signInRow';
+import { ownerKey } from '../signInSignature';
+import { addressOf, CHANNELS, endOf, sameAddress } from './address';
+import { limitsOf, tightens } from './limits';
+import { exampleMessage, FIELDS_OF } from './message';
+import { isNote, writeNoteWith } from './note';
+import { PEOPLE, Row, rowsOf, writeSigned, LIMITS } from './signedRow';
+import {
+  APPROVED,
+  bankAccounts,
+  LIMITS_ROW,
+  madeAt,
+  people,
+  readSwitch,
+  REMOVED,
+  Switch,
+} from './state';
+import { tillCustomers } from './standsForMany';
+import type {
+  AskAccount,
+  AskChannel,
+  AskLanguage,
+  AskLimitValues,
+  EnteredPerson,
+} from './viewTypes';
+
+export interface OwnerAct {
+  approverId: string;
+  approverKind: 'human' | 'delegate';
+  reason: string;
+}
+type Body = Record<string, unknown>;
+
+const LANGUAGES: AskLanguage[] = ['vi', 'en', 'pl'];
+/** Entered and never approved: gone after this, at the owner's next act. */
+const ENTERED_MS = 24 * 3_600_000;
+const ENTERED_AT_MOST = 50;
+
+const conflict = (message: string, reason: string) =>
+  new AgentToolError('CONFLICT', `${message} Nothing was changed.`, { reason });
+
+export async function assertOwnerThemselves(
+  fyo: Fyo,
+  who: OwnerAct
+): Promise<void> {
+  if (who.approverKind !== 'human')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "Only the owner says whom the agent may ask, and when, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'asking' }
+    );
+  await assertDeciderName(fyo, 'owner', who);
+}
+
+async function refuseInCopy(fyo: Fyo): Promise<void> {
+  if ((await companyCopy(fyo)).sendsNothing)
+    throw new AgentToolError(
+      'COPY_ASKS_NOBODY',
+      'This company file is a copy, or it is still to be decided whether it is one. Nobody is asked from it, so nothing is approved for that here. Nothing was changed.'
+    );
+}
+
+function refuseBehind(s: Switch): void {
+  if (!s.behind) return;
+  throw new AgentToolError(
+    'RESTORED_ASKS_NOBODY',
+    'This company file may be older than what the owner did last about asking people, so nobody is asked. The owner looks through the list of people first and says to go on. Nothing was changed.'
+  );
+}
+
+/* ---- people ---- */
+
+const ENTERED_FIELDS = [
+  'name',
+  'party',
+  'partyCreated',
+  'bankAccounts',
+  'personName',
+  'channel',
+  'address',
+  'language',
+  'replaces',
+];
+/** With the owner's key, so that nobody can find the address by trying. */
+function markOf(fyo: Fyo, row: Row): string {
+  const key = ownerKey(fyo);
+  if (!key) throw new Error('No approver key is set');
+  return rowSignature(key.token, 'ask-entered-1', ENTERED_FIELDS, row);
+}
+
+const oneOf = <T extends string>(value: unknown, of: T[], field: string): T => {
+  if (of.includes(value as T)) return value as T;
+  throw validationError([{ field, message: `one of ${of.join(', ')}` }]);
+};
+
+async function refuseMany(fyo: Fyo, party: string): Promise<void> {
+  if (!(await tillCustomers(fyo)).has(party)) return;
+  throw new AgentToolError(
+    'STANDS_FOR_MANY',
+    `${party} is, or was, the customer of a till, so its documents are many people's. Nobody can be asked about them. Nothing was changed.`,
+    { field: 'party' }
+  );
+}
+
+/** The accounts as asked for, each with when it was made. */
+async function accountsOf(fyo: Fyo, value: unknown) {
+  const banks = await bankAccounts(fyo);
+  const given = Array.isArray(value) ? (value as Partial<AskAccount>[]) : [];
+  const bad = (message: string) =>
+    validationError([{ field: 'accounts', message }]);
+  if (!given.length) throw bad('name at least one bank account');
+  const out = given.map((a) => {
+    const account = String(a?.account ?? '');
+    const created = banks.get(account);
+    if (!created) throw bad(`${account || '?'} is no bank account here`);
+    const end = a.end ?? null;
+    if (end !== null && !/^\d{4}$/.test(String(end)))
+      throw bad(
+        `${account}: the last 4 digits of its number, or leave them out`
+      );
+    return { account, created, end: end === null ? null : String(end) };
+  });
+  if (new Set(out.map((a) => a.account)).size !== out.length)
+    throw bad('each bank account once');
+  return out.sort((x, y) => (x.account < y.account ? -1 : 1));
+}
+
+async function clearOldEntries(fyo: Fyo, now: Date): Promise<number> {
+  const entered = (await rowsOf(fyo, PEOPLE)).filter(
+    (r) => r.state === 'entered'
+  );
+  let left = entered.length;
+  for (const r of entered) {
+    if (now.getTime() < Date.parse(String(r.enteredAt)) + ENTERED_MS) continue;
+    await deleteEntered(fyo, String(r.name));
+    left--;
+  }
+  return left;
+}
+const deleteEntered = async (fyo: Fyo, id: string) =>
+  (
+    await fyo.doc.getDoc(PEOPLE.table, id, { skipDocumentCache: true })
+  ).delete();
+
+/** Keeps what was typed, for the owner to read before they approve it. */
+export async function enterPerson(
+  fyo: Fyo,
+  body: Body,
+  who: OwnerAct,
+  now = new Date()
+): Promise<EnteredPerson> {
+  await assertOwnerThemselves(fyo, who);
+  await refuseInCopy(fyo);
+  const name = personName(body.person, 'person');
+  const channel = oneOf<AskChannel>(body.channel, CHANNELS, 'channel');
+  const address = addressOf(channel, body.address);
+  const language = oneOf<AskLanguage>(body.language, LANGUAGES, 'language');
+  const party = typeof body.party === 'string' ? body.party : '';
+  if (!!party === (body.accounts !== undefined))
+    throw validationError([
+      {
+        field: 'party',
+        message:
+          'a customer or supplier, or, for a person of this company, its bank accounts',
+      },
+    ]);
+  const partyCreated = party ? await madeAt(fyo, party) : null;
+  if (party && partyCreated === null)
+    throw new AgentToolError('NOT_FOUND', `There is no ${party} here.`, {
+      field: 'party',
+    });
+  if (party) await refuseMany(fyo, party);
+  const accounts = party ? [] : await accountsOf(fyo, body.accounts);
+
+  const known = (await people(fyo)).filter((p) => p.state !== 'entered');
+  const replaces = body.replaces ? String(body.replaces) : null;
+  if (replaces && !known.some((p) => p.id === replaces))
+    throw conflict('That person was removed meanwhile.', 'PERSON_GONE');
+  const same = known.find(
+    (p) =>
+      p.id !== replaces &&
+      p.state === 'approved' &&
+      p.party === (party || null) &&
+      p.channel === channel &&
+      sameAddress(p.address) === sameAddress(address)
+  );
+  if (same)
+    throw conflict(
+      `${same.person} is approved with this address already.`,
+      'ALREADY_APPROVED'
+    );
+
+  const id = `ASK-${randomBytes(4).toString('hex')}`;
+  await withDbTransaction(fyo, async () => {
+    if ((await clearOldEntries(fyo, now)) >= ENTERED_AT_MOST)
+      throw conflict(
+        `${ENTERED_AT_MOST} people are entered and not approved yet. Approve or discard those first.`,
+        'TOO_MANY_ENTERED'
+      );
+    await fyo.doc
+      .getNewDoc(
+        PEOPLE.table,
+        {
+          name: id,
+          party,
+          partyCreated: partyCreated ?? '',
+          bankAccounts: JSON.stringify(accounts),
+          personName: name,
+          channel,
+          address,
+          addressEnd: endOf(address),
+          language,
+          state: 'entered',
+          replaces: replaces ?? '',
+          enteredAt: now.toISOString(),
+        },
+        false
+      )
+      .sync();
+  });
+  return enteredPerson(fyo, id);
+}
+
+/** What the owner reads before approving, also on their own device. */
+export async function enteredPerson(
+  fyo: Fyo,
+  id: string
+): Promise<EnteredPerson> {
+  const [row] = await rowsOf(fyo, PEOPLE, id);
+  const [entered] = await people(fyo, id);
+  if (!row || entered?.state !== 'entered')
+    throw conflict(
+      'This person was approved or discarded, or entered more than a day ago. Enter them again.',
+      'NOT_ENTERED'
+    );
+  const of = entered.party ? 'party' : 'company';
+  const { companyName, currency } = await companyWords(fyo);
+  return {
+    entered,
+    mark: markOf(fyo, row),
+    example: exampleMessage(entered.language, {
+      personName: entered.person,
+      companyName,
+      of,
+      ends: entered.accounts.flatMap((a) => (a.end ? [a.end] : [])),
+      currency,
+      day: companyTodaySync(fyo),
+    }),
+    fields: FIELDS_OF[of].filter(
+      (f) => f !== 'accountEnd' || entered.accounts.some((a) => a.end)
+    ),
+  };
+}
+
+async function companyWords(fyo: Fyo) {
+  const one = async (parent: string, fieldname: string) =>
+    String((await fyo.getValue(parent, fieldname)) ?? '');
+  return {
+    companyName: await one(ModelNameEnum.AccountingSettings, 'companyName'),
+    currency: await one(ModelNameEnum.SystemSettings, 'currency'),
+  };
+}
+
+export async function approvePerson(
+  fyo: Fyo,
+  body: Body,
+  who: OwnerAct
+): Promise<{ id: string }> {
+  await assertOwnerThemselves(fyo, who);
+  await refuseInCopy(fyo);
+  const id = String(body.contact ?? '');
+  const { entered: p, mark } = await enteredPerson(fyo, id);
+  if (mark !== body.mark)
+    throw conflict(
+      'This person is not entered as it was shown.',
+      'CHANGED_MEANWHILE'
+    );
+  // As on the day it was entered: the row holds which record it was.
+  const [row] = await rowsOf(fyo, PEOPLE, id);
+  if (p.party) {
+    if ((await madeAt(fyo, p.party)) !== row.partyCreated)
+      throw conflict(`${p.party} isn't the same record any more.`, 'PARTY');
+    await refuseMany(fyo, p.party);
+  } else if (
+    JSON.stringify(await accountsOf(fyo, p.accounts)) !== row.bankAccounts
+  )
+    throw conflict("A bank account isn't the same any more.", 'ACCOUNT');
+  const old = p.replaces ? (await people(fyo, p.replaces))[0] : undefined;
+  if (p.replaces && !old)
+    throw conflict('That person was removed meanwhile.', 'PERSON_GONE');
+
+  await withDbTransaction(fyo, async () => {
+    const at = timeOfAct();
+    if (old) await emptyRow(fyo, old.id, who, at);
+    await writeSigned(fyo, PEOPLE, id, {
+      state: 'approved',
+      addressMark: mark,
+      approvedAt: at,
+      approvedBy: who.approverId,
+    });
+    await act(fyo, who, APPROVED, {
+      contact: id,
+      ...named(p),
+      addressMark: mark,
+      ...(old ? { removed: old.id, inPlaceOf: named(old) } : {}),
+    });
+  });
+  return { id };
+}
+
+/** Who it is, for the approver log: never the whole address. */
+const named = (p: EnteredPerson['entered']) => ({
+  person: p.person,
+  party: p.party,
+  ...(p.party ? {} : { accounts: p.accounts }),
+  channel: p.channel,
+  addressEnd: p.addressEnd,
+  language: p.language,
+});
+
+async function emptyRow(fyo: Fyo, id: string, who: OwnerAct, at: string) {
+  const doc = await fyo.doc.getDoc(PEOPLE.table, id, {
+    skipDocumentCache: true,
+  });
+  await doc.setMultiple({
+    state: 'removed',
+    address: '',
+    removedAt: at,
+    removedBy: who.approverId,
+    signature: '',
+  });
+  await doc.sync();
+}
+
+/** At once; whoever was only entered goes without a trace. */
+export async function removePerson(
+  fyo: Fyo,
+  body: Body,
+  who: OwnerAct
+): Promise<{ id: string }> {
+  await assertOwnerThemselves(fyo, who);
+  const id = String(body.contact ?? '');
+  const [p] = await people(fyo, id);
+  if (!p)
+    throw conflict('There is no such person, or not any more.', 'PERSON_GONE');
+  await withDbTransaction(fyo, async () => {
+    if (p.state === 'entered') return deleteEntered(fyo, id);
+    await emptyRow(fyo, id, who, timeOfAct());
+    await act(fyo, who, REMOVED, { removed: id, ...named(p) });
+  });
+  return { id };
+}
+
+/* ---- limits, the switch, an older file ---- */
+
+/** The new limits; with `on`, questions are turned on under them. */
+export async function setLimits(
+  fyo: Fyo,
+  body: Body,
+  who: OwnerAct,
+  on = false
+): Promise<{ changed: boolean }> {
+  await assertOwnerThemselves(fyo, who);
+  await refuseInCopy(fyo);
+  const to = limitsOf(body.limits);
+  const s = await readSwitch(fyo);
+  if (on || !tightens(s.limits, to)) refuseBehind(s);
+  if (on && !(await people(fyo)).some((p) => p.state === 'approved'))
+    throw conflict('Approve a person first.', 'NOBODY');
+  const same = JSON.stringify(to) === JSON.stringify(s.limits);
+  const isOn = s.on && !(isNote(s.note) && s.note.stopped);
+  if (same && (!on || isOn)) return { changed: false };
+  await withDbTransaction(fyo, () =>
+    act(
+      fyo,
+      who,
+      on ? 'start_asking' : 'set_ask_limits',
+      { from: s.signing === 'signed' ? s.limits : null, to },
+      { limits: to, ...(on ? { on } : {}) }
+    )
+  );
+  return { changed: true };
+}
+
+export async function stopAsking(
+  fyo: Fyo,
+  who: OwnerAct
+): Promise<{ changed: boolean }> {
+  await assertOwnerThemselves(fyo, who);
+  const s = await readSwitch(fyo);
+  if (!s.on && !(isNote(s.note) && !s.note.stopped)) return { changed: false };
+  await withDbTransaction(fyo, () =>
+    act(fyo, who, 'stop_asking', {}, { on: false })
+  );
+  return { changed: true };
+}
+
+/**
+ * The owner has looked through the people of a file that may be an older one.
+ * `people`: exactly those they saw approved, so nobody is approved again whom
+ * the page didn't show. Questions stay as they were only if the file and the
+ * note both say that they were on.
+ */
+export async function goOnAsking(
+  fyo: Fyo,
+  body: Body,
+  who: OwnerAct
+): Promise<{ changed: boolean }> {
+  await assertOwnerThemselves(fyo, who);
+  await refuseInCopy(fyo);
+  const s = await readSwitch(fyo);
+  if (!s.behind) return { changed: false };
+  const now = (await people(fyo)).filter((p) => p.state === 'approved');
+  const seen = Array.isArray(body.people) ? body.people.map(String) : [];
+  if (
+    seen.sort().join() !==
+    now
+      .map((p) => p.id)
+      .sort()
+      .join()
+  )
+    throw conflict(
+      "These aren't the people who are approved now. Look through the list again.",
+      'CHANGED_MEANWHILE'
+    );
+  const on = s.on && isNote(s.note) && !s.note.stopped;
+  await withDbTransaction(fyo, () =>
+    act(
+      fyo,
+      who,
+      'go_on_asking',
+      { people: now.map((p) => ({ contact: p.id, ...named(p) })), on },
+      { on, goOn: true }
+    )
+  );
+  return { changed: true };
+}
+
+const LAST_SANE = 1e9;
+const sane = (n: number) =>
+  Number.isSafeInteger(n) && n >= 0 && n < LAST_SANE ? n : 0;
+
+/**
+ * Counts the act, in the limits' row and in the note, and records it; in the
+ * caller's transaction. Each act signs that row again: what today's key hadn't
+ * signed isn't taken over (`readSwitch`).
+ */
+async function act(
+  fyo: Fyo,
+  who: OwnerAct,
+  action: string,
+  detail: Body,
+  change: { limits?: AskLimitValues; on?: boolean; goOn?: boolean } = {}
+): Promise<void> {
+  const s = await readSwitch(fyo);
+  if (action === APPROVED) refuseBehind(s);
+  const note = isNote(s.note) ? s.note : null;
+  const stays = s.behind && !change.goOn;
+  // A file that may be an older one keeps its distance to the note.
+  const acts =
+    (stays ? sane(s.acts) : Math.max(sane(s.acts), note?.acts ?? 0)) + 1;
+  const limits = change.limits ?? s.limits;
+  const on = change.on ?? s.on;
+  await writeSigned(fyo, LIMITS, LIMITS_ROW, {
+    asking: on,
+    perDay: limits.perDay,
+    perPerson: limits.perPerson,
+    fromTime: limits.from,
+    toTime: limits.to,
+    weekdays: JSON.stringify(limits.weekdays),
+    daysOff: JSON.stringify(limits.daysOff),
+    acts,
+    changedAt: timeOfAct(),
+    changedBy: who.approverId,
+  });
+  await recordApproverAction(fyo, { action, ...who, detail });
+  writeNoteWith(fyo, {
+    acts: stays ? Math.max((note?.acts ?? 0) + 1, acts + 1) : acts,
+    lastMessage: Math.max(note?.lastMessage ?? 0, await lastMessageIn(fyo)),
+    // While it stays behind, what the note said stopped stays so.
+    stopped: !on || (stays && (note?.stopped ?? true)),
+  });
+  await clearOldEntries(fyo, new Date());
+}
+
+async function lastMessageIn(fyo: Fyo): Promise<number> {
+  const [last] = await fyo.db.getAllRaw('AskMessage', {
+    fields: ['messageNumber'],
+    orderBy: 'messageNumber',
+    order: 'desc',
+    limit: 1,
+  });
+  return sane(Number(last?.messageNumber ?? 0));
+}

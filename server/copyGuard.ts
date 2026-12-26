@@ -16,6 +16,7 @@ import { refusalOf } from './passkeyGuard';
 const FIGURES = 'It drafts, decides or posts, or changes what figures go by.';
 const SIGNED = 'It is signed with a key of the books, which would believe it.';
 const LETS_IN = 'A sign-in made here would count in the books too.';
+const ASKS = 'Nobody is ever asked from a copy.';
 const TAKES_AWAY = 'It only takes away.';
 const READS = 'It keeps nothing.';
 const COPY = 'The mark itself.';
@@ -53,6 +54,15 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/approvals/credentials/:id/revoke': works(TAKES_AWAY),
   'POST /api/till/cashiers': refused(LETS_IN),
   'POST /api/till/cashiers/:id/revoke': works(TAKES_AWAY),
+
+  /* Issue 310: nobody is asked from a copy. */
+  'POST /api/asking/enter': refused(ASKS),
+  'POST /api/asking/approve': refused(ASKS),
+  'POST /api/asking/limits': refused(ASKS),
+  'POST /api/asking/start': refused(ASKS),
+  'POST /api/asking/go-on': refused(ASKS),
+  'POST /api/asking/remove': works(TAKES_AWAY),
+  'POST /api/asking/stop': works(TAKES_AWAY),
 
   /* What figures go by. */
   'POST /api/approvals/settings': refused(FIGURES),

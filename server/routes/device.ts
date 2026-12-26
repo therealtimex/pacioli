@@ -6,12 +6,14 @@
  * Who signs, for which company and at which address is read here from the
  * sign-in and the company file, never from what the page says.
  */
+import type { Fyo } from 'fyo';
 import { approvalAddress } from '../../agent-tools/approvalAddress';
 import {
   ApproverWho,
   authorizeApproverWho,
   credentialOf,
 } from '../../agent-tools/approverHttp';
+import { enteredPerson } from '../../agent-tools/asking/acts';
 import { companyCopy, passkeysInBooks } from '../../agent-tools/companyCopy';
 import { currentCompanyId } from '../../agent-tools/companyContext';
 import { deviceSees } from '../../agent-tools/deviceSees';
@@ -41,6 +43,7 @@ import {
 } from '../../agent-tools/passkeyDecisions';
 import type { PasskeyRegistration } from '../../agent-tools/passkeyRegistration';
 import { refused } from '../../agent-tools/passkeys';
+import type { ChangeStatement } from '../../agent-tools/passkeyStatements';
 import { passkeyState } from '../../agent-tools/passkeyState';
 import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
@@ -48,6 +51,18 @@ import { RouteContext, Router, sendJson } from '../http';
 import { performer, refusalOf } from '../passkeyGuard';
 
 type Body = Record<string, unknown>;
+
+/**
+ * Issue 310: whom the agent may ask. What is signed has only the end of the
+ * address and a mark, so the person reads the whole one, and an example of
+ * what goes out, beside it. The mark says that it is the same.
+ */
+async function withPerson<T extends object>(fyo: Fyo, answer: T) {
+  const { statement } = answer as { statement?: ChangeStatement };
+  if (statement?.route !== 'POST /api/asking/approve') return answer;
+  const { contact } = statement.new as { contact?: unknown };
+  return { ...answer, person: await enteredPerson(fyo, String(contact)) };
+}
 
 /** A text of the body, never anything else. */
 function text(body: Body, field: string, max = 200): string {
@@ -225,15 +240,18 @@ function steps(
       '/api/device/changes/:id/start',
       async ({ here, who, params, body }) =>
         plain(
-          await startChange(
-            here,
-            {
-              id: params.id,
-              by: text(body, 'by'),
-              typed: body.typed,
-            },
-            who,
-            perform
+          await withPerson(
+            here.fyo,
+            await startChange(
+              here,
+              {
+                id: params.id,
+                by: text(body, 'by'),
+                typed: body.typed,
+              },
+              who,
+              perform
+            )
           )
         ),
     ],

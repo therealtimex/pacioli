@@ -1,0 +1,135 @@
+{
+  "name": "AskContact",
+  "label": "Person to Ask",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Person to Ask Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "party",
+      "label": "Customer or Supplier",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "partyCreated",
+      "label": "That Record Was Made",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "bankAccounts",
+      "label": "Bank Accounts of the Company",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "personName",
+      "label": "Person",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "address",
+      "label": "Address",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "addressEnd",
+      "label": "Its Last Characters",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "addressMark",
+      "label": "Its Mark",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "language",
+      "label": "Language",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "replaces",
+      "label": "In the Place Of",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "enteredAt",
+      "label": "Entered At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "approvedAt",
+      "label": "Approved At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approvedBy",
+      "label": "Approved By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "removedAt",
+      "label": "Removed At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "removedBy",
+      "label": "Removed By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": [
+    "name",
+    "personName",
+    "party"
+  ]
+}

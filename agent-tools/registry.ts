@@ -904,6 +904,13 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     "change_company_copy is not an agent tool: only the owner says whether documents may be tried in a copy, in Settings (POST /api/company-copy/change). Don't ask for it unless the Human says so.",
   unmark_company_copy:
     "unmark_company_copy is not an agent tool: only the owner says that a file is the books, in Settings (POST /api/company-copy/books). Tell the owner both choices and don't recommend one.",
+  // Issue 310: whom the agent may ask about a transaction, and when.
+  approve_ask_person:
+    "approve_ask_person is not an agent tool: only the owner says whom you may ask about a transaction, one person at a time, as a Human in Settings, People your agent may ask (POST /api/asking/approve). Never write to anybody the owner hasn't approved there.",
+  set_ask_limits:
+    'set_ask_limits is not an agent tool: only the owner sets how many messages a day may go out, and when, in Settings, People your agent may ask (POST /api/asking/limits).',
+  start_asking:
+    'start_asking is not an agent tool: only the owner turns questions to people on, or back on after a stop, in Settings, People your agent may ask (POST /api/asking/start).',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

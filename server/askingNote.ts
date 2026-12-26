@@ -1,0 +1,60 @@
+/**
+ * Issue 310: the note of what the owner said about asking people
+ * (agent-tools/asking/note.ts says why): `asking.json`, 0600, in the company's
+ * folder (`main`'s in the data folder). It names nobody. With `main` in memory
+ * (no data folder) nothing is kept.
+ */
+import fs from 'fs';
+import { NoteMemory, setAskingNote } from '../agent-tools/asking/note';
+import { besideCompanyFile } from './agentKeyMemory';
+
+export const ASKING_FILE = 'asking.json';
+
+const isCount = (v: unknown): v is number =>
+  Number.isSafeInteger(v) && (v as number) >= 0;
+
+const memory: NoteMemory = {
+  read(id) {
+    const file = besideCompanyFile(id, ASKING_FILE);
+    if (!file) return undefined;
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+    const n = JSON.parse(text) as Partial<Record<string, unknown>> | null;
+    if (n && isCount(n.acts) && isCount(n.lastMessage))
+      if (typeof n.stopped === 'boolean')
+        return {
+          acts: n.acts,
+          lastMessage: n.lastMessage,
+          stopped: n.stopped,
+        };
+    throw new Error(`${ASKING_FILE} doesn't say what the owner did last`);
+  },
+  write(id, note) {
+    const file = besideCompanyFile(id, ASKING_FILE);
+    if (!file) return;
+    const tmp = `${file}.tmp`;
+    const at = new Date().toISOString();
+    fs.writeFileSync(tmp, `${JSON.stringify({ ...note, at })}\n`, {
+      mode: 0o600,
+    });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  },
+};
+
+/** A company was just made here: an earlier one's note says nothing of it. */
+export function newAskingNote(id: string): void {
+  const file = besideCompanyFile(id, ASKING_FILE);
+  if (file && fs.existsSync(file))
+    memory.write(id, { acts: 0, lastMessage: 0, stopped: true });
+}
+
+/** The server keeps it; outside a server nothing is remembered. */
+export function keepAskingNote(): void {
+  setAskingNote(memory);
+}

@@ -103,6 +103,10 @@ export type AgentToolErrorCode =
   // Issue 376: this company file is a copy (agent-tools/companyCopy.ts).
   | 'COMPANY_COPY_READ_ONLY'
   | 'COMPANY_COPY_SENDS_NOTHING'
+  // Issue 310: whom the agent may ask.
+  | 'STANDS_FOR_MANY'
+  | 'COPY_ASKS_NOBODY'
+  | 'RESTORED_ASKS_NOBODY'
   | 'COMPANY_COPY_PASSKEYS_IN_BOOKS'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'IDEMPOTENCY_IN_PROGRESS'
@@ -227,6 +231,9 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'CONFLICT':
     case 'COMPANY_COPY_READ_ONLY':
     case 'COMPANY_COPY_SENDS_NOTHING':
+    case 'STANDS_FOR_MANY':
+    case 'COPY_ASKS_NOBODY':
+    case 'RESTORED_ASKS_NOBODY':
     case 'COMPANY_COPY_PASSKEYS_IN_BOOKS':
     case 'IDEMPOTENCY_KEY_REUSED':
     case 'IDEMPOTENCY_IN_PROGRESS':
