@@ -5,8 +5,11 @@
  */
 import test from 'tape';
 import { withReturnReason } from 'tests/helpers';
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
+import { formatUnits } from '../decimal';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { assetBills } from '../vatCarBills';
 import { Any, closeAll, make } from './vatCompany287';
 
 const M = 1_000_000;
@@ -377,6 +380,45 @@ test('issue 381: the chart of Circular 99', async (t) => {
   t.ok(names.includes(lease.name));
   t.notOk(names.includes(land.name), 'not an intangible asset');
   t.end();
+});
+
+test('issue 381: the lines on fixed assets, one by one', async (t) => {
+  const c = await company('tt133');
+  await c.fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: c.acc('515'),
+  });
+  const bill = await c.buy([
+    ['2111', 2000 * M, 'VAT-10-IN', 1, 5],
+    ['2111', 1500 * M, 'VAT-10-IN', 2],
+    ['6422', 10 * M, 'VAT-10-IN'],
+  ]);
+  const note = await c.giveBack(bill, '2026-08-20');
+  const list = await getVatInvoiceList(c.fyo, {
+    kind: 'purchase',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  } as Any);
+  const found = await assetBills(c.fyo, list, []);
+  const of = (name: string) => found.find((b) => b.document === name)!;
+  const said = (x: bigint) => Number(formatUnits(x)) / M;
+  const lines = of(bill.name).lines.map((l) => [
+    l.line,
+    l.quantity,
+    said(l.net),
+    said(l.vat),
+    l.rate,
+  ]);
+  t.deepEqual(lines, [
+    [bill.items[0].name, 1, 1900, 190, 10],
+    [bill.items[1].name, 2, 3000, 300, 10],
+  ]);
+  t.equal(of(bill.name).bill, bill.name);
+  t.notOk(of(bill.name).owed);
+  t.equal(of(note.name).bill, bill.name, 'a debit note is its bill’s');
+  t.ok(of(note.name).isReturn);
+  t.equal(said(of(note.name).lines[0].net), -1900);
+  t.equal(said(of(note.name).lines[0].vat), -190);
 });
 
 test('issue 381: any account under 211, whatever its number', async (t) => {

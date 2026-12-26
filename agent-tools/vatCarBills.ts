@@ -17,6 +17,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import type { Money } from 'pesa';
 import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
@@ -25,6 +26,7 @@ import {
   isUnderCode,
 } from 'models/baseModels/Tax/taxSide';
 import { accountsBelow } from './accountsBelow';
+import { CAR_LIMIT } from './carLimit';
 import { closingPack } from 'models/closing/yearEnd';
 import { refKey, toVnd } from 'models/regionalModels/vn/vndFigures';
 import { ModelNameEnum } from 'models/types';
@@ -33,9 +35,7 @@ import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import type { ContractorBill } from './vatContractorBills';
 import { namedDocuments } from './vatReturnSides';
 
-/** The price before VAT, for each car, in đồng. */
-export const CAR_LIMIT = '1600000000';
-const LIMIT = parseUnits(CAR_LIMIT)!;
+const LIMIT = CAR_LIMIT;
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
 
@@ -69,14 +69,43 @@ async function carAccounts(fyo: Fyo): Promise<Set<string>> {
   });
 }
 
-/** The bills to ask about, from a return's purchase list in VND. */
-export async function carBills(
+/** A bill's or debit note's line on a fixed asset, in đồng. */
+export interface AssetLine {
+  /** The row's own name, which stays. */
+  line: string;
+  item: string;
+  quantity: number;
+  tax: string;
+  /** Before VAT, after its share of every discount; a note's is below zero. */
+  net: Units;
+  /** What the return deducts for it. */
+  vat: Units;
+  /** The rate of what is deducted, in percent. */
+  rate: number;
+}
+
+export interface AssetBill {
+  document: string;
+  /** The bill a debit note is for; else the document itself. */
+  bill: string;
+  isReturn: boolean;
+  lines: AssetLine[];
+  /** All its lines on fixed assets together. */
+  net: Units;
+  vat: Units;
+  /** VAT there is on them, whether deducted or not. */
+  charged: Units;
+  /** The company owes some of the VAT itself, such as on an import. */
+  owed: boolean;
+}
+
+/** The return's bills and debit notes with VAT deducted on a fixed asset. */
+export async function assetBills(
   fyo: Fyo,
   list: VatListResult,
   /** Issue 298: contractors' VAT that the return leaves out. */
-  leftOut: ContractorBill[],
-  money: (v: Units) => string = formatUnits
-): Promise<CarBill[]> {
+  leftOut: ContractorBill[]
+): Promise<AssetBill[]> {
   const vatOf = new Map<string, Units>();
   for (const r of list.rows)
     if (!r.vatInCost)
@@ -109,8 +138,7 @@ export async function carBills(
     return side;
   };
 
-  /** By bill, with its debit notes: price, VAT deducted, VAT there is. */
-  const found = new Map<string, { net: Units; vat: Units; charged: Units }>();
+  const out: AssetBill[] = [];
   for (const invoice of new Set(lines.map((l) => l.parent))) {
     const inReturn = vatOf.get(invoice) ?? ZERO;
     if (inReturn === ZERO) continue;
@@ -120,13 +148,30 @@ export async function carBills(
     )) as Invoice;
     await doc.loadTaxBase();
     const taxed = ((doc.items ?? []) as Doc[]).filter((i) => i.tax);
+    const rate = rates.get(
+      refKey({
+        referenceType: ModelNameEnum.PurchaseInvoice,
+        referenceName: invoice,
+      })
+    );
+    const inVnd = (net: Money) =>
+      u(
+        (rate
+          ? toVnd(fyo, net, String(rate))
+          : inBooks(net, doc.exchangeRate || 1)
+        ).store
+      );
+    const assets: (Omit<AssetLine, 'vat'> & { input: Units })[] = [];
     let net = fyo.pesa(0);
     let [all, input, charged] = [ZERO, ZERO, ZERO];
+    let owed = false;
     for (const [i, rows] of (await taxRowsByLine(doc)).entries()) {
-      const isAsset = accounts.has(String(taxed[i].account));
+      const row = taxed[i];
+      const isAsset = accounts.has(String(row.account));
       // Not a fee without VAT, such as for the registration.
-      if (isAsset && rows.some((r) => r.details.rate > 0))
-        net = net.add(rows[0].fullAmount);
+      const counts = isAsset && rows.some((r) => r.details.rate > 0);
+      if (counts) net = net.add(rows[0].fullAmount);
+      let [ofLine, percent] = [ZERO, 0];
       for (const { details, taxAmount } of rows) {
         const amount = u(taxAmount.store);
         const { account, rate, payment_account: later } = details;
@@ -136,33 +181,66 @@ export async function carBills(
           (side === 'input' || (!!later && (await sideOf(later)) === 'input'));
         if (deducted) all += amount;
         if (!isAsset) continue;
-        if (deducted) input += amount;
+        if (side === 'owed') owed = true;
+        if (deducted) {
+          ofLine += amount;
+          percent += rate;
+        }
         // A duty in the cost stands against its own row below zero.
         if (rate > 0 || side === 'other') charged += amount;
       }
+      input += ofLine;
+      if (counts)
+        assets.push({
+          line: String(row.name),
+          item: String(row.item),
+          quantity: Number(row.quantity),
+          tax: String(row.tax),
+          net: inVnd(rows[0].fullAmount),
+          input: ofLine,
+          rate: percent,
+        });
     }
     if (all === ZERO || input === ZERO) continue;
-    const rate = rates.get(
-      refKey({
-        referenceType: ModelNameEnum.PurchaseInvoice,
-        referenceName: invoice,
-      })
-    );
-    const inVnd = rate
-      ? toVnd(fyo, net, String(rate))
-      : inBooks(net, doc.exchangeRate || 1);
-    const of = (doc.isReturn && (doc.returnAgainst as string)) || invoice;
-    const at = found.get(of) ?? {
-      net: ZERO,
-      vat: ZERO,
-      charged: ZERO,
-    };
-    at.net += u(inVnd.store);
     // The return's own VAT, by the lines' shares: a stated VAT, or one in
     // another currency, isn't the rate's to the đồng.
-    at.vat += (inReturn * input) / all;
-    at.charged += (inReturn * charged) / all;
-    found.set(of, at);
+    const share = (part: Units) => (inReturn * part) / all;
+    out.push({
+      document: invoice,
+      bill: (doc.isReturn && (doc.returnAgainst as string)) || invoice,
+      isReturn: !!doc.isReturn,
+      lines: assets.map(({ input: part, ...line }) => ({
+        ...line,
+        vat: share(part),
+      })),
+      net: inVnd(net),
+      vat: share(input),
+      charged: share(charged),
+      owed,
+    });
+  }
+  return out;
+}
+
+/** The bills to ask about, from a return's purchase list in VND. */
+export async function carBills(
+  fyo: Fyo,
+  list: VatListResult,
+  leftOut: ContractorBill[],
+  money: (v: Units) => string = formatUnits
+): Promise<CarBill[]> {
+  /** By bill, with its debit notes: price, VAT deducted, VAT there is. */
+  const found = new Map<string, { net: Units; vat: Units; charged: Units }>();
+  for (const { bill, net, vat, charged } of await assetBills(
+    fyo,
+    list,
+    leftOut
+  )) {
+    const at = found.get(bill) ?? { net: ZERO, vat: ZERO, charged: ZERO };
+    at.net += net;
+    at.vat += vat;
+    at.charged += charged;
+    found.set(bill, at);
   }
 
   const DONG = parseUnits('1')!;
