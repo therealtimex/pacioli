@@ -47,7 +47,6 @@ export default defineEntry({
       kind: 'default',
       label: 'Two in each',
       render: () => show(all(2)),
-      focus: '[data-test="vat-return-invoicedLater"] a',
     },
     {
       id: 'default-vi',
@@ -61,6 +60,13 @@ export default defineEntry({
       kind: 'other',
       label: 'Many in each: folded',
       render: () => show({ ...all(24), invoicedLater: sales(64) }),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Show documents has the focus',
+      render: () => show({ invoicedLater: sales(24) }),
+      focus: '[data-test="vat-return-invoicedLater-toggle"]',
     },
     {
       id: 'long',

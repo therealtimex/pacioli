@@ -343,6 +343,28 @@ async function posted(name: string) {
   return rows.length > 0;
 }
 
+test('rejected for its date: a later request names both dates', async (t) => {
+  const name = await draft(PI, JAN);
+  let last = await ask(PI, name);
+  /** Rejected, given that date, and asked for again. */
+  const again = async (day: string | null) => {
+    await decideApproval(
+      fyo,
+      last.id,
+      { ...YES, decision: 'reject', reason: 'the date is wrong' },
+      APPROVER_TOKEN
+    );
+    await set(PI, name, day);
+    last = await ask(PI, name);
+    t.equal(last.needsPerson, true, 'the rule is as before: a person decides');
+    return last.rejectedBefore.last[0].changed;
+  };
+  t.deepEqual(await again(DEC), { invoiceDate: { was: JAN, now: DEC } });
+  t.deepEqual(await again(null), { invoiceDate: { was: DEC, now: null } });
+  const day = '2026-12-30';
+  t.deepEqual(await again(day), { invoiceDate: { was: null, now: day } });
+});
+
 test('cancelling: the date in the document it cancels', async (t) => {
   const name = await draft(PI, DEC);
   await approve((await ask(PI, name)).id);

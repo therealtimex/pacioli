@@ -136,6 +136,42 @@ test('383: what changed since, in a sentence and line by line', (t) => {
   t.end();
 });
 
+test('258: rejected for the date on the invoice, which was corrected', (t) => {
+  const [was, now] = ['2027-01-04', '2026-12-28'];
+  const { t: en } = words('en');
+  const said = (c: Parameters<typeof changedShort>[0]) => changedShort(c, en);
+  t.equal(
+    said({ invoiceDate: { was, now } }),
+    'Changed since then: date on the invoice.'
+  );
+  t.deepEqual(changedRows({ invoiceDate: { was, now } }, en), [
+    { what: 'Date on the invoice', was: [was], now: [now] },
+  ]);
+  t.deepEqual(changedRows({ invoiceDate: { was, now: null } }, en)[0].now, [
+    'none',
+  ]);
+  const added = { invoiceDate: { was: null, now } };
+  const shows = `The rejected request showed no date on the invoice; this one shows ${now}.`;
+  t.equal(said(added), shows, 'it may have been there: not “changed”');
+  t.deepEqual(changedRows(added, en), [], 'said in the sentence');
+  t.equal(
+    said({ ...added, date: { was, now } }),
+    `Changed since then: date. ${shows}`
+  );
+  for (const lang of LANGS)
+    for (const c of [added, { invoiceDate: { was, now } }])
+      t.notOk(
+        /[{}]|rejectedBefore\./.test(
+          changedShort(c, words(lang).t) +
+            changedRows(c, words(lang).t)
+              .map((r) => r.what)
+              .join()
+        ),
+        lang
+      );
+  t.end();
+});
+
 test('383: an approval that no longer counts: words, badge, next step', async (t) => {
   for (const lang of LANGS)
     for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {
@@ -326,7 +362,10 @@ test('383: a batch: what the page says of both', async (t) => {
   const text = list.text('rejected-in-batch');
   for (const part of ['S-2', 'Wrong date.', 'APR-1001', 'stayed the same'])
     t.ok(text.includes(part), part);
-  t.match(text, /Earlier rejections concern 2 more documents of this batch, not shown here/);
+  t.match(
+    text,
+    /Earlier rejections concern 2 more documents of this batch, not shown here/
+  );
   list.unmount();
   for (const lang of LANGS) {
     const above = batchRejectedAbove(rejected, words(lang));

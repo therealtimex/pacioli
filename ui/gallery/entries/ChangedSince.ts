@@ -52,6 +52,19 @@ export default defineEntry({
       render: () => shown({}),
     },
     {
+      id: 'invoice-date',
+      kind: 'other',
+      label: 'Only the date printed on the invoice',
+      render: () =>
+        shown({ invoiceDate: { was: '2027-01-04', now: '2026-12-28' } }),
+    },
+    {
+      id: 'invoice-date-new',
+      kind: 'other',
+      label: 'The rejected request showed no date on the invoice',
+      render: () => shown({ invoiceDate: { was: null, now: '2026-12-28' } }),
+    },
+    {
       id: 'unknown',
       kind: 'other',
       label: 'It can’t be told',

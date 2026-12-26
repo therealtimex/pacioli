@@ -837,6 +837,11 @@ export interface ChangedPostingView {
  */
 export interface ChangedSinceView {
   date?: { was: string; now: string };
+  /**
+   * Issue 258: the date printed on the invoice. `was` null: the rejected
+   * request showed none (there was none, or it was before v0.4.69).
+   */
+  invoiceDate?: { was: string | null; now: string | null };
   party?: { was: string | null; now: string | null };
   items?: { was: ChangedLineView[]; now: ChangedLineView[] };
   posting?: { was: ChangedPostingView[]; now: ChangedPostingView[] };

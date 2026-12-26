@@ -212,6 +212,16 @@ export function sameDraft(rejected: Decision, now: Decision): boolean | null {
 }
 
 /**
+ * The date printed on the invoice, for who reads what changed (issue 258). Not
+ * in `essence`: with another one a draft is still what was rejected, and a
+ * person decides.
+ */
+function invoiceDateOf(d: Content): string | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  return content?.invoiceDate ? String(content.invoiceDate) : null;
+}
+
+/**
  * What changed since a rejection, from what was stored, for who decides; with
  * nothing in it, only words did. Null when that can't be told.
  */
@@ -236,9 +246,11 @@ export function changedSince(
     now: less(b, a).map((r) => JSON.parse(r) as T),
   });
   const items = rows<ChangedLineView>(was.items, is.items);
+  const printed = { was: invoiceDateOf(rejected), now: invoiceDateOf(now) };
   const posting = rows<ChangedPostingView>(was.posting, is.posting);
   return {
     ...(was.date !== is.date ? { date: { was: was.date, now: is.date } } : {}),
+    ...(printed.was !== printed.now ? { invoiceDate: printed } : {}),
     ...(was.party !== is.party
       ? { party: { was: was.party, now: is.party } }
       : {}),

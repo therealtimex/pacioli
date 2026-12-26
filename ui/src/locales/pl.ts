@@ -10881,6 +10881,8 @@ export default language({
       'Dokument {name} pominięto z powodu odrzucenia. Zapisy księgowe w pakiecie mogą należeć do siebie, więc nic z tego pakietu nie zostało zaksięgowane. Agent musi poprosić o pozostałe w nowym pakiecie.',
     'rejectedBefore.part.date':
       'data',
+    'rejectedBefore.part.invoiceDate':
+      'data na fakturze',
     'rejectedBefore.part.party':
       'klient lub dostawca',
     'rejectedBefore.part.items':
@@ -10889,6 +10891,8 @@ export default language({
       'kwoty na kontach',
     'rejectedBefore.label.date':
       'Data',
+    'rejectedBefore.label.invoiceDate':
+      'Data na fakturze',
     'rejectedBefore.label.party':
       'Klient lub dostawca',
     'rejectedBefore.label.items':
@@ -10897,6 +10901,8 @@ export default language({
       'Kwoty na kontach',
     'rejectedBefore.changed':
       'Zmieniono od tego czasu: {what}.',
+    'rejectedBefore.dateNew':
+      'Odrzucony wniosek nie podawał daty na fakturze, a ten podaje {date}.',
     'rejectedBefore.changedNot':
       'Od tego czasu data, klient lub dostawca, pozycje i kwoty się nie zmieniły.',
     'rejectedBefore.changedUnknown':

@@ -10172,6 +10172,8 @@ export default language({
       '{name} bị để lại vì một lần từ chối. Các bút toán trong một lô có thể đi cùng nhau, nên không có gì của lô này được ghi sổ. Agent của bạn phải xin duyệt các chứng từ còn lại trong một lô mới.',
     'rejectedBefore.part.date':
       'ngày',
+    'rejectedBefore.part.invoiceDate':
+      'ngày lập hóa đơn',
     'rejectedBefore.part.party':
       'khách hàng hoặc nhà cung cấp',
     'rejectedBefore.part.items':
@@ -10180,6 +10182,8 @@ export default language({
       'số tiền trên tài khoản',
     'rejectedBefore.label.date':
       'Ngày',
+    'rejectedBefore.label.invoiceDate':
+      'Ngày lập hóa đơn',
     'rejectedBefore.label.party':
       'Khách hàng hoặc nhà cung cấp',
     'rejectedBefore.label.items':
@@ -10188,6 +10192,8 @@ export default language({
       'Số tiền trên tài khoản',
     'rejectedBefore.changed':
       'Đã thay đổi từ lần đó: {what}.',
+    'rejectedBefore.dateNew':
+      'Yêu cầu bị từ chối không ghi ngày lập hóa đơn; yêu cầu này ghi {date}.',
     'rejectedBefore.changedNot':
       'Từ lần đó, ngày, khách hàng hoặc nhà cung cấp, các dòng và số tiền vẫn như cũ.',
     'rejectedBefore.changedUnknown':

@@ -10376,6 +10376,8 @@ export default language({
       '{name} is left out because of a rejection. The journal entries of a batch can belong together, so nothing of this batch was posted. Your agent must ask for the others in a new batch.',
     'rejectedBefore.part.date':
       'date',
+    'rejectedBefore.part.invoiceDate':
+      'date on the invoice',
     'rejectedBefore.part.party':
       'customer or supplier',
     'rejectedBefore.part.items':
@@ -10384,6 +10386,8 @@ export default language({
       'amounts on accounts',
     'rejectedBefore.label.date':
       'Date',
+    'rejectedBefore.label.invoiceDate':
+      'Date on the invoice',
     'rejectedBefore.label.party':
       'Customer or supplier',
     'rejectedBefore.label.items':
@@ -10392,6 +10396,8 @@ export default language({
       'Amounts on accounts',
     'rejectedBefore.changed':
       'Changed since then: {what}.',
+    'rejectedBefore.dateNew':
+      'The rejected request showed no date on the invoice; this one shows {date}.',
     'rejectedBefore.changedNot':
       'Since then, the date, customer or supplier, lines and amounts have stayed the same.',
     'rejectedBefore.changedUnknown':
