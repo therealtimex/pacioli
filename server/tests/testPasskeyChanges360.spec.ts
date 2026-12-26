@@ -1078,6 +1078,8 @@ const WAITS = [
   'POST /api/approvals/rules',
   'POST /api/approvals/rules/confirm',
   'POST /api/approvals/rules/confirm-here',
+  // Issue 376; `change` waits too when documents may then be tried.
+  'POST /api/company-copy/books',
 ];
 
 test('360: every write either waits or says why not', (t) => {

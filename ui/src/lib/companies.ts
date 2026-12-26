@@ -541,6 +541,8 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   workspace_header: 'companies.refused.workspaceHeader',
   workspace_not_saved: 'companies.refused.workspaceNotSaved',
   agent_key_in_env: 'companies.refused.agentKeyInEnv',
+  // Issue 376: both keys of a copy anew.
+  keys_in_env: 'companies.refused.keysInEnv',
   owner_act_not_recorded: 'companies.refused.ownerActNotRecorded',
   workspace_required: 'companies.refused.workspaceRequired',
   workspace_mismatch: 'companies.refused.workspaceMismatch',

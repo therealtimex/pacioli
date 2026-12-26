@@ -4316,6 +4316,27 @@ export interface SettingsView {
 
 /* Issue 362: GET /api/view/backups (agent-tools/backupsView.ts). */
 
+/**
+ * Issue 376: this company file is a copy, or nobody has decided yet whether
+ * it is. In every agent answer; not there means the books.
+ */
+export interface CompanyCopyView {
+  /** The first four of the copy's id; null for a file without a mark. */
+  id: string | null;
+  name: string | null;
+  /** What holds now: `read` also while something is undecided or missing. */
+  documents: 'try' | 'read';
+  undecided?:
+    | 'copyInBooksPlace'
+    | 'booksInCopyPlace'
+    | 'placeUnreadable'
+    | 'markUnreadable';
+  /** The copy that was here, before a file without a mark. */
+  before?: { id: string; name: string };
+  /** Why documents can't be tried yet, though the owner chose it. */
+  waitsFor?: 'keys' | 'passkeys';
+}
+
 export interface BackupsView {
   /** When the folder was read (ISO, UTC). */
   checkedAt: string;
@@ -4325,6 +4346,8 @@ export interface BackupsView {
   room: null | {
     /** Pacioli's copies of this company file; it prunes them itself. */
     automatic: { files: number; bytes: number };
+    /** Issue 376: the same, made while this file was marked as a copy. */
+    ofCopies: { files: number; bytes: number };
     /** What else is in the folder; Pacioli never removes it. */
     other: { files: number; bytes: number };
   };

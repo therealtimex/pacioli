@@ -44,6 +44,8 @@ const line = computed(() => {
     return gone ? 'einv.card.refusedCancelled' : 'einv.card.refused';
   if (e.value.state === 'unknown')
     return gone ? 'einv.card.unknownCancelled' : 'einv.card.unknown';
+  // Issue 376: from a copy that was made the books.
+  if (e.value.state === 'held' && !gone) return 'einv.card.held';
   return null;
 });
 /** Not issued: "See why" (there's no e-invoice to open). */

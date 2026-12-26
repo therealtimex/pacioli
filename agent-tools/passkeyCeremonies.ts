@@ -44,6 +44,12 @@ import {
   RegistrationResult,
 } from './passkeyRegistration';
 import { rulesHead } from './approvalRules';
+import {
+  companyCopy,
+  passkeysInBooks,
+  refusePasskeyInCopy,
+  REVOKED_HERE_ONLY,
+} from './companyCopy';
 import { AgentToolError } from './errors';
 import { keepPasskeys } from './passkeyCopy';
 import { recordApproverAction } from './selfApproval';
@@ -107,7 +113,7 @@ export type Start =
   | { kind: 'settle'; by: string; kept: string };
 
 /** What the page does next. */
-export type Step = { ceremony: string } & (
+export type Step = { ceremony: string; hereOnly?: string } & (
   | { next: 'type'; code: string }
   | { next: 'create'; options: ReturnType<typeof createOptions> }
   | {
@@ -183,6 +189,18 @@ export const nowOf = (here: Here) => here.now?.() ?? new Date();
 function end(fyo: Fyo, c: Open) {
   c.code?.fill(0);
   ceremonies(fyo).delete(c.id);
+}
+
+/** Issue 376: the file was marked as a copy: what was begun before ends. */
+export function endCeremonies(fyo: Fyo): void {
+  for (const c of [...ceremonies(fyo).values()]) end(fyo, c);
+}
+
+/** Said before a passkey is revoked in a copy, and after. */
+async function onlyHere(here: Here, start: Start) {
+  return start.kind === 'revoke' && passkeysInBooks(await companyCopy(here.fyo))
+    ? { hereOnly: REVOKED_HERE_ONLY }
+    : {};
 }
 
 function clearOld(here: Here) {
@@ -526,6 +544,9 @@ function named(start: Start): Start {
 
 export async function startCeremony(here: Here, asked: Start): Promise<Step> {
   clearOld(here);
+  // Issue 376: a copy has the books' chain, so a link made here would count
+  // there. A revoked one only takes away.
+  if (asked.kind !== 'revoke') refusePasskeyInCopy(await companyCopy(here.fyo));
   const { approverCredential: whose, approverId } = here.who;
   if (asked.kind !== 'add') onlyOwner(here);
   const start = named(asked);
@@ -603,7 +624,7 @@ export async function startCeremony(here: Here, asked: Start): Promise<Step> {
   for (const old of mine.slice(0, Math.max(0, mine.length + 1 - OPEN_AT_ONCE)))
     end(here.fyo, old);
   all.set(c.id, c);
-  return step;
+  return { ...step, ...(await onlyHere(here, start)) };
 }
 
 /** The one time that a code is shown. Only its public half is kept. */
@@ -911,5 +932,10 @@ export async function signed(
   }
   end(here.fyo, c);
   await keepPasskeys(here.fyo);
-  return { ceremony: c.id, next: 'done', chain };
+  return {
+    ceremony: c.id,
+    next: 'done',
+    chain,
+    ...(await onlyHere(here, c.start)),
+  };
 }

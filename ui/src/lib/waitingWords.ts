@@ -111,6 +111,8 @@ export const OTHER_ROUTES: Record<string, string> = {
   'approvals/loyalty-points-correction': 'points',
   'approvals/put-lines-back': 'linesBack',
   'agent-access/always': 'agentKey',
+  'company-copy/change': 'companyCopy',
+  'company-copy/books': 'companyBooks',
 };
 
 /** An action without its values: "Related party set". */

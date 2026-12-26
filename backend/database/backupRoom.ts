@@ -19,6 +19,7 @@ import fs from 'fs';
 import path from 'path';
 import { backupBaseName } from './backup';
 import { parseBackupName } from './backupRetention';
+import { isCopyOf } from './copyPrefix';
 import { copiesPutBack } from './backupsPutBack';
 
 export interface FilesAndBytes {
@@ -27,6 +28,7 @@ export interface FilesAndBytes {
 }
 export interface BackupRoom {
   automatic: FilesAndBytes;
+  ofCopies: FilesAndBytes;
   other: FilesAndBytes;
 }
 
@@ -66,12 +68,15 @@ export function folderOf(dbPath: string | undefined): string | null {
   return path.join(path.dirname(dbPath), 'backups');
 }
 
-/** Whose copy it is: this file's, another file's, or none of Pacioli's. */
+/**
+ * Whose copy it is: this file's, made while it was marked as a copy (issue
+ * 376), another file's, or none of Pacioli's.
+ */
 function whose(
   e: fs.Dirent,
   dbPath: string,
   putBack: Set<string>
-): 'this' | 'another' | null {
+): 'this' | 'copy' | 'another' | null {
   const b = e.isFile() ? parseBackupName(e.name) : null;
   if (!b || putBack.has(e.name)) return null;
   // The launcher names its copies by the file's whole name (local-app/
@@ -80,10 +85,11 @@ function whose(
     b.kind === 'open'
       ? backupBaseName(dbPath)
       : path.basename(dbPath).replace(/\.db$/, '');
-  return b.base === own ? 'this' : 'another';
+  if (b.base === own) return 'this';
+  return isCopyOf(b.base, own) ? 'copy' : 'another';
 }
 
-/** The copies Pacioli made of this company file; null in memory. */
+/** The copies Pacioli made of this company file, marked or not; null in memory. */
 export function automaticBackups(
   dbPath: string | undefined
 ): FilesAndBytes | null {
@@ -92,7 +98,7 @@ export function automaticBackups(
   const out = { files: 0, bytes: 0 };
   const putBack = copiesPutBack(folder);
   for (const e of entries(folder))
-    if (whose(e, dbPath, putBack) === 'this')
+    if (['this', 'copy'].includes(whose(e, dbPath, putBack) ?? ''))
       add(out, path.join(folder, e.name));
   return out;
 }
@@ -103,6 +109,7 @@ export function backupRoom(dbPath: string | undefined): BackupRoom | null {
   if (!folder || !dbPath) return null;
   const out: BackupRoom = {
     automatic: { files: 0, bytes: 0 },
+    ofCopies: { files: 0, bytes: 0 },
     other: { files: 0, bytes: 0 },
   };
   const putBack = copiesPutBack(folder);
@@ -110,6 +117,7 @@ export function backupRoom(dbPath: string | undefined): BackupRoom | null {
     const full = path.join(folder, e.name);
     const owner = whose(e, dbPath, putBack);
     if (owner === 'this') add(out.automatic, full);
+    else if (owner === 'copy') add(out.ofCopies, full);
     else if (owner === 'another') continue;
     else if (e.isDirectory()) addAll(out.other, full);
     else add(out.other, full);

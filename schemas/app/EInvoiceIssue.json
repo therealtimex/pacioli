@@ -37,7 +37,8 @@
         { "value": "issued", "label": "Issued" },
         { "value": "awaiting-code", "label": "Awaiting the tax authority's code" },
         { "value": "refused", "label": "Refused" },
-        { "value": "unknown", "label": "Unknown" }
+        { "value": "unknown", "label": "Unknown" },
+        { "value": "held", "label": "Held" }
       ]
     },
     { "fieldname": "attempts", "label": "Sends", "fieldtype": "Int", "readOnly": true },

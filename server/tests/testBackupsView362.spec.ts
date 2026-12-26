@@ -59,7 +59,7 @@ test('issue 362: what is counted, and as whose', (t) => {
   const none = { files: 0, bytes: 0 };
   t.deepEqual(
     backupRoom(dbPath),
-    { automatic: none, other: none },
+    { automatic: none, ofCopies: none, other: none },
     'no folder yet: nothing is there'
   );
   plant();
@@ -67,7 +67,11 @@ test('issue 362: what is counted, and as whose', (t) => {
   const before = names();
   t.deepEqual(
     backupRoom(dbPath),
-    { automatic: { files: 3, bytes: 1110 }, other: { files: 6, bytes: 54 } },
+    {
+      automatic: { files: 3, bytes: 1110 },
+      ofCopies: { files: 0, bytes: 0 },
+      other: { files: 6, bytes: 54 },
+    },
     'Pacioli’s copies of this file, and the files it never removes'
   );
   t.deepEqual(
@@ -110,7 +114,11 @@ test('issue 362: the view and the health check', async (t) => {
   t.equal(view.status, 200, 'the owner reads it');
   t.deepEqual(
     view.json.backups.room,
-    { automatic: { files: 3, bytes: 1110 }, other: { files: 6, bytes: 54 } },
+    {
+      automatic: { files: 3, bytes: 1110 },
+      ofCopies: { files: 0, bytes: 0 },
+      other: { files: 6, bytes: 54 },
+    },
     'the same figures'
   );
   t.equal(view.json.backups.folder, folder, 'and where they are (issue 373)');

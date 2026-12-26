@@ -26,6 +26,7 @@ const VIEW: BackupsView = {
   folder: '/sample/books/backups',
   room: {
     automatic: { files: 1234, bytes: 38.5 * 1024 * 1024 },
+    ofCopies: { files: 0, bytes: 0 },
     other: { files: 2, bytes: 512 },
   },
 };

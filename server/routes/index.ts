@@ -13,6 +13,7 @@ import * as cardClearing from './cardClearing';
 import * as cashiers from './cashiers';
 import * as einvoice from './einvoice';
 import * as companies from './companies';
+import * as companyCopy from './companyCopy';
 import * as companySetup from './companySetup';
 import * as credentials from './credentials';
 import * as health from './health';
@@ -29,6 +30,8 @@ export function registerRoutes(router: Router) {
   localApp.register(router);
   agentTools.register(router);
   agentAccess.register(router);
+  // Issue 376: this company file is a copy, or the books.
+  companyCopy.register(router);
   // #95: before approvals, whose /api/approvals/:id would read "whoami"
   // and "credentials" as ids.
   credentials.register(router);

@@ -2065,6 +2065,8 @@ export default language({
     'settings.group.backups': 'Backups',
     'settings.backups.label': 'This company file',
     'settings.backups.automatic': 'Automatic copies: {count} · {size}',
+    'settings.backups.ofCopies':
+      'Made while it was marked as a copy: {count} · {size}',
     'settings.backups.otherFiles':
       'Other files Pacioli does not remove: {count} · {size}',
     'settings.backups.folder': 'Folder: {path}',
@@ -2910,6 +2912,7 @@ export default language({
     'einv.noneForDates': 'No e-invoice for these dates.',
     'einv.card.refused': 'The provider refused it: open it to see why.',
     'einv.card.unknown': 'No answer from the provider: open it to see what happens next.',
+    'einv.card.held': 'Held since this file was a copy: open it to release it.',
     'einv.card.refusedCancelled': 'Refused, then cancelled in the books: nothing to do.',
     'einv.card.unknownCancelled': 'No answer from the provider, then cancelled in the books: nothing to do.',
     'einv.card.why': 'See why',
@@ -3098,6 +3101,7 @@ export default language({
     'einv.state.sending': 'Sending',
     'einv.state.refused': 'Refused',
     'einv.state.unknown': 'Not known',
+    'einv.state.held': 'Held',
     'einv.state.not-queued-yet': 'Next in line',
     'einv.state.not-issued': 'Not issued',
     'einv.stateHelp.issued': 'The provider issued it, and the tax authority gave it its code.',
@@ -3106,6 +3110,7 @@ export default language({
     'einv.stateHelp.sending': 'Being sent to the provider now.',
     'einv.stateHelp.refused': 'Approved and posted in the books, but not issued: the provider refused it.',
     'einv.stateHelp.unknown': "Approved and posted, but Pacioli can't tell whether the provider issued it (no answer came back). It isn't sent again on its own.",
+    'einv.stateHelp.held': "Pacioli holds it because this file was a copy: it was posted in the copy, or was on its way when the copy was made. It isn't sent until the owner releases it. See first whether it belongs in the books.",
     'einv.stateHelp.not-queued-yet': 'Approved and posted; the next round, within a minute, queues it.',
     'einv.stateHelp.not-issued': "Pacioli doesn't issue an e-invoice for this invoice.",
     'einv.reason.einvoicing-off': 'E-invoicing is off for this company.',
@@ -3158,6 +3163,10 @@ export default language({
     'einv.event.not-sent': 'Not sent',
     'einv.event.interrupted': 'Interrupted (the server stopped while sending)',
     'einv.event.retry': 'Tried again by the owner',
+    'einv.event.held': 'Held: this file was a copy',
+    'einv.event.released': 'Released by the owner',
+    'einv.release.title': 'Release',
+    'einv.release.send': 'Release and send it',
     'einv.retry.title': 'Try again',
     'einv.retry.what': 'Queues it again. Pacioli first asks the provider whether it already has this invoice, and sends it only if not. Your name and reason are recorded.',
     'einv.retry.reasonRequired': 'Say why you try it again.',
@@ -6818,6 +6827,8 @@ export default language({
       'Lines of posted invoices put back',
     'passkeys.act.linesBack':
       '{invoice}: its lines go back to what was approved in {approval}.',
+    'passkeys.what.companyCopy': 'Trying documents in this copy',
+    'passkeys.what.companyBooks': 'Making this copy the books',
     'passkeys.what.agentKey':
       'Agents always need their key',
     'passkeys.agentKeyOff':
@@ -6889,6 +6900,12 @@ export default language({
       'Changes it confirmed',
     'device.revoke.help':
       'Lost a device? Revoke its passkey. Approvals made with it that aren’t posted yet have to be given again. Changes that it confirmed stay: look through them, and undo the ones you don’t know.',
+    'device.revoke.hereOnly':
+      'This revokes it in this copy only. The books still accept it until you revoke it there too.',
+    'device.inBooks.title':
+      'This company file is a copy',
+    'device.inBooks':
+      'Passkeys and recovery codes are added in your books, not in a copy.',
     'device.revoke':
       'Revoke',
     'device.name':
@@ -11663,6 +11680,8 @@ export default language({
       'Pacioli couldn’t record the workspace. Try again shortly.',
     'companies.refused.agentKeyInEnv':
       'Main’s agent key is set in PACIOLI_AGENT_TOOL_TOKEN, in the environment Pacioli was started with, not kept in its data folder, so it can’t be replaced here. Change it there, then restart Pacioli.',
+    'companies.refused.keysInEnv':
+      'This company’s keys were set by hand, in the environment Pacioli was started with (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so they can’t be replaced here. Change both there, then restart Pacioli. Nothing was changed.',
     'companies.refused.ownerActNotRecorded':
       'It was done, but Pacioli couldn’t record it in the owner’s log. Reload Companies to see where it stands; if the agent key was replaced, Show agent key gives the new one.',
     'companies.refused.workspaceRequired':
@@ -12521,6 +12540,11 @@ export default language({
     'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
     'settings.log.action.agent_refusals_dismissed':
       'Agent’s refused calls dismissed',
+    'settings.log.action.mark_company_copy': 'Marked as a copy: {name}',
+    'settings.log.action.change_company_copy': 'Copy changed: {name}',
+    'settings.log.action.keep_company_copy': 'Kept as a copy: {name}',
+    'settings.log.action.unmark_company_copy': 'Made the books',
+    'settings.log.action.new_keys_company_copy': 'Keys of the copy replaced: {name}',
     'settings.log.action.agent_token_shown': 'Agent key shown',
     'settings.log.action.agent_token_replaced': 'Agent key replaced: {id}',
     'settings.log.action.company_create': 'Company created: {id}',

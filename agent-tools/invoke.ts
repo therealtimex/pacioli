@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { Fyo } from 'fyo';
 import { inOneRequest } from 'models/requestReads';
+import { companyCopy, refuseReadOnlyCopy } from './companyCopy';
 import { assertCompanyKnown, currentCompanyId } from './companyContext';
 import {
   AgentToolError,
@@ -190,6 +191,8 @@ function invokeKnownTool(
         { write: tool.kind === 'write' }
       );
     }
+    // Issue 376: nothing is written in a copy that is read only.
+    if (tool.kind === 'write') refuseReadOnlyCopy(await companyCopy(fyo));
     // Issue 378: what the call reads is kept for the rest of it while
     // nothing is written (models/requestReads.ts).
     return inOneRequest(fyo, () => invokeParsed(fyo, tool, input));

@@ -27,8 +27,8 @@ curl -s http://127.0.0.1:7430/api/agent-tools
 
 Send `content-type: application/json` (the server refuses other bodies with 415, and malformed JSON with 400, in the server's `{ error: { code, message } }` shape). Send the
 company's agent key on every call: `Authorization: Bearer <token>`
-(`PACIOLI_AGENT_TOOL_TOKEN`). A new company refuses every call without it (issue
-372). One without "Agents always need their key", as long as it is the only one
+(`PACIOLI_AGENT_TOOL_TOKEN`). A new company that has one refuses every call
+without it (issue 372); `yarn server` alone makes none. One without "Agents always need their key", as long as it is the only one
 and has no sign-ins, also answers a loopback `Host` (`127.0.0.1`, `localhost`,
 `[::1]`) without it.
 
@@ -43,6 +43,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `VALIDATION_ERROR` | 400 | Input is malformed, or refers to something invalid; see `details.issues` |
 | `NOT_FOUND`, `TOOL_NOT_FOUND` | 404 | Unknown document / record type / tool |
 | `CONFLICT` | 409 | E.g. invoice already submitted, party already exists |
+| `COMPANY_COPY_READ_ONLY`, `COMPANY_COPY_SENDS_NOTHING`, `COMPANY_COPY_PASSKEYS_IN_BOOKS` | 409 | This company file is a copy, or nobody has decided yet whether it is (`companyCopy` in every answer; [docs/several-companies.md](../docs/several-companies.md)) |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Key already used with a different input |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | Same key is still running; retry with the same key |
 | `BUSINESS_RULE_VIOLATION` | 422 | A rule in `models/` refused the operation (core message kept verbatim) |

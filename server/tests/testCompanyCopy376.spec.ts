@@ -1,0 +1,655 @@
+/**
+ * Issue 376: a company file marked as a copy. A real server on files in the
+ * run's temp folder: what a copy refuses, what it says, what happens when a
+ * file is put where another one was, and that an approval given in a copy is
+ * worth nothing in the books.
+ *
+ * Synthetic companies only (shared rule 9).
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { RunningServer, startServer } from 'server/app';
+import test, { Test } from 'tape';
+import { AGENT_TOOLS } from '../../agent-tools/registry';
+import { invokeAgentTool } from '../../agent-tools/invoke';
+import { runInCompany } from '../../agent-tools/companyContext';
+import { COPY_NEED } from '../../agent-tools/needVersion';
+import { Person, told } from '../../agent-tools/tests/passkeyPerson360';
+import { RUNNING } from 'backend/database/neededVersion';
+import { Version } from 'utils/version';
+import { companyById, companyFyo } from '../companies';
+import { PLACE_FILE } from '../companyCopyPlace';
+import { IN_READ_ONLY_COPY } from '../copyGuard';
+import { DEVICE_ROUTES } from '../routes/device';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const VARS = [
+  'PACIOLI_APPROVER_TOKEN',
+  'PACIOLI_AGENT_TOOL_TOKEN',
+  'PACIOLI_APPROVER_TOKEN_FILE',
+] as const;
+const saved = VARS.map((k) => [k, process.env[k]] as const);
+const act = { approverId: 'Sample Owner', reason: 'synthetic test' };
+const DB = 'pacioli.books.db';
+const newDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-copy-'));
+
+interface Keys {
+  approverToken: string;
+  agentToken: string;
+}
+let seq = 0;
+const newKeys = (): Keys => {
+  const n = String(++seq).padStart(10, '0');
+  return {
+    approverToken: `sample-approver-token-company-copy-${n}`,
+    agentToken: `sample-agent-token-of-company-copy-${n}`,
+  };
+};
+const keysIn = (dir: string): Keys => ({
+  approverToken: fs
+    .readFileSync(path.join(dir, 'approver.token'), 'utf8')
+    .trim(),
+  agentToken: fs.readFileSync(path.join(dir, 'agent.token'), 'utf8').trim(),
+});
+
+let running: RunningServer | null = null;
+let keys: Keys;
+let dir: string;
+
+/** As the launcher does: the keys are in files, and named to the server. */
+async function start(at: string) {
+  // One left open by a test that failed.
+  await stop();
+  dir = at;
+  if (!fs.existsSync(path.join(at, 'approver.token'))) {
+    const fresh = newKeys();
+    fs.writeFileSync(
+      path.join(at, 'approver.token'),
+      `${fresh.approverToken}\n`
+    );
+    fs.writeFileSync(path.join(at, 'agent.token'), `${fresh.agentToken}\n`);
+  }
+  keys = keysIn(at);
+  process.env.PACIOLI_APPROVER_TOKEN = keys.approverToken;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = keys.agentToken;
+  process.env.PACIOLI_APPROVER_TOKEN_FILE = path.join(at, 'approver.token');
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(at, DB),
+    newCompany: { companyName: 'Synthetic Copy Co', country: 'United States' },
+  });
+}
+async function stop() {
+  await running?.close();
+  running = null;
+}
+async function send(
+  method: string,
+  p: string,
+  token: string,
+  body?: unknown
+): Promise<{ status: number; json: Any }> {
+  const res = await fetch(`${running!.url}${p}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, json: (await res.json()) as Any };
+}
+const tool = (name: string, input: Any = {}) =>
+  send('POST', `/api/agent-tools/${name}`, keys.agentToken, input);
+let call = 0;
+const write = (name: string, input: Any = {}) =>
+  tool(name, {
+    idempotencyKey: `copy376-${++call}-abcdefgh`,
+    agentId: 'sample-agent',
+    reason: 'synthetic',
+    ...input,
+  });
+const copyAct = (name: string, body: Any = {}) =>
+  send('POST', `/api/company-copy/${name}`, keys.approverToken, {
+    ...act,
+    ...body,
+  });
+const page = async () =>
+  (await send('GET', '/api/company-copy', keys.approverToken)).json;
+const decide = (id: string) =>
+  send('POST', `/api/approvals/${id}/decide`, keys.approverToken, {
+    ...act,
+    approverKind: 'human',
+    decision: 'approve',
+  });
+const leaf = async (rootType: string) =>
+  (
+    (await companyFyo()!.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType, isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  )[0].name;
+const entry = async () => ({
+  date: '2026-03-02',
+  entryType: 'Journal Entry',
+  lines: [
+    { account: await leaf('Expense'), debit: '10' },
+    { account: await leaf('Equity'), credit: '10' },
+  ],
+});
+/** One file of a company that is closed, put somewhere else. */
+const put = (from: string, to: string) => {
+  for (const end of ['-wal', '-shm'])
+    if (fs.existsSync(path.join(to, DB + end)))
+      fs.renameSync(
+        path.join(to, DB + end),
+        path.join(to, `old${++seq}${end}`)
+      );
+  fs.copyFileSync(path.join(from, DB), path.join(to, DB));
+};
+const copyOf = (from: string) => {
+  const to = newDir();
+  put(from, to);
+  return to;
+};
+
+let books: string;
+/** Marked, read only. */
+let marked376: string;
+
+test('376: the books: nothing is said, and nothing refused', async (t) => {
+  books = newDir();
+  await start(books);
+  const status = await tool('get_setup_status');
+  t.equal(status.status, 200);
+  t.notOk('companyCopy' in status.json, 'not there means the books');
+  t.deepEqual(
+    [(await page()).companyCopy, (await page()).mark],
+    [null, null],
+    'nor on the page'
+  );
+  const drafted = await write('create_draft_journal_entry', await entry());
+  t.equal(drafted.status, 200, JSON.stringify(drafted.json).slice(0, 200));
+  t.equal(
+    (JSON.parse(fs.readFileSync(path.join(books, PLACE_FILE), 'utf8')) as Any)
+      .was,
+    'books',
+    'the place knows that the books were here'
+  );
+  t.equal(
+    fs.statSync(path.join(books, PLACE_FILE)).mode & 0o777,
+    0o600,
+    'read by nobody else'
+  );
+  await stop();
+});
+
+test('376: marked, read only: what it refuses, and in which words', async (t) => {
+  marked376 = copyOf(books);
+  await start(marked376);
+  for (const [body, field] of [
+    [{ documents: 'read' }, 'name'],
+    [{ name: 'two\nlines', documents: 'read' }, 'name'],
+    [{ name: 'x'.repeat(61), documents: 'read' }, 'name'],
+    [{ name: 'Test copy' }, 'documents'],
+    [{ name: 'Test copy', documents: 'write' }, 'documents'],
+  ] as const) {
+    const wrong = await copyAct('mark', body);
+    t.equal(wrong.status, 400, `${field} is refused`);
+    t.ok(JSON.stringify(wrong.json).includes(field), 'by name');
+  }
+  t.equal(
+    (await send('POST', '/api/company-copy/mark', keys.agentToken, act)).status,
+    403,
+    'not with the agent’s key'
+  );
+  for (const none of ['change', 'keep', 'books', 'new-keys'])
+    t.equal(
+      (await copyAct(none, { name: 'Test copy' })).status,
+      409,
+      `${none}: it isn’t marked`
+    );
+
+  const marked = await copyAct('mark', {
+    name: 'Test copy',
+    documents: 'read',
+  });
+  t.equal(marked.status, 200, JSON.stringify(marked.json).slice(0, 300));
+  t.equal(marked.json.companyCopy.documents, 'read');
+  t.equal(marked.json.mark.reason, act.reason);
+  t.notOk(
+    JSON.stringify(marked.json).includes('cameWith'),
+    'the ids of the keys stay in the file'
+  );
+  t.equal(
+    (await copyAct('mark', { name: 'Again', documents: 'read' })).json.details
+      ?.reason,
+    'MARKED'
+  );
+
+  const read = await tool('get_setup_status');
+  t.equal(read.status, 200, 'an agent still reads');
+  t.equal(read.json.companyCopy.name, 'Test copy', 'and hears it each time');
+  t.equal(read.json.result.markedAsCopy.reason, act.reason, 'and why');
+  const refused = await write('create_draft_journal_entry', await entry());
+  t.deepEqual(
+    [refused.status, refused.json.code],
+    [409, 'COMPANY_COPY_READ_ONLY']
+  );
+  t.equal(refused.json.companyCopy.name, 'Test copy', 'also when refused');
+  t.match(refused.json.error, /Don't do it in another company instead/);
+
+  for (const [p, body] of [
+    ['/api/approvals/settings', { requireSecondApprover: true }],
+    ['/api/approvals/period-lock', { lockDate: '2026-01-31' }],
+    ['/api/approvals/rules', { rules: [], from: null }],
+    ['/api/approvals/credentials', { kind: 'viewer', fullName: 'Mai Sample' }],
+  ] as const) {
+    const no = await send('POST', p, keys.approverToken, { ...act, ...body });
+    t.deepEqual([no.status, no.json.code], [409, 'COMPANY_COPY_READ_ONLY'], p);
+    t.notOk(
+      /Test copy|the Human/.test(no.json.error),
+      'in a person’s words, and without its name before the sign-in is known'
+    );
+  }
+  t.equal(
+    (
+      await send('POST', '/api/agent-token', keys.approverToken, {
+        ...act,
+        confirm: 'show',
+      })
+    ).status,
+    200,
+    'its keys still work'
+  );
+  await stop();
+});
+
+test('376: every tool that writes is refused before it runs', async (t) => {
+  await start(marked376);
+  const fyo = companyFyo()!;
+  const wrong: string[] = [];
+  let tried = 0;
+  for (const [name, one] of Object.entries(AGENT_TOOLS)) {
+    if (one.kind !== 'write') continue;
+    tried++;
+    const { input, run } = one as Any;
+    let ran = false;
+    Object.assign(one, {
+      input: { ...input, parse: (v: unknown) => v },
+      run: () => ((ran = true), Promise.reject(new Error('it ran'))),
+    });
+    try {
+      const code = await runInCompany(companyById('main')!, () =>
+        invokeAgentTool(fyo, name, { idempotencyKey: `x-${tried}-abcdefgh` })
+      ).then(
+        () => 'accepted',
+        (e: Any) => String(e.code)
+      );
+      if (ran || code !== 'COMPANY_COPY_READ_ONLY')
+        wrong.push(`${name} ${code}`);
+    } finally {
+      Object.assign(one, { input, run });
+    }
+  }
+  t.deepEqual(wrong, [], 'none ran');
+  t.ok(tried > 100, `${tried} tools`);
+  await stop();
+});
+
+test('376: every write route says what it does in a copy', async (t) => {
+  await start(newDir());
+  const has = new Set([
+    ...running!.router.routes
+      .filter((r) => !['GET', 'HEAD'].includes(r.method))
+      .map((r) => `${r.method} ${r.pattern}`),
+    ...DEVICE_ROUTES,
+  ]);
+  t.deepEqual(
+    [...has].filter((r) => !(r in IN_READ_ONLY_COPY)),
+    [],
+    'none is missing'
+  );
+  t.deepEqual(
+    Object.keys(IN_READ_ONLY_COPY).filter((r) => !has.has(r)),
+    [],
+    'and each one exists'
+  );
+  await stop();
+});
+
+const undecided = async () => {
+  const s = (await tool('get_setup_status')).json.companyCopy;
+  return [s?.undecided ?? null, s?.documents ?? null];
+};
+const drafts = async () =>
+  (await write('create_draft_journal_entry', await entry())).json.code ??
+  'drafted';
+
+test('376: a file where another one was', async (t) => {
+  const copy = marked376;
+  await start(copy);
+  const { id } = (await page()).mark;
+  t.deepEqual(await undecided(), [null, 'read'], 'the same copy again');
+  await stop();
+
+  const elsewhere = copyOf(copy);
+  await start(elsewhere);
+  t.deepEqual(await undecided(), [null, 'read'], 'a place without a note');
+  t.equal((await page()).mark.id, id, 'as that copy');
+  await stop();
+
+  // The copy, where the books were.
+  const place = newDir();
+  for (const f of [DB, PLACE_FILE, 'approver.token', 'agent.token'])
+    fs.copyFileSync(path.join(books, f), path.join(place, f));
+  put(copy, place);
+  await start(place);
+  t.deepEqual(await undecided(), ['copyInBooksPlace', 'read']);
+  const no = await write('create_draft_journal_entry', await entry());
+  t.equal(no.json.details.reason, 'UNDECIDED');
+  t.match(no.json.error, /Tell them both choices/);
+  t.equal(
+    (await copyAct('change', { documents: 'try' })).status,
+    409,
+    'decided first'
+  );
+  t.equal((await copyAct('keep')).status, 200);
+  t.deepEqual(await undecided(), [null, 'read'], 'kept: a copy, no question');
+  await stop();
+  await start(place);
+  t.deepEqual(await undecided(), [null, 'read'], 'nor at the next start');
+  await stop();
+
+  // The real books again: decided once, and nothing else is lost.
+  put(books, place);
+  await start(place);
+  t.deepEqual(await undecided(), ['booksInCopyPlace', 'read']);
+  t.equal(
+    (await page()).companyCopy.before.name,
+    'Test copy',
+    'the page names what was here'
+  );
+  t.equal(await drafts(), 'COMPANY_COPY_READ_ONLY');
+  t.equal((await copyAct('books')).status, 200);
+  t.deepEqual(await undecided(), [null, null], 'the books, without a word');
+  t.equal(await drafts(), 'drafted');
+  await stop();
+  await start(place);
+  t.deepEqual(await undecided(), [null, null], 'and at the next start');
+  await stop();
+
+  // The other answer: an unmarked file is a copy too.
+  put(copy, place);
+  await start(place);
+  await copyAct('keep');
+  await stop();
+  put(books, place);
+  await start(place);
+  t.equal((await copyAct('keep')).status, 200);
+  const kept = (await page()).mark;
+  t.equal(kept.name, 'Test copy', 'it is called as the one that was here');
+  t.notEqual(kept.id, id, 'and is another copy');
+  t.equal(kept.documents, 'read');
+  await stop();
+});
+
+test('376: a note that can’t be read, and a folder copied whole', async (t) => {
+  const whole = newDir();
+  for (const f of [DB, PLACE_FILE, 'approver.token', 'agent.token'])
+    fs.copyFileSync(path.join(books, f), path.join(whole, f));
+  await start(whole);
+  t.deepEqual(await undecided(), [null, null], 'copied with its note');
+  t.equal(
+    (await copyAct('mark', { name: 'Laptop', documents: 'read' })).status,
+    200
+  );
+  await stop();
+  await start(whole);
+  t.deepEqual(await undecided(), [null, 'read'], 'marked there: no question');
+  await stop();
+
+  for (const text of ['', 'not json', '{}', '{"was":"copy"}', 'null']) {
+    fs.writeFileSync(path.join(whole, PLACE_FILE), text);
+    await start(whole);
+    t.deepEqual(await undecided(), ['placeUnreadable', 'read'], `“${text}”`);
+    for (const a of ['keep', 'books'])
+      t.equal((await copyAct(a)).status, 409, `${a}: no choice is offered`);
+    await stop();
+  }
+  fs.renameSync(path.join(whole, PLACE_FILE), path.join(whole, 'aside.json'));
+  await start(whole);
+  t.deepEqual(await undecided(), [null, 'read'], 'moved aside: as marked');
+  await stop();
+});
+
+/** Approves a new draft; the approval and the draft, by their names. */
+async function approved(t: Test) {
+  const drafted = await write('create_draft_journal_entry', await entry());
+  t.equal(drafted.status, 200, JSON.stringify(drafted.json).slice(0, 300));
+  const { name } = drafted.json.result;
+  const asked = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name,
+  });
+  t.equal(asked.status, 200, JSON.stringify(asked.json).slice(0, 300));
+  const { id } = asked.json.result.approval;
+  const yes = await decide(id);
+  t.equal(yes.status, 200, JSON.stringify(yes.json).slice(0, 300));
+  return { id, name } as { id: string; name: string };
+}
+
+test('376: what is approved in a copy is worth nothing in the books', async (t) => {
+  const place = newDir();
+  for (const f of [DB, PLACE_FILE, 'approver.token', 'agent.token'])
+    fs.copyFileSync(path.join(books, f), path.join(place, f));
+  await start(place);
+  const old = { ...keys };
+  const tried = await copyAct('mark', { name: 'Trial', documents: 'try' });
+  t.equal(tried.status, 200);
+  t.deepEqual(
+    [tried.json.companyCopy.documents, tried.json.companyCopy.waitsFor],
+    ['read', 'keys'],
+    'read only until it has keys of its own'
+  );
+  t.equal(await drafts(), 'COMPANY_COPY_READ_ONLY');
+  const fresh = await copyAct('new-keys');
+  t.equal(fresh.status, 200, JSON.stringify(fresh.json).slice(0, 200));
+  t.equal(fresh.json.companyCopy.documents, 'try');
+  keys = {
+    approverToken: fresh.json.approverToken,
+    agentToken: fresh.json.agentToken,
+  };
+  t.deepEqual(keysIn(place), keys, 'kept where the old ones were');
+  t.equal(
+    (await send('GET', '/api/company-copy', old.approverToken)).status,
+    401,
+    'the books’ key opens it no more'
+  );
+  const { id, name } = await approved(t);
+  const posted = await write('submit_document', {
+    schemaName: 'JournalEntry',
+    name,
+  });
+  t.equal(posted.status, 200, JSON.stringify(posted.json).slice(0, 300));
+  const { leaves } = await page();
+  t.deepEqual([leaves.posted, leaves.lastDate], [1, '2026-03-02']);
+  const second = await approved(t);
+  await stop();
+  await start(place);
+  t.equal((await page()).companyCopy.documents, 'try', 'after a restart too');
+  t.equal((await approved(t)).id.length > 0, true);
+  const log = (await companyFyo()!.db.getAllRaw('ApproverAction', {
+    fields: ['action', 'detail'],
+  })) as { action: string; detail: string }[];
+  for (const a of ['mark_company_copy', 'new_keys_company_copy'])
+    t.ok(
+      log.some((r) => r.action === a),
+      `${a} is recorded`
+    );
+  for (const k of [...Object.values(keys), ...Object.values(old)])
+    t.notOk(JSON.stringify(log).includes(k), 'never with a key');
+  await stop();
+
+  // The whole file with its approvals, the mark taken out, under the keys of
+  // the books: the approval that was not used yet posts nothing.
+  put(place, books);
+  const db = new (require('better-sqlite3') as Any)(path.join(books, DB));
+  db.prepare("DELETE FROM SingleValue WHERE fieldname = 'companyCopy'").run();
+  db.close();
+  await start(books);
+  t.deepEqual(
+    await undecided(),
+    [null, null],
+    'nothing says that it is a copy'
+  );
+  const no = await write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: second.name,
+  });
+  t.notEqual(no.status, 200, `refused: ${String(no.json.code)}`);
+  t.match(String(no.json.code), /^APPROVAL_/);
+  await stop();
+
+  // A copy to be tried, put where the books' keys are: read only by itself.
+  put(place, books);
+  await start(books);
+  await copyAct('keep');
+  t.deepEqual(
+    [
+      (await page()).companyCopy.documents,
+      (await page()).companyCopy.waitsFor,
+      await drafts(),
+    ],
+    ['read', 'keys', 'COMPANY_COPY_READ_ONLY']
+  );
+  await stop();
+  void id;
+});
+
+const rulesState = async () =>
+  (await tool('get_company_context')).json.result.approvalRules?.state ?? null;
+const RULES = '/api/approvals/rules';
+
+test('376: rules of a copy to be tried, and its passkeys', async (t) => {
+  const at = newDir();
+  await start(at);
+  const rules = [
+    {
+      approvers: ['owner'],
+      above: null,
+      kinds: [{ schemaName: 'JournalEntry', action: 'submit' }],
+      together: 0,
+    },
+  ];
+  const owner = (p: string, body: Any) =>
+    send('POST', p, keys.approverToken, { ...act, ...body });
+  const made = await owner(RULES, { rules, from: null });
+  t.equal(made.status, 200, JSON.stringify(made.json).slice(0, 300));
+  t.equal(await rulesState(), 'inForce');
+  const old = { ...keys };
+  await copyAct('mark', { name: 'Trial', documents: 'try' });
+  const fresh = (await copyAct('new-keys')).json;
+  keys = { approverToken: fresh.approverToken, agentToken: fresh.agentToken };
+  t.equal(await rulesState(), 'unverified', 'signed with the old key');
+  t.equal(
+    (await tool('get_setup_status')).json.companyCopy.documents,
+    'try',
+    'the owner has to confirm them'
+  );
+  const { toConfirm } = (await send('GET', RULES, keys.approverToken)).json
+    .rules;
+  const { version, hash } = toConfirm.offered[0];
+  const confirmed = await owner(`${RULES}/confirm`, {
+    choice: { version, hash },
+    seen: toConfirm.seen,
+  });
+  t.equal(confirmed.status, 200, JSON.stringify(confirmed.json).slice(0, 300));
+  t.equal(await rulesState(), 'inForce', 'confirmed in the copy');
+
+  const refused = await runInCompany(companyById('main')!, async () => {
+    const person = new Person(companyFyo()!);
+    return told(() => person.start({ kind: 'first', deviceName: 'Phone' }));
+  });
+  t.equal(refused, 'COPY', 'no passkey, also where there is none yet');
+  await stop();
+
+  // Without its mark, under the keys of the books.
+  const db = new (require('better-sqlite3') as Any)(path.join(at, DB));
+  db.prepare("DELETE FROM SingleValue WHERE fieldname = 'companyCopy'").run();
+  db.close();
+  fs.writeFileSync(path.join(at, 'approver.token'), `${old.approverToken}\n`);
+  fs.writeFileSync(path.join(at, 'agent.token'), `${old.agentToken}\n`);
+  for (const f of fs.readdirSync(at).filter((n) => n.endsWith('.json')))
+    fs.renameSync(path.join(at, f), path.join(at, `${f}.aside`));
+  await start(at);
+  t.equal(await rulesState(), 'unverified', 'worth nothing in the books');
+  await stop();
+});
+
+test('376: the version that a mark needs is the one that brings it', (t) => {
+  const releases = fs
+    .readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8')
+    .split(/^## v/m)
+    .slice(1)
+    .map((text) => ({ version: text.split(' ')[0], text }));
+  const brings = releases.filter((r) =>
+    /mark a company file as a copy/i.test(r.text)
+  );
+  const first = brings[brings.length - 1]?.version;
+  if (first) t.equal(first, COPY_NEED, 'the first release with it');
+  else
+    t.notOk(
+      releases.find((r) => !Version.gt(COPY_NEED, r.version)),
+      `${COPY_NEED} isn't out without it`
+    );
+  t.end();
+});
+
+test('376: a marked file is closed to an older Pacioli', async (t) => {
+  const at = newDir();
+  await start(at);
+  const needed = async () =>
+    (
+      await companyFyo()!.db.getSingleValues({
+        fieldname: 'minAppVersion',
+        parent: 'SystemSettings',
+      })
+    )[0]?.value ?? null;
+  const before = await needed();
+  await copyAct('mark', { name: 'Old', documents: 'read' });
+  const marked = await needed();
+  t.equal(
+    marked,
+    Version.gt(COPY_NEED, RUNNING) ? RUNNING : COPY_NEED,
+    `${String(before)}, then ${String(marked)}`
+  );
+  t.equal((await copyAct('books')).status, 200);
+  t.equal(await needed(), marked, 'and stays so');
+  await stop();
+});
+
+test('376: keys that were set by hand', async (t) => {
+  await start(newDir());
+  await copyAct('mark', { name: 'By hand', documents: 'try' });
+  const before = keysIn(dir);
+  process.env.PACIOLI_AGENT_TOOL_TOKEN =
+    'sample-agent-token-that-is-set-by-hand-01';
+  const no = await copyAct('new-keys');
+  t.deepEqual([no.status, no.json.details?.reason], [409, 'keys_in_env']);
+  t.deepEqual(keysIn(dir), before, 'neither is replaced');
+  t.equal(process.env.PACIOLI_APPROVER_TOKEN, keys.approverToken);
+  await stop();
+});
+
+test('cleanup', async (t) => {
+  await stop();
+  for (const [k, v] of saved)
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  t.end();
+});

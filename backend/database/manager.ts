@@ -15,6 +15,7 @@ import {
 } from './backup';
 import { pruneBackups } from './backupRetention';
 import { keepSourcesWithBackups } from './backupSources';
+import { copyPrefix } from './copyPrefix';
 import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
 import { refuseNewerFile } from './neededVersion';
 import patches from '../patches';
@@ -259,7 +260,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
       return null;
     }
 
-    const base = backupBaseName(dbPath);
+    const base = `${this.#copyPrefix()}${backupBaseName(dbPath)}`;
     const folder = path.join(path.dirname(dbPath), 'backups');
     const version = await this.#getAppVersion();
     const stamp = backupStamp(this.openedAt ?? new Date().toISOString());
@@ -270,6 +271,16 @@ export class DatabaseManager extends DatabaseDemuxBase {
       base,
       prefix: path.join(folder, `${base}_${version}_${stamp}`),
     };
+  }
+
+  /** Issue 376: a copy's backups are named as such. */
+  #copyPrefix(): string {
+    const db = this.getDriver();
+    try {
+      return db ? copyPrefix(db) : '';
+    } finally {
+      db?.close();
+    }
   }
 
   async #getAppVersion(): Promise<string> {

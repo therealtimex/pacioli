@@ -80,6 +80,9 @@ const UNTRIED = new Set([
   'POST /api/approvals/credentials',
   // Kept beside the company file as well.
   'POST /api/agent-access/always',
+  // Issue 376: the same, and it ends what else is signed.
+  'POST /api/company-copy/change',
+  'POST /api/company-copy/books',
 ]);
 const isTried = ({ method, path }: AsAsked) =>
   !UNTRIED.has(`${method} ${path.replace(/\/+$/, '')}`);

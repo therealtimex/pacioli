@@ -154,6 +154,8 @@ export interface PasskeysPageView extends PasskeyState {
 
 /** `GET /api/device`: that, for whoever signed in on this device. */
 export interface DeviceState extends PasskeyState {
+  /** Issue 376: a copy: passkeys are only revoked in it, for it alone. */
+  passkeysInBooks: boolean;
   company: { id: string; name: string };
   who: { approverCredential: string; approverId: string };
   sees: DeviceSees;

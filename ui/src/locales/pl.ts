@@ -2207,6 +2207,8 @@ export default language({
     'settings.group.backups': 'Kopie zapasowe',
     'settings.backups.label': 'Plik tej firmy',
     'settings.backups.automatic': 'Kopie automatyczne: {count} · {size}',
+    'settings.backups.ofCopies':
+      'Utworzone, gdy plik był oznaczony jako kopia: {count} · {size}',
     'settings.backups.otherFiles':
       'Inne pliki, których Pacioli nie usuwa: {count} · {size}',
     'settings.backups.folder': 'Folder: {path}',
@@ -3088,6 +3090,7 @@ export default language({
     'einv.noneForDates': 'Brak e-faktur w tych datach.',
     'einv.card.refused': 'Dostawca ją odrzucił: otwórz, by zobaczyć dlaczego.',
     'einv.card.unknown': 'Brak odpowiedzi dostawcy: otwórz, by zobaczyć, co dalej.',
+    'einv.card.held': 'Wstrzymana, bo ten plik był kopią: otwórz ją, aby ją zwolnić.',
     'einv.card.refusedCancelled': 'Odrzucona, potem anulowana w księgach: nic do zrobienia.',
     'einv.card.unknownCancelled': 'Brak odpowiedzi dostawcy, potem anulowana w księgach: nic do zrobienia.',
     'einv.card.why': 'Zobacz dlaczego',
@@ -3277,6 +3280,7 @@ export default language({
     'einv.state.sending': 'Wysyłana',
     'einv.state.refused': 'Odrzucona',
     'einv.state.unknown': 'Nieznany wynik',
+    'einv.state.held': 'Wstrzymana',
     'einv.state.not-queued-yet': 'Następna w kolejce',
     'einv.state.not-issued': 'Niewystawiana',
     'einv.stateHelp.issued': 'Dostawca ją wystawił, a urząd skarbowy nadał jej kod.',
@@ -3285,6 +3289,7 @@ export default language({
     'einv.stateHelp.sending': 'Właśnie wysyłana do dostawcy.',
     'einv.stateHelp.refused': 'Zatwierdzona i zaksięgowana, ale niewystawiona: dostawca ją odrzucił.',
     'einv.stateHelp.unknown': 'Zatwierdzona i zaksięgowana, ale Pacioli nie wie, czy dostawca ją wystawił (nie przyszła odpowiedź). Nie jest wysyłana ponownie sama.',
+    'einv.stateHelp.held': 'Pacioli ją wstrzymuje, bo ten plik był kopią: zaksięgowano ją w kopii albo była w drodze, gdy powstała kopia. Nie zostanie wysłana, dopóki właściciel jej nie zwolni. Najpierw sprawdź, czy należy do ksiąg.',
     'einv.stateHelp.not-queued-yet': 'Zatwierdzona i zaksięgowana; następny przebieg, w ciągu minuty, doda ją do kolejki.',
     'einv.stateHelp.not-issued': 'Pacioli nie wystawia e-faktury dla tej faktury.',
     'einv.reason.einvoicing-off': 'E-fakturowanie jest wyłączone dla tej firmy.',
@@ -3337,6 +3342,10 @@ export default language({
     'einv.event.not-sent': 'Niewysłana',
     'einv.event.interrupted': 'Przerwana (serwer zatrzymał się w trakcie wysyłki)',
     'einv.event.retry': 'Ponowiona przez właściciela',
+    'einv.event.held': 'Wstrzymana: ten plik był kopią',
+    'einv.event.released': 'Zwolniona przez właściciela',
+    'einv.release.title': 'Zwolnij',
+    'einv.release.send': 'Zwolnij i wyślij',
     'einv.retry.title': 'Ponów',
     'einv.retry.what': 'Dodaje ją ponownie do kolejki. Pacioli najpierw pyta dostawcę, czy już ma tę fakturę, i wysyła ją tylko, jeśli nie. Twoje imię i powód są zapisywane.',
     'einv.retry.reasonRequired': 'Podaj powód ponowienia.',
@@ -7174,6 +7183,8 @@ export default language({
       'Przywrócenie pozycji zaksięgowanych faktur',
     'passkeys.act.linesBack':
       '{invoice}: pozycje wracają do tego, co zatwierdzono w {approval}.',
+    'passkeys.what.companyCopy': 'Próby dokumentów w tej kopii',
+    'passkeys.what.companyBooks': 'Uznanie tej kopii za księgi',
     'passkeys.what.agentKey':
       'Agenci zawsze potrzebują klucza',
     'passkeys.agentKeyOff':
@@ -7245,6 +7256,12 @@ export default language({
       'Zmiany, które potwierdził',
     'device.revoke.help':
       'Zgubione urządzenie? Unieważnij jego klucz dostępu. Zatwierdzeń wykonanych tym kluczem, które nie są jeszcze zaksięgowane, trzeba udzielić ponownie. Zmiany, które potwierdził, zostają: przejrzyj je i cofnij te, których nie znasz.',
+    'device.revoke.hereOnly':
+      'To unieważnia go tylko w tej kopii. Księgi nadal go przyjmują, dopóki nie unieważnisz go także tam.',
+    'device.inBooks.title':
+      'Ten plik firmy to kopia',
+    'device.inBooks':
+      'Klucze dostępu i kody odzyskiwania dodaje się w księgach, nie w kopii.',
     'device.revoke':
       'Unieważnij',
     'device.name':
@@ -12252,6 +12269,8 @@ export default language({
       'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
     'companies.refused.agentKeyInEnv':
       'Klucz agenta firmy głównej jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN, w środowisku, z którym uruchomiono Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Zmień go tam i uruchom Pacioli ponownie.',
+    'companies.refused.keysInEnv':
+      'Klucze tej firmy ustawiono ręcznie, w środowisku, w którym uruchomiono Pacioli (PACIOLI_APPROVER_TOKEN lub PACIOLI_AGENT_TOOL_TOKEN), więc nie można ich tu wymienić. Zmień tam oba i uruchom Pacioli ponownie. Nic nie zmieniono.',
     'companies.refused.ownerActNotRecorded':
       'Zostało to zrobione, ale Pacioli nie mógł zapisać tego w dzienniku właściciela. Odśwież Firmy, aby zobaczyć stan; jeśli klucz agenta wymieniono, Pokaż klucz agenta poda nowy.',
     'companies.refused.workspaceRequired':
@@ -13163,6 +13182,11 @@ export default language({
     'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
     'settings.log.action.agent_refusals_dismissed':
       'Ukryto odrzucone wywołania agenta',
+    'settings.log.action.mark_company_copy': 'Oznaczono jako kopię: {name}',
+    'settings.log.action.change_company_copy': 'Zmieniono kopię: {name}',
+    'settings.log.action.keep_company_copy': 'Zachowano jako kopię: {name}',
+    'settings.log.action.unmark_company_copy': 'Uznano za księgi',
+    'settings.log.action.new_keys_company_copy': 'Wymieniono klucze kopii: {name}',
     'settings.log.action.agent_token_shown': 'Pokazano klucz agenta',
     'settings.log.action.agent_token_replaced': 'Wymieniono klucz agenta: {id}',
     'settings.log.action.company_create': 'Utworzono firmę: {id}',

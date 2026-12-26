@@ -21,16 +21,20 @@ export default class SystemSettings extends Doc {
   displayTermsAndConditions?: boolean;
   agentKeyAlways?: string;
   minAppVersion?: string;
+  companyCopy?: string;
 
   /**
    * Issue 363: `agentKeyAlways` is the owner's, set by one act of theirs
    * (agent-tools/agentKeyAlways.ts), which writes it past this model. Any
    * other change of it is refused here, so no later tool can loosen it.
    * Issue 359: the same for `minAppVersion`, which Pacioli itself writes
-   * (agent-tools/approvalRules.ts).
+   * (agent-tools/approvalRules.ts). Issue 376: and for `companyCopy`, the
+   * owner's mark that this file is a copy (agent-tools/companyCopy.ts).
    */
   async beforeSync() {
-    const differs = async (fieldname: 'agentKeyAlways' | 'minAppVersion') => {
+    const differs = async (
+      fieldname: 'agentKeyAlways' | 'minAppVersion' | 'companyCopy'
+    ) => {
       const rows = await this.fyo.db.getSingleValues({
         fieldname,
         parent: this.schemaName,
@@ -44,6 +48,10 @@ export default class SystemSettings extends Doc {
     if (await differs('minAppVersion'))
       throw new ValidationError(
         t`Only Pacioli itself changes which version this company file needs.`
+      );
+    if (await differs('companyCopy'))
+      throw new ValidationError(
+        t`Only the owner marks this company file as a copy, or takes the mark off, in Settings.`
       );
   }
 

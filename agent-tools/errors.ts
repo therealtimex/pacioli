@@ -92,6 +92,10 @@ export type AgentToolErrorCode =
   | 'READ_NOT_RECORDED'
   | 'PAYLOAD_TOO_LARGE'
   | 'CONFLICT'
+  // Issue 376: this company file is a copy (agent-tools/companyCopy.ts).
+  | 'COMPANY_COPY_READ_ONLY'
+  | 'COMPANY_COPY_SENDS_NOTHING'
+  | 'COMPANY_COPY_PASSKEYS_IN_BOOKS'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'IDEMPOTENCY_IN_PROGRESS'
   | 'IDEMPOTENCY_INCOMPLETE'
@@ -210,6 +214,9 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'METHOD_NOT_ALLOWED':
       return 405;
     case 'CONFLICT':
+    case 'COMPANY_COPY_READ_ONLY':
+    case 'COMPANY_COPY_SENDS_NOTHING':
+    case 'COMPANY_COPY_PASSKEYS_IN_BOOKS':
     case 'IDEMPOTENCY_KEY_REUSED':
     case 'IDEMPOTENCY_IN_PROGRESS':
     case 'IDEMPOTENCY_INCOMPLETE':

@@ -49,6 +49,7 @@ import {
   einvoiceSymbolOf,
   SymbolIssue,
 } from 'models/einvoice/symbol';
+import { companyCopy, refuseToSend } from '../companyCopy';
 import { signedAdjustingOf, signedKindOf, signedPairOf } from './adjusting';
 import {
   adjustingRequest,
@@ -73,7 +74,9 @@ export type IssueStatus =
   | 'issued'
   | 'awaiting-code'
   | 'refused'
-  | 'unknown';
+  | 'unknown'
+  /** Issue 376: from a copy that was made the books; the owner releases it. */
+  | 'held';
 
 export interface IssueRecord {
   name: string;
@@ -470,6 +473,8 @@ export function byDateThenName(
  * notes' adjusting records (round 6a), each by date then name.
  */
 export async function sweep(fyo: Fyo): Promise<string[]> {
+  // Issue 376: a copy sends nothing, and queues nothing either.
+  if ((await companyCopy(fyo)).sendsNothing) return [];
   const settings = await einvoiceSettings(fyo);
   if (!settings) return [];
   const all = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
@@ -490,6 +495,7 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
       }[]
     ).map((r) => r.invoice)
   );
+  const fromCopy = await postedInCopy(fyo);
   const queued: string[] = [];
   for (const r of rows) {
     const name = String(r.name);
@@ -510,17 +516,47 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
         clientRef: req.clientRef,
         request,
         requestSha256: createHash('sha256').update(request).digest('hex'),
-        status: 'queued',
+        status: fromCopy.has(name) ? 'held' : 'queued',
         attempts: 0,
         events: JSON.stringify([
-          { at: new Date().toISOString(), event: 'queued' },
+          {
+            at: new Date().toISOString(),
+            event: fromCopy.has(name) ? 'held' : 'queued',
+          },
         ]),
       })
       .sync();
-    queued.push(name);
+    if (!fromCopy.has(name)) queued.push(name);
   }
   return queued;
 }
+
+/** Issue 376: posted while this file was a copy (copyRelease.ts). */
+async function postedInCopy(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail'],
+    filters: { action: 'unmark_company_copy' },
+  })) as { detail: string }[];
+  return new Set(
+    rows.flatMap(
+      (r) => (JSON.parse(r.detail) as { held?: string[] }).held ?? []
+    )
+  );
+}
+
+/** Issue 376: on its way when the copy was made: the books send it. */
+export const holdIssue = (fyo: Fyo, rec: IssueRecord): Promise<IssueRecord> =>
+  update(
+    fyo,
+    rec,
+    {
+      status: 'held',
+      errorCode: null,
+      errorMessage: null,
+    },
+    'held',
+    { was: rec.status }
+  );
 
 /**
  * A provider's words as stored and shown: the first line, at most 300
@@ -646,6 +682,9 @@ export function runWorker(fyo: Fyo, deps: WorkerDeps): Promise<void> {
 }
 
 async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
+  // Issue 376: nor is the provider asked about what the books sent.
+  const sendsNothing = async () => (await companyCopy(fyo)).sendsNothing;
+  if (await deps.enqueue(sendsNothing)) return;
   // A record left `sending` when no worker runs (runWorker allows one per
   // company file): a server stopped mid-call. Whether it was issued isn't
   // known, so it is unknown, looked up with the provider on a retry.
@@ -666,6 +705,7 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
   const polled = new Set<string>();
   for (;;) {
     const next = await deps.enqueue(async () => {
+      if (await sendsNothing()) return null;
       const queued = await nextQueued(fyo);
       if (queued) return queued;
       const waiting = (await listIssues(fyo, { status: 'awaiting-code' })).find(
@@ -789,8 +829,13 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   // verifier-2 r95 S2: `attempts` counts sends **started**, written before
   // the provider is called, so a send cut off by a stop (or never answered)
   // still counts, and the next one looks up first.
-  const lookupFirst = queued.attempts > 0;
+  // Issue 376: released from a copy: the books may have sent it meanwhile,
+  // under the same clientRef.
+  const lookupFirst =
+    queued.attempts > 0 || queued.events.some((e) => e.event === 'held');
   const started = await deps.enqueue(async () => {
+    // Marked since it was taken up.
+    if ((await companyCopy(fyo)).sendsNothing) return null;
     // core-dev's reading S3-3: an invoice cancelled in the books is never
     // sent, whatever queued it. Read in the step that marks it sending.
     if (!(await postedNow(fyo, queued.invoice))) {
@@ -952,16 +997,17 @@ export async function retryIssue(
   invoice: string,
   who: { approverId: string; approverKind: string; reason: string }
 ): Promise<IssueRecord> {
+  refuseToSend(await companyCopy(fyo));
   const rec = await issueOf(fyo, invoice);
   if (!rec)
     throw new RetryRefused(
       'NOT_FOUND',
       `${invoice} has no e-invoice record: it isn't posted, or isn't one Pacioli issues (e-invoicing off, before einvoiceFrom, a till sale, issued elsewhere, or a credit note without an adjusting e-invoice).`
     );
-  if (rec.status !== 'refused' && rec.status !== 'unknown')
+  if (!['refused', 'unknown', 'held'].includes(rec.status))
     throw new RetryRefused(
       'CONFLICT',
-      `${invoice}'s e-invoice is ${rec.status}: only a refused or unknown one is retried.`
+      `${invoice}'s e-invoice is ${rec.status}: only a refused, unknown or held one is retried.`
     );
   // core-dev's reading S3-3: a refused e-invoice's invoice may be cancelled
   // (round 2: nothing was issued). A retry then would issue an e-invoice for
@@ -990,7 +1036,7 @@ export async function retryIssue(
     fyo,
     rec,
     { status: 'queued', errorCode: null, errorMessage: null },
-    'retry',
+    rec.status === 'held' ? 'released' : 'retry',
     { by: who.approverId, kind: who.approverKind, reason: who.reason }
   );
 }

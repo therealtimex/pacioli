@@ -23,7 +23,8 @@ import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { agentKeyAlways } from './agentKeyAlways';
-import { agentToken, approverToken, tokensEqual } from './approvals';
+import { companyCopy, copyView } from './companyCopy';
+import { agentToken, approverToken, keyIdFor, tokensEqual } from './approvals';
 import {
   companyHasLiveCashiers,
   isCashierShaped,
@@ -34,9 +35,10 @@ import {
   loadPersonCredentials,
   personShapeOf,
 } from './personCredential';
-import { invokeAgentTool } from './invoke';
+import { invokeAgentTool, serialized } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
+import type { CompanyCopyView } from './viewTypes';
 
 export const AGENT_TOOLS_PREFIX = '/api/agent-tools';
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -232,6 +234,8 @@ export async function handleAgentToolsRequest(
   options: AgentToolsHandlerOptions
 ): Promise<AgentToolsResponse> {
   let toolName: string | undefined;
+  /** Issue 376: once the caller was let in, and before anything is done. */
+  let copy: { companyCopy?: CompanyCopyView } = {};
   try {
     // #46: the request's company's agent token, as agentToken() reads it
     // (main's is the env one), like the approver token above. Read inside
@@ -254,7 +258,7 @@ export async function handleAgentToolsRequest(
       notOpen ? 'cashiers' : await keyNeededAt(fyo)
     );
     if (denied) {
-      throw denied;
+      throw (fyo && (await keyReplaced(fyo, request.headers, denied))) ?? denied;
     }
 
     if (request.subpath === '') {
@@ -300,14 +304,16 @@ export async function handleAgentToolsRequest(
     }
 
     assertAgentKey(input);
+    copy = await copyIn(fyo);
     const out = await invokeAgentTool(fyo, toolName, input);
-    return { status: 200, payload: { success: true, ...out } };
+    return { status: 200, payload: { success: true, ...copy, ...out } };
   } catch (err) {
     const e = toAgentToolError(err);
     return {
       status: httpStatusFor(e.code),
       payload: {
         success: false,
+        ...copy,
         ...(toolName ? { tool: toolName } : {}),
         error: e.message,
         code: e.code,
@@ -315,6 +321,32 @@ export async function handleAgentToolsRequest(
       },
     };
   }
+}
+
+/**
+ * Issue 376: an agent that still has the key from before this file was marked
+ * as a copy: it hears that it is at a copy, not only that its key is wrong.
+ */
+async function keyReplaced(
+  fyo: Fyo,
+  headers: IncomingMessage['headers'],
+  denied: AgentToolError
+): Promise<AgentToolError | null> {
+  const bearer = bearerOf(headers);
+  if (denied.code !== 'UNAUTHORIZED' || !bearer) return null;
+  const { mark } = await serialized(() => companyCopy(fyo));
+  if (!mark?.cameWith.includes(keyIdFor(bearer))) return null;
+  return new AgentToolError(
+    'UNAUTHORIZED',
+    `This company file was marked as a copy on ${mark.at.slice(0, 10)}, and its agent key was replaced. If your work is for the books, tell the Human that you reach a copy. Otherwise ask the owner to open Connect your agent in Pacioli.`,
+    { ...(denied.details as object | undefined), copy: true }
+  );
+}
+
+/** Issue 376: in every answer about a company file that isn't the books. */
+async function copyIn(fyo: Fyo): Promise<{ companyCopy?: CompanyCopyView }> {
+  const view = copyView(await serialized(() => companyCopy(fyo)));
+  return view ? { companyCopy: view } : {};
 }
 
 /**

@@ -1,0 +1,138 @@
+/**
+ * Issue 376: this company file is a copy, or the books. The owner's only
+ * (agent-tools/companyCopy.ts has the rules).
+ *
+ *   GET  /api/company-copy            what holds, and what making it the
+ *                                     books would leave
+ *   POST /api/company-copy/mark       { name, documents: "read" | "try" }
+ *   POST /api/company-copy/change     { name?, documents? }
+ *   POST /api/company-copy/keep       a file in another one's place: a copy
+ *   POST /api/company-copy/books      a mark goes, or this file is the books
+ *   POST /api/company-copy/new-keys   → { approverToken, agentToken }, once;
+ *                                     only in a marked file
+ *
+ * Every POST has { approverId, approverKind?, reason } too, and is recorded
+ * in the company's approver log, never with a key.
+ */
+import {
+  changeCompanyCopy,
+  companyCopy,
+  CopyAct,
+  CopyState,
+  copyView,
+  keepAsCopy,
+  makeTheBooks,
+  markCompanyCopy,
+  shortId,
+} from '../../agent-tools/companyCopy';
+import { currentCompany } from '../../agent-tools/companyContext';
+import { authorizeOwner } from '../../agent-tools/approverHttp';
+import {
+  releaseCopy,
+  whatCopyLeaves,
+} from '../../agent-tools/einvoice/copyRelease';
+import { AgentToolError } from '../../agent-tools/errors';
+import { serialized } from '../../agent-tools/invoke';
+import { anyPasskeyIn } from '../../agent-tools/passkeys';
+import { recordApproverAction } from '../../agent-tools/selfApproval';
+import { noteCompanyApproverKey } from '../approverKeys';
+import { CompanyError, mainCompany } from '../companies';
+import { replaceBothTokens } from '../companyFolders';
+import { RouteContext, Router, sendJson } from '../http';
+import { refusalOf } from '../passkeyGuard';
+import { approverAct } from './cashiers';
+import type { Fyo } from 'fyo';
+
+type Body = Record<string, unknown>;
+const bodyOf = (ctx: RouteContext): Body => (ctx.body ?? {}) as Body;
+
+/** For the owner's page; the ids of the keys stay in the file. */
+async function shown(fyo: Fyo, s: CopyState) {
+  const { mark } = s;
+  return {
+    companyCopy: copyView(s),
+    mark: mark && {
+      id: shortId(mark.id),
+      name: mark.name,
+      reason: mark.reason,
+      by: mark.by,
+      at: mark.at,
+      documents: mark.documents,
+    },
+    passkeys: await anyPasskeyIn(fyo),
+    leaves: mark && (await whatCopyLeaves(fyo, mark)),
+  };
+}
+
+type Act = (fyo: Fyo, body: Body, by: CopyAct) => Promise<CopyState>;
+const ACTS: Record<string, Act> = {
+  mark: (fyo, body, by) => markCompanyCopy(fyo, body, by),
+  change: (fyo, body, by) => changeCompanyCopy(fyo, body, by),
+  keep: (fyo, _, by) => keepAsCopy(fyo, by),
+  books: (fyo, _, by) => makeTheBooks(fyo, by, (m) => releaseCopy(fyo, m)),
+};
+
+/** The owner's own answer or refusal, in the shape of the approver's routes. */
+const owners =
+  (run: (ctx: RouteContext) => Promise<object>) =>
+  async (ctx: RouteContext) => {
+    try {
+      authorizeOwner(ctx.req.headers, 'company-copy');
+      sendJson(ctx.res, 200, { success: true, ...(await run(ctx)) });
+    } catch (error) {
+      const said =
+        error instanceof CompanyError
+          ? new AgentToolError('CONFLICT', error.message, {
+              reason: error.code,
+            })
+          : error;
+      const { status, payload } = refusalOf(said);
+      sendJson(ctx.res, status, payload);
+    }
+  };
+
+/** Both keys anew; the owner reads them here, this once. */
+async function newKeys(ctx: RouteContext) {
+  const { fyo } = ctx;
+  const by = approverAct(bodyOf(ctx));
+  const now = await companyCopy(fyo);
+  if (!now.mark || now.undecided)
+    throw new AgentToolError(
+      'CONFLICT',
+      "This company file isn't marked as a copy, or it is still to be decided. Nothing was changed.",
+      { reason: now.undecided ? 'UNDECIDED' : 'NOT_MARKED' }
+    );
+  const company = currentCompany() ?? mainCompany();
+  const keys = replaceBothTokens(company.id);
+  await recordApproverAction(fyo, {
+    action: 'new_keys_company_copy',
+    ...by,
+    detail: { id: now.mark.id, name: now.mark.name },
+  });
+  await noteCompanyApproverKey(company);
+  return { ...(await shown(fyo, await companyCopy(fyo))), ...keys };
+}
+
+export function register(router: Router) {
+  router.get(
+    '/api/company-copy',
+    owners((ctx) =>
+      serialized(async () => shown(ctx.fyo, await companyCopy(ctx.fyo)))
+    )
+  );
+  for (const [name, act] of Object.entries(ACTS))
+    router.post(
+      `/api/company-copy/${name}`,
+      owners((ctx) =>
+        serialized(async () => {
+          const body = bodyOf(ctx);
+          const s = await act(ctx.fyo, body, approverAct(body));
+          return shown(ctx.fyo, s);
+        })
+      )
+    );
+  router.post(
+    '/api/company-copy/new-keys',
+    owners((ctx) => newKeys(ctx))
+  );
+}

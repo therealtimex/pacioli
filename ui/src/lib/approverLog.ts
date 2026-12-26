@@ -24,6 +24,8 @@ export function approverActionWords(
     name:
       str(d.fullName) ||
       str(d.name) ||
+      // Issue 376: the acts on a copy's mark record it as it was and is.
+      str((d.after as { name?: unknown } | null)?.name) ||
       str(d.cashier) ||
       str(d.party) ||
       str(d.budget),

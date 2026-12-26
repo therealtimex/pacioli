@@ -897,6 +897,13 @@ export const RETIRED_TOOLS: Record<string, string> = {
  * the owner does it (FORBIDDEN, reason OWNER_ONLY).
  */
 export const OWNER_ONLY_ACTIONS: Record<string, string> = {
+  // Issue 376: whether this company file is a copy or the books.
+  mark_company_copy:
+    'mark_company_copy is not an agent tool: only the owner marks a company file as a copy, in Settings (POST /api/company-copy/mark). Every answer about a copy has companyCopy.',
+  change_company_copy:
+    "change_company_copy is not an agent tool: only the owner says whether documents may be tried in a copy, in Settings (POST /api/company-copy/change). Don't ask for it unless the Human says so.",
+  unmark_company_copy:
+    "unmark_company_copy is not an agent tool: only the owner says that a file is the books, in Settings (POST /api/company-copy/books). Tell the owner both choices and don't recommend one.",
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

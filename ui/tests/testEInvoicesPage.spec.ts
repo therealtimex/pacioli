@@ -331,6 +331,7 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
       'sending',
       'refused',
       'unknown',
+      'held',
       'not-queued-yet',
     ],
     'the state filter: all, or any state the list holds (v2: not "not issued", which it never holds)'

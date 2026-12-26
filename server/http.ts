@@ -93,6 +93,13 @@ export type WriteGuard = (
   run: () => Promise<unknown>
 ) => Promise<unknown>;
 
+/** Issue 376: an answer in the place of a write that a copy refuses. */
+export type WriteCheck = (
+  method: string,
+  pattern: string,
+  fyo: Fyo
+) => Promise<{ status: number; payload: unknown } | null>;
+
 /**
  * Issue 360: who may come in by this router, once the company is known and
  * before anything of the body is read. It throws to refuse.
@@ -154,6 +161,12 @@ export class Router {
    */
   constructor(beside?: Router) {
     if (beside) this.#queues = beside.#queues;
+  }
+
+  /** Issue 376: what a read-only copy refuses, also of a stored change. */
+  #refuseWrite: WriteCheck | null = null;
+  checkWrites(check: WriteCheck) {
+    this.#refuseWrite = check;
   }
 
   /** Once, like the guard. */
@@ -319,6 +332,10 @@ export class Router {
         if (!this.#guard || method === 'GET' || method === 'HEAD')
           return await handle();
         const { pattern, options } = route;
+        const open = options.noCompany ? null : company.fyo();
+        const refused =
+          open && (await this.#refuseWrite?.(method, pattern, open));
+        if (refused) return sendJson(res, refused.status, refused.payload);
         return await this.#guard(
           { method, pattern, noCompany: !!options.noCompany },
           ctx,
@@ -401,6 +418,12 @@ export class Router {
       end: (text?: string) => void (sent = text ?? ''),
     } as unknown as http.ServerResponse;
     try {
+      const refused = await this.#refuseWrite?.(
+        method,
+        match.route.pattern,
+        fyo
+      );
+      if (refused) return refused;
       const result = await match.route.handler({
         req: { headers, method, url: path } as http.IncomingMessage,
         res,

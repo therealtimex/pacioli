@@ -69,6 +69,13 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
   - `get_setup_status` and `get_company_context` name the company the token reaches. Check it is the company the Human gave you before you draft; if it isn't, stop and tell the Human. Don't work in those books.
   - If the Human gave you the company's id, send `X-Pacioli-Company: <id>` too: a token for another company is then refused (403 `"company_mismatch"`), not taken. The header can only confirm the company your token is for; it never chooses one.
 
+**A copy, or the books.** An owner can mark a company file as a copy, to look at or to try things in. Then every answer, refusals too, has `companyCopy` beside the result: its `id` and `name`, and `documents`. No `companyCopy` means that you are in the books.
+- **Tell the Human that you're in a copy** before you give them anything from it. No figures from a copy go into a tax return, or to a bank, an auditor or a customer. Write to nobody from a copy: no invoice, reminder or statement goes out of it.
+- `"documents": "read"`: nothing is drafted, approved or posted (409 `COMPANY_COPY_READ_ONLY`). Tell the Human. Don't do the work in another company instead, and don't ask for the copy to be set to try, unless the Human says so.
+- `"documents": "try"`: you can work as in any company. An approval in a copy counts only there: nothing you do in it reaches the books.
+- `undecided`: another file was in this place before, and only the owner decides, in Settings. Tell them both choices (keep it as a copy, or make this file the books) and don't recommend one.
+- `wasCopy` in `get_company_context`: this file was a copy until the owner made it the books. What was posted meanwhile may only have been tried: tell the owner before you rely on the figures.
+
 **In a RealTimeX workspace for one company** (its `BOOKS.md` names the company's id and the workspace's slug; read `BOOKS.md` first if the workspace has one):
 - **A workspace keeps one company's books, and a company is kept by one workspace.** Never work in another company's books from here, and never hold a second company's key.
 - **Your key is in the workspace's secrets,** in the item the Human named (for example `pacioli-agent-<company id>`). Use it only through the helper, so that it is never in a command line, a file or the chat:

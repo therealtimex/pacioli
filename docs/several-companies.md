@@ -160,6 +160,26 @@ Once a company has a live cashier, or the installation keeps several companies, 
 - **A company made while Pacioli runs** has no `last-opened.json` yet. So the next start backs it up once ("no build recorded as having opened …"). After that it follows the build, like `main`.
 - **To keep everything,** stop Pacioli and copy the whole data folder: every company's file, tokens and backups are in it. A company's file alone is not enough to check its approvals later: keep its `approver.token` with it.
 
+## A copy of a company file (#376)
+
+An owner can mark a company file as a copy, so that nobody takes it for the books. The mark is in the file and goes where the file goes.
+
+- **A marked file sends nothing:** no e-invoice goes out, and the provider isn't asked about one.
+- **Read only:** nothing is drafted, approved or posted in it, by nobody. Keys, sign-ins, backups and taking the mark off work.
+- **Documents may be tried:** everything works as in any company, but only once the copy has an approver key and an agent key of its own. So an approval given in the copy is worth nothing in the books. A company with passkeys can only be read, because a copy has the books' chain of them. Approval rules have to be confirmed once in the copy.
+- **Passkeys** and recovery codes aren't added in a copy. Revoking one there counts only there: revoke it in the books too.
+- **What was here before:** `company-copy.json`, beside each company file, says whether the books or a copy were there last. If the file that is there now doesn't fit, it is read only until the owner says "keep it as a copy" or "make this file the books". If the note can't be read, there is no choice to make: look at the note first. Moved aside, it is written again as the file says.
+- **Made the books:** e-invoicing goes off. E-invoices that were on their way when the copy was made, and those of invoices posted in it, are held until the owner releases each one. What was posted in the copy stays.
+- **Backups** of a copy are named `copy-<id>-…`, and never push out those of the books.
+- **An older Pacioli** can't open a file that was marked once: it would send its e-invoices.
+- **What it doesn't do:** a copy without the mark is still a copy that nobody notices, and an approval given in it holds in the books. A copy that can only be read still has the keys of the books. Whoever can write to the file can take the mark out.
+
+**When you move your books to another computer, mark the old file as a copy there first.** Then nobody goes on working in it.
+
+The owner's routes, each with `{"approverId","approverKind?","reason"}` and recorded: `GET /api/company-copy`; `POST /api/company-copy/mark` `{"name","documents":"read"|"try"}`, `/change` `{"name?","documents?"}`, `/keep`, `/books`, and `/new-keys`, which shows both new keys once. With passkeys, `/books` waits for one.
+
+Every answer to an agent has `companyCopy` while the file is marked or undecided; not there means the books. Refusals: `COMPANY_COPY_READ_ONLY`, `COMPANY_COPY_SENDS_NOTHING` and `COMPANY_COPY_PASSKEYS_IN_BOOKS` (409).
+
 ## How many open at once
 
 - **`PACIOLI_MAX_OPEN_COMPANIES`,** in the environment Pacioli starts with, is how many companies may be open at once, `main` included.

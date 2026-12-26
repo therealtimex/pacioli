@@ -73,6 +73,14 @@ const line = (key: string, x: { files: number; bytes: number }) => {
             <span class="block" data-test="backups-automatic">{{
               line('settings.backups.automatic', view.room.automatic)
             }}</span>
+            <span
+              v-if="view.room.ofCopies?.files"
+              class="block"
+              data-test="backups-of-copies"
+              >{{
+                line('settings.backups.ofCopies', view.room.ofCopies)
+              }}</span
+            >
             <span class="block" data-test="backups-other">{{
               line('settings.backups.otherFiles', view.room.other)
             }}</span>

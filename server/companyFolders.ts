@@ -144,7 +144,7 @@ function readToken(file: string): string | null {
  * #83: an open further company's agent key, changeable (Replace agent
  * key); the context reads it from here on every request.
  */
-const agentKeys = new Map<string, { agent: string }>();
+const agentKeys = new Map<string, { approver: string; agent: string }>();
 
 function contextOf(
   id: string,
@@ -152,12 +152,12 @@ function contextOf(
   approver: string,
   agent: string
 ): CompanyContext {
-  const held = { agent };
+  const held = { approver, agent };
   agentKeys.set(id, held);
   return {
     id,
     fyo: () => fyo,
-    approverToken: () => approver,
+    approverToken: () => held.approver,
     agentToken: () => held.agent,
   };
 }
@@ -191,6 +191,43 @@ export function replaceAgentToken(id: string): string {
   writeTokenOver(path.join(folderOf(id), 'agent.token'), fresh);
   held.agent = fresh;
   return fresh;
+}
+
+/**
+ * Issue 376: both keys of an open company anew, for a copy in which documents
+ * may be tried. Keys that Pacioli doesn't keep in a file can't be replaced
+ * here, and then neither is. A stop between the two leaves the copy read only
+ * (agent-tools/companyCopy.ts), and this can be done again.
+ */
+export function replaceBothTokens(id: string): {
+  approverToken: string;
+  agentToken: string;
+} {
+  const approver = freshToken();
+  if (id !== MAIN_COMPANY) {
+    const held = agentKeys.get(id);
+    if (!held || !companyById(id))
+      throw new CompanyError(404, 'company_not_found', `No open company ${id}`);
+    writeTokenOver(path.join(folderOf(id), 'approver.token'), approver);
+    held.approver = approver;
+    return { approverToken: approver, agentToken: replaceAgentToken(id) };
+  }
+  const file = process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim();
+  const agentFile = root ? path.join(path.dirname(root), 'agent.token') : null;
+  const isKept = (f: string | null | undefined, inUse: string | undefined) =>
+    !!f && !!inUse?.trim() && readAnyToken(f) === inUse.trim();
+  if (
+    !isKept(file, process.env.PACIOLI_APPROVER_TOKEN) ||
+    !isKept(agentFile, process.env.PACIOLI_AGENT_TOOL_TOKEN)
+  )
+    throw new CompanyError(
+      409,
+      'keys_in_env',
+      "This company's keys were set by hand (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so Pacioli can't replace them. Change both there and start Pacioli again (docs/getting-started.md). Nothing was changed."
+    );
+  writeTokenOver(file!, approver);
+  process.env.PACIOLI_APPROVER_TOKEN = approver;
+  return { approverToken: approver, agentToken: replaceAgentToken(id) };
 }
 
 function writeTokenOver(file: string, token: string): void {

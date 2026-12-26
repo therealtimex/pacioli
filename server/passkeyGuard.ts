@@ -112,6 +112,16 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
     why: 'Only turned on: then agents always need their key.',
     when: (ctx) => Promise.resolve(bodyOf(ctx).always === true),
   },
+  /* Issue 376: the mark only refuses more; `try` and taking it off don't. */
+  'POST /api/company-copy/mark': { why: 'A marked file only refuses more.' },
+  'POST /api/company-copy/keep': { why: 'It stays a copy.' },
+  'POST /api/company-copy/new-keys': {
+    why: 'Only in a marked file: its keys are then no longer the books’.',
+  },
+  'POST /api/company-copy/change': {
+    why: 'Read only refuses more; a name refuses nothing.',
+    when: (ctx) => Promise.resolve(bodyOf(ctx).documents !== 'try'),
+  },
   'POST /api/approvals/rules/preview': { why: 'Nothing of it is kept.' },
   'POST /api/approvals/rules/older-file': {
     why: 'Only where the file has no passkey of the owner’s that counts: there is none to ask for, and it opens nothing else.',

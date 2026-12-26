@@ -12,6 +12,7 @@ import {
   authorizeApproverWho,
   credentialOf,
 } from '../../agent-tools/approverHttp';
+import { companyCopy, passkeysInBooks } from '../../agent-tools/companyCopy';
 import { currentCompanyId } from '../../agent-tools/companyContext';
 import { deviceSees } from '../../agent-tools/deviceSees';
 import { validationError } from '../../agent-tools/errors';
@@ -142,6 +143,7 @@ const stateOf = async (here: Here): Promise<DeviceState> => {
     who: here.who,
     ...(await passkeyState(here.fyo)),
     sees: await deviceSees(here.fyo),
+    passkeysInBooks: passkeysInBooks(await companyCopy(here.fyo)),
     // Only the owner lets one in.
     waiting: isOwner ? waitingPasskeys(here) : [],
     changes: await changesWaiting(here.fyo, here.who.approverCredential),

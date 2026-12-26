@@ -274,6 +274,8 @@ const CALLERS: Record<string, string[]> = {
   proposeChange: ['server/passkeyGuard.ts'],
   headersOfSigned: ['server/passkeyGuard.ts'],
   startCeremony: ['server/routes/device.ts'],
+  // Issue 376: it only ends them.
+  endCeremonies: ['agent-tools/companyCopy.ts'],
   typedBack: ['server/routes/device.ts'],
   letIn: ['server/routes/device.ts'],
   setApprovalAddress: ['agent-tools/approverHttp.ts'],
@@ -291,6 +293,7 @@ test('360: who writes the controls and the passkeys', (t) => {
   t.deepEqual(
     filesWith(/from '\.{1,2}\/[^']*passkeyCeremonies'/).sort(),
     [
+      'agent-tools/companyCopy.ts',
       'agent-tools/passkeyChanges.ts',
       'agent-tools/passkeyDecisions.ts',
       'agent-tools/passkeySigning.ts',

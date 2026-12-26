@@ -15,6 +15,7 @@ export const EINVOICE_STATES = [
   'sending',
   'refused',
   'unknown',
+  'held',
   'not-queued-yet',
   'not-issued',
 ] as const;
@@ -61,6 +62,8 @@ export const EINVOICE_EVENTS = [
   'not-sent',
   'interrupted',
   'retry',
+  'held',
+  'released',
 ] as const;
 
 export interface EInvoiceEvent {
@@ -531,6 +534,7 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
     case 'refused':
       return 'danger';
     case 'unknown':
+    case 'held':
     case 'awaiting-code':
       return 'warning';
     case 'queued':
@@ -542,8 +546,9 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
   }
 }
 
-/** The owner retries a refused or unknown one (the route's rule). */
-export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
+/** The owner retries a refused, unknown or held one (the route's rule). */
+export const retryable = (s: unknown) =>
+  s === 'refused' || s === 'unknown' || s === 'held';
 
 /**
  * The pair faults the page words (tools r149/r150; Circular 91/2026 Art. 4,

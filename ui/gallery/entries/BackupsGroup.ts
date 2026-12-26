@@ -11,12 +11,14 @@ const MB = 1024 * 1024;
 const backups = (
   automatic: [number, number],
   other: [number, number],
-  folder = '/srv/sample/pacioli/backups'
+  folder = '/srv/sample/pacioli/backups',
+  ofCopies: [number, number] = [0, 0]
 ): BackupsView => ({
   checkedAt: '2026-12-24T08:05:00.000Z',
   folder,
   room: {
     automatic: { files: automatic[0], bytes: automatic[1] },
+    ofCopies: { files: ofCopies[0], bytes: ofCopies[1] },
     other: { files: other[0], bytes: other[1] },
   },
 });

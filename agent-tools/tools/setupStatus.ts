@@ -6,6 +6,7 @@
  * `setupStatus`); every other tool is unavailable until then.
  */
 import { agentKeyNeed } from '../agentKeyAlways';
+import { markedAsCopy } from '../companyCopy';
 import { companyCurrency } from '../helpers';
 import { withdrawnCurrency } from 'utils/currency';
 import { storedOrganizationType } from 'models/organizationType';
@@ -39,7 +40,7 @@ export const getSetupStatusTool: ReadTool = {
   name: SETUP_STATUS_TOOL,
   kind: 'read',
   description:
-    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, currencyWithdrawn: #168, {code, country, replacedBy, since, euro} when the currency is no longer in use (e.g. BGN), else null, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. agentKeyRequired (issue 363): whether every call needs the company\'s agent key, on this computer too (while setupNeeded: whether it will once the company exists); keptOn: the owner\'s setting for it was kept on after an older company file was put back, until the owner decides. Read-only.',
+    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, currencyWithdrawn: #168, {code, country, replacedBy, since, euro} when the currency is no longer in use (e.g. BGN), else null, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. agentKeyRequired (issue 363): whether every call needs the company\'s agent key, on this computer too (while setupNeeded: whether it will once the company exists); keptOn: the owner\'s setting for it was kept on after an older company file was put back, until the owner decides. companyCopy (issue 376) is beside the result of every tool, refusals too, when this company file is a copy or nobody has decided whether it is: its `id` and `name`, and `documents`: "read" (nothing is drafted, approved or posted) or "try"; no companyCopy means that you are in the books. `undecided`: only the owner decides, in Settings: tell them both choices and recommend none. `markedAsCopy`: the owner\'s reason and when. Read-only.',
   input: s.object({}),
   async run(ctx) {
     const { fyo } = ctx;
@@ -49,6 +50,8 @@ export const getSetupStatusTool: ReadTool = {
       setupNeeded: false,
       agentKeyRequired: key.agentKeyRequired,
       keptOn: key.keptOn,
+      // Issue 376: why and when this file was marked as a copy.
+      ...(await markedAsCopy(fyo)),
       company: {
         name: (settings?.companyName as string) ?? null,
         country: (settings?.country as string) ?? null,

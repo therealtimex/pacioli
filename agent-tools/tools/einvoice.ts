@@ -62,6 +62,7 @@ export const EINVOICE_STATES = [
   'sending',
   'refused',
   'unknown',
+  'held',
   'not-queued-yet',
   'not-issued',
 ] as const;

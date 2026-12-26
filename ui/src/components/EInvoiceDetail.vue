@@ -342,7 +342,9 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
       class="p-4 sm:p-6 space-y-3"
       data-test="einvoice-retry"
     >
-      <h2 class="font-semibold text-lg">{{ t('einv.retry.title') }}</h2>
+      <h2 class="font-semibold text-lg">
+        {{ t(e.state === 'held' ? 'einv.release.title' : 'einv.retry.title') }}
+      </h2>
       <p>{{ t('einv.retry.what') }}</p>
       <div class="space-y-1" data-field="reason">
         <Label for="einvoice-retry-reason">{{
@@ -370,7 +372,9 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         :loading="retrying"
         data-test="einvoice-retry-send"
         @click="retry"
-        >{{ t('einv.retry.send') }}</Button
+        >{{
+          t(e.state === 'held' ? 'einv.release.send' : 'einv.retry.send')
+        }}</Button
       >
     </Card>
 

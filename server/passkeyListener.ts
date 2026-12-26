@@ -49,6 +49,7 @@ import {
 import { companies } from './companies';
 import type { ApprovalListenerConfig } from './config';
 import { HttpError, Router, sendJson } from './http';
+import { refuseInCopy } from './copyGuard';
 import { passkeyGuard, refusalOf } from './passkeyGuard';
 import { DEVICE_ROUTES, register } from './routes/device';
 
@@ -185,6 +186,7 @@ export function deviceRouter(main: Router): Router {
     router.handOn(main, method, pattern);
   register(router, main);
   router.admitBy(admit);
+  router.checkWrites(refuseInCopy);
   const guard = passkeyGuard(main);
   router.guardWrites((route, ctx, run) =>
     DEVICE_ROUTES.has(`${route.method} ${route.pattern}`)

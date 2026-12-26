@@ -2008,6 +2008,7 @@ export default language({
     'settings.group.backups': 'Bản sao lưu',
     'settings.backups.label': 'Tệp công ty này',
     'settings.backups.automatic': 'Bản sao tự động: {count} · {size}',
+    'settings.backups.ofCopies': 'Tạo khi tệp được đánh dấu là bản sao: {count} · {size}',
     'settings.backups.otherFiles': 'Tệp khác mà Pacioli không xóa: {count} · {size}',
     'settings.backups.folder': 'Thư mục: {path}',
     'settings.backups.help':
@@ -2835,6 +2836,7 @@ export default language({
     'einv.noneForDates': 'Không có hóa đơn điện tử nào trong khoảng ngày này.',
     'einv.card.refused': 'Nhà cung cấp đã từ chối: mở ra để xem lý do.',
     'einv.card.unknown': 'Nhà cung cấp chưa phản hồi: mở ra để xem bước tiếp theo.',
+    'einv.card.held': 'Đang giữ vì tệp này từng là bản sao: mở ra để cho phép gửi.',
     'einv.card.refusedCancelled': 'Bị từ chối, sau đó đã hủy trong sổ: không cần làm gì.',
     'einv.card.unknownCancelled': 'Nhà cung cấp chưa phản hồi, sau đó đã hủy trong sổ: không cần làm gì.',
     'einv.card.why': 'Xem lý do',
@@ -3024,6 +3026,7 @@ export default language({
     'einv.state.sending': 'Đang gửi',
     'einv.state.refused': 'Bị từ chối',
     'einv.state.unknown': 'Chưa rõ kết quả',
+    'einv.state.held': 'Đang giữ',
     'einv.state.not-queued-yet': 'Sắp được gửi',
     'einv.state.not-issued': 'Không phát hành',
     'einv.stateHelp.issued': 'Nhà cung cấp đã phát hành, và cơ quan thuế đã cấp mã.',
@@ -3032,6 +3035,7 @@ export default language({
     'einv.stateHelp.sending': 'Đang được gửi tới nhà cung cấp.',
     'einv.stateHelp.refused': 'Đã duyệt và ghi sổ, nhưng chưa phát hành: nhà cung cấp đã từ chối.',
     'einv.stateHelp.unknown': 'Đã duyệt và ghi sổ, nhưng Pacioli không biết nhà cung cấp đã phát hành hay chưa (không nhận được phản hồi). Hóa đơn không tự được gửi lại.',
+    'einv.stateHelp.held': 'Pacioli giữ lại vì tệp này từng là bản sao: hóa đơn được ghi sổ trong bản sao, hoặc đang được gửi khi tạo bản sao. Hóa đơn chỉ được gửi khi chủ sở hữu cho phép. Trước hết hãy xem hóa đơn có thuộc sổ chính thức không.',
     'einv.stateHelp.not-queued-yet': 'Đã duyệt và ghi sổ; lượt quét tiếp theo, trong vòng một phút, sẽ đưa vào hàng chờ.',
     'einv.stateHelp.not-issued': 'Pacioli không phát hành hóa đơn điện tử cho hóa đơn này.',
     'einv.reason.einvoicing-off': 'Công ty chưa bật hóa đơn điện tử.',
@@ -3084,6 +3088,10 @@ export default language({
     'einv.event.not-sent': 'Chưa gửi',
     'einv.event.interrupted': 'Bị gián đoạn (máy chủ dừng khi đang gửi)',
     'einv.event.retry': 'Chủ sở hữu thử lại',
+    'einv.event.held': 'Giữ lại: tệp này từng là bản sao',
+    'einv.event.released': 'Chủ sở hữu cho phép gửi',
+    'einv.release.title': 'Cho phép gửi',
+    'einv.release.send': 'Cho phép và gửi',
     'einv.retry.title': 'Thử lại',
     'einv.retry.what': 'Đưa hóa đơn vào hàng chờ lần nữa. Pacioli hỏi nhà cung cấp trước xem đã có hóa đơn này chưa, và chỉ gửi nếu chưa có. Tên và lý do của bạn được ghi lại.',
     'einv.retry.reasonRequired': 'Hãy ghi lý do thử lại.',
@@ -6675,6 +6683,8 @@ export default language({
       'Khôi phục các dòng của hóa đơn đã ghi sổ',
     'passkeys.act.linesBack':
       '{invoice}: các dòng trở lại như đã duyệt trong {approval}.',
+    'passkeys.what.companyCopy': 'Thử chứng từ trong bản sao này',
+    'passkeys.what.companyBooks': 'Đặt bản sao này làm sổ chính thức',
     'passkeys.what.agentKey':
       'Agent luôn cần khóa',
     'passkeys.agentKeyOff':
@@ -6746,6 +6756,12 @@ export default language({
       'Các thay đổi đã xác nhận bằng passkey này',
     'device.revoke.help':
       'Bị mất thiết bị? Hãy thu hồi passkey của nó. Những phê duyệt bằng passkey đó mà chưa ghi sổ thì phải phê duyệt lại. Những thay đổi đã xác nhận bằng nó vẫn giữ nguyên: hãy xem lại và hoàn tác những thay đổi bạn không biết.',
+    'device.revoke.hereOnly':
+      'Thao tác này chỉ thu hồi passkey trong bản sao này. Sổ chính thức vẫn chấp nhận nó cho đến khi bạn thu hồi cả ở đó.',
+    'device.inBooks.title':
+      'Tệp công ty này là bản sao',
+    'device.inBooks':
+      'Passkey và mã khôi phục được thêm trong sổ chính thức, không thêm trong bản sao.',
     'device.revoke':
       'Thu hồi',
     'device.name':
@@ -11417,6 +11433,8 @@ export default language({
       'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
     'companies.refused.agentKeyInEnv':
       'Mã agent của công ty chính được đặt trong PACIOLI_AGENT_TOOL_TOKEN, trong môi trường dùng để khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy đổi ở đó rồi khởi động lại Pacioli.',
+    'companies.refused.keysInEnv':
+      'Khóa của công ty này được đặt thủ công trong môi trường khởi động Pacioli (PACIOLI_APPROVER_TOKEN hoặc PACIOLI_AGENT_TOOL_TOKEN), nên không thể thay ở đây. Hãy đổi cả hai ở đó, rồi khởi động lại Pacioli. Chưa có gì thay đổi.',
     'companies.refused.ownerActNotRecorded':
       'Việc này đã được thực hiện, nhưng Pacioli không ghi được vào nhật ký của chủ sở hữu. Hãy tải lại trang Công ty để xem tình trạng; nếu mã agent đã được thay, Xem mã agent sẽ cho bạn mã mới.',
     'companies.refused.workspaceRequired':
@@ -12251,6 +12269,11 @@ export default language({
     'settings.log.action.cashier_revoke': 'Thu hồi thu ngân: {name}',
     'settings.log.action.agent_refusals_dismissed':
       'Ẩn các lệnh gọi bị từ chối của agent',
+    'settings.log.action.mark_company_copy': 'Đã đánh dấu là bản sao: {name}',
+    'settings.log.action.change_company_copy': 'Đã đổi bản sao: {name}',
+    'settings.log.action.keep_company_copy': 'Giữ làm bản sao: {name}',
+    'settings.log.action.unmark_company_copy': 'Đã đặt làm sổ chính thức',
+    'settings.log.action.new_keys_company_copy': 'Đã thay khóa của bản sao: {name}',
     'settings.log.action.agent_token_shown': 'Hiện mã agent',
     'settings.log.action.agent_token_replaced': 'Thay mã agent: {id}',
     'settings.log.action.company_create': 'Tạo công ty: {id}',

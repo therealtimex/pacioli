@@ -143,6 +143,14 @@
       "hidden": true
     },
     {
+      "fieldname": "companyCopy",
+      "label": "Company Copy",
+      "fieldtype": "Text",
+      "description": "Set: this company file is a copy, not the books (issue 376). As JSON: its id, name and reason, who marked it and when, whether documents may be tried in it, and the ids of the keys it came with, never a key. Only the owner's act writes it.",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "minAppVersion",
       "label": "Oldest Pacioli",
       "fieldtype": "Data",

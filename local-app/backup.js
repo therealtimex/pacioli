@@ -13,6 +13,8 @@
  *   <data dir>/last-opened.json   { version, sha, at } of the build that last
  *                                 started on this data dir
  *   <data dir>/backups/<file>-before-<version>-<sha>-<UTC time>.db
+ *                                 (of a copy: copy-<id>-<file>-before-…,
+ *                                 copyPrefix.js)
  *   <data dir>/backups/sources/<sha256>   the attached source files, kept
  *                                 with it (issue 231, backupSources.js)
  *
@@ -24,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const { keepSources } = require('./backupSources');
+const { copyPrefix } = require('./copyPrefix');
 const { whatIfReason } = require('./whatifCheck');
 
 class BackupError extends Error {}
@@ -105,17 +108,27 @@ async function backupBeforeOpen({
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, 'Z');
   const base = path.basename(dbPath).replace(/\.db$/, '');
+  const source = new Database(dbPath, { readonly: true, fileMustExist: true });
+  let prefix;
+  try {
+    prefix = copyPrefix(source);
+  } catch (err) {
+    source.close();
+    throw new BackupError(`backing up ${dbPath} failed: ${err.message}`);
+  }
   const dest = path.join(
     backups,
-    `${base}-before-${build.version ?? 'unknown'}-${build.sha}-${stamp}.db`
+    `${prefix}${base}-before-${build.version ?? 'unknown'}-${build.sha}-${stamp}.db`
   );
-  if (fs.existsSync(dest)) throw new BackupError(`${dest} exists already`);
+  if (fs.existsSync(dest)) {
+    source.close();
+    throw new BackupError(`${dest} exists already`);
+  }
 
   // A copy that failed is renamed, so nobody restores it by mistake.
   const setAside = () => {
     if (fs.existsSync(dest)) fs.renameSync(dest, `${dest}.failed`);
   };
-  const source = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     await source.backup(dest);
   } catch (err) {

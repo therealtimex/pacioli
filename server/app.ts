@@ -32,6 +32,12 @@ import {
 } from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
+import {
+  keepPlaceMemory,
+  newCompanyHere,
+  noteCompanyPlaces,
+} from './companyCopyPlace';
+import { refuseInCopy } from './copyGuard';
 import { startEInvoices, stopEInvoices } from './einvoice';
 import { passkeyGuard } from './passkeyGuard';
 import { ApprovalListener, startApprovalListener } from './passkeyListener';
@@ -88,6 +94,8 @@ export async function startServer(
   registerRoutes(router);
   // Issue 360: with passkeys the owner's key alone loosens nothing.
   router.guardWrites(passkeyGuard(router));
+  // Issue 376: a copy that is read only refuses before anything is asked.
+  router.checkWrites(refuseInCopy);
 
   const server = http.createServer((req, res) => {
     void router.handle(req, res);
@@ -108,6 +116,8 @@ export async function startServer(
   keepAgentKeyMemory();
   // Issue 359: and the approval rules it last ran with.
   keepRulesMemory();
+  // Issue 376: and whether the books or a copy were here.
+  keepPlaceMemory();
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.
@@ -148,8 +158,10 @@ export async function startServer(
         // #46 P2: the further companies, one folder each beside main's file.
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
-        if (!mainRefusal() && getCoreInfo().created)
+        if (!mainRefusal() && getCoreInfo().created) {
           setAsideKeptRules(MAIN_COMPANY);
+          newCompanyHere(MAIN_COMPANY);
+        }
         // #87 3c (lead r170): a replaced approver key, in each company's log.
         await noteApproverKeys();
         // Issue 372: a company made at the start asks for the agent's key
@@ -161,6 +173,7 @@ export async function startServer(
           );
         // Issue 234: what-if copies not used for the TTL go.
         await expireWhatIfCopies();
+        await noteCompanyPlaces();
       });
     } catch (error) {
       await stopEInvoices();

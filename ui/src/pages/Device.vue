@@ -390,7 +390,13 @@ async function done(words: string) {
         </PasskeyList>
 
         <p v-if="isOwner && by" class="text-sm" data-test="revoke-help">
-          {{ t('device.revoke.help') }}
+          {{
+            t(
+              state.passkeysInBooks
+                ? 'device.revoke.hereOnly'
+                : 'device.revoke.help'
+            )
+          }}
         </p>
 
         <div v-if="mine.length > 1" class="space-y-1">
@@ -407,7 +413,14 @@ async function done(words: string) {
           </Select>
         </div>
 
-        <template v-if="!state.damaged && !running">
+        <Notice
+          v-if="state.passkeysInBooks"
+          level="attention"
+          :title="t('device.inBooks.title')"
+          data-test="device-in-books"
+          >{{ t('device.inBooks') }}</Notice
+        >
+        <template v-else-if="!state.damaged && !running">
           <Notice
             v-if="isOwner && !state.registered"
             level="attention"
