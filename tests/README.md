@@ -2,6 +2,8 @@
 
 `./scripts/test.sh [spec …]` runs the specs (all `**/tests/**/*.spec.ts` when none is given) under tape. `scripts/runner.sh` runs one TypeScript entry point the same way.
 
+**Compiled copies:** `PACIOLI_TS_COPIES=<folder>` takes the compiled TypeScript of a test run from a folder, when the folder is there (`tests/tsCopies.js`). A short spec then takes 3 seconds, not 23, on one core of the test farm. `node tests/tsCopies.js --fill <folder>` fills it from this checkout. A file that has changed is compiled as ever, and added. Nothing is deleted there, so a folder that is kept grows. Leave the variable unset for a release commit's normal run, so that one run compiles everything itself.
+
 ## The pinned clock (#57)
 
 Set `PACIOLI_TEST_NOW` to an ISO date-time and the run starts at that moment. `tests/clock.cjs`, which `scripts/runner.sh` loads only when the variable is set, does the work.
