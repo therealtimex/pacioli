@@ -377,7 +377,13 @@ export async function rehearse(
   );
   await copy.load();
   copy._checkPostingGate = () => Promise.reject(new ReachedTheGate());
-  await fyo.db.savepoint('pacioli_rehearsal');
+  try {
+    await fyo.db.savepoint('pacioli_rehearsal');
+  } catch (error) {
+    // One that was still open was undone.
+    forgetDocuments(fyo);
+    throw error;
+  }
   try {
     if (action === 'cancel') {
       await assertNoPostedInvoiceFrom(fyo, copy);

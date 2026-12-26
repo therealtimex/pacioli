@@ -128,7 +128,12 @@ export class DatabaseManager extends DatabaseDemuxBase {
       },
     });
     await runPatches(patches.post, this, version);
-    await this.db!.transaction!.undoLeftOpen();
+    // Each patch was looked at already, and the tables are made without a
+    // transaction: what this finds is nobody's to report as done.
+    if (await this.db!.transaction!.undoLeftOpen())
+      throw new DatabaseError(
+        'Pacioli did not open the company file: its update did not end as it should. Start Pacioli again.'
+      );
   }
 
   async #getPatchesToExecute(

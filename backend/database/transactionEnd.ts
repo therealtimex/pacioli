@@ -36,7 +36,7 @@ export class TransactionEnd {
   #gone(why: string) {
     this.#lost = true;
     say('the transaction ended by itself; it is undone:', why);
-    this.connection().exec('BEGIN');
+    this.#send('BEGIN');
   }
 
   /** knex made the connection again: it is in no transaction. */
@@ -54,7 +54,16 @@ export class TransactionEnd {
       /^COMMIT\b/i.test(sql)
     ) {
       // knex.transaction (backend/patches) says it failed, and stays inside.
-      connection.exec('ROLLBACK');
+      this.#send('ROLLBACK');
+    }
+  }
+
+  /** Never hides the error that led here. */
+  #send(sql: string) {
+    try {
+      this.connection().exec(sql);
+    } catch (error) {
+      say(`${sql} failed:`, error);
     }
   }
 
@@ -71,12 +80,17 @@ export class TransactionEnd {
       throw new NotSavedError(
         'Pacioli had to undo a change that had not ended. Nothing of this step was saved. Compare the last entries with your documents, then try again.'
       );
-    // Ended by itself, and no query has failed since.
-    if (this.#open.length && !this.connection().inTransaction)
-      this.#gone('found at the next savepoint');
     this.#refuseLost();
-    await this.knex.raw(`SAVEPOINT ${name}`);
+    // Known before it is sent: another act that starts now must not take it
+    // for one that was left open.
     this.#open.push(name);
+    try {
+      await this.knex.raw(`SAVEPOINT ${name}`);
+    } catch (error) {
+      if (this.#open.lastIndexOf(name) === 0) await this.rollbackTo(name);
+      else this.#ended(name);
+      throw error;
+    }
   }
 
   async release(name: string) {
@@ -106,6 +120,9 @@ export class TransactionEnd {
   }
 
   #refuseLost() {
+    // Ended by itself, and no query has failed since.
+    if (this.#open.length && !this.connection().inTransaction)
+      this.#gone('found at a savepoint or its end');
     if (this.#lost)
       throw new NotSavedError(
         'Pacioli could not finish this after an error in the database. Nothing of this step was saved. The details are in the server log.'

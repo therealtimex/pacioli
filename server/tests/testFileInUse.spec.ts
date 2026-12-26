@@ -7,6 +7,7 @@
  * and everything after it was lost at the end. Synthetic.
  */
 import { rehearse } from 'agent-tools/postingTrial';
+import { AgentCallStore } from 'agent-tools/store';
 import BetterSQLite3 from 'better-sqlite3';
 import DatabaseCore from 'backend/database/core';
 import invoiceNowStored from 'backend/patches/invoiceNowStored';
@@ -234,9 +235,25 @@ test('in use: the database ends the transaction, or an undo fails', async (t) =>
           if (names[1]) await said(() => party(names[1]));
         })
       );
-      t.notEqual(out, 'done', `${what}: refused`);
+      t.match(out, /^NotSavedError: .*Nothing of this/, `${what}: refused`);
       outside(t, what);
     }
+  // SQLite refuses the savepoint itself, the first or an inner one.
+  t.match(await said(() => fyo().db.savepoint('select')), /syntax error/);
+  outside(t, 'no savepoint');
+  await withDbTransaction(fyo(), async () => {
+    await addParty('PD outer');
+    await said(() => fyo().db.savepoint('select'));
+  });
+  // The act's own error is told, not its undo's.
+  const { rollbackToSavepoint } = fyo().db;
+  fyo().db.rollbackToSavepoint = async function (this: Any, name: string) {
+    await rollbackToSavepoint.call(this, name);
+    throw new Error('of the undo');
+  };
+  const own = () => Promise.reject(new Error('of the act'));
+  t.equal(await said(() => withDbTransaction(fyo(), own)), 'Error: of the act');
+  delete (fyo().db as Any).rollbackToSavepoint;
   // One that was left open by whatever way.
   connection!.exec('BEGIN');
   await addParty('PE1');
@@ -251,9 +268,32 @@ test('in use: the database ends the transaction, or an undo fails', async (t) =>
     'PB3',
     'PD a full disk',
     'PD an undo that fails',
+    'PD outer',
     'PE3',
   ]);
   t.deepEqual(inFile("SELECT name FROM Party WHERE role = 'Both'"), []);
+});
+
+test('in use: two acts that start at once', async (t) => {
+  await start();
+  const wrong: string[] = [];
+  for (let i = 0; i < 60; i++) {
+    const names = [`PT${i}a`, `PT${i}b`];
+    const second = async () => {
+      for (let n = 0; n < i % 6; n++) await Promise.resolve();
+      return party(names[1]);
+    };
+    const out = await Promise.all([said(() => party(names[0])), said(second)]);
+    outside(t, `both, ${i}`);
+    for (const [n, name] of names.entries()) {
+      const there = (inFile('SELECT name FROM Party') as string[]).includes(
+        name
+      );
+      if (there !== (out[n] === 'done')) wrong.push(`${name}: ${out[n]}`);
+    }
+  }
+  t.deepEqual(wrong, [], 'what is said is so');
+  await stop();
 });
 
 test('in use: a patch at the opening', async (t) => {
@@ -419,18 +459,41 @@ test('in use: through the server, a journal entry and the till', async (t) => {
   const sell = (n: number) =>
     call(`/api/till/sessions/${session}/sales`, OWNER, sale(n));
   inUse('a sale', await whileRead(() => sell(1)));
-  inUse('a sale, at its commit', await whileCommitted(() => sell(3)));
+  inUse('a sale, at its commit', await whileCommitted(() => sell(1)));
+  // The same key: neither is its call still running, nor is it there twice.
   const again = await sell(1);
   t.equal(again.status, 200, JSON.stringify(again.json).slice(0, 300));
   const next = await sell(2);
   t.equal(next.status, 200);
   const sold = () => inFile('SELECT name FROM SalesInvoice ORDER BY name');
-  const names = [again.json.sale.invoice, next.json.sale.invoice].sort();
-  t.deepEqual(
-    sold(),
-    names,
-    'both sales are in the file, the refused one once'
-  );
+  const names = [again.json.sale.invoice, next.json.sale.invoice];
+  // The sale is made, and only the record of its call is refused; the other
+  // program ends before Pacioli hears of it, or goes on.
+  const { complete } = AgentCallStore.prototype;
+  for (const [n, goesOn] of [
+    [3, false],
+    [4, true],
+  ] as [number, boolean][]) {
+    const other = new BetterSQLite3(file, { readonly: true });
+    AgentCallStore.prototype.complete = async function (...args) {
+      other.exec('BEGIN');
+      other.prepare('SELECT count(*) FROM Party').get();
+      try {
+        await complete.apply(this, args);
+      } finally {
+        if (!goesOn) other.close();
+      }
+    };
+    const out = await sell(n);
+    AgentCallStore.prototype.complete = complete;
+    other.close();
+    t.match(JSON.stringify(out.json), /look whether the entry is there/);
+    const same = await sell(n);
+    t.deepEqual([same.status, same.json.replayed], [200, true], 'told now');
+    names.push(same.json.sale.invoice);
+  }
+  names.sort();
+  t.deepEqual(sold(), names, 'each sale is in the file once');
   await stop();
   t.deepEqual(sold(), names, 'after closing too');
 });

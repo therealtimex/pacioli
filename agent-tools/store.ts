@@ -150,6 +150,13 @@ function decodeCursor(cursor: string): { created: string; name: string } {
   );
 }
 
+/**
+ * Issue 401: how calls ended whose row couldn't be told (the company file was
+ * in use). Written when the key comes again: a call that did its work is
+ * replayed, never run twice, and one that failed runs.
+ */
+const untold = new WeakMap<Fyo, Map<string, Record<string, unknown>>>();
+
 export class AgentCallStore {
   constructor(private fyo: Fyo) {}
 
@@ -171,7 +178,7 @@ export class AgentCallStore {
     requestHash: string;
     request: unknown;
   }): Promise<BeginResult> {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const existing = await this.get(args.key);
       if (!existing) {
         try {
@@ -221,6 +228,12 @@ export class AgentCallStore {
       }
 
       if (existing.status === 'pending' && existing.bootId === BOOT_ID) {
+        const ended = this.untold.get(args.key);
+        if (ended) {
+          await this.update(args.key, ended);
+          this.untold.delete(args.key);
+          continue;
+        }
         throw new AgentToolError(
           'IDEMPOTENCY_IN_PROGRESS',
           `A call with idempotencyKey "${args.key}" is still running. Retry shortly with the same key to receive its result.`,
@@ -279,7 +292,24 @@ export class AgentCallStore {
       values.referenceName = reference.name;
     }
 
-    await this.update(key, values);
+    await this.end(key, values);
+  }
+
+  private get untold() {
+    const calls = untold.get(this.fyo) ?? new Map<string, Record<string, unknown>>();
+    untold.set(this.fyo, calls);
+    return calls;
+  }
+
+  private async end(key: string, values: Record<string, unknown>) {
+    // The work was done, only its row couldn't be told: that isn't a failure.
+    if (this.untold.has(key)) return;
+    try {
+      await this.update(key, values);
+    } catch (error) {
+      this.untold.set(key, values);
+      throw error;
+    }
   }
 
   /**
@@ -288,7 +318,7 @@ export class AgentCallStore {
    * instead of creating a duplicate.
    */
   async fail(key: string, error: AgentToolError) {
-    await this.update(key, {
+    await this.end(key, {
       status: 'failed',
       error: JSON.stringify(error.toJSON()),
     });
