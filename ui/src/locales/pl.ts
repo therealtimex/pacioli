@@ -6538,7 +6538,9 @@ export default language({
     'draft.lineAccount.help':
       'Dla samochodu, maszyny lub innego środka trwałego wybierz jego konto.',
     'draft.lineAccount.asset':
-      'To środek trwały, a nie koszt tego roku. W razie wątpliwości zapytaj księgowego.',
+      'To środek trwały, więc jego cena nie jest od razu w całości kosztem. W razie wątpliwości zapytaj księgowego.',
+    'draft.lineAccount.progress':
+      'To konto tylko zbiera koszty, aż środek trwały będzie gotowy albo remont się zakończy. Wtedy zapytaj księgowego, gdzie je przenieść.',
     'draft.lineAccount.leased':
       'Nie dla faktur firmy leasingowej: zapytaj księgowego, jak je ująć.',
     'draft.lineAccount.tax': 'Dla środka trwałego wybierz podatek {tax}.',

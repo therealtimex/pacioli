@@ -6211,7 +6211,9 @@ export default language({
     'draft.lineAccount.help':
       'For a car, a machine or another fixed asset, choose its account.',
     'draft.lineAccount.asset':
-      'This is a fixed asset, not a cost of this year. If you aren’t sure, ask your accountant.',
+      'This is a fixed asset, so its price isn’t a cost all at once. If you aren’t sure, ask your accountant.',
+    'draft.lineAccount.progress':
+      'This only collects the cost until the asset is ready or the repair is finished. Then ask your accountant where it goes.',
     'draft.lineAccount.leased':
       'Not for the leasing company’s invoices: ask your accountant how to enter those.',
     'draft.lineAccount.tax': 'For a fixed asset, choose the tax {tax}.',

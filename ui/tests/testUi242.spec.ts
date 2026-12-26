@@ -235,7 +235,7 @@ test('issue 381: a purchase line posts to its item’s account or a fixed asset�
       await setValue(p.byTest('inv-line-account')[0], car);
       await setValue(p.byTest('inv-tax')[0], 'VAT-10-IN');
       t.ok(
-        /not a cost of this year/.test(help()) && /VAT-10-IN-TSCD/.test(help()),
+        /isn’t a cost all at once/.test(help()) && /VAT-10-IN-TSCD/.test(help()),
         'and what choosing one means'
       );
       sent.length = 0;

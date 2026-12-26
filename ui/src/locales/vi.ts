@@ -6077,7 +6077,9 @@ export default language({
     'draft.lineAccount.help':
       'Với ô tô, máy móc hoặc tài sản cố định khác, hãy chọn tài khoản của tài sản đó.',
     'draft.lineAccount.asset':
-      'Đây là tài sản cố định, không phải chi phí của năm nay. Nếu chưa chắc, hãy hỏi kế toán.',
+      'Đây là tài sản cố định, nên giá mua không được tính hết vào chi phí ngay. Nếu chưa chắc, hãy hỏi kế toán.',
+    'draft.lineAccount.progress':
+      'Tài khoản này chỉ tập hợp chi phí cho đến khi tài sản hoàn thành hoặc sửa chữa xong. Khi đó, hãy hỏi kế toán chuyển sang tài khoản nào.',
     'draft.lineAccount.leased':
       'Không dùng cho hóa đơn của công ty cho thuê tài chính: hãy hỏi kế toán cách ghi các hóa đơn đó.',
     'draft.lineAccount.tax': 'Với tài sản cố định, hãy chọn thuế {tax}.',

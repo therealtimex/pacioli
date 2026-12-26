@@ -5,6 +5,7 @@
  * rule 9).
  */
 import test from 'tape';
+import { onFixedAsset } from 'models/baseModels/Tax/counterpartTax';
 import { fixedAssetVatTemplateName } from 'regional/vn';
 import { listApprovalRecords } from '../approvals';
 import { lineAccountIssues } from '../lineAccount';
@@ -182,6 +183,15 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   t.deepEqual(await linesOf(c, bill.name), [van], 'without a number');
   const onVan = await c.bill({ items: [line({ account: van })] });
   t.deepEqual(onVan.fixedAssetLines.on1331, [TSCD], 'its VAT is an asset’s');
+  // One with a number of its own is what that says, also under 211.
+  const prepaid = await own('2428 Khác', group.parentAccount, {
+    accountNumber: '2428',
+  });
+  t.deepEqual(
+    await tried({ account: prepaid }),
+    at('LINE_ACCOUNT_NOT_FIXED_ASSET')
+  );
+  t.equal(await onFixedAsset(c.fyo, prepaid), false);
   const cost = (await c.doc('Account', c.acc('6422'))) as Any;
   const odd = await own('2119 Chi phí', cost.parentAccount, {
     accountNumber: '2119',
@@ -262,6 +272,7 @@ test('381: an update sets, moves and clears it; the approval goes stale', async 
   await c.write('request_approval', { schemaName: PI, name: d.name });
   const moved = await update(c, d.name, [line({ account: '2412' })]);
   t.equal(moved.approvalsInvalidated.length, 1, 'by the account alone');
+  t.ok(/241 only collects/.test(moved.fixedAssetLines.message), 'until ready');
   t.notOk(
     /create_fixed_asset/.test(moved.fixedAssetLines.message),
     'work in progress isn’t in the register yet'
@@ -327,6 +338,7 @@ test('381: a bill in dollars', async (t) => {
   });
   const d = await c.bill({
     party: 'Seller',
+    payableAccount: '331',
     exchangeRate: '25000',
     items: [line({ account: '2111', rate: '1000', tax: TSCD })],
   });

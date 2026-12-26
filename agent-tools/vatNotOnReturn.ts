@@ -46,17 +46,17 @@ const WORDS: Record<
       suppliers.join(', ') || 'a supplier'
     }.`,
     NOT_THERE,
-    "If there is a VAT invoice, don't post this entry: discard_draft it and draft the bill, with create_draft_purchase_invoice and the invoice's series and number, or import_purchase_invoices. For a fixed asset, such as a car or a machine, see JOURNAL_RECIPES.md, 5a.",
+    "Ask the Human whether there is a VAT invoice. If there is, and they agree, don't post this entry: discard_draft it and draft the bill, with create_draft_purchase_invoice and the invoice's series and number, or import_purchase_invoices. For a fixed asset, such as a car or a machine, see JOURNAL_RECIPES.md, 5a.",
   ],
   paid: ({ amount }) => [
-    `This entry books ${amount} of VAT on a purchase that was paid at once, and names no supplier.`,
+    `This entry books ${amount} of VAT on a purchase that was paid at once.`,
     NOT_THERE,
-    "If there is a VAT invoice, don't post this entry: discard_draft it, draft the bill with the seller and the invoice's series and number, and then its payment. A bank usually gives one VAT invoice for a whole month's fees: that is one bill, and each fee is a payment to the bank.",
+    "Ask the Human whether there is a VAT invoice. If there is, and they agree, don't post this entry: discard_draft it, draft the bill with the seller and the invoice's series and number, and then its payment. A bank usually gives one VAT invoice for a whole month's fees: that is one bill, and each fee is a payment to the bank.",
   ],
   vatOnly: ({ amount }) => [
     `This entry has only VAT, ${amount}, and no purchase.`,
     NOT_THERE,
-    'If it was paid at customs, it goes through 33312. Otherwise ask the Human, who asks the accountant.',
+    "Ask the Human where it comes from. If they say it was paid at customs, book it through 33312. It won't be on the VAT return then either: the accountant adds it to the form by hand. Otherwise the Human asks the accountant.",
   ],
 };
 
@@ -68,8 +68,8 @@ const messageOf = (n: Omit<VatNotOnReturnNote, 'message'>): string =>
       ? []
       : [
           'If a request holds this draft (DRAFT_IN_APPROVAL), the approver rejects it first.',
+          'If there is no VAT invoice, or this entry corrects something, the Human asks the accountant.',
         ]),
-    'If there is no VAT invoice, or this entry corrects something, ask the Human, who asks the accountant.',
     ...(n.template
       ? [
           `It comes from the recurring template "${n.template}": change that too, or the next draft is the same.`,

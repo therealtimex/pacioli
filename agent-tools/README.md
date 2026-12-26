@@ -959,7 +959,7 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
 
 - **What it drafts:** sales or purchase invoices, or journal entries.
   - **`body`** is the document as its draft tool takes it (`create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_journal_entry`), without `date` and the call fields.
-  - **`fromDocument`** copies a posted or draft document into that shape (party, lines with their rates, tax, the receivable or payable account; a journal entry's lines). The copy is stored, so later edits to the source don't change it.
+  - **`fromDocument`** copies a posted or draft document into that shape (party, lines with their rates, tax, the receivable or payable account; a journal entry's lines). The copy is stored, so later edits to the source don't change it. Issue 381: a line on a fixed asset account keeps it; one on another account than its item's is refused (`LINE_ACCOUNT_NOT_COPIED`).
   - **A line with a `rate`** keeps it. A line without one takes the price list's rate on the period's date, as the draft tool does.
 - **When:**
   - **weekly:** every `interval` weeks from `startDate`;

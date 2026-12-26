@@ -23,7 +23,8 @@ export function isUnder(
   let at = accounts.find((a) => a.name === name);
   while (at && !seen.has(at.name)) {
     const { name: own, parentAccount } = at;
-    if (codes.some((c) => own.startsWith(c))) return true;
+    // An account with a number is what its number says.
+    if (/^\d/.test(own)) return codes.some((c) => own.startsWith(c));
     seen.add(own);
     at = accounts.find((a) => a.name === parentAccount);
   }
@@ -57,7 +58,11 @@ export function fixedAssetHints(
   if (!line.account) return [];
   const onAssets = `${line.tax}-TSCD`;
   return [
-    { key: 'draft.lineAccount.asset' },
+    {
+      key: isUnder(accounts, line.account, ['241'])
+        ? 'draft.lineAccount.progress'
+        : 'draft.lineAccount.asset',
+    },
     ...(isUnder(accounts, line.account, ['212', '2112'])
       ? [{ key: 'draft.lineAccount.leased' }]
       : []),

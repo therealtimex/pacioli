@@ -35,14 +35,14 @@ export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
 }
 
 const DESCRIPTION =
-  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: it takes the amount out of this year's costs. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_FIXED_ASSET, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
+  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price is then no cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_FIXED_ASSET, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
 
 const input = (description: string) => ({
   account: s.optional(s.nullable(s.string({ max: 200, description }))),
 });
 export const lineAccountInput = input(DESCRIPTION);
 export const lineAccountUpdateInput = input(
-  `${DESCRIPTION} On either side and in any country: where the draft has this item on an account other than the item's (items[].account in the draft's answer), give that account again to keep it, or null for the item's account. Left out, the update is refused (LINE_ACCOUNT_LEFT_OUT).`
+  `${DESCRIPTION} On either side and in any country: where the draft has this item on an account other than the item's (items[].account in the draft's answer), give that account again to keep it, or null for the item's account. If you didn't name that account yourself, tell the Human both and do as they say. Left out, the update is refused (LINE_ACCOUNT_LEFT_OUT).`
 );
 
 export interface LineOnDraft {
@@ -173,7 +173,7 @@ export async function accountsToCopy(
           doc.name
         )} posts to "${account}", not to the account of its item "${String(
           row.item
-        )}" ("${usual}"), where a copy would post. Give body instead, with an item that posts to "${account}" (create_item)`,
+        )}" ("${usual}"), where a copy would post. Either the line was put there on its own, or its item's account was changed since. Ask the Human which account is meant, then give body instead, with an item that posts there`,
         { field: 'fromDocument.name', reason: 'LINE_ACCOUNT_NOT_COPIED' }
       );
     out.push(account && account !== usual ? account : undefined);
@@ -225,6 +225,7 @@ export async function fixedAssetLinesField(
   );
   const names = on1331.join(' and ');
   const isRegistered = await accountsBelow(fyo, ['211', '212', '213']);
+  const collecting = await accountsBelow(fyo, ['241']);
   return {
     fixedAssetLines: {
       lines,
@@ -237,7 +238,15 @@ export async function fixedAssetLinesField(
                 l.byItem ? ', because its item does' : ''
               }`
           )
-          .join('; ')}. That is a fixed asset, not a cost of this year.`,
+          .join('; ')}.`,
+        ...(lines.some((l) => !collecting.has(l.account))
+          ? ["A fixed asset's price isn't a cost all at once."]
+          : []),
+        ...(lines.some((l) => collecting.has(l.account))
+          ? [
+              '241 only collects the cost until the asset is ready or the repair is finished. Then ask the accountant where it goes.',
+            ]
+          : []),
         ...(lines.some((l) => isRegistered.has(l.account))
           ? [
               "The bill doesn't put it in the fixed asset register, and nothing is depreciated until it is there: that is create_fixed_asset, once the bill has posted and the Human says so.",

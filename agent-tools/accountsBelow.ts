@@ -3,7 +3,8 @@ import { ModelNameEnum } from 'models/types';
 
 /**
  * The accounts numbered with one of `codes`, and those under them: a
- * company's own sub-account may have no number. `except`: the same for codes
+ * company's own sub-account may have no number. One with a number is what its
+ * number says, wherever it is. `except`: the same for codes
  * to leave out.
  */
 export async function accountsBelow(
@@ -26,7 +27,7 @@ export async function accountsBelow(
     while (at && !seen.has(at.name)) {
       seen.add(at.name);
       const number = String(at.accountNumber ?? '');
-      if (of.some((code) => number.startsWith(code))) return true;
+      if (number) return of.some((code) => number.startsWith(code));
       at = byName.get(at.parentAccount ?? '');
     }
     return false;

@@ -27,6 +27,8 @@ const ACCOUNTS = [
   row('Xe tải', '211 - TSCĐ'),
   row('2141 - Hao mòn', null),
   row('242 - Chi phí trả trước', null),
+  row('2428 - Khác', '211 - TSCĐ'),
+  row('2412 - XDCB dở dang', null),
   row('2119 - Chi phí', null, 'Expense'),
 ];
 
@@ -34,6 +36,7 @@ test('381: offers the leaf fixed asset accounts, in Vietnam only', (t) => {
   t.deepEqual(fixedAssetChoices(ACCOUNTS, 'Vietnam'), [
     '2111 - TSCĐ hữu hình',
     '2112 - TSCĐ thuê tài chính',
+    '2412 - XDCB dở dang',
     'Xe tải',
   ]);
   t.deepEqual(fixedAssetChoices(ACCOUNTS, 'Singapore'), []);
@@ -44,16 +47,26 @@ test('381: what is said under a line', (t) => {
   const keys = (account: string, tax: string, taxes: string[]) =>
     fixedAssetHints(ACCOUNTS, { account, tax }, taxes).map((h) => h.key);
   const own = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
-  const [asset, leased, tax] = ['asset', 'leased', 'tax'].map(
-    (k) => `draft.lineAccount.${k}`
-  );
+  const [asset, progress, leased, tax] = [
+    'asset',
+    'progress',
+    'leased',
+    'tax',
+  ].map((k) => `draft.lineAccount.${k}`);
   t.deepEqual(keys('', 'VAT-10-IN', own), [], 'the item’s account');
   t.deepEqual(keys('Xe tải', 'VAT-10-IN', own), [asset, tax]);
   t.deepEqual(keys('Xe tải', 'VAT-10-IN-TSCD', own), [asset]);
   t.deepEqual(keys('Xe tải', 'VAT-10-IN', ['VAT-10-IN']), [asset]);
   t.deepEqual(keys('2112 - TSCĐ thuê tài chính', '', own), [asset, leased]);
+  t.deepEqual(keys('2412 - XDCB dở dang', '', own), [progress], '241');
   for (const lang of ['en', 'vi', 'pl'] as const)
-    for (const key of [asset, leased, tax, 'draft.issue.lineAccountStock'])
+    for (const key of [
+      asset,
+      progress,
+      leased,
+      tax,
+      'draft.issue.lineAccountStock',
+    ])
       t.notEqual(translate(lang, key, { tax: 'X' }), key, `${lang} ${key}`);
   t.end();
 });
