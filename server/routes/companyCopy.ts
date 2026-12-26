@@ -25,6 +25,7 @@ import {
   keysOfCopy,
   makeTheBooks,
   markCompanyCopy,
+  postedAsCopy,
   shortId,
 } from '../../agent-tools/companyCopy';
 import { currentCompany } from '../../agent-tools/companyContext';
@@ -62,6 +63,8 @@ async function shown(fyo: Fyo, s: CopyState) {
     },
     passkeys: await anyPasskeyIn(fyo),
     leaves: mark && (await whatCopyLeaves(fyo, mark)),
+    /** Posted while it was a copy, and in the books now. */
+    wasCopy: mark ? null : await postedAsCopy(fyo),
     /** Making it the books replaces both keys. */
     booksNeedNewKeys: booksNeedNewKeys(s),
   };

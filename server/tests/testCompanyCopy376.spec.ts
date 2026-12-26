@@ -970,6 +970,108 @@ test('376: keys that were set by hand', async (t) => {
   await stop();
 });
 
+test('376: a refusal reaches the owner in words, whatever the route', async (t) => {
+  const at = newDir();
+  await start(at);
+  const retry = () =>
+    send('POST', '/api/einvoices/SINV-1001/retry', keys.approverToken, act);
+  t.equal((await retry()).status, 404, 'the books: there is no such record');
+  await copyAct('mark', { name: 'Test copy', documents: 'read' });
+  const no = await retry();
+  t.deepEqual(
+    [no.status, no.json.error],
+    [
+      409,
+      {
+        code: 'COMPANY_COPY_SENDS_NOTHING',
+        message:
+          'This company file is the copy "Test copy": no e-invoice is ever sent from it. Nothing was sent.',
+        details: { reason: 'COPY' },
+      },
+    ]
+  );
+  const compared = await tool('get_company_context');
+  t.equal(compared.status, 200);
+  t.match(
+    String(
+      (await write('create_party', { name: 'X', role: 'Customer' })).json.error
+    ),
+    /nothing is drafted, approved or posted in it, and no comparison is kept/
+  );
+
+  // Every write route, asked with nothing in it.
+  const failed: string[] = [];
+  for (const r of running!.router.routes) {
+    if (['GET', 'HEAD'].includes(r.method)) continue;
+    const p = r.pattern.replace(/:\w+/g, 'x');
+    const out = await send(r.method, p, keys.approverToken, {});
+    if (out.status >= 500) failed.push(`${r.method} ${r.pattern}`);
+  }
+  t.deepEqual(failed, [], 'none answers "Internal error"');
+  t.equal((await page()).mark?.name, 'Test copy', 'still that copy');
+  await stop();
+});
+
+test('376: made the books: the owner’s pages say what was posted in the copy', async (t) => {
+  await start(newDir());
+  t.equal((await page()).wasCopy, null, 'never a copy');
+  const { name: before } = await approved(t);
+  t.equal((await submit(before)).status, 200);
+  await copyAct('mark', { name: 'Trial', documents: 'try' });
+  const old = keys.agentToken;
+  await withKeys('new-keys');
+  const { name } = await approved(t);
+  t.equal((await submit(name)).status, 200);
+  t.equal((await page()).wasCopy, null, 'a copy: the band says it');
+  await withKeys('books');
+  const { wasCopy } = await page();
+  t.deepEqual(
+    [wasCopy.count, wasCopy.documents.map((d: Any) => d.name), wasCopy.onHome],
+    [1, [name], true]
+  );
+  const shown = async (n: string) =>
+    (
+      await send(
+        'GET',
+        `/api/view/document/JournalEntry/${n}`,
+        keys.approverToken
+      )
+    ).json.document.inCopy;
+  t.deepEqual(await shown(name), {
+    until: wasCopy.until,
+    posted: true,
+    cancelled: false,
+  });
+  t.equal(await shown(before), undefined, 'posted before: not a word');
+
+  // The agent's old key, where every call needs one.
+  await send('POST', '/api/agent-access/always', keys.approverToken, {
+    always: true,
+    ...act,
+  });
+  const words = async (token: string | null) => {
+    const res = await fetch(
+      `${running!.url}/api/agent-tools/get_setup_status`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: '{}',
+      }
+    );
+    t.equal(res.status, 401);
+    return String(((await res.json()) as Any).error);
+  };
+  const replaced = /The token this call sent isn't it, or isn't any more/;
+  t.match(await words(old), replaced, 'an old key: it was replaced');
+  t.doesNotMatch(await words(null), replaced, 'no key: it needs one');
+  await copyAct('mark', { name: 'Once more', documents: 'read' });
+  t.equal((await page()).wasCopy, null, 'a copy again: the band says it');
+  await stop();
+});
+
 test('cleanup', async (t) => {
   await stop();
   for (const [k, v] of saved)

@@ -131,24 +131,28 @@ function authorize(
     // r90): the words send the owner to Connect your agent.
     if (!needed) return null;
     if (bearer && token && tokensEqual(bearer, token)) return null;
+    // Issue 376: one that was replaced isn't a missing one.
+    const sent = bearer
+      ? " The token this call sent isn't it, or isn't any more: the owner may have made a new one."
+      : '';
     // Issue 363: the owner's setting. By the setting, not the Host header: a
     // proxy that passes `localhost` on looks like this machine.
     if (needed === 'always')
       return new AgentToolError(
         'UNAUTHORIZED',
-        "This company's agents always need the agent's own token, on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
+        `This company's agents always need the agent's own token, on this machine too (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli; Home shows why.`,
         { reason: 'agent_key_always' }
       );
     if (needed === 'persons')
       return new AgentToolError(
         'UNAUTHORIZED',
-        "This company has sign-ins for named approvers or viewers, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
+        `This company has sign-ins for named approvers or viewers, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli; Home shows why.`,
         // #95: why, for the owner's record (server/agentRefusals.ts).
         { reason: 'person_sign_ins' }
       );
     return new AgentToolError(
       'UNAUTHORIZED',
-      "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
+      `This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli; Home shows why.`,
       // #68 (lead r85): why, for the owner's record (server/agentRefusals.ts).
       { reason: 'cashier_sign_ins' }
     );

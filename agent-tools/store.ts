@@ -151,9 +151,10 @@ function decodeCursor(cursor: string): { created: string; name: string } {
 }
 
 /**
- * Issue 401: how calls ended whose row couldn't be told (the company file was
- * in use). Written when the key comes again: a call that did its work is
- * replayed, never run twice, and one that failed runs.
+ * Issue 401: how calls ended whose row couldn't be written (say, the company
+ * file was in use). Written when the key comes again: a call that did its work
+ * is replayed, never run twice, and one that failed runs. Kept until the server
+ * stops, also for a key that never comes again: one entry per refused row.
  */
 const untold = new WeakMap<Fyo, Map<string, Record<string, unknown>>>();
 

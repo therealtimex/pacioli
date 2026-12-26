@@ -93,7 +93,10 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
-import type { ReturnNoteView } from '../../../agent-tools/viewTypes';
+import type {
+  InCopyView,
+  ReturnNoteView,
+} from '../../../agent-tools/viewTypes';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
@@ -178,6 +181,17 @@ const returnNote = computed(
 const linesChanged = computed(
   () =>
     doc.data.value?.document.linesChanged as { canPutBack: boolean } | undefined
+);
+/** Issue 376: posted or cancelled while these books were a copy. */
+const inCopy = computed(
+  () => doc.data.value?.document.inCopy as InCopyView | undefined
+);
+const inCopyWords = computed(() =>
+  !inCopy.value?.cancelled
+    ? 'copy.here.posted'
+    : inCopy.value.posted
+    ? 'copy.here.both'
+    : 'copy.here.cancelled'
 );
 /** Issue 343: units a debit note took off, billed again. */
 const goodsBack = computed(
@@ -594,6 +608,9 @@ const printing = printState();
           }}</router-link></template
         >
       </Notice>
+      <Notice v-if="inCopy" level="note" data-test="document-in-copy">{{
+        t(inCopyWords, { at: when(inCopy.until) })
+      }}</Notice>
       <!-- Issue 287: a bill's VAT that is part of the cost. -->
       <VatInCostNotice
         v-if="vatInCost && (state === 'draft' || vatInCost.selfOwed)"

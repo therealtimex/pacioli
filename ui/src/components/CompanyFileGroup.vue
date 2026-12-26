@@ -14,7 +14,11 @@
  *   keys in use, the books get new ones in the same act, shown the same way.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import type { CompanyFileView, NewKeys } from '../lib/companyCopy';
+import type {
+  CompanyFileView,
+  NewKeys,
+  PostedAsCopyView,
+} from '../lib/companyCopy';
 import { copyActRefusal, toDecide } from '../lib/companyCopy';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
@@ -22,6 +26,7 @@ import { num, when } from '../lib/format';
 import { replaceToken, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import CompanyFileKeys from './CompanyFileKeys.vue';
+import LinkedText from './LinkedText.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
@@ -63,6 +68,26 @@ onMounted(read);
 const copy = computed(() => view.value?.companyCopy ?? null);
 const mark = computed(() => view.value?.mark ?? null);
 const leaves = computed(() => view.value?.leaves ?? null);
+const was = computed(() => view.value?.wasCopy ?? null);
+const wasLine = (d: PostedAsCopyView['documents'][number]) =>
+  t(
+    !d.cancelled
+      ? 'copy.was.posted'
+      : d.posted
+      ? 'copy.was.both'
+      : 'copy.was.cancelled',
+    { name: d.name, date: d.date }
+  );
+/** The latest first; the rest on request. */
+const WAS_FIRST = 10;
+const wasAll = ref(false);
+const wasShown = computed(() =>
+  (was.value?.documents ?? []).slice(0, wasAll.value ? undefined : WAS_FIRST)
+);
+function showWasAll() {
+  wasAll.value = true;
+  void focusAfter(`#was-copy-${WAS_FIRST}`);
+}
 const undecided = computed(() => copy.value?.undecided ?? null);
 const decide = computed(() => toDecide(copy.value));
 /** A copy knows the keys, and with passkeys Pacioli doesn't replace them. */
@@ -355,6 +380,37 @@ const does = computed<string[]>(() => {
       <!-- The books, as far as Pacioli can tell. -->
       <template v-else>
         <p data-test="company-file-is-books">{{ t('copy.books') }}</p>
+        <!-- What it has from a time as a copy: for good. -->
+        <div v-if="was" class="space-y-1" data-test="company-file-was-copy">
+          <h3 class="font-semibold">
+            {{ t('copy.was.title', { at: when(was.until) }) }}
+          </h3>
+          <p class="text-sm">
+            {{ t('copy.was.text', { count: num(was.count) }) }}
+          </p>
+          <ul class="list-disc pl-5 text-sm">
+            <li
+              v-for="(d, i) in wasShown"
+              :id="`was-copy-${i}`"
+              :key="`${d.schemaName}/${d.name}`"
+              tabindex="-1"
+              class="break-words"
+            >
+              <LinkedText :text="wasLine(d)" :documents="[d]" />
+            </li>
+          </ul>
+          <Button
+            v-if="wasShown.length < was.documents.length"
+            variant="outline"
+            size="sm"
+            data-test="company-file-was-all"
+            @click="showWasAll"
+            >{{
+              t('copy.was.all', { count: num(was.documents.length) })
+            }}</Button
+          >
+          <p class="text-sm">{{ t('copy.was.pages') }}</p>
+        </div>
         <CompanyFileKeys
           v-if="keys"
           :keys="keys"

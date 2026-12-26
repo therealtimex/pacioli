@@ -11,7 +11,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import type { CopyMark } from '../companyCopy';
+import { CopyMark, postedBetween } from '../companyCopy';
 import { einvoiceSettings } from './request';
 import { holdIssue, listIssues } from './issues';
 
@@ -33,7 +33,7 @@ async function invoicesSince(fyo: Fyo, at: string): Promise<string[]> {
 }
 
 export interface CopyLeaves {
-  /** Documents with ledger entries made while it was a copy. */
+  /** Documents posted or cancelled while it was a copy. */
   posted: number;
   /** The latest date among them, YYYY-MM-DD. */
   lastDate: string | null;
@@ -47,21 +47,11 @@ export async function whatCopyLeaves(
   fyo: Fyo,
   mark: Pick<CopyMark, 'at'>
 ): Promise<CopyLeaves> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['referenceType', 'referenceName', 'date'],
-    filters: { created: ['>=', mark.at] },
-  })) as { referenceType: string; referenceName: string; date: unknown }[];
-  const dates = rows
-    .map((r) =>
-      r.date instanceof Date
-        ? r.date.toISOString().slice(0, 10)
-        : String(r.date).slice(0, 10)
-    )
-    .sort();
+  const documents = await postedBetween(fyo, { from: mark.at });
+  const dates = documents.map((d) => d.date).sort();
   return {
-    posted: new Set(rows.map((r) => `${r.referenceType}\0${r.referenceName}`))
-      .size,
-    lastDate: dates[dates.length - 1] ?? null,
+    posted: documents.length,
+    lastDate: dates[dates.length - 1] || null,
     onTheirWay: (await onItsWay(fyo)).length,
     einvoicing: (await einvoiceSettings(fyo)) !== null,
   };

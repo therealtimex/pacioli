@@ -4416,6 +4416,30 @@ export interface CompanyCopyView {
   waitsFor?: 'keys' | 'passkeys';
 }
 
+/** Issue 376: what these books have from a time when the file was a copy. */
+export interface PostedAsCopyView {
+  /** When the owner last made a copy with postings the books (ISO, UTC). */
+  until: string;
+  count: number;
+  /** All of them, the latest dated first. */
+  documents: {
+    schemaName: string;
+    name: string;
+    date: string;
+    posted: boolean;
+    cancelled: boolean;
+  }[];
+  /** For the first 30 days, Home says it too. */
+  onHome: boolean;
+}
+
+/** Issue 376: a document posted, or cancelled, while the file was a copy. */
+export interface InCopyView {
+  until: string;
+  posted: boolean;
+  cancelled: boolean;
+}
+
 export interface BackupsView {
   /** When the folder was read (ISO, UTC). */
   checkedAt: string;

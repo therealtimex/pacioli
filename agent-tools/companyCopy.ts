@@ -22,14 +22,20 @@ import { randomBytes } from 'crypto';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import type { QueryFilter } from 'utils/db/types';
 import { agentToken, approverToken, keyIdFor } from './approvals';
 import { currentCompanyId } from './companyContext';
 import { AgentToolError, validationError } from './errors';
+import { dateToISO } from './money';
 import { COPY_NEED, needVersion } from './needVersion';
 import { endCeremonies } from './passkeyCeremonies';
 import { anyPasskeyIn } from './passkeys';
 import { APPROVER_ACTION, recordApproverAction } from './selfApproval';
-import type { CompanyCopyView } from './viewTypes';
+import type {
+  CompanyCopyView,
+  InCopyView,
+  PostedAsCopyView,
+} from './viewTypes';
 
 export const COMPANY_COPY = 'companyCopy';
 
@@ -288,7 +294,7 @@ export function refuseReadOnlyCopy(
     ? UNDECIDED[s.undecided]
     : `This company file is ${
         agent ? `the copy "${s.mark!.name}"` : 'a copy'
-      }, read only: nothing is drafted, approved or posted in it.${
+      }, read only: nothing is drafted, approved or posted in it, and no comparison is kept in it.${
         s.waitsFor ? WAITS[s.waitsFor] : ''
       }`;
   const advice = s.undecided ? ADVICE[s.undecided] : NOT_ELSEWHERE;
@@ -336,34 +342,189 @@ export function refusePasskeyInCopy(s: CopyState): void {
 export const REVOKED_HERE_ONLY =
   'This revokes it in this copy only. The books still accept it until you revoke it there too.';
 
-/**
- * Said for good once a copy was made the books: what was posted meanwhile was
- * perhaps only tried. Null for a file that never was one.
- */
-export async function wasCopy(
-  fyo: Fyo
-): Promise<{ until: string; posted: number; lastDate: string | null } | null> {
+/** A time in which this file was a copy, until the owner made it the books. */
+interface TimeAsCopy {
+  from: string;
+  until: string;
+  posted: number;
+  lastDate: string | null;
+}
+
+/** The newest first; none for a file that never was a copy. */
+async function timesAsCopy(fyo: Fyo): Promise<TimeAsCopy[]> {
   const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
     fields: ['created', 'detail'],
     filters: { action: 'unmark_company_copy' },
     orderBy: 'created',
     order: 'desc',
   })) as { created: string; detail: string }[];
-  for (const r of rows) {
-    const d = JSON.parse(r.detail) as {
+  return rows.flatMap((r) => {
+    const d = JSON.parse(r.detail) as Partial<TimeAsCopy> & {
       markedAt?: string;
-      posted?: number;
-      lastDate?: string | null;
     };
     // An unmarked file the owner said is the books never was a copy.
-    if (d.markedAt)
-      return {
+    if (!d.markedAt) return [];
+    return [
+      {
+        from: d.markedAt,
         until: new Date(r.created).toISOString(),
         posted: d.posted ?? 0,
         lastDate: d.lastDate ?? null,
+      },
+    ];
+  });
+}
+
+/**
+ * Said for good once a copy was made the books: what was posted meanwhile was
+ * perhaps only tried. Null for a file that never was one. A later time in
+ * which nothing was posted doesn't hide it.
+ */
+export async function wasCopy(
+  fyo: Fyo
+): Promise<Omit<TimeAsCopy, 'from'> | null> {
+  const times = await timesAsCopy(fyo);
+  const said = times.find((x) => x.posted) ?? times[0];
+  if (!said) return null;
+  const { until, posted, lastDate } = said;
+  return { until, posted, lastDate };
+}
+
+interface PostedDocument {
+  schemaName: string;
+  name: string;
+  date: string;
+  posted: boolean;
+  cancelled: boolean;
+}
+/** Their cancel takes the stock rows away and may leave no accounting rows. */
+const STOCK_DOCUMENTS = [
+  ModelNameEnum.StockMovement,
+  ModelNameEnum.Shipment,
+  ModelNameEnum.PurchaseReceipt,
+];
+
+/**
+ * The documents that were posted or cancelled in a time, or only `of`: by
+ * their accounting rows and their stock rows (a transfer has no others).
+ */
+export async function postedBetween(
+  fyo: Fyo,
+  { from, until }: { from: string; until?: string },
+  of?: { schemaName: string; name: string }
+): Promise<PostedDocument[]> {
+  const between = until ? ['>=', from, '<=', until] : ['>=', from];
+  const read = async (schemaName: string, fields: string[], filters: object) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields,
+      filters: { ...filters } as QueryFilter,
+    })) as Record<string, unknown>[];
+  const found = new Map<string, PostedDocument>();
+  const add = (
+    schemaName: string,
+    name: string,
+    date: unknown,
+    how: 'posted' | 'cancelled'
+  ) => {
+    const key = `${schemaName}\0${name}`;
+    const doc = found.get(key) ?? {
+      schemaName,
+      name,
+      date: dateToISO(date) ?? '',
+      posted: false,
+      cancelled: false,
+    };
+    doc[how] = true;
+    found.set(key, doc);
+  };
+  const ofRows = of
+    ? { referenceType: of.schemaName, referenceName: of.name }
+    : {};
+  const fields = ['referenceType', 'referenceName', 'date'];
+  for (const [table, more] of [
+    [ModelNameEnum.AccountingLedgerEntry, ['reverts']],
+    [ModelNameEnum.StockLedgerEntry, []],
+  ] as [string, string[]][])
+    for (const r of await read(table, [...fields, ...more], {
+      ...ofRows,
+      created: between,
+    }))
+      add(
+        r.referenceType as string,
+        r.referenceName as string,
+        r.date,
+        r.reverts ? 'cancelled' : 'posted'
+      );
+  for (const schemaName of STOCK_DOCUMENTS) {
+    if (of && of.schemaName !== schemaName) continue;
+    // A cancelled document isn't changed any more.
+    for (const r of await read(schemaName, ['name', 'date', 'created'], {
+      ...(of ? { name: of.name } : {}),
+      cancelled: true,
+      modified: between,
+    })) {
+      const name = r.name as string;
+      add(schemaName, name, r.date, 'cancelled');
+      if (new Date(r.created as string) >= new Date(from))
+        add(schemaName, name, r.date, 'posted');
+    }
+  }
+  return [...found.values()];
+}
+
+/** The owner's Home says it for so long; Settings and the document for good. */
+const ON_HOME_DAYS = 30;
+
+/** What the owner's pages say of it: null unless something was posted. */
+export async function postedAsCopy(
+  fyo: Fyo,
+  now = new Date()
+): Promise<PostedAsCopyView | null> {
+  let until = '';
+  const found = new Map<string, PostedDocument>();
+  // By the rows, not by the count that was recorded: before v0.4.65 that one
+  // knew no stock transfers.
+  for (const time of await timesAsCopy(fyo))
+    for (const doc of await postedBetween(fyo, time)) {
+      until ||= time.until;
+      const key = `${doc.schemaName}\0${doc.name}`;
+      const known = found.get(key);
+      if (!known) found.set(key, doc);
+      else {
+        known.posted ||= doc.posted;
+        known.cancelled ||= doc.cancelled;
+      }
+    }
+  if (!until) return null;
+  const documents = [...found.values()].sort(
+    (a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name)
+  );
+  const days = (now.getTime() - Date.parse(until)) / 86_400_000;
+  return {
+    until,
+    count: documents.length,
+    documents,
+    onHome: days <= ON_HOME_DAYS,
+  };
+}
+
+/** For a document's own page: posted or cancelled while this was a copy. */
+export async function withInCopy(
+  fyo: Fyo,
+  of: { schemaName: string; name: string }
+): Promise<{ inCopy?: InCopyView }> {
+  for (const time of await timesAsCopy(fyo)) {
+    const [doc] = await postedBetween(fyo, time, of);
+    if (doc)
+      return {
+        inCopy: {
+          until: time.until,
+          posted: doc.posted,
+          cancelled: doc.cancelled,
+        },
       };
   }
-  return null;
+  return {};
 }
 
 /* ---- the owner's acts ---- */

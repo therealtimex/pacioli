@@ -4,9 +4,13 @@
  * server refuses what a copy may not do; this only shows it. The papers
  * Pacioli makes itself say the same (agent-tools/print/copyStamp.ts).
  */
-import type { CompanyCopyView } from '../../../agent-tools/viewTypes';
+import type {
+  CompanyCopyView,
+  InCopyView,
+  PostedAsCopyView,
+} from '../../../agent-tools/viewTypes';
 
-export type { CompanyCopyView };
+export type { CompanyCopyView, InCopyView, PostedAsCopyView };
 type Tr = (key: string, params?: Record<string, string | number>) => string;
 
 /** GET /api/company-copy, and what each act on it answers. */
@@ -24,6 +28,8 @@ export interface CompanyFileView {
   passkeys: boolean;
   /** Made the books, it gets new keys: a copy knows those in use. */
   booksNeedNewKeys: boolean;
+  /** Posted while this file was a copy; null for one that never was. */
+  wasCopy: PostedAsCopyView | null;
   /** What taking the mark off would leave; null without one. */
   leaves: null | {
     posted: number;

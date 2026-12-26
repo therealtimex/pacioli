@@ -23,7 +23,9 @@ import {
   makeTheBooks,
   markCompanyCopy,
   REVOKED_HERE_ONLY,
+  postedAsCopy,
   wasCopy,
+  withInCopy,
 } from '../companyCopy';
 import { releaseCopy, whatCopyLeaves } from '../einvoice/copyRelease';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
@@ -86,14 +88,31 @@ const run = async (tool: string, input: Any): Promise<Any> =>
 const PARTY = 'Công ty Cổ phần Khách Mẫu';
 const ITEM = 'Dịch vụ tư vấn mẫu';
 
-async function posted(date: string): Promise<string> {
-  const { name } = await run('create_draft_sales_invoice', {
-    party: PARTY,
-    date,
-    items: [{ item: ITEM, quantity: 2, rate: '1500000', tax: 'VAT-10-OUT' }],
-  });
-  const doc = { schemaName: 'SalesInvoice', name };
-  const { approval } = await run('request_approval', doc);
+/** A copy once more, and then the books again. */
+const again = async (what: () => Promise<unknown>) => {
+  const newKeys = () => {
+    const n = ++seq;
+    const approverToken = `${NEW_KEY}-again-${n}`;
+    const agentToken = `${NEW_AGENT_KEY}-again-${n}`;
+    process.env.PACIOLI_APPROVER_TOKEN = approverToken;
+    process.env.PACIOLI_AGENT_TOOL_TOKEN = agentToken;
+    return { approverToken, agentToken };
+  };
+  await markCompanyCopy(fyo, { name: 'Again', documents: 'try' }, by);
+  const { id } = (await companyCopy(fyo)).mark!;
+  await keysOfCopy(fyo, id, newKeys(), by);
+  await what();
+  await makeTheBooks(
+    fyo,
+    by,
+    (m) => releaseCopy(fyo, m),
+    () => void newKeys()
+  );
+};
+
+/** Asked for, approved by the owner, and done. */
+async function approved(doc: Any, action: 'submit' | 'cancel') {
+  const { approval } = await run('request_approval', { ...doc, action });
   const out = await handleApprovalsRequest(
     {
       method: 'POST',
@@ -107,7 +126,15 @@ async function posted(date: string): Promise<string> {
     { getFyo: () => fyo }
   );
   if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
-  await run('submit_document', doc);
+  await run(`${action}_document`, doc);
+}
+async function posted(date: string): Promise<string> {
+  const { name } = await run('create_draft_sales_invoice', {
+    party: PARTY,
+    date,
+    items: [{ item: ITEM, quantity: 2, rate: '1500000', tax: 'VAT-10-OUT' }],
+  });
+  await approved({ schemaName: 'SalesInvoice', name }, 'submit');
   return name as string;
 }
 const states = async () =>
@@ -309,6 +336,169 @@ test('376: made the books: held until the owner releases each', async (t) => {
     1,
     'asked for first, not sent twice'
   );
+});
+
+test('376: what was posted while it was a copy, for the owner’s pages', async (t) => {
+  const here = async (name: string) => {
+    const { inCopy: at } = await withInCopy(fyo, {
+      schemaName: 'SalesInvoice',
+      name,
+    });
+    return at ? [at.posted, at.cancelled] : null;
+  };
+  const first = (await wasCopy(fyo))!;
+  const after = (await listIssues(fyo)).find(
+    (r) => ![onItsWay, inCopy].includes(r.invoice)
+  )!.invoice;
+  t.deepEqual(
+    [await here(inCopy), await here(onItsWay), await here(after)],
+    [[true, false], null, null],
+    'its own page says it, no other'
+  );
+  const one = (await postedAsCopy(fyo))!;
+  t.deepEqual(
+    one,
+    {
+      until: first.until,
+      count: 1,
+      documents: [
+        {
+          schemaName: 'SalesInvoice',
+          name: inCopy,
+          date: '2026-04-03',
+          posted: true,
+          cancelled: false,
+        },
+      ],
+      onHome: true,
+    },
+    'and Settings lists it'
+  );
+  const day = 86_400_000;
+  const in_ = async (days: number) =>
+    (await postedAsCopy(fyo, new Date(Date.parse(first.until) + days * day)))!
+      .onHome;
+  t.deepEqual([await in_(29.9), await in_(30.1)], [true, false], '30 days');
+
+  // A copy once more: nothing posted this time, then one cancelled.
+  await again(() => Promise.resolve());
+  t.equal((await wasCopy(fyo))!.until, first.until, 'the first is still said');
+  t.deepEqual(await postedAsCopy(fyo), one, 'as before');
+  // Posted in the books, and not issued yet.
+  const late = await posted('2026-04-05');
+  await again(async () => {
+    await approved({ schemaName: 'SalesInvoice', name: late }, 'cancel');
+  });
+  t.deepEqual(await here(late), [false, true], 'cancelled in it');
+  const both = (await postedAsCopy(fyo))!;
+  t.deepEqual(
+    [both.count, both.documents.map((d) => [d.name, d.posted, d.cancelled])],
+    [
+      2,
+      [
+        [late, false, true],
+        [inCopy, true, false],
+      ],
+    ],
+    'both times, the latest dated first'
+  );
+  t.ok(both.until > first.until);
+});
+
+test('376: a stock transfer in a copy has no accounting rows', async (t) => {
+  await fyo.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  for (const name of ['Kho 1', 'Kho 2']) await run('create_location', { name });
+  await run('update_inventory_settings', {
+    stockInHand: '1561',
+    stockReceiptAdjustment: '711',
+    stockIssueAdjustment: '632',
+  });
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Hàng',
+      rate: 40000,
+      for: 'Both',
+      itemType: 'Product',
+      trackItem: true,
+      incomeAccount: (await getAccountByCode(fyo, '5111'))!.name,
+      expenseAccount: (await getAccountByCode(fyo, '1561'))!.name,
+    })
+    .sync();
+  const schemaName = 'StockMovement';
+  const move = async (movementType: string, line: object) => {
+    const { name } = await run('create_draft_stock_movement', {
+      movementType,
+      date: '2026-04-06',
+      items: [{ item: 'Hàng', ...line }],
+    });
+    await approved({ schemaName, name }, 'submit');
+    return name as string;
+  };
+  const transfer = (quantity: number) =>
+    move('MaterialTransfer', {
+      fromLocation: 'Kho 1',
+      toLocation: 'Kho 2',
+      quantity,
+    });
+  const cancel = (name: string) => approved({ schemaName, name }, 'cancel');
+  await move('MaterialReceipt', {
+    toLocation: 'Kho 1',
+    quantity: 9,
+    rate: '1000',
+  });
+  const [older, untouched] = [await transfer(1), await transfer(1)];
+  const before = (await postedAsCopy(fyo))!.count;
+  let [moved, back] = ['', ''];
+  await again(async () => {
+    moved = await transfer(2);
+    back = await transfer(3);
+    await cancel(back);
+    await cancel(older);
+    const { posted, lastDate } = await whatCopyLeaves(
+      fyo,
+      (
+        await companyCopy(fyo)
+      ).mark!
+    );
+    t.deepEqual([posted, lastDate], [3, '2026-04-06'], 'said before');
+  });
+  const page = async (name: string) => {
+    const at = (await withInCopy(fyo, { schemaName, name })).inCopy;
+    return at ? [at.posted, at.cancelled] : null;
+  };
+  const how = new Map([
+    [moved, [true, false]],
+    [back, [true, true]],
+    [older, [false, true]],
+  ]);
+  for (const [name, x] of how) t.deepEqual(await page(name), x, name);
+  t.equal(await page(untouched), null, 'and no other');
+  const { count, documents } = (await postedAsCopy(fyo))!;
+  t.equal(count, before + 3);
+  t.deepEqual(
+    new Map(
+      documents
+        .filter((d) => d.schemaName === schemaName)
+        .map((d) => [d.name, [d.posted, d.cancelled]])
+    ),
+    how,
+    'Settings lists them'
+  );
+  t.equal((await wasCopy(fyo))!.posted, 3, 'the agent is told the same');
+  // Posted in one copy, cancelled in the next.
+  let received = '';
+  await again(async () => {
+    received = await move('MaterialReceipt', {
+      toLocation: 'Kho 2',
+      quantity: 1,
+      rate: '1000',
+    });
+  });
+  await again(() => cancel(received));
+  const twice = (await postedAsCopy(fyo))!.documents.find(
+    (d) => d.name === received
+  );
+  t.deepEqual([twice?.posted, twice?.cancelled], [true, true]);
 });
 
 withCompany('376: passkeys in a copy', async (t, c) => {

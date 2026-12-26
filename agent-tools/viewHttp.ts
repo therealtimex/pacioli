@@ -365,6 +365,7 @@ import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxChosen } from './taxChosen';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withLinesChanged } from './linesPutBack';
+import { withInCopy } from './companyCopy';
 import { withReturnNote } from './returnNote';
 import { withVatCutLeft } from './vatCutLeft';
 
@@ -4839,6 +4840,8 @@ async function documentView(
     const late = await lateBillOf(fyo, name);
     if (late) document.lateBill = late;
   }
+  // Issue 376: posted or cancelled while this file was a copy.
+  Object.assign(document, await withInCopy(fyo, { schemaName, name }));
   // Issue 293: a draft that pays bills in cash, and what it may cost.
   Object.assign(document, await withCashCost(fyo, { schemaName, name }));
   // #22, lead tools-task r12: where import_csv made it from (mapping,

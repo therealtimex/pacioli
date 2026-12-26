@@ -86,6 +86,7 @@ import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
+import PostedAsCopyNotice from '../components/PostedAsCopyNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -1069,6 +1070,8 @@ onMounted(() => {
     <PasskeysNotice v-if="isOwnerSignIn()" />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
+    <!-- Issue 376: these books were a copy until lately. -->
+    <PostedAsCopyNotice v-if="isOwnerSignIn()" />
     <!-- #84: a company whose country gives no one zone shows its times in
          UTC: said here, on Home only, until a zone is picked. -->
     <Notice

@@ -12,6 +12,7 @@ const BOOKS: CompanyFileView = {
   mark: null,
   passkeys: false,
   booksNeedNewKeys: false,
+  wasCopy: null,
   leaves: null,
 };
 const COPY: CompanyFileView = {
@@ -26,6 +27,7 @@ const COPY: CompanyFileView = {
   },
   passkeys: false,
   booksNeedNewKeys: false,
+  wasCopy: null,
   leaves: {
     posted: 12,
     lastDate: '2026-12-23',
@@ -37,6 +39,33 @@ const WAITS: CompanyFileView = {
   ...COPY,
   companyCopy: { ...COPY.companyCopy!, waitsFor: 'keys' },
   mark: { ...COPY.mark!, documents: 'try' },
+};
+const doc = (schemaName: string, name: string, date: string, how = {}) => ({
+  schemaName,
+  name,
+  date,
+  posted: true,
+  cancelled: false,
+  ...how,
+});
+const WAS: CompanyFileView = {
+  ...BOOKS,
+  wasCopy: {
+    until: '2026-12-24T08:05:00.000Z',
+    count: 62,
+    documents: [
+      doc('SalesInvoice', 'SINV-1042', '2026-12-23'),
+      doc('Payment', 'PAY-1017', '2026-12-22', {
+        posted: false,
+        cancelled: true,
+      }),
+      doc('JournalEntry', 'JV-1008', '2026-12-20', { cancelled: true }),
+      ...Array.from({ length: 59 }, (_, i) =>
+        doc('SalesInvoice', `SINV-${1041 - i}`, '2026-12-19')
+      ),
+    ],
+    onHome: true,
+  },
 };
 const open = (undecided: 'copyInBooksPlace' | 'placeUnreadable') => ({
   ...COPY,
@@ -77,6 +106,18 @@ export default defineEntry({
   states: [
     { id: 'default', kind: 'default', label: 'A copy', render: group(COPY) },
     { id: 'books', kind: 'other', label: 'The books', render: group(BOOKS) },
+    {
+      id: 'was-copy',
+      kind: 'other',
+      label: 'The books, a copy before: what was posted then',
+      render: group(WAS),
+    },
+    {
+      id: 'was-copy-vietnamese',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: group(WAS, [], { lang: 'vi' }),
+    },
     {
       id: 'waits-keys',
       kind: 'other',

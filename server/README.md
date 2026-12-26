@@ -258,7 +258,11 @@ realtimex-pp-cli stop-local-app <appId> --agent
 realtimex-pp-cli start-local-app <appId> --agent
 ```
 
-- **`restart-local-app` isn't enough:** Pacioli then goes on with the old values.
+- **The same by hand:** in RealTimeX open **Local Apps**, press **Stop** at
+  Pacioli, wait until **Start** is there again, and press it.
+- **`restart-local-app` isn't enough,** nor is anything else that restarts
+  Pacioli in one step: it then goes on with the old values. It has to be
+  stopped first, and started after that.
 - **A plugin update clears the values.** Pacioli keeps them until it is next
   started, and then the approval pages are off. So after every update set them
   again, stop, start, and read the log. Home tells the owner when the pages are

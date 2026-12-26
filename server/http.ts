@@ -50,6 +50,7 @@ import { companySetupPending } from './companySetup';
 import { INSTALLATION, recordAgentRefusal } from './agentRefusals';
 import { isArchived } from './companyFolders';
 import { AGENT_TOOLS_PREFIX } from '../agent-tools/http';
+import { AgentToolError, httpStatusFor } from '../agent-tools/errors';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -617,6 +618,19 @@ function sendError(res: http.ServerResponse, error: unknown) {
 
   if (error instanceof HttpError) {
     sendJson(res, error.status, {
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details ? { details: error.details } : {}),
+      },
+    });
+    return;
+  }
+
+  // Issue 376: a refusal by a rule that is also the agent tools', in a route
+  // that doesn't answer it itself. Its words are meant to be read.
+  if (error instanceof AgentToolError && httpStatusFor(error.code) < 500) {
+    sendJson(res, httpStatusFor(error.code), {
       error: {
         code: error.code,
         message: error.message,

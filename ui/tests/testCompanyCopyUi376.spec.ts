@@ -313,6 +313,7 @@ const BOOKS: CompanyFileView = {
   mark: null,
   passkeys: false,
   booksNeedNewKeys: false,
+  wasCopy: null,
   leaves: null,
 };
 const MARKED: CompanyFileView = {
@@ -327,6 +328,7 @@ const MARKED: CompanyFileView = {
   },
   passkeys: false,
   booksNeedNewKeys: false,
+  wasCopy: null,
   leaves: {
     posted: 3,
     lastDate: '2026-12-23',
@@ -398,6 +400,133 @@ async function group(
   };
   return { page, focus, calls, recorded, click, type };
 }
+
+const WAS: NonNullable<CompanyFileView['wasCopy']> = {
+  until: '2026-12-24T08:05:00.000Z',
+  count: 62,
+  documents: [
+    ['SINV-1042', true, false],
+    ['PAY-1017', false, true],
+    ['JV-1008', true, true],
+    ...Array.from({ length: 59 }, (_, i) => [`SINV-${i + 1}`, true, false]),
+  ].map(([name, posted, cancelled]) => ({
+    schemaName: 'JournalEntry',
+    name,
+    date: '2026-12-20',
+    posted,
+    cancelled,
+  })) as never,
+  onHome: true,
+};
+
+test('376: what was posted while the books were a copy, in Settings and on Home', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const w = words(lang);
+    const g = await group({ ...BOOKS, wasCopy: WAS }, {}, lang);
+    const list = said(g.page, 'company-file-was-copy')!;
+    const line = (key: string, name: string) =>
+      w[key]
+        .replace('{name}', name)
+        .replace('{date}', lang === 'pl' ? '20.12.2026' : '2026-12-20');
+    for (const x of [
+      w['copy.was.text'].replace('{count}', '62'),
+      line('copy.was.posted', 'SINV-1042'),
+      line('copy.was.cancelled', 'PAY-1017'),
+      line('copy.was.both', 'JV-1008'),
+      w['copy.was.all'].replace('{count}', '62'),
+      w['copy.was.pages'],
+    ])
+      t.ok(list.includes(x), `${lang}: ${x}`);
+    t.ok(list.includes('SINV-7') && !list.includes('SINV-8'), 'ten at first');
+    await g.click('company-file-was-all');
+    const all = said(g.page, 'company-file-was-copy')!;
+    t.equal(all.match(/(SINV|PAY|JV)-/g)?.length, 62, 'then all of them');
+    t.ok(all.includes('SINV-59'), 'the last too');
+    t.deepEqual(g.focus.slice(-1), ['#was-copy-10'], 'from the first new one');
+    t.notOk(g.page.one('company-file-was-all'), 'and the button is gone');
+    g.page.unmount();
+
+    const home = async (wasCopy: CompanyFileView['wasCopy'] | Error) => {
+      signIn(lang);
+      const page: Any = await mountPage(
+        path.join(src, 'components/PostedAsCopyNotice.vue'),
+        {
+          route: '/',
+          mocks: {
+            'lib/useApi': {
+              api: {
+                companyFile: async () => {
+                  if (wasCopy instanceof Error) throw wasCopy;
+                  return { ...BOOKS, wasCopy };
+                },
+              },
+              token: () => ses().session.token,
+            },
+          },
+        }
+      );
+      await settle(6);
+      const text = said(page, 'posted-as-copy');
+      page.unmount();
+      return text;
+    };
+    const text = await home(WAS);
+    t.ok(
+      text?.includes(w['copy.was.text'].replace('{count}', '62')),
+      `${lang}: Home`
+    );
+    t.ok(text?.includes(w['copy.was.open']), 'and where they are');
+    t.equal(await home({ ...WAS, onHome: false }), null, 'not for ever');
+    t.equal(await home(null), null, 'nor where nothing was posted');
+    t.equal(await home(new Error('down')), null, 'nor when it can’t be read');
+  }
+  const g = await group(BOOKS);
+  t.notOk(g.page.one('company-file-was-copy'), 'never a copy: not a word');
+  g.page.unmount();
+});
+
+test('376: a document says that it was posted while the books were a copy', async (t) => {
+  const file = path.join(
+    __dirname,
+    'fixtures/view/document-SalesInvoice-SINV-1001.json'
+  );
+  for (const [how, title] of [
+    [{ posted: true, cancelled: false }, 'copy.here.posted'],
+    [{ posted: false, cancelled: true }, 'copy.here.cancelled'],
+    [{ posted: true, cancelled: true }, 'copy.here.both'],
+    [null, null],
+  ] as const) {
+    signIn();
+    const view = JSON.parse(fs.readFileSync(file, 'utf8')) as Any;
+    if (how) view.document.inCopy = { until: WAS.until, ...how };
+    const page: Any = await mountPage(
+      path.join(src, 'pages/DocumentPage.vue'),
+      {
+        route: '/doc/SalesInvoice/SINV-1001',
+        props: { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+        mocks: {
+          'lib/useApi': {
+            api: { view: async () => view },
+            token: () => ses().session.token,
+            handleError: (e: Error) => `unworded: ${e.message}`,
+          },
+        },
+      }
+    );
+    await settle(12);
+    const text = said(page, 'document-in-copy');
+    if (title)
+      t.ok(
+        text?.startsWith(words('en')[title].split('{at}')[0]),
+        `${title}: ${text!}`
+      );
+    else {
+      t.ok(textOf(page.root).includes('SINV-1001'), 'the page is there');
+      t.equal(text, null, 'not a word on any other');
+    }
+    page.unmount();
+  }
+});
 
 test('376 Settings: the books are marked as a copy, with a name and a reason', async (t) => {
   const g = await group(BOOKS, { mark: WAITS });
