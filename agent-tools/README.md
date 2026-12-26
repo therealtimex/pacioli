@@ -668,7 +668,7 @@ In Vietnam, a line of a purchase invoice posts to its item's account, a cost. Fo
 - **`create_draft_purchase_invoice` and `update_draft_invoice`:** `items[].account`, by code or name: 211, 212, 213, 217, 241 or an account under them. `import_purchase_invoices` takes it as `account`, or for one seller in `accounts`.
 - **The approval** shows the account of each line and is signed for it. The answer has `fixedAssetLines`: tell the Human its message.
 - **VAT on 1332** instead of 1331: add `VAT-<rate>-IN-TSCD` once with `create_tax_template`, and give it as the line's `tax`. The VAT return counts both alike.
-- **Refused:** `LINE_ACCOUNT_NOT_FIXED_ASSET`, `LINE_ACCOUNT_NOT_USABLE` (unknown, a group, disabled), `LINE_ACCOUNT_STOCK_ITEM`, `LINE_ACCOUNT_FROM_RECEIPT`, `LINE_ACCOUNT_NOT_HERE` (a sale, or another country), and on an update `LINE_ACCOUNT_LEFT_OUT`.
+- **Refused:** `LINE_ACCOUNT_NOT_ALLOWED` (`allowed` on the refusal names the kinds that may be named here: `fixedAsset`), `LINE_ACCOUNT_NOT_USABLE` (unknown, a group, disabled), `LINE_ACCOUNT_STOCK_ITEM`, `LINE_ACCOUNT_FROM_RECEIPT`, `LINE_ACCOUNT_NOT_HERE` (a sale, or another country), and on an update `LINE_ACCOUNT_LEFT_OUT`.
 - **212** (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked.
 - **Then the register:** `create_fixed_asset`, once the bill has posted and the Human says so. Until then nothing is depreciated.
 

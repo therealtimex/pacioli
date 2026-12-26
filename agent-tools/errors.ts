@@ -129,6 +129,8 @@ export interface FieldIssue {
    */
   code?: string;
   params?: Record<string, string | number | null>;
+  /** Issue 381: the kinds of account that may be named here. */
+  allowed?: string[];
   /**
    * Task vf1 (issue 153): which input rule the value broke, for a page to
    * say it in the owner's language; its bounds are in `params`. Set by the

@@ -140,7 +140,7 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   for (const account of ['6422', '242', '153', '2141', '1331'])
     t.deepEqual(
       await tried({ account }),
-      at('LINE_ACCOUNT_NOT_FIXED_ASSET'),
+      at('LINE_ACCOUNT_NOT_ALLOWED'),
       account
     );
   for (const account of ['211', '99999'])
@@ -188,13 +188,17 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   t.deepEqual(await linesOf(c, bill.name), [van], 'without a number');
   const onVan = await c.bill({ items: [line({ account: van })] });
   t.deepEqual(onVan.fixedAssetLines.on1331, [TSCD], 'its VAT is an asset’s');
+  const refused = await c
+    .bill({ items: [line({ account: '6422' })] })
+    .catch((e: Any) => e);
+  t.deepEqual(refused.details.issues[0].allowed, ['fixedAsset']);
   // One with a number of its own is what that says, also under 211.
   const prepaid = await own('2428 Khác', group.parentAccount, {
     accountNumber: '2428',
   });
   t.deepEqual(
     await tried({ account: prepaid }),
-    at('LINE_ACCOUNT_NOT_FIXED_ASSET')
+    at('LINE_ACCOUNT_NOT_ALLOWED')
   );
   t.equal(await onFixedAsset(c.fyo, prepaid), false);
   const cost = (await c.doc('Account', c.acc('6422'))) as Any;
@@ -203,7 +207,7 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   });
   t.deepEqual(
     await tried({ account: odd }),
-    at('LINE_ACCOUNT_NOT_FIXED_ASSET'),
+    at('LINE_ACCOUNT_NOT_ALLOWED'),
     'an expense'
   );
 });
