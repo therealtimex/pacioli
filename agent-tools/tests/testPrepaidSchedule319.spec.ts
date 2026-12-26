@@ -7,6 +7,7 @@
 import test from 'tape';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
+import { getApprovalTool } from '../tools/approvals';
 import { allocationSchedules } from 'models/allocations/allocations';
 import {
   Any,
@@ -515,6 +516,17 @@ test('319: a bill on 242 that no schedule spreads is named', async (t) => {
   );
   await spread(c, 'S1', bill);
   t.deepEqual(await named('2026-03-31'), []);
+});
+
+test('319: get_approval names what it reads for them', (t) => {
+  for (const field of [
+    'prepaidLines',
+    'allocationMonths',
+    'earlierYear',
+    'sourceApproval',
+  ])
+    t.ok(getApprovalTool.description.includes(`\`${field}\``), field);
+  t.end();
 });
 
 test('close', closeAll);
