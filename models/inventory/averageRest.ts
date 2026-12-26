@@ -271,7 +271,6 @@ async function averageRest(
     else return null;
   }
   const amount = after.value.sub(worth);
-  if (amount.isZero()) return null;
   // All of the receipt's goods had left when these came in, so these aren't
   // its goods, and the difference is no cost of what is gone.
   const its = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);

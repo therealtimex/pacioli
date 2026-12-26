@@ -244,6 +244,62 @@ test('against a delivery whose goods had all left', async (t) => {
     'they go back from there'
   );
 
+  // A customer brings goods back, but of the delivery that is there now.
+  const other = await c.g.item();
+  const first8 = await c.came([[other, 8, 100]], '2026-11-01');
+  await c.came([[other, 8, 300]], '2026-11-02', S);
+  await c.came([[other, 11, 120]], '2026-11-03');
+  const five = (await c.g.ship(other, '2026-11-04', 5)) as Any;
+  await c.g.post(
+    'Shipment',
+    {
+      party: 'KH',
+      date: new Date('2026-11-05T00:00:00'),
+      returnAgainst: five.name,
+    },
+    [{ item: other, location: c.g.location, quantity: -2, rate: 300000 }]
+  );
+  t.match(
+    await c.no(() => c.send(first8, [[other, 6]])),
+    /came in, on 2026-11-03, so none/,
+    'a customer brought back others'
+  );
+
+  // Goods put in by hand can be of any delivery, until they have left too.
+  const byHand = await c.g.item();
+  const old8 = await c.came([[byHand, 8, 100]], '2026-11-01');
+  await c.came([[byHand, 8, 300]], '2026-11-02', S);
+  const putIn = async (date: string) =>
+    c.g.post(
+      'StockMovement',
+      {
+        movementType: 'MaterialReceipt',
+        date: new Date(`${date}T00:00:00`),
+      },
+      [
+        {
+          item: byHand,
+          toLocation: c.g.location,
+          quantity: 4,
+          rate: 100000,
+        },
+      ]
+    );
+  await putIn('2026-11-03');
+  await c.came([[byHand, 4, 300]], '2026-11-04', S);
+  await c.came([[byHand, 11, 120]], '2026-11-05');
+  t.match(
+    await c.no(() => c.send(old8, [[byHand, 6]])),
+    /came in, on 2026-11-05, so none/,
+    'put in by hand, and gone before the others came'
+  );
+  await putIn('2026-11-06');
+  t.equal(
+    await c.no(() => c.send(old8, [[byHand, 4]])),
+    '',
+    'put in by hand beside them: they can be its goods'
+  );
+
   // One price: no difference, so it posts as before.
   const same = await c.g.item();
   const first = await c.came([[same, 8, 120]], '2026-11-01');
