@@ -71,20 +71,20 @@ A cost paid for several months (a year's insurance, rent, a software licence) is
 Do it only when the document, the Human or their accountant says that the cost is for later months, never to move a cost out of a month or a year. **Ask the Human for the months, the first month and the cost account, from the contract.** Never choose them yourself. For some costs, tax allows at most 3 years: for more than 36 months, ask the accountant.
 
 1. **The bill:** name the account on its line, `items[].account: "242"` in `create_draft_purchase_invoice` (with `import_purchase_invoices`, `account`, or `accounts` for the supplier's tax code). The VAT stays in the bill's month. Put the months, the first month and the cost account in `request_approval`'s `reason`, as the Human gave them. A cost with no bill is a journal entry that debits `242`.
-2. **The schedule, once the bill has posted:** `create_allocation_schedule` with `sourceType: "PurchaseInvoice"`, `sourceName`, `kind: "Prepaid Expense"`, `balanceAccount: "242"`, `targetAccount` (for example `64223` tools, `64227` outside services, `6421x` for sales use), `months` and `startMonth`. It posts nothing.
+2. **The schedule, once the bill has posted:** `create_allocation_schedule` with `code` (a short name of your own that no other schedule has, for example `INS-2026`), `sourceType: "PurchaseInvoice"`, `sourceName`, `kind: "Prepaid Expense"`, `balanceAccount: "242"`, `targetAccount` (for example `64223` tools, `64227` outside services, `6421x` for sales use), `months` and `startMonth`. It posts nothing.
 3. **Each month:** `create_draft_allocations { month }` drafts one entry for all schedules: debit the expense, credit `242`. The approval says which month it is and which bill it spreads. Each month is rounded to whole đồng, and the last month takes the rest, so `242` ends at exactly zero.
 
 - **Was part of it already spread by hand?** Then don't make a schedule for the whole bill: it would draft those months again. Bring in what is left: `openingDate` (the last month end that is done), `total` = what is left on `242` for it, `months` = the months left, and the bill as the source, so that each month's approval names it and who approved it.
 - **A month that is closed** gets no draft: the first open month takes what is still due. A month before the bill's own gets none either: the bill's month takes it.
 - **Months of an earlier year.** If that year is closed, or ended before the bill's date, `create_allocation_schedule` refuses and says how much it is: the Human asks the accountant. Small enough for this year: `earlierYear: "thisYear"`. If not, the accountant books it (a closed year: debit `4211`, credit `242`; a year that is open but ended before the bill: in that year debit the cost, credit `335`, and in the bill's month debit `335`, credit `242`), and the schedule is made for the rest, with the same bill as the source and the `total`, `months` and `startMonth` that the refusal gives. If that year is still open, draft its last month before January.
-- `get_allocation_schedules` names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
+- `get_allocation_schedules { asOf }` (a date, always needed) names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
 
 ### 4a. Income paid ahead (3387), monthly
 
 A customer who pays for several months ahead (a year's rent, a subscription): the same three steps, with a sales invoice.
 
 1. **The invoice:** `items[].account: "3387"` in `create_draft_sales_invoice`, only when the document, the Human or their accountant says the income is for later months. The VAT stays in the invoice's month.
-2. **The schedule, once it has posted:** `create_allocation_schedule` with `sourceType: "SalesInvoice"`, `kind: "Deferred Revenue"`, `balanceAccount: "3387"`, `targetAccount` (for example `5113`), `months` and `startMonth`, all from the contract.
+2. **The schedule, once it has posted:** `create_allocation_schedule` with `code` (as in 4), `sourceType: "SalesInvoice"`, `kind: "Deferred Revenue"`, `balanceAccount: "3387"`, `targetAccount` (for example `5113`), `months` and `startMonth`, all from the contract.
 3. **Each month:** `create_draft_allocations { month }`: debit `3387`, credit the income.
 
 - **Not where VAT or income tax is a percentage of revenue** (the direct method, a household business, micro-enterprise groups 1 to 3, a cooperative that chose it): those taxes go by `511`, so the invoice stays there, and Pacioli refuses the line. A journal entry on `3387` instead has the same fault: tell the Human, who asks the accountant.

@@ -8,6 +8,7 @@ import { Fyo } from 'fyo';
 import {
   AllocationError,
   CancelledSource,
+  allocationSchedules,
   allocationStates,
   OpeningAllowance,
   assertOpeningInLedger,
@@ -32,6 +33,7 @@ import {
 } from 'models/allocations/sourceSpread';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { companyToday } from 'models/companyTimeZone';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { isMonthEnd } from 'models/fixedAssets/fixedAssets';
 import { amountIn } from 'models/fixedAssets/reconciliation';
@@ -139,10 +141,21 @@ const createInput = s.object({
   ),
 });
 
-async function scheduleOut(fyo: Fyo, name: string, asOf = '9999-12-31') {
+/**
+ * A schedule as get_allocation_schedules has it today. One that starts later
+ * (its source, opening or the return it took over from is dated after today)
+ * as at that day, since the list doesn't have it before.
+ */
+async function scheduleOut(fyo: Fyo, name: string) {
+  const s = (await allocationSchedules(fyo)).find((x) => x.name === name);
+  const asOf = [
+    await companyToday(fyo),
+    s?.openingDate ?? s?.sourceDate ?? '',
+    s?.returns?.from ?? '',
+  ].reduce((a, b) => (b > a ? b : a));
   const { schedules } = await allocationStates(fyo, asOf, false);
   const st = schedules.find((x) => x.schedule.name === name);
-  return st ? stateOut(st) : null;
+  return st ? { asOf, ...stateOut(st) } : null;
 }
 
 function stateOut(
@@ -264,7 +277,7 @@ export const createAllocationScheduleTool: WriteTool = {
   name: 'create_allocation_schedule',
   kind: 'write',
   description:
-    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. One exception: months still posted for a schedule whose source was cancelled, or past what a return left, are allowed for, as the account may still get them back. Then `openingAllowance` gives the amount, the schedules and words for the owner: repeat them. So on such an account, first ask whether journal entries have already taken those months back, and bring in only what is really left. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). A source returned in all or part (#283): total defaults to what is left of it; when another schedule already spreads the same source, total and startMonth are required (ask the owner); a total above what is left, or a source with nothing left, is refused. Without a return, too, the schedules on one source never spread more than it posted (#319): total is required when another one already spreads some of it. Refused with reason EARLIER_YEAR_CLOSED when its first months belong to an earlier financial year that is closed, or EARLIER_YEAR_BEFORE_SOURCE when that year ended before the source, with the amount and both ways on (`rest`: the schedule for what is left): the Human asks the accountant, and `earlierYear` is only for their answer. Closed months of the same year are caught up in the first open month. The months, the first month and the cost account are the Human\'s, from the contract: never guess them. Income (#319): `incomeTaxNotes`, when there are any, are sentences on tax in en, vi and pl (Vietnam: the company pays tax by revenue, or does so from a day within these months, or the income reaches into a later financial year; the United States: tax often counts it earlier): tell the Human, who asks the accountant before the first month is drafted. An existing code: CONFLICT.',
+    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. One exception: months still posted for a schedule whose source was cancelled, or past what a return left, are allowed for, as the account may still get them back. Then `openingAllowance` gives the amount, the schedules and words for the owner: repeat them. So on such an account, first ask whether journal entries have already taken those months back, and bring in only what is really left. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). A source returned in all or part (#283): total defaults to what is left of it; when another schedule already spreads the same source, total and startMonth are required (ask the owner); a total above what is left, or a source with nothing left, is refused. Without a return, too, the schedules on one source never spread more than it posted (#319): total is required when another one already spreads some of it. Refused with reason EARLIER_YEAR_CLOSED when its first months belong to an earlier financial year that is closed, or EARLIER_YEAR_BEFORE_SOURCE when that year ended before the source, with the amount and both ways on (`rest`: the schedule for what is left): the Human asks the accountant, and `earlierYear` is only for their answer. Closed months of the same year are caught up in the first open month. The months, the first month and the cost account are the Human\'s, from the contract: never guess them. Income (#319): `incomeTaxNotes`, when there are any, are sentences on tax in en, vi and pl (Vietnam: the company pays tax by revenue, or does so from a day within these months, or the income reaches into a later financial year; the United States: tax often counts it earlier): tell the Human, who asks the accountant before the first month is drafted. An existing code: CONFLICT. The answer is the schedule as at `asOf`, today (one that starts later: that day); monthsEnded and scheduledToDate are up to then.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
