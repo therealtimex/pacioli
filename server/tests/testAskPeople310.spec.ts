@@ -193,9 +193,21 @@ test("310 people: the owner's alone", async (t) => {
       [403, 403],
       `reading ${p || 'the list'} has addresses in it, or is the owner's`
     );
-  for (const tool of ['approve_ask_person', 'set_ask_limits', 'start_asking']) {
+  for (const tool of [
+    'approve_ask_person',
+    'set_ask_limits',
+    'start_asking',
+    'stop_asking',
+    'remove_ask_person',
+  ]) {
     const no = await send('POST', `/api/agent-tools/${tool}`, AGENT, {});
     t.equal(no.json.code, 'FORBIDDEN', `${tool} is no tool`);
+    if (tool === 'approve_ask_person')
+      t.match(
+        JSON.stringify(no.json),
+        /only the exact text that Pacioli gives you.*write to nobody/,
+        'what an approval allows'
+      );
   }
   t.deepEqual((await view()).people, [], 'nothing came of it');
 });

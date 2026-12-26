@@ -48,12 +48,12 @@ export const ASKING: AskingView = {
   people: [],
   bankAccounts: ['1010 - Sample Bank', '1020 - Second Bank'],
 };
+// Text and fields as in agent-tools/asking/message.ts (testAskingPage310 compares).
 export const ENTERED: EnteredPerson = {
   entered: { ...PARTY_PERSON, state: 'entered', approvedAt: null },
   mark: 'sample',
   example:
-    'Xin chào Lan (sample),\n\nĐây là trợ lý kế toán tự động của Sample Company. Chúng tôi muốn hỏi về:\n\nHóa đơn của bạn ABC-123 ngày 12/12/2026, 1.250.000 VND, số của chúng tôi: PINV-0000\nKhoản này là gì?\n\nVui lòng trả lời ngay trong cuộc trò chuyện này.\n\nTin nhắn số 1',
-  // As in agent-tools/asking/message.ts (testAskingPage310 compares).
+    'Xin chào Lan (sample),\n\nĐây là trợ lý kế toán tự động của Sample Company. Chúng tôi muốn hỏi về:\n\nHóa đơn của bạn ABC-123 ngày 12/12/2026, 1.250.000 VND, số của chúng tôi: PINV-0000\nKhoản này là gì?\n\nVui lòng trả lời ngay trong cuộc trò chuyện này.\n\nĐây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của bạn không phải là phê duyệt.\n\nTin nhắn số 1',
   fields: [
     'personName',
     'companyName',
@@ -70,7 +70,7 @@ export const ENTERED_COMPANY: EnteredPerson = {
   entered: { ...COMPANY_PERSON, state: 'entered', approvedAt: null },
   mark: 'sample',
   example:
-    'Hello Hung (sample),\n\nThis is the automated bookkeeping assistant of Sample Company. We have a question about:\n\n1,250,000 VND paid out on 12 December 2026, our account ending in 1234\nWhat was this for?\n\nPlease answer in this conversation.\n\nMessage 1',
+    "Hello Hung (sample),\n\nThis is the automated bookkeeping assistant of Sample Company. We have a question about:\n\n1,250,000 VND paid out on 12 December 2026, our account ending in 1234\nWhat was this for?\n\nPlease answer in this conversation.\n\nThis is not a request to pay and doesn't confirm what anyone owes. Your answer approves nothing.\n\nMessage 1",
   fields: [
     'personName',
     'companyName',

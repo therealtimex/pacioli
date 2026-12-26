@@ -906,11 +906,15 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     "unmark_company_copy is not an agent tool: only the owner says that a file is the books, in Settings (POST /api/company-copy/books). Tell the owner both choices and don't recommend one.",
   // Issue 310: whom the agent may ask about a transaction, and when.
   approve_ask_person:
-    "approve_ask_person is not an agent tool: only the owner says whom you may ask about a transaction, one person at a time, as a Human in Settings, People your agent may ask (POST /api/asking/approve). Never write to anybody the owner hasn't approved there.",
+    "approve_ask_person is not an agent tool: only the owner says whom you may ask about a transaction, one person at a time, as a Human in Settings, People your agent may ask (POST /api/asking/approve). Never write to anybody the owner hasn't approved there. To an approved person, send only the exact text that Pacioli gives you for one question, once, and nothing else. This version gives none yet, so write to nobody about these books.",
   set_ask_limits:
-    'set_ask_limits is not an agent tool: only the owner sets how many messages a day may go out, and when, in Settings, People your agent may ask (POST /api/asking/limits).',
+    'set_ask_limits is not an agent tool: only the owner sets how many messages a day may go out, and when, in Settings, People your agent may ask (POST /api/asking/limits). Propose looser limits or more people only if the Human asks.',
   start_asking:
     'start_asking is not an agent tool: only the owner turns questions to people on, or back on after a stop, in Settings, People your agent may ask (POST /api/asking/start).',
+  stop_asking:
+    'stop_asking is not an agent tool. If something is wrong with a question or an answer, write to nobody and tell the owner at once: "Stop new questions" is in their menu on every page (POST /api/asking/stop).',
+  remove_ask_person:
+    'remove_ask_person is not an agent tool: only the owner removes somebody you may ask, in Settings, People your agent may ask (POST /api/asking/remove). If somebody asks not to be written to, write to them no more and tell the owner.',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

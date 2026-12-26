@@ -4,7 +4,7 @@
  */
 import path from 'path';
 import test from 'tape';
-import { FIELDS_OF } from '../../agent-tools/asking/message';
+import { exampleMessage, FIELDS_OF } from '../../agent-tools/asking/message';
 import type {
   AskingView,
   AskPerson,
@@ -413,7 +413,19 @@ test('310 words: every state, refusal and field, in three languages', (t) => {
   t.end();
 });
 
-test('310 page: the gallery shows every field a message can name', (t) => {
+test('310 page: the gallery shows the message as it is', (t) => {
+  for (const [{ entered, example }, of, ends] of [
+    [ENTERED, 'party', []],
+    [ENTERED_COMPANY, 'company', ['1234']],
+  ] as [EnteredPerson, 'party' | 'company', string[]][])
+    t.equal(
+      example,
+      exampleMessage(entered.language, {
+        ...{ personName: entered.person, companyName: 'Sample Company' },
+        ...{ of, ends, currency: 'VND', day: '2026-12-12' },
+      }),
+      of
+    );
   t.deepEqual(ENTERED.fields, FIELDS_OF.party);
   t.deepEqual(ENTERED_COMPANY.fields, FIELDS_OF.company);
   t.end();
