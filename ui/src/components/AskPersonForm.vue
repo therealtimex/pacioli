@@ -35,6 +35,8 @@ const emit = defineEmits<{
   (e: 'cancel'): void;
 }>();
 
+// Read once: AskPeople makes a new form for each person (its key).
+// eslint-disable-next-line vue/no-setup-props-destructure
 const was = props.person;
 const of = ref<'party' | 'company'>(was && !was.party ? 'company' : 'party');
 const party = ref(was?.party ?? '');
