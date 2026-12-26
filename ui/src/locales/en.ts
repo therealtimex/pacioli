@@ -7463,7 +7463,7 @@ export default language({
     'answers.unmatched':
       '{name} wrote something that isn’t tied to a question yet: only the owner can do that, in Settings, People your agent may ask.',
     'answers.careful':
-      'A link or an account number may be in it. Check with this person another way before you use it.',
+      'A link or an account number may be in it. Before you use it, check it another way with the person who was asked.',
     'answers.changedInFile':
       'This answer was changed in the company file, not by Pacioli. Don’t rely on it.',
     'answers.about':

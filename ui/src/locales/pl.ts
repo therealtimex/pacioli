@@ -7819,7 +7819,7 @@ export default language({
     'answers.unmatched':
       '{name}: jest wiadomość, której nie przypisano jeszcze do pytania. Może to zrobić tylko właściciel, w Ustawieniach, Osoby, które agent może pytać.',
     'answers.careful':
-      'Może zawierać link lub numer konta. Zanim ich użyjesz, potwierdź to z tą osobą inną drogą.',
+      'Może zawierać link lub numer konta. Zanim go użyjesz, sprawdź to inną drogą u osoby, którą zapytano.',
     'answers.changedInFile':
       'Tę odpowiedź zmieniono w pliku firmy poza Pacioli. Nie polegaj na niej.',
     'answers.about':

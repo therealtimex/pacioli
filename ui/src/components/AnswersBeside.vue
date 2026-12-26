@@ -69,6 +69,12 @@ const count = computed(() => ({
         :data-number="a.number"
         data-test="answer"
       >
+        <Notice
+          v-if="a.fromOther"
+          level="attention"
+          data-test="answer-from-other"
+          >{{ t('answers.matchedByOwner', { name: a.person }) }}</Notice
+        >
         <p v-if="a.text === null" data-test="answer-only-owner">
           {{
             t(decided ? 'answers.onlyOwnerDecided' : 'answers.onlyOwner', {
@@ -125,12 +131,6 @@ const count = computed(() => ({
             >{{ t('answers.careful') }}</Notice
           >
         </template>
-        <Notice
-          v-if="a.fromOther"
-          level="attention"
-          data-test="answer-from-other"
-          >{{ t('answers.matchedByOwner', { name: a.person }) }}</Notice
-        >
         <p v-if="a.about" class="text-sm" data-test="answer-about">
           {{
             t('answers.about', {

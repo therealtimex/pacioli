@@ -7318,7 +7318,7 @@ export default language({
     'answers.unmatched':
       '{name} đã viết một tin chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được phép hỏi.',
     'answers.careful':
-      'Trong đó có thể có liên kết hoặc số tài khoản. Hãy xác nhận với người này bằng cách khác trước khi dùng.',
+      'Trong đó có thể có liên kết hoặc số tài khoản. Trước khi dùng, hãy kiểm tra lại bằng cách khác với người đã được hỏi.',
     'answers.changedInFile':
       'Câu trả lời này đã bị sửa trong tệp công ty, không phải bởi Pacioli. Đừng dựa vào nó.',
     'answers.about':
