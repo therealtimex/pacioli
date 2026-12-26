@@ -78,13 +78,13 @@ async function stop() {
       @click="stop"
       >{{ t('asking.stop') }}</Button
     >
-    <p v-if="stopped || mayGo" role="status" data-test="stop-questions-done">
-      <template v-if="stopped">{{ t('asking.done.off') }} </template>
-      <template v-if="mayGo">{{ t('asking.messages.mayStillGo') }} </template>
+    <div v-if="stopped || mayGo" role="status" data-test="stop-questions-done">
+      <p v-if="stopped">{{ t('asking.done.off') }}</p>
+      <p v-if="mayGo">{{ t('asking.messages.mayStillGo') }}</p>
       <RouterLink :to="{ name: 'asking' }" class="underline">{{
         t('asking.title')
       }}</RouterLink>
-    </p>
+    </div>
     <p v-if="error" role="alert" class="break-words">{{ error }}</p>
   </div>
 </template>
