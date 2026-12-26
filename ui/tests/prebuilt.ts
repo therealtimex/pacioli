@@ -35,9 +35,18 @@ const SCRIPTS: Record<BuildKind, string> = {
   gallery: path.join(root, 'ui', 'gallery', 'build.mjs'),
 };
 /** Not read by either build: the specs, and the builds' own outputs. */
-const SKIP = ['ui/tests', 'ui/dist', 'ui/gallery/dist', 'ui/node_modules'];
+export const SKIP = [
+  'ui/tests',
+  'ui/dist',
+  'ui/gallery/dist',
+  'ui/node_modules',
+];
 /** What the builds read outside ui/. */
-const OUTSIDE = ['agent-tools/viewTypes.ts', 'package.json', 'yarn.lock'];
+export const OUTSIDE = [
+  'agent-tools/viewTypes.ts',
+  'package.json',
+  'yarn.lock',
+];
 
 function files(dir: string, skip: Set<string>): string[] {
   if (skip.has(dir)) return [];
