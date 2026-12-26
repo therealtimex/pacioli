@@ -29,6 +29,7 @@ import {
   judge,
   rulesInForce,
 } from '../ruleJudgement';
+import { signInRows, signatureOf } from '../signInRow';
 import { knexOf } from './dbFailures';
 import {
   DAY,
@@ -264,13 +265,23 @@ withCompany('359: a sign-in changed in the file', async (t, c) => {
     .where({ name: c.lan })
     .update({ tokenDigest: 'a'.repeat(64) });
   await loadPersonCredentials(c.fyo);
-  for (const id of [big, small])
-    for (const decision of ['approve', 'reject'] as const)
-      t.equal(
-        await told(() => c.decide(id, c.lan, decision)),
-        'FORBIDDEN SIGN_IN_CHANGED',
-        `Lan’s sign-in can’t ${decision}, covered or not`
-      );
+  const tries = async (code: string) => {
+    for (const id of [big, small])
+      for (const decision of ['approve', 'reject'] as const)
+        t.equal(
+          await told(() => c.decide(id, c.lan, decision)),
+          code,
+          `Lan’s sign-in can’t ${decision}, covered or not`
+        );
+  };
+  await tries('SIGN_IN_UNVERIFIED');
+  // Issue 365: even with the key's signature on it, the rules know another.
+  const [changed] = await signInRows(c.fyo, c.lan);
+  await c
+    .knex('ApproverCredential')
+    .where({ name: c.lan })
+    .update({ signature: signatureOf(TOKEN, changed) });
+  await tries('FORBIDDEN SIGN_IN_CHANGED');
   const v = await c.view(big);
   t.deepEqual(v.whoCanApprove, [{ id: c.minh, name: 'Minh' }]);
   t.deepEqual(v.signInsChanged, [{ id: c.lan, name: 'Lan' }]);
@@ -298,7 +309,7 @@ withCompany('359: a sign-in revoked', async (t, c) => {
   const id = await c.ask(await c.sale(100));
   t.equal(
     await told(() => c.decide(id, c.lan)),
-    'FORBIDDEN SIGN_IN_REVOKED',
+    'APPROVER_TOKEN_INVALID',
     'the revoke holds'
   );
   t.equal(

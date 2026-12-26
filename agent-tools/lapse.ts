@@ -23,7 +23,6 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   SUBMIT_REFUSAL_CODES,
-  lapseOf,
   recordApprovalEvent,
   refusalOf,
 } from './approvalEvents';
@@ -66,6 +65,11 @@ import {
   VAT_IN_COST,
 } from './postingPreview';
 import { currentOrigin, originOf } from './selfApproval';
+import {
+  APPROVER_SIGN_IN_UNVERIFIED,
+  keepUnverifiedLapse,
+  lapseNow,
+} from './signInEnd';
 
 /** The draft's submit content as it would post now, or null if it can't. */
 async function currentContent(fyo: Fyo, schemaName: string, name: string) {
@@ -121,7 +125,7 @@ export async function coverOf(
   })) {
     if (a.status !== 'approved' || a.consumedAt) continue;
     if (originOf(a) !== origin || !contentMatches(a, content)) continue;
-    if (await lapseOf(fyo, a.id)) continue;
+    if (await lapseNow(fyo, a)) continue;
     if (await takenBack(a)) continue;
     return { id: a.id, kind: 'approval', snapshot: a.snapshot };
   }
@@ -139,7 +143,7 @@ export async function coverOf(
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
       continue;
-    if (await lapseOf(fyo, batch.id)) continue;
+    if (await lapseNow(fyo, batch)) continue;
     if (await takenBack(batchDecision(batch, item))) continue;
     return { id: batch.id, kind: 'batch', snapshot: item.snapshot };
   }
@@ -159,6 +163,8 @@ export async function recordSubmitRefusal(
   by: { agentId?: string | null; key?: string | null }
 ): Promise<void> {
   const e = error instanceof AgentToolError ? error : toAgentToolError(error);
+  if (e.details?.lapseCode === APPROVER_SIGN_IN_UNVERIFIED)
+    return keepUnverified(fyo, doc.schemaName, doc.name as string);
   if (!SUBMIT_REFUSAL_CODES.includes(e.code)) return;
   const schemaName = doc.schemaName;
   const name = doc.name as string;
@@ -177,6 +183,21 @@ export async function recordSubmitRefusal(
     agentId: by.agentId ?? null,
     callKey: by.key ?? null,
   });
+}
+
+/** Issue 365: every approval of it that lapsed so is written down as lapsed. */
+async function keepUnverified(fyo: Fyo, schemaName: string, name: string) {
+  const of = { schemaName, name };
+  for (const a of await listApprovalRecords(fyo, of))
+    if (!a.consumedAt) await keepUnverifiedLapse(fyo, a, of);
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['batch', 'consumedAt'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { batch: string; consumedAt: string | null }[];
+  for (const { batch: id, consumedAt } of rows) {
+    const batch = consumedAt ? null : await getBatch(fyo, id);
+    if (batch) await keepUnverifiedLapse(fyo, batch, of);
+  }
 }
 
 export interface DiscardCovers {
@@ -251,7 +272,7 @@ export async function discardCovers(
       continue;
     }
     if (a.status !== 'approved' || a.consumedAt) continue;
-    if (await lapseOf(fyo, a.id)) continue;
+    if (await lapseNow(fyo, a)) continue;
     if (await takenBack(a)) continue;
     // Stale: it can never post this draft.
     const content =
@@ -298,7 +319,7 @@ export async function discardCovers(
       continue;
     }
     if (batch.status !== 'approved') continue;
-    if (await lapseOf(fyo, batch.id)) continue;
+    if (await lapseNow(fyo, batch)) continue;
     const item = await getBatchItem(fyo, i.name);
     if (item && (await takenBack(batchDecision(batch, item)))) continue;
     if (await blockedBatch(fyo, batch)) continue;

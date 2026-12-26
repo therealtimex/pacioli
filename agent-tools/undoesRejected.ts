@@ -22,7 +22,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { lapseOf } from './approvalEvents';
+import { lapseNow } from './signInEnd';
 import type { ApprovalRecord } from './approvals';
 import {
   AGENT_APPROVAL,
@@ -34,7 +34,6 @@ import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import type { Decision } from './lastDecision';
 import { byPerson, isSigned, rejectedOf, timeOf } from './lastDecision';
-import { credentialRevokedAt } from './personCredential';
 import { judgedApproval } from './ruleCounted';
 import { refusalUnder, rulesInForce } from './ruleJudgement';
 
@@ -114,8 +113,7 @@ const approvedByPerson = (a: ApprovalRecord): boolean =>
  * passkey they ask for too) met. Rules that can't be read are not met.
  */
 async function usable(fyo: Fyo, a: ApprovalRecord): Promise<boolean> {
-  if (await lapseOf(fyo, a.id)) return false;
-  if (await credentialRevokedAt(fyo, a.approverCredential)) return false;
+  if (await lapseNow(fyo, a)) return false;
   try {
     const rules = await rulesInForce(fyo);
     return !rules || !(await refusalUnder(fyo, rules, [judgedApproval(a)], a));

@@ -128,10 +128,11 @@ import {
   liveCashierOf,
 } from './cashierCredential';
 import {
-  assertCredentialLive,
-  livePersonOf,
+  SIGN_IN_UNVERIFIED_WORDS,
+  signInOf,
   personShapeOf,
 } from './personCredential';
+import { assertCredentialLive } from './signInEnd';
 import { recordCredentialRead } from './credentialReads';
 import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -3008,7 +3009,13 @@ export function authorizeCredential(headers: IncomingMessage['headers']): {
   // of the request's company, or refused.
   const shape = personShapeOf(bearer);
   if (shape) {
-    const person = livePersonOf(currentCompany()?.fyo(), bearer);
+    const found = signInOf(currentCompany()?.fyo(), bearer, token);
+    if (found && !found.isSigned)
+      throw new AgentToolError(
+        'SIGN_IN_UNVERIFIED',
+        SIGN_IN_UNVERIFIED_WORDS
+      );
+    const person = found?.person;
     if (!person) {
       throw shape === 'viewer'
         ? new AgentToolError(

@@ -226,7 +226,14 @@ import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
-import { eventsView, lapseOf, recordPricesPaid } from './approvalEvents';
+import { eventsView, recordPricesPaid } from './approvalEvents';
+import {
+  APPROVER_REVOKED,
+  APPROVER_SIGN_IN_UNVERIFIED,
+  UnverifiedLapse,
+  assertCredentialLive,
+  lapseNow,
+} from './signInEnd';
 import {
   assertPaymentExactApprovable,
   paymentInexactIssue,
@@ -312,8 +319,6 @@ import {
 import { canonical } from './store';
 import { staleCause, StaleCause, staleCauseWords } from './staleCause';
 import {
-  assertCredentialLive,
-  credentialRevokedAt,
   credentialNameOf,
   credentialRecordOf,
 } from './personCredential';
@@ -1838,7 +1843,7 @@ export async function requestBatchApproval(
   // #95 (lead r93 answer 1): a lapsed batch (its named approver revoked
   // before it posted) posts nothing, so it doesn't stand either.
   const lapsedBatch = async (b: BatchRecord) =>
-    b.status === 'approved' && Boolean(await lapseOf(fyo, b.id));
+    b.status === 'approved' && Boolean(await lapseNow(fyo, b));
   // Issue 383: nor one that a later rejection took back for a document of it.
   let overruled: OverruledBatchRequest | null = null;
   const takenBack = async (b: BatchRecord) => {
@@ -2415,7 +2420,13 @@ export async function describeBatch(
   }
 
   // Lead's discard rule: what happened after the decision (approvalEvents).
-  const events = await eventsView(fyo, batch.id);
+  const events = await eventsView(
+    fyo,
+    batch.id,
+    posted < items.length
+      ? await lapseNow(fyo, batch, items.find((i) => !i.consumedAt))
+      : null
+  );
   let effectiveStatus: string = batch.status;
   if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
@@ -2984,7 +2995,7 @@ export async function requestTillSessionBatch(
     spent:
       !!prevBatch &&
       (s.status === 'rejected' ||
-        (s.status === 'approved' && !!(await lapseOf(fyo, prevBatch.id)))),
+        (s.status === 'approved' && !!(await lapseNow(fyo, prevBatch)))),
     outsideBooks: await outsideBooksOf(fyo, args.session),
   });
   if (closed) return { batch: null, items: [], created: false, closed };
@@ -4706,6 +4717,8 @@ export async function findBatchItemFor(
   lapsed: string[];
   /** #95: those of `lapsed` whose named approver was revoked before posting. */
   approverRevoked: string[];
+  /** Issue 365: approved with a sign-in that the owner's key didn't sign. */
+  unverified: UnverifiedLapse[];
   /** Task lp1 (#182): those lapsed because the approver key was replaced. */
   keyReplaced: string[];
   postsDifferently: {
@@ -4735,6 +4748,7 @@ export async function findBatchItemFor(
   const stale: string[] = [];
   const lapsed: string[] = [];
   const approverRevoked: string[] = [];
+  const unverified: UnverifiedLapse[] = [];
   const keyReplaced: string[] = [];
   const postsDifferently: {
     batchId: string;
@@ -4762,6 +4776,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      unverified,
       keyReplaced,
       postsDifferently,
       unedited,
@@ -4780,18 +4795,16 @@ export async function findBatchItemFor(
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
     // Lead's discard rule: a lapsed batch posts nothing.
-    const lapse = await lapseOf(fyo, batch.id);
+    // #95 S3-1 (lead): decided with a sign-in revoked since: as a revoke
+    // lapse, whether or not one was recorded. Issue 365: or with one that the
+    // owner's key didn't sign.
+    const lapse = await lapseNow(fyo, batch);
     if (lapse) {
       lapsed.push(batch.id);
-      if (lapse.code === 'APPROVER_REVOKED') approverRevoked.push(batch.id);
+      if (lapse.code === APPROVER_REVOKED) approverRevoked.push(batch.id);
+      if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
+        unverified.push({ id: batch.id, words: lapse.message });
       if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
-      continue;
-    }
-    // #95 S3-1 (lead): decided with a sign-in revoked since: as a revoke
-    // lapse, whether or not one was recorded.
-    if (await credentialRevokedAt(fyo, batch.approverCredential)) {
-      lapsed.push(batch.id);
-      approverRevoked.push(batch.id);
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {
@@ -4907,6 +4920,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      unverified,
       keyReplaced,
       postsDifferently,
       unedited,
@@ -4922,6 +4936,7 @@ export async function findBatchItemFor(
     stale,
     lapsed,
     approverRevoked,
+    unverified,
     keyReplaced,
     postsDifferently,
     unedited,

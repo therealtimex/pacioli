@@ -88,6 +88,10 @@ export function setCompanyLister(list: () => CompanyContext[]): void {
   openCompanyList = list;
 }
 
+/** The open company with this file, if it is one of them. */
+export const openCompanyOf = (fyo: Fyo): CompanyContext | undefined =>
+  openCompanyList().find((c) => c.fyo() === fyo);
+
 /** The approver tokens of the open companies other than the current one. */
 export function otherCompaniesApproverTokens(): string[] {
   const id = currentCompanyId();

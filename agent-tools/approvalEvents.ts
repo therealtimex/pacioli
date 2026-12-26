@@ -199,9 +199,14 @@ export async function refusalOf(
 }
 
 /** What get_approval / get_batch_approval show of the events. */
-export async function eventsView(fyo: Fyo, approval: string) {
+export async function eventsView(
+  fyo: Fyo,
+  approval: string,
+  /** Issue 365: `lapseNow` (signInEnd.ts), also when nothing is recorded. */
+  now: Omit<ApprovalEvent, 'id' | 'approval' | 'kind' | 'callKey'> | null
+) {
   const events = await eventsOf(fyo, approval);
-  const lapse = events.find((e) => e.kind === 'lapsed') ?? null;
+  const lapse = events.find((e) => e.kind === 'lapsed') ?? now;
   return {
     /** Issue 325: as each posting kept it. */
     pricesPaid: pricesPosted(events),

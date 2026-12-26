@@ -49,6 +49,7 @@ import {
   SIGN_OFF_NOT_REQUIRED,
 } from 'models/posting/gate';
 import { lapseOf, recordApprovalEvent } from './approvalEvents';
+import { APPROVER_SIGN_IN_UNVERIFIED, UnverifiedLapse } from './signInEnd';
 import {
   ApprovalAction,
   POSTABLE_SCHEMAS,
@@ -569,6 +570,7 @@ function batchRefusal(
     stale: string[];
     lapsed: string[];
     approverRevoked?: string[];
+    unverified?: UnverifiedLapse[];
     keyReplaced?: string[];
     unedited?: {
       batchId: string;
@@ -630,6 +632,21 @@ function batchRefusal(
         batchIds: batch.uncheckable!.map((u) => u.batchId),
         signature: uncheckable.check,
         currentContentHash: currentHash,
+      }
+    );
+  }
+  const [unverified] = batch.unverified ?? [];
+  if (unverified) {
+    return new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${label} is in approval batch ${unverified.id}. ${String(
+        unverified.words
+      )}`,
+      {
+        ...details,
+        batchIds: batch.lapsed,
+        lapsed: true,
+        lapseCode: APPROVER_SIGN_IN_UNVERIFIED,
       }
     );
   }
@@ -726,6 +743,8 @@ function batchRefusal(
       { ...details, batchIds: batch.stale, currentContentHash: currentHash }
     );
   }
+  // Issue 365: said in full already; asking again comes after the owner.
+  if (details.lapseCode === APPROVER_SIGN_IN_UNVERIFIED) return error;
   return new AgentToolError(
     'APPROVAL_REQUIRED',
     `${error.message.replace(

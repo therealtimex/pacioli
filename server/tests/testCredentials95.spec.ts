@@ -1627,7 +1627,7 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   );
 });
 
-test("8. #87: the owner key replaced; a named approver's decision reads earlierKey; sign-ins still work", async (t) => {
+test("8. #87: the owner key replaced; a named approver's decision reads earlierKey; everybody needs a new sign-in (issue 365)", async (t) => {
   const bkDecision = await agentRequest(await agentDraft());
   await decideAs(bookkeeper.token, bkDecision);
   await restart(KEY_B);
@@ -1640,9 +1640,9 @@ test("8. #87: the owner key replaced; a named approver's decision reads earlierK
   );
   const who = await call('GET', '/api/approvals/whoami', bookkeeper.token);
   t.deepEqual(
-    [who.status, who.json.credential],
-    [200, bookkeeper.id],
-    'her sign-in still works after a restart and a new owner key'
+    [who.status, codeOf(who)],
+    [401, 'sign_in_unverified'],
+    "issue 365: today's key didn't sign it, so it lets nobody in"
   );
   const revoked = await call('GET', '/api/approvals/whoami', treasurer.token);
   t.equal(revoked.status, 401, 'a revoked one stays revoked after a restart');

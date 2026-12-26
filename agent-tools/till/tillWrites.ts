@@ -208,7 +208,9 @@ export function tillError(err: unknown): {
     : // #95: a viewer refused here, or a person's sign-in revoked/unknown
     e.code === 'VIEWER_NOT_ALLOWED' || e.code === 'OWNER_ONLY'
     ? 403
-    : e.code === 'VIEWER_TOKEN_INVALID' || e.code === 'APPROVER_TOKEN_INVALID'
+    : e.code === 'VIEWER_TOKEN_INVALID' ||
+      e.code === 'APPROVER_TOKEN_INVALID' ||
+      e.code === 'SIGN_IN_UNVERIFIED'
     ? 401
     : e.code === 'NOT_FOUND'
     ? 404

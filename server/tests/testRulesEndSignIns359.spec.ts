@@ -246,9 +246,9 @@ test('359 ended sign-ins: said before the owner confirms', async (t) => {
   );
   t.equal(p.toConfirm?.lapses, 2, 'with how many approvals');
   t.equal(
-    (await call('GET', '/api/approvals', undefined, people[MAI].token)).status,
-    200,
-    'until then she reads'
+    codeOf(await call('GET', '/api/approvals', undefined, people[MAI].token)),
+    'sign_in_unverified',
+    'issue 365: until then they are out, but not revoked'
   );
 });
 
@@ -281,10 +281,11 @@ test('359 ended sign-ins: a write that fails half way changes nothing', async (t
     t.equal(everything(), before, 'nothing in the file');
     for (const name of [MAI, NAM])
       t.equal(
-        (await call('GET', '/api/approvals', undefined, people[name].token))
-          .status,
-        200,
-        `${name} still reads: nothing in memory either`
+        codeOf(
+          await call('GET', '/api/approvals', undefined, people[name].token)
+        ),
+        'sign_in_unverified',
+        `${name} isn't revoked: nothing in memory either`
       );
     t.equal((await page()).state, 'unverified');
   }

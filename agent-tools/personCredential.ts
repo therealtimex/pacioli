@@ -16,11 +16,20 @@
  * so a reopened file is read again) and kept current by the routes that
  * make and revoke them. A lookup compares the digest with every credential
  * of the file (timingSafeEqual), whichever matches.
+ *
+ * Issue 365: the company file can be changed past Pacioli. So a row counts
+ * only if the company's own approver key signed it as it is (signInRow.ts),
+ * asked at every lookup: with another key, nobody gets in with an old one.
  */
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { AgentToolError } from './errors';
+import {
+  SignInRow,
+  recordedRevokes,
+  signInRows,
+  signInVerifies,
+} from './signInRow';
 
 export const APPROVER_TOKEN_PREFIX = 'pacioli-approver-';
 export const VIEWER_TOKEN_PREFIX = 'pacioli-viewer-';
@@ -50,23 +59,20 @@ export interface PersonIdentity {
 interface Entry extends PersonIdentity {
   digest: Buffer;
   revoked: boolean;
+  /** As it was read: what the key has to have signed. */
+  row: SignInRow;
 }
 
 const loaded = new WeakMap<Fyo, Entry[]>();
 const loading = new WeakMap<Fyo, Promise<void>>();
 
-const entryOf = (row: {
-  name: unknown;
-  credentialKind: unknown;
-  fullName: unknown;
-  tokenDigest: unknown;
-  revokedAt: unknown;
-}): Entry => ({
+const entryOf = (row: SignInRow, isRevoked = false): Entry => ({
   id: String(row.name),
   kind: row.credentialKind === 'approver' ? 'approver' : 'viewer',
   fullName: String(row.fullName ?? ''),
   digest: Buffer.from(String(row.tokenDigest ?? ''), 'hex'),
-  revoked: !!row.revokedAt,
+  revoked: isRevoked || !!row.revokedAt,
+  row,
 });
 
 /** Reads a company file's credentials once (again after the file reopens). */
@@ -75,72 +81,83 @@ export function loadPersonCredentials(fyo: Fyo): Promise<void> {
   let p = loading.get(fyo);
   if (!p) {
     p = (async () => {
-      const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
-        fields: [
-          'name',
-          'credentialKind',
-          'fullName',
-          'tokenDigest',
-          'revokedAt',
-        ],
-      })) as Parameters<typeof entryOf>[0][];
-      loaded.set(fyo, rows.map(entryOf));
+      const revokes = await recordedRevokes(fyo);
+      const rows = await signInRows(fyo);
+      loaded.set(
+        fyo,
+        rows.map((r) => entryOf(r, revokes.has(String(r.name))))
+      );
     })().finally(() => loading.delete(fyo));
     loading.set(fyo, p);
   }
   return p;
 }
 
-/** A credential made or revoked: the file's list in memory follows. */
-export function notePersonCredential(
-  fyo: Fyo,
-  row: {
-    id: string;
-    kind: PersonKind;
-    fullName: string;
-    tokenDigest: string;
-    revoked: boolean;
-  }
-): void {
+/** A credential made, as its row is stored: the list in memory follows. */
+export function notePersonCredential(fyo: Fyo, row: SignInRow): void {
   const list = loaded.get(fyo);
   if (!list) return; // read from the file at its first use
-  const entry = entryOf({
-    name: row.id,
-    credentialKind: row.kind,
-    fullName: row.fullName,
-    tokenDigest: row.tokenDigest,
-    revokedAt: row.revoked ? 'yes' : null,
-  });
-  const at = list.findIndex((e) => e.id === row.id);
+  const entry = entryOf(row);
+  const at = list.findIndex((e) => e.id === entry.id);
   if (at >= 0) list[at] = entry;
   else list.push(entry);
 }
 
+/** A credential being revoked; or not, when the write failed. */
+export function noteRevoked(fyo: Fyo, id: string, revoked: boolean): void {
+  const entry = loaded.get(fyo)?.find((e) => e.id === id);
+  if (entry) entry.revoked = revoked;
+}
+
 /**
- * The live credential of this company file holding `bearer`, or null (not
- * of either shape, revoked, unknown, of the other kind than its shape
- * says, or the file's credentials not read yet). Every credential of the
- * file is compared, whichever matches.
+ * The credential of this company file holding `bearer` that nobody revoked,
+ * and whether `key`, the company's own approver key, signed its row. Null: not
+ * of either shape, revoked, unknown, of the other kind than its shape says, or
+ * the file's credentials not read yet. Every credential of the file is
+ * compared, whichever matches.
  */
-export function livePersonOf(
+export function signInOf(
   fyo: Fyo | null | undefined,
-  bearer: string | null | undefined
-): PersonIdentity | null {
+  bearer: string | null | undefined,
+  key: string | null | undefined
+): { person: PersonIdentity; isSigned: boolean } | null {
   const shape = personShapeOf(bearer);
   if (!fyo || !bearer || !shape) return null;
   const list = loaded.get(fyo);
   if (!list) return null;
   const digest = createHash('sha256').update(bearer).digest();
   let found: Entry | null = null;
+  let isSigned = false;
   for (const e of list) {
     const same =
       e.digest.length === digest.length && timingSafeEqual(e.digest, digest);
-    if (same && !e.revoked && e.kind === shape && !found) found = e;
+    if (!same || e.revoked || e.kind !== shape || isSigned) continue;
+    // Of two with one digest, the one the owner made: nobody can shut a
+    // person out by adding a row like theirs.
+    const signed = !!key && signInVerifies(key, e.row);
+    if (!found || signed) [found, isSigned] = [e, signed];
   }
   return found
-    ? { id: found.id, kind: found.kind, fullName: found.fullName }
+    ? {
+        person: { id: found.id, kind: found.kind, fullName: found.fullName },
+        isSigned,
+      }
     : null;
 }
+
+/** The live credential holding `bearer`, or null: one that lets a person in. */
+export function livePersonOf(
+  fyo: Fyo | null | undefined,
+  bearer: string | null | undefined,
+  key: string | null | undefined
+): PersonIdentity | null {
+  const found = signInOf(fyo, bearer, key);
+  return found?.isSigned ? found.person : null;
+}
+
+/** For whoever holds a sign-in that the owner's key didn't sign. */
+export const SIGN_IN_UNVERIFIED_WORDS =
+  "This sign-in doesn't count any more: the owner's key hasn't signed it. That is so for one made before version 0.4.55, after the owner's key was replaced, or after the company file was changed. Nothing was read or decided. Ask the owner for a new sign-in.";
 
 /**
  * Whether this company file has a live named approver or viewer, from the
@@ -176,24 +193,6 @@ export function livePersonNames(fyo: Fyo, kind: PersonKind): string[] {
 }
 
 /**
- * #95: when a named approver's credential was revoked (ISO), or null: not
- * revoked, `owner`, none recorded, or no such credential.
- */
-export async function credentialRevokedAt(
-  fyo: Fyo,
-  credential: string | null
-): Promise<string | null> {
-  if (!credential || credential === 'owner') return null;
-  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
-    fields: ['revokedAt'],
-    filters: { name: credential },
-  })) as { revokedAt?: unknown }[];
-  return row?.revokedAt
-    ? new Date(row.revokedAt as string).toISOString()
-    : null;
-}
-
-/**
  * #95 r94 (Product/UX S4 3, contract-r94-r139-95 A): a named approver's
  * sign-in by its id: the name on it (kept after a revoke) and when it was
  * revoked. Null for `owner`, none, or no such sign-in. One read gives both
@@ -223,23 +222,4 @@ export async function credentialNameOf(
   credential: string | null
 ): Promise<string | null> {
   return (await credentialRecordOf(fyo, credential))?.fullName ?? null;
-}
-
-/**
- * #95 (agent-dev's reading S3-1, lead): checked again inside the company's
- * queue, where a decide or a post runs: a sign-in revoked while the request
- * waited behind the revoke is refused (APPROVER_TOKEN_INVALID), so nothing
- * is decided or posted under it. The owner key always passes.
- */
-export async function assertCredentialLive(
-  fyo: Fyo,
-  credential: string | null | undefined
-): Promise<void> {
-  const revokedAt = await credentialRevokedAt(fyo, credential ?? null);
-  if (revokedAt)
-    throw new AgentToolError(
-      'APPROVER_TOKEN_INVALID',
-      `This approver sign-in was revoked (${revokedAt}) while the request waited: nothing was decided or posted. Ask the owner for a new one.`,
-      { credential, revokedAt }
-    );
 }

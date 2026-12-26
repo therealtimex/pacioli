@@ -9,7 +9,7 @@
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { lapseOf } from './approvalEvents';
+import { lapseNow } from './signInEnd';
 import { OWNER } from './approvalRuleShape';
 import {
   approvalRules,
@@ -286,7 +286,7 @@ async function openRequests(fyo: Fyo): Promise<OpenRequest[]> {
     r: ApprovalRecord | BatchRecord,
     documents: Judged[]
   ) => {
-    if (!documents.length || (await lapseOf(fyo, r.id))) return;
+    if (!documents.length || (await lapseNow(fyo, r))) return;
     const [{ schemaName, name, action }] = documents;
     if (!(await fyo.db.exists(schemaName, name))) return;
     const doc = await fyo.doc.getDoc(schemaName, name, {

@@ -50,6 +50,7 @@ import {
   livePersonNames,
   loadPersonCredentials,
 } from './personCredential';
+import { signInEndOf } from './signInEnd';
 import { canonical } from './store';
 
 export type PostingOrigin = 'agent' | 'approver';
@@ -825,6 +826,18 @@ export async function setAgentDraftsFor(
             : "a viewer's"
         }.`,
         { field: AGENT_DRAFTS_FOR_FIELD }
+      );
+    // Issue 365: nor one that the owner's key didn't sign.
+    const end = await signInEndOf(fyo, value);
+    if (end)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${AGENT_DRAFTS_FOR_FIELD}: ${value} doesn't count any more: ${
+          end.revokedAt
+            ? 'it was revoked'
+            : "the owner's key hasn't signed it. Make that person a new sign-in first"
+        }.`,
+        { field: AGENT_DRAFTS_FOR_FIELD, reason: end.code }
       );
   }
   const before = await agentDraftsFor(fyo);

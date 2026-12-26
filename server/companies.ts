@@ -27,7 +27,8 @@ import {
   loadCashiers,
 } from '../agent-tools/cashierCredential';
 import {
-  livePersonOf,
+  SIGN_IN_UNVERIFIED_WORDS,
+  signInOf,
   loadPersonCredentials,
   personShapeOf,
 } from '../agent-tools/personCredential';
@@ -396,11 +397,18 @@ export function resolveCompany(
   // a live credential of one open company, or refused.
   const personShape = personShapeOf(given);
   const personHits = personShape
-    ? all.map((c) => livePersonOf(c.fyo(), given) !== null)
+    ? all.map((c) => signInOf(c.fyo(), given, c.approverToken()?.trim()))
     : null;
   let company: CompanyContext | undefined;
   if (personHits) {
-    company = all[personHits.indexOf(true)];
+    company = all[personHits.findIndex((hit) => hit?.isSigned)];
+    // Issue 365: known, but the owner's key didn't sign it.
+    if (!company && personHits.some((hit) => hit))
+      throw new CompanyError(
+        401,
+        'sign_in_unverified',
+        SIGN_IN_UNVERIFIED_WORDS
+      );
     if (!company)
       throw new CompanyError(
         401,

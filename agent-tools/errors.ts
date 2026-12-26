@@ -93,6 +93,8 @@ export type AgentToolErrorCode =
   | 'VIEWER_NOT_ALLOWED'
   | 'VIEWER_TOKEN_INVALID'
   | 'APPROVER_TOKEN_INVALID'
+  // Issue 365: a person's sign-in that the owner's key didn't sign.
+  | 'SIGN_IN_UNVERIFIED'
   | 'OWNER_ONLY'
   | 'APPROVER_NAME_MISMATCH'
   | 'READ_NOT_RECORDED'
@@ -209,6 +211,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'CASHIER_TOKEN_INVALID':
     case 'VIEWER_TOKEN_INVALID':
     case 'APPROVER_TOKEN_INVALID':
+    case 'SIGN_IN_UNVERIFIED':
       return 401;
     case 'FORBIDDEN':
     case 'CASHIER_NOT_ALLOWED':

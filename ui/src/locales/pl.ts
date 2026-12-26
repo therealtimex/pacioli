@@ -6648,6 +6648,8 @@ export default language({
       'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym kluczem zatwierdzającego. Nic nie zostało zatwierdzone.',
     'credentials.refused.viewerTokenInvalid':
       'Ten login przeglądającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
+    'credentials.refused.signInUnverified':
+      'Ten login już nie działa: klucz właściciela go nie podpisał. Tak jest, gdy login utworzono przed wersją 0.4.55, po wymianie klucza właściciela albo po zmianie pliku firmy. Niczego nie odczytano ani nie zdecydowano. Poproś właściciela o nowy login.',
     'credentials.refused.approverTokenInvalid':
       'Ten login zatwierdzającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
     'decision.credential.owner':

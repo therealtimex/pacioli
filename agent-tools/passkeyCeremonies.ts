@@ -88,6 +88,8 @@ import {
   signWithCode,
   writeCode,
 } from './recoveryCode';
+import { signInEndOf } from './signInEnd';
+import { signInRows } from './signInRow';
 
 /** What the listener knows of a request, never what the page says. */
 export interface Here {
@@ -489,12 +491,15 @@ const deviceNameOf = ({ start }: Open) =>
 /** A named approver's sign-in that ended gets no passkey. */
 export async function stillSignsIn(fyo: Fyo, approverCredential: string) {
   if (approverCredential === OWNERS_PASSKEY) return;
-  const rows = (await fyo.db.getAllRaw('ApproverCredential', {
-    fields: ['name', 'revokedAt'],
-    filters: { name: approverCredential },
-  })) as { revokedAt: string | null }[];
-  if (!rows.length || rows[0].revokedAt)
+  const [row] = await signInRows(fyo, approverCredential);
+  const end = await signInEndOf(fyo, approverCredential);
+  if (!row || end?.revokedAt)
     throw refused('This sign-in has ended.', 'SIGN_IN_ENDED');
+  if (end)
+    throw refused(
+      "This sign-in doesn't count any more: the owner's key hasn't signed it. Ask the owner for a new one.",
+      'SIGN_IN_UNVERIFIED'
+    );
 }
 
 /**

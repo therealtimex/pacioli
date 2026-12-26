@@ -495,7 +495,6 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
     AgentApproval: ['rulesVersion', 'rulesHash'],
     AgentApprovalBatch: ['rulesVersion', 'rulesHash'],
     ApproverAction: ['rulesVersion', 'rulesHash', 'keyId', 'signature'],
-    ApproverCredential: ['keyId', 'signature'],
   };
   const counted = ['For', 'Amount', 'Date', 'As'].map((x) => `counted${x}`);
   for (const [table, columns] of Object.entries(gone)) {
@@ -505,9 +504,11 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
       .update(Object.fromEntries(all.map((x) => [x, null as string | null])));
   }
   t.equal(await c.now(), 'in force 1: 500', 'the rules are as they were');
-  const { approvedWithoutRules: without, signInsChanged } = await brief(c);
-  t.equal(without, undefined, 'approved under them, whatever was dropped');
-  t.deepEqual(signInsChanged, [{ id: c.lan, name: 'Lan', rules: ['R1'] }]);
+  t.equal(
+    (await brief(c)).approvedWithoutRules,
+    undefined,
+    'approved under them, whatever was dropped'
+  );
   await c
     .knex('AgentApproval')
     .where({ name: changed })
@@ -552,9 +553,15 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
     t.match(e.message, /It needs approving again/);
     t.notOk(await c.posted(name));
   }
+  // It has dropped the sign-ins' signatures too (issue 365).
+  await c.knex('ApproverCredential').update({ keyId: null, signature: null });
+  t.deepEqual((await brief(c)).signInsChanged, [
+    { id: c.lan, name: 'Lan', rules: ['R1'] },
+  ]);
+  t.equal((await c.view(asked)).lapsed.code, 'APPROVER_SIGN_IN_UNVERIFIED');
   t.equal(
     await told(() => c.post(left)),
-    'APPROVAL_INVALID',
+    'APPROVAL_REQUIRED',
     'approved before, not posted: it posts nothing'
   );
   t.notOk(await c.posted(left));

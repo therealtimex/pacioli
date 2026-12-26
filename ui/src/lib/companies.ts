@@ -530,6 +530,7 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   newer_file: 'companies.refused.newerFile',
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
+  sign_in_unverified: 'credentials.refused.signInUnverified',
   // #83: a company and its RealTimeX workspace. workspace_required and
   // workspace_mismatch answer only an agent's calls, never this page's, but
   // server/companies.ts gives them as a CompanyError, so the words stay

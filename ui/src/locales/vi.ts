@@ -6183,6 +6183,8 @@ export default language({
       'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng khóa người duyệt của riêng họ. Chưa có gì được duyệt.',
     'credentials.refused.viewerTokenInvalid':
       'Mã đăng nhập người xem này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
+    'credentials.refused.signInUnverified':
+      'Mã đăng nhập này không còn hiệu lực: khóa của chủ sở hữu chưa ký mã đó. Điều này xảy ra khi mã được tạo trước phiên bản 0.4.55, sau khi khóa của chủ sở hữu được thay, hoặc sau khi tệp công ty bị thay đổi. Chưa có gì được đọc hay quyết định. Hãy xin chủ sở hữu mã mới.',
     'credentials.refused.approverTokenInvalid':
       'Mã đăng nhập người duyệt này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'decision.credential.owner':

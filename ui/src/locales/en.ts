@@ -6317,6 +6317,8 @@ export default language({
       'The owner’s approver key decides as {name} (as the owner set it), not as {given}. Decide as {name}, or as a Delegate; another person decides with their own approver sign-in. Nothing was decided.',
     'credentials.refused.viewerTokenInvalid':
       'This viewer sign-in was revoked or isn’t known: ask the owner for a new one.',
+    'credentials.refused.signInUnverified':
+      'This sign-in doesn’t count any more: the owner’s key hasn’t signed it. That is so for one made before version 0.4.55, after the owner’s key was replaced, or after the company file was changed. Nothing was read or decided. Ask the owner for a new sign-in.',
     'credentials.refused.approverTokenInvalid':
       'This approver sign-in was revoked or isn’t known: ask the owner for a new one.',
     'decision.credential.owner': 'Decided with the owner’s approver key.',

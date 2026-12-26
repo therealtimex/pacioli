@@ -82,10 +82,15 @@ import {
   agentDraftsFor,
   ownerApproverName,
 } from './selfApproval';
-import { eventsView, lapseOf } from './approvalEvents';
+import { eventsView } from './approvalEvents';
 import {
+  APPROVER_REVOKED,
+  APPROVER_SIGN_IN_UNVERIFIED,
   assertCredentialLive,
-  credentialRevokedAt,
+  lapseNow,
+  unverifiedWords,
+} from './signInEnd';
+import {
   credentialNameOf,
   credentialRecordOf,
 } from './personCredential';
@@ -2079,7 +2084,11 @@ export async function describeApproval(
   }
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
-  const events = await eventsView(fyo, a.id);
+  const events = await eventsView(
+    fyo,
+    a.id,
+    a.consumedAt ? null : await lapseNow(fyo, a, a)
+  );
   // Issue 328: a cancel's requests, read once.
   const siblings =
     options.siblings ??
@@ -2928,7 +2937,7 @@ export async function requestApproval(
   // request: asking again makes a new one for another approver.
   const lapsedIds = new Set<string>();
   for (const a of sameContent)
-    if (a.status === 'approved' && (await lapseOf(fyo, a.id)))
+    if (a.status === 'approved' && (await lapseNow(fyo, a)))
       lapsedIds.add(a.id);
   const notMet = new Set<string>();
   for (const a of rules ? sameContent : [])
@@ -3953,18 +3962,17 @@ export async function findCurrentApproval(
     action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   // #95: which lapses were a named approver's revocation (the words differ).
   const revokedLapses = new Set<string>();
+  let unverified: ApprovalRecord | null = null;
   for (const a of matching) {
     if (a.status !== 'approved') continue;
-    const lapse = await lapseOf(fyo, a.id);
+    // #95 S3-1 (lead): also one decided with a sign-in revoked since, with no
+    // lapse recorded (a decide queued behind the revoke, or any other path).
+    // Issue 365: or with one that the owner's key didn't sign.
+    const lapse = await lapseNow(fyo, a);
     if (lapse) {
       lapsed.add(a.id);
-      if (lapse.code === 'APPROVER_REVOKED') revokedLapses.add(a.id);
-    } else if (await credentialRevokedAt(fyo, a.approverCredential)) {
-      // #95 S3-1 (lead): decided with a sign-in revoked since, with no
-      // lapse recorded (a decide queued behind the revoke, or any other
-      // path): it posts nothing, as a revoke lapse.
-      lapsed.add(a.id);
-      revokedLapses.add(a.id);
+      if (lapse.code === APPROVER_REVOKED) revokedLapses.add(a.id);
+      if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED) unverified ??= a;
     } else if (
       orderCreated &&
       a.requestedAt &&
@@ -3976,6 +3984,22 @@ export async function findCurrentApproval(
     (a) => a.status === 'approved' && !lapsed.has(a.id)
   );
   const approved = approvedAll[0];
+  if (!approved && unverified) {
+    const { id, approverCredential } = unverified as ApprovalRecord;
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${schemaName} ${name}: ${unverifiedWords(
+        `approval ${id}`,
+        (await credentialRecordOf(fyo, approverCredential))?.fullName ?? null
+      )}`,
+      {
+        ...base,
+        approvalIds: [...lapsed],
+        lapsed: true,
+        lapseCode: APPROVER_SIGN_IN_UNVERIFIED,
+      }
+    );
+  }
   if (!approved && lapsed.size) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',

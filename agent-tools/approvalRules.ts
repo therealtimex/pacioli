@@ -130,7 +130,7 @@ import { LackedLinks, lackedLinks } from './passkeyCopy';
 import { codeWorks, usable } from './passkeyChain';
 import { passkeysBeside } from './passkeyMemory';
 import { anyPasskeyIn, passkeysKept, readPasskeysAgain } from './passkeys';
-import { signInRows, signInVerifies } from './signInSignature';
+import { recordedRevokes, signInRows, signInVerifies } from './signInRow';
 import { canonical } from './store';
 
 export const APPROVAL_RULE_SET = ModelNameEnum.ApprovalRuleSet;
@@ -1192,29 +1192,13 @@ async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
  */
 async function signInsAndRevokes(fyo: Fyo): Promise<Map<string, SignInNow>> {
   const now = await signInsOf(fyo);
-  const revokes = (await fyo.db.getAllRaw('ApproverAction', {
-    fields: ['detail', 'created'],
-    filters: { action: CREDENTIAL_REVOKE },
-  })) as { detail: unknown; created: unknown }[];
-  for (const { detail, created } of revokes) {
-    const p = now.get(revokedIn(detail) ?? '');
+  for (const [id, at] of await recordedRevokes(fyo)) {
+    const p = now.get(id);
     if (!p) continue;
-    p.revokedAt ??= String(created);
+    p.revokedAt ??= at;
     p.isRecorded = true;
   }
   return now;
-}
-
-function revokedIn(detail: unknown): string | null {
-  try {
-    const { credential } = JSON.parse(String(detail)) as Record<
-      string,
-      unknown
-    >;
-    return typeof credential === 'string' ? credential : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Every sign-in's id in a version's own text, whether it can be read or not. */

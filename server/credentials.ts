@@ -34,6 +34,7 @@ import {
   loadedSignInOf,
   loadPersonCredentials,
   notePersonCredential,
+  noteRevoked,
   personDigestHex,
 } from '../agent-tools/personCredential';
 import { companyHasLiveCashiers, loadCashiers } from '../agent-tools/cashierCredential';
@@ -54,6 +55,7 @@ import {
   revokeHolds,
   rulesNaming,
 } from '../agent-tools/approvalRules';
+import { signInRows } from '../agent-tools/signInRow';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
@@ -240,13 +242,9 @@ export async function makeCredential(
     });
     return id;
   });
-  notePersonCredential(fyo, {
-    id,
-    kind: input.kind,
-    fullName,
-    tokenDigest,
-    revoked: false,
-  });
+  // Issue 365: as it is stored, with the owner's signature on it.
+  const [stored] = await signInRows(fyo, id);
+  notePersonCredential(fyo, stored);
   return {
     credential: (await getCredential(fyo, id))!,
     token,
@@ -302,16 +300,13 @@ export async function revokeCredential(
  */
 function refuseFromNow(
   fyo: Fyo,
-  { id, kind, fullName }: CredentialRow
+  { id }: CredentialRow
 ): () => void {
   const was = loadedSignInOf(fyo, id);
   // Not read into memory: nobody gets in with it.
   if (!was) return () => undefined;
-  const tokenDigest = was.digest;
-  const note = (revoked: boolean) =>
-    notePersonCredential(fyo, { id, kind, fullName, tokenDigest, revoked });
-  note(true);
-  return () => note(was.revoked);
+  noteRevoked(fyo, id, true);
+  return () => noteRevoked(fyo, id, was.revoked);
 }
 
 /** The revoke in the file, what lapses with it, and its record: together. */

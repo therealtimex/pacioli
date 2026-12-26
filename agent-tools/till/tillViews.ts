@@ -51,7 +51,7 @@ import {
   waitingSales,
 } from './heldPointsReturn';
 import { salesWithoutRecord } from './salesWithoutRecord';
-import { lapseOf } from '../approvalEvents';
+import { lapseNow } from '../signInEnd';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
 import type {
@@ -539,7 +539,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     !section?.cashOutLeft &&
     s.closingTotal != null &&
     (status === 'rejected' ||
-      (status === 'approved' && !!(await lapseOf(fyo, batch.id)))) &&
+      (status === 'approved' && !!(await lapseNow(fyo, batch)))) &&
     (await nothingLeftToPost(fyo, name, s.closingEntry as string | null)) &&
     (await countIsEven(fyo, name, fyo.pesa(s.closingTotal as string)));
   // Task lp1 (#182): said before anyone presses "ask again".

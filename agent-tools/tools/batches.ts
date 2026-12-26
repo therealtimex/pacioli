@@ -43,14 +43,14 @@ import {
   runInBatch,
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
-import {
-  lapseOf,
-  recordPricesPaid,
-  SUBMIT_REFUSAL_CODES,
-} from '../approvalEvents';
+import { recordPricesPaid, SUBMIT_REFUSAL_CODES } from '../approvalEvents';
 import { collectingPaid, groupPaid } from '../till/salePriced';
 import type { PricePaid } from '../till/salePriced';
-import { credentialRevokedAt } from '../personCredential';
+import {
+  APPROVER_SIGN_IN_UNVERIFIED,
+  keepUnverifiedLapse,
+  lapseNow,
+} from '../signInEnd';
 import {
   leftOutOf,
   leftOutNext,
@@ -320,10 +320,18 @@ export async function postApprovedBatch(
   // Lead's discard rule: a lapsed batch posts nothing. #95 S3-1: nor one
   // decided with a named approver's sign-in revoked since (as a revoke
   // lapse, recorded or not).
-  const revokedAt = await credentialRevokedAt(fyo, batch.approverCredential);
-  const lapse =
-    (await lapseOf(fyo, batch.id)) ??
-    (revokedAt ? { code: 'APPROVER_REVOKED', schemaName: '', name: '' } : null);
+  // Issue 365: nor with one that the owner's key didn't sign.
+  const lapse = await lapseNow(fyo, batch);
+  if (lapse?.code === APPROVER_SIGN_IN_UNVERIFIED) {
+    const [of] = await getBatchItems(fyo, batch.id);
+    if (of) await keepUnverifiedLapse(fyo, batch, of);
+    throw new AgentToolError('APPROVAL_REQUIRED', String(lapse.message), {
+      field: 'batchId',
+      batchId: batch.id,
+      lapsed: true,
+      lapseCode: lapse.code,
+    });
+  }
   if (lapse) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',

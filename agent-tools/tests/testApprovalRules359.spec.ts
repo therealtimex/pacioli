@@ -31,6 +31,7 @@ import { batchSignatureValid } from '../batches';
 import {
   loadPersonCredentials,
   notePersonCredential,
+  noteRevoked,
 } from '../personCredential';
 import { approvalsPostingGate } from '../postingGate';
 import { approverActionVerifies } from '../selfApproval';
@@ -130,14 +131,7 @@ const refusal = async (fn: () => Promise<unknown>): Promise<string> => {
 const made = new Set<string>();
 /** Back to a company without rules. */
 async function clean(key = KEY_A) {
-  for (const id of made)
-    notePersonCredential(fyo, {
-      id,
-      kind: 'approver',
-      fullName: '',
-      tokenDigest: '',
-      revoked: true,
-    });
+  for (const id of made) noteRevoked(fyo, id, true);
   for (const table of TABLES) await knex(table).del();
   useKey(key);
 }
@@ -852,13 +846,7 @@ const swap = async (row: Any, change: Any) => {
   await knex(CRED).where({ name: row.name }).del();
   const now = { ...row, ...change };
   await knex(CRED).insert(now);
-  notePersonCredential(fyo, {
-    id: now.name,
-    kind: now.credentialKind,
-    fullName: now.fullName,
-    tokenDigest: now.tokenDigest,
-    revoked: !!now.revokedAt,
-  });
+  notePersonCredential(fyo, now);
 };
 const naming = (...approvers: string[]) =>
   saveApprovalRules(fyo, {
