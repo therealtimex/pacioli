@@ -6,7 +6,7 @@ It is off until the owner turns it on: Settings, **Changes outside Pacioli**.
 
 ## Before you turn it on
 
-1. **Stop Pacioli and copy its whole data folder.** Pacioli before version 0.4.67 can't open the company any more once the record was on, also after you turn it off. That copy is the only way back to an older version.
+1. **Stop Pacioli and copy its whole data folder.** Once the record was on, don't open the company with a version before 0.4.67 any more, also after you turn it off. v0.4.55 to v0.4.66 refuse to open it. Those before v0.4.55 open it and don't keep the record: while it is on, what they post is found later as a change made outside Pacioli. That copy is the only way back to an older version.
 2. The rows count as they are at that moment. A change made before isn't noticed.
 
 ## What it does
