@@ -1,17 +1,18 @@
 /**
- * Issue 361: whether another program changed ledger or stock rows in the
- * company file. The owner's only (agent-tools/booksCheck.ts and
+ * Issue 361: whether another program changed documents, ledger or stock rows
+ * in the company file. The owner's only (agent-tools/booksCheck.ts and
  * ledgerRecordActs.ts have the rules); the agent has get_books_check.
  *
  *   GET  /api/books-check         what holds, and what was found
  *   POST /api/books-check/run     compares now; answers before it ended
  *   POST /api/books-check/on      { seen }: from now on; asked if one is open
+ *   POST /api/books-check/documents  adds them to a record without them
  *   POST /api/books-check/off     what is open then stays open
  *   POST /api/books-check/again   { seen }: accepts what was found
  *   POST /api/books-check/accept  { seen }: that the file isn't the one that
  *                                 Pacioli wrote last; in every state
  *
- * The last four have { approverId, approverKind?, reason } too, and are in
+ * The last five have { approverId, approverKind?, reason } too, and are in
  * the company's approver log.
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
@@ -21,6 +22,7 @@ import { validationError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
 import {
   acceptLedgerEnd,
+  recordDocumentsToo,
   startLedgerRecordAgain,
   turnLedgerRecordOff,
   turnLedgerRecordOn,
@@ -35,6 +37,7 @@ type Body = Record<string, unknown>;
 type Act = (fyo: Fyo, by: CopyAct, body: Body) => Promise<BooksCheckPage>;
 const ACTS: Record<string, Act> = {
   on: (fyo, by, body) => turnLedgerRecordOn(fyo, body.seen, by),
+  documents: (fyo, by) => recordDocumentsToo(fyo, by),
   off: (fyo, by) => turnLedgerRecordOff(fyo, by),
   again: (fyo, by, body) => startLedgerRecordAgain(fyo, body.seen, by),
   accept: (fyo, by, body) => acceptLedgerEnd(fyo, body.seen, by),

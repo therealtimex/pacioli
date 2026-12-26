@@ -20,7 +20,11 @@ import { acceptEnd } from '../../agent-tools/ledgerEnd';
 import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
-import { LEDGER_LINK, linkHash } from 'backend/database/ledgerRecord';
+import {
+  LEDGER_LINK,
+  LedgerRecord,
+  linkHash,
+} from 'backend/database/ledgerRecord';
 import { atTheEnd, withDbTransaction } from 'models/dbTransaction';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { companyById, companyFyo } from '../companies';
@@ -154,9 +158,12 @@ function outside<T>(run: (db: Sqlite.Database) => T): T {
 /** The last posting and its links, as somebody who knows the record would. */
 const takeOut = (name: string) =>
   outside((db) => {
-    db.prepare('delete from AccountingLedgerEntry where referenceName = ?').run(
-      name
-    );
+    for (const [table, by] of [
+      ['AccountingLedgerEntry', 'referenceName'],
+      ['JournalEntryAccount', 'parent'],
+      ['JournalEntry', 'name'],
+    ])
+      db.prepare(`delete from ${table} where ${by} = ?`).run(name);
     db.prepare(
       `delete from ${LEDGER_LINK} where name >= (select min(name) from ${LEDGER_LINK} where "rows" like ?)`
     ).run(`%"${name}"%`);
@@ -453,6 +460,35 @@ test('361 end: one from before the record, or from when it was off', async (t) =
   await accepted(t, 'from when it was off');
   t.equal((await page()).state, 'off', 'accepting doesn’t turn it on');
   t.equal((await doIt('on')).status, 200);
+  t.end();
+});
+
+test('361 end: adding the documents accepts no older file', async (t) => {
+  t.equal((await doIt('off')).status, 200);
+  // As v0.4.67 to v0.4.69 turned it on.
+  const { start: startRecord } = LedgerRecord;
+  LedgerRecord.start = (db, where, reason) =>
+    startRecord.call(LedgerRecord, db, where, reason, false);
+  try {
+    t.equal((await doIt('on')).status, 200);
+  } finally {
+    LedgerRecord.start = startRecord;
+  }
+  await stop();
+  const back = copy();
+  await start();
+  await post();
+  await stop();
+  back();
+  await start();
+  t.deepEqual(kinds(await page()), ['lastMissing']);
+  const added = await doIt('documents');
+  t.equal(added.status, 200, JSON.stringify(refusal(added)));
+  t.ok(added.json.booksCheck.documentsSince, 'they are in it');
+  t.deepEqual(kinds(added.json.booksCheck), ['lastMissing'], 'still open');
+  await start();
+  t.deepEqual(kinds(await check()), ['lastMissing'], 'also after a restart');
+  await accepted(t, 'after the documents');
   t.end();
 });
 

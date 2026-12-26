@@ -89,6 +89,7 @@ async function type(page: Any, id: string, value: string) {
 const ON: BooksCheckPage = {
   state: 'on',
   since: '2026-01-03T08:00:00.000Z',
+  documentsSince: '2026-01-03T08:00:00.000Z',
   acts: [
     {
       what: 'on',
@@ -434,7 +435,7 @@ test('361 page: "not known" is never said as "nothing found"', async (t) => {
     };
     const good = await result(ON);
     t.ok(good.includes(clean), `${lang}: ${good}`);
-    t.ok(good.includes(w['booksCheck.notReturn']), 'with what it isn’t');
+    t.ok(good.includes(w['booksCheck.notReturnAll']), 'with what it isn’t');
     const every = w['booksCheck.undated'];
     t.notOk((await result(FOUND)).includes(every));
     t.ok((await result({ ...FOUND, undated: true })).includes(every));
@@ -473,6 +474,171 @@ test('361 page: turning on says what it does before it is confirmed', async (t) 
     t.equal(said(page, 'books-check-done'), w['booksCheck.done.on']);
     t.ok(page.one('books-check-turn-off'), 'and it is on');
     page.unmount();
+  }
+});
+
+test('361 page: a record without the documents says so, and offers them', async (t) => {
+  const OLDER: BooksCheckPage = { ...ON, documentsSince: null };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const more = { more: 500e6, free: 700e6 };
+    const { page, calls } = await panel(
+      [{ ...OLDER, space: more }],
+      () => ON,
+      lang
+    );
+    const result = said(page, 'books-check-result')!;
+    t.ok(result.includes(w['booksCheck.notReturn']), `${lang}: as before`);
+    t.notOk(page.one('books-check-clean-documents'), 'not said of them');
+    const offer = said(page, 'books-check-offer')!;
+    for (const k of ['booksCheck.documents.text', 'booksCheck.does.copy'])
+      t.ok(offer.includes(w[k]), `${lang}: ${k}`);
+    await press(page, 'books-check-add-documents');
+    const does = said(page, 'books-check-does')!;
+    for (const x of [
+      w['booksCheck.does.version'].replace('{version}', '9.8.7'),
+      w['booksCheck.does.copy'],
+      w['booksCheck.does.documents'],
+      w['booksCheck.does.space'].split('{')[0],
+    ])
+      t.ok(does.includes(x), `${lang}: ${x}`);
+    for (const k of ['offOpen', 'documentsOpen'])
+      t.notOk(
+        does.includes(w[`booksCheck.does.${k}`]),
+        `nothing is open: ${k}`
+      );
+    await type(page, 'books-check-reason', 'for the return');
+    await press(page, 'books-check-send');
+    t.equal(calls[0][0], 'documents');
+    t.notOk('seen' in calls[0][1], 'it accepts nothing');
+    t.equal(said(page, 'books-check-done'), w['booksCheck.done.documents']);
+    t.notOk(page.one('books-check-offer'), 'once');
+    t.ok(
+      said(page, 'books-check-clean-documents')!.includes(
+        w['booksCheck.cleanDocuments'].split('{since}')[0]
+      )
+    );
+    page.unmount();
+  }
+  const w = words('en');
+  const open = await panel([{ ...FOUND, documentsSince: null }]);
+  await press(open.page, 'books-check-add-documents');
+  const does = said(open.page, 'books-check-does')!;
+  for (const k of ['offOpen', 'documentsOpen'])
+    t.ok(does.includes(w[`booksCheck.does.${k}`]), k);
+  t.notOk(does.includes(w['booksCheck.does.space'].split('{')[0]), 'room');
+  open.page.unmount();
+  for (const [what, v] of Object.entries({
+    'has them': ON,
+    never: NEVER,
+    off: off('2026-03-20T09:30:00.000Z'),
+    'the record is gone': { ...OLDER, other: ['recordGone'] },
+    'a copy that is only read': { ...OLDER, readOnlyCopy: true },
+  } as Record<string, BooksCheckPage>)) {
+    const { page } = await panel([v]);
+    t.notOk(page.one('books-check-offer'), what);
+    page.unmount();
+  }
+});
+
+test('361 page: a document and its ledger rows that may differ', async (t) => {
+  type Rows = BooksCheckPage['documents'][number]['rows'];
+  const cases: [Rows, string, boolean][] = [
+    [['ledger'], 'SalesInvoice', true],
+    [['document'], 'SalesInvoice', true],
+    [['lines', 'stock'], 'Shipment', true],
+    [['tax', 'ledger'], 'SalesInvoice', false],
+    [['document', 'lines', 'ledger'], 'JournalEntry', false],
+    [['lines', 'stock'], 'StockMovement', false],
+    [['stock'], 'StockMovement', true],
+  ];
+  const w = words('en');
+  const paid = w['booksCheck.rows.pays'];
+  for (const [rows, schemaName, differ] of cases) {
+    const one = { ...doc('X-1', '2026-02-02'), rows, schemaName };
+    const found = { ...FOUND, documents: [one] };
+    const { page } = await panel([found]);
+    t.equal(
+      said(page, 'books-check-differ'),
+      differ ? w['booksCheck.differ'] : null,
+      `${schemaName}: ${rows.join()}`
+    );
+    t.notOk(said(page, 'books-check-documents')!.includes(paid));
+    page.unmount();
+    const older = await panel([{ ...found, documentsSince: null }]);
+    t.notOk(older.page.one('books-check-differ'), 'not known then');
+    older.page.unmount();
+  }
+  for (const more of [{ what: ['backAgain'] }, { schemaName: null }]) {
+    const one = { ...doc('X-1', '2026-02-02'), ...more } as Any;
+    const { page } = await panel([{ ...FOUND, documents: [one] }]);
+    t.notOk(page.one('books-check-differ'), JSON.stringify(more));
+    page.unmount();
+  }
+  const payment = {
+    ...doc('PAY-1', '2026-02-02'),
+    rows: ['lines'] as Rows,
+    schemaName: 'Payment',
+  };
+  const { page } = await panel([{ ...FOUND, documents: [payment] }]);
+  t.ok(said(page, 'books-check-documents')!.includes(`(${paid})`), paid);
+  page.unmount();
+});
+
+test('361 page: before "Turn on", also in Settings: stop and copy first', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const { page } = await panel([NEVER], undefined, lang);
+    t.equal(said(page, 'books-check-beforehand'), w['booksCheck.does.copy']);
+    page.unmount();
+  }
+  const { page } = await panel([ON]);
+  t.notOk(page.one('books-check-beforehand'), 'not once it is on');
+  page.unmount();
+
+  const w = words('en');
+  const { SETTINGS_VIEW } = await import('../gallery/sample/settingsView');
+  for (const [what, answer, said1] of [
+    ['never on', NEVER, 'settingsOff'],
+    ['off', off('2026-03-20T09:30:00.000Z'), 'settingsOff'],
+    ['on', ON, 'settingsValue'],
+    ['can’t be read', null, 'settingsValue'],
+  ] as const) {
+    signIn();
+    const settings: Any = await mountPage(
+      path.join(src, 'components/CompanySettings.vue'),
+      {
+        route: '/settings',
+        mocks: {
+          'lib/useApi': {
+            api: {
+              view: async (_: string, route: string) => {
+                if (route === 'settings')
+                  return { settingsView: SETTINGS_VIEW };
+                throw new Error(`no view ${route}`);
+              },
+              approvalSettings: async () => ({
+                settings: { timeZone: 'UTC', timeZoneSource: 'set' },
+              }),
+              approverActions: async () => ({ count: 0, actions: [] }),
+              credentials: async () => ({ credentials: [] }),
+              booksChanged: async () => {
+                if (!answer) throw new Error('unreachable');
+                return { booksCheck: answer };
+              },
+            },
+            token: () => 'synthetic-key',
+            handleError: (e: Error) => e.message,
+          },
+        },
+      }
+    );
+    await settle(8);
+    const [row] = settings.where('data-row', 'books-check');
+    t.ok(row && textOf(row).includes(w[`booksCheck.${said1}`]), what);
+    if (said1 === 'settingsValue')
+      t.notOk(row && textOf(row).includes(w['booksCheck.settingsOff']), what);
+    settings.unmount();
   }
 });
 

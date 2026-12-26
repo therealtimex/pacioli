@@ -33,6 +33,12 @@ export const COPY_NEED = '0.4.63';
  */
 export const LEDGER_NEED = '0.4.67';
 
+/**
+ * The release whose record has the documents too, for a file whose own has
+ * them: an older one would write a document without it.
+ */
+export const DOCUMENTS_NEED = '0.4.70';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

@@ -43,6 +43,7 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
 
   'POST /api/books-check/run': works('It only compares.'),
   'POST /api/books-check/on': refused(RECORD),
+  'POST /api/books-check/documents': refused(RECORD),
   'POST /api/books-check/off': refused(RECORD),
   'POST /api/books-check/again': refused(RECORD),
   'POST /api/books-check/accept': works(

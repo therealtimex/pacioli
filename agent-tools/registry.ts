@@ -908,9 +908,11 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     "unmark_company_copy is not an agent tool: only the owner says that a file is the books, in Settings (POST /api/company-copy/books). Tell the owner both choices and don't recommend one.",
   // Issue 361: what is accepted as changed outside Pacioli is the owner's.
   turn_ledger_record_on:
-    "turn_ledger_record_on is not an agent tool: only the owner turns the record of ledger and stock rows on, on the page Changes outside Pacioli (POST /api/books-check/on). An older Pacioli can't open the company afterwards: never suggest one.",
+    "turn_ledger_record_on is not an agent tool: only the owner turns the record of documents, ledger and stock rows on, on the page Changes outside Pacioli (POST /api/books-check/on). An older Pacioli can't open the company afterwards: never suggest one.",
+  record_documents_too:
+    "record_documents_too is not an agent tool: only the owner has the documents recorded as well, on the page Changes outside Pacioli (POST /api/books-check/documents). An older Pacioli can't open the company afterwards.",
   turn_ledger_record_off:
-    'turn_ledger_record_off is not an agent tool: only the owner turns the record of ledger and stock rows off (POST /api/books-check/off). Never ask for it.',
+    'turn_ledger_record_off is not an agent tool: only the owner turns the record of documents, ledger and stock rows off (POST /api/books-check/off). Never ask for it.',
   start_ledger_record_again:
     'start_ledger_record_again is not an agent tool: only the owner accepts what was changed outside Pacioli, once it is explained (POST /api/books-check/again). Never suggest it to make a finding go away.',
   accept_company_file:

@@ -269,6 +269,16 @@ const sgIds = ref<SgIdentifiers | null>(null);
 const company = ref<CompanyProfile | null>(null);
 /** task set3: the agent's choices (null: not read, an older server). */
 const view = ref<SettingsView | null>(null);
+/** Issue 361: before it is turned on the folder has to be copied. */
+const recordIsOff = ref(false);
+async function readRecordIsOff(tk: string): Promise<boolean> {
+  try {
+    return (await api.booksChanged(tk)).booksCheck.state !== 'on';
+  } catch {
+    // Then the line says what it is for, and the page says the rest.
+    return false;
+  }
+}
 /** task set3: the drafts-for row's choices (the owner's sign-ins). */
 const credentials = ref<Credential[]>([]);
 const draftsFor = ref<string | null | undefined>(undefined);
@@ -680,7 +690,7 @@ async function load(): Promise<boolean> {
   error.value = '';
   try {
     const tk = token();
-    const [s, a, v, c] = await Promise.all([
+    const [s, a, v, c, r] = await Promise.all([
       api.approvalSettings(tk),
       api.approverActions(tk, shown.value),
       // task set3: the agent's choices, and the owner's sign-ins for the
@@ -688,8 +698,10 @@ async function load(): Promise<boolean> {
       // approver) leaves its rows out, not the page.
       readSettingsView(tk),
       isOwnerSignIn() ? readCredentials(tk) : Promise.resolve([]),
+      isOwnerSignIn() ? readRecordIsOff(tk) : Promise.resolve(false),
     ]);
     view.value = v;
+    recordIsOff.value = r;
     credentials.value = c;
     draftsFor.value = s.settings.agentDraftsFor;
     ownerName.value = s.settings.ownerApproverName ?? null;
@@ -2315,7 +2327,13 @@ function zoneChange(a: ApproverAction): string {
             kind="open"
             id-base="books-check"
             :label="t('booksCheck.title')"
-            :value="t('booksCheck.settingsValue')"
+            :value="
+              t(
+                recordIsOff
+                  ? 'booksCheck.settingsOff'
+                  : 'booksCheck.settingsValue'
+              )
+            "
             :to="{ name: 'books-check' }"
             data-row="books-check"
           />

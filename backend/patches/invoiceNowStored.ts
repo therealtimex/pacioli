@@ -2,9 +2,9 @@
 import { randomUUID } from 'crypto';
 import type { DatabaseManager } from '../database/manager';
 async function execute(dm: DatabaseManager): Promise<void> {
-  const knex = dm.db?.knex;
-  if (!knex) throw new Error('InvoiceNow migration requires an open database.');
-  await knex.transaction(async (trx) => {
+  if (!dm.db?.knex)
+    throw new Error('InvoiceNow migration requires an open database.');
+  await dm.db.asOne(async (trx) => {
     for (const table of ['SalesInvoice', 'PurchaseInvoice']) {
       const rows = await trx<{
         name: string;

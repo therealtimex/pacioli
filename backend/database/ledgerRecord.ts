@@ -1,6 +1,8 @@
 /**
  * Issue 361: a record of every ledger and stock row that Pacioli wrote, so
- * that one that another program changed in the company file can be named.
+ * that one that another program changed in the company file can be named. From
+ * v0.4.70 on also of the documents themselves (`DOCUMENT_TABLES`), where the
+ * owner turned it on since or said so (`documents`).
  *
  * **No list of ways to post.** SQLite reports each row that this connection
  * adds, changes or deletes, by temporary triggers: they belong to the
@@ -21,8 +23,47 @@ export const LEDGER_TABLES = [
   'AccountingLedgerEntry',
   'StockLedgerEntry',
 ] as const;
-export type LedgerTable = typeof LEDGER_TABLES[number];
-export const isLedgerTable = (name: string): name is LedgerTable =>
+/** What returns, statements of what is owed and prints read. */
+export const DOCUMENT_TABLES = [
+  'SalesInvoice',
+  'SalesInvoiceItem',
+  'PurchaseInvoice',
+  'PurchaseInvoiceItem',
+  'TaxSummary',
+  'Payment',
+  'PaymentFor',
+  'JournalEntry',
+  'JournalEntryAccount',
+  'Shipment',
+  'ShipmentItem',
+  'PurchaseReceipt',
+  'PurchaseReceiptItem',
+  'StockMovement',
+  'StockMovementItem',
+  'JournalEntryLink',
+] as const;
+/**
+ * The documents that have such lines. Pacioli reads a line by its `parent`
+ * alone, so whatever its `parentSchemaName` says it is of each of these.
+ */
+export const LINES_OF: { [table in LedgerTable]?: readonly LedgerTable[] } = {
+  SalesInvoiceItem: ['SalesInvoice'],
+  PurchaseInvoiceItem: ['PurchaseInvoice'],
+  // Quotes and orders have such rows too, and aren't in the books.
+  TaxSummary: ['SalesInvoice', 'PurchaseInvoice', 'Payment'],
+  PaymentFor: ['Payment'],
+  JournalEntryAccount: ['JournalEntry'],
+  JournalEntryLink: ['JournalEntry'],
+  ShipmentItem: ['Shipment'],
+  PurchaseReceiptItem: ['PurchaseReceipt'],
+  StockMovementItem: ['StockMovement'],
+};
+/** Their order is that of the triggers and reports: new ones go last. */
+export const RECORD_TABLES = [...LEDGER_TABLES, ...DOCUMENT_TABLES] as const;
+export type LedgerTable = typeof RECORD_TABLES[number];
+export const isRecordTable = (name: string): name is LedgerTable =>
+  (RECORD_TABLES as readonly string[]).includes(name);
+export const isLedgerTable = (name: LedgerTable) =>
   (LEDGER_TABLES as readonly string[]).includes(name);
 
 /** `main`: the company file. `temp`: this connection's own, for the tests. */
@@ -31,10 +72,13 @@ export type Where = 'main' | 'temp';
  * `updating` is followed by `update`, unless the update was cut off.
  * `accepted` and `off` are the owner's acts, each followed by `start` when the
  * record goes on; what was found before that is told, and not open any more.
+ * `documents`: from here on the documents too, with their rows as they are.
+ * After a `start`, or the owner's act on a record that goes on.
  * `checked` keeps what a check found, or that it found nothing.
  */
 export type LinkKind =
   | 'start'
+  | 'documents'
   | 'written'
   | 'updating'
   | 'update'
@@ -42,8 +86,8 @@ export type LinkKind =
   | 'off'
   | 'checked';
 /** What the owner does with the record (LedgerRecord.act). */
-export type OwnerAct = 'start' | 'again' | 'off';
-const ACTS: readonly LinkKind[] = ['start', 'accepted', 'off'];
+export type OwnerAct = 'start' | 'again' | 'documents' | 'off';
+const ACTS: readonly LinkKind[] = ['start', 'documents', 'accepted', 'off'];
 const LIST_OF_ACTS = ACTS.map((k) => `'${k}'`).join();
 /**
  * The last of them, by its number and hash. The settings of the company file
@@ -65,7 +109,9 @@ export type LinkGroup = [
   schemaName: string | null,
   name: string | null,
   date: string,
-  rows: RowChange[]
+  rows: RowChange[],
+  /** Of a document that was a draft: 1 as this link left it, 2 as it was. */
+  draft?: number
 ];
 
 export interface LedgerLink {
@@ -90,11 +136,13 @@ export interface LedgerTold {
   changed?: true;
 }
 export interface LedgerAct extends LedgerTold {
-  kind: 'start' | 'accepted' | 'off';
+  kind: 'start' | 'documents' | 'accepted' | 'off';
 }
 export interface LedgerHistory {
   /** By the links alone: `none` also where another program took them out. */
   state: 'on' | 'off' | 'none';
+  /** The documents too, not only the ledger and stock. */
+  documents: boolean;
   /** The owner's acts, and what checks found since the last; oldest first. */
   acts: LedgerAct[];
   checks: LedgerTold[];
@@ -104,11 +152,21 @@ const COLUMNS =
   'name, kind, "rows", "count", at, appVersion, shape, reason, prevHash, hash';
 export const linksIn = (where: Where) =>
   `select ${COLUMNS} from ${where}.${LEDGER_LINK}`;
+export const TABLES_CHANGED =
+  'Another program changed the tables of the ledger. Nothing was done.';
 /** The reason of a link that closes an update that was cut off. */
 export const INTERRUPTED = 'interrupted';
 const PER_LINK = 1000;
-/** Written by whoever wrote the row last: it says nothing of the figures. */
-const NOT_HASHED = new Set(['modified', 'createdBy', 'modifiedBy']);
+/**
+ * Written by whoever wrote the row last: it says nothing of the figures. And
+ * a file that hangs on a document itself: each save would read all of it.
+ */
+const NOT_HASHED = new Set([
+  'modified',
+  'createdBy',
+  'modifiedBy',
+  'attachment',
+]);
 
 export const shaOf = (text: string) =>
   createHash('sha256').update(text).digest('base64');
@@ -182,20 +240,55 @@ export const nameOf = (label: string): string | Buffer | null =>
 export interface RowRead {
   row: string;
   hash: string;
+  /** The document that it is, or that it is of. */
   schemaName: string | null;
   name: string | null;
+  /** Empty for a line: its document has it. */
   date: string;
+  draft?: 1;
 }
-export function rowRead(columns: string[], values: unknown[]): RowRead {
+/**
+ * The day of a stored date, as `storedCalendarDate` (utils/dates.ts) has it
+ * and the pages show it: UTC midnight is how a day is stored and names it in
+ * every time zone; any other time is a moment, and its day is the one here.
+ * Not that function itself: each row of the books comes by here.
+ */
+export function dayIn(date: string): string {
+  const at = /^\d{4}-\d\d-\d\dT(?!00:00:00(\.000)?Z).*Z$/.test(date)
+    ? new Date(date)
+    : null;
+  const written = date.slice(0, 10);
+  // JavaScript reads the 31st of February as a day in March.
+  if (!at || isNaN(+at) || at.toISOString().slice(0, 10) !== written)
+    return written;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${String(at.getFullYear()).padStart(4, '0')}-${two(
+    at.getMonth() + 1
+  )}-${two(at.getDate())}`;
+}
+/** Where a table names the document that its rows are of. */
+const placeIn = (table: LedgerTable, columns: string[]) =>
+  isLedgerTable(table)
+    ? ['referenceType', 'referenceName']
+    : columns.includes('parentSchemaName')
+    ? ['parentSchemaName', 'parent']
+    : [null, 'name'];
+export function rowRead(
+  table: LedgerTable,
+  columns: string[],
+  values: unknown[]
+): RowRead {
+  const [type, name] = placeIn(table, columns);
   const of = (column: string) => values[columns.indexOf(column)];
   const text = (v: unknown) =>
     v === null || v === undefined ? null : String(v);
   return {
     row: labelOf(of('name')),
     hash: rowHash(columns, values),
-    schemaName: text(of('referenceType')),
-    name: text(of('referenceName')),
-    date: (text(of('date')) ?? '').slice(0, 10),
+    schemaName: type ? text(of(type)) : table,
+    name: text(of(name!)),
+    date: dayIn(text(of('date')) ?? ''),
+    ...(!type && !of('submitted') ? { draft: 1 as const } : {}),
   };
 }
 
@@ -221,20 +314,23 @@ export function* piecesOf(
     rows.length;
     rows = next.all(BigInt(rows[rows.length - 1][0] as string)) as unknown[][]
   )
-    yield rows.map((r) => rowRead(columns, r.slice(1)));
+    yield rows.map((r) => rowRead(table, columns, r.slice(1)));
 }
 
 /**
  * What the file does to these rows by itself, as Pacioli never makes it:
  * triggers, which run on Pacioli's own connection too; and a hash of how the
- * two tables are made.
+ * tables are made.
  */
-export function shapeOf(db: Database) {
+export function shapeOf(
+  db: Database,
+  of: readonly LedgerTable[] = LEDGER_TABLES
+) {
   const all = db
     .prepare(
-      `select type, name, sql from main.sqlite_master where type = 'trigger' or name in (${LEDGER_TABLES.map(
-        (t) => `'${t}'`
-      ).join()}) order by type, name`
+      `select type, name, sql from main.sqlite_master where type = 'trigger' or name in (${of
+        .map((t) => `'${t}'`)
+        .join()}) order by type, name`
     )
     .all() as { type: string; name: string; sql: string }[];
   const triggers = all.filter((x) => x.type === 'trigger');
@@ -244,7 +340,7 @@ export function shapeOf(db: Database) {
     /** What they do. */
     made: shaOf(JSON.stringify(triggers)),
     shape: shaOf(JSON.stringify(tables)).slice(0, 22),
-    noTable: LEDGER_TABLES.filter(
+    noTable: of.filter(
       (t) =>
         !tables.some((x) => x.name === t && x.type === 'table') ||
         !canBeRead(db, t)
@@ -255,9 +351,13 @@ export function shapeOf(db: Database) {
 /** Not if another program made it again without row numbers, or a column. */
 function canBeRead(db: Database, table: LedgerTable): boolean {
   try {
-    db.prepare(
-      `select rowid, name, date, referenceType, referenceName from main.${table}`
-    );
+    const has = columnsOf(db, table);
+    const needs = isLedgerTable(table)
+      ? ['date', 'referenceType', 'referenceName']
+      : has.includes('parentSchemaName')
+      ? ['parent']
+      : ['date', 'submitted'];
+    db.prepare(`select rowid, ${['name', ...needs].join()} from main.${table}`);
     return true;
   } catch {
     return false;
@@ -278,7 +378,7 @@ export function groupsOf(rows: unknown): LinkGroup[] | null {
     const groups = JSON.parse(String(rows)) as LinkGroup[];
     const sound = groups.every(
       (g) =>
-        isLedgerTable(g[0]) &&
+        isRecordTable(g[0]) &&
         g[4].every((r) => Array.isArray(r) && typeof r[0] === 'string')
     );
     return sound ? groups : null;
@@ -314,14 +414,29 @@ export function reasonOf(reason: string | null): {
   return { triggers: [], reason };
 }
 
-const TRIGGERS = LEDGER_TABLES.flatMap((_, i) => [
-  `pacioli_l${i}i`,
-  `pacioli_l${i}u`,
-  `pacioli_l${i}d`,
-]);
-const LISTED = TRIGGERS.map((n) => `'${n}'`).join();
+const triggersOf = (tables: readonly LedgerTable[]) =>
+  tables.flatMap((_, i) => [
+    `pacioli_l${i}i`,
+    `pacioli_l${i}u`,
+    `pacioli_l${i}d`,
+  ]);
+/**
+ * Whether the documents are in it since its last start. By the links alone;
+ * a start is followed by its `documents` at once.
+ */
+export const hasDocuments = (db: Database, where: Where): boolean =>
+  db
+    .prepare(
+      `select kind from ${where}.${LEDGER_LINK} where kind in ('start', 'documents') order by name desc limit 1`
+    )
+    .pluck()
+    .get() === 'documents';
+export const tablesOf = (documents: boolean): readonly LedgerTable[] =>
+  documents ? RECORD_TABLES : LEDGER_TABLES;
 
 export class LedgerRecord {
+  /** Whose rows it holds. */
+  #tables: readonly LedgerTable[] = LEDGER_TABLES;
   #columns = {} as Record<LedgerTable, string[]>;
   #updating = false;
   #seen: { version: number; shape: ReturnType<typeof shapeOf> } | null = null;
@@ -348,8 +463,10 @@ export class LedgerRecord {
    * and the check says what is wrong.
    */
   static of(db: Database): LedgerRecord | null {
-    if (!hasLinks(db, 'main') || shapeOf(db).noTable.length) return null;
+    if (!hasLinks(db, 'main')) return null;
     const record = new LedgerRecord(db, 'main');
+    record.#tables = tablesOf(hasDocuments(db, 'main'));
+    if (shapeOf(db, record.#tables).noTable.length) return null;
     const last = record.#last()?.kind;
     if (last === 'off') return null;
     record.#attach();
@@ -370,6 +487,8 @@ export class LedgerRecord {
    * (`reason` says what was accepted; nothing is put back), or `off`: the
    * table stays, so its links can be read. `record` is the connection's own:
    * null where there is none, as it was off or its table was damaged.
+   * `again` keeps to the tables that it had; `start` takes all; `documents`
+   * leaves open what is.
    */
   static act(
     db: Database,
@@ -381,6 +500,19 @@ export class LedgerRecord {
     // (transactionEnd.ts) doesn't know: so nothing in here may wait.
     return db.transaction(() => {
       record?.settle();
+      if (act === 'documents') {
+        if (!record || record.#tables !== LEDGER_TABLES)
+          throw new Error('There is no record that lacks the documents.');
+        // The link that takes them in may have another shape, by theirs only.
+        if (shapeOf(db, LEDGER_TABLES).shape !== record.#last()?.shape)
+          throw new Error(TABLES_CHANGED);
+        record.#detach();
+        record.#takesDocuments(reason);
+        record.#attach();
+        return record;
+      }
+      const documents =
+        act === 'start' || !hasLinks(db, 'main') || hasDocuments(db, 'main');
       // Another program changed its columns: nothing can be written in it.
       if (!hasLinks(db, 'main'))
         db.exec(`drop table if exists main.${LEDGER_LINK}`);
@@ -389,7 +521,9 @@ export class LedgerRecord {
       const own = record ?? new LedgerRecord(db, 'main');
       own.#link(act === 'off' ? 'off' : 'accepted', [], reason);
       if (record) record.#detach();
-      return act === 'off' ? null : LedgerRecord.start(db, 'main');
+      return act === 'off'
+        ? null
+        : LedgerRecord.start(db, 'main', null, documents);
     })();
   }
 
@@ -407,6 +541,11 @@ export class LedgerRecord {
     this.#link('written', [], what);
   }
 
+  /** Whether this record holds the rows of `table`. */
+  holds(table: string): table is LedgerTable {
+    return (this.#tables as readonly string[]).includes(table);
+  }
+
   /** The owner's last act (`actOf`): null for a file that has none. */
   static lastAct(db: Database): string | null {
     if (!hasLinks(db, 'main')) return null;
@@ -420,7 +559,6 @@ export class LedgerRecord {
     return last ? actOf(last) : null;
   }
 
-  /** Its history, without comparing anything. */
   /** Whether there is any link: read at each look, a record can be taken out. */
   static any(db: Database): boolean {
     return (
@@ -429,8 +567,12 @@ export class LedgerRecord {
     );
   }
 
+  /** Its history, without comparing anything. */
   static history(db: Database): LedgerHistory {
-    const out: LedgerHistory = { state: 'none', acts: [], checks: [] };
+    const out: LedgerHistory = {
+      ...{ state: 'none', documents: false },
+      ...{ acts: [], checks: [] },
+    };
     if (!hasLinks(db, 'main')) return out;
     const all = db
       .prepare(
@@ -441,12 +583,16 @@ export class LedgerRecord {
     for (const { kind, ...l } of all) {
       const told = { ...l, reason: reasonOf(l.reason).reason };
       if (kind === 'checked') out.checks.push(told);
-      // A large ledger's start is many links.
-      else if (kind !== 'start' || before !== 'start') {
-        out.checks = [];
+      // A large ledger's start is many links, the documents' last.
+      else if (
+        !(kind === before || (kind === 'documents' && before === 'start'))
+      ) {
+        // The documents, added later, leave open what is.
+        if (kind !== 'documents') out.checks = [];
         out.acts.push({ kind: kind as LedgerAct['kind'], ...told });
         out.state = kind === 'off' ? 'off' : 'on';
       }
+      if (kind !== 'checked') out.documents = kind === 'documents';
       before = kind;
     }
     // Not a start's: it has all rows of the books.
@@ -459,27 +605,48 @@ export class LedgerRecord {
   }
 
   /** Starts one, with the rows as they are now. Also after it was off. */
-  static start(db: Database, where: Where, reason: string | null = null) {
+  static start(
+    db: Database,
+    where: Where,
+    reason: string | null = null,
+    documents = true
+  ) {
     const record = new LedgerRecord(db, where);
     db.transaction(() => {
       db.exec(tableIn(where));
       const last = record.#last()?.kind;
       if (last && last !== 'off' && last !== 'accepted')
         throw new Error('The ledger record is on already.');
-      let any = false;
-      for (const table of LEDGER_TABLES)
-        for (const rows of piecesOf(db, table)) {
-          any = true;
-          record.#link(
-            'start',
-            rows.map((r) => [table, r, null, r.hash]),
-            reason
-          );
-        }
-      if (!any) record.#link('start', [], reason);
+      record.#takes('start', LEDGER_TABLES, reason);
+      if (documents) record.#takesDocuments(reason);
     })();
     record.#attach();
     return record;
+  }
+
+  #takesDocuments(reason: string | null) {
+    this.#tables = RECORD_TABLES;
+    this.#seen = null;
+    this.#takes('documents', DOCUMENT_TABLES, reason);
+  }
+
+  /** The rows of these tables as they are now. */
+  #takes(
+    kind: 'start' | 'documents',
+    tables: readonly LedgerTable[],
+    reason: string | null
+  ) {
+    let any = false;
+    for (const table of tables)
+      for (const rows of piecesOf(this.db, table)) {
+        any = true;
+        this.#link(
+          kind,
+          rows.map((r) => [table, r, null, r.hash]),
+          reason
+        );
+      }
+    if (!any) this.#link(kind, [], reason);
   }
 
   #last() {
@@ -505,7 +672,7 @@ export class LedgerRecord {
       simple: true,
     }) as number;
     if (this.#seen?.version !== version)
-      this.#seen = { version, shape: shapeOf(this.db) };
+      this.#seen = { version, shape: shapeOf(this.db, this.#tables) };
     return this.#seen.shape;
   }
 
@@ -513,15 +680,16 @@ export class LedgerRecord {
   #attach() {
     this.#detach();
     const { db } = this;
-    for (const t of LEDGER_TABLES) this.#columns[t] = columnsOf(db, t);
-    const most = Math.max(...LEDGER_TABLES.map((t) => this.#columns[t].length));
+    const tables = this.#tables;
+    for (const t of tables) this.#columns[t] = columnsOf(db, t);
+    const most = Math.max(...tables.map((t) => this.#columns[t].length));
     const slots = [...Array(most).keys()].map((i) => `v${i}`);
     // A plain list: with a unique key, the rule for conflicts of the statement
     // that Pacioli runs would hold here too, and could make a posting fail.
     db.exec(
       `create temp table pacioli_reports (op text, tbl integer, ${slots.join()})`
     );
-    LEDGER_TABLES.forEach((table, i) => {
+    tables.forEach((table, i) => {
       const columns = this.#columns[table];
       const put = (op: '+' | '-', from: 'new' | 'old') =>
         `insert into pacioli_reports values ('${op}', ${i}, ${slots
@@ -542,7 +710,11 @@ export class LedgerRecord {
     this.#reports = {
       live: db
         .prepare(
-          `select count(*) from temp.sqlite_master where type = 'trigger' and name in (${LISTED})`
+          `select count(*) from temp.sqlite_master where type = 'trigger' and name in (${triggersOf(
+            tables
+          )
+            .map((n) => `'${n}'`)
+            .join()})`
         )
         .pluck(),
       read: db
@@ -553,7 +725,7 @@ export class LedgerRecord {
   }
 
   #detach() {
-    for (const name of TRIGGERS)
+    for (const name of triggersOf(RECORD_TABLES))
       this.db.exec(`drop trigger if exists temp.${name}`);
     this.db.exec('drop table if exists temp.pacioli_reports');
   }
@@ -564,20 +736,22 @@ export class LedgerRecord {
    */
   settle(reason: string | null = null): number {
     const { live, read, clear } = this.#reports!;
-    if (live.get() !== TRIGGERS.length) throw new LedgerReportsGoneError();
+    if (live.get() !== 3 * this.#tables.length)
+      throw new LedgerReportsGoneError();
     const reports = read.all() as [string, number, ...unknown[]][];
     if (!reports.length) return 0;
 
     // Each row as it was before the first change and after the last.
     const net = new Map<string, Change>();
     for (const [op, tbl, ...values] of reports) {
-      const table = LEDGER_TABLES[tbl];
-      const now = rowRead(this.#columns[table], values);
+      const table = this.#tables[tbl];
+      const now = rowRead(table, this.#columns[table], values);
       const key = `${tbl} ${now.row}`;
       const was = net.get(key);
-      if (op === '+') net.set(key, [table, now, was?.[2] ?? null, now.hash]);
-      else if (was) net.set(key, [table, was[1], was[2], null]);
-      else net.set(key, [table, now, now.hash, null]);
+      if (op === '+')
+        net.set(key, [table, now, was?.[2] ?? null, now.hash, was?.[4]]);
+      else if (was) net.set(key, [table, was[1], was[2], null, was[4]]);
+      else net.set(key, [table, now, now.hash, null, now.draft]);
     }
     const changes = [...net.values()].filter((c) => c[2] !== c[3]);
     if (changes.length)
@@ -588,10 +762,13 @@ export class LedgerRecord {
 
   #link(kind: LinkKind, changes: Change[], reason: string | null) {
     const groups = new Map<string, LinkGroup>();
-    for (const [table, read, before, after] of changes) {
+    for (const [table, read, before, after, was] of changes) {
       const { schemaName, name, date } = read;
-      const key = JSON.stringify([table, schemaName, name, date]);
-      const group = groups.get(key) ?? [table, schemaName, name, date, []];
+      const draft = (after && read.draft ? 1 : 0) + (was ? 2 : 0);
+      const key = JSON.stringify([table, schemaName, name, date, draft]);
+      const place = [table, schemaName, name, date] as const;
+      const group: LinkGroup =
+        groups.get(key) ?? (draft ? [...place, [], draft] : [...place, []]);
       group[4].push([read.row, before, after]);
       groups.set(key, group);
     }
@@ -664,11 +841,13 @@ export class LedgerRecord {
     const changes: Change[] = [];
     for (const rows of piecesOf(this.db, table))
       for (const r of rows) {
-        const was = before.get(r.row)?.hash ?? null;
+        const was = before.get(r.row);
         before.delete(r.row);
-        if (was !== r.hash) changes.push([table, r, was, r.hash]);
+        if (was?.hash !== r.hash)
+          changes.push([table, r, was?.hash ?? null, r.hash, was?.draft]);
       }
-    for (const r of before.values()) changes.push([table, r, r.hash, null]);
+    for (const r of before.values())
+      changes.push([table, r, r.hash, null, r.draft]);
     for (let i = 0; i < changes.length; i += PER_LINK)
       this.#link(
         this.#updating ? 'updating' : 'update',
@@ -682,5 +861,7 @@ type Change = [
   table: LedgerTable,
   read: RowRead,
   before: string | null,
-  after: string | null
+  after: string | null,
+  /** Whether it was a draft before. */
+  was?: 1
 ];

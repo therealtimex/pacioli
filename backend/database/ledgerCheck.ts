@@ -1,5 +1,5 @@
 /**
- * Issue 361: compares the ledger and stock rows with the record of them
+ * Issue 361: compares the rows of the books with the record of them
  * (`ledgerRecord.ts`). It reads only.
  *
  * In steps, so that other requests run between them: it is a generator, and
@@ -7,27 +7,37 @@
  * Pacioli writes meanwhile is read again at the end, in one go, and not while
  * a posting is half done: on the same connection its rows are there before
  * their link is.
+ *
+ * A draft isn't in the books yet: what is changed in it is no finding, nor in
+ * its lines, unless another program made it one or posted it. Nor are the tax
+ * rows of a quote, which has the same table for them.
  */
-import type { Database } from 'better-sqlite3';
+import type { Database, Statement } from 'better-sqlite3';
 import {
   actOf,
   columnsOf,
+  dayIn,
+  DOCUMENT_TABLES,
   groupsOf,
   hasLinks,
   INTERRUPTED,
   LedgerLink,
   LedgerTable,
+  LINES_OF,
+  LinkGroup,
   LEDGER_LINK,
-  LEDGER_TABLES,
+  labelOf,
   linkHash,
   linksIn,
   nameOf,
   piecesOf,
   reasonOf,
+  RECORD_TABLES,
   RowRead,
   rowRead,
   shaOf,
   shapeOf,
+  tablesOf,
   Where,
 } from './ledgerRecord';
 
@@ -79,11 +89,14 @@ export interface CheckOptions {
 
 type Key = string;
 const keyOf = (table: LedgerTable, row: string): Key =>
-  `${LEDGER_TABLES.indexOf(table)} ${row}`;
-const placeOf = (key: Key): [LedgerTable, string] => [
-  LEDGER_TABLES[Number(key[0])],
-  key.slice(2),
-];
+  `${RECORD_TABLES.indexOf(table)} ${row}`;
+const placeOf = (key: Key): [LedgerTable, string] => {
+  const at = key.indexOf(' ');
+  return [RECORD_TABLES[Number(key.slice(0, at))], key.slice(at + 1)];
+};
+const areDocuments = new Set<string | null>(DOCUMENT_TABLES);
+/** Of a document, and without a date of its own. */
+const isLine = (table: LedgerTable) => !!LINES_OF[table];
 
 type Written = Pick<
   Extract<LedgerFinding, { row: string }>,
@@ -91,6 +104,8 @@ type Written = Pick<
 >;
 /** So many links' rows are kept at a time. */
 const PARSED = 32;
+/** So many rows of the record are looked through between two pauses. */
+const AT_ONCE = 5000;
 const hashOf = (f: LedgerFinding, is: string) => shaOf(JSON.stringify([f, is]));
 
 /** Its document and date as Pacioli wrote them, and the date it has now. */
@@ -98,6 +113,15 @@ const movedTo = <T extends { date: string }>(now: string, was: T) => ({
   ...was,
   ...(now === was.date ? {} : { now }),
 });
+
+/** The documents themselves last: their lines are judged by what was before. */
+const inOrder = (groups: LinkGroup[]) =>
+  groups.some(([table, of]) => table === of)
+    ? [
+        ...groups.filter(([table, of]) => table !== of),
+        ...groups.filter(([table, of]) => table === of),
+      ]
+    : groups;
 
 export function* checkLedger(
   db: Database,
@@ -111,10 +135,23 @@ export function* checkLedger(
     findings.push(f);
     asNow.push(hash);
   };
-  /** Each row that the links leave there: its hash, and the link of it. */
-  const kept = new Map<Key, [hash: string, link: number]>();
+  /**
+   * Each row that the links leave there: its hash, the link of it, and whether
+   * the file still has it. By table: one large map takes long to grow.
+   */
+  type Kept = [hash: string, link: number, there?: true];
+  const all = RECORD_TABLES.map(() => new Map<string, Kept>());
+  const rowsIn = (table: LedgerTable) => all[RECORD_TABLES.indexOf(table)];
+  const keptOf = (key: Key) => {
+    const [table, row] = placeOf(key);
+    return rowsIn(table).get(row);
+  };
+  /** The documents that the links leave as drafts. */
+  const drafts = new Set<Key>();
+  let documents = false;
   /** Written since the rows themselves began to be read. */
   const touched = new Set<Key>();
+  let isScanned = false;
   let startedAgain = false;
   let seen = 0;
   let last: LedgerLink | null = null;
@@ -149,7 +186,7 @@ export function* checkLedger(
     .prepare(`select "rows" from ${where}.${LEDGER_LINK} where name = ?`)
     .pluck();
   /** The row's document, as the link that wrote it says. */
-  const written = (key: Key, link: number) => {
+  const written = (key: Key, link: number): Place & Written => {
     let rows = parsed.get(link);
     if (!rows) {
       rows = new Map();
@@ -163,7 +200,98 @@ export function* checkLedger(
     }
     const [table, row] = placeOf(key);
     const none = { schemaName: null, name: null, date: '' };
-    return { table, row, ...(rows.get(key) ?? none) };
+    const of = rows.get(key) ?? none;
+    const date = isLine(table) ? dayOf(of) : of.date;
+    return { table, row, ...of, date };
+  };
+
+  type Of = Pick<Written, 'schemaName' | 'name'>;
+  type Place = { table: LedgerTable; row: string };
+  /** The document itself, where the record has such ones. */
+  const itself = ({ schemaName, name }: Of): Key | null =>
+    documents && areDocuments.has(schemaName) && name !== null
+      ? keyOf(schemaName as LedgerTable, labelOf(name))
+      : null;
+  const inFile = new Map<LedgerTable, Statement>();
+  const fileHas = (key: Key) => {
+    const [table, row] = placeOf(key);
+    let get = inFile.get(table);
+    if (!get) {
+      get = db.prepare(
+        `select date, submitted from main.${table} where name is ?`
+      );
+      inFile.set(table, get);
+    }
+    return get.get(nameOf(row)) as
+      | { date: unknown; submitted: unknown }
+      | undefined;
+  };
+  /** Of a line, which has none: its document's, as Pacioli wrote it. */
+  function dayOf(of: Of): string {
+    const key = itself(of);
+    const was = key && keptOf(key);
+    if (was) return written(key, was[1]).date;
+    return dayNow(of);
+  }
+  function dayNow(of: Of): string {
+    const key = itself(of);
+    const date = key && fileHas(key)?.date;
+    return typeof date === 'string' ? dayIn(date) : '';
+  }
+  /**
+   * The line's document as Pacioli reads it, by `parent` alone: a posted one
+   * of that name before what the row itself says. `now`: as the file has it,
+   * not only the links.
+   */
+  const readAs = (
+    table: LedgerTable,
+    { schemaName: says, name }: Of,
+    now: boolean,
+    posted: Set<Key> | null = null
+  ): { of: Of; is: 'posted' | 'draft' | 'none' } => {
+    let is: 'draft' | 'none' = 'none';
+    if (name !== null)
+      for (const schemaName of LINES_OF[table] ?? []) {
+        const key = keyOf(schemaName, labelOf(name));
+        const has = now && fileHas(key);
+        const had = !!keptOf(key);
+        if (
+          posted?.has(key) ||
+          (had && !drafts.has(key)) ||
+          (has && has.submitted)
+        )
+          return { of: { schemaName, name }, is: 'posted' };
+        if (had || has) is = 'draft';
+      }
+    return { of: { schemaName: says, name }, is };
+  };
+  /** A line of a draft or a quote, that another document has now, as `to`. */
+  const isNewOf = (to: ReturnType<typeof readAs>, key: Key, link: number) => {
+    const of = written(key, link);
+    return (
+      to.is === 'posted' &&
+      (of.name !== to.of.name || of.schemaName !== to.of.schemaName) &&
+      isLine(of.table) &&
+      isOfDraft(of.table, [of], false)
+    );
+  };
+  /**
+   * Whether a line is of drafts only, or of what isn't in the books: `of` are
+   * the document that Pacioli wrote it for, and the one that it has now.
+   */
+  const isOfDraft = (
+    table: LedgerTable,
+    of: Of[],
+    now: boolean,
+    posted: Set<Key> | null = null
+  ): boolean => {
+    let any = false;
+    for (const one of of) {
+      const { is } = readAs(table, one, now, posted);
+      if (is === 'posted' || one.schemaName === null) return false;
+      any ||= is === 'draft' || !areDocuments.has(one.schemaName);
+    }
+    return any;
   };
 
   function* read() {
@@ -174,7 +302,9 @@ export function* checkLedger(
       if (l.kind === 'start' && last && last.kind !== 'start') {
         findings.length = 0;
         asNow.length = 0;
-        kept.clear();
+        for (const rows of all) rows.clear();
+        drafts.clear();
+        documents = false;
         startedAgain = true;
         interrupted = false;
         had = '';
@@ -192,36 +322,76 @@ export function* checkLedger(
       had = triggers.join();
       // The one that begins an update has no rows, and is compared.
       const within = l.kind === 'update' || (l.kind === 'updating' && l.count);
-      if (last && last.shape !== l.shape && !within && l.kind !== 'start')
+      // It is of more tables from here on.
+      const wider = l.kind === 'documents' && last?.kind !== 'documents';
+      documents ||= l.kind === 'documents';
+      if (
+        last &&
+        last.shape !== l.shape &&
+        !within &&
+        !wider &&
+        l.kind !== 'start'
+      )
         found({ what: 'tables', link: l.name });
-      for (const [table, schemaName, name, date, rows] of groups ?? [])
+      // A draft that another program changed, and that is posted here: from
+      // now on it is in the books, with that change.
+      const posted = new Set<Key>();
+      for (const [table, schemaName, , , rows, draft = 0] of groups ?? [])
+        if (table === schemaName && !(draft % 2))
+          for (const [row, , after] of rows)
+            if (after) posted.add(keyOf(table, row));
+      for (const [table, schemaName, name, date, rows, draft = 0] of inOrder(
+        groups ?? []
+      )) {
+        const now = { schemaName, name };
         for (const [row, before, after] of rows) {
           const key = keyOf(table, row);
-          touched.add(key);
-          const was = kept.get(key);
-          const odd = { before: l.name };
-          // Another program deleted it, and its number was used again.
-          if (was && !before)
-            found({
-              what: 'missing',
-              ...written(key, was[1]),
-              ...odd,
-            });
-          else if (was && before !== was[0])
-            found({
-              what: 'changed',
-              ...movedTo(date, written(key, was[1])),
-              ...odd,
-            });
-          else if (!was && before)
-            found({
-              what: 'added',
-              ...{ table, row, schemaName, name, date },
-              ...odd,
-            });
-          if (after) kept.set(key, [after, l.name]);
-          else kept.delete(key);
+          if (isScanned) touched.add(key);
+          const kept = rowsIn(table);
+          const was = kept.get(row);
+          const isDraft = () =>
+            areDocuments.has(table) &&
+            (!isLine(table)
+              ? !posted.has(key) &&
+                (!was || drafts.has(key)) &&
+                (!before || draft >= 2)
+              : isOfDraft(
+                  table,
+                  [
+                    ...(was ? [written(key, was[1])] : []),
+                    ...(before ? [now] : []),
+                  ],
+                  false,
+                  posted
+                ));
+          if (before !== (was?.[0] ?? null) && !isDraft()) {
+            const at = readAs(table, now, false, posted);
+            const day = isLine(table) ? dayOf(at.of) : date;
+            if (!was || isNewOf(at, key, was[1]))
+              found({
+                what: 'added',
+                ...{ table, row, ...at.of, date: day, before: l.name },
+              });
+            // Another program deleted it, and its number was used again.
+            else if (!before)
+              found({
+                what: 'missing',
+                ...written(key, was[1]),
+                before: l.name,
+              });
+            else
+              found({
+                what: 'changed',
+                ...movedTo(day, written(key, was[1])),
+                before: l.name,
+              });
+          }
+          if (after) kept.set(row, [after, l.name]);
+          else kept.delete(row);
+          if (after && draft % 2) drafts.add(key);
+          else drafts.delete(key);
         }
+      }
       interrupted ||= reason === INTERRUPTED;
       lastAct = actOf(l) ?? lastAct;
       seen = l.name;
@@ -246,28 +416,35 @@ export function* checkLedger(
     fits();
     return done('off');
   }
-  const before = shapeOf(db);
+  const before = shapeOf(db, tablesOf(documents));
   if (before.noTable.length) {
     found({ what: 'tables' }, before.shape);
     return done('on');
   }
 
-  touched.clear();
+  isScanned = true;
   startedAgain = false;
   const odd = new Set<Key>();
-  const left = new Set(kept.keys());
-  for (const table of LEDGER_TABLES)
+  const tables = tablesOf(documents);
+  for (const table of tables) {
+    const kept = rowsIn(table);
     for (const rows of piecesOf(db, table)) {
       for (const r of rows) {
-        const key = keyOf(table, r.row);
-        if (kept.get(key)?.[0] !== r.hash) odd.add(key);
-        left.delete(key);
+        const was = kept.get(r.row);
+        if (was) was[2] = true;
+        if (was?.[0] !== r.hash) odd.add(keyOf(table, r.row));
       }
       yield* pause();
     }
+    let n = 0;
+    for (const [row, was] of kept) {
+      if (!was[2]) odd.add(keyOf(table, row));
+      if (++n % AT_ONCE === 0) yield* pause();
+    }
+  }
 
   const one = Object.fromEntries(
-    LEDGER_TABLES.map((table) => {
+    tables.map((table) => {
       const columns = columnsOf(db, table);
       const get = db
         .prepare(
@@ -280,7 +457,7 @@ export function* checkLedger(
         table,
         (row: string): RowRead | null => {
           const values = get.get(nameOf(row)) as unknown[] | undefined;
-          return values ? rowRead(columns, values) : null;
+          return values ? rowRead(table, columns, values) : null;
         },
       ];
     })
@@ -289,25 +466,34 @@ export function* checkLedger(
   const judge = (key: Key): [LedgerFinding, string, string] | null => {
     const [table, row] = placeOf(key);
     const now = one[table](row);
-    const was = kept.get(key);
+    const was = keptOf(key);
+    if (now?.hash === was?.[0]) return null;
+    const had = was && written(key, was[1]);
+    if (
+      areDocuments.has(table) &&
+      (!isLine(table)
+        ? (!was || drafts.has(key)) && (!now || !!now.draft)
+        : isOfDraft(
+            table,
+            [had, now].flatMap((of) => of ?? []),
+            true
+          ))
+    )
+      return null;
+    const at = now && readAs(table, now, true);
+    const day = at && (isLine(table) ? dayNow(at.of) : now.date);
     let f: LedgerFinding;
-    if (now && !was) {
-      const { schemaName, name, date } = now;
-      f = { what: 'added', table, row, schemaName, name, date };
-    } else if (was && now?.hash !== was[0])
-      f = now
-        ? { what: 'changed', ...movedTo(now.date, written(key, was[1])) }
-        : { what: 'missing', ...written(key, was[1]) };
-    else return null;
+    if (at && (!had || isNewOf(at, key, was[1])))
+      f = { what: 'added', table, row, ...at.of, date: day! };
+    else if (at) f = { what: 'changed', ...movedTo(day!, had!) };
+    else f = { what: 'missing', ...had! };
     return [f, now?.hash ?? '', hashOf(f, now?.hash ?? '')];
   };
   // Another program can have changed every row. Those of one link follow each
   // other, so that it is read once.
-  const linkOf = (key: Key) => kept.get(key)?.[1] ?? 0;
+  const linkOf = (key: Key) => keptOf(key)?.[1] ?? 0;
   const judged = new Map<Key, ReturnType<typeof judge>>();
-  for (const key of [...new Set([...odd, ...left])].sort(
-    (a, b) => linkOf(a) - linkOf(b)
-  )) {
+  for (const key of [...odd].sort((a, b) => linkOf(a) - linkOf(b))) {
     judged.set(key, judge(key));
     yield* pause();
   }
@@ -321,7 +507,7 @@ export function* checkLedger(
   for (const key of startedAgain ? [...judged.keys()] : touched)
     if (judged.has(key)) judged.set(key, judge(key));
   for (const f of judged.values()) if (f) found(...f);
-  const { triggers, made, shape } = shapeOf(db);
+  const { triggers, made, shape } = shapeOf(db, tablesOf(documents));
   if (triggers.length) found({ what: 'triggers', triggers }, made);
   if (shape !== (last as LedgerLink).shape) found({ what: 'tables' }, shape);
   return done('on');

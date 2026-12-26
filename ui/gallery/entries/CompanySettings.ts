@@ -1,9 +1,11 @@
 import { h } from 'vue';
 import CompanySettings from '../../src/components/CompanySettings.vue';
 import type { ApprovalSettings } from '../../src/lib/api';
+import type { BooksCheckView } from '../../src/lib/booksCheck';
 import { as, SIGNED_IN } from '../as';
 import { answered, refused, views, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
+import { SETTINGS_VIEW } from '../sample/settingsView';
 import { defineEntry } from '../types';
 
 /**
@@ -21,11 +23,33 @@ const SETTINGS = {
     agentDraftsFor: null,
   } as ApprovalSettings,
 };
+/** Issue 361: its line then asks for a copy of the data folder first. */
+const NEVER_ON: BooksCheckView = {
+  state: 'never',
+  since: null,
+  documentsSince: null,
+  acts: [],
+  running: false,
+  checkedAt: null,
+  failedAt: null,
+  lastClean: null,
+  foundAt: null,
+  count: 0,
+  unnamed: false,
+  documents: [],
+  months: [],
+  undated: false,
+  other: [],
+  end: { since: null, findings: [] },
+  interrupted: false,
+  seen: '',
+};
 const READY: Answers = {
   approvalSettings: SETTINGS,
   approverActions: { count: 0, actions: [] },
+  booksChanged: { booksCheck: NEVER_ON },
   credentials: { credentials: [] },
-  view: views({}),
+  view: views({ settings: { settingsView: SETTINGS_VIEW } }),
 };
 const company = (answers: Answers) => () =>
   as(SIGNED_IN.owner, () => answered(answers, () => h(CompanySettings)));

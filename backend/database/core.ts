@@ -21,8 +21,8 @@ import { createPrivateDbFile, restrictDbFiles } from './fileMode';
 import { checkLedger, LedgerChecked } from './ledgerCheck';
 import {
   actInSettings,
-  isLedgerTable,
   LedgerRecord,
+  RECORD_TABLES,
   LEDGER_LINK,
   OwnerAct,
 } from './ledgerRecord';
@@ -219,6 +219,16 @@ export default class DatabaseCore extends DatabaseBase {
     await this.knex!.destroy();
   }
 
+  /**
+   * For a patch: all of `write` or nothing. In the transaction that the patch
+   * runs in, if it does (runPatch.ts), or in one of its own.
+   */
+  async asOne<T>(write: (knex: Knex) => Promise<T>): Promise<T> {
+    return this.transaction!.open
+      ? await write(this.knex!)
+      : await this.knex!.transaction(write);
+  }
+
   /** Issue 361: before the transaction of such an act. */
   beforeLedgerAct() {
     LedgerRecord.reportsInMemory(this.connection!);
@@ -280,10 +290,12 @@ export default class DatabaseCore extends DatabaseBase {
    * `rename`, are only for code that the server runs in its write queue, as
    * `withDbTransaction` is (models/dbTransaction.ts).
    */
-  async #recorded<T>(writesRows: boolean, write: () => Promise<T>): Promise<T> {
+  async #recorded<T>(
+    tables: readonly string[],
+    write: () => Promise<T>
+  ): Promise<T> {
     if (
-      !writesRows ||
-      !this.ledgerRecord ||
+      !tables.some((table) => this.ledgerRecord?.holds(table)) ||
       this.transaction!.open ||
       this.connection!.inTransaction
     )
@@ -331,14 +343,7 @@ export default class DatabaseCore extends DatabaseBase {
       await this.#createTable(schemaName);
     }
 
-    for (const config of alter) {
-      const { schemaName } = config;
-      if (this.ledgerRecord && isLedgerTable(schemaName))
-        await this.ledgerRecord.whileAltered(schemaName, 'columns', () =>
-          this.#alterWhole(config)
-        );
-      else await this.#alterWhole(config);
-    }
+    for (const config of alter) await this.#alterWhole(config);
     await this.#createIndexes();
 
     if (!hasSingleValueTable) {
@@ -440,7 +445,7 @@ export default class DatabaseCore extends DatabaseBase {
     schemaName: string,
     fieldValueMap: FieldValueMap
   ): Promise<FieldValueMap> {
-    return await this.#recorded(isLedgerTable(schemaName), () =>
+    return await this.#recorded([schemaName], () =>
       this.#insert(schemaName, fieldValueMap)
     );
   }
@@ -555,7 +560,7 @@ export default class DatabaseCore extends DatabaseBase {
     const builder = this.knex!(schemaName);
     this.#applyFiltersToBuilder(builder, filters);
     return await this.#recorded(
-      isLedgerTable(schemaName),
+      [schemaName],
       async () => await builder.delete()
     );
   }
@@ -601,9 +606,9 @@ export default class DatabaseCore extends DatabaseBase {
      * TODO: rename all links
      * TODO: rename in childtables
      */
-    // SQLite writes the new name into the ledger rows that link to it.
+    // SQLite writes the new name into the rows that link to it, whichever.
     await this.#recorded(
-      true,
+      RECORD_TABLES,
       async () =>
         await this.knex!(schemaName)
           .update({ name: newName })
@@ -612,7 +617,7 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async update(schemaName: string, fieldValueMap: FieldValueMap) {
-    await this.#recorded(isLedgerTable(schemaName), () =>
+    await this.#recorded([schemaName], () =>
       this.#update(schemaName, fieldValueMap)
     );
   }
@@ -630,9 +635,7 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async delete(schemaName: string, name: string) {
-    await this.#recorded(isLedgerTable(schemaName), () =>
-      this.#delete(schemaName, name)
-    );
+    await this.#recorded([schemaName], () => this.#delete(schemaName, name));
   }
 
   async #delete(schemaName: string, name: string) {
@@ -716,7 +719,7 @@ export default class DatabaseCore extends DatabaseBase {
     }
 
     const names = tableNames;
-    await this.#recorded(names.some(isLedgerTable), async () => {
+    await this.#recorded(names, async () => {
       for (const name of names) await this.knex!(name).del();
     });
   }
@@ -923,12 +926,19 @@ export default class DatabaseCore extends DatabaseBase {
 
   /**
    * All of it or nothing, so that no stop leaves the file without the table
-   * (cutUpdate.ts). SQLite takes no notice of the PRAGMA in a transaction.
+   * (cutUpdate.ts), or with rows that the record (issue 361) doesn't know.
+   * SQLite takes no notice of the PRAGMA in a transaction.
    */
   async #alterWhole(config: AlterConfig) {
     await this.knex!.raw('PRAGMA foreign_keys=OFF');
     try {
-      await this.knex!.transaction((trx) => this.#alterTable(config, trx));
+      await this.knex!.transaction((trx) => {
+        const { schemaName } = config;
+        const alter = () => this.#alterTable(config, trx);
+        return this.ledgerRecord?.holds(schemaName)
+          ? this.ledgerRecord.whileAltered(schemaName, 'columns', alter)
+          : alter();
+      });
     } finally {
       await this.knex!.raw('PRAGMA foreign_keys=ON');
     }

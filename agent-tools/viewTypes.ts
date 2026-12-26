@@ -4473,7 +4473,7 @@ export interface CompanyCopyView {
   waitsFor?: 'keys' | 'passkeys';
 }
 
-/** Issue 361: a document whose ledger or stock rows changed outside Pacioli. */
+/** Issue 361: a document that was changed outside Pacioli, or its rows. */
 export interface ChangedOutside {
   /** Null: rows that name no document. */
   schemaName: string | null;
@@ -4489,7 +4489,8 @@ export interface ChangedOutside {
   first: string;
   /** `backAgain`: found by an earlier check, and as before now. */
   what: ('changed' | 'missing' | 'added' | 'backAgain')[];
-  rows: ('ledger' | 'stock')[];
+  /** Of a document: itself, its lines (what a payment pays too), its tax. */
+  rows: ('document' | 'lines' | 'tax' | 'ledger' | 'stock')[];
   /** When a check first found it (ISO, UTC). */
   since: string;
   /** The check before that one, which didn't find it. */
@@ -4534,7 +4535,8 @@ export interface EndFinding {
 }
 
 export interface BooksCheckAct {
-  what: 'on' | 'again' | 'off';
+  /** `documents`: added to a record that had only the ledger and stock. */
+  what: 'on' | 'documents' | 'again' | 'off';
   at: string;
   by: string | null;
   reason: string | null;
@@ -4549,6 +4551,12 @@ export interface BooksCheckView {
   state: 'never' | 'on' | 'off';
   /** On: the rows count as they were then. */
   since: string | null;
+  /**
+   * On: since when the documents are recorded too, not only their ledger and
+   * stock rows. Null: they aren't, in a record from before v0.4.70, until the
+   * owner adds them.
+   */
+  documentsSince: string | null;
   /** All of the owner's acts, the latest first. */
   acts: BooksCheckAct[];
   running: boolean;
@@ -4594,6 +4602,8 @@ export interface ChangedOutsideMore extends ChangedOutside {
 export interface BooksCheckPage extends BooksCheckView {
   /** The oldest Pacioli that opens the company once the record was on. */
   needs: string;
+  /** Bytes: only where the disk may be too small for what the owner can turn on. */
+  space?: { more: number; free: number };
   /** The last closed day. */
   lockDate: string | null;
   /** The record can't be started again in it; the file can be accepted. */

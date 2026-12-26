@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
  * Issue 361: what the last check found that Pacioli didn't write, and the
- * owner's acts on the record of the ledger rows (GET and POST
+ * owner's acts on the record of documents and ledger rows (GET and POST
  * /api/books-check). In this order: the result, with what it doesn't show
  * beside it; the documents; what to do; the acts; what isn't noticed at all.
  *
  * - That the company file may not be the one Pacioli wrote last has steps of
  *   its own, and accepting comes last there: until then Home and the returns
  *   say that figures may be missing.
+ * - A record from before v0.4.70 has no documents: the page offers them, once.
+ *   It isn't done with the update, as older versions then refuse the file.
  * - "Not finished" and "not known" are never said as "nothing found".
  * - Accepting names every document again, puts nothing back, and is refused
  *   when something else was found meanwhile: then the new list stands here.
@@ -19,6 +21,7 @@ import {
   endWords,
   foundWords,
   isOnlyEnd,
+  mayDiffer,
   RECORD_REFUSALS,
   reasonOf,
   resultOf,
@@ -32,6 +35,7 @@ import { num, when } from '../lib/format';
 import { errorWords } from '../lib/pageState';
 import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t, tn } from '../lib/session';
+import { sizeParts } from '../lib/sources';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import BooksChangedList from './BooksChangedList.vue';
@@ -50,8 +54,7 @@ import Textarea from './ui/Textarea.vue';
 
 const STEPS = [1, 2, 3, 4, 5, 6, 7];
 const OLDER_STEPS = [1, 2, 3, 4, 5, 6, 7, 8];
-const LIMITS =
-  'documents masters settings folder computer writes knows agent'.split(' ');
+const LIMITS = 'masters settings folder computer writes knows agent'.split(' ');
 /** Of the names in the question before accepting. */
 const NAMED = 20;
 
@@ -87,6 +90,24 @@ const acceptsFile = computed(
     !!view.value?.end.findings.length &&
     (view.value.state !== 'on' || !!view.value.readOnlyCopy)
 );
+/** On, and without the documents: they can be added. */
+const offers = computed(
+  () =>
+    view.value?.state === 'on' &&
+    !view.value.documentsSince &&
+    !view.value.readOnlyCopy &&
+    !view.value.other.includes('recordGone')
+);
+/** Not said by a record without the documents: it doesn't know them. */
+const differ = computed(
+  () => !!view.value?.documentsSince && view.value.documents.some(mayDiffer)
+);
+const limits = computed(() => [
+  view.value?.state === 'on' && !view.value.documentsSince
+    ? 'documents'
+    : 'drafts',
+  ...LIMITS,
+]);
 const offAct = computed(() =>
   view.value?.state === 'off' ? view.value.acts[0] ?? null : null
 );
@@ -171,6 +192,26 @@ async function send() {
   }
 }
 
+/** Before either act that older versions refuse the file after. */
+const beforehand = computed(() => {
+  const v = view.value!;
+  const size = (bytes: number) => {
+    const { value, unit } = sizeParts(bytes);
+    return `${num(value)} ${t(unit)}`;
+  };
+  return [
+    t('booksCheck.does.version', { version: v.needs }),
+    t('booksCheck.does.copy'),
+    ...(v.space
+      ? [
+          t('booksCheck.does.space', {
+            free: size(v.space.free),
+            more: size(v.space.more),
+          }),
+        ]
+      : []),
+  ];
+});
 /** What the act does, one line each, said before it is confirmed. */
 const does = computed<string[]>(() => {
   const v = view.value;
@@ -214,13 +255,20 @@ const does = computed<string[]>(() => {
   switch (act.value) {
     case 'on':
       return [
-        t('booksCheck.does.version', { version: v.needs }),
-        t('booksCheck.does.copy'),
+        ...beforehand.value,
         t('booksCheck.does.from'),
         ...(offAct.value
           ? [t('booksCheck.does.gap', { at: when(offAct.value.at) })]
           : []),
         ...accepted,
+      ];
+    case 'documents':
+      return [
+        ...beforehand.value,
+        t('booksCheck.does.documents'),
+        ...(isOpen.value
+          ? [t('booksCheck.does.documentsOpen'), t('booksCheck.does.offOpen')]
+          : []),
       ];
     case 'off':
       return [
@@ -321,7 +369,24 @@ const does = computed<string[]>(() => {
           <p class="font-semibold">
             {{ t('booksCheck.clean', { since: when(view.since) }) }}
           </p>
-          <p>{{ t('booksCheck.notReturn') }}</p>
+          <p
+            v-if="view.documentsSince"
+            class="font-semibold"
+            data-test="books-check-clean-documents"
+          >
+            {{
+              t('booksCheck.cleanDocuments', {
+                since: when(view.documentsSince),
+              })
+            }}
+          </p>
+          <p>
+            {{
+              view.documentsSince
+                ? t('booksCheck.notReturnAll')
+                : t('booksCheck.notReturn')
+            }}
+          </p>
         </template>
         <p v-if="view.checkedAt" class="text-sm text-text-muted">
           {{ t('booksCheck.checkedAt', { at: when(view.checkedAt) }) }}
@@ -439,6 +504,9 @@ const does = computed<string[]>(() => {
         <ol class="list-decimal space-y-1 pl-5">
           <li v-for="n in STEPS" :key="n">{{ t(`booksCheck.todo.${n}`) }}</li>
         </ol>
+        <p v-if="differ" data-test="books-check-differ">
+          {{ t('booksCheck.differ') }}
+        </p>
         <p>{{ t('booksCheck.noRepair') }}</p>
       </Card>
       <Button
@@ -456,12 +524,28 @@ const does = computed<string[]>(() => {
         >{{ t('booksCheck.act.accept') }}</Button
       >
 
+      <Card
+        v-if="offers"
+        class="space-y-2 p-4 sm:p-6"
+        data-test="books-check-offer"
+      >
+        <h2 class="font-semibold text-lg">{{ t('booksCheck.documents') }}</h2>
+        <p>{{ t('booksCheck.documents.text') }}</p>
+        <p>{{ t('booksCheck.does.copy') }}</p>
+        <Button
+          variant="outline"
+          data-test="books-check-add-documents"
+          @click="ask('documents')"
+          >{{ t('booksCheck.act.documents') }}</Button
+        >
+      </Card>
+
       <SettingsGroup
         id-base="books-check-limits"
         :title="t('booksCheck.limits')"
       >
         <ul class="list-disc space-y-1 p-4 pl-9 text-sm sm:p-6 sm:pl-11">
-          <li v-for="l in LIMITS" :key="l">
+          <li v-for="l in limits" :key="l">
             {{ t(`booksCheck.limits.${l}`) }}
           </li>
         </ul>
@@ -507,9 +591,14 @@ const does = computed<string[]>(() => {
         @click="ask('off')"
         >{{ t('booksCheck.act.off') }}</Button
       >
-      <Button v-else data-test="books-check-turn-on" @click="ask('on')">{{
-        t('booksCheck.act.on')
-      }}</Button>
+      <div v-else class="space-y-2">
+        <p data-test="books-check-beforehand">
+          {{ t('booksCheck.does.copy') }}
+        </p>
+        <Button data-test="books-check-turn-on" @click="ask('on')">{{
+          t('booksCheck.act.on')
+        }}</Button>
+      </div>
     </div>
 
     <Dialog

@@ -2,7 +2,7 @@
  * An update of the tables that was cut off (a power cut, a kill).
  *
  * To give a table another shape, Pacioli fills a new one, `__SalesInvoice`,
- * drops `SalesInvoice` and gives the new one its name. Until v0.4.68 these
+ * drops `SalesInvoice` and gives the new one its name. Up to v0.4.68 these
  * were three steps: cut off before the last, the table was gone, Pacioli made
  * an empty one at the next start, and the next such update deleted the rows
  * for good. Now all of it is one transaction (core.ts), and what an older
@@ -204,7 +204,11 @@ function look(file: string, tell?: (words: string) => void): TakenBack[] {
           said.push(
             hasAll
               ? `the leftover table ${leftover} is deleted: all of its ${rows} rows are in ${table}`
-              : `the leftover table ${leftover} stays: ${missing} of its ${rows} rows aren't in ${table} just so, which went on after it`
+              : `the leftover table ${leftover} stays: ${
+                  missing
+                    ? `${missing} of its ${rows} rows aren't in ${table} just so, which went on after it`
+                    : `it has a column that ${table} has not`
+                }`
           );
           return [];
         })

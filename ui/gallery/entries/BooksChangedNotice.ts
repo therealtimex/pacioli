@@ -22,6 +22,7 @@ const doc = (
 const FOUND: BooksCheckView = {
   state: 'on',
   since: '2026-01-03T08:00:00.000Z',
+  documentsSince: '2026-01-03T08:00:00.000Z',
   acts: [
     {
       what: 'on',

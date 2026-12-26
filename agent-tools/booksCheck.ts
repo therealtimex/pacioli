@@ -1,6 +1,6 @@
 /**
- * Issue 361: whether another program changed ledger or stock rows in the
- * company file: the check against Pacioli's own record of them
+ * Issue 361: whether another program changed documents, ledger or stock rows
+ * in the company file: the check against Pacioli's own record of them
  * (backend/database/ledgerRecord.ts), run beside the other requests, and what
  * is told of it. The owner's acts are in ledgerRecordActs.ts.
  *
@@ -11,6 +11,8 @@
  *   when the row is as before by then.
  */
 import { createHash } from 'crypto';
+import { statSync } from 'fs';
+import { dirname } from 'path';
 import type {
   LedgerChecked,
   LedgerFinding,
@@ -27,7 +29,8 @@ import { AgentToolError } from './errors';
 import { afterThisAct, serialized } from './invoke';
 import { moneyToString } from './money';
 import { endOf, noteEnd } from './ledgerEnd';
-import { LEDGER_NEED } from './needVersion';
+import { DOCUMENTS_NEED } from './needVersion';
+import { booksFileOf, freeBytesOf } from './whatif/registry';
 import type {
   BooksChanged,
   BooksCheckAct,
@@ -224,6 +227,10 @@ export async function booksState(fyo: Fyo): Promise<{
   const act = await settingOf(fyo);
   const last = lastOf(fyo, history, act);
   const start = [...acts].reverse().find((a) => a.kind === 'start');
+  // By the owner, to one that had none.
+  const added = acts
+    .slice(start ? acts.indexOf(start) : 0)
+    .find((a) => a.kind === 'documents');
   // The settings say that there is one: this is known before any check.
   const gone = !!act && state === 'none';
   const found = last?.found ?? null;
@@ -271,6 +278,8 @@ export async function booksState(fyo: Fyo): Promise<{
   const view: BooksCheckView = {
     state: act || state !== 'none' ? (state === 'off' ? 'off' : 'on') : 'never',
     since: state === 'on' ? start?.at ?? null : null,
+    documentsSince:
+      state === 'on' && history.documents ? (added ?? start)?.at ?? null : null,
     acts: actsOf(acts),
     running: running.has(fyo),
     checkedAt,
@@ -293,6 +302,12 @@ export async function booksState(fyo: Fyo): Promise<{
 export const booksCheck = async (fyo: Fyo): Promise<BooksCheckView> =>
   (await booksState(fyo)).view;
 
+const ACT_IS = {
+  start: 'on',
+  documents: 'documents',
+  accepted: 'again',
+  off: 'off',
+} as const;
 /** One entry for each act: accepting is followed by a start. */
 function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
   return acts
@@ -300,7 +315,7 @@ function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
     .map((a) => {
       const { by = null, reason = null, open } = toldOf(a);
       return {
-        what: a.kind === 'off' ? 'off' : a.kind === 'accepted' ? 'again' : 'on',
+        what: ACT_IS[a.kind],
         at: a.at,
         by,
         reason,
@@ -349,8 +364,25 @@ export async function booksCheckPage(fyo: Fyo): Promise<BooksCheckPage> {
     documents,
     lockDate,
     ...(readOnly ? { readOnlyCopy: true } : {}),
-    needs: LEDGER_NEED,
+    needs: DOCUMENTS_NEED,
+    ...(view.documentsSince ? {} : { space: spaceFor(fyo) }),
   };
+}
+
+/**
+ * Only where it may be too little: the rows' first entries take up to half as
+ * much as the file, and as much again until they are in it.
+ */
+function spaceFor(fyo: Fyo): BooksCheckPage['space'] {
+  try {
+    const file = booksFileOf(fyo);
+    const more = Math.ceil(statSync(file).size / 2);
+    const free = freeBytesOf(dirname(file));
+    return free < 3 * more ? { more, free } : undefined;
+  } catch {
+    // Not in a file, or this system doesn't say.
+    return undefined;
+  }
 }
 
 async function outOfBalance(
@@ -570,6 +602,14 @@ async function gather(findings: LedgerFinding[]): Promise<Gathered> {
   };
 }
 
+/** Which part of its document a row is. */
+function partOf({ table, schemaName }: RowFound): ChangedOutside['rows'][0] {
+  if (table === 'AccountingLedgerEntry') return 'ledger';
+  if (table === 'StockLedgerEntry') return 'stock';
+  if (table === 'TaxSummary') return 'tax';
+  return table === schemaName ? 'document' : 'lines';
+}
+
 /** One document of all its rows that were found. */
 function documentOf(
   { rows, date }: FoundOfOne,
@@ -588,13 +628,7 @@ function documentOf(
     // Also a day that an earlier check found it on: it isn't explained yet.
     first: earliest([...was, ...is, ...(known ? [known.first] : [])]),
     what: [...new Set(rows.map((f) => f.what))],
-    rows: [
-      ...new Set(
-        rows.map((f) =>
-          f.table === 'StockLedgerEntry' ? ('stock' as const) : 'ledger'
-        )
-      ),
-    ],
+    rows: [...new Set(rows.map((f) => partOf(f)))],
     since: known?.since ?? at,
     ...(known
       ? known.without && { without: known.without }
@@ -775,8 +809,10 @@ export async function openAtClosing(
 /* ---- what the agent is told ---- */
 
 /** Said with every result, also with an empty one. */
-export const NOT_PROVEN = [
-  'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right.',
+export const notProven = (withDocuments: boolean): string[] => [
+  withDocuments
+    ? "It looks at documents (invoices, bills, payments, journal entries, goods received and sent, stock movements, with their lines and tax) and at their ledger and stock rows. Drafts and attached files aren't compared. It doesn't show that a return is right: a document that was entered wrongly is no finding."
+    : 'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right. The owner can have them recorded as well, on the page Changes outside Pacioli.',
   'Nor are accounts, tax rates, customers, suppliers, bank lines, the period lock and the settings, or a supplier’s bank account kept in an address, a note or a file.',
   "It doesn't notice when the whole data folder was put back from a backup, a company file that was changed on another computer, somebody who can write in Pacioli's data folder, or somebody who knows how the record is made and adds an entry to both.",
 ];

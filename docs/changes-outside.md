@@ -1,19 +1,24 @@
 # Changes outside Pacioli
 
-A company's books are one file. Any program on the computer that may write in that folder can change it: an older Pacioli, Frappe Books, a repair, a script, an agent. Pacioli's rules hold only for what is done through Pacioli. From version 0.4.67 on it can notice such a change to the ledger afterwards (issue 361).
+A company's books are one file. Any program on the computer that may write in that folder can change it: an older Pacioli, Frappe Books, a repair, a script, an agent. Pacioli's rules hold only for what is done through Pacioli. From version 0.4.67 on it can notice such a change to the ledger afterwards, and from version 0.4.70 on to the documents themselves too (issue 361).
 
 It is off until the owner turns it on: Settings, **Changes outside Pacioli**.
 
 ## Before you turn it on
 
-1. **Stop Pacioli and copy its whole data folder.** Pacioli before version 0.4.67 can't open the company any more once the record was on, also after you turn it off. That copy is the only way back to an older version.
-2. The rows count as they are at that moment. A change made before isn't noticed.
+1. **Stop Pacioli and copy its whole data folder.** Don't open the company with Pacioli before version 0.4.70 any more once the record was on, also after you turn it off. Version 0.4.55 and later refuse to. Older ones open it and can write in it without the record. That copy is the only way back to an older version.
+2. The company file gets larger, by up to half. The page says so beforehand when the disk has little room.
+3. The rows count as they are at that moment. A change made before isn't noticed.
+
+**On already, since version 0.4.67 or later?** Then the record has the ledger and stock rows only, and goes on like that after the update. The page offers **Add the documents to the record**. That is a step of the owner's, because the company must not be opened with a version before 0.4.70 afterwards: stop Pacioli and copy the data folder first here too. The documents count from then on as they are at that moment. What is open stays open, but first compare the documents named there with their approval: what was changed in them before that step isn't reported.
 
 ## What it does
 
-- Pacioli keeps a record beside the ledger and stock rows: what was added, changed or taken out, and by which of its own postings. Each entry is tied to the one before it.
+- Pacioli keeps a record beside the rows of the books: the documents (invoices, bills, payments, journal entries, goods received and sent, stock movements), with their lines and tax, the documents that an entry is linked to, and their ledger and stock rows. It has what was added, changed or taken out, and by which of its own postings. Each entry is tied to the one before it.
 - It compares every row with the record soon after each start, once a day, when you press **Compare now**, and before a period is closed or the record is turned off. That runs beside your work.
-- What it finds is named by document: which one, its date, the date that stands there now if that is another, whether a row was changed, added or is missing, whether debit and credit still match, and what was approved. Rows that name no document are one finding.
+- Renaming a customer, a supplier or an item changes each document that names it, so each gets an entry in the record. For one that tens of thousands of documents name, that takes seconds instead of a fraction of one (65,000 documents: 2.5 s instead of 0.2 s), and other work waits meanwhile.
+- What it finds is named by document: which one, its date, the date that stands there now if that is another, which part of it (the document itself, its lines, its tax, its ledger or stock rows), whether a row was changed, added or is missing, whether debit and credit still match, and what was approved. Rows that name no document are one finding. It can't say what stood there before: the approval beside it shows what was approved.
+- **A draft isn't in the books yet,** so what is changed in it is no finding as long as it is a draft. When Pacioli posts it, what another program changed in it since Pacioli last saved it is named. A draft that another program posted is a finding too, and so is a posted document that was made a draft. An approval holds only for what was approved: a draft that was changed afterwards isn't posted by it.
 - A change concerns every period from the earliest of its days on: an entry that was moved from March to January is said for January too. A row without a usable date concerns every period.
 - A finding stays open until the owner has accepted it, also when the row is as before again. Opening the page doesn't take it away. While it is open, it stands on Home, on Month end, on the statements (trial balance, balance sheet, profit and loss, cash flow, changes in equity, the statutory forms) and on the returns and the lists behind them: VAT, GST, income tax of companies and persons, contractor tax, revenue tax, a household's books, payroll taxes, Schedule C, Forms 1065, 1099, 1120 and 1120-S. Other pages, such as the ledger, don't say it. Somebody who may only look sees the list there too. The agent hears it with every answer.
 - **Closing a period** is still the owner's decision. Pacioli refuses only when something was found that the page hadn't shown yet. What was open is kept with the closing, by name. A delegate can't close over an open finding. In books with several hundred thousand rows the comparison before closing takes a few seconds, and the page says so.
@@ -22,7 +27,7 @@ It is off until the owner turns it on: Settings, **Changes outside Pacioli**.
 
 ## When something was found
 
-The page lists the steps. In short: keep a copy of the file as it is now and of the last backup without a finding. Don't cancel or correct the documents yet. Ask who had access. Compare with the approval, the backup or the paper document. For a return, ask your accountant. Pacioli can't put the old figures back.
+The page lists the steps. In short: keep a copy of the file as it is now and of the last backup without a finding. Don't cancel or correct the documents yet. Ask who had access. Compare with the approval, the backup, the e-invoice or the paper document. The document and its ledger rows can differ now: the VAT return uses both, the statements go by the ledger, so one of them can be right and the other wrong. For a return, ask your accountant. Pacioli can't put the old figures back.
 
 Then **Accept and start the record again**. That changes no figure: the rows count as they are now. It is refused when anything else was changed since you looked, also a second change to the same row. Turning the record on again after it was off accepts what was open in the same way. What was changed while it was off isn't known. Turning the record on or off and accepting need the owner, a reason and, where the company has passkeys, a passkey. An agent can do none of them, nor can a delegate. Each is in the approver log.
 
@@ -58,7 +63,9 @@ If the notes can't be written, as in a folder that is full, postings go on, and 
 
 ## What it doesn't notice
 
-- Invoices, bills and entries themselves: their dates, lines, tax and what is still owed. The VAT return uses them, so "nothing found" doesn't show that a return is right.
+- That a document was entered wrongly in Pacioli, or not at all. So "nothing found" doesn't show that a return is right.
+- In a record from before version 0.4.70, until you add them: invoices, bills and entries themselves, with their dates, lines, tax and what is still owed.
+- Drafts, and a file that is attached to a document. Nor which source files a document names as its evidence, which coupons and pricing rules, and how often a coupon was used.
 - Accounts, tax rates, customers, suppliers, bank lines and files. Pacioli has no field for a supplier's bank account: where you keep one, in an address, a note or a file, a change isn't noticed.
 - Until when the books are closed, and the tax settings.
 - **The whole data folder put back from a backup:** the note in it is as old as the file. So after that, compare as in step 5.
@@ -74,4 +81,4 @@ A copy of the file has the record too, and goes on from there. In a copy that is
 
 ## Routes
 
-The owner's: `GET /api/books-check`; `POST /api/books-check/run`; `/on`, `/off` and `/again`, each with `{"approverId","reason"}`, and `/again` with `seen` as `GET` gave it (`/on` too, while something is open); `/accept`, with `seen` too, for a company file that isn't the one Pacioli wrote last. `end` in the answer has these findings and since when the end is known. For whoever may look at the books: `GET /api/view/books-check`. The agent's tool is `get_books_check`.
+The owner's: `GET /api/books-check`; `POST /api/books-check/run`; `/on`, `/documents` (adds them to a record without them), `/off` and `/again`, each with `{"approverId","reason"}`, and `/again` with `seen` as `GET` gave it (`/on` too, while something is open); `/accept`, with `seen` too, for a company file that isn't the one Pacioli wrote last. `end` in the answer has these findings and since when the end is known. For whoever may look at the books: `GET /api/view/books-check`. The agent's tool is `get_books_check`.

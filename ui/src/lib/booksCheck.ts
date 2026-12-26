@@ -1,6 +1,6 @@
 /**
- * Issue 361: whether ledger or stock rows were changed outside Pacioli, in
- * the pages' words (agent-tools/booksCheck.ts has the rules).
+ * Issue 361: whether documents, ledger or stock rows were changed outside
+ * Pacioli, in the pages' words (agent-tools/booksCheck.ts has the rules).
  */
 import type {
   BooksCheckPage,
@@ -20,7 +20,7 @@ export type {
   ChangedOutside,
   EndFinding,
 };
-export type RecordAct = 'on' | 'off' | 'again' | 'accept';
+export type RecordAct = 'on' | 'documents' | 'off' | 'again' | 'accept';
 
 /** Open, and of a day by `upTo` or before; all that is open without it. */
 export function openUpTo(
@@ -77,9 +77,28 @@ export const endWords = (e: EndFinding): string =>
         until: e.until ? when(e.until) : '?',
       });
 export const whatWords = (d: ChangedOutside): string =>
-  `${d.what.map((w) => t(`booksCheck.what.${w}`)).join(', ')} (${d.rows
-    .map((r) => t(`booksCheck.rows.${r}`))
+  `${d.what
+    .map((w) => t(`booksCheck.what.${w}`))
+    .map((w, i) => (i ? w.toLocaleLowerCase() : w))
+    .join(', ')} (${d.rows
+    .map((r) =>
+      t(
+        `booksCheck.rows.${
+          r === 'lines' && d.schemaName === 'Payment' ? 'pays' : r
+        }`
+      )
+    )
     .join(', ')})`;
+/** One of the two was changed, the document or its ledger rows, not both. */
+export const mayDiffer = (d: ChangedOutside): boolean => {
+  const { rows, schemaName, what } = d;
+  if (!schemaName || what.every((w) => w === 'backAgain')) return false;
+  const has = (...parts: ChangedOutside['rows']) =>
+    parts.some((p) => rows.includes(p));
+  const inLedger =
+    has('ledger') || (schemaName === 'StockMovement' && has('stock'));
+  return has('document', 'lines', 'tax') !== inLedger;
+};
 /** The day that Pacioli wrote, and the one that stands there now. */
 export function dateWords(d: ChangedOutside): string {
   const words = (date: string) =>

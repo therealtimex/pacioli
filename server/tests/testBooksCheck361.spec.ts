@@ -15,10 +15,11 @@ import test, { Test } from 'tape';
 import { runBooksCheck } from '../../agent-tools/booksCheck';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { hasWriteQueue, serialized } from '../../agent-tools/invoke';
-import { LEDGER_NEED } from '../../agent-tools/needVersion';
+import { DOCUMENTS_NEED, LEDGER_NEED } from '../../agent-tools/needVersion';
+import { registryHooks } from '../../agent-tools/whatif/registry';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import DatabaseCore from 'backend/database/core';
-import { LEDGER_LINK } from 'backend/database/ledgerRecord';
+import { LedgerRecord, LEDGER_LINK } from 'backend/database/ledgerRecord';
 import { RUNNING } from 'backend/database/neededVersion';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { Version } from 'utils/version';
@@ -226,7 +227,8 @@ test('361: never on: nothing is kept, compared or said', async (t) => {
     409,
     'ALREADY_OFF',
   ]);
-  for (const what of ['on', 'off', 'again', 'run'])
+  t.deepEqual(refusal(await doIt('documents')), [409, 'ALREADY_OFF']);
+  for (const what of ['on', 'documents', 'off', 'again', 'run'])
     t.equal(
       (await send('POST', `/api/books-check/${what}`, AGENT_KEY, act)).status,
       403,
@@ -263,6 +265,8 @@ test('361: on, and a check that finds nothing', async (t) => {
   t.equal(p.checkedAt, null, 'not compared yet');
   t.match((await asAgent()).say, /^No check has ended since/);
   t.deepEqual(refusal(await doIt('on')), [409, 'ALREADY_ON']);
+  t.equal(p.documentsSince, p.since, 'the documents too');
+  t.deepEqual(refusal(await doIt('documents')), [409, 'ALREADY_ON']);
   await lookForDueChecks();
   t.ok((await page()).checkedAt, 'compared soon, not a day after the start');
   three = await post('2026-02-20');
@@ -270,7 +274,7 @@ test('361: on, and a check that finds nothing', async (t) => {
   t.ok(clean.checkedAt, 'compared');
   t.match(
     (await asAgent()).say,
-    /^No ledger or stock row was changed .*notProven/
+    /^No ledger or stock row was changed .*, and no document\. .*notProven/
   );
   t.notOk('booksChanged' in (await status()));
   t.deepEqual(
@@ -1156,7 +1160,7 @@ test('361: a copy that is only read, and an older Pacioli', async (t) => {
   const { minAppVersion } = companyFyo()!.singles.SystemSettings as Any;
   t.equal(
     minAppVersion,
-    Version.gt(LEDGER_NEED, RUNNING) ? RUNNING : LEDGER_NEED,
+    Version.gt(DOCUMENTS_NEED, RUNNING) ? RUNNING : DOCUMENTS_NEED,
     'no older one opens it'
   );
   await send('POST', '/api/company-copy/mark', OWNER_KEY, {
@@ -1164,7 +1168,7 @@ test('361: a copy that is only read, and an older Pacioli', async (t) => {
     name: 'Sample copy',
     documents: 'read',
   });
-  for (const what of ['on', 'off', 'again'])
+  for (const what of ['on', 'documents', 'off', 'again'])
     t.equal(refusal(await doIt(what, { seen: 'x' }))[1], 'READ_ONLY', what);
   const links = () =>
     outside((db) =>
@@ -1233,24 +1237,127 @@ test('361: turned on in a company that was just made', async (t) => {
   }
 });
 
+/** Turned on as v0.4.67 to v0.4.69 did: without the documents. */
+async function onAsBefore() {
+  const { start: startRecord } = LedgerRecord;
+  LedgerRecord.start = (db, where, reason) =>
+    startRecord.call(LedgerRecord, db, where, reason, false);
+  try {
+    await doIt('on');
+  } finally {
+    LedgerRecord.start = startRecord;
+  }
+}
+
+test('361: documents aren’t added to a record that is gone or cut short', async (t) => {
+  const { name } = (await start(), await post('2026-01-15'));
+  await onAsBefore();
+  t.equal((await page()).documentsSince, null);
+  outside((db) => db.exec(`delete from ${LEDGER_LINK}`));
+  t.deepEqual(refusal(await doIt('documents')), [409, 'FOUND_MORE']);
+  const p = await page();
+  t.deepEqual([p.documentsSince, p.other], [null, ['recordGone']], name);
+  await stop();
+});
+
+test('361: a record from before v0.4.70, and the documents added', async (t) => {
+  await start();
+  const { name } = await post('2026-01-15');
+  await onAsBefore();
+  const own = companyFyo()!.singles.SystemSettings as Any;
+  const needs = (v: string) => (Version.gt(v, RUNNING) ? RUNNING : v);
+  t.equal(own.minAppVersion, needs(LEDGER_NEED), 'v0.4.67 opens it');
+  const change = (sql: string, of: string) =>
+    outside((db) => db.prepare(sql).run(of));
+  const entry = `update JournalEntry set userRemark = 'x' where name = ?`;
+  change(entry, name);
+  let p = await check();
+  t.deepEqual([p.state, p.documentsSince, p.count], ['on', null, 0]);
+  const said = await asAgent();
+  t.match(said.say, /Whether an invoice, .* was changed isn't known/);
+  t.match(said.notProven[0], /ledger and stock rows only/);
+  t.notOk('space' in said || 'needs' in said);
+
+  const half = Math.ceil(fs.statSync(file).size / 2);
+  for (const [free, space] of [
+    [half * 3, undefined],
+    [half * 3 - 1, { more: half, free: half * 3 - 1 }],
+  ] as const) {
+    registryHooks.freeBytes = () => free;
+    t.deepEqual((await page()).space, space, 'says when there is little room');
+  }
+  registryHooks.freeBytes = undefined;
+
+  // What is open stays open, and no row of it is accepted.
+  change(
+    `update ${ROW} set debit = '7' where referenceName = ? and cast(debit as real) > 0`,
+    name
+  );
+  p = await check();
+  t.deepEqual([p.count, p.documents[0].rows], [1, ['ledger']]);
+  const added = await doIt('documents');
+  t.equal(added.status, 200, JSON.stringify(added.json).slice(0, 300));
+  p = added.json.booksCheck;
+  t.deepEqual(
+    [p.count, p.acts.map((a: Any) => [a.what, a.documents])],
+    [
+      1,
+      [
+        ['documents', 0],
+        ['on', 0],
+      ],
+    ]
+  );
+  t.ok(p.documentsSince > p.since);
+  t.equal(own.minAppVersion, needs(DOCUMENTS_NEED), 'nor does an older one');
+  p = await check();
+  t.deepEqual([p.count, p.documents[0].rows], [1, ['ledger']]);
+  t.equal((await doIt('again', { seen: p.seen })).status, 200);
+  p = await check();
+  t.deepEqual([p.count, p.documentsSince], [0, p.since], 'and all of it anew');
+  t.match((await asAgent()).say, /, and no document\. This is/);
+
+  change(entry.replace("'x'", "'y'"), name);
+  change(
+    `update JournalEntryAccount set debit = '8' where parent = ? and cast(debit as real) > 0`,
+    name
+  );
+  p = await check();
+  t.deepEqual(
+    [p.count, p.documents[0].name, p.documents[0].date],
+    [1, name, '2026-01-15']
+  );
+  t.deepEqual([...p.documents[0].rows].sort(), ['document', 'lines']);
+  t.equal(p.undated, false, 'a line has the day of its document');
+  await start(file);
+  t.equal((await check()).count, 1, 'also after a restart');
+  await stop();
+});
+
 test('361: changelog, and the end', async (t: Test) => {
-  for (const f of [
-    'docs/changes-outside.md',
-    'ui/gallery/entries/BooksCheckPanel.ts',
-  ])
+  const told = {
+    // And the first one that refuses a file which needs a later one.
+    'docs/changes-outside.md': [LEDGER_NEED, DOCUMENTS_NEED, '0.4.55'],
+    'ui/gallery/entries/BooksCheckPanel.ts': [DOCUMENTS_NEED],
+  };
+  for (const [f, versions] of Object.entries(told))
     t.deepEqual(
       [...new Set(fs.readFileSync(f, 'utf8').match(/\b0\.\d+\.\d+\b/g))],
-      [LEDGER_NEED],
+      versions,
       `${f}: the version that the owner is told`
     );
   const log = fs.readFileSync('CHANGELOG.md', 'utf8');
-  if (log.includes(`\n## v${LEDGER_NEED} `))
-    t.match(
-      log.split(`\n## v${LEDGER_NEED} `)[1].split('\n## ')[0],
-      /record of (the )?ledger/i,
-      'the release that brings it is the one asked for'
-    );
-  else t.ok(Version.gt(LEDGER_NEED, '0.4.64'), 'not released yet');
+  for (const [v, brings] of [
+    [LEDGER_NEED, /record of (the )?ledger/i],
+    [DOCUMENTS_NEED, /Pacioli changed a document in the company file/],
+  ] as const)
+    if (log.includes(`\n## v${v} `))
+      t.match(
+        log.split(`\n## v${v} `)[1].split('\n## ')[0],
+        brings,
+        'the release that brings it is the one asked for'
+      );
+    else t.ok(Version.gt(v, '0.4.68'), 'not released yet');
   await stop();
   for (const [k, v] of saved)
     if (v === undefined) delete process.env[k];
