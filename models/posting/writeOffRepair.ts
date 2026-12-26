@@ -37,6 +37,7 @@ import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { writeOffCashSide } from 'models/baseModels/Payment/writeOff';
 import type { Party } from 'models/baseModels/Party/Party';
+import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { runLedgerMigration } from './ledgerGuard';
@@ -362,64 +363,62 @@ export async function repairWriteOffPostings(
   }
 
   await assertBalancedAfter(fyo, plan, 'planned');
-  const migration = await runLedgerMigration(
-    fyo,
-    {
-      name: WRITE_OFF_REPAIR,
-      reason: `${input.reason} (backup: ${backupPath})`,
-      by: input.by,
-    },
-    async (writer) => {
-      const write = async (values: WriteOffRowChange['after'], row: string) =>
-        await writer.update({
-          name: row,
-          account: values.account,
-          debit: fyo.pesa(values.debit),
-          credit: fyo.pesa(values.credit),
-        });
-      for (const c of plan.changes) {
-        await write(c.after, c.row);
-      }
-
-      try {
-        await assertBalancedAfter(fyo, plan, 'written');
-      } catch (error) {
-        for (const c of [...plan.changes].reverse()) {
-          await write(c.before, c.row);
+  // All of them or none: the rows, their audit records and the parties'
+  // balances. A stop halfway leaves the file as it was, for the next open.
+  const run = await withDbTransaction(fyo, async () => {
+    const migration = await runLedgerMigration(
+      fyo,
+      {
+        name: WRITE_OFF_REPAIR,
+        reason: `${input.reason} (backup: ${backupPath})`,
+        by: input.by,
+      },
+      async (writer) => {
+        const write = async (values: WriteOffRowChange['after'], row: string) =>
+          await writer.update({
+            name: row,
+            account: values.account,
+            debit: fyo.pesa(values.debit),
+            credit: fyo.pesa(values.credit),
+          });
+        for (const c of plan.changes) {
+          await write(c.after, c.row);
         }
 
-        throw error;
+        await assertBalancedAfter(fyo, plan, 'written');
       }
+    );
+
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.AuditRecord, {
+        name: `${migration.run}#done`,
+        run: migration.run,
+        source: WRITE_OFF_REPAIR,
+        kind: 'RunCompleted',
+        backupPath,
+        note: JSON.stringify({
+          repaired: plan.repaired.map((r) => r.name),
+          rowChanges: plan.changes.length,
+          notRepaired: plan.notRepaired,
+        }),
+      })
+      .sync();
+
+    for (const party of new Set(plan.repaired.map((r) => r.party))) {
+      if (!party) {
+        continue;
+      }
+
+      const doc = (await fyo.doc.getDoc(ModelNameEnum.Party, party, {
+        skipDocumentCache: true,
+      })) as Party;
+      await doc.updateOutstandingAmount();
     }
-  );
 
-  await fyo.doc
-    .getNewDoc(ModelNameEnum.AuditRecord, {
-      name: `${migration.run}#done`,
-      run: migration.run,
-      source: WRITE_OFF_REPAIR,
-      kind: 'RunCompleted',
-      backupPath,
-      note: JSON.stringify({
-        repaired: plan.repaired.map((r) => r.name),
-        rowChanges: plan.changes.length,
-        notRepaired: plan.notRepaired,
-      }),
-    })
-    .sync();
+    return migration.run;
+  });
 
-  for (const party of new Set(plan.repaired.map((r) => r.party))) {
-    if (!party) {
-      continue;
-    }
-
-    const doc = (await fyo.doc.getDoc(ModelNameEnum.Party, party, {
-      skipDocumentCache: true,
-    })) as Party;
-    await doc.updateOutstandingAmount();
-  }
-
-  return { ...plan, run: migration.run, backupPath };
+  return { ...plan, run, backupPath };
 }
 
 /**

@@ -19,6 +19,7 @@ import { backupBeforeRepair } from 'server/writeOffRepairOnOpen';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
+import { DatabaseManager } from 'backend/database/manager';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -139,6 +140,66 @@ test('fixture: a file with a receipt posted the upstream way', async (t) => {
 
   await fyo.close();
   t.ok(fs.existsSync(dbPath) && receipt, `file written, ${receipt}`);
+});
+
+/**
+ * Found with issue 361: the rows were written one by one. A power cut is a
+ * copy of the file and its journal, taken between two of them.
+ */
+test('stopped halfway: the file is as it was, and the next open repairs it', async (t) => {
+  const cut = path.join(tmpDir, 'cut');
+  const at = (folder: string) => path.join(folder, 'wo.books.db');
+  const take = (folder: string) => {
+    fs.mkdirSync(folder);
+    for (const end of ['', '-journal'])
+      if (fs.existsSync(work + end))
+        fs.copyFileSync(work + end, at(folder) + end);
+  };
+  // In a folder of its own, for its backup.
+  const work = path.join(tmpDir, 'work', 'wo.books.db');
+  fs.mkdirSync(path.dirname(work));
+  fs.copyFileSync(dbPath, work);
+  const proto = DatabaseManager.prototype;
+  const call = proto.call;
+  let written = 0;
+  proto.call = async function (this: DatabaseManager, method, ...args) {
+    const out = await call.call(this, method, ...args);
+    const isRow = args[0] === ModelNameEnum.AccountingLedgerEntry;
+    if (method === 'update' && isRow && ++written === 1) take(cut);
+    return out;
+  };
+  try {
+    await initCore({ dbPath: work });
+  } finally {
+    proto.call = call;
+  }
+  t.equal(written, 2, 'two rows to write, stopped after the first');
+  await closeCore();
+
+  const left = new DatabaseManager();
+  await left.connectToDatabase(at(cut));
+  const half = (await left.db!.knex!(ModelNameEnum.AccountingLedgerEntry)
+    .where({ referenceName: receipt })
+    .select('account', 'debit', 'credit')) as Row[];
+  const marks = await left.db!.knex!(ModelNameEnum.AuditRecord).where({
+    source: WRITE_OFF_REPAIR,
+  });
+  await left.call('close');
+  t.equal(
+    half.filter((r) => r.account === 'Cash').length,
+    1,
+    'no row was changed'
+  );
+  t.equal(marks.length, 0, 'and no record says that one was');
+
+  await initCore({ dbPath: at(cut) });
+  t.deepEqual(
+    await rows(receipt),
+    ['Cash Cr 40', 'Cash Dr 800', 'Debtors Cr 800', 'Write Off Dr 40'],
+    'the next open repairs all of it'
+  );
+  t.deepEqual(await booksProblems(getFyo()), [], 'the books are sound');
+  await closeCore();
 });
 
 test('the server repairs it on open, after a backup', async (t) => {
