@@ -533,10 +533,16 @@ interface History {
   first: string;
 }
 
-function historyOf(rows: Row[], first: string): History {
+/** Adds to the key's list in place: a copy each time grows with its square. */
+function addTo<T>(lists: Map<string, T[]>, key: string, value: T) {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
+}
+
+export function historyOf(rows: Row[], first: string): History {
   const byDoc = new Map<string, Row[]>();
-  for (const r of rows)
-    if (!r.reverted) byDoc.set(r.doc, [...(byDoc.get(r.doc) ?? []), r]);
+  for (const r of rows) if (!r.reverted) addTo(byDoc, r.doc, r);
   const pairs = new Map<string, string[]>();
   const accounts = new Map<string, string[]>();
   for (const docRows of byDoc.values()) {
@@ -548,11 +554,9 @@ function historyOf(rows: Row[], first: string): History {
       docRows.filter((r) => r.credit > ZERO).map((r) => r.account)
     );
     for (const d of debit)
-      for (const c of credit)
-        if (d !== c)
-          pairs.set(pairKey(d, c), [...(pairs.get(pairKey(d, c)) ?? []), date]);
+      for (const c of credit) if (d !== c) addTo(pairs, pairKey(d, c), date);
     for (const a of new Set(docRows.map((r) => r.account)))
-      accounts.set(a, [...(accounts.get(a) ?? []), date]);
+      addTo(accounts, a, date);
   }
   for (const m of [pairs, accounts]) for (const v of m.values()) v.sort();
   return { pairs, accounts, first };
@@ -716,7 +720,7 @@ async function contextFor(
   for (const e of inRange) {
     const o = origins.get(e.name);
     if (e.cancelled || o?.class !== 'manual' || !o.drafter) continue;
-    manualBy.set(o.drafter, [...(manualBy.get(o.drafter) ?? []), e.date]);
+    addTo(manualBy, o.drafter, e.date);
   }
   for (const v of manualBy.values()) v.sort();
   return {
@@ -924,8 +928,7 @@ export async function journalForPeriod(
   );
   const support = await supportOf(fyo, subjects);
   const rowsByDoc = new Map<string, Row[]>();
-  for (const r of rows)
-    if (!r.reverts) rowsByDoc.set(r.doc, [...(rowsByDoc.get(r.doc) ?? []), r]);
+  for (const r of rows) if (!r.reverts) addTo(rowsByDoc, r.doc, r);
   const replacements = await replacementsOf(
     fyo,
     subjects.filter((e) => e.cancelled).map((e) => e.name)
