@@ -75,9 +75,12 @@ export async function aboutFor(
 /* ---- a document of the party ---- */
 
 async function rowOf(fyo: Fyo, ref: AboutRef): Promise<Row> {
-  if (!(await fyo.db.exists(ref.type, ref.name)))
-    throw no(ref, 'missing', 'there is no such record.');
-  return (await fyo.db.get(ref.type, ref.name)) as Row;
+  const [row] = await fyo.db.getAllRaw(ref.type, {
+    fields: ['*'],
+    filters: { name: ref.name },
+  });
+  if (!row) throw no(ref, 'missing', 'there is no such record.');
+  return row;
 }
 
 const words = (...parts: unknown[]) =>

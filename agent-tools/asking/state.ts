@@ -16,6 +16,7 @@ import type {
   AskAccount,
   AskingStopped,
   AskingView,
+  AskMessageView,
   AskLimitValues,
   AskPerson,
   AskPersonState,
@@ -239,6 +240,32 @@ export async function people(fyo: Fyo, id?: string): Promise<AskPerson[]> {
     .sort((x, y) => x.person.localeCompare(y.person));
 }
 
+const MESSAGES_SHOWN = 100;
+
+/** Nobody knows yet whether it was sent. */
+export const unsettled = (m: { outcome: string | null }) =>
+  !m.outcome || m.outcome === 'unknown';
+
+async function messagesShown(fyo: Fyo, s: Switch): Promise<AskMessageView[]> {
+  const names = new Map(
+    (
+      await fyo.db.getAllRaw(PEOPLE.table, { fields: ['name', 'personName'] })
+    ).map((r) => [String(r.name), String(r.personName)])
+  );
+  return s.messages.all
+    .filter((m, i) => i < MESSAGES_SHOWN || unsettled(m))
+    .map((m) => ({
+      number: m.messageNumber,
+      person: names.get(m.person) ?? m.person,
+      channel: m.channel,
+      addressEnd: m.addressEnd,
+      text: m.messageText,
+      givenOutAt: m.givenOutAt,
+      outcome: m.outcome,
+      outcomeAt: m.outcomeAt,
+    }));
+}
+
 /** For the owner's page alone: it has the whole addresses. */
 export async function askingView(fyo: Fyo): Promise<AskingView> {
   const s = await readSwitch(fyo);
@@ -248,6 +275,7 @@ export async function askingView(fyo: Fyo): Promise<AskingView> {
     limits: s.limits,
     timeZone: (await companyTimeZone(fyo)).timeZone,
     people: await people(fyo),
+    messages: await messagesShown(fyo, s),
     bankAccounts: [...(await bankAccounts(fyo)).keys()],
   };
 }

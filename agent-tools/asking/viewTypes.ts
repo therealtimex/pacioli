@@ -67,12 +67,28 @@ export type AskingStopped =
   | 'changed'
   | 'switchedOff';
 
+/** One message handed to the agent, as the owner reads it. */
+export interface AskMessageView {
+  number: number;
+  /** By name: also somebody who was removed since. */
+  person: string;
+  channel: AskChannel;
+  addressEnd: string;
+  text: string;
+  givenOutAt: string;
+  /** Null: the agent hasn't said. Like `unknown`, the owner settles it. */
+  outcome: 'sent' | 'failed' | 'unknown' | null;
+  outcomeAt: string | null;
+}
+
 export interface AskingView {
   /** Null: questions are on. */
   stopped: AskingStopped | null;
   limits: AskLimitValues;
   timeZone: string;
   people: AskPerson[];
+  /** Newest first, and the unsettled ones however old they are. */
+  messages: AskMessageView[];
   /** The company's bank accounts, to choose from. */
   bankAccounts: string[];
 }

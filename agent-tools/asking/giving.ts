@@ -14,10 +14,11 @@ import {
   wallClockIn,
 } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
-import { AgentToolError } from '../errors';
+import { AgentToolError, validationError } from '../errors';
 import { recordApproverAction } from '../selfApproval';
 import { ensureRedactionKey, storedKey } from '../secretInputs';
 import type { CallHandle } from '../store';
+import { assertOwnerThemselves, OwnerAct } from './acts';
 import { AboutDocument, AboutLine, messageText } from './message';
 import {
   addressMark,
@@ -37,7 +38,7 @@ import {
   Question,
   readQuestions,
 } from './questions';
-import { people, readSwitch, Switch } from './state';
+import { people, readSwitch, Switch, unsettled } from './state';
 import type { AskChannel, AskLimitValues, AskPerson } from './viewTypes';
 
 const GOOD_MS = 10 * 60_000;
@@ -273,9 +274,7 @@ export async function giveOut(
 /** As long as one may be on its way, no second one follows it. */
 function refuseUnsettled(s: Switch, p: AskPerson, mark: string): void {
   const m = s.messages.all.find(
-    (x) =>
-      (x.addressMark === mark || x.person === p.id) &&
-      (!x.outcome || x.outcome === 'unknown')
+    (x) => (x.addressMark === mark || x.person === p.id) && unsettled(x)
   );
   if (!m) return;
   throw new AgentToolError(
@@ -442,27 +441,32 @@ export const reportMessage = (
     )
   );
 
-/** The owner has looked in the channel. */
-export const ownerSettles = (
+/** The owner, as a Human, has looked in the channel. */
+export async function ownerSettles(
   fyo: Fyo,
-  who: { approverId: string; approverKind: 'human'; reason: string },
-  number: number,
-  outcome: 'sent' | 'failed',
+  body: Record<string, unknown>,
+  who: OwnerAct,
   now = new Date()
-): Promise<AskMessage> =>
-  withDbTransaction(fyo, async () => {
+): Promise<{ number: number; outcome: Outcome }> {
+  await assertOwnerThemselves(fyo, who);
+  const { outcome } = body;
+  const number = Number(body.number);
+  if (outcome !== 'sent' && outcome !== 'failed')
+    throw validationError([{ field: 'outcome', message: 'sent or failed' }]);
+  await withDbTransaction(fyo, async () => {
     const m = await settle(
       fyo,
       number,
       outcome,
       who.approverId,
       now,
-      (x) => !x.outcome || x.outcome === 'unknown'
+      unsettled
     );
     await recordApproverAction(fyo, {
       action: 'settle_ask_message',
       ...who,
       detail: { number, outcome, contact: m.person },
     });
-    return m;
   });
+  return { number, outcome };
+}

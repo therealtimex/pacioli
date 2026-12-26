@@ -173,6 +173,7 @@ test("310 people: the owner's alone", async (t) => {
     ['start', await limits()],
     ['stop', {}],
     ['go-on', { people: [] }],
+    ['settle', { number: 1, outcome: 'failed' }],
   ];
   const made = await send('POST', '/api/approvals/credentials', key, {
     ...act,
@@ -209,13 +210,14 @@ test("310 people: the owner's alone", async (t) => {
     'start_asking',
     'stop_asking',
     'remove_ask_person',
+    'settle_ask_message',
   ]) {
     const no = await send('POST', `/api/agent-tools/${tool}`, AGENT, {});
     t.equal(no.json.code, 'FORBIDDEN', `${tool} is no tool`);
     if (tool === 'approve_ask_person')
       t.match(
         JSON.stringify(no.json),
-        /only the exact text that Pacioli gives you.*write to nobody/,
+        /only the exact text that take_question_message gives you, once, and nothing else/,
         'what an approval allows'
       );
   }

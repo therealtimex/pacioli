@@ -5,7 +5,8 @@
  *
  *   GET  /api/asking               the people with their addresses, the limits,
  *                                  and why questions are stopped, if they are
- *   GET  /api/asking/switch        only that, for the owner's menu
+ *   GET  /api/asking/switch        only that, for the owner's menu, and how
+ *                                  many messages nobody has settled
  *   GET  /api/asking/entered/:id   a person entered, as shown before approving
  *   POST /api/asking/enter         { person, party | accounts: [{ account,
  *                                    end? }], channel, address, language,
@@ -16,6 +17,8 @@
  *   POST /api/asking/start         { limits }: questions on, under these
  *   POST /api/asking/stop          at once
  *   POST /api/asking/go-on         { people: [id] }, after an older file
+ *   POST /api/asking/settle        { number, outcome: sent | failed }: the
+ *                                  owner has looked in the channel
  *
  * Every POST has { approverId, reason } too. All but `enter` are recorded in
  * the approver log, never with a whole address.
@@ -32,7 +35,8 @@ import {
   setLimits,
   stopAsking,
 } from '../../agent-tools/asking/acts';
-import { askingView } from '../../agent-tools/asking/state';
+import { ownerSettles } from '../../agent-tools/asking/giving';
+import { askingView, unsettled } from '../../agent-tools/asking/state';
 import { serialized } from '../../agent-tools/invoke';
 import { RouteContext, Router, sendJson } from '../http';
 import { refusalOf } from '../passkeyGuard';
@@ -65,6 +69,7 @@ const ACTS: Record<string, Act> = {
   start: (fyo, body, who) => setLimits(fyo, body, who, true),
   stop: (fyo, _, who) => stopAsking(fyo, who),
   'go-on': goOnAsking,
+  settle: ownerSettles,
 };
 
 export function register(router: Router) {
@@ -75,8 +80,8 @@ export function register(router: Router) {
   router.get(
     '/api/asking/switch',
     owners(async (ctx) => {
-      const { stopped } = await askingView(ctx.fyo);
-      return { stopped };
+      const { stopped, messages } = await askingView(ctx.fyo);
+      return { stopped, unsettled: messages.filter(unsettled).length };
     })
   );
   router.get(

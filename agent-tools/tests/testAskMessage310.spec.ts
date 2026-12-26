@@ -35,7 +35,11 @@ const to = { personName: 'Lan', companyName: 'Sample Co', messageNumber: 12 };
 test('310 message: names what was promised, and nothing else', (t) => {
   const named = (parts: object, about: object) =>
     Object.keys({ ...parts, ...about }).filter((k) => k !== 'about');
-  t.deepEqual(named(to, bill).sort(), [...FIELDS_OF.party].sort());
+  // An outsider's sentence is a ready question, and the owner is told so.
+  t.deepEqual(
+    named(to, bill).sort(),
+    FIELDS_OF.party.map((f) => (f === 'readyQuestion' ? 'sentence' : f)).sort()
+  );
   t.deepEqual(named(to, line).sort(), [...FIELDS_OF.company].sort());
 
   // Each field is seen in the text, so none stands in the list for nothing.

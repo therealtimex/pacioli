@@ -29,7 +29,7 @@ import {
   ReadyQuestion,
   SENTENCE_AT_MOST,
 } from '../asking/sentence';
-import { people, readSwitch, whyStopped } from '../asking/state';
+import { people, readSwitch, unsettled, whyStopped } from '../asking/state';
 import type { AskChannel } from '../asking/viewTypes';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -89,9 +89,7 @@ export const listQuestionsTool: ReadTool = {
       closedLeftOut: Math.max(0, closed.length - CLOSED_AT_MOST),
       unsettled: now.messages.all
         .filter(
-          (m) =>
-            (!m.outcome || m.outcome === 'unknown') &&
-            (!input.person || m.person === input.person)
+          (m) => unsettled(m) && (!input.person || m.person === input.person)
         )
         .map((m) => ({
           number: m.messageNumber,
@@ -164,7 +162,7 @@ const takeInput = s.object({
     'The channel on which you can send now. It has to be the one the owner approved for this person.'
   ),
   number: s.optional(
-    s.integer({
+    s.int({
       min: 1,
       description:
         'Only to read a message again that you have taken and whose text you lost: its number. Leave out for a new one.',
@@ -191,7 +189,7 @@ export const takeQuestionMessageTool: WriteTool = {
 
 const reportInput = s.object({
   ...writeFields,
-  number: s.integer({ min: 1, description: "The message's number." }),
+  number: s.int({ min: 1, description: "The message's number." }),
   outcome: s.enum<Outcome>(
     OUTCOMES,
     "sent: the channel took it. failed: you know that it didn't go out. unknown: anything else, also a time-out."
