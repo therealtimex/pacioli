@@ -2610,6 +2610,8 @@ export default language({
       'Aby zobaczyć, które zapisy się różnią, przekaż agentowi także stary dziennik z tych dni.',
     'oldBooks.causes':
       'Zapisy, które się różnią',
+    'oldBooks.toCauses':
+      'Przejdź do zapisów, które się różnią ({n})',
     'oldBooks.causesOf':
       'Dowody w starym dzienniku {file} w tym okresie: {n}. Każdy porównano z Pacioli. Widać, co jest w której księdze, a nie która ma rację.',
     'oldBooks.causesNone':
@@ -2635,7 +2637,7 @@ export default language({
     'oldBooks.cause.fromOtherPeriod':
       'W starym dzienniku pod datą {day}, poza tym okresem',
     'oldBooks.cause.otherDay':
-      'W Pacioli zaksięgowany {day}, z tymi samymi kontami i kwotami',
+      'Różni się tylko dzień: w Pacioli zaksięgowany {day}',
     'oldBooks.inOldBalance':
       'Stare zestawienie chyba też go zawiera: plik dziennika może być niepełny.',
     'oldBooks.opensApart':

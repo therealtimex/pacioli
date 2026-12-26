@@ -2366,6 +2366,8 @@ export default language({
       'Để biết bút toán nào khác nhau, hãy đưa cho agent của bạn cả sổ nhật ký chung cũ của kỳ này.',
     'oldBooks.causes':
       'Bút toán khác nhau',
+    'oldBooks.toCauses':
+      'Xem các bút toán khác nhau ({n})',
     'oldBooks.causesOf':
       'Số chứng từ trong sổ nhật ký chung cũ {file} của kỳ này: {n}. Từng chứng từ đã được đối chiếu với Pacioli. Kết quả cho thấy mỗi sổ ghi gì, không cho biết sổ nào đúng.',
     'oldBooks.causesNone':
@@ -2391,7 +2393,7 @@ export default language({
     'oldBooks.cause.fromOtherPeriod':
       'Trong nhật ký cũ ghi ngày {day}, ngoài kỳ này',
     'oldBooks.cause.otherDay':
-      'Trong Pacioli ghi sổ ngày {day}, cùng tài khoản và số tiền',
+      'Chỉ khác ngày: Pacioli ghi sổ ngày {day}',
     'oldBooks.inOldBalance':
       'Có vẻ bảng cân đối cũ cũng có bút toán này: tệp nhật ký có thể chưa đủ.',
     'oldBooks.opensApart':

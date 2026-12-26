@@ -19,6 +19,8 @@ import Notice from './ui/Notice.vue';
 
 const props = defineProps<{ causes: OldBooksCauses; file: string }>();
 const amount = (n: string) => amt(n);
+/** Product/UX: a few at first, so that what they don't explain is in reach. */
+const FIRST = 5;
 const allFound = ref(false);
 const allRests = ref(false);
 const rests = computed(() =>
@@ -70,7 +72,7 @@ const skipped = computed(() => {
           </tr>
         </thead>
         <tbody
-          v-for="(x, i) in causes.found.slice(0, allFound ? undefined : SHOWN)"
+          v-for="(x, i) in causes.found.slice(0, allFound ? undefined : FIRST)"
           :key="i"
           role="rowgroup"
           class="tbl-group"
@@ -98,7 +100,8 @@ const skipped = computed(() => {
             </td>
             <td role="cell" class="font-medium sm:font-normal">{{ l.code }}</td>
             <td role="cell" class="num" :data-label="t('oldBooks.col.journal')">
-              {{ sidesWords(l.old, t, amount) }}
+              <!-- Apart from the account before it (Product/UX). -->
+              <span class="sm:pl-6">{{ sidesWords(l.old, t, amount) }}</span>
             </td>
             <td role="cell" class="num" data-label="Pacioli">
               {{ sidesWords(l.pacioli, t, amount) }}
@@ -110,14 +113,14 @@ const skipped = computed(() => {
         {{ t('oldBooks.sameFigures', { n: causes.sameFigures }) }}
       </p>
       <Button
-        v-if="causes.found.length > SHOWN"
+        v-if="causes.found.length > FIRST"
         variant="link"
         :aria-expanded="allFound"
         data-test="old-books-more-found"
         @click="allFound = !allFound"
         >{{
           allFound
-            ? t('oldBooks.first', { n: SHOWN })
+            ? t('oldBooks.first', { n: FIRST })
             : t('oldBooks.all', { n: causes.found.length })
         }}</Button
       >

@@ -2438,6 +2438,8 @@ export default language({
       'To see which entries differ, give your agent the old journal of these days too.',
     'oldBooks.causes':
       'Entries that differ',
+    'oldBooks.toCauses':
+      'Go to the entries that differ ({n})',
     'oldBooks.causesOf':
       'Vouchers of the old journal {file} in this period: {n}. Each was compared with Pacioli. This shows what each book has, not which one is right.',
     'oldBooks.causesNone':
@@ -2463,7 +2465,7 @@ export default language({
     'oldBooks.cause.fromOtherPeriod':
       'In the old journal on {day}, outside this period',
     'oldBooks.cause.otherDay':
-      'Posted on {day} in Pacioli, with the same accounts and amounts',
+      'Only the day differs: posted on {day} in Pacioli',
     'oldBooks.inOldBalance':
       'The old trial balance seems to have it too: the journal file may be incomplete.',
     'oldBooks.opensApart':

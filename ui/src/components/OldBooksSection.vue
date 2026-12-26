@@ -147,6 +147,17 @@ const summary = computed(() => {
     from: day(x.fromDate),
   });
 });
+const entriesThatDiffer = computed(() =>
+  c.value?.kind === 'period' && c.value.causes
+    ? c.value.causes.found.length + c.value.causes.more
+    : 0
+);
+/** The accounts above them can take more than a phone's screen. */
+function toCauses() {
+  const at = '#old-books-causes-title';
+  document.querySelector(at)?.scrollIntoView({ block: 'start' });
+  void focusAfter(at);
+}
 const meta = (x: OldBooksHead) => {
   const words = {
     day: day(x.day),
@@ -388,6 +399,13 @@ const shown = (m: Measure | null, n: string | null) =>
                 >
               </div>
               <p v-if="drafts" data-test="old-books-drafts">{{ drafts }}</p>
+              <Button
+                v-if="entriesThatDiffer"
+                variant="link"
+                data-test="old-books-to-causes"
+                @click="toCauses"
+                >{{ t('oldBooks.toCauses', { n: entriesThatDiffer }) }}</Button
+              >
               <p
                 v-if="c.kind === 'period' && c.closedOnlyInOldBooks"
                 data-test="old-books-closed-there"

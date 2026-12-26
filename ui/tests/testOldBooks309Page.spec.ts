@@ -425,7 +425,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
         kind: 'otherDay' as const,
         entry: { ...moved.entry!, date: '2027-01-18' },
       },
-      'PC-016, 2027-01-16 Posted on 2027-01-18 in Pacioli, with the same',
+      'PC-016, 2027-01-16 Only the day differs: posted on 2027-01-18 in Pacioli',
     ],
     [
       { ...causes.found[2], inOldBalance: true },
@@ -456,6 +456,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
     })
   );
   t.ok(whole.text('old-books-causes').includes('nothing else'));
+  t.notOk(whole.one('old-books-to-causes'), 'and nothing to go to');
   t.ok(whole.text('old-books-rest').includes('None.'));
   t.ok(whole.text('old-books-not-this-file').includes('not the same file'));
   t.notOk(
@@ -533,19 +534,20 @@ test('309: long lists can be opened', async (t) => {
   );
   const count = (id: string, tag: string) =>
     allNodes(page.one(id)!).filter((n) => n.tag === tag).length;
-  for (const [button, id, tag, n] of [
-    ['problems', 'old-books-problems', 'li', 101],
-    ['differences', 'old-books-differences', 'tbody', 103],
-    ['found', 'old-books-found', 'tbody', 150],
-    ['rests', 'old-books-rest', 'li', 102],
-  ] as [string, string, string, number][]) {
+  for (const [button, id, tag, n, first] of [
+    ['problems', 'old-books-problems', 'li', 101, 100],
+    ['differences', 'old-books-differences', 'tbody', 103, 100],
+    // Product/UX: what they don't explain comes after them.
+    ['found', 'old-books-found', 'tbody', 150, 5],
+    ['rests', 'old-books-rest', 'li', 102, 100],
+  ] as [string, string, string, number, number][]) {
     const more = `old-books-more-${button}`;
-    t.equal(count(id, tag), 100, `${button}: the first 100`);
+    t.equal(count(id, tag), first, `${button}: the first ${first}`);
     t.ok(page.text(more).includes(String(n)), page.text(more));
     await click(page.one(more)!);
     t.equal(count(id, tag), n, 'and then all of them');
     await click(page.one(more)!);
-    t.equal(count(id, tag), 100, 'or the first again');
+    t.equal(count(id, tag), first, 'or the first again');
   }
   const left = page.text('old-books-not-kept');
   t.ok(left.includes('150 largest') && left.includes('40 more differ'), left);
@@ -553,6 +555,33 @@ test('309: long lists can be opened', async (t) => {
     left.includes('the old trial balance of a shorter period'),
     'and how to see those'
   );
+
+  // From the opening words to them, past the accounts.
+  const jump = page.one('old-books-to-causes')!;
+  t.equal(flat(jump), 'Go to the entries that differ (190)');
+  const did: string[] = [];
+  const heading = {
+    scrollIntoView: () => did.push('there'),
+    focus: () => did.push('focus'),
+    hasAttribute: () => false,
+    setAttribute: (name: string, value: string) => did.push(name + value),
+  };
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      querySelector: (at: string) =>
+        at === '#old-books-causes-title' ? heading : null,
+    },
+  });
+  try {
+    await click(jump);
+    await new Promise((r) => setTimeout(r, 5));
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'document', had);
+    else delete (globalThis as { document?: unknown }).document;
+  }
+  t.deepEqual(did, ['there', 'tabindex-1', 'focus'], 'and the focus with it');
   page.unmount();
   t.end();
 });
