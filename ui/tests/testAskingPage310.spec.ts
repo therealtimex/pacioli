@@ -4,11 +4,13 @@
  */
 import path from 'path';
 import test from 'tape';
+import { FIELDS_OF } from '../../agent-tools/asking/message';
 import type {
   AskingView,
   AskPerson,
   EnteredPerson,
 } from '../../agent-tools/asking/viewTypes';
+import { ENTERED, ENTERED_COMPANY } from '../gallery/sample/asking';
 import { ApiError } from '../src/lib/api';
 import { askingRefusal, limitsWords, weekdaysWords } from '../src/lib/asking';
 import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
@@ -408,6 +410,12 @@ test('310 words: every state, refusal and field, in three languages', (t) => {
       );
   }
   t.equal(askingRefusal(new ApiError(409, 'CONFLICT', 'x', {})), null);
+  t.end();
+});
+
+test('310 page: the gallery shows every field a message can name', (t) => {
+  t.deepEqual(ENTERED.fields, FIELDS_OF.party);
+  t.deepEqual(ENTERED_COMPANY.fields, FIELDS_OF.company);
   t.end();
 });
 
