@@ -325,6 +325,30 @@ test('309 causes: what agrees doesn’t hide what is missing', (t) => {
     { codeOf: (c) => (c === '51111' ? '5111' : c) }
   );
   t.deepEqual([said(sub)[0], sub.sameFigures], [[], 1], 'by compared account');
+
+  // Beside one that is missing, each still finds its own.
+  const missing = byHand('PC-9', PC);
+  const beside = find(
+    [byHand('HD-1', '131 +10 51111 -10'), missing],
+    [entry('SINV-1', '131 +10 5111 -10')],
+    '',
+    { codeOf: (c) => (c === '51111' ? '5111' : c) }
+  );
+  t.deepEqual(said(beside)[0], ['notPosted PC-9']);
+  const rounding: Lines = new Map([
+    ['6422', { debit: u('-0.4'), credit: ZERO }],
+    ['1111', { debit: ZERO, credit: u('-0.4') }],
+  ]);
+  const rounded = { ...entry('JV-1', '6422 +100 1111 -100'), rounding };
+  const given = byHand('PC-1', '6422 +100.4 1111 -100.4');
+  t.deepEqual(said(find([given, missing], [rounded], ''))[0], [
+    'notPosted PC-9',
+  ]);
+  t.deepEqual(
+    said(find([], [rounded], ''))[1],
+    ['1111 0.0 100.4 | 0.0 0.0', '6422 100.4 0.0 | 0.0 0.0'],
+    'what the import rounded is not a cause'
+  );
   t.end();
 });
 
@@ -364,20 +388,18 @@ test('309 causes: sides, other days of the file, the old balance', (t) => {
     'on each of its accounts'
   );
   t.deepEqual(
-    isIn(
-      find(
-        [voucher('PC-1', PC, null, 'notImported')],
-        [entry('A', '6422 +5 1111 -5 0021 +1')].map((e) => ({
-          ...e,
-          date: '2027-02-05',
-          lines: lines('6422 +5 1111 -4 1112 -1'),
-        })),
-        PC
-      )
-    ),
-    [false, false],
-    'not where two causes only cancel out'
+    isIn(find([], [entry('A', PC)], '6422 +3 1111 -3')),
+    [false],
+    'and by the same amount'
   );
+  const parts = [entry('A', '6422 +3 1111 -3'), entry('B', '6422 +2 1111 -2')];
+  const offset = find(
+    [voucher('PC-1', PC, null, 'notImported')],
+    parts.map((e) => ({ ...e, date: '2027-01-06' })),
+    PC
+  );
+  t.deepEqual(offset.accounts, [], 'they cancel out');
+  t.deepEqual(isIn(offset), [false, false, false], 'which says nothing of it');
   t.end();
 });
 
@@ -486,6 +508,43 @@ async function company(regime = 'tt133') {
   setSourcesDir(path.join(root, `c${opened.length}`, 'sources'));
   return fyo;
 }
+
+test('309 causes: a journal file that ends early, from the tool', async (t) => {
+  await company();
+  const { drafts } = await write('import_opening_balances', {
+    content: '1111,Tiền mặt,,,,,5000,\n4111,Vốn góp,,,,,,5000',
+    date: DAY,
+  });
+  const { documents } = await write('import_journal', {
+    layout: 'nkc',
+    content: journal(VOUCHERS.slice(0, 2)),
+  });
+  for (const { name } of [drafts[0], ...documents])
+    await (await entryOf(name)).submit();
+  const c = await write('compare_old_trial_balance', {
+    trialBalance: [
+      '1111,Tiền mặt,5000,,,600.4,4399.6,',
+      '4111,Vốn góp,,5000,,,,5000',
+      '6422,Chi phí QLDN,,,600.4,,600.4,',
+    ].join('\n'),
+    fileName: 'CDSPS 01-2027.csv',
+    fromDate: DAY,
+    toDate: '2027-01-31',
+    journal: journal(VOUCHERS.slice(1, 2)),
+    journalFileName: 'NKC 2027.csv',
+  });
+  t.equal(c.outcome, 'MATCHES_APART_FROM_ROUNDING');
+  t.deepEqual(
+    c.causes.found.map((x: any) => [
+      x.kind,
+      x.entry.document,
+      x.inOldBalance ?? null,
+    ]),
+    [['onlyInPacioli', documents[0].name, true]],
+    'the old trial balance has it'
+  );
+  t.end();
+});
 
 test('309 causes: a month with every kind, from the tool', async (t) => {
   const fyo = await company();

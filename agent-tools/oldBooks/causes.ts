@@ -350,7 +350,8 @@ export function findCauses({
         ? -1
         : 1
     );
-  // What Pacioli has more, the old trial balance has more too.
+  // What Pacioli has more, the old trial balance has more too. Where causes
+  // only cancel each other out, the account isn't listed at all.
   const at = new Map(accounts.map((a) => [a.code, a]));
   for (const c of causes) {
     if (c.kind !== 'onlyInPacioli') continue;
@@ -359,7 +360,7 @@ export function findCauses({
       its.length > 0 &&
       its.every((l) => {
         const a = at.get(codeOf(l.code));
-        return a && !isNothing(a.rest) && isNothing(add(a.explained, a.rest));
+        return a && isNothing(add(a.explained, a.rest));
       });
   }
   // Only the day differs: last.
