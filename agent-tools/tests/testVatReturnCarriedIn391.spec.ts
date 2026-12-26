@@ -1158,6 +1158,28 @@ test('391: a running month, and what its entries book', async (t) => {
       },
     ],
     [
+      'booked on the month’s first day',
+      ['X'],
+      '2026-10',
+      860,
+      860,
+      async (c: C) => {
+        await c.withhold('2026-09-05', 150);
+        await c.book('2026-10-01', 150);
+      },
+    ],
+    [
+      'withheld on the last day before it',
+      ['X'],
+      '2026-10',
+      860,
+      860,
+      async (c: C) => {
+        await c.withhold('2026-09-30', 150);
+        await c.book('2026-10-05', 150);
+      },
+    ],
+    [
       'the same, and no return deducts them',
       [],
       '2026-08',
@@ -1174,7 +1196,7 @@ test('391: a running month, and what its entries book', async (t) => {
     const c = await company({ 2026: [...listed] });
     await c.invoice('NCC', '2026-07-01', 710);
     await story(c);
-    const next = `2026-${month === '2026-07' ? '08' : '09'}-10`;
+    const next = `2026-${String(+month.slice(5) + 1).padStart(2, '0')}-10`;
     t.deepEqual(
       [
         (await c.calendar(`${month}-25`)).due(month),
