@@ -33,16 +33,16 @@ interface Place {
 }
 const held = new AsyncLocalStorage<Place>();
 /** The nearest place that this code still has in such a company. */
-function placeHeld(is: (company: string) => boolean): Place | undefined {
+function placeHeld(
+  is: (company: string, place: Place) => boolean
+): Place | undefined {
   let p = held.getStore();
-  while (p && !(p.open && is(p.company))) p = p.within;
+  while (p && !(p.open && is(p.company, p))) p = p.within;
   return p;
 }
-/** And whose act still goes on. */
-function actHeld(is: (company: string) => boolean): Place | undefined {
-  const place = placeHeld(is);
-  return place?.isOver ? undefined : place;
-}
+/** And whose act still goes on: around a step that is over it may. */
+const actHeld = (is: (company: string) => boolean): Place | undefined =>
+  placeHeld((company, place) => !place.isOver && is(company));
 /** Whether this code has the company's write queue. */
 export const hasWriteQueue = (company = currentCompanyId()): boolean =>
   !!placeHeld((c) => c === company);

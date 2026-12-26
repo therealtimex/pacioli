@@ -382,6 +382,24 @@ test('401: who has the queue', async (t) => {
     await behind;
   }
   t.deepEqual(lost, []);
+  // The same left behind by a step within an act that waits for it.
+  const stuck: number[] = [];
+  for (let steps = 0; steps < 40; steps++)
+    await runInCompany(mainCompany(), () =>
+      inOneTurn(async () => {
+        let left = Promise.resolve('');
+        await inOneTurn(() => {
+          left = (async () => {
+            for (let i = 0; i < steps; i++) await Promise.resolve();
+            return await serialized(() => Promise.resolve('done'));
+          })();
+          return Promise.resolve();
+        });
+        const said = await Promise.race([left, later(1000)]);
+        if (said !== 'done') stuck.push(steps);
+      })
+    );
+  t.deepEqual(stuck, [], 'it doesn’t wait behind the act that waits for it');
   // Two companies whose acts ask each other's queue would wait for ever.
   const another = { ...mainCompany(), id: 'another', fyo: () => null };
   const within = (a: Any, b: Any) =>
