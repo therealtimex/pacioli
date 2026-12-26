@@ -356,3 +356,49 @@ withCompany('378: a fault in the comparison is said', async (t, c) => {
     'and compared again the next time'
   );
 });
+
+/** BB of the check of v0.4.62: "the books have none" though three were posted. */
+withCompany('378: only a Delegate approved a rate', async (t, c) => {
+  await setUp(c);
+  const euro = await euroSales(c);
+  const from = await euro(1, '28');
+  await c.decide(await c.ask(from), 'owner', 'approve', 'delegate');
+  await c.post(from);
+  const low = await checkOf(c, await euro(1, '20'));
+  t.deepEqual(short(low.asked), [['EUR', '20', '28', 'below']], 'shown');
+  const [{ books, warning }] = low.asked;
+  t.deepEqual(
+    [books.approved, books.counts, books.document.name, warning],
+    [false, undefined, from, 'RATE_FAR_FROM_BOOKS'],
+    'and that no person approved it'
+  );
+  const own = await euro(1, '25');
+  await c.decide(await c.ask(own));
+  await c.post(own);
+  const after = await checkOf(c, await euro(1, '20'));
+  t.deepEqual(
+    [after.asked[0].books.perOne, after.asked[0].books.approved],
+    ['25', undefined],
+    'a person’s goes before a higher one that nobody approved'
+  );
+});
+
+withCompany('378: only a Delegate did, after the rules', async (t, c) => {
+  const { entry, eur, usd, cash } = await setUp(c);
+  const euro = await euroSales(c);
+  await c.rules(rule(['owner'], '1000'));
+  const from = await entry(
+    eur('Euro Loan', 'Debit', 1, '30'),
+    usd(cash, 'credit', 30)
+  );
+  await c.decide(await c.ask(from, JE), 'owner', 'approve', 'delegate');
+  await c.post(from, JE);
+  const low = await checkOf(c, await euro(10, '0.01'));
+  const [{ books, warning }] = low.asked;
+  t.deepEqual(
+    [books.perOne, books.approved, books.counts, books.document.name, warning],
+    ['30', false, false, from, 'RATE_FAR_FROM_BOOKS'],
+    'shown, and that it counts for no rule'
+  );
+  t.equal(low.seen.counted.why, 'NO_BOOKS_RATE', 'still above every limit');
+});

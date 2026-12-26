@@ -159,10 +159,10 @@ export class BooksRates {
   ) {}
 
   for({ rule, date }: RatesFor) {
-    const { approvers, passkey, deviceBound } = rule;
+    const { approvers, passkey, deviceBound, anyPosted } = rule;
     return new Rates((currency) => {
       const key = JSON.stringify([
-        ...[approvers, passkey, deviceBound],
+        ...[approvers, passkey, deviceBound, anyPosted],
         ...[date, currency],
       ]);
       let rate = this.had.get(key);

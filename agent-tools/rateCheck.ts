@@ -8,7 +8,8 @@
  * - **Compared with** the highest books' rate of the rules that cover the
  *   document up to an amount (booksRate.ts), as they count at it. In a company
  *   without rules, or where none covers it: the highest on any document that
- *   a person approved, over the same days.
+ *   a person approved, over the same days. If a person approved none, the
+ *   highest that is posted, and that nobody did is said (`approved: false`).
  * - **A journal entry** has a rate per line: each currency's is the one that
  *   is farthest from the books' rate.
  * - Only while it can still post, and not for a cancel, which changes no rate.
@@ -53,6 +54,8 @@ interface RateCheckFound {
 
 /** Any document that a person approved. */
 const ANYBODY: RateRule = { approvers: null };
+/** Any posted document: "the books have none" is said only when it is so. */
+const ANY_POSTED: RateRule = { approvers: null, anyPosted: true };
 
 /** A rate, and as it is stored: a đồng one has more decimals. */
 interface OwnRate {
@@ -124,18 +127,23 @@ export function rateChecker(
     const date = String(content.date ?? '');
     const booksOf = async (
       currency: string
-    ): Promise<(BooksRate & { counts?: false }) | null> => {
+    ): Promise<(BooksRate & { counts?: false; approved?: false }) | null> => {
       let best: BooksRate | null = null;
       for (const rule of covering.length ? covering : [ANYBODY]) {
         const one = await rates.for({ rule, date }).read(currency);
         if (one && (!best || parseUnits(one.rate)! > parseUnits(best.rate)!))
           best = one;
       }
-      if (best || !covering.length) return best;
+      if (best) return best;
+      const notForRules = covering.length ? { counts: false as const } : {};
       // The approval that decides the rate for those rules: with what the
       // books have, though it counts for none of them.
-      const other = await rates.for({ rule: ANYBODY, date }).read(currency);
-      return other && { ...other, counts: false as const };
+      const other = covering.length
+        ? await rates.for({ rule: ANYBODY, date }).read(currency)
+        : null;
+      if (other) return { ...other, ...notForRules };
+      const posted = await rates.for({ rule: ANY_POSTED, date }).read(currency);
+      return posted && { ...posted, ...notForRules, approved: false as const };
     };
     const rateCheck: RateCheckView[] = [];
     for (const [currency, own] of ratesIn(fyo, content)) {
@@ -157,6 +165,7 @@ export function rateChecker(
           ...view(books.rate),
           document: books.document,
           ...(books.counts === false ? { counts: false } : {}),
+          ...(books.approved === false ? { approved: false } : {}),
         },
         ...(direction ? { warning: 'RATE_FAR_FROM_BOOKS', direction } : {}),
       });

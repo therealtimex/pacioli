@@ -29,3 +29,8 @@ export const noRate = (): RateCheckView => ({
   own: { perOne: '30200', in: 'VND', of: 'EUR' },
   books: null,
 });
+/** Only a Delegate approved the document that the books' rate comes from. */
+export const notApproved = (): RateCheckView => {
+  const low = far('below');
+  return { ...low, books: { ...low.books!, approved: false } };
+};

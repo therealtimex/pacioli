@@ -235,7 +235,7 @@ export interface RateCheckView {
   currency: string;
   /** Its own; of a journal entry's lines the farthest from the books'. */
   own: NonNullable<ForeignLineView['rate']>;
-  /** Null: no document gives one yet. */
+  /** Null: no posted document gives one yet. */
   books:
     | (NonNullable<ForeignLineView['rate']> & {
         /** The posted document that gives it. */
@@ -245,6 +245,8 @@ export interface RateCheckView {
          * that a person approved.
          */
         counts?: false;
+        /** Nor did a person approve any: this is the highest that is posted. */
+        approved?: false;
       })
     | null;
   /** More than 5 percent apart. */

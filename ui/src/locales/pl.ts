@@ -1620,6 +1620,8 @@ export default language({
       'Kurs z ksiąg: {rate}. Pochodzi z tego dokumentu z dnia {date}:',
     'rateCheck.notCounted':
       'Dla tych reguł nie liczy się jeszcze żaden kurs {currency}. Najwyższy w księgach, zatwierdzony przez człowieka: {rate}. Pochodzi z tego dokumentu z dnia {date}:',
+    'rateCheck.notApproved':
+      'Najwyższy kurs {currency} w księgach: {rate}. Pacioli nie znajduje jego zatwierdzenia przez człowieka, więc nie opieraj się tylko na nim. Pochodzi z tego dokumentu z dnia {date}:',
     'rateCheck.none':
       'W księgach nie ma jeszcze kursu {currency} do porównania. Przed zatwierdzeniem sprawdź go z umową, zgłoszeniem celnym lub dokumentem z banku.',
     'rateCheck.below':

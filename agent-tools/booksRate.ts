@@ -111,6 +111,8 @@ export interface RateRule {
   approvers: readonly string[] | null;
   passkey?: boolean;
   deviceBound?: boolean;
+  /** Whoever approved it, or nobody: only to show it (rateCheck.ts). */
+  anyPosted?: true;
 }
 
 const key = (schemaName: string, name: string) => `${schemaName}\u0000${name}`;
@@ -426,6 +428,7 @@ export async function booksRateOf(
       rule.approvers.includes(d.approverCredential ?? OWNER));
   /** By somebody the rule names, or from before the rules: the plan's. */
   const lends = async (c: Candidate) => {
+    if (rule.anyPosted) return true;
     const ds = decisions.get(key(c.schemaName, c.name)) ?? [];
     if (!ds.length) return before(c.modified);
     for (const d of ds) {

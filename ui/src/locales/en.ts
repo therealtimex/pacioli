@@ -1497,6 +1497,8 @@ export default language({
       'The books’ rate: {rate}. It comes from this document, dated {date}:',
     'rateCheck.notCounted':
       'No {currency} rate counts for these rules yet. The highest one in the books that a person approved: {rate}. It comes from this document, dated {date}:',
+    'rateCheck.notApproved':
+      'The highest {currency} rate in the books: {rate}. Pacioli finds no approval by a person for it, so don’t rely on it alone. It comes from this document, dated {date}:',
     'rateCheck.none':
       'The books have no {currency} rate to compare it with yet. Check it against the contract, the customs declaration or the bank’s document before you approve.',
     'rateCheck.below':

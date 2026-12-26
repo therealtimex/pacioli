@@ -1447,6 +1447,8 @@ export default language({
       'Tỷ giá trên sổ: {rate}. Lấy từ chứng từ này, ngày {date}:',
     'rateCheck.notCounted':
       'Chưa có tỷ giá {currency} nào được tính cho các quy tắc này. Tỷ giá cao nhất trên sổ do một người duyệt: {rate}. Lấy từ chứng từ này, ngày {date}:',
+    'rateCheck.notApproved':
+      'Tỷ giá {currency} cao nhất trên sổ: {rate}. Pacioli không thấy người nào đã duyệt tỷ giá này, nên đừng chỉ dựa vào nó. Lấy từ chứng từ này, ngày {date}:',
     'rateCheck.none':
       'Trên sổ chưa có tỷ giá {currency} để so sánh. Hãy đối chiếu với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng trước khi duyệt.',
     'rateCheck.below':

@@ -43,7 +43,9 @@ defineProps<{
       <p v-if="r.books" data-test="rate-check-books">
         {{
           t(
-            r.books.counts === false
+            r.books.approved === false
+              ? 'rateCheck.notApproved'
+              : r.books.counts === false
               ? 'rateCheck.notCounted'
               : 'rateCheck.books',
             {

@@ -3,7 +3,7 @@ import type { RateCheckView } from '../../../agent-tools/viewTypes';
 import RateCheckNote from '../../src/components/RateCheckNote.vue';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { far, near, noRate } from '../rateCheck';
+import { far, near, noRate, notApproved } from '../rateCheck';
 import { defineEntry } from '../types';
 
 /** Issue 378: a document's rate beside the books'. */
@@ -47,6 +47,12 @@ export default defineEntry({
       render: shown([noRate()]),
     },
     {
+      id: 'not-approved',
+      kind: 'other',
+      label: 'No person approved a rate, only a Delegate',
+      render: shown([notApproved()]),
+    },
+    {
       id: 'two',
       kind: 'other',
       label: 'An entry in two currencies',
@@ -77,13 +83,13 @@ export default defineEntry({
       id: 'vi',
       kind: 'other',
       label: 'In Vietnamese',
-      render: shown([far('below'), noRate()], 'vi'),
+      render: shown([far('below'), notApproved(), noRate()], 'vi'),
     },
     {
       id: 'pl',
       kind: 'other',
       label: 'In Polish',
-      render: shown([far('above'), noRate()], 'pl'),
+      render: shown([far('above'), notApproved(), noRate()], 'pl'),
     },
   ],
   notApplicable: {

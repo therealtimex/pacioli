@@ -6,7 +6,7 @@
 import path from 'path';
 import test from 'tape';
 import type { RulesView } from '../../agent-tools/viewTypes';
-import { far, near, noRate } from '../gallery/rateCheck';
+import { far, near, noRate, notApproved } from '../gallery/rateCheck';
 import { ON_REQUEST } from '../gallery/sample/rules';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -177,6 +177,11 @@ test('issue 378: both rates on the approval’s page, before the decision', asyn
   );
   t.ok(other.one('rate-check-far'), 'with the notice');
   other.unmount();
+  const nobody = await approval({ rateCheck: [notApproved()] });
+  const words = nobody.text('rate-check-books');
+  t.ok(words.includes('finds no approval by a person for it'), words);
+  t.ok(nobody.one('rate-check-far'), 'with the notice too');
+  nobody.unmount();
   const own = await approval({ rateCheck: undefined });
   t.equal(own.one('rate-check'), null, 'the company’s own currency: nothing');
   own.unmount();
