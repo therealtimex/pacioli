@@ -6,6 +6,8 @@
  * don't see it. What is open when it is chosen is set aside: the row says how
  * many until the first confirmed message. Until an agent has looked, the row
  * waits, with the request for the agent to copy: Save alone sends nothing.
+ * After a look it says the day and no more, as one look is no schedule and
+ * Pacioli can't see that one (Product/UX); the request stays.
  */
 import { computed, onMounted, ref } from 'vue';
 import { ownerAct } from '../lib/companies';
@@ -35,6 +37,8 @@ const error = ref('');
 const saved = ref('');
 const row = ref<{ start: () => void } | null>(null);
 const copied = ref(false);
+/** The request was asked for: shown too, where the clipboard is closed. */
+const asked = ref(false);
 
 async function load() {
   try {
@@ -84,16 +88,15 @@ const aside = computed(() => {
 const last = computed(() => {
   const l = now.value?.last;
   if (!now.value || now.value.what === 'off') return '';
-  const looked = day(now.value.lookedDay);
-  if (!l) return looked ? t('tellOwner.noneYet', { day: looked }) : '';
-  const its = t(l.confirmed ? 'tellOwner.last' : 'tellOwner.lastUnsure', {
+  if (!l) return waiting.value ? '' : t('tellOwner.noneYet');
+  return t(l.confirmed ? 'tellOwner.last' : 'tellOwner.lastUnsure', {
     day: day(l.day),
     count: l.things,
   });
-  return looked ? `${its} ${t('tellOwner.looked', { day: looked })}` : its;
 });
 
 async function copy() {
+  asked.value = true;
   try {
     await navigator.clipboard.writeText(t('tellOwner.ask'));
     copied.value = true;
@@ -223,6 +226,25 @@ async function save() {
           <span role="status">{{ copied ? t('tellOwner.copied') : '' }}</span>
         </template>
       </Notice>
+      <Notice
+        v-else-if="now.lookedDay"
+        level="note"
+        data-test="tell-owner-looked"
+        >{{ t('tellOwner.looked', { day: day(now.lookedDay) })
+        }}<template v-if="asked">{{ ' ' }}{{ t('tellOwner.ask') }}</template
+        ><template #action
+          ><button
+            type="button"
+            class="link"
+            data-test="tell-owner-copy"
+            @click="copy"
+          >
+            {{ t('tellOwner.copy') }}</button
+          ><span role="status">{{
+            copied ? ` ${t('tellOwner.copied')}` : ''
+          }}</span></template
+        ></Notice
+      >
     </template>
   </section>
 </template>

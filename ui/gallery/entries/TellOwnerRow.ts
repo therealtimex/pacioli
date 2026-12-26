@@ -78,13 +78,13 @@ export default defineEntry({
     {
       id: 'on',
       kind: 'other',
-      label: 'On: an agent has looked, nothing was new',
+      label: 'Chosen: an agent has looked, nothing was new',
       render: show({ ...ON, setAside: 12 }),
     },
     {
       id: 'last',
       kind: 'other',
-      label: 'On, with its last message',
+      label: 'Chosen, with its last message',
       render: show({ ...ON, what: 'all', last: LAST }),
     },
     {

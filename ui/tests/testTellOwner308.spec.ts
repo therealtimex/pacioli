@@ -155,6 +155,13 @@ test('308 row: on, with its last message; off sends no language', async (t) => {
   t.ok(flat(none.root).includes('entered or paid twice, in Vietnamese'));
   t.ok(none.text('tell-owner-last').includes('nothing was new'));
   t.notOk(none.one('tell-owner-set-up'), 'an agent has looked');
+  t.ok(flat(none.root).includes('Chosen: '), 'not that it is on');
+  const looked = () => none.text('tell-owner-looked').replace(/\s+/g, ' ');
+  t.ok(looked().includes('can’t see whether it does so each working'));
+  t.notOk(looked().includes('“findings”'));
+  await (none.one('tell-owner-copy') as Any).props.onClick({});
+  await settle(6);
+  t.ok(looked().includes('“findings”'), 'the request stays at hand');
   t.notOk(none.one('tell-owner-aside'));
   none.unmount();
   const p = await row({ ...ON, last: LAST });
@@ -193,7 +200,7 @@ test('308 row: waiting, with the number; what each choice sets aside', async (t)
   const p = await row(wait);
   t.ok(flat(p.root).includes('Waiting for your agent’s first look'));
   t.ok(p.text('tell-owner-aside').includes('12'));
-  t.notOk(p.text('tell-owner-last').includes('last looked'));
+  t.notOk(p.one('tell-owner-looked'), 'an earlier look isn’t named');
   let copied = '';
   const nav = globalThis.navigator as Any;
   const had = nav.clipboard;

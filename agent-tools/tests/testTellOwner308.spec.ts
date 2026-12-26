@@ -232,7 +232,13 @@ test('wider: only what it adds is set aside, a new double bill is still told', a
 test('narrower, or another language: nothing is set aside', async (t) => {
   t.equal((await choose({ what: 'paidTwice' })).setAside, 0);
   t.equal((await now()).language, 'vi', 'the language stays');
+  pinClock('2026-12-03T10:00:00Z');
   const other = await choose({ what: 'paidTwice', language: 'en' });
+  t.equal(
+    (await now()).lookedDay,
+    '2026-12-03',
+    'the earlier look still counts'
+  );
   t.deepEqual([other.changed, other.setAside], [true, 0]);
 });
 
@@ -322,10 +328,11 @@ test('changed meanwhile, or the books can’t be read: refused, nothing changed'
   const real = fyo.db.getAllRaw.bind(fyo.db);
   const log = console.error;
   console.error = () => undefined;
-  (fyo.db as Any).getAllRaw = async (schemaName: string, options: Any) => {
+  const failing = async (schemaName: string, options: Any) => {
     if (schemaName === 'PaymentFor') throw new Error('made up');
     return await real(schemaName, options);
   };
+  (fyo.db as Any).getAllRaw = failing;
   const refused = await choose(choice);
   await fyo.db.update('SystemSettings', {
     tellOwner: '{"what":"all","language":"en"}',
@@ -342,6 +349,17 @@ test('changed meanwhile, or the books can’t be read: refused, nothing changed'
   );
   t.equal((await now()).what, 'off');
   t.deepEqual(await states(), rows);
+
+  morning(9);
+  await choose(choice);
+  console.error = () => undefined;
+  (fyo.db as Any).getAllRaw = failing;
+  t.equal((await take()).status, 'notChecked');
+  (fyo.db as Any).getAllRaw = real;
+  console.error = log;
+  t.equal((await now()).lookedDay, null, 'a check that failed is no look');
+  await take();
+  t.equal((await now()).lookedDay, '2026-12-09');
 });
 
 test('teardown', async () => {
