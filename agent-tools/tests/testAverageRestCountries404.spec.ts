@@ -71,5 +71,13 @@ test('rounding is no difference', async (t) => {
     );
     await c.close();
   }
+  // 7 for 1,000 in all: 4 sold at 143 each leave 3 at 428, a little less than
+  // their price.
+  const c = await company('Vietnam', 'MovingAverage');
+  await c.receive([[7, 142.857]]);
+  for (let i = 0; i < 4; i++) await c.sell(1);
+  await c.send([[1, 142.857]]);
+  t.deepEqual((await c.now()).slice(0, 2), [285, 572], 'nor after sales');
+  await c.close();
   t.end();
 });

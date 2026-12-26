@@ -11,6 +11,7 @@ import test from 'tape';
 import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
+import { describeBatch, getBatch } from '../batches';
 import { periodCloseCheck } from '../tools/periodClose';
 import { Any, P, S, shop } from './averageRest404';
 import { closeAll } from './vatCompany287';
@@ -186,6 +187,63 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   t.end();
 });
 
+test('which prices count, since the stock was last at 0', async (t) => {
+  const c = await shop();
+  const { g } = c;
+  const two = async () => {
+    const item = await g.item();
+    await c.came([[item, 10, 120]], '2026-11-01');
+    return { item, cheap: await c.came([[item, 10, 100]], '2026-11-02') };
+  };
+  const moved = await two();
+  await g.move(moved.item, '2026-11-03', 20);
+  await g.ship(moved.item, '2026-11-05', 10, 'Kho 2');
+  await c.send(moved.cheap, [[moved.item, 3]], '2026-11-10', 'Kho 2');
+  const there = await c.stock(moved.item, 'Kho 2');
+  t.deepEqual(
+    [there.units, there.value, there.rests.length],
+    [7, 800, 0],
+    'moved goods keep what they were bought at, not the average'
+  );
+
+  const back = await two();
+  const sale = await g.ship(back.item, '2026-11-05', 20);
+  await g.post(
+    'Shipment',
+    {
+      party: 'KH',
+      date: new Date('2026-11-06T00:00:00'),
+      returnAgainst: sale.name,
+    },
+    [{ item: back.item, location: g.location, quantity: -5, rate: 200000 }]
+  );
+  const sent = await c.send(back.cheap, [[back.item, 3]]);
+  t.deepEqual(
+    await c.posted(sent.name),
+    { received: 300, stock: -310, cost: 10 },
+    'a customer brings 5 back at 110: that is a cost, not a price'
+  );
+  t.equal((await c.stock(back.item)).value, 240, '2 stay at 120, the dearest');
+
+  // A household's VAT is in what the goods cost.
+  const h = await shop('MovingAverage', 'household');
+  const item = await h.g.item();
+  const first = await h.came([[item, 10, 100]], '2026-11-01');
+  await h.g.billOf(await h.fyo.doc.getDoc(P, first), '2026-11-02', {
+    [item]: {},
+  });
+  await h.came([[item, 5, 200]], '2026-11-03', S);
+  const second = await h.came([[item, 10, 100]], '2026-11-04');
+  await h.send(second, [[item, 5]]);
+  const its = await h.stock(item);
+  t.deepEqual(
+    [its.units, its.value, its.rests.length],
+    [10, 1050, 0],
+    'with its VAT the first came at 110, so 105 each is right'
+  );
+  t.end();
+});
+
 test('first in, first out is as before', async (t) => {
   const c = await shop('FIFO');
   const item = await c.g.item();
@@ -237,6 +295,60 @@ test('the approval says where the difference goes', async (t) => {
   t.end();
 });
 
+test('the note in a batch, and beside a discount', async (t) => {
+  const c = await shop();
+  const drafts = [];
+  for (const quantity of [5, 4]) {
+    const item = await c.g.item();
+    const dear = await c.came([[item, 10, 120]], '2026-11-01');
+    await c.came([[item, 10, 100]], '2026-11-02');
+    await c.came([[item, 15, 200]], '2026-11-05', S);
+    drafts.push(
+      (await c.back(dear, [{ item, quantity }], { date: '2026-11-10' })).name
+    );
+  }
+  const { batch } = await c.g.write('request_batch_approval', {
+    documents: drafts.map((name) => ({ schemaName: P, name })),
+  });
+  const view = (await describeBatch(c.fyo, (await getBatch(c.fyo, batch.id))!, {
+    items: true,
+    checkCurrent: true,
+    costsNothing: true,
+  })) as Any;
+  t.deepEqual(
+    view.items.map((i: Any) =>
+      i.averageRest?.map((r: Any) => [r.credit, r.books, r.diff, r.left])
+    ),
+    [
+      [['600000.00', '550000.00', '-50000.00', 0]],
+      [['480000.00', '450000.00', '-30000.00', 1]],
+    ],
+    'each document has its own'
+  );
+
+  const item = await c.g.item();
+  await c.came([[item, 10, 120]], '2026-11-01');
+  const cheap = await c.came([[item, 10, 100]], '2026-11-02');
+  await c.g.billOf(await c.fyo.doc.getDoc(P, cheap), '2026-11-03', {
+    [item]: { itemDiscountPercent: 10 },
+  });
+  await c.came([[item, 15, 200]], '2026-11-05', S);
+  const { name } = await c.back(cheap, [{ item, quantity: 5 }], {
+    date: '2026-11-10',
+  });
+  const says = async () => {
+    const all = await withReceiptDiscount(c.fyo, { schemaName: P, name });
+    const { carried, otherLine, rows } = all.receiptDiscount!;
+    return [all.averageRest, carried, otherLine, rows.length];
+  };
+  const draft = await says();
+  t.equal((draft[0] as Any[]).length, 1, 'both notes');
+  await (await c.fyo.doc.getDoc(P, name)).submit();
+  t.deepEqual(await says(), draft, 'they say the same once posted');
+  t.equal(await c.ties(), 0);
+  t.end();
+});
+
 test('month end and the household books read it as what it is', async (t) => {
   const c = await shop('MovingAverage', 'household');
   const { g } = c;
@@ -250,13 +362,14 @@ test('month end and the household books read it as what it is', async (t) => {
     (
       (await g.read('get_household_income_settlement', { year: 2026 })) as Any
     ).sectionB.rows.find((r: Any) => r.item === item);
-  const faults = async () =>
-    JSON.stringify(
-      await periodCloseCheck({ fyo: c.fyo } as Any, {
-        fromDate: '2026-01-01',
-        toDate: '2026-12-31',
-      })
-    ).match(/"code":"[A-Z_]*(?:WRONG|RAISED|NOT_TIE)[A-Z_]*"/g) ?? [];
+  const faults = async () => {
+    const all = (await periodCloseCheck({ fyo: c.fyo } as Any, {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })) as Any;
+    const { wrongAmounts, raisedByReturn, openAfterReturns } = all;
+    return [wrongAmounts, raisedByReturn, openAfterReturns];
+  };
   // Both ways: what the books have is dearer, then cheaper.
   for (const [to, out] of [
     [1, 2200],
@@ -274,11 +387,14 @@ test('month end and the household books read it as what it is', async (t) => {
     );
     t.ok(bill.name);
     await c.came([[item, 15, 200]], '2026-11-05', S);
-    const was = await faults();
     const back = await c.send(receipts[to], [[item, 5]]);
     const its = await c.stock(item);
     t.deepEqual([its.units, its.value, its.rests.length], [0, 0, 1]);
-    t.deepEqual(await faults(), was, 'month end finds nothing wrong in it');
+    t.deepEqual(
+      await faults(),
+      [undefined, undefined, undefined],
+      'month end finds nothing wrong in it'
+    );
     const vat = to ? 100 : 120;
     const row = await stockOf(item);
     t.deepEqual(
