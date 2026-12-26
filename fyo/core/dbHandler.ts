@@ -375,7 +375,14 @@ export class DatabaseHandler extends DatabaseBase {
 
   /** Pacioli (Spike 06 core-task r3): see models/dbTransaction.ts. */
   async savepoint(name: string): Promise<void> {
-    await this.#demux.callBespoke('savepoint', name);
+    try {
+      await this.#demux.callBespoke('savepoint', name);
+    } catch (error) {
+      // One that was still open was undone (backend/database/transactionEnd.ts).
+      this.writes++;
+      this.#rollbacks++;
+      throw error;
+    }
   }
 
   async releaseSavepoint(name: string): Promise<void> {

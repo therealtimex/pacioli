@@ -28,7 +28,12 @@
  *   trial does. A new one has to as well.
  */
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
-import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
+import {
+  DATABASE_ERROR_MESSAGE,
+  FILE_BUSY_MESSAGE,
+  isFileBusy,
+  isRawDatabaseError,
+} from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
@@ -624,8 +629,12 @@ function sendError(res: http.ServerResponse, error: unknown) {
   // Pacioli (Spike 04 r2): raw SQL text is logged, never returned.
   if (isRawDatabaseError(error)) {
     console.error('[pacioli] database error', error);
-    sendJson(res, 500, {
-      error: { code: 'internal_error', message: DATABASE_ERROR_MESSAGE },
+    const busy = isFileBusy(error);
+    sendJson(res, busy ? 503 : 500, {
+      error: {
+        code: busy ? 'file_busy' : 'internal_error',
+        message: busy ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
+      },
     });
     return;
   }

@@ -31,14 +31,15 @@ export class BespokeQueries {
    * knex's SQLite pool holds one connection, so every query fyo makes between
    * `savepoint` and `releaseSavepoint` / `rollbackToSavepoint` runs inside
    * it. Outside a transaction, SQLite's SAVEPOINT opens one; releasing the
-   * outermost savepoint commits it.
+   * outermost savepoint commits it. transactionEnd.ts sees that none stays
+   * open after an error.
    */
   static async savepoint(db: DatabaseCore, name: string): Promise<void> {
-    await db.knex!.raw(`SAVEPOINT ${savepointName(name)}`);
+    await db.transaction!.savepoint(savepointName(name));
   }
 
   static async releaseSavepoint(db: DatabaseCore, name: string): Promise<void> {
-    await db.knex!.raw(`RELEASE SAVEPOINT ${savepointName(name)}`);
+    await db.transaction!.release(savepointName(name));
   }
 
   /** Undoes everything since the savepoint, then ends it. */
@@ -46,9 +47,7 @@ export class BespokeQueries {
     db: DatabaseCore,
     name: string
   ): Promise<void> {
-    const n = savepointName(name);
-    await db.knex!.raw(`ROLLBACK TO SAVEPOINT ${n}`);
-    await db.knex!.raw(`RELEASE SAVEPOINT ${n}`);
+    await db.transaction!.rollbackTo(savepointName(name));
   }
 
   /**

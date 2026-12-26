@@ -1,3 +1,4 @@
+import type { Database } from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import { getDbError, NotFoundError, ValueError } from 'fyo/utils/errors';
 import { knex, Knex } from 'knex';
@@ -17,6 +18,7 @@ import {
 import { DatabaseBase, GetAllOptions, QueryFilter } from '../../utils/db/types';
 import { getDefaultMetaFieldValueMap, sqliteTypeMap, SYSTEM } from '../helpers';
 import { createPrivateDbFile, restrictDbFiles } from './fileMode';
+import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
   ColumnDiff,
@@ -53,6 +55,10 @@ export default class DatabaseCore extends DatabaseBase {
   dbPath: string;
   schemaMap: SchemaMap = {};
   connectionParams: Knex.Config;
+  /** The connection itself. knex's pool for SQLite holds one. */
+  connection?: Database;
+  /** The savepoints for models/dbTransaction.ts. */
+  transaction?: TransactionEnd;
 
   constructor(dbPath?: string) {
     super();
@@ -70,6 +76,16 @@ export default class DatabaseCore extends DatabaseBase {
       // a 1099 payee's TIN, an amount.
       compileSqlOnError: false,
       asyncStackTraces: process.env.NODE_ENV === 'development',
+      pool: {
+        afterCreate: (
+          connection: Database,
+          done: (error: unknown, connection: Database) => void
+        ) => {
+          this.connection = connection;
+          this.transaction?.connected();
+          done(null, connection);
+        },
+      },
     };
   }
 
@@ -104,6 +120,7 @@ export default class DatabaseCore extends DatabaseBase {
     // Readable by its owner only, when created and when opened (fileMode.ts).
     createPrivateDbFile(this.dbPath);
     this.knex = knex(this.connectionParams);
+    this.transaction = new TransactionEnd(this.knex, () => this.connection!);
     try {
       await this.knex.raw('PRAGMA foreign_keys=ON');
       // Brief 10 H4′ (core r107): only inside the test runner, whose harness

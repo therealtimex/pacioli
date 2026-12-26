@@ -9,7 +9,13 @@ import { IndivisibleError } from 'models/cooperative/indivisible';
 import { DistributionError } from 'models/cooperative/distribution';
 import { OpeningStockError } from 'models/openings/openingStock';
 import { MemberTransactionError } from 'models/cooperative/memberTransaction';
-import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
+import {
+  DATABASE_ERROR_MESSAGE,
+  FILE_BUSY_MESSAGE,
+  isFileBusy,
+  isRawDatabaseError,
+  NotSavedError,
+} from 'utils/sqlError';
 import type { FieldRule } from './fieldRules';
 import {
   BaseError,
@@ -342,9 +348,11 @@ export function toAgentToolError(err: unknown): AgentToolError {
   if (isRawDatabaseError(err)) {
     // eslint-disable-next-line no-console
     console.error('[pacioli] database error', err);
-    return new AgentToolError('EXECUTION_ERROR', DATABASE_ERROR_MESSAGE, {
-      coreError: 'DatabaseError',
-    });
+    return new AgentToolError(
+      'EXECUTION_ERROR',
+      isFileBusy(err) ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
+      { coreError: 'DatabaseError' }
+    );
   }
 
   const message = cleanMessage(
@@ -704,6 +712,10 @@ export function toAgentToolError(err: unknown): AgentToolError {
     err instanceof ValueError
   ) {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, core);
+  }
+
+  if (err instanceof NotSavedError) {
+    return new AgentToolError('EXECUTION_ERROR', message, core);
   }
 
   if (err instanceof BaseError) {

@@ -128,6 +128,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
       },
     });
     await runPatches(patches.post, this, version);
+    await this.db!.transaction!.undoLeftOpen();
   }
 
   async #getPatchesToExecute(

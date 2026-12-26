@@ -214,6 +214,8 @@ async function sequence(t: Test, mode: string, seed: number) {
       depth.length = 0;
     },
     savepoint: async () => {
+      // Not inside a BEGIN: backend/database/transactionEnd.ts undoes that.
+      if (begun) return;
       const name = `random_${++level}`;
       await fyo.db.savepoint(name);
       depth.push(name);

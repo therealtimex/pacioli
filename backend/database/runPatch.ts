@@ -23,8 +23,11 @@ async function runPatch(
   let failed = false;
   try {
     await patch.patch.execute(dm);
+    if (await dm.db!.transaction!.undoLeftOpen())
+      throw new Error('Its transaction was still open, and is undone.');
   } catch (error) {
     failed = true;
+    await dm.db!.transaction!.undoLeftOpen();
     if (patch.patch.refuseOpenOnFailure) {
       throw error;
     }
