@@ -486,8 +486,13 @@ interface Row {
   reverts: boolean;
 }
 
-/** Ledger rows dated in [from, to], one query. */
-async function ledgerRows(fyo: Fyo, from: string, to: string): Promise<Row[]> {
+/** Ledger rows dated in [from, to], one query; of these accounts, or all. */
+async function ledgerRows(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  accounts?: string[]
+): Promise<Row[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
       'account',
@@ -499,7 +504,10 @@ async function ledgerRows(fyo: Fyo, from: string, to: string): Promise<Row[]> {
       'reverted',
       'reverts',
     ],
-    filters: { date: ['>=', from] } as never,
+    filters: {
+      date: ['>=', from],
+      ...(accounts ? { account: ['in', accounts] } : {}),
+    } as never,
   })) as Record<string, unknown>[];
   return rows
     .map((r) => ({
@@ -705,14 +713,18 @@ interface Context {
   manualBy: Map<string, string[]>;
 }
 
-/** What the ledger and the chart say; who drafted what comes beside it. */
+/**
+ * What the ledger and the chart say; who drafted what comes beside it. One
+ * entry asks only about its own accounts and pairs of them.
+ */
 async function booksFor(
   fyo: Fyo,
   from: string,
-  to: string
+  to: string,
+  accounts?: string[]
 ): Promise<{ books: Omit<Context, 'manualBy'>; rows: Row[] }> {
   const lookFrom = addDays(from, -JE_SETTINGS.lookbackDays);
-  const rows = await ledgerRows(fyo, lookFrom, to);
+  const rows = await ledgerRows(fyo, lookFrom, to, accounts);
   const history = historyOf(rows, await firstLedgerDate(fyo));
   const classification = await loadClassification(fyo);
   const cash = new Set<string>();
@@ -1171,7 +1183,9 @@ export async function openJournalFindingsFor(
     shared.scope.context ??= contextFor(fyo, shared.from, shared.to);
     ({ ctx } = await shared.scope.context);
   } else {
-    const read = await booksFor(fyo, entry.date, entry.date);
+    const d = entry.date;
+    const own = await ownAccounts(fyo, entry);
+    const read = await booksFor(fyo, d, d, own);
     rows = entry.submitted
       ? read.rows.filter((r) => !r.reverts && r.doc === `${JE}\u0000${name}`)
       : await draftRows(fyo, entry);
@@ -1186,6 +1200,22 @@ export async function openJournalFindingsFor(
     ctx.currency,
     undefined
   );
+}
+
+/** The accounts an entry is on: posted, by the ledger; a draft, its lines'. */
+async function ownAccounts(fyo: Fyo, e: Entry): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(
+    e.submitted
+      ? ModelNameEnum.AccountingLedgerEntry
+      : ModelNameEnum.JournalEntryAccount,
+    {
+      fields: ['account'],
+      filters: (e.submitted
+        ? { referenceType: JE, referenceName: e.name }
+        : { parent: e.name }) as never,
+    }
+  )) as Record<string, unknown>[];
+  return [...new Set(rows.map((r) => str(r.account)))];
 }
 
 /** A draft's lines, as the ledger would have them. */
