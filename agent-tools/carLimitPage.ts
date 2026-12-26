@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { filingPeriods, savedFiling } from 'models/taxFilingChoices';
 import { CAR_LIMIT } from './carLimit';
+import { unsaidIn37 } from './carLimitOwner';
 import type { CarLimitOnBill, PeriodCars } from './carLimitReturn';
 import { above } from './contractorTaxPaid';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
@@ -42,6 +43,11 @@ export interface CarLimitPageBill {
   owed: boolean;
   /** The later returns that have begun, the oldest first. */
   later: string[];
+  /**
+   * For [37] of a return that can be filed, and the owner hasn't said if it has
+   * it: asked before the answer is changed or taken back.
+   */
+  unsaid37: { period: string; amount: string } | null;
   car: CarLimitOnBill | null;
 }
 
@@ -92,6 +98,7 @@ export async function carLimitPage(
       : [];
     // What the answer took off this return's [25] was in it when it was filed.
     const off = known.length ? parseUnits(car!.off25)! : ZERO;
+    const unsaid = car && !car.ended ? unsaidIn37(car.counts, today) : [];
     return {
       bill,
       period: at,
@@ -114,6 +121,14 @@ export async function carLimitPage(
       credit: formatUnits(above(u('41') - u('40') + off)),
       owed: !!own?.owed,
       later: laterPeriods(at, today, stretches),
+      unsaid37: unsaid.length
+        ? {
+            period: unsaid[0].period,
+            amount: formatUnits(
+              unsaid.reduce((n, c) => n + parseUnits(c.amount)!, ZERO)
+            ),
+          }
+        : null,
       car,
     };
   });

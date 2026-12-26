@@ -4,8 +4,9 @@
  * of 1.6 billion đồng applies to them. For each line over the limit one of
  * four answers; with the limit, each car's price before VAT, filled in from
  * the bill. If the bill's return can be filed already, whether it is, with its
- * [41] and [42]; an answer before stays in what is filed. What can't be deducted is shown before saving; the server
- * works it out again (agent-tools/carLimitOwner.ts).
+ * [41] and [42]; what a filed return has of an answer before stays. What can't
+ * be deducted is shown before saving; the server works it out again
+ * (agent-tools/carLimitOwner.ts).
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
@@ -17,6 +18,7 @@ import {
   wholeDong,
   type CarAnswer,
   type CarFiled,
+  type CarIn37,
   type CarLimitBill,
   type CarLimitBody,
   type CarLine,
@@ -27,6 +29,8 @@ import { parseDong } from '../lib/householdTax';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import CarLimitFiled from './CarLimitFiled.vue';
+import CarLimitIn37 from './CarLimitIn37.vue';
+import CarLimitStays from './CarLimitStays.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -82,6 +86,7 @@ function rowOf(line: CarLine): Row {
 }
 const rows = ref<Row[]>(props.bill.lines.map(rowOf));
 const filed = ref<CarFiled | null>(null);
+const in37 = ref<CarIn37>();
 /** Of the answer before: what is off [25], and what is in [37]. */
 const before = inFiled(props.bill);
 const credit = ref(fmt(wholeDong(props.bill.credit)));
@@ -138,15 +143,14 @@ const asksFiled = computed(
 );
 /** What filed returns have, by the owner. */
 const kept = computed(
-  () => before.entered + (filed.value === 'declared' ? before.off : 0n)
+  () =>
+    before.entered +
+    (filed.value === 'declared' ? before.off : 0n) +
+    (in37.value ? before.unsaid : 0n)
 );
 /** It gives less than a filed return has: nothing can be saved. */
 const stays = computed(
-  () =>
-    asksFiled.value &&
-    filed.value === 'declared' &&
-    over.value !== null &&
-    over.value < kept.value
+  () => over.value !== null && over.value < kept.value
 );
 const asksCredit = computed(
   () =>
@@ -194,7 +198,8 @@ async function save() {
     (!filed.value ||
       (asksCredit.value &&
         !!(amountWrong(credit.value) || refundWrong.value)));
-  if (over.value === null || filedWrong) {
+  const in37Wrong = before.unsaid > 0n && in37.value === undefined;
+  if (over.value === null || filedWrong || in37Wrong) {
     await firstWrong();
     return;
   }
@@ -231,6 +236,7 @@ async function save() {
         ...(asksFiled.value && before.off > 0n && filed.value !== 'no'
           ? { declared: filed.value === 'declared' }
           : {}),
+        ...(before.unsaid > 0n ? { in37: in37.value } : {}),
       },
       ...ownerAct(session.name, t('carLimit.reason')),
     });
@@ -358,6 +364,12 @@ onMounted(async () => {
       }}
     </p>
 
+    <CarLimitIn37
+      v-if="before.unsaid > 0n"
+      v-model="in37"
+      :bill="bill"
+      :missing="tried && in37 === undefined"
+    />
     <CarLimitFiled
       v-if="asksFiled"
       :model-value="filed"
@@ -396,20 +408,28 @@ onMounted(async () => {
       </div>
     </div>
 
-    <Alert v-if="stays" tone="warn" data-test="car-limit-stays">{{
-      t('carLimit.stays', { amount: money(kept - (over ?? 0n)) })
-    }}</Alert>
+    <CarLimitStays
+      v-if="stays"
+      :bill="bill"
+      :amount="asAmount(kept - (over ?? 0n))"
+      :in37="in37"
+      @saved="emit('saved')"
+    >
+      <Button
+        type="button"
+        variant="outline"
+        data-test="car-limit-cancel"
+        @click="emit('cancel')"
+        >{{ t('carLimit.keep') }}</Button
+      >
+    </CarLimitStays>
     <Alert v-if="error" tone="error" data-test="car-limit-error">{{
       error
     }}</Alert>
-    <div class="flex flex-wrap gap-2">
-      <Button
-        v-if="!stays"
-        type="submit"
-        :loading="saving"
-        data-test="car-limit-save"
-        >{{ t('carLimit.save') }}</Button
-      >
+    <div v-if="!stays" class="flex flex-wrap gap-2">
+      <Button type="submit" :loading="saving" data-test="car-limit-save">{{
+        t('carLimit.save')
+      }}</Button>
       <Button
         type="button"
         variant="outline"

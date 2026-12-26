@@ -3542,6 +3542,11 @@ export default language({
     'carLimit.takeBackAsk':
       'Take back the answer about {bill}? Pacioli then counts all of its VAT as deducted, in the return for {period} and in [22] of later returns, until you answer again.',
     'carLimit.chooseReturn': 'Choose the return.',
+    'carLimit.in37Filed':
+      'Is the {amount} for [37] of the return for {period} in a return that you have filed?',
+    'carLimit.in37Filed.no': 'No, in none',
+    'carLimit.in37Filed.yes': 'Yes',
+    'carLimit.markIn37': 'Save that it is there, and keep the answer',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

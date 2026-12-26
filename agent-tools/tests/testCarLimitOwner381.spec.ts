@@ -185,6 +185,62 @@ test('issue 381: whether a filed return has the answer', async (t) => {
   await no(transport({ declared: true }), /No filed return can have/, 200);
 });
 
+test('issue 381: an amount in [37] of a filed return, never marked', async (t) => {
+  // For [37] of 2026-09, whose return can be filed; the owner filed it so.
+  const start = async () => {
+    const c = await company();
+    const bill = await c.buy([[2000]]);
+    await c.answer(bill, [2000], { filed: { credit: dong(20), refund: '0' } });
+    const put = await c.send({
+      bill: bill.name,
+      period: '2026-08',
+      split: { here: '0', later: dong(40), laterPeriod: '2026-09' },
+    });
+    t.deepEqual(placed(put).counts, [['37', '2026-09', 40]]);
+    const back = (more: Any) =>
+      c.send({ bill: bill.name, period: '2026-08', cars: null, ...more });
+    return { c, bill, back };
+  };
+  const no = async (r: Any, words: RegExp) => {
+    const { status, payload } = await r;
+    t.equal(status, 400);
+    t.match(`${payload.details?.field}: ${payload.error}`, words);
+  };
+  const { c, bill, back } = await start();
+  const asked = /in37: 2026-09 has ended.*40000000(\.00)? for/;
+  const filed = { filed: { credit: dong(200), refund: '0' } };
+  await no(back({}), asked);
+  await no(c.answer(bill, [1800], filed), asked);
+  await no(back({ in37: '2026-09' }), /ask the accountant/);
+  await no(back({ in37: '2026-08' }), /in37: 2026-08 isn't a return after/);
+  await no(
+    c.answer(bill, [1800], { in37: '2026-09' }),
+    /\(2026-09\), and this would leave 20000000/
+  );
+  // The same amount marks it; from then on it is as marked by itself.
+  const same = await c.answer(bill, [2000], { in37: '2026-09' });
+  t.equal(same.payload.vatCarLimitRequest.after.counts[0].enteredIn, '2026-09');
+  await no(back({}), /can't be taken back/);
+  await no(back({ in37: '2026-09' }), /can't be taken back/);
+  await no(c.answer(bill, [1800], { in37: null }), /would leave 20000000/);
+  await no(
+    c.answer(bill, [2000], { in37: '2026-09' }),
+    /in37: Nothing for .* without its mark/
+  );
+
+  // In none: free, and a lower amount is for the return it is found in.
+  const other = await start();
+  const less = await other.c.answer(other.bill, [1800], {
+    ...filed,
+    in37: null,
+  });
+  const month = other.c.today.slice(0, 7);
+  t.deepEqual(placed(less).counts, [['37', month, 20]]);
+  t.equal((await other.back({})).status, 200, 'a running period asks nothing');
+  const third = await start();
+  t.equal((await third.back({ in37: null })).status, 200);
+});
+
 test('issue 381: what the owner can’t save', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);

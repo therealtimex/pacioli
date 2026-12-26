@@ -75,6 +75,11 @@ export const vatCarLimitInput = s.object({
    */
   declared: s.optional(s.boolean()),
   /**
+   * The same for what it left for [37] of a return whose period has ended: the
+   * filed return that has it; null: none has.
+   */
+  in37: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
+  /**
    * What the accountant decided about the amount that was left open: how much
    * belongs in the bill's own return and how much in [37] of a later one.
    */
@@ -104,6 +109,7 @@ export interface CarLimitInput {
     | null;
   filed?: { credit: string; refund: string } | null;
   declared?: boolean;
+  in37?: string | null;
   split?: { here: string; later: string; laterPeriod?: string | null };
   afterNote?: { left: string[] };
   enteredIn?: string | null;
@@ -228,17 +234,56 @@ const vatEnd = (period: string) => vatPeriod(period).toDate;
 const sumOf = (counts: CountedIn[]) =>
   counts.reduce((n, c) => n + parseUnits(c.amount)!, ZERO);
 
+/** For [37] of a return that can be filed, and nobody said if it has it. */
+export const unsaidIn37 = (counts: CountedIn[], today: string): CountedIn[] =>
+  counts.filter(
+    (c) => c.line === '37' && c.enteredIn === null && today > vatEnd(c.period)
+  );
+
+/** What a filed return has in [37], by the owner: marked before, or now. */
+function in37Of(
+  { bill, period, counts }: CarLimitValue,
+  in37: string | null | undefined,
+  today: string
+): CountedIn[] {
+  const unsaid = unsaidIn37(counts, today);
+  if (in37 && unsaid.length) laterReturn('in37', in37, period, today);
+  if (in37 && !unsaid.length)
+    throw fieldError(
+      `${KEY}.in37`,
+      `Nothing for ${bill} can be in [37] of a filed return without its mark. ${NOTHING}`
+    );
+  if (unsaid.length && in37 === undefined)
+    throw fieldError(
+      `${KEY}.in37`,
+      `${unsaid
+        .map((c) => c.period)
+        .join(
+          ', '
+        )} has ended: say in which filed return's [37] the ${formatUnits(
+        sumOf(unsaid)
+      )} for ${bill} is, or null if it is in none. ${NOTHING}`
+    );
+  return counts.flatMap((c) =>
+    c.enteredIn !== null
+      ? [c]
+      : in37 && unsaid.includes(c)
+      ? [{ ...c, enteredIn: in37 }]
+      : []
+  );
+}
+
 /**
- * What stays of the answer before, as filed returns have it: what the owner
- * entered in [37], and what is off [25] if they say that it was filed so. Only
+ * What stays of the answer before, as filed returns have it: what is in [37]
+ * of one, and what is off [25] if the owner says that it was filed so. Only
  * they know that: the answer can be older than the return.
  */
 function keptOf(
   before: CarLimitValue,
-  { cars, filed, declared }: CarLimitInput,
+  { cars, filed, declared, in37 }: CarLimitInput,
   today: string
 ): CountedIn[] {
-  const entered = before.counts.filter((c) => c.enteredIn !== null);
+  const entered = in37Of(before, in37, today);
   const off = before.counts.filter((c) => c.line === '25');
   const notFiled = !!cars && filed === null;
   if (declared && (!off.length || notFiled || today <= vatEnd(before.period)))
@@ -645,6 +690,7 @@ export async function setCarLimit(
         period: input.period,
         filed: input.filed,
         declared: input.declared,
+        in37: input.in37,
         before,
         after,
       },

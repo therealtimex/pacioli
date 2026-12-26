@@ -3725,6 +3725,11 @@ export default language({
     'carLimit.takeBackAsk':
       'Wycofać odpowiedź o {bill}? Pacioli policzy wtedy cały VAT z tej faktury jako odliczony, w deklaracji za {period} i w [22] późniejszych deklaracji, dopóki nie odpowiesz ponownie.',
     'carLimit.chooseReturn': 'Wybierz deklarację.',
+    'carLimit.in37Filed':
+      'Czy kwota {amount} na [37] deklaracji za {period} jest w deklaracji, która została już złożona?',
+    'carLimit.in37Filed.no': 'Nie, w żadnej',
+    'carLimit.in37Filed.yes': 'Tak',
+    'carLimit.markIn37': 'Zapisz, że tam jest, i zostaw odpowiedź',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

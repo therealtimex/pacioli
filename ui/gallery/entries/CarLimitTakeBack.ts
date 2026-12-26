@@ -3,6 +3,8 @@ import CarLimitTakeBack from '../../src/components/CarLimitTakeBack.vue';
 import type { CarLimitPage } from '../../src/lib/carLimit';
 import { as, SIGNED_IN, steps } from '../as';
 import {
+  CAR_37_ENTERED,
+  CAR_37_UNSAID,
   CAR_ANSWERED,
   CAR_IN_37,
   CAR_LATE,
@@ -62,6 +64,18 @@ export default defineEntry({
       kind: 'other',
       label: 'A filed return has it: the answer stays',
       render: form(CAR_OVER, { act: [FILED] }),
+    },
+    {
+      id: 'unsaid',
+      kind: 'other',
+      label: 'For [37] of a return that can be filed: whether one has it',
+      render: form(CAR_37_UNSAID, { act: [SAVE] }),
+    },
+    {
+      id: 'entered',
+      kind: 'other',
+      label: 'In [37] of a filed return: the answer stays',
+      render: form(CAR_37_ENTERED),
     },
     {
       id: 'missing',

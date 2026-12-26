@@ -3464,6 +3464,11 @@ export default language({
     'carLimit.takeBackAsk':
       'Rút câu trả lời về {bill}? Khi đó Pacioli tính toàn bộ thuế GTGT của hóa đơn này là được khấu trừ, ở tờ khai {period} và ở [22] của các tờ khai sau, cho đến khi bạn trả lời lại.',
     'carLimit.chooseReturn': 'Hãy chọn tờ khai.',
+    'carLimit.in37Filed':
+      'Số tiền {amount} cần kê vào [37] của tờ khai {period} đã có trong tờ khai nào bạn đã nộp chưa?',
+    'carLimit.in37Filed.no': 'Chưa, không có trong tờ khai nào',
+    'carLimit.in37Filed.yes': 'Có',
+    'carLimit.markIn37': 'Lưu là đã có, và giữ câu trả lời',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

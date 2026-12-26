@@ -28,6 +28,7 @@ const bill: CarLimitBill = {
   credit: '260000000.00',
   owed: false,
   later: [],
+  unsaid37: null,
   car: null,
 };
 const answered: CarOnBill = {
@@ -118,6 +119,14 @@ export const CAR_IN_37 = page({
   ...bill,
   ended: true,
   later: LATER,
+  car: with37(null),
+});
+/** The return with [37] can be filed by now, and nobody said if it has it. */
+export const CAR_37_UNSAID = page({
+  ...bill,
+  ended: true,
+  later: [...LATER, '2026-12'],
+  unsaid37: { period: '2026-10', amount: '40000000.00' },
   car: with37(null),
 });
 /** On a later return than the one of [37]. */

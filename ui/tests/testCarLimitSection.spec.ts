@@ -8,6 +8,7 @@ import test from 'tape';
 import {
   CAR_37_BEFORE,
   CAR_37_ENTERED,
+  CAR_37_UNSAID,
   CAR_AGAIN,
   CAR_ANSWERED,
   CAR_ASKED,
@@ -359,6 +360,69 @@ test('issue 381 ui: what a filed return has stays', async (t) => {
   await submit(root);
   t.equal(sent[0].vatCarLimit.filed, null);
   t.notOk('declared' in sent[0].vatCarLimit);
+});
+
+test('issue 381 ui: an amount for [37] that a filed return has', async (t) => {
+  const own = { bill: 'PINV-1031', period: '2026-08' };
+  const which = (root: TestNode, value: string) =>
+    fire(all(root, 'car-limit-in37-which')[0], 'onChange', {
+      target: { value },
+    });
+  // Never marked: asked before it is taken back.
+  let { root } = await show(CAR_37_UNSAID);
+  await click(root, 'car-limit-take-back');
+  await submit(root, 'car-limit-take-back-form');
+  t.equal(sent.length, 0, 'asked first');
+  t.match(
+    flat(all(root, 'car-limit-in37')[0]),
+    /October 2026.*Choose an answer/
+  );
+  await pick(root, 'car-limit-in37-answer', 'yes');
+  await submit(root, 'car-limit-take-back-form');
+  t.equal(sent.length, 0);
+  t.match(flat(all(root, 'car-limit-in37')[0]), /Choose the return\.$/);
+  await which(root, '2026-10');
+  t.match(flat(all(root, 'car-limit-stays')[0]), /has to stay/);
+  t.equal(all(root, 'car-limit-take-back-save').length, 0);
+  await click(root, 'car-limit-mark');
+  t.deepEqual(sent[0].vatCarLimit, { ...own, enteredIn: '2026-10' });
+
+  ({ root } = await show(CAR_37_UNSAID));
+  await click(root, 'car-limit-take-back');
+  await pick(root, 'car-limit-in37-answer', 'no');
+  await submit(root, 'car-limit-take-back-form');
+  t.deepEqual(sent[0].vatCarLimit, { ...own, cars: null, in37: null });
+
+  // Changed: a lower amount stays out, the same one marks it.
+  ({ root } = await show(CAR_37_UNSAID));
+  await click(root, 'car-limit-change');
+  await pick(root, 'car-limit-filed-answer', 'yes');
+  await submit(root);
+  t.equal(sent.length, 0, 'asked first');
+  await pick(root, 'car-limit-in37-answer', 'yes');
+  await which(root, '2026-10');
+  await type(root, 'car-limit-price', '1800000000');
+  t.match(flat(all(root, 'car-limit-stays')[0]), /20,000,000 more/);
+  await submit(root);
+  t.equal(sent.length, 0);
+  await type(root, 'car-limit-price', '2000000000');
+  await submit(root);
+  t.equal(sent[0].vatCarLimit.in37, '2026-10');
+
+  // Marked before: said in the owner's words, before the server refuses.
+  ({ root } = await show(CAR_37_ENTERED));
+  await click(root, 'car-limit-take-back');
+  t.match(flat(all(root, 'car-limit-stays')[0]), /has to stay/);
+  t.equal(all(root, 'car-limit-take-back-save').length, 0);
+  await submit(root, 'car-limit-take-back-form');
+  t.equal(sent.length, 0);
+  await click(root, 'car-limit-unmark');
+  t.deepEqual(sent[0].vatCarLimit, { ...own, enteredIn: null });
+  ({ root } = await show(CAR_37_ENTERED));
+  await click(root, 'car-limit-change');
+  await type(root, 'car-limit-price', '1800000000');
+  t.match(flat(all(root, 'car-limit-stays')[0]), /20,000,000 more/);
+  t.equal(all(root, 'car-limit-save').length, 0);
 });
 
 test('issue 381 ui: a refusal is shown and nothing is lost', async (t) => {

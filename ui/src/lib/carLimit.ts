@@ -69,6 +69,8 @@ export interface CarLimitBill {
   credit: string;
   owed: boolean;
   later: string[];
+  /** For [37] of a return that can be filed; not said if one has it. */
+  unsaid37: { period: string; amount: string } | null;
   car: CarOnBill | null;
 }
 
@@ -91,6 +93,8 @@ export interface CarLimitBody {
   filed?: { credit: string; refund: string } | null;
   /** What the answer before took off [25] is off it in a filed return. */
   declared?: boolean;
+  /** The filed return whose [37] has what it left for one; null: none. */
+  in37?: string | null;
   split?: { here: string; later: string; laterPeriod?: string | null };
   afterNote?: { left: string[] };
   enteredIn?: string | null;
@@ -142,12 +146,15 @@ export const asAmount = (dong: bigint): string => unitsToString(dong * ONE);
  * with what the answer before took off it.
  */
 export type CarFiled = 'no' | 'yes' | 'declared';
+/** The filed return whose [37] has it; null: none; undefined: not said. */
+export type CarIn37 = string | null | undefined;
 
 /** What filed returns can have, or have, of the answer before, in đồng. */
 export function inFiled(b: CarLimitBill): {
   off: bigint;
   late: boolean;
   entered: bigint;
+  unsaid: bigint;
 } {
   const counts = b.car && !b.car.ended ? b.car.counts : [];
   const sum = (cs: CarCounts[]) =>
@@ -157,6 +164,7 @@ export function inFiled(b: CarLimitBill): {
     off: sum(off),
     late: off.some((c) => c.late),
     entered: sum(counts.filter((c) => c.enteredIn !== null)),
+    unsaid: wholeDong(b.unsaid37?.amount ?? '0'),
   };
 }
 

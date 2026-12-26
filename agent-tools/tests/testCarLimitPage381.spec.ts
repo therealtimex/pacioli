@@ -98,6 +98,7 @@ test('issue 381 page: filed, [37] of a later return, and entered', async (t) => 
   );
   const own = (await pageOf(c, '2026-08'))!.bills[0];
   const c37 = own.car!.counts.find((x) => x.line === '37')!;
+  t.equal(own.unsaid37, null, 'its return runs: nobody has filed it');
   t.ok(c37, 'it belongs in [37]');
   const later = await pageOf(c, c37.period);
   t.equal(later!.bills[0].here, false, 'on that return too, as another one');
@@ -119,6 +120,26 @@ test('issue 381 page: filed, [37] of a later return, and entered', async (t) => 
     null,
     'and nothing more is asked'
   );
+});
+
+test('issue 381 page: for [37] of a return that can be filed', async (t) => {
+  const c = await company(MONTHLY);
+  const bill = await c.buy([[2000]]);
+  await c.answer(bill, [2000], { filed: { credit: dong(20), refund: '0' } });
+  const send = (more: object) =>
+    c.send({ bill: bill.name, period: '2026-08', ...more });
+  await send({
+    split: { here: '0', later: dong(40), laterPeriod: '2026-09' },
+  });
+  const own = async () => (await pageOf(c, '2026-08'))!.bills[0].unsaid37;
+  const unsaid = await own();
+  t.deepEqual(
+    [unsaid?.period, Number(unsaid?.amount)],
+    ['2026-09', 40_000_000],
+    'the page asks whether one has it'
+  );
+  await send({ enteredIn: '2026-09' });
+  t.equal(await own(), null, 'said');
 });
 
 test('issue 381 page: over the limit on several lines only together', async (t) => {
