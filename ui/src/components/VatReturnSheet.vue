@@ -84,8 +84,11 @@ function sourceWords(i: VatReturnIndicator) {
 const fctVat = computed(() => contractorsVat(props.ret));
 /** Issue 397: the paper leaves out some of the page's notices. */
 const noticeCount = computed(() => noticeCountWords(props.ret, t));
+/** The lines with 8 % sales: [23]–[25] are marked for contractors' VAT. */
 const secondary = computed(() =>
-  props.ret.indicators.filter(isSecondary).map((i) => `[${i.id}]`)
+  props.ret.indicators
+    .filter((i) => isSecondary(i) && i.ofWhichFct === undefined)
+    .map((i) => `[${i.id}]`)
 );
 /** A not-filled entry in the session's words (the server's, if new). */
 function whyWords(n: { ids: string[]; why: string }) {

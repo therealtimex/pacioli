@@ -405,6 +405,16 @@ test('397: contractors’ VAT in [24] says when it can be deducted', async (t) =
       ),
       `${lang}: printed too`
     );
+    t.match(
+      flat(p.one('vat-return-secondary')),
+      /\[32\], \[33\]/,
+      `${lang}: the lines with 8 % sales`
+    );
+    t.doesNotMatch(
+      flat(p.one('vat-return-secondary')),
+      /\[2[345]\]/,
+      `${lang}: not the lines with contractors’ VAT`
+    );
     p.unmount();
   }
   signIn();
