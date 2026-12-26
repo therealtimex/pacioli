@@ -188,6 +188,8 @@ import {
 export type TaxBaseState = {
   way: 'spread' | 'old';
   lines: {
+    /** Issue 384: a return's line above zero, a charge (completionTaxBase). */
+    charges?: true;
     beforeTaxShare: Money;
     afterTaxExTax: Money;
     loyaltyExTax: Money;
@@ -2474,9 +2476,84 @@ export abstract class Invoice extends Transactional {
       this.returnAgainst
     )) as Invoice;
     const earlier = await this.returnsBefore(original);
-    const completion = await this.getReturnCompletion(earlier);
+    const completion = await this.completionAsPosted(earlier);
     if (!completion) return null;
     return { original, earlier, completion };
+  }
+
+  /**
+   * Issue 384: a posted return reads by the rule that it posted by. After one
+   * that went by changed lines, a version up to 0.4.62 went by the return's own
+   * lines, or by another remainder; its VAT belongs to those. So the rule since
+   * then is only for a return whose stored rows are what that rule gives.
+   */
+  async completionAsPosted(
+    earlier: Invoice[]
+  ): Promise<ReturnCompletion | null> {
+    const completion = await this.getReturnCompletion(earlier);
+    if (!completion?.sinceMoved || !this.keepsStoredAmounts) return completion;
+    const before = await this.getReturnCompletion(earlier, true);
+    if (!this.isPostedAs(completion)) return before;
+    // By nets, all of a discount is in the lines and nothing is left to round.
+    // An earlier version could give the same rows and post a part of it, or of
+    // a line above zero, on one of these accounts.
+    return completion.stranded !== undefined &&
+      (await this.postedBesideItsLines())
+      ? before
+      : completion;
+  }
+
+  /** Whether its ledger has a row for a discount or a round-off. */
+  async postedBesideItsLines(): Promise<boolean> {
+    const settings = this.fyo.singles.AccountingSettings;
+    const lines = new Set((this.items ?? []).map((item) => item.account));
+    const accounts = [
+      this.discountAccount || settings?.discountAccount,
+      settings?.roundOffAccount,
+    ].filter((account) => account && !lines.has(account as string));
+    if (!accounts.length || !this.name) return false;
+    const rows = await this.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['name'],
+        filters: {
+          referenceType: this.schemaName,
+          referenceName: this.name,
+          account: ['in', accounts as string[]],
+        },
+        limit: 1,
+      }
+    );
+    return rows.length > 0;
+  }
+
+  /** Whether its stored lines, tax rows and discount are those of `completion`. */
+  isPostedAs(completion: ReturnCompletion): boolean {
+    const zero = this.fyo.pesa(0);
+    const items = this.items ?? [];
+    const perRate = isVietnamCompany(this.fyo);
+    const rows = new Map<string, Money>();
+    const add = (account: string, rate: number, amount: Money) => {
+      const key = taxRowKey(perRate, account, rate);
+      rows.set(key, (rows.get(key) ?? zero).add(amount));
+    };
+    for (const { account, rate, amount } of completion.taxes)
+      add(account, rate, amount);
+    for (const tax of this.taxes ?? [])
+      add(tax.account!, tax.rate ?? 0, (tax.amount ?? zero).neg());
+    return (
+      items.length === completion.lineAmounts.length &&
+      items.every(
+        (item, i) =>
+          item.amount!.eq(completion.lineAmounts[i]) &&
+          // Else it can be one amount off the whole return (after tax).
+          (completion.stranded === undefined ||
+            this.getDiscountAmount(item).abs().eq(completion.lineDiscounts[i]))
+      ) &&
+      [...rows.values()].every((left) => left.isZero()) &&
+      // With points, what they took is worked out from the lines asked about.
+      (this.redeemsPoints || postedDiscount(this).eq(completion.discount.abs()))
+    );
   }
 
   /**
@@ -2597,7 +2674,8 @@ export abstract class Invoice extends Transactional {
     const residue = total.sub(bases.reduce((a, b) => a.add(b), zero));
     if (byNets) {
       const { lineAmounts, lineDiscounts } = completion.completion;
-      bases = lineAmounts.map((a, i) => a.abs().sub(lineDiscounts[i]));
+      // Of a return: below zero is what it gives back, above zero a charge.
+      bases = lineAmounts.map((a, i) => a.neg().sub(lineDiscounts[i]));
     } else if (!residue.isZero() && bases.length) {
       const last = bases.map((a) => !a.isZero()).lastIndexOf(true);
       const at = last === -1 ? bases.length - 1 : last;
@@ -2634,12 +2712,16 @@ export abstract class Invoice extends Transactional {
     // tax, beside the line's own discount (lineTaxBase takes that off).
     const afterTax = !!this.discountAfterTax;
     const lines = (this.items ?? []).map((item, i) => {
+      // What it gives back: below zero, it charges.
+      const charges = byNets && item.amount!.isPositive();
+      const gives = charges ? item.amount!.neg() : item.amount!.abs();
       const before = afterTax
-        ? item.amount!.abs()
-        : item.amount!.abs().sub(this.getDiscountAmount(item).abs());
+        ? gives
+        : gives.sub(this.getDiscountAmount(item).abs());
       const points = pointsExTax[i] ?? zero;
       const off = before.sub(bases[i] ?? zero).sub(points);
       return {
+        ...(charges ? { charges } : {}),
         beforeTaxShare: afterTax ? zero : off,
         afterTaxExTax: afterTax ? off : zero,
         loyaltyExTax: points,
@@ -2730,7 +2812,7 @@ export abstract class Invoice extends Transactional {
   ): Money {
     let amount = item.amount!;
 
-    if (this.isReturn && amount.isPositive()) {
+    if (this.isReturn && amount.isPositive() && !reduction?.charges) {
       amount = amount.neg();
     }
 
@@ -3786,7 +3868,9 @@ export abstract class Invoice extends Transactional {
    */
   async getReturnCompletion(
     /** #167: the returns before this one (a stored return's reading). */
-    before?: Invoice[]
+    before?: Invoice[],
+    /** Issue 384: as a version up to 0.4.62 worked it out. */
+    asUntil0462 = false
   ): Promise<ReturnCompletion | null> {
     if (
       !this.isReturn ||
@@ -3836,11 +3920,15 @@ export abstract class Invoice extends Transactional {
 
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = await postedOwnDiscount(original, this);
-    const wentByMoved = await wentByMovedLines(original, earlier);
+    const wentByMoved = asUntil0462
+      ? new Set<string>()
+      : await wentByMovedLines(original, earlier);
     // Issue 192: and each line's own, so it stays on its line.
     // Issue 384: by the ledger, where the lines no longer say it. Its share of
     // a discount on the whole invoice is in that, for each return as well.
-    const nets = await netsToReturn(original, wentByMoved.size > 0);
+    const nets = asUntil0462
+      ? null
+      : await netsToReturn(original, wentByMoved.size > 0);
     const ownDiscount = (original.items ?? []).map((item, i) =>
       nets
         ? item.amount!.abs().sub(nets[i])
@@ -4032,6 +4120,7 @@ export abstract class Invoice extends Transactional {
     let idx = 0;
     return {
       ...(nets ? { stranded, linked: linked! } : {}),
+      ...(nets || wentByMoved.size ? { sinceMoved: true } : {}),
       lineAmounts: lineAmounts.map((a) => a.neg()),
       taxes: [...taxes.values()]
         .filter((t) => !t.amount.isZero())
@@ -6346,6 +6435,8 @@ export interface ReturnCompletion {
   stranded?: Money;
   /** The accountant's entries that are counted in it (linkedEntries.ts). */
   linked?: LinkedEntries;
+  /** Issue 384: worked out with what changed lines did (completionAsPosted). */
+  sinceMoved?: true;
 }
 
 interface AllocLine {
