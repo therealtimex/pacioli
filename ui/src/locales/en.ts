@@ -9626,6 +9626,8 @@ export default language({
     'controlFindings.by.billNumber': 'the same supplier’s bill number',
     'controlFindings.suppliers':
       'They are under different supplier records with the same tax ID ({suppliers}): the supplier may have been entered twice.',
+    'billedTwice.batch':
+      'Reject sends the whole batch back. Your agent can then ask again without that sale.',
     'controlFindings.afterBatch':
       'A warning only: it changes nothing you approve. If it is a duplicate, don’t post it twice: Reject sends the whole batch back, and the agent can ask again without this document; or cancel or return the one already posted.',
     'controlFindings.batch':

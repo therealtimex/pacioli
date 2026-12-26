@@ -10,6 +10,8 @@
  *   day of month earlier than the start's) is not a period.
  * - Periods stop after `endDate` (inclusive) or after `count` periods.
  */
+import { storedCalendarDate } from 'utils/dates';
+
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
 export interface Schedule {
@@ -70,6 +72,20 @@ function* dates(s: Schedule): Generator<string> {
     i++;
     yield date;
   }
+}
+
+/** A stored template's schedule. An empty Int is stored as 0: "not set". */
+export function storedSchedule(row: Record<string, unknown>): Schedule {
+  const dateOf = (v: unknown) => storedCalendarDate(v as Date | string | null);
+  const num = (v: unknown) => (v ? Number(v) || null : null);
+  return {
+    frequency: row.frequency as Frequency,
+    interval: num(row.interval) ?? 1,
+    dayOfMonth: num(row.dayOfMonth),
+    startDate: dateOf(row.startDate) ?? '',
+    endDate: dateOf(row.endDate),
+    count: num(row.count),
+  };
 }
 
 /** Every scheduled date on or before `through`. */

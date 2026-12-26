@@ -10116,6 +10116,8 @@ export default language({
     'controlFindings.by.billNumber': 'ten sam numer faktury dostawcy',
     'controlFindings.suppliers':
       'Należą do różnych kontrahentów z tym samym NIP ({suppliers}): dostawca mógł zostać wprowadzony dwa razy.',
+    'billedTwice.batch':
+      'Odrzuć zwraca całą partię. Agent może potem poprosić ponownie bez tej sprzedaży.',
     'controlFindings.afterBatch':
       'To tylko ostrzeżenie: nie zmienia tego, co zatwierdzasz. Jeśli to duplikat, nie księguj go dwa razy: Odrzuć zwraca całą partię, a agent może poprosić ponownie bez tego dokumentu; albo anuluj lub zwróć dokument już zaksięgowany.',
     'controlFindings.batch':

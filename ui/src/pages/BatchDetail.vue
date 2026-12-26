@@ -112,6 +112,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
@@ -1375,6 +1376,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           <ContractorVatNotice
             v-if="batch.contractorVats?.length"
             :notes="batch.contractorVats"
+          />
+          <!-- Issue 258: a recurring sale's period billed by hand too. -->
+          <BilledTwiceNotice
+            v-if="batch.billedTwices?.length"
+            :notes="batch.billedTwices"
           />
           <!-- Issue 343: units a debit note took off, billed again. -->
           <BilledAgainNotice

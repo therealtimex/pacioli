@@ -15,6 +15,7 @@ import {
   journalParty,
   type BeforeItsBill,
   type BilledAgain,
+  type BilledTwice,
   type GoodsBack,
   type ContractorVat,
   type KeptVat,
@@ -92,6 +93,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import type {
   InCopyView,
@@ -199,6 +201,10 @@ const goodsBack = computed(
 );
 const billedAgain = computed(
   () => doc.data.value?.document.billedAgain as BilledAgain | undefined
+);
+/** Issue 258: a recurring sale's period billed by hand too. */
+const billedTwice = computed(
+  () => doc.data.value?.document.billedTwice as BilledTwice | undefined
 );
 /** Issue 326: bills entered earlier and dated later than this draft. */
 const beforeItsBill = computed(
@@ -569,6 +575,11 @@ const printing = printState();
       <ContractorVatNotice
         v-if="state === 'draft' && contractorVat"
         :notes="[contractorVat]"
+      />
+      <!-- Issue 258: a recurring sale's period billed by hand too. -->
+      <BilledTwiceNotice
+        v-if="state === 'draft' && billedTwice"
+        :notes="[billedTwice]"
       />
       <!-- Issue 343: units a debit note took off, billed again. -->
       <BilledAgainNotice

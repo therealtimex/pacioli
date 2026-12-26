@@ -292,6 +292,21 @@ export interface BilledAgain {
   schemaName?: string;
   name?: string;
 }
+/** Issue 258: agent-tools/viewTypes.ts BilledTwiceView. */
+export interface BilledTwice {
+  recurring: boolean;
+  others: {
+    name: string;
+    date: string;
+    posted: boolean;
+    period: string;
+    items: string[];
+  }[];
+  words: { en: string; vi: string; pl: string };
+  /** In a batch: the sale it is about. */
+  schemaName?: string;
+  name?: string;
+}
 /** Issue 364: agent-tools/viewTypes.ts GoodsBackView. */
 export interface GoodsBack {
   kind: 'return' | 'bill';
@@ -771,6 +786,8 @@ export interface Batch extends RulesView {
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   billedAgains?: BilledAgain[];
+  /** Issue 258: recurring sales billed by hand too; display only. */
+  billedTwices?: BilledTwice[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
   /** Issue 382: as fctGoods, each with its journal entry. */
@@ -1303,6 +1320,8 @@ export interface Approval extends RulesView {
   /** Issue 298: VAT on a foreign contractor's bill; display only. */
   contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;
+  /** Issue 258: a recurring sale's period billed by hand too. */
+  billedTwice?: BilledTwice;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
   /** Issue 382: agent-tools/fct/fctDraftNote.ts. */

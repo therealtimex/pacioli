@@ -9428,6 +9428,8 @@ export default language({
     'controlFindings.by.billNumber': 'cùng số hóa đơn của nhà cung cấp',
     'controlFindings.suppliers':
       'Chúng thuộc các hồ sơ nhà cung cấp khác nhau có cùng mã số thuế ({suppliers}): nhà cung cấp có thể đã bị nhập hai lần.',
+    'billedTwice.batch':
+      'Từ chối sẽ trả lại cả lô. Sau đó agent của bạn có thể yêu cầu lại mà không có hóa đơn đó.',
     'controlFindings.afterBatch':
       'Đây chỉ là cảnh báo: không thay đổi nội dung bạn phê duyệt. Nếu bị trùng, đừng ghi sổ hai lần: Từ chối sẽ trả lại cả lô, và agent có thể yêu cầu lại mà không có chứng từ này; hoặc hủy hay trả lại chứng từ đã ghi sổ.',
     'controlFindings.batch':
