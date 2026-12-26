@@ -41,6 +41,7 @@ import { RunningServer, startServer } from 'server/app';
 import { companies, companyFyo } from 'server/companies';
 import { wakeAll } from 'server/einvoice';
 import { invokeWhatIfForTest } from 'agent-tools/invoke';
+import { waitForItsActs } from 'server/tests/waitForActs';
 import { openWhatIfFyo } from 'server/whatif/open';
 import { VN_CHART } from 'tests/vietnam';
 
@@ -169,6 +170,7 @@ test('setup: a Vietnamese company, e-invoicing on, the fake installed', async (t
       fiscalYearEnd: '2026-12-31',
     },
   });
+  waitForItsActs();
   const fyo = companyFyo()!;
   await tool('create_party', { name: PARTY, role: 'Customer' });
   const party = await fyo.doc.getDoc('Party', PARTY);

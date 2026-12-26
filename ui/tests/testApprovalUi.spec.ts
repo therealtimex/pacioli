@@ -28,11 +28,9 @@ import {
   BatchItem as ServerBatchItem,
   summarizeBatch,
 } from 'agent-tools/batches';
-import { currentCompany } from 'agent-tools/companyContext';
-import { isQueueHeld } from 'agent-tools/writeQueue';
-import { DatabaseHandler } from 'fyo/core/dbHandler';
 import { getFyo } from 'server/core';
 import { AGENT_TOKEN_NOTE } from 'server/cashiers';
+import { waitForItsActs } from 'server/tests/waitForActs';
 import test from 'tape';
 import { COMPANY as SAMPLE_COMPANY } from '../gallery/sample/company';
 import { INBOX as SAMPLE_INBOX } from '../gallery/sample/inbox';
@@ -709,23 +707,6 @@ const get = (p: string, headers: Record<string, string> = {}) =>
   fetch(`${server!.url}${p}`, { headers });
 
 /* ------------------------------------------------------------------ */
-
-/**
- * Issue 303: this file also reads and writes in the company's file directly,
- * while a page may still load. As anybody else it waits for the act that runs
- * then; the server would refuse it.
- */
-function waitForItsActs() {
-  const { touching, pausing } = DatabaseHandler;
-  const isSpec = () => !currentCompany();
-  DatabaseHandler.touching = (of, what) =>
-    isSpec() ? undefined : touching?.(of, what);
-  DatabaseHandler.pausing = () =>
-    isSpec() && isQueueHeld('main') ? untilFree() : pausing?.();
-  const untilFree = async () => {
-    while (isQueueHeld('main')) await new Promise((d) => setImmediate(d));
-  };
-}
 
 test('ui: build the UI and start a server that serves it', async (t) => {
   // Set here, not at import: tape loads all spec files before running any.

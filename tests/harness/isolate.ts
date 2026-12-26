@@ -67,6 +67,13 @@ for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
   Symbol.for('pacioli.test.refuseUnqueuedWrites')
 ] = true;
 /**
+ * Issue 303: a server looks for e-invoices to send in every company each
+ * minute, an act of its own. A spec that lasts longer and reads the file
+ * directly would meet it now and then, and be refused. Here it looks when the
+ * spec says so (server/einvoice.ts wakeAll).
+ */
+process.env.PACIOLI_EINVOICE_SWEEP_MS ??= '86400000';
+/**
  * Brief 10 H4′ (core r107): a company file this run opens is written
  * without an fsync per statement (backend/database/core.ts connect reads
  * this hook). A test db is a temp file; a crash mid-run loses nothing kept.

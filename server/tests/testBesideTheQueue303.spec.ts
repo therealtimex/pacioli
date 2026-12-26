@@ -424,6 +424,37 @@ test('303: an act alone gives moments, and what outlives it is refused', async (
   giveMoments(30, null);
 });
 
+test('303: at the end of an act, all that others get becomes new at once', async (t) => {
+  const main = mainCompany();
+  const fyo: Any = main.fyo();
+  const name = () => fyo.db.getSingleValues('companyName');
+  const both = () =>
+    outside(async () =>
+      [
+        await lastRead(fyo, 'spec: one', name),
+        await lastRead(fyo, 'spec: two', name),
+      ].map((values: Any) => values[0].value as string)
+    );
+  const [was] = await both();
+  const seen: string[][] = [];
+  giveMoments(0, async () => void seen.push(await both()));
+  const rename = (companyName: string) =>
+    runInCompany(main, () =>
+      serialized(() => fyo.db.update('AccountingSettings', { companyName }))
+    );
+  await rename('Quán Một Lần');
+  seen.push(await both());
+  giveMoments(30, null);
+  await rename(was);
+  t.ok(seen.length > 1, `${seen.length} looks`);
+  t.deepEqual(seen.at(-1), ['Quán Một Lần', 'Quán Một Lần'], 'new after it');
+  t.deepEqual(
+    seen.filter(([one, two]) => one !== two),
+    [],
+    'never one new and the other old'
+  );
+});
+
 test('303: turned off by the owner while others ask, it stays off', async (t) => {
   const key = async () =>
     (await call('GET', '/api/agent-access', OWNER)).company.key;
