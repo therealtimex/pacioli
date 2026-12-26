@@ -47,6 +47,19 @@ export async function findImportRecord(
   };
 }
 
+/** The layout from which a document was imported; null if it wasn't. */
+export async function findImportSource(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  const [row] = (await fyo.db.getAllRaw(AGENT_IMPORT_RECORD, {
+    fields: ['source'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { source: string }[];
+  return row?.source ?? null;
+}
+
 export async function writeImportRecord(
   fyo: Fyo,
   args: {

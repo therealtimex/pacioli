@@ -12,6 +12,7 @@ import {
   DatabaseDemuxBase,
   GetAllOptions,
   IncomeExpense,
+  LedgerStampRow,
   QueryFilter,
   TopExpenses,
   TotalCreditAndDebit,
@@ -451,6 +452,13 @@ export class DatabaseHandler extends DatabaseBase {
       fromDate,
       toDate
     )) as IncomeExpense;
+  }
+
+  async getLedgerStamp(toDate: string): Promise<LedgerStampRow> {
+    return (await this.#demux.callBespoke(
+      'getLedgerStamp',
+      toDate
+    )) as LedgerStampRow;
   }
 
   async getTotalCreditAndDebit(): Promise<TotalCreditAndDebit[]> {

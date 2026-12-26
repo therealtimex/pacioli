@@ -1,6 +1,7 @@
 import {
   Cashflow,
   IncomeExpense,
+  LedgerStampRow,
   TopExpenses,
   TotalCreditAndDebit,
   TotalOutstanding,
@@ -205,6 +206,33 @@ export class BespokeQueries {
     )) as IncomeExpense['expense'];
 
     return { income, expense };
+  }
+
+  /**
+   * Issue 309: what tells whether the ledger up to `toDate`'s end has changed.
+   * Rows are only added or marked reverted. Those that a cancel adds count in
+   * no balance, whatever their day, so they are left out. The debit is exact: whole units
+   * and the digits after the point (11 at most) summed apart, as text, since
+   * the second sum can be larger than a JS number holds.
+   */
+  static async getLedgerStamp(db: DatabaseCore, toDate: string) {
+    const [row] = (await db.knex!.raw(
+      `
+      select
+        count(*) as rows,
+        coalesce(max(cast(name as int)), 0) as last,
+        coalesce(sum(reverted), 0) as reverted,
+        cast(coalesce(sum(cast(debit as int)), 0) as text) as whole,
+        cast(coalesce(sum(
+          case when instr(debit, '.') > 0
+            then cast(substr(substr(debit, instr(debit, '.') + 1) || '00000000000', 1, 11) as int)
+            else 0 end
+        ), 0) as text) as part
+      from AccountingLedgerEntry
+      where substr(date, 1, 10) <= ? and coalesce(reverts, '') = ''`,
+      [toDate]
+    )) as LedgerStampRow[];
+    return row;
   }
 
   static async getTotalCreditAndDebit(db: DatabaseCore) {
