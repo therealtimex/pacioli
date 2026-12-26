@@ -38,6 +38,8 @@ async function runPatch(
     }
   }
 
+  // Issue 361: the ledger rows that it changed, by its name.
+  dm.db?.ledgerRecord?.settle(patch.name);
   await makeEntry(patch.name, version, failed, dm);
   return true;
 }

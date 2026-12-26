@@ -18,6 +18,7 @@ import {
 import { DatabaseBase, GetAllOptions, QueryFilter } from '../../utils/db/types';
 import { getDefaultMetaFieldValueMap, sqliteTypeMap, SYSTEM } from '../helpers';
 import { createPrivateDbFile, restrictDbFiles } from './fileMode';
+import { isLedgerTable, LedgerRecord, LEDGER_LINK } from './ledgerRecord';
 import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
@@ -49,12 +50,36 @@ import {
  * the `fieldValueMap`.
  */
 
+/**
+ * Issue 361: only the test runner has this hook. It keeps a record of the
+ * ledger rows for every company that a spec opens, and compares them at its
+ * end (tests/harness/ledgerRecords.ts).
+ */
+export function recordInTests(db: DatabaseCore, when: 'opened' | 'closing') {
+  const hook = (globalThis as Record<symbol, unknown>)[
+    Symbol.for('pacioli.test.ledgerRecord')
+  ] as ((db: DatabaseCore, when: 'opened' | 'closing') => void) | undefined;
+  hook?.(db, when);
+}
+
+function recordOf(connection: Database): LedgerRecord | null {
+  try {
+    return LedgerRecord.of(connection);
+  } catch (error) {
+    // Not a company file: whatever reads it next says so.
+    if ((error as { code?: string }).code === 'SQLITE_NOTADB') return null;
+    throw error;
+  }
+}
+
 export default class DatabaseCore extends DatabaseBase {
   knex?: Knex;
   typeMap = sqliteTypeMap;
   dbPath: string;
   schemaMap: SchemaMap = {};
   connectionParams: Knex.Config;
+  /** Issue 361: of the rows written; null where the file keeps none. */
+  ledgerRecord: LedgerRecord | null = null;
   /** The connection itself. knex's pool for SQLite holds one. */
   connection?: Database;
   /** The savepoints for models/dbTransaction.ts. */
@@ -77,13 +102,23 @@ export default class DatabaseCore extends DatabaseBase {
       compileSqlOnError: false,
       asyncStackTraces: process.env.NODE_ENV === 'development',
       pool: {
+        // Issue 361: each connection reports what it writes from its birth.
+        // One that knex makes again would otherwise report nothing.
         afterCreate: (
           connection: Database,
           done: (error: unknown, connection: Database) => void
         ) => {
-          this.connection = connection;
-          this.transaction?.connected();
-          done(null, connection);
+          try {
+            this.connection = connection;
+            // First: the other may begin a transaction that is undone.
+            this.ledgerRecord = recordOf(connection);
+            this.transaction?.connected();
+            done(null, connection);
+          } catch (error) {
+            // knex doesn't close one that it wasn't given.
+            connection.close();
+            done(error, connection);
+          }
         },
       },
     };
@@ -120,7 +155,13 @@ export default class DatabaseCore extends DatabaseBase {
     // Readable by its owner only, when created and when opened (fileMode.ts).
     createPrivateDbFile(this.dbPath);
     this.knex = knex(this.connectionParams);
-    this.transaction = new TransactionEnd(this.knex, () => this.connection!);
+    this.transaction = new TransactionEnd(
+      this.knex,
+      () => this.connection!,
+      // Issue 361: a transaction's own end writes the link of its rows, so
+      // that both are there or neither is.
+      () => this.ledgerRecord?.settle()
+    );
     try {
       await this.knex.raw('PRAGMA foreign_keys=ON');
       // Brief 10 H4′ (core r107): only inside the test runner, whose harness
@@ -155,7 +196,44 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async close() {
+    recordInTests(this, 'closing');
+    try {
+      if (this.ledgerRecord && !this.connection!.inTransaction)
+        this.ledgerRecord.settle();
+    } catch {
+      // A company can always be closed: what has no link, the check names.
+    }
     await this.knex!.destroy();
+  }
+
+  /**
+   * A write of ledger rows outside a transaction gets one of its own, with
+   * its link. No other write does.
+   *
+   * All requests share the connection, so what another one writes meanwhile
+   * is in it too, and is undone with it. So with the record on, `insert`,
+   * `update`, `delete`, `deleteAll` and `truncate` of ledger rows, and every
+   * `rename`, are only for code that the server runs in its write queue, as
+   * `withDbTransaction` is (models/dbTransaction.ts).
+   */
+  async #recorded<T>(writesRows: boolean, write: () => Promise<T>): Promise<T> {
+    if (
+      !writesRows ||
+      !this.ledgerRecord ||
+      this.transaction!.open ||
+      this.connection!.inTransaction
+    )
+      return await write();
+    const name = 'pacioli_ledger_link';
+    await this.transaction!.savepoint(name);
+    try {
+      const out = await write();
+      await this.transaction!.release(name);
+      return out;
+    } catch (error) {
+      await this.transaction!.rollbackTo(name);
+      throw error;
+    }
   }
 
   async migrate(config: MigrationConfig = {}) {
@@ -190,7 +268,12 @@ export default class DatabaseCore extends DatabaseBase {
     }
 
     for (const config of alter) {
-      await this.#alterTable(config);
+      const { schemaName } = config;
+      if (this.ledgerRecord && isLedgerTable(schemaName))
+        await this.ledgerRecord.whileAltered(schemaName, 'columns', () =>
+          this.#alterTable(config)
+        );
+      else await this.#alterTable(config);
     }
     await this.#createIndexes();
 
@@ -290,6 +373,15 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async insert(
+    schemaName: string,
+    fieldValueMap: FieldValueMap
+  ): Promise<FieldValueMap> {
+    return await this.#recorded(isLedgerTable(schemaName), () =>
+      this.#insert(schemaName, fieldValueMap)
+    );
+  }
+
+  async #insert(
     schemaName: string,
     fieldValueMap: FieldValueMap
   ): Promise<FieldValueMap> {
@@ -398,7 +490,10 @@ export default class DatabaseCore extends DatabaseBase {
   async deleteAll(schemaName: string, filters: QueryFilter): Promise<number> {
     const builder = this.knex!(schemaName);
     this.#applyFiltersToBuilder(builder, filters);
-    return await builder.delete();
+    return await this.#recorded(
+      isLedgerTable(schemaName),
+      async () => await builder.delete()
+    );
   }
 
   async getSingleValues(
@@ -442,12 +537,23 @@ export default class DatabaseCore extends DatabaseBase {
      * TODO: rename all links
      * TODO: rename in childtables
      */
-    await this.knex!(schemaName)
-      .update({ name: newName })
-      .where('name', oldName);
+    // SQLite writes the new name into the ledger rows that link to it.
+    await this.#recorded(
+      true,
+      async () =>
+        await this.knex!(schemaName)
+          .update({ name: newName })
+          .where('name', oldName)
+    );
   }
 
   async update(schemaName: string, fieldValueMap: FieldValueMap) {
+    await this.#recorded(isLedgerTable(schemaName), () =>
+      this.#update(schemaName, fieldValueMap)
+    );
+  }
+
+  async #update(schemaName: string, fieldValueMap: FieldValueMap) {
     // update parent
     if (this.schemaMap[schemaName]!.isSingle) {
       await this.#updateSingleValues(schemaName, fieldValueMap);
@@ -460,6 +566,12 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async delete(schemaName: string, name: string) {
+    await this.#recorded(isLedgerTable(schemaName), () =>
+      this.#delete(schemaName, name)
+    );
+  }
+
+  async #delete(schemaName: string, name: string) {
     const schema = this.schemaMap[schemaName] as Schema;
     if (schema.isSingle) {
       await this.#deleteSingle(schemaName, name);
@@ -528,13 +640,15 @@ export default class DatabaseCore extends DatabaseBase {
       const q = (await this.knex!.raw(`
         select name from sqlite_schema
         where type='table'
-        and name not like 'sqlite_%'`)) as { name: string }[];
+        and name not like 'sqlite_%'
+        and name != '${LEDGER_LINK}'`)) as { name: string }[];
       tableNames = q.map((i) => i.name);
     }
 
-    for (const name of tableNames) {
-      await this.knex!(name).del();
-    }
+    const names = tableNames;
+    await this.#recorded(names.some(isLedgerTable), async () => {
+      for (const name of names) await this.knex!(name).del();
+    });
   }
 
   async #getForeignKeys(schemaName: string): Promise<string[]> {

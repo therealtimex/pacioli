@@ -22,14 +22,26 @@ const say = (...words: unknown[]) =>
  */
 export class TransactionEnd {
   #open: string[] = [];
+  /** SQLite has begun the first one: until then a new connection is fine. */
+  #begun = false;
   /** Only to be undone as a whole. */
   #lost = false;
 
-  constructor(readonly knex: Knex, readonly connection: () => Database) {
+  constructor(
+    readonly knex: Knex,
+    readonly connection: () => Database,
+    /** In the first one, right before it is released. */
+    readonly beforeEnd: () => void
+  ) {
     // Told before whoever asked the query hears of it.
     knex.on('query-error', (error: Error, query: { sql?: string }) =>
       this.#failed(error, query.sql ?? '')
     );
+  }
+
+  /** Whether one is open, or asked for. */
+  get open() {
+    return this.#open.length > 0;
   }
 
   /** The transaction is gone, though its savepoints haven't ended. */
@@ -41,7 +53,7 @@ export class TransactionEnd {
 
   /** knex made the connection again: it is in no transaction. */
   connected() {
-    if (this.#open.length) this.#gone('a new connection');
+    if (this.#begun) this.#gone('a new connection');
   }
 
   #failed(error: Error, sql: string) {
@@ -86,6 +98,7 @@ export class TransactionEnd {
     this.#open.push(name);
     try {
       await this.knex.raw(`SAVEPOINT ${name}`);
+      this.#begun = true;
     } catch (error) {
       if (this.#open.lastIndexOf(name) === 0) await this.rollbackTo(name);
       else this.#ended(name);
@@ -95,6 +108,7 @@ export class TransactionEnd {
 
   async release(name: string) {
     this.#refuseLost();
+    if (this.#open.lastIndexOf(name) === 0) this.beforeEnd();
     await this.knex.raw(`RELEASE SAVEPOINT ${name}`);
     this.#ended(name);
   }
@@ -133,5 +147,6 @@ export class TransactionEnd {
   #ended(name: string) {
     const at = this.#open.lastIndexOf(name);
     if (at >= 0) this.#open.length = at;
+    if (!this.#open.length) this.#begun = false;
   }
 }

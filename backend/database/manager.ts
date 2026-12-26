@@ -20,7 +20,7 @@ import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
 import { refuseNewerFile } from './neededVersion';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
-import DatabaseCore from './core';
+import DatabaseCore, { recordInTests } from './core';
 import { runPatches } from './runPatch';
 import { BespokeFunction, Patch, RawCustomField } from './types';
 
@@ -59,6 +59,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
   async connectToDatabase(dbPath: string, countryCode?: string) {
     countryCode = await this._connect(dbPath, countryCode);
     await this.#migrate();
+    recordInTests(this.db!, 'opened');
     return countryCode;
   }
 
@@ -115,6 +116,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
     const hasPatches = !!patches.pre.length || !!patches.post.length;
     if (hasPatches) {
       await this.#createBackup();
+      this.db!.ledgerRecord?.updateBegins('patches');
     }
 
     await runPatches(patches.pre, this, version);
@@ -125,6 +127,11 @@ export class DatabaseManager extends DatabaseDemuxBase {
         }
 
         await this.#createBackup();
+        this.db!.ledgerRecord?.updateBegins('tables');
+      },
+      post: () => {
+        if (!hasPatches) this.db!.ledgerRecord?.updateEnds('tables');
+        return Promise.resolve();
       },
     });
     await runPatches(patches.post, this, version);
@@ -134,6 +141,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
       throw new DatabaseError(
         'Pacioli did not open the company file: its update did not end as it should. Start Pacioli again.'
       );
+    if (hasPatches) this.db!.ledgerRecord?.updateEnds('patches');
   }
 
   async #getPatchesToExecute(

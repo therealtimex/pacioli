@@ -29,6 +29,7 @@ import Module from 'module';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { ledgerFindings } from './ledgerRecords';
 
 const root = path.resolve(__dirname, '..', '..');
 const inRepo = (file: string) =>
@@ -678,6 +679,9 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       const tmp = [...tmpNow()]
         .filter((n) => !tmpAtStart.has(n) || ownTmp.has(n))
         .sort();
+      // Issue 361: ledger rows that Pacioli wrote and didn't record.
+      for (const words of ledgerFindings(rel(file)))
+        t.fail(`ledger record: ${words}`);
       reportVanished(t, 'after', file);
       if (tmp.length) left.push(`temp ${tmp.join(', ')}`);
 
