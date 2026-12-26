@@ -487,6 +487,18 @@ test('310 people: limits and the switch', async (t) => {
     await db().update('AskLimits', { name: 'limits', ...back } as Any);
   }
   t.equal((await view()).stopped, null, 'as it was');
+
+  // Only the note says stopped: an act on something else doesn't undo that.
+  const was = note();
+  fs.writeFileSync(
+    inDir(ASKING_FILE),
+    JSON.stringify({ ...was, stopped: true })
+  );
+  t.equal((await view()).stopped, 'switchedOff', 'the note is enough');
+  t.equal((await ask('limits', await limits({ perDay: 4 }))).status, 200);
+  t.equal((await view()).stopped, 'switchedOff', 'still so after new limits');
+  t.equal((await ask('start', await limits())).status, 200);
+  t.equal((await view()).stopped, null, 'only the owner’s start ends it');
 });
 
 test('310 people: a file put back from before', async (t) => {

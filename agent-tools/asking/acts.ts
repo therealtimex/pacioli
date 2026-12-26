@@ -495,7 +495,8 @@ async function act(
   const acts =
     (stays ? sane(s.acts) : Math.max(sane(s.acts), note?.acts ?? 0)) + 1;
   const limits = change.limits ?? s.limits;
-  const on = change.on ?? s.on;
+  // Stopped if the file or the note says so: only the owner's start ends it.
+  const on = change.on ?? (s.on && !note?.stopped);
   await writeSigned(fyo, LIMITS, LIMITS_ROW, {
     asking: on,
     perDay: limits.perDay,

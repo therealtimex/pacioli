@@ -44,6 +44,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `NOT_FOUND`, `TOOL_NOT_FOUND` | 404 | Unknown document / record type / tool |
 | `CONFLICT` | 409 | E.g. invoice already submitted, party already exists |
 | `COMPANY_COPY_READ_ONLY`, `COMPANY_COPY_SENDS_NOTHING`, `COMPANY_COPY_PASSKEYS_IN_BOOKS` | 409 | This company file is a copy, or nobody has decided yet whether it is (`companyCopy` in every answer; [docs/several-companies.md](../docs/several-companies.md)) |
+| `STANDS_FOR_MANY`, `COPY_ASKS_NOBODY`, `RESTORED_ASKS_NOBODY` | 409 | Issue 310, whom an agent may ask about a transaction: the name is or was a till's customer; the company file is a copy; or it may be older than what the owner last did there. Only the owner can go on ([docs/asking-people.md](../docs/asking-people.md)) |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Key already used with a different input |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | Same key is still running; retry with the same key |
 | `BUSINESS_RULE_VIOLATION` | 422 | A rule in `models/` refused the operation (core message kept verbatim) |

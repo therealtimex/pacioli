@@ -3,6 +3,7 @@
  * the list the owner was shown when they approved the person, field by field.
  */
 import test from 'tape';
+import { tightens } from '../asking/limits';
 import {
   AboutDocument,
   AboutLine,
@@ -97,5 +98,25 @@ test('310 message: the example has everything that can go out', (t) => {
     t.match(say('company', ['1111', '2222']), /1111.*2222/s, lang);
     t.notOk(/null|undefined/.test(say('company', [])), lang);
   }
+  t.end();
+});
+
+test('310 limits: what only refuses more, each limit by itself', (t) => {
+  const now = {
+    ...{ perDay: 5, perPerson: 2, from: '09:00', to: '17:00' },
+    ...{ weekdays: [1, 2, 3], daysOff: ['2027-01-01'] },
+  };
+  const tighter = {
+    ...{ perDay: 4, perPerson: 1, from: '10:00', to: '16:00' },
+    ...{ weekdays: [1, 2], daysOff: ['2027-01-01', '2027-02-05'] },
+  };
+  const looser = {
+    ...{ perDay: 6, perPerson: 3, from: '08:59', to: '17:01' },
+    ...{ weekdays: [1, 2, 3, 6], daysOff: [] },
+  };
+  t.ok(tightens(now, now), 'the same');
+  t.ok(tightens(now, tighter), 'all of them');
+  for (const [k, v] of Object.entries(looser))
+    t.notOk(tightens(now, { ...tighter, [k]: v }), `${k} is looser`);
   t.end();
 });
