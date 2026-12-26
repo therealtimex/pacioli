@@ -228,7 +228,8 @@ test('376: nothing goes out of a copy', async (t) => {
     },
   });
   t.equal(fake.sends.length, 0, 'marked in between: not sent');
-  t.equal(reached, 1, 'it was taken up');
+  t.ok(reached, 'it was taken up');
+  t.equal(fake.presented.length, 0, 'nor is the provider asked');
   await set(text);
   await set('{"id":');
   t.equal(

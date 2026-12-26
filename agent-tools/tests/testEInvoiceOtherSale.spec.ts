@@ -600,7 +600,9 @@ inBooks(
     const old = await sale(AN);
     await work();
     t.deepEqual(await states(first, old), ['refused', 'refused']);
-    t.equal((await issueOf(fyo, old))!.errorCode, 'AUTH');
+    const said = (await issueOf(fyo, old))!;
+    t.equal(said.errorCode, 'AUTH');
+    t.ok(said.errorMessage!.includes(first), 'which one was asked about');
     creds = CREDS;
     await again(old);
     t.deepEqual(await states(first, old), ['unknown', 'queued']);
@@ -672,6 +674,70 @@ inBooks('one invoice, a silent provider: asked once a round', async (t) => {
   }
   await work();
   t.deepEqual(await states(name), ['issued']);
+});
+
+inBooks(
+  'marked as a copy between any two steps: no call after it',
+  async (t) => {
+    await sale(AN);
+    await sale(BINH);
+    await sweep(fyo);
+    const mark = (companyCopy: string) =>
+      fyo.db.update(ModelNameEnum.SystemSettings, { companyCopy });
+    let calls = 0;
+    for (let at = 1; at < 40; at++) {
+      let steps = 0;
+      let [before, after] = [0, 0];
+      fake = new FakeEInvoiceProvider(CREDS).script('ok-code-later');
+      for (const what of ['lookup', 'issue', 'authorityCode'] as const) {
+        const real = (fake[what] as Any).bind(fake);
+        (fake as Any)[what] = (...a: Any[]) => {
+          if (steps < at) before++;
+          else after++;
+          return real(...a);
+        };
+      }
+      await putBackAfter(async () => {
+        await runWorker(fyo, {
+          ...deps,
+          enqueue: async (fn) => {
+            // One that can't be read counts as well.
+            if (++steps === at) await mark('{"id":');
+            return fn();
+          },
+        });
+      });
+      if (after) t.fail(`marked before step ${at}: ${after} calls`);
+      if (steps < at) {
+        t.ok(before > 5, `all ${at - 1} steps tried, ${before} calls`);
+        return;
+      }
+      calls = Math.max(calls, before);
+    }
+    t.fail(`never ended (${calls} calls)`);
+  }
+);
+
+inBooks('a retry while it is asked about keeps its event', async (t) => {
+  creds = { ...CREDS, password: 'wrong' };
+  const refused = await sale(AN);
+  await work();
+  creds = CREDS;
+  const next = await sale(BINH);
+  const real = fake.lookup.bind(fake);
+  let retried = false;
+  fake.lookup = async (...a) => {
+    const o = await real(...a);
+    if (!retried) {
+      retried = true;
+      await retryIssue(fyo, refused, owner);
+    }
+    return o;
+  };
+  await work();
+  t.deepEqual(await states(refused, next), ['issued', 'issued']);
+  const events = (await issueOf(fyo, refused))!.events.map((e) => e.event);
+  t.ok(events.includes('retry'), events.join(', '));
 });
 
 test('the release that asks is the one an older Pacioli is refused for', (t) => {

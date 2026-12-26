@@ -739,10 +739,15 @@ export function runWorker(fyo: Fyo, deps: WorkerDeps): Promise<void> {
   return run;
 }
 
+/**
+ * Issue 376: a copy sends nothing, nor does it ask the provider about what the
+ * books sent. The file can be marked between any two steps, so this is read in
+ * the last one before each call.
+ */
+const sendsNothing = async (fyo: Fyo) => (await companyCopy(fyo)).sendsNothing;
+
 async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
-  // Issue 376: nor is the provider asked about what the books sent.
-  const sendsNothing = async () => (await companyCopy(fyo)).sendsNothing;
-  if (await deps.enqueue(sendsNothing)) return;
+  if (await deps.enqueue(() => sendsNothing(fyo))) return;
   // A record left `sending` when no worker runs (runWorker allows one per
   // company file): a server stopped mid-call. Whether it was issued isn't
   // known, so it is unknown, looked up with the provider on a retry.
@@ -764,7 +769,7 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
   let answers = true;
   for (;;) {
     const next = await deps.enqueue(async () => {
-      if (await sendsNothing()) return null;
+      if (await sendsNothing(fyo)) return null;
       const queued = answers ? await nextQueued(fyo) : null;
       if (queued) return queued;
       const waiting = (await listIssues(fyo, { status: 'awaiting-code' })).find(
@@ -815,7 +820,10 @@ const storedRequest = async (fyo: Fyo, rec: IssueRecord) => {
   return JSON.parse(raw.request) as IssueRequest;
 };
 
-/** Asks about `rec` before `next` is sent; false: the provider is silent. */
+const readAgain = async (fyo: Fyo, rec: IssueRecord) =>
+  (await listIssues(fyo, { name: rec.name }))[0] ?? rec;
+
+/** Asks about `rec` before `next` is sent; false: nothing more this round. */
 async function askAbout(
   fyo: Fyo,
   rec: IssueRecord,
@@ -825,12 +833,16 @@ async function askAbout(
   const c = await contextFor(fyo, rec, deps);
   if (!c) return false;
   const { credentials } = c.ctx;
+  if (await deps.enqueue(() => sendsNothing(fyo))) return false;
   const o = await call(
     () => c.provider.lookup(rec.clientRef, c.ctx),
     deps,
     credentials
   );
   return await deps.enqueue(async () => {
+    // The owner's retry can have come meanwhile: its event stays.
+    rec = await readAgain(fyo, rec);
+    next = await readAgain(fyo, next);
     const other = anotherSale(
       o,
       await storedRequest(fyo, rec),
@@ -844,7 +856,20 @@ async function askAbout(
       await update(
         fyo,
         next,
-        { ...valuesOf(o, credentials), status: notIssued(next) },
+        {
+          ...valuesOf(o, credentials),
+          status: notIssued(next),
+          ...(rec.name === next.name
+            ? {}
+            : {
+                errorMessage: `Asked about ${
+                  rec.invoice
+                } first, the provider refused: ${maskProviderText(
+                  o.message,
+                  credentials
+                )}`,
+              }),
+        },
         'not-sent',
         { code: maskProviderText(o.code, credentials) }
       );
@@ -997,7 +1022,7 @@ async function send(
     queued.attempts > 0 || queued.events.some((e) => e.event === 'held');
   const started = await deps.enqueue(async () => {
     // Marked since it was taken up.
-    if ((await companyCopy(fyo)).sendsNothing) return null;
+    if (await sendsNothing(fyo)) return null;
     // core-dev's reading S3-3: an invoice cancelled in the books is never
     // sent, whatever queued it. Read in the step that marks it sending.
     if (!(await postedNow(fyo, queued.invoice))) {
@@ -1094,8 +1119,9 @@ async function send(
     }
     const looked = rec;
     const sending = await deps.enqueue(async () => {
-      // Others were queued while the provider was asked: they come first.
-      if (await notAskedYet(fyo, queued, deps)) {
+      // Marked as a copy while the provider was asked, or others were queued:
+      // they come first.
+      if ((await sendsNothing(fyo)) || (await notAskedYet(fyo, queued, deps))) {
         await update(fyo, queued, { status: 'queued' }, 'not-found');
         return null;
       }
@@ -1199,6 +1225,7 @@ async function checkCode(fyo: Fyo, rec: IssueRecord, deps: WorkerDeps) {
     environment: settings?.environment ?? 'sandbox',
   };
   const ref = rec.providerRef;
+  if (await deps.enqueue(() => sendsNothing(fyo))) return;
   const o = await call(
     () => provider.authorityCode!(ref, ctx),
     deps,
