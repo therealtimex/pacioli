@@ -562,22 +562,24 @@ test('dismissed in the meantime, or no longer open: not told', async (t) => {
   );
 });
 
-test('turned off between the read and the write: off', async (t) => {
+test('turned off, or changed, between the read and the write: off', async (t) => {
   morning(27);
-  const real = fyo.db.getAllRaw.bind(fyo.db);
-  const isRead = new Promise<void>((done) => {
-    (fyo.db as Any).getAllRaw = async (schemaName: string, options: Any) => {
-      if (schemaName === 'ControlFindingAnswer') done();
-      return await real(schemaName, options);
-    };
-  });
-  const running = take();
-  await isRead;
-  (fyo.db as Any).getAllRaw = real;
-  const off = serialized(async () => await store(''));
-  t.deepEqual(await running, { status: 'off' });
-  await off;
-  await choose('paidTwice');
+  for (const now of ['', JSON.stringify({ what: 'all', language: 'en' })]) {
+    const real = fyo.db.getAllRaw.bind(fyo.db);
+    const isRead = new Promise<void>((done) => {
+      (fyo.db as Any).getAllRaw = async (schemaName: string, options: Any) => {
+        if (schemaName === 'ControlFindingAnswer') done();
+        return await real(schemaName, options);
+      };
+    });
+    const running = take();
+    await isRead;
+    (fyo.db as Any).getAllRaw = real;
+    const changed = serialized(async () => await store(now));
+    t.deepEqual(await running, { status: 'off' }, now || 'turned off');
+    await changed;
+    await choose('paidTwice');
+  }
 });
 
 test('others get their turn while the books are read', async (t) => {
