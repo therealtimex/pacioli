@@ -136,6 +136,15 @@ const meta = (x: OldBooksHead) => {
     ? t('oldBooks.metaPeriod', { ...words, from: day(x.fromDate) })
     : t('oldBooks.meta', words);
 };
+/** Entries of a period that weren't posted: the first thing to look at. */
+const drafts = computed(() => {
+  if (c.value?.kind !== 'period' || !c.value.draftEntries.count) return '';
+  const { count, names } = c.value.draftEntries;
+  const said = t('oldBooks.note.draftEntries', { names: names.join(', ') });
+  return count > names.length
+    ? `${said}. ${t('oldBooks.more', { n: count - names.length })}`
+    : said;
+});
 /** What else a person has to know to read the result. */
 const notes = computed(() => {
   const x = c.value;
@@ -145,16 +154,6 @@ const notes = computed(() => {
   if (x.kind === 'period') {
     if (x.outcome === 'DOES_NOT_MATCH' && x.balancesAgree)
       out.push(t('oldBooks.note.balancesAgree'));
-    const { count, names } = x.draftEntries;
-    if (count)
-      out.push(
-        [
-          t('oldBooks.note.draftEntries', { names: names.join(', ') }),
-          ...(count > names.length
-            ? [t('oldBooks.more', { n: count - names.length })]
-            : []),
-        ].join('. ')
-      );
   }
   if (x.kind === 'opening' && x.notClosed.length)
     out.push(t('oldBooks.note.notClosed', { codes: x.notClosed.join(', ') }));
@@ -327,6 +326,7 @@ const shown = (r: OldBooksRow, n: string | null) =>
                   {{ t('oldBooks.more', { n: c.fileProblems.length - SHOWN }) }}
                 </p>
               </div>
+              <p v-if="drafts" data-test="old-books-drafts">{{ drafts }}</p>
               <div
                 v-for="[kind, lines] in tables"
                 :key="kind"
@@ -383,9 +383,17 @@ const shown = (r: OldBooksRow, n: string | null) =>
                       <td
                         v-if="l.measure"
                         role="cell"
+                        class="sm:whitespace-nowrap"
                         :data-label="t('oldBooks.col.figure')"
                       >
                         {{ t(`oldBooks.figure.${l.measure}`) }}
+                        <span
+                          v-if="
+                            kind === 'differences' && !nonZero(l.unexplained)
+                          "
+                          class="block text-sm text-text-muted"
+                          >{{ t('oldBooks.onlyRounding') }}</span
+                        >
                       </td>
                       <td
                         role="cell"

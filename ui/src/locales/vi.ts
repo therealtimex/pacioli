@@ -2254,6 +2254,8 @@ export default language({
       'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Khi nhập, các số tiền dưới đây đã được làm tròn; toàn bộ chênh lệch là do làm tròn.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Pacioli không biết nguyên nhân chênh lệch; hãy xem từng khoản cùng kế toán của bạn.',
+    'oldBooks.onlyRounding':
+      'Chỉ do làm tròn',
     'oldBooks.col.figure':
       'Số liệu',
     'oldBooks.figure.opening':

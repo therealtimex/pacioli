@@ -2497,6 +2497,8 @@ export default language({
       'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}. Import zaokrąglił poniższe kwoty; to wyjaśnia całą różnicę.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Konta jeszcze się nie zgadzają z plikiem {file} od {from} do {day}, porównanie z {compared}. Pacioli nie zna przyczyny różnic; sprawdź każdą z księgowym.',
+    'oldBooks.onlyRounding':
+      'Tylko zaokrąglenie',
     'oldBooks.col.figure':
       'Pozycja',
     'oldBooks.figure.opening':

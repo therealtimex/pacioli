@@ -2325,6 +2325,8 @@ export default language({
       'The accounts match the file {file} from {from} to {day}, compared on {compared}. Imports rounded the amounts below; that explains all of the difference.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. Pacioli doesn’t know the cause of a difference; look at each one with your accountant.',
+    'oldBooks.onlyRounding':
+      'Rounding only',
     'oldBooks.col.figure':
       'Figure',
     'oldBooks.figure.opening':

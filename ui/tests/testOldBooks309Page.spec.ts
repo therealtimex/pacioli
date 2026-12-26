@@ -224,7 +224,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     ],
   ]);
   const notes = page.text('old-books-notes');
-  t.ok(notes.includes('aren’t in it: JV-1004, JV-1009'), notes);
+  t.ok(page.text('old-books-drafts').includes('in it: JV-1004, JV-1009'));
   t.ok(notes.includes('131, closing: the old books have 500,000,000 debit'));
   t.notOk(notes.includes('All opening and closing'), 'they don’t');
   t.ok(page.text('old-books-file').includes('Movements: debit 412,000,000'));
@@ -236,15 +236,32 @@ test('309: a period, a row for each figure that differs', async (t) => {
       balancesAgree: true,
       draftEntries: { count: 25, names: ['JV-1004'] },
       differences: [
-        { ...OLD_BOOKS_PERIOD.differences[2], sameOnBothSides: '3000000.00' },
+        {
+          ...OLD_BOOKS_PERIOD.differences[2],
+          figures: {
+            ...OLD_BOOKS_PERIOD.differences[2].figures,
+            closing: {
+              old: '5000000.40',
+              pacioli: '5000000.00',
+              difference: '-0.40',
+              ofItRounding: '-0.40',
+              unexplained: '0.00',
+            },
+          },
+          sameOnBothSides: '3000000.00',
+        },
       ],
     })
   );
   const say = agrees.text('old-books-notes');
   t.ok(say.includes('All opening and closing balances agree'), say);
-  t.ok(say.includes('JV-1004. And 24 more'));
+  t.ok(agrees.text('old-books-drafts').includes('JV-1004. And 24 more'));
   t.ok(
     agrees.text('old-books-both-by').includes('3,000,000 higher in Pacioli')
+  );
+  t.deepEqual(
+    cells(agrees.one('old-books-differences')!).map((r) => r[1]),
+    ['Debit', 'Credit', 'Closing Rounding only']
   );
   agrees.unmount();
   const match = await section(
@@ -258,6 +275,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     })
   );
   t.notOk(match.one('old-books-notes'), 'nothing to add to a match');
+  t.notOk(match.one('old-books-drafts'));
   match.unmount();
   t.end();
 });
