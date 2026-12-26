@@ -58,10 +58,10 @@ const messageWords = (m: AskMessageView) =>
 const chosen = ref<Record<number, string>>({});
 const choice = (a: AskAnswerView) =>
   chosen.value[a.number] ??
-  (a.why === 'messageFailed' &&
-  props.messages.some((m) => m.number === a.message)
-    ? `${a.message}`
-    : '');
+  (a.why === 'messageFailed'
+    ? props.messages.find((m) => m.number === a.message)?.number.toString()
+    : undefined) ??
+  '';
 /** Whom the chosen message went to, if the answer came from elsewhere. */
 const otherThan = (a: AskAnswerView) =>
   a.fits.includes(Number(choice(a)))
