@@ -58,6 +58,25 @@ import {
 
 export const PUT_LINES_BACK = 'put_lines_back';
 
+/** Signed since v0.4.49 (issue 340) and v0.4.69 (issue 258), only when set. */
+const SIGNED_LATER = ['invoiceSeries', 'invoiceNumber', 'invoiceDate'];
+
+/**
+ * A posted invoice's content without the VAT invoice's number and date when
+ * the version that approved it didn't sign them yet. Putting lines back
+ * writes neither, so its proof is about what was signed.
+ */
+function asSignedThen(
+  content: Record<string, unknown>,
+  signed: Record<string, unknown>
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(content).filter(
+      ([field]) => !SIGNED_LATER.includes(field) || field in signed
+    )
+  );
+}
+
 /** Why an invoice's lines can't be put back. */
 export type CantPutBack =
   /** It posted without an approval, or more than one says that it did. */
@@ -244,7 +263,10 @@ async function putOneBack(
       clearPostedReadingCaches();
       const after = await read(fyo, schemaName, name);
       if (
-        !contentMatches(moved.postedWith, postingContent(after)) ||
+        !contentMatches(
+          moved.postedWith,
+          asSignedThen(postingContent(after), moved.postedWith.snapshot)
+        ) ||
         !(await after.goodsTotal()).eq(posted) ||
         JSON.stringify(await ledgerOf(after)) !== ledger
       )
