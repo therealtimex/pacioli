@@ -7581,13 +7581,13 @@ export default language({
     'asking.stop':
       'Zatrzymaj nowe pytania',
     'asking.goOn':
-      'Lista przejrzana: kontynuuj',
+      'Osoby i limity przejrzane: kontynuuj',
     'asking.stopped.copy':
       'To jest kopia Twoich ksiąg, więc nikt nie jest stąd pytany.',
     'asking.stopped.restored':
-      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany.',
+      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.noteUnreadable':
-      'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany.',
+      'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.earlierKey':
       'Limity ustawiono wcześniejszym kluczem właściciela, więc nikt nie jest pytany. Sprawdź je i włącz pytania ponownie.',
     'asking.stopped.changed':

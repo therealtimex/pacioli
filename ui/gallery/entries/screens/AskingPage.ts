@@ -39,6 +39,26 @@ const screen =
           () => steps(presses, () => h(AskingPage))
         )
     );
+/** The list changes with the approval, as it does in the app. */
+const approving = () => {
+  let done = false;
+  return screen(
+    {},
+    ['[data-test=asking-read]', '[data-test=asking-approve-send]'],
+    {
+      answers: {
+        asking: () => ({
+          ...ASKING,
+          people: done ? [PARTY_PERSON] : WAITS_FOR_YES.people,
+        }),
+        approvePerson: () => {
+          done = true;
+          return { id: ENTERED.entered.id };
+        },
+      },
+    }
+  )();
+};
 const WAITS_FOR_YES = { people: [{ ...PARTY_PERSON, state: 'entered' }] } as {
   people: AskingView['people'];
 };
@@ -73,10 +93,7 @@ export default defineEntry({
       id: 'approved',
       kind: 'other',
       label: 'The first one just approved: questions are still off',
-      render: screen(WAITS_FOR_YES, [
-        '[data-test=asking-read]',
-        '[data-test=asking-approve-send]',
-      ]),
+      render: approving,
     },
     {
       id: 'off',

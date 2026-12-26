@@ -225,15 +225,6 @@ const goOn = () =>
           data-test="asking-why"
         >
           <p>{{ t(`asking.stopped.${stopped}`) }}</p>
-          <template v-if="older" #action>
-            <Button
-              size="sm"
-              :loading="busy === 'go-on'"
-              data-test="asking-go-on"
-              @click="goOn"
-              >{{ t('asking.goOn') }}</Button
-            >
-          </template>
         </Notice>
 
         <SettingsGroup
@@ -423,12 +414,20 @@ const goOn = () =>
             <p class="text-sm" data-test="asking-honest">
               {{ t('asking.honest') }}
             </p>
-            <template v-if="stopped">
+            <!-- After what it says was looked through, never above it. -->
+            <Button
+              v-if="older"
+              :loading="busy === 'go-on'"
+              data-test="asking-go-on"
+              @click="goOn"
+              >{{ t('asking.goOn') }}</Button
+            >
+            <template v-else-if="stopped">
               <p v-if="!approved.length" class="text-sm">
                 {{ t('asking.nobodyYet') }}
               </p>
               <Button
-                v-else-if="!older"
+                v-else
                 :loading="busy === 'start'"
                 data-test="asking-start"
                 @click="start"

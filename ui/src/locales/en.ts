@@ -7225,13 +7225,13 @@ export default language({
     'asking.stop':
       'Stop new questions',
     'asking.goOn':
-      'I have looked through them: go on',
+      'I have looked through the people and the limits: go on',
     'asking.stopped.copy':
       'This is a copy of your books, so nobody is asked from here.',
     'asking.stopped.restored':
-      'This company file may be older than what you last did here, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked.',
+      'This company file may be older than what you last did here, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
     'asking.stopped.noteUnreadable':
-      'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked.',
+      'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
     'asking.stopped.earlierKey':
       'The limits were set with an earlier owner’s key, so nobody is asked. Look at them and turn on questions again.',
     'asking.stopped.changed':

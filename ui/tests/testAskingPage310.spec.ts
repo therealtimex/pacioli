@@ -283,6 +283,14 @@ test('310 page: an older file is looked through first; a copy asks nobody', asyn
   for (const id of ['asking-add', 'asking-change', 'asking-start'])
     t.notOk(s.page.one(id), `${id}: not before that`);
   t.ok(s.page.one('asking-remove'), 'but somebody can go');
+  t.ok(s.page.one('asking-limits-change'), 'and a limit can go down');
+  const at = (words: string) => s.whole().indexOf(words);
+  t.ok(
+    at('may be older') < at(lan.person) &&
+      at(lan.person) < at('at most 5') &&
+      at('at most 5') < at('I have looked through the people and the limits'),
+    'the warning first, the button after what it says was looked through'
+  );
   await s.click('asking-go-on');
   t.deepEqual(s.of('goOnAsking')[0][1].people, ['ASK-1'], 'whom they saw');
 

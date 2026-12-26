@@ -7080,13 +7080,13 @@ export default language({
     'asking.stop':
       'Dừng câu hỏi mới',
     'asking.goOn':
-      'Tôi đã xem lại: tiếp tục',
+      'Tôi đã xem lại những người và các giới hạn: tiếp tục',
     'asking.stopped.copy':
       'Đây là bản sao sổ kế toán của bạn, nên không ai được hỏi từ đây.',
     'asking.stopped.restored':
-      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi.',
+      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.noteUnreadable':
-      'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi.',
+      'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.earlierKey':
       'Các giới hạn được đặt bằng khóa chủ sở hữu trước đây, nên không ai được hỏi. Hãy xem lại và bật hỏi lại.',
     'asking.stopped.changed':
