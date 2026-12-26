@@ -593,6 +593,34 @@ test('309 period: what is left of a move', (t) => {
   const other = compare(byEntry, there, { moves, isStart: false });
   t.equal(other.outcome, 'MATCHES', 'or the old books’ entry');
 
+  // 131 agrees, but only one of the two that are compared together is in it.
+  const apart = compare(
+    {
+      1111: [0, 70, 0],
+      1311: [60, 0, 0],
+      1312: [0, 10, 40],
+      138: [40, 0, 40],
+      4111: [-100, 0, 0],
+    },
+    {
+      1111: [0, 30, 0],
+      1311: [100, 10, 40],
+      1312: [0, 0, 0],
+      4111: [-100, 0, 0],
+    },
+    { moves: [{ from: '138', to: '1311', amount: u(40) }] }
+  );
+  t.deepEqual(
+    apart.differences
+      .filter((l) => l.code.startsWith('13'))
+      .map((l) => [l.code, l.comparedWith, l.within]),
+    [
+      ['1312', [], '131'],
+      ['1311', ['138'], null],
+    ],
+    'an account above only one of them says nothing of both'
+  );
+
   // Together, it can still be another amount: that is said.
   const mistake = compare(
     { 1111: cash, 4211: [-500, 0, 0], 4212: [-90, 0, 0] },
@@ -1005,6 +1033,39 @@ test('309 period: imported books, month by month', async (t) => {
     ['1111 debit -300 closing -300', '5111 credit -300 closing 300'],
     'cancelled: neither the entry nor what cancels it'
   );
+  t.end();
+});
+
+test('309 period: rounding that two imports answered counts once', async (t) => {
+  const fyo = await company();
+  const { drafts } = await write(fyo, 'import_opening_balances', {
+    content: '1111,Tiền mặt,,,,,900,\n4111,Vốn góp,,,,,,900',
+    date: DAY,
+  });
+  await post(fyo, drafts[0].name);
+  // 0.3 is rounded to nothing: no line of the entry shows that it was counted.
+  const file = {
+    layout: 'nkc',
+    content: journal([
+      ['05/01/2027', 'PC-001', '6422', '1111', '100.4'],
+      ['05/01/2027', 'PC-001', '6422', '1111', '0.3'],
+    ]),
+  };
+  const { documents } = await write(fyo, 'import_journal', file);
+  t.equal(documents.length, 1);
+  await write(fyo, 'import_journal', file);
+  await post(fyo, documents[0].name);
+  const r = await compareBooks(
+    fyo,
+    content({
+      1111: [900, 0, '100.7'],
+      4111: [-900, 0, 0],
+      6422: [0, '100.7', 0],
+    }),
+    ...JAN
+  );
+  t.deepEqual(rests(r.differences), []);
+  t.equal(r.outcome, 'MATCHES_APART_FROM_ROUNDING');
   t.end();
 });
 
