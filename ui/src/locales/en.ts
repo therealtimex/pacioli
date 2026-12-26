@@ -1895,6 +1895,7 @@ export default language({
     'copy.does.oldKeys': 'The keys used until now stop working in this file at once, yours and your agent’s. Your books keep theirs.',
     'copy.does.once': 'You see the new keys once, on this page. Keep them before you leave it.',
     'copy.does.booksKeys': 'This file gets new keys at once, because a copy knows the ones in use now. Those stop working here, yours and your agent’s, and an approval given with them for something not posted yet has to be given again.',
+    'copy.does.signIns': 'If other people approve or view here with a sign-in of their own, those sign-ins stop working in this file too. Make them new ones afterwards, under Settings, Sign-ins. Cashiers keep theirs.',
     'copy.does.books': 'Pacioli works with it as your books from then on.',
     'copy.does.posted': 'Documents posted while it was a copy stay in it: {count}, the last dated {date}.',
     'copy.does.nothingPosted': 'Nothing was posted while it was a copy.',

@@ -1308,6 +1308,26 @@ for (const c of COUNTRIES) {
           ['discard', true, true, true],
           "as when the owner's key approved it"
         );
+        const [was] = await raw('AgentApprovalBatch', {
+          fields: ['keyId', 'itemCount'],
+          filters: { name: old },
+        });
+        for (const [what, changed] of [
+          ['it names no key', { keyId: null }],
+          ['changed since', { itemCount: Number(was.itemCount) + 1 }],
+        ] as [string, Any][]) {
+          const put = async (values: Any) => {
+            await fyo.db.update('AgentApprovalBatch', { name: old, ...values });
+            fyo.doc.removeFromCache('AgentApprovalBatch', old);
+          };
+          await put(changed);
+          t.equal(
+            (await discard(session, ret.name))?.code,
+            'SESSION_LOCKED',
+            `${what}: locked, as when the owner's key approved it`
+          );
+          await put(was);
+        }
         t.equal(await discard(session, ret.name), null, 'discarded');
         t.equal(
           (await lapseOf(fyo, old))?.code,

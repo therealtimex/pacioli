@@ -267,7 +267,10 @@ export async function lapsingBatch(
   // Issue 365: nor for a named approver's, which has lapsed with their sign-in.
   const check = await uncheckedLapse(fyo, batch);
   if (check)
-    return check === 'earlierKey' && !overSale && !taxSide
+    return check === 'earlierKey' &&
+      !overSale &&
+      !taxSide &&
+      (await asApproved(fyo, batch))
       ? [KEY_REPLACED_LAPSE(batch)]
       : null;
   const lapsing = covers.lapsing.filter(
@@ -325,6 +328,14 @@ const KEY_REPLACED_LAPSE = (id: string) => ({
   code: 'APPROVER_KEY_REPLACED',
   earlierKey: true as const,
 });
+
+/** A lapsed batch that is intact, and its drafts as they were approved. */
+async function asApproved(fyo: Fyo, id: string): Promise<boolean> {
+  const batch = await getBatch(fyo, id);
+  if (!batch) return false;
+  const shown = await describeBatch(fyo, batch, { checkCurrent: true });
+  return shown.effectiveStatus === 'lapsed' && !shown.notCurrent?.length;
+}
 
 /**
  * Issue 365: another approver key ends the named approvers' sign-ins too, so

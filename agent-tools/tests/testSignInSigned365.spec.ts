@@ -377,7 +377,10 @@ withCompany('365: a till session', async (t, c) => {
   // core-dev: the old key put back doesn't bring the first batch back.
   await row(c, lan).update(good);
   t.equal(await signInEndOf(fyo, lan), null, 'the sign-in counts again');
-  t.ok(await refusal(() => postUiBatch(fyo, first, 'Dee')), 'never the old one');
+  t.ok(
+    await refusal(() => postUiBatch(fyo, first, 'Dee')),
+    'never the old one'
+  );
 
   // The same for an approver who was revoked: v0.4.62 left it stuck.
   const next = await open(3);

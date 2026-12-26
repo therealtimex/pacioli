@@ -170,12 +170,20 @@ const does = computed<string[]>(() => {
     case 'keep':
       return [t('copy.does.keep'), t('copy.does.sendsNothing')];
     case 'new-keys':
-      return [t('copy.does.oldKeys'), t('copy.does.once')];
+      return [
+        t('copy.does.oldKeys'),
+        t('copy.does.signIns'),
+        t('copy.does.once'),
+      ];
     case 'books':
       return [
         t('copy.does.books'),
         ...(view.value?.booksNeedNewKeys
-          ? [t('copy.does.booksKeys'), t('copy.does.once')]
+          ? [
+              t('copy.does.booksKeys'),
+              t('copy.does.signIns'),
+              t('copy.does.once'),
+            ]
           : []),
         ...(l
           ? [

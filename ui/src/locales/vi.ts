@@ -1843,6 +1843,7 @@ export default language({
     'copy.does.oldKeys': 'Các khóa dùng đến nay ngừng hoạt động ngay trong tệp này, của bạn và của agent. Sổ kế toán của bạn giữ nguyên khóa.',
     'copy.does.once': 'Bạn thấy các khóa mới một lần, trên trang này. Hãy cất chúng trước khi rời trang.',
     'copy.does.booksKeys': 'Tệp này nhận khóa mới ngay, vì một bản sao biết các khóa đang dùng. Các khóa đó, của bạn và của agent, ngừng hoạt động ở đây, và phê duyệt đã cho bằng chúng cho chứng từ chưa ghi sổ phải được cho lại.',
+    'copy.does.signIns': 'Nếu người khác duyệt hoặc xem ở đây bằng mã đăng nhập riêng, các mã đó cũng ngừng hoạt động trong tệp này. Sau đó hãy tạo mã mới cho họ trong Cài đặt, Mã đăng nhập. Thu ngân vẫn dùng mã của mình.',
     'copy.does.books': 'Từ đó Pacioli dùng nó làm sổ kế toán của bạn.',
     'copy.does.posted': 'Chứng từ đã ghi sổ khi còn là bản sao vẫn ở lại: {count}, chứng từ cuối ngày {date}.',
     'copy.does.nothingPosted': 'Không có gì được ghi sổ khi nó còn là bản sao.',

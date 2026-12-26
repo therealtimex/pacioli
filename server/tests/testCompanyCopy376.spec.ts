@@ -536,6 +536,21 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
   t.equal(posted.status, 200, JSON.stringify(posted.json).slice(0, 300));
   const { leaves } = await page();
   t.deepEqual([leaves.posted, leaves.lastDate], [1, '2026-03-02']);
+  // Issue 365: another owner's key, so the old sign-ins count no more here.
+  const before = await send('GET', '/api/session', person.json.token);
+  t.equal(before.status, 401, 'the books’ sign-in of a person: not here');
+  const renewed = await send(
+    'POST',
+    '/api/approvals/credentials',
+    keys.approverToken,
+    {
+      ...act,
+      kind: 'approver',
+      fullName: 'Rae Reviewer',
+      replaces: person.json.credential.id,
+    }
+  );
+  t.equal(renewed.status, 201, JSON.stringify(renewed.json).slice(0, 200));
   const unused = {
     owner: await approved(t),
     delegate: await approved(t, {
@@ -545,7 +560,7 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
     person: await approved(
       t,
       { approverId: 'Rae Reviewer' },
-      person.json.token
+      renewed.json.token
     ),
   };
   await stop();

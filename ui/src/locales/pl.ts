@@ -2016,6 +2016,7 @@ export default language({
     'copy.does.oldKeys': 'Dotychczasowe klucze, Twój i agenta, od razu przestają działać w tym pliku. Twoje księgi zachowują swoje.',
     'copy.does.once': 'Nowe klucze zobaczysz raz, na tej stronie. Zapisz je, zanim ją opuścisz.',
     'copy.does.booksKeys': 'Ten plik od razu dostaje nowe klucze, bo kopia zna te, które są teraz w użyciu. Tamte przestają tu działać, Twój i agenta, a zatwierdzenie dane nimi dla czegoś, co nie jest jeszcze zaksięgowane, trzeba dać ponownie.',
+    'copy.does.signIns': 'Jeśli inne osoby zatwierdzają lub przeglądają tu z własnym loginem, te loginy też przestają działać w tym pliku. Utwórz im potem nowe w: Ustawienia, Loginy. Kasjerzy zachowują swoje.',
     'copy.does.books': 'Od tej chwili Pacioli traktuje go jako Twoje księgi.',
     'copy.does.posted': 'Dokumenty zaksięgowane, gdy był kopią, zostają w nim: {count}, ostatni z datą {date}.',
     'copy.does.nothingPosted': 'Nic nie zaksięgowano, gdy był kopią.',

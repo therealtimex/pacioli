@@ -6,5 +6,5 @@
   - **You have v0.4.55 or later now? Then make the new sign-ins before the update too,** so that nobody is locked out: under Sign-ins, revoke each old one, make a new one with the same name and hand it over. **With an older version, make them after the update:** one made there wouldn't count either.
   - **After the update,** an old sign-in lets nobody in, and what was approved with it and isn't posted yet doesn't post. Home says whose. Under Sign-ins, press "Make a new one" for each person you know, and revoke the others. Then your agent asks for those approvals again. If an approval rule names the person, choose the new sign-in there.
   - **You use passkeys?** Then a new sign-in needs yours, and an approver's own passkey has to be added again for the new sign-in.
-  - **If you replace your owner's key,** everybody else needs a new sign-in. Sign-ins says how many people that is.
+  - **If you replace your owner's key,** everybody else needs a new sign-in. Sign-ins says how many people that is. The same holds where a copy of a company, or a copy that you make your books, gets new keys (Settings, "This company file").
   - **What stays open:** cashiers' sign-ins aren't signed yet (#398), and posted entries can still be changed in the file (#361). Run Pacioli so that other programs can't write to its folder.
