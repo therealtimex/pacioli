@@ -183,6 +183,20 @@ inCompany('an earlier return corrected by hand', async (t, c) => {
   );
 });
 
+inCompany('an earlier return that left nothing too much', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.plan('A', a);
+  await c.month('2026-03');
+  await c.giveBack(a, '2026-04-03', 2);
+  const [x] = await asked(c, await c.draftBack(a, '2026-04-20', 4));
+  t.ok(
+    /but 1,000,000 is already booked\. After that, cancel all /.test(
+      x.words.en
+    ),
+    x.words.en
+  );
+});
+
 inCompany('two schedules on it, and one with no month yet', async (t, c) => {
   const a = await c.invoice('2026-03-02', 6);
   await c.plan('A1', a, { total: String(3 * M), months: 3 });

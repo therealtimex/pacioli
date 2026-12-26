@@ -5,6 +5,7 @@
  * so whoever approves it reads why to ask the accountant. Synthetic.
  */
 import test from 'tape';
+import { deferredLinesNote } from '../deferredLine';
 import { Any, closeAll, Company, JE, make, status } from './vatCompany287';
 
 const method = (value: string) => ({
@@ -82,6 +83,22 @@ test('319: the same entry where nobody has said how tax is paid', async (t) => {
     said![0].taxOnRevenue.en
   );
   t.ok(/^Pacioli chưa biết /.test(said![0].taxOnRevenue.vi));
+});
+
+test('319: income in advance brought in with an opening', async (t) => {
+  const c = await make('tt133', method('direct'));
+  const entry = c.fyo.doc.getNewDoc(JE, {
+    entryType: 'Opening Entry',
+    date: new Date('2026-08-05'),
+    accounts: [
+      { account: c.acc('1111'), debit: 5000000 },
+      { account: c.acc('3387'), credit: 5000000 },
+    ],
+  });
+  await entry.sync();
+  t.equal(await deferredLinesNote(entry), null, 'it isn’t of its day');
+  await entry.setAndSync('entryType', 'Journal Entry');
+  t.equal((await deferredLinesNote(entry))?.length, 1, 'any other entry is');
 });
 
 test('319: such an entry in a batch', async (t) => {
