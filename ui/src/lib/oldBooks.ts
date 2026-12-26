@@ -118,45 +118,37 @@ export const NOT_PROVEN = [
 /** Rows of a list before the rest is only counted. */
 export const SHOWN = 100;
 
-/** One figure of one account, as a row of the page's table. */
-export interface OldBooksRow extends OldBooksFigure {
+/** One account of the page's table, with its figures that differ, in order. */
+export interface OldBooksGroup {
   code: string;
   name: string;
-  /** Null: the balance with which the books open. */
-  measure: Measure | null;
-  /** Said once, at the account's first row. */
   within: string | null;
   bothBy: string | null;
+  /** `measure` null: the balance with which the books open. */
+  figures: (OldBooksFigure & { measure: Measure | null })[];
 }
-export function rowsOf(c: OldBooksComparison, of: 'differences' | 'rounded') {
+export function groupsOf(
+  c: OldBooksComparison,
+  of: 'differences' | 'rounded'
+): OldBooksGroup[] {
   if (c.kind === 'opening')
-    return c[of].map(
-      (l): OldBooksRow => ({
-        ...l,
-        measure: null,
-        within: l.agreesWithin,
-        bothBy: null,
-      })
-    );
-  return c[of].flatMap((l) =>
-    MEASURES.flatMap((measure): OldBooksRow[] => {
+    return c[of].map((l) => ({
+      code: l.code,
+      name: l.name,
+      within: l.agreesWithin,
+      bothBy: null,
+      figures: [{ ...l, measure: null }],
+    }));
+  return c[of].map((l) => ({
+    code: l.code,
+    name: l.name,
+    within: l.agreesWithin,
+    bothBy: l.sameOnBothSides,
+    figures: MEASURES.flatMap((measure) => {
       const f = l.figures[measure];
-      return f
-        ? [
-            {
-              ...f,
-              code: l.code,
-              name: l.name,
-              measure,
-              within: null,
-              bothBy: null,
-            },
-          ]
-        : [];
-    }).map((r, i) =>
-      i ? r : { ...r, within: l.agreesWithin, bothBy: l.sameOnBothSides }
-    )
-  );
+      return f ? [{ ...f, measure }] : [];
+    }),
+  }));
 }
 
 type Words = (key: string, params?: Record<string, string | number>) => string;

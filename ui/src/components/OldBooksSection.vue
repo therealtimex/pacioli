@@ -16,11 +16,11 @@ import {
   againRefusedKey,
   NOT_PROVEN,
   problemWords,
-  rowsOf,
+  groupsOf,
   SHOWN,
   type OldBooks,
   type OldBooksHead,
-  type OldBooksRow,
+  type Measure,
 } from '../lib/oldBooks';
 import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
@@ -213,8 +213,8 @@ const notes = computed(() => {
 const tables = computed(() =>
   c.value
     ? ([
-        ['differences', rowsOf(c.value, 'differences')],
-        ['rounded', rowsOf(c.value, 'rounded')],
+        ['differences', groupsOf(c.value, 'differences')],
+        ['rounded', groupsOf(c.value, 'rounded')],
       ] as const).filter(([, lines]) => lines.length)
     : []
 );
@@ -224,10 +224,10 @@ const bothWords = (by: string) =>
     { amount: amt(by.replace('-', '')) }
   );
 /** A balance has a side; debit and credit are each one already. */
-const shown = (r: OldBooksRow, n: string | null) =>
+const shown = (m: Measure | null, n: string | null) =>
   n === null
     ? t('oldBooks.notThere')
-    : r.measure === 'debit' || r.measure === 'credit'
+    : m === 'debit' || m === 'credit'
     ? amt(n)
     : drcr(n);
 </script>
@@ -356,13 +356,19 @@ const shown = (r: OldBooksRow, n: string | null) =>
                       </th>
                     </tr>
                   </thead>
-                  <tbody role="rowgroup">
-                    <tr
-                      v-for="l in lines.slice(0, SHOWN)"
-                      :key="`${l.code} ${l.measure}`"
-                      role="row"
-                    >
-                      <td role="cell">
+                  <tbody
+                    v-for="l in lines.slice(0, SHOWN)"
+                    :key="l.code"
+                    role="rowgroup"
+                    class="tbl-group"
+                  >
+                    <tr v-for="(f, i) in l.figures" :key="i" role="row">
+                      <td
+                        v-if="!i"
+                        role="cell"
+                        class="align-top"
+                        :rowspan="l.figures.length"
+                      >
                         {{
                           l.name.startsWith(l.code)
                             ? l.name
@@ -381,17 +387,16 @@ const shown = (r: OldBooksRow, n: string | null) =>
                         >
                       </td>
                       <td
-                        v-if="l.measure"
+                        v-if="f.measure"
                         role="cell"
-                        class="sm:whitespace-nowrap"
-                        :data-label="t('oldBooks.col.figure')"
+                        class="font-medium sm:font-normal sm:whitespace-nowrap"
                       >
-                        {{ t(`oldBooks.figure.${l.measure}`) }}
+                        {{ t(`oldBooks.figure.${f.measure}`) }}
                         <span
                           v-if="
-                            kind === 'differences' && !nonZero(l.unexplained)
+                            kind === 'differences' && !nonZero(f.unexplained)
                           "
-                          class="block text-sm text-text-muted"
+                          class="block text-sm font-normal text-text-muted"
                           >{{ t('oldBooks.onlyRounding') }}</span
                         >
                       </td>
@@ -400,17 +405,17 @@ const shown = (r: OldBooksRow, n: string | null) =>
                         class="num"
                         :data-label="t('oldBooks.col.old')"
                       >
-                        {{ shown(l, l.old) }}
+                        {{ shown(f.measure, f.old) }}
                       </td>
                       <td role="cell" class="num" data-label="Pacioli">
-                        {{ shown(l, l.pacioli) }}
+                        {{ shown(f.measure, f.pacioli) }}
                       </td>
                       <td
                         role="cell"
                         class="num"
                         :data-label="t('oldBooks.col.difference')"
                       >
-                        {{ shown(l, l.difference) }}
+                        {{ shown(f.measure, f.difference) }}
                       </td>
                     </tr>
                   </tbody>

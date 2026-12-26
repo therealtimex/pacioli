@@ -137,7 +137,11 @@ test('309 period: a voucher that isn’t in Pacioli', (t) => {
     '6422 debit -7 closing -7',
   ]);
   t.notOk(r.balancesAgree);
-  t.equal(r.differences[0].bothBy, null);
+  t.deepEqual(
+    r.differences.map((l) => l.bothBy),
+    [null, null],
+    'a closing that differs too'
+  );
   t.end();
 });
 
@@ -178,6 +182,18 @@ test('309 period: debit and credit off by the same, the balances agree', (t) => 
       ['1311', '300'],
     ]
   );
+  const early = compare(EVEN, { ...EVEN, 1111: [510, 90, 40] });
+  t.deepEqual(rests(early.differences), ['1111 opening 10 debit -10']);
+  t.notOk(early.balancesAgree, 'an opening that differs, made good later');
+  const twice = comparePeriod({
+    file: readOldFile(`${content(EVEN)}\n1111,N,0,,0,0,0,`, new Map()),
+    pacioli: books(EVEN),
+    rounding: new Map(),
+    isStart: true,
+    decimals: 0,
+  });
+  t.equal(twice.outcome, 'DOES_NOT_MATCH', 'an account listed twice');
+  t.notOk(twice.balancesAgree);
   const file = compare(EVEN, EVEN, { closing: { 1111: '570,' } });
   t.notOk(file.balancesAgree, 'not said of a file that doesn’t add up');
   t.equal(file.outcome, 'DOES_NOT_MATCH');
@@ -282,6 +298,15 @@ test('309 period: accounts that the two books divide differently', (t) => {
     off.differences[0].within,
     null,
     'in all four figures, or not at all'
+  );
+  const gross = compare(
+    { ...parts, ...rest },
+    { 1311: [100, 60, 20], 1312: [200, 150, 90], ...rest }
+  );
+  t.deepEqual(
+    gross.differences.map((l) => l.within),
+    [null, null],
+    '131 agrees in its balance, not in debit and credit'
   );
   t.end();
 });
@@ -643,6 +668,40 @@ test('309 period: what the tool asks first, or refuses', async (t) => {
     [c.differences.length, c.foreign.compared[0].difference],
     [0, '-5.00']
   );
+  t.end();
+});
+
+test('309 period: foreign balances are those at its end', async (t) => {
+  const fyo = await company();
+  const sheet = content({ '1122-01': [500, 200, 0], 4111: [-500, 0, 200] });
+  await write(fyo, 'import_chart_from_trial_balance', {
+    content: sheet,
+    currencies: [{ code: '1122-01', currency: 'USD' }],
+  });
+  const usd = (foreign: string) => ({
+    foreignBalances: [{ code: '1122-01', currency: 'USD', foreign }],
+  });
+  const { document } = await write(fyo, 'import_opening_balances', {
+    date: DAY,
+    content: content({ '1122-01': [500, 0, 0], 4111: [-500, 0, 0] }),
+    ...usd('5'),
+  });
+  await post(fyo, document);
+  const { name } = await write(fyo, 'create_draft_journal_entry', {
+    date: JAN[1],
+    lines: [
+      { account: '1122-01', foreignDebit: '2', exchangeRate: '100' },
+      { account: '4111', credit: '200' },
+    ],
+  });
+  await post(fyo, name);
+  const c = await write(fyo, 'compare_old_trial_balance', {
+    ...given,
+    trialBalance: sheet,
+    ...usd('7'),
+  });
+  t.equal(c.outcome, 'MATCHES', 'the last day’s dollars count');
+  t.equal(c.foreign.compared[0].pacioli, '7.00');
   t.end();
 });
 

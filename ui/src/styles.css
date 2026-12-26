@@ -373,6 +373,14 @@ body,
   }
 }
 
+/* Issue 309 (Product/UX): several rows of one account are one card. */
+@media (max-width: 639px) {
+  .tbl-cards-wide tbody.tbl-group > tr:not(:last-child) {
+    border-bottom-width: 0;
+    padding-bottom: 0;
+  }
+}
+
 /* r29 (verifier-2 r40 note 1): the same cards up to 767 px, for a table
    with many columns that scrolls below that even at tablet widths: the
    goods received not invoiced receipts (seven columns and a sentence row).

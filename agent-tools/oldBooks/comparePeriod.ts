@@ -107,7 +107,7 @@ export function comparePeriod({
     (['opening', 'debit', 'credit'] as const).flatMap((m) => [...old[m].keys()])
   );
   const imported: typeof old = {
-    opening: isStart ? opening.imported : new Map(),
+    opening: opening.imported,
     debit: new Map(),
     credit: new Map(),
     closing: new Map(),
@@ -143,6 +143,7 @@ export function comparePeriod({
     for (const m of ['opening', 'debit', 'credit'] as const) {
       const was = old[m].get(code) ?? ZERO;
       old[m].set(code, was);
+      // Its own rule holds for the opening entry; later its written changes.
       if (m !== 'opening' || !isStart)
         imported[m].set(code, was + (written.get(code)?.[m] ?? ZERO));
     }

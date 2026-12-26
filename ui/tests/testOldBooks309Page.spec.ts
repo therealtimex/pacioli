@@ -179,50 +179,44 @@ test('309: a period, a row for each figure that differs', async (t) => {
   const [one, two] = all(page, 'old-books-record').map(flat);
   t.notOk(one.includes('Opening balances on'), 'its days, not an opening');
   t.ok(two.includes('Opening balances on'));
-  t.deepEqual(cells(page.one('old-books-differences')!), [
+  const table = page.one('old-books-differences')!;
+  t.deepEqual(
+    cells(table),
     [
-      '1111 - Tiền Việt Nam',
-      'Credit',
-      '32,500,000',
-      '20,500,000',
-      '−12,000,000',
+      [
+        '1111 - Tiền Việt Nam',
+        'Credit',
+        '32,500,000',
+        '20,500,000',
+        '−12,000,000',
+      ],
+      ['Closing', '33,200,000 Dr', '45,200,000 Dr', '12,000,000 Dr'],
+      [
+        '6422 - Chi phí quản lý doanh nghiệp',
+        'Debit',
+        '12,000,000',
+        'not there',
+        '−12,000,000',
+      ],
+      ['Closing', '12,000,000 Dr', 'not there', '12,000,000 Cr'],
+      [
+        '131 - Phải thu của khách hàng Its balances agree. Debit and credit are both 3,000,000 higher in the old books',
+        'Debit',
+        '88,000,000',
+        '85,000,000',
+        '−3,000,000',
+      ],
+      ['Credit', '61,000,000', '58,000,000', '−3,000,000'],
     ],
-    [
-      '1111 - Tiền Việt Nam',
-      'Closing',
-      '33,200,000 Dr',
-      '45,200,000 Dr',
-      '12,000,000 Dr',
-    ],
-    [
-      '6422 - Chi phí quản lý doanh nghiệp',
-      'Debit',
-      '12,000,000',
-      'not there',
-      '−12,000,000',
-    ],
-    [
-      '6422 - Chi phí quản lý doanh nghiệp',
-      'Closing',
-      '12,000,000 Dr',
-      'not there',
-      '12,000,000 Cr',
-    ],
-    [
-      '131 - Phải thu của khách hàng Its balances agree. Debit and credit are both 3,000,000 higher in the old books',
-      'Debit',
-      '88,000,000',
-      '85,000,000',
-      '−3,000,000',
-    ],
-    [
-      '131 - Phải thu của khách hàng',
-      'Credit',
-      '61,000,000',
-      '58,000,000',
-      '−3,000,000',
-    ],
-  ]);
+    'an account once, with its figures in their order'
+  );
+  t.deepEqual(
+    allNodes(table)
+      .filter((n) => n.tag === 'tbody')
+      .map((b) => allNodes(b).filter((n) => n.tag === 'tr').length),
+    [2, 2, 2],
+    'a group for each account'
+  );
   const notes = page.text('old-books-notes');
   t.ok(page.text('old-books-drafts').includes('in it: JV-1004, JV-1009'));
   t.ok(notes.includes('131, closing: the old books have 500,000,000 debit'));
@@ -260,7 +254,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     agrees.text('old-books-both-by').includes('3,000,000 higher in Pacioli')
   );
   t.deepEqual(
-    cells(agrees.one('old-books-differences')!).map((r) => r[1]),
+    cells(agrees.one('old-books-differences')!).map((r) => r.at(-4)),
     ['Debit', 'Credit', 'Closing Rounding only']
   );
   agrees.unmount();
