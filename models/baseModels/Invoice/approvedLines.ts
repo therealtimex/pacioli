@@ -350,21 +350,27 @@ async function totalWith(
 
 /**
  * What so many units of an invoice's lines cost, discounts and tax included,
- * by its approval. Null where that can't be told for a part of it.
+ * by its approval. Null where that can't be told for a part of it, or, without
+ * `alsoPutBack`, where its lines are as approved.
  */
 export async function approvedTotalOf(
   invoice: Invoice,
-  units: Map<number, number>
+  units: Map<number, number>,
+  alsoPutBack = false
 ): Promise<Money | null> {
   const moved = await movedInvoice(invoice);
-  if (!moved || typeof moved === 'string') return null;
+  if (typeof moved === 'string' || (!moved && !alsoPutBack)) return null;
+  const its =
+    moved?.postedWith ??
+    (await postedWith(invoice.fyo, invoice.schemaName, invoice.name!));
+  if (!its) return null;
   // An amount off the whole invoice, or points, are shared over its lines.
   if (
     invoice.redeemLoyaltyPoints ||
     (invoice.setDiscountAmount && !isZero(invoice.discountAmount?.float))
   )
     return null;
-  const { snapshot } = moved.postedWith;
+  const { snapshot } = its;
   if (!pricesFit(invoice, snapshot)) return null;
   const kinds = await discountKinds(invoice, snapshot);
   const lines = linesOf(snapshot);

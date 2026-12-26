@@ -27,7 +27,12 @@ defineProps<{ notes: (ReturnNoteView & { name?: string })[] }>();
     >
     <LinkedText
       :text="(n.name ? `${n.name}. ` : '') + wordsIn(n.words, session.lang)"
-      :documents="[{ schemaName: n.schemaName, name: n.invoice }]"
+      :documents="
+        [n.invoice, ...(n.returns ?? [])].map((name) => ({
+          schemaName: n.schemaName,
+          name,
+        }))
+      "
     />
   </Notice>
 </template>

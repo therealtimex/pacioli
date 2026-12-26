@@ -805,3 +805,53 @@ export async function chargedFor(ret: Invoice): Promise<Money | null> {
   }
   return moved ? original.roundToMinorUnit(sum) : null;
 }
+
+export interface MadeUpFor {
+  /** The returns before that gave back a wrong amount; null: not known. */
+  wrong: { name: string; paid: Money; due: Money }[] | null;
+  /** Those that went by the changed lines, where it isn't known. */
+  notes: string[];
+  /** What `ret` gives back, and what its goods cost. */
+  paid: Money;
+  due: Money | null;
+}
+
+/**
+ * Where `ret` returns all that is left and comes to exactly what was charged:
+ * the returns before whose wrong amount it makes up for. Null for none.
+ */
+export async function madeUpFor(ret: Invoice): Promise<MadeUpFor | null> {
+  const original = await originalOf(ret);
+  const before = await original.getSubmittedReturns(ret);
+  const notes = await wentByMovedLines(original, before);
+  if (!notes.size) return null;
+  const docs = [...before, ret];
+  const paidBy = (doc: Invoice) => (doc.grandTotal ?? ret.fyo.pesa(0)).abs();
+  const dueFor = async (doc: Invoice) => {
+    const units = new Map<number, number>();
+    const takes = await doc.getReturnTakes(
+      original,
+      docs.slice(0, docs.indexOf(doc))
+    );
+    for (const { line, quantity } of takes.flat())
+      units.set(line, (units.get(line) ?? 0) + quantity);
+    return units.size ? approvedTotalOf(original, units, true) : null;
+  };
+  /** Only what each line and the total rounded by themselves. */
+  const same = (doc: Invoice, due: Money) =>
+    paidBy(doc)
+      .sub(due)
+      .abs()
+      .lte(ret.minorUnit.mul((doc.items?.length ?? 0) + 1));
+  const due = await dueFor(ret);
+  const paid = paidBy(ret);
+  const wrong: MadeUpFor['wrong'] = [];
+  for (const doc of before.filter(({ name }) => notes.has(name!))) {
+    const its = due && (await dueFor(doc));
+    if (!its) return { wrong: null, notes: [...notes], paid, due: null };
+    if (!same(doc, its))
+      wrong.push({ name: doc.name!, paid: paidBy(doc), due: its });
+  }
+  if (!wrong.length || same(ret, due!)) return null;
+  return { wrong, notes: [...notes], paid, due };
+}

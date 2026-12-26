@@ -217,10 +217,12 @@ async function asBefore<T>(sale: string, run: () => Promise<T>): Promise<T> {
 
 test('after a wrong one, a part and then the rest', async (t) => {
   const { item, sale } = await sold(10);
+  let notes: Any[] = [];
   const give = async (n: number) => {
     const session = await c.open();
     const paid = await back(session, sale, item, n);
     const batch = await c.close(session);
+    notes = (await c.pageOf(batch)).returnNotes ?? [];
     await c.decide(batch);
     await c.post(batch);
     return stateOf(paid);
@@ -230,7 +232,13 @@ test('after a wrong one, a part and then the rest', async (t) => {
   t.deepEqual(wrong, [-50000, true], 'paid by the changed line');
   t.equal(await putBack(sale), null);
   t.deepEqual(await give(1), [-90000, true], 'a part, as it was sold');
+  t.deepEqual(notes, [], 'nothing to say of it');
   t.deepEqual(await give(2), [-220000, true], 'the rest makes up for it');
+  t.match(
+    notes[0]?.words.en,
+    /gave back .* too little .*This return makes up for it: it gives back 220,000 instead of 180,000/,
+    'and the batch says so'
+  );
 });
 
 test('a second one, paid by the changed line, still comes first', async (t) => {

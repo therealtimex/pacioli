@@ -3,7 +3,8 @@
  * Display only: not in the content, nor in what is signed.
  *
  * - `sums`: it takes all that is left, and the returns together don't come to
- *   what was charged. Someone may have given back less on purpose.
+ *   what was charged. Someone may have given back less on purpose. Or they do,
+ *   and this one makes up for a return before that gave back a wrong amount.
  * - `charged`: a line of its invoice isn't what was charged, and nobody can
  *   put it back (the owner's page can't): the right amount, to compare.
  *
@@ -16,10 +17,12 @@ import {
   allGivenBack,
   chargedFor,
   entriesLinked,
+  madeUpFor,
   nettedLines,
   rightTotal,
   waitsForLines,
 } from 'models/baseModels/Invoice/returnOfMoved';
+import type { MadeUpFor } from 'models/baseModels/Invoice/returnOfMoved';
 import { taxRests } from 'models/baseModels/Invoice/lineRest';
 import type { NotCounted } from 'models/baseModels/Invoice/linkedEntries';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -32,6 +35,8 @@ export interface ReturnNote {
   /** The invoice it returns: a sale or a bill. */
   schemaName: string;
   invoice: string;
+  /** The returns before that the words name, where this one makes up for them. */
+  returns?: string[];
   words: { en: string; vi: string; pl: string };
 }
 
@@ -62,6 +67,89 @@ const LATER: ReturnNote['words'] = {
   vi: 'Ca vẫn ghi sổ được. Khi hàng của giao dịch này còn có thể được trả lại, đừng trả thêm hay ghi sổ phần chênh lệch: phiếu trả cuối cùng sẽ bù phần đó. Nếu không còn hàng nào được trả lại, hãy hỏi kế toán cách ghi nhận.',
   pl: 'Zmianę kasy nadal można zaksięgować. Dopóki z tej sprzedaży może jeszcze coś wrócić, nie wypłacaj ani nie księguj tej różnicy: wyrówna ją ostatni zwrot. Jeśli nic więcej nie wróci, zapytaj księgowego, jak ją zapisać.',
 };
+
+/** Why the last return's amount isn't that of its goods (madeUpFor). */
+function makesUpWords(
+  x: MadeUpFor,
+  invoice: string,
+  total: Money,
+  money: (amount: Money) => ReturnNote['words']
+): ReturnNote['words'] {
+  const [all, paid] = [money(total), money(x.paid)];
+  if (!x.wrong || !x.due) {
+    const notes = x.notes.join(', ');
+    return {
+      en: `An earlier version of Pacioli had changed the lines of ${invoice} before ${notes} was made, so ${notes} can have given back a wrong amount. This return makes up for it: all returns together come to the ${all.en} that was charged.`,
+      vi: `Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} trước khi lập ${notes}, nên ${notes} có thể đã hoàn sai số tiền. Phiếu này bù lại phần đó: tính chung tất cả các phiếu trả, số tiền hoàn đúng bằng ${all.vi} đã tính.`,
+      pl: `Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice}, ${
+        x.notes.length > 1
+          ? `zanim powstały zwroty ${notes}, więc mogły one oddać złe kwoty`
+          : `zanim powstał zwrot ${notes}, więc mógł on oddać złą kwotę`
+      }. Ten zwrot to wyrównuje: wszystkie zwroty razem dają ${
+        all.pl
+      }, czyli tyle, ile naliczono.`,
+    };
+  }
+  const due = money(x.due);
+  const list =
+    (
+      one: Record<
+        Lang,
+        (
+          name: string,
+          by: string,
+          was: string,
+          right: string,
+          more: boolean
+        ) => string
+      >
+    ) =>
+    (lang: Lang) =>
+      x
+        .wrong!.map((w) =>
+          one[lang](
+            w.name,
+            money(w.paid.sub(w.due).abs())[lang],
+            money(w.paid)[lang],
+            money(w.due)[lang],
+            w.paid.gt(w.due)
+          )
+        )
+        .join(', ');
+  const wrong = list({
+    en: (name, by, was, right, more) =>
+      `${name} gave back ${by} too ${
+        more ? 'much' : 'little'
+      } (${was} instead of ${right})`,
+    vi: (name, by, was, right, more) =>
+      `${name} đã hoàn ${
+        more ? 'thừa' : 'thiếu'
+      } ${by} (${was} thay vì ${right})`,
+    pl: (name, by, was, right, more) =>
+      `w ${name} oddano o ${by} za ${
+        more ? 'dużo' : 'mało'
+      } (${was} zamiast ${right})`,
+  });
+  return {
+    en: `An earlier version of Pacioli had changed the lines of ${invoice}, so ${wrong(
+      'en'
+    )}. This return makes up for it: it gives back ${paid.en} instead of ${
+      due.en
+    }. All returns together come to the ${all.en} that was charged.`,
+    vi: `Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice}, nên ${wrong(
+      'vi'
+    )}. Phiếu này bù lại phần đó: hoàn ${paid.vi} thay vì ${
+      due.vi
+    }. Tính chung tất cả các phiếu trả, số tiền hoàn đúng bằng ${
+      all.vi
+    } đã tính.`,
+    pl: `Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice}, więc ${wrong(
+      'pl'
+    )}. Ten zwrot to wyrównuje: oddaje ${paid.pl} zamiast ${
+      due.pl
+    }. Wszystkie zwroty razem dają ${all.pl}, czyli tyle, ile naliczono.`,
+  };
+}
 
 /** A wrong return is made up for on another line (nettedLines). */
 const NETTED: Record<
@@ -294,22 +382,28 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
     const linked = await entriesLinked(ret);
     // Only words: a fault in them never keeps the approval's page from opening.
     const netted = await nettedLines(ret).catch(() => 'unchecked' as const);
+    const makesUp = await madeUpFor(ret).catch(() => 'unchecked' as const);
     const above = (ret.items ?? []).filter((row) => row.amount?.isPositive());
     if (
       !netted &&
+      !makesUp &&
       !above.length &&
       !linked?.counted.length &&
       !linked?.not.length
     )
       return null;
     const lines = netted === 'unchecked' ? null : netted;
+    const unchecked = netted === 'unchecked' || makesUp === 'unchecked';
+    const makes = makesUp === 'unchecked' ? null : makesUp;
+    const made = makes && makesUpWords(makes, invoice, sums.total, money);
     const { counted, not } = linked ?? { counted: [], not: [] };
     const its = counted.map(({ name }) => name).join(', ');
     const of = [...new Set(counted.flatMap((e) => e.notes))].join(', ');
     const say = (lang: Lang, counts: string) =>
       [
         ...(its ? [counts] : []),
-        ...(netted === 'unchecked' ? [UNCHECKED(invoice)[lang]] : []),
+        ...(made ? [made[lang]] : []),
+        ...(unchecked ? [UNCHECKED(invoice)[lang]] : []),
         ...(lines?.pairs ?? []).map(({ amount, from, to, taxes }) =>
           NETTED[lang](
             money(amount, lines!.inBooks ? books : currency)[lang],
@@ -333,6 +427,9 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
       kind: 'sums',
       schemaName,
       invoice,
+      ...(makes
+        ? { returns: makes.wrong?.map((w) => w.name) ?? makes.notes }
+        : {}),
       words: {
         en: say(
           'en',

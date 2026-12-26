@@ -1235,6 +1235,7 @@ export interface ReturnNoteView {
   kind: 'sums' | 'charged';
   schemaName: string;
   invoice: string;
+  returns?: string[];
   words: { en: string; vi: string; pl: string };
 }
 

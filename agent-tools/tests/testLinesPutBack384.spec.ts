@@ -701,11 +701,13 @@ test('the tool lets no other return through', async (t) => {
   approvalsPostingGate.canPutLinesBack = canPutLinesBack;
 });
 
-test('the rest after a wrong return: no warning beside a right sum', async (t) => {
+test('the rest after a wrong return: a plain note beside a right sum', async (t) => {
   const s = await shop();
   const { rest } = await returnedBefore(s, { rate: s.fyo.pesa(90000) });
   await rest.sync();
-  t.equal(await returnNote(rest), null);
+  const note = await returnNote(rest);
+  t.equal(note!.kind, 'sums', 'no warning');
+  t.match(note!.words.en, /This return makes up for it/);
 });
 
 test("a credit note's lines have the invoice's tax", async (t) => {

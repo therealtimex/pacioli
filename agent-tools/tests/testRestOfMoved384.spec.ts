@@ -595,7 +595,8 @@ test('a line above zero on the last return is said', async (t) => {
     t.equal(rest.items![0].amount!.float, above ? 80000 : -355000);
     const said = await returnNote(rest);
     if (!above) {
-      t.equal(said, null, 'nothing to say below zero');
+      t.match(said!.words.en, /gave back 48,600 too much/);
+      t.doesNotMatch(said!.words.en, /above zero/, 'below zero: not said');
       continue;
     }
     for (const [l, amount, words] of [

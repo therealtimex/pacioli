@@ -26,6 +26,17 @@ const sums: Note = {
     pl: 'pl',
   },
 };
+const madeUp: Note = {
+  kind: 'sums',
+  schemaName: 'SalesInvoice',
+  invoice: 'SINV-1003',
+  returns: ['SINV-1004'],
+  words: {
+    en: 'An earlier version of Pacioli had changed the lines of SINV-1003, so SINV-1004 gave back 11,000 too much (110,000 instead of 99,000). This return makes up for it: it gives back 88,000 instead of 99,000. All returns together come to the 198,000 that was charged.',
+    vi: 'Một phiên bản Pacioli trước đây đã thay đổi các dòng của SINV-1003, nên SINV-1004 đã hoàn thừa 11.000 (110.000 thay vì 99.000). Phiếu này bù lại phần đó: hoàn 88.000 thay vì 99.000. Tính chung tất cả các phiếu trả, số tiền hoàn đúng bằng 198.000 đã tính.',
+    pl: 'pl',
+  },
+};
 const notice = (notes: Note[], lang: 'en' | 'vi' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(ReturnNotice, { notes }));
 
@@ -35,7 +46,7 @@ export default defineEntry({
   group: 'Document',
   source: 'ReturnNotice.vue',
   about:
-    'On the approval of a credit or debit note, on its draft and in a batch (issue 384): what was charged, where the lines of its invoice were changed after it had posted and can’t be put back; or both sums, where all of the invoice is back and they differ. The second can be meant, so it is a plain note. Display only: the person can still approve.',
+    'On the approval of a credit or debit note, on its draft and in a batch (issue 384): what was charged, where the lines of its invoice were changed after it had posted and can’t be put back; or both sums, where all of the invoice is back and they differ; or that this return makes up for a wrong one before. The last two are plain notes: the amount can be meant, or is right. Display only: the person can still approve.',
   states: [
     {
       id: 'default',
@@ -48,6 +59,18 @@ export default defineEntry({
       kind: 'other',
       label: 'All is back, and the sums differ',
       render: () => notice([sums]),
+    },
+    {
+      id: 'madeUp',
+      kind: 'other',
+      label: 'It makes up for a wrong one before',
+      render: () => notice([madeUp]),
+    },
+    {
+      id: 'madeUpVi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => notice([madeUp], 'vi'),
     },
     {
       id: 'batch',
