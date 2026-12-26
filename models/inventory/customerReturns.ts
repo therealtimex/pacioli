@@ -103,12 +103,16 @@ export async function returnsOfMixedSales(
     ))
       isMixed(sale, item);
   } else {
+    const aReceipt = sourceOf(PurchaseReceipt, '');
     const ours = new Set(receipts.map((r) => sourceOf(PurchaseReceipt, r)));
     for (const { referenceName: sale, item, lots } of sold) {
       const its = (typeof lots === 'string' ? JSON.parse(lots) : lots) as
         | { source: string }[]
         | null;
-      const from = new Set((its ?? []).map((l) => l.source));
+      // A stock entry's goods are no receipt's: they don't count as a second.
+      const from = new Set(
+        (its ?? []).map((l) => l.source).filter((s) => s.startsWith(aReceipt))
+      );
       if (from.size > 1 && [...from].some((s) => ours.has(s)))
         isMixed(sale, item);
     }

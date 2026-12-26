@@ -354,6 +354,40 @@ test('a return is named only where its sale took from several receipts', async (
   }
 });
 
+test('FIFO: goods of a stock entry are not a second receipt', async (t) => {
+  for (const [label, prices] of [
+    ['one receipt', [100000]],
+    ['two receipts', [100000, 100000]],
+  ] as [string, number[]][]) {
+    const x = await start(FIFO, prices);
+    const { g, a } = x;
+    await g.post(
+      'StockMovement',
+      { movementType: 'MaterialReceipt', date: day(x.next()) },
+      [{ item: a, toLocation: g.location, quantity: 4, rate: 100000 }]
+    );
+    const sale = await x.sell(prices.length * 4 + 2);
+    const lots = (await g.fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['lots'],
+      filters: { referenceName: sale.name! },
+    })) as { lots: string }[];
+    t.ok(
+      /StockMovement:/.test(JSON.stringify(lots)),
+      `${label}: its goods too`
+    );
+    const back = await x.back(sale, 1);
+    t.deepEqual(
+      await returnsOfMixedSales(
+        g.fyo,
+        x.receipts.map((r) => r.name!),
+        '2026-12-31'
+      ),
+      prices.length > 1 ? [back.name] : [],
+      label
+    );
+  }
+});
+
 test('average cost: rather no return than a wrong one', async (t) => {
   const at = (time: string) => new Date(`2026-12-${time}`);
   type Step = (x: Awaited<ReturnType<typeof start>>) => Promise<unknown>;
