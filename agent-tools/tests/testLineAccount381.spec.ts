@@ -179,6 +179,11 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   await addTscd(c);
   const group = (await c.doc('Account', c.acc('2111'))) as Any;
   const van = await own('Xe tải', group.parentAccount);
+  const coded = await own('Xe con', group.parentAccount, {
+    accountNumber: 'XE-01',
+  });
+  t.equal(await tried({ account: coded }), null, 'a code of its own');
+  t.equal(await onFixedAsset(c.fyo, coded), true);
   const bill = await c.bill({ items: [line({ account: van, tax: TSCD })] });
   t.deepEqual(await linesOf(c, bill.name), [van], 'without a number');
   const onVan = await c.bill({ items: [line({ account: van })] });

@@ -35,7 +35,7 @@ export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
 }
 
 const DESCRIPTION =
-  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price is then no cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_FIXED_ASSET, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
+  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price then isn't a cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_FIXED_ASSET, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
 
 const input = (description: string) => ({
   account: s.optional(s.nullable(s.string({ max: 200, description }))),

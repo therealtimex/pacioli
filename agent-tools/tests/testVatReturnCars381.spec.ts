@@ -379,6 +379,39 @@ test('issue 381: the chart of Circular 99', async (t) => {
   t.end();
 });
 
+test('issue 381: any account under 211, whatever its number', async (t) => {
+  const c = await company('tt133');
+  const { parentAccount } = (await c.doc('Account', c.acc('2111'))) as Any;
+  const asked: string[] = [];
+  for (const [i, accountNumber] of ['21118', '2428', '9001'].entries()) {
+    await c.fyo.doc
+      .getNewDoc('Account', {
+        name: `Xe ${accountNumber}`,
+        rootType: 'Asset',
+        parentAccount,
+        accountNumber,
+      })
+      .sync();
+    const { documents } = await c.write('import_purchase_invoices', {
+      layout: 'vat-list',
+      account: accountNumber,
+      content: [
+        'Ký hiệu,Số hóa đơn,Ngày lập,MST,Tên,Tiền chưa thuế,Thuế suất,Thuế GTGT,Tiền tệ,Trạng thái',
+        `1C26TAA,${
+          i + 1
+        },05/08/2026,0109990009,NCC,2000000000,10%,200000000,VND,Gốc`,
+      ].join('\n'),
+    });
+    const name = documents[0].name as string;
+    await (await c.doc('PurchaseInvoice', name)).submit();
+    asked.push(name);
+  }
+  t.deepEqual(
+    (await c.read()).bills.map(([name]) => name),
+    asked
+  );
+});
+
 test('issue 381: closes', async (t) => {
   await closeAll();
   t.pass('closed');

@@ -423,7 +423,7 @@ export async function fixedAssetTemplates(fyo: Fyo): Promise<Set<string>> {
 /**
  * Whether a purchase line is booked to a fixed asset: an account numbered so
  * (regional/vn.ts FIXED_ASSET_ACCOUNTS), or under one, as a company's own
- * sub-account may have no number (issue 381). It decides only what is
+ * sub-account may have no number, or only a code of its own (issue 381). It decides only what is
  * proposed, so it doesn't ask the root type, as the rule for what a line may
  * name does (agent-tools/lineAccount.ts).
  */
@@ -441,7 +441,9 @@ export async function onFixedAsset(
       fyo.getValue(ModelNameEnum.Account, at, 'accountNumber'),
       fyo.getValue(ModelNameEnum.Account, at, 'parentAccount'),
     ]);
-    if (number) return isFixedAssetCode(number);
+    if (isFixedAssetCode(number)) return true;
+    // A number says what it is; a code of the company's own, XE-01, doesn't.
+    if (/^\d/.test(String(number ?? ''))) return false;
     at = parent;
   }
   return false;

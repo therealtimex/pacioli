@@ -62,7 +62,11 @@ export interface CarBillsIssue {
 async function carAccounts(fyo: Fyo): Promise<Set<string>> {
   const intangible =
     (await closingPack(fyo)).kind === 'TT133' ? ['2113'] : ([] as string[]);
-  return accountsBelow(fyo, ['211', '212', '2411'], { except: intangible });
+  // Asking once too often costs nothing: whatever number it has.
+  return accountsBelow(fyo, ['211', '212', '2411'], {
+    except: intangible,
+    anyNumber: true,
+  });
 }
 
 /** The bills to ask about, from a return's purchase list in VND. */
