@@ -1,3 +1,3 @@
 ### Fixed
 
-- **Vietnam: "New purchase invoice" now offers the fixed asset accounts your company added itself,** such as 2118 for vans (Refs #381). Until now only your agent could use them on a bill's line. `get_company_context` lists all of these accounts for agents, in the new field `fixedAssetAccounts`.
+- **Vietnam: "New purchase invoice" now offers all the fixed asset accounts your company added itself** (Refs #381). It left out an account whose name doesn't start with its number, such as 2118 "Xe tải nhẹ"; your agent could use it all the same. For agents, `get_company_context` lists these accounts in the new field `fixedAssetAccounts`.
