@@ -96,10 +96,15 @@ const W: Record<string, Words> = {
     vi: 'Trong kỳ này có {doubt} thuế GTGT hàng nhập khẩu được ghi giảm, và Pacioli đã trừ vào lô hàng chưa nộp thuế cho hải quan. Nếu khoản ghi giảm là của lô hàng đã nộp thuế, hãy nhờ kế toán trừ khỏi số tiền này.',
     pl: 'W tym okresie wycofano {doubt} VAT od importu, a Pacioli odjęło to od importu, za który nie zapłacono urzędowi celnemu. Jeśli dotyczyło to importu już opłaconego, poproś księgowego o odjęcie tego od tej kwoty.',
   },
+  doubtOnly: {
+    en: '{doubt} of VAT on imports was taken back in this period, and Pacioli took it off an import that customs isn’t paid for. If it was for one that is paid, and a return you filed has that VAT, ask your accountant whether it has to come off [24], [24a] and [25] of this return.',
+    vi: 'Trong kỳ này có {doubt} thuế GTGT hàng nhập khẩu được ghi giảm, và Pacioli đã trừ vào lô hàng chưa nộp thuế cho hải quan. Nếu khoản ghi giảm là của lô hàng đã nộp thuế, và một tờ khai đã nộp có số thuế đó, hãy hỏi kế toán xem có phải trừ khỏi chỉ tiêu [24], [24a] và [25] của tờ khai này không.',
+    pl: 'W tym okresie wycofano {doubt} VAT od importu, a Pacioli odjęło to od importu, za który nie zapłacono urzędowi celnemu. Jeśli dotyczyło to importu już opłaconego, a złożona deklaracja ma ten VAT, zapytaj księgowego, czy trzeba go odjąć od pól [24], [24a] i [25] tej deklaracji.',
+  },
   back: {
-    en: '{amount} of VAT paid at customs (33312) was taken back in this period, and this return doesn’t have it. If it was added to an earlier return, have your accountant take it off [24], [24a] and [25] of this one.',
-    vi: 'Trong kỳ này có {amount} thuế GTGT khâu nhập khẩu (33312) được ghi giảm, và tờ khai này không có số đó. Nếu số này đã được cộng vào một tờ khai trước, hãy nhờ kế toán trừ khỏi [24], [24a] và [25] của tờ khai này.',
-    pl: 'W tym okresie wycofano {amount} VAT zapłaconego przy imporcie (33312), a ta deklaracja tego nie uwzględnia. Jeśli dodano go do wcześniejszej deklaracji, poproś księgowego o odjęcie go od pól [24], [24a] i [25] tej deklaracji.',
+    en: '{amount} of VAT paid at customs (33312) was taken back in this period, and this return doesn’t have it. If it was added to an earlier return and hasn’t been taken off since, have your accountant take it off [24], [24a] and [25] of this one.',
+    vi: 'Trong kỳ này có {amount} thuế GTGT khâu nhập khẩu (33312) được ghi giảm, và tờ khai này không có số đó. Nếu số này đã được cộng vào một tờ khai trước và từ đó đến nay chưa được trừ ra, hãy nhờ kế toán trừ khỏi [24], [24a] và [25] của tờ khai này.',
+    pl: 'W tym okresie wycofano {amount} VAT zapłaconego przy imporcie (33312), a ta deklaracja tego nie uwzględnia. Jeśli dodano go do wcześniejszej deklaracji i od tego czasu go nie odjęto, poproś księgowego o odjęcie go od pól [24], [24a] i [25] tej deklaracji.',
   },
   unpaid: {
     en: 'Customs isn’t paid by the books for {unpaid} of VAT on imports (33312) booked in this period. It belongs on the return of the month in which it is paid.',
@@ -261,7 +266,12 @@ export async function importVatIssues(
         ].sort(),
         asks43: true,
       });
-    else if (amount !== ZERO || unpaid > ZERO || unknown.length) {
+    else if (
+      amount !== ZERO ||
+      unpaid > ZERO ||
+      unknown.length ||
+      doubt > ZERO
+    ) {
       const high = least(above(amount), above(p.v40));
       const booked = importVatIn(vat.booked, p.from, p.to).amount;
       const say: Said[] = [];
@@ -283,7 +293,10 @@ export async function importVatIssues(
         if (amount > high) add(W.toCarry, { low: amount - high });
         add(W.add);
         if (doubt > ZERO) add(W.doubt, { doubt });
-      } else if (amount < ZERO) add(W.back, { amount: -amount });
+      } else {
+        if (amount < ZERO) add(W.back, { amount: -amount });
+        if (doubt > ZERO) add(W.doubtOnly, { doubt });
+      }
       if (unpaid > ZERO) add(W.unpaid, { unpaid });
       if (unknown.length) add(W.noRate, {}, { entries: unknown.join(', ') });
       // Compared in the books' currency, and said only where that is đồng.

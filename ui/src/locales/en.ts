@@ -3702,7 +3702,7 @@ export default language({
     'vatReturn.issue.contractorEarlier':
       'Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT you withhold. If you filed this period with that VAT counted, ask your accountant soon whether it needs a supplementary return.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
-      'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
+      'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as you first filed it, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. If you have filed a supplementary return since, ask your accountant before you fill in [22], [37] and [38].',
     'vatReturn.contractorChanges.title':
       'Foreign contractors or their terms changed after the filing deadline',
     'vatReturn.contractorChanges.what':

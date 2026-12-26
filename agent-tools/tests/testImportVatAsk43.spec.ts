@@ -231,6 +231,23 @@ const CASES: Record<
     none: 'ask',
     given: 6,
   },
+  'booked on the period’s first day': {
+    books: [
+      ['10-01', 'b', 6],
+      ['10-06', 'p', 6],
+    ],
+    none: 6,
+    given: 6,
+  },
+  'every import paid, 2 taken back and not repaid': {
+    books: [
+      ['10-06', 'b', 6],
+      ['10-06', 'p', 6],
+      ['10-12', 'b', -2],
+    ],
+    none: 'ask',
+    given: 4,
+  },
   'booked in the month and not paid yet': {
     books: [['10-06', 'b', 6]],
     none: 0,
@@ -271,6 +288,66 @@ test('403: an amount without [43] only for the period’s own', async (t) => {
     );
     await closeAll();
   }
+  t.end();
+});
+
+test('403: taken back with nothing to add, another import unpaid', async (t) => {
+  const c = await company(MONTHLY);
+  await books(c, [
+    ['09-10', 'b', 10],
+    ['09-10', 'p', 10],
+    ['09-11', 'b', 5],
+    ['10-12', 'b', -1],
+  ]);
+  for (const more of [{}, { carriedForwardIn: '0' }]) {
+    const { off } = await read(c, '2026-10', more);
+    t.match(
+      off?.message ?? '',
+      /^1000000\.00 of VAT on imports was taken back .* ask your accountant whether it has to come off \[24\]/
+    );
+    t.notOk(off?.asks43, 'no amount that hangs on [43]');
+  }
+  await books(c, [['10-13', 'p', -1]]);
+  t.match(
+    (await read(c, '2026-10', { carriedForwardIn: '0' })).off.message,
+    /^1000000\.00 of VAT paid at customs .* hasn’t been taken off since, have your accountant take it off/,
+    'repaid: the other sentence, alone'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('403: more taken back than what was unpaid', async (t) => {
+  const c = await company(MONTHLY);
+  await books(c, [
+    ['09-10', 'b', 10],
+    ['09-10', 'p', 10],
+    ['09-11', 'b', 5],
+    ['10-12', 'b', -8],
+  ]);
+  const { off } = await read(c, '2026-10', { carriedForwardIn: '0' });
+  t.match(
+    off.message,
+    /^3000000\.00 of VAT paid at customs .* 5000000\.00 of VAT on imports was taken back .* off an import that customs isn’t paid for/
+  );
+  await closeAll();
+  t.end();
+});
+
+test('403: [22] with VAT that is paid, and some that isn’t', async (t) => {
+  const c = await company(MONTHLY);
+  await books(c, [
+    ['09-10', 'b', 10],
+    ['09-10', 'p', 10],
+    ['09-11', 'b', 5],
+  ]);
+  const { in22 } = await read(c, '2026-10');
+  t.match(
+    in22.message,
+    /^\[22\] has VAT paid at customs/,
+    'the paid one counts'
+  );
+  await closeAll();
   t.end();
 });
 
