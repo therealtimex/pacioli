@@ -232,20 +232,27 @@ for (const sale of [false, true])
       sale
     );
 
-for (const byHand of [false, true])
+// Months given back first, months taken back by hand. After 5 and 1 the account
+// fits again, but cancelling every allocation would take that month back twice.
+for (const [first, hand] of [
+  [2, 0],
+  [2, 2],
+  [5, 1],
+])
   inCompany(
-    `an earlier return stopped two schedules${
-      byHand ? ', and an entry by hand covers it' : ''
-    }`,
+    `an earlier return of ${first} stopped two schedules, ${hand} by hand`,
     async (t, c) => {
       const a = await c.invoice('2026-03-02', 6);
       const half = { total: String(3 * M), months: 3 };
       await c.plan('A1', a, half);
       await c.plan('A2', a, half);
       await c.month('2026-03');
-      await c.giveBack(a, '2026-03-20', 2);
-      if (byHand) await c.byHand('2026-03-31', 2);
-      const said = await asked(c, await c.draftBack(a, '2026-04-20', 4));
+      await c.giveBack(a, '2026-03-20', first);
+      if (hand) await c.byHand('2026-03-31', hand);
+      const said = await asked(
+        c,
+        await c.draftBack(a, '2026-04-20', 6 - first)
+      );
       t.deepEqual(names(said).sort(), ['A1', 'A2']);
       for (const x of said) onlyLater(t, x.words, x.schedule);
     }
