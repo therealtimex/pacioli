@@ -4,7 +4,12 @@
  * what the books have them at. The supplier's side goes by the receipt's
  * price, and the difference is a cost of the goods that are gone.
  */
+import { readFileSync } from 'fs';
+import path from 'path';
+import { STOCK_REST_NEED } from 'models/needVersion';
 import test from 'tape';
+import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
+import { Version } from 'utils/version';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { Any, P, S, shop } from './averageRest404';
 import { closeAll } from './vatCompany287';
@@ -214,6 +219,42 @@ test('the approval says where the difference goes', async (t) => {
   const [row] = ledger.entries.filter((e: Any) => e.quantity === 0);
   t.equal(row.what, 'averageInStock', 'the stock ledger names its entry');
   t.equal(ledger.entries.at(-1).balanceValue, '100000.00');
+  t.end();
+});
+
+test('an older Pacioli can no longer open the file, once there is one', async (t) => {
+  const c = await shop();
+  const needs = async () =>
+    (
+      await c.fyo.db.getSingleValues({
+        fieldname: MIN_APP_VERSION,
+        parent: 'SystemSettings',
+      })
+    )[0]?.value;
+  const item = await c.g.item();
+  await c.came([[item, 10, 120]], '2026-11-01');
+  const cheap = await c.came([[item, 10, 100]], '2026-11-02');
+  await c.send(cheap, [[item, 2]], '2026-11-03');
+  t.notOk(await needs(), 'not for a return without a difference');
+  await c.came([[item, 13, 200]], '2026-11-05', S);
+  await c.send(cheap, [[item, 5]]);
+  const isOut = !Version.gt(STOCK_REST_NEED, RUNNING);
+  t.equal(await needs(), isOut ? STOCK_REST_NEED : RUNNING);
+
+  const releases = readFileSync(
+    path.join(__dirname, '../../CHANGELOG.md'),
+    'utf8'
+  )
+    .split(/^## v/m)
+    .slice(1)
+    .map((text) => ({ version: text.split(' ')[0], text }));
+  const first = releases.filter((r) => /Refs [^)\n]*#404\b/.test(r.text)).pop();
+  const without = releases.find((r) => !Version.gt(STOCK_REST_NEED, r.version));
+  t.equal(
+    (first ?? without)?.version ?? STOCK_REST_NEED,
+    STOCK_REST_NEED,
+    'the release that brings it'
+  );
   t.end();
 });
 
