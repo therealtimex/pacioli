@@ -410,6 +410,11 @@ export class DatabaseHandler extends DatabaseBase {
     await this.#demux.callBespoke('overwriteFreed', on);
   }
 
+  /** Issue 310: what is committed, into the file itself; no transaction open. */
+  async emptyWriteAheadLog(): Promise<void> {
+    await this.#demux.callBespoke('emptyWriteAheadLog');
+  }
+
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
   async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
     return (await this.#demux.callBespoke('readWhatIfMarker')) as Record<

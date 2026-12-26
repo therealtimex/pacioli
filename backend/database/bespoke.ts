@@ -60,6 +60,16 @@ export class BespokeQueries {
   }
 
   /**
+   * Issue 310: takes what was committed into the file itself, and empties the
+   * `-wal` beside it. Only for a file that another program put into WAL mode,
+   * which the file keeps; in Pacioli's own mode it does nothing. Not inside a
+   * transaction. While another program reads, it does what it can.
+   */
+  static async emptyWriteAheadLog(db: DatabaseCore): Promise<void> {
+    await db.knex!.raw('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  /**
    * Issue 234 round 2: the what-if copy marker's rows (agent-tools/whatif/
    * builder.ts), read on this connection, so inside the posting's
    * savepoint; [] when the table isn't there. The what-if gate reads it.

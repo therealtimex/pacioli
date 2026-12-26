@@ -733,7 +733,14 @@ test('310 people: a copy asks nobody', async (t) => {
       `${what}, without the guard`
     );
   t.equal((await ask('stop')).status, 200, 'a stop works in it');
+
+  // A file that another program put into WAL mode stays in it.
+  const other = new Database(inDir(DB));
+  t.equal(other.pragma('journal_mode = WAL', { simple: true }), 'wal');
+  other.close();
+  t.ok(inBytes(KEPT));
   t.equal((await ask('remove', { contact: id })).status, 200, 'a removal too');
+  t.notOk(inBytes(KEPT), 'neither in the file nor in its log');
   t.deepEqual(
     tablesWith('+849002228888').concat(tablesWith(KEPT)),
     [],

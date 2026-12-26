@@ -17,7 +17,7 @@
  */
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
-import { withDbTransaction } from 'models/dbTransaction';
+import { inDbTransaction, withDbTransaction } from 'models/dbTransaction';
 import { companyTodaySync } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
@@ -167,6 +167,9 @@ async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
     return await withDbTransaction(fyo, fn);
   } finally {
     await fyo.db.overwriteFreed(false);
+    // The act is done by now, whatever becomes of this.
+    if (!inDbTransaction(fyo))
+      await fyo.db.emptyWriteAheadLog().catch(() => undefined);
   }
 }
 
