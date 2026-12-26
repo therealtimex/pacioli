@@ -1,0 +1,151 @@
+import { h } from 'vue';
+import AskingPage from '../../screens/AskingPage.vue';
+import type { AskingView } from '../../../../agent-tools/asking/viewTypes';
+import type { Lang } from '../../../src/lib/money';
+import { SIGNED_IN, steps } from '../../as';
+import {
+  ASKING,
+  COMPANY_PERSON,
+  ENTERED,
+  PARTY_PERSON,
+} from '../../sample/asking';
+import { answered, refused, WAITING } from '../../sampleApi';
+import type { Answers } from '../../sampleApi';
+import { inShell } from '../../screenShell';
+import { defineEntry } from '../../types';
+
+const PEOPLE = [PARTY_PERSON, COMPANY_PERSON];
+const screen =
+  (
+    more: Partial<AskingView>,
+    presses: string[] = [],
+    { lang, answers }: { lang?: Lang; answers?: Answers } = {}
+  ) =>
+  () =>
+    inShell(
+      {
+        who: { ...SIGNED_IN.owner, lang },
+        route: '/settings/asking',
+        pageWidth: '56',
+      },
+      () =>
+        answered(
+          {
+            asking: { ...ASKING, ...more },
+            enteredPerson: ENTERED,
+            approvePerson: { id: ENTERED.entered.id },
+            ...answers,
+          },
+          () => steps(presses, () => h(AskingPage))
+        )
+    );
+const WAITS_FOR_YES = { people: [{ ...PARTY_PERSON, state: 'entered' }] } as {
+  people: AskingView['people'];
+};
+
+export default defineEntry({
+  id: 'screen-asking',
+  title: 'Settings: People your agent may ask',
+  group: 'Screens',
+  source: 'screens/AskingPage.vue',
+  about:
+    'Whom the agent may ask about a transaction, how much and when (issue 310): never used, approving somebody, questions off and on, and why nobody is asked.',
+  states: [
+    {
+      id: 'first',
+      kind: 'default',
+      label: 'Never used',
+      render: screen({}),
+    },
+    {
+      id: 'form',
+      kind: 'other',
+      label: 'Typing somebody in',
+      render: screen({}, ['[data-test=asking-add]']),
+    },
+    {
+      id: 'approve',
+      kind: 'other',
+      label: 'What is approved, before it is',
+      render: screen(WAITS_FOR_YES, ['[data-test=asking-read]']),
+    },
+    {
+      id: 'approved',
+      kind: 'other',
+      label: 'The first one just approved: questions are still off',
+      render: screen(WAITS_FOR_YES, [
+        '[data-test=asking-read]',
+        '[data-test=asking-approve-send]',
+      ]),
+    },
+    {
+      id: 'off',
+      kind: 'other',
+      label: 'Two people, questions off',
+      render: screen({ people: PEOPLE }),
+    },
+    {
+      id: 'on',
+      kind: 'other',
+      label: 'Questions on',
+      render: screen({ people: PEOPLE, stopped: null }),
+    },
+    {
+      id: 'restored',
+      kind: 'other',
+      label: 'After an older company file: look through it first',
+      render: screen({ people: PEOPLE, stopped: 'restored' }),
+    },
+    {
+      id: 'not-asked',
+      kind: 'other',
+      label: 'People who can’t be asked any more',
+      render: screen({
+        people: [
+          { ...PARTY_PERSON, state: 'earlierKey' },
+          { ...COMPANY_PERSON, state: 'accountChanged' },
+          { ...PARTY_PERSON, id: 'ASK-00000003', state: 'standsForMany' },
+        ],
+        stopped: 'earlierKey',
+      }),
+    },
+    {
+      id: 'copy',
+      kind: 'other',
+      label: 'In a copy of the books',
+      render: screen({ people: PEOPLE, stopped: 'copy' }),
+    },
+    {
+      id: 'loading',
+      kind: 'loading',
+      label: 'It is being read',
+      render: screen({}, [], { answers: { asking: WAITING } }),
+    },
+    {
+      id: 'error',
+      kind: 'error',
+      label: 'It couldn’t be read',
+      render: screen({}, [], {
+        answers: { asking: refused(500, 'EXECUTION_ERROR', 'No answer.') },
+      }),
+    },
+    {
+      id: 'vi',
+      kind: 'long',
+      label: 'Approving, in Vietnamese',
+      render: screen(WAITS_FOR_YES, ['[data-test=asking-read]'], {
+        lang: 'vi',
+      }),
+    },
+    {
+      id: 'pl',
+      kind: 'long',
+      label: 'Questions on, in Polish',
+      render: screen({ people: PEOPLE, stopped: null }, [], { lang: 'pl' }),
+    },
+  ],
+  notApplicable: {
+    focus: 'Its fields and buttons are the base components, shown there.',
+    disabled: 'While one act runs its button says so: see the components.',
+  },
+});
