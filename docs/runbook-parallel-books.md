@@ -54,7 +54,7 @@ Take the accountant's trial balance (Bảng cân đối số phát sinh, CĐSPS 
 2. Exchange differences post to 515 and 635 by default. If the company keeps them on sub-accounts, set those with `update_accounting_settings { exchangeGainAccount, exchangeLossAccount }`. No other tool changes them.
 3. `import_opening_balances` from the closing columns, dated the first day of the year. Each balance is rounded to whole đồng, half away from zero, and the remainder goes on the line with the largest rounding. Every changed line is listed: keep that list with the batch. Every non-zero line on a foreign-currency account needs its foreign balance in `foreignBalances: [{ code, currency, foreign }]`. Take it from the bank statement on that date. Without it the line is refused.
 4. `request_batch_approval` with the opening entry. Give the batch id to the Human (section 3).
-5. After the Human approves: `submit_batch`. Check the trial balance on the opening date against the accountant's closing balances (section 4).
+5. After the Human approves: `submit_batch`. Then `compare_old_trial_balance` with the same file and the opening date: it compares every account with the accountant's closing balances, and keeps the result with the file. The Human sees it under the Trial balance. It corrects nothing, and what it doesn't show is in `notProven`.
 
 A foreign-currency account whose foreign amount you don't know (foreign cash, for example) can only be booked in đồng. It is then not revalued. Ask the company's accountant, and note it with the batch.
 
