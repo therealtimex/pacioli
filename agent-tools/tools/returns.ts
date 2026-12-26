@@ -667,7 +667,9 @@ export const createDraftCreditNote: WriteTool = {
     const doc = await build(fyo, invoice, input.date, lines);
     await doc.set('returnReason', input.returnReason);
     const exact = await isExact(doc);
-    const left = await discountsLeft(invoice as Invoice, lines);
+    // Issue 384: a changed line says neither what was charged nor what is left.
+    const changed = await chargedFor(doc as Invoice);
+    const left = changed ? new Map<number, Money>() : await discountsLeft(invoice as Invoice, lines);
     const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason, left);
     // Issue 384: an earlier version's changed lines, or a wrong return.
     const ofMoved = (err: unknown) => {
