@@ -196,25 +196,52 @@ function sharedItems(run: Sale, hand: Sale, p: Period): string[] {
     : [];
 }
 
-/** Live sales of the party, no returns, with their lines. */
+/** SQLite takes some 32,000 values in one query: a list is asked in parts. */
+const PART = 500;
+async function inParts(
+  names: string[],
+  ask: (part: string[]) => Promise<Row[]>
+): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let i = 0; i < names.length; i += PART)
+    out.push(...(await ask(names.slice(i, i + PART))));
+  return out;
+}
+
+/**
+ * Live sales of the party, no returns, with their lines. `of`: only these, set
+ * apart here, as there can be more of them than a query takes.
+ */
 async function salesOf(
   fyo: Fyo,
-  filters: Record<string, unknown>
+  filters: { party: string; date: string[] },
+  of?: { has: (name: string) => boolean }
 ): Promise<Sale[]> {
   const rows = (
     (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
       fields: ['name', 'date', 'submitted', 'cancelled', 'returnAgainst'],
       filters: filters as never,
     })) as Row[]
-  ).filter((r) => !Number(r.cancelled) && !r.returnAgainst);
+  ).filter(
+    (r) =>
+      !Number(r.cancelled) &&
+      !r.returnAgainst &&
+      (!of || of.has(String(r.name)))
+  );
   if (!rows.length) return [];
-  const lines = (await fyo.db.getAllRaw('SalesInvoiceItem', {
-    fields: ['parent', 'item', 'tax', 'description'],
-    filters: { parent: ['in', rows.map((r) => String(r.name))] },
-  })) as Row[];
+  const lines = new Map<string, Row[]>();
+  for (const l of await inParts(
+    rows.map((r) => String(r.name)),
+    (part) =>
+      fyo.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['parent', 'item', 'tax', 'description'],
+        filters: { parent: ['in', part] },
+      }) as Promise<Row[]>
+  ))
+    lines.set(String(l.parent), [...(lines.get(String(l.parent)) ?? []), l]);
   return rows
     .map((r) => {
-      const its = lines.filter((l) => l.parent === r.name);
+      const its = lines.get(String(r.name)) ?? [];
       return {
         name: String(r.name),
         date: day(r.date),
@@ -291,28 +318,29 @@ export async function billedTwiceNote(
     });
     if (!sales.length) return null;
     // Another template's sale is a sale of its own.
-    const runs = await runsOf(fyo, {
-      document: ['in', sales.map((x) => x.sale.name)],
-    });
+    const runs = await inParts(
+      sales.map((x) => x.sale.name),
+      (part) => runsOf(fyo, { document: ['in', part] })
+    );
     const recurring = new Set(runs.map((r) => String(r.document)));
     found.push(...sales.filter((x) => !recurring.has(x.sale.name)));
   } else {
-    const runs = await runsOf(fyo, {
-      // The next period can be the one the 8 % rate ended before.
-      period: [
-        '>=',
-        moved(mine.date, -REACH.days),
-        '<=',
-        moved(mine.date, REACH.days),
-      ],
-    });
-    if (!runs.length) return null;
-    const sales = await salesOf(fyo, {
-      party,
-      name: ['in', runs.map((r) => String(r.document))],
-    });
-    for (const sale of sales) {
-      const run = runs.find((r) => r.document === sale.name)!;
+    // The next period can be the one the 8 % rate ended before.
+    const around = [
+      '>=',
+      moved(mine.date, -REACH.days),
+      '<=',
+      moved(mine.date, REACH.days),
+    ];
+    const runs = new Map(
+      (await runsOf(fyo, { period: around })).map((r) => [
+        String(r.document),
+        r,
+      ])
+    );
+    if (!runs.size) return null;
+    for (const sale of await salesOf(fyo, { party, date: around }, runs)) {
+      const run = runs.get(sale.name)!;
       const p = await periodOf(fyo, run);
       const items = p ? sharedItems(sale, mine, p) : [];
       if (p && items.length) found.push({ sale, period: p.day, items });

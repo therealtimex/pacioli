@@ -11,6 +11,7 @@ import { decideApproval } from '../approvals';
 import { serializeInvoice } from '../helpers';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { knexOf } from './dbFailures';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -452,6 +453,54 @@ test('on the period’s own day, and once the other is cancelled', async (t) => 
   await write('cancel_document', { schemaName: 'SalesInvoice', name: same });
   t.equal(await note(june.name), undefined, 'cancelled: nothing any more');
   t.end();
+});
+
+test('more recurring sales, and more sales of one customer, than a query takes', async (t) => {
+  await write('create_party', { name: 'Khách Nhiều', role: 'Customer' });
+  const of = { party: 'Khách Nhiều' };
+  await recurring('Thuê nhiều', 'Thuê bàn', 'VAT-8-OUT', {
+    body: { ...of, items: [line('Thuê bàn', 'VAT-8-OUT')] },
+  });
+  const [{ name: run }] = (await due('Thuê nhiều', '2026-12-01'))
+    .drafted as Any[];
+  const hand = await byHand('2026-12-15', [line('Thuê bàn', 'VAT-8-OUT')], of);
+  // Written straight into the tables: more than SQLite's 32,766 values.
+  const many = 33000;
+  const knex = await knexOf(fyo);
+  const [sale] = await knex('SalesInvoice').where({ name: hand });
+  const [row] = await knex('SalesInvoiceItem').where({ parent: hand });
+  const [had] = await knex('RecurringRun').where({ document: run });
+  const add = async (table: string, one: (i: number) => Any) => {
+    await knex.transaction(async (trx: Any) => {
+      for (let i = 0; i < many; i += 200)
+        await trx.batchInsert(
+          table,
+          Array.from({ length: 200 }, (_, k) => one(i + k)),
+          10
+        );
+    });
+  };
+  await add('RecurringRun', (i) => ({
+    ...had,
+    name: `many-run-${i}`,
+    document: `NONE-${i}`,
+  }));
+  await add('SalesInvoice', (i) => ({ ...sale, name: `MANY-${i}` }));
+  await add('SalesInvoiceItem', (i) => ({
+    ...row,
+    name: `many-line-${i}`,
+    parent: `MANY-${i}`,
+  }));
+  t.deepEqual(
+    (await note(hand)).others.map((o: Any) => o.name),
+    [run],
+    'the sale by hand'
+  );
+  t.equal((await note(run)).others.length, many + 1, 'the recurring one');
+  t.ok(
+    await byHand('2026-12-16', [line('Thuê bàn', 'VAT-8-OUT')], of),
+    'another can be drafted'
+  );
 });
 
 test('delivered in December, billed only in February', async (t) => {
