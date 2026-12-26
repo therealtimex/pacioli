@@ -10193,7 +10193,7 @@ export default language({
     'tellOwner.asideStill': 'Otwarte w chwili wyboru, więc nie będą wysłane jako nowe: {count}. Są na tej stronie, w okresie swoich dokumentów.',
     'tellOwner.looked': 'Agent ostatnio sprawdzał {day}.',
     'tellOwner.again': 'Wybierz ponownie',
-    'tellOwner.setUpTitle': 'Agent nie sprawdzał nowych ustaleń, odkąd to włączono',
+    'tellOwner.setUpTitle': 'Agent nie szukał jeszcze nowych ustaleń, odkąd to włączono',
     'tellOwner.setUp': 'Sprawdza, gdy wykonuje poranne zadanie; do tego czasu nie przyjdzie żadna wiadomość. Jeśli nie ma jeszcze tego zadania, przekaż mu tę prośbę:',
     'tellOwner.ask': 'Dodaj zadanie „findings” z szablonu HEARTBEAT.md wtyczki Pacioli do pliku HEARTBEAT.md w tym workspace i powiedz mi, czy heartbeat jest włączony.',
     'tellOwner.copy': 'Skopiuj prośbę',

@@ -2436,7 +2436,7 @@ const settingsSpec = s.object({
     s.object({
       what: s.enum(
         TELL_CHOICES,
-        'off, paidTwice (bills and payments that may be there twice) or all (also price rises and manual entries). What is open now is set aside and not told.'
+        'off, paidTwice (bills and payments that may be entered or paid twice) or all (also price rises and manual entries). What is open now is set aside and not told.'
       ),
       language: s.optional(
         s.enum(

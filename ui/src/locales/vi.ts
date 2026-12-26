@@ -9499,7 +9499,7 @@ export default language({
     'tellOwner.asideStill': 'Số phát hiện đang mở khi bạn chọn, nên không được gửi như phát hiện mới: {count}. Chúng vẫn ở trang này, trong kỳ của chứng từ.',
     'tellOwner.looked': 'Agent kiểm tra gần nhất: {day}.',
     'tellOwner.again': 'Chọn lại',
-    'tellOwner.setUpTitle': 'Agent chưa kiểm tra phát hiện mới kể từ khi bạn bật',
+    'tellOwner.setUpTitle': 'Agent chưa kiểm tra phát hiện mới kể từ khi bạn bật tính năng này',
     'tellOwner.setUp': 'Agent kiểm tra khi chạy việc mỗi sáng; trước đó sẽ không có tin nhắn nào. Nếu agent chưa có việc này, hãy gửi cho agent yêu cầu sau:',
     'tellOwner.ask': 'Hãy thêm việc “findings” trong mẫu HEARTBEAT.md của plugin Pacioli vào HEARTBEAT.md của workspace này, và cho tôi biết heartbeat đã bật chưa.',
     'tellOwner.copy': 'Sao chép yêu cầu',
