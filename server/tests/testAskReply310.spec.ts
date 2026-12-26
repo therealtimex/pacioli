@@ -372,11 +372,11 @@ test('310 answers: the draft that was made with one', async (t) => {
   t.end();
 });
 
-const draft = async () =>
+const draft = async (rate = '1250000') =>
   (
     await made('create_draft_sales_invoice', {
       ...{ party: MINH, date: '2026-06-05' },
-      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '1250000', tax: null }],
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate, tax: null }],
     })
   ).name as string;
 const linked = async (name: string) => {
@@ -672,7 +672,8 @@ test('310 answers: no second message where the owner says so', async (t) => {
 test('310 answers: what stands beside an approval, and what doesn’t', async (t) => {
   const read = async (id: string, token = OWNER) =>
     (await send('GET', `/api/approvals/${id}`, token)).json;
-  const name = await draft();
+  // Another amount than the one that was rejected: a Delegate may decide it.
+  const name = await draft('990000');
   const plain = await requested(name);
   t.notOk('answersBeside' in (await read(plain)).approval, 'nobody was asked');
 
