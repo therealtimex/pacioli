@@ -13,7 +13,7 @@ import type {
   LedgerChecked,
   LedgerFinding,
 } from 'backend/database/ledgerCheck';
-import type { LedgerHistory } from 'backend/database/ledgerRecord';
+import type { LedgerHistory, LedgerTold } from 'backend/database/ledgerRecord';
 import type { Fyo } from 'fyo';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -78,6 +78,8 @@ const SAME = 'same';
 interface Last {
   at: string;
   found: Found | null;
+  /** What was found, as the file has it. */
+  text?: string | null;
 }
 /** The last check, for a file whose record can't keep it, and under which act. */
 const lastChecks = new WeakMap<Fyo, Last & { act: string | null }>();
@@ -143,26 +145,28 @@ const isFound = (v: unknown): v is Found => {
     areTexts(f.other)
   );
 };
+/** That a link was changed is a finding, and known before the next check. */
+const withChanged = (found: Found | null, at: string): Found => ({
+  ...{ since: at, count: 0, documents: [], months: [] },
+  ...found,
+  other: [...new Set([...(found?.other ?? []), 'recordChanged' as const])],
+});
 /**
  * What a link keeps, only as Pacioli writes it: another program can have put
- * anything there. That is a finding, and known before the next check says it.
+ * anything there.
  */
 const foundIn = (kept: unknown, at: string): Found =>
-  isFound(kept)
-    ? kept
-    : {
-        ...{ since: at, count: 0, documents: [], months: [] },
-        other: ['recordChanged'],
-      };
+  isFound(kept) ? kept : withChanged(null, at);
 
 /** Of an act's link; without `by` and `reason` where they are no text. */
-function toldOf(act: { at: string; reason: string | null }): Partial<ActTold> {
+function toldOf(act: LedgerTold): Partial<ActTold> {
   const told = parsed<Record<string, unknown>>(act.reason) ?? {};
   const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  const open = told.open ? foundIn(told.open, act.at) : null;
   return {
     by: text(told.by),
     reason: text(told.reason),
-    open: told.open ? foundIn(told.open, act.at) : null,
+    open: act.changed ? withChanged(open, act.at) : open,
   };
 }
 
@@ -178,19 +182,22 @@ function lastOf(
   const beside = kept?.act === act ? kept : null;
   const stored = checks[checks.length - 1];
   if (!stored || (beside && beside.at > stored.at)) return beside ?? null;
-  const told = [...checks].reverse().find((c) => c.reason !== SAME);
+  const { at } = stored;
+  // One that another program changed, or emptied, says nothing.
+  const told = [...checks]
+    .reverse()
+    .find((c) => c.reason !== SAME && !c.changed);
+  const found = told?.reason ? foundIn(parsed(told.reason), at) : null;
+  const whole = told && !checks.some((c) => c.changed);
   return {
-    at: stored.at,
-    // Without a text it found nothing.
-    found:
-      told && !told.reason
-        ? null
-        : foundIn(parsed(told?.reason ?? null), stored.at),
+    at,
+    found: whole ? found : withChanged(found, at),
+    text: told?.reason,
   };
 }
 
-const lastFound = async (fyo: Fyo): Promise<Found | null> =>
-  lastOf(fyo, await historyOf(fyo), await settingOf(fyo))?.found ?? null;
+const lastText = async (fyo: Fyo) =>
+  lastOf(fyo, await historyOf(fyo), await settingOf(fyo))?.text;
 
 /** What holds, and all that is open. */
 export async function booksState(
@@ -200,7 +207,7 @@ export async function booksState(
   const { state, acts, checks } = history;
   const act = await settingOf(fyo);
   const last = lastOf(fyo, history, act);
-  const clean = [...checks].reverse().find((c) => !c.reason);
+  const clean = [...checks].reverse().find((c) => !c.reason && !c.changed);
   const start = [...acts].reverse().find((a) => a.kind === 'start');
   // The settings say that there is one: this is known before any check.
   const gone = !!act && state === 'none';
@@ -646,9 +653,8 @@ async function check(fyo: Fyo): Promise<void> {
 
 /** In the write queue. */
 export async function keep(fyo: Fyo, found: Found | null): Promise<void> {
-  const before = await lastFound(fyo);
   const text = found ? JSON.stringify(found) : '';
-  const same = found && before && JSON.stringify(before) === text;
+  const same = found && (await lastText(fyo)) === text;
   try {
     // Nothing is written into a copy that is only read, and no link into a
     // record that is gone.

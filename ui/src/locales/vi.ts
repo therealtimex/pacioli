@@ -10252,7 +10252,7 @@ export default language({
     'booksCheck.unreadable': 'Không cộng được Nợ và Có: có giá trị không phải là số tiền.',
     'booksCheck.stock': 'Giá vốn của hàng bán sau đó cũng có thể sai.',
     'booksCheck.approval': 'Nội dung đã duyệt',
-    'booksCheck.first50': 'Tất cả {count}; ở đây là {shown} chứng từ có ngày gần nhất.',
+    'booksCheck.first50': 'Tất cả {count} phát hiện; ở đây là {shown} phát hiện có ngày gần nhất.',
     'booksCheck.account': 'Mọi dòng bị sửa hiện đều thuộc tài khoản {account}. Có thể chỉ tên tài khoản bị đổi.',
     'booksCheck.interrupted': 'Một lần cập nhật Pacioli bị ngắt giữa chừng. Những gì phát hiện có thể do việc đó.',
     'booksCheck.else.recordGone': 'Chính bản ghi đối chiếu đã bị lấy khỏi tệp công ty hoặc bị xóa trống. Không biết dòng nào đã bị sửa.',

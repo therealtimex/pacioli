@@ -531,9 +531,10 @@ test('361: a kept result that another program wrote over', async (t) => {
   ) as Any;
   const [one] = whole.documents as Any[];
   const texts = [
-    ...['{}', 'null', '5', '[]', '"x"', 'no json', 'same'],
+    ...[null, '', '{}', 'null', '5', '[]', '"x"', 'no json', 'same'],
     ...[
       { documents: 5 },
+      { ...whole, documents: [], count: 0 },
       { ...whole, documents: [null] },
       { ...whole, documents: [{ ...one, what: 'changed' }] },
       { ...whole, documents: [{ ...one, name: {} }] },
@@ -543,7 +544,7 @@ test('361: a kept result that another program wrote over', async (t) => {
       { ...whole, count: '1' },
     ].map((v) => JSON.stringify(v)),
   ];
-  const writeOver = async (kind: string, text: string) => {
+  const writeOver = async (kind: string, text: string | null) => {
     await stop();
     outside((db) =>
       db
@@ -573,16 +574,33 @@ test('361: a kept result that another program wrote over', async (t) => {
     t.deepEqual([again.status, again.json.booksCheck?.other], [200, []]);
   }
 
+  // Only the last one: what the one before found is still said.
+  await stop();
+  fs.copyFileSync(copy, file);
+  await start(file);
+  await check();
+  await stop();
+  outside((db) =>
+    db.exec(
+      `update ${LEDGER_LINK} set reason = null where name = (select max(name) from ${LEDGER_LINK} where kind = 'checked')`
+    )
+  );
+  await start(file);
+  const p = await page();
+  t.deepEqual(p.other, ['recordChanged']);
+  t.deepEqual(told(p), [[name, 'changed', 'ledger']]);
+  t.notEqual(p.lastClean, p.checkedAt, 'an emptied one is not a clean one');
+
   // And what an act keeps as open.
-  for (const text of ['{"open":{}}', '{"open":5,"by":{}}', '7', 'x']) {
+  for (const text of [null, '{"open":{}}', '{"open":5,"by":{}}', '7', 'x']) {
     await stop();
     fs.copyFileSync(copy, file);
     await start(file);
     await doIt('off');
     await writeOver('off', text);
-    const { state, seen } = await page();
-    t.equal(state, 'off', text);
-    t.equal((await doIt('on', { seen })).status, 200, text);
+    const { state, seen, other } = await page();
+    t.deepEqual([state, other], ['off', ['recordChanged']], `off: ${text}`);
+    t.equal((await doIt('on', { seen })).status, 200);
   }
   await stop();
   fs.copyFileSync(copy, file);
@@ -590,6 +608,34 @@ test('361: a kept result that another program wrote over', async (t) => {
   raise(name, was);
   await doIt('again', { seen: (await check()).seen });
   t.deepEqual((await check()).other, []);
+});
+
+test('361: found while another program reads the file, and kept later', async (t) => {
+  for (const cleanBefore of [true, false]) {
+    await start();
+    const { name } = await post('2026-06-20');
+    await doIt('on');
+    if (cleanBefore) t.deepEqual((await check()).count, 0);
+    const was = debitOf(name);
+    raise(name, '78.00000000000');
+    const reader = new Sqlite(file, { readonly: true });
+    reader.exec('begin');
+    reader.prepare(`select count(*) from ${ROW}`).get();
+    const all: Any[] = [await check()];
+    reader.exec('commit');
+    reader.close();
+    all.push(await check(), await check());
+    await stop();
+    await start(file);
+    all.push(await page());
+    for (const p of all)
+      t.deepEqual(
+        [told(p), p.other],
+        [[[name, 'changed', 'ledger']], []],
+        `clean before: ${String(cleanBefore)}`
+      );
+    raise(name, was);
+  }
 });
 
 test('361: the record itself taken out, or turned off by another program', async (t) => {

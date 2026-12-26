@@ -86,6 +86,8 @@ export interface LedgerTold {
   at: string;
   /** As it was written there: the owner's words, or what a check found. */
   reason: string | null;
+  /** Of a check, or when it was turned off: not as its own hash has it. */
+  changed?: true;
 }
 export interface LedgerAct extends LedgerTold {
   kind: 'start' | 'accepted' | 'off';
@@ -440,6 +442,12 @@ export class LedgerRecord {
         out.state = kind === 'off' ? 'off' : 'on';
       }
       before = kind;
+    }
+    // Not a start's: it has all rows of the books.
+    const whole = db.prepare(`${linksIn('main')} where name = ?`);
+    for (const told of out.state === 'off' ? out.acts.slice(-1) : out.checks) {
+      const l = whole.get(told.link) as LedgerLink;
+      if (linkHash(l) !== l.hash) told.changed = true;
     }
     return out;
   }
