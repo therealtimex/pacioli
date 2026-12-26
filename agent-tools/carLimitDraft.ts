@@ -88,7 +88,9 @@ async function entryFor(
   if (pairs.size > 1 && b.toMove !== b.amount) return null;
   const today = await companyToday(fyo);
   const { lockDate } = await getPeriodLock(fyo);
-  // A part of it is for today: something came after the bill's period.
+  // Only the date: in the bill's period while its return isn't filed, as the
+  // books of a filed period stay as they are. A part of it is for today too:
+  // something came after the bill's period.
   const inPeriod =
     !b.filed && b.toMove === b.amount && (!lockDate || own.toDate > lockDate);
   const date = inPeriod && own.toDate < today ? own.toDate : today;

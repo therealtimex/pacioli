@@ -151,9 +151,15 @@ test('issue 381: whether a filed return has the answer', async (t) => {
   const same = await c.answer(bill, [2000], { declared: true });
   t.equal(same.status, 200, 'the same again: nothing more to say');
   t.deepEqual(placed(same).counts, [['25', '2026-08', 40]]);
+  const filed = await c.read('2026-08');
   t.notOk(
-    (await c.read('2026-08')).issue('CAR_LIMIT_APPLIED').filed,
+    filed.issue('CAR_LIMIT_APPLIED').filed,
     'no supplementary return for what was filed'
+  );
+  t.equal(
+    filed.ret.carLimit[0].carLimitEntry.input.date,
+    c.today,
+    'the entry is still there to draft, in no filed period'
   );
   // Filed without it after all: the 40 is for a later return.
   const not = await c.answer(bill, [2000], {
