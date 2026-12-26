@@ -321,7 +321,7 @@ export abstract class Invoice extends Transactional {
   returnReason?: string;
   isFullyReturned?: boolean;
 
-  pricingRuleDetail?: PricingRuleDetail[];
+  pricingRuleDetail?: PricingRuleDetail[] | null;
 
   get isSales() {
     return (
@@ -5999,6 +5999,10 @@ export abstract class Invoice extends Transactional {
     if (!this.submitted && (this.coupons?.length ?? 0) !== codes) {
       await this._applyFormula('coupons');
     }
+    // Issue 15: a save passes over a table that is null, and the row of a rule
+    // that no longer applies would stay on the stored draft.
+    if (this.inserted && this.pricingRuleDetail === null)
+      this.pricingRuleDetail = [];
   }
 
   async beforeCancel(): Promise<void> {
@@ -6203,9 +6207,6 @@ export abstract class Invoice extends Transactional {
     applicablePricingRule: ApplicablePricingRules[]
   ) {
     await this.set('pricingRuleDetail', null);
-    // Empty, not null: a save passes over a table that is null, and the rows
-    // of a rule that no longer applies would stay on the draft.
-    this.pricingRuleDetail = [];
 
     // Issue 322: all rows at once. Each append runs the formulas of every line.
     if (applicablePricingRule.length) {
