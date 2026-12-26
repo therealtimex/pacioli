@@ -1018,6 +1018,66 @@ test('391: a booking for two later months, half of it taken back', async (t) => 
   await closeAll();
 });
 
+test('391: a take-back leaves a later entry alone that books what it withholds', async (t) => {
+  // Contractors on the return by year; February 2027's [22] and credit.
+  // June's VAT is on no return.
+  for (const [listed, after, expected, months] of [
+    [{ 2026: ['X'], 2027: [] }, 0, 1060, ['2026-09']],
+    [{ 2026: ['X'], 2027: ['X'] }, 0, 1060, ['2026-09']],
+    // One taken back after that entry does reach it, and it first: what a
+    // return deducts stays in the credit, the rest is as the books have it.
+    [{ 2026: ['X'], 2027: ['X'] }, 50, 1060, ['2026-09', '2027-01']],
+    [{ 2026: ['X'], 2027: [] }, 50, 1010, ['2026-09']],
+  ] as const) {
+    const c = await company(
+      Object.fromEntries(
+        Object.entries(listed).map(([year, names]) => [year, [...names]])
+      )
+    );
+    await c.invoice('NCC', '2026-07-01', 710);
+    await c.withhold('2026-06-05', 100);
+    await c.book('2026-07-05', 100);
+    await c.book('2026-08-05', -100);
+    await c.withhold('2026-09-05', 150);
+    const name = `${JSON.stringify(listed)}, ${after} taken back after it`;
+    await c.post('2027-01-10', [
+      ['331', 4000, 'X'],
+      ['1331', 200],
+      ['33311', -200],
+      ['1121', -4000],
+    ]);
+    if (after) await c.book('2027-01-20', -after);
+    const r = await c.ret('2027-02');
+    t.equal(r.line('22'), expected, `${name}: [22]`);
+    t.deepEqual(
+      r.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors[0].months,
+      months,
+      `${name}: the months it names`
+    );
+    t.equal(-(await c.calendar('2027-03-10')).due('2027-02'), expected, name);
+    await closeAll();
+  }
+});
+
+test('391: withheld and booked in one entry, and that taken back later', async (t) => {
+  const c = await company();
+  await c.invoice('NCC', '2026-07-01', 710);
+  await c.post('2026-08-10', [
+    ['331', 4000, 'X'],
+    ['1331', 200],
+    ['33311', -200],
+    ['1121', -4000],
+  ]);
+  await c.withhold('2026-09-12', 80);
+  await c.book('2026-10-05', -200);
+  const r = await c.ret('2026-11');
+  t.deepEqual(
+    [r.line('22'), r.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors[0].months],
+    [990, ['2026-08', '2026-09']]
+  );
+  await closeAll();
+});
+
 test('391: a running month, and what its entries book', async (t) => {
   type C = Awaited<ReturnType<typeof company>>;
   // The credit so far, and once the month has ended.
@@ -1079,6 +1139,22 @@ test('391: a running month, and what its entries book', async (t) => {
         await c.book('2026-07-12', 100);
         await c.book('2026-08-05', -100);
         await c.withhold('2026-08-06', 140);
+      },
+    ],
+    [
+      'one entry withholds and books, and a later one only withholds',
+      ['X'],
+      '2026-08',
+      910,
+      990,
+      async (c: C) => {
+        await c.post('2026-08-10', [
+          ['331', 4000, 'X'],
+          ['1331', 200],
+          ['33311', -200],
+          ['1121', -4000],
+        ]);
+        await c.withhold('2026-08-12', 80);
       },
     ],
     [

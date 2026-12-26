@@ -96,10 +96,14 @@ function lotsOf(moves: WithheldMove[], from: string) {
       at,
       withheld: what === 'withheld' || what === 'withBooking',
       amount: what === 'withheld' ? x.amount : ZERO,
-      onBooks: what === 'withheld' ? ZERO : x.amount,
+      onBooks: ZERO,
     }))
     .filter((x) => x.withheld);
   for (const [at, x] of moves.entries()) {
+    // On 1331 by its own entry, and so not before it: an earlier entry can't
+    // take that back.
+    if (x.what === 'withBooking')
+      for (const y of lots.filter((y) => y.at === at)) y.onBooks = x.amount;
     if (x.what !== 'booked' && x.what !== 'takenBack') continue;
     let rest = x.amount;
     const mine = lots.filter((y) => y.party === x.party);
