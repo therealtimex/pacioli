@@ -2325,7 +2325,7 @@ export async function describeBatch(
       if (again) billedAgains.push({ schemaName, name, ...again });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });
-      const ofGoods = await fctGoodsNote(doc);
+      const ofGoods = await fctGoodsNote(doc, true);
       if (ofGoods) fctGoods.push({ name, ...ofGoods });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)

@@ -33,7 +33,11 @@ const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
 const money = (v: unknown): Units =>
   v ? parseUnits(moneyToString(v as Money))! : ZERO;
 
-export async function fctGoodsNote(doc: Doc): Promise<FctGoodsNoteView | null> {
+export async function fctGoodsNote(
+  doc: Doc,
+  /** A rejection sends the whole batch back. */
+  inBatch = false
+): Promise<FctGoodsNoteView | null> {
   const fyo: Fyo = doc.fyo;
   if (
     doc.schemaName !== ModelNameEnum.JournalEntry ||
@@ -115,6 +119,9 @@ export async function fctGoodsNote(doc: Doc): Promise<FctGoodsNoteView | null> {
   const figure = (x: Units) => formatUnits(x);
   const of = { party: plan.party, bill: first.bill, drafted: figure(drafted) };
   const unit = companyCurrency(fyo);
+  const reject = inBatch
+    ? 'reject the batch (all of it goes back), then draft it again'
+    : 'reject it, then draft the payment again';
   if (abs(drafted - now) > 4n * step)
     return {
       ...of,
@@ -124,9 +131,7 @@ export async function fctGoodsNote(doc: Doc): Promise<FctGoodsNoteView | null> {
         drafted
       )} ${unit} of foreign contractor tax. With what is saved for ${
         plan.party
-      } now, it would be ${figure(
-        now
-      )}. Tell the Human to reject it, then draft the payment again.`,
+      } now, it would be ${figure(now)}. Tell the Human to ${reject}.`,
     };
   if (less > ZERO)
     return {
@@ -137,7 +142,7 @@ export async function fctGoodsNote(doc: Doc): Promise<FctGoodsNoteView | null> {
         plan.party
       }'s goods and services are priced separately. If they are, the foreign contractor tax is ${figure(
         less
-      )} ${unit} less. Tell the Human to answer on the Foreign contractors page before approving; with a yes, reject this and draft the payment again.`,
+      )} ${unit} less. Tell the Human that the owner answers it on the Foreign contractors page, before anybody approves. After a yes: ${reject}.`,
     };
   return null;
 }

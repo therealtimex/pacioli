@@ -20,8 +20,12 @@ const ask: Note = {
   drafted: '400000.00',
   less: '270000.00',
 };
-const notice = (notes: Note[], lang: 'en' | 'vi' = 'en') =>
-  as({ ...SIGNED_IN.vnOwner, lang }, () =>
+const notice = (
+  notes: Note[],
+  lang: 'en' | 'vi' = 'en',
+  who: Partial<typeof SIGNED_IN.vnOwner> = {}
+) =>
+  as({ ...SIGNED_IN.vnOwner, ...who, lang }, () =>
     h(FctGoodsNotice, { notes, currency: 'VND' })
   );
 
@@ -44,6 +48,17 @@ export default defineEntry({
       kind: 'other',
       label: 'Nobody has answered yet',
       render: () => notice([ask]),
+    },
+    {
+      id: 'ask-owner',
+      kind: 'other',
+      label: 'Nobody has answered yet, and somebody else decides',
+      render: () =>
+        notice([ask], 'en', {
+          name: SIGNED_IN.namedApprover.name,
+          credential: SIGNED_IN.namedApprover.credential,
+          owner: false,
+        }),
     },
     {
       id: 'batch',

@@ -514,6 +514,7 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
   const notes = [
     {
       kind: 'changed',
+      name: 'JV-1',
       party: ALPHA,
       bill: 'PINV-1',
       drafted: '400000.00',
@@ -541,7 +542,45 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
   t.match(changed, /withholds .*400,000.* it would be .*130,000/, 'changed');
   t.match(ask, /^\s*JV-2\. PINV-2 has imported goods.*270,000/, 'ask');
   t.equal(n.byTest('fct-goods-draft-link').length, 1, 'only who may be asked');
+  t.match(changed, /Reject this batch: all of it goes back\./, 'the batch');
+  t.match(ask, /reject this batch: all of it goes back\./, 'the batch');
   n.unmount();
+  // Alone, and for who may answer: only the owner's sign-in.
+  const alone = notes.map(({ name: _, ...x }) => x);
+  const s =
+    require('../src/lib/session') as typeof import('../src/lib/session');
+  const was = { role: s.session.role, credential: s.session.credential };
+  for (const [credential, asked, link] of [
+    [
+      'owner',
+      /Answer before you decide\. After a yes, reject this pay/,
+      /^Answer for /,
+    ],
+    [
+      'APC-0002',
+      /Ask the owner to answer before you decide\./,
+      /^Foreign contr/,
+    ],
+  ] as [string, RegExp, RegExp][]) {
+    Object.assign(s.session, { role: 'approver', credential });
+    const one = await mountPage(
+      path.join(src, 'components/FctGoodsNotice.vue'),
+      {
+        props: { notes: alone, currency: 'VND' },
+        mocks: mocks(),
+        route: '/approvals',
+      }
+    );
+    const [first, second] = one
+      .byTest('fct-goods-draft-row')
+      .map((r: Any) => textOf(r));
+    t.match(first, /Reject it, then have the payment drafted again/);
+    t.notOk(/batch/.test(first + second), 'no batch');
+    t.match(second, asked, credential);
+    t.match(textOf(one.byTest('fct-goods-draft-link')[0]).trim(), link);
+    one.unmount();
+  }
+  Object.assign(s.session, was);
   for (const [file, shown] of [
     ['ApprovalDetail', 'approval.fctGoods'],
     ['BatchDetail', 'batch.fctGoods?.length'],

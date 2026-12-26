@@ -3,10 +3,11 @@
  * Issue 382: a drafted payment to a foreign contractor that withholds another
  * tax than one drafted now would, or whose tax would be lower if their goods
  * and services are priced separately (agent-tools/fct/fctDraftNote.ts).
- * Display only: the person can still approve.
+ * Display only: the person can still approve. In a batch, a rejection sends all
+ * of it back; only the owner can answer.
  */
 import { amt } from '../lib/format';
-import { t } from '../lib/session';
+import { isOwnerSignIn, t } from '../lib/session';
 import type { FctGoodsNoteView } from '../../../agent-tools/viewTypes';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
@@ -16,15 +17,27 @@ type Note = FctGoodsNoteView & { name?: string };
 const props = defineProps<{ notes: Note[]; currency: string | null }>();
 const text = (n: Note) => {
   const of = { party: n.party, bill: n.bill };
+  const batch = !!n.name;
   const words =
     n.kind === 'changed'
-      ? t('fctGoods.draft.changed', {
-          ...of,
-          drafted: amt(n.drafted, props.currency),
-          now: amt(n.now, props.currency),
-        })
-      : t('fctGoods.draft.ask', { ...of, less: amt(n.less, props.currency) });
-  return (n.name ? `${n.name}. ` : '') + words;
+      ? [
+          t('fctGoods.draft.changed', {
+            ...of,
+            drafted: amt(n.drafted, props.currency),
+            now: amt(n.now, props.currency),
+          }),
+          t(batch ? 'fctGoods.draft.rejectBatch' : 'fctGoods.draft.reject'),
+        ]
+      : [
+          t('fctGoods.draft.ask', { ...of, less: amt(n.less, props.currency) }),
+          t(
+            isOwnerSignIn()
+              ? 'fctGoods.draft.answer'
+              : 'fctGoods.draft.askOwner'
+          ),
+          t(batch ? 'fctGoods.draft.yesBatch' : 'fctGoods.draft.yes'),
+        ];
+  return [...(n.name ? [`${n.name}.`] : []), ...words].join(' ');
 };
 const documents = (n: Note) => [
   { schemaName: 'PurchaseInvoice', name: n.bill },
@@ -52,7 +65,14 @@ const asks = (n: Note) => n.kind === 'ask';
           :to="{ path: '/contractor-tax', query: { party: n.party } }"
           class="link"
           data-test="fct-goods-draft-link"
-          >{{ t('fctGoods.draft.link', { party: n.party }) }}</router-link
+          >{{
+            t(
+              isOwnerSignIn()
+                ? 'fctGoods.draft.answerLink'
+                : 'fctGoods.draft.link',
+              { party: n.party }
+            )
+          }}</router-link
         >
       </p>
     </div>
