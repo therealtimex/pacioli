@@ -129,6 +129,37 @@ withCompany('365: a revoke stands, whatever the row says', async (t, c) => {
   t.equal((await signInEndOf(fyo, c.minh))?.code, 'APPROVER_REVOKED');
 });
 
+withCompany(
+  '398: a changed sign-in, then revoked, as advised',
+  async (t, c) => {
+    // The revoke signs the row again, also a changed one: what it approved has
+    // to stay stopped, with a reason that is true.
+    const { fyo, lan } = c;
+    const name = await c.sale(100);
+    const id = await c.ask(name);
+    await c.decide(id, lan);
+    await row(c, lan).update({ madeBy: 'somebody' });
+    const lapsed = async () =>
+      (await lapseNow(fyo, { id, status: 'approved', approverCredential: lan }))
+        ?.code;
+    t.equal(await lapsed(), UNVERIFIED, 'before');
+    const { lapsed: ended } = await revokeCredential(fyo, lan, c.who);
+    t.deepEqual(
+      ended.map((l) => l.id),
+      [id],
+      'the owner is told which approval ended'
+    );
+    t.equal(await lapsed(), 'APPROVER_REVOKED', 'and it stays ended');
+    t.equal(await told(() => c.post(name)), 'APPROVAL_REQUIRED');
+    t.notOk(await c.posted(name));
+    t.match(
+      await told(() => revokeCredential(fyo, lan, c.who)),
+      /^CONFLICT/,
+      'the revoke holds'
+    );
+  }
+);
+
 withCompany('365: who gets in, by each company key', async (t, c) => {
   const { fyo } = c;
   await loadPersonCredentials(fyo);

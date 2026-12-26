@@ -30,7 +30,7 @@ import {
   recordApproverAction,
   samePrincipal,
 } from '../agent-tools/selfApproval';
-import { signCashier } from '../agent-tools/signInSignature';
+import { isCashierSigned, signCashier } from '../agent-tools/signInSignature';
 import { companies } from './companies';
 import { HttpError } from './http';
 
@@ -228,13 +228,17 @@ async function refusedWhile(
   }
 }
 
-/** The revoke and its record, signed as the row is then (issue 398). */
+/**
+ * The revoke and its record. Issue 398: the row is signed again only if it
+ * was signed as it stood; the revoke counts by its record in any case.
+ */
 async function writeRevoke(
   fyo: Fyo,
   id: string,
   who: ApproverAct,
   revokedAt: Date
 ): Promise<void> {
+  const wasSigned = await isCashierSigned(fyo, id);
   const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, id, {
     skipDocumentCache: true,
   });
@@ -244,7 +248,7 @@ async function writeRevoke(
     revokeReason: who.reason,
   });
   await doc.sync();
-  await signCashier(fyo, id);
+  if (wasSigned) await signCashier(fyo, id);
   await recordApproverAction(fyo, {
     action: 'cashier_revoke',
     approverId: who.approverId,

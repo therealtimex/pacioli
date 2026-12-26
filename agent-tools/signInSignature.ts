@@ -17,7 +17,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { keyIdFor, requireApproverToken } from './approvals';
-import { cashierRows, cashierSignatureOf } from './cashierRow';
+import { cashierRows, cashierSignatureOf, cashierSigning } from './cashierRow';
 import { AgentToolError } from './errors';
 import { signInRows, signatureOf } from './signInRow';
 
@@ -34,6 +34,17 @@ export async function signSignIn(fyo: Fyo, id: string): Promise<void> {
     keyId: key.id,
     signature: signatureOf(key.token, { ...row, keyId: key.id }),
   });
+}
+
+/**
+ * Whether today's key signed this cashier's row as it is. Asked before a
+ * revoke changes the row: only one that was right is signed again. Another
+ * keeps what it has, so that its session that still waits goes on saying so.
+ */
+export async function isCashierSigned(fyo: Fyo, id: string): Promise<boolean> {
+  const key = ownerKey(fyo);
+  const [row] = await cashierRows(fyo, id);
+  return !!key && !!row && cashierSigning(key, row) === 'signed';
 }
 
 /** Issue 398: the same for a cashier's sign-in (a TillCashier row). */

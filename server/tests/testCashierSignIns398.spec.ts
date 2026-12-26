@@ -388,6 +388,44 @@ test('398: what an approver reads about the sign-in of a session that waits', as
   );
   t.notOk(await listedAs(token), 'a cashier’s own list says nothing');
 
+  // Pacioli advises to revoke a changed one: its session must still say so.
+  const everywhere = async () => {
+    const { json } = await agentTool('get_batch_approval', { id: batch });
+    const said = ((json.result ?? json).batch ?? json.result ?? json) as Json;
+    return [await seen(), await listedAs(KEY), said].map((x) => {
+      const note = (x?.openedWith ?? x) as Json | undefined;
+      return note?.why ?? null;
+    });
+  };
+  for (const [state, change] of Object.entries({
+    signed: {},
+    none: { signature: null, keyId: null },
+    earlierKey: { keyId: '0123456789abcdef' },
+    changed: { madeBy: 'somebody else' },
+  }))
+    for (const way of ['revoked', 'made new']) {
+      const name = `Ca ${state} ${way}`;
+      const theirs = (await made(name)).id;
+      await db.update('TillCashier', { name: theirs, ...change });
+      await db.update('TillSession', { name: session, cashierLogin: theirs });
+      const said = Array(3).fill(state === 'signed' ? null : state);
+      t.deepEqual(await everywhere(), said, `${state}: before`);
+      const done =
+        way === 'revoked'
+          ? await revoke(theirs)
+          : await make(name, { replaces: theirs });
+      t.equal(done.status, 200, `${state}: ${way}`);
+      t.ok(stored(theirs).revokedAt, 'its row says so');
+      t.deepEqual(await everywhere(), said, `${state}: ${way}, and still said`);
+      t.equal(
+        codeOf(await revoke(theirs)),
+        'cashier_revoked',
+        'it stays revoked'
+      );
+      if (way === 'made new') await revoke(done.json.cashier.id);
+    }
+  await db.update('TillSession', { name: session, cashierLogin: id });
+
   const decided = await call('POST', `/api/approvals/${batch}/decide`, KEY, {
     ...act,
     decision: 'approve',
