@@ -4,6 +4,8 @@
 
 **Without the gallery:** `./scripts/test.sh --no-gallery=<commit>` leaves out the four specs that draw the design gallery, `ui/tests/testGalleryPages1` to `4`: about 15% of a full run. The commit is one whose own run drew it, and the option refuses when anything the gallery is drawn from has changed since. The last line then starts with `SKIP:`, as this is not a whole run. A release commit's normal run always draws it. So does GitHub in Vietnam's time zone, and not in the two others. A second run of the same commit, such as one a year ahead, takes `--no-gallery=HEAD`.
 
+**Compiled copies:** `PACIOLI_TS_COPIES=<folder>` takes the compiled TypeScript of a test run from a folder, when the folder is there (`scripts/tsCopies.js`). A short spec then takes 3 seconds, not 23, on one core of the test farm. `node scripts/tsCopies.js --fill <folder>` fills it from this checkout. A file that has changed is compiled as ever, and added. Nothing is deleted there, so a folder that is kept grows. Leave the variable unset for a release commit's normal run, so that one run compiles everything itself.
+
 ## The pinned clock (#57)
 
 Set `PACIOLI_TEST_NOW` to an ISO date-time and the run starts at that moment. `tests/clock.cjs`, which `scripts/runner.sh` loads only when the variable is set, does the work.
