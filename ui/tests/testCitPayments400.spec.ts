@@ -13,7 +13,7 @@ import { citFctShown } from '../src/lib/fctChoices';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import type { TaxLedgerRow } from '../src/lib/pitReturn';
-import { mountPage, textOf } from './sfc';
+import { allNodes, mountPage, textOf } from './sfc';
 
 type Vars = Record<string, string | number>;
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
@@ -242,4 +242,117 @@ test('issue 400: the owner’s question shows when an entry waits for it', (t) =
     [true, false, false]
   );
   t.end();
+});
+
+/** What a click or an address leads to, by the words of each link. */
+const linksOf = async (name: string, props: Record<string, unknown>) => {
+  const page = await mountPage(
+    path.resolve(__dirname, `../src/components/${name}.vue`),
+    { props }
+  );
+  const links = allNodes(page.root)
+    .filter((n) => n.tag === 'a')
+    .map((n) => [textOf(n).trim(), String(n.props.href)] as const);
+  page.unmount();
+  return links;
+};
+
+test('issue 400: from the ledger check to the entry and to the choice', async (t) => {
+  const takenBack = [
+    { name: 'JV-SAMPLE-4003', date: '2026-10-20', amount: '1000000.00' },
+  ];
+  const ledgerOf = (ledger: { payments: TaxLedgerRow[] }) => ({
+    ...ledger,
+    differences: [
+      row({ reason: 'contractors' }),
+      row({ name: 'JV-SAMPLE-4004', reason: 'opening' }),
+    ],
+    payments: ledger.payments.map((p, i) => (i ? p : { ...p, takenBack })),
+  });
+  const vnd = { ...CIT_2026_SHORT, ledger: ledgerOf(CIT_2026_SHORT.ledger) };
+  const usd = { ...CIT_USD_QUARTERS, ledger: ledgerOf(CIT_USD_LEDGER) };
+  const ret = { ...CIT_RETURN_PAYABLE, ledger: ledgerOf(CIT_USD_LEDGER) };
+  const [here, there] = ['fct.choosePayments', 'fct.choosePaymentsThere'].map(
+    (k) => translate('en', k)
+  );
+  for (const [name, links, choice] of [
+    [
+      'quarters, books in đồng',
+      await linksOf('CitQuartersSheet', { cit: vnd, fctSection: true }),
+      [[here, '#fct-payments']],
+    ],
+    [
+      'quarters, books in dollars',
+      await linksOf('CitQuartersSheet', { cit: usd, fctSection: true }),
+      [[here, '#fct-payments']],
+    ],
+    [
+      'quarters, where the section isn’t shown',
+      await linksOf('CitQuartersSheet', { cit: vnd }),
+      [],
+    ],
+    [
+      'the return',
+      await linksOf('CitReturnSheet', { ret }),
+      [[there, `/cit-quarters?year=${ret.year}#fct-payments`]],
+    ],
+  ] as const) {
+    t.ok(
+      links.some(
+        ([w, to]) =>
+          w === 'JV-SAMPLE-4003' && to.endsWith('JournalEntry/JV-SAMPLE-4003')
+      ),
+      `${name}: the entry that brought money back`
+    );
+    t.deepEqual(
+      links.filter(([w]) => w === here || w === there),
+      choice,
+      `${name}: the choice, once`
+    );
+  }
+});
+
+test('issue 400: on a phone each amount stands under its own name', async (t) => {
+  for (const [name, table, props] of [
+    [
+      'CitQuartersSheet',
+      'cit-quarters-table',
+      { cit: CIT_2026_SHORT, asOf: '2026-10-31' },
+    ],
+    ['CitReturnSheet', 'cit-return-lines', { ret: CIT_RETURN_PAYABLE }],
+  ] as const) {
+    const page = await mountPage(
+      path.resolve(__dirname, `../src/components/${name}.vue`),
+      { props }
+    );
+    const at = page.one(table)!;
+    const cells = (tag: string, from = at) =>
+      allNodes(from).filter((n) => n.tag === tag);
+    t.ok(/\btbl-cards-wide\b/.test(String(at.props.class)), `${name}: cards`);
+    const heads = cells('th')
+      .filter((n) => n.props.scope === 'col')
+      .map((n) => [textOf(n).trim(), /num/.test(String(n.props.class))]);
+    const amounts = heads.filter(([, num]) => num).map(([w]) => w);
+    const rows = cells('tr').slice(1);
+    t.ok(rows.length > 3, 'its rows');
+    t.deepEqual(
+      rows.filter(
+        (r) =>
+          String(
+            cells('td', r)
+              .filter((n) => /num/.test(String(n.props.class)))
+              .map((n) => n.props['data-label'])
+          ) !== String(amounts)
+      ).length,
+      0,
+      `${amounts.join(', ')}: on every row`
+    );
+    t.ok(
+      [at, ...cells('tr'), ...cells('td'), ...cells('th')].every(
+        (n) => n.props.role
+      ),
+      'still a table to a screen reader'
+    );
+    page.unmount();
+  }
 });

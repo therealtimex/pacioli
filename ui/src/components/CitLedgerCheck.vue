@@ -4,11 +4,16 @@ import { amt, day } from '../lib/format';
 import { t } from '../lib/session';
 import { accountCode } from '../lib/vatReturn';
 import type { CitLedger } from '../lib/citVnd';
-import type { TaxLedgerRow } from '../lib/pitReturn';
-import { citRowNotes } from '../lib/citQuarters';
 import Card from './ui/Card.vue';
 import Badge from './ui/Badge.vue';
-const props = defineProps<{ ledger: CitLedger; currency: string }>();
+import CitRowNotes from './CitRowNotes.vue';
+const props = defineProps<{
+  ledger: CitLedger;
+  currency: string;
+  /** Where the owner chooses the contractors' payments (`CitRowNotes`). */
+  choose?: 'here' | number;
+}>();
+const emit = defineEmits<{ (e: 'choose-payments'): void }>();
 const rows = computed(() => [
   ['opening', '', props.ledger.opening],
   ['setAside', '+', props.ledger.setAside],
@@ -30,8 +35,7 @@ const lists = computed(() =>
     { key: 'differences', rows: props.ledger.differences },
   ].filter((l) => l.rows.length)
 );
-const notesOf = (d: TaxLedgerRow) =>
-  citRowNotes(d, t, (v) => `${amt(v, props.currency)} ${props.currency}`, day);
+const money = (v: string) => `${amt(v, props.currency)} ${props.currency}`;
 </script>
 <template>
   <section class="space-y-2" data-test="cit-ledger-check">
@@ -95,7 +99,12 @@ const notesOf = (d: TaxLedgerRow) =>
           <span class="whitespace-nowrap"
             >{{ amt(d.amount, currency) }} {{ currency }}</span
           >
-          <template v-for="w in notesOf(d)" :key="w"> · {{ w }}</template>
+          <CitRowNotes
+            :row="d"
+            :money="money"
+            :choose="choose"
+            @choose-payments="emit('choose-payments')"
+          />
         </li>
       </ul>
     </div>

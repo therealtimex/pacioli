@@ -44,7 +44,8 @@ export default defineEntry({
       id: 'left-out',
       kind: 'other',
       label: 'Entries that aren’t counted, with the reason',
-      render: () => h(CitLedgerCheck, { ledger: leftOut, currency: 'USD' }),
+      render: () =>
+        h(CitLedgerCheck, { ledger: leftOut, currency: 'USD', choose: 'here' }),
     },
     { id: 'focus', kind: 'focus', label: 'Keyboard focus', focus: 'a', render },
     {

@@ -1379,6 +1379,18 @@ test('400: a contractor’s tax and the balance on 1 January', async (t) => {
       [M, M],
       `${currency}: September’s, paid in November, isn’t taken off December’s`
     );
+    // Named on the page of the year before it alone, which offers it as well.
+    const two = await books(currency);
+    await two.pay('2027-10-10', theirs);
+    const named = await two.pay('2027-11-10', paid(M));
+    await two.setAside('2027-12-31', 12 * M);
+    await two.saved('2026', [named], '2027-11-25');
+    const opening = (await two.quarters(2028)).openingOwed;
+    t.deepEqual(
+      [n(opening.amount), n(opening.contractors?.amount ?? 0)],
+      [12 * M, 0],
+      `${currency}: paid in November, whichever page says whose it was`
+    );
   }
 });
 

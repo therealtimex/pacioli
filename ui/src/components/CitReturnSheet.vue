@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
+import LinkedText from './LinkedText.vue';
 import CitRateSources from './CitRateSources.vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { markLink } from '../lib/relatedParties';
@@ -307,25 +308,48 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       role="region"
       :aria-label="t('statement.frame', { title: ret.form })"
     >
-      <table class="tbl tbl-statement" data-test="cit-return-lines">
-        <thead>
-          <tr>
-            <th scope="col">{{ t('vatReturn.col.indicator') }}</th>
-            <th scope="col">{{ t('vatReturn.col.label') }}</th>
-            <th scope="col" class="num">{{ t('vatReturn.col.value') }}</th>
+      <!-- A card for each line below 640 px: every amount in the screen. -->
+      <table
+        class="tbl tbl-statement tbl-cards-wide cit-return-lines"
+        role="table"
+        data-test="cit-return-lines"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              {{ t('vatReturn.col.indicator') }}
+            </th>
+            <th role="columnheader" scope="col">
+              {{ t('vatReturn.col.label') }}
+            </th>
+            <th role="columnheader" scope="col" class="num">
+              {{ t('vatReturn.col.value') }}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <tr
+            role="row"
             v-for="i in ret.indicators"
             :key="i.id"
             :data-indicator="i.id"
             :data-basis="i.basis"
           >
-            <th scope="row" class="th-row whitespace-nowrap font-semibold">
+            <th
+              role="rowheader"
+              scope="row"
+              class="
+                th-row
+                block
+                text-left
+                sm:table-cell
+                whitespace-nowrap
+                font-semibold
+              "
+            >
               [{{ i.id }}]
             </th>
-            <td>
+            <td role="cell">
               <span lang="vi">{{ i.label }}</span>
               <span
                 v-if="translated(i.id)"
@@ -408,7 +432,10 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                 data-test="cit-return-g1-back"
               >
                 <li v-for="x in i.takenBack" :key="x.name">
-                  {{ cameBackWords(x, t, money, day) }}
+                  <LinkedText
+                    :text="cameBackWords(x, t, money, day)"
+                    :documents="[{ schemaName: 'JournalEntry', name: x.name }]"
+                  />
                 </li>
               </ul>
               <!-- [G2]: the payments counted, and their window. -->
@@ -460,7 +487,12 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                 >{{ t('citReturn.stated') }}</Badge
               >
             </td>
-            <td class="num whitespace-nowrap" data-test="value">
+            <td
+              role="cell"
+              class="num whitespace-nowrap"
+              :data-label="t('vatReturn.col.value')"
+              data-test="value"
+            >
               {{ shown(i) }}
             </td>
           </tr>
@@ -658,6 +690,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       v-if="ret.ledger"
       :ledger="ret.ledger"
       :currency="ret.ledger.currency ?? 'USD'"
+      :choose="ret.year"
     />
     <CitRateSources v-if="ret.vndFrom" :source="ret.vndFrom" />
     <section class="space-y-1" data-test="cit-return-not-filled">
@@ -748,6 +781,24 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
 <style>
 .cit-return-sheet .tax-print-only {
   display: none;
+}
+/* On a phone the amount stands beside the line's number, above its words
+   (Product/UX, issue 400), and under the number where both don't fit. */
+@media (max-width: 639px) {
+  .cit-return-sheet .cit-return-lines tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .cit-return-sheet .cit-return-lines td {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .cit-return-sheet .cit-return-lines td.num {
+    order: 1;
+    flex-basis: auto;
+  }
 }
 /* Print: the browser's, the return alone, headed by the preview sentence
    (as the VAT return's). */

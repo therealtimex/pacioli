@@ -11,6 +11,8 @@
  */
 import { computed } from 'vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
+import CitRowNotes from './CitRowNotes.vue';
+import LinkedText from './LinkedText.vue';
 import CitRateSources from './CitRateSources.vue';
 import { session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
@@ -18,7 +20,6 @@ import { provisionalShortWords } from '../lib/taxDue';
 import { accountCode } from '../lib/vatReturn';
 import {
   cameBackWords,
-  citRowNotes,
   exemptionIssueWords,
   paymentIssueWords,
   percentOf,
@@ -138,10 +139,10 @@ function settles(d: TaxLedgerRow) {
     .map(([k, v]) => `${t(`citQuarters.settles.${k}`)} ${money(v)}`)
     .join('; ');
 }
-const rowWords = (
-  kind: 'entries' | 'payments' | 'differences',
-  d: TaxLedgerRow
-) => [figureWords(kind, d), ...citRowNotes(d, t, money, day)].join(' · ');
+/** The entry that brought money back, linked in its sentence. */
+const entryOf = (x: { name: string }) => [
+  { schemaName: 'JournalEntry', name: x.name },
+];
 function figureWords(
   kind: 'entries' | 'payments' | 'differences',
   d: TaxLedgerRow
@@ -215,22 +216,40 @@ const lists = computed(() =>
       role="region"
       :aria-label="t('statement.frame', { title: t('citQuarters.title') })"
     >
-      <table class="tbl tbl-statement" data-test="cit-quarters-table">
-        <thead>
-          <tr>
-            <th scope="col">{{ t('citQuarters.col.quarter') }}</th>
-            <th scope="col" class="num">{{ t('citQuarters.col.setAside') }}</th>
-            <th scope="col" class="num">{{ t('citQuarters.col.paid') }}</th>
-            <th scope="col" class="num">{{ t('citQuarters.col.unpaid') }}</th>
+      <!-- A card for each quarter below 640 px: every amount in the screen. -->
+      <table
+        class="tbl tbl-statement tbl-cards-wide"
+        role="table"
+        data-test="cit-quarters-table"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              {{ t('citQuarters.col.quarter') }}
+            </th>
+            <th role="columnheader" scope="col" class="num">
+              {{ t('citQuarters.col.setAside') }}
+            </th>
+            <th role="columnheader" scope="col" class="num">
+              {{ t('citQuarters.col.paid') }}
+            </th>
+            <th role="columnheader" scope="col" class="num">
+              {{ t('citQuarters.col.unpaid') }}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <tr
+            role="row"
             v-for="q in cit.quarters"
             :key="q.quarter"
             :data-quarter="q.quarter"
           >
-            <th scope="row" class="th-row">
+            <th
+              role="rowheader"
+              scope="row"
+              class="th-row block text-left sm:table-cell"
+            >
               <span class="font-semibold">{{ q.quarter }}</span>
               <span class="block text-xs text-text-muted"
                 ><span class="whitespace-nowrap">{{ day(q.fromDate) }} –</span
@@ -246,7 +265,11 @@ const lists = computed(() =>
                 ><WholeText :text="payBy(q)"
               /></span>
             </th>
-            <td class="num">
+            <td
+              role="cell"
+              class="num"
+              :data-label="t('citQuarters.col.setAside')"
+            >
               {{ money(q.setAside) }}
               <span
                 v-if="q.ofWhichPriorYear !== undefined"
@@ -259,7 +282,7 @@ const lists = computed(() =>
                 }}</span
               >
             </td>
-            <td class="num">
+            <td role="cell" class="num" :data-label="t('citQuarters.col.paid')">
               {{ money(q.paid) }}
               <span
                 v-if="!isZero(q.paidAfterYearEnd)"
@@ -272,7 +295,13 @@ const lists = computed(() =>
                 }}</span
               >
             </td>
-            <td class="num">{{ money(q.unpaid) }}</td>
+            <td
+              role="cell"
+              class="num"
+              :data-label="t('citQuarters.col.unpaid')"
+            >
+              {{ money(q.unpaid) }}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -295,16 +324,22 @@ const lists = computed(() =>
       data-test="cit-quarters-opening-back"
     >
       <li v-for="x in cit.openingOwed.takenBack ?? []" :key="x.name">
-        {{ cameBackWords(x, t, money, day) }}
+        <LinkedText
+          :text="cameBackWords(x, t, money, day)"
+          :documents="entryOf(x)"
+        />
       </li>
       <li v-for="x in cit.openingOwed.reopened ?? []" :key="`again ${x.name}`">
-        {{
-          t('citQuarters.reopened', {
-            amount: money(x.amount),
-            date: day(x.date),
-            name: x.name,
-          })
-        }}
+        <LinkedText
+          :text="
+            t('citQuarters.reopened', {
+              amount: money(x.amount),
+              date: day(x.date),
+              name: x.name,
+            })
+          "
+          :documents="entryOf(x)"
+        />
       </li>
       <li v-if="cit.openingOwed.reopened">
         {{
@@ -457,6 +492,8 @@ const lists = computed(() =>
       v-if="cit.vndFrom || cit.ledger.fctWithheld !== undefined"
       :ledger="cit.ledger"
       :currency="cit.ledger.currency ?? cit.currency"
+      :choose="fctSection ? 'here' : undefined"
+      @choose-payments="emit('choose-payments')"
     />
     <section v-else class="space-y-2" data-test="cit-quarters-ledger">
       <h2 class="text-lg font-semibold">
@@ -500,7 +537,13 @@ const lists = computed(() =>
               class="link wrap-anywhere"
               data-test="cit-quarters-entry"
               >{{ d.name }}</router-link
-            >{{ ' ' }}– {{ rowWords(l.k, d) }}
+            >{{ ' ' }}– {{ figureWords(l.k, d)
+            }}<CitRowNotes
+              :row="d"
+              :money="money"
+              :choose="fctSection ? 'here' : undefined"
+              @choose-payments="emit('choose-payments')"
+            />
           </li>
         </ul>
       </div>

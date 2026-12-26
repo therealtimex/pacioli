@@ -423,6 +423,13 @@ test('finance-architect’s cases: what else is on the linked entry', async (t) 
     { inReturn: M, on1331: 0, notCounted: [customs] },
     'as large as it, and still not it'
   );
+  // Nor does an entry that names only such a one count.
+  const loose = await c.book('2026-09-29', [customs]);
+  t.deepEqual(
+    await c.short('2026-09'),
+    { inReturn: M, on1331: 0, notCounted: [customs] },
+    `${loose} says nothing of the withholding`
+  );
   await c.book('2026-09-30', [held]);
   t.equal(await c.short('2026-09'), null, 'nor twice with it');
 

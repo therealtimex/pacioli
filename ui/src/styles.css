@@ -373,6 +373,14 @@ body,
   }
 }
 
+/* Issue 400 (Product/UX): a card's heading and its figures, with no rule in
+   between, as on the corporate tax pages. */
+@media (max-width: 639px) {
+  .tbl-statement.tbl-cards-wide th.th-row {
+    @apply border-b-0 pb-0;
+  }
+}
+
 /* Issue 309 (Product/UX): several rows of one account are one card. */
 @media (max-width: 639px) {
   .tbl-cards-wide tbody.tbl-group > tr:not(:last-child) {
