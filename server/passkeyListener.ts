@@ -48,7 +48,7 @@ import {
 } from './approvalWebServers';
 import { companies } from './companies';
 import type { ApprovalListenerConfig } from './config';
-import { HttpError, Router, sendJson } from './http';
+import { HttpError, Router, sendLast } from './http';
 import { refuseInCopy } from './copyGuard';
 import { passkeyGuard, refusalOf } from './passkeyGuard';
 import { DEVICE_ROUTES, register } from './routes/device';
@@ -244,17 +244,13 @@ async function answer(
     const why = await whyNot(listed, req);
     if (why !== null) {
       logRefused(certificateOf(req) ?? 'none', why);
-      // The body stays unread, so the connection can't be used again.
-      res.setHeader('connection', 'close');
-      sendJson(res, 403, {
-        error: { code: 'other_address', message: NOT_HERE },
-      });
+      const error = { code: 'other_address', message: NOT_HERE };
+      sendLast(res, 403, { error }, req);
       return;
     }
   } catch (error) {
     const { status, payload } = refusalOf(error);
-    res.setHeader('connection', 'close');
-    sendJson(res, status, payload);
+    sendLast(res, status, payload, req);
     return;
   }
   // Nobody shows the page inside another one, to have it clicked.

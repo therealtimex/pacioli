@@ -397,7 +397,7 @@ export class Router {
         res,
         error,
         upload.isCut
-          ? (...answer) => sendLast(...answer, () => upload.drop())
+          ? (...answer) => sendLast(...answer, upload.parts)
           : sendJson
       );
     } finally {
@@ -605,15 +605,37 @@ export const UPLOADS = {
   rest: { bytes: 256 * 1024 * 1024, idleMs: 5_000, ms: 30_000 },
 };
 
+/** Nothing is read before the first part is asked for. */
+const partsOf = (req: http.IncomingMessage) =>
+  req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+
+/** Reads what still comes, and keeps nothing of it. */
+async function drop(parts: AsyncIterator<Buffer>): Promise<void> {
+  const { bytes, idleMs, ms } = UPLOADS.rest;
+  const end = Date.now() + ms;
+  try {
+    for (let size = 0; size < bytes && Date.now() < end; ) {
+      const part = await inTime(parts.next(), idleMs);
+      if (part.done) return;
+      size += part.value.length;
+    }
+  } catch {
+    // It was broken off, or no more came.
+  }
+}
+
 /** The body of one request. */
 class Upload {
   #req: http.IncomingMessage;
   #held = 0;
   #isBegun = false;
-  #parts!: AsyncIterator<Buffer>;
   constructor(req: http.IncomingMessage) {
     this.#req = req;
+    this.parts = partsOf(req);
   }
+
+  /** Where the reading is; what comes after it. */
+  parts: AsyncIterator<Buffer>;
 
   /** Whether it was begun, and the rest isn't waited for. */
   get isCut(): boolean {
@@ -627,11 +649,10 @@ class Upload {
 
   async read(maxBytes: number): Promise<unknown> {
     this.#isBegun = true;
-    this.#parts = this.#req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
     const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
-      const part = await inTime(this.#parts.next(), UPLOADS.idleMs);
+      const part = await inTime(this.parts.next(), UPLOADS.idleMs);
       if (part.done) break;
       const chunk = part.value;
       size += chunk.length;
@@ -661,21 +682,6 @@ class Upload {
     }
   }
 
-  /** Reads what still comes, and keeps nothing of it. */
-  async drop(): Promise<void> {
-    const { bytes, idleMs, ms } = UPLOADS.rest;
-    const end = Date.now() + ms;
-    try {
-      for (let size = 0; size < bytes && Date.now() < end; ) {
-        const part = await inTime(this.#parts.next(), idleMs);
-        if (part.done) return;
-        size += part.value.length;
-      }
-    } catch {
-      // It was broken off, or no more came.
-    }
-  }
-
   #hold(more: number): void {
     if (more <= 0) return;
     if (UPLOADS.held + more > UPLOADS.most)
@@ -693,17 +699,17 @@ class Upload {
 async function inTime<T>(next: Promise<T>, ms: number): Promise<T> {
   let give = () => undefined as void;
   const late = new Promise<never>((_, reject) => {
-    const timer = setTimeout(
-      () =>
-        reject(
-          new HttpError(
-            408,
-            'body_timeout',
-            'The request stopped before its end, so nothing of it was done.'
-          )
-        ),
-      ms
-    );
+    const stopped = () =>
+      reject(
+        new HttpError(
+          408,
+          'body_timeout',
+          'The request stopped before its end, so nothing of it was done.'
+        )
+      );
+    // Timers run before what has come in is read: after Pacioli itself stood
+    // still, the part may be there. An immediate runs after that reading.
+    const timer = setTimeout(() => setImmediate(stopped), ms);
     give = () => clearTimeout(timer);
   });
   try {
@@ -733,18 +739,19 @@ export function sendJson(
  * The last answer on a connection whose request is still coming in. A client
  * may read only once it has sent everything, and closing on unread bytes
  * resets the connection: on a Mac the answer is then lost. So the answer goes
- * out whole, and the connection is closed after `rest`.
+ * out whole, and the connection is closed after the rest (`UPLOADS.rest`).
  */
-function sendLast(
+export function sendLast(
   res: http.ServerResponse,
   status: number,
   payload: unknown,
-  rest: () => Promise<void>
+  rest: AsyncIterator<Buffer> | http.IncomingMessage
 ) {
   const body = JSON.stringify(payload);
   res.writeHead(status, { ...headersFor(body), connection: 'close' });
   res.write(body);
-  void rest().finally(() => res.end());
+  const parts = 'next' in rest ? rest : partsOf(rest);
+  void drop(parts).finally(() => res.end());
 }
 
 function sendError(

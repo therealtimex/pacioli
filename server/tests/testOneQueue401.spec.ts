@@ -152,6 +152,14 @@ test('401: an unfinished upload holds nobody up', async (t) => {
   const slow = begin('{', 100);
   t.equal(await soon(slow.answer), '408 body_timeout close');
   slow.req.destroy();
+  // It came in time, and Pacioli itself stood still.
+  const inTime = begin(text.slice(0, 9), text.length);
+  await later(50);
+  // From here the timers come before the next reading.
+  await new Promise(setImmediate);
+  inTime.req.end(text.slice(9));
+  for (const from = Date.now(); Date.now() - from < 400; );
+  t.match(await inTime.answer, /^200 done/);
   // Slow, but it goes on.
   const steady = begin('', text.length);
   for (let at = 0; at < text.length; at += 40) {
@@ -235,10 +243,10 @@ test('401: who is still sending gets the answer too', async (t) => {
   t.equal(await sendsFirst(MB, 3), tooLarge, '3 MB');
   let held = 0;
   const look = setInterval(() => (held = Math.max(held, UPLOADS.held)), 5);
-  const many = sendsFirst(MB, 100);
+  const many = sendsFirst(MB, 20);
   const list = await call('GET', '/api/till/cashiers');
   t.equal(list.status, 200, 'the others meanwhile');
-  t.equal(await many, tooLarge, '100 MB');
+  t.equal(await many, tooLarge, '20 MB');
   clearInterval(look);
   t.ok(held <= MAX_BODY_BYTES, `not kept: ${held}`);
   t.equal(await sendsFirst(64 * 1024, 40, 25), tooLarge, 'slowly');

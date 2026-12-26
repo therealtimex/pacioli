@@ -15,6 +15,7 @@ import https from 'https';
 import net from 'net';
 import os from 'os';
 import path from 'path';
+import tls from 'tls';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { inspect } from 'util';
@@ -498,6 +499,41 @@ test('360: a refusal comes before the body is read', async (t) => {
       req.write('{');
     });
     t.ok([401, 403].includes(status as number), `${what}: ${String(status)}`);
+  }
+});
+
+test('360: who reads only after sending everything is told too', async (t) => {
+  const { port, certificate } = running!.approvals!;
+  const part = Buffer.alloc(64 * 1024, 'x');
+  const parts = 48;
+  for (const [what, by, token, status] of [
+    ['another web server', unset, OWNER, '403'],
+    ['a wrong key', front, 'y'.repeat(40), '401'],
+  ] as const) {
+    const socket = tls.connect({
+      ...{ host: '127.0.0.1', port: port! },
+      ...{ ca: certificate!, servername: TLS_NAME },
+      ...{ key: by.key, cert: by.cert },
+    });
+    let broken = '';
+    socket.on('error', (e: Error) => (broken = e.message));
+    socket.pause();
+    const write = (text: string | Buffer) =>
+      new Promise<void>((done) => socket.write(text, () => done()));
+    await write(
+      `POST ${C} HTTP/1.1\r\nhost: books.example\r\norigin: ${BOOKS}\r\n` +
+        `authorization: Bearer ${token}\r\ncontent-length: ${
+          part.length * parts
+        }\r\n\r\n`
+    );
+    for (let i = 0; i < parts && !broken; i++) await write(part);
+    const said = await new Promise<string>((done) => {
+      socket.on('data', (d) => done(String(d).slice(9, 12)));
+      socket.on('close', () => done(`closed ${broken}`));
+      socket.resume();
+    });
+    t.equal(said, status, what);
+    socket.destroy();
   }
 });
 
