@@ -216,6 +216,28 @@ const moved: [string, (c: Company, a: string) => Promise<string>][] = [
       return c.draftBack(a, '2026-04-20', 6);
     },
   ],
+  [
+    'another invoice in the same months, returned and corrected by hand',
+    async (c, a) => {
+      const b = await c.invoice('2026-03-02', 6);
+      await c.plan('B', b);
+      for (const m of ['2026-03', '2026-04']) await c.month(m);
+      await c.giveBack(b, '2026-04-10', 6);
+      await c.byHand('2026-04-12', 2);
+      return c.draftBack(a, '2026-04-20', 6);
+    },
+  ],
+  [
+    'another invoice corrected by hand before its return, then a part of this',
+    async (c, a) => {
+      const b = await c.invoice('2026-03-02', 6);
+      await c.plan('B', b);
+      for (const m of ['2026-03', '2026-04']) await c.month(m);
+      await c.byHand('2026-04-10', 2);
+      await c.giveBack(b, '2026-04-12', 6);
+      return c.draftBack(a, '2026-04-20', 5);
+    },
+  ],
 ];
 for (const sale of [false, true])
   for (const [title, go] of moved)
