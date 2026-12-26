@@ -666,7 +666,7 @@ export function correctedAll(
     const all_ = [...its, ...more].sort(byDate);
     const { left } = withoutTakenBack(all_, names, isZero);
     const kin = its.filter((e) => left.includes(e));
-    return kin.length || (spare.length && x.line.open.length)
+    return kin.length || spare.length
       ? { line: x.line, ...ofLine(fyo, x.line, entries, all, kin, spare) }
       : x;
   });
