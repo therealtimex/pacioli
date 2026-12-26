@@ -96,6 +96,13 @@ import {
 } from './foreignInvoice';
 import type { ForeignRest } from './foreignInvoice';
 import { foreignRestOf, NONE } from './foreignRest';
+import {
+  lineEnds,
+  percentageParts,
+  takeLineAmountsLeft,
+  taxRests,
+} from './lineRest';
+import type { UnitsLeft } from './lineRest';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -1916,7 +1923,10 @@ export abstract class Invoice extends Transactional {
    * after the lines' own discounts, and with tax where the discount is after
    * tax. It is how the invoice spread it (lineTaxBases).
    */
-  async wholeDiscountByLine(): Promise<{ shares: bigint[]; nets: bigint[] }> {
+  async wholeDiscountByLine(
+    /** Issue 395: another amount than its own. */
+    off?: Money
+  ): Promise<{ shares: bigint[]; nets: bigint[] }> {
     const rates = await this.lineTaxRates();
     const afterTax = !!this.discountAfterTax;
     const saved = this._postedDiscounting;
@@ -1925,7 +1935,7 @@ export abstract class Invoice extends Transactional {
       this._postedDiscounting = true;
       const lines = this.taxBaseLines(rates);
       const amount = moneyUnits(
-        this.getInvoiceDiscountAmount().abs(),
+        (off ?? this.getInvoiceDiscountAmount()).abs(),
         this.taxBaseDecimals
       );
       const result = lineTaxBases({
@@ -1954,6 +1964,9 @@ export abstract class Invoice extends Transactional {
    * copy of a return stands on its own: after no other returns.
    */
   _givenTakes?: { line: number; quantity: number }[][];
+
+  /** Issue 395: lineRest.ts's reading, while one pass of the formulas runs. */
+  _lineEnds?: { its: UnitsLeft | null };
   /** Issue 384: accountant's entries that nobody has posted: only to try. */
   _entriesAsIf?: LinkedEntry[];
   /** The limit again: shared as before issues 195 and 196. */
@@ -2009,6 +2022,11 @@ export abstract class Invoice extends Transactional {
     const hit = stored ? discountPartsCache.get(key) : undefined;
     if (hit) return hit;
 
+    if (!original.sharesDiscountByLine) {
+      const { parts } = await percentageParts(this, original);
+      if (stored) this.keepDiscountParts(parts);
+      return parts;
+    }
     const { shares } = await original.wholeDiscountByLine();
     const soldLines = postedLinesOf(original);
     const sold = soldLines.map((l) => l.quantity);
@@ -3375,6 +3393,11 @@ export abstract class Invoice extends Transactional {
       return this.roundToMinorUnit(this.discountAmount ?? this.fyo.pesa(0));
     }
 
+    return this.percentOfLines(this.discountPercent ?? 0);
+  }
+
+  /** A percentage of what its lines come to after their own discounts. */
+  percentOfLines(percent: number): Money {
     let totalItemAmounts = this.fyo.pesa(0);
     for (const item of this.items ?? []) {
       if (this.discountAfterTax) {
@@ -3384,9 +3407,7 @@ export abstract class Invoice extends Transactional {
       }
     }
 
-    return this.roundToMinorUnit(
-      totalItemAmounts.percent(this.discountPercent ?? 0)
-    );
+    return this.roundToMinorUnit(totalItemAmounts.percent(percent));
   }
   getDiscountAmount(item: InvoiceItem) {
     if (!this.enableDiscounting) {
@@ -4396,6 +4417,37 @@ export abstract class Invoice extends Transactional {
     return allocateReturnLines(state, returnLinesOf(this)).takes;
   }
 
+  /** Issue 395: what is left of `original`'s lines, and what this one takes. */
+  async unitsLeftOf(original: Invoice): Promise<UnitsLeft> {
+    const state = newAllocation(postedLinesOf(original));
+    const earlier = (
+      this._returnsBefore ?? (await this.returnsBefore(original))
+    ).map((ret) => ({
+      ret,
+      takes: allocateReturnLines(state, postedLinesOf(ret)).takes,
+    }));
+    const units = [...state.remaining];
+    const amounts = [...state.remainingAmount];
+    const { takes: mine, leftover } = allocateReturnLines(
+      state,
+      returnLinesOf(this)
+    );
+    const takes = this._givenTakes ?? mine;
+    const left = [...units];
+    for (const { line, quantity } of takes.flat()) left[line] -= quantity;
+    // More than is left is refused when it posts: no line ends with it.
+    const over = !this._givenTakes && leftover.some((l) => l > 1e-9);
+    const done = new Set(
+      over
+        ? []
+        : takes.flat().flatMap(({ line }) => (left[line] <= 1e-9 ? [line] : []))
+    );
+    const gone = new Set(
+      over ? [] : left.flatMap((l, line) => (l <= 1e-9 ? [line] : []))
+    );
+    return { original, earlier, units, amounts, takes, done, gone };
+  }
+
   /** Computed posting remainder; never a replacement for entered terms. */
   _afterTaxCompletionDiscount?: Money;
 
@@ -4610,14 +4662,16 @@ export abstract class Invoice extends Transactional {
     const before = original.setDiscountAmount
       ? this.discountSharedByPrice(original)
       : this.fyo.pesa(0);
+    this.discountAmount = before;
+    if (this._oldDiscountSplit || (await this.wasPaidBackAt(before))) return;
+    // Issue 395: a percentage stays one, but for a line's last units.
     if (
-      !original.sharesDiscountByLine ||
-      this._oldDiscountSplit ||
-      (await this.wasPaidBackAt(before))
-    ) {
-      this.discountAmount = before;
+      !original.sharesDiscountByLine &&
+      (this.discountAfterTax ||
+        !original.discountPercent ||
+        !(await percentageParts(this, original)).rest)
+    )
       return;
-    }
     const shares = await this.returnDiscountShares(original);
     this.returnDiscountSplit = 'ByLine';
     this.setDiscountAmount = true;
@@ -5368,8 +5422,15 @@ export abstract class Invoice extends Transactional {
         if (completion) {
           this.applyReturnCompletion(completion);
         } else {
-          await this.takeLineDiscountsLeft();
-          await this.resetReturnDiscount();
+          // Issue 395: read once, and only for this pass.
+          this._lineEnds = { its: await lineEnds(this) };
+          try {
+            await takeLineAmountsLeft(this);
+            await this.takeLineDiscountsLeft();
+            await this.resetReturnDiscount();
+          } finally {
+            this._lineEnds = undefined;
+          }
         }
 
         return this.getSum('items', 'amount', false);
@@ -5387,6 +5448,9 @@ export abstract class Invoice extends Transactional {
           ? this.completedTaxSummary(completion.taxes, summary)
           : summary;
         this._statedTaxErrors = errors;
+        if (!completion)
+          for (const { row, amount } of await taxRests(this, rows))
+            row.amount = amount;
         return rows;
       },
     },

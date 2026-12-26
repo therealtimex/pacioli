@@ -248,18 +248,26 @@ interface PlannedLine {
   amount?: Money;
 }
 
+/** What its invoice line has left, for a line that returns its last units. */
+interface Rest {
+  discount: Money;
+  amount: Money;
+}
+
 /**
- * Issue 386: what is left of a line's own discount, by invoice line, for each
- * that this note returns the last units of: the line's discount less what its
- * posted notes took. The core gives such a line exactly that, as an amount off
- * each unit (Invoice.takeLineDiscountsLeft): its percentage again could be a
- * cent, or a dong, off.
+ * Issues 386 and 395: what is left of a line's own discount and of its amount,
+ * by invoice line, for each that this note returns the last units of: the
+ * line's less what its posted notes took. The core gives such a line exactly
+ * that (Invoice.takeLineDiscountsLeft, lineRest.ts): worked out again it could
+ * be a cent, or a dong, off.
  */
-async function discountsLeft(invoice: Invoice, lines: PlannedLine[]): Promise<Map<number, Money>> {
+async function restsLeft(invoice: Invoice, lines: PlannedLine[]): Promise<Map<number, Rest>> {
   const remaining = await remainingByLine(invoice, { includeDrafts: false });
-  const left = new Map<number, Money>();
-  for (const l of lines)
-    if (Math.abs(l.quantity - remaining[l.index]) <= EPS) left.set(l.index, invoice.getDiscountAmount(invoice.items![l.index]).abs());
+  const left = new Map<number, Rest>();
+  for (const l of lines) {
+    const row = invoice.items![l.index];
+    if (Math.abs(l.quantity - remaining[l.index]) <= EPS) left.set(l.index, { discount: invoice.getDiscountAmount(row).abs(), amount: (row.amount as Money).abs() });
+  }
   const before: Invoice[] = [];
   for (const note of await invoice.getSubmittedReturns()) {
     const takes = await note.getReturnTakes(invoice, [...before]);
@@ -268,12 +276,26 @@ async function discountsLeft(invoice: Invoice, lines: PlannedLine[]): Promise<Ma
       const off = note.getDiscountAmount(row).abs();
       for (const { line, quantity } of list) {
         const own = left.get(line);
-        if (own) left.set(line, own.sub(off.mul(quantity).div(Math.abs(Number(row.quantity)))));
+        if (!own) continue;
+        const part = (all: Money) => all.mul(quantity).div(Math.abs(Number(row.quantity)));
+        left.set(line, { discount: own.discount.sub(part(off)), amount: own.amount.sub(part((row.amount as Money).abs())) });
       }
     });
     before.push(note);
   }
   return left;
+}
+
+/**
+ * Issue 395: a percentage off the whole invoice is an amount on a note that
+ * returns a line's last units: that percentage of the note's own lines, but
+ * for what the invoice's notes can have rounded.
+ */
+async function percentageKept(doc: Invoice, invoice: Invoice, left: Map<number, Rest>): Promise<boolean> {
+  if (!left.size || doc.returnDiscountSplit !== 'ByLine' || !doc.setDiscountAmount) return false;
+  const notes = (await invoice.getSubmittedReturns()).length + 1;
+  const own = doc.percentOfLines(Number(invoice.discountPercent ?? 0)).abs();
+  return (doc.discountAmount ?? doc.fyo.pesa(0)).abs().sub(own).abs().lte(doc.minorUnit.mul(notes * doc.items!.length));
 }
 
 /**
@@ -288,7 +310,8 @@ function checkMatches(
   lines: PlannedLine[],
   exact: boolean,
   reason: string,
-  left: Map<number, Money>
+  left: Map<number, Rest>,
+  percentKept: boolean
 ): string[] {
   const problems: string[] = [];
   if (doc.returnReason !== reason) problems.push(`returnReason is ${JSON.stringify(doc.returnReason ?? null)}`);
@@ -301,7 +324,10 @@ function checkMatches(
     if (Math.abs(Number(row.quantity) + line.quantity) > EPS) problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
     if (!(row.rate as Money)?.eq(line.rate)) problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
     const expected = roundLine(doc, line.rate.mul(-line.quantity));
-    if (!exact && !line.amount && !(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
+    // Issue 395: or, at a line's last units, exactly what that line has left.
+    const its = left.get(line.index);
+    const lasts = !!its && (row.amount as Money)?.eq(roundLine(doc, its.amount.neg()));
+    if (!exact && !line.amount && !lasts && !(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
     // #90 (agent r220): a split's restricted part is exactly the amount given.
     if (line.amount && !(row.amount as Money)?.eq(line.amount.neg())) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(line.amount.neg())}`);
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
@@ -310,8 +336,7 @@ function checkMatches(
     // amount off each unit (Invoice.applyReturnCompletion).
     // Issue 386: so it is on the note that returns a line's last units, but
     // then it is exactly what the line has left.
-    const its = left.get(line.index);
-    const rest = !!its && (doc as Invoice).getDiscountAmount(row as InvoiceItem).abs().eq(roundLine(doc, its));
+    const rest = !!its && (doc as Invoice).getDiscountAmount(row as InvoiceItem).abs().eq(roundLine(doc, its.discount));
     const moved = (exact || rest) && !!row.setItemDiscountAmount && !Number(row.itemDiscountPercent ?? 0);
     if (!moved && Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
     if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
@@ -330,7 +355,7 @@ function checkMatches(
   if (doc.account !== invoice.account) problems.push(`account is ${String(doc.account)}`);
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
   if (doc.makeAutoStockTransfer) problems.push('makeAutoStockTransfer is enabled');
-  if (!exact && Number(doc.discountPercent ?? 0) !== Number(invoice.discountPercent ?? 0)) problems.push(`discountPercent is ${String(doc.discountPercent)}`);
+  if (!exact && !percentKept && Number(doc.discountPercent ?? 0) !== Number(invoice.discountPercent ?? 0)) problems.push(`discountPercent is ${String(doc.discountPercent)}`);
   if (doc.discountAfterTax) problems.push('the credit note applies its discount after tax');
   if (((doc.pricingRuleDetail as Doc[]) ?? []).length) problems.push('a pricing rule was applied');
   // Issue 201: a sale paid wholly in points pays back no money.
@@ -649,7 +674,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human the message\'s question before you ask approval. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused. Issue 384: refused for an invoice whose lines a version up to 0.4.57 changed after it posted. The words say whether the owner puts the lines back (then make the return again) or, where nobody can, to return all that is left (leave out `lines`); details.reason is RETURN_LINES_CHANGED, with returnAgainst and canPutBack, or RETURN_NOT_EXACT: a return before gave back a wrong amount that this one can\'t make up for. Its words name that return, what is still to be given back, and the way on: tell the owner exactly that, and cancel nothing before they, or their accountant, have decided. Only where the words name it, in Vietnam, that is the accountant\'s journal entry linked to the wrong return: draft it (create_draft_journal_entry `links`) only with the accounts, amount and date that the owner\'s accountant gives, and say in its request_approval reason that it corrects that VAT; this return then counts it. Call list_changed_invoices and tell the owner. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human the message\'s question before you ask approval. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused. A part is refused (details.reason RETURN_LEFTOVER_DISCOUNT) where a line still says a discount that Frappe Books had taken off again or replaced by a percentage: tell the owner to ask their accountant, and try no other quantity; get_line_discount_audit says what was charged. Issue 384: refused for an invoice whose lines a version up to 0.4.57 changed after it posted. The words say whether the owner puts the lines back (then make the return again) or, where nobody can, to return all that is left (leave out `lines`); details.reason is RETURN_LINES_CHANGED, with returnAgainst and canPutBack, or RETURN_NOT_EXACT: a return before gave back a wrong amount that this one can\'t make up for. Its words name that return, what is still to be given back, and the way on: tell the owner exactly that, and cancel nothing before they, or their accountant, have decided. Only where the words name it, in Vietnam, that is the accountant\'s journal entry linked to the wrong return: draft it (create_draft_journal_entry `links`) only with the accounts, amount and date that the owner\'s accountant gives, and say in its request_approval reason that it corrects that VAT; this return then counts it. Call list_changed_invoices and tell the owner. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;
@@ -669,8 +694,9 @@ export const createDraftCreditNote: WriteTool = {
     const exact = await isExact(doc);
     // Issue 384: a changed line says neither what was charged nor what is left.
     const changed = await chargedFor(doc as Invoice);
-    const left = changed ? new Map<number, Money>() : await discountsLeft(invoice as Invoice, lines);
-    const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason, left);
+    const left = changed ? new Map<number, Rest>() : await restsLeft(invoice as Invoice, lines);
+    const kept = await percentageKept(doc as Invoice, invoice as Invoice, left);
+    const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason, left, kept);
     // Issue 384: an earlier version's changed lines, or a wrong return.
     const ofMoved = (err: unknown) => {
       if (!(err instanceof MovedLinesError || err instanceof ReturnNotExactError)) return;
@@ -714,7 +740,7 @@ export const createDraftCreditNote: WriteTool = {
     await call.attach(schemaName, name);
 
     const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
-    const after = checkMatches(saved, invoice, input.date, lines, exact, input.returnReason, left);
+    const after = checkMatches(saved, invoice, input.date, lines, exact, input.returnReason, left, await percentageKept(saved as Invoice, invoice as Invoice, left));
     if (after.length) {
       await withDbTransaction(fyo, async () => {
         await recordNumberSeriesDiscard(saved, {

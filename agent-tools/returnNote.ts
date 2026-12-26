@@ -6,6 +6,9 @@
  *   what was charged. Someone may have given back less on purpose.
  * - `charged`: a line of its invoice isn't what was charged, and nobody can
  *   put it back (the owner's page can't): the right amount, to compare.
+ *
+ * Issue 395, `sums` too: a line or a tax row has what is left of the invoice's,
+ * a cent or a dong from what this return alone would give.
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -17,6 +20,7 @@ import {
   rightTotal,
   waitsForLines,
 } from 'models/baseModels/Invoice/returnOfMoved';
+import { taxRests } from 'models/baseModels/Invoice/lineRest';
 import type { NotCounted } from 'models/baseModels/Invoice/linkedEntries';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { getPostingGate } from 'models/posting/gate';
@@ -71,11 +75,17 @@ const NETTED: Record<
   ) => string
 > = {
   en: (amount, notes, from, to, taxes) =>
-    `The total and the tax are right, but ${notes} gave back a wrong amount for ${from}, and this return makes up for it on ${to}: ${amount} is on the wrong one of the two${taxes ? ', also in the amounts before tax at each tax rate' : ''}. Ask your accountant to correct it.`,
+    `The total and the tax are right, but ${notes} gave back a wrong amount for ${from}, and this return makes up for it on ${to}: ${amount} is on the wrong one of the two${
+      taxes ? ', also in the amounts before tax at each tax rate' : ''
+    }. Ask your accountant to correct it.`,
   vi: (amount, notes, from, to, taxes) =>
-    `Tổng tiền và thuế đúng, nhưng ${notes} đã hoàn sai số tiền của ${from}, và phiếu này bù lại trên ${to}: ${amount} đang nằm sai ở một trong hai mục này${taxes ? ', kể cả trong số tiền trước thuế theo từng thuế suất' : ''}. Hãy nhờ kế toán điều chỉnh.`,
+    `Tổng tiền và thuế đúng, nhưng ${notes} đã hoàn sai số tiền của ${from}, và phiếu này bù lại trên ${to}: ${amount} đang nằm sai ở một trong hai mục này${
+      taxes ? ', kể cả trong số tiền trước thuế theo từng thuế suất' : ''
+    }. Hãy nhờ kế toán điều chỉnh.`,
   pl: (amount, notes, from, to, taxes) =>
-    `Suma i podatek są prawidłowe, ale w ${notes} oddano złą kwotę za ${from}, a ten zwrot wyrównuje ją na ${to}: ${amount} jest w złej z tych dwóch pozycji${taxes ? ', także w kwotach przed podatkiem dla każdej stawki' : ''}. Poproś księgowego o korektę.`,
+    `Suma i podatek są prawidłowe, ale w ${notes} oddano złą kwotę za ${from}, a ten zwrot wyrównuje ją na ${to}: ${amount} jest w złej z tych dwóch pozycji${
+      taxes ? ', także w kwotach przed podatkiem dla każdej stawki' : ''
+    }. Poproś księgowego o korektę.`,
 };
 
 /** A line that takes back what earlier returns gave too much of it. */
@@ -133,6 +143,127 @@ const WHY_NOT: Record<NotCounted, ReturnNote['words']> = {
   },
 };
 
+/** Finance-architect's words (issue 395); `vat`: Vietnam's. */
+const TAX_LEFT: Record<
+  Lang,
+  (
+    row: { rate: string; amount: string; own: string },
+    invoice: string,
+    vat: boolean
+  ) => string
+> = {
+  en: ({ rate, amount, own }, invoice, vat) =>
+    `${
+      vat ? 'VAT' : 'Tax'
+    } at ${rate}%: ${amount}. This is what is left of the ${
+      vat ? 'VAT' : 'tax'
+    } on ${invoice}; worked out on this note alone it would be ${own}.`,
+  vi: ({ rate, amount, own }, invoice, vat) =>
+    `Thuế${
+      vat ? ' GTGT' : ''
+    } ${rate}%: ${amount}. Đây là phần thuế còn lại của hóa đơn ${invoice}; nếu chỉ tính trên phiếu này thì là ${own}.`,
+  pl: ({ rate, amount, own }, invoice, vat) =>
+    `${vat ? 'VAT' : 'Podatek'} ${rate}%: ${amount}. Tyle zostało z ${
+      vat ? 'VAT' : 'podatku'
+    } na ${invoice}; liczony tylko od tego zwrotu wyniósłby ${own}.`,
+};
+const LINE_LEFT: Record<
+  Lang,
+  (
+    row: {
+      item: string;
+      amount: string;
+      quantity: string;
+      price: string;
+      own: string;
+    },
+    invoice: string
+  ) => string
+> = {
+  en: ({ item, amount, quantity, price, own }, invoice) =>
+    `${item}: ${amount}. This is what is left of this line on ${invoice}; ${quantity} × ${price} would be ${own}.`,
+  vi: ({ item, amount, quantity, price, own }, invoice) =>
+    `${item}: ${amount}. Đây là phần còn lại của dòng này trên hóa đơn ${invoice}; ${quantity} × ${price} thì là ${own}.`,
+  pl: ({ item, amount, quantity, price, own }, invoice) =>
+    `${item}: ${amount}. Tyle zostało z tej pozycji na ${invoice}; ${quantity} × ${price} dałoby ${own}.`,
+};
+/** Once for the note, in Vietnam. */
+const SAME_ON_E_INVOICE: ReturnNote['words'] = {
+  en: 'The electronic invoice should have the same amount.',
+  vi: 'Hóa đơn điện tử cần ghi cùng số tiền.',
+  pl: 'E-faktura powinna mieć tę samą kwotę.',
+};
+
+/** A price, a quantity or a rate in full, without the zeros at its end. */
+function inFull(figure: string, lang: Lang): string {
+  const { group, decimal, from } = MARKS[lang];
+  const [int, rest = ''] = figure.split('.');
+  const its = rest.replace(/0+$/, '');
+  const grouped =
+    int.length < from ? int : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  return `${grouped}${its ? `${decimal}${its}` : ''}`;
+}
+
+/**
+ * Issue 395: the lines whose amount isn't their price times the quantity, and
+ * the tax rows that aren't their rate on the return's own sum.
+ */
+async function restsTaken(
+  ret: Invoice,
+  money: (amount: Money) => ReturnNote['words']
+): Promise<ReturnNote | null> {
+  const lines = (ret.items ?? []).flatMap((row) => {
+    if (row.donorRestriction || !row.rate || !row.amount) return [];
+    const own = ret.roundToMinorUnit(row.rate.mul(row.quantity ?? 0));
+    return own.eq(row.amount) ? [] : [{ row, own }];
+  });
+  const { rows } = await ret.computeTaxSummary();
+  const taxes = (await taxRests(ret, rows)).filter(({ row, amount }) =>
+    (ret.taxes ?? []).some(
+      (tax) =>
+        tax.account === row.account &&
+        Number(tax.rate) === Number(row.rate) &&
+        !!tax.amount?.eq(amount)
+    )
+  );
+  if (!lines.length && !taxes.length) return null;
+  const invoice = ret.returnAgainst!;
+  const vat = isVietnamCompany(ret.fyo);
+  const say = (lang: Lang) =>
+    [
+      ...lines.map(({ row, own }) =>
+        LINE_LEFT[lang](
+          {
+            item: row.item!,
+            amount: money(row.amount!.abs())[lang],
+            quantity: inFull(String(Math.abs(row.quantity ?? 0)), lang),
+            price: inFull(row.rate!.abs().round(6), lang),
+            own: money(own.abs())[lang],
+          },
+          invoice
+        )
+      ),
+      ...taxes.map(({ row, amount }) =>
+        TAX_LEFT[lang](
+          {
+            rate: inFull(String(row.rate), lang),
+            amount: money(amount.abs())[lang],
+            own: money(row.amount.abs())[lang],
+          },
+          invoice,
+          vat
+        )
+      ),
+      ...(vat ? [SAME_ON_E_INVOICE[lang]] : []),
+    ].join(' ');
+  return {
+    kind: 'sums',
+    schemaName: ret.schemaName,
+    invoice,
+    words: { en: say('en'), vi: say('vi'), pl: say('pl') },
+  };
+}
+
 export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   if (!doc.isReturn || !doc.returnAgainst || !('getReturnTakes' in doc))
     return null;
@@ -141,9 +272,7 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
   const currency = ret.currency || books;
   const money = (amount: Money, its = currency): ReturnNote['words'] => {
     const named = (lang: Lang) =>
-      `${moneyIn(amount, its, lang)}${
-        currency === books ? '' : ` ${its}`
-      }`;
+      `${moneyIn(amount, its, lang)}${currency === books ? '' : ` ${its}`}`;
     return { en: named('en'), vi: named('vi'), pl: named('pl') };
   };
   const invoice = ret.returnAgainst!;
@@ -238,7 +367,8 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
     };
   }
   const charged = await chargedFor(ret);
-  if (!charged) return null;
+  // Only words: a fault in them never keeps the approval's page from opening.
+  if (!charged) return await restsTaken(ret, money).catch(() => null);
   const amount = money(charged);
   const right = ret.tillSession ? await rightTotal(ret) : null;
   if (right) {
@@ -252,9 +382,27 @@ export async function returnNote(doc: Doc): Promise<ReturnNote | null> {
       schemaName,
       invoice,
       words: {
-        en: `The till has already paid this return out: ${was.en}. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${due.en} was charged for these goods, discount and tax included, so the customer was paid ${by.en} too ${more ? 'much' : 'little'}. ${LATER.en}`,
-        vi: `Quầy đã trả ${was.vi} cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${due.vi}, đã gồm chiết khấu và thuế, nên khách được hoàn ${more ? 'thừa' : 'thiếu'} ${by.vi}. ${LATER.vi}`,
-        pl: `Kasa już wypłaciła ten zwrot: ${was.pl}. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${due.pl}, z rabatem i podatkiem, więc klient dostał o ${by.pl} za ${more ? 'dużo' : 'mało'}. ${LATER.pl}`,
+        en: `The till has already paid this return out: ${
+          was.en
+        }. An earlier version of Pacioli had changed the lines of ${invoice} after it had posted. ${
+          due.en
+        } was charged for these goods, discount and tax included, so the customer was paid ${
+          by.en
+        } too ${more ? 'much' : 'little'}. ${LATER.en}`,
+        vi: `Quầy đã trả ${
+          was.vi
+        } cho phiếu trả này. Một phiên bản Pacioli trước đây đã thay đổi các dòng của ${invoice} sau khi ghi sổ. Số tiền đã tính cho các mặt hàng này là ${
+          due.vi
+        }, đã gồm chiết khấu và thuế, nên khách được hoàn ${
+          more ? 'thừa' : 'thiếu'
+        } ${by.vi}. ${LATER.vi}`,
+        pl: `Kasa już wypłaciła ten zwrot: ${
+          was.pl
+        }. Wcześniejsza wersja Pacioli zmieniła pozycje ${invoice} po zaksięgowaniu. Za te towary naliczono ${
+          due.pl
+        }, z rabatem i podatkiem, więc klient dostał o ${by.pl} za ${
+          more ? 'dużo' : 'mało'
+        }. ${LATER.pl}`,
       },
     };
   }
