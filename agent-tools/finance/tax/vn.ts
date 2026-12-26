@@ -975,6 +975,25 @@ export async function vietnam(
               ? cars.counted('25', p.from, p.to) +
                 cars.counted('37', p.from, p.to)
               : ZERO);
+          // Issue 381: a car's part is in đồng, and this amount isn't.
+          const carsHere =
+            currency === 'VND'
+              ? ZERO
+              : cars.counted('25', p.from, p.to) +
+                cars.counted('37', p.from, p.to);
+          if (carsHere !== ZERO)
+            ans.issues.push({
+              code: 'CAR_LIMIT_NOT_COUNTED',
+              amount: formatUnits(carsHere),
+              period: p.key,
+              message: `The VAT of ${
+                p.key
+              } so far is in ${currency}, from the ledger, and is without ${formatUnits(
+                carsHere
+              )} đồng of VAT on cars that can't be deducted. get_vat_return for ${
+                p.key
+              } has it.`,
+            });
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);

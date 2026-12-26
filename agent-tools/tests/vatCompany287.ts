@@ -52,7 +52,7 @@ export async function make(
       fiscalYearEnd: micro ? '2027-06-30' : '2026-12-31',
       ...(organizationType ? { organizationType } : {}),
       ...setup,
-    } as Any),
+    }),
     fyo
   );
   const set = async (body: Any) => {

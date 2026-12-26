@@ -25,6 +25,8 @@ export interface CarEntry {
   date: string;
   /** Off the input VAT, or on the VAT to pay; below zero: put back. */
   amount: Units;
+  /** The same in đồng, as the answers are: other in books of another currency. */
+  dong: Units;
 }
 
 export interface CarEntries {
@@ -116,7 +118,7 @@ export async function carLimitEntries(
       })) as { name: string }[]
     ).map((a) => a.name),
   ]);
-  interface Read extends CarEntry {
+  interface Read extends Omit<CarEntry, 'dong'> {
     onOutput: Units;
     cost: boolean;
     other: boolean;
@@ -157,28 +159,37 @@ export async function carLimitEntries(
   for (const [bill, { amounts, rate }] of answered) {
     const of: CarEntries = { taken: [], unclear: [], onlyVat: [] };
     /** An answer's amount; in other books by the bill's rate, to the cent. */
-    const isAmount = (x: Units) =>
-      [...amounts].some((a) =>
+    const amountIs = (x: Units) =>
+      [...amounts].find((a) =>
         foreignBooks
           ? abs((x * rate) / ONE - a) <= (rate * CENT) / ONE
           : x === a
       );
+    const isAmount = (x: Units) => amountIs(x) !== undefined;
+    /** An answer's own amount where it is one: no đồng is lost to a cent. */
+    const inDong = (x: Units) =>
+      amountIs(x) ?? (foreignBooks ? (x * rate) / ONE : x);
     let moved = ZERO;
     for (const { name, date, amount, onOutput, cost } of inOrder) {
       const its = about.get(name)!;
       if (!its.has(bill)) continue;
       if (!cost) {
         if (amount === ZERO && its.size === 1 && isAmount(abs(onOutput)))
-          of.onlyVat.push({ name, date, amount: onOutput });
+          of.onlyVat.push({
+            name,
+            date,
+            amount: onOutput,
+            dong: inDong(onOutput),
+          });
         continue;
       }
       if (amount === ZERO) continue;
       const now = moved + amount;
-      const e = { name, date, amount };
       if (its.size === 1 && (now === ZERO || isAmount(now))) {
-        of.taken.push(e);
+        const dong = inDong(now) - inDong(moved);
+        of.taken.push({ name, date, amount, dong });
         moved = now;
-      } else of.unclear.push(e);
+      } else of.unclear.push({ name, date, amount, dong: inDong(amount) });
     }
     // Two that fit, and it can't be told which is the car's.
     if (of.unclear.some((e) => isAmount(e.amount)) && moved !== ZERO) {

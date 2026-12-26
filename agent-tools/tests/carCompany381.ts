@@ -50,7 +50,7 @@ export const company = async (
         tax: tax ?? 'VAT-10-IN',
         account: c.acc(account),
       })),
-    } as Any) as Any;
+    }) as Any;
     await doc.sync();
     await doc.submit();
     return doc;

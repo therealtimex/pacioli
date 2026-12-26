@@ -121,6 +121,21 @@ test('issue 381: a refund was asked for on the filed return', async (t) => {
   t.notOk((await c.read('2026-09')).codes.includes('CAR_LIMIT_IN_37'));
 });
 
+test('issue 381: the calendar while the accountant has to share it', async (t) => {
+  const c = await company(MONTHLY);
+  const bill = await c.buy([[2000]]);
+  await c.answer(bill, [2000], { filed: { credit: dong(20), refund: '0' } });
+  const issue = (await c.calendar('2026-12-10')).issue('CAR_LIMIT_NOT_COUNTED');
+  t.equal(Number(issue?.amount), 40 * M);
+  t.match(issue.message, /in which return it belongs/);
+  await c.send({
+    bill: bill.name,
+    period: '2026-08',
+    split: { here: dong(40), later: '0' },
+  });
+  t.notOk((await c.calendar('2026-12-10')).issue('CAR_LIMIT_NOT_COUNTED'));
+});
+
 test('issue 381: books in dollars', async (t) => {
   const c = await company(MONTHLY, 'tt133', { currency: 'USD' });
   await c.fyo.doc
@@ -151,7 +166,22 @@ test('issue 381: books in dollars', async (t) => {
   t.equal(after.line('25'), 160);
   t.equal(Number(after.ret.carLimit[0].toMove), 0, 'recognised by its amount');
   t.ok(after.ret.ledger.ties, 'and the ledger agrees');
+  t.deepEqual(after.codes, ['CAR_LIMIT_APPLIED'], 'nothing else is asked');
   t.deepEqual(await c.balances('1331', '2111'), { 1331: 6400, 2111: 81600 });
+  const running = (await c.calendar('2026-08-20')).issue(
+    'CAR_LIMIT_NOT_COUNTED'
+  );
+  t.equal(
+    Number(running?.amount),
+    40 * M,
+    'the calendar’s dollars of a running month are without it, and it says so'
+  );
+  // Taken back: all of the entry is too much, and it says how much in đồng.
+  await c.send({ bill: bill.name, period: '2026-08', cars: null });
+  t.equal(
+    Number((await c.read('2026-08')).issue('CAR_LIMIT_ENTRY_TOO_MUCH')?.amount),
+    40 * M
+  );
 });
 
 test('issue 381: closes', async (t) => {

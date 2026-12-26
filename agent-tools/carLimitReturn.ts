@@ -137,7 +137,7 @@ export const returnOf = (c: CountedIn) => c.enteredIn ?? c.period;
 const endedBefore = (period: string, p: Span) =>
   vatPeriod(period).toDate < p.fromDate;
 const total = (entries: CarEntry[]) =>
-  entries.reduce((n, e) => n + e.amount, ZERO);
+  entries.reduce((n, e) => n + e.dong, ZERO);
 
 /** Whether an answer still fits its bill; null: the bill is gone. */
 export async function answerHolds(
@@ -286,7 +286,11 @@ export async function carLimitsOn(
           .filter((x) => !upTo || vatPeriod(x.period).fromDate <= upTo.toDate)
           .pop()?.amount ?? a.amount
       )!;
-    const shown = (e: CarEntry) => ({ ...e, amount: formatUnits(e.amount) });
+    const shown = ({ name, date, dong }: CarEntry) => ({
+      name,
+      date,
+      amount: formatUnits(dong),
+    });
     out.bills.push({
       bill,
       period: a.period,
