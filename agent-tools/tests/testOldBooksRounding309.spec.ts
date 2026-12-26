@@ -144,10 +144,7 @@ test('309 rounding: the journal’s totals, rounded, are the old figures', async
   t.ok(partsIn(more).includes('6422 debit: -0.80, none, -1.20'));
 
   const cut = await compare(sheet('2000500', '2000000'));
-  t.ok(
-    partsIn(cut).includes('6422 debit: -0.80, none, 0.80'),
-    'cut off, not rounded: not named either'
-  );
+  t.equal(cut.outcome, 'MATCHES', 'cut off to the amount that is here too');
 
   const exact = await compare(
     right.replace('4500,', '4500.5,').replace(',5000,,,500,', ',5000.5,,,500,')
@@ -226,6 +223,21 @@ test('309 rounding: an opening balance counts for the closing one', (t) => {
       accounts: ['1111'],
     }
   );
+  t.end();
+});
+
+test('309 rounding: a total that was cut off isn’t named', (t) => {
+  // 1.6 in the journal, twice 0.8: here 2, cut off 1, and rounded it is 2.
+  const r = rounded(
+    '1111,Tiền mặt,5000,,,1,4999,\n4111,Vốn góp,,5000,,,,5000',
+    [
+      ['1111', '5000', '2'],
+      ['4111', '-5000', '0'],
+    ],
+    [['1111', '0.6']]
+  );
+  t.equal(r.outcome, 'DOES_NOT_MATCH');
+  t.deepEqual(r.parts, ['1111 credit none 1.00', '1111 closing none -1.00']);
   t.end();
 });
 
