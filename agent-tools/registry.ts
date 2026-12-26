@@ -50,6 +50,10 @@ import {
   importOpeningBalancesTool,
 } from './tools/trialBalanceImports';
 import {
+  compareOldTrialBalanceTool,
+  getOldTrialBalanceComparisonTool,
+} from './tools/oldBooks';
+import {
   importPurchaseInvoicesTool,
   importSalesInvoicesTool,
 } from './tools/vatInvoiceImports';
@@ -875,6 +879,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     importChartFromTrialBalanceTool,
     importOpeningBalancesTool,
     createDraftOpeningFromTt200Tool,
+    compareOldTrialBalanceTool,
+    getOldTrialBalanceComparisonTool,
     importSalesInvoicesTool,
     importPurchaseInvoicesTool,
   ].map((t) => [t.name, t])

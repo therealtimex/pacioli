@@ -7,7 +7,7 @@ import { ModelNameEnum } from 'models/types';
 import { OPENING_ENTRY_TYPE } from 'reports/statements/ledger';
 import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
 import { JOURNAL_ENTRY } from '../helpers';
-import { codeOfAccountName } from '../imports/accounts';
+import { codeOfAccountName, loadForeignAccounts } from '../imports/accounts';
 import { findImportSource } from '../imports/records';
 import { AGENT_TOOL_CALL, rowToRecord } from '../store';
 import { TT200_OPENING_SOURCE } from '../tools/tt200Opening';
@@ -22,6 +22,14 @@ export interface OpeningBooks {
   movesLost: boolean;
   /** Postings before the opening day: they count in `balances`. */
   before: { rows: number; first: string } | null;
+  /** Its accounts in another currency that have a balance, in that one. */
+  foreign: ForeignBalance[];
+}
+export interface ForeignBalance {
+  code: string;
+  currency: string;
+  /** Debit positive. */
+  foreign: Units;
 }
 
 interface AccountRow {
@@ -72,6 +80,7 @@ export async function openingBooks(
   const opens = new Set(entries.map((e) => e.name));
 
   const own = new Map<string, Units>();
+  const inForeign = new Map<string, Units>();
   const before = { rows: 0, first: day };
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
@@ -79,6 +88,8 @@ export async function openingBooks(
       'date',
       'debit',
       'credit',
+      'foreignDebit',
+      'foreignCredit',
       'referenceType',
       'referenceName',
     ],
@@ -96,6 +107,10 @@ export async function openingBooks(
     }
     const n = (parseUnits(r.debit) ?? ZERO) - (parseUnits(r.credit) ?? ZERO);
     own.set(r.account, (own.get(r.account) ?? ZERO) + n);
+    const f =
+      (parseUnits(r.foreignDebit ?? '0') ?? ZERO) -
+      (parseUnits(r.foreignCredit ?? '0') ?? ZERO);
+    inForeign.set(r.account, (inForeign.get(r.account) ?? ZERO) + f);
   }
 
   const accounts = await accountsOf(fyo);
@@ -138,8 +153,15 @@ export async function openingBooks(
       balances.get(label(a)!)!.net += n;
     }
   }
+  const foreign: ForeignBalance[] = [];
+  for (const [name, currency] of await loadForeignAccounts(fyo)) {
+    const n = inForeign.get(name) ?? ZERO;
+    if (n !== ZERO || (own.get(name) ?? ZERO) !== ZERO)
+      foreign.push({ code: label(byName.get(name)!)!, currency, foreign: n });
+  }
   return {
     entries,
+    foreign,
     balances: [...balances.values()],
     ...(await movesOf(fyo, opens)),
     before: before.rows ? before : null,

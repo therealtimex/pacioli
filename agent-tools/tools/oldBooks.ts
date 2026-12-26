@@ -1,0 +1,126 @@
+/**
+ * Issue 309: do the imported books match the old trial balance?
+ *
+ * - compare_old_trial_balance: compares, and keeps the result with the file.
+ * - get_old_trial_balance_comparison: a kept one, and what changed since.
+ *
+ * Neither corrects, drafts or posts anything (agent-tools/oldBooks).
+ */
+import {
+  getComparison,
+  keepComparison,
+  listComparisons,
+  OLD_BOOKS_COMPARISON,
+} from '../oldBooks/comparisons';
+import { sha256Of } from '../sources/store';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { MAX_IMPORT_CONTENT } from './imports';
+
+const compareInput = s.object({
+  ...writeFields,
+  openingDay: s.date(
+    'The first day of the books in Pacioli, the date of the opening entry (e.g. 2027-01-01 for an old trial balance that closes on 2026-12-31).'
+  ),
+  trialBalance: s.string({
+    max: MAX_IMPORT_CONTENT,
+    description:
+      'The old trial balance (Bảng cân đối số phát sinh) as CSV text, exported from the old books, with its title rows: they are kept and shown. Columns in order: account code, account name, opening Dr, opening Cr, period Dr, period Cr, closing Dr, closing Cr. Amounts plain decimals with "." (no thousands separators). Convert an .xlsx sheet with `yarn xlsx:csv`. Give it as it is: never add, leave out or correct a row.',
+  }),
+  delimiter: s.optional(
+    s.string({ min: 1, max: 1, description: 'Field delimiter (default ",").' })
+  ),
+  fileName: s.string({
+    max: 200,
+    description:
+      'The file\'s own name, e.g. "CDSPS 2026.csv": the owner sees it.',
+  }),
+  foreignBalances: s.optional(
+    s.array(
+      s.object({
+        code: s.string({
+          max: 40,
+          description: 'Code of a foreign-currency account, as in Pacioli.',
+        }),
+        currency: s.string({
+          min: 3,
+          max: 3,
+          description: "The account's currency, e.g. USD.",
+        }),
+        foreign: s.money({
+          signed: true,
+          description:
+            'Its balance in that currency in the old books at the end of the day before (positive for a debit balance).',
+        }),
+      }),
+      {
+        max: 200,
+        description:
+          'The trial balance has company-currency amounts only. An account that is left out here is listed in `foreign.notCompared`.',
+      }
+    )
+  ),
+  headingConfirmed: s.optional(
+    s.boolean(
+      'True only when the Human has said that the file is for this period and in whole amounts, after an ASK_FIRST refusal.'
+    )
+  ),
+});
+
+export const compareOldTrialBalanceTool: WriteTool = {
+  name: 'compare_old_trial_balance',
+  kind: 'write',
+  description:
+    'Compare the closing balances of the old trial balance with the balances with which the books open in Pacioli on `openingDay`, account by account, and keep the result with the file. It corrects nothing: no entry is drafted, changed or posted. The file stays in the company’s folder on this computer. `outcome`: MATCHES; MATCHES_APART_FROM_ROUNDING (every unit is explained by the rounding rule of the import; see `rounded`); DOES_NOT_MATCH. `differences`, the largest first: `old` and `pacioli` (debit positive; null: that side doesn’t have the account), `difference` (Pacioli less old), and of it `ofItRounding` and `unexplained`; `agreesWithin` names an account above it whose total agrees. Tell the Human each difference. Pacioli doesn’t know the cause of one, so say that it isn’t known; draft a correction only when the Human asks for that one, and never an entry only to make the two agree. `fileProblems`: rows that can’t be read, are listed twice, don’t add up, or have an amount and no account (`by`: by how much; for kind "sides" a row may be missing, which one can’t be known); with any of them it never matches, and the Human needs a complete file. `bothSides`: the old books have a debit and a credit there and Pacioli has the net, so what customers or suppliers paid in advance isn’t shown apart. `lastYearsResultMoved`: last year’s result is on 4211 now, and 421 agrees. `otherCodes`: what the import from Circular 200 or 132 put under another code. `notClosed`: revenue, cost and result accounts that still have a balance in the file: the old year has to be closed there first. `columnsReversed`: debit and credit are the other way round in the file. `postedBefore`: rows posted before `openingDay`, which count in Pacioli’s balances. Always say `notProven` with the result, in the Human’s language: a match shows that the figures in this file arrived, not that the old books were right. Refused, with nothing kept (details.reason): OTHER_LAYOUT, ask the Human for a file in this layout and never reorder columns by guessing; ASK_FIRST, its heading names another day or thousands; OPENING_NOT_POSTED, NO_OPENING, CODES_CHANGED, FILE_MISSING.',
+  input: compareInput,
+  // The file is kept beside the comparison: its hash is enough here.
+  logRequest: (input) => ({
+    ...input,
+    trialBalance: `sha256:${sha256Of(
+      Buffer.from(String(input.trialBalance), 'utf8')
+    )}`,
+  }),
+  async run({ fyo }, input: InferShape<typeof compareInput.shape>, call) {
+    const name = await keepComparison(fyo, {
+      day: input.openingDay,
+      fileName: input.fileName,
+      content: input.trialBalance,
+      given: {
+        delimiter: input.delimiter ?? ',',
+        foreignBalances: input.foreignBalances ?? [],
+        headingConfirmed: Boolean(input.headingConfirmed),
+      },
+      by: input.agentId,
+      callKey: call.key,
+    });
+    return {
+      result: await getComparison(fyo, name),
+      reference: { schemaName: OLD_BOOKS_COMPARISON, name },
+    };
+  },
+};
+
+const getInput = s.object({
+  comparison: s.optional(
+    s.string({
+      max: 140,
+      description: 'Its id (OBC-…), from `comparisons`. Default: the newest.',
+    })
+  ),
+});
+
+export const getOldTrialBalanceComparisonTool: ReadTool = {
+  name: 'get_old_trial_balance_comparison',
+  kind: 'read',
+  description:
+    'A kept comparison of the old trial balance with the books (compare_old_trial_balance describes its fields), as it was found on `comparedAt`, or null when there is none; and `comparisons`, the last 50, the newest first. `changedSince` says what has changed in the books up to that day since: posted, cancelled, accounts (a code or a parent) or other; when it isn’t empty, say that the result is from before that and offer to compare again. Not noticed: a change made to the company file outside Pacioli. Correct nothing for it: tell the Human each difference, and draft a correction only when the Human asks for that one. Always say `notProven` with a result. Read-only.',
+  input: getInput,
+  async run({ fyo }, input: InferShape<typeof getInput.shape>) {
+    const comparisons = await listComparisons(fyo);
+    const name = input.comparison ?? comparisons[0]?.comparison;
+    return {
+      comparison: name ? await getComparison(fyo, name) : null,
+      comparisons,
+    };
+  },
+};
