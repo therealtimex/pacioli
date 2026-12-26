@@ -12,6 +12,7 @@ import {
 } from 'models/taxFilingChoices';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
+import { formatUnits, parseUnits, ZERO } from '../decimal';
 import {
   isNew,
   LINE,
@@ -33,6 +34,7 @@ import {
 import { InferShape, s, writeFields } from '../spec';
 import type { WriteTool } from '../types';
 import { serialized } from '../writeQueue';
+import { partyStatement } from './partyStatement';
 
 const KIND = 'controlFinding' as const;
 /** How many are named after the first, of those that may be paid twice. */
@@ -93,6 +95,30 @@ async function periodOver(fyo: Fyo, day: string): Promise<Facts['taxReturn']> {
     : null;
 }
 
+/** Money with the supplier for no bill, if it is the bill's amount or more. */
+async function onAccountWith(
+  fyo: Fyo,
+  bill: { name: string; party: string }
+): Promise<Facts['onAccount']> {
+  const today = companyTodaySync(fyo);
+  const { ageing, currency } = await partyStatement(fyo, {
+    party: bill.party,
+    fromDate: today,
+    toDate: today,
+    side: 'payable',
+  });
+  // What the company owes is more than zero, what it paid ahead less.
+  const held = -(parseUnits(ageing.onAccount.store) ?? ZERO);
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['baseGrandTotal'],
+    filters: { name: bill.name },
+  })) as { baseGrandTotal: unknown }[];
+  const its = parseUnits(row?.baseGrandTotal) ?? ZERO;
+  return its > ZERO && held >= its
+    ? { amount: formatUnits(held), currency }
+    : null;
+}
+
 async function factsOf(fyo: Fyo, t: Told): Promise<Facts> {
   const f = t.finding;
   const live = f.subject.filter(
@@ -112,6 +138,7 @@ async function factsOf(fyo: Fyo, t: Told): Promise<Facts> {
       which: null,
       bank: { matched, of: live.length },
       taxReturn: null,
+      onAccount: null,
     };
   }
   const isSame =
@@ -126,6 +153,10 @@ async function factsOf(fyo: Fyo, t: Told): Promise<Facts> {
     which,
     bank: null,
     taxReturn: copy ? await periodOver(fyo, copy.date) : null,
+    onAccount:
+      copy && which?.ask === null && !which.isDraft
+        ? await onAccountWith(fyo, copy)
+        : null,
   };
 }
 

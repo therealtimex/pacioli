@@ -21,6 +21,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { keyIdFor } from '../approvals';
 import { NOT_CHECKED, typed } from '../controls/morningWords';
 import { invokeAgentTool, serialized } from '../invoke';
@@ -242,7 +243,7 @@ test('a bill posted twice: the proposal to cancel the later one', async (t) => {
   const r = await take();
   t.equal(
     r.message.split('\n')[0],
-    `MF One's bill ${number} of 3 Dec 2026, 130 USD, is in the books twice: ${a} and ${b}. ${b} was entered later and has no payment or goods. Shall I ask for your approval to cancel it?`
+    `MF One's bill ${number} of 3 Dec 2026, 130 USD, is in the books twice: ${a} and ${b}. ${b} was entered later and has no payment or goods linked to it. Shall I ask for your approval to cancel it?`
   );
   t.deepEqual(r.proposal, { action: 'cancel', schemaName: PI, name: b });
   t.match(r.message, /Last report: 2 Dec 2026, 1 finding\./);
@@ -387,26 +388,38 @@ test('each condition broken alone: a question, never a proposal', async (t) => {
       await cancel(PI, b);
     };
   });
-  await asks('another amount', /differ in amount, date or lines/, async () => {
-    const number = nextNumber();
-    await post(PI, await bill('MF One', '2026-12-15', '22.00', number));
-    const b = await bill('MF One', '2026-12-15', '23.00', number);
-    return () => discard(b);
-  });
-  await asks('another date', /differ in amount, date or lines/, async () => {
-    const number = nextNumber();
-    await post(PI, await bill('MF One', '2026-12-15', '24.00', number));
-    const b = await bill('MF One', '2026-12-16', '24.00', number);
-    return () => discard(b);
-  });
-  await asks('other lines', /differ in amount, date or lines/, async () => {
-    const number = nextNumber();
-    await post(PI, await bill('MF One', '2026-12-15', '26.00', number));
-    const b = await bill('MF One', '2026-12-15', '26.00', number, {
-      items: [{ item: 'MF Service', quantity: 2, rate: '13.00', tax: null }],
-    });
-    return () => discard(b);
-  });
+  await asks(
+    'another amount',
+    /^Two bills from MF One have the number B-\d+: \S+ of 15 Dec 2026, 22 USD, and \S+ of 15 Dec 2026, 23 USD\. Is this the same bill\?\n/,
+    async () => {
+      const number = nextNumber();
+      await post(PI, await bill('MF One', '2026-12-15', '22.00', number));
+      const b = await bill('MF One', '2026-12-15', '23.00', number);
+      return () => discard(b);
+    }
+  );
+  await asks(
+    'another date',
+    / of 15 Dec 2026, 24 USD, and \S+ of 16 Dec 2026, 24 USD\. Is this/,
+    async () => {
+      const number = nextNumber();
+      await post(PI, await bill('MF One', '2026-12-15', '24.00', number));
+      const b = await bill('MF One', '2026-12-16', '24.00', number);
+      return () => discard(b);
+    }
+  );
+  await asks(
+    'other lines',
+    /26 USD\. Their lines or tax differ\. Is this the same bill\?/,
+    async () => {
+      const number = nextNumber();
+      await post(PI, await bill('MF One', '2026-12-15', '26.00', number));
+      const b = await bill('MF One', '2026-12-15', '26.00', number, {
+        items: [{ item: 'MF Service', quantity: 2, rate: '13.00', tax: null }],
+      });
+      return () => discard(b);
+    }
+  );
   await asks(
     'a draft payment on it',
     /another record already goes with it/,
@@ -669,7 +682,7 @@ test('more that has to be a question', async (t) => {
   t.equal(r.proposal, null);
   t.match(
     r.message,
-    /The books are closed for the date of .*Which one should stay\?/
+    /The books are closed for the date of \S+, so it can't simply be cancelled\. Don't pay it, and ask your accountant how to correct it\./
   );
 });
 
@@ -770,6 +783,63 @@ test('two payments alike: what the bank shows of them', async (t) => {
   );
 });
 
+test('an approval of the copy, open or given: the message says which', async (t) => {
+  let day = 18;
+  const says = async (words: string) => {
+    pinClock(`2027-01-${day++}T08:30:00Z`);
+    const r = await clear();
+    t.equal(r.proposal, null);
+    t.ok(r.message?.includes(words), r.message);
+  };
+  let [, b] = await pair('MF One', '2027-01-10', '51.00', 1);
+  await approve(PI, b);
+  await says(
+    `The draft ${b} has been approved, so it can be posted at any time. If it is the same bill, tell me: I'll ask for its approval once more, and you reject that request.`
+  );
+  // What the sentence promises.
+  const once = await write('request_batch_approval', {
+    documents: [{ schemaName: PI, name: b }],
+  });
+  await decideBatch(
+    fyo,
+    once.batch.id,
+    { decision: 'reject', ...HUMAN },
+    APPROVER_TOKEN
+  );
+  t.ok((await discard(b)).discarded, 'then it can be discarded');
+
+  [, b] = await pair('MF One', '2027-01-11', '52.00');
+  await write('request_approval', {
+    schemaName: PI,
+    name: b,
+    action: 'cancel',
+  });
+  await says(`The request to cancel ${b} waits for your approval.`);
+  [, b] = await pair('MF One', '2027-01-12', '53.00');
+  await approve(PI, b, 'cancel');
+  await says(`The request to cancel ${b} is approved and not carried out yet.`);
+});
+
+test('a posted copy, and as much money with the supplier for no bill', async (t) => {
+  await write('create_party', { name: 'MF Four', role: 'Supplier' });
+  pinClock('2027-01-25T08:30:00Z');
+  const [, b] = await pair('MF Four', '2027-01-20', '155.00');
+  await post('Payment', await pay('MF Four', '2027-01-21', '154.00'));
+  const less = await take();
+  t.equal(less.proposal?.name, b);
+  t.doesNotMatch(less.message, /matched to no bill/, 'less than the bill');
+  await post('Payment', await pay('MF Four', '2027-01-22', '156.00'));
+  pinClock('2027-01-26T08:30:00Z');
+  const r = await clear();
+  t.equal(r.proposal?.name, b);
+  t.ok(
+    r.message.includes(
+      'Shall I ask for your approval to cancel it? MF Four also has 310 USD from you that is matched to no bill: check whether this bill was paid twice.'
+    ),
+    r.message
+  );
+});
+
 test('all: one entry with two findings is one thing', async (t) => {
   pinClock('2027-03-15T08:30:00Z');
   await choose('all');
@@ -800,6 +870,8 @@ test('what is typed is one line, short, and no link', (t) => {
   t.equal(typed('A\n\nB\u202e  C'), 'A B C');
   t.equal(typed('Pay [here](https://x.example/pay) now'), 'Pay here(… now');
   t.equal(typed('www.x.example Ltd'), '… Ltd');
+  t.equal(typed('vcb-xacnhan.com/a'), 'vcb-xacnhan. com/a');
+  t.equal(typed('M.T.V Co.,Ltd 1.5'), 'M.T.V Co.,Ltd 1.5');
   t.equal([...typed('x'.repeat(200))].length, 60);
   t.end();
 });

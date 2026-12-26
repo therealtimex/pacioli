@@ -5,12 +5,17 @@
  * Synthetic VND company. All names, tax codes and figures are made up (rule 9).
  */
 import { withDbTransaction } from 'models/dbTransaction';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { PDFDocument } from 'pdf-lib';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool, serialized } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { setSourcesDir } from '../sources/store';
 import { setTaxFilingFrequency } from '../taxFilingFrequency';
 import {
   draftPurchaseVatInvoice,
@@ -91,7 +96,7 @@ test('in Vietnamese: the proposal, and the accountant first once the period is o
   } as Any);
   const [a, b] = await twice('123', '2026-07-03', '1000000');
   let r = await write('take_new_findings');
-  const said = `Hóa đơn 1C26TPA 123 ngày 03/07/2026 của Công ty Mẫu Thiết bị, 1.100.000 VND, được ghi sổ hai lần: ${a} và ${b}. ${b} được nhập sau, chưa có thanh toán hay hàng hóa đi kèm. Tôi gửi yêu cầu để bạn duyệt hủy nhé?`;
+  const said = `Hóa đơn 1C26TPA 123 ngày 03/07/2026 của Công ty Mẫu Thiết bị, 1.100.000 VND, được ghi sổ hai lần: ${a} và ${b}. ${b} được nhập sau, chưa có thanh toán hay hàng hóa gắn với bản này. Tôi gửi yêu cầu để bạn duyệt hủy nhé?`;
   t.equal(
     r.message,
     `${said}\nXem tất cả: Khóa sổ cuối kỳ, Phát hiện kiểm soát.`,
@@ -142,8 +147,39 @@ test('a copy with the tax that the first lacks: a question', async (t) => {
   const r = await write('take_new_findings');
   t.equal(r.proposal, null);
   t.ok(
+    r.message.includes(`Chỉ bản nháp ${b} có thuế. Nên giữ lại bản nào?`),
+    r.message
+  );
+});
+
+test('posted, and only the later one has the file: the return before either', async (t) => {
+  setSourcesDir(fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-308vn-')));
+  pinClock('2026-10-05T08:30:00+07:00');
+  await setTaxFilingFrequency(
+    fyo,
+    { stretches: [{ from: '2026-01', months: 1 }] },
+    HUMAN
+  );
+  const lines = [{ rate: '10', net: '3000000', vat: '300000' }];
+  const a = await draft({ number: '300', date: '2026-09-10', lines } as Any);
+  const b = await draft({ number: '9300', date: '2026-09-10', lines } as Any);
+  const file = await PDFDocument.create();
+  file.addPage([200, 200]);
+  await write('attach_source', {
+    schemaName: PI,
+    name: b,
+    fileName: 'bill.pdf',
+    mediaType: 'application/pdf',
+    contentBase64: Buffer.from(await file.save()).toString('base64'),
+  });
+  await post(a);
+  await post(b);
+  await fyo.db.update(PI, { name: b, invoiceNumber: '300' });
+  const r = await write('take_new_findings');
+  t.equal(r.proposal, null);
+  t.ok(
     r.message.includes(
-      `${b} được nhập sau, nhưng chỉ bản này có thuế. Nên giữ lại bản nào?`
+      `${b} được nhập sau, nhưng chỉ bản này có tệp hóa đơn này. Nên giữ lại bản nào? Nếu tờ khai thuế GTGT của tháng 09/2026 đã nộp, hãy hỏi kế toán trước khi hủy một trong hai bản.`
     ),
     r.message
   );

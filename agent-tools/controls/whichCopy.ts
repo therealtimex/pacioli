@@ -33,6 +33,8 @@ export type WhichCopy =
       isDraft?: boolean;
       /** `copyHasMore`: what only the later one has. */
       has?: 'invoiceNumber' | 'invoiceDate' | 'sourceFile' | 'tax';
+      /** `waitsForApproval`: approved, and not posted or cancelled yet. */
+      isApproved?: boolean;
     };
 
 type Row = Record<string, unknown>;
@@ -119,8 +121,15 @@ export async function hangsOn(fyo: Fyo, bill: string): Promise<boolean> {
   return false;
 }
 
-async function waitsForApproval(fyo: Fyo, bill: string): Promise<boolean> {
-  const open = ['pending', 'approved'];
+/**
+ * An open approval of it: to post a draft, or to cancel what is posted. The
+ * pending one first: rejected, it takes the approved one back too.
+ */
+async function openApproval(
+  fyo: Fyo,
+  bill: string
+): Promise<'pending' | 'approved' | null> {
+  const found = new Set<string>();
   const of = { referenceType: PI, referenceName: bill };
   const alone = await read(
     fyo,
@@ -128,8 +137,7 @@ async function waitsForApproval(fyo: Fyo, bill: string): Promise<boolean> {
     ['name', 'status', 'consumedAt'],
     of
   );
-  if (alone.some((a) => open.includes(str(a.status)) && !a.consumedAt))
-    return true;
+  for (const a of alone) if (!a.consumedAt) found.add(str(a.status));
   for (const item of await read(
     fyo,
     'AgentApprovalBatchItem',
@@ -140,9 +148,13 @@ async function waitsForApproval(fyo: Fyo, bill: string): Promise<boolean> {
     const [batch] = await read(fyo, AGENT_APPROVAL_BATCH, ['status'], {
       name: str(item.parent),
     });
-    if (batch && open.includes(str(batch.status))) return true;
+    if (batch) found.add(str(batch.status));
   }
-  return false;
+  return found.has('pending')
+    ? 'pending'
+    : found.has('approved')
+    ? 'approved'
+    : null;
 }
 
 /** The lines, without their tax; and each one's tax. */
@@ -271,8 +283,13 @@ export async function whichCopy(fyo: Fyo, f: Finding): Promise<WhichCopy> {
   if (has) return { ask: 'copyHasMore', has, ...which };
   if (str(copy.order) || str(copy.backReference))
     return { ask: 'somethingHangsOnIt', ...which };
-  if (await waitsForApproval(fyo, which.copy))
-    return { ask: 'waitsForApproval', ...which };
+  const approval = await openApproval(fyo, which.copy);
+  if (approval)
+    return {
+      ask: 'waitsForApproval',
+      isApproved: approval === 'approved',
+      ...which,
+    };
   if (await hangsOn(fyo, which.copy))
     return { ask: 'somethingHangsOnIt', ...which };
   if (!which.isDraft) {

@@ -3,7 +3,8 @@
  * sentences, every figure from the books; the agent adds nothing to it.
  *
  * A supplier's name or a bill's number is typed text, or came with a file: one
- * line, cut to a length, and nothing in it becomes a link.
+ * line, cut to a length, and nothing in it becomes a link, also not one that
+ * a chat makes of "name.com".
  */
 import type { LastReport } from '../ownerNotices';
 import { amountWords, dateWords } from '../packs/lines';
@@ -29,6 +30,7 @@ export function typed(text: unknown, most = 60): string {
       ' '
     )
     .replace(/[[\]<>`*_|]/g, '')
+    .replace(/(?<=[\p{L}\d])\.(?=\p{L}{2,})/gu, '. ')
     .replace(/\s+/g, ' ')
     .trim();
   const letters = [...line];
@@ -51,6 +53,11 @@ export interface Facts {
   bank: Bank | null;
   /** The bill's VAT or GST period is over: its return's name, and the period. */
   taxReturn: { name: 'VAT' | 'GST'; from: string; to: string } | null;
+  /**
+   * What the supplier has from the company and no bill is matched to, when it
+   * is as much as the posted copy: the bill may be paid twice.
+   */
+  onAccount: { amount: string; currency: string } | null;
 }
 
 const monthWords = (month: string, lang: TellLanguage) =>
@@ -85,43 +92,58 @@ const ONLY_IT_HAS: Record<
 /** What follows the first sentence of the same bill: remedy or question. */
 function sameBill(which: WhichCopy, lang: TellLanguage): string {
   const vi = lang === 'vi';
-  const { copy = '', stays = '' } = which;
+  const { copy = '' } = which;
   if (which.ask === null)
     return which.isDraft
       ? vi
         ? 'Tôi xóa bản nháp nhé?'
         : 'Shall I discard the draft?'
       : vi
-      ? `${copy} được nhập sau, chưa có thanh toán hay hàng hóa đi kèm. Tôi gửi yêu cầu để bạn duyệt hủy nhé?`
-      : `${copy} was entered later and has no payment or goods. Shall I ask for your approval to cancel it?`;
+      ? `${copy} được nhập sau, chưa có thanh toán hay hàng hóa gắn với bản này. Tôi gửi yêu cầu để bạn duyệt hủy nhé?`
+      : `${copy} was entered later and has no payment or goods linked to it. Shall I ask for your approval to cancel it?`;
   const stay = vi ? 'Nên giữ lại bản nào?' : 'Which one should stay?';
+  const { isDraft } = which;
   switch (which.ask) {
-    case 'copyHasMore':
-      return vi
-        ? `${copy} được nhập sau, nhưng chỉ bản này có ${
-            ONLY_IT_HAS[which.has!].vi
-          }. ${stay}`
-        : `${copy} was entered later, but only it has ${
-            ONLY_IT_HAS[which.has!].en
-          }. ${stay}`;
-    case 'waitsForApproval':
-      return which.isDraft
+    case 'copyHasMore': {
+      const has = ONLY_IT_HAS[which.has!][lang];
+      return isDraft
         ? vi
+          ? `Chỉ bản nháp ${copy} có ${has}. ${stay}`
+          : `The draft ${copy} is the only one with ${has}. ${stay}`
+        : vi
+        ? `${copy} được nhập sau, nhưng chỉ bản này có ${has}. ${stay}`
+        : `${copy} was entered later, but only it has ${has}. ${stay}`;
+    }
+    case 'waitsForApproval':
+      if (isDraft)
+        return which.isApproved
+          ? // An approved draft can't be discarded: asked for again, and
+            // rejected, it can (agent-tools/lapse.ts, wayToFree).
+            vi
+            ? `Bản nháp ${copy} đã được duyệt, nên có thể được ghi sổ bất cứ lúc nào. Nếu đây là cùng một hóa đơn, hãy cho tôi biết: tôi sẽ gửi lại yêu cầu duyệt để bạn từ chối.`
+            : `The draft ${copy} has been approved, so it can be posted at any time. If it is the same bill, tell me: I'll ask for its approval once more, and you reject that request.`
+          : vi
           ? `Bản nháp ${copy} đang chờ bạn duyệt. Nếu đây là cùng một hóa đơn, hãy từ chối bản nháp đó.`
-          : `The draft ${copy} waits for your approval. If it is the same bill, reject it.`
-        : stay;
+          : `The draft ${copy} waits for your approval. If it is the same bill, reject it.`;
+      return which.isApproved
+        ? vi
+          ? `Yêu cầu hủy ${copy} đã được duyệt nhưng chưa thực hiện.`
+          : `The request to cancel ${copy} is approved and not carried out yet.`
+        : vi
+        ? `Yêu cầu hủy ${copy} đang chờ bạn duyệt.`
+        : `The request to cancel ${copy} waits for your approval.`;
     case 'somethingHangsOnIt':
-      return vi
+      return isDraft
+        ? vi
+          ? `Đã có chứng từ khác gắn với bản nháp ${copy}. ${stay}`
+          : `Another record already goes with the draft ${copy}. ${stay}`
+        : vi
         ? `${copy} được nhập sau, nhưng đã có chứng từ khác gắn với bản này. ${stay}`
         : `${copy} was entered later, but another record already goes with it. ${stay}`;
     case 'periodClosed':
       return vi
-        ? `Kỳ của ${copy} đã khóa sổ. ${stay}`
-        : `The books are closed for the date of ${copy}. ${stay}`;
-    case 'notTheSame':
-      return vi
-        ? `Số tiền, ngày hoặc các dòng của ${stays} và ${copy} khác nhau. Có phải là cùng một hóa đơn không?`
-        : `${stays} and ${copy} differ in amount, date or lines. Is this the same bill?`;
+        ? `Kỳ của ${copy} đã khóa sổ nên không thể hủy ngay. Đừng thanh toán hóa đơn này và hãy hỏi kế toán cách điều chỉnh.`
+        : `The books are closed for the date of ${copy}, so it can't simply be cancelled. Don't pay it, and ask your accountant how to correct it.`;
     case 'twoSuppliers':
       return vi
         ? 'Hai bản thuộc hai hồ sơ nhà cung cấp có cùng mã số thuế. Có phải là cùng một nhà cung cấp không?'
@@ -129,6 +151,39 @@ function sameBill(which: WhichCopy, lang: TellLanguage): string {
     default:
       return stay;
   }
+}
+
+type Live = Finding['subject'][number];
+/** One number on two bills that differ: maybe the supplier began again at 1. */
+function sameNumber(
+  live: Live[],
+  which: WhichCopy,
+  supplier: string,
+  number: string,
+  lang: TellLanguage
+): string {
+  const vi = lang === 'vi';
+  const [a, b] = [...live].sort(
+    (x, y) => Number(y.name === which.stays) - Number(x.name === which.stays)
+  );
+  const one = (s: Live) =>
+    `${s.name} ${vi ? 'ngày' : 'of'} ${dateWords(s.date, lang)}, ${amountWords(
+      s.amount,
+      lang
+    )} ${s.currency}`;
+  const but =
+    a.date === b.date && a.amount === b.amount && a.currency === b.currency
+      ? vi
+        ? ' Các dòng hàng hoặc thuế khác nhau.'
+        : ' Their lines or tax differ.'
+      : '';
+  return vi
+    ? `Hai hóa đơn của ${supplier} có cùng số${number}: ${one(a)}, và ${one(
+        b
+      )}.${but} Có phải là cùng một hóa đơn không?`
+    : `Two bills from ${supplier} have the ${
+        number ? `number${number}` : 'same number'
+      }: ${one(a)}, and ${one(b)}.${but} Is this the same bill?`;
 }
 
 const liveOf = (f: Finding) =>
@@ -237,7 +292,9 @@ function firstWords(t: Told, facts: Facts, lang: TellLanguage): string {
       const bank =
         matched === of
           ? vi
-            ? 'Sao kê ngân hàng có tất cả các khoản này.'
+            ? of === 2
+              ? 'Sao kê ngân hàng có cả hai khoản.'
+              : 'Sao kê ngân hàng có tất cả các khoản này.'
             : of === 2
             ? 'The bank shows both.'
             : 'The bank shows all of them.'
@@ -263,6 +320,8 @@ function firstWords(t: Told, facts: Facts, lang: TellLanguage): string {
     case LINE.sameBillPosted:
     case LINE.sameBillDraft: {
       const which = facts.which!;
+      if (which.ask === 'notTheSame')
+        return sameNumber(live, which, supplier, number, lang);
       const first = live.find((s) => s.name === which.stays) ?? live[0];
       const on = dateWords(first.date, lang);
       const both = which.copy
@@ -283,7 +342,12 @@ function firstWords(t: Told, facts: Facts, lang: TellLanguage): string {
         : `${supplier}'s bill${number} of ${on}, ${money(first)}, is ${
             isPosted ? 'in the books' : 'entered'
           } ${twice ? 'twice' : `${live.length} times`}: ${both}.`;
-      const r = which.ask === null && !which.isDraft ? facts.taxReturn : null;
+      // Kept, the later one, the earlier is the one that is cancelled.
+      const isEither = which.ask === 'copyHasMore';
+      const r =
+        (which.ask === null || isEither) && !which.isDraft
+          ? facts.taxReturn
+          : null;
       const ask = !r
         ? ''
         : vi
@@ -291,13 +355,27 @@ function firstWords(t: Told, facts: Facts, lang: TellLanguage): string {
             r.from,
             r.to,
             lang
-          )} đã nộp, hãy hỏi kế toán trước khi hủy.`
+          )} đã nộp, hãy hỏi kế toán trước khi hủy${
+            isEither ? ' một trong hai bản' : ''
+          }.`
         : ` If the ${r.name} return for ${periodWords(
             r.from,
             r.to,
             lang
-          )} is filed, ask your accountant before you cancel it.`;
-      return `${said} ${sameBill(which, lang)}${ask}`;
+          )} is filed, ask your accountant before ${
+            isEither ? 'one of them is cancelled' : 'you cancel it'
+          }.`;
+      const had = which.ask === null ? facts.onAccount : null;
+      const paid = !had
+        ? ''
+        : vi
+        ? ` Ngoài ra, ${supplier} đang giữ ${money(
+            had
+          )} của bạn chưa khớp với hóa đơn nào: hãy kiểm tra xem hóa đơn này có bị thanh toán hai lần không.`
+        : ` ${supplier} also has ${money(
+            had
+          )} from you that is matched to no bill: check whether this bill was paid twice.`;
+      return `${said} ${sameBill(which, lang)}${ask}${paid}`;
     }
     case LINE.billsAlikePosted:
     case LINE.billsAlikeDraft:
@@ -356,7 +434,7 @@ const KINDS: { is: (t: Told) => boolean; en: [string, string]; vi: string }[] =
     {
       is: (t) => t.line === LINE.paymentsAlike,
       en: ['payment that may be made twice', 'payments that may be made twice'],
-      vi: 'khoản có thể đã chi hai lần',
+      vi: 'khoản thanh toán có thể đã chi hai lần',
     },
     {
       is: (t) => t.line === LINE.priceRise,
