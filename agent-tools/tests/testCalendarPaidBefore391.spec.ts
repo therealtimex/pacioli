@@ -109,6 +109,15 @@ const company = async (from: string, months: number) => {
             [Number(o.amount) / T, Number(o.unpaid) / T],
           ])
       ),
+      /** By the return, where the text names VAT that customs isn't paid for. */
+      customs: Object.fromEntries(
+        cal.obligations
+          .filter((o: Any) => /that customs isn't paid for/.test(o.ask ?? ''))
+          .map((o: Any) => [
+            o.id.replace('vn-vat-', ''),
+            Number(o.importVat.byTheReturn) / T,
+          ])
+      ),
       contractors: cal.obligations
         .filter((o: Any) => o.queue === 'vn-fct')
         .reduce((n: number, o: Any) => n + Number(o.unpaid) / T, 0),
@@ -146,6 +155,7 @@ test('391: VAT paid before the first listed period', async (t) => {
       contractors: 0,
       overpaid: 0,
       ties: true,
+      customs: {},
       stated: [],
       asks: [],
       paidBy: [],
@@ -319,7 +329,8 @@ test('391: a period’s [22] is the credit of the one before', async (t) => {
         ['1331', 50],
         ['33312', -50],
       ],
-      70,
+      // Customs is never paid, so it can't be deducted yet (issue 403).
+      120,
     ],
   ] as [string, Row[], number][])
     for (const day of ['2026-10-10', '2026-11-10']) {
@@ -332,6 +343,12 @@ test('391: a period’s [22] is the credit of the one before', async (t) => {
         [r.vat['2026-10'], r.overpaid, r.ties],
         [[right, right], 0, true],
         `${name}, on ${day}`
+      );
+      // Its 50 is named, and what is to pay if it could be deducted: 70.
+      t.equal(
+        r.customs['2026-10'],
+        name === 'VAT at customs' ? 70 : undefined,
+        `${name}, on ${day}: the return's own amount`
       );
     }
 

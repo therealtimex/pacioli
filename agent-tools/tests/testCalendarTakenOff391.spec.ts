@@ -205,6 +205,24 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
 };
 
 const LATER = '2026-09-20';
+/**
+ * VAT on imports that customs is never paid for (issue 403): it is in no
+ * amount to pay yet, and the return's own [22] has it, as the company's own.
+ * Taken for a contractor's it would be in neither, with the same amount due.
+ */
+const importNamed = (
+  cal: Awaited<ReturnType<Book['calendar']>>,
+  vat: number,
+  byReturn: number
+) => {
+  const ask = cal.ask('2026-10');
+  return [
+    `[22] of Pacioli's return has ${vat}000.00 of VAT on imports (33312) that customs isn't paid for by the books.`,
+    `By Pacioli's return ${
+      byReturn > 0 ? `${byReturn}000.00 đồng` : 'nothing'
+    } is to pay.`,
+  ].every((x) => ask.includes(x));
+};
 /** To pay for October, with a true credit of 100 unless said otherwise. */
 const CASES: [
   what: string,
@@ -879,7 +897,7 @@ const CASES: [
   ],
   [
     'VAT on imports, and what was withheld is not booked',
-    -240,
+    80,
     async (c) => {
       await c.withhold('2026-08-10');
       await c.unnamed('2026-09-05', 320, '33312');
@@ -948,6 +966,8 @@ test('391: a contractor’s VAT taken off 1331 again', async (t) => {
     await run(c);
     const cal = await c.calendar();
     t.equal(cal.due('2026-10'), due, what);
+    if (/^VAT on imports/.test(what))
+      t.ok(importNamed(cal, 320, -240), `${what}: it is named`);
     // More off 1331 than the credit: the tie is off by it, as before.
     if (!/more than the credit/.test(what)) t.ok(cal.ties, `${what}: it ties`);
     t.deepEqual(
@@ -1764,9 +1784,10 @@ test('391: a link to a contractor’s bill with VAT on imports', async (t) => {
     const cal = await c.calendar();
     t.deepEqual(
       [cal.due('2026-10'), asked(cal)],
-      [on ? 20 : 140, []],
+      [on ? 80 : 140, []],
       `${on ? 'on' : 'off'}, against 33312: the company’s own`
     );
+    if (on) t.ok(importNamed(cal, 60, 20), 'and it is named');
     await closeAll();
   }
 });
@@ -2074,13 +2095,13 @@ test('391: whose it is by its lines, its links and its amount', async (t) => {
     // Against another tax, it is the company's own.
     [
       'on, VAT on imports, and the amount is what was withheld',
-      -240,
+      80,
       [],
       async (c) => c.post('2026-08-12', from33312, await c.plain('NCC')),
     ],
     [
       'on, VAT on imports, and the same amount is withheld later',
-      -240,
+      80,
       [],
       async (c) => {
         await c.post('2026-08-08', from33312, await c.plain('NCC'));
@@ -2176,6 +2197,8 @@ test('391: whose it is by its lines, its links and its amount', async (t) => {
     const c = await withLinks(withheld);
     await post(c);
     const cal = await c.calendar();
+    if (/^on, VAT on imports/.test(what))
+      t.ok(importNamed(cal, 320, -240), `${what}: it is named`);
     t.deepEqual(
       [
         cal.due('2026-10'),
