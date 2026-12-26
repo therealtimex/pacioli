@@ -101,7 +101,7 @@ export function invokeWhatIfForTest(
   return invokeKnownTool(fyo, tool, rawInput);
 }
 
-function invokeKnownTool(
+async function invokeKnownTool(
   fyo: Fyo,
   tool: AgentTool,
   rawInput: unknown
@@ -113,6 +113,10 @@ function invokeKnownTool(
   if (!input || issues.length) {
     throw validationError(issues);
   }
+  const before =
+    tool.kind === 'write' && tool.readFirst
+      ? await tool.readFirst(contextFor(fyo), input)
+      : undefined;
 
   return serialized(async () => {
     if (tool.scope === 'whatif') {
@@ -138,7 +142,7 @@ function invokeKnownTool(
     if (tool.kind === 'write') refuseReadOnlyCopy(await companyCopy(fyo));
     // Issue 378: what the call reads is kept for the rest of it while
     // nothing is written (models/requestReads.ts).
-    return inOneRequest(fyo, () => invokeParsed(fyo, tool, input));
+    return inOneRequest(fyo, () => invokeParsed(fyo, tool, input, before));
   });
 }
 
@@ -146,7 +150,8 @@ function invokeKnownTool(
 async function invokeParsed(
   fyo: Fyo,
   tool: AgentTool,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  before?: unknown
 ): Promise<InvokeResult> {
   const ctx = contextFor(fyo);
   if (tool.kind === 'read') {
@@ -198,7 +203,7 @@ async function invokeParsed(
   }
 
   try {
-    const outcome = await tool.run(ctx, input, begun.handle);
+    const outcome = await tool.run(ctx, input, begun.handle, before);
     await ctx.store.complete(key, outcome.result, outcome.reference);
     return {
       tool: tool.name,

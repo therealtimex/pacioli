@@ -30,8 +30,21 @@ export interface ReadTool extends BaseTool {
 
 export interface WriteTool extends BaseTool {
   kind: 'write';
+  /**
+   * Issue 308: a long read for this write. It runs before the write has its
+   * turn of the company's queue and takes its own turns (`serialized`), so that
+   * others get theirs in between. What it gives can be old by then: `run` gets
+   * it as `before`, and asks again what it relies on.
+   */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  run(ctx: ToolContext, input: any, call: CallHandle): Promise<WriteOutcome>;
+  readFirst?(ctx: ToolContext, input: any): Promise<unknown>;
+  run(
+    ctx: ToolContext,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    input: any,
+    call: CallHandle,
+    before?: unknown
+  ): Promise<WriteOutcome>;
   /**
    * What the tool-call log keeps of the request, when not all of it
    * (import_payroll_run, #39: a payroll sheet is kept as its hash, so

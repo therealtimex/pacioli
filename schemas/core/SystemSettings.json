@@ -159,6 +159,14 @@
       "hidden": true
     },
     {
+      "fieldname": "tellOwner",
+      "label": "Tell The Owner",
+      "fieldtype": "Data",
+      "description": "Which new control findings the owner is told of in the morning, and in which language (issue 308), as JSON. Unset: none. Only the owner's act writes it.",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "minAppVersion",
       "label": "Oldest Pacioli",
       "fieldtype": "Data",

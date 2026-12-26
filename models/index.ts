@@ -14,6 +14,7 @@ import {
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
 import { OldBooksComparison } from './baseModels/OldBooksComparison/OldBooksComparison';
+import { OwnerNotice } from './baseModels/OwnerNotice/OwnerNotice';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
 import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
@@ -103,6 +104,7 @@ export const models = {
   ControlFindingAnswer,
   ControlSignOff,
   OldBooksComparison,
+  OwnerNotice,
   FixedAssetMatch,
   PurchasePaymentAnswer,
   InvoiceNowFile,

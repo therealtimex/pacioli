@@ -1,0 +1,89 @@
+{
+  "name": "OwnerNotice",
+  "label": "Owner Notice",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Notice Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "key",
+      "label": "Key",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "rule",
+      "label": "Rule",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "documents",
+      "label": "Documents",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "report",
+      "label": "Report",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "place",
+      "label": "Place In It",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "givenAt",
+      "label": "Given At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "givenTo",
+      "label": "Given To",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "toldAt",
+      "label": "Told At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "figures",
+      "label": "Figures",
+      "fieldtype": "Text",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["kind", "state", "report"],
+  "keywordFields": ["name", "report"]
+}
