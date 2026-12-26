@@ -2588,7 +2588,7 @@ export default language({
     'oldBooks.col.old':
       'Old books',
     'oldBooks.col.difference':
-      'Difference',
+      'Pacioli less old books',
     'oldBooks.notThere':
       'not there',
     'oldBooks.within':

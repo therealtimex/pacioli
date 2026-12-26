@@ -2760,7 +2760,7 @@ export default language({
     'oldBooks.col.old':
       'Stare księgi',
     'oldBooks.col.difference':
-      'Różnica',
+      'Pacioli minus stare księgi',
     'oldBooks.notThere':
       'brak',
     'oldBooks.within':

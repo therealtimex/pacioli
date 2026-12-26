@@ -2516,7 +2516,7 @@ export default language({
     'oldBooks.col.old':
       'Sổ cũ',
     'oldBooks.col.difference':
-      'Chênh lệch',
+      'Pacioli trừ sổ cũ',
     'oldBooks.notThere':
       'không có',
     'oldBooks.within':

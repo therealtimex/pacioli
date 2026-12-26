@@ -136,6 +136,14 @@ test('309: a match says what it doesn’t show', async (t) => {
 
 test('309: differences, what is wrong in the file, and out of date', async (t) => {
   const page = await section(oldBooksOf(OLD_BOOKS_DIFFERS, OLD_BOOKS_MATCHES));
+  t.deepEqual(
+    allNodes(page.one('old-books-differences')!)
+      .filter((n) => n.tag === 'th')
+      .map(flat)
+      .slice(-3),
+    ['Old books', 'Pacioli', 'Pacioli less old books'],
+    'which way round the difference is'
+  );
   t.deepEqual(cells(page.one('old-books-differences')!), [
     ['242 - Chi phí trả trước', 'not there', '30,000,000 Dr', '30,000,000 Dr'],
     [
