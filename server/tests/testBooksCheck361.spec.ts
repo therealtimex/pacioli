@@ -57,11 +57,29 @@ async function start(at = path.join(newDir(), 'pacioli.books.db')) {
   });
 }
 const newDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-check-'));
+/** As an act: while another one runs nothing may read the books beside it. */
+const inTurn = <T>(work: () => Promise<T>): Promise<T> =>
+  runInCompany(companyById('main')!, () => serialized(work));
+/** An act that has begun, and goes on until `ends`. */
+async function longAct() {
+  let ends: () => void = () => undefined;
+  let over = Promise.resolve();
+  await new Promise<void>((begun) => {
+    over = inTurn(
+      () =>
+        new Promise<void>((done) => {
+          ends = done;
+          begun();
+        })
+    );
+  });
+  return { ends, over };
+}
 async function stop() {
   const fyo = running && companyFyo();
   // Another program changed this file: the harness would say so too.
   if (fyo)
-    for (const { rule } of await booksProblems(fyo))
+    for (const { rule } of await inTurn(() => booksProblems(fyo)))
       exemptBooksRule(fyo, rule, 'changed by another program on purpose');
   await running?.close();
   running = null;
@@ -191,16 +209,13 @@ test('361: never on: nothing is kept, compared or said', async (t) => {
   t.notOk('booksChanged' in (await status()), 'no mark');
   // Nobody waits for the daily look: it doesn't touch such a company's file.
   await start(file);
-  let ends: () => void = () => undefined;
-  const busy = runInCompany(companyById('main')!, () =>
-    serialized(() => new Promise<void>((done) => (ends = done)))
-  );
+  const busy = await longAct();
   const looked = await Promise.race([
     lookForDueChecks().then(() => 'looked'),
     new Promise((done) => setTimeout(done, 1000, 'it waits for the act')),
   ]);
-  ends();
-  await busy;
+  busy.ends();
+  await busy.over;
   t.equal(looked, 'looked');
   t.match((await asAgent()).say, /doesn't record changes .* isn't known/);
   t.deepEqual(refusal(await doIt('off')), [409, 'ALREADY_OFF']);
@@ -263,9 +278,11 @@ test('361: on, and a check that finds nothing', async (t) => {
     409,
     'CLEAN',
   ]);
-  const log = (await companyFyo()!.db.getAllRaw('ApproverAction', {
-    fields: ['action'],
-  })) as { action: string }[];
+  const log = (await inTurn(() =>
+    companyFyo()!.db.getAllRaw('ApproverAction', {
+      fields: ['action'],
+    })
+  )) as { action: string }[];
   t.equal(
     log.filter((l) => l.action.startsWith('ledger_record')).length,
     1,
@@ -1008,17 +1025,14 @@ test('361: the check reads only in the company’s queue', async (t) => {
   }
   const before = await page();
   // An act that goes on: nothing is read while it does.
-  let ends: () => void = () => undefined;
-  const act = runInCompany(company, () =>
-    serialized(() => new Promise<void>((done) => (ends = done)))
-  );
+  const act = await longAct();
   const run = runInCompany(company, () => runBooksCheck(fyo));
   let ended = false;
   void run.then(() => (ended = true));
   await new Promise((done) => setTimeout(done, 150));
   t.notOk(ended, 'it waits for the act');
-  ends();
-  await Promise.all([act, run]);
+  act.ends();
+  await Promise.all([act.over, run]);
   // Begun by an act that isn't over yet: its places come after that act.
   let begun: Promise<void> | null = null;
   await runInCompany(company, () =>
