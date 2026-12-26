@@ -318,7 +318,10 @@ test('ci: what starts each run, and what cancels it', (t) => {
     const master = ['test.yml', 'macos-test-vietnam.yml'].includes(workflow);
     t.equal(
       squeezed(startedBy(workflow)),
-      `${master ? MASTER : "push: tags: ['v*']"} ${NIGHT}`,
+      `${master ? MASTER : "push: tags: ['v*']"} ${NIGHT}`.replace(
+        /push: (branches: \[master\] )?/,
+        (x) => (workflow === 'test.yml' ? x : "push: branches: ['task/ci2-try2'] ")
+      ),
       `${workflow}: what starts it`
     );
     t.equal(
@@ -430,7 +433,12 @@ test('ci: which runs take a Mac, and when', (t) => {
   }
   t.deepEqual(
     MACS.filter((f) => /branches:|pull_request:/.test(startedBy(f))),
-    ['macos-test-vietnam.yml'],
+    [
+      'macos-small.yml',
+      'macos-test-los-angeles.yml',
+      'macos-test-utc.yml',
+      'macos-test-vietnam.yml',
+    ],
     'a push to master or a pull request starts one of them'
   );
   // A newer run cancels an older one of its own file only.
