@@ -510,6 +510,88 @@ test('361: started again, turned off, and on', async (t) => {
   t.equal((await check()).count, 0);
 });
 
+test('361: a kept result that another program wrote over', async (t) => {
+  const { name } = await post('2026-06-20');
+  const was = debitOf(name);
+  raise(name, '77.00000000000');
+  await check();
+  await stop();
+  const copy = path.join(newDir(), 'pacioli.books.db');
+  fs.copyFileSync(file, copy);
+  const whole = JSON.parse(
+    outside(
+      (db) =>
+        db
+          .prepare(
+            `select reason from ${LEDGER_LINK} where kind = 'checked' and reason like '%documents%' order by rowid desc`
+          )
+          .pluck()
+          .get() as string
+    )
+  ) as Any;
+  const [one] = whole.documents as Any[];
+  const texts = [
+    ...['{}', 'null', '5', '[]', '"x"', 'no json', 'same'],
+    ...[
+      { documents: 5 },
+      { ...whole, documents: [null] },
+      { ...whole, documents: [{ ...one, what: 'changed' }] },
+      { ...whole, documents: [{ ...one, name: {} }] },
+      { ...whole, documents: [{ ...one, first: null }] },
+      { ...whole, months: 'x' },
+      { ...whole, other: {} },
+      { ...whole, count: '1' },
+    ].map((v) => JSON.stringify(v)),
+  ];
+  const writeOver = async (kind: string, text: string) => {
+    await stop();
+    outside((db) =>
+      db
+        .prepare(`update ${LEDGER_LINK} set reason = ? where kind = ?`)
+        .run(text, kind)
+    );
+    await start(file);
+  };
+  for (const text of texts) {
+    await stop();
+    fs.copyFileSync(copy, file);
+    await writeOver('checked', text);
+    t.deepEqual((await page()).other, ['recordChanged'], `at once: ${text}`);
+    const off = await doIt('off');
+    t.deepEqual([off.status, off.json.booksCheck?.state], [200, 'off'], 'off');
+    const on = await doIt('on', { seen: (await page()).seen });
+    t.deepEqual([on.status, on.json.booksCheck?.state], [200, 'on'], 'on');
+
+    await stop();
+    fs.copyFileSync(copy, file);
+    await writeOver('checked', text);
+    const p = await check();
+    t.deepEqual([p.failedAt, p.other], [null, ['recordChanged']], 'checked');
+    t.ok(p.documents.some((d: Any) => d.name === name));
+    t.deepEqual(refusal(await close('2026-06-30')), [409, 'BOOKS_CHANGED']);
+    const again = await doIt('again', { seen: p.seen });
+    t.deepEqual([again.status, again.json.booksCheck?.other], [200, []]);
+  }
+
+  // And what an act keeps as open.
+  for (const text of ['{"open":{}}', '{"open":5,"by":{}}', '7', 'x']) {
+    await stop();
+    fs.copyFileSync(copy, file);
+    await start(file);
+    await doIt('off');
+    await writeOver('off', text);
+    const { state, seen } = await page();
+    t.equal(state, 'off', text);
+    t.equal((await doIt('on', { seen })).status, 200, text);
+  }
+  await stop();
+  fs.copyFileSync(copy, file);
+  await start(file);
+  raise(name, was);
+  await doIt('again', { seen: (await check()).seen });
+  t.deepEqual((await check()).other, []);
+});
+
 test('361: the record itself taken out, or turned off by another program', async (t) => {
   const { seen: clean } = await page();
   await stop();

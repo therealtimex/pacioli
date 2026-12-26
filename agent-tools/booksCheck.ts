@@ -120,8 +120,51 @@ function parsed<T>(text: string | null): T | null {
     return null;
   }
 }
-const toldOf = (reason: string | null): Partial<ActTold> =>
-  parsed<ActTold>(reason) ?? {};
+
+const areTexts = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((one) => typeof one === 'string');
+const isDocument = (v: unknown): v is ChangedOutside => {
+  const d = (v ?? {}) as Record<keyof ChangedOutside, unknown>;
+  return (
+    [d.schemaName, d.name].every((n) => n === null || typeof n === 'string') &&
+    areTexts([d.date, d.first, d.since, d.now ?? '', d.without ?? '']) &&
+    areTexts(d.what) &&
+    areTexts(d.rows)
+  );
+};
+const isFound = (v: unknown): v is Found => {
+  const f = (v ?? {}) as Record<keyof Found, unknown>;
+  return (
+    typeof f.since === 'string' &&
+    Number.isSafeInteger(f.count) &&
+    Array.isArray(f.documents) &&
+    f.documents.every(isDocument) &&
+    areTexts(f.months) &&
+    areTexts(f.other)
+  );
+};
+/**
+ * What a link keeps, only as Pacioli writes it: another program can have put
+ * anything there. That is a finding, and known before the next check says it.
+ */
+const foundIn = (kept: unknown, at: string): Found =>
+  isFound(kept)
+    ? kept
+    : {
+        ...{ since: at, count: 0, documents: [], months: [] },
+        other: ['recordChanged'],
+      };
+
+/** Of an act's link; without `by` and `reason` where they are no text. */
+function toldOf(act: { at: string; reason: string | null }): Partial<ActTold> {
+  const told = parsed<Record<string, unknown>>(act.reason) ?? {};
+  const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  return {
+    by: text(told.by),
+    reason: text(told.reason),
+    open: told.open ? foundIn(told.open, act.at) : null,
+  };
+}
 
 /* ---- what holds ---- */
 
@@ -136,7 +179,14 @@ function lastOf(
   const stored = checks[checks.length - 1];
   if (!stored || (beside && beside.at > stored.at)) return beside ?? null;
   const told = [...checks].reverse().find((c) => c.reason !== SAME);
-  return { at: stored.at, found: parsed<Found>(told?.reason ?? null) };
+  return {
+    at: stored.at,
+    // Without a text it found nothing.
+    found:
+      told && !told.reason
+        ? null
+        : foundIn(parsed(told?.reason ?? null), stored.at),
+  };
 }
 
 const lastFound = async (fyo: Fyo): Promise<Found | null> =>
@@ -156,8 +206,7 @@ export async function booksState(
   const gone = !!act && state === 'none';
   const found = last?.found ?? null;
   // While it is off no row is compared: what was open then still is.
-  const offWith =
-    state === 'off' ? toldOf(acts[acts.length - 1].reason).open : null;
+  const offWith = state === 'off' ? toldOf(acts[acts.length - 1]).open : null;
   const documents = offWith ?? found;
   const other = [
     ...new Set([
@@ -208,7 +257,7 @@ function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
   return acts
     .filter((a, i) => a.kind !== 'start' || acts[i - 1]?.kind !== 'accepted')
     .map((a) => {
-      const { by = null, reason = null, open } = toldOf(a.reason);
+      const { by = null, reason = null, open } = toldOf(a);
       return {
         what: a.kind === 'off' ? 'off' : a.kind === 'accepted' ? 'again' : 'on',
         at: a.at,
