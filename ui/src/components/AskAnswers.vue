@@ -126,7 +126,12 @@ const removing = ref<number | null>(null);
         }}</Notice>
         <template v-else>
           <p v-if="a.afterPosting" class="text-sm">
-            {{ t('asking.answers.late') }}
+            {{
+              a.matchedLate
+                ? t('answers.matchedLate', { day: day(a.day) })
+                : t('asking.answers.late')
+            }}
+            {{ t('asking.answers.lateWhat') }}
           </p>
           <p v-if="a.onlyOwner" class="text-sm">
             {{ t('asking.answers.onlyMeNow') }}

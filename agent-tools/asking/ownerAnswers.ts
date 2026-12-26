@@ -40,7 +40,7 @@ function answerOf(s: Switch, body: Body): AskReply {
 /** What was kept of the address goes with the owner's first look at it. */
 const looked = { fromAddress: '' };
 
-function tiedTo(s: Switch, r: AskReply, body: Body): AskReply {
+function tiedTo(s: Switch, r: AskReply, body: Body, at: string): AskReply {
   // The numbers of an older file may name other messages than the owner means.
   if (s.behind)
     throw new AgentToolError(
@@ -59,6 +59,7 @@ function tiedTo(s: Switch, r: AskReply, body: Body): AskReply {
     ...r,
     ...looked,
     state: 'tied',
+    tiedAt: at,
     why: null,
     message: m.name,
     person: m.person,
@@ -76,7 +77,7 @@ function after(
   body: Body,
   at: string
 ): AskReply {
-  if (act === 'tie') return tiedTo(s, r, body);
+  if (act === 'tie') return tiedTo(s, r, body, at);
   if (act === 'read') return { ...r, readAt: r.readAt ?? at };
   if (act === 'putAside') {
     // One that belongs to a message stands beside an approval: it stays.
@@ -148,6 +149,7 @@ export async function removeAnswerText(
       detail: { number, files: r.files.length },
     });
   });
+  // In the company's one queue, as attach_source: nothing takes one up between.
   for (const { sha256 } of r.files)
     if (!(await linksWithHash(fyo, sha256)).length) dropBytes(fyo, sha256);
   return { number, changed: true };

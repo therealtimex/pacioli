@@ -7437,7 +7437,7 @@ export default language({
     'answers.recorded':
       'Your agent recorded this as {name}’s answer; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with them another way. A message isn’t an invoice or a contract; tax may need one.',
     'answers.reading':
-      'The account and the amount are your agent’s reading of the answers.',
+      'What the draft takes from an answer is your agent’s reading of it.',
     'answers.question':
       'The question in message {number}',
     'answers.questionOf':
@@ -7466,6 +7466,8 @@ export default language({
       'The draft was changed on {day}, after this answer.',
     'answers.late':
       'Answered on {day}, after it was posted.',
+    'answers.matchedLate':
+      'This answer of {day} was only matched after it was posted.',
     'answers.cameIn':
       'An answer came in since this page was opened. It is on the page now: read it first, then decide. Nothing was decided.',
     'asking.answers':
@@ -7477,7 +7479,9 @@ export default language({
     'asking.answers.belongs':
       'Belongs to message {number}',
     'asking.answers.late':
-      'It came after the document was posted. If it shows a mistake, tell your agent what to correct.',
+      'It came after the document was posted.',
+    'asking.answers.lateWhat':
+      'If it shows a mistake, tell your agent what to correct. If the tax return for that month is filed, ask your accountant first.',
     'asking.answers.onlyMeNow':
       'Only you can read it. Approvers see that there is an answer, not what it says.',
     'asking.answers.to':
@@ -7553,7 +7557,7 @@ export default language({
     'close.questions':
       'Questions to people without an answer: {count}, of them about something already posted: {posted}. Written and not sent yet: {open}.',
     'close.answeredLate':
-      'Answers that came after the posting and that the owner hasn’t read: {count}. The entry may be wrong.',
+      'Answers that came or were matched after the posting and that the owner hasn’t read: {count}. The entry may be wrong.',
     'asking.messages.mayStillGo':
       'A message was handed to your agent and may still go out.',
     'asking.done.wasSent':

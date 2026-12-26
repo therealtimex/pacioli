@@ -701,6 +701,37 @@ test('310 page: the gallery shows the message as it is', (t) => {
   t.end();
 });
 
+test('310 page: matched only after the posting: no word of when it came', async (t) => {
+  const [first] = ANSWERS;
+  const late = async (matchedLate: boolean) => {
+    const answers = [{ ...first, day: '2026-12-16', matchedLate }];
+    const own = await open('components/AskAnswers.vue', {}, {
+      props: { answers, messages: MESSAGES, waiting: true, busy: null },
+    } as Any);
+    const [document] = BESIDE.documents;
+    const [a] = document.answers;
+    const shown = [{ ...a, afterPosting: true, matchedLate }];
+    const beside = await open('components/AnswersBeside.vue', {}, {
+      props: {
+        beside: { ...BESIDE, documents: [{ ...document, answers: shown }] },
+        decided: true,
+      },
+    } as Any);
+    const out = [own.whole(), textOf(beside.page.one('answer-late')!)];
+    own.page.unmount();
+    beside.page.unmount();
+    return out;
+  };
+  for (const text of await late(true)) {
+    t.match(text, /only matched after it was posted/);
+    t.notOk(/It came after|Answered on .*, after/.test(text));
+  }
+  const [own, beside] = await late(false);
+  t.match(own, /It came after the document was posted\. If it shows/);
+  t.match(beside, /Answered on .*, after it was posted/);
+  t.end();
+});
+
 test('310 month end: who hasn’t answered, or too late; it holds nothing up', async (t) => {
   const check = {
     ...{ fromDate: '2026-12-01', toDate: '2026-12-31', currency: 'VND' },

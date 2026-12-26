@@ -224,6 +224,19 @@ test('310 answers: from the approved address, tied; nothing else changes', async
     'first-answer'
   );
   t.deepEqual(again.json.result, r.json.result, 'the same key: the same one');
+  const broken = await recordReply(
+    companyFyo()!,
+    {
+      ...{ agentId: 'sample-agent', text: SAYS, day: '2026-06-17' },
+      ...{ channel: 'zalo', fromAddress: '0900 111 222', message: 1 },
+    },
+    {
+      key: 'spec',
+      reference: { schemaName: 'AskReply', name: 'reply-1' },
+      attach: async () => {},
+    } as Any
+  );
+  t.deepEqual(broken, r.json.result, 'broken off after the commit');
   t.equal((await rows('AskReply')).length, 1);
   t.end();
 });
@@ -253,7 +266,7 @@ test('310 answers: what can’t be tied is kept, never refused', async (t) => {
     [{ message: 1, person: ids.nam }, 'notThisPerson', ids.lan],
     [{ message: 1, fromAddress: NAM }, 'otherAddress', ids.nam],
     [{ message: 9 }, 'noSuchMessage', ids.lan],
-    [{}, 'noNumber', ids.lan],
+    [{ text: 'Dòng  một\n\n\tdòng hai  .' }, 'noNumber', ids.lan],
     [{ message: 2, fromAddress: NAM }, 'messageFailed', ids.nam],
   ];
   for (const [more, why, whose] of cases) {
@@ -267,6 +280,7 @@ test('310 answers: what can’t be tied is kept, never refused', async (t) => {
       ['unmatched', whose, more.fromAddress ?? '0900 111 222'],
       `${why}: whole, until the owner has looked`
     );
+    t.equal(row.replyText, more.text ?? SAYS, 'as it was written');
     t.notOk(
       JSON.stringify(r.json).includes(row.fromAddress),
       'and not told back'
@@ -550,6 +564,97 @@ test('310 answers: what the owner keeps for themselves', async (t) => {
   const [row] = await rows('AskReply', { name: newest.name });
   t.notOk(row.seenIn.includes(id), 'nor can they have seen it');
   await writeReply(fyo, key, newest);
+
+  // One that was changed in the file is never sealed again by a decision.
+  const { replyDay } = newest;
+  const all = async () =>
+    JSON.stringify(await rows('AskReply', { name: newest.name }));
+  await db().update('AskReply', { name: newest.name, replyDay: '2026-06-01' });
+  const changed = await all();
+  await by('owner', numbers);
+  t.equal(await all(), changed, 'still as it was found');
+  await db().update('AskReply', { name: newest.name, replyDay });
+  t.equal((await view()).stopped, null);
+  t.end();
+});
+
+/** The k-th write to an answer fails, as with a full disk. */
+async function failing<T>(k: number, run: () => Promise<T>) {
+  const it = db() as Any;
+  const real = it.update.bind(it);
+  const { error } = console;
+  const said: string[] = [];
+  let n = 0;
+  it.update = (table: string, ...rest: Any[]) =>
+    table === 'AskReply' && ++n === k
+      ? Promise.reject(
+          Object.assign(new Error(`disk is full: ${SAYS}`), {
+            code: 'SQLITE_FULL',
+          })
+        )
+      : real(table, ...rest);
+  console.error = (...words: Any[]) => void said.push(words.join(' '));
+  try {
+    return { result: await run(), said: said.join('\n') };
+  } finally {
+    delete it.update;
+    console.error = error;
+  }
+}
+
+test('310 answers: approved, and what was shown can’t be kept', async (t) => {
+  const numbers = (await rows('AskReply', { state: 'tied', person: ids.hoa }))
+    .map((r) => r.replyNumber as number)
+    .sort((a, b) => a - b);
+  const kept = async () => JSON.stringify(await rows('AskReply'));
+  for (const k of [1, 2]) {
+    const name = await linked(await draft());
+    const id = await requested(name);
+    const before = await kept();
+    const { result, said } = await failing(k, () => decide(id, numbers));
+    t.equal(result.status, 200, `write ${k} fails; the approval was taken`);
+    const [{ status }] = await rows('AgentApproval', { name: id });
+    t.equal(status, 'approved');
+    t.match(said, new RegExp(`${id} is decided.*SQLITE_FULL`));
+    t.notOk(said.includes('0123456789'), 'the log has no words of it');
+    t.equal(await kept(), before, 'all as before');
+    t.equal((await view()).stopped, null, 'and no sign of an older file');
+    const stop = await post(name);
+    t.deepEqual(stop.json.details?.toldReplies, numbers, 'so posting asks');
+    t.equal((await post(name, numbers)).status, 200);
+  }
+  const { readReplies, writeReply } = await import(
+    '../../agent-tools/asking/replies'
+  );
+  const fyo = companyFyo()!;
+  const key = (await storedKey(fyo))!;
+  const [one] = (await readReplies(fyo, 1)).all;
+  const before = await kept();
+  await failing(2, () =>
+    writeReply(fyo, key, { ...one, onlyOwner: !one.onlyOwner }).catch(() => 0)
+  );
+  t.equal(await kept(), before, 'never half of it, whoever writes');
+  t.end();
+});
+
+test('310 answers: two approvals of one draft, one of which showed it', async (t) => {
+  const numbers = (
+    await rows('AskReply', { state: 'tied', person: ids.hoa })
+  ).map((r) => r.replyNumber as number);
+  const name = await linked(await draft());
+  const { batch } = await made('request_batch_approval', {
+    documents: [{ schemaName: 'SalesInvoice', name }],
+  });
+  const single = await requested(name);
+  t.equal((await decide(single, numbers)).status, 200, 'this one showed them');
+  t.equal((await decide(batch.id)).status, 200, 'this one didn’t');
+  const stop = await post(name);
+  t.deepEqual(
+    [...(stop.json.details?.toldReplies ?? [])].sort((a, b) => a - b),
+    [...numbers].sort((a, b) => a - b),
+    `either could post it: ${JSON.stringify(stop.json).slice(0, 200)}`
+  );
+  t.equal((await post(name, numbers)).status, 200);
   t.end();
 });
 
@@ -664,7 +769,7 @@ test('310 answers: no second message where the owner says so', async (t) => {
   const refused = await take(ids.lan, '2026-06-18T10:00:00+07:00', {
     reminder: 1,
   }).catch((e: Any) => e.details?.why);
-  t.ok(['ownerEnded', 'answered'].includes(refused), refused);
+  t.equal(refused, 'ownerEnded');
   t.equal((await view()).stopped, null);
   t.end();
 });
@@ -731,6 +836,7 @@ test('310 answers: what stands beside an approval, and what doesn’t', async (t
   const as = async (kind: string) =>
     (await withAnswersBeside(companyFyo()!, of, { kind })).answersBeside;
   t.equal(await as('viewer'), undefined, 'a viewer sees none');
+  t.equal(await as('cashier'), undefined, 'nor anybody who isn’t named');
   const approver = await as('approver');
   const theirs = approver!.documents[0].answers.find(
     (a) => a.number === number
@@ -753,6 +859,40 @@ test('310 answers: what stands beside an approval, and what doesn’t', async (t
   t.equal(said.status, 200, JSON.stringify(said.json).slice(0, 900));
   const stop = await post(name);
   t.deepEqual(stop.json.details?.toldReplies, all, JSON.stringify(stop.json));
+  t.end();
+});
+
+test('310 answers: here before the posting, matched after it', async (t) => {
+  const numbers = (
+    await rows('AskReply', { state: 'tied', person: ids.hoa })
+  ).map((r) => r.replyNumber as number);
+  const { number, tied } = await made('record_question_reply', {
+    ...{ text: 'Khoản này là đặt cọc.', day: '2026-06-18', channel: 'zalo' },
+    fromAddress: HOA,
+  });
+  t.equal(tied, false);
+  const name = await linked(await draft(5));
+  t.equal((await decide(await requested(name), numbers)).status, 200);
+  const done = await post(name);
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  const waits = async () =>
+    (await send('GET', '/api/asking/switch', OWNER)).json.answers;
+  const before = await waits();
+  const tie = await ask('answer', { number, act: 'tie', message: 3 });
+  t.equal(tie.status, 200, JSON.stringify(tie.json).slice(0, 200));
+  const page = await send(
+    'GET',
+    `/api/view/document/SalesInvoice/${name}`,
+    OWNER
+  );
+  const on = page.json.document.answersBeside.documents[0].answers;
+  const of = on.find((a: Any) => a.number === number);
+  t.deepEqual([of.afterPosting, of.matchedLate], [true, true], 'its own page');
+  const listed = (await view()).answers.find((a: Any) => a.number === number);
+  t.deepEqual([listed.afterPosting, listed.matchedLate], [true, true]);
+  t.equal(await waits(), before, 'unmatched before, unread now');
+  const others = on.filter((a: Any) => a.number !== number);
+  t.notOk(others.some((a: Any) => a.matchedLate));
   t.end();
 });
 
@@ -856,6 +996,8 @@ test('310 answers: changed or deleted in the file, nobody is asked', async (t) =
   const newest = await last();
   await db().delete('AskReply', newest.name);
   t.equal(await stopped(), 'restored', 'the last one deleted: the note knows');
+  const tie = await ask('answer', { number: 4, act: 'tie', message: 1 });
+  t.equal(tie.json.code, 'RESTORED_ASKS_NOBODY', 'the numbers may be others');
   const r = await reply({ message: 1 });
   t.deepEqual(
     [r.json.result.why, r.json.result.number],

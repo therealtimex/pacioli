@@ -205,6 +205,7 @@ export async function recordReply(
       seenIn: [],
       onlyOwner: false,
       readAt: null,
+      tiedAt: null,
       files,
     };
     await writeReply(fyo, key, reply);

@@ -11,6 +11,7 @@
  */
 import { createHmac } from 'crypto';
 import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
 import type { DocValueMap } from 'fyo/core/types';
 import { storedKey } from '../secretInputs';
 import { sameSignature } from '../signInRow';
@@ -192,21 +193,24 @@ export async function writeMessage(
   key: string,
   m: AskMessage
 ): Promise<void> {
-  const values: DocValueMap = {
-    ...m,
-    questions: JSON.stringify(m.questions),
-  };
-  const doc = (await fyo.db.exists(MESSAGE, m.name))
-    ? await fyo.doc.getDoc(MESSAGE, m.name, { skipDocumentCache: true })
-    : fyo.doc.getNewDoc(MESSAGE, { name: m.name }, false);
-  await doc.setMultiple(values);
-  await doc.sync();
-  const [row] = (await fyo.db.getAllRaw(MESSAGE, {
-    fields: [...FIELDS],
-    filters: { name: m.name },
-  })) as Row[];
-  await doc.setMultiple({ seal: sealOf(key, row) });
-  await doc.sync();
+  // In one piece: between the two steps its seal doesn't fit.
+  await withDbTransaction(fyo, async () => {
+    const values: DocValueMap = {
+      ...m,
+      questions: JSON.stringify(m.questions),
+    };
+    const doc = (await fyo.db.exists(MESSAGE, m.name))
+      ? await fyo.doc.getDoc(MESSAGE, m.name, { skipDocumentCache: true })
+      : fyo.doc.getNewDoc(MESSAGE, { name: m.name }, false);
+    await doc.setMultiple(values);
+    await doc.sync();
+    const [row] = (await fyo.db.getAllRaw(MESSAGE, {
+      fields: [...FIELDS],
+      filters: { name: m.name },
+    })) as Row[];
+    await doc.setMultiple({ seal: sealOf(key, row) });
+    await doc.sync();
+  });
 }
 
 export const messageName = (n: number) => `message-${n}`;

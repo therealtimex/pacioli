@@ -931,6 +931,8 @@ export interface AnswerBeside {
   /** It was asked about this one, which was cancelled. */
   about: { schemaName: string; name: string; cancelledOn: string } | null;
   afterPosting: boolean;
+  /** Of these: it was here before, and matched only after the posting. */
+  matchedLate: boolean;
   /** Its row was changed in the company file, not by Pacioli. */
   changedInFile: boolean;
 }

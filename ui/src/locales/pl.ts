@@ -7793,7 +7793,7 @@ export default language({
     'answers.recorded':
       'Agent zapisał to jako odpowiedź; nadawca: {name}. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź z tą osobą inną drogą. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
     'answers.reading':
-      'Konto i kwota to odczytanie odpowiedzi przez agenta.',
+      'To, co szkic bierze z odpowiedzi, jest odczytem agenta.',
     'answers.question':
       'Pytanie w wiadomości {number}',
     'answers.questionOf':
@@ -7822,6 +7822,8 @@ export default language({
       'Szkic zmieniono {day}, po tej odpowiedzi.',
     'answers.late':
       'Odpowiedź z {day}, już po zaksięgowaniu.',
+    'answers.matchedLate':
+      'Tę odpowiedź z {day} przypisano dopiero po zaksięgowaniu.',
     'answers.cameIn':
       'Od otwarcia tej strony przyszła odpowiedź. Jest już na stronie: najpierw ją przeczytaj, potem zdecyduj. Niczego nie zdecydowano.',
     'asking.answers':
@@ -7833,7 +7835,9 @@ export default language({
     'asking.answers.belongs':
       'Należy do wiadomości {number}',
     'asking.answers.late':
-      'Przyszła po zaksięgowaniu dokumentu. Jeśli wskazuje na błąd, powiedz agentowi, co poprawić.',
+      'Przyszła po zaksięgowaniu dokumentu.',
+    'asking.answers.lateWhat':
+      'Jeśli wskazuje na błąd, powiedz agentowi, co poprawić. Jeśli deklaracja podatkowa za ten miesiąc jest już złożona, najpierw zapytaj księgowego.',
     'asking.answers.onlyMeNow':
       'Tylko Ty możesz ją przeczytać. Zatwierdzający widzą, że jest odpowiedź, ale nie jej treść.',
     'asking.answers.to':
@@ -7909,7 +7913,7 @@ export default language({
     'close.questions':
       'Pytania bez odpowiedzi: {count}, w tym o już zaksięgowane: {posted}. Napisane, jeszcze niewysłane: {open}.',
     'close.answeredLate':
-      'Odpowiedzi po zaksięgowaniu, których właściciel nie przeczytał: {count}. Zapis może być błędny.',
+      'Odpowiedzi, które przyszły lub zostały przypisane po zaksięgowaniu i których właściciel nie przeczytał: {count}. Zapis może być błędny.',
     'asking.messages.mayStillGo':
       'Wiadomość przekazano agentowi i może jeszcze zostać wysłana.',
     'asking.done.wasSent':

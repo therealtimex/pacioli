@@ -152,6 +152,7 @@ const answer = (more: Partial<AskAnswerView>): AskAnswerView => ({
   files: [],
   documents: [{ schemaName: 'PurchaseInvoice', name: 'PINV-1001' }],
   afterPosting: false,
+  matchedLate: false,
   changedInFile: false,
   ...more,
 });
@@ -167,6 +168,7 @@ export const ANSWERS: AskAnswerView[] = [
     from: '@example.test',
     documents: [{ schemaName: 'JournalEntry', name: 'JV-1004' }],
     afterPosting: true,
+    matchedLate: false,
     files: [FILE],
   }),
   answer({
@@ -211,6 +213,7 @@ export const BESIDE: AnswersBeside = {
           changedOn: '2026-12-14',
           about: null,
           afterPosting: false,
+          matchedLate: false,
           changedInFile: false,
         },
         {
@@ -225,6 +228,7 @@ export const BESIDE: AnswersBeside = {
           changedOn: null,
           about: null,
           afterPosting: false,
+          matchedLate: false,
           changedInFile: false,
         },
       ],

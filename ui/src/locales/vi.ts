@@ -7292,7 +7292,7 @@ export default language({
     'answers.recorded':
       'Trợ lý ghi lại đây là câu trả lời của {name}; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với họ bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
     'answers.reading':
-      'Tài khoản và số tiền là do trợ lý hiểu từ các câu trả lời.',
+      'Những gì bản nháp lấy từ câu trả lời là do trợ lý hiểu.',
     'answers.question':
       'Câu hỏi trong tin nhắn {number}',
     'answers.questionOf':
@@ -7310,7 +7310,7 @@ export default language({
     'answers.openUnconfirmed':
       'Câu hỏi cho {name} đã được giao cho trợ lý ngày {day}. Chưa xác nhận là đã gửi và chưa có câu trả lời.',
     'answers.unmatched':
-      '{name} đã viết một điều chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được phép hỏi.',
+      '{name} đã viết một tin chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được phép hỏi.',
     'answers.careful':
       'Trong đó có thể có liên kết hoặc số tài khoản. Hãy xác nhận với người này bằng cách khác trước khi dùng.',
     'answers.changedInFile':
@@ -7321,6 +7321,8 @@ export default language({
       'Bản nháp đã được sửa ngày {day}, sau câu trả lời này.',
     'answers.late':
       'Đã trả lời ngày {day}, sau khi chứng từ được ghi sổ.',
+    'answers.matchedLate':
+      'Câu trả lời ngày {day} này chỉ được gắn với chứng từ sau khi ghi sổ.',
     'answers.cameIn':
       'Có câu trả lời mới từ khi bạn mở trang này. Câu trả lời đã hiện trên trang: hãy đọc trước rồi quyết định. Chưa có gì được quyết định.',
     'asking.answers':
@@ -7332,7 +7334,9 @@ export default language({
     'asking.answers.belongs':
       'Thuộc tin nhắn {number}',
     'asking.answers.late':
-      'Câu trả lời đến sau khi chứng từ được ghi sổ. Nếu nó cho thấy có sai sót, hãy nói trợ lý cần sửa gì.',
+      'Câu trả lời đến sau khi chứng từ được ghi sổ.',
+    'asking.answers.lateWhat':
+      'Nếu nó cho thấy có sai sót, hãy nói trợ lý cần sửa gì. Nếu tờ khai thuế của tháng đó đã nộp, hãy hỏi kế toán trước.',
     'asking.answers.onlyMeNow':
       'Chỉ bạn đọc được. Người duyệt chỉ thấy là có câu trả lời, không thấy nội dung.',
     'asking.answers.to':
@@ -7344,7 +7348,7 @@ export default language({
     'asking.answers.tie':
       'Đúng là thuộc tin này',
     'asking.answers.putAside':
-      'Để sang một bên',
+      'Gác lại',
     'asking.answers.read':
       'Tôi đã đọc',
     'asking.answers.onlyMe':
@@ -7408,7 +7412,7 @@ export default language({
     'close.questions':
       'Câu hỏi chưa có câu trả lời: {count}, trong đó về chứng từ đã ghi sổ: {posted}. Đã viết nhưng chưa gửi: {open}.',
     'close.answeredLate':
-      'Câu trả lời đến sau khi ghi sổ mà chủ sở hữu chưa đọc: {count}. Bút toán có thể sai.',
+      'Câu trả lời đến hoặc được gắn sau khi ghi sổ mà chủ sở hữu chưa đọc: {count}. Bút toán có thể sai.',
     'asking.messages.mayStillGo':
       'Một tin nhắn đã giao cho trợ lý và vẫn có thể được gửi đi.',
     'asking.done.wasSent':

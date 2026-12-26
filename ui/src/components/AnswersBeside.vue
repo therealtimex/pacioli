@@ -27,7 +27,7 @@ const props = defineProps<{
   decided?: boolean;
 }>();
 
-const typeOf = (schemaName: string) => documentTypeName(t, schemaName);
+const typeName = (schemaName: string) => documentTypeName(t, schemaName);
 const channel = (a: AnswerBeside) => t(`asking.channel.${a.channel}`);
 /** Who recorded it and what it isn't: once for each person and channel. */
 const firstOf = (d: DocumentAnswers, a: AnswerBeside) =>
@@ -55,7 +55,7 @@ const count = computed(() => ({
       data-test="answers-of"
     >
       <h3 v-if="documents" class="font-medium break-words">
-        {{ typeOf(d.schemaName) }} <span class="id">{{ d.name }}</span>
+        {{ typeName(d.schemaName) }} <span class="id">{{ d.name }}</span>
       </h3>
       <div
         v-for="a in d.answers"
@@ -113,7 +113,7 @@ const count = computed(() => ({
         <p v-if="a.about" class="text-sm" data-test="answer-about">
           {{
             t('answers.about', {
-              document: `${typeOf(a.about.schemaName)} ${a.about.name}`,
+              document: `${typeName(a.about.schemaName)} ${a.about.name}`,
               day: day(a.about.cancelledOn),
             })
           }}
@@ -122,7 +122,11 @@ const count = computed(() => ({
           {{ t('answers.draftChanged', { day: day(a.changedOn) }) }}
         </p>
         <p v-if="a.afterPosting" class="text-sm" data-test="answer-late">
-          {{ t('answers.late', { day: day(a.day) }) }}
+          {{
+            t(a.matchedLate ? 'answers.matchedLate' : 'answers.late', {
+              day: day(a.day),
+            })
+          }}
         </p>
       </div>
       <p

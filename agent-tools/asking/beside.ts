@@ -11,6 +11,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   AGENT_APPROVAL,
   approvalContent,
@@ -130,8 +131,7 @@ export interface ShownTo {
 
 /**
  * Around a decision: an approval isn't taken while an answer stands beside it
- * that its page didn't show. What it showed is kept with the answer. If that
- * fails after the decision, the answer counts as not shown, and posting asks.
+ * that its page didn't show. What it showed is kept with the answer.
  */
 export async function decidedWith<T extends { replayed: boolean }>(
   fyo: Fyo,
@@ -160,16 +160,39 @@ export async function decidedWith<T extends { replayed: boolean }>(
       { reason: 'ANSWERS_NOT_SHOWN', answers: missing }
     );
   const done = await decide();
-  // The same request again adds nothing to a decision that was taken.
+  // The same request again adds nothing to a decision that was taken. A
+  // rejection keeps it too: only an approval ever counts (openApprovals).
   if (done.replayed || !all.size) return done;
-  const key = await ensureRedactionKey(fyo);
-  for (const r of all.values())
-    if (shown.includes(r.replyNumber) && !r.unfit)
-      await writeReply(fyo, key, {
-        ...r,
-        seenIn: [...r.seenIn, { approval, by }],
-      });
+  const read = [...all.values()].filter(
+    (r) => shown.includes(r.replyNumber) && !r.unfit
+  );
+  await keepShown(fyo, read, { approval, by });
   return done;
+}
+
+/**
+ * All of them or none. The decision is taken by now: if this fails they count
+ * as not shown, posting asks, and whoever decided isn't told of an error.
+ */
+async function keepShown(
+  fyo: Fyo,
+  read: AskReply[],
+  where: { approval: string; by: string }
+): Promise<void> {
+  try {
+    const key = await ensureRedactionKey(fyo);
+    await withDbTransaction(fyo, async () => {
+      for (const r of read)
+        await writeReply(fyo, key, { ...r, seenIn: [...r.seenIn, where] });
+    });
+  } catch (error) {
+    // Its kind only: a database error's message has the answer's words.
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] asking: ${where.approval} is decided; which answers its page showed wasn't kept:`,
+      (error as { code?: unknown })?.code ?? (error as Error)?.name ?? 'error'
+    );
+  }
 }
 
 /* ---- before the agent posts ---- */
@@ -233,7 +256,7 @@ export async function assertAnswersKnown(
       .map((u) => `${u.schemaName} ${u.name}`)
       .join(', ')} wasn't shown answer ${all.join(
       ', '
-    )}. Nothing was posted, and the approval stays valid. Tell the owner what it says, word for word (list_questions has it), and wait. Only after a Human has heard it and said to post as approved, call again with toldReplies [${all.join(
+    )}. Nothing was posted, and the approval stays valid. Tell the owner what it says, word for word (list_questions has it), and wait. One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”; they read it there and then say whether to post. Only after a Human has heard it and said to post as approved, call again with toldReplies [${all.join(
       ', '
     )}] and a new idempotencyKey. If they don't, or they want the draft changed, don't post.`,
     { documents: unknown, toldReplies: all }

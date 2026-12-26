@@ -115,6 +115,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "tiedAt",
+      "label": "Matched by the Owner At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "sourceFiles",
       "label": "Source Files",
       "fieldtype": "Table",

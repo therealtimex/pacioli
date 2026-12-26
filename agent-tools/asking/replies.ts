@@ -6,6 +6,7 @@
  * no gaps: an answer that says "don't book it" can't be deleted unseen.
  */
 import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
 import type { DocValueMap } from 'fyo/core/types';
 import { storedKey } from '../secretInputs';
 import { sameSignature } from '../signInRow';
@@ -45,6 +46,8 @@ export interface AskReply {
   seenIn: SeenIn[];
   onlyOwner: boolean;
   readAt: string | null;
+  /** When the owner said where it belongs; null: it was tied by itself. */
+  tiedAt: string | null;
   files: SourceLink[];
 }
 
@@ -67,6 +70,7 @@ const FIELDS = [
   'seenIn',
   'onlyOwner',
   'readAt',
+  'tiedAt',
 ] as const;
 const FILE_FIELDS = ['fileName', 'mediaType', 'bytes', 'sha256'] as const;
 type Row = Record<string, unknown>;
@@ -113,6 +117,7 @@ function replyOf(row: Row, files: Row[]): AskReply {
     seenIn: listOf<SeenIn>(row.seenIn),
     onlyOwner: !!row.onlyOwner,
     readAt: text(row.readAt),
+    tiedAt: text(row.tiedAt),
     files: files.map((f) => ({
       fileName: String(f.fileName),
       mediaType: String(f.mediaType),
@@ -149,25 +154,28 @@ export async function writeReply(
   key: string,
   { files, ...r }: AskReply
 ): Promise<void> {
-  const values: DocValueMap = { ...r, seenIn: JSON.stringify(r.seenIn) };
-  const doc = (await fyo.db.exists(REPLY, r.name))
-    ? await fyo.doc.getDoc(REPLY, r.name, { skipDocumentCache: true })
-    : fyo.doc.getNewDoc(REPLY, { name: r.name }, false);
-  await doc.setMultiple(values);
-  // A list that is set is added to the rows there are.
-  doc[SOURCE_TABLE] = [];
-  await doc.set(
-    SOURCE_TABLE,
-    files.map((f) => ({ ...f }))
-  );
-  await doc.sync();
-  const [row] = (await fyo.db.getAllRaw(REPLY, {
-    fields: [...FIELDS],
-    filters: { name: r.name },
-  })) as Row[];
-  const kept = (await filesOf(fyo, r.name)).get(r.name) ?? [];
-  await doc.setMultiple({ seal: sealOf(key, row, kept) });
-  await doc.sync();
+  // In one piece: between the two steps its seal doesn't fit.
+  await withDbTransaction(fyo, async () => {
+    const values: DocValueMap = { ...r, seenIn: JSON.stringify(r.seenIn) };
+    const doc = (await fyo.db.exists(REPLY, r.name))
+      ? await fyo.doc.getDoc(REPLY, r.name, { skipDocumentCache: true })
+      : fyo.doc.getNewDoc(REPLY, { name: r.name }, false);
+    await doc.setMultiple(values);
+    // A list that is set is added to the rows there are.
+    doc[SOURCE_TABLE] = [];
+    await doc.set(
+      SOURCE_TABLE,
+      files.map((f) => ({ ...f }))
+    );
+    await doc.sync();
+    const [row] = (await fyo.db.getAllRaw(REPLY, {
+      fields: [...FIELDS],
+      filters: { name: r.name },
+    })) as Row[];
+    const kept = (await filesOf(fyo, r.name)).get(r.name) ?? [];
+    await doc.setMultiple({ seal: sealOf(key, row, kept) });
+    await doc.sync();
+  });
 }
 
 export const replyName = (n: number) => `reply-${n}`;
