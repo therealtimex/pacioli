@@ -495,6 +495,8 @@ export async function stillSignsIn(fyo: Fyo, approverCredential: string) {
   const end = await signInEndOf(fyo, approverCredential);
   if (!row || end?.revokedAt)
     throw refused('This sign-in has ended.', 'SIGN_IN_ENDED');
+  // Not FORBIDDEN: the owner may be the one who asks, for that person, and the
+  // page takes a 403 for its own sign-in's end.
   if (end)
     throw refused(
       "This sign-in doesn't count any more: the owner's key hasn't signed it. Ask the owner for a new one.",

@@ -244,7 +244,6 @@ export async function passkeysKept(fyo: Fyo): Promise<boolean> {
 const NOT_ALLOWED: Record<string, AgentToolErrorCode> = {
   OWNER_ONLY: 'OWNER_ONLY',
   SIGN_IN_ENDED: 'FORBIDDEN',
-  SIGN_IN_UNVERIFIED: 'FORBIDDEN',
 };
 export const refused = (message: string, reason: string, detail: object = {}) =>
   new AgentToolError(

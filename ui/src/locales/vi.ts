@@ -7091,6 +7091,8 @@ export default language({
       'Mục này không còn chờ: đã được quyết định, đã bị bỏ, hoặc hết hạn sau một ngày.',
     'passkey.refused.notYours':
       'Người khác đã yêu cầu thay đổi này, nên chỉ họ xác nhận được.',
+    'passkey.refused.signInUnverified':
+      'Mã đăng nhập của người này không còn hiệu lực, vì khóa của chủ sở hữu chưa ký mã đó. Vì vậy không thể thêm hay dùng passkey với mã này. Chủ sở hữu tạo mã mới cho họ trong Cài đặt, Mã đăng nhập.',
     'passkey.refused.tooMany':
       'Đã có quá nhiều thay đổi chờ passkey của bạn. Hãy xác nhận hoặc bỏ bớt trước.',
     'passkey.refused.notUsable':

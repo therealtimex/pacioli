@@ -439,7 +439,8 @@ withCompany('365: no passkey and no drafts for it', async (t, c) => {
   await unsign(c, lan);
   t.equal(
     await told(() => stillSignsIn(fyo, lan)),
-    'FORBIDDEN SIGN_IN_UNVERIFIED'
+    'CONFLICT SIGN_IN_UNVERIFIED',
+    'the owner who lets their passkey in stays signed in'
   );
   t.equal(
     await told(() => stillSignsIn(fyo, 'APC-9999')),

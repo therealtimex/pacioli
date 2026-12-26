@@ -75,6 +75,7 @@ export const PASSKEY_REFUSALS: Record<string, string> = {
   'CONFLICT REVOKED': 'revokedAlready',
   'CONFLICT REVOKED_ALREADY': 'revokedAlready',
   'CONFLICT REVOKE_DAMAGED': 'damaged',
+  'CONFLICT SIGN_IN_UNVERIFIED': 'signInUnverified',
   'CONFLICT TOO_MANY_CHANGES': 'tooMany',
 };
 
