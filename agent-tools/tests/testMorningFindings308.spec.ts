@@ -149,6 +149,15 @@ const pay = async (
   await doc.sync();
   return doc.name as string;
 };
+const payments = async (party: string) =>
+  (
+    (await fyo.db.getAllRaw('Payment', {
+      fields: ['name'],
+      filters: { party },
+      orderBy: 'name',
+      order: 'asc',
+    })) as Any[]
+  ).map((p) => p.name as string);
 const rows = async () =>
   (await fyo.db.getAllRaw(OWNER_NOTICE, {
     fields: ['name', 'state', 'place', 'report', 'givenTo', 'rule'],
@@ -823,21 +832,28 @@ test('an approval of the copy, open or given: the message says which', async (t)
 test('a posted copy, and as much money with the supplier for no bill', async (t) => {
   await write('create_party', { name: 'MF Four', role: 'Supplier' });
   pinClock('2027-01-25T08:30:00Z');
-  const [, b] = await pair('MF Four', '2027-01-20', '155.00');
-  await post('Payment', await pay('MF Four', '2027-01-21', '154.00'));
-  const less = await take();
-  t.equal(less.proposal?.name, b);
-  t.doesNotMatch(less.message, /matched to no bill/, 'less than the bill');
-  await post('Payment', await pay('MF Four', '2027-01-22', '156.00'));
-  pinClock('2027-01-26T08:30:00Z');
+  const [a, b] = await pair('MF Four', '2027-01-20', '155.00');
+  await post('Payment', await pay('MF Four', '2027-01-21', '155.00'));
+  const one = await take();
+  t.equal(one.proposal?.name, b);
+  t.doesNotMatch(
+    one.message,
+    /matched to no bill/,
+    'one payment: it is the other bill’s own'
+  );
+  const said = (amount: string) =>
+    `Shall I ask for your approval to cancel it? MF Four also has ${amount} USD from you that is matched to no bill: check whether this bill was paid twice.`;
+  await post('Payment', await pay('MF Four', '2027-01-26', '160.00'));
+  pinClock('2027-01-27T08:30:00Z');
+  const two = await take();
+  t.ok(two.message.includes(said('315')), two.message);
+  // The bill that stays is paid: now one payment too many is enough.
+  await cancel('Payment', (await payments('MF Four'))[1]);
+  await post('Payment', await pay('MF Four', '2027-01-27', '155.00', a));
+  pinClock('2027-01-28T08:30:00Z');
   const r = await clear();
   t.equal(r.proposal?.name, b);
-  t.ok(
-    r.message.includes(
-      'Shall I ask for your approval to cancel it? MF Four also has 310 USD from you that is matched to no bill: check whether this bill was paid twice.'
-    ),
-    r.message
-  );
+  t.ok(r.message.includes(said('155')), r.message);
 });
 
 test('all: one entry with two findings is one thing', async (t) => {

@@ -95,26 +95,32 @@ async function periodOver(fyo: Fyo, day: string): Promise<Facts['taxReturn']> {
     : null;
 }
 
-/** Money with the supplier for no bill, if it is the bill's amount or more. */
+/**
+ * Money with the supplier for no bill, if it is as much as the copy and what
+ * is still open on the bill that stays: less can be that bill's own payment.
+ */
 async function onAccountWith(
   fyo: Fyo,
-  bill: { name: string; party: string }
+  copy: { name: string; party: string },
+  stays: string
 ): Promise<Facts['onAccount']> {
   const today = companyTodaySync(fyo);
   const { ageing, currency } = await partyStatement(fyo, {
-    party: bill.party,
+    party: copy.party,
     fromDate: today,
     toDate: today,
     side: 'payable',
   });
+  const unitsOf = (m?: { store: string }) => parseUnits(m?.store) ?? ZERO;
   // What the company owes is more than zero, what it paid ahead less.
-  const held = -(parseUnits(ageing.onAccount.store) ?? ZERO);
+  const held = -unitsOf(ageing.onAccount);
+  const open = unitsOf(ageing.items.find((i) => i.name === stays)?.outstanding);
   const [row] = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
     fields: ['baseGrandTotal'],
-    filters: { name: bill.name },
+    filters: { name: copy.name },
   })) as { baseGrandTotal: unknown }[];
   const its = parseUnits(row?.baseGrandTotal) ?? ZERO;
-  return its > ZERO && held >= its
+  return its > ZERO && held >= its + open
     ? { amount: formatUnits(held), currency }
     : null;
 }
@@ -155,7 +161,7 @@ async function factsOf(fyo: Fyo, t: Told): Promise<Facts> {
     taxReturn: copy ? await periodOver(fyo, copy.date) : null,
     onAccount:
       copy && which?.ask === null && !which.isDraft
-        ? await onAccountWith(fyo, copy)
+        ? await onAccountWith(fyo, copy, which.stays)
         : null,
   };
 }
