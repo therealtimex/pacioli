@@ -39,7 +39,11 @@ test('issue 381: the owner’s answer, and in which return it counts', async (t)
   t.equal(action.approverId, 'Chủ', 'it is in the owner’s log');
   t.equal((await carLimitHistory(c.fyo))[0].actionId, action.name);
 
-  const back = () => c.send({ bill: bill.name, period: '2026-08', cars: null });
+  const back = () =>
+    c.send({
+      ...{ bill: bill.name, period: '2026-08' },
+      ...{ cars: null, declared: false },
+    });
   t.equal((await back()).status, 200);
   t.equal(await c.line25(), 200, 'taken back');
   t.equal((await back()).status, 400, 'nothing left to take back');
@@ -86,6 +90,7 @@ test('issue 381: an answer changed after its return was filed', async (t) => {
   t.equal((await c.answer(bill, [2000], { filed: null })).status, 200);
   const more = await c.answer(bill, [2500], {
     filed: { credit: dong(210), refund: '0' },
+    declared: true,
   });
   t.deepEqual(placed(more), {
     counts: [
@@ -95,12 +100,83 @@ test('issue 381: an answer changed after its return was filed', async (t) => {
     open: null,
   });
   t.equal(await c.line25(), 210, 'what was filed stays');
-  const less = await c.answer(bill, [1700], {
-    filed: { credit: dong(210), refund: '0' },
-  });
+  const less = await c.answer(bill, [1700], { declared: true });
   t.equal(less.status, 400);
-  t.match(less.payload.error, /ask the accountant to declare it/);
+  t.match(less.payload.error, /40000000(\.00)? of the VAT on .* is taken off/);
+  t.match(less.payload.error, /declare the 30000000(\.00)? in the return for/);
+  t.match(less.payload.error, /take \[43\] of the last return filed as \[22\]/);
   t.equal(await c.line25(), 210);
+});
+
+test('issue 381: whether a filed return has the answer', async (t) => {
+  const c = await company();
+  const month = c.today.slice(0, 7);
+  const bill = await c.buy([[2000]]);
+  const send = (more: Any) =>
+    c.send({ bill: bill.name, period: '2026-08', ...more });
+  const transport = (more: Any) =>
+    c.answer(bill, [], {
+      cars: [
+        {
+          line: bill.items[0].name,
+          price: dong(2000),
+          answer: 'transportTourismHotel',
+        },
+      ],
+      ...more,
+    });
+  const no = async (r: Any, words: RegExp, on25: number) => {
+    const { status, payload } = await r;
+    t.equal(status, 400);
+    t.match(`${payload.details?.field}: ${payload.error}`, words);
+    t.equal(await c.line25(), on25, 'nothing moved');
+  };
+  // Answered first, then filed with the 40 off.
+  await c.answer(bill, [2000], { filed: null });
+  const own = /declared: .*40000000(\.00)? is off \[25\].*2026-08's own/;
+  await no(send({ cars: null }), own, 160);
+  await no(transport({}), own, 160);
+  await no(send({ cars: null, declared: true }), /ask the accountant/, 160);
+  await no(transport({ declared: true }), /ask the accountant/, 160);
+  await no(
+    c.answer(bill, [1800], { declared: true }),
+    /and this would leave 20000000(\.00)?\./,
+    160
+  );
+  await no(
+    c.answer(bill, [2000], { filed: null, declared: true }),
+    /No filed return can have/,
+    160
+  );
+  const same = await c.answer(bill, [2000], { declared: true });
+  t.equal(same.status, 200, 'the same again: nothing more to say');
+  t.deepEqual(placed(same).counts, [['25', '2026-08', 40]]);
+  t.notOk(
+    (await c.read('2026-08')).issue('CAR_LIMIT_APPLIED').filed,
+    'no supplementary return for what was filed'
+  );
+  // Filed without it after all: the 40 is for a later return.
+  const not = await c.answer(bill, [2000], {
+    declared: false,
+    filed: { credit: dong(200), refund: '0' },
+  });
+  t.deepEqual(placed(not).counts, [['37', month, 40]]);
+  t.equal(await c.line25(), 200);
+  t.equal((await send({ cars: null })).status, 200, 'nothing filed has it');
+
+  // Filed with VAT to pay, answered then: only a supplementary one has it.
+  const late = await c.answer(bill, [2000], {
+    filed: { credit: '0', refund: '0' },
+  });
+  t.equal(late.payload.vatCarLimitRequest.after.counts[0].late, true);
+  t.ok((await c.read('2026-08')).issue('CAR_LIMIT_APPLIED').filed);
+  await no(transport({}), /2026-08's supplementary one/, 160);
+  await no(transport({ declared: true }), /ask the accountant/, 160);
+  const put = await transport({ declared: false });
+  t.equal(put.status, 200, 'a wrong choice is put right at once');
+  t.deepEqual(placed(put), { counts: [], open: null });
+  t.equal(await c.line25(), 200);
+  await no(transport({ declared: true }), /No filed return can have/, 200);
 });
 
 test('issue 381: what the owner can’t save', async (t) => {
@@ -203,7 +279,8 @@ test('issue 381: the accountant’s split, and the return that has it', async (t
   t.equal(entered.payload.vatCarLimitRequest.after.counts[1].enteredIn, month);
   await no(of({ cars: null }), /say that first/);
   t.equal((await of({ enteredIn: null })).status, 200, 'not there after all');
-  t.equal((await of({ cars: null })).status, 200);
+  await no(of({ cars: null }), /2026-08's supplementary one/);
+  t.equal((await of({ cars: null, declared: false })).status, 200);
   t.equal(await c.line25(), 200);
 });
 

@@ -8,7 +8,9 @@
  * assets and costs; and with those before it, it has moved exactly the amount
  * of an answer about the bill, or nothing any more. A bill paid in cash can
  * need an entry of the same shape, so whatever doesn't fit is named (`unclear`)
- * and counted as nothing.
+ * and counted as nothing; also one that puts VAT on a cost and has another
+ * account besides, such as a rounding line. A refund, or an extra cost with its
+ * own VAT, is no such entry.
  *
  * With 1332 set off before, the tax to pay rises: a second entry then puts the
  * amount from 1332 on 33311 (`onlyVat`). It moves nothing of the credit.
@@ -73,17 +75,19 @@ export async function carLimitEntries(
   foreignBooks = false
 ): Promise<Map<string, CarEntries>> {
   const out = new Map<string, CarEntries>();
-  /** By bill, the amounts answered, in đồng, and the bill's rate. */
-  const answered = new Map<string, { amounts: Set<Units>; rate: Units }>();
+  /** By bill, the amounts answered, in đồng, each with its bill's rate then. */
+  type Answered = { amount: Units; rate: Units };
+  const answered = new Map<string, Answered[]>();
   for (const a of history) {
     const amounts = [a, ...a.after]
       .map((x) => parseUnits(x.amount)!)
       .filter((x) => x !== ZERO);
     if (!amounts.length) continue;
-    const at = answered.get(a.bill) ?? { amounts: new Set(), rate: ONE };
-    for (const x of amounts) at.amounts.add(x);
-    if (foreignBooks)
-      at.rate = await dongPerBook(fyo, a.bill, a.basis.rate?.rate);
+    const at = answered.get(a.bill) ?? [];
+    const rate = foreignBooks
+      ? await dongPerBook(fyo, a.bill, a.basis.rate?.rate)
+      : ONE;
+    at.push(...amounts.map((amount) => ({ amount, rate })));
     answered.set(a.bill, at);
   }
   if (!answered.size) return out;
@@ -152,25 +156,28 @@ export async function carLimitEntries(
     entries.set(name, e);
   }
   const inOrder = [...entries.values()]
-    .filter((e) => !e.other)
+    .filter((e) => !e.other || (e.cost && e.amount > ZERO))
     .sort(
-      (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.name.localeCompare(b.name, undefined, { numeric: true })
     );
-  for (const [bill, { amounts, rate }] of answered) {
+  for (const [bill, amounts] of answered) {
+    const { rate } = amounts[amounts.length - 1];
     const of: CarEntries = { taken: [], unclear: [], onlyVat: [] };
     /** An answer's amount; in other books by the bill's rate, to the cent. */
     const amountIs = (x: Units) =>
-      [...amounts].find((a) =>
+      amounts.find(({ amount, rate: at }) =>
         foreignBooks
-          ? abs((x * rate) / ONE - a) <= (rate * CENT) / ONE
-          : x === a
-      );
+          ? abs((x * at) / ONE - amount) <= (at * CENT) / ONE
+          : x === amount
+      )?.amount;
     const isAmount = (x: Units) => amountIs(x) !== undefined;
     /** An answer's own amount where it is one: no đồng is lost to a cent. */
     const inDong = (x: Units) =>
       amountIs(x) ?? (foreignBooks ? (x * rate) / ONE : x);
     let moved = ZERO;
-    for (const { name, date, amount, onOutput, cost } of inOrder) {
+    for (const { name, date, amount, onOutput, cost, other } of inOrder) {
       const its = about.get(name)!;
       if (!its.has(bill)) continue;
       if (!cost) {
@@ -185,7 +192,7 @@ export async function carLimitEntries(
       }
       if (amount === ZERO) continue;
       const now = moved + amount;
-      if (its.size === 1 && (now === ZERO || isAmount(now))) {
+      if (!other && its.size === 1 && (now === ZERO || isAmount(now))) {
         const dong = inDong(now) - inDong(moved);
         of.taken.push({ name, date, amount, dong });
         moved = now;

@@ -88,7 +88,18 @@ export const CAR_ANSWERED = page({ ...bill, car: answered });
 export const CAR_LATE = page({
   ...bill,
   ended: true,
-  car: { ...answered, filed: true },
+  car: {
+    ...answered,
+    filed: true,
+    counts: [{ ...answered.counts[0], late: true }],
+  },
+});
+/** Answered before the return was filed; the period is over now. */
+export const CAR_OVER = page({
+  ...bill,
+  ended: true,
+  later: LATER,
+  car: answered,
 });
 export const CAR_NO_LIMIT = page({
   ...bill,

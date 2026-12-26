@@ -13,11 +13,15 @@ const SAVED = {
   actionId: 'APA-0009',
 };
 const SAVE = ['[data-test=car-limit-follow-save]'];
+const CHOSEN: (string | [string, string])[] = [
+  ['[data-test=car-limit-which]', '2026-10'],
+  ...SAVE,
+];
 const form =
   (
     page: CarLimitPage,
     step: 'split' | 'entered' | 'note',
-    o: { act?: string[]; lang?: 'vi'; api?: Answers } = {}
+    o: { act?: (string | [string, string])[]; lang?: 'vi'; api?: Answers } = {}
   ) =>
   () =>
     as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
@@ -61,6 +65,12 @@ export default defineEntry({
       render: form(CAR_NOTE, 'note', { act: SAVE }),
     },
     {
+      id: 'no-return',
+      kind: 'other',
+      label: 'Saved without a return',
+      render: form(CAR_37_BEFORE, 'entered', { act: SAVE }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Keyboard focus on the return',
@@ -72,7 +82,7 @@ export default defineEntry({
       kind: 'disabled',
       label: 'While it is saving, the button waits',
       render: form(CAR_37_BEFORE, 'entered', {
-        act: SAVE,
+        act: CHOSEN,
         api: { setApprovalSettings: WAITING },
       }),
     },
@@ -81,7 +91,7 @@ export default defineEntry({
       kind: 'loading',
       label: 'Saving',
       render: form(CAR_37_BEFORE, 'entered', {
-        act: SAVE,
+        act: CHOSEN,
         api: { setApprovalSettings: WAITING },
       }),
     },
@@ -90,7 +100,7 @@ export default defineEntry({
       kind: 'error',
       label: 'The server couldn’t be reached',
       render: form(CAR_37_BEFORE, 'entered', {
-        act: SAVE,
+        act: CHOSEN,
         api: { setApprovalSettings: refused(0, 'NETWORK', 'offline') },
       }),
     },

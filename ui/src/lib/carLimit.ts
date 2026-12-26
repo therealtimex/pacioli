@@ -29,6 +29,8 @@ export interface CarCounts {
   line: '25' | '37';
   amount: string;
   enteredIn: string | null;
+  /** Off [25], but the return was filed without it. */
+  late?: true;
 }
 
 /** agent-tools/carLimitReturn.ts CarLimitOnBill, what the page uses of it. */
@@ -87,6 +89,8 @@ export interface CarLimitBody {
       }[]
     | null;
   filed?: { credit: string; refund: string } | null;
+  /** What the answer before took off [25] is off it in a filed return. */
+  declared?: boolean;
   split?: { here: string; later: string; laterPeriod?: string | null };
   afterNote?: { left: string[] };
   enteredIn?: string | null;
@@ -132,6 +136,29 @@ export function overLimit(l: CarLine, price: bigint): bigint {
 /** Whole đồng of an amount from the server. */
 export const wholeDong = (v: string): bigint => (toUnits(v) ?? 0n) / ONE;
 export const asAmount = (dong: bigint): string => unitsToString(dong * ONE);
+
+/**
+ * The bill's return: not filed, filed with all of its VAT in [25], or filed
+ * with what the answer before took off it.
+ */
+export type CarFiled = 'no' | 'yes' | 'declared';
+
+/** What filed returns can have, or have, of the answer before, in đồng. */
+export function inFiled(b: CarLimitBill): {
+  off: bigint;
+  late: boolean;
+  entered: bigint;
+} {
+  const counts = b.car && !b.car.ended ? b.car.counts : [];
+  const sum = (cs: CarCounts[]) =>
+    cs.reduce((n, c) => n + wholeDong(c.amount), 0n);
+  const off = counts.filter((c) => c.line === '25');
+  return {
+    off: sum(off),
+    late: off.some((c) => c.late),
+    entered: sum(counts.filter((c) => c.enteredIn !== null)),
+  };
+}
 
 /** What the bill asks the owner for next; null: nothing. */
 export type CarStep = 'answer' | 'again' | 'split' | 'entered' | 'note' | null;

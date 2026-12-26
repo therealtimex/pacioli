@@ -63,11 +63,17 @@ export const vatCarLimitInput = s.object({
   ),
   /**
    * Once the period has ended: null, its return isn't filed; or its [41] and
-   * the refund asked for in [42], as filed with all of this VAT in [25].
+   * the refund asked for in [42], as filed.
    */
   filed: s.optional(
     s.nullable(s.object({ credit: amount(), refund: amount() }))
   ),
+  /**
+   * Of an answer that is changed or taken back once the period has ended: what
+   * it took off [25] is off it in a return that is filed, the supplementary one
+   * included.
+   */
+  declared: s.optional(s.boolean()),
   /**
    * What the accountant decided about the amount that was left open: how much
    * belongs in the bill's own return and how much in [37] of a later one.
@@ -97,6 +103,7 @@ export interface CarLimitInput {
     | { line: string; price: string; left?: string | null; answer: CarAnswer }[]
     | null;
   filed?: { credit: string; refund: string } | null;
+  declared?: boolean;
   split?: { here: string; later: string; laterPeriod?: string | null };
   afterNote?: { left: string[] };
   enteredIn?: string | null;
@@ -217,35 +224,89 @@ async function periodOf(
     : `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
 }
 
+const vatEnd = (period: string) => vatPeriod(period).toDate;
+const sumOf = (counts: CountedIn[]) =>
+  counts.reduce((n, c) => n + parseUnits(c.amount)!, ZERO);
+
+/**
+ * What stays of the answer before, as filed returns have it: what the owner
+ * entered in [37], and what is off [25] if they say that it was filed so. Only
+ * they know that: the answer can be older than the return.
+ */
+function keptOf(
+  before: CarLimitValue,
+  { cars, filed, declared }: CarLimitInput,
+  today: string
+): CountedIn[] {
+  const entered = before.counts.filter((c) => c.enteredIn !== null);
+  const off = before.counts.filter((c) => c.line === '25');
+  const notFiled = !!cars && filed === null;
+  if (declared && (!off.length || notFiled || today <= vatEnd(before.period)))
+    throw fieldError(
+      `${KEY}.declared`,
+      `No filed return can have the answer about ${before.bill}. ${NOTHING}`
+    );
+  if (!off.length || notFiled || today <= vatEnd(before.period)) return entered;
+  if (declared === undefined)
+    throw fieldError(
+      `${KEY}.declared`,
+      `${before.period} has ended: say whether ${formatUnits(
+        sumOf(off)
+      )} is off [25] for ${before.bill} in a return that is filed, ${
+        before.period
+      }'s${off.some((c) => c.late) ? ' supplementary one' : ' own'}. ${NOTHING}`
+    );
+  return declared
+    ? [
+        ...off.map(({ period, line, amount }) => ({
+          ...{ period, line, amount, enteredIn: null },
+        })),
+        ...entered,
+      ]
+    : entered;
+}
+
+/** Less than what filed returns have: that isn't put right in them. */
+function checkKept(
+  over: Units,
+  kept: CountedIn[],
+  bill: string,
+  found: string
+) {
+  const less = sumOf(kept) - over;
+  if (less <= ZERO) return;
+  throw fieldError(
+    `${KEY}.cars`,
+    `${formatUnits(
+      sumOf(kept)
+    )} of the VAT on ${bill} is taken off in a return that is filed (${kept
+      .map((c) => c.enteredIn ?? c.period)
+      .join(', ')}), and this would leave ${formatUnits(
+      over
+    )}. That isn't put right there: ask the accountant to declare the ${formatUnits(
+      less
+    )} in the return for ${found}, and leave this answer as it is. From the next return on, take [43] of the last return filed as [22]; the tax calendar shows ${formatUnits(
+      less
+    )} too much to pay, or too little credit. ${NOTHING}`
+  );
+}
+
 /** Where the amount counts; what a filed return has already stays in it. */
 function placedIn(
   over: Units,
-  before: CountedIn[],
+  kept: CountedIn[],
   filed: { credit: Units; refund: Units } | null,
   bill: string,
   found: string
 ): Pick<CarLimitValue, 'counts' | 'open'> {
-  const kept = before.filter(
-    (c) => c.enteredIn !== null || (filed && c.line === '25')
-  );
-  const rest = kept.reduce((n, c) => n - parseUnits(c.amount)!, over);
-  if (rest < ZERO)
-    throw fieldError(
-      `${KEY}.cars`,
-      `This answer gives ${formatUnits(over)}, and ${formatUnits(
-        over - rest
-      )} is already in a return that is filed (${kept
-        .map((c) => c.enteredIn ?? c.period)
-        .join(
-          ', '
-        )}). Pacioli doesn't record the difference: ask the accountant to declare it in the return for ${found}, and leave this answer as it is. ${NOTHING}`
-    );
+  const rest = over - sumOf(kept);
   if (rest === ZERO) return { counts: kept, open: null };
   const part = (line: '25' | '37', period: string): CountedIn => ({
     period,
     line,
     amount: formatUnits(rest),
     enteredIn: null,
+    ...(filed && line === '25' ? { late: true as const } : {}),
   });
   const place = countsIn(rest, filed);
   return place === 'split'
@@ -298,8 +359,14 @@ function splitOf(
   const counts = [...before.counts];
   const add = (line: '25' | '37', period: string, x: Units) => {
     if (x === ZERO) return;
+    // It is open only when the bill's own return is filed.
+    const late = line === '25' ? { late: true as const } : {};
     const at = counts.findIndex(
-      (c) => c.line === line && c.period === period && c.enteredIn === null
+      (c) =>
+        c.line === line &&
+        c.period === period &&
+        c.enteredIn === null &&
+        c.late === late.late
     );
     const was = at < 0 ? ZERO : parseUnits(counts[at].amount)!;
     const part = {
@@ -307,6 +374,7 @@ function splitOf(
       line,
       amount: formatUnits(was + x),
       enteredIn: null,
+      ...late,
     };
     if (at < 0) counts.push(part);
     else counts[at] = part;
@@ -504,6 +572,12 @@ export async function setCarLimit(
             entered.enteredIn
           )}, so the answer can't be taken back. If it isn't there after all, say that first; if it is and was wrong, ask the accountant how to correct that return. ${NOTHING}`
         );
+      checkKept(
+        ZERO,
+        keptOf(before, input, today),
+        bill,
+        await periodOf(fyo, today, vatPeriod(before.period).kind)
+      );
       after = { ...before, cars: null };
     }
   } else {
@@ -522,7 +596,10 @@ export async function setCarLimit(
     const cars = checkedCars(input.cars, own, documents);
     const over = overOf(cars, own)!;
     const ended = today > p.toDate;
-    if (over > ZERO && ended && input.filed === undefined)
+    const found = await periodOf(fyo, today, p.kind);
+    const kept = before ? keptOf(before, input, today) : [];
+    checkKept(over, kept, bill, found);
+    if (over > sumOf(kept) && ended && input.filed === undefined)
       throw fieldError(
         `${KEY}.filed`,
         `${input.period} has ended: say whether its return is filed. ${NOTHING}`
@@ -549,14 +626,8 @@ export async function setCarLimit(
       cars,
       basis: basisOf(bill, documents, rateOf(bill)),
       amount: formatUnits(over),
-      ...placedIn(
-        over,
-        before?.counts ?? [],
-        filed,
-        input.period,
-        await periodOf(fyo, today, p.kind)
-      ),
-      filed: !!filed,
+      ...placedIn(over, kept, filed, input.period, found),
+      filed: !!filed || !!input.declared,
       // The first answer again: what came after it is asked again too.
       after: [],
     };
@@ -569,7 +640,14 @@ export async function setCarLimit(
     const id = await recordApproverAction(fyo, {
       action: SET_CAR_LIMIT_ACTION,
       ...who,
-      detail: { bill, period: input.period, filed: input.filed, before, after },
+      detail: {
+        bill,
+        period: input.period,
+        filed: input.filed,
+        declared: input.declared,
+        before,
+        after,
+      },
     });
     await fyo.doc
       .getNewDoc(FCT_RETURN_CHOICE, {

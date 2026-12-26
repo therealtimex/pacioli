@@ -3430,7 +3430,7 @@ export default language({
     'vatReturn.issue.CAR_LIMIT_APPLIED':
       '{amount} of VAT on a passenger car isn’t deducted here: only the VAT on the first 1.6 billion đồng of its price is. [25] is lower by it already, so don’t enter it in [37] too.',
     'vatReturn.issue.CAR_LIMIT_IN_37':
-      'Enter {amount} in [37] of this return, unless it is in it already. It is VAT on a car that can’t be deducted, and the bill’s own return was filed with it. [40], [41] and [43] here are without it. Show it to your accountant before you file.',
+      '{amount} normally goes in [37] of this return, unless it is in it already. It is VAT on a car that can’t be deducted, and the bill’s own return was filed with it. [40], [41] and [43] here are without it. Show it to your accountant before you file.',
     'vatReturn.issue.CAR_LIMIT_ELSEWHERE':
       '[25] still has {amount} of VAT on a car that can’t be deducted. This return is filed, so the amount belongs in [37] of the return for {period}. This one stays as you filed it.',
     'vatReturn.issue.CAR_LIMIT_37_BEFORE':
@@ -3472,7 +3472,7 @@ export default language({
     'carLimit.amount': '{amount} of the VAT on this bill can’t be deducted.',
     'carLimit.in25': '{amount} is taken off [25] in the return for {period}.',
     'carLimit.in37':
-      '{amount} belongs in [37] of the return for {period}. Pacioli doesn’t enter it there: add it to [37] when you file.',
+      '{amount} normally goes in [37] of the return for {period}. Pacioli doesn’t enter it: add it to [37] when you file, unless it is in it already.',
     'carLimit.entered': '{amount} is in [37] of the return for {period}.',
     'carLimit.undecided':
       '{amount} isn’t placed yet. The return for {period} is filed, and its credit is smaller than this amount. Ask your accountant how much belongs in that return and how much in a later one.',
@@ -3530,6 +3530,18 @@ export default language({
     'carLimit.leftAfterNote':
       'Price left after the debit note, before VAT (đồng). It was {price}.',
     'carLimit.enteredIn': 'In which return did you enter it in [37]?',
+    'carLimit.filedBefore': 'Have you filed the VAT return for {period}?',
+    'carLimit.filed.all': 'Yes, with all of this VAT in [25]',
+    'carLimit.filed.less':
+      'Yes, with {amount} less in [25], by the answer saved now',
+    'carLimit.filed.supplement':
+      'Yes, and also a supplementary return with {amount} less in [25]',
+    'carLimit.stays':
+      'This answer has to stay, because a return that is filed goes by it. If you can deduct {amount} more, that belongs in the return for the period in which you found it, so ask your accountant. From the next return on, use [43] of the last return you filed as [22]. The tax calendar shows {amount} too much to pay, or too little credit.',
+    'carLimit.keep': 'Keep the answer',
+    'carLimit.takeBackAsk':
+      'Take back the answer about {bill}? Pacioli then counts all of its VAT as deducted, in the return for {period} and in [22] of later returns, until you answer again.',
+    'carLimit.chooseReturn': 'Choose the return.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

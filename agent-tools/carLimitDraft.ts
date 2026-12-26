@@ -120,17 +120,27 @@ async function entryFor(
       );
   }
   if (!lines.length) return null;
+  const [no] = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['invoiceSeries', 'invoiceNumber'],
+    filters: { name: b.bill },
+  })) as { invoiceSeries?: string | null; invoiceNumber?: string | null }[];
+  // The supplier's number, where the bill has it.
+  const theirs = no?.invoiceNumber
+    ? `${[no.invoiceSeries, no.invoiceNumber].filter(Boolean).join(' ')} (${
+        b.bill
+      })`
+    : b.bill;
   return {
     tool: 'create_draft_journal_entry',
     input: {
       date,
-      userRemark: `Thuế GTGT không được khấu trừ của ô tô trên hóa đơn ${b.bill}: phần giá vượt 1,6 tỷ đồng, tính vào nguyên giá`,
+      userRemark: `Thuế GTGT không được khấu trừ của ô tô trên hóa đơn ${theirs}: phần giá vượt 1,6 tỷ đồng, tính vào nguyên giá`,
       links: [{ schemaName: 'PurchaseInvoice', name: b.bill }],
       lines,
     },
     note: [
       "Only when the owner asks for it. Pass it on unchanged; it is posted by the usual approval. It moves the VAT that can't be deducted into the car's price.",
-      'The accountant may want it on an expense account instead: then only the debit account differs.',
+      'If the owner says that the accountant wants it on an expense account, change only the debit account, to the one they name, and let the remark end in "tính vào chi phí". Never propose that yourself.',
       'The fixed asset register keeps the cost that the car was entered with: ask the accountant whether this belongs in it, and about depreciation that is booked already.',
       ...short,
     ].join(' '),

@@ -20,6 +20,7 @@ import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import CarLimitFollowUp from './CarLimitFollowUp.vue';
 import CarLimitForm from './CarLimitForm.vue';
+import CarLimitTakeBack from './CarLimitTakeBack.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -35,8 +36,9 @@ const props = defineProps<{
 
 const money = (v: string) => amt(v, 'VND');
 const name = (p: string) => periodName(p, session.lang, t);
-/** The bill whose form is open. */
+/** The bill whose form is open, and whether it is taken back there. */
 const open = ref('');
+const back = ref(false);
 const saved = ref('');
 const failed = ref('');
 const sending = ref(false);
@@ -78,7 +80,7 @@ function words(b: CarLimitBill): string[] {
             period: name(c.enteredIn ?? c.period),
           })
     ),
-    ...(car.filed && car.counts.some((c) => c.line === '25')
+    ...(car.counts.some((c) => c.late)
       ? [t('vatReturn.issue.carFiled')]
       : []),
     ...(car.open !== null
@@ -111,16 +113,13 @@ async function done() {
   await nextTick();
   focusTarget(statusEl.value);
 }
-async function send(
-  b: CarLimitBill,
-  what: { cars: null } | { enteredIn: null }
-) {
+async function notEntered(b: CarLimitBill) {
   if (sending.value) return;
   sending.value = true;
   failed.value = '';
   try {
     await api.setApprovalSettings(token(), {
-      vatCarLimit: { bill: b.bill, period: b.period, ...what },
+      vatCarLimit: { bill: b.bill, period: b.period, enteredIn: null },
       ...ownerAct(session.name, t('carLimit.reason')),
     });
     await done();
@@ -130,10 +129,11 @@ async function send(
     sending.value = false;
   }
 }
-function show(bill: string) {
+function show(bill: string, takeBack = false) {
   saved.value = '';
   failed.value = '';
   open.value = bill;
+  back.value = takeBack;
 }
 </script>
 
@@ -192,8 +192,14 @@ function show(bill: string) {
         {{ t('carLimit.notOwner') }}
       </p>
       <template v-if="owner">
+        <CarLimitTakeBack
+          v-if="open === b.bill && back"
+          :bill="b"
+          @saved="done"
+          @cancel="open = ''"
+        />
         <CarLimitForm
-          v-if="open === b.bill"
+          v-else-if="open === b.bill"
           :bill="b"
           @saved="done"
           @cancel="open = ''"
@@ -227,9 +233,8 @@ function show(bill: string) {
               <Button
                 variant="outline"
                 size="sm"
-                :loading="sending"
                 data-test="car-limit-take-back"
-                @click="send(b, { cars: null })"
+                @click="show(b.bill, true)"
                 >{{ t('carLimit.takeBack') }}</Button
               >
             </template>
@@ -239,7 +244,7 @@ function show(bill: string) {
               size="sm"
               :loading="sending"
               data-test="car-limit-not-entered"
-              @click="send(b, { enteredIn: null })"
+              @click="notEntered(b)"
               >{{ t('carLimit.notEntered') }}</Button
             >
           </div>

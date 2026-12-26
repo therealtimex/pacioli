@@ -15,6 +15,7 @@ import {
   CAR_LATE,
   CAR_NOTE,
   CAR_NO_LIMIT,
+  CAR_OVER,
   CAR_OWED,
   CAR_SEVERAL,
   CAR_SPLIT,
@@ -114,6 +115,8 @@ const pick = (root: TestNode, name: string, value: string, n = 0) =>
   fire(all(root, name).filter((x) => x.props.value === value)[n], 'onChange');
 const type = (root: TestNode, name: string, value: string, n = 0) =>
   fire(all(root, name)[n], 'onInput', { target: { value } });
+const choose = (root: TestNode, value: string) =>
+  fire(all(root, 'car-limit-which')[0], 'onChange', { target: { value } });
 const submit = (root: TestNode, name = 'car-limit-form') =>
   fire(all(root, name)[0], 'onSubmit');
 
@@ -226,6 +229,14 @@ test('issue 381 ui: after the answer', async (t) => {
     '[25]'
   );
   await click(root, 'car-limit-take-back');
+  t.equal(sent.length, 0, 'what it changes comes first');
+  t.match(
+    flat(all(root, 'car-limit-take-back-form')[0]),
+    /PINV-1031.*August 2026/,
+    'with the bill and its return'
+  );
+  t.equal(all(root, 'car-limit-filed').length, 0, 'the period still runs');
+  await submit(root, 'car-limit-take-back-form');
   t.deepEqual(
     sent[0].vatCarLimit,
     { bill: 'PINV-1031', period: '2026-08', cars: null },
@@ -251,10 +262,13 @@ test('issue 381 ui: [37], the split and a later debit note', async (t) => {
   let { root } = await show(CAR_37_BEFORE, { period: '2026-11' });
   t.equal(all(root, 'car-limit-own-return').length, 1, 'the bill’s own return');
   await submit(root, 'car-limit-entered');
+  t.equal(sent.length, 0, 'no return is chosen for the owner');
+  await choose(root, '2026-10');
+  await submit(root, 'car-limit-entered');
   t.deepEqual(
     sent[0].vatCarLimit,
     { bill: 'PINV-1031', period: '2026-08', enteredIn: '2026-10' },
-    'the return Pacioli named is chosen'
+    'the one they chose'
   );
   ({ root } = await show(CAR_37_ENTERED));
   await click(root, 'car-limit-not-entered');
@@ -265,6 +279,9 @@ test('issue 381 ui: [37], the split and a later debit note', async (t) => {
   await submit(root, 'car-limit-split');
   t.equal(sent.length, 0, 'more than the amount is stopped');
   await type(root, 'car-limit-split-here', '10000000');
+  await submit(root, 'car-limit-split');
+  t.equal(sent.length, 0, 'the later return is missing');
+  await choose(root, '2026-11');
   await submit(root, 'car-limit-split');
   t.deepEqual(
     sent[0].vatCarLimit.split,
@@ -286,6 +303,62 @@ test('issue 381 ui: [37], the split and a later debit note', async (t) => {
     },
     'for the note’s own return'
   );
+});
+
+test('issue 381 ui: what a filed return has stays', async (t) => {
+  const said = (root: TestNode) => flat(all(root, 'car-limit-stays')[0]);
+  // Taken back: only while no filed return has it.
+  let { root } = await show(CAR_OVER);
+  await click(root, 'car-limit-take-back');
+  await submit(root, 'car-limit-take-back-form');
+  t.equal(sent.length, 0, 'asked first');
+  t.match(
+    flat(all(root, 'car-limit-filed')[0]),
+    /less in \[25\], by the answer/
+  );
+  await pick(root, 'car-limit-filed-answer', 'declared');
+  t.match(said(root), /has to stay.*use \[43\]/, 'and the way on');
+  t.equal(all(root, 'car-limit-take-back-save').length, 0, 'no button for it');
+  await submit(root, 'car-limit-take-back-form');
+  t.equal(sent.length, 0);
+  await pick(root, 'car-limit-filed-answer', 'yes');
+  await submit(root, 'car-limit-take-back-form');
+  t.deepEqual(sent[0].vatCarLimit, {
+    ...{ bill: 'PINV-1031', period: '2026-08' },
+    ...{ cars: null, declared: false },
+  });
+
+  // Changed to no limit at all.
+  ({ root } = await show(CAR_LATE));
+  await click(root, 'car-limit-change');
+  await pick(root, 'car-limit-answer', 'dealerDisplay');
+  await submit(root);
+  t.equal(sent.length, 0, 'asked first, also without the limit');
+  t.match(flat(all(root, 'car-limit-filed')[0]), /supplementary return/);
+  await pick(root, 'car-limit-filed-answer', 'declared');
+  t.match(said(root), /has to stay/);
+  await submit(root);
+  t.equal(sent.length, 0);
+  await pick(root, 'car-limit-filed-answer', 'yes');
+  t.equal(all(root, 'car-limit-credit').length, 0, 'nothing for [41] to cover');
+  await submit(root);
+  t.equal(sent[0].vatCarLimit.declared, false);
+  t.notOk('filed' in sent[0].vatCarLimit);
+
+  // The same amount, now filed: no figure is asked for.
+  ({ root } = await show(CAR_OVER));
+  await click(root, 'car-limit-change');
+  await pick(root, 'car-limit-filed-answer', 'declared');
+  t.equal(all(root, 'car-limit-credit').length, 0);
+  await submit(root);
+  t.equal(sent[0].vatCarLimit.declared, true);
+  // Not filed after all: nothing else is said.
+  ({ root } = await show(CAR_OVER));
+  await click(root, 'car-limit-change');
+  await pick(root, 'car-limit-filed-answer', 'no');
+  await submit(root);
+  t.equal(sent[0].vatCarLimit.filed, null);
+  t.notOk('declared' in sent[0].vatCarLimit);
 });
 
 test('issue 381 ui: a refusal is shown and nothing is lost', async (t) => {

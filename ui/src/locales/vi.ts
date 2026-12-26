@@ -3347,13 +3347,13 @@ export default language({
     'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
       'Các hóa đơn mua này đã thanh toán, nhưng các lần thanh toán đã chuyển từ {account} một số khác với thuế GTGT của hóa đơn: số đúng là {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, nên các chỉ tiêu là đúng. Sổ sách thì chưa đúng: trang Khóa sổ cuối kỳ nêu từng hóa đơn và cách sửa.',
     'vatReturn.issue.BILLS_CAR_LIMIT':
-      'Ở đây có hóa đơn mua tài sản cố định trên 1,6 tỷ đồng (giá chưa có thuế GTGT). Trên hóa đơn có xe ô tô chở người từ 9 chỗ trở xuống nào có giá cao hơn mức đó không? Nếu có, bạn chỉ được khấu trừ thuế GTGT của phần giá đến 1,6 tỷ đồng cho mỗi xe như vậy. Nếu bạn tự nhập khẩu xe thì giá xe gồm cả thuế nhập khẩu và thuế tiêu thụ đặc biệt. Mức này không áp dụng cho xe dùng vào kinh doanh vận chuyển hàng hóa, hành khách, kinh doanh du lịch, khách sạn, hoặc xe mà doanh nghiệp kinh doanh ô tô dùng để làm mẫu và lái thử. Tờ khai này chưa áp dụng mức đó, nên hãy hỏi kế toán trước khi nộp.',
+      'Ở đây có hóa đơn mua tài sản cố định trên 1,6 tỷ đồng (giá chưa có thuế GTGT). Trên hóa đơn có xe ô tô chở người từ 9 chỗ trở xuống nào có giá cao hơn mức đó không? Nếu có, bạn chỉ được khấu trừ thuế GTGT của phần giá đến 1,6 tỷ đồng cho mỗi xe như vậy. Nếu bạn tự nhập khẩu xe thì giá xe gồm cả thuế nhập khẩu và thuế tiêu thụ đặc biệt. Mức này không áp dụng cho xe dùng vào kinh doanh vận chuyển hàng hóa, hành khách, kinh doanh du lịch, khách sạn, hoặc xe mà doanh nghiệp kinh doanh ô tô dùng để làm mẫu và lái thử. Khi chủ doanh nghiệp đã trả lời trên trang này, tờ khai sẽ áp dụng mức đó.',
     'vatReturn.issue.carBill':
       '{invoice}: {net} chưa có thuế GTGT. Nếu đó là một xe thì {vat} tiền thuế GTGT không được khấu trừ. Nếu là nhiều xe thì số này ít hơn.',
     'vatReturn.issue.CAR_LIMIT_APPLIED':
       '{amount} thuế GTGT của ô tô không được khấu trừ ở tờ khai này: chỉ được khấu trừ phần thuế của 1,6 tỷ đồng đầu tiên trong giá xe. [25] đã trừ sẵn số này, nên đừng kê thêm vào [37].',
     'vatReturn.issue.CAR_LIMIT_IN_37':
-      'Hãy kê {amount} vào [37] của tờ khai này, trừ khi số đó đã nằm trong [37]. Đây là thuế GTGT của ô tô không được khấu trừ, mà tờ khai của kỳ có hóa đơn đã nộp với số thuế này. [40], [41] và [43] ở đây chưa tính số đó. Hãy đưa kế toán xem trước khi nộp.',
+      '{amount} thường được kê vào [37] của tờ khai này, trừ khi đã có trong đó. Đây là thuế GTGT của ô tô không được khấu trừ, mà tờ khai của kỳ có hóa đơn đã nộp với số thuế này. [40], [41] và [43] ở đây chưa tính số đó. Hãy đưa kế toán xem trước khi nộp.',
     'vatReturn.issue.CAR_LIMIT_ELSEWHERE':
       '[25] vẫn còn {amount} thuế GTGT của ô tô không được khấu trừ. Tờ khai này đã nộp, nên số đó kê vào [37] của tờ khai {period}. Tờ khai này giữ nguyên như đã nộp.',
     'vatReturn.issue.CAR_LIMIT_37_BEFORE':
@@ -3371,15 +3371,15 @@ export default language({
     'vatReturn.issue.CAR_LIMIT_UNDECIDED':
       'Tờ khai {period} đã nộp với {amount} thuế GTGT của ô tô không được khấu trừ. Hãy hỏi kế toán bao nhiêu thuộc tờ khai đó và bao nhiêu thuộc tờ khai sau, rồi nhập trên trang này. Trước khi có câu trả lời, không số nào thay đổi.',
     'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
-      'Hóa đơn có ô tô, giấy báo nợ hoặc tỷ giá ra đồng của hóa đơn đã thay đổi sau câu trả lời của chủ doanh nghiệp, nên câu trả lời đó không còn được tính. Chủ doanh nghiệp cần trả lời lại trên trang này trước khi nộp tờ khai.',
+      'Hóa đơn có ô tô, hóa đơn điều chỉnh giảm hoặc tỷ giá ra đồng của hóa đơn đã thay đổi sau câu trả lời của chủ doanh nghiệp, nên câu trả lời đó không còn được tính. Chủ doanh nghiệp cần trả lời lại trên trang này trước khi nộp tờ khai.',
     'vatReturn.issue.carFiled':
       'Bạn đã trả lời là tờ khai này đã nộp, nên cần khai bổ sung. Hãy hỏi kế toán: số thuế phải nộp tăng hoặc số thuế đề nghị hoàn giảm.',
     'vatReturn.issue.was25':
       '[25] là {before} khi có câu trả lời, nay là {now}.',
     'vatReturn.issue.CAR_LIMIT_NOTE_ASK':
-      'Một giấy báo nợ làm giảm hóa đơn có ô tô mà thuế GTGT chưa được khấu trừ hết. Giấy báo nợ này có thể trừ thừa tối đa {amount} ở [25]. Trước khi nộp tờ khai, chủ doanh nghiệp cho biết trên trang này giá xe còn lại bao nhiêu.',
+      'Một hóa đơn điều chỉnh giảm làm giảm hóa đơn có ô tô mà thuế GTGT chưa được khấu trừ hết. Hóa đơn điều chỉnh giảm này có thể trừ thừa tối đa {amount} ở [25]. Trước khi nộp tờ khai, chủ doanh nghiệp cho biết trên trang này giá xe còn lại bao nhiêu.',
     'vatReturn.issue.CAR_LIMIT_NOTE':
-      '[25] cao hơn [24] {amount}. Một giấy báo nợ làm giảm thuế GTGT của ô tô, mà phần này chưa từng được khấu trừ. Nếu tờ khai này đã nộp, hãy hỏi kế toán về việc khai bổ sung.',
+      '[25] cao hơn [24] {amount}. Một hóa đơn điều chỉnh giảm làm giảm thuế GTGT của ô tô, mà phần này chưa từng được khấu trừ. Nếu tờ khai này đã nộp, hãy hỏi kế toán về việc khai bổ sung.',
     'carLimit.title': 'Ô tô chở người có giá trên 1,6 tỷ đồng',
     'carLimit.quarter': 'quý {n}/{year}',
     'carLimit.intro':
@@ -3387,7 +3387,7 @@ export default language({
     'carLimit.imported':
       'Bạn tự nộp thuế cho hóa đơn này, chẳng hạn khi nhập khẩu. Giá của ô tô tự nhập khẩu gồm cả thuế nhập khẩu và thuế tiêu thụ đặc biệt, mà Pacioli không tính ở đây. Kế toán tính số thuế GTGT được khấu trừ.',
     'carLimit.askAgain':
-      'Hóa đơn này, giấy báo nợ hoặc tỷ giá ra đồng của hóa đơn đã thay đổi sau câu trả lời của bạn, nên câu trả lời đó không còn được tính. Vui lòng trả lời lại.',
+      'Hóa đơn này, hóa đơn điều chỉnh giảm hoặc tỷ giá ra đồng của hóa đơn đã thay đổi sau câu trả lời của bạn, nên câu trả lời đó không còn được tính. Vui lòng trả lời lại.',
     'carLimit.billGone':
       'Hóa đơn này đã hủy, nên câu trả lời không còn được tính.',
     'carLimit.noLimit':
@@ -3395,14 +3395,14 @@ export default language({
     'carLimit.amount': '{amount} thuế GTGT của hóa đơn này không được khấu trừ.',
     'carLimit.in25': '{amount} được trừ khỏi [25] ở tờ khai {period}.',
     'carLimit.in37':
-      '{amount} kê vào [37] của tờ khai {period}. Pacioli không tự điền: hãy cộng số này vào [37] khi nộp tờ khai.',
+      '{amount} thường được kê vào [37] của tờ khai {period}. Pacioli không tự điền: hãy cộng số này vào [37] khi nộp tờ khai, trừ khi đã có trong đó.',
     'carLimit.entered': '{amount} nằm trong [37] của tờ khai {period}.',
     'carLimit.undecided':
       '{amount} chưa có chỗ kê. Tờ khai {period} đã nộp, và số thuế còn được khấu trừ ở đó nhỏ hơn số này. Hãy hỏi kế toán bao nhiêu thuộc tờ khai đó và bao nhiêu thuộc tờ khai sau.',
     'carLimit.noteAsk':
       '{notes} làm giảm hóa đơn này. Giá xe còn lại bao nhiêu?',
     'carLimit.noteBack':
-      'Giấy báo nợ trừ ít hơn {amount} ở [25], vì phần thuế này chưa từng được khấu trừ.',
+      'Hóa đơn điều chỉnh giảm trừ ít hơn {amount} ở [25], vì phần thuế này chưa từng được khấu trừ.',
     'carLimit.by': '{who} trả lời ngày {date}.',
     'carLimit.notOwner': 'Chỉ chủ doanh nghiệp trả lời được câu hỏi này.',
     'carLimit.answerNow': 'Trả lời',
@@ -3432,9 +3432,10 @@ export default language({
     'carLimit.priceNeeded': 'Hãy nhập giá chưa gồm thuế GTGT.',
     'carLimit.priceTooMuch':
       'Dòng này là {net} chưa gồm thuế GTGT. Đừng tính thuế GTGT vào giá.',
-    'carLimit.left': 'Giá còn lại sau giấy báo nợ (đồng)',
+    'carLimit.left': 'Giá còn lại sau hóa đơn điều chỉnh giảm (đồng)',
     'carLimit.leftNeeded': 'Hãy nhập số còn lại, hoặc 0 nếu đã trả xe.',
-    'carLimit.leftTooMuch': 'Số này không được lớn hơn giá trước giấy báo nợ.',
+    'carLimit.leftTooMuch':
+      'Số này không được lớn hơn giá trước hóa đơn điều chỉnh giảm.',
     'carLimit.over': 'Trong {vat} thuế GTGT, {over} không được khấu trừ.',
     'carLimit.allDeducted': 'Toàn bộ {vat} thuế GTGT được khấu trừ.',
     'carLimit.filed':
@@ -3449,8 +3450,20 @@ export default language({
     'carLimit.splitLater': '{amount} còn lại kê vào [37] của một tờ khai sau.',
     'carLimit.splitWhich': 'Tờ khai nào?',
     'carLimit.leftAfterNote':
-      'Giá còn lại sau giấy báo nợ, chưa gồm thuế GTGT (đồng). Trước đó là {price}.',
+      'Giá còn lại sau hóa đơn điều chỉnh giảm, chưa gồm thuế GTGT (đồng). Trước đó là {price}.',
     'carLimit.enteredIn': 'Bạn đã kê số này vào [37] của tờ khai nào?',
+    'carLimit.filedBefore': 'Bạn đã nộp tờ khai thuế GTGT {period} chưa?',
+    'carLimit.filed.all': 'Đã nộp, với toàn bộ số thuế này ở [25]',
+    'carLimit.filed.less':
+      'Đã nộp, với [25] thấp hơn {amount} theo câu trả lời đang lưu',
+    'carLimit.filed.supplement':
+      'Đã nộp, và đã nộp cả tờ khai bổ sung với [25] thấp hơn {amount}',
+    'carLimit.stays':
+      'Câu trả lời này phải giữ nguyên, vì một tờ khai đã nộp theo câu trả lời đó. Nếu bạn được khấu trừ thêm {amount}, số này kê vào tờ khai của kỳ phát hiện, nên hãy hỏi kế toán. Từ tờ khai sau, hãy lấy [43] của tờ khai gần nhất đã nộp làm [22]. Lịch thuế đang cho số phải nộp cao hơn {amount}, hoặc số còn được khấu trừ thấp hơn chừng đó.',
+    'carLimit.keep': 'Giữ câu trả lời',
+    'carLimit.takeBackAsk':
+      'Rút câu trả lời về {bill}? Khi đó Pacioli tính toàn bộ thuế GTGT của hóa đơn này là được khấu trừ, ở tờ khai {period} và ở [22] của các tờ khai sau, cho đến khi bạn trả lời lại.',
+    'carLimit.chooseReturn': 'Hãy chọn tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

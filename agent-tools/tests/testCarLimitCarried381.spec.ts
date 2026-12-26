@@ -182,6 +182,18 @@ test('issue 381: entries that aren’t the car’s', async (t) => {
   await no('one entry for two bills', move(40), [bill, other]);
   await no('without a link', move(40), [], 0);
   await no('a refund', move(40, '1121'), [bill], 0);
+  const rounded = [
+    ['2111', 41],
+    ['1331', -40],
+    ['711', -1],
+  ];
+  await no('a rounding line beside it', rounded, [bill]);
+  const extra = [
+    ['2111', 20],
+    ['1331', 2],
+    ['331', -22],
+  ];
+  await no('an extra cost with its own VAT', extra, [bill], 0);
   const twice = [
     await c.entry('2026-09-15', move(40) as Any, [bill]),
     await c.entry('2026-09-16', move(40, '6422') as Any, [bill]),

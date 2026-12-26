@@ -341,7 +341,7 @@ export function carLimitIssues(
   const holding = read.bills.filter((b) => !b.askAgain && !b.ended);
   const applied = holding.filter((b) => parseUnits(b.off25)! > ZERO);
   // Filed with the VAT, and its credit didn't cover it.
-  const late = applied.filter((b) => b.filed);
+  const late = applied.filter((b) => b.counts.some((c) => c.late));
   if (applied.length)
     issues.push({
       code: 'CAR_LIMIT_APPLIED',
@@ -387,7 +387,7 @@ export function carLimitIssues(
               ? `[37] isn't stated, so [40], [41] and [43] are without it. Ask the owner for the whole figure of [37] as it will be filed, and pass it on unchanged as adjustmentDown.`
               : `[37] is ${money(
                   stated37
-                )} as stated: ask the owner whether that has this amount in it. Don't add it yourself.`
+                )} as stated: ask the owner whether that has this amount in it. If it hasn't, ask for the whole figure as it will be filed, and pass that on. Don't add it yourself.`
           } The owner should show it to the accountant before filing.`,
         });
       else if (b.here)
@@ -477,7 +477,7 @@ export function carLimitIssues(
           b.bill
         } can't be deducted, and Pacioli can't tell whether the books' credit is too high by it: that goes by what is paid of the return for ${
           b.period
-        }, and by how often the company files, as saved on the VAT return page. Take [43] of the last return filed as [22] (carriedForwardIn).`,
+        }, and by how often the company files, as saved on the VAT return page. Ask the owner for [43] of the last return as it was filed, and pass it as carriedForwardIn. Never take it from get_vat_return for an earlier period.`,
       });
     else if (off !== ZERO)
       issues.push({
@@ -517,9 +517,9 @@ export function carLimitIssues(
           b.amount
         )} off 1331 or 1332. Pacioli can't tell, so [22] counts ${
           b.unclear.length === 1 ? 'it' : 'them'
-        } as something else. Ask the owner or the accountant; one entry with exactly that amount and a link to ${
+        } as something else. Ask the owner or the accountant; one entry with exactly that amount, a link to ${
           b.bill
-        } is recognised.`,
+        } and no other accounts than those of VAT, fixed assets and costs is recognised.`,
       });
     const extra = parseUnits(b.tooMuch)!;
     if (extra > ZERO)
@@ -538,7 +538,7 @@ export function carLimitIssues(
             : ' by the answer now'
         }. Ask the owner whether to cancel the entry, or, when its month is closed, to post one the other way for that amount, linked to ${
           b.bill
-        }.`,
+        }: the accountant says which. Draft it only when the owner asks for it.`,
       });
   }
   const again = read.bills.filter((b) => b.askAgain);

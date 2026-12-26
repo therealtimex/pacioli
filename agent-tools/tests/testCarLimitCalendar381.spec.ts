@@ -121,6 +121,25 @@ test('issue 381: the car’s bill before the first period listed', async (t) => 
   t.ok(cal.tie.ties);
 });
 
+test('issue 381: tax the car raised, unpaid before the first period listed', async (t) => {
+  const c = await company({
+    taxFilingFrequency: { stretches: [{ from: '2026-10', months: 1 }] },
+  });
+  const bill = await c.buy([[2000]]);
+  await c.sell(300, '2026-08-10');
+  await c.buy([[500, 1, '6422']], '2026-09-03');
+  const before = await c.calendar('2026-12-10');
+  await c.answer(bill, [2000], FILED(0));
+  const after = await c.calendar('2026-12-10');
+  t.equal(before.due('opening'), 50, '100 of tax less a later credit of 50');
+  t.equal(
+    after.due('opening'),
+    90,
+    'and the car’s 40, like any tax unpaid by then'
+  );
+  t.ok(after.tie.ties);
+});
+
 test('issue 381: a foreign contractor’s bill with the same VAT', async (t) => {
   const c = await company(MONTHLY);
   const party = c.fyo.doc.getNewDoc('Party', {
@@ -174,12 +193,19 @@ test('issue 381: a foreign contractor’s bill with the same VAT', async (t) => 
 
 test('issue 381: the entry ready to be drafted', async (t) => {
   const c = await company(MONTHLY);
-  const bill = await c.buy([[2000]]);
+  const bill = await c.buy([[2000]], '2026-08-05', {
+    invoiceSeries: '1C26TAA',
+    invoiceNumber: '123',
+  });
   t.notOk((await c.read('2026-08')).ret.carLimit, 'none before an answer');
   await c.answer(bill, [2000], { filed: null });
   const [car] = (await c.read('2026-08')).ret.carLimit;
   const { tool, input } = car.carLimitEntry;
   t.equal(input.date, '2026-08-31', 'in the bill’s month');
+  t.ok(
+    input.userRemark.includes(`trên hóa đơn 1C26TAA 123 (${bill.name}):`),
+    'with the supplier’s own number'
+  );
   t.deepEqual(input.links, [
     { schemaName: 'PurchaseInvoice', name: bill.name },
   ]);
@@ -201,7 +227,10 @@ test('issue 381: the entry ready to be drafted', async (t) => {
   });
 
   // The owner takes the answer back: the entry stays, and is named.
-  await c.send({ bill: bill.name, period: '2026-08', cars: null });
+  await c.send({
+    ...{ bill: bill.name, period: '2026-08' },
+    ...{ cars: null, declared: false },
+  });
   const [gone, later] = [await c.read('2026-08'), await c.read('2026-09')];
   t.equal(gone.line('25'), 200);
   t.deepEqual(gone.codes, ['CAR_LIMIT_ENTRY_TOO_MUCH']);

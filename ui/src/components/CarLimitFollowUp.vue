@@ -40,14 +40,10 @@ const name = (p: string) => periodName(p, session.lang, t);
 const car = computed(() => props.bill.car!);
 
 const open = computed(() => wholeDong(car.value.open ?? '0'));
-const part37 = computed(() => car.value.counts.find((c) => c.line === '37'));
 /** `split`: what belongs in the bill's own return. */
 const here = ref('');
-const which = ref(
-  props.step === 'entered' && part37.value
-    ? part37.value.period
-    : props.bill.later[props.bill.later.length - 1] ?? ''
-);
+/** Never chosen for them: it says what a filed return has. */
+const which = ref('');
 /** `note`: the cars with the limit, in the answer's order. */
 const cars = computed(() =>
   car.value.cars.map((c, i) => ({ ...c, i })).filter((c) => c.answer === 'limited')
@@ -76,10 +72,14 @@ const leftWrong = (i: number) => {
   if (v === null) return t('householdTax.amountBad');
   return v > before(i) ? t('carLimit.leftTooMuch') : '';
 };
-const wrong = computed(() =>
-  props.step === 'split'
-    ? !!hereWrong.value
-    : props.step === 'note' && cars.value.some((c) => leftWrong(c.i))
+const asksWhich = computed(
+  () => props.step === 'entered' || (props.step === 'split' && !!later.value)
+);
+const wrong = computed(
+  () =>
+    (props.step === 'split' && !!hereWrong.value) ||
+    (props.step === 'note' && cars.value.some((c) => leftWrong(c.i))) ||
+    (asksWhich.value && !which.value)
 );
 const body = (): Partial<CarLimitBody> => {
   if (props.step === 'entered') return { enteredIn: which.value };
@@ -186,23 +186,25 @@ async function save() {
         }}</FieldError>
       </div>
     </template>
-    <div
-      v-if="step === 'entered' || (step === 'split' && later)"
-      class="space-y-1"
-    >
+    <div v-if="asksWhich" class="space-y-1">
       <Label :for="id('which')">{{
         t(step === 'entered' ? 'carLimit.enteredIn' : 'carLimit.splitWhich')
       }}</Label>
       <Select
         :id="id('which')"
         :model-value="which"
+        :aria-invalid="tried && !which ? 'true' : undefined"
         data-test="car-limit-which"
         @update:model-value="(v) => (which = v)"
       >
+        <option value="" disabled>{{ t('carLimit.chooseReturn') }}</option>
         <option v-for="p in bill.later" :key="p" :value="p">
           {{ name(p) }}
         </option>
       </Select>
+      <FieldError v-if="tried && !which" field="vatCarLimit">{{
+        t('carLimit.chooseReturn')
+      }}</FieldError>
     </div>
     <Alert v-if="error" tone="error" data-test="car-limit-error">{{
       error

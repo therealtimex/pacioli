@@ -4,18 +4,19 @@
  * of 1.6 billion đồng applies to them. For each line over the limit one of
  * four answers; with the limit, each car's price before VAT, filled in from
  * the bill. If the bill's return can be filed already, whether it is, with its
- * [41] and [42]. What can't be deducted is shown before saving; the server
+ * [41] and [42]; an answer before stays in what is filed. What can't be deducted is shown before saving; the server
  * works it out again (agent-tools/carLimitOwner.ts).
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   asAmount,
   CAR_ANSWERS,
+  inFiled,
   overLimit,
-  periodName,
   pricesOf,
   wholeDong,
   type CarAnswer,
+  type CarFiled,
   type CarLimitBill,
   type CarLimitBody,
   type CarLine,
@@ -25,6 +26,7 @@ import { amt } from '../lib/format';
 import { parseDong } from '../lib/householdTax';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import CarLimitFiled from './CarLimitFiled.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -79,7 +81,9 @@ function rowOf(line: CarLine): Row {
   };
 }
 const rows = ref<Row[]>(props.bill.lines.map(rowOf));
-const filed = ref<'yes' | 'no' | null>(null);
+const filed = ref<CarFiled | null>(null);
+/** Of the answer before: what is off [25], and what is in [37]. */
+const before = inFiled(props.bill);
 const credit = ref(fmt(wholeDong(props.bill.credit)));
 const refund = ref('0');
 const tried = ref(false);
@@ -128,8 +132,36 @@ const over = computed<bigint | null>(() => {
   return sum;
 });
 const asksFiled = computed(
-  () => props.bill.ended && limited.value && over.value !== 0n
+  () =>
+    props.bill.ended &&
+    (before.off > 0n || (limited.value && over.value !== 0n))
 );
+/** What filed returns have, by the owner. */
+const kept = computed(
+  () => before.entered + (filed.value === 'declared' ? before.off : 0n)
+);
+/** It gives less than a filed return has: nothing can be saved. */
+const stays = computed(
+  () =>
+    asksFiled.value &&
+    filed.value === 'declared' &&
+    over.value !== null &&
+    over.value < kept.value
+);
+const asksCredit = computed(
+  () =>
+    asksFiled.value &&
+    (filed.value === 'yes' || filed.value === 'declared') &&
+    over.value !== 0n &&
+    (over.value === null || over.value > kept.value)
+);
+function pickFiled(v: CarFiled) {
+  filed.value = v;
+  // [41] as it was filed: with less in [25] it is that much lower.
+  const all = wholeDong(props.bill.credit);
+  const less = v === 'declared' ? before.off : 0n;
+  credit.value = fmt(all > less ? all - less : 0n);
+}
 const amountWrong = (text: string) => {
   const v = text.trim() ? parseDong(text) : null;
   return v === null ? t('householdTax.amountBad') : '';
@@ -154,13 +186,13 @@ async function firstWrong() {
     ?.focus();
 }
 async function save() {
-  if (saving.value) return;
+  if (saving.value || stays.value) return;
   tried.value = true;
   error.value = '';
   const filedWrong =
     asksFiled.value &&
     (!filed.value ||
-      (filed.value === 'yes' &&
+      (asksCredit.value &&
         !!(amountWrong(credit.value) || refundWrong.value)));
   if (over.value === null || filedWrong) {
     await firstWrong();
@@ -187,16 +219,17 @@ async function save() {
         bill: props.bill.bill,
         period: props.bill.period,
         cars,
-        ...(asksFiled.value
+        ...(asksFiled.value && filed.value === 'no' ? { filed: null } : {}),
+        ...(asksCredit.value
           ? {
-              filed:
-                filed.value === 'yes'
-                  ? {
-                      credit: asAmount(parseDong(credit.value)!),
-                      refund: asAmount(parseDong(refund.value)!),
-                    }
-                  : null,
+              filed: {
+                credit: asAmount(parseDong(credit.value)!),
+                refund: asAmount(parseDong(refund.value)!),
+              },
             }
+          : {}),
+        ...(asksFiled.value && before.off > 0n && filed.value !== 'no'
+          ? { declared: filed.value === 'declared' }
           : {}),
       },
       ...ownerAct(session.name, t('carLimit.reason')),
@@ -325,69 +358,58 @@ onMounted(async () => {
       }}
     </p>
 
-    <fieldset v-if="asksFiled" class="space-y-2" data-test="car-limit-filed">
-      <legend class="font-medium">
-        {{
-          t('carLimit.filed', {
-            period: periodName(bill.period, session.lang, t),
-          })
-        }}
-      </legend>
-      <label v-for="a in (['no', 'yes'] as const)" :key="a" class="radio">
-        <input
-          type="radio"
-          :name="id('filed')"
-          :value="a"
-          :checked="filed === a"
-          :aria-invalid="tried && !filed ? 'true' : undefined"
+    <CarLimitFiled
+      v-if="asksFiled"
+      :model-value="filed"
+      :bill="bill"
+      :missing="tried && !filed"
+      @update:model-value="pickFiled"
+    />
+    <div v-if="asksCredit" class="grid gap-3 pl-6 sm:grid-cols-2">
+      <div class="min-w-0 space-y-1">
+        <Label :for="id('credit')">{{ t('carLimit.credit') }}</Label>
+        <Input
+          :id="id('credit')"
+          v-model="credit"
+          inputmode="numeric"
           autocomplete="off"
-          data-test="car-limit-filed-answer"
-          @change="filed = a"
+          :aria-invalid="tried && amountWrong(credit) ? 'true' : undefined"
+          data-test="car-limit-credit"
         />
-        <span class="min-w-0 flex-1">{{ t(`carLimit.filed.${a}`) }}</span>
-      </label>
-      <FieldError v-if="tried && !filed" field="vatCarLimit">{{
-        t('carLimit.answerNeeded')
-      }}</FieldError>
-      <div v-if="filed === 'yes'" class="grid gap-3 pl-6 sm:grid-cols-2">
-        <div class="min-w-0 space-y-1">
-          <Label :for="id('credit')">{{ t('carLimit.credit') }}</Label>
-          <Input
-            :id="id('credit')"
-            v-model="credit"
-            inputmode="numeric"
-            autocomplete="off"
-            :aria-invalid="tried && amountWrong(credit) ? 'true' : undefined"
-            data-test="car-limit-credit"
-          />
-          <FieldError v-if="tried && amountWrong(credit)" field="vatCarLimit">{{
-            amountWrong(credit)
-          }}</FieldError>
-        </div>
-        <div class="min-w-0 space-y-1">
-          <Label :for="id('refund')">{{ t('carLimit.refund') }}</Label>
-          <Input
-            :id="id('refund')"
-            v-model="refund"
-            inputmode="numeric"
-            autocomplete="off"
-            :aria-invalid="tried && refundWrong ? 'true' : undefined"
-            data-test="car-limit-refund"
-          />
-          <FieldError v-if="tried && refundWrong" field="vatCarLimit">{{
-            refundWrong
-          }}</FieldError>
-        </div>
+        <FieldError v-if="tried && amountWrong(credit)" field="vatCarLimit">{{
+          amountWrong(credit)
+        }}</FieldError>
       </div>
-    </fieldset>
+      <div class="min-w-0 space-y-1">
+        <Label :for="id('refund')">{{ t('carLimit.refund') }}</Label>
+        <Input
+          :id="id('refund')"
+          v-model="refund"
+          inputmode="numeric"
+          autocomplete="off"
+          :aria-invalid="tried && refundWrong ? 'true' : undefined"
+          data-test="car-limit-refund"
+        />
+        <FieldError v-if="tried && refundWrong" field="vatCarLimit">{{
+          refundWrong
+        }}</FieldError>
+      </div>
+    </div>
 
+    <Alert v-if="stays" tone="warn" data-test="car-limit-stays">{{
+      t('carLimit.stays', { amount: money(kept - (over ?? 0n)) })
+    }}</Alert>
     <Alert v-if="error" tone="error" data-test="car-limit-error">{{
       error
     }}</Alert>
     <div class="flex flex-wrap gap-2">
-      <Button type="submit" :loading="saving" data-test="car-limit-save">{{
-        t('carLimit.save')
-      }}</Button>
+      <Button
+        v-if="!stays"
+        type="submit"
+        :loading="saving"
+        data-test="car-limit-save"
+        >{{ t('carLimit.save') }}</Button
+      >
       <Button
         type="button"
         variant="outline"

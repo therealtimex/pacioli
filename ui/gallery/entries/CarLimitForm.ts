@@ -6,6 +6,7 @@ import {
   CAR_ANSWERED,
   CAR_ASKED,
   CAR_ENDED,
+  CAR_OVER,
   CAR_SEVERAL,
 } from '../sample/carLimit';
 import { answered, refused, WAITING } from '../sampleApi';
@@ -56,6 +57,17 @@ export default defineEntry({
       kind: 'other',
       label: 'Changing an answer: it is filled in',
       render: form(CAR_ANSWERED),
+    },
+    {
+      id: 'filed-less',
+      kind: 'other',
+      label: 'Less than the filed return has: the answer stays',
+      render: form(CAR_OVER, {
+        act: [
+          '[data-test=car-limit-answer][value=dealerDisplay]',
+          '[data-test=car-limit-filed-answer][value=declared]',
+        ],
+      }),
     },
     {
       id: 'missing',

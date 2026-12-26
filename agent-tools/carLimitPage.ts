@@ -86,10 +86,10 @@ export async function carLimitPage(
     const all = own?.lines ?? [];
     const over = all.filter((l) => l.net > CAR_LIMIT);
     const known = own ? car?.counts ?? [] : [];
-    const mine = seen.documents.filter((d) => d.isReturn && d.bill === bill);
-    const notes = mine.filter(
-      (d) => !car?.notes?.documents.some((n) => n.note === d.document)
-    );
+    // On another return, a debit note is asked about by itself (`car.notes`).
+    const notes = own
+      ? seen.documents.filter((d) => d.isReturn && d.bill === bill)
+      : [];
     // What the answer took off this return's [25] was in it when it was filed.
     const off = known.length ? parseUnits(car!.off25)! : ZERO;
     return {

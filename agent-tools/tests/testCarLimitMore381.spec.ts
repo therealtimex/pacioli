@@ -177,7 +177,10 @@ test('issue 381: books in dollars', async (t) => {
     'the calendar’s dollars of a running month are without it, and it says so'
   );
   // Taken back: all of the entry is too much, and it says how much in đồng.
-  await c.send({ bill: bill.name, period: '2026-08', cars: null });
+  await c.send({
+    ...{ bill: bill.name, period: '2026-08' },
+    ...{ cars: null, declared: false },
+  });
   t.equal(
     Number((await c.read('2026-08')).issue('CAR_LIMIT_ENTRY_TOO_MUCH')?.amount),
     40 * M

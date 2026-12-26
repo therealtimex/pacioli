@@ -41,6 +41,12 @@ export interface CountedIn {
   amount: string;
   /** For `37`: the return that has it, once the owner said which. */
   enteredIn: string | null;
+  /**
+   * For `25`: the return was filed without it, so only a supplementary return
+   * can have it. Not there: the answer came first, or the owner has said since
+   * that a filed return has it.
+   */
+  late?: true;
 }
 
 /**
@@ -123,7 +129,8 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     isPeriod(c.period) &&
     (c.line === '25' || c.line === '37') &&
     isAmount(c.amount) &&
-    (c.enteredIn === null || isPeriod(c.enteredIn));
+    (c.enteredIn === null || isPeriod(c.enteredIn)) &&
+    (c.late === undefined || (c.late === true && c.line === '25'));
   if (
     !isAmount(v.amount) ||
     !Array.isArray(counts) ||

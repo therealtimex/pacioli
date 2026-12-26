@@ -164,6 +164,15 @@ test('issue 381 page: a debit note in the same month', async (t) => {
     ],
   });
   t.equal(said.status, 200, 'without the limit nobody asks what is left');
+
+  const other: Any = await c.buy([[2000]]);
+  await c.answer(other, [2000], { filed: null });
+  await c.giveBack(other, 0.1, '2026-09-10');
+  const later = (await pageOf(c, '2026-09'))!.bills.find(
+    (x) => x.bill === other.name
+  )!;
+  t.equal(later.notes, null, 'one of a later month is asked about by itself');
+  t.equal(ui.stepOf(later, '2026-09'), 'note');
 });
 
 test('issue 381 page: closes', async (t) => {

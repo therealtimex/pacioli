@@ -802,6 +802,9 @@ export async function vietnam(
         (onlyInBooks - takenBefore(day)) -
         aheadBefore(day) +
         unbookedBefore(day) -
+        // Issue 381, in full, paid or not: from here on all VAT that is due is
+        // added and all that is paid taken off, a car's part with it. Before
+        // the first period it is owed like any VAT that is unpaid by then.
         // The returns of books in another currency are in VND.
         (currency === 'VND' ? cars.off(day) : ZERO);
       const creditAtStart = await creditBefore(start);
