@@ -372,13 +372,46 @@ async function installed(dir: string) {
   return { call: caller(url), stop };
 }
 
+/** What a stop leaves an act to end in (server/app.ts, STOP_WAIT_MS). */
+const STOP_WAIT = 3000;
+/**
+ * How long one document takes this computer, in ms: the faster of two batches
+ * of 100, in a company of their own. In a server that was just started, and in
+ * a larger batch, each takes longer.
+ */
+async function msEach(act: 'approve' | 'post'): Promise<number> {
+  const dir = fs.mkdtempSync(path.join(base, 'speed-'));
+  const running = await start(dir);
+  const call = caller(running.url);
+  let each = Infinity;
+  for (const n of [100, 101]) {
+    const id = await batchOf(call, n);
+    if (act === 'post') await approve(call, id);
+    const from = performance.now();
+    await (act === 'post' ? post : approve)(call, id);
+    each = Math.min(each, (performance.now() - from) / n);
+  }
+  await running.close();
+  return each;
+}
+/** So many documents take about `ms`; never fewer than `least`. */
+const sizeFor = (ms: number, each: number, least: number) =>
+  Math.min(6000, Math.max(least, Math.ceil(ms / each)));
+
 test('303: SIGTERM lets a small act end and undoes a large one', async (t) => {
   Object.assign(process.env, KEYS);
+  const each = await msEach('approve');
+  // A second's work, and four times what the stop waits.
+  const sizes = {
+    few: sizeFor(1000, each, 40),
+    many: sizeFor(4 * STOP_WAIT, each, 700),
+  };
+  t.comment(`${each.toFixed(1)} ms each: ${JSON.stringify(sizes)}`);
   const dir = fs.mkdtempSync(path.join(base, 'real-'));
   const running = await start(dir);
   const call = caller(running.url);
-  const few = await batchOf(call, 40);
-  const many = await batchOf(call, 700);
+  const few = await batchOf(call, sizes.few);
+  const many = await batchOf(call, sizes.many);
   await running.close();
   const statusOf = (id: string) =>
     rowsOf(dir)
@@ -420,10 +453,13 @@ test('303: SIGTERM lets a small act end and undoes a large one', async (t) => {
 
 test('303: a posting that SIGTERM cut goes on after a start', async (t) => {
   Object.assign(process.env, KEYS);
+  const each = await msEach('post');
+  const size = sizeFor(4 * STOP_WAIT, each, 600);
+  t.comment(`${each.toFixed(1)} ms each: ${size} documents`);
   const dir = fs.mkdtempSync(path.join(base, 'posting-'));
   const running = await start(dir);
   const call = caller(running.url);
-  const batch = await batchOf(call, 600);
+  const batch = await batchOf(call, size);
   await approve(call, batch);
   await running.close();
   /** How many documents have so many ledger rows, by their state. */
@@ -450,11 +486,11 @@ test('303: a posting that SIGTERM cut goes on after a start', async (t) => {
   t.deepEqual([await cut, code], ['cut', 0], `stopped after ${ms} ms`);
   const some = posted();
   t.deepEqual([...some.keys()], ['0:0', '1:2'], 'each whole or not at all');
-  t.ok(some.get('1:2')! > 0, `${some.get('1:2')} of 600 posted`);
+  t.ok(some.get('1:2')! > 0, `${some.get('1:2')} of ${size} posted`);
   const second = await installed(dir);
   await post(second.call, batch);
   await second.stop();
-  t.deepEqual([...posted()], [['1:2', 600]], 'the same call posts the rest');
+  t.deepEqual([...posted()], [['1:2', size]], 'the same call posts the rest');
 });
 
 test('303: teardown', (t) => {
