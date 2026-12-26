@@ -30,6 +30,7 @@ import {
   draftsForUnsaid,
   foldReads,
   LAPSE_STATUSES,
+  leaveReason,
   lapsedLink,
   lapsesOf,
   nameIssue,
@@ -38,6 +39,7 @@ import {
   readKindOf,
   readsPages,
   readText,
+  takeReason,
   unverifiedOf,
   type Credential,
   type CredentialRead,
@@ -115,7 +117,9 @@ onMounted(async () => {
   const asked = unverifiedOf(credentials.value).find(
     (c) => c.id === route.query.renew
   );
-  if (asked && !cannotMake.value) askRevoke(asked, true);
+  if (!asked || cannotMake.value) return;
+  askRevoke(asked, true);
+  revokeReason.value = takeReason(token(), asked.id);
 });
 /** Null until the owner sets it (and on a server that doesn't say it yet). */
 const ownerName = computed(() => settings.data.value?.ownerApproverName ?? null);
@@ -289,6 +293,10 @@ onBeforeUnmount(dropMade);
 const revoking = ref<Credential | null>(null);
 /** Issue 365: a new one is made for the same person in the same step. */
 const renews = ref(false);
+onBeforeUnmount(() => {
+  if (revoking.value && renews.value)
+    leaveReason(token(), revoking.value.id, revokeReason.value);
+});
 /** Its question stays in the address: Back from a request opens it again. */
 watch(revoking, (c) => {
   const { renew, ...query } = route.query;

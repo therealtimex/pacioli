@@ -24,6 +24,8 @@ import type { TestNode } from './sfc';
 type Any = any;
 const src = path.resolve(__dirname, '../src');
 const TOKEN = `pacioli-approver-${'0'.repeat(62)}bc`;
+const OWNER_KEY = 'made-up-owner-key';
+let key = OWNER_KEY;
 const g = globalThis as Any;
 const hadWindow = 'window' in g;
 const hadNavigator = typeof navigator !== 'undefined';
@@ -100,7 +102,7 @@ function mocks(answer: Any, calls: [string, Any][] = []) {
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': {
       api,
-      token: () => 'made-up-owner-key',
+      token: () => key,
       handleError: (e: unknown) => String(e),
     },
   } as Any;
@@ -260,6 +262,33 @@ test('365 page: back from a request, and from Home', async (t) => {
     'closed: not asked again'
   );
   back.unmount();
+  const reason = (page: Any) =>
+    page.where('id', 'credentials-revoke-reason')[0]?.props.value ?? null;
+  const left = async () => {
+    const page = await at('');
+    await page.clickWhere('data-test', 'credentials-renew');
+    type(page.where('id', 'credentials-revoke-reason')[0], 'I know them');
+    await settle();
+    page.unmount();
+  };
+  await left();
+  const typed = await at('?renew=APC-0001');
+  t.equal(reason(typed), 'I know them', 'the reason typed is kept');
+  await typed.click('credentials-revoke-cancel');
+  typed.unmount();
+  const later = await at('?renew=APC-0001');
+  t.equal(reason(later), '', 'given back once');
+  await later.click('credentials-revoke-cancel');
+  later.unmount();
+  await left();
+  Object.assign(ses().session, { token: 'another-made-up-key' });
+  key = 'another-made-up-key';
+  const other = await at('?renew=APC-0001');
+  t.equal(reason(other), '', 'not to another key');
+  await other.click('credentials-revoke-cancel');
+  other.unmount();
+  key = OWNER_KEY;
+  asOwner();
   for (const [query, answer] of [
     ['?renew=APC-0002', all],
     ['?renew=APC-9999', all],

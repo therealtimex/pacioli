@@ -662,6 +662,20 @@ export const unverifiedOf = (all: Credential[]) =>
   all.filter((c) => c.doesNotCount === 'unverified');
 /** Issue 365: the Sign-ins page, at who has one. */
 export const WHO_HAS_ONE = { name: 'credentials', query: { focus: 'who' } };
+/**
+ * Issue 365 (Product/UX S3): the reason typed for a new sign-in, while the
+ * owner reads a request that the question names. In this tab's memory only,
+ * for the same key and person, and given back once.
+ */
+let reasonLeft: { key: string; id: string; reason: string } | null = null;
+export const leaveReason = (key: string, id: string, reason: string) => {
+  reasonLeft = { key, id, reason };
+};
+export function takeReason(key: string, id: string): string {
+  const left = reasonLeft;
+  reasonLeft = null;
+  return left?.key === key && left.id === id ? left.reason : '';
+}
 
 /** Where a lapsed request opens (both kinds open at /a/:id). */
 export const lapsedLink = (r: LapsedRequest) => ({
