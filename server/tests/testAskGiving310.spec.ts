@@ -583,6 +583,7 @@ test('310 giving: only the owner settles what nobody knows', async (t) => {
     number: 3,
     outcome: 'sent',
     contact: ids.hung,
+    person: 'Hùng Mẫu',
   });
   t.end();
 });

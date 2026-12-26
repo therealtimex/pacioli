@@ -14,6 +14,8 @@ import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import type { ApproverWho } from '../../agent-tools/approverHttp';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { messageName, writeMessage } from '../../agent-tools/asking/messages';
+import { ensureRedactionKey } from '../../agent-tools/secretInputs';
 import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person, told } from '../../agent-tools/tests/passkeyPerson360';
@@ -197,6 +199,41 @@ test('310 passkey: what loosens waits, what refuses more does not', async (t) =>
   t.equal((await ask('stop')).status, 200, 'a stop never waits');
   t.equal((await view()).stopped, 'switchedOff');
   await confirmed(t, 'start', { limits: dayOff });
+});
+
+test('310 passkey: only “it wasn’t sent” waits', async (t) => {
+  const { limits } = await view();
+  const always = {
+    ...{ from: '00:00', to: '23:59', weekdays: [1, 2, 3, 4, 5, 6, 7] },
+    ...{ perDay: 9, perPerson: 9, daysOff: [] },
+  };
+  await confirmed(t, 'start', { limits: { ...limits, ...always } });
+  const [{ id }] = (await view()).people;
+  // As the agent leaves it when it doesn't know.
+  const givenOut = async (number: number) => {
+    const key = await ensureRedactionKey(fyo);
+    await inCompany(() =>
+      writeMessage(fyo, key, {
+        ...{ name: messageName(number), messageNumber: number, person: id },
+        ...{ kind: 'first', messageText: 'sample', channel: 'email' },
+        ...{ addressEnd: '@x', addressMark: 'x', questions: [] },
+        givenOutAt: '2026-06-16T02:00:00.000Z',
+        goodUntil: '2026-06-16T02:10:00.000Z',
+        ...{ outcome: 'unknown', outcomeAt: null, outcomeBy: null },
+      })
+    );
+  };
+  const outcomes = async () =>
+    (await view()).messages.map((m: Any) => m.outcome);
+  await givenOut(1);
+  await givenOut(2);
+  const sent = await ask('settle', { number: 1, outcome: 'sent' });
+  t.equal(sent.status, 200, 'it was sent: nothing more goes out for it');
+  const failed = { number: 2, outcome: 'failed' };
+  await waits(t, 'settle', failed);
+  t.deepEqual(await outcomes(), ['unknown', 'sent'], 'only asked so far');
+  await confirmed(t, 'settle', failed);
+  t.deepEqual(await outcomes(), ['failed', 'sent']);
 });
 
 test('310 passkey: discarded while it waits', async (t) => {

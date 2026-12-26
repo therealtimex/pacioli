@@ -38,6 +38,7 @@ import {
   Question,
   readQuestions,
 } from './questions';
+import { PEOPLE } from './signedRow';
 import { people, readSwitch, Switch, unsettled } from './state';
 import type { AskChannel, AskLimitValues, AskPerson } from './viewTypes';
 
@@ -462,10 +463,19 @@ export async function ownerSettles(
       now,
       unsettled
     );
+    const [row] = await fyo.db.getAllRaw(PEOPLE.table, {
+      fields: ['personName'],
+      filters: { name: m.person },
+    });
     await recordApproverAction(fyo, {
       action: 'settle_ask_message',
       ...who,
-      detail: { number, outcome, contact: m.person },
+      detail: {
+        number,
+        outcome,
+        contact: m.person,
+        person: String(row?.personName ?? m.person),
+      },
     });
   });
   return { number, outcome };

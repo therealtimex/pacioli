@@ -120,6 +120,10 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   },
   'POST /api/asking/remove': { why: 'One person fewer who may be asked.' },
   'POST /api/asking/stop': { why: 'It stops every question.' },
+  'POST /api/asking/settle': {
+    why: 'Only “it was sent”: its questions aren’t asked again. “It wasn’t sent” lets another message out.',
+    when: (ctx) => Promise.resolve(bodyOf(ctx).outcome === 'sent'),
+  },
   'POST /api/asking/limits': {
     why: 'Only limits that allow nothing the present ones don’t.',
     when: async (ctx) => {

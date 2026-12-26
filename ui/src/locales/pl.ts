@@ -7546,6 +7546,10 @@ export default language({
       'Jak często i kiedy agent może pytać',
     'passkeys.what.askStart':
       'Włączenie pytań do osób',
+    'passkeys.what.askSettle':
+      'Wiadomość do osoby, która nie została wysłana',
+    'passkeys.act.askSettle':
+      'Wiadomość {number} ({person}) nie została wysłana. Jej pytania mogą zostać wysłane ponownie, w ramach limitów.',
     'passkeys.what.askGoOn':
       'Dalsze pytanie osób z listy',
     'settings.log.action.approve_ask_person':

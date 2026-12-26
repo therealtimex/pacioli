@@ -7045,6 +7045,10 @@ export default language({
       'Trợ lý được phép hỏi bao nhiêu lần và khi nào',
     'passkeys.what.askStart':
       'Bật việc hỏi người khác',
+    'passkeys.what.askSettle':
+      'Một tin nhắn cho người khác chưa được gửi',
+    'passkeys.act.askSettle':
+      'Tin nhắn số {number} cho {person} chưa được gửi. Các câu hỏi trong đó có thể được gửi lại, trong giới hạn.',
     'passkeys.what.askGoOn':
       'Tiếp tục với những người trợ lý được phép hỏi',
     'settings.log.action.approve_ask_person':

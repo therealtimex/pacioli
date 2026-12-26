@@ -7190,6 +7190,10 @@ export default language({
       'How often and when your agent may ask people',
     'passkeys.what.askStart':
       'Turning on questions to people',
+    'passkeys.what.askSettle':
+      'A message to a person that wasn’t sent',
+    'passkeys.act.askSettle':
+      'Message {number} to {person} wasn’t sent. Its questions may go out again, within the limits.',
     'passkeys.what.askGoOn':
       'Going on with the people your agent may ask',
     'settings.log.action.approve_ask_person':
