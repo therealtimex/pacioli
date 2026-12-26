@@ -49,6 +49,12 @@ export function pricePaidWords(
   }`;
 }
 
+/** An amount that names its currency: it's read beside a decision. */
+function named(value: string, currency: string | null): string {
+  const text = amt(value, currency);
+  return currency ? `${text} ${currency}` : text;
+}
+
 /**
  * How much less the customers paid, before tax: more, below zero. Against the
  * rule before, or where that can't be told, against no rule at all.
@@ -62,9 +68,9 @@ function lessWords(
   if (!Number(less)) return '';
   return less.startsWith('-')
     ? t(`tillPrices.open.more${against}`, {
-        amount: amt(less.slice(1), currency),
+        amount: named(less.slice(1), currency),
       })
-    : t(`tillPrices.open.less${against}`, { amount: amt(less, currency) });
+    : t(`tillPrices.open.less${against}`, { amount: named(less, currency) });
 }
 
 /** A rule made or changed after the till opened, before these sales. */

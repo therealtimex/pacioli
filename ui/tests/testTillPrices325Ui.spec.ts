@@ -118,7 +118,7 @@ test('325: a rule changed while the till was open, in words', (t) => {
     plain(changedWhileOpenWords(open(o), en, 'VND'));
   t.match(
     said({}),
-    /^Summer on Coffee was changed .+, from 10% off to 90% off\. By shop-agent\. Before tax, the customers paid 80[,.]?000.* less than with the rule before\.$/
+    /^Summer on Coffee was changed .+, from 10% off to 90% off\. By shop-agent\. Before tax, the customers paid 80,000 VND less than with the rule before\.$/
   );
   t.match(said({ lessPaid: '-500.00' }), /paid 500.* more than/);
   t.notOk(/customers paid/.test(said({ lessPaid: '0.00' })), 'nothing for 0');
@@ -144,6 +144,20 @@ test('325: a rule changed while the till was open, in words', (t) => {
         ),
         lang
       );
+  // It's read beside a decision: the amount names its currency.
+  for (const [lang, less] of [
+    ['en', /paid 80,000 VND less/],
+    ['vi', /ít hơn 80\.000 VND so với/],
+    ['pl', /o 80 000 VND mniej/],
+  ] as const) {
+    shared.session.lang = lang;
+    for (const text of [
+      changedWhileOpenWords(open(), wordsIn(lang), 'VND'),
+      changedWhileOpenAbove([open()], wordsIn(lang), 'VND'),
+    ])
+      t.match(plain(text), less, lang);
+  }
+  shared.session.lang = 'en';
   t.end();
 });
 
