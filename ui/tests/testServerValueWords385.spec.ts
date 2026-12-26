@@ -135,6 +135,7 @@ const SETS: Record<string, string[]> = {
   'signin.mainRefused.': every<RefusedFile['shownAs'] | 'unknown'>({
     whatif_copy: true,
     newer_file: true,
+    update_cut_off: true,
     unknown: true,
   }),
   // The sign-in page: a named approver's or a viewer's own key.

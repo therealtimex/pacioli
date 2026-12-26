@@ -48,6 +48,7 @@ export const BROKEN_REASONS = [
   'duplicate_tokens',
   'whatif_copy',
   'newer_file',
+  'update_cut_off',
 ] as const;
 export type BrokenReason = typeof BROKEN_REASONS[number];
 
@@ -171,11 +172,24 @@ export interface ListedCompany extends SessionCompany {
   workspaceContest?: CompanyWorkspaceContest | null;
 }
 
+export interface BrokenCompany {
+  id: string;
+  reason: BrokenReason | string;
+  /** Issue 387 (v0.4.59): the version a newer file asks for. */
+  needs?: string;
+  /** `update_cut_off`: how many rows the table has, and lacks. */
+  cut?: {
+    table: string;
+    rows: number;
+    missing: number;
+    backup: { file: string; rows: number } | null;
+  };
+}
+
 export interface CompaniesView {
   owner: boolean;
   companies: ListedCompany[];
-  /** Issue 387 (v0.4.59): `needs`, the version a newer file asks for. */
-  broken: { id: string; reason: BrokenReason | string; needs?: string }[];
+  broken: BrokenCompany[];
   /** #64, the owner's list only. */
   archived?: ArchivedCompany[];
   /** #64, the owner's list only: New company's countries, with defaults. */
@@ -528,6 +542,8 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   whatif_copy: 'companies.refused.whatIfCopy',
   // Issue 359: or whose file needs a later Pacioli.
   newer_file: 'companies.refused.newerFile',
+  // Or whose file lacks rows since an update was cut off.
+  update_cut_off: 'companies.refused.updateCutOff',
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
   sign_in_unverified: 'credentials.refused.signInUnverified',

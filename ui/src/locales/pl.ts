@@ -67,6 +67,8 @@ export default language({
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy. W pliku nic nie zmieniono. Klucz właściciela nadal loguje, a lista firm podpowie, jak odłożyć własny plik firmy na miejsce.',
     'signin.mainRefused.newer_file':
       'Plik tej firmy wymaga nowszej wersji Pacioli niż ta. W pliku nic nie zmieniono. Zainstaluj wersję, która obsługuje ten plik, gdy będzie dostępna, a plik się otworzy. Klucz właściciela nadal loguje do listy firm.',
+    'signin.mainRefused.update_cut_off':
+      'Wcześniejsza aktualizacja Pacioli została przerwana i w jednej z tabel tej firmy brakuje wierszy. Nadal są w jej pliku, dlatego Pacioli go nie otwiera i niczego nie usunęło. Zachowaj kopię pliku w obecnym stanie i zanim odłożysz na jego miejsce kopię zapasową, zapytaj osobę, która zainstalowała Pacioli. Klucz właściciela nadal loguje, a lista firm podaje, o którą tabelę chodzi.',
     'signin.mainRefused.code': 'Kod: {code}',
     'signin.mainRefused.unknown':
       'Pliku tej firmy nie można teraz otworzyć. Klucz właściciela nadal loguje, a lista firm poda przyczynę.',
@@ -12760,6 +12762,12 @@ export default language({
       'jej plik to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy: odłóż własny plik firmy na miejsce albo przywróć go z kopii zapasowej (backups/)',
     'companies.broken.newer_file':
       'jej plik wymaga nowszej wersji Pacioli niż ta: zainstaluj wersję, która go obsługuje, gdy będzie dostępna, a się otworzy. W pliku nic nie zmieniono',
+    'companies.broken.update_cut_off':
+      'w jego pliku brakuje wierszy, odkąd przerwano aktualizację Pacioli. Niczego nie usunięto. Zachowaj kopię tego pliku w obecnym stanie i poproś osobę, która zainstalowała Pacioli, o sprawdzenie go, zanim zastąpisz go kopią zapasową',
+    'companies.broken.updateCutOffBackup':
+      'w jego pliku brakuje wierszy, odkąd przerwano aktualizację Pacioli. Niczego nie usunięto. Zachowaj kopię tego pliku w obecnym stanie i poproś osobę, która zainstalowała Pacioli, o sprawdzenie go, zanim zastąpisz go kopią zapasową. Dla tej osoby: wiersze w tabeli {table}: {rows}; tylko w pozostałej tabeli tego samego pliku: {missing}. Najnowsza kopia zapasowa z wierszami tej tabeli to {backup} (wiersze: {backupRows}); nie ma w niej tego, co wprowadzono po jej utworzeniu',
+    'companies.broken.updateCutOffNoBackup':
+      'w jego pliku brakuje wierszy, odkąd przerwano aktualizację Pacioli. Niczego nie usunięto. Zachowaj kopię tego pliku w obecnym stanie i poproś osobę, która zainstalowała Pacioli, o sprawdzenie go. Dla tej osoby: wiersze w tabeli {table}: {rows}; tylko w pozostałej tabeli tego samego pliku: {missing}. Żadna kopia zapasowa w jego folderze nie zawiera wierszy tej tabeli',
     'companies.broken.newerFileNeeds':
       'jej plik wymaga Pacioli {needs} lub nowszej: zainstaluj tę wersję lub nowszą, gdy będzie dostępna, a się otworzy. W pliku nic nie zmieniono',
     'companies.made': 'Utworzono {name}.',
@@ -12884,6 +12892,8 @@ export default language({
       'Inny folder też ma klucze tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
     'companies.refused.whatIfCopy':
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy, więc nic nie otwarto. Odłóż własny plik firmy na miejsce i przywróć ponownie.',
+    'companies.refused.updateCutOff':
+      'Wcześniejsza aktualizacja Pacioli została przerwana i w pliku tej firmy brakuje wierszy. Niczego nie otwarto ani nie usunięto. Zachowaj kopię pliku w obecnym stanie i zapytaj osobę, która zainstalowała Pacioli.',
     'companies.refused.newerFile':
       'Plik tej firmy wymaga nowszej wersji Pacioli, więc niczego nie otwarto ani nie zmieniono. Zainstaluj wersję, która obsługuje ten plik, gdy będzie dostępna, i przywróć ponownie.',
     // #83 (lead r101): a company and its RealTimeX workspace.
@@ -13885,6 +13895,7 @@ export default language({
     'settings.log.action.change_company_copy': 'Zmieniono kopię: {name}',
     'settings.log.action.keep_company_copy': 'Zachowano jako kopię: {name}',
     'settings.log.action.unmark_company_copy': 'Uznano za księgi',
+    'settings.log.action.tables_taken_back': 'Odzyskano tabele z przerwanej aktualizacji',
     'settings.log.action.ledger_record_on': 'Włączono zapis kontrolny księgi',
     'settings.log.action.ledger_record_off': 'Wyłączono zapis kontrolny księgi',
     'settings.log.action.ledger_record_again': 'Rozpoczęto zapis kontrolny księgi od nowa',

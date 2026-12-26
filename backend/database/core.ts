@@ -335,9 +335,9 @@ export default class DatabaseCore extends DatabaseBase {
       const { schemaName } = config;
       if (this.ledgerRecord && isLedgerTable(schemaName))
         await this.ledgerRecord.whileAltered(schemaName, 'columns', () =>
-          this.#alterTable(config)
+          this.#alterWhole(config)
         );
-      else await this.#alterTable(config);
+      else await this.#alterWhole(config);
     }
     await this.#createIndexes();
 
@@ -668,28 +668,34 @@ export default class DatabaseCore extends DatabaseBase {
     return false;
   }
 
-  async #dropColumns(schemaName: string, targetColumns: string[]) {
-    await this.knex!.schema.table(schemaName, (table) => {
+  async #dropColumns(
+    schemaName: string,
+    targetColumns: string[],
+    knex: Knex = this.knex!
+  ) {
+    await knex.schema.table(schemaName, (table) => {
       table.dropColumns(...targetColumns);
     });
   }
 
-  async prestigeTheTable(schemaName: string, tableRows: FieldValueMap[]) {
+  async prestigeTheTable(
+    schemaName: string,
+    tableRows: FieldValueMap[],
+    knex: Knex = this.knex!
+  ) {
     // Alter table hacx for sqlite in case of schema change.
     const tempName = `__${schemaName}`;
 
     // Create replacement table
-    await this.knex!.schema.dropTableIfExists(tempName);
-    await this.knex!.raw('PRAGMA foreign_keys=OFF');
-    await this.#createTable(schemaName, tempName);
+    await knex.schema.dropTableIfExists(tempName);
+    await this.#createTable(schemaName, tempName, knex);
 
     // Insert rows from source table into the replacement table
-    await this.knex!.batchInsert(tempName, tableRows, 200);
+    await knex.batchInsert(tempName, tableRows, 200);
 
     // Replace with the replacement table
-    await this.knex!.schema.dropTable(schemaName);
-    await this.knex!.schema.renameTable(tempName, schemaName);
-    await this.knex!.raw('PRAGMA foreign_keys=ON');
+    await knex.schema.dropTable(schemaName);
+    await knex.schema.renameTable(tempName, schemaName);
   }
 
   async #getTableColumns(schemaName: string): Promise<string[]> {
@@ -915,8 +921,24 @@ export default class DatabaseCore extends DatabaseBase {
     }
   }
 
-  async #alterTable({ schemaName, diff, newForeignKeys }: AlterConfig) {
-    await this.knex!.schema.table(schemaName, (table) => {
+  /**
+   * All of it or nothing, so that no stop leaves the file without the table
+   * (cutUpdate.ts). SQLite takes no notice of the PRAGMA in a transaction.
+   */
+  async #alterWhole(config: AlterConfig) {
+    await this.knex!.raw('PRAGMA foreign_keys=OFF');
+    try {
+      await this.knex!.transaction((trx) => this.#alterTable(config, trx));
+    } finally {
+      await this.knex!.raw('PRAGMA foreign_keys=ON');
+    }
+  }
+
+  async #alterTable(
+    { schemaName, diff, newForeignKeys }: AlterConfig,
+    knex: Knex
+  ) {
+    await knex.schema.table(schemaName, (table) => {
       if (!diff.added.length) {
         return;
       }
@@ -927,24 +949,28 @@ export default class DatabaseCore extends DatabaseBase {
     });
 
     if (diff.removed.length) {
-      await this.#dropColumns(schemaName, diff.removed);
+      await this.#dropColumns(schemaName, diff.removed, knex);
     }
 
     if (newForeignKeys.length) {
-      await this.#addForeignKeys(schemaName);
+      await this.#addForeignKeys(schemaName, knex);
     }
   }
 
-  async #createTable(schemaName: string, tableName?: string) {
+  async #createTable(
+    schemaName: string,
+    tableName?: string,
+    knex: Knex = this.knex!
+  ) {
     tableName ??= schemaName;
     const fields = this.schemaMap[schemaName]!.fields.filter(
       (f) => !f.computed
     );
-    return await this.#runCreateTableQuery(tableName, fields);
+    return await this.#runCreateTableQuery(tableName, fields, knex);
   }
 
-  #runCreateTableQuery(schemaName: string, fields: Field[]) {
-    return this.knex!.schema.createTable(schemaName, (table) => {
+  #runCreateTableQuery(schemaName: string, fields: Field[], knex: Knex) {
+    return knex.schema.createTable(schemaName, (table) => {
       for (const field of fields) {
         this.#buildColumnForTable(table, field);
       }
@@ -1013,9 +1039,9 @@ export default class DatabaseCore extends DatabaseBase {
     child.idx ??= idx;
   }
 
-  async #addForeignKeys(schemaName: string) {
-    const tableRows = await this.knex!.select().from(schemaName);
-    await this.prestigeTheTable(schemaName, tableRows);
+  async #addForeignKeys(schemaName: string, knex: Knex) {
+    const tableRows = await knex.select().from(schemaName);
+    await this.prestigeTheTable(schemaName, tableRows, knex);
   }
 
   async #loadChildren(

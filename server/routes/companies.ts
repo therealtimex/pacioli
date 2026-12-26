@@ -44,7 +44,7 @@ import {
   companyById,
   mainCompany,
   mainRefusal,
-  needsOf,
+  toldToOwner,
 } from '../companies';
 import {
   archiveCompany,
@@ -236,6 +236,7 @@ async function list(ctx: RouteContext) {
   try {
     authorizeOwner(ctx.req.headers, 'companies');
     const c = company();
+    const refused = mainRefusal();
     if (c.id !== MAIN_COMPANY)
       return {
         owner: false,
@@ -248,7 +249,7 @@ async function list(ctx: RouteContext) {
       // Issue 234: main refused (a what-if copy) is listed in `broken` only.
       companies: await Promise.all(
         companies()
-          .filter((x) => !(x.id === MAIN_COMPANY && mainRefusal()))
+          .filter((x) => !(x.id === MAIN_COMPANY && refused))
           .map(async (x) => ({
             // #84 (lead core2 r106 item 2): each company's own zone.
             ...(await describeWithZone(x.id, x.fyo())),
@@ -262,13 +263,12 @@ async function list(ctx: RouteContext) {
       ),
       // Issue 234: main's own file refused (a what-if copy) comes first.
       broken: [
-        ...(mainRefusal()
+        ...(refused
           ? [
               {
                 id: MAIN_COMPANY,
-                reason: mainRefusal()?.shownAs,
-                message: mainRefusal()?.message,
-                ...needsOf(mainRefusal()),
+                reason: refused.shownAs,
+                ...toldToOwner(refused),
               },
             ]
           : []),

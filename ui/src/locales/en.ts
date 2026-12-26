@@ -59,6 +59,8 @@ export default language({
       'This company’s file is a what-if copy, which never opens as a company’s books. Nothing in the file was changed. The owner’s key still signs in, and the company list says how to put the company’s own file back.',
     'signin.mainRefused.newer_file':
       'This company’s file needs a later version of Pacioli than this one. Nothing in the file was changed. Install a version that supports this file, when there is one, and it opens. The owner’s key still signs in to the company list.',
+    'signin.mainRefused.update_cut_off':
+      'An update of Pacioli was cut off earlier, and rows are missing in one of this company’s tables. They are still in its file, so Pacioli doesn’t open it and has deleted nothing. Keep a copy of the file as it is, and ask whoever set up Pacioli before you put a backup in its place. The owner’s key still signs in, and the company list says which table.',
     'signin.mainRefused.code': 'Code: {code}',
     'signin.mainRefused.unknown':
       'This company’s file can’t be opened now. The owner’s key still signs in, and the company list says why.',
@@ -12159,6 +12161,12 @@ export default language({
       'its file is a what-if copy, which never opens as a company’s books: put the company’s own file back, or restore it from a backup (backups/)',
     'companies.broken.newer_file':
       'its file needs a later version of Pacioli than this one: install a version that supports this file, when there is one, and it opens. Nothing in the file was changed',
+    'companies.broken.update_cut_off':
+      'rows are missing in its file since an update of Pacioli was cut off. Nothing was deleted. Keep a copy of this file as it is, and ask whoever set up Pacioli to check it before you replace it with a backup',
+    'companies.broken.updateCutOffBackup':
+      'rows are missing in its file since an update of Pacioli was cut off. Nothing was deleted. Keep a copy of this file as it is, and ask whoever set up Pacioli to check it before you replace it with a backup. For that person: the table {table} has {rows}; {missing} more are only in a leftover table of the same file. The latest backup that has rows of this table is {backup}, with {backupRows}; what was entered after it was made isn’t in it',
+    'companies.broken.updateCutOffNoBackup':
+      'rows are missing in its file since an update of Pacioli was cut off. Nothing was deleted. Keep a copy of this file as it is, and ask whoever set up Pacioli to check it. For that person: the table {table} has {rows}; {missing} more are only in a leftover table of the same file. No backup in its folder has rows of this table',
     'companies.broken.newerFileNeeds':
       'its file needs Pacioli {needs} or later: install that version or a later one, when there is one, and it opens. Nothing in the file was changed',
     'companies.made': '{name} is made.',
@@ -12283,6 +12291,8 @@ export default language({
       'Another folder holds this company’s keys too, so nothing was opened. Move the copy aside, then unarchive again.',
     'companies.refused.whatIfCopy':
       'This company’s file is a what-if copy, which never opens as a company’s books, so nothing was opened. Put the company’s own file back, then unarchive again.',
+    'companies.refused.updateCutOff':
+      'An update of Pacioli was cut off earlier, and rows are missing in this company’s file. Nothing was opened or deleted. Keep a copy of the file as it is, and ask whoever set up Pacioli.',
     'companies.refused.newerFile':
       'This company’s file needs a later version of Pacioli, so nothing was opened or changed. Install a version that supports this file, when there is one, then unarchive again.',
     // #83 (lead r101): a company and its RealTimeX workspace.
@@ -13227,6 +13237,7 @@ export default language({
     'settings.log.action.change_company_copy': 'Copy changed: {name}',
     'settings.log.action.keep_company_copy': 'Kept as a copy: {name}',
     'settings.log.action.unmark_company_copy': 'Made the books',
+    'settings.log.action.tables_taken_back': 'Tables of a cut-off update taken back',
     'settings.log.action.ledger_record_on': 'Ledger record turned on',
     'settings.log.action.ledger_record_off': 'Ledger record turned off',
     'settings.log.action.ledger_record_again': 'Ledger record started again',
