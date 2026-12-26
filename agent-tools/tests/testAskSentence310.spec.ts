@@ -230,6 +230,7 @@ test('310 sentence: what may stand as a document’s number', (t) => {
     ...['1C26TAA 00001234', 'INV/2026/12-0007 (rev. 2)', 'HD#45_b', '104B'],
     ...['2026-06-0045', 'No. 123', 'số 12/2026', 'Minh An 12', '12345678'],
     ...['FV/0012/12/2026', 'ABC-0012345', 'PINV-1007'],
+    ...['HD1ABC', 'INVOICE12'],
   ])
     t.ok(looksLikeNumber(s, names), s);
   for (const s of [
@@ -239,7 +240,9 @@ test('310 sentence: what may stand as a document’s number', (t) => {
     ...['12(34)56#78/90', '2026 1234 56789', 'HD1 5000 USD', 'HD1 5tr'],
     ...['HD1 owe', 'HD1 pay now', 'HD1PAYNOW', 'HD1-P-A-Y', 'HD1 tra no'],
     ...['HD1 trả nốt', 'HD13CHUYỂNTIỀN', 'HD1 password', '1 zaplac dzis'],
-    ...['HD 1 goi cho chi Lan', 'HD1 Hoa Sen'],
+    ...['HD 1 goi cho chi Lan', 'HD1 Hoa Sen', 'PAYNOW1'],
+    // Four letters straight after a digit, whatever they say.
+    ...['HD1REMIT', 'HD1SETTLENOW', 'HD1IBAN', 'HD1HOÀNTIỀN', '12/2026dług'],
   ])
     t.notOk(looksLikeNumber(s, names), s);
   for (const s of ['1C26TAA', 'C26TMA', 'K26DAB']) t.ok(looksLikeSeries(s), s);

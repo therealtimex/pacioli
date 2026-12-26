@@ -341,6 +341,9 @@ const SERIES = /^[1-9]?[CK]\d\d[A-Z]{3}$/;
 const GLUED =
   /pay|transfer|wire|bank|money|chuyen|thanhtoan|trano|quahan|conno|taikhoan|przel|zaplac|wplac|konto|rachun|http|www/;
 
+/** `HD1REMIT`: a word is hidden there; `1C26TAA` and `104B` have three at most. */
+const WORD_AFTER_DIGIT = /\d\p{L}{4}/u;
+
 export const looksLikeSeries = (s: string) => SERIES.test(s);
 
 /** An account's or a telephone's: counted across what stands between them. */
@@ -363,6 +366,7 @@ export function looksLikeNumber(
 ): boolean {
   if ([...s].length > NUMBER_AT_MOST || !NUMBER_SIGNS.test(s)) return false;
   if (!/\d/.test(s) || longDigits(s)) return false;
+  if (WORD_AFTER_DIGIT.test(s)) return false;
   if (GLUED.test(fold(s).replace(/[^a-z]/g, ''))) return false;
   // In every language, and without marks: whoever typed it chose neither.
   const any: SentenceContext = { ...c, language: 'vi', numbers: [], day: '' };
