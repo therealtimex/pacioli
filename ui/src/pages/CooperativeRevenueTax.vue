@@ -2,6 +2,9 @@
 /** Issue 216: cooperative CIT on revenue, read-only figures and owner-only choices. */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { serverWords } from '../lib/assets';
+import { aheadRow, incomeAhead } from '../lib/revenueTax';
+import type { SpreadIncome } from '../lib/revenueTax';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -11,6 +14,8 @@ import { quarterName } from '../lib/householdTax';
 import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
 import { documentTypeName } from '../lib/docTypes';
+import LinkedText from '../components/LinkedText.vue';
+import WholeText from '../components/WholeText.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -77,6 +82,7 @@ interface Tax {
     year: number | null;
     revenue: string;
     reason: string;
+    spread?: SpreadIncome;
   }[];
   toSortRevenue: string;
   exempt: {
@@ -92,7 +98,11 @@ interface Tax {
     originalYear: number | null;
     line: string | null;
     revenue: string;
-    reasonCode: 'saleMissing' | 'beforeMethod' | 'methodMissing' | 'profitMethod';
+    reasonCode:
+      | 'saleMissing'
+      | 'beforeMethod'
+      | 'methodMissing'
+      | 'profitMethod';
   }[];
   financialIncomeToSort: string;
   financialUnsorted: (Interest & { revenue: string })[];
@@ -151,6 +161,8 @@ const read = useLoad<View | null>(async () => {
 });
 const v = computed(() => read.data.value);
 const tax = computed(() => v.value?.tax);
+/** Issue 319: months of income in advance, whose tax the accountant decides. */
+const ahead = computed(() => incomeAhead(tax.value?.toSort ?? []));
 const eligible = computed(() => tax.value?.choice?.eligible === true);
 const activeRows = computed(
   () => tax.value?.rows.filter((r) => nonZero(r.revenue)) ?? []
@@ -458,14 +470,37 @@ function onQuarter(quarter: string) {
                   })
                 }}
               </p>
+              <Notice
+                v-if="ahead"
+                level="attention"
+                data-test="revenue-tax-ahead"
+                ><WholeText
+                  :text="
+                    t('revenueTax.spreadAsk', { amount: money(ahead.amount) })
+                  "
+                /><template #action
+                  ><Button
+                    type="button"
+                    variant="outline"
+                    @click="ahead.show"
+                    >{{ t('revenueTax.spreadShow') }}</Button
+                  ></template
+                ></Notice
+              >
               <p
-                v-if="tax.financialUnsorted.length || tax.withheldReturns.length"
+                v-if="
+                  tax.financialUnsorted.length || tax.withheldReturns.length
+                "
                 class="text-sm text-text-muted"
                 data-test="coop-unresolved-counts"
-              >{{ t('coopRevenue.unresolvedCounts', {
-                financial: String(tax.financialUnsorted.length),
-                returns: String(tax.withheldReturns.length),
-              }) }}</p>
+              >
+                {{
+                  t('coopRevenue.unresolvedCounts', {
+                    financial: String(tax.financialUnsorted.length),
+                    returns: String(tax.withheldReturns.length),
+                  })
+                }}
+              </p>
               <div
                 v-if="!tax.totals.complete && owner"
                 class="flex flex-wrap gap-2"
@@ -546,7 +581,14 @@ function onQuarter(quarter: string) {
                   v-model="form.kind[line.businessLine]"
                   ><option value="">{{ t('coopRevenue.toSort') }}</option>
                   <option v-for="kind in KINDS" :key="kind" :value="kind">
-                    {{ t(`coopRevenue.kind.${kind === 'other' ? 'otherActivity' : kind}`) }} ·
+                    {{
+                      t(
+                        `coopRevenue.kind.${
+                          kind === 'other' ? 'otherActivity' : kind
+                        }`
+                      )
+                    }}
+                    ·
                     {{
                       t('coopRevenue.rate', {
                         percent:
@@ -627,7 +669,8 @@ function onQuarter(quarter: string) {
                   :checked="form.interest.has(interestKey(x))"
                   @change="($event) => ($event.target as HTMLInputElement).checked ? form!.interest.add(interestKey(x)) : form!.interest.delete(interestKey(x))"
                 /><span
-                  >{{ day(x.date) }} · {{ documentTypeName(t, x.referenceType) }}
+                  >{{ day(x.date) }} ·
+                  {{ documentTypeName(t, x.referenceType) }}
                   {{ x.referenceName }} · {{ money(x.revenue) }} —
                   {{ t('coopRevenue.isInterest') }}</span
                 ></label
@@ -646,7 +689,11 @@ function onQuarter(quarter: string) {
                 >{{ t('coopRevenue.reasonRequired') }}</FieldError
               >
             </div>
-            <p v-if="formError" role="alert" class="text-sm text-status-danger-fg">
+            <p
+              v-if="formError"
+              role="alert"
+              class="text-sm text-status-danger-fg"
+            >
               {{ formError }}
             </p>
             <div class="flex flex-wrap gap-2">
@@ -681,8 +728,14 @@ function onQuarter(quarter: string) {
             <tbody role="rowgroup">
               <tr v-for="row in activeRows" :key="row.kind" role="row">
                 <td role="cell" class="break-words">
-                  {{ t(`coopRevenue.kind.${row.kind === 'other' ? 'otherActivity' : row.kind}`) }} ·
-                  {{ t('coopRevenue.rate', { percent: row.percent })
+                  {{
+                    t(
+                      `coopRevenue.kind.${
+                        row.kind === 'other' ? 'otherActivity' : row.kind
+                      }`
+                    )
+                  }}
+                  · {{ t('coopRevenue.rate', { percent: row.percent })
                   }}<small class="block text-text-muted">{{
                     row.businessLines.join('; ')
                   }}</small>
@@ -718,21 +771,47 @@ function onQuarter(quarter: string) {
             {{ t('coopRevenue.noneLeftOut') }}
           </p>
           <ul v-else class="list-disc pl-5 space-y-2">
-            <li v-for="(r, i) in tax.toSort" :key="`sort-${i}`">
-              {{ money(r.revenue) }} · {{ r.line ?? t('coopRevenue.noLine') }} ·
-              {{ r.year ?? t('coopRevenue.unknownYear') }}.
-              {{
-                t(
-                  r.year === null
-                    ? 'coopRevenue.needsSale'
-                    : r.line === null
-                    ? 'coopRevenue.needsItem'
-                    : 'coopRevenue.needsKind',
-                  { year: String(r.year ?? '') }
-                )
-              }}
+            <li
+              v-for="(r, i) in tax.toSort"
+              :key="`sort-${i}`"
+              v-bind="aheadRow(r)"
+            >
+              <template v-if="r.spread">
+                {{ money(r.revenue) }} ·
+                <LinkedText
+                  :text="`${t('revenueTax.spread', {
+                    entry: r.spread.entry,
+                  })}.`"
+                  :documents="r.spread.documents"
+                />
+                <span
+                  v-for="(w, n) in r.spread.words"
+                  :key="n"
+                  :lang="serverWords(w, session.lang).lang"
+                  class="block"
+                  data-test="coop-revenue-spread"
+                  ><LinkedText
+                    :text="serverWords(w, session.lang).text"
+                    :documents="r.spread.documents"
+                /></span>
+              </template>
+              <template v-else>
+                {{ money(r.revenue) }} ·
+                {{ r.line ?? t('coopRevenue.noLine') }} ·
+                {{ r.year ?? t('coopRevenue.unknownYear') }}.
+                {{
+                  t(
+                    r.year === null
+                      ? 'coopRevenue.needsSale'
+                      : r.line === null
+                      ? 'coopRevenue.needsItem'
+                      : 'coopRevenue.needsKind',
+                    { year: String(r.year ?? '') }
+                  )
+                }}
+              </template>
               <Button
-                v-if="owner && r.year && years.includes(r.year)"
+                v-if="owner && !r.spread && r.year && years.includes(r.year)"
                 type="button"
                 variant="link"
                 @click="open(r.year)"
@@ -750,13 +829,29 @@ function onQuarter(quarter: string) {
                 })
               }}
             </li>
-            <li v-for="x in tax.withheldReturns" :key="`withheld-${x.originalSale}-${x.line}`" data-test="coop-withheld-return">
+            <li
+              v-for="x in tax.withheldReturns"
+              :key="`withheld-${x.originalSale}-${x.line}`"
+              data-test="coop-withheld-return"
+            >
               {{ money(x.revenue) }} · {{ x.line ?? t('coopRevenue.noLine') }} ·
-              {{ t(x.originalYear === null ? 'coopRevenue.returnWithheldUnknownYear' : 'coopRevenue.returnWithheld', { sale: x.originalSale, year: String(x.originalYear ?? '') }) }}
+              {{
+                t(
+                  x.originalYear === null
+                    ? 'coopRevenue.returnWithheldUnknownYear'
+                    : 'coopRevenue.returnWithheld',
+                  { sale: x.originalSale, year: String(x.originalYear ?? '') }
+                )
+              }}
               {{ t(`coopRevenue.returnReason.${x.reasonCode}`) }}
             </li>
-            <li v-for="x in tax.financialUnsorted" :key="`financial-${x.referenceType}-${x.referenceName}`" data-test="coop-financial-unsorted">
-              {{ money(x.revenue) }} · {{ day(x.date) }} · {{ documentTypeName(t, x.referenceType) }} {{ x.referenceName }}.
+            <li
+              v-for="x in tax.financialUnsorted"
+              :key="`financial-${x.referenceType}-${x.referenceName}`"
+              data-test="coop-financial-unsorted"
+            >
+              {{ money(x.revenue) }} · {{ day(x.date) }} ·
+              {{ documentTypeName(t, x.referenceType) }} {{ x.referenceName }}.
               {{ t('coopRevenue.financialUnsorted') }}
               <Button
                 v-if="owner"

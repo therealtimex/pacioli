@@ -34,6 +34,7 @@ import {
   getBatch,
   rowToItem,
 } from './batches';
+import { deferredTaxNote } from './deferredTax';
 import { dateToISO, moneyToString } from './money';
 import type { AllocationMonthView } from './viewTypes';
 
@@ -204,6 +205,7 @@ async function monthOf(
       })
     : null;
   const earlier = await earlierYearOf(fyo, s, date, before);
+  const tax = await deferredTaxNote(fyo, s, date, mine.amount);
   const by = s.sourceName
     ? await sourceApproval(fyo, {
         schemaName: s.sourceType,
@@ -219,6 +221,7 @@ async function monthOf(
     words: inEach((l) => (spreads ? `${which[l]} ${spreads[l]}` : which[l])),
     ...(x?.above ? { above: true } : {}),
     ...(earlier ? { earlierYear: earlier.toApprove } : {}),
+    ...(tax ? { taxOnRevenue: tax } : {}),
     ...(by ? { sourceApproval: by } : {}),
   };
 }

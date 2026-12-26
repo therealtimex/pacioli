@@ -1,6 +1,10 @@
 import { h } from 'vue';
 import PaidInAdvanceNotice from '../../src/components/PaidInAdvanceNotice.vue';
-import type { AllocationMonth, PrepaidLines } from '../../src/lib/view';
+import type {
+  AllocationMonth,
+  DeferredLines,
+  PrepaidLines,
+} from '../../src/lib/view';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
@@ -43,6 +47,17 @@ const FOUR: AllocationMonth = {
   ),
 };
 
+const AHEAD = '3387 - Doanh thu chưa thực hiện';
+const INCOME: DeferredLines = {
+  account: AHEAD,
+  lines: [1],
+  amount: '12000000.00',
+  currency: 'VND',
+  words: same(
+    `This goes to ${AHEAD}. It isn't income until its months are posted, and each month needs its own approval.`
+  ),
+};
+
 export default defineEntry({
   id: 'paid-in-advance-notice',
   title: 'Paid in advance',
@@ -56,6 +71,31 @@ export default defineEntry({
       kind: 'default',
       label: 'A bill',
       render: () => h(PaidInAdvanceNotice, { lines: [LINE] }),
+    },
+    {
+      id: 'income',
+      kind: 'other',
+      label: 'An invoice',
+      render: () => h(PaidInAdvanceNotice, { income: [INCOME] }),
+    },
+    {
+      id: 'unpaid',
+      kind: 'other',
+      label: 'An invoice the customer hasn’t paid',
+      render: () =>
+        h(PaidInAdvanceNotice, {
+          income: [
+            {
+              ...INCOME,
+              unpaid: {
+                amount: '12000000.00',
+                words: same(
+                  `12,000,000 of this goes to ${AHEAD}, but the customer hasn't paid for it yet. In Vietnam this account is only for money received. Profit isn't affected, but what customers owe and this account would both be too high by it. Ask your accountant before you approve.`
+                ),
+              },
+            },
+          ],
+        }),
     },
     {
       id: 'month',

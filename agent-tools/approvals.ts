@@ -33,6 +33,7 @@ import type {
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
+  DeferredLinesView,
   PrepaidLinesView,
   AllocationMonthView,
 } from './viewTypes';
@@ -165,6 +166,7 @@ import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
+import { deferredLinesNote } from './deferredLine';
 import { prepaidLinesNote } from './prepaidLine';
 import { allocationMonthNote } from './allocationMonth';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
@@ -1902,6 +1904,7 @@ export async function describeApproval(
   let partOfInvoice: PartOfInvoiceView | null = null;
   // Issue 319: costs paid in advance, and the months of their schedules.
   let prepaidLines: PrepaidLinesView[] | null = null;
+  let deferredLines: DeferredLinesView[] | null = null;
   let allocationMonths: AllocationMonthView[] | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
@@ -2049,6 +2052,8 @@ export async function describeApproval(
     if (open && a.action === 'submit')
       partOfInvoice = await partOfInvoiceNote(doc);
     if (open && a.action === 'submit') prepaidLines = await prepaidLinesNote(doc);
+    if (open && a.action === 'submit')
+      deferredLines = await deferredLinesNote(doc);
     if (open && a.action === 'submit')
       allocationMonths = await allocationMonthNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
@@ -2248,6 +2253,7 @@ export async function describeApproval(
     ...(vatInCost ? { vatInCost } : {}),
     ...(partOfInvoice ? { partOfInvoice } : {}),
     ...(prepaidLines ? { prepaidLines } : {}),
+    ...(deferredLines ? { deferredLines } : {}),
     ...(allocationMonths ? { allocationMonths } : {}),
     ...(kept ? { keptVat: kept } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),

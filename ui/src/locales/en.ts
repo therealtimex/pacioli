@@ -5672,6 +5672,10 @@ export default language({
     'revenueTax.total': 'Total',
     'revenueTax.notInFigure': 'not worked out',
     'revenueTax.noLine': 'Items with no business line',
+    'revenueTax.spread': '{entry}: a month of income paid ahead',
+    'revenueTax.spreadAsk':
+      '{amount} of income paid ahead still needs a tax review. Ask your accountant before you file.',
+    'revenueTax.spreadShow': 'Show it',
     'revenueTax.needsLine': 'Ask your agent to give these items a business line.',
     'revenueTax.needsKind': 'No kind of business chosen yet.',
     'revenueTax.saleYear': '{line}, returned from a sale in {year}',
@@ -9233,6 +9237,7 @@ export default language({
       "Each balance account's ledger balance, the schedules' remaining and the difference are below: usually an entry posted to the account by hand, not through a schedule.",
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Balances paid or received in advance with no schedule, as at {date}',
+    'schedules.unpaid': 'Income in advance that customers haven’t paid for, as at {date}',
     'schedules.changed': 'Schedules changed by a cancellation or a return',
     'schedules.above':
       'Schedules that spread more than their document has',
@@ -9891,6 +9896,8 @@ export default language({
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
     'paidInAdvance.bill':
       'Paid in advance',
+    'paidInAdvance.income':
+      'Income in advance',
     'paidInAdvance.months':
       'A cost or income spread over months',
     'paidInAdvance.approved':

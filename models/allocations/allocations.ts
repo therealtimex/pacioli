@@ -60,6 +60,7 @@ import {
   coveredLaterWords,
   partlyLaterWords,
 } from 'models/fixedAssets/laterDepreciationWords';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { Words, amountIn, dayIn } from 'models/fixedAssets/reconciliation';
 import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
@@ -94,8 +95,8 @@ import {
   BillWithoutSchedule,
   SourceSpread,
   aboveSourceWords,
-  billsWithoutSchedule,
   postedOn,
+  sourcesWithoutSchedule,
 } from './sourceSpread';
 import {
   ReturnEffect,
@@ -105,6 +106,7 @@ import {
   sourcesWithReturns,
   spreadAfterReturns,
 } from './sourceReturns';
+import { UnpaidDeferred, unpaidOnDeferred } from './unpaidDeferred';
 import {
   differsForOne,
   takenBackByHand,
@@ -1076,6 +1078,10 @@ export async function allocationStates(
   withoutSchedule: AccountWithoutSchedule[];
   /** #319: posted bills no schedule spreads; empty without `nameOthers`. */
   billsWithoutSchedule: BillWithoutSchedule[];
+  /** #319: posted invoices on income in advance that no schedule spreads. */
+  invoicesWithoutSchedule: BillWithoutSchedule[];
+  /** #319, Vietnam: what customers haven't paid of such income. */
+  unpaidDeferred: UnpaidDeferred[];
   /** #319: schedules that together spread more than their source has. */
   aboveSource: (SourceSpread & { words: PageWords })[];
 }> {
@@ -1135,7 +1141,7 @@ export async function allocationStates(
       ...left.keys(),
     ]),
   ].sort();
-  const ledger = [];
+  const ledger: { account: string; balance: Money; remaining: Money }[] = [];
   for (const account of accounts) {
     const net = await balanceWithBookStart(fyo, account, asOf);
     const on = states.filter((s) => s.schedule.balanceAccount === account);
@@ -1159,16 +1165,20 @@ export async function allocationStates(
       const x = await sourceSpreadOf(fyo, schedule);
       if (x?.above) aboveSource.push({ ...x, words: aboveSourceWords(fyo, x) });
     }
-  const bills = nameOthers
-    ? await billsWithoutSchedule(
+  const unspread = async (
+    kind: AllocationKind,
+    type: ModelNameEnum.PurchaseInvoice | ModelNameEnum.SalesInvoice
+  ) =>
+    sourcesWithoutSchedule(
         fyo,
+        type,
         asOf,
         [
           ...ledger
             .filter(({ account }) =>
               states.some(
                 ({ schedule: s }) =>
-                  s.balanceAccount === account && s.kind === 'Prepaid Expense'
+                  s.balanceAccount === account && s.kind === kind
               )
             )
             .map((l) => ({
@@ -1177,17 +1187,28 @@ export async function allocationStates(
             })),
           ...withoutSchedule
             .filter(
-              (x) => x.kind === 'Prepaid Expense' && x.reason === 'NO_SCHEDULE'
+              (x) => x.kind === kind && x.reason === 'NO_SCHEDULE'
             )
             .map((x) => ({ account: x.account, beyond: x.balance })),
         ],
         await allocationSchedules(fyo)
-      )
+      );
+  const bills = nameOthers
+    ? await unspread('Prepaid Expense', ModelNameEnum.PurchaseInvoice)
     : [];
+  const invoices = nameOthers
+    ? await unspread('Deferred Revenue', ModelNameEnum.SalesInvoice)
+    : [];
+  const unpaidDeferred =
+    nameOthers && isVietnamCompany(fyo)
+      ? await unpaidOf(fyo, asOf, states, invoices)
+      : [];
   return {
     sourceCancelled,
     returned,
     billsWithoutSchedule: bills,
+    invoicesWithoutSchedule: invoices,
+    unpaidDeferred,
     aboveSource,
     schedules: states,
     ledger,
@@ -1195,6 +1216,59 @@ export async function allocationStates(
     ties:
       !withoutSchedule.length && ledger.every((l) => l.balance.eq(l.remaining)),
   };
+}
+
+/** What is still there from each invoice, for unpaidOnDeferred. */
+async function unpaidOf(
+  fyo: Fyo,
+  asOf: string,
+  states: ScheduleState[],
+  without: BillWithoutSchedule[]
+): Promise<UnpaidDeferred[]> {
+  const type = ModelNameEnum.SalesInvoice;
+  const still = new Map<
+    string,
+    { invoice: string; account: string; still: Money }
+  >();
+  for (const { schedule: s, remaining } of states) {
+    if (s.sourceType !== type || !s.sourceName || s.kind !== 'Deferred Revenue')
+      continue;
+    const key = JSON.stringify([s.sourceName, s.balanceAccount]);
+    let x = still.get(key);
+    if (!x) {
+      const spread = await sourceSpreadOf(fyo, s);
+      const rest =
+        spread && !spread.partOutside ? spread.has.sub(spread.spread) : null;
+      x = {
+        invoice: s.sourceName,
+        account: s.balanceAccount,
+        still: rest?.isPositive() ? rest : fyo.pesa(0),
+      };
+      still.set(key, x);
+    }
+    x.still = x.still.add(remaining);
+  }
+  const all = [
+    ...still.values(),
+    ...without.map((b) => ({
+      invoice: b.name,
+      account: b.account,
+      still: b.amount,
+    })),
+  ];
+  const on = [];
+  for (const account of new Set(all.map((x) => x.account))) {
+    const mine = all.filter((x) => x.account === account);
+    const put = await postedOn(fyo, {
+      type,
+      names: mine.map((x) => x.invoice),
+      account,
+      prepaid: false,
+    });
+    for (const x of mine)
+      on.push({ ...x, put: put.get(x.invoice) ?? fyo.pesa(0) });
+  }
+  return unpaidOnDeferred(fyo, asOf, on);
 }
 
 /** An opening let in only because of months still posted (#282, #283). */

@@ -36,6 +36,7 @@ import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
 import { notPostable } from './outflowsPostable';
+import { deferredLineProblem } from './deferredLine';
 import { prepaidDiscountProblem } from './prepaidLine';
 import { saysWhatToDo, TRANSFER_OF } from './stockLinkView';
 
@@ -143,12 +144,14 @@ const details = (doc: Doc, r: InvoiceRefusal, field: string) => ({
 });
 
 /**
- * Issue 319: a prepaid line beside a discount the core posts apart. Posting
+ * Issue 319: a prepaid line beside a discount the core posts apart, or a line
+ * for income in advance that this invoice can't have. Posting
  * would take it, so only a request is refused, never one already made.
  */
 async function prepaidRefusal(doc: Doc): Promise<InvoiceRefusal | null> {
   if (doc.submitted || doc.cancelled) return null;
-  const problem = await prepaidDiscountProblem(doc);
+  const problem =
+    (await prepaidDiscountProblem(doc)) ?? (await deferredLineProblem(doc));
   return problem && { ...problem, message: `${problem.message}.`, fix: '' };
 }
 

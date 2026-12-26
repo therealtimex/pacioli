@@ -33,6 +33,7 @@ import type {
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
+  DeferredLinesView,
   PrepaidLinesView,
   AllocationMonthView,
 } from './viewTypes';
@@ -312,6 +313,7 @@ import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
+import { deferredLinesNote } from './deferredLine';
 import { prepaidLinesNote } from './prepaidLine';
 import { allocationMonthNote } from './allocationMonth';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
@@ -2228,6 +2230,10 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & PrepaidLinesView)[] = [];
+  const invoicesWithDeferredLines: ({
+    schemaName: string;
+    name: string;
+  } & DeferredLinesView)[] = [];
   // Issue 319: as the single approval's allocationMonths.
   const allocationMonths: ({
     schemaName: string;
@@ -2315,6 +2321,8 @@ export async function describeBatch(
         partsOfInvoices.push(part);
       for (const p of (await prepaidLinesNote(doc)) ?? [])
         billsWithPrepaidLines.push({ schemaName, name, ...p });
+      for (const d of (await deferredLinesNote(doc)) ?? [])
+        invoicesWithDeferredLines.push({ schemaName, name, ...d });
       for (const m of (await allocationMonthNote(doc)) ?? [])
         allocationMonths.push({ schemaName, name, ...m });
       const kept = await keptVatNote(doc);
@@ -2681,6 +2689,7 @@ export async function describeBatch(
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(partsOfInvoices.length ? { partsOfInvoices } : {}),
     ...(billsWithPrepaidLines.length ? { billsWithPrepaidLines } : {}),
+    ...(invoicesWithDeferredLines.length ? { invoicesWithDeferredLines } : {}),
     ...(allocationMonths.length ? { allocationMonths } : {}),
     ...(keptVats.length ? { keptVats } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),

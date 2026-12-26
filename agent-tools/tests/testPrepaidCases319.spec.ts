@@ -19,6 +19,7 @@ import {
   status,
 } from './vatCompany287';
 
+const SI = 'SalesInvoice';
 const spread = (c: Company, code: string, sourceName: string, more: Any = {}) =>
   c.write('create_allocation_schedule', {
     code,
@@ -243,6 +244,43 @@ test('319: the United States', async (t) => {
   );
   t.match(String(refused.message), /Give each line its price after/);
   t.equal((await discounted({})).code, 'accepted', 'a cost account as ever');
+
+  // Income in advance: the approval has no sentence on unpaid money here.
+  const liability = (await fyo.getValue(
+    'Account',
+    await leaf({ rootType: 'Liability', accountType: 'Payable' }),
+    'parentAccount'
+  )) as string;
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Deferred Revenue',
+      rootType: 'Liability',
+      parentAccount: liability,
+    })
+    .sync();
+  await settings.setAndSync({ enableDiscounting: false });
+  const { name, deferredLines } = await tool('create_draft_sales_invoice', {
+    party: 'Buyer',
+    date: '2026-08-05',
+    items: [
+      {
+        item: 'Service',
+        quantity: 1,
+        rate: '1200.00',
+        tax: null,
+        account: 'Deferred Revenue',
+      },
+    ],
+  });
+  t.equal(deferredLines.lines.length, 1);
+  t.doesNotMatch(deferredLines.message, /hasn't paid/);
+  const asked = await tool('request_approval', { schemaName: SI, name });
+  const { result: read } = (await invokeAgentTool(fyo, 'get_approval', {
+    id: asked.approval.id,
+  })) as Any;
+  t.equal(read.deferredLines[0].unpaid, undefined);
+  const invoice = (await fyo.doc.getDoc(SI, name)) as Any;
+  t.equal(invoice.items[0].account, 'Deferred Revenue');
 });
 
 test('close', closeAll);

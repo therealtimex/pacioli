@@ -1201,6 +1201,8 @@ export interface ApprovalView extends RulesView {
   vatOnDirectSale?: VatOnDirectSaleView;
   /** Issue 319: a bill's lines for costs paid in advance. Display only. */
   prepaidLines?: PrepaidLinesView[];
+  /** Issue 319: an invoice's lines for income in advance. Display only. */
+  deferredLines?: DeferredLinesView[];
   /** Issue 319: the schedules' months an entry books. Display only. */
   allocationMonths?: AllocationMonthView[];
   /** Issue 340: the other bills of its VAT invoice. Display only. */
@@ -1425,6 +1427,14 @@ export interface PrepaidLinesView {
   words: { en: string; vi: string; pl: string };
 }
 
+/** Issue 319: agent-tools/deferredLine.ts, one for each such account. */
+export interface DeferredLinesView extends PrepaidLinesView {
+  /** Vietnam: what the customer hasn't paid of it, as of now. */
+  unpaid?: { amount: string; words: PrepaidLinesView['words'] };
+  /** Vietnam: tax goes by revenue on the invoice's day, as of now. */
+  taxOnRevenue?: PrepaidLinesView['words'];
+}
+
 /** Issue 319: agent-tools/allocationMonth.ts, one for each schedule. */
 export interface AllocationMonthView {
   schedule: string;
@@ -1436,6 +1446,8 @@ export interface AllocationMonthView {
   above?: true;
   /** What belongs to a closed earlier financial year. */
   earlierYear?: { en: string; vi: string; pl: string };
+  /** Vietnam, income: tax goes by revenue, or does since (deferredTax.ts). */
+  taxOnRevenue?: { en: string; vi: string; pl: string }[];
   /** The approval that posted the source; `requestReason` as it was given. */
   sourceApproval?: {
     approverId: string | null;
@@ -2502,6 +2514,11 @@ export interface BatchView extends RulesView {
     schemaName: string;
     name: string;
   } & PrepaidLinesView)[];
+  /** Issue 319: as deferredLines, by document. Display only. */
+  invoicesWithDeferredLines?: ({
+    schemaName: string;
+    name: string;
+  } & DeferredLinesView)[];
   /** Issue 319: as allocationMonths, by document. Display only. */
   allocationMonths?: ({
     schemaName: string;

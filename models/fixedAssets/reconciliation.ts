@@ -385,20 +385,28 @@ const decimals = (fyo: Fyo) =>
     (fyo.singles.SystemSettings?.currency as string) || 'USD'
   )?.decimals ?? 2;
 
-/** 2,000,000 (en) / 2.000.000 (vi) / 2 000 000 (pl); decimals only when not zero. */
+/**
+ * 2,000,000 (en) / 2.000.000 (vi) / 2 000 000 (pl); decimals only when not
+ * zero. With `currency`, another one than the company's, its code follows.
+ */
 export function amountIn(
   fyo: Fyo,
   v: Money,
-  language: 'en' | 'vi' | 'pl'
+  language: 'en' | 'vi' | 'pl',
+  currency?: string
 ): string {
-  const s = v.round(decimals(fyo));
+  const s = v.round(
+    currency ? getCurrencyMinorUnit(currency)?.decimals ?? 2 : decimals(fyo)
+  );
   const negative = s.startsWith('-');
   const [int, frac = ''] = (negative ? s.slice(1) : s).split('.');
   const sep = { en: ',', vi: '.', pl: '\u00a0' }[language];
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
   const tail =
     frac && /[1-9]/.test(frac) ? (language === 'en' ? '.' : ',') + frac : '';
-  return `${negative ? '-' : ''}${grouped}${tail}`;
+  return `${negative ? '-' : ''}${grouped}${tail}${
+    currency ? ` ${currency}` : ''
+  }`;
 }
 
 /** 2026-03-31 (en) / 31/03/2026 (vi) / 31.03.2026 (pl). */

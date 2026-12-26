@@ -6,6 +6,8 @@
  *   217, 241, or under one of them), and in any country one for costs paid in
  *   advance (issue 319, prepaidLine.ts); no other. An item can't have one, and
  *   only import_purchase_invoices put a line there.
+ * - A sales line may name an account for income in advance (deferredLine.ts,
+ *   which also says who can't).
  * - An update writes the lines anew. A line whose item is on another account
  *   on the draft has to say which it means, whichever account and side it is
  *   (an import also puts lines on 242 or 6422): left out, it would go to the
@@ -25,6 +27,7 @@ import { AgentToolError, FieldIssue } from './errors';
 import { fixedAssetTemplatesLeftOut } from './fixedAssetVat';
 import { resolveAccountRef } from './imports/accounts';
 import { dateToISO } from './money';
+import { deferredAccounts } from './deferredLine';
 import { prepaidAccounts } from './prepaidLine';
 import { s } from './spec';
 
@@ -37,14 +40,18 @@ export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
 }
 
 const DESCRIPTION =
-  "Issues 381 and 319, a purchase line: the account this line posts to when it isn't the item's, by code or name. Omitted: the item's account. Two kinds, no other. (1) Vietnam, a fixed asset account, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them): only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price then isn't a cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. (2) An account for costs paid in advance, e.g. \"242\" in Vietnam or \"Prepaid expenses\", for a cost of several months such as a year's insurance or rent: only when the document, the Human or their accountant says that the cost is for later months, never to move a cost out of a month or a year. The VAT stays in the bill's month. Then ask the Human for the months, the first month and the cost account, from the contract, never your own guess; give them in request_approval's reason, and after posting create_allocation_schedule with exactly those (the answer's `prepaidLines` says so). Refused with a code: LINE_ACCOUNT_NOT_ALLOWED (`allowed`: the kinds this line may name), LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or a company with no such account), and PREPAID_LINE_DISCOUNT for a bill with a prepaid line and a discount that posts to an account of its own.";
+  "Issues 381 and 319, a purchase line: the account this line posts to when it isn't the item's, by code or name. Omitted: the item's account. Two kinds, no other. (1) Vietnam, a fixed asset account, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them): only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price then isn't a cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. (2) An account for costs paid in advance, e.g. \"242\" in Vietnam or \"Prepaid expenses\", for a cost of several months such as a year's insurance or rent: only when the document, the Human or their accountant says that the cost is for later months, never to move a cost out of a month or a year. The VAT stays in the bill's month. Then ask the Human for the months, the first month and the cost account, from the contract, never your own guess; give them in request_approval's reason, and after posting create_allocation_schedule with exactly those (the answer's `prepaidLines` says so). Refused with a code: LINE_ACCOUNT_NOT_ALLOWED (`allowed`: the kinds this line may name), LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a company with no such account), and PREPAID_LINE_DISCOUNT for a bill with a prepaid line and a discount that posts to an account of its own.";
 
 const input = (description: string) => ({
   account: s.optional(s.nullable(s.string({ max: 200, description }))),
 });
+const SALE_DESCRIPTION =
+  "Issue 319, a sales line: the account this line posts to when it isn't the item's, by code or name. Omitted: the item's account. One kind, no other: an account for income in advance, e.g. \"3387\" in Vietnam or \"Deferred revenue\", for something that the customer pays ahead for several months, such as a year's subscription or rent: only when the document, the Human or their accountant says that the income is for later months, never to move income out of a month, a year or a tax. The VAT or sales tax stays in the invoice's month. Then ask the Human for the months, the first month and the income account, from the contract, never your own guess; give them in request_approval's reason, and after posting create_allocation_schedule with exactly those (the answer's `deferredLines` says so). Refused with a code: LINE_ACCOUNT_NOT_ALLOWED (`allowed`: the kinds this line may name), LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT (made from a shipment), LINE_ACCOUNT_NOT_HERE (a company with no such account), LINE_ACCOUNT_TILL_SALE, LINE_ACCOUNT_LOYALTY_POINTS, DEFERRED_LINE_DISCOUNT (a discount that posts to an account of its own); in Vietnam LINE_ACCOUNT_TAX_ON_REVENUE (VAT or income tax is a percentage of revenue that day: the line stays on its income account; tell the Human why, and never suggest changing how the company is taxed) and LINE_ACCOUNT_TAX_NOT_KNOWN (the owner says it in Settings, with their accountant; never answer it yourself).";
+
 export const lineAccountInput = input(DESCRIPTION);
+export const saleLineAccountInput = input(SALE_DESCRIPTION);
 export const lineAccountUpdateInput = input(
-  `${DESCRIPTION} On either side and in any country: where the draft has this item on an account other than the item's (items[].account in the draft's answer), give that account again to keep it, or null for the item's account. If you didn't name that account yourself, tell the Human both and do as they say. Left out, the update is refused (LINE_ACCOUNT_LEFT_OUT).`
+  `On a bill: ${DESCRIPTION} On a sales invoice: ${SALE_DESCRIPTION} On either side and in any country: where the draft has this item on an account other than the item's (items[].account in the draft's answer), give that account again to keep it, or null for the item's account. If you didn't name that account yourself, tell the Human both and do as they say. Left out, the update is refused (LINE_ACCOUNT_LEFT_OUT).`
 );
 
 export interface LineOnDraft {
@@ -65,7 +72,9 @@ export async function lineAccountIssues(
 ): Promise<FieldIssue[]> {
   const issues: FieldIssue[] = [];
   const isBill = about.schemaName === ModelNameEnum.PurchaseInvoice;
-  let may: { assets: Set<string>; prepaid: Set<string> } | undefined;
+  let may:
+    | { assets: Set<string>; prepaid: Set<string>; deferred: Set<string> }
+    | undefined;
   for (const [i, line] of about.items.entries()) {
     if (line.account === undefined && !about.onDraft) continue;
     const refuse = (
@@ -109,18 +118,18 @@ export async function lineAccountIssues(
       line.account = found.name;
       continue;
     }
-    if (isBill)
-      may ??= {
-        assets: await fixedAssetAccounts(fyo),
-        prepaid: await prepaidAccounts(fyo),
-      };
-    if (!may || !(may.assets.size || may.prepaid.size)) {
+    may ??= {
+      assets: isBill ? await fixedAssetAccounts(fyo) : new Set(),
+      prepaid: isBill ? await prepaidAccounts(fyo) : new Set(),
+      deferred: isBill ? new Set() : await deferredAccounts(fyo),
+    };
+    if (!(may.assets.size || may.prepaid.size || may.deferred.size)) {
       refuse(
         'LINE_ACCOUNT_NOT_HERE',
         `${
           isBill
             ? "this company has no account that a bill's line can name: one for costs paid in advance"
-            : "only a purchase invoice's line can name its account"
+            : "this company has no account that an invoice's line can name: one for income in advance"
         }. Leave it out: the line posts to the item's account`
       );
       continue;
@@ -128,14 +137,18 @@ export async function lineAccountIssues(
     if (item.trackItem) {
       refuse(
         'LINE_ACCOUNT_STOCK_ITEM',
-        `"${line.item}" is a stock item: its bill clears what its receipt put in stock. For a fixed asset or a cost paid in advance, use an item that isn't tracked in stock (create_item)`
+        isBill
+          ? `"${line.item}" is a stock item: its bill clears what its receipt put in stock. For a fixed asset or a cost paid in advance, use an item that isn't tracked in stock (create_item)`
+          : `"${line.item}" is a stock item: its income belongs to the sale of the goods. For income in advance, use an item that isn't tracked in stock (create_item)`
       );
       continue;
     }
     if (about.receipt) {
       refuse(
         'LINE_ACCOUNT_FROM_RECEIPT',
-        `this bill was made from receipt ${about.receipt}, for goods in stock. Draft another bill for a fixed asset or a cost paid in advance`
+        isBill
+          ? `this bill was made from receipt ${about.receipt}, for goods in stock. Draft another bill for a fixed asset or a cost paid in advance`
+          : `this invoice was made from shipment ${about.receipt}, for goods that were delivered. Draft another invoice for income in advance`
       );
       continue;
     }
@@ -143,21 +156,31 @@ export async function lineAccountIssues(
       refuse('LINE_ACCOUNT_NOT_USABLE', found.message);
       continue;
     }
-    if (!may.assets.has(found.name) && !may.prepaid.has(found.name)) {
+    if (
+      !may.assets.has(found.name) &&
+      !may.prepaid.has(found.name) &&
+      !may.deferred.has(found.name)
+    ) {
+      const names = (accounts: string[]) =>
+        `${accounts
+          .slice(0, 5)
+          .map((a) => `"${a}"`)
+          .join(', ')}${accounts.length > 5 ? ', …' : ''}`;
       const prepaid = [...may.prepaid].sort();
+      const deferred = [...may.deferred].sort();
       refuse(
         'LINE_ACCOUNT_NOT_ALLOWED',
-        `"${found.name}" can't be named on a bill's line. ${[
+        `"${found.name}" can't be named on ${
+          isBill ? "a bill's" : "an invoice's"
+        } line. ${[
           ...(may.assets.size
             ? [`a fixed asset account (${FIXED_ASSET_ACCOUNTS.join(', ')})`]
             : []),
           ...(prepaid.length
-            ? [
-                `an account for costs paid in advance (${prepaid
-                  .slice(0, 5)
-                  .map((a) => `"${a}"`)
-                  .join(', ')}${prepaid.length > 5 ? ', …' : ''})`,
-              ]
+            ? [`an account for costs paid in advance (${names(prepaid)})`]
+            : []),
+          ...(deferred.length
+            ? [`an account for income in advance (${names(deferred)})`]
             : []),
         ]
           .join(' or ')
@@ -169,6 +192,7 @@ export async function lineAccountIssues(
           allowed: [
             ...(may.assets.size ? ['fixedAsset'] : []),
             ...(prepaid.length ? ['prepaid'] : []),
+            ...(deferred.length ? ['deferredIncome'] : []),
           ],
         }
       );

@@ -87,7 +87,20 @@ const without = computed(() => [
     documents: [{ schemaName: 'PurchaseInvoice', name: x.name }],
     ...serverWords(x.words, session.lang),
   })),
+  ...(view.data.value?.invoicesWithoutSchedule ?? []).map((x) => ({
+    key: `${x.account} ${x.name}`,
+    documents: [{ schemaName: 'SalesInvoice', name: x.name }],
+    ...serverWords(x.words, session.lang),
+  })),
 ]);
+/** Issue 319, Vietnam: 3387 is only for money received. */
+const unpaid = computed(() =>
+  (view.data.value?.unpaidDeferred ?? []).map((x) => ({
+    key: `${x.account} ${x.invoice}`,
+    documents: [{ schemaName: 'SalesInvoice', name: x.invoice }],
+    ...serverWords(x.words, session.lang),
+  }))
+);
 /** Issue 319: made with an older version; they still draft. */
 const above = computed(() =>
   (view.data.value?.aboveSource ?? []).map((x) => ({
@@ -119,7 +132,8 @@ const block = computed(() =>
     !view.data.value?.schedules.length &&
       view.data.value?.ties !== false &&
       !changed.value.length &&
-      !without.value.length
+      !without.value.length &&
+      !unpaid.value.length
   )
 );
 const refresh = () =>
@@ -203,6 +217,28 @@ watch(asOf, () => void view.load());
               :lang="x.lang"
               class="break-words"
               data-test="schedules-without-line"
+            >
+              <LinkedText :text="x.text" :documents="x.documents" />
+            </li>
+          </ul>
+        </Notice>
+        <Notice
+          v-if="unpaid.length"
+          level="attention"
+          data-test="schedules-unpaid"
+          ><template #title
+            ><WholeText
+              :text="
+                t('schedules.unpaid', { date: day(view.data.value.asOf) })
+              "
+          /></template>
+          <ul class="space-y-2">
+            <li
+              v-for="x in unpaid"
+              :key="x.key"
+              :lang="x.lang"
+              class="break-words"
+              data-test="schedules-unpaid-line"
             >
               <LinkedText :text="x.text" :documents="x.documents" />
             </li>

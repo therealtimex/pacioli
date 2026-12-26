@@ -79,6 +79,17 @@ Do it only when the document, the Human or their accountant says that the cost i
 - **Months of an earlier year.** If that year is closed, or ended before the bill's date, `create_allocation_schedule` refuses and says how much it is: the Human asks the accountant. Small enough for this year: `earlierYear: "thisYear"`. If not, the accountant books it (a closed year: debit `4211`, credit `242`; a year that is open but ended before the bill: in that year debit the cost, credit `335`, and in the bill's month debit `335`, credit `242`), and the schedule is made for the rest, with the same bill as the source and the `total`, `months` and `startMonth` that the refusal gives. If that year is still open, draft its last month before January.
 - `get_allocation_schedules` names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
 
+### 4a. Income paid ahead (3387), monthly
+
+A customer who pays for several months ahead (a year's rent, a subscription): the same three steps, with a sales invoice.
+
+1. **The invoice:** `items[].account: "3387"` in `create_draft_sales_invoice`, only when the document, the Human or their accountant says the income is for later months. The VAT stays in the invoice's month.
+2. **The schedule, once it has posted:** `create_allocation_schedule` with `sourceType: "SalesInvoice"`, `kind: "Deferred Revenue"`, `balanceAccount: "3387"`, `targetAccount` (for example `5113`), `months` and `startMonth`, all from the contract.
+3. **Each month:** `create_draft_allocations { month }`: debit `3387`, credit the income.
+
+- **Not where VAT or income tax is a percentage of revenue** (the direct method, a household business, micro-enterprise groups 1 to 3, a cooperative that chose it): those taxes go by `511`, so the invoice stays there, and Pacioli refuses the line. A journal entry on `3387` instead has the same fault: tell the Human, who asks the accountant.
+- **`3387` is only for money received.** While the customer hasn't paid, Pacioli names the amount: the Human asks the accountant. A set-off or a write-off counts as paid: the customer no longer owes it. Never record a payment or move the line only to make that go away.
+
 ## 5. Depreciation (214), monthly
 
 Straight line, from the fixed-asset register (cost, start month, useful life in months).

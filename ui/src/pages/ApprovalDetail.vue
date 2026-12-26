@@ -1249,8 +1249,13 @@ const ratesAbove = computed(
             />
             <!-- Issue 319: costs paid in advance, and their months. -->
             <PaidInAdvanceNotice
-              v-if="approval.prepaidLines || approval.allocationMonths"
+              v-if="
+                approval.prepaidLines ||
+                approval.deferredLines ||
+                approval.allocationMonths
+              "
               :lines="approval.prepaidLines"
+              :income="approval.deferredLines"
               :months="approval.allocationMonths"
             />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->

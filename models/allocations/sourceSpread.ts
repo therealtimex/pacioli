@@ -5,8 +5,8 @@
  *   returns), and what its schedules together take of it. More than it has is
  *   only in older files: a new schedule can't go past it
  *   (create_allocation_schedule). Nothing is stopped for it; it is named.
- * - `billsWithoutSchedule`: posted bills on an account for costs paid in
- *   advance that no schedule spreads, while the account holds more than its
+ * - `withoutSchedule`: posted bills on an account for costs paid in advance,
+ *   or invoices on one for income, that no schedule spreads, while the account holds more than its
  *   schedules explain. A reminder: they may have been spread by hand.
  *
  * Reads only.
@@ -122,6 +122,7 @@ export function aboveSourceWords(
   );
 }
 
+/** A bill, or an invoice on an account for income in advance. */
 export interface BillWithoutSchedule {
   account: string;
   name: string;
@@ -135,18 +136,19 @@ export interface BillWithoutSchedule {
  * The latest bills first, until they explain what the account holds beyond
  * its schedules: older ones are taken to have been spread by hand.
  */
-export async function billsWithoutSchedule(
+export async function sourcesWithoutSchedule(
   fyo: Fyo,
+  type: ModelNameEnum.PurchaseInvoice | ModelNameEnum.SalesInvoice,
   asOf: string,
-  /** Each prepaid account, with what no schedule explains. */
+  /** Each account of that kind, with what no schedule explains. */
   accounts: { account: string; beyond: Money }[],
   schedules: Pick<ScheduleRow, 'sourceType' | 'sourceName' | 'balanceAccount'>[]
 ): Promise<BillWithoutSchedule[]> {
-  const type = ModelNameEnum.PurchaseInvoice;
+  const prepaid = type === ModelNameEnum.PurchaseInvoice;
   const out: BillWithoutSchedule[] = [];
   for (const { account, beyond } of accounts) {
     if (!beyond.isPositive()) continue;
-    const posted = await postedOn(fyo, { type, account, prepaid: true });
+    const posted = await postedOn(fyo, { type, account, prepaid });
     if (!posted.size) continue;
     const bills = (await fyo.db.getAllRaw(type, {
       fields: ['name', 'date', 'returnAgainst'],
@@ -191,17 +193,23 @@ export async function billsWithoutSchedule(
                 fyo,
                 amount,
                 l
-              )} on ${account}, and no schedule spreads it. Tell your agent over which months to spread it, and to which cost account. If you have spread part of it by hand, say how much is left.`,
+              )} on ${account}, and no schedule spreads it. Tell your agent over which months to spread it, and to which ${
+                prepaid ? 'cost' : 'income'
+              } account. If you have spread part of it by hand, say how much is left.`,
               vi: `${b.name} đã ghi ${amountIn(
                 fyo,
                 amount,
                 l
-              )} vào ${account} nhưng chưa có lịch phân bổ. Hãy cho agent biết cần phân bổ vào những tháng nào và vào tài khoản chi phí nào. Nếu bạn đã tự phân bổ một phần, hãy cho biết còn lại bao nhiêu.`,
+              )} vào ${account} nhưng chưa có lịch phân bổ. Hãy cho agent biết cần phân bổ vào những tháng nào và vào tài khoản ${
+                prepaid ? 'chi phí' : 'doanh thu'
+              } nào. Nếu bạn đã tự phân bổ một phần, hãy cho biết còn lại bao nhiêu.`,
               pl: `${b.name} ma ${amountIn(
                 fyo,
                 amount,
                 l
-              )} na koncie ${account}, ale żaden harmonogram tego nie rozlicza. Powiedz agentowi, na które miesiące i na jakie konto kosztów to rozłożyć. Jeśli część rozliczono już ręcznie, podaj, ile zostało.`,
+              )} na koncie ${account}, ale żaden harmonogram tego nie rozlicza. Powiedz agentowi, na które miesiące i na jakie konto ${
+                prepaid ? 'kosztów' : 'przychodów'
+              } to rozłożyć. Jeśli część rozliczono już ręcznie, podaj, ile zostało.`,
             }[l])
         ),
       });

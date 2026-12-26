@@ -38,6 +38,7 @@ import { vndRateView } from '../vndRate';
 import { OLD_CASHIERS_UNTIL } from '../cashierRow';
 import { cashiersToMakeNew } from '../cashierSignIns';
 import { markedAsCopy, wasCopy } from '../companyCopy';
+import { deferredAccounts } from '../deferredLine';
 import { prepaidAccounts } from '../prepaidLine';
 
 const describeSchemaInput = s.object({
@@ -160,9 +161,12 @@ export const getCompanyContext: ReadTool = {
     const approvalRules = newlyCovered ? { ...brief, newlyCovered } : brief;
     const passkeys = await passkeysBrief(fyo);
     const copyOnce = await wasCopy(fyo);
-    const prepaid = [...(await prepaidAccounts(fyo))]
-      .filter((name) => accounts.some((a) => a.name === name && !a.disabled))
-      .sort();
+    const usable = (names: Set<string>) =>
+      [...names]
+        .filter((name) => accounts.some((a) => a.name === name && !a.disabled))
+        .sort();
+    const prepaid = usable(await prepaidAccounts(fyo));
+    const deferred = usable(await deferredAccounts(fyo));
     const cashiers = await cashiersToMakeNew(fyo);
     return {
       companyName: acc.companyName ?? null,
@@ -228,6 +232,7 @@ export const getCompanyContext: ReadTool = {
       })),
       // Issue 319: those a bill's line may name for a cost paid in advance.
       ...(prepaid.length ? { prepaidAccounts: prepaid } : {}),
+      ...(deferred.length ? { deferredAccounts: deferred } : {}),
       taxTemplates: taxes.map((t) => ({
         name: t.name,
         details: taxDetails

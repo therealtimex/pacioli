@@ -182,6 +182,21 @@ test('attested incomplete result is provisional, adjacent to exclusions and year
   q.unmount();t.end();
 });
 
+test('#319: a month of income in advance is asked about beside the result', async t => {
+  signedIn();
+  const data=answer(choice(2027));
+  const said='1.000.000 tháng này trên hóa đơn SINV-1001.';
+  data.tax.toSort.push({line:null,year:2027,revenue:'1000000.00',reason:'-',spread:{entry:'JV-319',words:[{en:said,vi:said,pl:said}],documents:[{schemaName:'JournalEntry',name:'JV-319'},{schemaName:'SalesInvoice',name:'SINV-1001'}]}});
+  const p=await mount(data);
+  t.match(p.text('coop-result').replace(/\s+/g,' '),/1,000,000 of income paid ahead still needs a tax review/);
+  t.ok(p.where('id','income-ahead-JV-319').length,'the row the button goes to');
+  t.equal(p.byTest('coop-revenue-spread').length,1);
+  p.unmount();
+  const q=await mount(answer(choice(2027)));
+  t.notOk(q.one('revenue-tax-ahead'),'nothing to ask without one');
+  q.unmount();t.end();
+});
+
 test('cooperative words exist in all three languages',t=>{
   for(const lang of LANGUAGES) {
     const m=lang.messages as Record<string,string>;

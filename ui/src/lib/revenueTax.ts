@@ -3,6 +3,7 @@
  * as a % of revenue, as `GET /api/view/micro-revenue-tax?quarter=` gives
  * them (agent-tools/microRevenueTaxPage.ts). A preview.
  */
+import type { ServerWords } from './assets';
 import type { Words3 } from './household';
 import type { SectorGroup } from './householdTax';
 
@@ -27,7 +28,34 @@ export interface ToSort {
   /** The year whose kinds it goes by (a return's: its sale's); null: unknown. */
   year: number | null;
   revenue: string;
+  /** Issue 319: a month of income in advance, by its entry. */
+  spread?: SpreadIncome;
 }
+/** A month of income in advance (agent-tools/deferredTax.ts). */
+export interface SpreadIncome {
+  entry: string;
+  words: ServerWords[];
+  documents: { schemaName: string; name: string }[];
+}
+const aheadId = (entry: string) => `income-ahead-${entry}`;
+/** Such months among the revenue to sort: how much, and where they are. */
+export function incomeAhead(
+  toSort: { revenue: string; spread?: SpreadIncome }[]
+) {
+  const rows = toSort.filter((r) => r.spread);
+  if (!rows.length) return null;
+  return {
+    amount: String(rows.reduce((a, r) => a + Number(r.revenue), 0)),
+    /** To the first of them, for the keyboard too. */
+    show: () => {
+      const el = document.getElementById(aheadId(rows[0].spread!.entry));
+      el?.scrollIntoView?.({ block: 'center' });
+      el?.focus({ preventScroll: true });
+    },
+  };
+}
+export const aheadRow = (r: { spread?: SpreadIncome }) =>
+  r.spread ? { id: aheadId(r.spread.entry), tabindex: -1 } : {};
 export type RevenueTaxNote =
   | 'vatCondition'
   | 'vatCut'

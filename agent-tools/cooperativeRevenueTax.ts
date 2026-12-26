@@ -14,6 +14,8 @@ import {
   NO_BUSINESS_LINE,
   revenueVouchers,
 } from './books/revenue';
+import { spreadIncomeOf } from './deferredTax';
+import type { SpreadIncome } from './deferredTax';
 import { fieldError } from './errors';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
@@ -289,6 +291,7 @@ export async function cooperativeRevenueTax(
     year: number | null;
     revenue: string;
     reason: string;
+    spread?: SpreadIncome;
   }[] = [];
   const exempt: {
     line: string;
@@ -302,10 +305,21 @@ export async function cooperativeRevenueTax(
     originalYear: number | null;
     line: string | null;
     revenue: string;
-    reasonCode: 'saleMissing' | 'beforeMethod' | 'methodMissing' | 'profitMethod';
+    reasonCode:
+      | 'saleMissing'
+      | 'beforeMethod'
+      | 'methodMissing'
+      | 'profitMethod';
     reason: string;
   }[] = [];
   const yearsUsed = new Set<number>([year]);
+  // Issue 319: an entry has no item to give a business line, so it is named.
+  const spreadIncome = await spreadIncomeOf(
+    fyo,
+    vouchers
+      .filter((v) => v.referenceType === 'JournalEntry')
+      .map((v) => ({ name: v.referenceName, date: v.date }))
+  );
   let revenue = zero();
   for (const v of vouchers) {
     const original = against.get(v.referenceName);
@@ -320,18 +334,22 @@ export async function cooperativeRevenueTax(
     for (const s of shares.get(v) ?? []) {
       revenue = revenue.add(s.net);
       if (original && (y === null || y < 2025 || choices?.eligible !== true)) {
-        const reasonCode = y === null
-          ? 'saleMissing'
-          : y < 2025
-          ? 'beforeMethod'
-          : choices?.eligible === false
-          ? 'profitMethod'
-          : 'methodMissing';
+        const reasonCode =
+          y === null
+            ? 'saleMissing'
+            : y < 2025
+            ? 'beforeMethod'
+            : choices?.eligible === false
+            ? 'profitMethod'
+            : 'methodMissing';
         const reason = {
           saleMissing: 'The original sale is not in the books.',
-          beforeMethod: 'The original sale year is before this revenue method applies.',
-          methodMissing: 'The original sale year has no eligible revenue-method attestation.',
-          profitMethod: 'The original sale year was not attested for the revenue method.',
+          beforeMethod:
+            'The original sale year is before this revenue method applies.',
+          methodMissing:
+            'The original sale year has no eligible revenue-method attestation.',
+          profitMethod:
+            'The original sale year was not attested for the revenue method.',
         }[reasonCode];
         withheldReturns.push({
           originalSale: original,
@@ -345,6 +363,7 @@ export async function cooperativeRevenueTax(
       }
       const choice = kinds.get(s.line);
       if (!choice || y === null || s.line === NO_BUSINESS_LINE) {
+        const spread = spreadIncome.get(v.referenceName);
         toSort.push({
           line: s.line === NO_BUSINESS_LINE ? null : s.line,
           year: y,
@@ -353,6 +372,7 @@ export async function cooperativeRevenueTax(
             y === null
               ? 'The returned sale is not in the books.'
               : 'The business line has no owner classification for this year.',
+          ...(spread ? { spread } : {}),
         });
       } else if (choice.exempt) {
         exempt.push({

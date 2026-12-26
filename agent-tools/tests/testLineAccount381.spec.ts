@@ -424,8 +424,9 @@ test('381: a sale keeps its account too, and can’t name one', async (t) => {
   t.deepEqual(await refusal(change({})), [
     ['items[0].account', 'LINE_ACCOUNT_LEFT_OUT'],
   ]);
+  // Issue 319: a sales line may name an account for income in advance only.
   t.deepEqual(await refusal(change({ account: '2111' })), [
-    ['items[0].account', 'LINE_ACCOUNT_NOT_HERE'],
+    ['items[0].account', 'LINE_ACCOUNT_NOT_ALLOWED'],
   ]);
   await change({ account: '5111' });
   t.equal(

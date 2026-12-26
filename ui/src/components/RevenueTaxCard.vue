@@ -13,11 +13,15 @@
  * - The laws behind the rates are in a fold under the table.
  */
 import { computed } from 'vue';
+import { serverWords } from '../lib/assets';
 import { session, t } from '../lib/session';
 import { amt, dateRange } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import { percentText } from '../lib/householdTax';
+import { aheadRow, incomeAhead } from '../lib/revenueTax';
 import type { KindTax, RevenueTaxSpan, ToSort } from '../lib/revenueTax';
+import LinkedText from './LinkedText.vue';
+import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
 import WholeText from './WholeText.vue';
@@ -32,6 +36,8 @@ const w = (x: { en: string; vi: string; pl: string }) =>
   wordsIn(x, session.lang);
 const money = (v: string) => amt(v, 'VND');
 const tax = computed(() => props.span.tax);
+/** Issue 319: months of income in advance, whose tax the accountant decides. */
+const ahead = computed(() => incomeAhead(tax.value?.toSort ?? []));
 const taxes = computed(() =>
   (
     [
@@ -45,7 +51,9 @@ const taxes = computed(() =>
 type Tax = typeof taxes.value[number];
 
 const sortLabel = (r: ToSort) =>
-  r.line === null
+  r.spread
+    ? t('revenueTax.spread', { entry: r.spread.entry })
+    : r.line === null
     ? t('revenueTax.noLine')
     : r.year === null
     ? t('revenueTax.saleGone', { line: r.line })
@@ -142,6 +150,15 @@ const why = computed(() =>
           </dd>
         </div>
       </dl>
+      <Notice v-if="ahead" level="attention" data-test="revenue-tax-ahead"
+        ><WholeText
+          :text="t('revenueTax.spreadAsk', { amount: money(ahead.amount) })"
+        /><template #action
+          ><Button type="button" variant="outline" @click="ahead.show">{{
+            t('revenueTax.spreadShow')
+          }}</Button></template
+        ></Notice
+      >
       <Notice
         v-if="span.notes.citConditions"
         level="note"
@@ -216,11 +233,30 @@ const why = computed(() =>
             v-for="(r, i) in tax.toSort"
             :key="`sort-${i}`"
             role="row"
+            v-bind="aheadRow(r)"
             data-test="revenue-tax-to-sort"
           >
             <td role="cell" class="rt-kind">
-              <span class="block">{{ sortLabel(r) }}</span>
-              <span class="block text-xs text-text-muted">{{
+              <span class="block"
+                ><LinkedText
+                  v-if="r.spread"
+                  :text="sortLabel(r)"
+                  :documents="r.spread.documents"
+                /><template v-else>{{ sortLabel(r) }}</template></span
+              >
+              <template v-if="r.spread">
+                <span
+                  v-for="(w, n) in r.spread.words"
+                  :key="n"
+                  :lang="serverWords(w, session.lang).lang"
+                  class="block text-xs"
+                  data-test="revenue-tax-spread"
+                  ><LinkedText
+                    :text="serverWords(w, session.lang).text"
+                    :documents="r.spread.documents"
+                /></span>
+              </template>
+              <span v-else class="block text-xs text-text-muted">{{
                 t(
                   r.line === null
                     ? 'revenueTax.needsLine'

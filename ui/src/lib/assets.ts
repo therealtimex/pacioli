@@ -178,6 +178,14 @@ export interface AllocationsView {
   accountsWithoutSchedule?: AccountWithoutSchedule[];
   /** issue 319: posted bills no schedule spreads; absent when none. */
   billsWithoutSchedule?: { name: string; account: string; words: ServerWords }[];
+  /** issue 319: the same for invoices on income in advance. */
+  invoicesWithoutSchedule?: {
+    name: string;
+    account: string;
+    words: ServerWords;
+  }[];
+  /** issue 319, Vietnam: such income that customers haven't paid yet. */
+  unpaidDeferred?: { invoice: string; account: string; words: ServerWords }[];
   /** issue 319: schedules spreading more than their source has. */
   aboveSource?: { schedules: string[]; words: ServerWords }[];
   /** issue 282: schedules whose source is cancelled; absent when none. */
@@ -271,6 +279,7 @@ export const schedulesAgree = (v: AllocationsView): boolean =>
 /** A balance that a later schedule starts from needs nothing from anyone. */
 export const needsLooking = (v: AllocationsView): boolean =>
   Boolean(v.billsWithoutSchedule?.length) ||
+  Boolean(v.invoicesWithoutSchedule?.length) ||
   (v.accountsWithoutSchedule ?? []).some((x) => x.reason !== 'STARTS_LATER');
 
 /** The schedules a cancelled or returned source stopped or changed. */

@@ -5990,6 +5990,10 @@ export default language({
     'revenueTax.total': 'Razem',
     'revenueTax.notInFigure': 'nie policzono',
     'revenueTax.noLine': 'Towary bez rodzaju działalności',
+    'revenueTax.spread': '{entry}: miesiąc przychodu opłaconego z góry',
+    'revenueTax.spreadAsk':
+      '{amount} przychodu opłaconego z góry wymaga jeszcze sprawdzenia pod kątem podatku. Zapytaj księgowego przed złożeniem deklaracji.',
+    'revenueTax.spreadShow': 'Pokaż',
     'revenueTax.needsLine': 'Poproś agenta o nadanie tym towarom rodzaju działalności.',
     'revenueTax.needsKind': 'Nie wybrano jeszcze typu działalności.',
     'revenueTax.saleYear': '{line}, zwrot sprzedaży z {year} r.',
@@ -9715,6 +9719,7 @@ export default language({
       'Poniżej saldo każdego konta w księdze, pozostała kwota i różnica: zwykle to zapis wprowadzony ręcznie, nie przez harmonogram.',
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Salda opłacone lub otrzymane z góry bez harmonogramu na dzień {date}',
+    'schedules.unpaid': 'Przychody z góry, za które klienci jeszcze nie zapłacili, na dzień {date}',
     'schedules.changed': 'Harmonogramy zmienione przez anulowanie lub zwrot',
     'schedules.above':
       'Harmonogramy rozliczają więcej, niż ma ich dokument',
@@ -10386,6 +10391,8 @@ export default language({
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
     'paidInAdvance.bill':
       'Zapłacone z góry',
+    'paidInAdvance.income':
+      'Przychód z góry',
     'paidInAdvance.months':
       'Koszt lub przychód rozłożony na miesiące',
     'paidInAdvance.approved':

@@ -5542,6 +5542,10 @@ export default language({
     'revenueTax.total': 'Tổng cộng',
     'revenueTax.notInFigure': 'chưa tính',
     'revenueTax.noLine': 'Mặt hàng chưa có ngành nghề',
+    'revenueTax.spread': '{entry}: một tháng của doanh thu nhận trước',
+    'revenueTax.spreadAsk':
+      '{amount} doanh thu nhận trước còn cần được xem xét về thuế. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'revenueTax.spreadShow': 'Xem khoản này',
     'revenueTax.needsLine': 'Hãy nhờ trợ lý gán ngành nghề cho các mặt hàng này.',
     'revenueTax.needsKind': 'Chưa chọn loại hoạt động.',
     'revenueTax.saleYear': '{line}, trả lại của lần bán năm {year}',
@@ -9042,6 +9046,7 @@ export default language({
       'Bên dưới là số dư sổ cái, số còn lại theo lịch và chênh lệch của từng tài khoản: thường do bút toán ghi tay vào tài khoản, không qua lịch phân bổ.',
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Số dư trả trước hoặc nhận trước chưa có lịch phân bổ tại ngày {date}',
+    'schedules.unpaid': 'Doanh thu nhận trước mà khách hàng chưa trả tiền tại ngày {date}',
     'schedules.changed': 'Lịch phân bổ thay đổi do chứng từ bị hủy hoặc trả lại',
     'schedules.above':
       'Lịch phân bổ nhiều hơn số tiền của chứng từ',
@@ -9693,6 +9698,8 @@ export default language({
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
     'paidInAdvance.bill':
       'Trả trước',
+    'paidInAdvance.income':
+      'Doanh thu nhận trước',
     'paidInAdvance.months':
       'Chi phí hoặc doanh thu phân bổ theo tháng',
     'paidInAdvance.approved':

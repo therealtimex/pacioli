@@ -18,6 +18,7 @@ import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { accountsInAdvance } from 'models/allocations/accountsWithoutSchedule';
+import type { AdvanceKind } from 'models/allocations/advanceAccounts';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
 import { companyCurrency } from './helpers';
@@ -27,33 +28,43 @@ import type { PrepaidLinesView } from './viewTypes';
 
 type Raw = Record<string, unknown>;
 
-/** The accounts for costs paid in advance that a purchase line may name. */
-export async function prepaidAccounts(fyo: Fyo): Promise<Set<string>> {
+/** The accounts of one kind that a line may name. */
+export async function inAdvanceAccounts(
+  fyo: Fyo,
+  kind: AdvanceKind
+): Promise<Set<string>> {
   const out = new Set(
     [...(await accountsInAdvance(fyo))]
-      .filter(([, kind]) => kind === 'Prepaid Expense')
+      .filter(([, k]) => k === kind)
       .map(([name]) => name)
   );
   const used = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.AllocationSchedule, {
         fields: ['balanceAccount'],
-        filters: { kind: 'Prepaid Expense' },
+        filters: { kind },
       })) as Raw[]
     ).map((r) => String(r.balanceAccount))
   );
   if (!used.size) return out;
-  const assets = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+  const own = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name'],
     filters: {
       name: ['in', [...used]],
-      rootType: AccountRootTypeEnum.Asset,
+      rootType:
+        kind === 'Prepaid Expense'
+          ? AccountRootTypeEnum.Asset
+          : AccountRootTypeEnum.Liability,
       isGroup: false,
     },
   })) as Raw[];
-  for (const a of assets) out.add(String(a.name));
+  for (const a of own) out.add(String(a.name));
   return out;
 }
+
+/** The accounts for costs paid in advance that a purchase line may name. */
+export const prepaidAccounts = (fyo: Fyo) =>
+  inAdvanceAccounts(fyo, 'Prepaid Expense');
 
 /** A bill's lines on such accounts; none for a debit note or a sale. */
 async function prepaidRows(doc: Doc): Promise<{ row: Doc; line: number }[]> {

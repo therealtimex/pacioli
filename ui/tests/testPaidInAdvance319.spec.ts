@@ -7,7 +7,9 @@ import test from 'tape';
 import { fixedAssetHints, fixedAssetTax } from '../src/lib/lineAccount';
 import { needsLooking } from '../src/lib/assets';
 import type { AllocationsView } from '../src/lib/assets';
+import { incomeAhead } from '../src/lib/revenueTax';
 import { session } from '../src/lib/session';
+import { REVENUE_TAX_Q4 } from '../gallery/sample/revenueTax';
 import { renderSfc } from './sfc';
 
 const file = path.resolve(
@@ -116,5 +118,58 @@ test('issue 319: a bill without a schedule needs looking at', (t) => {
   t.notOk(needsLooking(view));
   view.billsWithoutSchedule = [{ name: 'PINV-1001', account: '242', words }];
   t.ok(needsLooking(view));
+  t.end();
+});
+
+const AHEAD = {
+  entry: 'JV-1001',
+  words: [
+    {
+      en: 'It was on invoice SINV-1001.',
+      vi: 'Trên hóa đơn SINV-1001.',
+      pl: 'W fakturze SINV-1001.',
+    },
+  ],
+  documents: [
+    { schemaName: 'JournalEntry', name: 'JV-1001' },
+    { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+  ],
+};
+
+test('issue 319: tax on revenue, the open question is beside the totals', async (t) => {
+  const card = path.resolve(__dirname, '../src/components/RevenueTaxCard.vue');
+  const Q4 = REVENUE_TAX_Q4.spans[0];
+  const other = { line: null, year: null, revenue: '700000.00' };
+  const draw = (toSort: unknown[]) =>
+    renderSfc(card, { span: { ...Q4, tax: { ...Q4.tax!, toSort } } });
+  const html = await draw([
+    other,
+    { ...other, revenue: '1000000.00', spread: AHEAD },
+    {
+      ...other,
+      revenue: '500000.00',
+      spread: { ...AHEAD, entry: 'JV-1002' },
+    },
+  ]);
+  t.match(html, /1,500,000 of income paid ahead still needs a tax review/);
+  t.ok(
+    html.indexOf('revenue-tax-ahead') < html.indexOf('revenue-tax-table'),
+    'before the table'
+  );
+  t.match(html, /id="income-ahead-JV-1001"/, 'where the button goes');
+  t.match(html, /It was on invoice/);
+  t.doesNotMatch(await draw([other]), /revenue-tax-ahead/);
+});
+
+test('issue 319: what is ahead, and going to it', (t) => {
+  t.equal(incomeAhead([{ revenue: '1' }]), null);
+  t.equal(
+    incomeAhead([
+      { revenue: '5' },
+      { revenue: '1000000.00', spread: AHEAD },
+      { revenue: '-400000.00', spread: AHEAD },
+    ])?.amount,
+    '600000'
+  );
   t.end();
 });

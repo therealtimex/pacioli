@@ -10,14 +10,18 @@
  *   agent's (agent-tools/allocationMonth.ts). The schedule itself has no
  *   approval, so the owner compares its months here.
  *
- * Quiet, unless a month has an amount of an earlier year or its bill is
- * spread more than once.
+ * - An invoice's line for income in advance, the same way; in Vietnam also
+ *   what the customer hasn't paid, and tax that goes by revenue
+ *   (agent-tools/deferredLine.ts, deferredTax.ts).
+ *
+ * Quiet, unless a month has an amount of an earlier year, its bill is spread
+ * more than once, or there is something to ask the accountant about income.
  */
 import { computed } from 'vue';
 import { serverWords } from '../lib/assets';
 import { when } from '../lib/format';
 import { session, t } from '../lib/session';
-import type { AllocationMonth, PrepaidLines } from '../lib/view';
+import type { AllocationMonth, DeferredLines, PrepaidLines } from '../lib/view';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
 
@@ -25,21 +29,27 @@ type Named = { schemaName?: string; name?: string };
 const props = defineProps<{
   /** A batch's have their document. */
   lines?: (PrepaidLines & Named)[];
+  income?: (DeferredLines & Named)[];
   months?: (AllocationMonth & Named)[];
 }>();
 const named = (x: Named) =>
   x.schemaName && x.name ? [{ schemaName: x.schemaName, name: x.name }] : [];
 const before = (x: Named) => (x.name ? `${x.name}: ` : '');
 const bills = computed(() =>
-  (props.lines ?? []).map((x) => {
-    const said = serverWords(x.words, session.lang);
-    return {
-      key: `${x.name ?? ''} ${x.account}`,
-      ...said,
-      text: before(x) + said.text,
-      documents: named(x),
-    };
-  })
+  [...(props.lines ?? []), ...(props.income ?? [])].map(
+    (x: DeferredLines & Named) => {
+      const said = serverWords(x.words, session.lang);
+      return {
+        key: `${x.name ?? ''} ${x.account}`,
+        ...said,
+        text: before(x) + said.text,
+        documents: named(x),
+        ask: [x.unpaid?.words, x.taxOnRevenue].flatMap((w) =>
+          w ? [serverWords(w, session.lang)] : []
+        ),
+      };
+    }
+  )
 );
 /** The months of one bill together: who approved it is said once. */
 const spread = computed(() => {
@@ -62,6 +72,7 @@ const spread = computed(() => {
           earlier: x.earlierYear
             ? serverWords(x.earlierYear, session.lang)
             : null,
+          tax: (x.taxOnRevenue ?? []).map((w) => serverWords(w, session.lang)),
         };
       }),
       documents: source ? [source] : [],
@@ -80,8 +91,18 @@ const spread = computed(() => {
     };
   });
 });
-const attention = computed(() =>
-  (props.months ?? []).some((x) => x.above || x.earlierYear)
+const attention = computed(
+  () =>
+    (props.months ?? []).some(
+      (x) => x.above || x.earlierYear || x.taxOnRevenue?.length
+    ) || (props.income ?? []).some((x) => x.unpaid || x.taxOnRevenue)
+);
+const title = computed(() =>
+  spread.value.length
+    ? 'paidInAdvance.months'
+    : props.income?.length
+    ? 'paidInAdvance.income'
+    : 'paidInAdvance.bill'
 );
 </script>
 
@@ -89,19 +110,24 @@ const attention = computed(() =>
   <Notice
     v-if="bills.length || spread.length"
     :level="attention ? 'attention' : 'note'"
-    :title="t(spread.length ? 'paidInAdvance.months' : 'paidInAdvance.bill')"
+    :title="t(title)"
     data-test="paid-in-advance"
   >
     <div class="space-y-2">
-      <p
-        v-for="b in bills"
-        :key="b.key"
-        :lang="b.lang"
-        class="break-words"
-        data-test="paid-in-advance-bill"
-      >
-        <LinkedText :text="b.text" :documents="b.documents" />
-      </p>
+      <div v-for="b in bills" :key="b.key" class="space-y-1">
+        <p :lang="b.lang" class="break-words" data-test="paid-in-advance-bill">
+          <LinkedText :text="b.text" :documents="b.documents" />
+        </p>
+        <p
+          v-for="(a, i) in b.ask"
+          :key="i"
+          :lang="a.lang"
+          class="break-words font-semibold"
+          data-test="paid-in-advance-ask"
+        >
+          {{ a.text }}
+        </p>
+      </div>
       <div v-for="g in spread" :key="g.key" class="space-y-1">
         <div
           v-for="m in g.months"
@@ -119,6 +145,15 @@ const attention = computed(() =>
             data-test="paid-in-advance-earlier"
           >
             {{ m.earlier.text }}
+          </p>
+          <p
+            v-for="(a, i) in m.tax"
+            :key="i"
+            :lang="a.lang"
+            class="break-words font-semibold"
+            data-test="paid-in-advance-tax"
+          >
+            {{ a.text }}
           </p>
         </div>
         <p v-if="g.approved" class="break-words">

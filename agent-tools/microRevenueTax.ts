@@ -19,6 +19,7 @@ import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { decimalsOf } from 'models/inventory/valuation';
 import { organizationTypeOn } from 'models/organizationType';
+import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
   MICRO_CIT_REVENUE_RATES,
@@ -37,6 +38,8 @@ import {
   revenueVouchers,
 } from './books/revenue';
 import type { RevenueVoucher } from './books/revenue';
+import { spreadIncomeOf } from './deferredTax';
+import type { SpreadIncome } from './deferredTax';
 import { fieldError } from './errors';
 import {
   HOUSEHOLD_TAX_SETUP,
@@ -96,9 +99,14 @@ export interface MicroRevenueTax {
   /**
    * Revenue with no kind yet, by line and the year whose kinds it goes by;
    * `line` null: no line on the item; `year` null: a return whose sale
-   * isn't in the books.
+   * isn't in the books. `spread`: a month of income in advance, by entry.
    */
-  toSort: { line: string | null; year: number | null; revenue: string }[];
+  toSort: {
+    line: string | null;
+    year: number | null;
+    revenue: string;
+    spread?: SpreadIncome;
+  }[];
   /**
    * Financial income (515), null when none: interest is taxed too, but 515
    * holds other income, so it stands beside the CIT, which isn't complete
@@ -243,16 +251,29 @@ export async function microRevenueTax(
   const lines = new Map<HouseholdSectorGroup, Set<string>>();
   const unsorted = new Map<
     string,
-    { line: string; year: number | null; net: Money }
+    { line: string; year: number | null; net: Money; spread?: SpreadIncome }
   >();
   let total = zero();
+  // Issue 319: an entry has no item to give a business line, so it is named.
+  const spreadIncome = await spreadIncomeOf(
+    fyo,
+    vouchers
+      .filter((v) => v.referenceType === ModelNameEnum.JournalEntry)
+      .map((v) => ({ name: v.referenceName, date: v.date }))
+  );
   for (const v of vouchers)
     for (const s of shares.get(v) ?? []) {
       total = total.add(s.net);
       if (!s.kind) {
-        const key = `${s.year ?? ''}|${s.line}`;
+        const spread = spreadIncome.get(v.referenceName);
+        const key = `${s.year ?? ''}|${s.line}|${spread?.entry ?? ''}`;
         const was = unsorted.get(key)?.net ?? zero();
-        unsorted.set(key, { line: s.line, year: s.year, net: was.add(s.net) });
+        unsorted.set(key, {
+          line: s.line,
+          year: s.year,
+          net: was.add(s.net),
+          ...(spread ? { spread } : {}),
+        });
         continue;
       }
       revenue.set(s.kind, (revenue.get(s.kind) ?? zero()).add(s.net));
@@ -300,6 +321,7 @@ export async function microRevenueTax(
       line: noLine(u.line) ? null : u.line,
       year: u.year,
       revenue: moneyToString(u.net),
+      ...(u.spread ? { spread: u.spread } : {}),
     }));
   const financial = (
     await revenueVouchers(fyo, fromDate, toDate, ['515'])

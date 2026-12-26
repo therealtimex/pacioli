@@ -1375,6 +1375,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :lines="batch.billsWithPrepaidLines"
           />
           <PaidInAdvanceNotice
+            v-if="batch.invoicesWithDeferredLines"
+            :income="batch.invoicesWithDeferredLines"
+          />
+          <PaidInAdvanceNotice
             v-if="batch.allocationMonths"
             :months="batch.allocationMonths"
           />

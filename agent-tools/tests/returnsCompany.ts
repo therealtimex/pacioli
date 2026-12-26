@@ -5,6 +5,7 @@
 /* A test helper (like the *.spec.ts files, which eslint ignores). */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
 import { decideApproval } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
 import { allocationCompany } from './allocationCompany';
 import { APPROVER_TOKEN, Any } from './fa3Company';
 
@@ -15,6 +16,25 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
   const c = await allocationCompany(fyo, `al1r${++n}`);
   const schemaName = sale ? 'SalesInvoice' : 'PurchaseInvoice';
   const [balance, target] = sale ? ['3387', '5113'] : ['242', '6422'];
+  // Income in advance: only where the owner has said how VAT is paid.
+  if (sale) {
+    const { status, payload } = (await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        query: {},
+        body: {
+          vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' },
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'thử',
+        },
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo } as Any
+    )) as Any;
+    if (status !== 200) throw new Error(JSON.stringify(payload));
+  }
   const tax = 'Không thuế';
   await fyo.doc
     .getNewDoc('Tax', {

@@ -51,6 +51,7 @@ import {
   roundHalfAwayFromZero,
 } from '../decimal';
 import { PERSONAL_TAX_CODE_TYPES, taxCodeOf } from '../companyProfile';
+import { deferredAccounts, deferredTaxProblem } from '../deferredLine';
 import { AgentToolError, fieldError } from '../errors';
 import { PURCHASE_INVOICE, SALES_INVOICE, companyCurrency } from '../helpers';
 import {
@@ -584,6 +585,7 @@ async function importVatInvoices(
     );
   }
 
+  let deferred: Set<string> | undefined;
   const refused: Refused[] = [];
   const skipped: {
     source: string;
@@ -877,6 +879,22 @@ async function importVatInvoices(
       });
       addTotals(totals, cat.lines);
       continue;
+    }
+
+    // Issue 319: income in advance, as for create_draft_sales_invoice.
+    if (side === 'sales') {
+      deferred ??= await deferredAccounts(fyo);
+      const problem =
+        deferred.has(lineAccount) &&
+        (await deferredTaxProblem(
+          fyo,
+          inv.date!,
+          `The lines are on "${lineAccount}", for income in advance`
+        ));
+      if (problem) {
+        refuse(problem.code, `${problem.message}.`);
+        continue;
+      }
     }
 
     let basis: ForeignBasis | null = null;

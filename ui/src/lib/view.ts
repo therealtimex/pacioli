@@ -751,6 +751,10 @@ export interface Batch extends RulesView {
     schemaName: string;
     name: string;
   } & PrepaidLines)[];
+  invoicesWithDeferredLines?: ({
+    schemaName: string;
+    name: string;
+  } & DeferredLines)[];
   allocationMonths?: ({
     schemaName: string;
     name: string;
@@ -1060,6 +1064,11 @@ export interface PrepaidLines {
   currency: string;
   words: { en: string; vi: string; pl: string };
 }
+/** Issue 319: an invoice's, for income in advance (deferredLine.ts). */
+export interface DeferredLines extends PrepaidLines {
+  unpaid?: { amount: string; words: PrepaidLines['words'] };
+  taxOnRevenue?: PrepaidLines['words'];
+}
 /** Issue 319: a schedule's month (agent-tools/allocationMonth.ts). */
 export interface AllocationMonth {
   schedule: string;
@@ -1068,6 +1077,7 @@ export interface AllocationMonth {
   words: { en: string; vi: string; pl: string };
   above?: true;
   earlierYear?: { en: string; vi: string; pl: string };
+  taxOnRevenue?: { en: string; vi: string; pl: string }[];
   sourceApproval?: {
     approverId: string | null;
     decidedAt: string | null;
@@ -1270,6 +1280,7 @@ export interface Approval extends RulesView {
   vatOnDirectSale?: VatOnDirectSale;
   /** Issue 319: costs paid in advance, and their months; display only. */
   prepaidLines?: PrepaidLines[];
+  deferredLines?: DeferredLines[];
   allocationMonths?: AllocationMonth[];
   /** Issue 340: the other bills of its VAT invoice; display only. */
   partOfInvoice?: PartOfInvoice;
