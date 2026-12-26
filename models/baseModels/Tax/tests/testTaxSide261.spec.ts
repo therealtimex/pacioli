@@ -86,7 +86,7 @@ check('Vietnam', async (t, fyo) => {
     ],
     ['below zero on 33311, a tax withheld', [[of('33311'), -5]], null],
     ['0% on 33311, which posts nothing', [[of('33311'), 0]], null],
-    ['on 33312, the VAT on imports', [[of('33312'), 10]], null],
+    ['on 3333, the import duty', [[of('3333'), 10]], null],
     ['on an account beside 33311', [[bare, 10]], null],
   ] as [string, Row[], string | null][])
     t.equal(

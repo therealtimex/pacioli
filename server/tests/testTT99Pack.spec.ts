@@ -730,7 +730,7 @@ test('4c. a template with a second line, a payment account, or another account c
     [
       'another account',
       async (fyo, tax) => {
-        (tax.details as Json[])[0].account = await acc(fyo, '33312');
+        (tax.details as Json[])[0].account = await acc(fyo, '3333');
       },
     ],
   ];

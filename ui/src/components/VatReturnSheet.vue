@@ -26,6 +26,7 @@ import {
   type VatReturnIndicator,
   type VatReturnIssue,
   withheldParties,
+  saidWords,
 } from '../lib/vatReturn';
 import { periodName } from '../lib/carLimit';
 import { vatFctShown } from '../lib/fctChoices';
@@ -132,7 +133,7 @@ const documentsOf = (i: VatReturnIssue) => {
     ? [entries, 'JournalEntry']
     : [
         i.invoices ?? i.documents ?? [],
-        /^(BILLS|CONTRACTOR|CAR_LIMIT)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
+        /^(BILLS|CONTRACTOR|CAR_LIMIT|IMPORT)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
       ];
   return names.map((name) => ({ schemaName, name }));
 };
@@ -227,6 +228,9 @@ function issueWords(i: VatReturnIssue) {
       })}`;
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
+  // Issue 403: VAT paid at customs, in the return's own words.
+  if (i.say)
+    return saidWords(i.say, session.lang, (x) => amt(x, 'VND'), !hasOwnerMenu());
   if (i.code === 'EARLIER_PERIOD_CHANGED')
     return t('vatReturn.issue.EARLIER_PERIOD_CHANGED');
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));

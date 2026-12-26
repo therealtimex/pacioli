@@ -17,13 +17,17 @@
  * account, Singapore, and a purchase order asking for its sign-off
  * (models/baseModels/Tax/wrongSide.ts has the rule). A till's sale can't be
  * updated, so its way out is to discard it and ring it up again.
+ * Issue 403: and a bill whose tax puts the VAT on imports on the supplier's
+ * debt. It has a code of its own, and its way out is no tax on the line.
  * Read-only: nothing here changes the draft.
  */
 import type { Doc } from 'fyo/model/doc';
 import {
   CUSTOMER_RETURN_WORDS,
+  takeItOff,
   takesWords,
   WrongSide,
+  wrongSideCode,
   wrongSideOf,
 } from 'models/baseModels/Tax/wrongSide';
 import { ModelNameEnum } from 'models/types';
@@ -61,6 +65,12 @@ export async function vatWrongSideOf(
   if (!DOCUMENTS.includes(doc.schemaName) || !isDraft(doc)) return null;
   const wrong = await wrongSideOf(doc);
   if (!wrong) return null;
+  if (wrong.way)
+    return {
+      ...wrong,
+      till: false,
+      ownerSentence: `${wrong.sentence} Reject it, and your agent drafts it again without that tax. ${wrong.way}`,
+    };
   const till = Boolean(doc.tillSession);
   const takes = takesWords(wrong);
   return {
@@ -77,6 +87,8 @@ export async function vatWrongSideOf(
 
 /** The agent's words at request: what to change, then ask again. */
 export function agentVatSideWords(wrong: VatWrongSideMark): string {
+  if (wrong.way)
+    return `${wrong.sentence} ${takeItOff(wrong)} ${wrong.way} Then ask again.`;
   const takes = takesWords(wrong);
   return withReturn(
     wrong,
@@ -87,7 +99,7 @@ export function agentVatSideWords(wrong: VatWrongSideMark): string {
 }
 
 const detailsOf = (doc: Doc, wrong: VatWrongSideMark) => ({
-  coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
+  coreCode: wrongSideCode(wrong),
   schemaName: doc.schemaName,
   name: doc.name as string,
   kind: wrong.kind,
@@ -100,6 +112,13 @@ const detailsOf = (doc: Doc, wrong: VatWrongSideMark) => ({
   fits: wrong.fits,
   customerReturn: wrong.customerReturn,
   till: wrong.till,
+  ...(wrong.way
+    ? {
+        way: wrong.way,
+        effect: wrong.effect,
+        noDeduction: wrong.noDeduction,
+      }
+    : {}),
 });
 
 /** request_approval: refused before an approval is spent on it. */
@@ -126,6 +145,6 @@ export async function assertVatSideApprovable(
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `${field}: ${wrong.ownerSentence}`,
-    { field, reason: 'VAT_TEMPLATE_WRONG_SIDE', ...detailsOf(doc, wrong) }
+    { field, reason: wrongSideCode(wrong), ...detailsOf(doc, wrong) }
   );
 }

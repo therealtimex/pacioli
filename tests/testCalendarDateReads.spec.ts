@@ -69,7 +69,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/baseModels/SalesInvoice/SalesInvoice.ts': [1, IN_MEMORY],
   'models/baseModels/Tax/wrongSide.ts': [
-    1,
+    2,
     `${IN_MEMORY} (the order, quote or invoice)`,
   ],
   'models/closing/yearEnd.ts': [9, `a journal entry's date, ${DATE_FIELD}`],

@@ -10,20 +10,29 @@
  *
  * Not said of an opening entry, or of one linked to a purchase invoice, which
  * it corrects. VAT that the entry also credits to 3331 (customs, a foreign
- * contractor's) comes from no supplier's invoice and is taken off.
+ * contractor's) comes from no supplier's invoice and is taken off. That
+ * against 33312, for customs, is right, and the return leaves it out all the
+ * same (issue 403): said by the same reading as the return's (importVat.ts).
  */
 import type { Doc } from 'fyo/model/doc';
+import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
+import { accountSideOf } from 'models/baseModels/Tax/taxSide';
 import { ModelNameEnum } from 'models/types';
+import { formatUnits, parseUnits, ZERO } from './decimal';
+import { importVatAccounts, importVatLines } from './vat/importVat';
 import { dateToISO, moneyToString } from './money';
 import { noDeductionOn, templateOf } from './vatNotDeducted';
 
 export interface VatNotOnReturnNote {
-  /** Owed to a supplier, paid at once, or VAT with no purchase beside it. */
-  kind: 'owed' | 'paid' | 'vatOnly';
+  /**
+   * Owed to a supplier, paid at once, VAT with no purchase beside it, or VAT
+   * on imports, booked as it should be (issue 403).
+   */
+  kind: 'owed' | 'paid' | 'vatOnly' | 'import';
   /** The VAT it leaves on 133, in the company's currency. */
   amount: string;
   /** The suppliers it names. */
@@ -58,13 +67,17 @@ const WORDS: Record<
     NOT_THERE,
     "Ask the Human where it comes from. If they say it was paid at customs, book it through 33312. It won't be on the VAT return then either: the accountant adds it to the form by hand. Otherwise the Human asks the accountant.",
   ],
+  import: ({ amount }) => [
+    `This entry books ${amount} of VAT on imports against 33312: that is right for VAT paid at customs.`,
+    "Pacioli's VAT return leaves it out. Tell the Human that the accountant adds it by hand to [24] and [24a], and what of it can be deducted to [25], in the month in which customs is paid, and the value on the customs declaration to [23] and [23a].",
+  ],
 };
 
 const messageOf = (n: Omit<VatNotOnReturnNote, 'message'>): string =>
   [
     ...WORDS[n.kind](n),
     // As vatNotDeducted.ts: a draft in a request can't be discarded.
-    ...(n.kind === 'vatOnly'
+    ...(n.kind === 'vatOnly' || n.kind === 'import'
       ? []
       : [
           'If a request holds this draft (DRAFT_IN_APPROVAL), the approver rejects it first.',
@@ -76,6 +89,23 @@ const messageOf = (n: Omit<VatNotOnReturnNote, 'message'>): string =>
         ]
       : []),
   ].join(' ');
+
+/** The draft's lines, as importVat.ts reads a posted entry's. */
+async function linesOf(fyo: Fyo, rows: Doc[]) {
+  const imports = await importVatAccounts(fyo);
+  const lines = [];
+  for (const row of rows) {
+    const account = String(row.account ?? '');
+    const onImports = imports.has(account);
+    lines.push({
+      onImports,
+      onInput: !onImports && (await accountSideOf(fyo, account)) === 'purchase',
+      debit: parseUnits(moneyToString(row.debit as Money)) ?? ZERO,
+      credit: parseUnits(moneyToString(row.credit as Money)) ?? ZERO,
+    });
+  }
+  return lines;
+}
 
 /** What pays a purchase at once: money, an employee's advance, others. */
 const PAID_TYPES: unknown[] = [AccountTypeEnum.Cash, AccountTypeEnum.Bank];
@@ -132,8 +162,20 @@ export async function vatNotOnReturnNote(
     } else if (PAID_TYPES.includes(accountType) || is(...PAID_CODES))
       isPaid = true;
   }
-  if (!(isOwed || isPaid) || !amount.isPositive()) return null;
+  const said = (isOwed || isPaid) && amount.isPositive();
+  const booked = said ? ZERO : importVatLines(await linesOf(fyo, rows)).booked;
+  if (!said && booked <= ZERO) return null;
   if (await noDeductionOn(fyo, date)) return null;
+  const template = await templateOf(doc);
+  if (!said) {
+    const note = {
+      kind: 'import' as const,
+      amount: moneyToString(fyo.pesa(formatUnits(booked))),
+      suppliers: [],
+      template: null,
+    };
+    return { ...note, message: messageOf(note) };
+  }
   const note = {
     kind: !hasPurchase
       ? ('vatOnly' as const)
@@ -142,7 +184,7 @@ export async function vatNotOnReturnNote(
       : ('paid' as const),
     amount: moneyToString(amount),
     suppliers: [...suppliers],
-    template: await templateOf(doc),
+    template,
   };
   return { ...note, message: messageOf(note) };
 }

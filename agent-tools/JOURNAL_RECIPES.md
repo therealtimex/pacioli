@@ -160,6 +160,22 @@ Keep each entry to the tax account and the bank: a payment's other lines are all
 
 `get_vat_return` counts such an entry by its link, when it has no money, no other tax account and nobody but the contractor on it. `FCT_VAT_NOT_ON_1331` then goes, or says that more is on 1331 than was withheld: it was booked twice.
 
+### 7c. VAT on imports, paid at customs (issue 403)
+
+The supplier abroad charges no Vietnamese VAT: customs does. **Enter the supplier's bill without that VAT,** and never with a tax template on `33312`: Pacioli refuses one, as it puts the VAT on what the supplier is owed. Then:
+
+| Step | Debit | Credit |
+|---|---|---|
+| The VAT on the customs declaration, on its date | `1331` (`1332` for a fixed asset) | `33312` |
+| Customs is paid | `33312` | the bank |
+| A forwarder paid customs for the company | `33312` | what is owed to the forwarder |
+
+- **Example:** goods 300,000,000, import duty 30,000,000, VAT 10% of 330,000,000: debit `1331` 33,000,000, credit `33312` 33,000,000.
+- **The VAT return leaves it out.** `get_vat_return` names the amount in the month in which it can be deducted, the later of the two dates (`IMPORT_VAT_NOT_ON_RETURN`). Tell the Human that the accountant adds it by hand to [24], [24a] and, what of it can be deducted, [25], and the value on the customs declaration to [23] and [23a]. They need the slip that shows it was paid.
+- **The tax calendar** gives the return's amount and, in `ask`, the amount with that VAT added: say both before anyone pays.
+- **A company that can't deduct VAT** (direct method, tax groups 1 and 2) debits what the goods or the cost are booked on instead of `1331`. For goods in stock, ask the accountant first.
+- **Import duty** is a cost, credit `3333`. For goods kept in stock by item, ask the accountant first: an entry on the stock account makes the books differ from the stock.
+
 ## 8. Foreign currency (USD, EUR)
 
 A `1122-xx` account carries its currency. Each line on it records the foreign amount as well as the VND amount, so the account keeps a foreign balance. Pacioli never picks a rate: the rate comes from the voucher, usually the bank advice (giấy báo Có / Nợ), which prints the rate the bank applied. If the voucher prints no rate, give the VND amount it prints with the foreign amount instead. If it prints neither, ask, and don't look one up.

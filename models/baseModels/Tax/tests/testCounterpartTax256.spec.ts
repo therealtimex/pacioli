@@ -313,11 +313,11 @@ check(
       })
       .sync();
     const own = await itemOn(fyo, 'Thuế riêng 10');
-    // Issue 261: known by its account, 1331, so for purchases; 33312, the VAT
-    // on imports, is on neither side.
+    // Issue 261: known by its account, 1331, so for purchases; 3333, the
+    // import duty, is on neither side.
     const [imports] = (await fyo.db.getAllRaw('Account', {
       fields: ['name'],
-      filters: { accountNumber: '33312' },
+      filters: { accountNumber: '3333' },
     })) as { name: string }[];
     await fyo.doc
       .getNewDoc('Tax', {

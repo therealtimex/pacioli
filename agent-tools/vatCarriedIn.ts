@@ -296,13 +296,19 @@ export async function refundIn22(
   period: { fromDate: string; toDate: string },
   credit: Units,
   /** [42] of this return. */
-  asked: Units
+  asked: Units,
+  /** VAT on imports taken back (issue 403): `off`, of [22]; no refund. */
+  imports: { entries: Map<string, Units>; off: Units }
 ): Promise<RefundIn22 | null> {
-  const mine = (await vatRefunds(fyo, accounts, contractors, bills)).filter(
-    (x) => x.date >= period.fromDate && x.date <= period.toDate
-  );
+  const mine = (await vatRefunds(fyo, accounts, contractors, bills))
+    .filter((x) => x.date >= period.fromDate && x.date <= period.toDate)
+    .map((x) => ({
+      name: x.name,
+      amount: x.amount - (imports.entries.get(x.name) ?? ZERO),
+    }))
+    .filter((x) => x.amount !== ZERO || imports.off > ZERO);
   // Below zero or nothing: a later entry took it back.
-  const amount = sum(mine.map((x) => x.amount));
+  const amount = sum(mine.map((x) => x.amount)) + imports.off;
   if (amount <= ZERO) return null;
   const own = least(amount, above(asked));
   const off = least(amount - own, above(credit));

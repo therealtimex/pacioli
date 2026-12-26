@@ -305,6 +305,7 @@ import {
   assertVatSideApprovable,
   vatWrongSideOf,
 } from './vatSide';
+import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { fctGoodsNote } from './fct/fctDraftNote';
@@ -1616,7 +1617,7 @@ export async function requestBatchApproval(
       notPostableDrafts.push({
         field: `documents[${i}].name`,
         message: notPostable(doc, agentVatSideWords(vatWrong)),
-        coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
+        coreCode: wrongSideCode(vatWrong),
       });
     // Issue 245 round 3: a payment holding money finer than the company
     // currency, as request_approval refuses it.

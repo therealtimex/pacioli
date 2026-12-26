@@ -18,6 +18,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { IMPORT_VAT_ON_SUPPLIER } from 'models/baseModels/Tax/importVat';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
@@ -264,14 +265,19 @@ async function draftThroughTool(
 
 /** Issue 261: a line on the other side's tax, with a recurring one's way out. */
 const TAX_SIDE = 'VAT_TEMPLATE_WRONG_SIDE';
-const taxSideWords = (e: AgentToolError): string =>
-  `${
-    e.message
-  } The period stays due until it is drafted: change the tax of line ${String(
-    e.details?.line
-  )}${
-    e.details?.takes ? ` to ${String(e.details.takes)}` : ''
-  } with update_recurring_template, then call draft_due_recurring again.`;
+/** Issue 403: so does one whose tax puts VAT on imports on the supplier. */
+const isTaxRefusal = (code: unknown): code is string =>
+  code === TAX_SIDE || code === IMPORT_VAT_ON_SUPPLIER;
+const taxSideWords = (e: AgentToolError): string => {
+  const line = `line ${String(e.details?.line)}`;
+  const change =
+    e.details?.coreCode === IMPORT_VAT_ON_SUPPLIER
+      ? `take the tax off ${line}`
+      : `change the tax of ${line}${
+          e.details?.takes ? ` to ${String(e.details.takes)}` : ''
+        }`;
+  return `${e.message} The period stays due until it is drafted: ${change} with update_recurring_template, then call draft_due_recurring again.`;
+};
 
 /**
  * Issue 232 (cash forecast): a sales or purchase invoice run of a
@@ -509,7 +515,7 @@ export function lastRuns(t: Template): Map<string, Run> {
  */
 export const staysDue = (run: Run | undefined): boolean =>
   run?.outcome === 'skipped' &&
-  (run.code === VAT_CUT_ENDED || run.code === TAX_SIDE);
+  (run.code === VAT_CUT_ENDED || isTaxRefusal(run.code));
 
 /** The periods that are done: drafted, or skipped for good. */
 function donePeriods(t: Template): Set<string> {
@@ -655,8 +661,8 @@ export async function draftPeriod(
       const e = toAgentToolError(err);
       // Lead r43: a disabled account skips with ACCOUNT_DISABLED, whether the
       // draft tool refuses it (its shared message) or core's check does.
-      if (e.details?.coreCode === TAX_SIDE)
-        return skip(TAX_SIDE, taxSideWords(e));
+      if (isTaxRefusal(e.details?.coreCode))
+        return skip(e.details?.coreCode as string, taxSideWords(e));
       const code = e.message.includes(DISABLED_MARK)
         ? 'ACCOUNT_DISABLED'
         : (e.details?.draftCode as string) || e.code;

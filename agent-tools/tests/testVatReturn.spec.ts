@@ -454,7 +454,7 @@ test('Q4 as a quarterly declarer; then a stray entry on 1331: the tie names it',
       '1000000.00',
       '0.00',
       [[stray.name, '1000000.00', '0.00']],
-      ['LEDGER_DIFFERS'],
+      ['LEDGER_DIFFERS', 'IMPORT_VAT_NOT_ON_RETURN'],
       { 24: '20000000.00' },
     ],
     'the mismatch reported: 1331 is 1,000,000 more than [24], the entry named; the return itself unchanged'

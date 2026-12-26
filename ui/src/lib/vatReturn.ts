@@ -80,6 +80,13 @@ export interface VatReturnLedgerTie {
   fct?: { entries: VatReturnFctEntry[]; inputVat: string };
 }
 
+/** issue 403: a sentence of the return's, with its amounts (đồng) and names. */
+export interface SaidSentence {
+  words: Record<'en' | 'vi' | 'pl', string>;
+  amounts: Record<string, string>;
+  names?: Record<string, string>;
+}
+
 export interface VatReturnIssue {
   /** Issue 261: the invoices on the wrong lines or on none, and why. */
   documents?: string[];
@@ -133,6 +140,8 @@ export interface VatReturnIssue {
   lines?: { id: string; before: string; now: string }[];
   /** Issue 381: each bill's price on fixed assets, and VAT over the limit. */
   bills?: { invoice: string; net: string; vat: string }[];
+  /** Issue 403: sentences in each language, their amounts and names apart. */
+  say?: SaidSentence[];
   code: string;
   message: string;
   invoices?: string[];
@@ -616,3 +625,26 @@ export function vatPeriodWords(
   const q = QUARTER.exec(period);
   return q ? quarter(q[2], q[1]) : monthWords(period, lang);
 }
+
+/**
+ * issue 403: those sentences in one language. Without `accounts`, for an owner
+ * whose pages have no account numbers: one that is about accounts is left out.
+ */
+export const saidWords = (
+  say: SaidSentence[],
+  lang: 'en' | 'vi' | 'pl',
+  money: (amount: string) => string,
+  accounts: boolean
+): string =>
+  say
+    .map((s) => ({
+      ...s,
+      text: accounts ? s.words[lang] : s.words[lang].replace(' (33312)', ''),
+    }))
+    .filter((s) => accounts || !/\b(133\d?|33312)\b/.test(s.text))
+    .map(({ text, amounts, names }) =>
+      text.replace(/\{(\w+)\}/g, (all, key: string) =>
+        amounts[key] === undefined ? names?.[key] ?? all : money(amounts[key])
+      )
+    )
+    .join(' ');

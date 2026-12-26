@@ -293,7 +293,10 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       const contractorVat = t.contractorVat ?? ZERO;
       // Issue 381: to pay for a car, until its entry has posted.
       const carLimit = t.carLimit ?? ZERO;
-      const expected = t.unpaid - over - notBooked - contractorVat - carLimit;
+      // Issue 403: the same as a contractor's, for VAT paid at customs.
+      const importVat = t.importVat ?? ZERO;
+      const expected =
+        t.unpaid - over - notBooked - contractorVat - carLimit - importVat;
       return {
         queue: t.queue,
         accounts: t.accounts,
@@ -305,6 +308,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
           ? { contractorVat: money(contractorVat) }
           : {}),
         ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
+        ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
         difference: money(t.balance - expected),
         ties: t.balance === expected,
       };

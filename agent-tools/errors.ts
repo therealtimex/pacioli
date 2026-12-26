@@ -45,6 +45,7 @@ import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { HoaError } from 'models/hoa/errors';
 import { GrantError } from 'models/foundation/errors';
 import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
+import { ImportVatTemplateError } from 'models/baseModels/Tax/importVat';
 import { TaxSideError } from 'models/baseModels/Tax/wrongSide';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
@@ -601,6 +602,13 @@ export function toAgentToolError(err: unknown): AgentToolError {
       field: err.field,
     });
   }
+
+  // Issue 403: a template's rows that put the VAT on imports on a supplier.
+  if (err instanceof ImportVatTemplateError)
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      field: 'details',
+    });
 
   // #105 105-2a: a grant's refusals.
   if (err instanceof GrantError) {

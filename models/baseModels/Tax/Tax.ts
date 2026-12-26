@@ -1,7 +1,9 @@
 import { Doc } from 'fyo/model/doc';
 import { ListViewSettings } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
+import { assertNoImportVatOnSupplier } from './importVat';
 import {
   cleanJurisdiction,
   hasJurisdictions,
@@ -116,7 +118,7 @@ export class Tax extends Doc {
    */
   async validate() {
     await super.validate();
-    if (this.notInserted || !this.name) return;
+    if (this.notInserted || !this.name) return assertImportVat(this);
 
     const fields = rowFields(hasJurisdictions(this.fyo));
     const stored = (await this.fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
@@ -131,7 +133,7 @@ export class Tax extends Doc {
     if (taxRowChange(stored, now, fields) !== 'change') return;
 
     const documents = await documentsUsingTax(this.fyo, this.name);
-    if (!documents) return;
+    if (!documents) return assertImportVat(this);
     // Refused: drop this document from the cache. Invoices read their
     // templates through it (Invoice.getTax), and the caller's edited copy
     // would otherwise give the next invoice synced (a posted one, by a
@@ -149,6 +151,29 @@ export class Tax extends Doc {
       }. Make a new template with the new rows and use it from now on.`,
       documents
     );
+  }
+}
+
+/**
+ * Issue 403: rows that put the VAT on imports on what a supplier is owed.
+ * Asked only of a new template or of new rows, so that one from an earlier
+ * version or a Frappe Books file still opens, and its name can change.
+ */
+async function assertImportVat(tax: Tax) {
+  try {
+    await assertNoImportVatOnSupplier(
+      tax.fyo,
+      ((tax.details ?? []) as Doc[]).map((d) => ({
+        account: d.account,
+        payment_account: d.payment_account,
+        rate: d.rate,
+      })),
+      companyTodaySync(tax.fyo)
+    );
+  } catch (error) {
+    // The refused rows must not reach the next invoice synced, as above.
+    if (tax.name) tax.fyo.doc.removeFromCache(tax.schemaName, tax.name);
+    throw error;
   }
 }
 

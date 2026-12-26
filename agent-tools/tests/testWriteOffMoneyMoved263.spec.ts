@@ -151,7 +151,7 @@ test('setup: a Vietnamese household on the income method', async (t) => {
     .getNewDoc('Tax', {
       name: 'Held 10',
       details: [
-        { account: no('33312'), payment_account: no('33311'), rate: 10 },
+        { account: no('3333'), payment_account: no('33311'), rate: 10 },
       ],
     } as Any)
     .sync();

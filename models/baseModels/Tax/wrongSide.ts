@@ -7,8 +7,9 @@
  * read (core2 r179, r183): a company's own template went through.
  *
  * Never refused:
- * - a template whose side isn't known (reverse charge, import VAT, 0%, every
- *   other country);
+ * - a template whose side isn't known (reverse charge, 0%, every other
+ *   country), but for one that puts the VAT on imports on a supplier's debt
+ *   (issue 403, importVat.ts);
  * - a credit or debit note's line on the tax its item has on the invoice
  *   returned: a note mirrors its invoice, also one posted by an old version;
  * - a posted document (the callers check that): it can be paid, returned and
@@ -20,6 +21,7 @@ import {
   InvoiceTaxError,
   isVietnamCompany,
 } from 'models/baseModels/Invoice/vietnamInvoice';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { isSingaporeCompany, sgGstCodesFor } from 'regional/sg';
 import {
@@ -30,8 +32,16 @@ import {
   parseVatTemplateName,
   vatTemplateName,
 } from 'regional/vn';
+import { whoCannotDeductOn } from 'models/vatMethod';
 import { toCalendarDate } from 'utils/dates';
 import { counterpartOf, onFixedAsset, templatesFor } from './counterpartTax';
+import {
+  ImportVatEffect,
+  importVatEffectOf,
+  importVatWay,
+  IMPORT_VAT_ON_SUPPLIER,
+  onSupplierWords,
+} from './importVat';
 import {
   returnedTaxes,
   sideInName,
@@ -45,9 +55,17 @@ import {
  * - pack: Vietnam's own templates (VAT-10-OUT on a bill);
  * - code: a Singapore GST code;
  * - ownVat, ownGst: a company's own template, by the account it posts to;
- * - order: a line of an order or a quote.
+ * - order: a line of an order or a quote;
+ * - importVat: Vietnam's 33312 on what a supplier is owed (issue 403,
+ *   importVat.ts). It is no side: the way out is no tax on the line.
  */
-export type WrongSideKind = 'pack' | 'code' | 'ownVat' | 'ownGst' | 'order';
+export type WrongSideKind =
+  | 'pack'
+  | 'code'
+  | 'ownVat'
+  | 'ownGst'
+  | 'order'
+  | 'importVat';
 
 export interface WrongSide {
   kind: WrongSideKind;
@@ -65,8 +83,18 @@ export interface WrongSide {
   fits: string[];
   /** A bill in Vietnam may be a customer's own invoice for a return. */
   customerReturn: boolean;
+  /** 'importVat' only: how that VAT is booked instead, … */
+  way?: string;
+  /** … whether the tax adds it to what is owed, or takes it off, … */
+  effect?: ImportVatEffect;
+  /** … and that the company can't deduct VAT on the document's day. */
+  noDeduction?: boolean;
   sentence: string;
 }
+
+/** The code each refusal is told apart by. */
+export const wrongSideCode = ({ kind }: Pick<WrongSide, 'kind'>): string =>
+  kind === 'importVat' ? IMPORT_VAT_ON_SUPPLIER : 'VAT_TEMPLATE_WRONG_SIDE';
 
 /** On a bill's refusal, Vietnam only (finance-architect, issue 261). */
 export const CUSTOMER_RETURN_WORDS =
@@ -83,6 +111,10 @@ export const takesWords = ({
     ? `one of ${fits.join(', ')}`
     : `a tax template for ${side === 'sales' ? 'sales' : 'purchases'}`);
 
+/** 'importVat': the bill has the price alone. */
+export const takeItOff = ({ line }: Pick<WrongSide, 'line'>): string =>
+  `Take the tax off line ${line}.`;
+
 /** Saving a line on the other side's tax. */
 export class TaxSideError extends InvoiceTaxError {
   wrong: WrongSide;
@@ -90,10 +122,11 @@ export class TaxSideError extends InvoiceTaxError {
   field: string;
   constructor(wrong: WrongSide, more = '') {
     super(
-      'VAT_TEMPLATE_WRONG_SIDE',
+      wrongSideCode(wrong),
       [
         wrong.sentence,
         more,
+        ...(wrong.way ? [takeItOff(wrong), wrong.way] : []),
         ...(wrong.customerReturn ? [CUSTOMER_RETURN_WORDS] : []),
       ]
         .filter(Boolean)
@@ -141,11 +174,34 @@ export async function wrongSidesOf(
     ? 'purchase'
     : 'sales';
   const mirrors = await returnedTaxes(doc);
+  // Issue 403: on no side, so asked before the side is.
+  const imports = new Map<string, WrongSide | null>();
+  const importVat = async (tax: string) => {
+    if (side !== 'purchase' || !isVietnamCompany(fyo)) return null;
+    let found = imports.get(tax);
+    if (found === undefined) {
+      found = await importVatOn(doc, tax);
+      imports.set(tax, found);
+    }
+    return found;
+  };
   // Once a template: each walks its accounts' tree.
   const sides = new Map<string, TaxSide | null>();
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const tax = typeof row.tax === 'string' ? row.tax : '';
     if (!tax || !only(row)) continue;
+    const imported = await importVat(tax);
+    if (imported) {
+      if (mirrors(row)) continue;
+      found.push({
+        ...imported,
+        line: i + 1,
+        item: String(row.item ?? ''),
+        sentence: `Line ${i + 1}'s tax, ${tax}, ${imported.sentence}`,
+      });
+      if (found.length >= most) break;
+      continue;
+    }
     if (!sides.has(tax)) sides.set(tax, await taxSideOf(fyo, tax));
     const taxSide = sides.get(tax);
     if (!taxSide || taxSide === side || mirrors(row)) continue;
@@ -163,6 +219,29 @@ export async function wrongSidesOf(
     if (found.length >= most) break;
   }
   return found;
+}
+
+/** Issue 403: what is said of each line on this template. */
+async function importVatOn(doc: Doc, tax: string): Promise<WrongSide | null> {
+  const effect = await importVatEffectOf(doc.fyo, tax);
+  if (!effect) return null;
+  const day =
+    toCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
+  return {
+    kind: 'importVat',
+    effect,
+    noDeduction: !!(await whoCannotDeductOn(doc.fyo, day)),
+    side: 'purchase',
+    line: 0,
+    item: '',
+    tax,
+    account: null,
+    takes: null,
+    fits: [],
+    customerReturn: false,
+    way: await importVatWay(doc.fyo, day),
+    sentence: onSupplierWords(effect),
+  };
 }
 
 async function describe(

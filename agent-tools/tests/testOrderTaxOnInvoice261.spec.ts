@@ -663,7 +663,8 @@ test('261 A: a reverse charge or import VAT on the order', async (t) => {
         ['33311', -10],
       ],
     ],
-    ['Import', [['33312', 10]]],
+    // Not 33312: refused since issue 403.
+    ['Duty', [['3333', 10]]],
   ] as [string, [string, number][]][]) {
     const details = [];
     for (const [number, rate] of rows)

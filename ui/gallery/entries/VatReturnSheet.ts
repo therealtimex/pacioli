@@ -13,6 +13,7 @@ import {
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
   VAT_RETURN_CONTRACTORS_PAID,
+  VAT_RETURN_IMPORTS,
   VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
@@ -61,6 +62,21 @@ export default defineEntry({
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           sheet(VAT_RETURN_CONTRACTORS)
+        ),
+    },
+    {
+      id: 'imports',
+      kind: 'other',
+      label: 'VAT paid at customs, which the return leaves out (issue 403)',
+      render: () => sheet(VAT_RETURN_IMPORTS),
+    },
+    {
+      id: 'imports-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_IMPORTS)
         ),
     },
     {

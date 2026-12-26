@@ -666,3 +666,89 @@ export const VAT_RETURN_CONTRACTORS_PAID: VatReturn = {
   }),
   issues: [],
 };
+
+/** Issue 403: VAT paid at customs, which the return leaves out. */
+const customs = (
+  words: Record<'en' | 'vi' | 'pl', string>,
+  amounts: Record<string, string> = {},
+  names?: Record<string, string>
+) => ({ words, amounts, ...(names ? { names } : {}) });
+export const VAT_RETURN_IMPORTS: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'IMPORT_VAT_NOT_ON_RETURN',
+      message: '',
+      entries: ['JV-1031'],
+      say: [
+        customs(
+          {
+            en: '{amount} of VAT paid at customs (33312) is in the books and not on this return: [24] and [25] are too low by it.',
+            vi: 'Sổ sách có {amount} thuế GTGT đã nộp ở khâu nhập khẩu (33312), nhưng tờ khai này không có: chỉ tiêu [24] và [25] thiếu số đó.',
+            pl: 'W księgach jest {amount} VAT zapłaconego przy imporcie (33312), którego nie ma w tej deklaracji: pola [24] i [25] są o tyle za niskie.',
+          },
+          { amount: '3000000.00' }
+        ),
+        customs(
+          {
+            en: '[40] is too high by up to {high}.',
+            vi: 'Chỉ tiêu [40] có thể cao hơn số đúng, nhiều nhất là {high}.',
+            pl: 'Pole [40] jest za wysokie, najwyżej o {high}.',
+          },
+          { high: '3000000.00' }
+        ),
+        customs({
+          en: 'Before you file, have your accountant add it to [24] and [24a], what of it can be deducted to [25], and the value on the customs declaration to [23] and [23a]. You need the slip that shows it was paid.',
+          vi: 'Trước khi nộp tờ khai, hãy nhờ kế toán cộng số này vào [24] và [24a], phần được khấu trừ vào [25], và giá trị trên tờ khai hải quan vào [23] và [23a]. Bạn cần có chứng từ nộp thuế.',
+          pl: 'Przed złożeniem deklaracji poproś księgowego o dodanie tej kwoty do pól [24] i [24a], części podlegającej odliczeniu do pola [25], a wartości ze zgłoszenia celnego do pól [23] i [23a]. Potrzebny jest dowód zapłaty.',
+        }),
+        customs({
+          en: 'This is the difference between the VAT accounts (1331, 1332) and [24]: don’t look for another.',
+          vi: 'Đây chính là chênh lệch giữa tài khoản 133 và chỉ tiêu [24], không có chênh lệch nào khác.',
+          pl: 'To jest cała różnica między kontami VAT (1331, 1332) a polem [24]; innej nie ma.',
+        }),
+      ],
+    },
+    {
+      code: 'IMPORT_VAT_IN_22',
+      message: '',
+      entries: ['JV-1019'],
+      say: [
+        customs(
+          {
+            en: '[22] has {in22} of the {all} of VAT paid at customs (33312) that Pacioli’s earlier returns left out. If your accountant didn’t add it to them, give [43] as it was filed, and have the accountant add all {all} to this return.',
+            vi: 'Chỉ tiêu [22] có {in22} trong số {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có. Nếu kế toán chưa cộng số này vào các tờ khai đó, hãy cho agent biết [43] trên tờ khai đã nộp, và nhờ kế toán cộng toàn bộ {all} vào tờ khai này.',
+            pl: 'Pole [22] zawiera {in22} z {all} VAT zapłaconego przy imporcie (33312), którego nie było we wcześniejszych deklaracjach z Pacioli. Jeśli księgowy go tam nie dodał, podaj [43] ze złożonej deklaracji i poproś księgowego o dodanie całej kwoty {all} do tej deklaracji.',
+          },
+          { in22: '1200000.00', all: '3300000.00' }
+        ),
+      ],
+    },
+    {
+      code: 'IMPORT_VAT_ON_SUPPLIER',
+      message: '',
+      documents: ['PINV-1031'],
+      say: [
+        customs(
+          {
+            en: '{bill} has {vat} of VAT on imports (33312) in what you owe the supplier, and [23] is too high by it. Check it before you pay.',
+            vi: 'Hóa đơn {bill} có {vat} thuế GTGT hàng nhập khẩu (33312) nằm trong số phải trả nhà cung cấp, nên chỉ tiêu [23] cao hơn thực tế đúng số đó. Hãy kiểm tra trước khi thanh toán.',
+            pl: 'Faktura {bill} ma {vat} VAT od importu (33312) w kwocie należnej dostawcy, a pole [23] jest o tyle za wysokie. Sprawdź ją przed zapłatą.',
+          },
+          { vat: '30000000.00' },
+          { bill: 'PINV-1031' }
+        ),
+        customs({
+          en: 'To correct a bill, cancel it and enter it again without that tax. If the bill is paid, or its month is closed or filed, ask your accountant first.',
+          vi: 'Để sửa hóa đơn, hãy hủy và nhập lại không có mẫu thuế đó. Nếu hóa đơn đã thanh toán, hoặc tháng của hóa đơn đã khóa sổ hay đã nộp tờ khai, hãy hỏi kế toán trước.',
+          pl: 'Aby poprawić fakturę, anuluj ją i wprowadź ponownie bez tego podatku. Jeśli faktura jest zapłacona albo jej miesiąc zamknięto lub rozliczono, najpierw zapytaj księgowego.',
+        }),
+        customs({
+          en: 'Then book the VAT with an entry: debit 1331, credit 33312.',
+          vi: 'Sau đó ghi thuế GTGT bằng một bút toán: Nợ 1331, Có 33312.',
+          pl: 'Następnie zaksięguj VAT zapisem: Wn 1331, Ma 33312.',
+        }),
+      ],
+    },
+  ],
+};

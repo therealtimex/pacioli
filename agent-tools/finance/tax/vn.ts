@@ -81,6 +81,8 @@ import {
   fiscalYearStartsJanuary,
   getCitReturnTool,
 } from '../../tools/citReturn';
+import { ImportVatPart, importVatOf } from '../../vat/importVat';
+import { dongOf } from '../../vat/importVatReturn';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { payrollCreditOf } from '../../tools/pitReturn';
 import { inDayOrder, TaxDoc } from '../../tools/taxLedger';
@@ -137,6 +139,7 @@ import {
   notKnownWithout,
   settlingOf,
 } from './dong';
+import { DONG, importVatAsk, ImportVatMonths } from './importVatMonths';
 
 /** What contractorVatOff1331 can't tell (issue 391). */
 const UNLESS_TAKEN_OFF =
@@ -252,6 +255,11 @@ export interface Tie {
   contractorVat?: Units;
   /** Issue 381: a car's VAT over the limit that no entry has moved yet. */
   carLimit?: Units;
+  /**
+   * VAT paid at customs (issue 403) that is on 1331, and in no figure here:
+   * the return leaves it out.
+   */
+  importVat?: Units;
   /** Issue 393: why the two can't be compared (two currencies). */
   notCompared?: string;
 }
@@ -830,13 +838,95 @@ export async function vietnam(
           due = above(-inBooks);
           paidFrom = day;
         }
+        const before = inBooks - paid + due;
+        const all = above(before);
+        // Issue 403: the return's [22] has VAT paid at customs that no figure
+        // here counts yet, but for what tax still unpaid that day takes up.
+        const { left } = months.state();
+        const imported = months.in22(above(due - paid), all);
         return {
-          credit: above(inBooks - paid + due),
+          credit: above(all - (least(above(left), all) - imported)),
+          imported,
+          lowered: months.lowers(before),
           inBooks: above(inBooks),
         };
       };
       const periodIs = (amount: Units) => {
         due = (due ?? ZERO) + above(amount);
+      };
+      // Issue 403: VAT paid at customs, which the return leaves out. Decided
+      // by month before the payments are allocated (importVatMonths.ts).
+      const imports = await importVatOf(fyo, asOf);
+      const importsInDong = await dongOf(
+        fyo,
+        imports?.booked ?? [],
+        foreign ? inputs : null
+      );
+      const inPeriod = (
+        parts: ImportVatPart[] | undefined,
+        p: { from: string; to: string }
+      ) => (parts ?? []).filter((x) => x.date >= p.from && x.date <= p.to);
+      /** Of that VAT in a [22], what the period's entries take back. */
+      const offIn22 = (p: { from: string }, to: string, imported: Units) =>
+        least(
+          above(
+            -sum(
+              inPeriod(imports?.booked, { from: p.from, to }).map(
+                (x) => x.amount
+              )
+            )
+          ),
+          imported
+        );
+      const paidDong = foreign
+        ? await dongFigures(fyo, imports ? ownPayments : [])
+        : null;
+      const exact = [];
+      for (const x of imports ? ownPayments : []) {
+        const dong = await paidDong?.part(x, [out, ...inputs], x.amount);
+        if (!foreign) exact.push({ ...x, within: DONG });
+        else if (dong)
+          exact.push({
+            date: x.date,
+            amount: dong.vnd,
+            within: dong.within > DONG ? dong.within : DONG,
+          });
+      }
+      const months = new ImportVatMonths(
+        exact.sort((a, b) => a.date.localeCompare(b.date))
+      );
+      /** Nothing by the return, and still a tax by another figure. */
+      const toSay = (m: { added: Units; without: Units }) =>
+        m.added > ZERO || m.without > ZERO;
+      type Span = { key: string; from: string; to: string };
+      const itemOf = new Map<string, Obligation>();
+      /** A period's figures; what a payment decides is due from then on. */
+      const withImports = (
+        p: Span,
+        shown: Units | null,
+        in22: Units,
+        lowered = ZERO
+      ) => {
+        if (!imports || p.from < VAT_RETURN_FORM_FROM) return null;
+        const was = new Map(months.months.map((m) => [m, m.figure]));
+        const month = months.add({
+          key: p.key,
+          to: p.to,
+          shown,
+          in22,
+          lowered: foreign ? ZERO : lowered,
+          booked: importsInDong.sum(inPeriod(imports.booked, p)),
+          deductible: importsInDong.sum(inPeriod(imports.deductible, p)),
+          unpaid: importsInDong.sum(imports.unpaidOn(p.to)),
+          unpaidBefore: importsInDong.sum(
+            imports.unpaidOn(p.to).filter((x) => x.date < p.from)
+          ),
+        });
+        was.set(month, shown);
+        if (due !== null)
+          for (const [m, before] of was)
+            due += above(m.figure ?? ZERO) - above(before ?? ZERO);
+        return month;
       };
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
@@ -938,7 +1028,17 @@ export async function vietnam(
           );
           // Not the balance alone: a payment beyond what was owed is in it,
           // and is allocated to this period as well (#235 round 4).
-          const v22 = (await carriedInto(p.from)).credit;
+          const into = await carriedInto(p.from);
+          const importsOff = offIn22(p, to, into.imported);
+          const v22 = above(into.credit - importsOff);
+          // Issue 403: the return of a period still running leaves it out.
+          const atCustoms = ended
+            ? ZERO
+            : sum(
+                inPeriod(imports?.booked, { from: p.from, to }).map(
+                  (x) => x.amount
+                )
+              );
           creditsInto.push(foreign ? above(-(dongNet ?? ZERO)) : v22);
           // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
@@ -963,6 +1063,7 @@ export async function vietnam(
           const amount =
             u(tie.outputVat.ledger) -
             u(tie.inputVat.ledger) +
+            atCustoms +
             refund +
             apart +
             heldNet +
@@ -1000,7 +1101,17 @@ export async function vietnam(
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);
-          if (amount === ZERO) continue;
+          // In the books' currency here: only đồng can be compared.
+          const month =
+            foreign || ended
+              ? null
+              : withImports(
+                  p,
+                  amount,
+                  into.imported - importsOff,
+                  into.lowered
+                );
+          if (amount === ZERO && !(month && toSay(month))) continue;
           items.push(
             obligation({
               ...base,
@@ -1029,6 +1140,7 @@ export async function vietnam(
               },
             })
           );
+          itemOf.set(p.key, items[items.length - 1]);
           carried.push({
             item: items[items.length - 1],
             credit: v22,
@@ -1043,7 +1155,12 @@ export async function vietnam(
         const on1331 = onlyInBooks - takenBefore(p.from);
         const theirsIn22 =
           on1331 !== ZERO || theirVat.any || aheadBefore(p.from) !== ZERO;
-        const { credit: carriedIn, inBooks } = await carriedInto(p.from);
+        const {
+          credit: carriedIn,
+          inBooks,
+          imported,
+          lowered,
+        } = await carriedInto(p.from);
         // As the return: not what an entry of this period says was never there.
         const atFirst = above(carriedIn - takenBack(p.from, p.to, false));
         // Booked in this period, a refund was asked for on an earlier return,
@@ -1055,6 +1172,16 @@ export async function vietnam(
               back.map((x) => refundsInDong.part(journal(x), inputs, x.amount))
             )
           : [];
+        // Issue 403: VAT on imports that goes back against 33312 is no refund.
+        // It was in no return's figure, only in the [22] that took it along.
+        const importsBack = above(
+          -importsInDong.sum(
+            inPeriod(imports?.booked, p).filter(
+              (x) => x.amount < ZERO && back.some((r) => r.name === x.entry)
+            )
+          )
+        );
+        const importsOff = foreign ? ZERO : offIn22(p, p.to, imported);
         const refund = above(
           sum(
             back.map((x, k) =>
@@ -1063,10 +1190,12 @@ export async function vietnam(
                 ? (refundDong[k]?.vnd ?? ZERO) * (x.amount < ZERO ? -1n : 1n)
                 : x.amount
             )
-          )
+          ) - importsBack
         );
         /** The last return's credit; in đồng, where it is known. */
-        const before22 = foreign ? above(-(dongNet ?? ZERO)) : atFirst;
+        const before22 = foreign
+          ? above(-(dongNet ?? ZERO))
+          : above(atFirst - importsOff);
         creditsInto.push(before22);
         const credit = above(before22 - refund);
         const beyondCredit = above(refund - before22);
@@ -1089,6 +1218,7 @@ export async function vietnam(
           prevNet = null;
           dongNet = null;
           due = null;
+          withImports(p, null, ZERO);
           asked.again();
           items.push(
             obligation({
@@ -1155,7 +1285,20 @@ export async function vietnam(
           // The ledger's own credit starts again from the books.
           due = null;
         } else periodIs(amount);
-        if (amount === ZERO && !inDollars && !lost.length && !added.length)
+        const month = withImports(
+          p,
+          amount,
+          foreign ? ZERO : least(imported - importsOff, credit),
+          lowered
+        );
+        if (month?.figure != null) prevNet = month.figure;
+        if (
+          amount === ZERO &&
+          !inDollars &&
+          !lost.length &&
+          !added.length &&
+          !(month && toSay(month))
+        )
           continue;
         items.push(
           obligation({
@@ -1213,7 +1356,46 @@ export async function vietnam(
               : asked.with(amount, p.from),
           })
         );
+        itemOf.set(p.key, items[items.length - 1]);
         carried.push({ item: items[items.length - 1], credit, to: p.to });
+      }
+      // Issue 403: only now, as a later payment can settle an earlier month.
+      for (const [i, m] of months.months.entries()) {
+        const item = itemOf.get(m.key);
+        if (!item || m.shown === null || m.figure === null) continue;
+        item.amount = m.figure;
+        const p = periods.find((x) => x.key === m.key) as Span;
+        const entries = [
+          ...new Set(
+            [
+              ...inPeriod(imports?.booked, p),
+              ...inPeriod(imports?.deductible, p),
+            ].map((x) => x.entry)
+          ),
+        ].sort();
+        const noDong = entries.filter((x) => importsInDong.unknown.has(x));
+        const ask = [
+          ...importVatAsk(m, months.state(i + 1).left - m.unpaid, money),
+          ...(noDong.length
+            ? [
+                `The đồng of ${noDong.join(
+                  ', '
+                )} aren’t known, so VAT paid at customs (33312) in it is in no amount here. Record its rate (set_vnd_rates).`,
+              ]
+            : []),
+        ];
+        if (!ask.length) continue;
+        item.extra = {
+          ...item.extra,
+          importVat: {
+            byTheReturn: money(m.shown),
+            withIt: money(m.added),
+            ...(m.without !== m.shown ? { without: money(m.without) } : {}),
+            ...(m.filed ? { paidAs: m.filed } : {}),
+            ...(entries.length ? { entries } : {}),
+          },
+          ask: [...((item.extra?.ask as string[] | undefined) ?? []), ...ask],
+        };
       }
       // The limit is in đồng: a credit that only the ledger of books in
       // another currency gives can't be compared.
@@ -1302,6 +1484,19 @@ export async function vietnam(
         if (overpaid > ZERO)
           ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
       }
+      // Issue 403: what was decided for a month is lost once it isn't listed.
+      const importsBefore = sum(
+        (imports?.booked ?? [])
+          .filter((x) => x.date < start)
+          .map((x) => x.amount)
+      );
+      if (importsBefore > ZERO) {
+        const asFiled = `${money(
+          importsBefore
+        )} of VAT on imports (33312) booked before ${start} counts as deducted on the returns filed for those months; if a return was filed without it, there is more VAT to pay than shown`;
+        if (opening) opening.source += `; ${asFiled}`;
+        else ans.assumptions.push(`${asFiled}.`);
+      }
       if (opening) ans.obligations.push(opening);
       ans.obligations.push(...items);
       // The tie (§4.4): own 33311 less 1331 against Σ unpaid; only the last
@@ -1351,6 +1546,9 @@ export async function vietnam(
         ...(theirsOnly !== ZERO ? { contractorVat: theirsOnly } : {}),
         ...(!foreign && cars.notInBooks !== ZERO
           ? { carLimit: cars.notInBooks }
+          : {}),
+        ...(!foreign && months.inNoFigure() !== ZERO
+          ? { importVat: months.inNoFigure() }
           : {}),
         ...(items.some((o) => o.currency !== currency)
           ? { notCompared: NOT_COMPARED }

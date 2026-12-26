@@ -19,7 +19,7 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 /** What the approval carries (agent-tools/vatSide.ts VatWrongSideMark). */
 export interface VatWrongSideMark {
   /** Left out: the pack's own template, as before issue 261. */
-  kind?: 'pack' | 'code' | 'ownVat' | 'ownGst' | 'order';
+  kind?: 'pack' | 'code' | 'ownVat' | 'ownGst' | 'order' | 'importVat';
   line: number;
   item?: string;
   tax: string;
@@ -32,6 +32,10 @@ export interface VatWrongSideMark {
   customerReturn?: boolean;
   /** A sale rung up at a till. */
   till?: boolean;
+  /** issue 403, 'importVat': it adds the VAT to the debt, or takes it off. */
+  effect?: 'adds' | 'off';
+  /** And the company can't deduct VAT: it goes into the cost. */
+  noDeduction?: boolean;
   sentence?: string;
   ownerSentence?: string;
 }
@@ -52,6 +56,12 @@ export function vatSideSentence(
   schemaName: string,
   t: T
 ): string {
+  // Issue 403: on no side, so no other template stands for it.
+  if (m.kind === 'importVat')
+    return t(
+      m.effect === 'off' ? 'vatSide.importVatOff' : 'vatSide.importVat',
+      { line: m.line, tax: m.tax }
+    );
   const purchase = schemaName.startsWith('Purchase');
   const key =
     m.kind && m.kind !== 'pack'
@@ -80,6 +90,18 @@ export function vatSideOwnerWords(
   t: T
 ): string {
   const approved = status === 'approved';
+  if (m.kind === 'importVat')
+    return [
+      vatSideSentence(m, schemaName, t),
+      t(
+        approved
+          ? 'vatSide.wayOutImportVatApproved'
+          : 'vatSide.wayOutImportVat',
+        { line: m.line }
+      ),
+      t(m.noDeduction ? 'vatSide.importVatInCost' : 'vatSide.importVatEntry'),
+      t('vatSide.importVatPaid'),
+    ].join(' ');
   const out = m.till
     ? approved
       ? 'vatSide.wayOutTillApproved'
@@ -93,16 +115,19 @@ export function vatSideOwnerWords(
 }
 
 /**
- * Approving refused (`details.reason` VAT_TEMPLATE_WRONG_SIDE, a page open
- * from before): the same words as the page; null for another refusal.
+ * Approving refused (`details.reason` VAT_TEMPLATE_WRONG_SIDE, or issue 403's
+ * IMPORT_VAT_ON_SUPPLIER; a page open from before): the same words as the
+ * page; null for another refusal.
  */
 export function vatSideRefusalWords(err: ApiError, t: T): string | null {
   const d = (err.details ?? {}) as Record<string, unknown>;
-  if (d.reason !== 'VAT_TEMPLATE_WRONG_SIDE') return null;
+  const imported = d.reason === 'IMPORT_VAT_ON_SUPPLIER';
+  if (d.reason !== 'VAT_TEMPLATE_WRONG_SIDE' && !imported) return null;
   const mark = d as unknown as VatWrongSideMark;
   const line = Number(d.line);
   const schemaName = typeof d.schemaName === 'string' ? d.schemaName : '';
-  const known = mark.takes || (Array.isArray(mark.fits) && mark.fits.length);
+  const known =
+    imported || mark.takes || (Array.isArray(mark.fits) && mark.fits.length);
   if (!Number.isInteger(line) || !mark.tax || !known) return null;
   return vatSideOwnerWords({ ...mark, line }, schemaName, 'pending', t);
 }

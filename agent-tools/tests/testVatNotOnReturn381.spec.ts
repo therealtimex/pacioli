@@ -93,8 +93,9 @@ test('381: whose VAT it says it of', async (t) => {
       ],
     ],
     [
+      // Issue 403: booked right, and still not on the return.
       'customs VAT',
-      null,
+      ['import', 100000],
       [cost, vat, from('33312', '100000'), owed('1000000')],
     ],
     ['a contractor’s, withheld', null, [vat, from('33311', '100000')]],

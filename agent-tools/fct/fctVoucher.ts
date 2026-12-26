@@ -287,6 +287,9 @@ export async function fctPlanFor(
   let goodsLess: Units | undefined;
   if (its.answer === true && unsplit)
     goodsNote = `The owner said that ${party}'s goods and services have prices of their own, but the CIT rate chosen is for values that aren't split. The tax is on the whole at that rate, until the owner changes one of the two.`;
+  else if (its.answer === true && its.goods <= ZERO)
+    // Issue 403: import VAT is never on a bill, so only the owner can say.
+    goodsNote = `The answer is yes, but no line of this bill is marked as imported goods, so all of it is taxed as services. If it has imported goods, ask the owner to tick them on the Foreign contractors page before this is approved, ${REDO}`;
   else if (its.answer === null && !unsplit && its.goods > ZERO) {
     const would = split(dongOf(its.goods));
     const less =
