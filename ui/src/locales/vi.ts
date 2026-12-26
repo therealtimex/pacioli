@@ -7212,7 +7212,7 @@ export default language({
     'asking.shown.company':
       'Khi đó trợ lý được phép hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
     'asking.shown.ready':
-      'Tin nhắn chỉ hỏi một trong những câu sau, không hỏi gì khác:',
+      'Về mỗi chứng từ, tin nhắn chỉ hỏi một trong những câu sau, không hỏi gì khác:',
     'asking.shown.own':
       'Trợ lý có thể tự viết câu hỏi. Pacioli từ chối liên kết, số tiền, tên người khác và những từ về thanh toán hay công nợ, nhưng không nhận ra được mọi lời ám chỉ.',
     'asking.shown.pay':

@@ -54,7 +54,7 @@ const channel = (m: AskMessageView) => t(`asking.channel.${m.channel}`);
         <p v-if="!unsettled" class="text-sm">
           {{ t(`asking.messages.${m.outcome}`) }}
         </p>
-        <details :open="unsettled">
+        <component :is="unsettled ? 'div' : 'details'">
           <summary v-if="!unsettled" class="cursor-pointer text-sm">
             {{ t('asking.messages.text') }}
           </summary>
@@ -71,7 +71,7 @@ const channel = (m: AskMessageView) => t(`asking.channel.${m.channel}`);
           >
             {{ m.text }}
           </p>
-        </details>
+        </component>
         <template v-if="unsettled">
           <p class="text-sm">
             {{ t('asking.messages.look', { channel: channel(m) }) }}

@@ -12,11 +12,14 @@ import path from 'path';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
+import { recordPayrollRun } from 'models/payroll/payrollRun';
+import { aboutFor } from '../../agent-tools/asking/about';
 import {
   GivenOut,
   giveOut,
   reportMessage,
 } from '../../agent-tools/asking/giving';
+import { approvedPerson } from '../../agent-tools/asking/questions';
 import { ASKING_FILE } from '../askingNote';
 import { companyFyo } from '../companies';
 
@@ -458,6 +461,15 @@ test('310 giving: the same one again, and never a second', async (t) => {
     'changed',
   ]);
   await db().update('SalesInvoice', { name: docs.sale, cancelled: false });
+  // Still theirs and still to be asked, but it says another day.
+  const [{ date }] = await rows('SalesInvoice', { name: docs.sale });
+  await db().update('SalesInvoice', { name: docs.sale, date: '2026-06-04' });
+  t.deepEqual(
+    await refusal(take(ids.lan, at('09:05'), { number: 1 })),
+    ['MESSAGE_EXPIRED', 'changed'],
+    'the text isn’t what the books say now'
+  );
+  await db().update('SalesInvoice', { name: docs.sale, date });
   t.equal((await rows('AskMessage')).length, 1);
   t.end();
 });
@@ -599,6 +611,8 @@ test('310 giving: a message moved, deleted or made up stops everything', async (
     });
   }
   const noteNow = fs.readFileSync(noteFile, 'utf8');
+  await db().delete('AskMessage', 'message-2');
+  await blocked('one in the middle deleted: the numbers have a gap');
   await db().delete('AskMessage', 'message-3');
   await blocked('the last one deleted: the note knows it');
   const { stopped, people } = await view();
@@ -650,6 +664,177 @@ test('310 giving: a question that is settled meanwhile is closed', async (t) => 
     'NOT_FOUND',
     undefined,
   ]);
+  t.end();
+});
+
+test('310 giving: what the message says of each kind', async (t) => {
+  const facts = async (who: string, type: Any, name: string) => {
+    const about = await aboutFor(
+      companyFyo()!,
+      await approvedPerson(companyFyo()!, who),
+      { type, name }
+    ).catch((e: Any) => ({ facts: e.details?.why }));
+    return about.facts as Any;
+  };
+  // An invoice in a foreign currency: its own amount, not the books'.
+  await made('create_party', { name: 'Sample Abroad', role: 'Customer' });
+  const abroad = await companyFyo()!.doc.getDoc('Party', 'Sample Abroad');
+  await abroad.setAndSync({
+    currency: 'USD',
+    defaultAccount: (await getAccountByCode(companyFyo()!, '131'))!.name,
+  });
+  const foreign = (
+    await made('create_draft_sales_invoice', {
+      party: 'Sample Abroad',
+      date: '2026-06-05',
+      exchangeRate: '25000',
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '40', tax: null }],
+    })
+  ).name as string;
+  await post('SalesInvoice', foreign);
+  ids.ann = await approve(t, {
+    person: 'Ann Sample',
+    party: 'Sample Abroad',
+    address: '+84900777888',
+    language: 'en',
+  });
+  const f = await facts(ids.ann, 'SalesInvoice', foreign);
+  t.deepEqual([Number(f.amount.value), f.amount.currency], [40, 'USD']);
+
+  // The number the customer has on paper: the issued e-invoice's.
+  t.equal(
+    (await facts(ids.lan, 'SalesInvoice', docs.sale2)).theirNumber,
+    docs.sale2
+  );
+  const issue = (name: string, status: string, number: string) =>
+    db().insert('EInvoiceIssue', {
+      ...{ name, status, number, invoice: docs.sale2, series: '1C26TMA' },
+      ...{ kind: 'original', provider: 'sample', clientRef: name },
+      ...{ request: '{}', requestSha256: 'x', attempts: 1 },
+      ...{ created: new Date(), modified: new Date() },
+      ...{ createdBy: 'x', modifiedBy: 'x' },
+    });
+  await issue('sample-issue-1', 'refused', '00000008');
+  t.equal(
+    (await facts(ids.lan, 'SalesInvoice', docs.sale2)).theirNumber,
+    docs.sale2,
+    'a refused one is no number'
+  );
+  await issue('sample-issue-2', 'issued', '00000009');
+  t.equal(
+    (await facts(ids.lan, 'SalesInvoice', docs.sale2)).theirNumber,
+    '1C26TMA 00000009'
+  );
+
+  // A payment, and the bank line that it explains.
+  const paid = (
+    await made('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: docs.sale2,
+      date: '2026-06-10',
+      amount: '1250000',
+      cashAccount: bank,
+      paymentMethod: 'Bank',
+      referenceId: 'R-1',
+      clearanceDate: '2026-06-10',
+    })
+  ).payment.name as string;
+  t.equal(await facts(ids.lan, 'Payment', paid), 'draft');
+  await post('Payment', paid);
+  const p = await facts(ids.lan, 'Payment', paid);
+  t.deepEqual(
+    [p.documentKind, p.theirNumber, Number(p.amount.value)],
+    ['theirPayment', null, 1250000]
+  );
+  const line = async (amount: string, text: string) =>
+    facts(ids.hung, 'BankStatementLine', await bankLine(bank, amount, text));
+  t.equal(await line('1250000', 'NHAN TIEN'), 'candidate');
+  const matched = await bankLine(bank, '-88000', 'CHI MAU');
+  await db().update('BankStatementLine', {
+    name: matched,
+    status: 'Reconciled',
+  });
+  t.equal(await facts(ids.hung, 'BankStatementLine', matched), 'explained');
+  t.equal(
+    await line('-77000', 'Zelle payment to Sample Abroad'),
+    'knownParty',
+    'the other side is in the books'
+  );
+  t.equal((await line('-4321000', 'CHI TIEN')).direction, 'out');
+  const code = async (c: string) =>
+    (await getAccountByCode(companyFyo()!, c))!.name;
+  const [payable, expense] = [await code('3341'), await code('6422')];
+  const entry = (
+    await made('create_draft_journal_entry', {
+      entryType: 'Journal Entry',
+      date: '2026-05-31',
+      userRemark: 'sample',
+      lines: [
+        { account: expense, debit: '4321000' },
+        { account: payable, credit: '4321000' },
+      ],
+    })
+  ).name as string;
+  await post('JournalEntry', entry);
+  await db().insert('PayrollMapping', {
+    ...{ name: 'sample', columns: [], keepEmployeeTotals: false },
+    ...{ payableAccount: payable, expenseAccount: expense },
+    ...{ created: new Date(), modified: new Date() },
+    ...{ createdBy: 'x', modifiedBy: 'x' },
+  });
+  await recordPayrollRun(companyFyo()!, {
+    ...{ mapping: 'sample', period: '2026-05', runLabel: 'A', employees: 2 },
+    payDate: '2026-05-31',
+    columns: [{ column: 'net', kind: 'net', total: '4321000' }] as Any,
+    ...{ journalEntry: entry, netPayment: null, sheetSha256: 'a'.repeat(64) },
+  });
+  t.equal(
+    await line('-4321000', 'CHI TIEN LAN HAI'),
+    'pay',
+    'the amount of a payroll run, under other words'
+  );
+  t.end();
+});
+
+test('310 giving: a person removed while a message is on its way', async (t) => {
+  const day = '2026-06-22';
+  const sale = (
+    await made('create_draft_sales_invoice', {
+      party: 'Sample Abroad',
+      date: '2026-06-05',
+      exchangeRate: '25000',
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '40', tax: null }],
+    })
+  ).name as string;
+  await post('SalesInvoice', sale);
+  const q = await write(ids.ann, 'SalesInvoice', sale);
+  t.equal(q.status, 200, JSON.stringify(q.json).slice(0, 200));
+  const g = await take(ids.ann, at('10:00', day));
+  t.match(g.text, /40\.00 USD/, 'in the invoice’s currency');
+  t.equal((await ask('remove', { contact: ids.ann })).status, 200);
+  t.deepEqual(
+    await refusal(take(ids.ann, at('10:01', day), { number: g.number })),
+    ['CONTACT_NOT_APPROVED', undefined],
+    'the same number after the removal'
+  );
+  // The same address again, for somebody else: still one that may be on its way.
+  const again = await approve(t, {
+    person: 'Ann Sample',
+    party: 'Sample Abroad',
+    address: '0900 777 888',
+    language: 'en',
+  });
+  t.deepEqual(await refusal(take(again, at('10:02', day))), [
+    'OUTCOME_UNKNOWN',
+    undefined,
+  ]);
+  await report(g.number, 'failed', at('10:03', day));
+  const [after] = await rows('AskQuestion', { name: q.json.result.id });
+  t.deepEqual(
+    [after.state, after.closedWhy],
+    ['closed', 'personRemoved'],
+    'nobody is left to ask'
+  );
   t.end();
 });
 
@@ -712,6 +897,15 @@ test('310 giving: a removal closes what was open, and end', async (t) => {
     (await rows('AskQuestion', { person: ids.lan })).some(
       (q) => q.state === 'open'
     )
+  );
+  const marked = await send('POST', '/api/company-copy/mark', OWNER, {
+    ...{ ...act, name: 'Thử', documents: 'try' },
+  });
+  t.equal(marked.status, 200, JSON.stringify(marked.json).slice(0, 200));
+  t.deepEqual(
+    await refusal(take(ids.nam, at('10:00', '2026-06-23'))),
+    ['COPY_ASKS_NOBODY', undefined],
+    'from a copy nothing is given out'
   );
   await running?.close();
   for (const [k, v] of saved)

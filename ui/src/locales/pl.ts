@@ -7713,7 +7713,7 @@ export default language({
     'asking.shown.company':
       'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
     'asking.shown.ready':
-      'Wiadomość zawiera jedno z tych pytań i żadnego innego:',
+      'O każdy dokument wiadomość zadaje jedno z tych pytań i żadnego innego:',
     'asking.shown.own':
       'Agent może zadać pytanie własnymi słowami. Pacioli odrzuca linki, kwoty, nazwy innych osób oraz słowa o płaceniu i długach, ale nie rozpozna każdej aluzji.',
     'asking.shown.pay':

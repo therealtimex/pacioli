@@ -11,8 +11,9 @@ const at =
   (answers: Answers = {}, presses: string[] = [], lang?: Lang) =>
   () =>
     as({ ...SIGNED_IN.owner, lang }, () =>
-      answered({ askingSwitch: { stopped: null }, ...answers }, () =>
-        steps(presses, () => h(StopQuestions, { open: true }))
+      answered(
+        { askingSwitch: { stopped: null, unsettled: 0 }, ...answers },
+        () => steps(presses, () => h(StopQuestions, { open: true }))
       )
     );
 const DONE: Answers = { stopAsking: { changed: true } };
@@ -27,6 +28,14 @@ export default defineEntry({
   states: [
     { id: 'default', kind: 'default', label: 'Questions are on', render: at() },
     { id: 'done', kind: 'other', label: 'Stopped', render: at(DONE, [STOP]) },
+    {
+      id: 'may-still-go',
+      kind: 'other',
+      label: 'Stopped, with a message handed out just before',
+      render: at({ ...DONE, askingSwitch: { stopped: null, unsettled: 1 } }, [
+        STOP,
+      ]),
+    },
     {
       id: 'loading',
       kind: 'loading',

@@ -7357,7 +7357,7 @@ export default language({
     'asking.shown.company':
       'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
     'asking.shown.ready':
-      'It asks one of these questions, and nothing else:',
+      'About each document it asks one of these questions, and nothing else:',
     'asking.shown.own':
       'Your agent may put the question in its own words. Pacioli refuses links, amounts, other people’s names and words about paying or debts, but it can’t recognise every hint.',
     'asking.shown.pay':
