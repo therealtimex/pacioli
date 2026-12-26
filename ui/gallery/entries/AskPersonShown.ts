@@ -7,7 +7,7 @@ import { defineEntry } from '../types';
 export default defineEntry({
   id: 'ask-person-shown',
   title: 'Asking people: whom the owner is about to approve',
-  group: 'Settings',
+  group: 'Setup',
   source: 'AskPersonShown.vue',
   about:
     'The exact address, what the agent may ask this person about, and an example with everything a message can name: before the owner approves, and on their own device beside what their passkey signs.',

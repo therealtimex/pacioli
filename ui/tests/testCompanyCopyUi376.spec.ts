@@ -635,6 +635,7 @@ test('376 Settings: the books’ new keys, where a copy knows the old ones', asy
     for (const k of [
       'copy.does.booksKeys',
       'copy.does.signIns',
+      'copy.does.askPeople',
       'copy.does.once',
     ])
       t.ok(does.includes(words('en')[k]), `${name}: said before: ${k}`);

@@ -413,6 +413,7 @@ test('310 words: every state, refusal and field, in three languages', (t) => {
 
 test('teardown', (t) => {
   Object.assign(ses.session, before);
+  Object.assign(ses.session.decider, before.decider);
   for (const name of added) delete g[name];
   t.end();
 });

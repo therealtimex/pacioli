@@ -28,7 +28,7 @@ const at =
 export default defineEntry({
   id: 'ask-person-form',
   title: 'Asking people: a person the agent may ask',
-  group: 'Settings',
+  group: 'Setup',
   source: 'AskPersonForm.vue',
   about:
     'The owner types in one person with their exact address. Continue only shows what would be approved.',

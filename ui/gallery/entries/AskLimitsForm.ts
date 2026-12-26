@@ -27,7 +27,7 @@ const limits = {
 export default defineEntry({
   id: 'ask-limits-form',
   title: 'Asking people: how much and when',
-  group: 'Settings',
+  group: 'Setup',
   source: 'AskLimitsForm.vue',
   about:
     'How many messages a day, on which days and between which hours, and the days off that Pacioli can’t know.',
