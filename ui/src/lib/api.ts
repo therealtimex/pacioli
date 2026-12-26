@@ -1029,7 +1029,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     asking: (token: string) => call<AskingView>(token, 'GET', 'api/asking'),
     /** Only whether questions are stopped, for the owner's menu. */
     askingSwitch: (token: string) =>
-      call<Pick<AskingView, 'stopped'>>(token, 'GET', 'api/asking/switch'),
+      call<Pick<AskingView, 'stopped'> & { unsettled: number }>(
+        token,
+        'GET',
+        'api/asking/switch'
+      ),
     enteredPerson: (token: string, id: string) =>
       call<EnteredPerson>(
         token,
@@ -1058,6 +1062,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
     stopAsking: (token: string, body: OwnerActBody) =>
       call<{ changed: boolean }>(token, 'POST', 'api/asking/stop', body),
+    settleAskMessage: (
+      token: string,
+      body: OwnerActBody & { number: number; outcome: 'sent' | 'failed' }
+    ) => call<{ number: number }>(token, 'POST', 'api/asking/settle', body),
     goOnAsking: (token: string, body: OwnerActBody & { people: string[] }) =>
       call<{ changed: boolean }>(token, 'POST', 'api/asking/go-on', body),
 

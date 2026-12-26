@@ -7057,6 +7057,8 @@ export default language({
       'Đã bật việc hỏi người khác',
     'settings.log.action.stop_asking':
       'Đã dừng câu hỏi mới cho người khác',
+    'settings.log.action.settle_ask_message':
+      'Đã xác nhận một tin nhắn cho người khác có được gửi hay không',
     'settings.log.action.go_on_asking':
       'Đã xem lại những người trợ lý được phép hỏi, sau một tệp cũ hơn',
     'asking.title':
@@ -7084,7 +7086,7 @@ export default language({
     'asking.stopped.copy':
       'Đây là bản sao sổ kế toán của bạn, nên không ai được hỏi từ đây.',
     'asking.stopped.restored':
-      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
+      'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất ở đây, hoặc thiếu tin nhắn, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.noteUnreadable':
       'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.earlierKey':
@@ -7209,6 +7211,10 @@ export default language({
       'Đừng duyệt nếu tên này đại diện cho nhiều khách hàng.',
     'asking.shown.company':
       'Khi đó trợ lý được phép hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
+    'asking.shown.ready':
+      'Tin nhắn chỉ hỏi một trong những câu sau, không hỏi gì khác:',
+    'asking.shown.own':
+      'Trợ lý có thể tự viết câu hỏi. Pacioli từ chối liên kết, số tiền, tên người khác và những từ về thanh toán hay công nợ, nhưng không nhận ra được mọi lời ám chỉ.',
     'asking.shown.pay':
       'Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
     'asking.shown.example':
@@ -7237,10 +7243,42 @@ export default language({
       'tiền vào hay tiền ra',
     'asking.field.accountEnd':
       '4 số cuối tài khoản của bạn',
+    'asking.field.readyQuestion':
+      'một trong những câu hỏi bên dưới',
     'asking.field.sentence':
       'một câu do trợ lý viết',
     'asking.field.messageNumber':
       'số của tin nhắn',
+    'asking.messages':
+      'Tin nhắn',
+    'asking.messages.unsettled':
+      'Đã giao cho trợ lý, chưa rõ đã gửi hay chưa',
+    'asking.messages.look':
+      'Người này sẽ không được hỏi thêm cho đến khi bạn cho biết kết quả. Hãy xem trong {channel}: tin nhắn đã được gửi chưa?',
+    'asking.messages.wasSent':
+      'Đã gửi',
+    'asking.messages.wasSentTo':
+      'Tin nhắn cho {person} đã được gửi',
+    'asking.messages.notSent':
+      'Chưa gửi',
+    'asking.messages.notSentTo':
+      'Tin nhắn cho {person} chưa được gửi',
+    'asking.messages.sent':
+      'Đã gửi',
+    'asking.messages.failed':
+      'Không gửi được',
+    'asking.messages.text':
+      'Nội dung tin nhắn',
+    'asking.messages.mayStillGo':
+      'Một tin nhắn đã giao cho trợ lý và vẫn có thể được gửi đi.',
+    'asking.done.wasSent':
+      'Đã ghi nhận: tin nhắn cho {person} đã được gửi.',
+    'asking.done.notSent':
+      'Đã ghi nhận: tin nhắn cho {person} chưa được gửi. Trợ lý có thể xin tin nhắn mới, trong giới hạn.',
+    'asking.reason.settle':
+      'Chủ sở hữu đã xem trong kênh nhắn tin',
+    'asking.refused.reported':
+      'Kết quả của tin nhắn này đã được xác nhận trước đó. Chưa thay đổi gì.',
     'asking.limits':
       'Giới hạn',
     'asking.limits.now':

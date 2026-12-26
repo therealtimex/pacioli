@@ -1,6 +1,7 @@
 /** Issue 310: made-up people the agent may ask, for the gallery. */
 import type {
   AskingView,
+  AskMessageView,
   AskPerson,
   EnteredPerson,
 } from '../../../agent-tools/asking/viewTypes';
@@ -46,6 +47,7 @@ export const ASKING: AskingView = {
   },
   timeZone: 'America/New_York',
   people: [],
+  messages: [],
   bankAccounts: ['1010 - Sample Bank', '1020 - Second Bank'],
 };
 // Text and fields as in agent-tools/asking/message.ts (testAskingPage310 compares).
@@ -62,8 +64,18 @@ export const ENTERED: EnteredPerson = {
     'ownNumber',
     'documentDate',
     'amount',
-    'sentence',
+    'readyQuestion',
     'messageNumber',
+  ],
+  ready: [
+    'Khoản này là gì?',
+    'Khoản này thanh toán cho những hóa đơn nào?',
+    'Đây là tiền đặt cọc hay thanh toán cho hóa đơn?',
+    'Khoản này thuộc hợp đồng hoặc đơn hàng nào?',
+    'Khoản này có hóa đơn không, và chúng tôi xin bản sao được không?',
+    'Khoản này là của tháng nào hoặc kỳ nào?',
+    'Hàng hóa hoặc dịch vụ đã được giao chưa?',
+    'Thông tin ở đây có gì sai hoặc chưa đủ không?',
   ],
 };
 export const ENTERED_COMPANY: EnteredPerson = {
@@ -81,4 +93,31 @@ export const ENTERED_COMPANY: EnteredPerson = {
     'sentence',
     'messageNumber',
   ],
+  ready: [],
 };
+
+const message = (more: Partial<AskMessageView>): AskMessageView => ({
+  number: 2,
+  person: COMPANY_PERSON.person,
+  channel: COMPANY_PERSON.channel,
+  addressEnd: COMPANY_PERSON.addressEnd,
+  text: ENTERED_COMPANY.example,
+  givenOutAt: '2026-12-14T15:02:00.000Z',
+  outcome: null,
+  outcomeAt: null,
+  ...more,
+});
+/** One that nobody knows to be sent, one sent, one not. */
+export const MESSAGES: AskMessageView[] = [
+  message({}),
+  message({
+    number: 1,
+    person: PARTY_PERSON.person,
+    channel: PARTY_PERSON.channel,
+    addressEnd: PARTY_PERSON.addressEnd,
+    text: ENTERED.example,
+    givenOutAt: '2026-12-12T14:20:00.000Z',
+    outcome: 'sent',
+    outcomeAt: '2026-12-12T14:21:00.000Z',
+  }),
+];

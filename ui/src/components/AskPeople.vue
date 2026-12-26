@@ -14,10 +14,12 @@
 import { computed, onMounted, ref } from 'vue';
 import type {
   AskLimitValues,
+  AskMessageView,
   AskPerson,
   EnteredPerson,
 } from '../../../agent-tools/asking/viewTypes';
 import AskLimitsForm from './AskLimitsForm.vue';
+import AskMessages from './AskMessages.vue';
 import AskPersonForm from './AskPersonForm.vue';
 import AskPersonShown from './AskPersonShown.vue';
 import Alert from './ui/Alert.vue';
@@ -155,6 +157,25 @@ const remove = (p: AskPerson) =>
     })
   );
 
+/* ---- what became of a message ---- */
+const settling = ref<number | null>(null);
+async function settle(m: AskMessageView, outcome: 'sent' | 'failed') {
+  settling.value = m.number;
+  await act(
+    'settle',
+    () =>
+      api.settleAskMessage(token(), {
+        ...by('asking.reason.settle'),
+        number: m.number,
+        outcome,
+      }),
+    t(outcome === 'sent' ? 'asking.done.wasSent' : 'asking.done.notSent', {
+      person: m.person,
+    })
+  );
+  settling.value = null;
+}
+
 /* ---- the limits and the switch ---- */
 const changing = ref(false);
 const save = (limits: AskLimitValues) =>
@@ -223,6 +244,14 @@ const goOn = () =>
         >
           <p>{{ t(`asking.stopped.${stopped}`) }}</p>
         </Notice>
+
+        <AskMessages
+          v-if="!isCopy"
+          :messages="view.messages"
+          :busy="settling"
+          unsettled
+          @settle="settle"
+        />
 
         <SettingsGroup
           id-base="asking-people"
@@ -445,6 +474,12 @@ const goOn = () =>
             </template>
           </div>
         </SettingsGroup>
+
+        <AskMessages
+          :messages="view.messages"
+          :busy="null"
+          :unsettled="false"
+        />
       </div>
     </StateBlock>
   </div>

@@ -7558,6 +7558,8 @@ export default language({
       'Włączono pytania do osób',
     'settings.log.action.stop_asking':
       'Zatrzymano nowe pytania do osób',
+    'settings.log.action.settle_ask_message':
+      'Ustalono, czy wiadomość do osoby została wysłana',
     'settings.log.action.go_on_asking':
       'Przejrzano osoby, które agent może pytać, po starszym pliku',
     'asking.title':
@@ -7585,7 +7587,7 @@ export default language({
     'asking.stopped.copy':
       'To jest kopia Twoich ksiąg, więc nikt nie jest stąd pytany.',
     'asking.stopped.restored':
-      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
+      'Ten plik firmy może być starszy niż to, co ostatnio tu zrobiono, albo brakuje w nim wiadomości, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.noteUnreadable':
       'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.earlierKey':
@@ -7710,6 +7712,10 @@ export default language({
       'Nie zatwierdzaj tego dla nazwy, która oznacza wielu klientów.',
     'asking.shown.company':
       'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
+    'asking.shown.ready':
+      'Wiadomość zawiera jedno z tych pytań i żadnego innego:',
+    'asking.shown.own':
+      'Agent może zadać pytanie własnymi słowami. Pacioli odrzuca linki, kwoty, nazwy innych osób oraz słowa o płaceniu i długach, ale nie rozpozna każdej aluzji.',
     'asking.shown.pay':
       'Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
     'asking.shown.example':
@@ -7738,10 +7744,42 @@ export default language({
       'czy to wpływ, czy wypłata',
     'asking.field.accountEnd':
       'ostatnie 4 cyfry Twojego konta',
+    'asking.field.readyQuestion':
+      'jedno z pytań poniżej',
     'asking.field.sentence':
       'jedno zdanie agenta',
     'asking.field.messageNumber':
       'numer wiadomości',
+    'asking.messages':
+      'Wiadomości',
+    'asking.messages.unsettled':
+      'Przekazane agentowi, wysłanie niepotwierdzone',
+    'asking.messages.look':
+      'Ta osoba nie dostanie nic więcej, dopóki nie wskażesz, co się stało. Sprawdź kanał {channel}: czy wiadomość wyszła?',
+    'asking.messages.wasSent':
+      'Wysłano',
+    'asking.messages.wasSentTo':
+      'Wiadomość została wysłana: {person}',
+    'asking.messages.notSent':
+      'Nie wysłano',
+    'asking.messages.notSentTo':
+      'Wiadomość nie została wysłana: {person}',
+    'asking.messages.sent':
+      'Wysłano',
+    'asking.messages.failed':
+      'Nie wysłano',
+    'asking.messages.text':
+      'Treść wiadomości',
+    'asking.messages.mayStillGo':
+      'Wiadomość przekazano agentowi i może jeszcze zostać wysłana.',
+    'asking.done.wasSent':
+      'Zapisano: wiadomość została wysłana ({person}).',
+    'asking.done.notSent':
+      'Zapisano: wiadomość nie została wysłana ({person}). Agent może poprosić o nową, w ramach limitów.',
+    'asking.reason.settle':
+      'Właściciel sprawdził kanał',
+    'asking.refused.reported':
+      'Ustalono już, co się stało z tą wiadomością. Nic nie zmieniono.',
     'asking.limits':
       'Limity',
     'asking.limits.now':

@@ -7,6 +7,7 @@ import {
   ASKING,
   COMPANY_PERSON,
   ENTERED,
+  MESSAGES,
   PARTY_PERSON,
 } from '../sample/asking';
 import { answered, refused, WAITING } from '../sampleApi';
@@ -99,6 +100,20 @@ export default defineEntry({
       kind: 'other',
       label: 'Questions on',
       render: screen({ people: PEOPLE, stopped: null }),
+    },
+    {
+      id: 'unconfirmed',
+      kind: 'other',
+      label: 'A message of which nobody knows whether it was sent',
+      render: screen({ people: PEOPLE, stopped: null, messages: MESSAGES }),
+    },
+    {
+      id: 'unconfirmed-vi',
+      kind: 'long',
+      label: 'The same, in Vietnamese, with questions stopped',
+      render: screen({ people: PEOPLE, messages: MESSAGES }, [], {
+        lang: 'vi',
+      }),
     },
     {
       id: 'restored',

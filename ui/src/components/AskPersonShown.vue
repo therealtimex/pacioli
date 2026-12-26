@@ -2,7 +2,8 @@
 /**
  * Issue 310: whom the owner is about to approve, as it was entered: the exact
  * address, what your agent may ask them about, and an example with everything
- * a message can name. On the page, and on the owner's own device beside what
+ * a message can name; somebody at a customer or supplier gets only the ready
+ * questions, all of them listed. On the page, and on the owner's own device beside what
  * their passkey signs.
  */
 import type { EnteredPerson } from '../../../agent-tools/asking/viewTypes';
@@ -76,6 +77,19 @@ defineProps<{ person: EnteredPerson }>();
             fields: person.fields.map((f) => t(`asking.field.${f}`)).join(', '),
           })
         }}
+      </p>
+      <template v-if="person.ready.length">
+        <p class="text-sm">{{ t('asking.shown.ready') }}</p>
+        <ul
+          class="list-disc pl-5 text-sm"
+          :lang="person.entered.language"
+          data-test="ask-ready"
+        >
+          <li v-for="q in person.ready" :key="q">{{ q }}</li>
+        </ul>
+      </template>
+      <p v-else class="text-sm" data-test="ask-own-words">
+        {{ t('asking.shown.own') }}
       </p>
     </div>
   </div>

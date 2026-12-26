@@ -7202,6 +7202,8 @@ export default language({
       'Questions to people turned on',
     'settings.log.action.stop_asking':
       'New questions to people stopped',
+    'settings.log.action.settle_ask_message':
+      'What became of a message to a person settled',
     'settings.log.action.go_on_asking':
       'People your agent may ask looked through, after an older file',
     'asking.title':
@@ -7229,7 +7231,7 @@ export default language({
     'asking.stopped.copy':
       'This is a copy of your books, so nobody is asked from here.',
     'asking.stopped.restored':
-      'This company file may be older than what you last did here, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
+      'This company file may be older than what was last done here, or messages are missing in it, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
     'asking.stopped.noteUnreadable':
       'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
     'asking.stopped.earlierKey':
@@ -7354,6 +7356,10 @@ export default language({
       'Don’t approve this for a name that stands for many customers.',
     'asking.shown.company':
       'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
+    'asking.shown.ready':
+      'It asks one of these questions, and nothing else:',
+    'asking.shown.own':
+      'Your agent may put the question in its own words. Pacioli refuses links, amounts, other people’s names and words about paying or debts, but it can’t recognise every hint.',
     'asking.shown.pay':
       'Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
     'asking.shown.example':
@@ -7382,10 +7388,42 @@ export default language({
       'whether it came in or went out',
     'asking.field.accountEnd':
       'the last 4 digits of your account',
+    'asking.field.readyQuestion':
+      'one of the questions below',
     'asking.field.sentence':
       'one sentence by your agent',
     'asking.field.messageNumber':
       'the message’s number',
+    'asking.messages':
+      'Messages',
+    'asking.messages.unsettled':
+      'Handed to your agent; sending unconfirmed',
+    'asking.messages.look':
+      'Nothing more goes to this person until you say what happened. Look in {channel}: did the message go out?',
+    'asking.messages.wasSent':
+      'It was sent',
+    'asking.messages.wasSentTo':
+      'The message to {person} was sent',
+    'asking.messages.notSent':
+      'It wasn’t sent',
+    'asking.messages.notSentTo':
+      'The message to {person} wasn’t sent',
+    'asking.messages.sent':
+      'Sent',
+    'asking.messages.failed':
+      'Not sent',
+    'asking.messages.text':
+      'The message',
+    'asking.messages.mayStillGo':
+      'A message was handed to your agent and may still go out.',
+    'asking.done.wasSent':
+      'Noted: the message to {person} was sent.',
+    'asking.done.notSent':
+      'Noted: the message to {person} wasn’t sent. Your agent can ask for a new one, within the limits.',
+    'asking.reason.settle':
+      'The owner looked in the channel',
+    'asking.refused.reported':
+      'What became of this message was settled already. Nothing was changed.',
     'asking.limits':
       'Limits',
     'asking.limits.now':

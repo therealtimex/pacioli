@@ -43,6 +43,7 @@ export const ASKING_REFUSALS: Record<string, string> = {
   STANDS_FOR_MANY: 'standsForMany',
   COPY_ASKS_NOBODY: 'copy',
   RESTORED_ASKS_NOBODY: 'restored',
+  OUTCOME_REPORTED: 'reported',
   'CONFLICT ACCOUNT': 'account',
   'CONFLICT ALREADY_APPROVED': 'already',
   'CONFLICT NOBODY': 'nobody',

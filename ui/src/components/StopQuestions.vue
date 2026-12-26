@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Issue 310: in the owner's menu, on every page: "Stop new questions", at
- * once and without asking again. Only while questions are on; they are turned
+ * once and without asking again. Only while questions are on, or a message
+ * is handed out and nobody knows whether it went; they are turned
  * on again on their own page, with the limits in view. Read each time the
  * menu opens; if that fails the menu is as it always was.
  */
@@ -17,6 +18,8 @@ const props = defineProps<{
 }>();
 
 const on = ref(false);
+/** A message was handed out and may still go: a stop doesn't call it back. */
+const mayGo = ref(false);
 const stopped = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -25,9 +28,11 @@ async function read() {
   stopped.value = false;
   error.value = '';
   try {
-    on.value = (await api.askingSwitch(token())).stopped === null;
+    const now = await api.askingSwitch(token());
+    on.value = now.stopped === null;
+    mayGo.value = now.unsettled > 0;
   } catch {
-    on.value = false;
+    on.value = mayGo.value = false;
   }
 }
 watch(
@@ -60,7 +65,7 @@ async function stop() {
 
 <template>
   <div
-    v-if="session.token && isOwnerSignIn() && (on || stopped)"
+    v-if="session.token && isOwnerSignIn() && (on || stopped || mayGo)"
     class="space-y-2 text-sm"
     data-test="stop-questions"
   >
@@ -73,8 +78,9 @@ async function stop() {
       @click="stop"
       >{{ t('asking.stop') }}</Button
     >
-    <p v-else role="status" data-test="stop-questions-done">
-      {{ t('asking.done.off') }}
+    <p v-if="stopped || mayGo" role="status" data-test="stop-questions-done">
+      <template v-if="stopped">{{ t('asking.done.off') }} </template>
+      <template v-if="mayGo">{{ t('asking.messages.mayStillGo') }} </template>
       <RouterLink :to="{ name: 'asking' }" class="underline">{{
         t('asking.title')
       }}</RouterLink>

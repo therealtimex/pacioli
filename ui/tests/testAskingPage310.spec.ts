@@ -10,7 +10,7 @@ import type {
   AskPerson,
   EnteredPerson,
 } from '../../agent-tools/asking/viewTypes';
-import { ENTERED, ENTERED_COMPANY } from '../gallery/sample/asking';
+import { ENTERED, ENTERED_COMPANY, MESSAGES } from '../gallery/sample/asking';
 import { ApiError } from '../src/lib/api';
 import { askingRefusal, limitsWords, weekdaysWords } from '../src/lib/asking';
 import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
@@ -62,13 +62,18 @@ const LIMITS = {
 };
 const view = (more: Partial<AskingView> = {}): AskingView => ({
   ...{ stopped: 'switchedOff', limits: LIMITS, timeZone: 'Asia/Ho_Chi_Minh' },
-  ...{ people: [], bankAccounts: ['1121 - Bank', '1122 - Other bank'] },
+  ...{
+    people: [],
+    messages: [],
+    bankAccounts: ['1121 - Bank', '1122 - Other bank'],
+  },
   ...more,
 });
 const entered: EnteredPerson = {
   entered: { ...lan, id: 'ASK-9', state: 'entered', approvedAt: null },
   ...{ mark: 'mark-9', example: 'Hello, an example.' },
   fields: ['personName', 'amount'],
+  ready: ['Khoản này là gì?'],
 };
 const WAITS = new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
   ...{ change: 'CHG-000009', confirmOn: 'https://approve.example.test' },
@@ -182,6 +187,12 @@ test('310 page: never used, then the first person, then turned on', async (t) =>
   t.match(s.whole(), /stands for many customers/);
   t.match(s.whole(), /Hello, an example\./);
   t.match(s.whole(), /It can name only: this person’s name, its amount\./);
+  t.match(
+    textOf(s.page.one('ask-ready')!),
+    /Khoản này là gì\?/,
+    'all that somebody outside can be asked'
+  );
+  t.notOk(s.page.one('ask-own-words'));
   t.match(s.whole(), /Pacioli never sends anything/, 'where it is decided');
   t.match(s.whole(), /Approving doesn’t turn on questions/);
   t.equal(s.of('approvePerson').length, 0, 'only shown so far');
@@ -327,7 +338,10 @@ test('310 menu: stop at once, never turn on', async (t) => {
   const props = { open: true };
   const s = await open(
     'components/StopQuestions.vue',
-    { askingSwitch: { stopped: null }, stopAsking: { changed: true } },
+    {
+      askingSwitch: { stopped: null, unsettled: 0 },
+      stopAsking: { changed: true },
+    },
     { props }
   );
   await s.click('stop-questions-do');
@@ -358,6 +372,41 @@ test('310 menu: stop at once, never turn on', async (t) => {
     );
     t.notOk(no.page.one('stop-questions'), `${why}: not there`);
   }
+});
+
+test('310 page: what became of a message is the owner’s to say', async (t) => {
+  let now = view({ people: [lan], messages: MESSAGES });
+  const s = await open(PAGE, {
+    asking: () => now,
+    settleAskMessage: () => {
+      now = view({
+        ...{ people: [lan] },
+        messages: MESSAGES.map((m) => ({ ...m, outcome: 'failed' })),
+      });
+      return { number: 2 };
+    },
+  });
+  t.match(s.whole(), /sending unconfirmed/, 'also while questions are off');
+  t.equal(
+    textOf(s.page.byTest('asking-message-text')[0]).trim(),
+    MESSAGES[0].text,
+    'word for word'
+  );
+  t.equal(s.page.byTest('asking-was-sent').length, 1, 'only that one');
+  await s.click('asking-not-sent');
+  t.deepEqual(
+    s.of('settleAskMessage').map(([, b]) => [b.number, b.outcome]),
+    [[2, 'failed']]
+  );
+  t.match(textOf(s.page.one('asking-notice')!), /wasn’t sent/);
+  t.notOk(s.page.one('asking-not-sent'), 'settled once');
+  const menu = await open(
+    'components/StopQuestions.vue',
+    { askingSwitch: { stopped: 'switchedOff', unsettled: 1 } },
+    { props: { open: true } }
+  );
+  t.match(menu.whole(), /may still go out/, 'the menu says it after a stop');
+  t.notOk(menu.page.one('stop-questions-do'));
 });
 
 test('310 device: the whole address beside what is signed', async (t) => {
