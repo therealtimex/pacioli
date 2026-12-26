@@ -1070,6 +1070,31 @@ test('361 end: another company made where one was', async (t) => {
   } finally {
     console.error = log;
   }
+  // Nor does one that can’t be read stop another company from being made.
+  for (const which of [[0], [1], [0, 1]]) {
+    await stop();
+    fs.rmSync(file);
+    const had = aside();
+    for (const f of notes) fs.rmSync(f, { recursive: true, force: true });
+    for (const i of which) unreadable(notes[i]);
+    const said: string[] = [];
+    console.error = (...words: unknown[]) => said.push(words.join(' '));
+    try {
+      await start();
+    } finally {
+      console.error = log;
+    }
+    const seen = await page();
+    t.deepEqual([seen.state, kinds(seen)], ['never', []], `made: ${which}`);
+    t.equal(aside() - had, which.length, 'each is moved aside');
+    t.equal(
+      said.filter((x) => /before-.*can't be read/.test(x)).length,
+      which.length,
+      'and named in the log'
+    );
+    await start();
+    t.deepEqual(kinds(await check()), [], 'nor is it a finding afterwards');
+  }
   t.end();
 });
 

@@ -74,6 +74,7 @@ export function keepRulesMemory(): void {
  * other company files in the folder stay.
  */
 export function setAsideKeptRules(id: string, dbPath: string): void {
+  const notes: { file: string; aside: string }[] = [];
   for (const kept of [RULES_FILE, PASSKEYS_FILE, ...END_FILES]) {
     const file = besideCompanyFile(id, kept);
     if (!file || !fs.existsSync(file)) continue;
@@ -81,11 +82,21 @@ export function setAsideKeptRules(id: string, dbPath: string): void {
     const { dir, name, ext } = path.parse(file);
     const aside = path.join(dir, `${name}.before-${stamp}${ext}`);
     fs.renameSync(file, aside);
-    if (!END_FILES.includes(kept)) continue;
-    const others = othersIn(
-      fs.readFileSync(aside, 'utf8'),
-      path.basename(dbPath)
-    );
-    if (others) fs.writeFileSync(file, `${others}\n`, { mode: 0o600 });
+    if (END_FILES.includes(kept)) notes.push({ file, aside });
   }
+  // Once all are out of the way: the company is made, whatever comes of this.
+  for (const { file, aside } of notes)
+    try {
+      const others = othersIn(
+        fs.readFileSync(aside, 'utf8'),
+        path.basename(dbPath)
+      );
+      if (others) fs.writeFileSync(file, `${others}\n`, { mode: 0o600 });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `[pacioli] ${aside} can't be read; what it says of other company files isn't kept:`,
+        error
+      );
+    }
 }
