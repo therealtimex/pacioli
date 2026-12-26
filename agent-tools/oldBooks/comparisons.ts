@@ -81,7 +81,9 @@ function checkFile(file: OldFile, day: string, given: Given) {
   if (given.headingConfirmed) return;
   const end = dayBefore(day);
   const asks = [
-    file.dates.length && !file.dates.includes(end)
+    file.heading.length && !file.dates.length
+      ? 'its heading has no date that can be read'
+      : file.heading.length && !file.dates.includes(end)
       ? `its heading has the dates ${file.dates.join(', ')}, not ${end}`
       : '',
     file.unit ? `its heading says "${file.unit}"` : '',

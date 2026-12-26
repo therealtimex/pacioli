@@ -7,6 +7,7 @@ import path from 'path';
 import test from 'tape';
 import { formatUnits } from '../decimal';
 import { FIGURES, FileProblem, readOldFile } from '../oldBooks/file';
+import { headingDates } from '../oldBooks/headingDates';
 
 const CHART = new Map<string, string | null>([
   ['111', null],
@@ -155,5 +156,35 @@ test('309: memorandum accounts, and the imports’ own example', (t) => {
   );
   t.notOk(f.isOtherLayout);
   t.comment(said(f).join('; '));
+  t.end();
+});
+
+test('309: the days that a heading names', (t) => {
+  const JANUARY = ['2027-01-01', '2027-01-31'];
+  const YEAR = ['2026-01-01', '2026-12-31'];
+  for (const [words, days] of [
+    ['Từ ngày 01/01/2027 đến ngày 31/01/2027', JANUARY],
+    ['Từ ngày 01-01-2027 đến ngày 31-01-2027', JANUARY],
+    ['Từ 1.1.2027 đến 31.1.2027', JANUARY],
+    ['2027-01-01 – 2027-01-31', JANUARY],
+    ['Từ ngày 01 tháng 01 năm 2027 đến ngày 31 tháng 01 năm 2027', JANUARY],
+    ['Tháng 01 năm 2027', JANUARY],
+    ['THÁNG 1/2027', JANUARY],
+    ['Tháng 01 năm 2027'.normalize('NFD'), JANUARY],
+    ['Kỳ: 01/2027', JANUARY],
+    ['Tháng 02 năm 2028', ['2028-02-01', '2028-02-29']],
+    ['Từ tháng 01/2027 đến tháng 03/2027', ['2027-01-01', '2027-03-31']],
+    ['Quý I/2027', ['2027-01-01', '2027-03-31']],
+    ['Quý IV năm 2026', ['2026-10-01', '2026-12-31']],
+    ['Quý 2 năm 2027', ['2027-04-01', '2027-06-30']],
+    ['Năm 2026', YEAR],
+    ['Năm tài chính: 2026', YEAR],
+    ['Tại ngày 31 tháng 12 năm 2026', ['2026-12-31']],
+    ['Thông tư số 133/2016/TT-BTC', []],
+    ['Thông tư 99/2025/TT-BTC', []],
+    ['31/02/2027', []],
+    ['Số hiệu tài khoản, Nợ, Có', []],
+  ] as [string, string[]][])
+    t.deepEqual(headingDates(['CÔNG TY MẪU', words]), days, words);
   t.end();
 });

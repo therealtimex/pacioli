@@ -256,6 +256,8 @@ test('309: a file that isn’t whole, or isn’t this one', async (t) => {
     'ASK_FIRST',
     'in thousands'
   );
+  const noDay = OLD.replace(/Từ .*\n/, 'Kỳ này\n');
+  t.equal(await refusal(compare(fyo, noDay)), 'ASK_FIRST', 'it names no day');
   const sure = await compare(fyo, lastYear, { headingConfirmed: true });
   t.equal(sure.outcome, 'MATCHES', 'after the Human said so');
   t.ok(sure.file.headingConfirmed, 'which it keeps');

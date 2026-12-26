@@ -11,7 +11,6 @@
 import { parseCsv } from 'models/bank/csv';
 import { csvLineIndex } from 'models/bank/csvSource';
 import { SCALE, Units, ZERO, abs, parseUnits } from '../decimal';
-import { parseSourceDate } from '../imports/nkc';
 import {
   Hierarchy,
   TbParseResult,
@@ -19,6 +18,7 @@ import {
   inferHierarchy,
   parseTrialBalance,
 } from '../imports/trialBalance';
+import { headingDates } from './headingDates';
 
 export const FIGURES = [
   'openDr',
@@ -57,7 +57,7 @@ export interface OldFile {
   totals: Figures;
   /** The rows above the first account, as they are. */
   heading: string[];
-  /** Dates in `heading`, in their order. */
+  /** The days that `heading` names (./headingDates.ts). */
   dates: string[];
   /** `heading` says that amounts are in thousands or millions. */
   unit: string | null;
@@ -195,9 +195,6 @@ export function readOldFile(
   });
 
   const words = heading.join('\n');
-  const dates = (
-    words.match(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/g) ?? []
-  ).flatMap((d) => parseSourceDate(d) ?? []);
   return {
     rows,
     hierarchy,
@@ -206,7 +203,7 @@ export function readOldFile(
     rounding,
     totals,
     heading,
-    dates,
+    dates: headingDates(heading),
     unit: UNIT.exec(words)?.[0] ?? null,
   };
 }
