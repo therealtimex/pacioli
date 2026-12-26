@@ -556,17 +556,16 @@ test('310 answers: the document changed too, so nobody is asked to post as appro
     await (doc.items as Any[])[0].set('quantity', Number(quantity));
     await doc.sync();
   };
+  const asBatch = async (names: string[]) =>
+    (
+      await made('request_batch_approval', {
+        documents: names.map((name) => ({ schemaName: 'SalesInvoice', name })),
+      })
+    ).batch.id as string;
   for (const batch of [false, true]) {
     const label = batch ? 'approved in a batch' : 'approved alone';
     const name = await linked(await draft());
-    const asked = async () =>
-      batch
-        ? ((
-            await made('request_batch_approval', {
-              documents: [{ schemaName: 'SalesInvoice', name }],
-            })
-          ).batch.id as string)
-        : requested(name);
+    const asked = async () => (batch ? asBatch([name]) : requested(name));
     t.equal((await decide(await asked())).status, 200, label);
     const valid = await post(name);
     const { toldReplies } = valid.json.details;
@@ -620,6 +619,49 @@ test('310 answers: the document changed too, so nobody is asked to post as appro
   t.notOk(stop.json.details.documents[0].approvalStale);
   const { toldReplies } = stop.json.details;
   t.equal((await post(two, toldReplies)).status, 200, 'told, and it posts');
+
+  // submit_batch: only when no document left in it is as it was approved.
+  const answered = await linked(await draft());
+  const other = await draft();
+  const id = await asBatch([other, answered]);
+  t.equal((await decide(id)).status, 200);
+  const go = (more: Any = {}) => tool('submit_batch', { batchId: id, ...more });
+  await redo(answered, '2');
+  const one = await go();
+  t.match(one.json.error, /the approval stays valid/, 'the other one is');
+  t.notOk(one.json.details.documents[0].approvalStale);
+  const numbers = one.json.details.toldReplies;
+  await redo(other, '2');
+  const none = await go();
+  t.deepEqual(
+    [none.status, none.json.code, none.json.details],
+    [
+      409,
+      'ANSWER_SINCE_APPROVAL',
+      {
+        documents: [
+          {
+            ...{ schemaName: 'SalesInvoice', name: answered },
+            ...{ answers: numbers, approvalStale: true },
+          },
+        ],
+      },
+    ],
+    'none is'
+  );
+  t.ok(
+    none.json.error.includes(
+      `ask for approval again, as ${id} was asked for: no document left in it is as it was approved`
+    )
+  );
+  t.doesNotMatch(none.json.error, /stays valid|toldReplies|post as approved/);
+  // Approved again alone, it can post, also from the batch.
+  t.equal((await decide(await requested(other))).status, 200);
+  t.match((await go()).json.error, /the approval stays valid/, 'one can again');
+  const part = await go({ toldReplies: numbers });
+  t.equal(part.status, 200, JSON.stringify(part.json).slice(0, 200));
+  t.equal(part.json.result.stoppedAt?.code, 'APPROVAL_STALE');
+  t.deepEqual([await isPosted(other), await isPosted(answered)], [true, false]);
   t.end();
 });
 

@@ -21,6 +21,7 @@ import {
 } from '../approvals';
 import { AGENT_APPROVAL_BATCH_ITEM, getBatch, rowToItem } from '../batches';
 import { AgentToolError } from '../errors';
+import { loadDoc } from '../helpers';
 import { ensureRedactionKey } from '../secretInputs';
 import { Question, readQuestions } from './questions';
 import { AskReply, readReplies, writeReply } from './replies';
@@ -216,6 +217,8 @@ export interface OpenApprovals {
   ids: string[];
   /** None of them covers the document as it is now: none can post it. */
   stale?: boolean;
+  /** The batch being posted: `stale` is of every document left in it. */
+  batch?: string;
 }
 
 /**
@@ -243,6 +246,34 @@ async function openApprovals(fyo: Fyo, doc: Doc): Promise<OpenApprovals> {
   return current.length
     ? { ids: current.map((a) => a.id) }
     : { ids: all.map((a) => a.id), stale: all.length > 0 };
+}
+
+/**
+ * The same for a batch about to be posted: who approved it must have shown
+ * the answers. It's `stale` only when no document left to post is covered any
+ * more; while one is, the owner's yes can still post that one. Read once, and
+ * only if an answer stands beside one of them.
+ */
+export function openInBatch(
+  fyo: Fyo,
+  batch: string,
+  left: DocumentRef[]
+): () => Promise<OpenApprovals> {
+  const noneCovered = async () => {
+    let stale = false;
+    for (const { schemaName, name } of left) {
+      if (!(await fyo.db.exists(schemaName, name))) continue;
+      const doc = await loadDoc(fyo, schemaName, name, 'name');
+      if (doc.cancelled) continue;
+      // Posted already: the batch still has to note it.
+      if (doc.submitted || !(await openApprovals(fyo, doc)).stale) return false;
+      stale = true;
+    }
+    return stale;
+  };
+  let read: Promise<OpenApprovals> | null = null;
+  return () =>
+    (read ??= noneCovered().then((stale) => ({ ids: [batch], stale, batch })));
 }
 
 /**
@@ -277,6 +308,7 @@ export async function assertAnswersKnown(
     takenBack?: number[];
     approvalStale?: true;
   })[] = [];
+  let batch: string | undefined;
   const beside = answersOf(kept, documents);
   for (const d of documents) {
     const answers = beside.get(keyOf(d)) ?? [];
@@ -284,7 +316,8 @@ export async function assertAnswersKnown(
       (r) => !answers.includes(r) && takenBack(r, d)
     );
     if (!answers.length && !others.length) continue;
-    const { ids, stale } = await approvals(d);
+    const { ids, stale, batch: of } = await approvals(d);
+    batch = of;
     const numbers = (all: Beside[]) =>
       all.map((r) => r.replyNumber).filter((n) => !told?.includes(n));
     const unseen = numbers(
@@ -321,7 +354,11 @@ export async function assertAnswersKnown(
       'ANSWER_SINCE_APPROVAL',
       `${why.join(
         '; '
-      )}. Nothing was posted, and that approval can't post it any more, whatever the owner says to the answer: it doesn't cover the document as it is now (changed since, or approved before an update that covers more of it). Tell the owner what the answer says, word for word (list_questions has it). One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”. If they want the draft changed, change it first. Then ask for its approval again (request_approval): the owner decides there, with the answers that belong to it on the page.`,
+      )}. Nothing was posted, and that approval can't post it any more, whatever the owner says to the answer: it doesn't cover the document as it is now (changed since, or approved before an update that covers more of it). Tell the owner what the answer says, word for word (list_questions has it). One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”. If they want the draft changed, change it first. Then ask for ${
+        batch
+          ? `approval again, as ${batch} was asked for: no document left in it is as it was approved`
+          : 'its approval again (request_approval)'
+      }. The owner decides there, with the answers that belong to it on the page.`,
       { documents: unknown }
     );
   throw new AgentToolError(
