@@ -234,9 +234,18 @@ test('issue 381: a purchase line posts to its item’s account or a fixed asset�
       t.ok(/choose its account/.test(help()), 'says what it is for');
       await setValue(p.byTest('inv-line-account')[0], car);
       await setValue(p.byTest('inv-tax')[0], 'VAT-10-IN');
+      t.ok(/isn’t a cost all at once/.test(help()), 'what choosing one means');
+      const note = p.byTest('inv-tax-asset')[0];
+      t.ok(/VAT-10-IN-TSCD/.test(textOf(note)), 'said at the tax');
+      t.equal(
+        p.byTest('inv-tax')[0].props['aria-describedby'],
+        note.props.id,
+        'and read with it'
+      );
+      const order = allNodes(p.root).map((n) => n.props['data-test']);
       t.ok(
-        /isn’t a cost all at once/.test(help()) && /VAT-10-IN-TSCD/.test(help()),
-        'and what choosing one means'
+        order.indexOf('inv-line-account') < order.indexOf('inv-tax'),
+        'the account comes before the tax'
       );
       sent.length = 0;
       refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'refused', {

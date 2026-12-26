@@ -6081,7 +6081,7 @@ export default language({
     'draft.lineAccount.progress':
       'Tài khoản này chỉ tập hợp chi phí cho đến khi tài sản hoàn thành hoặc sửa chữa xong. Khi đó, hãy hỏi kế toán chuyển sang tài khoản nào.',
     'draft.lineAccount.leased':
-      'Không dùng cho hóa đơn của công ty cho thuê tài chính: hãy hỏi kế toán cách ghi các hóa đơn đó.',
+      'Nếu hóa đơn này của công ty cho thuê tài chính, hãy hỏi kế toán trước khi dùng {account}.',
     'draft.lineAccount.tax': 'Với tài sản cố định, hãy chọn thuế {tax}.',
     'draft.issue.lineAccountStock':
       'Mặt hàng này được theo dõi tồn kho nên không ghi được là tài sản cố định. Hãy chọn tài khoản của mặt hàng, hoặc mặt hàng khác.',

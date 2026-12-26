@@ -6215,7 +6215,7 @@ export default language({
     'draft.lineAccount.progress':
       'This only collects the cost until the asset is ready or the repair is finished. Then ask your accountant where it goes.',
     'draft.lineAccount.leased':
-      'Not for the leasing company’s invoices: ask your accountant how to enter those.',
+      'If this invoice is from the leasing company, ask your accountant before using {account}.',
     'draft.lineAccount.tax': 'For a fixed asset, choose the tax {tax}.',
     'draft.issue.lineAccountStock':
       'This item is kept in stock, so it can’t be posted as a fixed asset. Choose the item’s account, or another item.',

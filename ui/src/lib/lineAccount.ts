@@ -49,25 +49,29 @@ export function fixedAssetChoices(
     .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
 }
 
-/** What to say under a line on a fixed asset account: keys and params. */
+/** What to say under a line's fixed asset account; none for its item's. */
 export function fixedAssetHints(
   accounts: readonly AccountRow[],
+  account: string | undefined
+): { key: string; params?: Record<string, string> }[] {
+  if (!account) return [];
+  if (isUnder(accounts, account, ['241']))
+    return [{ key: 'draft.lineAccount.progress' }];
+  const asset = { key: 'draft.lineAccount.asset' };
+  if (!isUnder(accounts, account, ['212', '2112'])) return [asset];
+  // The condition first (Product/UX): 2112's own name says "leased".
+  const params = { account: /^\d+/.exec(account)?.[0] ?? account };
+  return [{ key: 'draft.lineAccount.leased', params }, asset];
+}
+
+/**
+ * The tax on 1332 that a line on a fixed asset account could have instead of
+ * the one chosen, said at Tax and never chosen for the owner; or null.
+ */
+export function fixedAssetTax(
   line: { account?: string; tax: string },
   taxes: readonly string[]
-): { key: string; params?: Record<string, string> }[] {
-  if (!line.account) return [];
-  const onAssets = `${line.tax}-TSCD`;
-  return [
-    {
-      key: isUnder(accounts, line.account, ['241'])
-        ? 'draft.lineAccount.progress'
-        : 'draft.lineAccount.asset',
-    },
-    ...(isUnder(accounts, line.account, ['212', '2112'])
-      ? [{ key: 'draft.lineAccount.leased' }]
-      : []),
-    ...(line.tax && taxes.includes(onAssets)
-      ? [{ key: 'draft.lineAccount.tax', params: { tax: onAssets } }]
-      : []),
-  ];
+): string | null {
+  const own = `${line.tax}-TSCD`;
+  return line.account && line.tax && taxes.includes(own) ? own : null;
 }

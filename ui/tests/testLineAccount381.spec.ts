@@ -5,7 +5,11 @@ import {
   serverIssues,
 } from '../src/lib/draftForm';
 import { translate } from '../src/lib/i18n';
-import { fixedAssetChoices, fixedAssetHints } from '../src/lib/lineAccount';
+import {
+  fixedAssetChoices,
+  fixedAssetHints,
+  fixedAssetTax,
+} from '../src/lib/lineAccount';
 
 /**
  * Issue 381: on "New purchase invoice" of a company in Vietnam, a line can
@@ -43,22 +47,39 @@ test('381: offers the leaf fixed asset accounts, in Vietnam only', (t) => {
   t.end();
 });
 
-test('381: what is said under a line', (t) => {
-  const keys = (account: string, tax: string, taxes: string[]) =>
-    fixedAssetHints(ACCOUNTS, { account, tax }, taxes).map((h) => h.key);
-  const own = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
+test('381: what is said at a line’s account and at its tax', (t) => {
+  const said = (account: string) =>
+    fixedAssetHints(ACCOUNTS, account).map((h) => [h.key, h.params?.account]);
   const [asset, progress, leased, tax] = [
     'asset',
     'progress',
     'leased',
     'tax',
   ].map((k) => `draft.lineAccount.${k}`);
-  t.deepEqual(keys('', 'VAT-10-IN', own), [], 'the item’s account');
-  t.deepEqual(keys('Xe tải', 'VAT-10-IN', own), [asset, tax]);
-  t.deepEqual(keys('Xe tải', 'VAT-10-IN-TSCD', own), [asset]);
-  t.deepEqual(keys('Xe tải', 'VAT-10-IN', ['VAT-10-IN']), [asset]);
-  t.deepEqual(keys('2112 - TSCĐ thuê tài chính', '', own), [asset, leased]);
-  t.deepEqual(keys('2412 - XDCB dở dang', '', own), [progress], '241');
+  t.deepEqual(said(''), [], 'the item’s account');
+  t.deepEqual(said('Xe tải'), [[asset, undefined]]);
+  t.deepEqual(said('2412 - XDCB dở dang'), [[progress, undefined]], '241');
+  t.deepEqual(
+    said('2112 - TSCĐ thuê tài chính'),
+    [
+      [leased, '2112'],
+      [asset, undefined],
+    ],
+    'the condition first'
+  );
+  const own = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
+  const at = (account: string, chosen: string, taxes = own) =>
+    fixedAssetTax({ account, tax: chosen }, taxes);
+  t.deepEqual(
+    [
+      at('Xe tải', 'VAT-10-IN'),
+      at('Xe tải', 'VAT-10-IN-TSCD'),
+      at('Xe tải', ''),
+      at('Xe tải', 'VAT-10-IN', ['VAT-10-IN']),
+      at('', 'VAT-10-IN'),
+    ],
+    ['VAT-10-IN-TSCD', null, null, null, null]
+  );
   for (const lang of ['en', 'vi', 'pl'] as const)
     for (const key of [
       asset,

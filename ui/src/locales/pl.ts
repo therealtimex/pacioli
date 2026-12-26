@@ -6542,7 +6542,7 @@ export default language({
     'draft.lineAccount.progress':
       'To konto tylko zbiera koszty, aż środek trwały będzie gotowy albo remont się zakończy. Wtedy zapytaj księgowego, gdzie je przenieść.',
     'draft.lineAccount.leased':
-      'Nie dla faktur firmy leasingowej: zapytaj księgowego, jak je ująć.',
+      'Jeśli to faktura firmy leasingowej, przed użyciem konta {account} zapytaj księgowego.',
     'draft.lineAccount.tax': 'Dla środka trwałego wybierz podatek {tax}.',
     'draft.issue.lineAccountStock':
       'Ta pozycja jest prowadzona w magazynie, więc nie można jej zaksięgować jako środka trwałego. Wybierz konto towaru albo inną pozycję.',

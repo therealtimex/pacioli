@@ -63,7 +63,11 @@ import {
   restrictionOptions,
 } from '../lib/restrictions';
 import { isVietnam, taxesForSide } from '../lib/vatReturn';
-import { fixedAssetChoices, fixedAssetHints } from '../lib/lineAccount';
+import {
+  fixedAssetChoices,
+  fixedAssetHints,
+  fixedAssetTax,
+} from '../lib/lineAccount';
 import { isSingapore, sgGstLabel } from '../lib/sgGst';
 
 const props = defineProps<{ side: InvoiceSide }>();
@@ -119,8 +123,8 @@ const assetAccounts = computed(() =>
     ? fixedAssetChoices(accounts.value, session.companyView?.country)
     : []
 );
-const hintsOf = (l: { account?: string; tax: string }) =>
-  fixedAssetHints(accounts.value, l, taxes.value)
+const hintsOf = (account?: string) =>
+  fixedAssetHints(accounts.value, account)
     .map((h) => t(h.key, h.params))
     .join(' ');
 // Issue 238 (lead Q3): the supplier's bill number on a bill, not in Vietnam
@@ -609,54 +613,11 @@ const { back } = useBackLink(() => ({
                 >{{ issueText(issueAt(`items[${i}].rate`)) }}</FieldError
               >
             </div>
-            <div
-              class="space-y-1 draft-line-tax"
-              :data-field="`items[${i}].tax`"
-            >
-              <Label :for="`inv-tax-${i}`">{{ t('draft.col.tax') }}</Label>
-              <Select
-                :id="`inv-tax-${i}`"
-                :model-value="l.tax"
-                class="w-full"
-                :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
-                :aria-describedby="
-                  issueAt(`items[${i}].tax`) ? `inv-tax-${i}-error` : undefined
-                "
-                data-test="inv-tax"
-                @update:model-value="setTax(i, $event)"
-              >
-                <option value="">{{ t('draft.noTax') }}</option>
-                <option v-for="x in taxes" :key="x" :value="x">
-                  {{ taxLabel(x) }}
-                </option>
-              </Select>
-              <!-- Task u126 (Product/UX SG4 S4-3): the error is the
-                   field's description, read again on coming back. -->
-              <FieldError
-                v-if="issueAt(`items[${i}].tax`)"
-                :id="`inv-tax-${i}-error`"
-                :field="`items[${i}].tax`"
-                >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
-              >
-            </div>
-            <div
-              class="space-y-1 draft-line-wide"
-              :data-field="`items[${i}].description`"
-            >
-              <Label :for="`inv-desc-${i}`">{{
-                t('draft.col.description')
-              }}</Label>
-              <Input
-                :id="`inv-desc-${i}`"
-                v-model="l.description"
-                maxlength="2000"
-                data-test="inv-desc"
-              />
-            </div>
-            <!-- Issue 381: a fixed asset's bill, in Vietnam. -->
+            <!-- Issue 381: a fixed asset's bill, in Vietnam. Before Tax,
+                 which depends on it (Product/UX). -->
             <div
               v-if="assetAccounts.length"
-              class="space-y-1 draft-line-span"
+              class="space-y-1 draft-line-span draft-line-account"
               :data-field="`items[${i}].account`"
             >
               <Label :for="`inv-line-account-${i}`">{{
@@ -684,8 +645,69 @@ const { back } = useBackLink(() => ({
               <HelpText
                 :id="`inv-line-account-${i}-help`"
                 data-test="inv-line-account-help"
-                >{{ hintsOf(l) || t('draft.lineAccount.help') }}</HelpText
+                >{{ hintsOf(l.account) || t('draft.lineAccount.help') }}</HelpText
               >
+            </div>
+            <div
+              class="space-y-1 draft-line-tax"
+              :data-field="`items[${i}].tax`"
+            >
+              <Label :for="`inv-tax-${i}`">{{ t('draft.col.tax') }}</Label>
+              <Select
+                :id="`inv-tax-${i}`"
+                :model-value="l.tax"
+                class="w-full"
+                :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
+                :aria-describedby="
+                  issueAt(`items[${i}].tax`)
+                    ? `inv-tax-${i}-error`
+                    : fixedAssetTax(l, taxes)
+                    ? `inv-tax-${i}-asset`
+                    : undefined
+                "
+                data-test="inv-tax"
+                @update:model-value="setTax(i, $event)"
+              >
+                <option value="">{{ t('draft.noTax') }}</option>
+                <option v-for="x in taxes" :key="x" :value="x">
+                  {{ taxLabel(x) }}
+                </option>
+              </Select>
+              <!-- Task u126 (Product/UX SG4 S4-3): the error is the
+                   field's description, read again on coming back. -->
+              <FieldError
+                v-if="issueAt(`items[${i}].tax`)"
+                :id="`inv-tax-${i}-error`"
+                :field="`items[${i}].tax`"
+                >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
+              >
+              <p
+                v-else-if="fixedAssetTax(l, taxes)"
+                :id="`inv-tax-${i}-asset`"
+                class="text-sm text-status-warn-fg break-words"
+                role="status"
+                data-test="inv-tax-asset"
+              >
+                {{
+                  t('draft.lineAccount.tax', {
+                    tax: fixedAssetTax(l, taxes) ?? '',
+                  })
+                }}
+              </p>
+            </div>
+            <div
+              class="space-y-1 draft-line-wide"
+              :data-field="`items[${i}].description`"
+            >
+              <Label :for="`inv-desc-${i}`">{{
+                t('draft.col.description')
+              }}</Label>
+              <Input
+                :id="`inv-desc-${i}`"
+                v-model="l.description"
+                maxlength="2000"
+                data-test="inv-desc"
+              />
             </div>
             <LineDimensionPicker
               v-model:cost-center="l.costCenter"
@@ -828,6 +850,14 @@ const { back } = useBackLink(() => ({
   .draft-line-invoice > .draft-line-wide {
     grid-column: 2 / -1;
     grid-row: 2;
+  }
+  /* Issue 381: with the account in row 2, tax and description go under it. */
+  .draft-line-invoice > .draft-line-account {
+    grid-row: 2;
+  }
+  .draft-line-account ~ .draft-line-tax,
+  .draft-line-account ~ .draft-line-wide {
+    grid-row: 3;
   }
   .draft-line-invoice > .draft-line-remove {
     grid-column: 4;
