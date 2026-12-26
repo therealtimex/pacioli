@@ -202,6 +202,49 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
   t.equal(await tooLow(e, '2026-12'), 100, 'December');
 });
 
+test('issue 381: an older month’s VAT was paid late', async (t) => {
+  // August owes 100. September ends with 50 of credit. October: sales 230 and
+  // a car with 200, of which 160 counts, so 230 − 160 − 50 = 20 to pay, and
+  // nothing goes on to November.
+  const cases: [string, Any, number[]][] = [
+    ['paid in time', { paid: '2026-09-18' }, [50, 0, 0]],
+    ['paid late', { paid: '2026-10-21' }, [0, 0, 0]],
+    ['with the entry', { paid: '2026-10-21', entry: true }, [0, 0, 0]],
+    ['October paid', { paid: '2026-10-21', then: '2026-11-20' }, [0, 0, 0]],
+  ];
+  for (const [what, { paid, entry, then }, want] of cases) {
+    const c = await company(MONTHLY);
+    await c.sell(100, '2026-08-10');
+    await c.buy([[500, 1, '6422']], '2026-09-10');
+    const bill = await c.buy([[2000]], '2026-10-05');
+    await c.sell(230, '2026-10-10');
+    const pay = (date: string, amount: number) =>
+      c.entry(date, [
+        ['33311', amount],
+        ['1121', -amount],
+      ]);
+    await pay(paid, 100);
+    const said = await c.answer(bill, [2000], {
+      period: '2026-10',
+      filed: null,
+    });
+    t.equal(said.status, 200, what);
+    if (entry)
+      await c.entry(
+        '2026-10-31',
+        [
+          ['2111', 40],
+          ['1331', -40],
+        ],
+        [bill]
+      );
+    if (then) await pay(then, 20);
+    t.deepEqual(await on22(c, '2026-10', '2026-11', '2026-12'), want, what);
+    const calendar = await c.calendar('2026-12-26');
+    t.equal(calendar.due('2026-10'), then ? 0 : 20, `${what}: the calendar`);
+  }
+});
+
 test('issue 381: where Pacioli can’t tell', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);

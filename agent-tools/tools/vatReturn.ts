@@ -899,10 +899,11 @@ function unpaidVat(
     if (known) return known;
     const now = (async () => {
       let lines: { id: string; value: unknown }[];
+      let issues: { code: string; amount?: unknown }[];
       try {
-        ({ indicators: lines } = (await getVatReturnTool.run(inner, {
+        ({ indicators: lines, issues } = (await getVatReturnTool.run(inner, {
           period,
-        })) as { indicators: typeof lines });
+        })) as { indicators: typeof lines; issues: typeof issues });
       } catch (e) {
         // Another method then, or a rate that is missing: it can't be told.
         if (e instanceof AgentToolError) return null;
@@ -914,7 +915,10 @@ function unpaidVat(
         .flatMap((a) => a.counts)
         .filter((c) => c.line === '37' && (c.enteredIn ?? c.period) === period)
         .reduce((n, c) => n + u(c.amount), ZERO);
-      return of('40') - of('41') + in37;
+      // Its [22] can be too low by older VAT that was still unpaid: that isn't
+      // this period's tax, and would count as unpaid twice.
+      const older = u(issues.find((x) => x.code === 'UNPAID_VAT_IN_22')?.amount);
+      return of('40') - of('41') + in37 - older;
     })();
     read.set(period, now);
     return now;
