@@ -341,6 +341,32 @@ const STEPS: Record<string, { steps: string; back: number[] }> = {
       'in 9, bill 8 of 1, sell 9, note 3, customer 5, back 3 to 1, bill 1 of 1',
     back: [360000],
   },
+  // The return took the second receipt's goods, and its bill was put in the
+  // books by that. Cancelled under it, that receipt's last bill was refused.
+  'a return cancelled after a bill of the other receipt': {
+    steps:
+      'in 11, in 10, bill 4 of 1, sell 20, note 1, back 1 to 1, bill 5 of 2, refuse return 1 for bill 2, cancel bill 2, cancel return 1, bill 8 of 1, bill 10 of 2',
+    back: [120000],
+  },
+  // Cancelled under the later one, 12,000 stayed on 3389.
+  'a return cancelled after another one': {
+    steps:
+      'in 6, bill 2 of 1, sell 5, note 1, back 1 to 1, in 6, back 3 to 1, refuse return 1 for return 2, cancel return 2, cancel return 1, bill 5 of 1, bill 6 of 2',
+    // One was still there when the note came: it goes with its VAT.
+    back: [132000, 360000],
+  },
+  // Only the second one has a stock entry of its own: it counted on the first.
+  'a plain return cancelled before one with its own entry': {
+    steps:
+      'in 6, bill 3 of 1, sell 5, customer 1, note 2, back 1 to 1, back 1 to 1, refuse return 1 for return 2, cancel return 2, cancel return 1, bill 5 of 1',
+    back: [132000, 132000],
+  },
+  // Neither has a stock entry of its own: as before issue 404.
+  'a plain return cancelled after another one': {
+    steps:
+      'in 10, back 2 to 1, back 3 to 1, cancel return 1, cancel return 2, bill 10 of 1',
+    back: [240000, 360000],
+  },
 };
 for (const [what, { steps, back }] of Object.entries(STEPS))
   test(what, async (t) => {
@@ -351,8 +377,35 @@ for (const [what, { steps, back }] of Object.entries(STEPS))
     let [n, left, kept] = [0, 0, 0];
     let first: Any;
     let sale: Any;
+    const posted: Record<string, { doc: Any; units: number }[]> = {
+      bill: [],
+      return: [],
+    };
     for (const step of [...steps.split(', '), 'sell']) {
       const [what, units, , no] = step.split(' ');
+      if (what === 'cancel' || what === 'refuse') {
+        // `refuse return 1 for bill 2`: it names what goes first.
+        const [, kind, at, , by, byAt] = step.split(' ');
+        const { doc, units: back } = posted[kind][Number(at) - 1];
+        const said = await (
+          await g.fyo.doc.getDoc(doc.schemaName, doc.name)
+        )
+          .cancel()
+          .then(() => '')
+          .catch((e: Error) => e.message);
+        const names = by && posted[by][Number(byAt) - 1].doc.name;
+        const isGoods = by === 'return' ? 'goods return' : by;
+        t.equal(
+          said.split(':')[0],
+          by ? `First cancel ${isGoods} ${names}, then ${doc.name}` : '',
+          step
+        );
+        if (what === 'cancel' && kind === 'return') {
+          left += back;
+          kept += back;
+        }
+        continue;
+      }
       const x = units ? Number(units) : left;
       const receipt = receipts[Number(no) - 1];
       if (!x) continue;
@@ -377,6 +430,7 @@ for (const [what, { steps, back }] of Object.entries(STEPS))
           ]
         );
         first ??= bill;
+        posted.bill.push({ doc: bill, units: x });
       } else if (what === 'sell') {
         sale = await g.ship(a, on, x);
         left -= x;
@@ -389,9 +443,10 @@ for (const [what, { steps, back }] of Object.entries(STEPS))
         left += x;
       } else if (what === 'note') await g.noteOf(first, on, { [a]: x });
       else {
-        const before = (await g.balances('3389'))['3389'];
-        await g.sendBack(receipt, a, on, x, 120000);
-        went.push((await g.balances('3389'))['3389'] - before);
+        const before = (await g.balances('3389'))['3389'] ?? 0;
+        const doc = await g.sendBack(receipt, a, on, x, 120000);
+        posted.return.push({ doc, units: x });
+        went.push(((await g.balances('3389'))['3389'] ?? 0) - before);
         left -= x;
         kept -= x;
       }

@@ -218,7 +218,8 @@ export class NeverBilled {
           : {}),
         ...from,
       },
-      // Last, as receiptEvents.ts has them.
+      // Last, and only so that this list says what receiptEvents.ts will: the
+      // return's own lines go by `open` and `reopened`.
       ...(off ? [{ kind: 'returned' as const, units: off, ...from }] : []),
     ];
   }

@@ -230,6 +230,10 @@ export async function receiptEvents(
     [e.referenceType, e.referenceName, e.item, e.location, e.batch].join(
       '\u0000'
     );
+  /** When the first of them posted, by goods and place. */
+  const firstRest = new Map<string, string>();
+  const goodsAt = (e: ValuedEntry) =>
+    [e.item, e.location, e.batch].join('\u0000');
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
   const linesOf = new Map<string, number>();
   for (const e of entries)
@@ -237,6 +241,8 @@ export async function receiptEvents(
   for (const e of all) {
     const mark = isAverageRest(e.lots) ? e.lots![0].average : undefined;
     if (e.quantity || !mark) continue;
+    const first = firstRest.get(goodsAt(e));
+    if (!first || e.created < first) firstRest.set(goodsAt(e), e.created);
     const from =
       mark.account === cost && !mark.costCenter && !mark.project
         ? SOLD
@@ -276,14 +282,9 @@ export async function receiptEvents(
    */
   const isSinceRest = (e: ValuedEntry): boolean =>
     rests.has(restKey(e)) ||
-    all.some(
-      (x) =>
-        isAverageRest(x.lots) &&
-        x.created < e.created &&
-        x.item === e.item &&
-        x.location === e.location &&
-        x.batch === e.batch
-    );
+    (firstRest.get(goodsAt(e)) ?? '\uffff') < e.created;
+  /** Up to one smallest unit can be left of a value that was rounded. */
+  const roundedOff = 1.5 * least;
   /**
    * No goods and no value are left at its place after `e`: what the stock was
    * short of there has gone with them, whichever return left it so.
@@ -293,7 +294,7 @@ export async function receiptEvents(
     const its = rests.get(restKey(e));
     return its
       ? its.isEmpty
-      : Math.abs(e.balanceValue.float) < 1.5 * least && isSinceRest(e);
+      : Math.abs(e.balanceValue.float) < roundedOff && isSinceRest(e);
   };
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();

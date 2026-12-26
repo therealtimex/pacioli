@@ -7,6 +7,7 @@ import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
 import { writeAverageRests } from './averageRest';
 import { assertCancelCosts } from './costsTaken';
+import { assertNoLaterAverage } from './laterAverage';
 import { assertNoSwapStands, writeSwaps } from './noteSwaps';
 import { writeDiscountStock } from './receiptDiscount';
 import { documentLineValues, LineValues } from './valuation';
@@ -67,8 +68,10 @@ export abstract class Transfer extends Transactional {
   async beforeCancel(): Promise<void> {
     await super.beforeCancel();
     // Issue 337: a later document counted on these goods having gone back.
-    if (this.schemaName === ModelNameEnum.PurchaseReceipt)
+    if (this.schemaName === ModelNameEnum.PurchaseReceipt) {
       await assertNoSwapStands(this);
+      await assertNoLaterAverage(this);
+    }
     await assertCancelCosts(this);
   }
 

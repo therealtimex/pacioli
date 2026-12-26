@@ -677,7 +677,10 @@ function soldOf(
 }
 
 /** The posted documents that can have swapped goods of these receipts. */
-async function swappers(fyo: Fyo, receipts: string[]): Promise<Swappers> {
+export async function swappers(
+  fyo: Fyo,
+  receipts: string[]
+): Promise<Swappers> {
   const live = { submitted: true, cancelled: false };
   const names = async (type: string, filters: Record<string, unknown>) =>
     (await fyo.db.getAllRaw(type, {
@@ -983,7 +986,7 @@ async function countedPast(doc: Doc, returns: string[]): Promise<string[]> {
 }
 
 /** When its first ledger row was written; goods at price 0 have stock rows. */
-async function postedOn(doc: Doc): Promise<string> {
+export async function postedOn(doc: Doc): Promise<string> {
   const all: string[] = [];
   for (const type of [
     ModelNameEnum.AccountingLedgerEntry,
