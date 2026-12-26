@@ -145,16 +145,6 @@ export function signInOf(
     : null;
 }
 
-/** The live credential holding `bearer`, or null: one that lets a person in. */
-export function livePersonOf(
-  fyo: Fyo | null | undefined,
-  bearer: string | null | undefined,
-  key: string | null | undefined
-): PersonIdentity | null {
-  const found = signInOf(fyo, bearer, key);
-  return found?.isSigned ? found.person : null;
-}
-
 /** For whoever holds a sign-in that the owner's key didn't sign. */
 export const SIGN_IN_UNVERIFIED_WORDS =
   "This sign-in doesn't count any more: the owner's key hasn't signed it. That is so for one made before version 0.4.55, after the owner's key was replaced, or after the company file was changed. Nothing was read or decided. Ask the owner for a new sign-in.";

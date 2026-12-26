@@ -14,6 +14,10 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
+import { signInEndOf } from '../../agent-tools/signInEnd';
+import { TOKEN, company } from '../../agent-tools/tests/rulesCompany359';
+import { registerCompany, unregisterCompany } from '../companies';
+import { makeCredential } from '../credentials';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -111,7 +115,7 @@ const tries = async (token: string) => {
 };
 const IN = ['200', '200'];
 const isOut = (got: string[]) =>
-  got.every((x) => /^401 sign_in_unverified$/i.test(x));
+  got.every((x) => /^401 sign_in_unverified$/.test(x));
 
 let ann: Awaited<ReturnType<typeof make>>;
 let vera: Awaited<ReturnType<typeof make>>;
@@ -211,7 +215,7 @@ test('365 http: a revoked one put back stays out', async (t) => {
   await start();
   const got = await tries(bob.token);
   t.ok(
-    got.every((x) => /^401 approver_token_invalid$/i.test(x)),
+    got.every((x) => /^401 approver_token_invalid$/.test(x)),
     got.join(', ')
   );
 });
@@ -225,6 +229,39 @@ test("365 http: after the owner's key is replaced", async (t) => {
   await stop();
   await start(KEY_A);
   t.deepEqual(await tries(ann.token), IN, 'with the first key it counts');
+});
+
+test('365 http: two companies, each with its own key', async (t) => {
+  // A company in memory beside the one the server opened.
+  const beside = await company();
+  const mine = await makeCredential(
+    beside.fyo,
+    { kind: 'approver', fullName: 'Lou Synthetic' },
+    beside.who
+  );
+  process.env.PACIOLI_APPROVER_TOKEN = owner;
+  registerCompany({
+    id: 'acme',
+    fyo: () => beside.fyo,
+    approverToken: () => TOKEN,
+    agentToken: () => 'agent-token-of-acme-365-0123456789abcdef',
+  });
+  try {
+    const got = await call('GET', '/api/session', mine.token);
+    t.equal(got.status, 200, JSON.stringify(got.json));
+    t.equal(got.json.company?.id, 'acme', "by that company's key");
+    t.deepEqual(await tries(ann.token), IN, "and by main's");
+    // One that main's key signed, carried into the other file.
+    await beside.knex('ApproverCredential').insert(rowOf(ann.id));
+    t.equal(
+      (await signInEndOf(beside.fyo, ann.id))?.code,
+      'APPROVER_SIGN_IN_UNVERIFIED',
+      'a row of another company'
+    );
+  } finally {
+    unregisterCompany('acme');
+    await beside.fyo.close();
+  }
 });
 
 test.onFinish(() => {

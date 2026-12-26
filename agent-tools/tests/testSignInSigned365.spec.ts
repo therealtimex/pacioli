@@ -8,8 +8,11 @@
 import { createHash } from 'crypto';
 import test from 'tape';
 import { makeCredential, revokeCredential } from '../../server/credentials';
+import { authorizeCredential } from '../approverHttp';
+import { describeBatch, getBatch } from '../batches';
+import { runInCompany } from '../companyContext';
 import { stillSignsIn } from '../passkeyCeremonies';
-import { livePersonOf, loadPersonCredentials } from '../personCredential';
+import { loadPersonCredentials, signInOf } from '../personCredential';
 import { setAgentDraftsFor } from '../selfApproval';
 import { lapseNow, signInEndOf } from '../signInEnd';
 import { signInRows, signInVerifies } from '../signInRow';
@@ -63,6 +66,12 @@ withCompany('365: what a changed row is worth', async (t, c) => {
   await row(c, lan).delete();
   t.equal((await signInEndOf(fyo, lan))?.code, UNVERIFIED, 'no row at all');
   await knex('ApproverCredential').insert(good);
+  await knex('ApproverCredential').insert({ ...good, name: 'APC-0900' });
+  t.equal(
+    (await signInEndOf(fyo, 'APC-0900'))?.code,
+    UNVERIFIED,
+    'the same row under another number'
+  );
 
   process.env.PACIOLI_APPROVER_TOKEN = OTHER_KEY;
   t.equal(
@@ -88,6 +97,13 @@ withCompany('365: a revoke stands, whatever the row says', async (t, c) => {
   const end = await signInEndOf(fyo, lan);
   t.equal(end?.code, 'APPROVER_REVOKED', 'the row from before the revoke');
   t.ok(end?.revokedAt, 'and when');
+  const id = await c.ask(await c.sale(100));
+  t.equal(await told(() => c.decide(id, lan)), 'APPROVER_TOKEN_INVALID');
+
+  // The other way round: the row says so, and the record is gone.
+  await revokeCredential(fyo, c.minh, c.who);
+  await knex('ApproverAction').where({ action: 'credential_revoke' }).delete();
+  t.equal((await signInEndOf(fyo, c.minh))?.code, 'APPROVER_REVOKED');
 });
 
 withCompany('365: who gets in, by each company key', async (t, c) => {
@@ -99,9 +115,11 @@ withCompany('365: who gets in, by each company key', async (t, c) => {
     c.who
   );
   const { token } = made;
-  t.equal(livePersonOf(fyo, token, TOKEN)?.fullName, 'Ann', 'made just now');
-  t.equal(livePersonOf(fyo, token, OTHER_KEY), null, "not by another's key");
-  t.equal(livePersonOf(fyo, token, null), null, 'nor without one');
+  const signedBy = (key: string | null) => signInOf(fyo, token, key)?.isSigned;
+  t.equal(signInOf(fyo, token, TOKEN)?.person.fullName, 'Ann');
+  t.equal(signedBy(TOKEN), true, 'made just now');
+  t.equal(signedBy(OTHER_KEY), false, "not by another company's key");
+  t.equal(signedBy(null), false, 'nor without one');
 
   // Another sign-in made or revoked signs nothing but itself.
   await unsign(c, made.credential.id);
@@ -115,6 +133,34 @@ withCompany('365: who gets in, by each company key', async (t, c) => {
   t.equal(ann.signature, null, 'an unsigned row stays unsigned');
 });
 
+withCompany('365: the listener asks for itself', async (t, c) => {
+  const { fyo } = c;
+  const { token, credential } = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Ann' },
+    c.who
+  );
+  const enter = (key: string) =>
+    runInCompany(
+      {
+        id: 'main',
+        fyo: () => fyo,
+        approverToken: () => key,
+        agentToken: () => undefined,
+      },
+      () =>
+        told(async () =>
+          Promise.resolve(
+            authorizeCredential({ authorization: `Bearer ${token}` })
+          )
+        )
+    );
+  t.equal(await enter(TOKEN), 'accepted');
+  t.equal(await enter(OTHER_KEY), 'SIGN_IN_UNVERIFIED');
+  await revokeCredential(fyo, credential.id, c.who);
+  t.equal(await enter(TOKEN), 'APPROVER_TOKEN_INVALID');
+});
+
 withCompany('365: deciding and posting', async (t, c) => {
   const { fyo, lan, minh } = c;
   // Approved while it counted; then the row changes.
@@ -122,6 +168,8 @@ withCompany('365: deciding and posting', async (t, c) => {
   const a = await c.ask(first);
   await c.decide(a, lan);
   const waiting = await c.ask(await c.sale(200));
+  const no = await c.ask(await c.sale(250));
+  await c.decide(no, lan, 'reject');
   await unsign(c, lan);
 
   t.equal(
@@ -136,6 +184,9 @@ withCompany('365: deciding and posting', async (t, c) => {
     'not rejected either'
   );
 
+  t.equal((await c.view(no)).effectiveStatus, 'rejected', 'a rejection stays');
+  t.equal((await c.view(no)).lapsed, null);
+
   const seen = await c.view(a);
   t.equal(seen.effectiveStatus, 'lapsed', 'the approval reads as lapsed');
   t.equal(seen.lapsed.code, UNVERIFIED);
@@ -149,7 +200,9 @@ withCompany('365: deciding and posting', async (t, c) => {
   t.match(e.message, /Lan's sign-in/, 'the words name the person');
   t.match(e.message, /asked for again/, 'and what to do');
   t.doesNotMatch(e.message, /revoked before/, 'nobody was revoked');
+  t.doesNotMatch(e.message, /request_batch_approval/, 'asking comes later');
   t.notOk(await c.posted(first));
+  t.ok((await c.view(a)).lapsed.at, 'the lapse now has its time');
 
   const events = await fyo.db.getAllRaw('AgentApprovalEvent', {
     fields: ['kind', 'code'],
@@ -190,7 +243,20 @@ withCompany('365: a batch', async (t, c) => {
   const batch = await c.askAll(...names);
   await c.decideAll(batch.id, lan);
   const next = await c.askAll(await c.sale(300));
+  const other = [await c.sale(400), await c.sale(500)];
+  const second = await c.askAll(...other);
+  await c.decideAll(second.id, lan);
+  const third = await c.askAll(await c.sale(600));
+  await c.decideAll(third.id, lan);
+  await c.tool('submit_batch', { batchId: third.id });
   await unsign(c, lan);
+  const seen = async (id: string) =>
+    (await describeBatch(fyo, (await getBatch(fyo, id))!)) as Any;
+  t.equal((await seen(batch.id)).effectiveStatus, 'lapsed');
+  t.equal((await seen(batch.id)).lapsed.code, UNVERIFIED);
+  t.equal((await seen(batch.id)).lapsed.discarded.name, names[0]);
+  t.equal((await seen(third.id)).effectiveStatus, 'posted');
+  t.equal((await seen(third.id)).lapsed, null, 'posted before: it stays so');
   t.equal(
     await told(() => c.decideAll(next.id, lan)),
     'SIGN_IN_UNVERIFIED',
@@ -206,6 +272,16 @@ withCompany('365: a batch', async (t, c) => {
   t.equal(all.code, 'APPROVAL_REQUIRED', 'the whole batch');
   t.equal(all.details.lapseCode, UNVERIFIED);
   for (const name of names) t.notOk(await c.posted(name), `${name} not posted`);
+  await refusal(() => c.tool('submit_batch', { batchId: second.id }));
+  const kept = await fyo.db.getAllRaw('AgentApprovalEvent', {
+    fields: ['code', 'referenceName'],
+    filters: { approval: second.id, kind: 'lapsed' },
+  });
+  t.deepEqual(
+    kept,
+    [{ code: UNVERIFIED, referenceName: other[0] }],
+    'posting the whole batch writes it down too'
+  );
   const lapse = await lapseNow(fyo, {
     id: batch.id,
     status: 'approved',
@@ -217,6 +293,24 @@ withCompany('365: a batch', async (t, c) => {
     filters: { approval: batch.id, kind: 'lapsed' },
   });
   t.equal(events.length, 1);
+  t.notEqual((await c.askAll(...names)).id, batch.id, 'asked for again');
+});
+
+withCompany('365: it holds no draft', async (t, c) => {
+  const { fyo, lan } = c;
+  const [one, two] = [await c.sale(100), await c.sale(200)];
+  await c.decide(await c.ask(one), lan);
+  const batch = await c.askAll(two);
+  await c.decideAll(batch.id, lan);
+  const discard = (name: string) =>
+    c.tool('discard_draft', { schemaName: 'SalesInvoice', name });
+  for (const name of [one, two])
+    t.equal(await told(() => discard(name)), 'CONFLICT', 'approved: it holds');
+  await unsign(c, lan);
+  for (const name of [one, two]) {
+    await discard(name);
+    t.notOk(await fyo.db.exists('SalesInvoice', name), 'discarded');
+  }
 });
 
 withCompany('365: no passkey and no drafts for it', async (t, c) => {
