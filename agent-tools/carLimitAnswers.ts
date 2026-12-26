@@ -18,6 +18,8 @@ export interface AnsweredCar {
   line: string;
   /** Before VAT, in đồng. */
   price: string;
+  /** What is left of it after a debit note that came before the answer. */
+  left: string | null;
   answer: CarAnswer;
 }
 
@@ -74,6 +76,7 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     isObject(c) &&
     isText(c.line) &&
     isText(c.price) &&
+    (c.left === null || isText(c.left)) &&
     (CAR_ANSWERS as readonly unknown[]).includes(c.answer);
   if (cars !== null && !(Array.isArray(cars) && cars.every(known))) return null;
   if (

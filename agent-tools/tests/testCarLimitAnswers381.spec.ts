@@ -19,7 +19,7 @@ import { Any, closeAll, make } from './vatCompany287';
 
 const value = (more: Partial<CarLimitValue> = {}): CarLimitValue => ({
   bill: 'PINV-1001',
-  cars: [{ line: 'a', price: '2000000000', answer: 'limited' }],
+  cars: [{ line: 'a', price: '2000000000', left: null, answer: 'limited' }],
   basis: {
     lines: [
       { line: 'a', quantity: 1, price: '2000000000', tax: 'VAT-10-IN-TSCD' },

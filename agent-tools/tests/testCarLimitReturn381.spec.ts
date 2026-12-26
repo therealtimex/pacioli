@@ -1,0 +1,256 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 381: what the owner's answer about a car over the limit does to [25].
+ * Synthetic companies.
+ */
+import test from 'tape';
+import { withReturnReason } from 'tests/helpers';
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
+import { AnsweredCar, basisOf, CarLimitValue } from '../carLimitAnswers';
+import { overOf } from '../carLimitReturn';
+import { formatUnits } from '../decimal';
+import { invokeAgentTool } from '../invoke';
+import { dateFromISO } from '../money';
+import { assetBills } from '../vatCarBills';
+import { Any, closeAll, make } from './vatCompany287';
+
+const M = 1_000_000;
+const DATES = { fromDate: '2026-08-01', toDate: '2026-08-31' };
+const BILL = { place: 'bill', period: '2026-08' } as const;
+
+const company = async () => {
+  const c = await make(
+    'tt133',
+    { vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' } },
+    false
+  );
+  const { fyo } = c;
+  const buy = async (
+    lines: [price: number, quantity?: number][],
+    set: Any = {}
+  ) => {
+    const doc = fyo.doc.getNewDoc('PurchaseInvoice', {
+      party: 'NCC',
+      account: c.acc('331'),
+      date: dateFromISO('2026-08-05'),
+      items: lines.map(([price, quantity = 1]) => ({
+        item: 'Dịch vụ',
+        quantity,
+        rate: fyo.pesa(price * M),
+        tax: 'VAT-10-IN',
+        account: c.acc('2111'),
+      })),
+      ...set,
+    } as Any) as Any;
+    await doc.sync();
+    await doc.submit();
+    return doc;
+  };
+  /** A debit note for a part of the first line. */
+  const giveBack = async (bill: Any, part: number, date = '2026-08-20') => {
+    const note = withReturnReason(await bill.getReturnDoc()) as Any;
+    note.date = dateFromISO(date);
+    await note.items[0].set('quantity', -part);
+    await note.sync();
+    await note.submit();
+    return note;
+  };
+  /** As the owner's answer is stored: one car for each price. */
+  const answer = async (
+    bill: Any,
+    cars: (Partial<AnsweredCar> & { price: string })[] | null,
+    countsIn: CarLimitValue['countsIn'] = BILL,
+    basisRate: { rate?: string } = {}
+  ) => {
+    const list = await getVatInvoiceList(fyo, {
+      kind: 'purchase',
+      ...DATES,
+    } as Any);
+    const documents = await assetBills(fyo, list, []);
+    const full = (cars ?? []).map((car) => ({
+      line: bill.items[0].name,
+      left: null,
+      answer: 'limited' as const,
+      ...car,
+    }));
+    const rate = list.vndFrom?.documents.find(
+      (d: Any) => d.referenceName === bill.name
+    );
+    const over = overOf(
+      full,
+      documents.find((d) => d.document === bill.name)
+    )!;
+    const value: CarLimitValue = {
+      bill: bill.name,
+      cars: cars && full,
+      basis: basisOf(
+        bill.name,
+        documents,
+        rate
+          ? { rate: rate.rate, source: rate.source ?? rate.basis, ...basisRate }
+          : null
+      ),
+      amount: formatUnits(over),
+      countsIn,
+      dealtWith: null,
+    };
+    await fyo.doc
+      .getNewDoc('FctReturnChoice', {
+        choice: 'carLimit',
+        year: '2026',
+        value: JSON.stringify(value),
+        approverId: 'Chủ',
+        reason: 'test',
+      } as Any)
+      .sync();
+    return Number(value.amount) / M;
+  };
+  const read = async (period = '2026-08') => {
+    const ret = (await invokeAgentTool(fyo, 'get_vat_return', { period }))
+      .result as Any;
+    const line = (id: string) =>
+      Number(ret.indicators.find((x: Any) => x.id === id).value) / M;
+    return {
+      ret,
+      lines: ['23', '24', '25', '36', '40', '41', '43'].map(line),
+      codes: ret.issues
+        .map((i: Any) => i.code)
+        .filter((x: string) => /CAR/.test(x)) as string[],
+      issue: (code: string) => ret.issues.find((i: Any) => i.code === code),
+    };
+  };
+  return { ...c, buy, giveBack, answer, read };
+};
+const price = (millions: number) => String(millions * M);
+const ALL = [2000, 200, 200, -200, 0, 200, 200];
+
+test('issue 381: the amount comes off [25] in the bill’s period', async (t) => {
+  const c = await company();
+  const bill = await c.buy([[2000]]);
+  const before = await c.read();
+  t.deepEqual(before.lines, ALL);
+  t.deepEqual(before.codes, ['BILLS_CAR_LIMIT'], 'asked');
+  t.notOk('carLimit' in before.ret, 'nothing new without an answer');
+
+  t.equal(await c.answer(bill, [{ price: price(2000) }]), 40);
+  const now = await c.read();
+  t.deepEqual(now.lines, [2000, 200, 160, -160, 0, 160, 160]);
+  t.deepEqual(now.codes, ['CAR_LIMIT_APPLIED'], 'not asked again');
+  t.match(now.issue('CAR_LIMIT_APPLIED').message, /Don't enter it in \[37\]/);
+  t.deepEqual(now.issue('CAR_LIMIT_APPLIED').documents, [bill.name]);
+  const [said] = now.ret.carLimit;
+  t.equal(said.bill, bill.name);
+  t.ok(said.applied && !said.askAgain);
+  t.equal(said.answeredBy, 'Chủ');
+  t.deepEqual(
+    now.ret.ledger.inputVat,
+    before.ret.ledger.inputVat,
+    '[24] ties with the books as before'
+  );
+  t.deepEqual((await c.read('2026-Q3')).lines, now.lines, 'in the quarter too');
+  t.notOk('carLimit' in (await c.read('2026-09')).ret, 'not in another month');
+
+  await c.answer(bill, null);
+  t.deepEqual((await c.read()).ret, before.ret, 'taken back: as before');
+});
+
+test('issue 381: which cars the limit takes something from', async (t) => {
+  const c = await company();
+  const two = await c.buy([[2000, 2]]);
+  const one = await c.buy([[1600]]);
+  t.equal(
+    await c.answer(two, [{ price: price(1500) }, { price: price(2500) }]),
+    90,
+    'each alone: nothing for the one under the limit'
+  );
+  t.equal(await c.answer(one, [{ price: price(1600) }]), 0);
+  const both = await c.read();
+  t.equal(both.lines[1], 560);
+  t.equal(both.lines[2], 470);
+  t.deepEqual(both.issue('CAR_LIMIT_APPLIED').documents, [two.name]);
+  t.equal(both.ret.carLimit.length, 2);
+
+  await c.answer(two, [
+    { price: price(2000), answer: 'notSuchCar' },
+    { price: price(2000), answer: 'transportTourismHotel' },
+  ]);
+  const none = await c.read();
+  t.equal(none.lines[2], 560, 'all of it can be deducted');
+  t.deepEqual(none.codes, [], 'and nothing is asked or said');
+});
+
+test('issue 381: a return that is filed stays as it was', async (t) => {
+  const c = await company();
+  const bill = await c.buy([[2000]]);
+  await c.answer(bill, [{ price: price(2000) }], {
+    place: 'found',
+    period: '2026-10',
+  });
+  const found = await c.read();
+  t.deepEqual(found.lines, ALL);
+  t.deepEqual(found.codes, ['CAR_LIMIT_ELSEWHERE']);
+  t.match(
+    found.issue('CAR_LIMIT_ELSEWHERE').message,
+    /return for 2026-10, normally in \[37\]/
+  );
+  await c.answer(bill, [{ price: price(2000) }], {
+    place: 'split',
+    period: null,
+  });
+  const split = await c.read();
+  t.deepEqual(split.lines, ALL);
+  t.match(split.issue('CAR_LIMIT_ELSEWHERE').message, /ask the accountant/);
+});
+
+test('issue 381: a debit note in the bill’s own period', async (t) => {
+  const c = await company();
+  const bill = await c.buy([[2000]]);
+  await c.answer(bill, [{ price: price(2000) }]);
+  await c.giveBack(bill, 0.15);
+  const asked = await c.read();
+  t.equal(asked.lines[2], 170, 'the answer no longer counts');
+  t.deepEqual(asked.codes, ['BILLS_CAR_LIMIT', 'CAR_LIMIT_ASK_AGAIN']);
+  const { lines, message } = asked.issue('CAR_LIMIT_ASK_AGAIN');
+  t.deepEqual(
+    lines.map((l: Any) => [l.id, Number(l.before) / M, Number(l.now) / M]),
+    [['25', 130, 170]],
+    'and it says so'
+  );
+  t.match(message, /answer again before this return is filed/);
+
+  t.equal(
+    await c.answer(bill, [{ price: price(2000), left: price(1700) }]),
+    10,
+    'on what is left of the price'
+  );
+  const again = await c.read();
+  t.equal(again.lines[1], 170);
+  t.equal(again.lines[2], 160);
+  t.deepEqual(again.codes, ['CAR_LIMIT_APPLIED']);
+});
+
+test('issue 381: a bill in another currency', async (t) => {
+  const c = await company();
+  await c.fyo.doc
+    .getNewDoc('Party', {
+      name: 'Abroad',
+      role: 'Supplier',
+      defaultAccount: c.acc('331'),
+      currency: 'USD',
+    } as Any)
+    .sync();
+  const bill = await c.buy([[0.08]], {
+    party: 'Abroad',
+    currency: 'USD',
+    exchangeRate: 25_000,
+  });
+  t.equal(await c.answer(bill, [{ price: price(2000) }]), 40);
+  const now = await c.read();
+  t.equal(now.lines[2], 160);
+  t.deepEqual(now.codes, ['CAR_LIMIT_APPLIED']);
+});
+
+test('issue 381: closes', async (t) => {
+  await closeAll();
+  t.pass('closed');
+});

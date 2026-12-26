@@ -46,6 +46,7 @@ import { returnDeadline } from '../returnDeadline';
 import { vatNotByBank } from '../notByBank';
 import type { Fyo } from 'fyo';
 import { MICRO_GROUPS } from 'regional/vnMicro';
+import { ModelNameEnum } from 'models/types';
 import { organizationTypeOn } from 'models/organizationType';
 import { dayBefore, vatMethodOn } from 'models/vatMethod';
 import { microSpans } from '../books/microSpans';
@@ -99,7 +100,9 @@ import {
   was22Words,
 } from '../vatReturnChanges';
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
-import { carBills, carBillsIssue } from '../vatCarBills';
+import { carLimitAnswers } from '../carLimitAnswers';
+import { carLimitIssues, carLimitsOn } from '../carLimitReturn';
+import { assetBills, carBills, carBillsIssue } from '../vatCarBills';
 import {
   carriedInIssues,
   contractorsIn22,
@@ -301,7 +304,8 @@ function returnFigures(
     | 'v42'
     | 'fctBase'
     | 'fctVat'
-    | 'contractorVat',
+    | 'contractorVat'
+    | 'carLimit',
     Units
   >
 ) {
@@ -313,7 +317,8 @@ function returnFigures(
   // Issue 287: VAT that is in the cost can't be deducted.
   // Issue 298: a contractor's is deducted as withheld, not as billed too.
   const v24 = deductibleVat(purchases) - st.contractorVat + st.fctVat;
-  const v25 = v24;
+  // Issue 381: a car's VAT over the limit is in [24] only.
+  const v25 = v24 - st.carLimit;
   const tenAndEight = sum(sales, ['10', '8']);
   const five = sum(sales, ['5']);
   const v26 = sum(sales, ['KCT']).net;
@@ -1198,6 +1203,22 @@ export const getVatReturnTool: ReadTool = {
     // Issue 298: the contractors' bills add no VAT of their own.
     const inUse = contractorsInUse(setup.terms, fctNamed, fctList);
     const theirs = contractorBills(purchases, inUse);
+    // Issue 381: by the owner's answers; nothing is read without one.
+    const carAnswers = await carLimitAnswers(fyo);
+    const carLimits = carAnswers.size
+      ? carLimitsOn(
+          await assetBills(fyo, purchases, theirs.left),
+          carAnswers,
+          (bill) => {
+            const d = purchases.vndFrom?.documents.find(
+              (x) =>
+                x.referenceType === ModelNameEnum.PurchaseInvoice &&
+                x.referenceName === bill
+            );
+            return d ? { rate: d.rate, source: d.source ?? d.basis } : null;
+          }
+        )
+      : null;
     const stated0 = {
       v22,
       v37: st[37] ?? ZERO,
@@ -1208,6 +1229,7 @@ export const getVatReturnTool: ReadTool = {
       fctBase,
       fctVat,
       contractorVat: theirs.total,
+      carLimit: carLimits?.off ?? ZERO,
     };
     const figures = returnFigures(purchases, sales, stated0);
     const { v23, v24, v25 } = figures;
@@ -1372,7 +1394,12 @@ export const getVatReturnTool: ReadTool = {
         '25',
         'Thuế GTGT của hàng hóa, dịch vụ mua vào được khấu trừ kỳ này',
         v25,
-        fctPart(fctVat)
+        {
+          ...fctPart(fctVat),
+          ...(carLimits?.off
+            ? { formula: '[24] less carLimit', carLimit: money(carLimits.off) }
+            : {}),
+        }
       ),
       line('26', 'Hàng hóa, dịch vụ bán ra không chịu thuế GTGT', v26),
       line('27', 'Hàng hóa, dịch vụ bán ra chịu thuế GTGT', v27, {
@@ -1561,10 +1588,16 @@ export const getVatReturnTool: ReadTool = {
       ))
     );
     // Issue 381: asked, never recomputed.
+    const answered = new Set(
+      carLimits?.bills.filter((b) => !b.askAgain).map((b) => b.bill)
+    );
     const cars = carBillsIssue(
-      await carBills(fyo, purchases, theirs.left, money)
+      (await carBills(fyo, purchases, theirs.left, money)).filter(
+        (b) => !answered.has(b.invoice)
+      )
     );
     if (cars) issues.push({ ...cars });
+    if (carLimits) issues.push(...carLimitIssues(carLimits, v24, money));
     // Issue 298: and what earlier versions showed with that VAT deducted.
     const ofContractors = issues.filter((i) =>
       ['CONTRACTOR_BILL_VAT', 'CONTRACTOR_VAT_INVOICE'].includes(String(i.code))
@@ -1999,6 +2032,8 @@ export const getVatReturnTool: ReadTool = {
         : {}),
       // Issue 289: the company's own sales templates, counted by their rate.
       ...(ownTemplates.length ? { ownTemplates } : {}),
+      // Issue 381: the owner's answers about cars on this return's bills.
+      ...(carLimits?.bills.length ? { carLimit: carLimits.bills } : {}),
       ...(changes ? { changes } : {}),
       // Issue 298: named, taken off or on other terms since it was due.
       ...(contractorChanges ? { contractorChanges } : {}),
