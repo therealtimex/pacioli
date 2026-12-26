@@ -21,6 +21,7 @@ import {
   isMonthEnd,
 } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
+import { companyToday } from 'models/companyTimeZone';
 import {
   AccountReconciliation,
   LapsedEntry,
@@ -178,17 +179,25 @@ const createInput = s.object({
   ),
 });
 
-async function assetOut(fyo: Fyo, name: string, asOf?: string) {
-  const register = await registeredAssets(fyo, asOf ?? '9999-12-31');
+/**
+ * An asset as the register has it today; one brought in at a later opening, as
+ * at that day, since the register doesn't have it before.
+ */
+async function assetOut(fyo: Fyo, name: string) {
+  const asset = (await fixedAssets(fyo)).find((a) => a.name === name);
+  const today = await companyToday(fyo);
+  const opening = asset?.openingDate ?? '';
+  const asOf = opening > today ? opening : today;
+  const register = await registeredAssets(fyo, asOf);
   const line = register.lines.find((l) => l.asset === name);
-  return line ? registerLine(line) : null;
+  return line ? { asOf, ...registerLine(line) } : null;
 }
 
 export const createFixedAssetTool: WriteTool = {
   name: 'create_fixed_asset',
   kind: 'write',
   description:
-    'Add an asset to the fixed asset register (#37): code, name, in-service date, cost, residual value, useful life in months, straight-line, and its asset, accumulated depreciation and depreciation expense accounts. Master data: posts nothing (its purchase is posted as usual, e.g. a purchase invoice whose line is on the asset account). Depreciation is drafted by create_draft_depreciation, disposal by create_draft_asset_disposal. The first month follows the region unless firstMonthRule is given. An asset whose depreciation so far is already in the ledger (booked before it was registered, e.g. by hand) is brought in part-way: openingDate (a month end), openingAccumulatedDepreciation and remainingLifeMonths; nothing is posted, the register ties from that date, and the next create_draft_depreciation continues from it. Refused (BUSINESS_RULE_VIOLATION, assetCode OPENING_NOT_IN_LEDGER) when the asset or accumulated depreciation account in the ledger does not already hold it as at openingDate. An existing code: CONFLICT.',
+    'Add an asset to the fixed asset register (#37): code, name, in-service date, cost, residual value, useful life in months, straight-line, and its asset, accumulated depreciation and depreciation expense accounts. Master data: posts nothing (its purchase is posted as usual, e.g. a purchase invoice whose line is on the asset account). Depreciation is drafted by create_draft_depreciation, disposal by create_draft_asset_disposal. The first month follows the region unless firstMonthRule is given. An asset whose depreciation so far is already in the ledger (booked before it was registered, e.g. by hand) is brought in part-way: openingDate (a month end), openingAccumulatedDepreciation and remainingLifeMonths; nothing is posted, the register ties from that date, and the next create_draft_depreciation continues from it. Refused (BUSINESS_RULE_VIOLATION, assetCode OPENING_NOT_IN_LEDGER) when the asset or accumulated depreciation account in the ledger does not already hold it as at openingDate. An existing code: CONFLICT. The answer is the asset in the register as at `asOf`, today (a later openingDate: that day); scheduledToDate is its depreciation by the schedule up to then, not over its whole life.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
