@@ -235,9 +235,10 @@ test('309: a viewer, no comparison, a failure', async (t) => {
 });
 
 test('309: in each language, with all it needs', async (t) => {
+  const other = { ...OLD_BOOKS_DIFFERS, changedSince: ['other' as const] };
   for (const { code } of LANGUAGES) {
     const page = await section(
-      oldBooksOf(OLD_BOOKS_DIFFERS, OLD_BOOKS_ROUNDED),
+      oldBooksOf(OLD_BOOKS_DIFFERS, OLD_BOOKS_ROUNDED, other),
       { lang: code }
     );
     const text = flat(page.root);

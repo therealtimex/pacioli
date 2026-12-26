@@ -68,7 +68,10 @@ const block = computed(() =>
   )
 );
 const changed = (x: OldBooksHead) =>
-  x.changedSince.map((k) => t(`oldBooks.changed.${k}`)).join(', ');
+  x.changedSince
+    // No key ends in `.other`: that is a plural form.
+    .map((k) => t(`oldBooks.changed.${k === 'other' ? 'else' : k}`))
+    .join(', ');
 
 async function open(id: string) {
   chosen.value = id;

@@ -362,11 +362,14 @@ for (const how of ['reload', 'sign-in'] as const) {
     test(`ui r143 1b: the trial balance, opened (${route}) on ${how}: one read`, async (t) => {
       const arrive = opening(how);
       const reads: Any[] = [];
+      let oldBooksReads = 0;
       const page = await mountPage(path.join(pages, 'TrialBalance.vue'), {
         route,
         mocks: apiMocks({
           view: async (_tk: string, name: string, q: Any = {}) => {
-            reads.push([name, q.from, q.to]);
+            // Issue 309: the section under it, whatever the period.
+            if (name === 'old-books') oldBooksReads++;
+            else reads.push([name, q.from, q.to]);
             return {};
           },
         }),
@@ -383,6 +386,7 @@ for (const how of ['reload', 'sign-in'] as const) {
           ],
           'one read, of its period (was: 3, one more as the zone and the company arrived)'
         );
+        t.equal(oldBooksReads, 1, 'and the comparisons once');
       } finally {
         page.unmount();
       }

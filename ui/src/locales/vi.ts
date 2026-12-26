@@ -2266,7 +2266,7 @@ export default language({
       'có bút toán bị hủy',
     'oldBooks.changed.accounts':
       'tài khoản đã thay đổi',
-    'oldBooks.changed.other':
+    'oldBooks.changed.else':
       'thay đổi khác',
     'oldBooks.again':
       'Đối chiếu lại',

@@ -740,12 +740,18 @@ test('ui r142 3: leaving a report page reads nothing more; a new period on it st
     // issue 235 round 4: the VAT page also reads how often VAT is filed,
     // once on opening; counted apart from the return's reads.
     let filingReads = 0;
+    // Issue 309: so does the section under the trial balance.
+    let oldBooksReads = 0;
     const page = await mountPage(path.join(pages, file), {
       route: from,
       mocks: apiMocks({
         view: async (_tk: string, route: string, q: Any = {}) => {
           if (route === 'tax-filing') {
             filingReads++;
+            return {};
+          }
+          if (route === 'old-books') {
+            oldBooksReads++;
             return {};
           }
           reads.push([route, JSON.stringify(q)]);
@@ -764,6 +770,11 @@ test('ui r142 3: leaving a report page reads nothing more; a new period on it st
       reads.length,
       2,
       `${name}: leaving reads nothing more (was: the default period, a read nobody made)`
+    );
+    t.equal(
+      oldBooksReads,
+      name === 'trial-balance' ? 1 : 0,
+      `${name}: the comparisons once, whatever the period`
     );
     t.equal(
       filingReads,

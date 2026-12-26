@@ -2509,7 +2509,7 @@ export default language({
       'coś anulowano',
     'oldBooks.changed.accounts':
       'zmieniono konta',
-    'oldBooks.changed.other':
+    'oldBooks.changed.else':
       'inne zmiany',
     'oldBooks.again':
       'Porównaj ponownie',

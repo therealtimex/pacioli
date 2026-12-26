@@ -2337,7 +2337,7 @@ export default language({
       'something was cancelled',
     'oldBooks.changed.accounts':
       'accounts were changed',
-    'oldBooks.changed.other':
+    'oldBooks.changed.else':
       'other changes',
     'oldBooks.again':
       'Compare again',
