@@ -121,6 +121,23 @@ const CAME_BACK: CitReturn = {
   ],
 };
 
+/** Issue 277: agent-tools/earlierLosses.ts. */
+const EARLIER_LOSSES: CitReturn = {
+  ...CIT_RETURN_PAYABLE,
+  issues: [
+    ...CIT_RETURN_PAYABLE.issues,
+    {
+      code: 'CIT_EARLIER_LOSSES',
+      message: '',
+      words: {
+        en: 'Your books show a loss from earlier years: 120,000,000 đồng on 4211 on 1 January. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not this amount.',
+        vi: 'Sổ sách còn lỗ của các năm trước: 120.000.000 đồng trên 4211 vào ngày 01/01. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển bao nhiêu ([C3a], phụ lục 03-2). Số được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số tiền này.',
+        pl: 'W księgach jest strata z lat ubiegłych: 120 000 000 đồng na 4211 na 1 stycznia. Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, ile można jeszcze odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie ta kwota.',
+      },
+    },
+  ],
+};
+
 export default defineEntry({
   id: 'cit-return-sheet',
   title: 'CIT return (03/TNDN)',
@@ -140,6 +157,12 @@ export default defineEntry({
       kind: 'default',
       label: 'A profit, a fine not deductible, still to pay; the rate check',
       render: () => sheet(CIT_RETURN_PAYABLE),
+    },
+    {
+      id: 'earlier-losses',
+      kind: 'other',
+      label: 'A loss of earlier years in the books',
+      render: () => sheet(EARLIER_LOSSES),
     },
     {
       id: 'came-back',

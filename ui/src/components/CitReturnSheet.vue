@@ -16,6 +16,8 @@ import { markLink } from '../lib/relatedParties';
 import { relatedYearLink } from '../lib/relatedYear';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
+import { wordsIn } from '../lib/household';
+import type { Words3 } from '../lib/household';
 import { hasNotByBank } from '../lib/notByBank';
 import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
@@ -46,6 +48,7 @@ import WrongAmountsNotice from './WrongAmountsNotice.vue';
 import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import Notice from './ui/Notice.vue';
 import TaxDueLine from './TaxDueLine.vue';
 import { accountCode } from '../lib/vatReturn';
 
@@ -135,10 +138,16 @@ function provisionalWords(i: CitReturnIssue) {
  */
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
 );
+/** Issue 277: losses of earlier years in the books, said with the result. */
+const earlierLosses = computed(() => {
+  const words = props.ret.issues.find((i) => i.code === 'CIT_EARLIER_LOSSES')
+    ?.words as Words3 | undefined;
+  return words ? wordsIn(words, session.lang) : '';
+});
 /** Issue 301: bills with a part in another year's costs, said above. */
 const lateBills = computed(
   () =>
@@ -292,6 +301,12 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
     </p>
 
+    <Notice
+      v-if="earlierLosses && !comparison"
+      level="attention"
+      data-test="cit-return-earlier-losses"
+      >{{ earlierLosses }}</Notice
+    >
     <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
     <WrongAmountsNotice v-if="wrongAmounts" :list="wrongAmounts" />
     <CitExchangeOmission
