@@ -44,6 +44,8 @@ export function returnedWords(
     target: string;
     /** The account less what its schedules expect, over all dates. */
     differs: Money;
+    /** Issue 320: what to do, when others on the account were touched too. */
+    hand: PageWords | null;
     /** It differs by exactly what is booked too much: nothing taken back. */
     untouched: boolean;
     /** The most it was ahead of its months at a month's end since then. */
@@ -160,6 +162,12 @@ export function returnedWords(
           x.left
         )}, które zostaje po uwzględnieniu ${zwrotu} ${list}, więc nic nie jest dla niego przygotowywane.`,
       };
+      if (x.hand)
+        return {
+          en: said.en + x.hand.en,
+          vi: said.vi + x.hand.vi,
+          pl: said.pl + x.hand.pl,
+        };
       if (x.differs.isZero())
         return {
           en: `${said.en} ${x.account} already agrees with the schedules, so there is nothing to correct.`,
@@ -377,8 +385,16 @@ export function stillPostedWords(
   account: string,
   entries: string,
   posted: Money,
-  differs: Money
+  differs: Money,
+  /** Issue 320: what to do, when others on the account were touched too. */
+  hand: PageWords | null = null
 ): PageWords {
+  if (hand)
+    return {
+      en: ` Its allocations ${entries} are still posted.${hand.en}`,
+      vi: ` Các bút toán phân bổ ${entries} vẫn còn trên sổ.${hand.vi}`,
+      pl: ` Jego rozliczenia ${entries} są nadal zaksięgowane.${hand.pl}`,
+    };
   if (differs.isZero())
     return {
       en: ` Its allocations ${entries} stay posted. ${account} already agrees with the other schedules, so there is nothing to correct.`,

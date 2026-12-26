@@ -23,7 +23,7 @@ type Raw = Record<string, unknown>;
 type Language = 'en' | 'vi' | 'pl';
 const LANGUAGES: Language[] = ['en', 'vi', 'pl'];
 
-const inEach = (f: (l: Language) => string): PageWords => {
+export const inEach = (f: (l: Language) => string): PageWords => {
   const [en, vi, pl] = LANGUAGES.map(f);
   return { en, vi, pl };
 };

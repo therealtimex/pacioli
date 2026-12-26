@@ -105,6 +105,11 @@ import {
   sourcesWithReturns,
   spreadAfterReturns,
 } from './sourceReturns';
+import {
+  differsForOne,
+  takenBackByHand,
+  takenBackWords,
+} from './takenBackByHand';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import {
@@ -416,11 +421,11 @@ export interface CancelledSource {
 async function accountDiffers(
   fyo: Fyo,
   account: string,
-  kind: AllocationKind
+  schedules: ScheduleRow[]
 ): Promise<Money> {
   let left = fyo.pesa(0);
-  for (const s of await allocationSchedules(fyo)) {
-    if (s.balanceAccount !== account || s.sourceCancelled) continue;
+  for (const s of schedules) {
+    if (s.sourceCancelled) continue;
     if (s.returns?.stopped) continue;
     const { posted } = await bookedFor(fyo, s);
     const rest = (s.returns ? leftAt(fyo, s.returns) : s.total).sub(posted);
@@ -429,7 +434,32 @@ async function accountDiffers(
     if (!changed || rest.isPositive()) left = left.add(rest);
   }
   const net = await balanceWithBookStart(fyo, account, '9999-12-31');
-  return (kind === 'Deferred Revenue' ? net.neg() : net).sub(left);
+  const deferred = schedules[0].kind === 'Deferred Revenue';
+  return (deferred ? net.neg() : net).sub(left);
+}
+
+/**
+ * How far the account is from its schedules on account of `s`, and what to
+ * say when others on it were touched too (issue 320); `document`: what an
+ * entry that corrects it would be linked to.
+ */
+async function differsFor(
+  fyo: Fyo,
+  s: ScheduleRow,
+  document: string
+): Promise<{ differs: Money; hand: PageWords | null; settled: boolean }> {
+  const on = (await allocationSchedules(fyo)).filter(
+    (x) => x.balanceAccount === s.balanceAccount
+  );
+  const all = await accountDiffers(fyo, s.balanceAccount, on);
+  const back = await takenBackByHand(fyo, s.balanceAccount, on, all);
+  if (!back) return { differs: all, hand: null, settled: all.isZero() };
+  const differs = differsForOne(fyo, back, s.name);
+  return {
+    differs,
+    hand: takenBackWords(fyo, back, s, document),
+    settled: differs.isZero(),
+  };
 }
 
 async function cancelledSource(
@@ -441,12 +471,10 @@ async function cancelledSource(
   // Taken back in full, at whatever date: nothing is left to cancel.
   const all = asOf ? (await bookedFor(fyo, s)).posted : b.posted;
   const posted = all.isZero() ? '' : b.postedEntries.join(', ');
-  const differs = posted
-    ? await accountDiffers(fyo, s.balanceAccount, s.kind)
-    : fyo.pesa(0);
-  const postedEntries = differs.isZero() ? [] : b.postedEntries;
-  const stillPosted = posted
-    ? stillPostedWords(fyo, s.balanceAccount, posted, all, differs)
+  const by = posted ? await differsFor(fyo, s, s.sourceName) : null;
+  const postedEntries = !by || by.settled ? [] : b.postedEntries;
+  const stillPosted = by
+    ? stillPostedWords(fyo, s.balanceAccount, posted, all, by.differs, by.hand)
     : { en: '', vi: '', pl: '' };
   const drafts = b.draftEntries.join(', ');
   const several = b.draftEntries.length > 1;
@@ -578,10 +606,11 @@ async function returnedSource(
   const partly = state === 'reduced';
   const most = partly ? [...since].map(aheadOn).reduce(largest, zero) : zero;
   const ahead = partly ? largest(aheadOn(day), zero) : zero;
-  const differs =
+  const by =
     state === 'too-much-booked' || most.isPositive()
-      ? await accountDiffers(fyo, s.balanceAccount, s.kind)
-      : zero;
+      ? await differsFor(fyo, s, returns[returns.length - 1].name)
+      : null;
+  const differs = by?.differs ?? zero;
   const aboveInAll = sum(entries.filter((x) => x.submitted)).sub(
     leftAt(fyo, e)
   );
@@ -619,6 +648,7 @@ async function returnedSource(
       account: s.balanceAccount,
       target: s.targetAccount,
       differs,
+      hand: by?.hand ?? null,
       untouched: differs.eq(aboveInAll.neg()),
       most,
       ahead,

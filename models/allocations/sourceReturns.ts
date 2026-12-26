@@ -95,7 +95,12 @@ export interface SourceOnAccount {
 export async function sourcesWithReturns(
   fyo: Fyo,
   type: string,
-  names: string[]
+  names: string[],
+  /**
+   * Issue 320: only the returns entered before then (ms), by their first row
+   * on the account: a document's rows can be some milliseconds apart.
+   */
+  before = Infinity
 ): Promise<
   Map<string, (prepaid: boolean, account: string) => SourceOnAccount>
 > {
@@ -150,7 +155,12 @@ export async function sourcesWithReturns(
           .filter(
             (r) =>
               String(r.returnAgainst) === source &&
-              rowsOf(r.name).some((l) => l.account === account)
+              rowsOf(r.name).some((l) => l.account === account) &&
+              Math.min(
+                ...rowsOf(r.name)
+                  .filter((l) => l.account === account)
+                  .map((l) => ms(l.created))
+              ) < before
           )
           .map((r) => ({
             name: String(r.name),
@@ -171,7 +181,9 @@ export async function sourcesWithReturns(
 /** Each schedule's effect; one whose source has no return isn't in it. */
 export async function returnEffects(
   fyo: Fyo,
-  schedules: ReturnableSchedule[]
+  schedules: ReturnableSchedule[],
+  /** Issue 320: as it stood then (ms), of the schedules made by then. */
+  before = Infinity
 ): Promise<Map<string, ReturnEffect>> {
   const out = new Map<string, ReturnEffect>();
   for (const type of INVOICES) {
@@ -179,7 +191,8 @@ export async function returnEffects(
     const sources = await sourcesWithReturns(
       fyo,
       type,
-      mine.map((s) => s.sourceName)
+      mine.map((s) => s.sourceName),
+      before
     );
     for (const s of mine) {
       const source = sources.get(s.sourceName);
