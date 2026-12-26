@@ -6,6 +6,7 @@
  *
  * 1. The owner's key was replaced: today's key verifies no version.
  * 2. The company file is older than the rules Pacioli last ran with.
+ * 3. The file came to another computer: nothing there says what rules it had.
  */
 import fs from 'fs';
 import { storedTimeZone } from 'models/companyTimeZone';
@@ -186,6 +187,45 @@ test('360: a file older than the rules: another change doesn’t confirm it', as
     await rules('70', await from()),
     'EXECUTION_ERROR RULES_COPY_NOT_WRITTEN'
   );
+});
+
+test('360: on another computer: another change doesn’t confirm the rules', async (t) => {
+  const here = () =>
+    inCompany(
+      async () =>
+        ((await approvalRules(companyFyo()!)) as Any).confirmedHere as boolean
+    );
+  const elsewhere = async () => {
+    await running?.close();
+    running = null;
+    if (fs.existsSync(KEPT)) fs.renameSync(KEPT, `${KEPT}.${Date.now()}`);
+    await start(KEYS[0]);
+  };
+  if (fs.existsSync(`${KEPT}.tmp`)) fs.rmdirSync(`${KEPT}.tmp`);
+  await elsewhere();
+  t.match(await state(), /^inForce /, 'they apply');
+  t.equal(await here(), false, 'and the owner is asked to look once');
+  t.equal(await zone('Asia/Dhaka'), '200');
+  t.equal(await here(), false, 'still asked');
+  t.notOk(fs.existsSync(KEPT), 'nothing is kept');
+  await start(KEYS[0]);
+  t.equal(await here(), false, 'after a restart too');
+
+  const was = await state();
+  t.equal(
+    await signedChange('/api/approvals/rules/confirm-here', {
+      shown: await from(),
+    }),
+    '200'
+  );
+  t.equal(await here(), true, 'the owner’s own look');
+  t.equal(await state(), was, 'it is the same version');
+  t.ok(fs.existsSync(KEPT), 'kept beside the file');
+
+  await elsewhere();
+  t.equal(await here(), false);
+  t.equal(await rules('80', await from()), '200');
+  t.equal(await here(), true, 'or the owner saves rules');
 });
 
 test('teardown', async (t) => {

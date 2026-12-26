@@ -18,7 +18,7 @@ import { DocValueMap } from 'fyo/core/types';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { SignedOnDevice } from './approvalRules';
-import { approvalRules, keepConfirmed } from './approvalRules';
+import { CONFIRM_APPROVAL_RULES, keepConfirmed } from './approvalRules';
 import type { ApproverWho } from './approverHttp';
 import { credentialOf } from './approverHttp';
 import { AgentToolError } from './errors';
@@ -476,10 +476,8 @@ export async function finishChange(
 ): Promise<Answer> {
   const { fyo } = here;
   return inOneTurn(async () => {
-    // The rules wait for the owner's own look: today's key verifies none, or
-    // the file is older than they are. Only a confirmation of them ends that.
-    const rulesWait = (await approvalRules(fyo)).state === 'unverified';
     let rulesSigned = false;
+    let rulesConfirmed = false;
     const done = await changes
       .finish(here, ceremony, answer, async ({ statement, columns }) => {
         const row = await waitingRow(
@@ -521,6 +519,8 @@ export async function finishChange(
         if (statement.does) assertSame(does, statement.does);
         // A version of the rules was signed, and none was made.
         if (statement.payloadHash) assertSame(rulesSigned, true);
+        // On another computer the version stays as it is, so none is signed.
+        rulesConfirmed = does.some((d) => d.action === CONFIRM_APPROVAL_RULES);
         // Last, so that the request's own actions are numbered as when tried.
         await recordApproverAction(fyo, {
           action: 'passkey_change',
@@ -537,8 +537,11 @@ export async function finishChange(
         if (error instanceof Refused) return error.answer;
         throw error;
       });
-    // Within the transaction the copy beside the file couldn't be written.
-    if (done.status < 400 && (rulesSigned || !rulesWait))
+    // Within the transaction the copy beside the file couldn't be written. Only
+    // where the owner saved or confirmed the rules: while the file is older than
+    // they are, no version verifies, or they came to another computer, any
+    // other change would confirm them without a word.
+    if (done.status < 400 && (rulesSigned || rulesConfirmed))
       await keepConfirmed(fyo);
     return done;
   });
