@@ -3769,12 +3769,13 @@ async function receiptDiscountsIn(
       continue;
     }
     if (mayRest(i)) {
-      const { averageRest } = await withPendingStockEntries(
-        fyo,
-        [...pending],
-        () => withReceiptDiscount(fyo, i)
+      // One that can't post has none: the batch opens and says why.
+      const { value } = await orRefusal(() =>
+        withPendingStockEntries(fyo, [...pending], () =>
+          withReceiptDiscount(fyo, i)
+        )
       );
-      if (averageRest) out.set(i.id, { averageRest });
+      if (value?.averageRest) out.set(i.id, { averageRest: value.averageRest });
     }
     if (
       i.consumedAt ||
@@ -3786,11 +3787,12 @@ async function receiptDiscountsIn(
       loadProjected(fyo, i.schemaName, i.name)
     );
     if (doc.submitted || doc.cancelled) continue;
-    pending.push(
-      ...(await withPendingStockEntries(fyo, [...pending], () =>
+    const { value: moves } = await orRefusal(() =>
+      withPendingStockEntries(fyo, [...pending], () =>
         pendingStockEntriesOf(doc)
-      ))
+      )
     );
+    pending.push(...(moves ?? []));
   }
   return out;
 }

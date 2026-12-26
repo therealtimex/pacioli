@@ -71,9 +71,12 @@ for (const method of METHODS)
         ...ALL.filter((_, i) => i % every === mod),
       ].filter(
         (s) =>
-          // Known, and named by Month end: with a discount, goods that go back
-          // until none are left leave a part of it on 1561.
-          kind !== 'tt133' || UNITS - s.sold + s.back > s.returned
+          // Known, and named by Month end: first in, first out, with a
+          // discount, goods that go back until none are left leave a part of
+          // it on 1561. At average cost not since issue 404.
+          kind !== 'tt133' ||
+          method !== 'FIFO' ||
+          UNITS - s.sold + s.back > s.returned
       );
       for (const [i, s] of mine.entries()) {
         // A new company now and then: a short stock ledger is read fast.

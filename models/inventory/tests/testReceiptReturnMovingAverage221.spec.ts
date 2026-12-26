@@ -237,9 +237,11 @@ test('moving average: the invoice found the lot gone (h = 0), the return still g
     { party: 'NCC B', date: day('2026-02-01') },
     row(10)
   );
-  await post('Shipment', { party: 'KH B', date: day('2026-02-01') }, [
-    { item: 'HB', location: 'Kho B', quantity: 10, rate: 150000 },
-  ]);
+  const sale = await post(
+    'Shipment',
+    { party: 'KH B', date: day('2026-02-01') },
+    [{ item: 'HB', location: 'Kho B', quantity: 10, rate: 150000 }]
+  );
   const i = await invoiceOf(a.name!, '2026-02-02');
   t.deepEqual(
     await gl(i.name!),
@@ -250,6 +252,23 @@ test('moving average: the invoice found the lot gone (h = 0), the return still g
     'PurchaseReceipt',
     { party: 'NCC B', date: day('2026-02-03') },
     row(10)
+  );
+  // Issue 404: receipt A's goods had all gone when these came in. Up to
+  // 0.4.67 that posted, and left 8 at 102,500 each, more than any had cost.
+  const why = await sendBack(a.name!, i).then(
+    () => 'posted',
+    (e: Error) => e.message
+  );
+  t.ok(/none of them came with that receipt/.test(why), why);
+  t.deepEqual(await stock(), [10, 1000000], 'nothing moved');
+  await post(
+    'Shipment',
+    {
+      party: 'KH B',
+      date: day('2026-02-04'),
+      returnAgainst: sale.name!,
+    },
+    [{ item: 'HB', location: 'Kho B', quantity: -2, rate: 150000 }]
   );
   const { back, note } = await sendBack(a.name!, i);
   t.deepEqual(
@@ -263,7 +282,7 @@ test('moving average: the invoice found the lot gone (h = 0), the return still g
     0,
     'nothing of receipt A is left on 3389'
   );
-  t.deepEqual(await stock(), [8, 820000], '1,000,000 − 180,000');
+  t.deepEqual(await stock(), [10, 1000000], 'as they were');
   t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
   await fyo.close();
   t.end();

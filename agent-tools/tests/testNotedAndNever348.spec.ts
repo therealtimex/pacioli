@@ -129,12 +129,7 @@ for (const method of METHODS) {
       await x.now(),
       fifo ? [800000, 0, 220000, -1020000] : [808000, 0, 212000, -1020000]
     );
-    if (!fifo) {
-      // As before: at average cost they are worth less than they go back at.
-      const why = await said(() => x.back(2, '2026-12-05'));
-      t.ok(/more than the .* of stock/.test(why), why);
-      return;
-    }
+    // At average cost the 8 that went have the rest of the VAT (issue 404).
     await x.back(2, '2026-12-05');
     t.deepEqual(await x.now(), [800000, 0, 0, -800000]);
   });

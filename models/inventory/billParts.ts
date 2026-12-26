@@ -92,6 +92,11 @@ export type UnitEvent = {
       price?: string;
       /** Issue 371: of `noted` ones, the price of the return's line. */
       linePrice?: string;
+      /**
+       * Issue 404: of what the goods left there would be short of, the units
+       * whose part the return took off the cost of goods gone, by its place.
+       */
+      rest?: { units: number; from: string };
     }
   /**
    * `of`: the bill's name. `again`: of its units, those that a debit note took
@@ -306,7 +311,8 @@ export class BillParts {
         this.addReceived(e.place, -e.units);
         // Issue 355: at average cost, too, with a whole unit's part each.
         if (e.byLine && this.average) this.takeWhole(e.place, e.units);
-        else if (e.noted || e.at) this.takeNoted(e.place, e.units, e.at);
+        else if (e.noted || e.at)
+          this.takeNoted(e.place, e.units, e.at, e.rest);
         else this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;
@@ -528,7 +534,8 @@ export class BillParts {
   private takeNoted(
     place: string,
     units: number,
-    named?: { units: number; behind: number; back?: string }[]
+    named?: { units: number; behind: number; back?: string }[],
+    offGone?: { units: number; from: string }
   ) {
     if (named && !this.average) {
       const runs = this.stock.get(place) ?? [];
@@ -586,7 +593,8 @@ export class BillParts {
     const mine = total(took.map((r) => r.units));
     const rest = this.at(place);
     const left = total(rest.map((r) => r.units));
-    const more = mine - total(took.map((r) => r.units * r.billed));
+    const short = mine - total(took.map((r) => r.units * r.billed));
+    const more = short - this.takeOffGone(offGone, short);
     const billed = left ? more : 0;
     for (const r of rest) r.billed -= billed / left;
     this.change(
@@ -594,6 +602,20 @@ export class BillParts {
       -mine,
       -total(took.map((r) => r.units * r.billed)) - billed
     );
+  }
+
+  /** Issue 404: takes the part of at most `most` units off goods gone. */
+  private takeOffGone(
+    its: { units: number; from: string } | undefined,
+    most: number
+  ): number {
+    if (!its) return 0;
+    const outs = this.gone.get(its.from) ?? [...this.gone.values()].flat();
+    const all = total(outs.map((x) => x.billed));
+    const off = Math.min(its.units, most, all);
+    if (!(off > 0)) return 0;
+    for (const x of outs) x.billed = round(x.billed * (1 - off / all));
+    return off;
   }
 
   /**

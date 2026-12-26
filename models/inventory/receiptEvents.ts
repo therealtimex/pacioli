@@ -31,6 +31,7 @@ import { MovementTypeEnum } from './types';
 import { isAtPrice } from './lineUnits';
 import { LineStory } from './noteLines';
 import { storedSwaps } from './noteSwaps';
+import { isAverageRest } from './stockOrder';
 import { noteUnits } from './noteUnits';
 import { returnedShipments } from './returnedGoods';
 import {
@@ -39,7 +40,7 @@ import {
   valuationMethodOf,
   valuedEntries,
 } from './valuation';
-import type { UnitsAt } from './valuation';
+import type { UnitsAt, ValuedEntry } from './valuation';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const dayOf = (date: unknown) =>
@@ -212,6 +213,38 @@ export async function receiptEvents(
         });
 
   const least = 10 ** -decimalsOf(fyo);
+  /** Issue 404: what a return's own entry moved to goods gone, still to tell. */
+  const rests = new Map<string, { value: number; from: string }>();
+  const restKey = (e: ValuedEntry) =>
+    [e.referenceName, e.item, e.location, e.batch].join('\u0000');
+  const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
+  for (const e of all) {
+    const mark = isAverageRest(e.lots) ? e.lots![0].average : undefined;
+    if (e.quantity || !mark) continue;
+    const from =
+      mark.account === cost && !mark.costCenter && !mark.project
+        ? SOLD
+        : issuedPlace({
+            account: mark.account,
+            costCenter: mark.costCenter ?? null,
+            project: mark.project ?? null,
+          });
+    rests.set(restKey(e), { value: e.value.float, from });
+  }
+  /** Of `noted` units that `e` sends back: whose part that entry has. */
+  const restOf = (e: ValuedEntry, noted: number, billed: number) => {
+    const its = rests.get(restKey(e));
+    const prices = came.get(`${e.item}\u0000${e.batch}`) ?? [];
+    if (!its || !(noted > 0) || prices.length !== 1) return undefined;
+    // Each went back at its price and a whole unit's part of the bill.
+    const part =
+      (-e.value.float + prices[0].price * e.quantity) / (noted + billed);
+    const units = Math.abs(part) < least ? 0 : round(its.value / part);
+    if (!(units > 0)) return undefined;
+    const taken = Math.min(units, noted);
+    its.value -= taken * part;
+    return { units: taken, from: its.from };
+  };
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();
   const sold = new Map<string, number>();
@@ -484,12 +517,14 @@ export async function receiptEvents(
         };
         const old = !marked;
         const of = e.referenceName;
+        const rest = price === undefined ? restOf(e, noted, billed) : undefined;
         tell(key, {
           kind: 'billedBack',
           units: noted,
           noted: true,
           ...(price === undefined ? {} : { byLine: true, linePrice: price }),
           ...(its ? { at: its } : {}),
+          ...(rest ? { rest } : {}),
           ...from,
         });
         tell(key, {

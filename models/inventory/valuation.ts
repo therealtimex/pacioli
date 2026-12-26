@@ -2672,6 +2672,9 @@ export async function documentLineValues(
           lastOf.get(key) === index
         ) {
           const { quantity, value: worth } = v.state(key);
+          const refusal = refusals.get(key);
+          // More units than there are: as before, that is all there is to say.
+          if (refusal && isShort(0, quantity.value)) throw await refusal();
           const goods = {
             item: line.item,
             location: line.toLocation,
@@ -2684,7 +2687,6 @@ export async function documentLineValues(
             others,
             { date, receipt: rate.receipt }
           );
-          const refusal = refusals.get(key);
           if (rest && 'amount' in rest) {
             value.rest = rest;
             const lots = averageLots(doc, rest);
