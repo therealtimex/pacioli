@@ -10,6 +10,7 @@
  * A synthetic US company; all names and figures are made up (rule 9).
  */
 import { resolveSetupWizardOptions } from 'server/core';
+import { withDbTransaction } from 'models/dbTransaction';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -261,6 +262,9 @@ test('a choice that can’t be read is off, and the owner can choose again', asy
     [{ from: 'unreadable', to: 'off', language: null, setAside: 0 }]
   );
   t.equal((await now()).unreadable, false);
+  const doc = await fyo.doc.getDoc('SystemSettings');
+  await doc.setAndSync('displayPrecision', 2);
+  t.equal((await now()).what, 'off', 'the open settings know it too');
 });
 
 test('changed meanwhile, or the books can’t be read: refused, nothing changed', async (t) => {
@@ -276,6 +280,22 @@ test('changed meanwhile, or the books can’t be read: refused, nothing changed'
   t.equal((await now()).what, 'all');
   await choose({ what: 'off' });
 
+  const kept = await states();
+  const free = await openBefore(fyo, choice);
+  try {
+    await withDbTransaction(fyo, async () => {
+      await setTellOwner(fyo, choice, free, BY);
+      throw new Error('another setting of the same save');
+    });
+  } catch (e) {
+    t.match((e as Error).message, /another setting/);
+  }
+  t.equal((await now()).what, 'off', 'undone with the rest of its save');
+  t.deepEqual(await states(), kept);
+  const doc = await fyo.doc.getDoc('SystemSettings');
+  await doc.setAndSync('displayPrecision', 4);
+  t.equal((await now()).what, 'off', 'the open settings forgot it too');
+
   const rows = await states();
   const real = fyo.db.getAllRaw.bind(fyo.db);
   const log = console.error;
@@ -285,9 +305,19 @@ test('changed meanwhile, or the books can’t be read: refused, nothing changed'
     return await real(schemaName, options);
   };
   const refused = await choose(choice);
+  await fyo.db.update('SystemSettings', {
+    tellOwner: '{"what":"all","language":"en"}',
+  } as Any);
+  const narrower = await choose(choice);
+  const off = await choose({ what: 'off' });
   (fyo.db as Any).getAllRaw = real;
   console.error = log;
   t.equal(refused.reason, 'findings_not_read');
+  t.deepEqual(
+    [narrower.changed, off.changed],
+    [true, true],
+    'less, or nothing, can always be chosen'
+  );
   t.equal((await now()).what, 'off');
   t.deepEqual(await states(), rows);
 });

@@ -139,7 +139,7 @@ async function save() {
         </template>
         <fieldset class="min-w-0 space-y-1">
           <legend class="sr-only">{{ t('tellOwner.title') }}</legend>
-          <label v-for="c in TELL_CHOICES" :key="c" class="radio">
+          <label v-for="c in TELL_CHOICES" :key="c" class="radio break-words">
             <input
               v-model="what"
               type="radio"
@@ -147,7 +147,7 @@ async function save() {
               :value="c"
               :data-test="`tell-owner-${c}`"
             />
-            {{ t(`tellOwner.what.${c}`) }}
+            <span class="min-w-0 flex-1">{{ t(`tellOwner.what.${c}`) }}</span>
           </label>
         </fieldset>
         <div v-if="what !== 'off'" class="space-y-1">

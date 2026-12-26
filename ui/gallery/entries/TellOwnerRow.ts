@@ -22,7 +22,7 @@ const LAST = {
 const OPEN = '#tell-owner-change';
 const ALL = '[data-test=tell-owner-all]';
 const SAVE = '#tell-owner-edit button[type=submit]';
-/** The row's own read, then the save. */
+/** The row's own read, then the save; `after` is what it reads then. */
 const show =
   (
     tellOwner: TellOwner,
@@ -33,18 +33,24 @@ const show =
       actionId: 'APA-0308',
       tellOwnerRequest: { changed: true, actionId: 'APA-0308', setAside: 12 },
     } as never,
-    who = SIGNED_IN.vnOwner
+    who = SIGNED_IN.vnOwner,
+    after = tellOwner
   ) =>
-  () =>
-    as(who, () =>
+  () => {
+    let reads = 0;
+    return as(who, () =>
       answered(
         {
-          approvalSettings: { settings: { tellOwner } } as never,
+          approvalSettings: () =>
+            ({
+              settings: { tellOwner: reads++ ? after : tellOwner },
+            } as never),
           setApprovalSettings: save,
         },
         () => steps(act, () => h(TellOwnerRow))
       )
     );
+  };
 
 export default defineEntry({
   id: 'tell-owner-row',
@@ -89,7 +95,11 @@ export default defineEntry({
       id: 'saved',
       kind: 'other',
       label: 'Saved: how many were set aside',
-      render: show(OFF, [OPEN, ALL, SAVE]),
+      render: show(OFF, [OPEN, ALL, SAVE], undefined, undefined, {
+        ...ON,
+        what: 'all',
+        language: 'en',
+      }),
     },
     {
       id: 'vietnamese',

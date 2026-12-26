@@ -137,7 +137,11 @@ export async function setTellOwner(
       aside.map((t) => t.thing)
     );
     // Past the model, which refuses every other write.
-    await fyo.db.update(ModelNameEnum.SystemSettings, { [TELL_OWNER]: stored });
+    if (stored)
+      await fyo.db.update(ModelNameEnum.SystemSettings, {
+        [TELL_OWNER]: stored,
+      });
+    else await fyo.db.delete(ModelNameEnum.SystemSettings, TELL_OWNER);
     const actionId = await recordApproverAction(fyo, {
       action: 'set_tell_owner',
       approverId: by.approverId,
