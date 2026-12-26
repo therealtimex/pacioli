@@ -245,6 +245,22 @@ test('309 period: accounts that the two books divide differently', (t) => {
     { ...parts, ...rest }
   );
   t.equal(whole.outcome, 'MATCHES', 'the old books have 131 alone');
+  const rounded = compare(
+    { 131: [300, '200.7', 100], ...rest, 5111: [0, 0, '100.7'] },
+    { 1311: [100, 50, 20], 1312: [200, 151, 80], ...rest, 5111: [0, 0, 101] },
+    {
+      rounding: {
+        1311: { debit: u('-0.3') },
+        1312: { debit: u('0.6') },
+        5111: { credit: u('0.3') },
+      },
+    }
+  );
+  t.deepEqual(
+    [rounded.outcome, rounded.rounded.map((l) => l.code)],
+    ['MATCHES_APART_FROM_ROUNDING', ['131', '5111']],
+    'and the rounding of those below it is its own'
+  );
   const between = compare(
     { ...parts, ...rest },
     { 1311: [100, 60, 20], 1312: [200, 140, 80], ...rest }

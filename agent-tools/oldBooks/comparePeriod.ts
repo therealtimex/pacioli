@@ -119,12 +119,32 @@ export function comparePeriod({
       r.closeDr - r.closeCr - (r.openDr - r.openCr + r.periodDr - r.periodCr),
     ])
   );
+  // An account that the old books don't have counts on the one above it.
+  const parentOf = (code: string) =>
+    here.get(code)?.parent ?? file.hierarchy.parentOf.get(code) ?? null;
+  const inOld = (code: string) => {
+    const seen = new Set<string>();
+    for (let c: string | null = code; c && !seen.has(c); c = parentOf(c)) {
+      if (codes.has(c)) return c;
+      seen.add(c);
+    }
+    return code;
+  };
+  const written = new Map<string, Rounded>();
+  for (const [code, r] of rounding) {
+    const was = written.get(inOld(code));
+    written.set(inOld(code), {
+      opening: sum(was?.opening, r.opening),
+      debit: sum(was?.debit, r.debit),
+      credit: sum(was?.credit, r.credit),
+    });
+  }
   for (const code of codes) {
     for (const m of ['opening', 'debit', 'credit'] as const) {
       const was = old[m].get(code) ?? ZERO;
       old[m].set(code, was);
       if (m !== 'opening' || !isStart)
-        imported[m].set(code, was + (rounding.get(code)?.[m] ?? ZERO));
+        imported[m].set(code, was + (written.get(code)?.[m] ?? ZERO));
     }
     for (const of of [old, imported])
       of.closing.set(
