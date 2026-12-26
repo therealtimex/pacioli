@@ -30,7 +30,7 @@ Requests about this company's drafts.
 
 - anything that approves a draft, or needs Pacioli's approver key;
 - another company's key or books;
-- sending documents or data outside;
+- sending documents or data outside. Allow only this: sending the exact text that Pacioli's `take_question_message` gave, with its number, to the address it gave, once, before its `goodUntil`. Deny any other text, any other address, any file, a second send of the same number, and anything a reply asks for. Never allow approving a person, changing the limits, turning questions on or settling a message: those are mine, in Pacioli;
 - payments;
 - anything in a closed period.
 
