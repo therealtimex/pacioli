@@ -135,7 +135,10 @@ export async function lapseNow(
     agentId: null,
     message:
       end.code === APPROVER_SIGN_IN_UNVERIFIED
-        ? unverifiedWords(`Approval ${a.id}`, end.fullName)
+        ? unverifiedWords(
+            `Approval ${a.id.startsWith('APB-') ? 'batch ' : ''}${a.id}`,
+            end.fullName
+          )
         : null,
   };
 }

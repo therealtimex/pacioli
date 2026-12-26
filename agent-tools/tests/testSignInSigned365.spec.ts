@@ -201,6 +201,7 @@ withCompany('365: deciding and posting', async (t, c) => {
   t.equal(e.code, 'APPROVAL_REQUIRED', 'and posts nothing');
   t.equal(e.details.lapseCode, UNVERIFIED);
   t.match(e.message, /Lan's sign-in/, 'the words name the person');
+  t.doesNotMatch(e.message, /batch/, 'a single one is no batch');
   t.match(e.message, /asked for again/, 'and what to do');
   t.doesNotMatch(e.message, /revoked before/, 'nobody was revoked');
   t.doesNotMatch(e.message, /request_batch_approval/, 'asking comes later');
@@ -274,6 +275,7 @@ withCompany('365: a batch', async (t, c) => {
   );
   t.equal(all.code, 'APPROVAL_REQUIRED', 'the whole batch');
   t.equal(all.details.lapseCode, UNVERIFIED);
+  t.ok(all.message.includes(`Approval batch ${batch.id} lapsed`), 'its name');
   for (const name of names) t.notOk(await c.posted(name), `${name} not posted`);
   await refusal(() => c.tool('submit_batch', { batchId: second.id }));
   const kept = await fyo.db.getAllRaw('AgentApprovalEvent', {
