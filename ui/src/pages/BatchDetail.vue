@@ -174,6 +174,11 @@ const noProof = computed(() =>
 );
 /** Issue 354: the ones it no longer covers for a known cause. */
 const causes = computed(() => batch.value?.staleCauses ?? []);
+/** Issue 258: a document whose invoice date moved away from the request's. */
+const askedDates = (item: { schemaName: string; name: string }) =>
+  causes.value.find(
+    (c) => c.schemaName === item.schemaName && c.name === item.name
+  )?.dates;
 /** The other changed ones, listed as before. */
 const changedOtherwise = computed(() =>
   batch.value ? otherwiseOf(batch.value) : []
@@ -1866,6 +1871,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
                     :tax-chosen="item.taxChosen"
+                    :asked-dates="askedDates(item)"
                     :posted-in-batch="
                       !mismatch && postsExactlyInBatch(batch, item)
                     "

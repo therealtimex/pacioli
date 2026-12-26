@@ -22,8 +22,10 @@ import { contentHashOf, decideApproval } from '../approvals';
 import { approvalsPostingGate } from '../postingGate';
 import { overReturnRefusal, returnRefusal } from '../overReturn';
 import { returnNote } from '../returnNote';
+import { knexOf } from './dbFailures';
 import { Shop, shop } from './linesShop384';
 import { Any, closeAll, make, TOKEN } from './vatCompany287';
+import { day } from './vatGoods287';
 import { inOneRequest } from 'models/requestReads';
 import { saveApprovalRules } from '../approvalRules';
 import { rule } from './rulesCompany359';
@@ -930,6 +932,52 @@ test('378 with 384: many put back in one request, a rule on payments, an approva
     await seen(),
     'and right after the put-back: as read anew outside the request'
   );
+});
+
+test('258: approved before the date or the number on the invoice was signed', async (t) => {
+  const s = await shop();
+  const knex = await knexOf(s.fyo);
+  const signed = {
+    invoiceSeries: '1C26TAA',
+    invoiceDate: day('2026-12-04'),
+  };
+  const on = (d: string) => ({ invoiceDate: `${d}T00:00:00.000Z` });
+  for (const [what, own, stored] of [
+    [
+      'neither signed',
+      {},
+      { invoiceSeries: '1C26TAA', invoiceNumber: '301', ...on('2026-12-04') },
+    ],
+    [
+      'the number signed, not the date',
+      { invoiceSeries: '1C26TAA', invoiceNumber: '302' },
+      on('2026-12-04'),
+    ],
+    ['both signed', { ...signed, invoiceNumber: '303' }, null],
+    [
+      'both signed, the date another one now',
+      { ...signed, invoiceNumber: '304' },
+      on('2026-12-03'),
+    ],
+  ] as [string, Any, Any][]) {
+    const invoice = await s.sell([{}], 2, own);
+    if (stored)
+      await knex('SalesInvoice').where({ name: invoice.name }).update(stored);
+    const before = await s.line(invoice);
+    await s.set('Item', invoice.items![0].item!, { rate: s.fyo.pesa(55000) });
+    await s.send(invoice);
+    t.notDeepEqual(await s.line(invoice), before, `${what}: a line changed`);
+    const r = await s.putBack([invoice.name!]);
+    const isOther = what.includes('another');
+    t.equal(
+      r.payload.invoices?.[0]?.why ?? null,
+      isOther ? 'otherAmounts' : null,
+      `${what}: ${isOther ? 'not proven' : 'put back'}`
+    );
+    if (!isOther)
+      t.deepEqual(await s.line(invoice), before, `${what}: as sold`);
+  }
+  t.end();
 });
 
 test('close', closeAll);

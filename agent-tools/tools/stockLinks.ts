@@ -265,7 +265,7 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
           ...partOfInvoiceInput,
           invoiceDate: s.optional(
             s.date(
-              "Issue 340, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, never a guess: leave it out and ask when you don't have it. It decides whether the VAT is deducted and whether 8% still applies. The return the VAT is in goes by the bill's own `date`, which without one is the later of this date and the receipt's. Default: the bill's date."
+              "Issue 340, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, never a guess: leave it out and ask when you don't have it. It decides whether the VAT is deducted and whether 8% still applies. The return the VAT is in goes by the bill's own `date`, which without one is the later of this date and the receipt's. The approval shows and signs it. Default: the bill's date."
             )
           ),
         }),

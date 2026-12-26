@@ -203,9 +203,10 @@ import {
 import { canonical } from './store';
 import {
   savedBefore,
-  staleCause,
-  StaleCause,
+  StaleWhy,
   staleCauseWords,
+  whyFields,
+  whyStale,
 } from './staleCause';
 import {
   DriftLine,
@@ -1860,7 +1861,7 @@ export async function describeApproval(
   // Issue 354: the same of an entry's lines in another currency.
   let entryRefused: EntryRefusal | null = null;
   // Issue 354: why a waiting or approved request no longer covers its draft.
-  let because: StaleCause | null = null;
+  let because: StaleWhy | null = null;
   // verifier-2 r61 note 1, lead r58: as a batch's detail does, name a
   // disabled account the draft would post to before Post (same field and
   // shape as describeBatch's postsToDisabled). Only for a current, unposted
@@ -2001,7 +2002,7 @@ export async function describeApproval(
       !a.consumedAt &&
       (a.status === 'pending' || a.status === 'approved')
     )
-      because = staleCause(
+      because = whyStale(
         a,
         content,
         await savedBefore(fyo, a.schemaName, a.name, a.requestedAt)
@@ -2235,7 +2236,7 @@ export async function describeApproval(
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...byRules,
     ...(fundTransfer ? { fundTransfer } : {}),
-    ...(because ? { staleCause: because } : {}),
+    ...whyFields(because),
     ...((invoiceRefused || entryRefused || refusedNow) && !events.lapsed
       ? {
           cantPost: [
@@ -3504,7 +3505,7 @@ async function decideApprovalNow(
     const cause =
       moved.length || direction || returns
         ? null
-        : staleCause(
+        : whyStale(
             approval,
             currentContent,
             await savedBefore(
@@ -3526,7 +3527,7 @@ async function decideApprovalNow(
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
       )}${directionCorrectedSentence(direction)}${returns}${
-        cause ? ` ${staleCauseWords(cause)}.` : ''
+        cause ? ` ${staleCauseWords(cause.cause, cause.dates)}.` : ''
       } Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
@@ -3534,7 +3535,7 @@ async function decideApprovalNow(
         currentContentHash: currentHash,
         ...(moved.length ? { einvoiceMoved: moved } : {}),
         ...(direction ? { directionCorrected: direction } : {}),
-        ...(cause ? { staleCause: cause } : {}),
+        ...whyFields(cause),
       }
     );
   }
@@ -4232,7 +4233,7 @@ export async function findCurrentApproval(
   const cause =
     moved || einvoiceMoved.length
       ? null
-      : staleCause(
+      : whyStale(
           stale,
           currentContent,
           await savedBefore(fyo, schemaName, name, stale.requestedAt)
@@ -4251,7 +4252,7 @@ export async function findCurrentApproval(
     }.${einvoiceMovedSentence(
       einvoiceMoved
     )}${moved}${
-      cause ? ` ${staleCauseWords(cause)}.` : ''
+      cause ? ` ${staleCauseWords(cause.cause, cause.dates)}.` : ''
     } Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
@@ -4260,7 +4261,7 @@ export async function findCurrentApproval(
       approvalContentHash: stale.contentHash,
       ...(einvoiceMoved.length ? { einvoiceMoved } : {}),
       ...(direction ? { directionCorrected: direction } : {}),
-      ...(cause ? { staleCause: cause } : {}),
+      ...whyFields(cause),
     }
   );
 }

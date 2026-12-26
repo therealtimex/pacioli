@@ -6,13 +6,25 @@ import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 
 type Props = InstanceType<typeof StaleCauseNote>['$props'];
-const ITEMS: { schemaName: string; name: string; cause: StaleCause }[] = [
+const DATES = { signed: '2026-12-28', now: '2027-01-04' };
+const ITEMS: {
+  schemaName: string;
+  name: string;
+  cause: StaleCause;
+  dates?: typeof DATES;
+}[] = [
   {
     schemaName: 'PurchaseInvoice',
     name: 'PINV-1004',
     cause: 'ASKED_BEFORE_NUMBERS',
   },
   { schemaName: 'JournalEntry', name: 'JV-1002', cause: 'ACCOUNT_RATE_MOVED' },
+  {
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1007',
+    cause: 'DATE_CHANGED',
+    dates: DATES,
+  },
 ];
 /** The Vietnamese sample company's approval, as its owner sees it. */
 const vn = (p: Props, lang?: 'vi') => (): VNodeChild =>
@@ -45,9 +57,24 @@ export default defineEntry({
       render: vn({ cause: 'ACCOUNT_RATE_MOVED' }),
     },
     {
+      id: 'date-changed',
+      kind: 'other',
+      label: 'The date on the invoice was changed',
+      render: vn({ cause: 'DATE_CHANGED', dates: DATES }),
+    },
+    {
+      id: 'date-new',
+      kind: 'other',
+      label: 'Asked for before the date was covered',
+      render: vn({
+        cause: 'ASKED_BEFORE_DATE',
+        dates: { signed: null, now: DATES.now },
+      }),
+    },
+    {
       id: 'batch',
       kind: 'other',
-      label: 'A batch: two of its documents',
+      label: 'A batch: three of its documents',
       render: vn({ items: ITEMS }),
     },
     {

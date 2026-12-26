@@ -14,6 +14,8 @@ import {
   type Imbalance,
   type LineBreakdown,
   type Snapshot,
+  type StaleDates,
+  withAskedDate,
   type TaxChosen,
 } from '../lib/view';
 import { gstExportKey } from '../lib/gst';
@@ -79,6 +81,11 @@ const props = withDefaults(
      * words of the note above (TaxChosenNote). Not signed.
      */
     taxChosen?: TaxChosen[];
+    /**
+     * Issue 258: a request the date printed on the invoice moved away from:
+     * the row then says that its date is the request's, beside the one now.
+     */
+    askedDates?: StaleDates;
   }>(),
   {
     warning: null,
@@ -91,6 +98,7 @@ const props = withDefaults(
     onApproval: false,
     postedInBatch: false,
     taxChosen: undefined,
+    askedDates: undefined,
   }
 );
 
@@ -103,7 +111,7 @@ const view = computed(() =>
  * labelled with that currency, never the invoice's; left out on request.
  */
 const fields = computed(() =>
-  view.value.fields.filter(
+  withAskedDate(view.value.fields, props.askedDates).filter(
     ([k]) => !(props.hideOutstanding && k === 'field.outstandingAmount')
   )
 );
@@ -248,6 +256,8 @@ const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
       ...(r.params.percent ? { percent: num(r.params.percent) } : {}),
     }
   );
+/** Issue 258: beside its longer label the day would break at its hyphens. */
+const isInvoiceDate = (key: string) => key.startsWith('field.invoiceDate');
 /** Task ga1: a field that is a figure (kept whole, tnum). */
 const isFigure = (key: string) =>
   key.includes('Total') ||
@@ -283,7 +293,7 @@ const isFigure = (key: string) =>
             key === 'field.remark' ||
             key === 'field.returnReason' ||
             key === 'field.foreignRest',
-          'flex-wrap': isFigure(key),
+          'flex-wrap': isFigure(key) || isInvoiceDate(key),
           // A sentence: under its label on a phone (Product/UX, issue 295).
           'flex-col sm:flex-row': key === 'field.foreignRest',
         }"
@@ -302,6 +312,8 @@ const isFigure = (key: string) =>
           :class="
             isFigure(key)
               ? 'tnum whitespace-nowrap'
+              : isInvoiceDate(key)
+              ? 'whitespace-nowrap'
               : key === 'field.returnReason'
               ? 'whitespace-pre-line'
               : ''
@@ -787,7 +799,10 @@ const isFigure = (key: string) =>
                     :data-test="f.test"
                     >{{ f.label
                     }}<template v-if="f.figure"
-                      >: <span class="whitespace-nowrap">{{ f.figure }}</span></template
+                      >:
+                      <span class="whitespace-nowrap">{{
+                        f.figure
+                      }}</span></template
                     ></span
                   ></template
                 >
@@ -801,7 +816,16 @@ const isFigure = (key: string) =>
                 {{ r.tax ?? '' }}
                 <span
                   v-if="chosenOnLine(taxChosen, r, i)"
-                  class="flex items-start gap-1 mt-1 text-sm font-semibold text-status-warn-fg whitespace-normal"
+                  class="
+                    flex
+                    items-start
+                    gap-1
+                    mt-1
+                    text-sm
+                    font-semibold
+                    text-status-warn-fg
+                    whitespace-normal
+                  "
                   data-test="tax-chosen-mark"
                   ><Icon name="warning" class="flex-shrink-0 mt-0.5" /><span>{{
                     t('taxChosen.mark', { line: String(i + 1) })
