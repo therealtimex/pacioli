@@ -41,13 +41,18 @@ import {
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { taxDeadline } from 'regional/vnTaxDeadlines';
-import { ZERO, Units } from '../../decimal';
+import { parseUnits, ZERO, Units } from '../../decimal';
 import {
   contractorDocuments,
   contractorVat,
   filingPeriodStart,
 } from '../../contractorTax';
-import type { TaxPart } from '../../contractorTaxPaid';
+import { least, TaxPart } from '../../contractorTaxPaid';
+import {
+  contractorVatOff1331,
+  UnnamedVatEntry,
+  vatRefunds,
+} from '../../contractorVatOff1331';
 import { AgentToolError } from '../../errors';
 import { fctSetups } from '../../fctSetup';
 import { returnDeadline } from '../../returnDeadline';
@@ -106,6 +111,146 @@ import {
   u,
   unpaidOf,
 } from './common';
+
+/** What contractorVatOff1331 can't tell (issue 391). */
+const UNLESS_TAKEN_OFF =
+  'if an entry has taken a part of it off 1331 again without naming the contractor or the bill, this is too high by that part';
+
+/** An entry on 1331 that doesn't say whose VAT it is about: asked about. */
+function unnamedVatIssues(
+  asks: UnnamedVatEntry[],
+  money: (v: Units) => string
+) {
+  const next =
+    'The next such entry should name the contractor on a payable line or link the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
+  const one = (countedAs: UnnamedVatEntry['countedAs'], on?: true) => {
+    const mine = asks.filter((x) => x.countedAs === countedAs && x.on === on);
+    if (!mine.length) return [];
+    const said = mine.map((x) =>
+      on
+        ? `${x.name} put ${money(
+            x.amount
+          )} on 1331 without naming a contractor or a bill. It is taken as ${
+            countedAs === 'contractors'
+              ? `the VAT withheld for ${x.about.join(
+                  ', '
+                )}, as the amount is the same.`
+              : `the company’s own, though it can be VAT withheld for a foreign contractor (${x.about.join(
+                  ', '
+                )}).`
+          }`
+        : countedAs === 'contractors'
+        ? `${x.name} took ${money(
+            x.amount
+          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.about.join(
+            ', '
+          )}, as the amount is the same.`
+        : `${x.name} took ${money(
+            x.amount
+          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.about.join(
+            ', '
+          )}).`
+    );
+    return [
+      {
+        code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+        entries: mine.map((x) => x.name),
+        countedAs,
+        amount: money(sum(mine.map((x) => x.amount))),
+        message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
+          countedAs === 'own'
+            ? on
+              ? 'withheld for a contractor, the VAT to pay shown here is too low by it'
+              : 'on one of those bills, the VAT to pay shown here is too high by it'
+            : `the company’s own, the VAT to pay shown here is too ${
+                on ? 'high' : 'low'
+              } by it`
+        }. ${next}`,
+      },
+    ];
+  };
+  return [
+    ...one('contractors'),
+    ...one('own'),
+    ...one('contractors', true),
+    ...one('own', true),
+  ];
+}
+
+/** Whether the other answer would leave less to pay. */
+const lessIfNot = (x: UnnamedVatEntry) => (x.countedAs === 'own') === !x.on;
+
+/**
+ * The same questions, for the amounts they can change: `ask` stands with the
+ * amount in the answer. A period to pay takes the difference up, so the ones
+ * after it are right whatever the owner says.
+ */
+function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
+  const left = new Map(asks.map((x) => [x, x.amount]));
+  return {
+    /** Starts from the books again, so all of them count again. */
+    again: () => asks.forEach((x) => left.set(x, x.amount)),
+    /** For an amount that the entries before `day` count in. */
+    with: (amount: Units, day: string): { ask?: string[] } => {
+      const mine = asks.filter((x) => x.date < day && left.get(x)! > ZERO);
+      let rest = above(amount);
+      for (const x of mine) {
+        // What would come off can be more than there is to pay in one period.
+        const part = lessIfNot(x) ? least(left.get(x)!, rest) : left.get(x)!;
+        if (rest > ZERO) left.set(x, left.get(x)! - part);
+        if (lessIfNot(x)) rest -= part;
+      }
+      return mine.length
+        ? {
+            ask: mine.map((x) => {
+              const about = x.about.join(', ');
+              const own = 'the company’s own';
+              const [did, theirs, other] = x.on
+                ? [
+                    'put on',
+                    `the VAT withheld for ${about}`,
+                    `VAT withheld for a foreign contractor (${about})`,
+                  ]
+                : [
+                    'take off',
+                    `the VAT on ${about}`,
+                    `VAT on a foreign contractor’s bill (${about})`,
+                  ];
+              const [as, if_] =
+                x.countedAs === 'own'
+                  ? [own, other]
+                  : [`${theirs}, as the amount is the same`, own];
+              const sum = money(x.amount);
+              return `Whose VAT did ${x.name} ${did} 1331 on ${
+                x.date
+              }, ${sum}? It is counted as ${as}. If it was ${if_}, ${
+                lessIfNot(x) ? 'less' : 'more'
+              } is to pay: up to ${sum}.`;
+            }),
+          }
+        : {};
+    },
+  };
+}
+
+/**
+ * A refund asked for on a return, [42], is stored nowhere. Until it is booked
+ * it is still in the credit that lowers what is to pay: asked about there. The
+ * usual refunds need 300 million đồng not deducted yet (VAT Law 48/2024,
+ * Article 15.1 to 15.3), so with less there is nothing to ask.
+ */
+const REFUND_FROM = parseUnits('300000000')!;
+const refundQuestion = (
+  toPay: boolean,
+  credit: string,
+  /** The first day after the period: one booked in it counts. */
+  day: string
+) =>
+  `The credit carried forward, ${credit}, is ${
+    toPay ? 'taken off' : 'counted'
+  } here. Has the company asked for a VAT refund on an earlier return ([42]) that wasn’t booked on 1331 before ${day}? Then it is still in that credit, and ${
+    toPay ? 'more is to pay' : 'the credit is lower or tax is to pay'
+  }: up to ${credit}.`;
 
 export type VatFrequency = 'monthly' | 'quarterly';
 
@@ -586,7 +731,6 @@ export async function vietnam(
       }
       const inUseOn = (day: string) => byYear.get(day.slice(0, 4)) ?? null;
       const atStart = inUseOn(start);
-      /** Up to: an entry that took it off 1331 since isn't seen. */
       const before = atStart
         ? await contractorVatIn(
             fyo,
@@ -596,16 +740,84 @@ export async function vietnam(
             dayBefore(start)
           )
         : { vat: ZERO, owed: ZERO };
-      /** 1331 has it from bills up to now, and no return deducts it. */
+      /** On 1331 from bills up to now, and no return deducts it. */
       let onlyInBooks = before.vat;
+      /** And what entries have taken off 1331 again. */
+      const listedBills = [...byYear.values()].some(Boolean)
+        ? await billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, asOf)
+        : [];
+      const { taken, asks, ahead, unbooked } = await contractorVatOff1331(
+        fyo,
+        { output: out, inputs },
+        listedBills,
+        asOf,
+        new Set(
+          [...contractors].filter(
+            (p) => terms.get(p)?.vatGroup !== 'notSubject'
+          )
+        ),
+        (party, day) =>
+          !!terms.get(party)?.vatGroup &&
+          !!inUseOn(day)?.parties.has(party) &&
+          !inUseOn(day)?.noVat.has(party)
+      );
+      /** Booked on 1331 before it is withheld, or twice. */
+      const aheadBefore = (day: string) =>
+        sum(ahead.filter((x) => x.date < day).map((x) => x.amount));
+      const takenBefore = (day: string) =>
+        sum(taken.filter((x) => x.date < day).map((x) => x.amount));
+      const unbookedBefore = (day: string) =>
+        sum(unbooked.filter((x) => x.date < day).map((x) => x.amount));
+      ans.issues.push(...unnamedVatIssues(asks, money));
+      const asked = asksWithAmounts(asks, money);
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
         (await balanceBefore(fyo, out, day)) +
         heldBefore(day) +
         theirVat.before(day) -
-        onlyInBooks;
+        (onlyInBooks - takenBefore(day)) -
+        aheadBefore(day);
       const creditAtStart = await creditBefore(start);
+      const onlyBefore = before.vat - takenBefore(start);
+      const openingNet = -creditAtStart - theirVat.ownBillsBefore(start);
+      const openingAsk =
+        openingNet > ZERO ? asked.with(openingNet, start) : undefined;
+      // Issue 391: what a period takes as [22] is the books' credit the day
+      // before, so entries on 1331, such as a refund, count. VAT paid beyond
+      // what was due isn't in it, and VAT still unpaid doesn't lower it: with
+      // all that was due added, and all that was paid taken off, neither is.
+      /** Due since `paidFrom`; null: starts again from the books. */
+      let due: Units | null = null;
+      let paidFrom = start;
+      /** Since when a return deducts what is withheld; null: none has yet. */
+      let deductedFrom: string | null = null;
+      const carriedInto = async (day: string) => {
+        const inBooks = await creditBefore(day);
+        const paid = sum(
+          [...ownPayments, ...ownCorrections]
+            .filter((x) => due !== null && x.date >= paidFrom && x.date < day)
+            .map((x) => x.amount)
+        );
+        if (due === null) {
+          due = above(-inBooks);
+          paidFrom = day;
+          deductedFrom = null;
+        }
+        // Withheld for contractors, deducted by a return, not yet on 1331.
+        const notOn1331 = deductedFrom
+          ? above(unbookedBefore(day) - unbookedBefore(deductedFrom))
+          : ZERO;
+        // On books in another currency the returns are in VND: as they are.
+        const credit =
+          currency !== 'VND' && prevNet !== undefined && prevNet !== null
+            ? above(-prevNet)
+            : above(inBooks - paid + due + notOn1331);
+        return { credit, inBooks: above(inBooks) };
+      };
+      const periodIs = (amount: Units) => {
+        due = (due ?? ZERO) + above(amount);
+      };
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
         fyo,
@@ -655,6 +867,15 @@ export async function vietnam(
             ]
           : [];
       });
+      const refunds = await vatRefunds(
+        fyo,
+        { output: out, inputs },
+        contractors,
+        listedBills
+      );
+      /** What each listed period took as its credit, and its item. */
+      const creditsInto: Units[] = [];
+      const carried: { item: Obligation; credit: Units; to: string }[] = [];
       for (const p of periods) {
         const ended = p.to <= asOf;
         const by = p.from < VAT_RETURN_FORM_FROM ? null : inUseOn(p.from);
@@ -684,15 +905,10 @@ export async function vietnam(
             { output: ZERO, input: ZERO },
             contractors
           );
-          // After a listed period, [22] is that period's credit: a balance
-          // read would also take in a payment beyond what was owed, which
-          // is allocated to this period as a payment as well (correction,
-          // #235 round 4). The first period reads the balance before it.
-          const carried =
-            prevNet !== undefined && prevNet !== null
-              ? -prevNet
-              : await creditBefore(p.from);
-          const v22 = carried > ZERO ? carried : ZERO;
+          // Not the balance alone: a payment beyond what was owed is in it,
+          // and is allocated to this period as well (#235 round 4).
+          const v22 = (await carriedInto(p.from)).credit;
+          creditsInto.push(v22);
           // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
           const heldNet = -heldIn(p.from, to);
@@ -706,15 +922,28 @@ export async function vietnam(
                 ) ?? ZERO
             )
           );
+          // The tie leaves out a refund that came in as money: it isn't the
+          // period's input VAT, but the credit is lower by it.
+          const refund = sum(
+            tie.settlementsLeftOut
+              .filter((x) => x.kind === 'refund')
+              .map((x) => -u(x.inputVat))
+          );
           const amount =
             u(tie.outputVat.ledger) -
             u(tie.inputVat.ledger) +
+            refund +
             apart +
             heldNet +
             leftOut -
-            v22;
+            (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
+            (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
+            v22 +
+            // Withheld earlier and booked now: v22 has it already.
+            above(unbookedBefore(p.from) - unbookedBefore(dayAfter(to)));
           onlyInBooks += theirs.vat;
           prevNet = amount;
+          periodIs(amount);
           if (amount === ZERO) continue;
           items.push(
             obligation({
@@ -734,13 +963,21 @@ export async function vietnam(
                       theirs.vat
                     )} on 1331, ${money(
                       theirs.owed
-                    )} on 33311), which the return leaves out; if an entry has taken that VAT off 1331 since, this is too high by it`
+                    )} on 33311), which the return leaves out; ${UNLESS_TAKEN_OFF}`
                   : ''
               }`,
               date,
-              extra: ended ? {} : { soFar: true, to },
+              extra: {
+                ...(ended ? {} : { soFar: true, to }),
+                ...asked.with(amount, dayAfter(to)),
+              },
             })
           );
+          carried.push({
+            item: items[items.length - 1],
+            credit: v22,
+            to: p.to,
+          });
           continue;
         }
         // The books' [22] would take that VAT in: the last [43] is known here
@@ -748,13 +985,25 @@ export async function vietnam(
         // On books in another currency the return's [22] is 0 unless stated.
         let last43: string | null = null;
         // Issue 390: nor does the return read the entries as at `asOf`.
-        if ((onlyInBooks !== ZERO || theirVat.any) && currency === 'VND') {
-          const credit =
-            prevNet === undefined || prevNet === null
-              ? await creditBefore(p.from)
-              : -prevNet;
-          last43 = money(credit > ZERO ? credit : ZERO);
-        }
+        const on1331 = onlyInBooks - takenBefore(p.from);
+        const theirsIn22 =
+          on1331 !== ZERO || theirVat.any || aheadBefore(p.from) !== ZERO;
+        const { credit: atFirst, inBooks } = await carriedInto(p.from);
+        creditsInto.push(atFirst);
+        // Booked in this period, a refund was asked for on an earlier return,
+        // so this one can't take it off. The return doesn't read the entry:
+        // what the credit doesn't cover any more is to pay.
+        const refund = above(
+          sum(
+            refunds
+              .filter((x) => x.date >= p.from && x.date <= p.to)
+              .map((x) => x.amount)
+          )
+        );
+        const credit = above(atFirst - refund);
+        const beyondCredit = above(refund - atFirst);
+        if (currency === 'VND' && (theirsIn22 || credit !== inBooks))
+          last43 = money(credit);
         let ret: Record<string, unknown>;
         try {
           ret = (await getVatReturnTool.run(ctx, {
@@ -765,6 +1014,8 @@ export async function vietnam(
           const code = refusalCode(e);
           if (!code) throw e;
           prevNet = null;
+          due = null;
+          asked.again();
           items.push(
             obligation({
               ...base,
@@ -792,9 +1043,12 @@ export async function vietnam(
         );
         const v40 = u(ind['40']);
         const v43 = u(ind['43']);
-        const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
+        const amount =
+          (v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO) + beyondCredit;
         onlyInBooks += theirs.vat;
         prevNet = amount;
+        periodIs(amount);
+        deductedFrom = deductedFrom ?? p.from;
         if (amount === ZERO) continue;
         items.push(
           obligation({
@@ -808,15 +1062,45 @@ export async function vietnam(
               last43 === null
                 ? ''
                 : `, with carriedForwardIn ${last43}, not [22] from the books: ${
-                    onlyInBooks !== ZERO
-                      ? '1331 still holds VAT on foreign contractors’ bills that no return deducts'
-                      : 'this calendar’s own credit from before it, without the VAT withheld for foreign contractors'
+                    on1331 !== ZERO
+                      ? `1331 still holds VAT on foreign contractors’ bills that no return deducts; ${UNLESS_TAKEN_OFF}`
+                      : theirsIn22
+                      ? 'this calendar’s own credit from before it, without the VAT withheld for foreign contractors'
+                      : 'the books’ credit without VAT paid beyond what was due, and not lowered by VAT still unpaid'
                   }`
+            }${
+              refund > ZERO
+                ? `; VAT of ${money(
+                    refund
+                  )} that an entry took off 1331 in this period, such as a refund, is no longer in the credit${
+                    beyondCredit > ZERO
+                      ? `, and ${money(beyondCredit)} of it is to pay`
+                      : ''
+                  }`
+                : ''
             }`,
             date,
+            extra: asked.with(amount, p.from),
           })
         );
+        carried.push({ item: items[items.length - 1], credit, to: p.to });
       }
+      // On books in another currency the limit can't be compared.
+      if (
+        currency !== 'VND' ||
+        creditsInto.some((credit) => credit >= REFUND_FROM)
+      )
+        for (const { item, credit, to } of carried) {
+          const toPay = (item.amount ?? ZERO) > ZERO;
+          if (credit > ZERO && (toPay || item === items[items.length - 1]))
+            item.extra = {
+              ...item.extra,
+              ask: [
+                ...((item.extra?.ask as string[] | undefined) ?? []),
+                refundQuestion(toPay, money(credit), dayAfter(to)),
+              ],
+            };
+        }
       // The opening: the own part of 33311 less 1331 before the first
       // listed period, when owed (a credit is already [22] there).
       // Foreign contractor tax before it has items of its own, as has what the
@@ -824,7 +1108,6 @@ export async function vietnam(
       // paid, no return deducts it, and 1331 has it.
       const ownCredit = creditAtStart;
       const ownBills = theirVat.ownBillsBefore(start);
-      const openingNet = -ownCredit - ownBills;
       const unpaidOwn = above(ownCredit + ownBills) - above(ownCredit);
       const opening =
         openingNet > ZERO
@@ -840,10 +1123,10 @@ export async function vietnam(
               basis: 'owed',
               method: 'ledgerMovement',
               source: `33311 less 1331 (own VAT) on ${dayBefore(start)}${
-                before.vat !== ZERO
-                  ? `, without up to ${money(
-                      before.vat
-                    )} of VAT on foreign contractors’ bills, which the return leaves out of [24]; if an entry has taken that VAT off 1331 since, this is too high by it`
+                onlyBefore !== ZERO
+                  ? `, without ${money(
+                      onlyBefore
+                    )} of VAT on foreign contractors’ bills, which the return leaves out of [24]; ${UNLESS_TAKEN_OFF}`
                   : ''
               }`,
               date: {
@@ -853,6 +1136,7 @@ export async function vietnam(
               },
               layer: 1,
               queue: 'vn-vat',
+              extra: openingAsk,
             })
           : null;
       const { overpaid } = allocate(
@@ -869,7 +1153,9 @@ export async function vietnam(
       ans.obligations.push(...items);
       // The tie (§4.4): own 33311 less 1331 against Σ unpaid; only the last
       // credit counts (an earlier one is the next period's [22]).
-      const last = items[items.length - 1];
+      // A period that comes to nothing has no item: it used the credit up.
+      const leftOn1331 = onlyInBooks - takenBefore(dayAfter(asOf));
+      const lastNet = periods.length ? prevNet ?? ZERO : -above(ownCredit);
       ans.ties.push({
         queue: 'vn-vat',
         accounts: [out, inp],
@@ -885,12 +1171,12 @@ export async function vietnam(
             [opening, ...items]
               .filter((o): o is Obligation => !!o)
               .map(unpaidOf)
-          ) +
-          (last && last.amount !== null && last.amount < ZERO
-            ? last.amount
-            : ZERO),
-        ...(onlyInBooks + unpaidOwn !== ZERO
-          ? { contractorVat: onlyInBooks + unpaidOwn }
+          ) + (lastNet < ZERO ? lastNet : ZERO),
+        ...(leftOn1331 + unpaidOwn + aheadBefore(dayAfter(asOf)) !== ZERO
+          ? {
+              contractorVat:
+                leftOn1331 + unpaidOwn + aheadBefore(dayAfter(asOf)),
+            }
           : {}),
       });
     }
