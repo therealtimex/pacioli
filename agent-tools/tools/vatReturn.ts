@@ -101,7 +101,12 @@ import {
 } from '../vatReturnChanges';
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
 import { carLimitAnswers } from '../carLimitAnswers';
-import { carLimitIssues, carLimitsOn } from '../carLimitReturn';
+import {
+  carLimitIssues,
+  carLimitsOn,
+  PeriodCars,
+  Span,
+} from '../carLimitReturn';
 import { AssetBill, assetBills, carBills, carBillsIssue } from '../vatCarBills';
 import {
   carriedInIssues,
@@ -847,18 +852,12 @@ function withheldIn(
   return { rows, undecided, sources, usedRefs, named, base, vat };
 }
 
-/** Issue 381: the return's own view of the bills, for the owner's answer. */
-interface CarsSeen {
-  documents: AssetBill[];
-  /** A bill's rate in đồng, when it is in another currency. */
-  rateOf: (bill: string) => { rate: string; source: string } | null;
-}
-
+/** `seen` (issue 381): the bills with cars, for the owner's answer. */
 export const getVatReturnTool: ReadTool & {
   run(
     ctx: ToolContext,
     input: VatReturnArgs,
-    seen?: (cars: CarsSeen) => void
+    seen?: (cars: PeriodCars) => void
   ): Promise<unknown>;
 } = {
   name: 'get_vat_return',
@@ -869,7 +868,7 @@ export const getVatReturnTool: ReadTool & {
   async run(
     ctx: ToolContext,
     args: VatReturnArgs,
-    seen?: (cars: CarsSeen) => void
+    seen?: (cars: PeriodCars) => void
   ) {
     const { fyo } = ctx;
     const country = (await fyo.getValue('AccountingSettings', 'country')) as
@@ -1222,21 +1221,40 @@ export const getVatReturnTool: ReadTool & {
     const theirs = contractorBills(purchases, inUse);
     // Issue 381: by the owner's answers; nothing is read without one.
     const carAnswers = await carLimitAnswers(fyo);
-    const rateOf: CarsSeen['rateOf'] = (bill) => {
-      const d = purchases.vndFrom?.documents.find(
-        (x) =>
-          x.referenceType === ModelNameEnum.PurchaseInvoice &&
-          x.referenceName === bill
-      );
-      return d ? { rate: d.rate, source: d.source ?? d.basis } : null;
+    const carsRead = new Map<string, PeriodCars>();
+    const readCars = async (at: Span): Promise<PeriodCars> => {
+      const key = `${at.fromDate} ${at.toDate}`;
+      const known = carsRead.get(key);
+      if (known) return known;
+      const same = at.fromDate === p.fromDate && at.toDate === p.toDate;
+      const list = same
+        ? purchases
+        : await getVatInvoiceList(fyo, {
+            kind: 'purchase',
+            fromDate: at.fromDate,
+            toDate: at.toDate,
+          });
+      const cars: PeriodCars = {
+        documents: await assetBills(
+          fyo,
+          list,
+          same ? theirs.left : contractorBills(list, inUse).left
+        ),
+        rateOf: (bill) => {
+          const d = list.vndFrom?.documents.find(
+            (x) =>
+              x.referenceType === ModelNameEnum.PurchaseInvoice &&
+              x.referenceName === bill
+          );
+          return d ? { rate: d.rate, source: d.source ?? d.basis } : null;
+        },
+      };
+      carsRead.set(key, cars);
+      return cars;
     };
-    const assets =
-      carAnswers.size || seen
-        ? await assetBills(fyo, purchases, theirs.left)
-        : [];
-    seen?.({ documents: assets, rateOf });
+    if (seen) seen(await readCars(p));
     const carLimits = carAnswers.size
-      ? carLimitsOn(assets, carAnswers, rateOf)
+      ? await carLimitsOn(p, carAnswers, readCars)
       : null;
     const stated0 = {
       v22,
@@ -1616,7 +1634,8 @@ export const getVatReturnTool: ReadTool & {
       )
     );
     if (cars) issues.push({ ...cars });
-    if (carLimits) issues.push(...carLimitIssues(carLimits, v24, money));
+    if (carLimits)
+      issues.push(...carLimitIssues(carLimits, p, v24, st[37], money));
     // Issue 298: and what earlier versions showed with that VAT deducted.
     const ofContractors = issues.filter((i) =>
       ['CONTRACTOR_BILL_VAT', 'CONTRACTOR_VAT_INVOICE'].includes(String(i.code))

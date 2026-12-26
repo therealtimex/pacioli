@@ -82,6 +82,7 @@ const company = async () => {
     )!;
     const value: CarLimitValue = {
       bill: bill.name,
+      period: '2026-08',
       cars: cars && full,
       basis: basisOf(
         bill.name,
@@ -104,9 +105,10 @@ const company = async () => {
       .sync();
     return Number(value.amount) / M;
   };
-  const read = async (period = '2026-08') => {
-    const ret = (await invokeAgentTool(fyo, 'get_vat_return', { period }))
-      .result as Any;
+  const read = async (period = '2026-08', input: Any = {}) => {
+    const ret = (
+      await invokeAgentTool(fyo, 'get_vat_return', { period, ...input })
+    ).result as Any;
     const line = (id: string) =>
       Number(ret.indicators.find((x: Any) => x.id === id).value) / M;
     return {
@@ -218,11 +220,40 @@ test('issue 381: a return that is filed stays as it was', async (t) => {
   t.deepEqual(open.codes, ['CAR_LIMIT_UNDECIDED']);
   t.match(open.issue('CAR_LIMIT_UNDECIDED').message, /ask the accountant/);
 
+  const next = await c.read('2026-09');
+  t.deepEqual(next.codes, ['CAR_LIMIT_UNDECIDED'], 'later returns say it too');
+  t.equal(next.ret.carLimit[0].here, false);
+
   await c.answer(bill, [{ price: price(2000) }], 'both');
   const both = await c.read();
   t.deepEqual(both.lines, [2000, 200, 190, -190, 0, 190, 190], 'a part of it');
   t.deepEqual(both.codes, ['CAR_LIMIT_APPLIED', 'CAR_LIMIT_ELSEWHERE']);
   t.equal(Number(both.issue('CAR_LIMIT_ELSEWHERE').amount) / M, 30);
+});
+
+test('issue 381: the return whose [37] it belongs in', async (t) => {
+  const c = await company();
+  const bill = await c.buy([[2000]]);
+  const quiet = (await c.read('2026-10')).ret;
+  await c.answer(bill, [{ price: price(2000) }], 'later');
+  t.notOk((await c.read('2026-09')).codes.length, 'not in one between');
+  const october = await c.read('2026-10');
+  t.deepEqual(october.codes, ['CAR_LIMIT_IN_37']);
+  const issue = october.issue('CAR_LIMIT_IN_37');
+  t.equal(Number(issue.amount) / M, 40);
+  t.equal(issue.stated37, null);
+  t.match(
+    issue.message,
+    /isn't stated, so \[40\], \[41\] and \[43\] are without/
+  );
+  t.deepEqual(october.ret.indicators, quiet.indicators, 'no figure moves');
+  const stated = await c.read('2026-10', { adjustmentDown: String(40 * M) });
+  t.equal(Number(stated.issue('CAR_LIMIT_IN_37').stated37) / M, 40);
+  t.match(stated.issue('CAR_LIMIT_IN_37').message, /Don't add it yourself/);
+  t.deepEqual((await c.read('2026-Q4')).codes, ['CAR_LIMIT_IN_37']);
+
+  await bill.cancel();
+  t.deepEqual((await c.read('2026-10')).codes, [], 'it ends with its bill');
 });
 
 test('issue 381: a debit note in the bill’s own period', async (t) => {

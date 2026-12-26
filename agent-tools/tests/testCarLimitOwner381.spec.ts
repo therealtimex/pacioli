@@ -243,6 +243,48 @@ test('issue 381: what the owner can’t save', async (t) => {
   t.equal((await carLimitHistory(c.fyo)).length, 1, 'only the one that was');
 });
 
+test('issue 381: the accountant’s split, and the return that has it', async (t) => {
+  const c = await company();
+  const month = c.today.slice(0, 7);
+  const bill = await c.buy([[2000]]);
+  const of = (more: Any) =>
+    c.send({ bill: bill.name, period: '2026-08', ...more });
+  const split = (here: number, later: number, laterPeriod?: string) =>
+    of({ split: { here: dong(here), later: dong(later), laterPeriod } });
+  const no = async (r: Any, words: RegExp) => {
+    const { status, payload } = await r;
+    t.equal(status, 400);
+    t.match(payload.error, words);
+  };
+  await no(split(20, 20, month), /say first which cars are on it/);
+  await c.answer(bill, [2000], { filed: { credit: dong(20), refund: '0' } });
+  await no(split(20, 30, month), /40000000(\.00)? together/);
+  await no(split(20, 20), /in which return's \[37\]/);
+  await no(split(20, 20, '2026-08'), /isn't a return after 2026-08/);
+  await no(split(20, 20, '2099-01'), /that has begun/);
+  await no(of({ enteredIn: month }), /Nothing of .* belongs in \[37\]/);
+  await no(of({}), /one of cars, split or enteredIn/);
+  t.equal(await c.line25(), 200);
+
+  t.deepEqual(placed(await split(20, 20, month)), {
+    counts: [
+      ['25', '2026-08', 20],
+      ['37', month, 20],
+    ],
+    open: null,
+  });
+  t.equal(await c.line25(), 180, 'its part is off the bill’s own return');
+  await no(split(20, 20, month), /Nothing is open/);
+
+  const entered = await of({ enteredIn: month });
+  t.equal(entered.status, 200);
+  t.equal(entered.payload.vatCarLimitRequest.after.counts[1].enteredIn, month);
+  await no(of({ cars: null }), /say that first/);
+  t.equal((await of({ enteredIn: null })).status, 200, 'not there after all');
+  t.equal((await of({ cars: null })).status, 200);
+  t.equal(await c.line25(), 200);
+});
+
 test('issue 381: an answer after a debit note', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);

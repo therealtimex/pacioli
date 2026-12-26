@@ -41,15 +41,17 @@ export const vatCarLimitInput = s.object({
   /** The return the question is on: YYYY-MM or YYYY-Qn. */
   period: s.string({ min: 7, max: 7 }),
   /** Null: the answer is taken back. */
-  cars: s.nullable(
-    s.array(
-      s.object({
-        line: s.string({ min: 1, max: 140 }),
-        price: amount(),
-        left: s.optional(s.nullable(amount())),
-        answer: s.enum(CAR_ANSWERS),
-      }),
-      { min: 1, max: 100 }
+  cars: s.optional(
+    s.nullable(
+      s.array(
+        s.object({
+          line: s.string({ min: 1, max: 140 }),
+          price: amount(),
+          left: s.optional(s.nullable(amount())),
+          answer: s.enum(CAR_ANSWERS),
+        }),
+        { min: 1, max: 100 }
+      )
     )
   ),
   /**
@@ -59,15 +61,30 @@ export const vatCarLimitInput = s.object({
   filed: s.optional(
     s.nullable(s.object({ credit: amount(), refund: amount() }))
   ),
+  /**
+   * What the accountant decided about the amount that was left open: how much
+   * belongs in the bill's own return and how much in [37] of a later one.
+   */
+  split: s.optional(
+    s.object({
+      here: amount(),
+      later: amount(),
+      laterPeriod: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
+    })
+  ),
+  /** The return whose [37] has the amount; null: it isn't in one after all. */
+  enteredIn: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
 });
 
 export interface CarLimitInput {
   bill: string;
   period: string;
-  cars:
+  cars?:
     | { line: string; price: string; left?: string | null; answer: CarAnswer }[]
     | null;
   filed?: { credit: string; refund: string } | null;
+  split?: { here: string; later: string; laterPeriod?: string | null };
+  enteredIn?: string | null;
 }
 
 /** The bill as its return has it. */
@@ -222,6 +239,92 @@ function placedIn(
       };
 }
 
+/** A return in which the amount can be: after the bill's own, begun by now. */
+function laterReturn(field: string, given: string, own: string, today: string) {
+  const at = vatPeriod(given);
+  if (at.fromDate <= vatPeriod(own).toDate || at.fromDate > today)
+    throw fieldError(
+      `${KEY}.${field}`,
+      `${given} isn't a return after ${own} that has begun: only such a one can have the amount in [37]. ${NOTHING}`
+    );
+  return given;
+}
+
+/** The accountant's word on an amount left open, as the owner records it. */
+function splitOf(
+  before: CarLimitValue,
+  split: NonNullable<CarLimitInput['split']>,
+  today: string
+): CarLimitValue {
+  const here = positive('split.here', split.here, true);
+  const later = positive('split.later', split.later, true);
+  if (before.open === null)
+    throw fieldError(
+      `${KEY}.split`,
+      `Nothing is open for ${before.bill}: Pacioli knows in which return its amount counts. ${NOTHING}`
+    );
+  if (here + later !== parseUnits(before.open))
+    throw fieldError(
+      `${KEY}.split`,
+      `The two parts have to be ${before.open} together, not ${formatUnits(
+        here + later
+      )}. ${NOTHING}`
+    );
+  if (later > ZERO && !split.laterPeriod)
+    throw fieldError(
+      `${KEY}.split.laterPeriod`,
+      `Say in which return's [37] the later part belongs. ${NOTHING}`
+    );
+  const counts = [...before.counts];
+  const add = (line: '25' | '37', period: string, x: Units) => {
+    if (x === ZERO) return;
+    const at = counts.findIndex(
+      (c) => c.line === line && c.period === period && c.enteredIn === null
+    );
+    const was = at < 0 ? ZERO : parseUnits(counts[at].amount)!;
+    const part = {
+      period,
+      line,
+      amount: formatUnits(was + x),
+      enteredIn: null,
+    };
+    if (at < 0) counts.push(part);
+    else counts[at] = part;
+  };
+  add('25', before.period, here);
+  if (later > ZERO)
+    add(
+      '37',
+      laterReturn(
+        'split.laterPeriod',
+        split.laterPeriod!,
+        before.period,
+        today
+      ),
+      later
+    );
+  return { ...before, counts, open: null };
+}
+
+function enteredOf(
+  before: CarLimitValue,
+  enteredIn: string | null,
+  today: string
+): CarLimitValue {
+  if (!before.counts.some((c) => c.line === '37'))
+    throw fieldError(
+      `${KEY}.enteredIn`,
+      `Nothing of ${before.bill} belongs in [37]. ${NOTHING}`
+    );
+  if (enteredIn) laterReturn('enteredIn', enteredIn, before.period, today);
+  return {
+    ...before,
+    counts: before.counts.map((c) =>
+      c.line === '37' ? { ...c, enteredIn } : c
+    ),
+  };
+}
+
 export async function setCarLimit(
   fyo: Fyo,
   input: CarLimitInput,
@@ -253,6 +356,7 @@ export async function setCarLimit(
   const before: CarLimitValue | null = old
     ? {
         bill,
+        period: old.period,
         cars: old.cars,
         basis: old.basis,
         amount: old.amount,
@@ -261,22 +365,38 @@ export async function setCarLimit(
       }
     : null;
 
+  const asked = [input.cars, input.split, input.enteredIn].filter(
+    (x) => x !== undefined
+  ).length;
+  if (asked !== 1)
+    throw fieldError(
+      KEY,
+      `Give one of cars, split or enteredIn at a time. ${NOTHING}`
+    );
+  const today = await companyToday(fyo);
   let after: CarLimitValue;
   if (!input.cars) {
     if (!before)
       throw fieldError(
         `${KEY}.bill`,
-        `There is no answer about ${bill} to take back. ${NOTHING}`
+        `There is no answer about ${bill} yet: say first which cars are on it. ${NOTHING}`
       );
-    const entered = before.counts.find((c) => c.enteredIn);
-    if (entered)
-      throw fieldError(
-        `${KEY}.cars`,
-        `You said that ${entered.amount} of this is in the return for ${String(
-          entered.enteredIn
-        )}, so the answer can't be taken back. If it was wrong, ask the accountant how to correct that return. ${NOTHING}`
-      );
-    after = { ...before, cars: null };
+    if (input.split) after = splitOf(before, input.split, today);
+    else if (input.enteredIn !== undefined)
+      after = enteredOf(before, input.enteredIn, today);
+    else {
+      const entered = before.counts.find((c) => c.enteredIn);
+      if (entered)
+        throw fieldError(
+          `${KEY}.cars`,
+          `You said that ${
+            entered.amount
+          } of this is in the return for ${String(
+            entered.enteredIn
+          )}, so the answer can't be taken back. If it isn't there after all, say that first; if it is and was wrong, ask the accountant how to correct that return. ${NOTHING}`
+        );
+      after = { ...before, cars: null };
+    }
   } else {
     const { documents, rate } = await billOf(fyo, bill, input.period);
     const own = documents.find((d) => d.document === bill && !d.isReturn);
@@ -292,7 +412,6 @@ export async function setCarLimit(
       );
     const cars = checkedCars(input.cars, own, documents);
     const over = overOf(cars, own)!;
-    const today = await companyToday(fyo);
     const ended = today > p.toDate;
     if (over > ZERO && ended && input.filed === undefined)
       throw fieldError(
@@ -317,6 +436,7 @@ export async function setCarLimit(
       );
     after = {
       bill,
+      period: input.period,
       cars,
       basis: basisOf(bill, documents, rate),
       amount: formatUnits(over),

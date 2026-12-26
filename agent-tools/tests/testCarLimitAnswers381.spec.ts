@@ -25,6 +25,7 @@ const on25 = (amount: string) => ({
 });
 const value = (more: Partial<CarLimitValue> = {}): CarLimitValue => ({
   bill: 'PINV-1001',
+  period: '2026-12',
   cars: [{ line: 'a', price: '2000000000', left: null, answer: 'limited' }],
   basis: {
     lines: [

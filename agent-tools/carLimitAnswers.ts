@@ -45,6 +45,8 @@ export interface CountedIn {
 
 export interface CarLimitValue {
   bill: string;
+  /** The return it was given on, the bill's own: YYYY-MM or YYYY-Qn. */
+  period: string;
   /** Null: the owner took the answer back. */
   cars: AnsweredCar[] | null;
   basis: AnswerBasis;
@@ -80,7 +82,7 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
   } catch {
     return null;
   }
-  if (!isObject(v) || !isText(v.bill) || !isText(v.amount)) return null;
+  if (!isObject(v) || !isText(v.bill) || !isPeriod(v.period)) return null;
   const { cars, basis, counts, open } = v;
   const known = (c: unknown) =>
     isObject(c) &&
