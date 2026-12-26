@@ -87,6 +87,8 @@ interface SentLine {
   /** Which those are; null where only their number is told. */
   at: UnitsAt[] | null;
   never: number;
+  /** Issue 404: of `never`, those that a debit note took off their bill. */
+  off?: number;
   billed: number;
   /** Issue 355: which the others are, by the price of their own line. */
   own?: RestAt & { price: string };
@@ -177,7 +179,8 @@ export class NeverBilled {
       apart: true,
       atOwn: true,
     };
-    const { noted, never, billed } = line;
+    const { noted, billed, off = 0 } = line;
+    const never = round(line.never - off);
     const at = line.at ? { at: line.at } : {};
     return [
       {
@@ -215,12 +218,28 @@ export class NeverBilled {
           : {}),
         ...from,
       },
+      // Last, as receiptEvents.ts has them.
+      ...(off ? [{ kind: 'returned' as const, units: off, ...from }] : []),
     ];
   }
 
   /** Units gone that a debit note took off their bill, and no bill is for. */
   async reopened(key: string): Promise<number> {
     return (await this.story(key))?.reopened ?? 0;
+  }
+
+  /**
+   * Issue 404: units that a debit note took off their bill after they had gone,
+   * and that haven't gone back or been billed since. At average cost others
+   * can go back for them, from another receipt or brought back by a customer.
+   * They leave at the receipt's price, as the note credited them, and before
+   * those that a bill is for.
+   */
+  async offTheirBill(key: string): Promise<number> {
+    const story = await this.story(key);
+    if (!story) return 0;
+    const { open, reopened } = story;
+    return Math.max(0, round(round(open + reopened) - Math.max(0, open)));
   }
 
   /** They go back as before after all. */

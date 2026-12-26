@@ -112,6 +112,11 @@ export interface ValuedEntry {
   referenceName: string;
   /** A linked purchase return's receipt: the lot its units come out of. */
   lot: string;
+  /**
+   * Issue 404: at average cost it can be for more units than its receipt has
+   * here: what it took of other lots then.
+   */
+  others?: { source: string; quantity: number }[];
   /** A customer return's units put back into its shipment's lots (r12). */
   lots?: LotPart[];
   /** A value-only entry of a debit note (markNotes). */
@@ -1759,10 +1764,16 @@ export async function valuedEntries(
   const out: ValuedEntry[] = [];
   for (const r of await rawEntries(fyo, items)) {
     if (r.calendarDate > toDate) break;
+    const took: Took[] = [];
     const { item, location, batch, quantity, key, value, lot, lots } =
-      replayRow(v, r);
+      replayRow(v, r, r.lot ? took : undefined);
     const s = v.balance(key);
+    const own = lot && sourceOf(ModelNameEnum.PurchaseReceipt, lot);
+    const others = took.flatMap(({ source, quantity }) =>
+      source && source !== own ? [{ source, quantity }] : []
+    );
     out.push({
+      ...(others.length ? { others } : {}),
       name: String(r.name),
       created: String(r.created ?? ''),
       date: r.calendarDate,
@@ -2263,9 +2274,17 @@ export async function documentLineValues(
           // Issue 348: those a debit note took off a bill go first, as noted.
           const { noted } = before;
           const rest = Math.round((all - noted) * 1e6) / 1e6;
-          const never = await story.of(rateKey, rest);
-          const billed = Math.round((rest - never) * 1e6) / 1e6;
           const fifo = v.method === ValuationMethod.FIFO;
+          const open = await story.of(rateKey, rest);
+          // Issue 404: and those whose bill a debit note took off.
+          const off = fifo
+            ? 0
+            : Math.min(
+                Math.round((rest - open) * 1e6) / 1e6,
+                await story.offTheirBill(rateKey)
+              );
+          const never = Math.round((open + off) * 1e6) / 1e6;
+          const billed = Math.round((rest - never) * 1e6) / 1e6;
           const inOrder = fifo && (await story.isByLine(rateKey));
           const location = line.toLocation!;
           const at = inOrder
@@ -2328,13 +2347,14 @@ export async function documentLineValues(
           };
           const cost = own.add(ofNoted);
           // A bill dated after it: not at its price yet.
-          const open = unbilled - (await story.reopened(rateKey));
+          const ofNone = unbilled - (await story.reopened(rateKey)) + off;
           const known =
-            fifo || billed === Math.max(0, rest - Math.max(0, open));
+            fifo || billed === Math.max(0, rest - Math.max(off, ofNone));
           const sent = known
             ? await story.send({
                 ...mine,
                 never,
+                off,
                 billed,
                 carried: inOrder ? ofNever() : fifo ? own.sub(atPrice) : null,
               })
@@ -2343,7 +2363,7 @@ export async function documentLineValues(
           // Issue 337: by line, the return says it also when no value moves:
           // the units that stay in their place are billed now.
           const isSame = !sent?.parts.length && cost.eq(before.cost);
-          if (!sent || (isSame && !inOrder)) return null;
+          if (!sent || (isSame && !inOrder && !off)) return null;
           const counts = { billed: billed + noted, never };
           if (fifo)
             return {

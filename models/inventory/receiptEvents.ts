@@ -31,6 +31,7 @@ import { MovementTypeEnum } from './types';
 import { isAtPrice } from './lineUnits';
 import { LineStory } from './noteLines';
 import { storedSwaps } from './noteSwaps';
+import { isNothing } from './quantities';
 import { isAverageRest } from './stockOrder';
 import { noteUnits } from './noteUnits';
 import { returnedShipments } from './returnedGoods';
@@ -216,7 +217,14 @@ export async function receiptEvents(
   /** Issue 404: returns with a stock entry of their own, by goods and place. */
   const rests = new Map<
     string,
-    { value: number; from: string; lines: number; part: number; units: number }
+    {
+      value: number;
+      from: string;
+      lines: number;
+      part: number;
+      units: number;
+      isEmpty: boolean;
+    }
   >();
   const restKey = (e: ValuedEntry) =>
     [e.referenceType, e.referenceName, e.item, e.location, e.batch].join(
@@ -238,7 +246,7 @@ export async function receiptEvents(
             project: mark.project ?? null,
           });
     const lines = linesOf.get(restKey(e)) ?? 0;
-    const none = { part: 0, units: 0 };
+    const none = { part: 0, units: 0, isEmpty: !mark.left };
     rests.set(restKey(e), { value: e.value.float, from, lines, ...none });
   }
   /**
@@ -260,6 +268,32 @@ export async function receiptEvents(
     const units =
       Math.abs(each) < least ? 0 : Math.max(0, round(its.value / each));
     return { units, from: its.from };
+  };
+  /**
+   * `e` has a stock entry of its own, or a return of these goods from there
+   * had one before it. Without, they are read as before issue 404: a bill that
+   * was posted then is where that reading puts it.
+   */
+  const isSinceRest = (e: ValuedEntry): boolean =>
+    rests.has(restKey(e)) ||
+    all.some(
+      (x) =>
+        isAverageRest(x.lots) &&
+        x.created < e.created &&
+        x.item === e.item &&
+        x.location === e.location &&
+        x.batch === e.batch
+    );
+  /**
+   * No goods and no value are left at its place after `e`: what the stock was
+   * short of there has gone with them, whichever return left it so.
+   */
+  const isEmptied = (e: ValuedEntry): boolean => {
+    if (!isAverage || !isNothing(e.balanceQuantity, 1)) return false;
+    const its = rests.get(restKey(e));
+    return its
+      ? its.isEmpty
+      : Math.abs(e.balanceValue.float) < 1.5 * least && isSinceRest(e);
   };
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();
@@ -476,10 +510,23 @@ export async function receiptEvents(
         }
       }
     };
+    let went = rests.get(restKey(e))?.from ?? SOLD;
     const goesOut = () => {
       if (e.lot) {
         // A return to the supplier: units without a bill first.
-        if (sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) !== own) return;
+        if (sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) !== own) {
+          // Issue 404: at average cost, another receipt's goods went back when
+          // it had no more here: these stand for some that were sold.
+          for (const l of e.others && isSinceRest(e) ? e.others : []) {
+            const units = Math.min(l.quantity, held.get(id(l.source)) ?? 0);
+            if (!(units > 0)) continue;
+            const place = at(l.source);
+            const by = outOf(e.referenceName, place);
+            tell(key, { kind: 'out', place, units, to: SOLD, by, day: e.date });
+            add(held, id(l.source), -units);
+          }
+          return;
+        }
         if (opts.byPrice) {
           const its = e.lots?.find((l) => l.own);
           const units = its && { at: its.rest ?? [], ...its.own };
@@ -516,7 +563,18 @@ export async function receiptEvents(
             ? Math.max(ofIts, round(others - most))
             : Math.min(others, Math.max(0, open.get(key) ?? 0)));
         add(kept, key, e.quantity);
-        const billed = round(-e.quantity - noted - never);
+        // Issue 404: it says more than were open: a note took those off their
+        // bill after they had gone (NeverBilled.offTheirBill).
+        const says = (e.lots ?? []).reduce((a, l) => a + (l.never ?? 0), 0);
+        const off =
+          isAverage && !itsPart
+            ? Math.min(
+                Math.max(0, round(says - never)),
+                reopened.get(key) ?? 0,
+                round(others - never)
+              )
+            : 0;
+        const billed = round(-e.quantity - noted - never - off);
         const marked = e.lots?.some((l) => l.never !== undefined);
         // Issue 358: at its own line's price, with the units it names.
         if (itsPart) priced.add(key);
@@ -568,6 +626,10 @@ export async function receiptEvents(
           ...from,
           ...(settled ? { settled } : {}),
         });
+        if (off) {
+          tell(key, { kind: 'returned', units: off, old, of, ...from });
+          add(reopened, key, -off);
+        }
         add(held, id(own), e.quantity);
         add(open, key, -never);
         return;
@@ -592,15 +654,29 @@ export async function receiptEvents(
           add(sold, key + outOf(e.referenceName, place), units);
         let to = SOLD;
         if (movement?.type === MovementTypeEnum.MaterialIssue) {
-          const went = issuedOf(movement, e);
-          if (went.account)
-            to = issuedPlace({ ...went, account: went.account });
+          const issued = issuedOf(movement, e);
+          if (issued.account)
+            to = issuedPlace({ ...issued, account: issued.account });
         } else if (movement) to = madePlace(e.referenceName);
+        went = to;
         const by = outOf(e.referenceName, place);
         tell(key, { kind: 'out', place, units, to, by, day: e.date });
       }
     };
+    const settlesAll = () => {
+      // Moved goods take along what they are short of.
+      const isMove = movement?.type === MovementTypeEnum.MaterialTransfer;
+      if (opts.byPrice || isMove || !out.has(key) || !isEmptied(e)) return;
+      tell(key, {
+        kind: 'billedBack',
+        units: 0,
+        place: at(own),
+        day: e.date,
+        settled: { units: 0, from: went, all: true },
+      });
+    };
     steps.push({ at: e.created, run: e.quantity > 0 ? comesIn : goesOut });
+    if (e.quantity < 0) steps.push({ at: e.created, run: settlesAll });
   }
   // In the order they posted; the rows of one document as the books have them.
   steps.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));

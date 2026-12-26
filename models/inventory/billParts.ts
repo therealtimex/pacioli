@@ -98,8 +98,9 @@ export type UnitEvent = {
        * Issue 404, on the last of a return: it has a stock entry of its own,
        * which settles with the goods gone at `from` what the stock is short of
        * after all its lines. `units`: how many units' part of a bill that is.
+       * `all`: nothing is left there, so it settles what earlier ones left, too.
        */
-      settled?: { units: number; from: string };
+      settled?: { units: number; from: string; all?: true };
     }
   /**
    * `of`: the bill's name. `again`: of its units, those that a debit note took
@@ -499,13 +500,23 @@ export class BillParts {
    * receipts' goods. The rest is off the others gone, or the next bill had
    * nowhere to go.
    */
-  private settle(place: string, its: { units: number; from: string }) {
+  private settle(
+    place: string,
+    its: { units: number; from: string; all?: true }
+  ) {
     if (!this.average) return;
     const there = total(this.at(place).map((r) => r.units * r.billed));
     const here = Math.max(0, Math.min(its.units, -there));
-    const key = JSON.stringify([this.back, place]);
-    let left = (this.short.get(key) ?? 0) + here;
-    this.short.delete(key);
+    let left = here;
+    for (const [key, units] of [...this.short]) {
+      const [back, at] = JSON.parse(key) as [string, string];
+      const isIts = its.all
+        ? locationOf(at) === locationOf(place)
+        : back === this.back && at === place;
+      if (!isIts) continue;
+      left += units;
+      this.short.delete(key);
+    }
     const own = this.gone.get(its.from) ?? [];
     for (const outs of [own, [...this.gone.values()].flat()]) {
       const all = total(outs.map((x) => x.billed));
