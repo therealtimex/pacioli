@@ -62,7 +62,10 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/asking/start': refused(ASKS),
   'POST /api/asking/go-on': refused(ASKS),
   'POST /api/asking/settle': refused(ASKS),
+  'POST /api/asking/answer': refused(ASKS),
+  'POST /api/asking/no-reminder': refused(ASKS),
   'POST /api/asking/remove': works(TAKES_AWAY),
+  'POST /api/asking/remove-answer': works(TAKES_AWAY),
   'POST /api/asking/stop': works(TAKES_AWAY),
 
   /* What figures go by. */

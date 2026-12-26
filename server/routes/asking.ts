@@ -19,6 +19,11 @@
  *   POST /api/asking/go-on         { people: [id] }, after an older file
  *   POST /api/asking/settle        { number, outcome: sent | failed }: the
  *                                  owner has looked in the channel
+ *   POST /api/asking/answer        { number, act: tie | putAside | onlyMe |
+ *                                    everyone | read, message? }
+ *   POST /api/asking/remove-answer { number }: its text and files, once it is
+ *                                  put aside
+ *   POST /api/asking/no-reminder   { number }: no second message about it
  *
  * Every POST has { approverId, reason } too. All but `enter` are recorded in
  * the approver log, never with a whole address.
@@ -36,6 +41,11 @@ import {
   stopAsking,
 } from '../../agent-tools/asking/acts';
 import { ownerSettles } from '../../agent-tools/asking/giving';
+import {
+  ownerAnswers,
+  ownerDoesntRemind,
+  removeAnswerText,
+} from '../../agent-tools/asking/ownerAnswers';
 import { askingView, unsettled } from '../../agent-tools/asking/state';
 import { serialized } from '../../agent-tools/invoke';
 import { RouteContext, Router, sendJson } from '../http';
@@ -70,6 +80,9 @@ const ACTS: Record<string, Act> = {
   stop: (fyo, _, who) => stopAsking(fyo, who),
   'go-on': goOnAsking,
   settle: ownerSettles,
+  answer: ownerAnswers,
+  'remove-answer': removeAnswerText,
+  'no-reminder': ownerDoesntRemind,
 };
 
 export function register(router: Router) {

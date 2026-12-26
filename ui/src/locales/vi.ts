@@ -7063,6 +7063,12 @@ export default language({
       'Đã dừng câu hỏi mới cho người khác',
     'settings.log.action.settle_ask_message':
       'Đã xác nhận một tin nhắn cho người khác có được gửi hay không',
+    'settings.log.action.settle_ask_answer':
+      'Đã xác định câu trả lời thuộc tin nhắn nào hoặc ai được đọc',
+    'settings.log.action.remove_ask_answer':
+      'Đã xóa nội dung và tệp của một câu trả lời',
+    'settings.log.action.no_ask_reminder':
+      'Không nhắn lần thứ hai về một câu hỏi',
     'settings.log.action.go_on_asking':
       'Đã xem lại những người trợ lý được phép hỏi, sau một tệp cũ hơn',
     'asking.title':

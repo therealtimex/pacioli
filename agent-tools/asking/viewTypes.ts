@@ -95,6 +95,9 @@ export interface AskingView {
   bankAccounts: string[];
 }
 
+/** The owner's acts on an answer; removing its text has a route of its own. */
+export type AnswerAct = 'tie' | 'putAside' | 'onlyMe' | 'everyone' | 'read';
+
 /** What a message to this person can name: the approval step shows it. */
 export type AskedField =
   | 'personName'

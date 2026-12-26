@@ -199,7 +199,7 @@ test('310 answers: from the approved address, tied; nothing else changes', async
   t.equal(r.status, 200, JSON.stringify(r.json).slice(0, 300));
   t.deepEqual(r.json.result, {
     ...{ number: 1, tied: true, why: null, message: 1, settled: 'sent' },
-    files: ['hop-dong.png'],
+    files: 1,
   });
   t.equal(await books(), before, 'whatever it says');
   const row = await last();
@@ -232,8 +232,15 @@ test('310 answers: neither words nor address in the call log', async (t) => {
   const log = JSON.stringify(
     await rows('AgentToolCall', { tool: 'record_question_reply' })
   );
-  t.ok(log.includes('hop-dong.png'), 'its row is there');
-  for (const kept of ['duyệt', '0123456789', '0900 111', '900111222', PNG])
+  t.ok(log.includes('image/png'), 'its row is there');
+  for (const kept of [
+    'hop-dong',
+    'duyệt',
+    '0123456789',
+    '0900 111',
+    '900111222',
+    PNG,
+  ])
     t.notOk(log.includes(kept), `not kept: ${kept.slice(0, 20)}`);
   t.end();
 });
@@ -546,6 +553,122 @@ test('310 answers: what the owner keeps for themselves', async (t) => {
   t.end();
 });
 
+test('310 answers: the owner says where one belongs, or puts it aside', async (t) => {
+  const row = async (n: number) =>
+    (await rows('AskReply', { replyNumber: n }))[0];
+  const act = (number: number, what: string, more: Any = {}) =>
+    ask('answer', { number, act: what, ...more });
+  const why = async (r: ReturnType<typeof ask>) => {
+    const { json } = await r;
+    return json.details?.reason ?? json.code;
+  };
+  const agent = await send('POST', '/api/asking/answer', AGENT, {
+    ...{ number: 2, act: 'tie', message: 1 },
+    ...{ approverId: 'Sample Owner', reason: 'synthetic' },
+  });
+  t.ok([401, 403].includes(agent.status), `never the agent: ${agent.status}`);
+  t.equal(await why(act(2, 'throwAway')), 'VALIDATION_ERROR');
+  t.equal(await why(act(999, 'read')), 'NOT_FOUND');
+  t.equal(await why(act(2, 'tie', { message: 99 })), 'NOT_FOUND');
+  t.equal(await why(act(1, 'putAside')), 'TIED', 'it stands beside a document');
+  t.equal((await row(2)).fromAddress, '0900 999 888', 'whole so far');
+
+  t.equal((await act(2, 'tie', { message: 1 })).status, 200);
+  const two = await row(2);
+  t.deepEqual(
+    [two.state, two.why, two.message, two.person, two.fromAddress],
+    ['tied', null, 'message-1', ids.lan, ''],
+    'where the owner says, and the address goes'
+  );
+  t.notOk(two.fromApproved, 'still not from the approved address');
+  t.equal(await why(act(2, 'tie', { message: 1 })), 'TIED');
+
+  t.equal((await act(3, 'putAside')).status, 200);
+  const three = await row(3);
+  t.deepEqual(
+    [three.state, three.why, three.fromAddress, three.replyText],
+    ['putAside', 'otherAddress', '', SAYS]
+  );
+  t.equal((await act(1, 'onlyMe')).status, 200);
+  t.ok((await row(1)).onlyOwner);
+  t.equal(await mayReadFilesOf(companyFyo()!, 'reply-1', false), false);
+  t.equal((await act(1, 'everyone')).status, 200);
+  t.notOk((await row(1)).onlyOwner, 'undone');
+  t.equal((await act(1, 'read')).status, 200);
+  const { readAt } = await row(1);
+  t.ok(readAt, 'read');
+  t.equal((await act(1, 'read')).json.changed, false);
+  t.equal((await row(1)).readAt, readAt, 'the first time counts');
+  const kept = await rows('SourceFileLink', { parent: 'reply-1' });
+  t.equal(kept.length, 1, 'its file is there once, after every act');
+  t.equal((await view()).stopped, null, 'all sealed again');
+  const log = await rows('AuditRecord');
+  t.notOk(JSON.stringify(log).includes('duyệt'), 'no words in the log');
+  t.end();
+});
+
+test('310 answers: its text and files are gone for good', async (t) => {
+  const secret = 'Mã két là 4711-bí-mật.';
+  const other = Buffer.concat([
+    ...[Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')],
+    Buffer.alloc(32, 7),
+  ]).toString('base64');
+  const files = [
+    file('hop-dong.png'),
+    { ...file('ket-sat-nha-toi.png'), contentBase64: other },
+  ];
+  const { number } = await made('record_question_reply', {
+    ...{ text: secret, day: '2026-06-17', channel: 'zalo', files },
+    fromAddress: '0900 999 777',
+  });
+  const [shared, own] = (
+    await rows('SourceFileLink', { parent: `reply-${number}` })
+  )
+    .sort((a, b) => (a.fileName < b.fileName ? -1 : 1))
+    .map((r) => path.join(dir, 'sources', r.sha256));
+  const inFile = (words: string) =>
+    ['', '-wal', '-journal'].some(
+      (end) =>
+        fs.existsSync(dbPath + end) &&
+        fs.readFileSync(dbPath + end).includes(Buffer.from(words))
+    );
+  t.ok(inFile(secret) && fs.existsSync(own), 'there first');
+  const early = await ask('remove-answer', { number });
+  t.equal(early.json.details?.reason, 'NOT_ASIDE');
+  await ask('answer', { number, act: 'putAside' });
+  t.notOk(inFile('0900 999 777'), 'its address, once put aside');
+  t.equal((await ask('remove-answer', { number })).status, 200);
+  for (const words of [secret, 'bí-mật', 'ket-sat-nha-toi'])
+    t.notOk(inFile(words), `nowhere in the file’s bytes: ${words}`);
+  t.notOk(fs.existsSync(own), 'its file is deleted');
+  t.ok(fs.existsSync(shared), 'another answer has this one too');
+  const [row] = await rows('AskReply', { replyNumber: number });
+  t.deepEqual(
+    [row.replyDay, row.why, row.channel],
+    ['2026-06-17', 'noNumber', 'zalo'],
+    'that there was one stays'
+  );
+  t.equal((await ask('remove-answer', { number })).json.changed, false);
+  const back = await ask('answer', { number, act: 'tie', message: 1 });
+  t.equal(back.json.details?.reason, 'TEXT_REMOVED');
+  t.equal((await view()).stopped, null);
+  t.end();
+});
+
+test('310 answers: no second message where the owner says so', async (t) => {
+  t.equal((await ask('no-reminder', { number: 1 })).json.changed, true);
+  t.equal((await ask('no-reminder', { number: 1 })).json.changed, false);
+  t.equal((await ask('no-reminder', { number: 77 })).status, 404);
+  const [m] = await rows('AskMessage', { name: 'message-1' });
+  t.ok(m.noReminder);
+  const refused = await take(ids.lan, '2026-06-18T10:00:00+07:00', {
+    reminder: 1,
+  }).catch((e: Any) => e.details?.why);
+  t.ok(['ownerEnded', 'answered'].includes(refused), refused);
+  t.equal((await view()).stopped, null);
+  t.end();
+});
+
 test('310 answers: changed or deleted in the file, nobody is asked', async (t) => {
   const stopped = async () => (await view()).stopped as string | null;
   t.equal(await stopped(), null);
@@ -558,7 +681,7 @@ test('310 answers: changed or deleted in the file, nobody is asked', async (t) =
   };
   await change('reply-1', 'replyText', 'Tôi không duyệt.');
   await change('reply-1', 'replyDay', '2026-06-01');
-  await change('reply-2', 'state', 'putAside');
+  await change('reply-4', 'state', 'putAside');
   await change('reply-1', 'onlyOwner', true);
   const [link] = await rows('SourceFileLink', { parent: 'reply-1' });
   await db().update('SourceFileLink', { name: link.name, fileName: 'x.png' });

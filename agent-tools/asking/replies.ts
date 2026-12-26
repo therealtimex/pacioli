@@ -154,6 +154,8 @@ export async function writeReply(
     ? await fyo.doc.getDoc(REPLY, r.name, { skipDocumentCache: true })
     : fyo.doc.getNewDoc(REPLY, { name: r.name }, false);
   await doc.setMultiple(values);
+  // A list that is set is added to the rows there are.
+  doc[SOURCE_TABLE] = [];
   await doc.set(
     SOURCE_TABLE,
     files.map((f) => ({ ...f }))

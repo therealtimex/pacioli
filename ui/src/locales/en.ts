@@ -7208,6 +7208,12 @@ export default language({
       'New questions to people stopped',
     'settings.log.action.settle_ask_message':
       'What became of a message to a person settled',
+    'settings.log.action.settle_ask_answer':
+      'What an answer belongs to, or who may read it, settled',
+    'settings.log.action.remove_ask_answer':
+      'Text and files of an answer removed',
+    'settings.log.action.no_ask_reminder':
+      'No second message about a question',
     'settings.log.action.go_on_asking':
       'People your agent may ask looked through, after an older file',
     'asking.title':

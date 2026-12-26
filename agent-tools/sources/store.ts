@@ -339,6 +339,12 @@ export function storeBytes(fyo: Fyo, bytes: Buffer): string {
   return sha;
 }
 
+/** Out of `sources/`. The caller has seen that nothing names it any more. */
+export function dropBytes(fyo: Fyo, sha: string): void {
+  if (HEX64.test(sha))
+    fs.rmSync(path.join(sourcesDir(fyo), sha), { force: true });
+}
+
 /**
  * The bytes stored under `sha`, checked against it; null when the file is
  * missing or no longer matches (changed on disk).

@@ -7564,6 +7564,12 @@ export default language({
       'Zatrzymano nowe pytania do osób',
     'settings.log.action.settle_ask_message':
       'Ustalono, czy wiadomość do osoby została wysłana',
+    'settings.log.action.settle_ask_answer':
+      'Ustalono, czego dotyczy odpowiedź lub kto może ją czytać',
+    'settings.log.action.remove_ask_answer':
+      'Usunięto tekst i pliki odpowiedzi',
+    'settings.log.action.no_ask_reminder':
+      'Bez drugiej wiadomości w sprawie pytania',
     'settings.log.action.go_on_asking':
       'Przejrzano osoby, które agent może pytać, po starszym pliku',
     'asking.title':

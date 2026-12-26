@@ -52,7 +52,8 @@ export interface Recorded {
   message: number | null;
   /** It ended a message of which nobody knew whether it was sent. */
   settled: 'sent' | null;
-  files: string[];
+  /** How many were kept with it. */
+  files: number;
 }
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -103,7 +104,7 @@ const recorded = (
   why: r.why,
   message,
   settled,
-  files: r.files.map((f) => f.fileName),
+  files: r.files.length,
 });
 
 /** The one whose approved address it is; nobody if the owner didn't sign it. */
@@ -155,7 +156,7 @@ export async function recordReply(
     throw fieldError('text', 'the words of the answer, or a file');
   const zone = companyTimeZoneSync(fyo).timeZone;
   const day = checkedDay(input.day, dateIn(now, zone));
-  const country = await countryCodeOf(fyo);
+  const country = countryCodeOf(fyo);
   const key = await ensureRedactionKey(fyo);
   const files = keptFiles(fyo, input.files);
   return inOneGo(fyo, async () => {
@@ -217,10 +218,10 @@ export async function recordReply(
   });
 }
 
-type FileInput = { fileName?: unknown; mediaType?: unknown };
+type FileInput = { mediaType?: unknown };
 /**
- * What the call log keeps: neither words nor files, so that the owner can
- * remove both. The address stays masked there (secretInputs).
+ * What the call log keeps: neither words nor files nor what a file is called,
+ * so that the owner can remove them all. The address stays masked there (secretInputs).
  */
 export function logReply(
   input: Record<string, unknown>
@@ -230,7 +231,7 @@ export function logReply(
     ...rest,
     textLength: typeof text === 'string' ? text.length : 0,
     files: (Array.isArray(files) ? (files as FileInput[]) : []).map(
-      ({ fileName, mediaType }) => ({ fileName, mediaType })
+      ({ mediaType }) => ({ mediaType })
     ),
   };
 }

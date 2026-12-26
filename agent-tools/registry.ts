@@ -931,6 +931,12 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     'stop_asking is not an agent tool. If something is wrong with a question or an answer, write to nobody and tell the owner at once: "Stop new questions" is in their menu on every page (POST /api/asking/stop).',
   settle_ask_message:
     'settle_ask_message is not an agent tool: only the owner looks in the channel and says whether a message went out, on the page People your agent may ask (POST /api/asking/settle). You say what you know with report_question_message.',
+  settle_ask_answer:
+    'settle_ask_answer is not an agent tool: only the owner says which message an answer belongs to, puts it aside or keeps it for themselves, on the page People your agent may ask (POST /api/asking/answer). Never record it again with another number or address: tell them that it is there.',
+  remove_ask_answer:
+    'remove_ask_answer is not an agent tool: only the owner removes the text and the files of an answer, once it is put aside, on the page People your agent may ask (POST /api/asking/remove-answer).',
+  no_ask_reminder:
+    'no_ask_reminder is not an agent tool: only the owner says that nobody is asked a second time about a message, on the page People your agent may ask (POST /api/asking/no-reminder).',
   remove_ask_person:
     'remove_ask_person is not an agent tool: only the owner removes somebody you may ask, in Settings, People your agent may ask (POST /api/asking/remove). If somebody asks not to be written to, write to them no more and tell the owner.',
   // #112: a household business's tax status.
