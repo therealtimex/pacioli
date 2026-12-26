@@ -1,18 +1,17 @@
 import { h } from 'vue';
-import AskingPage from '../../screens/AskingPage.vue';
-import type { AskingView } from '../../../../agent-tools/asking/viewTypes';
-import type { Lang } from '../../../src/lib/money';
-import { SIGNED_IN, steps } from '../../as';
+import type { AskingView } from '../../../agent-tools/asking/viewTypes';
+import AskPeople from '../../src/components/AskPeople.vue';
+import type { Lang } from '../../src/lib/money';
+import { as, SIGNED_IN, steps } from '../as';
 import {
   ASKING,
   COMPANY_PERSON,
   ENTERED,
   PARTY_PERSON,
-} from '../../sample/asking';
-import { answered, refused, WAITING } from '../../sampleApi';
-import type { Answers } from '../../sampleApi';
-import { inShell } from '../../screenShell';
-import { defineEntry } from '../../types';
+} from '../sample/asking';
+import { answered, refused, WAITING } from '../sampleApi';
+import type { Answers } from '../sampleApi';
+import { defineEntry } from '../types';
 
 const PEOPLE = [PARTY_PERSON, COMPANY_PERSON];
 const screen =
@@ -22,22 +21,16 @@ const screen =
     { lang, answers }: { lang?: Lang; answers?: Answers } = {}
   ) =>
   () =>
-    inShell(
-      {
-        who: { ...SIGNED_IN.owner, lang },
-        route: '/settings/asking',
-        pageWidth: '56',
-      },
-      () =>
-        answered(
-          {
-            asking: { ...ASKING, ...more },
-            enteredPerson: ENTERED,
-            approvePerson: { id: ENTERED.entered.id },
-            ...answers,
-          },
-          () => steps(presses, () => h(AskingPage))
-        )
+    as({ ...SIGNED_IN.owner, lang }, () =>
+      answered(
+        {
+          asking: { ...ASKING, ...more },
+          enteredPerson: ENTERED,
+          approvePerson: { id: ENTERED.entered.id },
+          ...answers,
+        },
+        () => steps(presses, () => h(AskPeople))
+      )
     );
 /** The list changes with the approval, as it does in the app. */
 const approving = () => {
@@ -64,10 +57,10 @@ const WAITS_FOR_YES = { people: [{ ...PARTY_PERSON, state: 'entered' }] } as {
 };
 
 export default defineEntry({
-  id: 'screen-asking',
-  title: 'Settings: People your agent may ask',
-  group: 'Screens',
-  source: 'screens/AskingPage.vue',
+  id: 'ask-people',
+  title: 'Asking people: the whole page',
+  group: 'Setup',
+  source: 'AskPeople.vue',
   about:
     'Whom the agent may ask about a transaction, how much and when (issue 310): never used, approving somebody, questions off and on, and why nobody is asked.',
   states: [
@@ -143,7 +136,7 @@ export default defineEntry({
       kind: 'error',
       label: 'It couldn’t be read',
       render: screen({}, [], {
-        answers: { asking: refused(500, 'EXECUTION_ERROR', 'No answer.') },
+        answers: { asking: refused(0, 'NETWORK', 'offline') },
       }),
     },
     {

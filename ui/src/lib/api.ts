@@ -23,11 +23,7 @@ import type {
 } from './device';
 import type { DeviceSignature, SignOptions } from './webauthn';
 import { inboxSearch } from './inbox';
-import type {
-  AskingView,
-  AskLimitValues,
-  EnteredPerson,
-} from '../../../agent-tools/asking/viewTypes';
+import type { AskingView, AskLimitValues, EnteredPerson } from './asking';
 import type { PersonToEnter } from './asking';
 import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';

@@ -204,13 +204,14 @@ test('310 passkey: discarded while it waits', async (t) => {
   const contact = json.entered.id as string;
   const { change } = await waits(t, 'approve', { contact, mark: json.mark });
   t.equal((await ask('remove', { contact })).status, 200);
-  const said = await start(change)
-    .then((shown) => inCompany(() => withPerson(fyo, shown)))
-    .then(
-      () => 'shown',
-      (e: Any) => e.details?.reason ?? String(e)
-    );
-  t.equal(said, 'NOT_ENTERED', 'the page has words for it: enter them again');
+  const { answer } = (await inCompany(async () =>
+    withPerson(fyo, await start(change))
+  )) as Any;
+  t.deepEqual(
+    [answer.status, answer.payload.code, answer.payload.details.reason],
+    [409, 'CONFLICT', 'NOT_ENTERED'],
+    'the page has words for it: enter them again'
+  );
 });
 
 test('310 passkey: going on after an older file', async (t) => {

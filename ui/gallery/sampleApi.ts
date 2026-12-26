@@ -158,6 +158,8 @@ export function handleError(err: unknown): string {
     if (err.status === 0) return t('app.unreachable');
     const passkey = passkeyWords(err);
     if (passkey) return t(passkey.key, passkey.params);
+    const asking = askingRefusal(err);
+    if (asking) return t(asking);
     const words = cashierRefusalKey(err.code);
     if (words) return t(words);
     const person = credentialRefusalKey(err.code);

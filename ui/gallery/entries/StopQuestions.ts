@@ -37,10 +37,7 @@ export default defineEntry({
       id: 'error',
       kind: 'error',
       label: 'It couldn’t be stopped',
-      render: at(
-        { stopAsking: refused(500, 'EXECUTION_ERROR', 'The disk is full.') },
-        [STOP]
-      ),
+      render: at({ stopAsking: refused(0, 'NETWORK', 'offline') }, [STOP]),
     },
     {
       id: 'vi',

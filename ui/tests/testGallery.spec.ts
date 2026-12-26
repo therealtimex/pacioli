@@ -471,6 +471,7 @@ test('gallery G3 S10c: the gallery build alone answers server calls from sample 
         ![
           'vue',
           '../src/lib/api',
+          '../src/lib/asking',
           '../src/lib/cashiers',
           '../src/lib/credentials',
           '../src/lib/passkeyWords',

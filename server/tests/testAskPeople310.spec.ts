@@ -419,6 +419,31 @@ test('310 people: a changed address is a new approval', async (t) => {
   t.ok(inBytes('+849002228888'), 'where the new one is');
 });
 
+test('310 people: who is removed leaves nothing in the file', async (t) => {
+  // Several, removed from the middle: SQLite uses a single freed place again
+  // soon, and would hide what is left in the others.
+  const phones = [1, 2, 3, 4, 5, 6].map((n) => `09${n}7 000 11${n}`);
+  const bytes = (n: number) => `+849${n}700011${n}`;
+  const ids: string[] = [];
+  for (const [i, address] of phones.entries()) {
+    const { json } = await ask('enter', { ...lan, address });
+    ids.push(json.entered.id as string);
+    if (i % 2 === 0) continue;
+    const { id } = json.entered;
+    const done = await ask('approve', { contact: id, mark: json.mark });
+    t.equal(done.status, 200);
+  }
+  t.deepEqual(
+    [1, 2, 3, 4, 5, 6].filter((n) => !inBytes(bytes(n))),
+    [],
+    'all are there'
+  );
+  for (const n of [2, 3, 5, 4, 1, 6]) {
+    t.equal((await ask('remove', { contact: ids[n - 1] })).status, 200);
+    t.notOk(inBytes(bytes(n)), `${n % 2 ? 'discarded' : 'removed'}: ${n}`);
+  }
+});
+
 test('310 people: changed outside Pacioli is not approved', async (t) => {
   const [{ id }] = (await view()).people.filter(
     (p: Any) => p.person === lan.person

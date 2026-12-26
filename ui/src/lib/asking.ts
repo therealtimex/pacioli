@@ -9,6 +9,12 @@ import type {
   AskPerson,
 } from '../../../agent-tools/asking/viewTypes';
 
+export type {
+  AskingView,
+  AskLimitValues,
+  EnteredPerson,
+} from '../../../agent-tools/asking/viewTypes';
+
 type Tr = (key: string, params?: Record<string, string | number>) => string;
 
 export const CHANNELS: AskChannel[] = [
