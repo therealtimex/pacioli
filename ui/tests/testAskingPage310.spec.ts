@@ -763,7 +763,7 @@ test('310 page: matched by the owner, from another address', async (t) => {
   t.match(s.whole(), /From an address you haven’t approved/);
   await s.click('asking-answer-untie');
   t.equal(s.of('answerAct').length, 0, 'asked once more');
-  t.match(s.whole(), /An approval that was given with it stays/);
+  t.match(s.whole(), /your agent has to ask you before it posts/);
   await s.click('asking-answer-untie-yes');
   t.deepEqual(
     s.of('answerAct').map(([, b]) => [b.number, b.act]),

@@ -7360,7 +7360,7 @@ export default language({
     'asking.answers.untie':
       'Không thuộc tin này',
     'asking.answers.untieWhat':
-      'Câu trả lời sẽ lại chờ bạn và không còn nằm cạnh chứng từ. Phê duyệt đã đưa ra khi có câu trả lời này vẫn giữ nguyên: nếu phê duyệt đó dựa vào câu trả lời, hãy bảo trợ lý đừng ghi sổ.',
+      'Câu trả lời sẽ lại chờ bạn và không còn nằm cạnh chứng từ. Nếu đã có phê duyệt khi câu trả lời này đang hiện, phê duyệt vẫn giữ nguyên, nhưng trợ lý phải hỏi bạn trước khi ghi sổ.',
     'asking.answers.untieYes':
       'Bỏ gắn',
     'asking.answers.untieNo':

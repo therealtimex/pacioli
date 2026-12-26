@@ -23,6 +23,9 @@ export type ReplyState = 'tied' | 'unmatched' | 'putAside';
 export interface SeenIn {
   approval: string;
   by: string;
+  /** What it was tied to then, and the documents it stood beside. */
+  message: string;
+  about: string[];
 }
 export interface AskReply {
   name: string;

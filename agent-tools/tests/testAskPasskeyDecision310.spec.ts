@@ -97,7 +97,12 @@ withCompany('310 passkey: what the approval’s page showed', async (t, c) => {
   );
   t.equal(await status(one.id), 'pending', 'nothing decided');
   await approve(one.id, [1]);
-  t.deepEqual(await seenIn(1), [{ approval: one.id, by: 'owner' }]);
+  t.deepEqual(await seenIn(1), [
+    {
+      ...{ approval: one.id, by: 'owner', message: 'message-1' },
+      about: [`SalesInvoice ${one.name}`],
+    },
+  ]);
   await c.post(one.name);
   t.ok(await c.posted(one.name), 'and it posts at once');
 

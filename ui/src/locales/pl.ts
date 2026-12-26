@@ -7861,7 +7861,7 @@ export default language({
     'asking.answers.untie':
       'Nie należy tam',
     'asking.answers.untieWhat':
-      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Zatwierdzenie, przy którym ją pokazano, zostaje: jeśli opierało się na tej odpowiedzi, powiedz agentowi, żeby nie księgował.',
+      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Jeśli coś przy niej zatwierdzono, zatwierdzenie zostaje, ale agent musi Cię zapytać, zanim zaksięguje.',
     'asking.answers.untieYes':
       'Cofnij przypisanie',
     'asking.answers.untieNo':

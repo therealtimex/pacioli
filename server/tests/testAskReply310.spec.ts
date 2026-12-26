@@ -480,7 +480,12 @@ test('310 answers: shown when it was approved, posted at once', async (t) => {
   const first = await requested(one);
   t.equal((await decide(first, numbers)).status, 200);
   for (const n of numbers)
-    t.deepEqual(await seenIn(n), [{ approval: first, by: 'owner' }]);
+    t.deepEqual(await seenIn(n), [
+      {
+        ...{ approval: first, by: 'owner', message: 'message-3' },
+        about: [`SalesInvoice ${one}`],
+      },
+    ]);
   t.equal((await view()).stopped, null, 'sealed again');
 
   // Changed in the file to look as if it had been shown.
@@ -956,6 +961,7 @@ test('310 answers: here before the posting, matched after it', async (t) => {
     (await ask('answer', { number, act: 'tie', message: 3 })).status,
     200
   );
+  t.equal(await waits(), before, 'and is to be read again');
   await linked(await draft(6)).then(async (more) => {
     const all = [...numbers, number];
     t.equal((await decide(await requested(more), all)).status, 200);
@@ -1000,6 +1006,101 @@ test('310 answers: here before the posting, matched after it', async (t) => {
   await ask('answer', { number, act: 'tie', message: 3 });
   const others = on.filter((a: Any) => a.number !== number);
   t.notOk(others.some((a: Any) => a.matchedLate));
+  t.end();
+});
+
+test('310 answers: approved with one that the owner takes back', async (t) => {
+  const { number } = await made('record_question_reply', {
+    ...{ text: 'Đúng, tiền đặt cọc.', day: '2026-06-18', channel: 'zalo' },
+    fromAddress: '0900 999 111',
+  });
+  const tie = async (message: number) =>
+    t.equal(
+      (await ask('answer', { number, act: 'tie', message })).status,
+      200,
+      `matched to ${message}`
+    );
+  const untie = async () =>
+    t.equal((await ask('answer', { number, act: 'untie' })).status, 200);
+  const shown = async () =>
+    (await rows('AskReply', { state: 'tied', person: ids.hoa }))
+      .map((r) => r.replyNumber as number)
+      .concat(number);
+  const stop = async (r: ReturnType<typeof post>) => {
+    const { status, json } = await r;
+    return status === 200 ? 'posted' : json.details ?? json;
+  };
+  const back = (name: string) => ({
+    documents: [
+      {
+        ...{ schemaName: 'SalesInvoice', name },
+        ...{ answers: [number], takenBack: [number] },
+      },
+    ],
+    toldReplies: [number],
+  });
+
+  // Alone; put aside is no better; matched again it is as it was.
+  await tie(3);
+  const one = await linked(await draft(7));
+  t.equal((await decide(await requested(one), await shown())).status, 200);
+  await untie();
+  t.deepEqual(await stop(post(one)), back(one));
+  t.match(
+    (await post(one)).json.error,
+    /was shown answer \d+, and the owner has since taken back that it belongs there\. Nothing/
+  );
+  await ask('answer', { number, act: 'putAside' });
+  t.deepEqual(await stop(post(one)), back(one), 'put aside');
+  t.equal(await isPosted(one), false);
+  await tie(3);
+  t.equal(await stop(post(one)), 'posted', 'matched again to the same one');
+  await untie();
+
+  // To a message about another document.
+  await tie(3);
+  const two = await linked(await draft(8));
+  t.equal((await decide(await requested(two), await shown())).status, 200);
+  await untie();
+  await tie(1);
+  t.deepEqual(await stop(post(two)), back(two), 'matched elsewhere');
+  t.equal(await stop(post(two, [number])), 'posted', 'once the owner knows');
+  await untie();
+
+  // In a batch, only for the document it stood beside.
+  await tie(3);
+  const beside = await linked(await draft(9));
+  const other = await draft(9);
+  const { batch } = await made('request_batch_approval', {
+    documents: [other, beside].map((name) => ({
+      ...{ schemaName: 'SalesInvoice', name },
+    })),
+  });
+  t.equal((await decide(batch.id, await shown())).status, 200);
+  await untie();
+  const go = (more: Any = {}) =>
+    tool('submit_batch', { batchId: batch.id, ...more });
+  t.deepEqual(await stop(go()), back(beside));
+  t.deepEqual([await isPosted(other), await isPosted(beside)], [false, false]);
+  t.equal(await stop(go({ toldReplies: [number] })), 'posted');
+
+  // A new approval after it, of the draft as it is now.
+  await tie(3);
+  const three = await linked(await draft(10));
+  t.equal((await decide(await requested(three), await shown())).status, 200);
+  await untie();
+  t.deepEqual(await stop(post(three)), back(three));
+  const again = await made('request_batch_approval', {
+    documents: [{ schemaName: 'SalesInvoice', name: three }],
+  });
+  const without = (await shown()).filter((n) => n !== number);
+  t.equal((await decide(again.batch.id, without)).status, 200);
+  t.equal(
+    await stop(tool('submit_batch', { batchId: again.batch.id })),
+    'posted',
+    'whoever approved this one didn’t have it before them'
+  );
+  t.equal((await view()).stopped, null);
   t.end();
 });
 

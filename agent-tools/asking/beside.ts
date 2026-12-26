@@ -72,12 +72,11 @@ export const documentsOfQuestion = (q: Question): DocumentRef[] =>
   }));
 
 /** The answers tied to each document, by its key, oldest first. */
-async function answersOf(
-  fyo: Fyo,
+function answersOf(
+  kept: Kept | null,
   documents: DocumentRef[]
-): Promise<Map<string, Beside[]>> {
+): Map<string, Beside[]> {
   const out = new Map<string, Beside[]>();
-  const kept = documents.length ? await readKept(fyo) : null;
   if (!kept?.answers.length) return out;
   const wanted = new Set(documents.map(keyOf));
   const beside = new Map(
@@ -141,7 +140,10 @@ export async function decidedWith<T extends { replayed: boolean }>(
   decide: () => Promise<T>
 ): Promise<T> {
   if (!shown) return decide();
-  const beside = await answersOf(fyo, await documentsOf(fyo, approval));
+  const beside = answersOf(
+    await readKept(fyo),
+    await documentsOf(fyo, approval)
+  );
   // One can stand beside several documents of a batch. A named approver never
   // sees what the owner keeps for themselves.
   const all = new Map(
@@ -166,7 +168,21 @@ export async function decidedWith<T extends { replayed: boolean }>(
   const read = [...all.values()].filter(
     (r) => shown.includes(r.replyNumber) && !r.unfit
   );
-  await keepShown(fyo, read, { approval, by });
+  const about = (r: AskReply) =>
+    [...beside].flatMap(([k, rs]) =>
+      rs.some((x) => x.name === r.name) ? k.replace('\0', ' ') : []
+    );
+  await keepShown(
+    fyo,
+    approval,
+    read.map((r) => ({
+      ...r,
+      seenIn: [
+        ...r.seenIn,
+        { approval, by, message: r.message!, about: about(r) },
+      ],
+    }))
+  );
   return done;
 }
 
@@ -176,20 +192,19 @@ export async function decidedWith<T extends { replayed: boolean }>(
  */
 async function keepShown(
   fyo: Fyo,
-  read: AskReply[],
-  where: { approval: string; by: string }
+  approval: string,
+  read: AskReply[]
 ): Promise<void> {
   try {
     const key = await ensureRedactionKey(fyo);
     await withDbTransaction(fyo, async () => {
-      for (const r of read)
-        await writeReply(fyo, key, { ...r, seenIn: [...r.seenIn, where] });
+      for (const r of read) await writeReply(fyo, key, r);
     });
   } catch (error) {
     // Its kind only: a database error's message has the answer's words.
     // eslint-disable-next-line no-console
     console.error(
-      `[pacioli] asking: ${where.approval} is decided; which answers its page showed wasn't kept:`,
+      `[pacioli] asking: ${approval} is decided; which answers its page showed wasn't kept:`,
       (error as { code?: unknown })?.code ?? (error as Error)?.name ?? 'error'
     );
   }
@@ -222,9 +237,23 @@ async function openApprovals(fyo: Fyo, doc: Doc): Promise<string[]> {
 }
 
 /**
- * Throws if there is an answer that wasn't shown to whoever approved it, and
- * that the owner hasn't been told either (`told`, as the agent says). Before
- * anything is posted. Without an approval the gate refuses by itself.
+ * Whether one of these approvals (or any) was given with it beside this document, and
+ * the owner has taken back since whose it is, or matched it elsewhere. Moving
+ * the question to another draft changes nothing about that.
+ */
+const takenBack = (r: Beside, d: DocumentRef, ids?: string[]): boolean =>
+  r.seenIn.some(
+    (s) =>
+      (!ids || ids.includes(s.approval)) &&
+      s.about.includes(`${d.schemaName} ${d.name}`) &&
+      (r.state !== 'tied' || r.message !== s.message)
+  );
+
+/**
+ * Throws if there is an answer that wasn't shown to whoever approved it, or
+ * that was and has been taken back, and that the owner hasn't been told either
+ * (`told`, as the agent says). Before anything is posted. Without an approval
+ * the gate refuses by itself.
  */
 export async function assertAnswersKnown(
   fyo: Fyo,
@@ -232,30 +261,52 @@ export async function assertAnswersKnown(
   told: number[] | null | undefined,
   approvals: (d: DocumentRef) => Promise<string[]>
 ): Promise<void> {
-  const unknown: { schemaName: string; name: string; answers: number[] }[] = [];
-  const beside = await answersOf(fyo, documents);
+  const kept = documents.length ? await readKept(fyo) : null;
+  if (!kept?.answers.length) return;
+  const unknown: (DocumentRef & { answers: number[]; takenBack?: number[] })[] =
+    [];
+  const beside = answersOf(kept, documents);
   for (const d of documents) {
     const answers = beside.get(keyOf(d)) ?? [];
-    const ids = answers.length ? await approvals(d) : [];
-    const numbers = answers
-      .filter((r) => ids.some((id) => !r.seenIn.some((s) => s.approval === id)))
-      .map((r) => r.replyNumber)
-      .filter((n) => !told?.includes(n));
-    if (numbers.length)
+    const others = kept.answers.filter(
+      (r) => !answers.includes(r) && takenBack(r, d)
+    );
+    if (!answers.length && !others.length) continue;
+    const ids = await approvals(d);
+    const numbers = (all: Beside[]) =>
+      all.map((r) => r.replyNumber).filter((n) => !told?.includes(n));
+    const unseen = numbers(
+      answers.filter((r) =>
+        ids.some((id) => !r.seenIn.some((s) => s.approval === id))
+      )
+    );
+    const back = numbers(others.filter((r) => takenBack(r, d, ids)));
+    if (unseen.length || back.length)
       unknown.push({
-        schemaName: d.schemaName,
-        name: d.name,
-        answers: numbers,
+        ...{ schemaName: d.schemaName, name: d.name },
+        answers: [...unseen, ...back],
+        ...(back.length ? { takenBack: back } : {}),
       });
   }
   if (!unknown.length) return;
   const all = [...new Set(unknown.flatMap((u) => u.answers))];
+  const why = unknown.map((u) => {
+    const unseen = u.answers.filter((n) => !u.takenBack?.includes(n));
+    return [
+      `${u.schemaName} ${u.name}: whoever approved it`,
+      unseen.length ? ` wasn't shown answer ${unseen.join(', ')}` : '',
+      unseen.length && u.takenBack ? ', and' : '',
+      u.takenBack
+        ? ` was shown answer ${u.takenBack.join(
+            ', '
+          )}, and the owner has since taken back that it belongs there`
+        : '',
+    ].join('');
+  });
   throw new AgentToolError(
     'ANSWER_SINCE_APPROVAL',
-    `Whoever approved ${unknown
-      .map((u) => `${u.schemaName} ${u.name}`)
-      .join(', ')} wasn't shown answer ${all.join(
-      ', '
+    `${why.join(
+      '; '
     )}. Nothing was posted, and the approval stays valid. Tell the owner what it says, word for word (list_questions has it), and wait. One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”; they read it there and then say whether to post. Only after a Human has heard it and said to post as approved, call again with toldReplies [${all.join(
       ', '
     )}] and a new idempotencyKey. If they don't, or they want the draft changed, don't post.`,

@@ -7505,7 +7505,7 @@ export default language({
     'asking.answers.untie':
       'It doesn’t belong there',
     'asking.answers.untieWhat':
-      'It then waits for you again and no longer stands beside the documents. An approval that was given with it stays: if it counted on this answer, tell your agent not to post.',
+      'It then waits for you again and no longer stands beside the documents. If something was approved with it, the approval stays, but your agent has to ask you before it posts.',
     'asking.answers.untieYes':
       'Take the match back',
     'asking.answers.untieNo':
