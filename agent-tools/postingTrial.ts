@@ -482,7 +482,11 @@ export async function assertWouldPost(
 }
 
 /** A document that a refused cancel names, and whether it is still a draft. */
-type InTheWay = DraftRef & { status: 'draft' | 'posted' };
+type InTheWay = DraftRef & {
+  status: 'draft' | 'posted';
+  /** A draft that a request still holds, and what frees it. */
+  held?: { by: string[]; words: string };
+};
 
 /**
  * The documents made from this one, or its returns, that the refusal names.
@@ -520,6 +524,15 @@ async function inTheWay(
             status: Number(row.submitted) ? 'posted' : 'draft',
           });
     }
+  const { discardCovers, wayToFree } = await import('./lapse');
+  for (const d of out) {
+    if (d.status !== 'draft') continue;
+    const covers = await discardCovers(fyo, d.schemaName, d.name);
+    const by = [...covers.approvals, ...covers.batches].map(
+      (a) => `${a.id} (${a.status})`
+    );
+    if (by.length) d.held = { by, words: wayToFree(covers, d) };
+  }
   return out;
 }
 
@@ -532,6 +545,18 @@ const clearTheWay = (docs: InTheWay[]) =>
         : `cancel ${schemaName} ${name} (request_approval { schemaName: "${schemaName}", name: "${name}", action: "cancel" })`
     )
     .join(', and ');
+
+/** Discarding a draft that is held is refused: its way out comes with it. */
+const heldWords = (docs: InTheWay[]) =>
+  docs
+    .map(({ name, held }) =>
+      held
+        ? ` ${name} is in ${held.by.join(
+            ', '
+          )}, so discard_draft refuses it for now. ${held.words}`
+        : ''
+    )
+    .join('');
 
 const cancelDetails = (field: string, r: PostingRefusal, docs: InTheWay[]) => ({
   field,
@@ -574,7 +599,7 @@ export async function assertApprovedCancels(
       approval.schemaName
     } ${approval.name} would be refused. ${sentence(
       refusal.message
-    )} ${leaveCancelWaiting(clearTheWay(docs) || undefined)}`,
+    )} ${leaveCancelWaiting(clearTheWay(docs) || undefined)}${heldWords(docs)}`,
     cancelDetails('id', refusal, docs)
   );
 }
@@ -597,7 +622,7 @@ export async function assertWouldCancel(
     `name: cancelling ${item.schemaName} ${
       item.name
     } would be refused. ${sentence(refusal.message)} ${NOT_ASKED}${
-      step ? ` First ${step}, then ask again.` : ''
+      step ? ` First ${step}, then ask again.${heldWords(docs)}` : ''
     }`,
     cancelDetails('name', refusal, docs)
   );

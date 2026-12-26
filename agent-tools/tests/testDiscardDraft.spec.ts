@@ -305,7 +305,7 @@ test('discard_draft: a pending or approved batch stops it; a rejected one does n
   // Lead's discard rule: the message says when it can be (lapse.ts).
   t.ok(
     approved.message.includes(
-      'can be discarded only once a submit under it was refused'
+      'It also stops once a submit under it was refused'
     ),
     approved.message
   );

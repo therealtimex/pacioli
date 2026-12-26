@@ -512,7 +512,7 @@ test('agent r216 (core2 r170): a VN close as one unit: a cost after the request;
     [
       'CONFLICT',
       'DRAFT_IN_APPROVAL',
-      `JournalEntry ${first[0]} is in ${reqs[0].id} (pending), which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
+      `JournalEntry ${first[0]} is in ${reqs[0].id} (pending), which would post it as it is. Nothing was deleted. A pending one must be rejected first.`,
     ],
     'the agent can’t discard while they’re pending: the owner rejects first (agent r217b, verifier r171 S3-1: pending keeps the old words, no "post it")'
   );
@@ -683,10 +683,10 @@ test('agent r216 (lead’s A) (a) an approved year start in a stale VN close: th
     [
       blocked?.code,
       blocked?.details?.draftCode,
-      String(blocked?.message).includes('A pending one must be rejected first'),
+      String(blocked?.message).includes('An approved one stops holding it'),
     ],
     ['CONFLICT', 'DRAFT_IN_APPROVAL', true],
-    '(c) an approved draft that isn’t a close still blocks, its words as before (r217)'
+    '(c) an approved draft that isn’t a close still blocks, with the ordinary way out (r217)'
   );
 
   const again = await closeNames(vn4);
@@ -953,10 +953,11 @@ test('agent r217b (verifier r171 S4): a C corporation’s close approved and cur
   const e = await refused(
     write(f, 'discard_draft', { schemaName: 'JournalEntry', name: close })
   );
-  t.equal(
-    e?.message,
-    `JournalEntry ${close} is in ${req.id} (approved), which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
-    'the old words'
+  t.ok(
+    e?.message.startsWith(
+      `JournalEntry ${close} is in ${req.id} (approved), which would post it as it is. Nothing was deleted. An approved one stops holding it once the draft is rejected`
+    ),
+    e?.message
   );
   t.end();
 });

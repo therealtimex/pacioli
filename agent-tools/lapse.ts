@@ -332,6 +332,33 @@ export async function discardCovers(
 }
 
 /**
+ * What frees a draft that an approval or a batch still holds. An approval
+ * can't be taken back as such; a later rejection of the same draft does it
+ * (issue 383). Asked for the same way again, the approved request is only
+ * given back, so it is asked for the other way: alone in a batch, or alone.
+ */
+export function wayToFree(
+  { approvals, batches }: Pick<DiscardCovers, 'approvals' | 'batches'>,
+  { schemaName, name }: { schemaName: string; name: string }
+): string {
+  const all = [...approvals, ...batches];
+  const document = `schemaName: "${schemaName}", name: "${name}"`;
+  const again = approvals.some((a) => a.status === 'approved')
+    ? `request_batch_approval { documents: [{ ${document} }] }`
+    : `request_approval { ${document} }`;
+  return [
+    ...(all.some((a) => a.status === 'pending')
+      ? ['A pending one must be rejected first.']
+      : []),
+    ...(all.some((a) => a.status === 'approved')
+      ? [
+          `An approved one stops holding it once the draft is rejected: if the Human doesn't want it posted, ask for this draft alone (${again}), say in the reason that it is to be rejected so that the draft can be discarded, and tell the Human to reject it. It also stops once a submit under it was refused, or once the draft changed.`,
+        ]
+      : []),
+  ].join(' ');
+}
+
+/**
  * agent r217 (verifier r170 S4; Product/UX words-r217): the way out a
  * year-end closing draft's DRAFT_IN_APPROVAL says, when only approved
  * covers block it (a pending one is rejected first, as ever):

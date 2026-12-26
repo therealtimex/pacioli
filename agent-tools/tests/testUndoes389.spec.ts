@@ -636,3 +636,65 @@ on('a return of goods', async (t, c, x) => {
   t.equal((await refusal(x.delegate(seen.id))).details?.reason, NEEDS);
   t.equal((await undoes(c, RECEIPT, (await back(free)).name)).person, false);
 });
+
+/** Issue 389, BE of the check of v0.4.62: the two refusals named each other. */
+on('the yes to a credit note, then the cancel after all', async (t, c, x) => {
+  const sale = await x.posted(900);
+  const no = await x.no(sale);
+  const note = (await x.note(sale)).name as string;
+  const yes = await c.ask(note);
+  await c.decide(yes);
+  const cancel = () =>
+    c.request(sale, SALE, {
+      action: 'cancel',
+      rejected: no,
+      reason: 'the owner wants it after all',
+    });
+  const discard = () =>
+    c.tool('discard_draft', { schemaName: SALE, name: note });
+
+  const held = await refusal(cancel);
+  t.ok(
+    held.message.includes(`First discard the draft SalesInvoice ${note}`) &&
+      held.message.includes(
+        `${note} is in ${yes} (approved), so discard_draft refuses it for now.`
+      ),
+    held.message
+  );
+  const way = `request_batch_approval { documents: [{ schemaName: "SalesInvoice", name: "${note}" }] }`;
+  t.ok(held.message.includes(way), 'and how it is freed');
+  t.deepEqual(held.details?.inTheWay[0].held.by, [`${yes} (approved)`]);
+  const refused = await refusal(discard);
+  t.equal(refused.details?.draftCode, 'DRAFT_IN_APPROVAL');
+  t.ok(refused.message.includes(way), refused.message);
+
+  const same = await c.request(note);
+  t.equal(same.approval.id, yes, 'asked the same way: only the old yes again');
+  await x.wait();
+  const again = await x.batch([SALE, note]);
+  const waits = await refusal(discard);
+  t.match(waits.message, /A pending one must be rejected first\./);
+  await c.decideAll(again, 'owner', 'reject');
+  await discard();
+  t.notOk(await c.fyo.db.exists(SALE, note), 'the draft is gone');
+  t.ok((await cancel()).approval.id, 'and the cancel is asked for');
+});
+
+on('the same with a yes to a batch', async (t, c, x) => {
+  const note = await c.sale(900);
+  const yes = await x.batch([SALE, note], [SALE, await c.sale(800)]);
+  await c.decideAll(yes);
+  const discard = () =>
+    c.tool('discard_draft', { schemaName: SALE, name: note });
+  const refused = await refusal(discard);
+  t.ok(
+    refused.message.includes(
+      `(request_approval { schemaName: "SalesInvoice", name: "${note}" })`
+    ),
+    refused.message
+  );
+  await x.wait();
+  await c.decide(await c.ask(note), 'owner', 'reject');
+  await discard();
+  t.notOk(await c.fyo.db.exists(SALE, note));
+});
