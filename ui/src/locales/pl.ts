@@ -12488,7 +12488,7 @@ export default language({
     'agentKey.notSeen':
       'Pacioli jeszcze nie widział, by twój agent wysłał swój klucz.',
     'agentKey.without.answered':
-      'Ostatnie wywołanie bez tego klucza: {at}. Pacioli na nie odpowiedział.',
+      'Ostatnie wywołanie bez tego klucza: {at}. Pacioli udzielił odpowiedzi.',
     'agentKey.without.refused':
       'Ostatnie wywołanie bez tego klucza: {at}. Pacioli je odrzucił.',
     'agentKey.connected': 'Połączono: twój agent wysłał swój klucz o {at}.',

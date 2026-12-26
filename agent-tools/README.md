@@ -25,10 +25,12 @@ curl -s http://127.0.0.1:7430/api/agent-tools
 | `POST /api/agent-tools/<tool>` | Call a tool; the JSON body is the tool input |
 | `POST /api/agent-tools/invoke` | Same, with `{ "tool": "<name>", "input": { ... } }` |
 
-Send `content-type: application/json` (the server refuses other bodies with 415, and malformed JSON with 400, in the server's `{ error: { code, message } }` shape). Requests are accepted only with a
-loopback `Host` (`127.0.0.1`, `localhost`, `[::1]`) unless
-`PACIOLI_AGENT_TOOL_TOKEN` is set, in which case `Authorization: Bearer <token>`
-is also accepted.
+Send `content-type: application/json` (the server refuses other bodies with 415, and malformed JSON with 400, in the server's `{ error: { code, message } }` shape). Send the
+company's agent key on every call: `Authorization: Bearer <token>`
+(`PACIOLI_AGENT_TOOL_TOKEN`). A new company refuses every call without it (issue
+372). One without "Agents always need their key", as long as it is the only one
+and has no sign-ins, also answers a loopback `Host` (`127.0.0.1`, `localhost`,
+`[::1]`) without it.
 
 Success: `{ "success": true, "tool", "result", "idempotency"? }`
 

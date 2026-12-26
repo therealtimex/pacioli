@@ -789,7 +789,7 @@ A marked what-if copy opens as its own Fyo with the `whatif` posting gate. Only 
 
 | Surface | Path | Credential |
 |---|---|---|
-| Agent tools | `/api/agent-tools/*` | Loopback `Host` (`127.0.0.1`, `localhost`), or `Authorization: Bearer $PACIOLI_AGENT_TOOL_TOKEN`. **The approver token is refused (403).** There is no decide tool. |
+| Agent tools | `/api/agent-tools/*` | `Authorization: Bearer $PACIOLI_AGENT_TOOL_TOKEN`. A company without "Agents always need their key", which every new one starts with, also answers a loopback `Host` (`127.0.0.1`, `localhost`) without it, as long as it is the only one and has no sign-ins. **The approver token is refused (403).** There is no decide tool. |
 | Approver | `/api/approvals`, `/api/approvals/:id`, `/api/approvals/:id/decide` | `Authorization: Bearer $PACIOLI_APPROVER_TOKEN` always (no loopback exemption). **The agent token is refused (403).** No token: 401. |
 | View (read-only) | `/api/view/*`, GET only ([VIEW.md](VIEW.md)) | The same as the approver surface: `Authorization: Bearer $PACIOLI_APPROVER_TOKEN` always, **the agent token refused (403)**, no token or another token 401. Nothing there decides or writes. |
 

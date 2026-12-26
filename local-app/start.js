@@ -26,9 +26,11 @@
  *
  * Agent tool token (#46): PACIOLI_AGENT_TOOL_TOKEN if set, else the contents
  * of <data dir>/agent.token, created with mode 0600 on first start and never
- * overwritten. With one company an agent on the loopback address needs no
- * token; with several, main's agent sends this one. It is the agent's own
- * credential and must differ from the approver token (the start refuses).
+ * overwritten. main's agent sends it on every call: a new company asks for it
+ * from the first one (issue 372), and so do several companies. Only an older
+ * company, alone, may still answer without it on the loopback address. It is
+ * the agent's own credential and must differ from the approver token (the
+ * start refuses).
  *
  * Company setup: a plugin install sets PACIOLI_COMPANY_SETUP=page unless the
  * environment sets it, so its first run waits for the Human to create the
@@ -204,7 +206,7 @@ async function main() {
     delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
   }
   /* agent tool token: main's own (#46, lead r59) */
-  // With one company an agent on the loopback address needs no token; with
+  // An older company, alone, may need no token on the loopback address; with
   // several, every agent call names its company with that company's agent
   // token, so main needs one too. Made once, like the approver token; the
   // env wins; the path is logged, never the token.
