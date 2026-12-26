@@ -301,25 +301,22 @@ async function vatIn22(
 
 /**
  * What entries of a period took off 1331 against 33312: no refund, for which
- * [22] goes down (vatCarriedIn.ts). It does so only by what it had of that VAT.
+ * [22] goes down (vatCarriedIn.ts), as far as there is a credit. By nothing
+ * else: `vatIn22` can miss VAT of a month that was paid as shown, what is in
+ * the opening balance is no such entry, and what the period books itself isn't
+ * in [22], so it covers nothing there. Each would ask for too little tax.
  */
 export async function importVatTakenBack(
   fyo: Fyo,
-  p: Pick<ReturnPeriod, 'from' | 'to' | 'first' | 'creditBefore'>,
+  p: Pick<ReturnPeriod, 'from' | 'to'>,
   credit: Units
 ): Promise<{ entries: Map<string, Units>; off: Units }> {
   const entries = new Map<string, Units>();
-  const booked = (await importVatOf(fyo, p.to))?.booked ?? [];
-  const here = booked.filter((x) => x.date >= p.from);
-  for (const x of here)
-    if (x.amount < ZERO)
+  for (const x of (await importVatOf(fyo, p.to))?.booked ?? [])
+    if (x.date >= p.from && x.amount < ZERO)
       entries.set(x.entry, (entries.get(x.entry) ?? ZERO) - x.amount);
-  if (!entries.size) return { entries, off: ZERO };
-  const had = await vatIn22(
-    { ...p, from22: true, v22: credit },
-    booked.filter((x) => x.date < p.from)
-  );
-  return { entries, off: least(netBack(here), had.amount) };
+  const back = [...entries.values()].reduce((n, x) => n + x, ZERO);
+  return { entries, off: least(back, above(credit)) };
 }
 
 const netBack = (parts: ImportVatPart[]) =>

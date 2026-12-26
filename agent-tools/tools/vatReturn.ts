@@ -1354,12 +1354,7 @@ export const getVatReturnTool: ReadTool & {
           st[42] ?? ZERO,
           await importVatTakenBack(
             fyo,
-            {
-              from: p.fromDate,
-              to: p.toDate,
-              first: VAT_RETURN_FORM_FROM,
-              creditBefore: vatCreditBefore,
-            },
+            { from: p.fromDate, to: p.toDate },
             net22 + adjusted22 - carOff22
           )
         );

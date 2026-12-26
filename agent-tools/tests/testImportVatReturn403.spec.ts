@@ -371,8 +371,8 @@ test('403: [22] of a later return', async (t) => {
 test('403: [22] when import VAT is taken back', async (t) => {
   for (const [label, booked, back, want] of [
     ['10 of 33', 0, 10, 23],
-    ['less than the month books', 12, 10, 33],
-    ['more than the month books', 12, 20, 25],
+    ['less than the month books', 12, 10, 23],
+    ['more than the month books', 12, 20, 13],
   ] as [string, number, number, number][]) {
     const c = await shop();
     await c.entry('2026-08-10', ['1331', 33], ['33312', -33]);
@@ -382,6 +382,71 @@ test('403: [22] when import VAT is taken back', async (t) => {
     const r = await c.vatReturn('2026-09');
     const i22 = r.indicators.find((i: Any) => i.id === '22');
     t.equal(Number(i22.value) / M, want, label);
+  }
+  await close();
+  t.end();
+});
+
+test('403: taken back after months that were paid as shown', async (t) => {
+  for (const customsPaid of [true, false])
+    for (const [back, more, i22, i40] of [
+      [33, 0, 0, 70],
+      [10, 0, 3, 67],
+      // A new import in the month isn't in [22], and covers nothing there.
+      [33, 40, 0, 70],
+    ]) {
+      const c = await shop();
+      for (const [date, vat] of [
+        ['2026-08-05', 50],
+        ['2026-09-05', 60],
+        ['2026-10-05', 20],
+        ['2026-11-05', 70],
+      ] as [string, number][])
+        await c.sale(date, vat);
+      await c.entry('2026-08-10', ['1331', 33], ['33312', -33]);
+      if (more) await c.entry('2026-11-10', ['1331', more], ['33312', -more]);
+      if (customsPaid) {
+        await c.entry('2026-08-11', ['33312', 33], ['1121', -33]);
+        if (more) await c.entry('2026-11-11', ['33312', more], ['1121', -more]);
+      }
+      await c.entry('2026-09-18', ['33311', 50], ['1121', -50]);
+      await c.entry('2026-10-18', ['33311', 60], ['1121', -60]);
+      await c.entry('2026-11-03', ['33312', back], ['1331', -back]);
+      const r = await c.vatReturn('2026-11');
+      t.deepEqual(
+        ['22', '40'].map(
+          (id) => Number(r.indicators.find((i: Any) => i.id === id).value) / M
+        ),
+        [i22, i40],
+        `${back} back, ${more} new, customs ${
+          customsPaid ? 'paid' : 'not paid'
+        }`
+      );
+    }
+  await close();
+  t.end();
+});
+
+test('403: taken back, and booked before July or in the opening', async (t) => {
+  for (const opening of [false, true]) {
+    const c = await shop();
+    if (opening) {
+      const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+        entryType: 'Opening Entry',
+        date: dateFromISO('2026-06-30'),
+        accounts: [
+          { account: c.acc('1331'), debit: c.fyo.pesa(33 * M) },
+          { account: c.acc('4111'), credit: c.fyo.pesa(33 * M) },
+        ],
+      }) as Any;
+      await doc.sync();
+      await doc.submit();
+    } else await c.entry('2026-05-10', ['1331', 33], ['33312', -33]);
+    await c.entry('2026-10-06', ['1331', 40], ['1121', -40]);
+    await c.entry('2026-11-03', ['33312', 33], ['1331', -33]);
+    const r = await c.vatReturn('2026-11');
+    const i22 = r.indicators.find((i: Any) => i.id === '22');
+    t.equal(Number(i22.value) / M, 40, opening ? 'opening' : 'in May');
   }
   await close();
   t.end();
