@@ -618,11 +618,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
     /** #95: the company's named approvers and viewers, oldest first. */
     credentials: (token: string) =>
-      call<{ credentials: import('./credentials').Credential[] }>(
-        token,
-        'GET',
-        'api/approvals/credentials'
-      ),
+      call<{
+        credentials: import('./credentials').Credential[];
+        /** Issue 365: it has passkeys, and none of the owner's counts. */
+        cannotMake?: boolean;
+      }>(token, 'GET', 'api/approvals/credentials'),
     /**
      * #95: a new sign-in; the answer's token is shown once and kept
      * nowhere. The first person sign-in adds agentTokenNowRequired and its
@@ -630,11 +630,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
      */
     newCredential: (
       token: string,
-      body: OwnerActBody & { kind: 'approver' | 'viewer'; fullName: string }
+      body: OwnerActBody & {
+        kind: 'approver' | 'viewer';
+        fullName: string;
+        /** Issue 365: this person's old one, revoked with it. */
+        replaces?: string;
+      }
     ) =>
       call<{
         credential: import('./credentials').Credential;
         token: string;
+        lapsed?: import('./credentials').LapsedRequest[];
         agentTokenNowRequired?: boolean;
         agentTokenNote?: string;
       }>(token, 'POST', 'api/approvals/credentials', body),

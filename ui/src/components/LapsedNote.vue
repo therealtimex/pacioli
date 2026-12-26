@@ -32,7 +32,11 @@ const doc = (d: { schemaName: string; name: string }) =>
     <p class="font-semibold" data-test="lapsed-title">
       {{
         t(
-          lapsed.code === 'APPROVER_REVOKED'
+          lapsed.code === 'APPROVER_SIGN_IN_UNVERIFIED'
+            ? batch
+              ? 'lapsed.unverifiedBatchTitle'
+              : 'lapsed.unverifiedTitle'
+            : lapsed.code === 'APPROVER_REVOKED'
             ? batch
               ? 'lapsed.revokedBatchTitle'
               : 'lapsed.revokedTitle'
@@ -64,6 +68,13 @@ const doc = (d: { schemaName: string; name: string }) =>
         <span lang="en" data-test="lapsed-message">{{ lapsed.message }}</span>
       </p>
     </template>
+    <!-- Issue 365: with a sign-in that the owner's key didn't sign. -->
+    <p
+      v-else-if="lapsed.code === 'APPROVER_SIGN_IN_UNVERIFIED'"
+      data-test="lapsed-unverified"
+    >
+      {{ t('lapsed.unverified') }}
+    </p>
     <p v-else data-test="lapsed-what">
       <WholeText
         :text="

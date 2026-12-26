@@ -6122,6 +6122,8 @@ export default language({
       'Được soạn tại đây và đã duyệt, nhưng quy tắc phê duyệt hiện yêu cầu duyệt lại. Hãy xin duyệt lại; người có tên trong quy tắc sẽ duyệt yêu cầu mới.',
     'own.requestAgainRevoked':
       'Được soạn tại đây và đã duyệt, nhưng mã đăng nhập dùng để duyệt đã bị thu hồi. Hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
+    'own.requestAgainUnverified':
+      'Được soạn tại đây và đã duyệt, nhưng bằng mã đăng nhập mà khóa của chủ sở hữu chưa ký. Khi chủ sở hữu đã tạo mã mới cho người đó, hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
     'own.requestAgain': 'Xin duyệt lại',
     'own.twoMakers':
       'Cả hai người cùng lập lô này.',
@@ -6198,6 +6200,12 @@ export default language({
       'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
     'lapsed.revokedBatchTitle':
       'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
+    'lapsed.unverifiedTitle':
+      'Phê duyệt này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt nó.',
+    'lapsed.unverifiedBatchTitle':
+      'Lô này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt lô.',
+    'lapsed.unverified':
+      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập, rồi xin duyệt lại. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
       '{document} được duyệt bằng khóa của một người duyệt có tên, khóa này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
@@ -7246,6 +7254,30 @@ export default language({
     'credentials.madeBy': '{at}, bởi {by}',
     'credentials.active': 'Đang dùng',
     'credentials.revokedAt': 'Đã thu hồi {at} bởi {by}: {reason}',
+    'credentials.unverified.title':
+      'Mã đăng nhập không còn hiệu lực',
+    'credentials.unverified.text':
+      '{names}. Khóa của chủ sở hữu chưa ký các mã này, nên không ai đăng nhập được bằng chúng, và những gì họ đã duyệt mà chưa ghi sổ sẽ không được ghi sổ. Điều này xảy ra khi mã được tạo trước phiên bản 0.4.55, sau khi khóa của chủ sở hữu được thay, hoặc sau khi tệp công ty bị thay đổi.',
+    'credentials.unverified.do':
+      'Hãy tạo mã mới cho từng người bạn biết, và thu hồi các mã còn lại.',
+    'credentials.unverified.open':
+      'Mở mã đăng nhập',
+    'credentials.doesNotCount.unverified':
+      'Không có hiệu lực: khóa của chủ sở hữu chưa ký mã này',
+    'credentials.doesNotCount.revoked':
+      'Không có hiệu lực: mã đã bị thu hồi, nhưng tệp công ty không còn ghi điều đó. Hãy thu hồi lại.',
+    'credentials.renew':
+      'Tạo mã mới',
+    'credentials.renewTitle':
+      'Tạo mã đăng nhập mới cho {name}?',
+    'credentials.renewWhat':
+      'Chỉ khi bạn biết {name}. Mã cũ hết hiệu lực. Mã mới chỉ hiện một lần để bạn trao cho người đó.',
+    'credentials.renewRules':
+      'Quy tắc đang ghi mã cũ. Sau đó hãy chọn mã mới tại đó.',
+    'credentials.cannotMake':
+      'Hiện bạn không tạo được mã đăng nhập mới: công ty này dùng passkey và không có passkey nào của bạn còn hiệu lực. Đừng thu hồi mã mà ai đó còn cần.',
+    'credentials.keyReplaced.other':
+      'Nếu bạn thay khóa của chủ sở hữu, {count} người ở đây cần mã đăng nhập mới.',
     'credentials.revoke': 'Thu hồi',
     'credentials.revokeTitle': 'Thu hồi mã đăng nhập của {name}?',
     'credentials.revokeWhat.approver':

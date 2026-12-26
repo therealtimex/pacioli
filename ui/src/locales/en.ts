@@ -6257,6 +6257,8 @@ export default language({
       'Drafted here and approved, but the approval rules now ask for another approval. Ask for approval again; whoever the rules name then approves the new request.',
     'own.requestAgainRevoked':
       'Drafted here and approved, but the sign-in that approved it was revoked since. Ask for approval again; the new request needs a new decision.',
+    'own.requestAgainUnverified':
+      'Drafted here and approved, but with a sign-in that the owner’s key hasn’t signed. Once the owner has made that person a new sign-in, ask for approval again; the new request needs a new decision.',
     'own.requestAgain': 'Ask for approval again',
     'own.twoMakers':
       'Both of them made this batch.',
@@ -6331,6 +6333,12 @@ export default language({
       'This approval cannot post: the sign-in that approved it was revoked.',
     'lapsed.revokedBatchTitle':
       'This batch cannot post: the sign-in that approved it was revoked.',
+    'lapsed.unverifiedTitle':
+      'This approval cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
+    'lapsed.unverifiedBatchTitle':
+      'This batch cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
+    'lapsed.unverified':
+      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins, and then approval is asked for again. If not, the owner revokes it.',
     'lapsed.revokedRecord': 'Recorded:',
     'lapsed.revoked':
       '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing. Ask for it again: another approver decides the new request.',
@@ -7395,6 +7403,32 @@ export default language({
     'credentials.madeBy': '{at}, by {by}',
     'credentials.active': 'Active',
     'credentials.revokedAt': 'Revoked {at} by {by}: {reason}',
+    'credentials.unverified.title':
+      'Sign-ins that don’t count any more',
+    'credentials.unverified.text':
+      '{names}. The owner’s key hasn’t signed these, so nobody gets in with them, and what they approved and isn’t posted yet posts nothing. That is so for a sign-in made before version 0.4.55, after the owner’s key was replaced, or after the company file was changed.',
+    'credentials.unverified.do':
+      'Make a new one for each person you know, and revoke the others.',
+    'credentials.unverified.open':
+      'Open sign-ins',
+    'credentials.doesNotCount.unverified':
+      'Doesn’t count: the owner’s key hasn’t signed it',
+    'credentials.doesNotCount.revoked':
+      'Doesn’t count: it was revoked, but the company file no longer says so. Revoke it again.',
+    'credentials.renew':
+      'Make a new one',
+    'credentials.renewTitle':
+      'Make {name} a new sign-in?',
+    'credentials.renewWhat':
+      'Only if you know {name}. The old sign-in ends. The new one is shown once, for you to hand over.',
+    'credentials.renewRules':
+      'They name the old sign-in. Choose the new one there afterwards.',
+    'credentials.cannotMake':
+      'You can’t make a new sign-in here at the moment: this company has passkeys, and none of yours counts. Don’t revoke a sign-in that somebody still needs.',
+    'credentials.keyReplaced.one':
+      'If you replace the owner’s key, {count} person here needs a new sign-in.',
+    'credentials.keyReplaced.other':
+      'If you replace the owner’s key, {count} people here need a new sign-in.',
     'credentials.revoke': 'Revoke',
     'credentials.revokeTitle': 'Revoke {name}’s sign-in?',
     'credentials.revokeWhat.approver':

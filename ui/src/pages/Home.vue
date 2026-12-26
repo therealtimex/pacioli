@@ -84,6 +84,7 @@ import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microO
 import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
+import SignInsNotice from '../components/SignInsNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -1044,6 +1045,8 @@ onMounted(() => {
     <ApprovalRulesNotice v-if="isOwnerSignIn()" />
     <!-- Issue 360: the passkeys, what the owner should know of them. -->
     <PasskeysNotice v-if="isOwnerSignIn()" />
+    <!-- Issue 365: people whose sign-in doesn't count any more. -->
+    <SignInsNotice v-if="isOwnerSignIn()" />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
     <!-- #84: a company whose country gives no one zone shows its times in

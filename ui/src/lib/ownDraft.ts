@@ -373,9 +373,11 @@ export function ownAgainKey(a: MaybeAgain): string | null {
       : 'own.requestAgainText';
   if (a.effectiveStatus === 'approved' && a.rulesNotMet)
     return 'own.requestAgainRules';
-  return a.effectiveStatus === 'lapsed' &&
-    a.lapsed?.code === 'APPROVER_REVOKED' &&
-    a.documentStatus === 'Draft'
+  if (a.effectiveStatus !== 'lapsed' || a.documentStatus !== 'Draft')
+    return null;
+  if (a.lapsed?.code === 'APPROVER_SIGN_IN_UNVERIFIED')
+    return 'own.requestAgainUnverified';
+  return a.lapsed?.code === 'APPROVER_REVOKED'
     ? 'own.requestAgainRevoked'
     : null;
 }

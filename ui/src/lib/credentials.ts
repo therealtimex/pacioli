@@ -36,6 +36,11 @@ export interface Credential {
   rules?: string[];
   /** Those of them that would have nobody left after a revoke. */
   rulesLeftEmpty?: string[];
+  /**
+   * Issue 365: it lets nobody in, though it isn't revoked here: the owner's
+   * key didn't sign it, or it was revoked and its row says so no more.
+   */
+  doesNotCount?: 'unverified' | 'revoked';
 }
 
 /**

@@ -151,6 +151,48 @@ test('365 http: a sign-in added to the file lets nobody in', async (t) => {
   t.equal(list.status, 200, 'the list of sign-ins opens');
 });
 
+test('365 http: nothing makes it count later', async (t) => {
+  const mine = `${ann.token.slice(0, -6)}abcdef`;
+  const out = async (what: string) =>
+    t.ok(isOut(await tries(mine)), `not after ${what}`);
+  const other = await make('viewer', 'Ola Synthetic');
+  await out('another one is made');
+  await call(
+    'POST',
+    `/api/approvals/credentials/${other.id}/revoke`,
+    owner,
+    act
+  );
+  await out('another one is revoked');
+  const set = await call('POST', '/api/approvals/settings', owner, {
+    ...act,
+    ownerApproverName: 'Sample Owner',
+  });
+  t.equal(set.status, 200, JSON.stringify(set.json));
+  await out('another setting');
+  const saved = await call('POST', '/api/approvals/rules', owner, {
+    ...act,
+    from: null,
+    rules: [
+      {
+        approvers: ['owner', ann.id],
+        above: null,
+        kinds: [{ schemaName: 'SalesInvoice', action: 'submit' }],
+        together: 0,
+        passkey: false,
+      },
+    ],
+  });
+  t.equal(saved.status, 200, JSON.stringify(saved.json).slice(0, 300));
+  await out('approval rules are signed');
+  t.deepEqual(await tries(ann.token), IN, 'who was signed goes on');
+  t.equal(
+    rowOf('APC-0800').signature,
+    rowOf(ann.id).signature,
+    'still the signature of the row it was copied from'
+  );
+});
+
 test('365 http: a changed one lets nobody in', async (t) => {
   const good = { ann: rowOf(ann.id), vera: rowOf(vera.id) };
   const mine = `${ann.token.slice(0, -6)}fedcba`;
@@ -190,20 +232,67 @@ test('365 http: one from before they were signed', async (t) => {
   t.equal(rowOf(ann.id).signature, null, 'another one made and revoked');
   t.ok(isOut(await tries(ann.token)));
 
-  // The way out: revoked, and a new one made under the same name.
-  const revoked = await call(
-    'POST',
-    `/api/approvals/credentials/${ann.id}/revoke`,
-    owner,
-    act
-  );
-  t.equal(revoked.status, 200, JSON.stringify(revoked.json));
-  // The made-up one has that name too: it goes with it.
+  // The owner sees whose it is.
+  const listed = async (id: string) =>
+    (await call('GET', '/api/approvals/credentials')).json.credentials.find(
+      (c: Any) => c.id === id
+    );
+  t.equal((await listed(ann.id)).doesNotCount, 'unverified');
+  t.equal((await listed(vera.id)).doesNotCount, undefined, 'hers counts');
+
+  // The way out: a new one in its place, in one go.
+  const replace = (more: Any) =>
+    call('POST', '/api/approvals/credentials', owner, {
+      kind: 'approver',
+      fullName: 'Ann Synthetic',
+      replaces: ann.id,
+      ...act,
+      ...more,
+    });
+  const before = JSON.stringify([rowOf(ann.id), rowOf(vera.id)]);
+  for (const [what, more] of [
+    ['somebody else', { fullName: 'Eve Synthetic' }],
+    ['another kind', { kind: 'viewer' }],
+    ["one that isn't there", { replaces: 'APC-9999' }],
+    ['one that was revoked', { fullName: 'Tom Synthetic', replaces: tom.id }],
+    ['no id', { replaces: 7 }],
+  ] as [string, Any][])
+    t.equal(codeOf(await replace(more)), '400 VALIDATION_ERROR', what);
+  // The made-up row of that name holds it, until it is revoked.
+  t.equal(codeOf(await replace({})), '400 VALIDATION_ERROR', 'a second Ann');
+  t.equal(JSON.stringify([rowOf(ann.id), rowOf(vera.id)]), before);
   await call('POST', '/api/approvals/credentials/APC-0800/revoke', owner, act);
+
+  // Half of it is nothing: the old row and who gets in stay as they were.
+  sql((db) =>
+    db.exec(
+      `create trigger zz_stop before insert on ApproverCredential
+       begin select raise(abort, 'stopped by a test'); end`
+    )
+  );
+  t.ok((await replace({})).status >= 400, 'a write that fails');
+  sql((db) => db.exec('drop trigger zz_stop'));
+  t.equal(JSON.stringify([rowOf(ann.id), rowOf(vera.id)]), before);
+  t.ok(isOut(await tries(ann.token)), 'not revoked in memory either');
+
+  const done = await replace({});
+  t.equal(done.status, 201, JSON.stringify(done.json));
+  t.deepEqual(done.json.lapsed, []);
+  t.ok(rowOf(ann.id).revokedAt, 'the old one is revoked');
   const old = ann.token;
-  ann = await make('approver', 'Ann Synthetic');
+  ann = { id: done.json.credential.id, token: done.json.token };
   t.deepEqual(await tries(ann.token), IN, 'the new one counts');
-  t.notDeepEqual(await tries(old), IN, "the old one doesn't");
+  t.equal((await listed(ann.id)).doesNotCount, undefined);
+  t.deepEqual(
+    (await tries(old)).map((x) => x.toLowerCase()),
+    ['401 approver_token_invalid', '401 approver_token_invalid'],
+    "the old one doesn't"
+  );
+  const acts = (await call('GET', '/api/approvals/actions')).json.actions;
+  t.ok(
+    acts.some((a: Any) => JSON.stringify(a).includes('"replaces"')),
+    'the record says which one it replaced'
+  );
 });
 
 test('365 http: a revoked one put back stays out', async (t) => {
@@ -218,6 +307,32 @@ test('365 http: a revoked one put back stays out', async (t) => {
     got.every((x) => /^401 approver_token_invalid$/.test(x)),
     got.join(', ')
   );
+  const listed = async () =>
+    (await call('GET', '/api/approvals/credentials')).json.credentials.find(
+      (c: Any) => c.id === bob.id
+    );
+  t.equal((await listed()).doesNotCount, 'revoked', 'the owner sees it');
+  // A row that nothing can be read from doesn't take the page down.
+  sql((db) =>
+    db
+      .prepare('update ApproverCredential set madeAt = ? where name = ?')
+      .run('not a day', bob.id)
+  );
+  t.equal((await listed()).madeAt, null);
+  put(live);
+  t.equal(
+    codeOf(
+      await call(
+        'POST',
+        `/api/approvals/credentials/${bob.id}/revoke`,
+        owner,
+        act
+      )
+    ),
+    '200',
+    'and can be revoked again'
+  );
+  t.equal((await listed()).doesNotCount, undefined);
 });
 
 test("365 http: after the owner's key is replaced", async (t) => {
@@ -264,8 +379,13 @@ test('365 http: two companies, each with its own key', async (t) => {
   }
 });
 
+// The next spec of a run opens a company of its own.
+test('365 http: teardown', async (t) => {
+  await stop();
+  t.equal(running, null);
+});
+
 test.onFinish(() => {
-  void stop();
   for (const [k, v] of saved)
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;

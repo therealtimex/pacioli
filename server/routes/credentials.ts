@@ -8,8 +8,10 @@
  *   GET  /api/approvals/credentials             owner only
  *        → { credentials: [...] } (never a digest or a token)
  *   POST /api/approvals/credentials             owner only
- *        { kind: approver | viewer, fullName, approverId, approverKind?, reason }
- *        → 201 { credential, token } (the token, once), and for the first
+ *        { kind: approver | viewer, fullName, replaces?, approverId,
+ *        approverKind?, reason }; `replaces` (issue 365): the same person's
+ *        sign-in that is revoked in the same transaction
+ *        → 201 { credential, token, lapsed? } (the token, once), and for the first
  *        live person while one company is open, agentTokenNowRequired +
  *        agentTokenNote (as #65)
  *   POST /api/approvals/credentials/:id/revoke  owner only
@@ -27,6 +29,7 @@ import {
   credentialOf,
   recordReadBy,
 } from '../../agent-tools/approverHttp';
+import { ownerCanSign, passkeyMode } from '../../agent-tools/approvalRules';
 import { listCredentialReads } from '../../agent-tools/credentialReads';
 import {
   AgentToolError,
@@ -110,7 +113,7 @@ export function actOf(body: Record<string, unknown>): ApproverAct {
 }
 
 const KNOWN = {
-  make: ['kind', 'fullName', 'approverId', 'approverKind', 'reason'],
+  make: ['kind', 'fullName', 'replaces', 'approverId', 'approverKind', 'reason'],
   revoke: ['approverId', 'approverKind', 'reason'],
 };
 
@@ -150,7 +153,13 @@ export function register(router: Router) {
       authorizeOwner(ctx.req.headers, 'approvals/credentials');
       const fyo = await fyoOf();
       return {
-        body: { credentials: await serialized(() => listCredentials(fyo)) },
+        body: await serialized(async () => ({
+          credentials: await listCredentials(fyo),
+          // Issue 365: said before the owner revokes one they can't replace.
+          ...((await passkeyMode(fyo)) && !(await ownerCanSign(fyo))
+            ? { cannotMake: true }
+            : {}),
+        })),
       };
     })
   );
@@ -167,7 +176,11 @@ export function register(router: Router) {
       const who = actOf(body);
       const fyo = await fyoOf();
       const out = await serialized(() =>
-        makeCredential(fyo, { kind, fullName: body.fullName }, who)
+        makeCredential(
+          fyo,
+          { kind, fullName: body.fullName, replaces: body.replaces },
+          who
+        )
       );
       return { status: 201, body: out };
     })

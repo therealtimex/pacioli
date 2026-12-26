@@ -176,9 +176,14 @@ export function loadedSignInOf(
 }
 
 /** The live approvers' names (for the one-name-per-person rule). */
-export function livePersonNames(fyo: Fyo, kind: PersonKind): string[] {
+export function livePersonNames(
+  fyo: Fyo,
+  kind: PersonKind,
+  /** Issue 365: not this one, which ends as a new one is made. */
+  without?: string
+): string[] {
   return (loaded.get(fyo) ?? [])
-    .filter((e) => !e.revoked && e.kind === kind)
+    .filter((e) => !e.revoked && e.kind === kind && e.id !== without)
     .map((e) => e.fullName);
 }
 

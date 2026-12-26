@@ -354,6 +354,36 @@ test('360: the rules, and what is not tried first', async (t) => {
   mai = (made.payload as Any).token;
 });
 
+test('365: a new sign-in in place of an old one waits too', async (t) => {
+  const SIGN_INS = '/api/approvals/credentials';
+  const who = { kind: 'viewer', fullName: 'Rob (synthetic)' };
+  const first = await waits(t, SIGN_INS, who);
+  const made = (await finish(await start(first.change))).payload as Any;
+  const rob = async () =>
+    (await rowsOf('ApproverCredential', ['name', 'fullName', 'revokedAt']))
+      .filter((r) => r.fullName === who.fullName)
+      .map((r) => !!r.revokedAt);
+  const again = await waits(t, SIGN_INS, {
+    ...who,
+    replaces: made.credential.id,
+  });
+  t.deepEqual(await rob(), [false], 'nothing has ended yet');
+  const shown = await start(again.change);
+  t.match(shown.statement.member, /replaces/, 'the device says so');
+  t.equal((await finish(shown)).status, 201);
+  t.deepEqual(await rob(), [true, false], 'the old one and the new one');
+
+  // The page says beforehand when the owner can't make one.
+  const canNot = async () => (await call('GET', SIGN_INS)).json.cannotMake;
+  t.equal(await canNot(), undefined);
+  const knex: Any = await knexOf(fyo);
+  const keys = await knex('ApproverPasskey').select();
+  await knex('ApproverPasskey').del();
+  t.equal(await canNot(), true, 'none of the owner’s passkeys is there');
+  await knex('ApproverPasskey').insert(keys);
+  t.equal(await canNot(), undefined);
+});
+
 test('360: agents always need their key', async (t) => {
   const ALWAYS = '/api/agent-access/always';
   // Issue 372: a new company starts with it on.

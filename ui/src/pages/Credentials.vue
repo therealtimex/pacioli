@@ -17,6 +17,9 @@
  *   one line; the app's own reads (sign-in, the company, the menu's count)
  *   hidden until asked for. The record stays complete.
  * - Revoke: r139 (S4 4) names what would lapse before you confirm.
+ * - Issue 365: a sign-in that the owner's key hasn't signed lets nobody in:
+ *   said at the top and on its row, which has "Make a new one": the old one
+ *   ends and the new one is made in one go.
  * - Whom the agent drafts for (`agentDraftsFor`, P2; core-dev 0cd70773):
  *   said here, with the warning; since task set3 (issue 142) it is set in
  *   Settings' Approvals group, which the line links to.
@@ -48,6 +51,7 @@ import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import SignInsNotice from '../components/SignInsNotice.vue';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
@@ -67,7 +71,13 @@ import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('credentials.title'));
 provideSettingsRows();
-const list = useLoad(async () => (await api.credentials(token())).credentials);
+const list = useLoad(async () => {
+  const r = await api.credentials(token());
+  cannotMake.value = r.cannotMake === true;
+  return r.credentials;
+});
+/** Issue 365: the company has passkeys, and none of the owner's counts. */
+const cannotMake = ref(false);
 onMounted(list.load);
 /** Oldest first, whatever order the server gives. */
 const credentials = computed<Credential[]>(() =>
@@ -76,6 +86,10 @@ const credentials = computed<Credential[]>(() =>
       (a.madeAt ?? '').localeCompare(b.madeAt ?? '') ||
       a.id.localeCompare(b.id)
   )
+);
+/** Issue 365: who would need a new sign-in after another owner's key. */
+const counting = computed(
+  () => credentials.value.filter((c) => !c.revokedAt && !c.doesNotCount).length
 );
 const notice = ref('');
 /** Task a5l: the list's StateBlock. */
@@ -212,13 +226,7 @@ async function create() {
       kind: kind.value,
       fullName: fullName.value.normalize('NFC').trim(),
     });
-    made.value = {
-      name: r.credential.fullName,
-      kind: r.credential.kind,
-      token: r.token,
-      agentKeyNow: r.agentTokenNowRequired === true,
-    };
-    copied.value = '';
+    showMade(r);
     fullName.value = '';
     reason.value = '';
     tried.value = false;
@@ -228,6 +236,15 @@ async function create() {
   } finally {
     sending.value = false;
   }
+}
+function showMade(r: Awaited<ReturnType<typeof api.newCredential>>) {
+  made.value = {
+    name: r.credential.fullName,
+    kind: r.credential.kind,
+    token: r.token,
+    agentKeyNow: r.agentTokenNowRequired === true,
+  };
+  copied.value = '';
 }
 async function copyToken() {
   if (!made.value) return;
@@ -259,6 +276,8 @@ onBeforeUnmount(dropMade);
 
 // ----------------------------------------------------------------- revoke
 const revoking = ref<Credential | null>(null);
+/** Issue 365: a new one is made for the same person in the same step. */
+const renews = ref(false);
 const revokeReason = ref('');
 const revokeTried = ref(false);
 const revokeSending = ref(false);
@@ -323,13 +342,15 @@ const revokeRules = computed(() => {
     ...(rules.length
       ? [tn('rules.revoke.named', rules.length, { rules: rules.join(', ') })]
       : []),
-    ...(rulesLeftEmpty.length
+    ...(renews.value && rules.length ? [t('credentials.renewRules')] : []),
+    ...(rulesLeftEmpty.length && !renews.value
       ? [t('rules.revoke.empty', { rules: rulesLeftEmpty.join(', ') })]
       : []),
   ];
 });
-function askRevoke(c: Credential) {
+function askRevoke(c: Credential, renew = false) {
   revoking.value = c;
+  renews.value = renew;
   revokeReason.value = '';
   revokeTried.value = false;
   revokeError.value = '';
@@ -346,19 +367,29 @@ async function sendRevoke() {
   }
   revokeSending.value = true;
   try {
-    const r = await api.revokeCredential(
-      token(),
-      c.id,
-      ownerAct(session.name, revokeReason.value)
-    );
-    revoking.value = null;
-    notice.value = t('credentials.revoked', { name: c.fullName });
-    lapsed.value = r.lapsed.length
-      ? { name: c.fullName, requests: r.lapsed }
+    const act = ownerAct(session.name, revokeReason.value);
+    const renewed = renews.value
+      ? await api.newCredential(token(), {
+          ...act,
+          kind: c.kind,
+          fullName: c.fullName,
+          replaces: c.id,
+        })
       : null;
+    const gone = renewed
+      ? renewed.lapsed ?? []
+      : (await api.revokeCredential(token(), c.id, act)).lapsed;
+    revoking.value = null;
+    notice.value = renewed
+      ? ''
+      : t('credentials.revoked', { name: c.fullName });
+    lapsed.value = gone.length ? { name: c.fullName, requests: gone } : null;
+    if (renewed) showMade(renewed);
     await list.load();
+    // The new one is on screen: focus is in its dialog.
+    if (renewed) return;
     void focusAfter(
-      r.lapsed.length
+      gone.length
         ? '[data-test="credentials-lapsed"]'
         : '[data-test="credentials-notice"]'
     );
@@ -471,6 +502,13 @@ const queryText = (q: Record<string, unknown> | null) =>
       tabindex="-1"
       data-test="credentials-notice"
       >{{ notice }}</Alert
+    >
+    <SignInsNotice :credentials="credentials" />
+    <Notice
+      v-if="cannotMake"
+      level="attention"
+      data-test="credentials-cannot-make"
+      >{{ t('credentials.cannotMake') }}</Notice
     >
     <!-- Requests that lapsed with a revoke: their items are on other pages,
          so the attention stays here, where focus goes after Revoke. -->
@@ -673,6 +711,9 @@ const queryText = (q: Record<string, unknown> | null) =>
                       reason: c.revokeReason ?? '',
                     })
                   }}</template>
+                  <template v-else-if="c.doesNotCount">{{
+                    t(`credentials.doesNotCount.${c.doesNotCount}`)
+                  }}</template>
                   <template v-else>{{ t('credentials.active') }}</template>
                 </td>
                 <td role="cell" :data-label="t('companies.col.actions')">
@@ -683,6 +724,15 @@ const queryText = (q: Record<string, unknown> | null) =>
                       data-test="credentials-reads"
                       @click="openReads(c)"
                       >{{ t('credentials.reads.open') }}</Button
+                    >
+                    <Button
+                      v-if="c.doesNotCount === 'unverified'"
+                      variant="outline"
+                      size="sm"
+                      :disabled="cannotMake"
+                      data-test="credentials-renew"
+                      @click="askRevoke(c, true)"
+                      >{{ t('credentials.renew') }}</Button
                     >
                     <Button
                       v-if="!c.revokedAt"
@@ -698,6 +748,12 @@ const queryText = (q: Record<string, unknown> | null) =>
             </tbody>
           </table>
         </StateBlock>
+        <HelpText
+          v-if="counting"
+          class="mt-3"
+          data-test="credentials-key-replaced"
+          >{{ tn('credentials.keyReplaced', counting) }}</HelpText
+        >
       </div>
     </SettingsGroup>
 
@@ -854,12 +910,20 @@ const queryText = (q: Record<string, unknown> | null) =>
     >
       <template #title>{{
         revoking
-          ? t('credentials.revokeTitle', { name: revoking.fullName })
+          ? t(renews ? 'credentials.renewTitle' : 'credentials.revokeTitle', {
+              name: revoking.fullName,
+            })
           : ''
       }}</template>
       <template #description>
         <p>
-          {{ revoking ? t(`credentials.revokeWhat.${revoking.kind}`) : '' }}
+          {{
+            !revoking
+              ? ''
+              : renews
+              ? t('credentials.renewWhat', { name: revoking.fullName })
+              : t(`credentials.revokeWhat.${revoking.kind}`)
+          }}
         </p>
         <p
           v-if="lapsesText"
@@ -916,11 +980,11 @@ const queryText = (q: Record<string, unknown> | null) =>
           >{{ t('decide.cancel') }}</Button
         >
         <Button
-          variant="destructive"
+          :variant="renews ? 'primary' : 'destructive'"
           :loading="revokeSending"
           data-test="credentials-revoke-send"
           @click="sendRevoke"
-          >{{ t('credentials.revoke') }}</Button
+          >{{ t(renews ? 'credentials.renew' : 'credentials.revoke') }}</Button
         >
       </template>
     </Dialog>

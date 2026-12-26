@@ -6584,6 +6584,8 @@ export default language({
       'Przygotowano tutaj i zatwierdzono, ale reguły zatwierdzania wymagają teraz nowego zatwierdzenia. Poproś ponownie o zatwierdzenie; nową prośbę zatwierdzi osoba wskazana w regułach.',
     'own.requestAgainRevoked':
       'Przygotowano tutaj i zatwierdzono, ale login, którym to zatwierdzono, został cofnięty. Poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
+    'own.requestAgainUnverified':
+      'Przygotowano tutaj i zatwierdzono, ale loginem, którego klucz właściciela nie podpisał. Gdy właściciel utworzy tej osobie nowy login, poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'own.twoMakers':
       'Ten pakiet przygotowały obie te osoby.',
@@ -6663,6 +6665,12 @@ export default language({
       'To zatwierdzenie nie może już zaksięgować: login, którym je zatwierdzono, został cofnięty.',
     'lapsed.revokedBatchTitle':
       'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
+    'lapsed.unverifiedTitle':
+      'To zatwierdzenie nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym je zatwierdzono.',
+    'lapsed.unverifiedBatchTitle':
+      'Ten pakiet nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym go zatwierdzono.',
+    'lapsed.unverified':
+      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy, a potem trzeba ponownie poprosić o zatwierdzenie. Jeśli nie, właściciel go cofa.',
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
       '{document} zatwierdzono kluczem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
@@ -7766,6 +7774,36 @@ export default language({
     'credentials.madeBy': '{at}, przez {by}',
     'credentials.active': 'Aktywny',
     'credentials.revokedAt': 'Cofnięty {at} przez {by}: {reason}',
+    'credentials.unverified.title':
+      'Loginy, które już nie działają',
+    'credentials.unverified.text':
+      '{names}. Klucz właściciela ich nie podpisał, więc nikt się nimi nie zaloguje, a to, co nimi zatwierdzono i nie zaksięgowano, nie zostanie zaksięgowane. Tak jest, gdy login utworzono przed wersją 0.4.55, po wymianie klucza właściciela albo po zmianie pliku firmy.',
+    'credentials.unverified.do':
+      'Utwórz nowy każdej osobie, którą znasz, a pozostałe cofnij.',
+    'credentials.unverified.open':
+      'Otwórz loginy',
+    'credentials.doesNotCount.unverified':
+      'Nie działa: klucz właściciela go nie podpisał',
+    'credentials.doesNotCount.revoked':
+      'Nie działa: został cofnięty, ale plik firmy już tego nie podaje. Cofnij go ponownie.',
+    'credentials.renew':
+      'Utwórz nowy',
+    'credentials.renewTitle':
+      'Utworzyć nowy login: {name}?',
+    'credentials.renewWhat':
+      'Tylko jeśli znasz tę osobę: {name}. Stary login przestaje działać. Nowy jest pokazany raz, aby go przekazać.',
+    'credentials.renewRules':
+      'Wskazują stary login. Wybierz tam potem nowy.',
+    'credentials.cannotMake':
+      'Nie możesz teraz utworzyć nowego loginu: ta firma używa kluczy dostępu, a żaden z twoich nie działa. Nie cofaj loginu, którego ktoś jeszcze potrzebuje.',
+    'credentials.keyReplaced.one':
+      'Jeśli wymienisz klucz właściciela, {count} osoba tutaj potrzebuje nowego loginu.',
+    'credentials.keyReplaced.few':
+      'Jeśli wymienisz klucz właściciela, {count} osoby tutaj potrzebują nowego loginu.',
+    'credentials.keyReplaced.many':
+      'Jeśli wymienisz klucz właściciela, {count} osób tutaj potrzebuje nowego loginu.',
+    'credentials.keyReplaced.other':
+      'Jeśli wymienisz klucz właściciela, {count} osoby tutaj potrzebuje nowego loginu.',
     'credentials.revoke': 'Cofnij',
     'credentials.revokeTitle': 'Cofnąć login: {name}?',
     'credentials.revokeWhat.approver':

@@ -55,6 +55,7 @@ import {
   revokeHolds,
   rulesNaming,
 } from '../agent-tools/approvalRules';
+import { signInEndOf } from '../agent-tools/signInEnd';
 import { signInRows } from '../agent-tools/signInRow';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
@@ -71,7 +72,11 @@ export interface CredentialRow {
   revokeReason: string | null;
 }
 
-const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+/** Null too for what is no date: a damaged row still has to be shown. */
+const iso = (v: unknown) => {
+  const date = v ? new Date(v as string) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
+};
 
 const rowOf = (r: Record<string, unknown>): CredentialRow => ({
   id: String(r.name),
@@ -101,6 +106,12 @@ interface ListedCredential extends CredentialRow {
   rules?: string[];
   /** Those of them that would have nobody left if it were revoked now. */
   rulesLeftEmpty?: string[];
+  /**
+   * Issue 365: it lets nobody in, though it isn't revoked here: the owner's
+   * key didn't sign it, or its revoke is on record and the row doesn't say so
+   * any more.
+   */
+  doesNotCount?: 'unverified' | 'revoked';
 }
 
 /**
@@ -119,7 +130,8 @@ export async function listCredentials(
     order: 'asc',
   })) as Record<string, unknown>[];
   const out: ListedCredential[] = [];
-  for (const row of rows.map(rowOf))
+  for (const row of rows.map(rowOf)) {
+    const end = row.revokedAt ? null : await signInEndOf(fyo, row.id);
     out.push({
       ...row,
       openApprovals:
@@ -127,7 +139,15 @@ export async function listCredentials(
           ? (await openApprovalsOf(fyo, row.id)).map((a) => a.id)
           : [],
       ...(row.revokedAt ? {} : naming.get(row.id)),
+      ...(end
+        ? {
+            doesNotCount: end.revokedAt
+              ? ('revoked' as const)
+              : ('unverified' as const),
+          }
+        : {}),
     });
+  }
   return out;
 }
 
@@ -179,22 +199,35 @@ async function nextId(fyo: Fyo): Promise<string> {
  */
 export async function makeCredential(
   fyo: Fyo,
-  input: { kind: PersonKind; fullName: unknown },
+  input: {
+    kind: PersonKind;
+    fullName: unknown;
+    /** Issue 365: this person's sign-in that ends with it, in one go. */
+    replaces?: unknown;
+  },
   who: ApproverAct
 ): Promise<{
   credential: CredentialRow;
   token: string;
+  /** What lapsed with the one that this replaces. */
+  lapsed?: LapsedApproval[];
   agentTokenNowRequired?: true;
   agentTokenNote?: string;
 }> {
   const fullName = personName(input.fullName, 'fullName');
   await loadPersonCredentials(fyo);
   await loadCashiers(fyo);
+  const old =
+    input.replaces === undefined
+      ? null
+      : await toReplace(fyo, input.replaces, { kind: input.kind, fullName });
   if (input.kind === 'approver') {
     const owner = await ownerApproverName(fyo);
     const taken =
       (owner && samePrincipal(owner, fullName)) ||
-      livePersonNames(fyo, 'approver').some((n) => samePrincipal(n, fullName));
+      livePersonNames(fyo, 'approver', old?.id).some((n) =>
+        samePrincipal(n, fullName)
+      );
     if (taken)
       throw new AgentToolError(
         'VALIDATION_ERROR',
@@ -220,7 +253,9 @@ export async function makeCredential(
   const token = `${prefix}${randomBytes(32).toString('hex')}`;
   const tokenDigest = personDigestHex(token);
   const madeAt = new Date();
-  const id = await withDbTransaction(fyo, async () => {
+  let lapsed: LapsedApproval[] = [];
+  const write = async () => {
+    if (old) lapsed = await writeRevoke(fyo, old, who, madeAt);
     const id = await nextId(fyo);
     await fyo.doc
       .getNewDoc(ModelNameEnum.ApproverCredential, {
@@ -238,16 +273,31 @@ export async function makeCredential(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { credential: id, kind: input.kind, fullName },
+      detail: {
+        credential: id,
+        kind: input.kind,
+        fullName,
+        ...(old ? { replaces: old.id } : {}),
+      },
     });
     return id;
-  });
+  };
+  const putBack = old ? refuseFromNow(fyo, old) : () => undefined;
+  let id: string;
+  try {
+    id = await withDbTransaction(fyo, write);
+  } catch (e) {
+    putBack();
+    throw e;
+  }
+  if (old) await keepRevoke(fyo);
   // Issue 365: as it is stored, with the owner's signature on it.
   const [stored] = await signInRows(fyo, id);
   notePersonCredential(fyo, stored);
   return {
     credential: (await getCredential(fyo, id))!,
     token,
+    ...(old ? { lapsed } : {}),
     ...(first
       ? {
           agentTokenNowRequired: true as const,
@@ -291,6 +341,22 @@ export async function revokeCredential(
   }
   await keepRevoke(fyo);
   return { credential: (await getCredential(fyo, id))!, lapsed };
+}
+
+/** The live sign-in that a new one replaces: the same person's, and kind. */
+async function toReplace(
+  fyo: Fyo,
+  id: unknown,
+  { kind, fullName }: { kind: PersonKind; fullName: string }
+): Promise<CredentialRow> {
+  const old = typeof id === 'string' ? await getCredential(fyo, id) : null;
+  if (old && !old.revokedAt && old.kind === kind)
+    if (samePrincipal(old.fullName, fullName)) return old;
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    `replaces: ${String(id)} isn't a sign-in of ${fullName}'s of this kind that is still there. Nothing was changed.`,
+    { field: 'replaces' }
+  );
 }
 
 /**
