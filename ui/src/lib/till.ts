@@ -1361,6 +1361,22 @@ export function failureKind(
 }
 
 /**
+ * Why nothing says that it is recorded (`notRecorded`), for the dialog:
+ * - `noAnswer`: not from Pacioli, so look at the connection. What stands in
+ *   between (a tunnel, a web server) answers without a code of Pacioli's.
+ * - `inUse`: another program holds the company file.
+ * - `failed`: Pacioli's own answer, in its words.
+ */
+export type WhyNotRecorded = 'noAnswer' | 'inUse' | 'failed';
+export function whyNotRecorded(err: unknown): WhyNotRecorded {
+  if (!(err instanceof ApiError)) return 'noAnswer';
+  const { status, code } = err;
+  const details = err.details as { coreCode?: unknown } | null;
+  if (code === 'file_busy' || details?.coreCode === 'file_busy') return 'inUse';
+  return status < 500 || code === String(status) ? 'noAnswer' : 'failed';
+}
+
+/**
  * One request sent until it gets an answer: its key and body are fixed at
  * the first send, and a retry resends exactly them, so a sale that did
  * reach the server isn't drafted twice. Kept in memory only.

@@ -39320,6 +39320,21 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
   t.equal(till.failureKind(new ApiError(0, 'NETWORK', 'x')), 'notRecorded');
   t.equal(till.failureKind(new ApiError(503, '503', 'x')), 'notRecorded');
   t.equal(till.failureKind(new ApiError(400, 'INVALID', 'x')), 'refused');
+  // Issue 401: whether Pacioli answered, and what it said.
+  for (const [error, why] of [
+    [new ApiError(0, 'NETWORK', 'x'), 'noAnswer'],
+    [new ApiError(502, '502', 'Bad Gateway'), 'noAnswer'],
+    [new ApiError(408, 'body_timeout', 'x'), 'noAnswer'],
+    [new ApiError(503, 'file_busy', 'x'), 'inUse'],
+    [
+      new ApiError(500, 'EXECUTION_ERROR', 'x', { coreCode: 'file_busy' }),
+      'inUse',
+    ],
+    [new ApiError(500, 'internal_error', 'x'), 'failed'],
+    [new ApiError(503, 'company_busy', 'x'), 'failed'],
+    [new Error('x'), 'noAnswer'],
+  ] as const)
+    t.equal(till.whyNotRecorded(error), why);
   t.equal(till.failureKind(new ApiError(401, 'UNAUTHORIZED', 'x')), 'signIn');
   const seen: { idempotencyKey: string; n: number }[] = [];
   let answer: 'none' | 'ok' | 'no' = 'none';

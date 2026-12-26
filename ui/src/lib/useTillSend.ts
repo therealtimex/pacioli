@@ -13,12 +13,13 @@ import {
   TILL_REFUSAL_DETAIL,
   tillKey,
   tillRefusalKey,
+  whyNotRecorded,
 } from './till';
 import { tillWaitOf } from './tillWait';
 import { listNames } from './companies';
 import { amt } from './format';
 import { pack } from '../locales';
-import type { OnceSender } from './till';
+import type { OnceSender, WhyNotRecorded } from './till';
 import { couponNotAppliedWords } from './couponUses';
 import type { PricedCart } from './till';
 import { session, t, tn } from './session';
@@ -292,6 +293,7 @@ export function useTillSend() {
   const blocked = reactive({
     open: false,
     what: 'sale' as TillWhat,
+    why: 'noAnswer' as WhyNotRecorded,
     trying: false,
     detail: '',
     key: null as string | null,
@@ -318,6 +320,7 @@ export function useTillSend() {
       return new Promise<R>((resolve, reject) => {
         blocked.open = true;
         blocked.what = what;
+        blocked.why = whyNotRecorded(err);
         blocked.detail = detailOf(err);
         blocked.key = s.key;
         again = async () => {
@@ -329,6 +332,7 @@ export function useTillSend() {
             resolve(out);
           } catch (e) {
             if (failureKind(e) === 'notRecorded') {
+              blocked.why = whyNotRecorded(e);
               blocked.detail = detailOf(e);
             } else {
               blocked.open = false;

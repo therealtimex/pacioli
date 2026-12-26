@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
  * #21 §4, lead's decision 6: a request the till sent got no answer (no
- * connection, or the server failed). It blocks the till: nothing else can
+ * connection, or the server failed: the heading says which). It blocks the till: nothing else can
  * be done until it is answered, because the server may or may not have it.
  * "Try again" resends exactly the same request under the same idempotency
  * key (lib/till.ts onceSender), so a sale that did reach Pacioli is never
  * drafted twice. What was typed stays on the page, in memory only.
  */
 import { t } from '../../lib/session';
+import type { WhyNotRecorded } from '../../lib/till';
 import Button from '../ui/Button.vue';
 import Dialog from '../ui/Dialog.vue';
 
@@ -15,6 +16,7 @@ defineProps<{
   open: boolean;
   /** till.notRecorded.what.<what>: a sale, the opening, the closing … */
   what: 'sale' | 'open' | 'close' | 'discard' | 'return';
+  why: WhyNotRecorded;
   trying: boolean;
   /** The last error, as the browser or server gave it. */
   detail: string;
@@ -32,14 +34,16 @@ defineEmits<{ (e: 'retry'): void }>();
     role="alertdialog"
     data-test="till-not-recorded"
   >
-    <template #title>⚠ {{ t('till.notRecorded.title') }}</template>
+    <template #title>⚠ {{ t(`till.notRecorded.${why}.title`) }}</template>
     <template #description>{{
-      t('till.notRecorded.body', { what: t(`till.notRecorded.what.${what}`) })
+      t(`till.notRecorded.${why}.body`, {
+        what: t(`till.notRecorded.what.${what}`),
+      })
     }}</template>
     <div class="space-y-2 text-sm">
       <p>{{ t('till.notRecorded.same') }}</p>
-      <p>{{ t('till.notRecorded.paper') }}</p>
-      <p v-if="detail" class="text-text-muted break-words">
+      <p>{{ t(`till.notRecorded.${why}.paper`) }}</p>
+      <p v-if="detail && why !== 'inUse'" class="text-text-muted break-words">
         {{ t('till.notRecorded.detail', { detail }) }}
       </p>
       <p v-if="requestKey" class="text-text-muted mono text-xs break-all">

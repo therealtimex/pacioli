@@ -11658,8 +11658,8 @@ export default language({
     'till.return.send': 'Zapisz zwrot',
     'till.return.byPacioli':
       'Pacioli oblicza kwotę zwrotu z cen, rabatów i podatków pierwotnej sprzedaży.',
-    'till.notRecorded.title': 'Nie zapisano: brak połączenia z Pacioli',
-    'till.notRecorded.body':
+    'till.notRecorded.noAnswer.title': 'Nie zapisano: brak połączenia z Pacioli',
+    'till.notRecorded.noAnswer.body':
       'Pacioli nie odpowiedziało, więc {what} może nie być zapisana. Wszystko, co wpisano, nadal tu jest.',
     'till.notRecorded.what.sale': 'ta sprzedaż',
     'till.notRecorded.what.open': 'zmiana (otwarcie)',
@@ -11668,8 +11668,20 @@ export default language({
     'till.notRecorded.what.return': 'ta pozycja zwrotu',
     'till.notRecorded.same':
       'Spróbuj ponownie wysyła dokładnie to samo żądanie. Jeśli dotarło już do Pacioli, nie zostanie zapisane dwa razy.',
-    'till.notRecorded.paper':
-      'Jeśli Pacioli pozostaje niedostępne, wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie.',
+    'till.notRecorded.noAnswer.paper':
+      'Jeśli Pacioli pozostaje niedostępne, wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie. Zanim je wprowadzisz, sprawdź, czy już tam jest.',
+    'till.notRecorded.inUse.title':
+      'Nie ukończono: inny program używa pliku firmy',
+    'till.notRecorded.inUse.body':
+      'Pacioli odpowiedziało, ale nie może zapisywać w pliku firmy, więc {what} może nie być zapisana. Poproś osobę, która opiekuje się komputerem z Pacioli, o zamknięcie tego programu, a potem wybierz Spróbuj ponownie. Wszystko, co wpisano, nadal tu jest.',
+    'till.notRecorded.inUse.paper':
+      'Tylko jeśli teraz to niemożliwe: wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie. Zanim je wprowadzisz, sprawdź, czy już tam jest.',
+    'till.notRecorded.failed.title':
+      'Nie ukończono: Pacioli napotkało problem',
+    'till.notRecorded.failed.body':
+      'Pacioli odpowiedziało, że nie mogło tego dokończyć, więc {what} może nie być zapisana. Wszystko, co wpisano, nadal tu jest.',
+    'till.notRecorded.failed.paper':
+      'Jeśli Spróbuj ponownie nie pomaga, zapytaj osobę, która opiekuje się Pacioli. Tylko jeśli teraz to niemożliwe: wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie. Zanim je wprowadzisz, sprawdź, czy już tam jest.',
     'till.notRecorded.detail': 'Co się stało: {detail}',
     'till.notRecorded.key': 'Żądanie {key}',
     'till.notRecorded.retry': 'Spróbuj ponownie',

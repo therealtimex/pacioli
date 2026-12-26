@@ -2,6 +2,7 @@
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
+import { LANGUAGES } from '../src/locales';
 // Loaded with the file, before any test mounts a page: the real helper.
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
@@ -1636,6 +1637,36 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     t.end();
   });
 }
+
+test('401: the till says whether Pacioli answered', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const words = LANGUAGES.find((l) => l.code === lang)!.messages as Record<
+      string,
+      string
+    >;
+    for (const why of ['noAnswer', 'inUse', 'failed'] as const) {
+      const page = await mountPage(
+        path.resolve(pages, '../components/till/NotRecorded.vue'),
+        {
+          route: '/till',
+          props: {
+            ...{ open: true, what: 'sale', trying: false },
+            ...{ why, detail: 'X: the code', requestKey: 'k-1' },
+          },
+          mocks: mocks(lang, {}),
+        }
+      );
+      await settle();
+      const text = textOf(page.byTest('till-not-recorded')[0]);
+      const of = (part: string) =>
+        words[`till.notRecorded.${why}.${part}`].split('{what}').pop()!;
+      for (const part of ['title', 'body', 'paper'])
+        t.ok(text.includes(of(part)), `${lang} ${why} ${part}`);
+      t.equal(text.includes('X: the code'), why !== 'inUse', 'its own words');
+      page.unmount();
+    }
+  }
+});
 
 test('#80 cleanup: restore the shared session for the next spec', (t) => {
   if (sharedSession && savedSession)

@@ -11089,8 +11089,8 @@ export default language({
     'till.return.send': 'Record the return',
     'till.return.byPacioli':
       'Pacioli works out the refund from the original sale’s rates, discounts and taxes.',
-    'till.notRecorded.title': 'Not recorded: no connection to Pacioli',
-    'till.notRecorded.body':
+    'till.notRecorded.noAnswer.title': 'Not recorded: no connection to Pacioli',
+    'till.notRecorded.noAnswer.body':
       'Pacioli didn’t answer, so {what} may not be recorded. Everything you typed is still here.',
     'till.notRecorded.what.sale': 'this sale',
     'till.notRecorded.what.open': 'the opening',
@@ -11099,8 +11099,20 @@ export default language({
     'till.notRecorded.what.return': 'this return',
     'till.notRecorded.same':
       'Try again sends exactly the same request. If it did reach Pacioli, it isn’t recorded twice.',
-    'till.notRecorded.paper':
-      'If Pacioli stays out of reach, write a paper receipt and enter it later in this session.',
+    'till.notRecorded.noAnswer.paper':
+      'If Pacioli stays out of reach, write a paper receipt and enter it later in this session. Before you enter it, look whether it is there already.',
+    'till.notRecorded.inUse.title':
+      'Not finished: another program is using the company file',
+    'till.notRecorded.inUse.body':
+      'Pacioli answered, but it can’t write to the company file, so {what} may not be recorded. Ask whoever looks after the computer that runs Pacioli to close the other program, then press Try again. Everything you typed is still here.',
+    'till.notRecorded.inUse.paper':
+      'Only if that can’t be done now: write a paper receipt and enter it later in this session. Before you enter it, look whether it is there already.',
+    'till.notRecorded.failed.title':
+      'Not finished: Pacioli had a problem',
+    'till.notRecorded.failed.body':
+      'Pacioli answered that it couldn’t finish, so {what} may not be recorded. Everything you typed is still here.',
+    'till.notRecorded.failed.paper':
+      'If Try again doesn’t help, ask whoever looks after Pacioli. Only if that can’t be done now: write a paper receipt and enter it later in this session. Before you enter it, look whether it is there already.',
     'till.notRecorded.detail': 'What happened: {detail}',
     'till.notRecorded.key': 'Request {key}',
     'till.notRecorded.retry': 'Try again',

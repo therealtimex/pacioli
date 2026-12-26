@@ -10857,8 +10857,8 @@ export default language({
     'till.return.send': 'Ghi nhận hàng trả lại',
     'till.return.byPacioli':
       'Pacioli tính số tiền hoàn theo đơn giá, chiết khấu và thuế của lượt bán gốc.',
-    'till.notRecorded.title': 'Chưa ghi nhận: không kết nối được Pacioli',
-    'till.notRecorded.body':
+    'till.notRecorded.noAnswer.title': 'Chưa ghi nhận: không kết nối được Pacioli',
+    'till.notRecorded.noAnswer.body':
       'Pacioli không phản hồi, nên {what} có thể chưa được ghi nhận. Mọi thứ đã nhập vẫn còn ở đây.',
     'till.notRecorded.what.sale': 'lượt bán này',
     'till.notRecorded.what.open': 'việc mở ca',
@@ -10867,8 +10867,20 @@ export default language({
     'till.notRecorded.what.return': 'hàng trả lại này',
     'till.notRecorded.same':
       'Thử lại sẽ gửi đúng yêu cầu cũ. Nếu Pacioli đã nhận được, nó không bị ghi nhận hai lần.',
-    'till.notRecorded.paper':
-      'Nếu vẫn không kết nối được Pacioli, hãy viết biên nhận giấy và nhập lại sau trong ca này.',
+    'till.notRecorded.noAnswer.paper':
+      'Nếu vẫn không kết nối được Pacioli, hãy viết biên nhận giấy và nhập lại sau trong ca này. Trước khi nhập, hãy xem nó đã có ở đó chưa.',
+    'till.notRecorded.inUse.title':
+      'Chưa xong: một chương trình khác đang dùng tệp công ty',
+    'till.notRecorded.inUse.body':
+      'Pacioli có phản hồi nhưng không ghi được vào tệp công ty, nên {what} có thể chưa được ghi nhận. Hãy nhờ người phụ trách máy chạy Pacioli đóng chương trình kia, rồi bấm Thử lại. Mọi thứ đã nhập vẫn còn ở đây.',
+    'till.notRecorded.inUse.paper':
+      'Chỉ khi chưa làm được việc đó ngay: hãy viết biên nhận giấy và nhập lại sau trong ca này. Trước khi nhập, hãy xem nó đã có ở đó chưa.',
+    'till.notRecorded.failed.title':
+      'Chưa xong: Pacioli gặp sự cố',
+    'till.notRecorded.failed.body':
+      'Pacioli phản hồi rằng không hoàn tất được, nên {what} có thể chưa được ghi nhận. Mọi thứ đã nhập vẫn còn ở đây.',
+    'till.notRecorded.failed.paper':
+      'Nếu Thử lại không được, hãy hỏi người phụ trách Pacioli. Chỉ khi chưa hỏi được ngay: hãy viết biên nhận giấy và nhập lại sau trong ca này. Trước khi nhập, hãy xem nó đã có ở đó chưa.',
     'till.notRecorded.detail': 'Chuyện gì đã xảy ra: {detail}',
     'till.notRecorded.key': 'Yêu cầu {key}',
     'till.notRecorded.retry': 'Thử lại',

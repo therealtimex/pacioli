@@ -878,6 +878,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
     <NotRecorded
       :open="send.blocked.open"
       :what="send.blocked.what"
+      :why="send.blocked.why"
       :trying="send.blocked.trying"
       :detail="send.blocked.detail"
       :request-key="send.blocked.key"

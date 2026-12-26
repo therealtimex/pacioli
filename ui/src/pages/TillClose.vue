@@ -743,6 +743,7 @@ async function close() {
         <NotRecorded
           :open="send.blocked.open"
           :what="send.blocked.what"
+          :why="send.blocked.why"
           :trying="send.blocked.trying"
           :detail="send.blocked.detail"
           :request-key="send.blocked.key"

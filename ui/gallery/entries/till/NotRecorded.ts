@@ -1,15 +1,18 @@
 import { h } from 'vue';
+import type { WhyNotRecorded } from '../../../src/lib/till';
 import NotRecorded from '../../../src/components/till/NotRecorded.vue';
 import { defineEntry } from '../../types';
 
 const dialog = (
   what: 'sale' | 'open' | 'close' | 'discard' | 'return',
   trying = false,
-  detail = 'The server could not be reached.'
+  detail = 'The server could not be reached.',
+  why: WhyNotRecorded = 'noAnswer'
 ) =>
   h(NotRecorded, {
     open: true,
     what,
+    why,
     trying,
     detail,
     requestKey: 'till-sale-7f3a',
@@ -51,7 +54,19 @@ export default defineEntry({
       label: 'The closing, in the server’s words',
       alone: true,
       render: () =>
-        dialog('close', false, 'The till session was already closed.'),
+        dialog(
+          'close',
+          false,
+          'internal_error: Internal error; the server log has the details',
+          'failed'
+        ),
+    },
+    {
+      id: 'in-use',
+      kind: 'error',
+      label: 'Another program is using the company file',
+      alone: true,
+      render: () => dialog('sale', false, '', 'inUse'),
     },
   ],
   notApplicable: {
