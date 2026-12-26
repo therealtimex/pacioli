@@ -124,6 +124,14 @@ interface Pay {
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const units = (v: unknown) => parseUnits(v) ?? ZERO;
+
+/** Adds to the key's list in place: a copy each time grows with its square. */
+export function addTo<K, T>(lists: Map<K, T[]>, key: K, value: T) {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
+}
+
 const abs = (u: Units) => (u < ZERO ? -u : u);
 const taxOf = (v: unknown) => str(v).replace(/\s+/g, '').toUpperCase();
 
@@ -167,7 +175,7 @@ function groupsOf(n: number, joins: [number, number][]): number[][] {
   const by = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
     const r = find(i);
-    by.set(r, [...(by.get(r) ?? []), i]);
+    addTo(by, r, i);
   }
   return [...by.values()].filter((g) => g.length > 1);
 }
@@ -431,7 +439,7 @@ function billFinding(group: Bill[], strength: Strength): Finding {
 function billFindings(bills: Bill[]): Finding[] {
   const byKey = new Map<string, number[]>();
   bills.forEach((b, i) =>
-    b.keys.forEach((k) => byKey.set(k.key, [...(byKey.get(k.key) ?? []), i]))
+    b.keys.forEach((k) => addTo(byKey, k.key, i))
   );
   const isLive = (i: number) =>
     !['cancelled', 'returned'].includes(billState(bills[i]));
@@ -459,7 +467,7 @@ function billFindings(bills: Bill[]): Finding[] {
   bills.forEach((b, i) => {
     if (inExact.has(i)) return;
     const k = `${b.currency}\u0000${b.total}`;
-    bucket.set(k, [...(bucket.get(k) ?? []), i]);
+    addTo(bucket, k, i);
   });
   const likelyJoins: [number, number][] = [];
   for (const idx of bucket.values())
@@ -632,7 +640,7 @@ async function paymentFindings(
   const bucket = new Map<string, number[]>();
   pays.forEach((p, i) => {
     const k = `${p.party}\u0000${p.amount}`;
-    bucket.set(k, [...(bucket.get(k) ?? []), i]);
+    addTo(bucket, k, i);
   });
   const joins: [number, number][] = [];
   for (const idx of bucket.values())

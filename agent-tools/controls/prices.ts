@@ -26,7 +26,13 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { formatUnits, parseUnits, WHOLE, ZERO } from '../decimal';
-import { CannotCheck, Finding, dayGap, fingerprintOf } from './duplicates';
+import {
+  addTo,
+  CannotCheck,
+  Finding,
+  dayGap,
+  fingerprintOf,
+} from './duplicates';
 import { addDays } from './journal';
 
 export const PRICE_CREEP = 'PRICE_CREEP';
@@ -229,10 +235,11 @@ function seriesOf(invoices: Invoice[], lines: Line[]): Map<string, Point[]> {
   for (const [k, s] of sums) {
     if (isZero(s.qty)) continue;
     const key = k.slice(0, k.lastIndexOf('\u0000'));
-    out.set(key, [
-      ...(out.get(key) ?? []),
-      { invoice: s.inv.name, date: s.inv.date, price: div(s.amount, s.qty) },
-    ]);
+    addTo(out, key, {
+      invoice: s.inv.name,
+      date: s.inv.date,
+      price: div(s.amount, s.qty),
+    });
   }
   for (const v of out.values())
     v.sort((a, b) =>

@@ -34,6 +34,7 @@ import { ModelNameEnum } from 'models/types';
 import { formatUnits, parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { isStored } from '../sources/store';
 import {
+  addTo,
   CannotCheck,
   DocRef,
   Finding,
@@ -555,13 +556,6 @@ interface History {
   /** account → sorted dates of documents on it (one per document). */
   accounts: Map<string, string[]>;
   first: string;
-}
-
-/** Adds to the key's list in place: a copy each time grows with its square. */
-function addTo<T>(lists: Map<string, T[]>, key: string, value: T) {
-  const list = lists.get(key);
-  if (list) list.push(value);
-  else lists.set(key, [value]);
 }
 
 export function historyOf(rows: Row[], first: string): History {
