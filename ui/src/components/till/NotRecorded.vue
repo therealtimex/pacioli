@@ -43,12 +43,18 @@ defineEmits<{ (e: 'retry'): void }>();
     <div class="space-y-2 text-sm">
       <p>{{ t('till.notRecorded.same') }}</p>
       <p>{{ t(`till.notRecorded.${why}.paper`) }}</p>
-      <p v-if="detail && why !== 'inUse'" class="text-text-muted break-words">
-        {{ t('till.notRecorded.detail', { detail }) }}
-      </p>
-      <p v-if="requestKey" class="text-text-muted mono text-xs break-all">
-        {{ t('till.notRecorded.key', { key: requestKey }) }}
-      </p>
+      <div
+        v-if="requestKey || (detail && why !== 'inUse')"
+        class="pt-2 space-y-1 text-xs text-text-muted"
+      >
+        <p>{{ t('till.notRecorded.support') }}</p>
+        <p v-if="detail && why !== 'inUse'" class="break-words">
+          {{ t('till.notRecorded.detail', { detail }) }}
+        </p>
+        <p v-if="requestKey" class="mono break-all">
+          {{ t('till.notRecorded.key', { key: requestKey }) }}
+        </p>
+      </div>
     </div>
     <template #footer>
       <Button

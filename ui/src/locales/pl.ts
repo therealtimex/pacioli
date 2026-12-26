@@ -11658,7 +11658,7 @@ export default language({
     'till.return.send': 'Zapisz zwrot',
     'till.return.byPacioli':
       'Pacioli oblicza kwotę zwrotu z cen, rabatów i podatków pierwotnej sprzedaży.',
-    'till.notRecorded.noAnswer.title': 'Nie zapisano: brak połączenia z Pacioli',
+    'till.notRecorded.noAnswer.title': 'Brak potwierdzenia: nie ma połączenia z Pacioli',
     'till.notRecorded.noAnswer.body':
       'Pacioli nie odpowiedziało, więc {what} może nie być zapisana. Wszystko, co wpisano, nadal tu jest.',
     'till.notRecorded.what.sale': 'ta sprzedaż',
@@ -11682,6 +11682,7 @@ export default language({
       'Pacioli odpowiedziało, że nie mogło tego dokończyć, więc {what} może nie być zapisana. Wszystko, co wpisano, nadal tu jest.',
     'till.notRecorded.failed.paper':
       'Jeśli Spróbuj ponownie nie pomaga, zapytaj osobę, która opiekuje się Pacioli. Tylko jeśli teraz to niemożliwe: wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie. Zanim je wprowadzisz, sprawdź, czy już tam jest.',
+    'till.notRecorded.support': 'Szczegóły dla pomocy technicznej',
     'till.notRecorded.detail': 'Co się stało: {detail}',
     'till.notRecorded.key': 'Żądanie {key}',
     'till.notRecorded.retry': 'Spróbuj ponownie',

@@ -10857,7 +10857,7 @@ export default language({
     'till.return.send': 'Ghi nhận hàng trả lại',
     'till.return.byPacioli':
       'Pacioli tính số tiền hoàn theo đơn giá, chiết khấu và thuế của lượt bán gốc.',
-    'till.notRecorded.noAnswer.title': 'Chưa ghi nhận: không kết nối được Pacioli',
+    'till.notRecorded.noAnswer.title': 'Chưa xác nhận được: không kết nối được Pacioli',
     'till.notRecorded.noAnswer.body':
       'Pacioli không phản hồi, nên {what} có thể chưa được ghi nhận. Mọi thứ đã nhập vẫn còn ở đây.',
     'till.notRecorded.what.sale': 'lượt bán này',
@@ -10881,6 +10881,7 @@ export default language({
       'Pacioli phản hồi rằng không hoàn tất được, nên {what} có thể chưa được ghi nhận. Mọi thứ đã nhập vẫn còn ở đây.',
     'till.notRecorded.failed.paper':
       'Nếu Thử lại không được, hãy hỏi người phụ trách Pacioli. Chỉ khi chưa hỏi được ngay: hãy viết biên nhận giấy và nhập lại sau trong ca này. Trước khi nhập, hãy xem nó đã có ở đó chưa.',
+    'till.notRecorded.support': 'Chi tiết cho người hỗ trợ',
     'till.notRecorded.detail': 'Chuyện gì đã xảy ra: {detail}',
     'till.notRecorded.key': 'Yêu cầu {key}',
     'till.notRecorded.retry': 'Thử lại',

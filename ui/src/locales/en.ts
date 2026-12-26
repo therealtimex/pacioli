@@ -11089,7 +11089,7 @@ export default language({
     'till.return.send': 'Record the return',
     'till.return.byPacioli':
       'Pacioli works out the refund from the original sale’s rates, discounts and taxes.',
-    'till.notRecorded.noAnswer.title': 'Not recorded: no connection to Pacioli',
+    'till.notRecorded.noAnswer.title': 'Not confirmed: no connection to Pacioli',
     'till.notRecorded.noAnswer.body':
       'Pacioli didn’t answer, so {what} may not be recorded. Everything you typed is still here.',
     'till.notRecorded.what.sale': 'this sale',
@@ -11113,6 +11113,7 @@ export default language({
       'Pacioli answered that it couldn’t finish, so {what} may not be recorded. Everything you typed is still here.',
     'till.notRecorded.failed.paper':
       'If Try again doesn’t help, ask whoever looks after Pacioli. Only if that can’t be done now: write a paper receipt and enter it later in this session. Before you enter it, look whether it is there already.',
+    'till.notRecorded.support': 'Details for support',
     'till.notRecorded.detail': 'What happened: {detail}',
     'till.notRecorded.key': 'Request {key}',
     'till.notRecorded.retry': 'Try again',
