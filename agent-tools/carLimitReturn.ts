@@ -13,6 +13,8 @@ import {
 import { overLimit } from './carLimit';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { vatPeriod } from './tools/taxPeriod';
+import type { CarEntries, CarEntry } from './carLimitEntries';
+import { addDays } from 'regional/vnTaxDeadlines';
 import type { AssetBill } from './vatCarBills';
 
 type Answered = CarLimitAnswer & { cars: AnsweredCar[] };
@@ -32,6 +34,15 @@ export interface CarLimitOnBill {
   off25: string;
   /** The bill has changed since: it no longer counts, and is asked again. */
   askAgain: boolean;
+  /**
+   * Off the [22] that comes from the books, which hold the amount until its
+   * entry has posted; below zero: added. Null: it can't be told.
+   */
+  off22: string | null;
+  /** The entries that have moved it, up to the day before this return. */
+  entries: { name: string; date: string; amount: string }[];
+  /** Entries like it that Pacioli can't tell, and counts as nothing. */
+  unclear: { name: string; date: string; amount: string }[];
   answeredBy: string;
   answeredAt: string;
 }
@@ -39,6 +50,8 @@ export interface CarLimitOnBill {
 export interface CarLimitRead {
   /** What comes off [25]. */
   off: Units;
+  /** What comes off [22]. */
+  off22: Units;
   /** The answers about this return's bills. */
   bills: CarLimitOnBill[];
 }
@@ -87,12 +100,60 @@ const isIn = (period: string, p: Span) => {
   return at.fromDate <= p.toDate && at.toDate >= p.fromDate;
 };
 
+/** What [22] needs of the books; none where it doesn't come from them. */
+export interface CarBooks {
+  entries: (
+    of: { bill: string; notes: string[] },
+    over: Units
+  ) => Promise<CarEntries>;
+  /** Still unpaid of a period's [40] on a day; null: it can't be told. */
+  unpaid: (period: string, day: string) => Promise<Units | null>;
+}
+
+const least = (a: Units, b: Units) => (a < b ? a : b);
+const endedBefore = (period: string, p: Span) =>
+  vatPeriod(period).toDate < p.fromDate;
+/** The return a part counts in, as far as it is known. */
+const returnOf = (c: CountedIn) => c.enteredIn ?? c.period;
+
 export async function carLimitsOn(
   p: Span,
   answers: Map<string, Answered>,
-  read: (p: Span) => Promise<PeriodCars>
+  read: (p: Span) => Promise<PeriodCars>,
+  books: CarBooks | null
 ): Promise<CarLimitRead> {
-  const out: CarLimitRead = { off: ZERO, bills: [] };
+  const out: CarLimitRead = { off: ZERO, off22: ZERO, bills: [] };
+  const eve = addDays(p.fromDate, -1);
+  const open = new Map<string, Units | null>();
+  /** What the books' [22] has too much of one bill's amount. */
+  const carried = async (a: Answered) => {
+    const past = a.counts.filter((c) => endedBefore(returnOf(c), p));
+    const found = books
+      ? await books.entries(
+          { bill: a.bill, notes: a.basis.notes },
+          parseUnits(a.amount)!
+        )
+      : { taken: [], unclear: [] };
+    const entries = found.taken.filter((e) => e.date <= eve);
+    const unclear = found.unclear.filter((e) => e.date <= eve);
+    // The entry is for all of it, also for a part that counts later.
+    let off = entries.reduce((n, e) => n - e.amount, ZERO);
+    let known = true;
+    for (const c of books ? past : []) {
+      const at = returnOf(c);
+      if (!open.has(at)) open.set(at, await books!.unpaid(at, eve));
+      const unpaid = open.get(at)!;
+      if (unpaid === null) {
+        known = false;
+        continue;
+      }
+      const amount = parseUnits(c.amount)!;
+      const part = least(amount, unpaid);
+      open.set(at, unpaid - part);
+      off += amount - part;
+    }
+    return { off: known ? off : null, entries, unclear };
+  };
   for (const a of answers.values()) {
     const { bill } = a;
     const given = vatPeriod(a.period);
@@ -112,10 +173,30 @@ export async function carLimitsOn(
       over !== null &&
       over === parseUnits(a.amount);
     const later = a.counts.some(
-      (c) => c.line === '37' && isIn(c.enteredIn ?? c.period, p)
+      (c) =>
+        c.line === '37' &&
+        // Until the owner says that it is in one, every later return asks.
+        (isIn(returnOf(c), p) ||
+          (c.enteredIn === null && endedBefore(c.period, p)))
     );
+    const before =
+      same && !here
+        ? await carried(a)
+        : { off: ZERO, entries: [], unclear: [] };
     // Elsewhere, it is asked again on the bill's own return.
-    if (!here && !(same && (later || a.open !== null))) continue;
+    if (
+      !here &&
+      !(
+        same &&
+        (later ||
+          a.open !== null ||
+          before.off !== ZERO ||
+          before.unclear.length)
+      )
+    )
+      continue;
+    out.off22 += before.off ?? ZERO;
+    const said = (e: CarEntry) => ({ ...e, amount: formatUnits(e.amount) });
     const off = same && here ? on25(a.counts) : ZERO;
     out.off += off;
     out.bills.push({
@@ -128,6 +209,9 @@ export async function carLimitsOn(
       cars: a.cars,
       off25: formatUnits(off),
       askAgain: !same,
+      off22: before.off === null ? null : formatUnits(before.off),
+      entries: before.entries.map(said),
+      unclear: before.unclear.map(said),
       answeredBy: a.approverId,
       answeredAt: a.savedAt,
     });
@@ -143,6 +227,8 @@ export function carLimitIssues(
   v24: Units,
   /** [37] as it was stated for this answer; null: it wasn't. */
   stated37: Units | null,
+  /** [22] was stated, or isn't from the books. */
+  stated22: boolean,
   money: (v: Units) => string = formatUnits
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
@@ -164,7 +250,7 @@ export function carLimitIssues(
     });
   for (const b of inForce) {
     for (const c of b.counts.filter((x) => x.line === '37')) {
-      const at = c.enteredIn ?? c.period;
+      const at = returnOf(c);
       const common = {
         documents: [b.bill],
         amount: said(c.amount),
@@ -201,6 +287,73 @@ export function carLimitIssues(
           }. This return stays as it was filed.`,
         });
     }
+    for (const c of b.counts)
+      if (c.line === '37' && c.enteredIn === null && endedBefore(c.period, p))
+        issues.push({
+          code: 'CAR_LIMIT_37_BEFORE',
+          documents: [b.bill],
+          amount: said(c.amount),
+          period: c.period,
+          message: `${said(c.amount)} of VAT for the car on ${
+            b.bill
+          } can't be deducted and belonged in [37] of the return for ${
+            c.period
+          }. ${
+            stated22
+              ? `If it wasn't in it, it has to be in [37] here, as [22] doesn't come from the books.`
+              : `[22] here is already without it, so it isn't entered in [37] here.`
+          } Ask the owner in which return's [37] it was filed; they record that on the VAT return page.`,
+        });
+    const off = b.off22 === null ? null : parseUnits(b.off22)!;
+    if (off === null)
+      issues.push({
+        code: 'CAR_LIMIT_22_UNKNOWN',
+        documents: [b.bill],
+        amount: said(b.amount),
+        message: `[22] is as the books have it. ${said(
+          b.amount
+        )} of VAT for the car on ${
+          b.bill
+        } can't be deducted, and Pacioli can't tell whether the books' credit is too high by it: that goes by what is paid of the return for ${
+          b.period
+        }, and by how often the company files, as saved on the VAT return page. Take [43] of the last return filed as [22] (carriedForwardIn).`,
+      });
+    else if (off !== ZERO)
+      issues.push({
+        code: 'CAR_LIMIT_IN_22',
+        documents: [b.bill],
+        entries: b.entries,
+        amount: money(off < ZERO ? -off : off),
+        ...(off < ZERO ? { higher: true } : {}),
+        message:
+          off > ZERO
+            ? `[22] is ${money(off)} lower than the books: VAT for the car on ${
+                b.bill
+              } that can't be deducted was still on 1331 or 1332 the day before this period. That is so until its entry posts.`
+            : `[22] is ${money(-off)} higher than the books: ${b.entries
+                .map((e) => e.name)
+                .join(', ')} took the VAT for the car on ${
+                b.bill
+              } off 1331 or 1332, and the return it counts in is later, or its tax wasn't paid by then.`,
+      });
+    if (b.unclear.length)
+      issues.push({
+        code: 'CAR_LIMIT_ENTRY_UNCLEAR',
+        documents: [b.bill],
+        entries: b.unclear,
+        amount: said(b.amount),
+        message: `${b.unclear
+          .map((e) => `${e.name} (${said(e.amount)})`)
+          .join(', ')} ${b.unclear.length === 1 ? 'is' : 'are'} linked to ${
+          b.bill
+        } and could be the entry for its car, which takes ${said(
+          b.amount
+        )} off 1331 or 1332. Pacioli can't tell, so [22] counts ${
+          b.unclear.length === 1 ? 'it' : 'them'
+        } as something else. Ask the owner or the accountant; one entry with exactly that amount and a link to ${
+          b.bill
+        } is recognised.`,
+      });
     if (b.open !== null)
       issues.push({
         code: 'CAR_LIMIT_UNDECIDED',

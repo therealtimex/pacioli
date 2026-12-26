@@ -4,88 +4,10 @@
  * which return it counts, and what is refused. Synthetic companies.
  */
 import test from 'tape';
-import { companyToday } from 'models/companyTimeZone';
-import { withReturnReason } from 'tests/helpers';
-import { handleApprovalsRequest } from '../approverHttp';
 import { carLimitHistory } from '../carLimitAnswers';
-import { invokeAgentTool } from '../invoke';
-import { dateFromISO } from '../money';
-import { Any, closeAll, make, TOKEN } from './vatCompany287';
+import { company, dong, M } from './carCompany381';
+import { Any, closeAll } from './vatCompany287';
 
-const M = 1_000_000;
-const dong = (millions: number) => String(millions * M);
-
-const company = async () => {
-  const c = await make(
-    'tt133',
-    { vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' } },
-    false
-  );
-  const { fyo } = c;
-  const today = await companyToday(fyo);
-  const buy = async (
-    lines: [price: number, quantity?: number, account?: string][],
-    date = '2026-08-05'
-  ) => {
-    const doc = fyo.doc.getNewDoc('PurchaseInvoice', {
-      party: 'NCC',
-      account: c.acc('331'),
-      date: dateFromISO(date),
-      items: lines.map(([price, quantity = 1, account = '2111']) => ({
-        item: 'Dịch vụ',
-        quantity,
-        rate: fyo.pesa(price * M),
-        tax: 'VAT-10-IN',
-        account: c.acc(account),
-      })),
-    } as Any) as Any;
-    await doc.sync();
-    await doc.submit();
-    return doc;
-  };
-  const giveBack = async (bill: Any, part: number, date: string) => {
-    const note = withReturnReason(await bill.getReturnDoc()) as Any;
-    note.date = dateFromISO(date);
-    await note.items[0].set('quantity', -part);
-    await note.sync();
-    await note.submit();
-  };
-  const send = async (vatCarLimit: Any, more: Any = {}) =>
-    (await handleApprovalsRequest(
-      {
-        method: 'POST',
-        action: 'settings',
-        query: {},
-        body: {
-          vatCarLimit,
-          approverId: 'Chủ',
-          approverKind: 'human',
-          reason: 'test',
-          ...more.body,
-        },
-        headers: { authorization: `Bearer ${more.token ?? TOKEN}` },
-      } as Any,
-      { getFyo: () => fyo } as Any
-    )) as Any;
-  /** One car for each price, on the bill's first line. */
-  const answer = (bill: Any, prices: number[], more: Any = {}) =>
-    send({
-      bill: bill.name,
-      period: '2026-08',
-      cars: prices.map((x) => ({
-        line: bill.items[0].name,
-        price: dong(x),
-        answer: 'limited',
-      })),
-      ...more,
-    });
-  const line25 = async (period = '2026-08') => {
-    const ret = (await invokeAgentTool(fyo, 'get_vat_return', { period }))
-      .result as Any;
-    return Number(ret.indicators.find((x: Any) => x.id === '25').value) / M;
-  };
-  return { ...c, today, buy, giveBack, send, answer, line25 };
-};
 const placed = (r: Any) => {
   const { counts, open } = r.payload.vatCarLimitRequest.after;
   return {
