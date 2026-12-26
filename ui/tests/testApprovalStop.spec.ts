@@ -927,3 +927,162 @@ for (const lang of LANGS)
     }
     t.end();
   });
+
+/** v0.4.64's check, BN: what a tab that was left open says on return. */
+async function leftOpen(
+  file: string,
+  id: string,
+  first: Any,
+  then: () => Any,
+  see: (m: Page, comeBack: (seconds: number) => Promise<void>) => Promise<void>
+) {
+  // The page's stub of the document is there once a page was mounted.
+  (await mount(file, id, () => first, 'en')).unmount();
+  const doc = (globalThis as Any).document;
+  const kept = [
+    doc.addEventListener,
+    doc.removeEventListener,
+    doc.visibilityState,
+    Date.now,
+  ];
+  const on = new Set<() => void>();
+  let ahead = 0;
+  doc.addEventListener = (type: string, f: () => void) =>
+    type === 'visibilitychange' && on.add(f);
+  doc.removeEventListener = (_: string, f: () => void) => on.delete(f);
+  Date.now = () => (kept[3] as () => number)() + ahead;
+  let row = () => first;
+  const m = await mount(file, id, () => row(), 'en');
+  try {
+    row = then;
+    await see(m, async (seconds) => {
+      ahead += seconds * 1000;
+      for (const state of ['hidden', 'visible']) {
+        doc.visibilityState = state;
+        [...on].forEach((f) => f());
+        await settle(8);
+      }
+    });
+  } finally {
+    m.unmount();
+    [
+      doc.addEventListener,
+      doc.removeEventListener,
+      doc.visibilityState,
+      Date.now,
+    ] = kept as Any;
+  }
+  return on.size;
+}
+const revokedLapse = (by: string) => ({
+  effectiveStatus: 'lapsed',
+  status: 'approved',
+  decision: {
+    decision: 'approved',
+    approverId: 'Mai Sample',
+    approverKind: 'human',
+    reason: 'ok',
+    decidedAt: '2026-06-04T03:00:00.000Z',
+  },
+  lapsed: {
+    at: '2026-06-04T04:00:00.000Z',
+    code: 'APPROVER_REVOKED',
+    by: null,
+    message: `Mai Sample's sign-in was revoked by ${by}`,
+    discarded: { schemaName: 'JournalEntry', name: 'JV-3001' },
+  },
+});
+
+test('BN: a tab that was open before reads again when it is seen', async (t) => {
+  for (const [file, id, row] of [
+    ['BatchDetail.vue', 'APB-0201', batch],
+    ['ApprovalDetail.vue', 'APR-0301', single],
+  ] as [string, string, typeof batch][]) {
+    let asked = 0;
+    let now: Any = row(revokedLapse('Lan Sample'));
+    const left = await leftOpen(
+      file,
+      id,
+      row(),
+      () => (asked++, now),
+      async (m, comeBack) => {
+        await comeBack(5);
+        t.deepEqual([asked, approveOffered(m)], [0, true], 'not at a glance');
+        t.equal(m.text('looked-again'), '');
+        const doc = (globalThis as Any).document;
+        const find = doc.querySelector;
+        doc.querySelector = () => ({});
+        await comeBack(60);
+        doc.querySelector = find;
+        t.equal(asked, 0, 'not under an open question');
+        const lapsed = now;
+        now = { ...row(), requestedAt: '2026-06-04T03:30:00.000Z' };
+        await comeBack(60);
+        t.deepEqual(
+          [asked, m.text('looked-again')],
+          [1, ''],
+          'the state is the same: nothing is said'
+        );
+        [asked, now] = [0, lapsed];
+        await comeBack(60);
+        t.equal(asked, 1, file);
+        t.notOk(approveOffered(m), 'Approve is gone');
+        t.match(m.text('lapsed'), /revoked by Lan Sample/);
+        t.equal(m.one('looked-again')!.props.role, 'status');
+        t.equal(
+          m.text('looked-again'),
+          'This request has changed. It is now: Lapsed',
+          'said to a screen reader'
+        );
+        t.equal(
+          m.text('lapsed-again'),
+          'Ask your agent to request approval again.'
+        );
+        await comeBack(60);
+        t.equal(asked, 1, 'nothing can change here any more');
+      }
+    );
+    t.equal(left, 0, 'and listens no more');
+
+    await leftOpen(
+      file,
+      id,
+      row(),
+      () => {
+        throw new Error('no connection');
+      },
+      async (m, comeBack) => {
+        await comeBack(60);
+        t.ok(approveOffered(m), 'no answer: what was read stays');
+        t.notOk(flat(m.root).includes('no connection'));
+      }
+    );
+  }
+  t.end();
+});
+
+test('BN: a till’s batch whose approver was revoked: the way to its session', async (t) => {
+  for (const [lang, again] of [
+    ['en', 'Ask for approval again on its till session page.'],
+    ['vi', null],
+    ['pl', null],
+  ] as [Lang, string | null][]) {
+    useSession(lang);
+    const page = await mountPage(
+      path.join(pages, '../components/LapsedNote.vue'),
+      {
+        props: {
+          batch: true,
+          again: 'till',
+          tillSession: 'TS-1',
+          ...revokedLapse('Lan Sample'),
+        },
+      }
+    );
+    const said = page.text('lapsed-again');
+    if (again) t.equal(said, `${again} TS-1`);
+    t.equal(page.one('lapsed-till-link')?.props.href, '/till/sessions/TS-1');
+    page.unmount();
+  }
+  t.end();
+});

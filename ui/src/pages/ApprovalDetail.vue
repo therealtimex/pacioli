@@ -79,6 +79,7 @@ import SourceFiles from '../components/SourceFiles.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
+import { changedWords, useLookAgain } from '../lib/lookAgain';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
@@ -719,6 +720,27 @@ onMounted(async () => {
   await load();
   watchPosting();
 });
+/** Opened in a tab before: decided or lapsed since. */
+const nowIs = ref('');
+useLookAgain(
+  () =>
+    Boolean(approval.value) &&
+    (!approval.value?.decision || Boolean(posting.value)),
+  async () => {
+    try {
+      const fresh = (await api.getApproval(token(), props.id)).approval;
+      if (JSON.stringify(fresh) === JSON.stringify(approval.value)) return;
+      const lines = await fetchEntered(fresh);
+      nowIs.value = changedWords(approval.value, fresh);
+      approval.value = fresh;
+      entered.value = lines;
+      watchPosting();
+    } catch (err) {
+      // What was read stays; the next return asks again.
+      handleError(err);
+    }
+  }
+);
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
   s: unknown,
@@ -744,6 +766,7 @@ const ratesAbove = computed(
 
 <template>
   <main class="p-3 sm:p-6 space-y-4">
+    <p class="sr-only" role="status" data-test="looked-again">{{ nowIs }}</p>
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
          is the request's id from the address, so it shows while loading. -->
     <PageHeader

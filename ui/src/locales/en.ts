@@ -6381,6 +6381,8 @@ export default language({
       'This batch cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
     'lapsed.unverified':
       'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
+    'lookAgain.changed':
+      'This request has changed. It is now: {status}',
     'lapsed.againHere':
       'Then ask for approval again, with the button on this page.',
     'lapsed.againOther':
@@ -11102,7 +11104,7 @@ export default language({
     'till.session.needsNew':
       'The session’s batch can’t post as it is, so someone has to ask for approval again.',
     'till.session.againHelp':
-      'The session’s batch can no longer post as it is (it changed, was rejected, was approved with an earlier approver key, or the approval rules now ask for another approval). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+      'The session’s batch can no longer post as it is (it changed, was rejected, was approved with an earlier approver key or with a sign-in that no longer counts, or the approval rules now ask for another approval). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Cash',

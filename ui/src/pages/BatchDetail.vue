@@ -131,6 +131,7 @@ import ApprovalStop from '../components/ApprovalStop.vue';
 import { blockersLeft, stopReasons } from '../lib/approvalStop';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
+import { changedWords, useLookAgain } from '../lib/lookAgain';
 import { useTillNotes } from '../lib/useTillNotes';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
@@ -836,6 +837,28 @@ onMounted(async () => {
   void loadReasons();
   watchPosting();
 });
+/** Opened in a tab before: decided, lapsed or replaced since. */
+const nowIs = ref('');
+useLookAgain(
+  () =>
+    Boolean(batch.value) &&
+    !superseded.value &&
+    (!batch.value?.decision || Boolean(posting.value)),
+  async () => {
+    try {
+      const fresh = (await api.getBatch(token(), props.id)).batch;
+      if (JSON.stringify(fresh) === JSON.stringify(batch.value)) return;
+      enteredAsked.clear();
+      entered.value = new Map();
+      nowIs.value = changedWords(batch.value, fresh);
+      batch.value = fresh;
+      watchPosting();
+    } catch (err) {
+      // What was read stays; the next return asks again.
+      handleError(err);
+    }
+  }
+);
 onUnmounted(stopPolling);
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
@@ -849,6 +872,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
 
 <template>
   <main class="p-3 sm:p-6 space-y-4">
+    <p class="sr-only" role="status" data-test="looked-again">{{ nowIs }}</p>
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
          is the batch's id from the address, so it shows while loading. -->
     <PageHeader :title="t('batch.title', { id: batch?.id ?? id })" :back="back">
@@ -953,6 +977,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :lapsed="batch.lapsed"
               :refusals="batch.submitRefusals ?? []"
               :again="batchAgainVia(batch)"
+              :till-session="tillSectionOf(batch.summary)?.session ?? null"
               batch
             />
             <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

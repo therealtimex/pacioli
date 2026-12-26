@@ -6248,6 +6248,8 @@ export default language({
       'Lô này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt lô.',
     'lapsed.unverified':
       'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
+    'lookAgain.changed':
+      'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':
       'Sau đó hãy xin duyệt lại bằng nút trên trang này.',
     'lapsed.againOther':
@@ -10871,7 +10873,7 @@ export default language({
     'till.session.needsNew':
       'Không thể ghi sổ lô của ca này như hiện tại, nên cần có người xin duyệt lại.',
     'till.session.againHelp':
-      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, được duyệt bằng mã người duyệt trước đây, hoặc quy tắc phê duyệt hiện yêu cầu duyệt lại). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, được duyệt bằng mã người duyệt trước đây hoặc bằng mã đăng nhập không còn hiệu lực, hoặc quy tắc phê duyệt hiện yêu cầu duyệt lại). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Tiền mặt',

@@ -10,6 +10,7 @@
  * (ApprovalStop), which gives the tone. Its dates and document numbers
  * stay whole (WholeText; Product/UX os1 S4-2).
  */
+import { computed } from 'vue';
 import type { Lapse, SubmitRefusal } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { WHO_HAS_ONE } from '../lib/credentials';
@@ -18,7 +19,7 @@ import { when } from '../lib/format';
 import { refusalKey } from '../lib/refusals';
 import WholeText from './WholeText.vue';
 
-defineProps<{
+const props = defineProps<{
   lapsed: Lapse | null | undefined;
   refusals?: SubmitRefusal[];
   batch?: boolean;
@@ -27,7 +28,14 @@ defineProps<{
    * session's page, the agent, or null (not known: said in general).
    */
   again?: 'ui' | 'till' | 'agent' | null;
+  /** Of a till's batch: the session whose page asks again. */
+  tillSession?: string | null;
 }>();
+const signInGone = computed(
+  () =>
+    props.lapsed?.code === 'APPROVER_REVOKED' ||
+    props.lapsed?.code === 'APPROVER_SIGN_IN_UNVERIFIED'
+);
 
 const doc = (d: { schemaName: string; name: string }) =>
   `${documentTypeName(t, d.schemaName)} ${d.name}`;
@@ -86,17 +94,6 @@ const doc = (d: { schemaName: string; name: string }) =>
           >{{ t('credentials.unverified.open') }}</router-link
         >
       </p>
-      <p data-test="lapsed-again">
-        {{
-          again === 'ui'
-            ? t('lapsed.againHere')
-            : again === 'till'
-            ? t('rules.request.againTill')
-            : again === 'agent'
-            ? t('rules.request.againAgent')
-            : t('lapsed.againOther')
-        }}
-      </p>
     </template>
     <p v-else data-test="lapsed-what">
       <WholeText
@@ -116,6 +113,27 @@ const doc = (d: { schemaName: string; name: string }) =>
     </p>
     <p v-if="batch" data-test="lapsed-whole">{{ t('lapsed.batchWhole') }}</p>
     <p>{{ t('lapsed.next') }}</p>
+    <!-- Issue 365, and a sign-in revoked since (v0.4.64's check, BN): who asks
+         again, with the way there. -->
+    <p v-if="signInGone" data-test="lapsed-again">
+      {{
+        again === 'ui'
+          ? t('lapsed.againHere')
+          : again === 'till'
+          ? t('rules.request.againTill')
+          : again === 'agent'
+          ? t('rules.request.againAgent')
+          : t('lapsed.againOther')
+      }}<template v-if="again === 'till' && tillSession"
+        >{{ ' '
+        }}<router-link
+          :to="{ name: 'till-session', params: { name: tillSession } }"
+          class="link"
+          data-test="lapsed-till-link"
+          >{{ tillSession }}</router-link
+        ></template
+      >
+    </p>
     <template v-if="refusals?.length">
       <p class="font-medium">{{ t('lapsed.refusals') }}</p>
       <ul class="list-disc pl-5">

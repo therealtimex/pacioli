@@ -6713,6 +6713,8 @@ export default language({
       'Ten pakiet nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym go zatwierdzono.',
     'lapsed.unverified':
       'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
+    'lookAgain.changed':
+      'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':
       'Potem poproś ponownie o zatwierdzenie przyciskiem na tej stronie.',
     'lapsed.againOther':
@@ -11673,7 +11675,7 @@ export default language({
     'till.session.needsNew':
       'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony, zatwierdzono go wcześniejszym kluczem zatwierdzającego albo reguły zatwierdzania wymagają teraz nowego zatwierdzenia). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony, zatwierdzono go wcześniejszym kluczem zatwierdzającego lub loginem, który już się nie liczy, albo reguły zatwierdzania wymagają teraz nowego zatwierdzenia). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Gotówka',
