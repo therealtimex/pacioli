@@ -12,6 +12,7 @@ const message: AskMessage = {
   messageNumber: 7,
   person: 'lan',
   kind: 'first',
+  remindsOf: null,
   messageText: 'sample',
   channel: 'zalo',
   addressEnd: '5678',

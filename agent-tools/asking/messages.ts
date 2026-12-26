@@ -24,7 +24,9 @@ export interface AskMessage {
   name: string;
   messageNumber: number;
   person: string;
-  kind: string;
+  kind: 'first' | 'reminder';
+  /** A reminder: the message it is the second one for. */
+  remindsOf: string | null;
   messageText: string;
   channel: AskChannel;
   addressEnd: string;
@@ -48,6 +50,7 @@ const FIELDS = [
   'messageNumber',
   'person',
   'kind',
+  'remindsOf',
   'messageText',
   'channel',
   'addressEnd',
@@ -82,7 +85,8 @@ function messageOf(row: Row): AskMessage {
     name: String(row.name),
     messageNumber: Number(row.messageNumber),
     person: String(row.person),
-    kind: String(row.kind),
+    kind: row.kind as AskMessage['kind'],
+    remindsOf: text(row.remindsOf),
     messageText: String(row.messageText),
     channel: row.channel as AskChannel,
     addressEnd: String(row.addressEnd),

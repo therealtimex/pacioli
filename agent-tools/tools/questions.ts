@@ -26,6 +26,8 @@ import { messageName, Outcome } from '../asking/messages';
 import {
   QUESTION,
   Question,
+  linkDraft,
+  LINKED_TYPES,
   readQuestions,
   withdrawQuestion,
   writeQuestion,
@@ -177,11 +179,18 @@ const takeInput = s.object({
         'Only to read a message again that you have taken and whose text you lost: its number. Leave out for a new one.',
     })
   ),
+  reminder: s.optional(
+    s.int({
+      min: 1,
+      description:
+        "To ask a second time about a message that was sent and not answered: that message's number. Once, and only after two of the owner's working days; it counts for the day like any other.",
+    })
+  ),
 });
 export const takeQuestionMessageTool: WriteTool = {
   name: 'take_question_message',
   kind: 'write',
-  description: `Take the message with this person's open questions, to send it now (#310). Only when you will send it now, yourself, while you work with the owner; never in a scheduled run, and never to send later. Answer: text and address. Send exactly this text, once, to exactly this address, on this channel, before goodUntil (goodUntilHere: the same in the company's time zone), and nothing else; then report_question_message. Don't store the address or write it anywhere. It counts for the day's limit as soon as you take it. givenOutBefore true: it was handed out before, so send it only if you know that it didn't go out; if you don't know, report unknown and tell the owner. The same idempotencyKey gives the same message again, with everything checked anew, never a second one. closedNow: questions that were settled meanwhile. Refusals: ASKING_STOPPED, OUTSIDE_HOURS, DAY_LIMIT, CONTACT_NOT_APPROVED, STANDS_FOR_MANY, NOT_YOUR_CHANNEL, OUTCOME_UNKNOWN (an earlier message isn't settled), MESSAGE_EXPIRED, OUTCOME_REPORTED, COPY_ASKS_NOBODY, RESTORED_ASKS_NOBODY: each is final for now. Never send it another way, and don't look for a way around it. Only while you work with the owner, never from a heartbeat.`,
+  description: `Take the message with this person's open questions, to send it now (#310). Only when you will send it now, yourself, while you work with the owner; never in a scheduled run, and never to send later. Answer: text and address. Send exactly this text, once, to exactly this address, on this channel, before goodUntil (goodUntilHere: the same in the company's time zone), and nothing else; then report_question_message. Don't store the address or write it anywhere. It counts for the day's limit as soon as you take it. givenOutBefore true: it was handed out before, so send it only if you know that it didn't go out; if you don't know, report unknown and tell the owner. The same idempotencyKey gives the same message again, with everything checked anew, never a second one. closedNow: questions that were settled meanwhile. With reminder it is the same message once more, with one line that says so, by the same rules; never ask again in words of your own, also not when it is refused (REMINDER_REFUSED: once, answered, tooSoon, notSent, settled, ownerEnded). Refusals: ASKING_STOPPED, OUTSIDE_HOURS, DAY_LIMIT, CONTACT_NOT_APPROVED, STANDS_FOR_MANY, NOT_YOUR_CHANNEL, OUTCOME_UNKNOWN (an earlier message isn't settled), MESSAGE_EXPIRED, OUTCOME_REPORTED, COPY_ASKS_NOBODY, RESTORED_ASKS_NOBODY: each is final for now. Never send it another way, and don't look for a way around it. Only while you work with the owner, never from a heartbeat.`,
   input: takeInput,
   async run({ fyo }, input: InferShape<typeof takeInput.shape>, call) {
     const result = await giveOut(fyo, input, call);
@@ -275,5 +284,24 @@ export const recordQuestionReplyTool: WriteTool = {
       result,
       reference: { schemaName: REPLY, name: replyName(result.number) },
     };
+  },
+};
+
+const linkInput = s.object({
+  ...writeFields,
+  question: s.string({ max: 40, description: 'Its id.' }),
+  draft: s.object({
+    type: s.enum<typeof LINKED_TYPES[number]>(LINKED_TYPES),
+    name: s.string({ max: 200, description: 'Its name in Pacioli.' }),
+  }),
+});
+export const linkQuestionDraftTool: WriteTool = {
+  name: 'link_question_draft',
+  kind: 'write',
+  description:
+    'Say which draft you made or changed with the answer to a question (#310), so that whoever approves it sees question and answer beside it. Do it before request_approval, and again whenever you change that draft: they are told of a change that came after. Also for a document that was itself asked about. In the reason of the draft name the answer (its number and day), so that your reading of it can be compared with the words. It changes nothing in the draft.',
+  input: linkInput,
+  async run({ fyo }, input: InferShape<typeof linkInput.shape>) {
+    return outcomeOf(await linkDraft(fyo, input.question, input.draft));
   },
 };

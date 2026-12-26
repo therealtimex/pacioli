@@ -43,6 +43,8 @@ export interface Question {
   writtenBy: string;
   message: string | null;
   closedWhy: string | null;
+  /** Made with the answer, as the agent says. */
+  draft: { type: string; name: string; linkedAt: string } | null;
 }
 
 const FIELDS = [
@@ -56,6 +58,9 @@ const FIELDS = [
   'askedBy',
   'message',
   'closedWhy',
+  'draftType',
+  'draftName',
+  'draftLinkedAt',
 ];
 
 /** Oldest first. */
@@ -82,6 +87,13 @@ export async function readQuestions(
     writtenBy: String(r.askedBy ?? ''),
     message: r.message ? String(r.message) : null,
     closedWhy: r.closedWhy ? String(r.closedWhy) : null,
+    draft: r.draftName
+      ? {
+          type: String(r.draftType),
+          name: String(r.draftName),
+          linkedAt: String(r.draftLinkedAt),
+        }
+      : null,
   }));
 }
 
@@ -375,6 +387,51 @@ export async function withdrawQuestion(
       { field: 'question', state: q.state }
     );
   await changeQuestion(fyo, id, closed('withdrawn', now));
+  return oneQuestion(fyo, id);
+}
+
+/** What can be made from an answer and still waits for its approval. */
+export const LINKED_TYPES = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+] as const;
+
+/**
+ * The draft was made, or changed, with the answer to this question. Said
+ * again after a change: whoever approves is told of one that came later.
+ */
+export async function linkDraft(
+  fyo: Fyo,
+  id: string,
+  draft: { type: typeof LINKED_TYPES[number]; name: string },
+  now = new Date()
+): Promise<Question> {
+  const q = await oneQuestion(fyo, id);
+  if (q.state !== 'asked')
+    throw new AgentToolError(
+      'CONFLICT',
+      `question: ${id} is ${q.state}: only a question that was sent has an answer. Nothing was changed.`,
+      { field: 'question', state: q.state }
+    );
+  const [row] = await fyo.db.getAllRaw(draft.type, {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: draft.name },
+  });
+  if (!row || row.submitted || row.cancelled)
+    throw new AgentToolError(
+      row ? 'CONFLICT' : 'NOT_FOUND',
+      `draft: ${draft.type} ${draft.name} ${
+        row ? 'is posted or cancelled, not a draft' : "doesn't exist"
+      }. Nothing was changed.`,
+      { field: 'draft' }
+    );
+  await changeQuestion(fyo, id, {
+    draftType: draft.type,
+    draftName: draft.name,
+    draftLinkedAt: now.toISOString(),
+  });
   return oneQuestion(fyo, id);
 }
 

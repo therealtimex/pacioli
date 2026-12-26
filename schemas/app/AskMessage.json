@@ -35,6 +35,12 @@
       "required": true
     },
     {
+      "fieldname": "remindsOf",
+      "label": "Second Message For",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "messageText",
       "label": "Text",
       "fieldtype": "Text",

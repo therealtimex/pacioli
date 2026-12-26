@@ -24,6 +24,7 @@ import {
   inOneGo,
   OwnerAct,
 } from './acts';
+import { mayRemind } from './limits';
 import { AboutDocument, AboutLine, messageText } from './message';
 import {
   addressMark,
@@ -152,12 +153,14 @@ const textOf = async (
   fyo: Fyo,
   p: AskPerson,
   messageNumber: number,
-  about: Checked[]
+  about: Checked[],
+  askedOn: string | null = null
 ) =>
   messageText(p.language, {
     personName: p.person,
     companyName: await companyNameOf(fyo),
     messageNumber,
+    askedOn,
     // Of one kind: a person is asked about documents or about bank lines.
     about: about as AboutDocument[] | AboutLine[],
   });
@@ -190,6 +193,8 @@ export interface TakeMessage {
   channel: string;
   /** To read a message again that was given out before. */
   number?: number | null;
+  /** The number of the message to ask about a second time. */
+  reminder?: number | null;
 }
 
 /** What the call log keeps: neither the text nor the address. */
@@ -247,7 +252,12 @@ export async function giveOut(
     refuseOverLimit(s, p, isTheirs, now, zone);
     await forgetTheRemoved(fyo, s, now);
 
-    const { fits, closedNow } = await stillToAsk(fyo, p, now);
+    const before = input.reminder
+      ? toRemindOf(s, p, input.reminder, ids, now, zone)
+      : null;
+    const { fits, closedNow } = before
+      ? { fits: await stillHold(fyo, p, before), closedNow: [] }
+      : await stillToAsk(fyo, p, now);
     if (!fits.length) return { p, closedNow, message: null };
     const number =
       Math.max(
@@ -259,12 +269,14 @@ export async function giveOut(
       name: messageName(number),
       messageNumber: number,
       person: p.id,
-      kind: 'first',
+      kind: before ? 'reminder' : 'first',
+      remindsOf: before?.name ?? null,
       messageText: await textOf(
         fyo,
         p,
         number,
-        fits.map((f) => f.about)
+        fits.map((f) => f.about),
+        before && dateIn(new Date(before.givenOutAt), zone)
       ),
       channel: p.channel,
       addressEnd: p.addressEnd,
@@ -278,7 +290,8 @@ export async function giveOut(
       noReminder: false,
     };
     await writeMessage(fyo, key, message);
-    for (const id of message.questions)
+    // The second time they stay what they are: asked, in the first message.
+    for (const id of before ? [] : message.questions)
       await changeQuestion(fyo, id, {
         state: 'givenOut',
         message: message.name,
@@ -288,6 +301,11 @@ export async function giveOut(
     return { p, closedNow, message };
   });
   // Outside: what is closed stays closed.
+  if (!done.message && input.reminder)
+    throw noReminder(
+      'settled',
+      `what message ${input.reminder} asked about is settled or may not be asked any more.`
+    );
   if (!done.message) throw nothingToAsk(done.p, done.closedNow);
   return handed(done.message, done.p, false, done.closedNow, zone);
 }
@@ -307,6 +325,90 @@ function refuseUnsettled(
       : `Message ${m.messageNumber} to ${p.person} was given out, and you haven't said what became of it. Tell with report_question_message: sent, failed, or unknown if you don't know.`,
     { number: m.messageNumber, outcome: m.outcome }
   );
+}
+
+const noReminder = (why: string, words: string) =>
+  new AgentToolError(
+    'REMINDER_REFUSED',
+    `reminder: ${words} Nothing was given out and nothing counted. Don't ask them in your own words.`,
+    { field: 'reminder', why }
+  );
+
+/** The message that may be followed by a second one, or why not. */
+function toRemindOf(
+  s: Switch,
+  p: AskPerson,
+  number: number,
+  ids: Set<string>,
+  now: Date,
+  zone: string
+): AskMessage {
+  const m = s.messages.all.find((x) => x.messageNumber === number);
+  if (!m || m.person !== p.id)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      'reminder: there is no such message to this person.',
+      { field: 'reminder' }
+    );
+  if (m.kind === 'reminder')
+    throw noReminder('once', `message ${number} was the second one already.`);
+  if (m.outcome !== 'sent')
+    throw noReminder('notSent', `message ${number} wasn't sent.`);
+  if (m.noReminder)
+    throw noReminder(
+      'ownerEnded',
+      `the owner says that ${p.person} needn't be asked again.`
+    );
+  const second = s.messages.all.find(
+    (x) => x.remindsOf === m.name && x.outcome !== 'failed'
+  );
+  if (second)
+    throw noReminder(
+      'once',
+      `${p.person} was asked a second time already, in message ${second.messageNumber}.`
+    );
+  // Tied or not: also one that only says it is about this message.
+  const since = s.replies.all.find(
+    (r) =>
+      r.message === m.name ||
+      (r.person !== null && ids.has(r.person) && r.recordedAt >= m.givenOutAt)
+  );
+  if (since)
+    throw noReminder(
+      'answered',
+      `answer ${since.replyNumber} came after message ${number}. Look at it with the owner.`
+    );
+  if (
+    !mayRemind(
+      s.limits,
+      dateIn(new Date(m.givenOutAt), zone),
+      dateIn(now, zone)
+    )
+  )
+    throw noReminder(
+      'tooSoon',
+      `two of the owner's working days have to pass after message ${number}.`
+    );
+  return m;
+}
+
+/** Of a message that was sent: what is still to be asked. */
+async function stillHold(fyo: Fyo, p: AskPerson, m: AskMessage) {
+  const fits: { question: Question; about: Checked }[] = [];
+  for (const id of m.questions) {
+    const [question] = await readQuestions(fyo, { name: id });
+    if (question?.state !== 'asked') continue;
+    try {
+      const { about, sentence } = question;
+      fits.push({
+        question,
+        about: await checkedQuestion(fyo, p, about, sentence),
+      });
+    } catch (err) {
+      if (!(err instanceof AgentToolError && whyNotAny(err))) throw err;
+    }
+  }
+  return fits;
 }
 
 /** The oldest open questions that still hold; the others are closed. */
@@ -336,6 +438,11 @@ function whyNotAny(err: AgentToolError): string | null {
   if (err.code === 'NOT_THEIR_TRANSACTION') return String(err.details?.why);
   return err.code === 'QUESTION_HAS_FORBIDDEN' ? 'sentence' : null;
 }
+
+const askedOnOf = (s: Switch, m: AskMessage, zone: string) => {
+  const before = s.messages.all.find((x) => x.name === m.remindsOf);
+  return before ? dateIn(new Date(before.givenOutAt), zone) : null;
+};
 
 /**
  * The same number once more, within its time: the same text, or none. Writes
@@ -390,7 +497,8 @@ export async function giveAgain(
   }
   if (
     about.length !== m.questions.length ||
-    (await textOf(fyo, p, number, about)) !== m.messageText
+    (await textOf(fyo, p, number, about, askedOnOf(s, m, zone))) !==
+      m.messageText
   )
     throw expired(
       'changed',
@@ -433,7 +541,8 @@ export async function settle(
     );
   const after = { ...m, outcome, outcomeAt: now.toISOString(), outcomeBy: by };
   await writeMessage(fyo, key, after);
-  if (outcome === 'unknown') return after;
+  // After a second message the questions stay asked: the first one was sent.
+  if (outcome === 'unknown' || m.kind === 'reminder') return after;
   const gone = !(await people(fyo, m.person)).length;
   for (const id of m.questions)
     await changeQuestion(

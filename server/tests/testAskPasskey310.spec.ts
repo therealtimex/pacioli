@@ -217,6 +217,7 @@ test('310 passkey: only “it wasn’t sent” waits', async (t) => {
         outcomeAt: null,
         outcomeBy: null,
         noReminder: false,
+        remindsOf: null,
       },
     });
   };

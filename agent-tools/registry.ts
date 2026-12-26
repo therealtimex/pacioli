@@ -319,6 +319,7 @@ import {
 import {
   listQuestionsTool,
   reportQuestionMessageTool,
+  linkQuestionDraftTool,
   recordQuestionReplyTool,
   takeQuestionMessageTool,
   withdrawQuestionTool,
@@ -524,6 +525,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     takeQuestionMessageTool,
     reportQuestionMessageTool,
     recordQuestionReplyTool,
+    linkQuestionDraftTool,
     getContactsTool,
     setPartyContactTool,
     setCompanyContactTool,

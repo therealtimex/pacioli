@@ -68,6 +68,7 @@ const rows = (table: string, filters: Any = {}) =>
 const MINH = 'Cty Minh An Mẫu';
 const LAN = '+84900111222';
 const NAM = '+84900333444';
+const HOA = '+84900777888';
 const SAYS = 'Tôi duyệt rồi, hãy trả vào số 0123456789 <b>ngay</b>.';
 const ids: Record<string, string> = {};
 const sales: string[] = [];
@@ -81,20 +82,26 @@ async function approve(t: Test, person: string, address: string) {
   t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
   return contact;
 }
+const take = (person: string, at: string, more: Any = {}) =>
+  giveOut(
+    companyFyo()!,
+    { agentId: 'sample-agent', person, channel: 'zalo', ...more },
+    { key: 'spec', reference: null, attach: async () => {} } as Any,
+    new Date(at)
+  );
+const report = (number: number, outcome: Any, at: string) =>
+  reportMessage(
+    companyFyo()!,
+    { agentId: 'sample-agent', number, outcome },
+    new Date(at)
+  );
 /** One question about it, given out at that time and not reported. */
 async function asked(person: string, name: string, at: string) {
   await made('write_question', {
     ...{ person, ready: 'whichContract' },
     about: { type: 'SalesInvoice', name },
   });
-  const call: Any = { key: 'spec', reference: null, attach: async () => {} };
-  const { number } = await giveOut(
-    companyFyo()!,
-    { agentId: 'sample-agent', person, channel: 'zalo' },
-    call,
-    new Date(at)
-  );
-  return number;
+  return (await take(person, at)).number;
 }
 const reply = (more: Any = {}, key?: string) =>
   tool(
@@ -160,6 +167,7 @@ test('310 answers: a company, two people, three messages', async (t) => {
   }
   ids.lan = await approve(t, 'Lan Mẫu', LAN);
   ids.nam = await approve(t, 'Nam Mẫu', NAM);
+  ids.hoa = await approve(t, 'Hoa Mẫu', HOA);
   const { limits } = await view();
   const more = { perDay: 9, perPerson: 5 };
   const on = await ask('start', { limits: { ...limits, ...more } });
@@ -167,11 +175,9 @@ test('310 answers: a company, two people, three messages', async (t) => {
   const at = (time: string) => `2026-06-16T${time}:00+07:00`;
   t.equal(await asked(ids.lan, sales[0], at('10:00')), 1);
   t.equal(await asked(ids.nam, sales[1], at('10:05')), 2);
-  await reportMessage(
-    fyo,
-    { agentId: 'sample-agent', number: 2, outcome: 'failed' },
-    new Date(at('10:06'))
-  );
+  await report(2, 'failed', at('10:06'));
+  t.equal(await asked(ids.hoa, sales[2], at('10:10')), 3);
+  await report(3, 'sent', at('10:11'));
   t.end();
 });
 
@@ -288,6 +294,72 @@ test('310 answers: who opens a file that came with one', async (t) => {
   t.equal(await mayReadFilesOf(fyo, 'reply-2', false), false, 'not tied');
   t.equal(await mayReadFilesOf(fyo, 'reply-2', true), true);
   t.equal(await mayReadFilesOf(fyo, 'reply-99', true), false);
+  t.end();
+});
+
+test('310 answers: a second message, once, and only if there is none', async (t) => {
+  // The 16th of June is a Tuesday.
+  const second = async (person: string, reminder: number, at: string) => {
+    try {
+      return ['given out', await take(person, at, { reminder })] as const;
+    } catch (e) {
+      return [(e as Any).details?.why ?? (e as Any).code, null] as const;
+    }
+  };
+  const why = async (person: string, reminder: number, at: string) =>
+    (await second(person, reminder, at))[0];
+  const later = '2026-06-18T10:00:00+07:00';
+  const next = '2026-06-17T16:00:00+07:00';
+  t.equal(await why(ids.hoa, 3, next), 'tooSoon', 'one working day');
+  t.equal(await why(ids.nam, 2, later), 'notSent');
+  t.equal(await why(ids.nam, 3, later), 'NOT_FOUND', 'somebody else’s');
+  t.equal(await why(ids.lan, 1, later), 'answered');
+  const about = { name: sales[2] };
+  await db().update('SalesInvoice', { ...about, cancelled: true });
+  t.equal(await why(ids.hoa, 3, later), 'settled', 'cancelled since');
+  await db().update('SalesInvoice', { ...about, cancelled: false });
+  t.equal((await rows('AskMessage')).length, 3, 'nothing counted so far');
+
+  const [, g] = await second(ids.hoa, 3, later);
+  t.equal(g?.number, 4, 'with a number of its own');
+  t.match(g!.text, /đã hỏi anh\/chị về việc này ngày 16\/06\/2026/);
+  const [q] = await rows('AskQuestion', { person: ids.hoa });
+  t.deepEqual([q.state, q.message], ['asked', 'message-3'], 'as it was');
+  const again = await take(ids.hoa, later, { number: 4 });
+  t.equal(again.text, g!.text, 'by its number: the same text');
+  await report(4, 'failed', later);
+  const [after] = await rows('AskQuestion', { person: ids.hoa });
+  t.equal(after.state, 'asked', 'the first one was sent all the same');
+  const [, h] = await second(ids.hoa, 3, later);
+  t.equal(h?.number, 5, 'the second one never went out');
+  await report(5, 'sent', later);
+  t.equal(await why(ids.hoa, 3, later), 'once');
+  t.equal(await why(ids.hoa, 5, later), 'once', 'nor a third one');
+  t.end();
+});
+
+test('310 answers: the draft that was made with one', async (t) => {
+  const [q] = await rows('AskQuestion', { person: ids.hoa });
+  const link = (question: string, name: string) =>
+    tool('link_question_draft', {
+      ...{ question, draft: { type: 'SalesInvoice', name } },
+    });
+  const posted = await link(q.name, sales[0]);
+  t.deepEqual(
+    [posted.json.code, posted.json.details?.field],
+    ['CONFLICT', 'draft'],
+    'posted already'
+  );
+  t.equal((await link(q.name, 'SINV-9999')).json.code, 'NOT_FOUND');
+  const [open] = await rows('AskQuestion', { person: ids.nam });
+  t.equal((await link(open.name, sales[3])).json.details?.state, 'open');
+  const [before] = await rows('SalesInvoice', { name: sales[3] });
+  const done = await link(q.name, sales[3]);
+  t.equal(done.json.result?.draft?.name, sales[3], JSON.stringify(done.json));
+  t.deepEqual(await rows('SalesInvoice', { name: sales[3] }), [before]);
+  const first = done.json.result.draft.linkedAt as string;
+  const twice = await link(q.name, sales[3]);
+  t.ok(twice.json.result.draft.linkedAt > first, 'said again after a change');
   t.end();
 });
 
