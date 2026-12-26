@@ -771,7 +771,9 @@ test('309: in each language, with all it needs', async (t) => {
 test('309: whose rounding it is, and what is left', async (t) => {
   const { sides, figure, line, rounded, causes } = samples();
   const page = await section(oldBooksOf(roundedInBoth()));
-  t.ok(page.text('old-books-result').includes('or that of the old software'));
+  t.ok(
+    page.text('old-books-result').includes('that of the old software, or both')
+  );
   t.deepEqual(all(page, 'old-books-part').map(flat), [
     'Rounded by the import: −0.8',
     'Rounded by the old software: −0.2',

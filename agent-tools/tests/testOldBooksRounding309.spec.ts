@@ -253,12 +253,12 @@ test('309 rounding: the month after, and the way on', async (t) => {
       '4111,Vốn góp,,5000,,,,5000',
       `6422,Chi phí QLDN,${cost},,,,${cost},`,
     ].join('\n');
-  const c = await compare(feb('2000501', '2000001'), JOURNAL, FEB);
+  const c = await compare(feb('2000501', '2000001'), null, FEB);
   t.equal(c.outcome, 'DOES_NOT_MATCH', 'these days don’t show it');
   t.ok(partsIn(c).includes('6422 opening: -0.80, none, -0.20'));
   t.deepEqual(c.roundedBefore, { compareFrom: DAY });
 
-  const off = await compare(feb('2000503', '2000003'), JOURNAL, FEB);
+  const off = await compare(feb('2000503', '2000003'), null, FEB);
   t.equal(off.roundedBefore, null, 'more than rounding can do');
 
   const both = await compare(sheet('2000501', '2000001'), JOURNAL, {
