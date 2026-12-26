@@ -60,8 +60,9 @@ const amount = (v: unknown) => String(parseUnits(v) ?? ZERO);
 
 /**
  * Pacioli's own logs: they say what was done with a document, and nothing in
- * the books hangs on them. Approvals are asked for apart. A table that isn't
- * here counts, so one that is added later makes it a question.
+ * the books hangs on them; so do the questions asked about it (issue 310).
+ * Approvals are asked for apart. A table that isn't here counts, so one that
+ * is added later makes it a question.
  */
 const LOGS: ReadonlySet<string> = new Set([
   ModelNameEnum.AccountingLedgerEntry,
@@ -72,6 +73,7 @@ const LOGS: ReadonlySet<string> = new Set([
   'AgentApprovalEvent',
   'AgentImportRecord',
   'ApproverAction',
+  'AskQuestion',
   'ControlFindingAnswer',
   'OwnerNotice',
 ]);

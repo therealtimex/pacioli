@@ -21,6 +21,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
+import { QUESTION } from '../asking/questions';
 import { decideBatch } from '../batches';
 import { keyIdFor } from '../approvals';
 import { NOT_CHECKED, typed } from '../controls/morningWords';
@@ -1055,6 +1056,42 @@ test('a report nobody confirmed, and all of the next is new', async (t) => {
   await discard(gone);
   await pair('MF Two', '2027-04-19', '82.00', 1);
   t.match((await clear()).message, /\nLast report: 20 Apr 2027, 1 finding\.\n/);
+});
+
+test('a question asked about the copy is no record that goes with it', async (t) => {
+  let day = 3;
+  for (const isPosted of [1, 2])
+    for (const state of ['open', 'asked', 'closed']) {
+      pinClock(`2027-05-${String(day++).padStart(2, '0')}T08:30:00Z`);
+      const [, b] = await pair(
+        'MF Two',
+        '2027-05-02',
+        `${90 + day}.00`,
+        isPosted
+      );
+      const now = new Date().toISOString();
+      await fyo.db.insert(QUESTION, {
+        name: `question-${day}`,
+        person: 'person-1',
+        referenceType: PI,
+        referenceName: b,
+        sentence: 'Did you send this bill twice?',
+        state,
+        askedAt: now,
+        askedBy: 't308-agent',
+        created: now,
+        modified: now,
+        createdBy: 'test',
+        modifiedBy: 'test',
+      });
+      const { proposal } = await clear();
+      t.deepEqual(
+        [proposal?.action, proposal?.name],
+        [isPosted > 1 ? 'cancel' : 'discard', b],
+        `${isPosted > 1 ? 'posted' : 'a draft'}, ${state}`
+      );
+      await (isPosted > 1 ? cancel(PI, b) : discard(b));
+    }
 });
 
 test('what is typed is one line, short, and no link', (t) => {
