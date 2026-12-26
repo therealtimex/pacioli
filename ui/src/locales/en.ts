@@ -3488,7 +3488,7 @@ export default language({
     'carLimit.saved': 'Saved.',
     'carLimit.save': 'Save',
     'carLimit.reason': 'Answer about a car on the VAT return page',
-    'carLimit.question': '{item}: is it a passenger car?',
+    'carLimit.question': 'Which of these is {item}?',
     'carLimit.linePrice': '{net} before VAT, {vat} of VAT.',
     'carLimit.answer.limited':
       'A passenger car with up to 9 seats, and the limit applies',
@@ -3500,6 +3500,8 @@ export default language({
     'carLimit.answerNeeded': 'Choose an answer.',
     'carLimit.severalCars':
       'One price for each car. Leave empty a car that the limit doesn’t apply to.',
+    'carLimit.severalLines':
+      'Is the price of one car on several lines of this bill? Then don’t answer here, and ask your accountant.',
     'carLimit.price': 'Price of the car before VAT (đồng)',
     'carLimit.priceOf': 'Price of car {n} before VAT (đồng)',
     'carLimit.priceNeeded': 'Enter the price before VAT.',

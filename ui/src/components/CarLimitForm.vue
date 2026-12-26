@@ -244,67 +244,74 @@ onMounted(async () => {
           })
         }}
       </p>
-      <label v-for="a in CAR_ANSWERS" :key="a" class="radio break-words">
-        <input
-          type="radio"
-          :name="id(n, 'answer')"
-          :value="a"
-          :checked="r.answer === a"
-          :aria-invalid="tried && !r.answer ? 'true' : undefined"
-          autocomplete="off"
-          data-test="car-limit-answer"
-          @change="r.answer = a"
-        />
-        <span class="min-w-0 flex-1">{{ t(`carLimit.answer.${a}`) }}</span>
-      </label>
+      <template v-for="a in CAR_ANSWERS" :key="a">
+        <label class="radio break-words">
+          <input
+            type="radio"
+            :name="id(n, 'answer')"
+            :value="a"
+            :checked="r.answer === a"
+            :aria-invalid="tried && !r.answer ? 'true' : undefined"
+            autocomplete="off"
+            data-test="car-limit-answer"
+            @change="r.answer = a"
+          />
+          <span class="min-w-0 flex-1">{{ t(`carLimit.answer.${a}`) }}</span>
+        </label>
+        <div v-if="a === 'limited' && r.answer === a" class="space-y-3 pl-6">
+          <HelpText v-if="r.prices.length > 1">{{
+            t('carLimit.severalCars')
+          }}</HelpText>
+          <div
+            v-for="(_, i) in r.prices"
+            :key="i"
+            class="grid gap-3 sm:grid-cols-2"
+          >
+            <div class="min-w-0 space-y-1">
+              <Label :for="id(n, i, 'price')">{{
+                r.prices.length > 1
+                  ? t('carLimit.priceOf', { n: String(i + 1) })
+                  : t('carLimit.price')
+              }}</Label>
+              <Input
+                :id="id(n, i, 'price')"
+                v-model="r.prices[i]"
+                inputmode="numeric"
+                autocomplete="off"
+                :aria-invalid="tried && priceWrong(r, i) ? 'true' : undefined"
+                data-test="car-limit-price"
+              />
+              <FieldError
+                v-if="tried && priceWrong(r, i)"
+                field="vatCarLimit"
+                >{{ priceWrong(r, i) }}</FieldError
+              >
+            </div>
+            <div v-if="hasNotes" class="min-w-0 space-y-1">
+              <Label :for="id(n, i, 'left')">{{ t('carLimit.left') }}</Label>
+              <Input
+                :id="id(n, i, 'left')"
+                v-model="r.left[i]"
+                inputmode="numeric"
+                autocomplete="off"
+                :aria-invalid="tried && leftWrong(r, i) ? 'true' : undefined"
+                data-test="car-limit-left"
+              />
+              <FieldError v-if="tried && leftWrong(r, i)" field="vatCarLimit">{{
+                leftWrong(r, i)
+              }}</FieldError>
+            </div>
+          </div>
+        </div>
+      </template>
       <FieldError v-if="tried && !r.answer" field="vatCarLimit">{{
         t('carLimit.answerNeeded')
       }}</FieldError>
-      <div v-if="r.answer === 'limited'" class="space-y-3 pl-6">
-        <HelpText v-if="r.prices.length > 1">{{
-          t('carLimit.severalCars')
-        }}</HelpText>
-        <div
-          v-for="(_, i) in r.prices"
-          :key="i"
-          class="grid gap-3 sm:grid-cols-2"
-        >
-          <div class="min-w-0 space-y-1">
-            <Label :for="id(n, i, 'price')">{{
-              r.prices.length > 1
-                ? t('carLimit.priceOf', { n: String(i + 1) })
-                : t('carLimit.price')
-            }}</Label>
-            <Input
-              :id="id(n, i, 'price')"
-              v-model="r.prices[i]"
-              inputmode="numeric"
-              autocomplete="off"
-              :aria-invalid="tried && priceWrong(r, i) ? 'true' : undefined"
-              data-test="car-limit-price"
-            />
-            <FieldError v-if="tried && priceWrong(r, i)" field="vatCarLimit">{{
-              priceWrong(r, i)
-            }}</FieldError>
-          </div>
-          <div v-if="hasNotes" class="min-w-0 space-y-1">
-            <Label :for="id(n, i, 'left')">{{ t('carLimit.left') }}</Label>
-            <Input
-              :id="id(n, i, 'left')"
-              v-model="r.left[i]"
-              inputmode="numeric"
-              autocomplete="off"
-              :aria-invalid="tried && leftWrong(r, i) ? 'true' : undefined"
-              data-test="car-limit-left"
-            />
-            <FieldError v-if="tried && leftWrong(r, i)" field="vatCarLimit">{{
-              leftWrong(r, i)
-            }}</FieldError>
-          </div>
-        </div>
-      </div>
     </fieldset>
 
+    <p v-if="bill.severalLines" class="text-sm" data-test="car-limit-several">
+      {{ t('carLimit.severalLines') }}
+    </p>
     <p
       v-if="over !== null"
       class="text-sm font-medium tabular-nums"

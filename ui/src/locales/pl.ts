@@ -3671,7 +3671,7 @@ export default language({
     'carLimit.saved': 'Zapisano.',
     'carLimit.save': 'Zapisz',
     'carLimit.reason': 'Odpowiedź o samochodzie na stronie deklaracji VAT',
-    'carLimit.question': '{item}: czy to samochód osobowy?',
+    'carLimit.question': '{item}: które z poniższych pasuje?',
     'carLimit.linePrice': '{net} bez VAT, {vat} VAT.',
     'carLimit.answer.limited': 'Samochód osobowy do 9 miejsc, limit obowiązuje',
     'carLimit.answer.notSuchCar': 'To nie jest samochód osobowy do 9 miejsc',
@@ -3682,6 +3682,8 @@ export default language({
     'carLimit.answerNeeded': 'Wybierz odpowiedź.',
     'carLimit.severalCars':
       'Jedna cena dla każdego samochodu. Zostaw puste pole przy samochodzie, którego limit nie dotyczy.',
+    'carLimit.severalLines':
+      'Czy cena jednego samochodu jest w kilku pozycjach tej faktury? Wtedy nie odpowiadaj tutaj i zapytaj księgowego.',
     'carLimit.price': 'Cena samochodu bez VAT (đồng)',
     'carLimit.priceOf': 'Cena samochodu {n} bez VAT (đồng)',
     'carLimit.priceNeeded': 'Wpisz cenę bez VAT.',

@@ -32,7 +32,7 @@ test('issue 381: a company that files by quarter', async (t) => {
     period: '2026-Q3',
     filed: null,
   });
-  t.equal(said.status, 200, JSON.stringify(said.body).slice(0, 200));
+  t.equal(said.status, 200, JSON.stringify(said.payload).slice(0, 200));
   const q3 = await c.read('2026-Q3');
   t.deepEqual([q3.line('24'), q3.line('25'), q3.line('43')], [200, 160, 160]);
   const q4 = await c.read('2026-Q4');
@@ -118,7 +118,7 @@ test('issue 381: a refund was asked for on the filed return', async (t) => {
     period: '2026-08',
     split: { here: dong(40), later: '0' },
   });
-  t.equal(split.status, 200, JSON.stringify(split.body).slice(0, 300));
+  t.equal(split.status, 200, JSON.stringify(split.payload).slice(0, 300));
   t.equal((await c.read('2026-08')).line('25'), 160, 'all in its own return');
 });
 
@@ -138,7 +138,7 @@ test('issue 381: books in dollars', async (t) => {
     exchangeRate: 0.00004,
   });
   const said = await c.answer(bill, [2000], { filed: null });
-  t.equal(said.status, 200, JSON.stringify(said.body).slice(0, 300));
+  t.equal(said.status, 200, JSON.stringify(said.payload).slice(0, 300));
   const aug = await c.read('2026-08');
   t.deepEqual([aug.line('24'), aug.line('25')], [200, 160], 'in đồng');
   const [car] = aug.ret.carLimit;

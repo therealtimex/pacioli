@@ -22,6 +22,7 @@ const bill: CarLimitBill = {
   period: CAR_PERIOD,
   here: true,
   lines: [line],
+  severalLines: false,
   notes: null,
   ended: false,
   credit: '260000000.00',
@@ -67,6 +68,7 @@ export const CAR_SEVERAL = page({
   ...bill,
   ended: true,
   later: LATER,
+  severalLines: true,
   notes: '100000000.00',
   lines: [
     { ...line, quantity: 2, net: '4200000000.00', vat: '420000000.00' },

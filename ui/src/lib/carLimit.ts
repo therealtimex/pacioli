@@ -59,6 +59,7 @@ export interface CarLimitBill {
   period: string;
   here: boolean;
   lines: CarLine[];
+  severalLines: boolean;
   notes: string | null;
   ended: boolean;
   credit: string;

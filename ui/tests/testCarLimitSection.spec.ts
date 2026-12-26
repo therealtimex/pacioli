@@ -140,14 +140,13 @@ test('issue 381 ui: one car, answered', async (t) => {
     {
       bill: 'PINV-1031',
       period: '2026-08',
-      cars: [{ line: 'row-1', price: '2000000000', answer: 'limited' }],
+      cars: [{ line: 'row-1', price: '2000000000.00', answer: 'limited' }],
     },
     'the price is the bill’s own'
   );
   t.equal(sent[0].approverKind, 'human', 'as the owner');
   t.equal(reloads(), 1, 'the return is read again');
   t.equal(flat(all(root, 'car-limit-saved')[0]), 'Saved.', 'and said');
-  t.end();
 });
 
 test('issue 381 ui: a price with VAT in it is stopped', async (t) => {
@@ -159,7 +158,6 @@ test('issue 381 ui: a price with VAT in it is stopped', async (t) => {
   await submit(root);
   t.equal(sent.length, 0, 'nothing is sent');
   t.match(flat(all(root, 'car-limit-form')[0]), /Leave the VAT out/, 'why');
-  t.end();
 });
 
 test('issue 381 ui: whether the return is filed', async (t) => {
@@ -178,10 +176,9 @@ test('issue 381 ui: whether the return is filed', async (t) => {
   await submit(root);
   t.deepEqual(
     sent[0].vatCarLimit.filed,
-    { credit: '260000000', refund: '0' },
+    { credit: '260000000.00', refund: '0.00' },
     '[41] is filled in'
   );
-  t.end();
 });
 
 test('issue 381 ui: two cars, another line and a debit note', async (t) => {
@@ -202,14 +199,14 @@ test('issue 381 ui: two cars, another line and a debit note', async (t) => {
       cars: [
         {
           line: 'row-1',
-          price: '2100000000',
-          left: '2000000000',
+          price: '2100000000.00',
+          left: '2000000000.00',
           answer: 'limited',
         },
         {
           line: 'row-1',
-          price: '2100000000',
-          left: '2100000000',
+          price: '2100000000.00',
+          left: '2100000000.00',
           answer: 'limited',
         },
         { line: 'row-2', price: '1700000000.00', answer: 'notSuchCar' },
@@ -218,7 +215,6 @@ test('issue 381 ui: two cars, another line and a debit note', async (t) => {
     },
     'each car, what is left of it, and the other line'
   );
-  t.end();
 });
 
 test('issue 381 ui: after the answer', async (t) => {
@@ -245,7 +241,6 @@ test('issue 381 ui: after the answer', async (t) => {
   ({ root } = await show(CAR_ASKED, { owner: false }));
   t.equal(all(root, 'car-limit-answer-now').length, 0, 'not for others');
   t.match(flat(root), /Only the owner/, 'and said');
-  t.end();
 });
 
 test('issue 381 ui: [37], the split and a later debit note', async (t) => {
@@ -269,7 +264,7 @@ test('issue 381 ui: [37], the split and a later debit note', async (t) => {
   await submit(root, 'car-limit-split');
   t.deepEqual(
     sent[0].vatCarLimit.split,
-    { here: '10000000', later: '30000000', laterPeriod: '2026-11' },
+    { here: '10000000.00', later: '30000000.00', laterPeriod: '2026-11' },
     'the rest is worked out'
   );
 
@@ -283,11 +278,10 @@ test('issue 381 ui: [37], the split and a later debit note', async (t) => {
     {
       bill: 'PINV-1031',
       period: '2026-10',
-      afterNote: { left: ['1800000000'] },
+      afterNote: { left: ['1800000000.00'] },
     },
     'for the note’s own return'
   );
-  t.end();
 });
 
 test('issue 381 ui: a refusal is shown and nothing is lost', async (t) => {
@@ -299,10 +293,8 @@ test('issue 381 ui: a refusal is shown and nothing is lost', async (t) => {
   t.match(flat(all(root, 'car-limit-error')[0]), /Sample refusal/, 'said');
   t.equal(all(root, 'car-limit-form').length, 1, 'the form stays');
   t.equal(reloads(), 0, 'nothing is read again');
-  t.end();
 });
 
 test('issue 381 ui: put back what the page needed', (t) => {
   takeBack(t, before, shared);
-  t.end();
 });

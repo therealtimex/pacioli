@@ -3411,7 +3411,7 @@ export default language({
     'carLimit.saved': 'Đã lưu.',
     'carLimit.save': 'Lưu',
     'carLimit.reason': 'Trả lời về ô tô trên trang tờ khai thuế GTGT',
-    'carLimit.question': '{item}: đây có phải ô tô chở người không?',
+    'carLimit.question': '{item} thuộc trường hợp nào?',
     'carLimit.linePrice': '{net} chưa gồm thuế GTGT, thuế GTGT {vat}.',
     'carLimit.answer.limited':
       'Ô tô chở người từ 9 chỗ trở xuống, có áp dụng mức giới hạn',
@@ -3423,6 +3423,8 @@ export default language({
     'carLimit.answerNeeded': 'Hãy chọn một câu trả lời.',
     'carLimit.severalCars':
       'Mỗi xe một giá. Để trống xe không áp dụng mức giới hạn.',
+    'carLimit.severalLines':
+      'Giá của một xe nằm trên nhiều dòng của hóa đơn này? Khi đó đừng trả lời ở đây, hãy hỏi kế toán.',
     'carLimit.price': 'Giá xe chưa gồm thuế GTGT (đồng)',
     'carLimit.priceOf': 'Giá xe thứ {n} chưa gồm thuế GTGT (đồng)',
     'carLimit.priceNeeded': 'Hãy nhập giá chưa gồm thuế GTGT.',

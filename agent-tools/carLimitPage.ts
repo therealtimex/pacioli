@@ -20,7 +20,7 @@ export interface CarLimitPageBill {
   /** The bill's own return; its answer is given and changed there. */
   period: string;
   here: boolean;
-  /** Its lines over the limit, in đồng. */
+  /** Its lines over the limit, in đồng; none is: all on fixed assets. */
   lines: {
     line: string;
     item: string;
@@ -30,6 +30,8 @@ export interface CarLimitPageBill {
     /** In percent. */
     rate: number;
   }[];
+  /** One car's price can be on several of its lines. */
+  severalLines: boolean;
   /** What debit notes in the same period take off its price; null: none. */
   notes: string | null;
   /** Its period is over, so the return can have been filed. */
@@ -81,6 +83,8 @@ export async function carLimitPage(
     const car = cars.get(bill) ?? null;
     const own = seen.documents.find((d) => d.document === bill && !d.isReturn);
     const at = car?.period ?? period;
+    const all = own?.lines ?? [];
+    const over = all.filter((l) => l.net > CAR_LIMIT);
     const known = own ? car?.counts ?? [] : [];
     const mine = seen.documents.filter((d) => d.isReturn && d.bill === bill);
     const notes = mine.filter(
@@ -92,16 +96,17 @@ export async function carLimitPage(
       bill,
       period: at,
       here: !!own,
-      lines: (own?.lines ?? [])
-        .filter((l) => l.net > CAR_LIMIT)
-        .map(({ line, item, quantity, net, vat, rate }) => ({
+      lines: (over.length ? over : all).map(
+        ({ line, item, quantity, net, vat, rate }) => ({
           line,
           item,
           quantity,
           net: formatUnits(net),
           vat: formatUnits(vat),
           rate,
-        })),
+        })
+      ),
+      severalLines: all.length > 1,
       notes: notes.length
         ? formatUnits(notes.reduce((n, d) => n - d.net, ZERO))
         : null,

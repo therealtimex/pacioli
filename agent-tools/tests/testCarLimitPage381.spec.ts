@@ -20,7 +20,7 @@ const pageOf = async (c: C, period: string) => {
 
 test('issue 381 page: nothing without a bill over the limit', async (t) => {
   const c = await company(MONTHLY);
-  await c.buy([[1600], [900]]);
+  await c.buy([[1600]]);
   t.equal(await pageOf(c, '2026-08'), null, 'a price of 1.6 billion exactly');
   t.equal(await pageOf(c, '2026-09'), null, 'and nothing in the next month');
 });
@@ -48,7 +48,7 @@ test('issue 381 page: a bill to answer about, then the answer', async (t) => {
   t.equal(
     said.status,
     200,
-    `saved: ${JSON.stringify(said.body).slice(0, 200)}`
+    `saved: ${JSON.stringify(said.payload).slice(0, 200)}`
   );
   page = await pageOf(c, '2026-08');
   const after = page!.bills[0];
@@ -94,7 +94,7 @@ test('issue 381 page: filed, [37] of a later return, and entered', async (t) => 
   t.equal(
     said.status,
     200,
-    `saved: ${JSON.stringify(said.body).slice(0, 300)}`
+    `saved: ${JSON.stringify(said.payload).slice(0, 300)}`
   );
   const own = (await pageOf(c, '2026-08'))!.bills[0];
   const c37 = own.car!.counts.find((x) => x.line === '37')!;
@@ -118,6 +118,31 @@ test('issue 381 page: filed, [37] of a later return, and entered', async (t) => 
     ui.stepOf((await pageOf(c, '2026-08'))!.bills[0], '2026-08'),
     null,
     'and nothing more is asked'
+  );
+});
+
+test('issue 381 page: over the limit on several lines only together', async (t) => {
+  const c = await company(MONTHLY);
+  const bill = await c.buy([[1600], [900]]);
+  const b = (await pageOf(c, '2026-08'))!.bills[0];
+  t.equal(b.lines.length, 2, 'the return asks, so both are there to answer');
+  t.ok(b.severalLines, 'and the page says who to ask about one car on both');
+  const said = await c.send({
+    bill: bill.name,
+    period: '2026-08',
+    cars: b.lines.map((l) => ({
+      line: l.line,
+      price: l.net,
+      answer: 'limited',
+    })),
+    ...(b.ended ? { filed: null } : {}),
+  });
+  t.equal(said.status, 200, JSON.stringify(said.payload).slice(0, 300));
+  const { ret, line } = await c.read('2026-08');
+  t.equal(line('25'), 250, 'two cars, each within the limit');
+  t.notOk(
+    ret.issues.some((i: Any) => i.code === 'BILLS_CAR_LIMIT'),
+    'and it is not asked again'
   );
 });
 
