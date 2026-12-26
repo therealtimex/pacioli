@@ -229,6 +229,11 @@ export class Router {
     return this.#routes.map(({ method, pattern }) => ({ method, pattern }));
   }
 
+  /** Those that are answered beside the company's queue. */
+  get concurrent(): { method: string; pattern: string }[] {
+    return this.#routes.filter((r) => r.options.concurrent);
+  }
+
   async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     try {
       // The path as a path on this server, never a URL naming another host

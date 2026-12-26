@@ -22,7 +22,6 @@
  */
 import type { Fyo } from 'fyo';
 import type { CompanyCopyView } from '../../agent-tools/viewTypes';
-import { ModelNameEnum } from 'models/types';
 import {
   currentCompany,
   MAIN_COMPANY,
@@ -66,7 +65,6 @@ import {
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
 import {
-  companyTimeZone,
   timeZoneName,
   timeZoneRefusal,
 } from 'models/companyTimeZone';
@@ -78,6 +76,7 @@ import {
   typedChart,
 } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
+import { companyCard } from '../lastRead';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf, contestOf } from '../workspaceBinding';
 
@@ -169,15 +168,8 @@ export async function copyField(
 
 async function describe(id: string, fyo: Fyo | null) {
   if (!fyo) return { id, name: null, currency: null, country: null };
-  const get = async (schema: string, field: string) =>
-    ((await fyo.getValue(schema, field)) as string | undefined) ?? null;
-  return {
-    id,
-    name: await get(ModelNameEnum.AccountingSettings, 'companyName'),
-    currency: await get(ModelNameEnum.SystemSettings, 'currency'),
-    country: await get(ModelNameEnum.SystemSettings, 'countryCode'),
-    ...(await copyField(id, fyo)),
-  };
+  const { name, currency, country } = await companyCard(fyo);
+  return { id, name, currency, country, ...(await copyField(id, fyo)) };
 }
 
 const company = () => currentCompany() ?? mainCompany();
@@ -188,9 +180,9 @@ const company = () => currentCompany() ?? mainCompany();
  * file isn't open.
  */
 async function zoneOf(fyo: Fyo | null) {
-  return fyo
-    ? await companyTimeZone(fyo)
-    : { timeZone: null, timeZoneSource: null };
+  if (!fyo) return { timeZone: null, timeZoneSource: null };
+  const { timeZone, timeZoneSource } = await companyCard(fyo);
+  return { timeZone, timeZoneSource };
 }
 
 /** A company as the session and the companies list describe it. */
@@ -219,6 +211,7 @@ async function session(ctx: RouteContext) {
     const c = company();
     const fyo = c.fyo();
     if (fyo && who.kind !== 'owner')
+      // A write, so theirs does wait for the queue.
       await recordReadBy(fyo, who, { route: 'session', path: ctx.path });
     // #84 (lead core2 r105): the zone the pages show times in, from the one
     // source `get_company_context` reads.

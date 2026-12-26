@@ -931,7 +931,7 @@ test('companies: work outside a request is refused once two are open (agent-dev 
     `describeApproval(${row.name}) outside a request: throws, doesn't report it invalid`
   );
   const inAcme = await runInCompany(acmeCtx, () =>
-    describeApproval(acmeFyo, record)
+    serialized(() => describeApproval(acmeFyo, record))
   );
   t.equal(
     (inAcme as { effectiveStatus?: string }).effectiveStatus,

@@ -12,6 +12,7 @@ import {
   setPlaceMemory,
 } from '../agent-tools/companyCopy';
 import { runInCompany } from '../agent-tools/companyContext';
+import { serialized } from '../agent-tools/invoke';
 import { besideCompanyFile } from './agentKeyMemory';
 import { companies } from './companies';
 
@@ -71,7 +72,7 @@ export async function noteCompanyPlaces(): Promise<void> {
     const fyo = company.fyo();
     if (!fyo) continue;
     const { mark, undecided } = await runInCompany(company, () =>
-      companyCopy(fyo)
+      serialized(() => companyCopy(fyo))
     );
     if (undecided)
       // eslint-disable-next-line no-console

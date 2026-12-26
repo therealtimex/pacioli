@@ -34,6 +34,7 @@ import { noteCompanyApproverKey } from './approverKeys';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { NewerFileError } from '../backend/database/neededVersion';
 import { NewCompanyOptions, openCompanyFyo } from './core';
+import { readAtOpening } from './lastRead';
 import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
 
 export const COMPANY_FILE = 'pacioli.books.db';
@@ -567,6 +568,7 @@ export async function createCompanyFolder(
     await runInCompany(company, () =>
       serialized(() => startWithAgentKeyAlways(fyo))
     );
+    await readAtOpening(company);
     return { id, fyo, approverToken, agentToken };
   } catch (e) {
     broken.set(id, 'open_failed');

@@ -20,6 +20,7 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { cashierRows, recordedCashierRevokes } from './cashierRow';
+import { withTheQueue } from './lastRead';
 
 export const CASHIER_TOKEN_PREFIX = 'pacioli-cashier-';
 
@@ -43,7 +44,6 @@ interface Entry extends CashierIdentity {
 }
 
 const loaded = new WeakMap<Fyo, Entry[]>();
-const loading = new WeakMap<Fyo, Promise<void>>();
 
 const entryOf = (row: {
   name: unknown;
@@ -57,27 +57,30 @@ const entryOf = (row: {
   revoked: !!row.revokedAt,
 });
 
-/** Reads a company file's cashiers once (again after the file reopens). */
-export function loadCashiers(fyo: Fyo): Promise<void> {
-  if (loaded.has(fyo)) return Promise.resolve();
-  let p = loading.get(fyo);
-  if (!p) {
-    p = (async () => {
-      const revokes = await recordedCashierRevokes(fyo);
-      const rows = await cashierRows(fyo);
-      loaded.set(
-        fyo,
-        rows.map((r) =>
-          entryOf({
-            ...r,
-            revokedAt: r.revokedAt || revokes.has(String(r.name)),
-          })
-        )
-      );
-    })().finally(() => loading.delete(fyo));
-    loading.set(fyo, p);
-  }
-  return p;
+/**
+ * Reads a company file's cashiers once (again after the file reopens). Then
+ * only an act changes the list, never what the file says later: somebody could
+ * have put a revoked one back into it.
+ */
+export async function loadCashiers(fyo: Fyo): Promise<void> {
+  if (loaded.has(fyo)) return;
+  await withTheQueue(fyo, async () => {
+    if (!loaded.has(fyo)) await readCashiers(fyo);
+  });
+}
+
+async function readCashiers(fyo: Fyo): Promise<void> {
+  const revokes = await recordedCashierRevokes(fyo);
+  const rows = await cashierRows(fyo);
+  loaded.set(
+    fyo,
+    rows.map((r) =>
+      entryOf({
+        ...r,
+        revokedAt: r.revokedAt || revokes.has(String(r.name)),
+      })
+    )
+  );
 }
 
 /** A cashier made or revoked: the file's list in memory follows. */

@@ -9,8 +9,10 @@ import { startServer } from './app';
 import { mainRefusal } from './companies';
 import { readConfig } from './config';
 import { agentKeyWords } from './agentKeyMemory';
+import { goOnAfterRefusals } from './oneQueue';
 
 async function main() {
+  goOnAfterRefusals();
   const config = readConfig();
   const running = await startServer(config);
   if (running.setupPending) {

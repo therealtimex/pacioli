@@ -338,7 +338,7 @@ async function keyReplaced(
 ): Promise<AgentToolError | null> {
   const bearer = bearerOf(headers);
   if (denied.code !== 'UNAUTHORIZED' || !bearer) return null;
-  const { mark } = await serialized(() => companyCopy(fyo));
+  const { mark } = await companyCopy(fyo);
   if (!mark?.cameWith.includes(keyIdFor(bearer))) return null;
   return new AgentToolError(
     'UNAUTHORIZED',

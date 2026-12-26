@@ -31,7 +31,8 @@ import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { runInCompany } from '../agent-tools/companyContext';
 import { serialized } from '../agent-tools/invoke';
 import { noteApproverKeys } from './approverKeys';
-import { mainCompany } from './companies';
+import { companies, mainCompany } from './companies';
+import { readAtOpening } from './lastRead';
 import {
   CoreInfo,
   initCore,
@@ -366,6 +367,7 @@ export async function createCompanyFromSetup(
       await runInCompany(mainCompany(), () =>
         serialized(() => startWithAgentKeyAlways(fyo))
       );
+    for (const company of companies()) await readAtOpening(company);
     return made;
   });
   return { info, created };

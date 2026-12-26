@@ -24,6 +24,7 @@
 import { openedWithOf } from './cashierSignIns';
 import { inOneRequest } from 'models/requestReads';
 import { memberAgreementOf } from './linePurpose';
+import { atOnce, withMoments } from './moments';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
@@ -454,18 +455,28 @@ type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'> & {
  * posting hash, so the previews are signed with the batch.
  */
 export function batchHashOf(items: HashedItem[]): string {
+  return atOnce(batchHashSteps(items));
+}
+
+/** The same, a document at a time (issue 303). */
+function* batchHashSteps(items: HashedItem[]): Generator<void, string> {
   const v2 = items.some((i) => Array.isArray(i.posting));
+  const hashed = [];
+  for (const i of items) {
+    hashed.push({
+      schemaName: i.schemaName,
+      name: i.name,
+      contentHash: i.contentHash,
+      ...(v2 ? { postingHash: postingHashOf(i.posting ?? null) } : {}),
+    });
+    yield;
+  }
   return createHash('sha256')
     .update(
       canonical({
         v: v2 ? 2 : 1,
         action: 'submit',
-        items: items.map((i) => ({
-          schemaName: i.schemaName,
-          name: i.name,
-          contentHash: i.contentHash,
-          ...(v2 ? { postingHash: postingHashOf(i.posting ?? null) } : {}),
-        })),
+        items: hashed,
       })
     )
     .digest('hex');
@@ -544,7 +555,7 @@ export async function batchPostingNotes(
         above: POSTING_NOTES_LIMIT,
         message: `Not tried one by one, because there are more than ${POSTING_NOTES_LIMIT}; approving tries them all.${
           items.length > SLOW_BATCH
-            ? ` Approving ${items.length} documents can take minutes, and so can posting them; Pacioli answers nothing meanwhile. Batches of up to ${SLOW_BATCH} are quicker: tell the Human, or ask for smaller ones in posting order, each approved and posted before the next.`
+            ? ` Approving or posting ${items.length} documents can take minutes. Meanwhile your calls to this company wait until it ends; other companies, and Pacioli's sign-in and health check, still answer. If a call times out on your side, never send it again with a new idempotencyKey: it still runs when the batch ends. With the same key, the second waits behind the first and gets its answer. Batches of up to ${SLOW_BATCH} are quicker: tell the Human, or ask for smaller ones in posting order, each approved and posted before the next.`
             : ''
         }`,
       },
@@ -2059,18 +2070,33 @@ export function batchIntegrityProblem(
   batch: BatchRecord,
   items: BatchItem[]
 ): string | null {
+  return atOnce(integritySteps(batch, items));
+}
+
+/** The same, and others get a moment meanwhile (issue 303). */
+export const batchProblem = (
+  batch: BatchRecord,
+  items: BatchItem[]
+): Promise<string | null> => withMoments(integritySteps(batch, items));
+
+function* integritySteps(
+  batch: BatchRecord,
+  items: BatchItem[]
+): Generator<void, string | null> {
   if (items.length > batch.itemCount) {
     return `it has ${items.length} documents, more than the ${batch.itemCount} it was requested with (rows added outside Pacioli)`;
   }
   if (items.length < batch.itemCount) {
     return `it has ${items.length} of its ${batch.itemCount} documents (the request was interrupted; repeat it with the same idempotency key)`;
   }
-  if (batchHashOf(items) !== batch.batchHash) {
+  if ((yield* batchHashSteps(items)) !== batch.batchHash) {
     return 'its documents do not hash to its batch hash (rows changed outside Pacioli)';
   }
-  const bad = items.find((i) => !itemSnapshotValid(i));
-  if (bad)
-    return `the content stored for ${bad.schemaName} ${bad.name} does not hash to its content hash`;
+  for (const i of items) {
+    if (!itemSnapshotValid(i))
+      return `the content stored for ${i.schemaName} ${i.name} does not hash to its content hash`;
+    yield;
+  }
   return null;
 }
 
@@ -2097,7 +2123,7 @@ export async function storedBatchProblem(
   const head = [batch.id, batch.itemCount, batch.batchHash];
   let kept = lastWhole.get(fyo);
   if (kept?.same(head, rows)) return null;
-  const problem = batchIntegrityProblem(batch, rows.map(rowToItem));
+  const problem = await batchProblem(batch, rows.map(rowToItem));
   if (!kept) lastWhole.set(fyo, (kept = new KeptRows(CHECKED_FIELDS)));
   if (problem) kept.drop();
   else kept.keep(head, rows);
@@ -2187,7 +2213,7 @@ export async function describeBatch(
   } = {}
 ): Promise<BatchView> {
   const items = await getBatchItems(fyo, batch.id);
-  const integrity = batchIntegrityProblem(batch, items);
+  const integrity = await batchProblem(batch, items);
   const token = approverToken();
   const signatureCheck = token ? await batchCheckOf(fyo, token, batch) : null;
   const posted = items.filter((i) => i.consumedAt).length;
@@ -4226,7 +4252,7 @@ async function decideBatchNow(
   await assertDeciderName(fyo, credential, input);
 
   const items = await getBatchItems(fyo, id);
-  const problem = batchIntegrityProblem(batch, items);
+  const problem = await batchProblem(batch, items);
   if (problem) {
     throw new AgentToolError(
       'APPROVAL_INVALID',

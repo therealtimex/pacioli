@@ -23,7 +23,7 @@ import {
   runInCompany,
 } from '../agent-tools/companyContext';
 import { agentKeyNeed, AgentKeyNeed } from '../agent-tools/agentKeyAlways';
-import { serialized } from '../agent-tools/invoke';
+import { actTime, ifQueueIsFree, serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
 import {
@@ -67,6 +67,10 @@ import {
 import { closeWorkspaceAlert } from './agentRefusals';
 import { setCoreCompanyName } from './core';
 import { companyInFlight } from './http';
+import { companyCard, readAtOpening } from './lastRead';
+
+/** An act that has gone on for so long is no quick one. */
+const LONG_ACT_MS = 1000;
 
 /** Who acts, as the owner's request gives it. */
 export interface OwnerAct {
@@ -214,7 +218,21 @@ export async function archiveCompany(
       'core_not_ready',
       `Company ${id}'s file is still opening; retry shortly`
     );
-  const pendingNow = await runInCompany(company, () => pendingWork(fyo));
+  // Issue 303: this is an act of main's, so it never waits for another
+  // company's queue: it looks now only if that is free, and in any case once
+  // the requests let in before have ended.
+  const busy = () =>
+    new CompanyError(
+      409,
+      'company_busy',
+      `Company ${id} still has requests in progress; try again. Nothing was changed.`
+    );
+  const seen = await runInCompany(company, () =>
+    ifQueueIsFree(() => pendingWork(fyo))
+  );
+  // A long one: nobody would reach the company while this waits for it.
+  if (!seen && actTime(id) > LONG_ACT_MS) throw busy();
+  const pendingNow = seen ?? { approvals: [], batches: [] };
   if (pendingNow.approvals.length || pendingNow.batches.length)
     throw new CompanyError(
       409,
@@ -227,7 +245,6 @@ export async function archiveCompany(
       )}. Post it, or let it lapse, before archiving; nothing was changed.`,
       pendingNow
     );
-  const name = await companyName(fyo);
 
   // Out of the registry first: from here its tokens are refused, and the
   // requests already let in are counted (http.ts) until they are answered.
@@ -236,22 +253,36 @@ export async function archiveCompany(
   const until = Date.now() + waitMs;
   while (companyInFlight(id) > 0 && Date.now() < until)
     await new Promise((r) => setTimeout(r, 25));
-  if (companyInFlight(id) > 0) {
+  const putBack = () => {
     clearRefusedTokens(id);
     registerCompany(company);
-    throw new CompanyError(
-      409,
-      'company_busy',
-      `Company ${id} still has requests in progress; try again. Nothing was changed.`
-    );
+  };
+  if (companyInFlight(id) > 0) {
+    putBack();
+    throw busy();
   }
   // verifier-2 r54 note 1 (lead r67): a request let in before the company
   // left the registry may have decided something while we waited. Asked
   // again now that none can come in; anything pending puts it back.
-  const pendingLate = await runInCompany(company, () => pendingWork(fyo));
+  // Closed in the same act: nothing of the server's own (an e-invoice being
+  // sent) comes in between.
+  let closing: { error: unknown } | null = null;
+  let name: string | null = null;
+  const pendingLate = await runInCompany(company, () =>
+    ifQueueIsFree(async () => {
+      const pending = await pendingWork(fyo);
+      name = await companyName(fyo);
+      if (!pending.approvals.length && !pending.batches.length)
+        await fyo.close().catch((error: unknown) => (closing = { error }));
+      return pending;
+    })
+  );
+  if (!pendingLate) {
+    putBack();
+    throw busy();
+  }
   if (pendingLate.approvals.length || pendingLate.batches.length) {
-    clearRefusedTokens(id);
-    registerCompany(company);
+    putBack();
     throw new CompanyError(
       409,
       'company_has_pending',
@@ -269,7 +300,7 @@ export async function archiveCompany(
   // closed), and a restart reopens it: no marker was written.
   const archivedAt = new Date().toISOString();
   try {
-    await fyo.close();
+    if (closing) throw (closing as { error: unknown }).error;
     fs.writeFileSync(
       path.join(folderOf(id), ARCHIVED_FILE),
       JSON.stringify(
@@ -436,7 +467,8 @@ export async function unarchiveCompany(
   fs.unlinkSync(path.join(dir, ARCHIVED_FILE));
   setArchived({ id, forget: true });
   clearRefusedTokens(id);
-  const name = await companyName(fyo);
+  await readAtOpening(known(id));
+  const { name } = await companyCard(fyo);
   await auditOwner('company_unarchive', who, {
     id,
     name,

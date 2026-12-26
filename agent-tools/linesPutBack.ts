@@ -39,7 +39,7 @@ import {
 } from './approvals';
 import type { ApprovalRecord, SignatureCheck } from './approvals';
 import {
-  batchIntegrityProblem,
+  batchProblem,
   batchSignatureCheck,
   getBatch,
   getBatchItem,
@@ -124,7 +124,7 @@ export async function signedBy(
     if (!item || batch?.status !== 'approved' || !batch.decidedAt)
       return 'notGenuine';
     const items = await getBatchItems(fyo, batch.id);
-    if (batchIntegrityProblem(batch, items)) return 'notGenuine';
+    if (await batchProblem(batch, items)) return 'notGenuine';
     check = batchSignatureCheck(token, batch);
     decided = batch;
   } else {

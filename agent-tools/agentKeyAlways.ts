@@ -26,6 +26,7 @@ import { agentToken } from './approvals';
 import { companyHasLiveCashiers, loadCashiers } from './cashierCredential';
 import { currentCompanyId, openCompanyCount } from './companyContext';
 import { AgentToolError } from './errors';
+import { besideTheQueue, lastRead } from './lastRead';
 import {
   companyHasLivePersons,
   loadPersonCredentials,
@@ -68,26 +69,28 @@ function remember(state: 'on' | 'off'): void {
   memory?.write(currentCompanyId(), state);
 }
 
-/** The setting of the request's company, `fyo` its open file. */
-export async function agentKeyAlways(fyo: Fyo): Promise<AgentKeyAlways> {
-  let stored: AgentKeyAlways['stored'];
+async function storedIn(fyo: Fyo): Promise<AgentKeyAlways['stored']> {
   try {
     const rows = await fyo.db.getSingleValues({
       fieldname: AGENT_KEY_ALWAYS,
       parent: ModelNameEnum.SystemSettings,
     });
     const v = rows[0]?.value ?? null;
-    stored =
-      v === null || v === ''
-        ? null
-        : v === 'on' || v === 'off'
-        ? v
-        : 'unreadable';
+    if (v === null || v === '') return null;
+    return v === 'on' || v === 'off' ? v : 'unreadable';
   } catch {
-    stored = 'unreadable';
+    return 'unreadable';
   }
+}
+
+/** The setting of the request's company, `fyo` its open file. */
+export async function agentKeyAlways(fyo: Fyo): Promise<AgentKeyAlways> {
+  const stored = await lastRead(fyo, AGENT_KEY_ALWAYS, () => storedIn(fyo), [
+    ModelNameEnum.SystemSettings,
+  ]);
   const last = remembered();
-  if (stored === 'on' && last !== 'on') {
+  // Not beside the queue: the owner may be turning it off just now.
+  if (stored === 'on' && last !== 'on' && !besideTheQueue(fyo)) {
     // The first look at a file that came with it on.
     try {
       remember('on');

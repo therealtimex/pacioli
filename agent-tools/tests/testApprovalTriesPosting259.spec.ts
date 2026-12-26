@@ -607,8 +607,8 @@ test('259: a batch names the document, its place and the reason', async (t) => {
   t.notOk((await told(1000)).includes('minutes'), '1,000: nothing on the time');
   t.match(
     await told(1001),
-    /Approving 1001 documents can take minutes.*Batches of up to 1000 are quicker: .* in posting order/,
-    'above 1,000 the agent is told that it takes minutes'
+    /Approving or posting 1001 documents can take minutes\. .* wait until it ends.*never send it again with a new idempotencyKey.*Batches of up to 1000 are quicker: .* in posting order/,
+    'above 1,000 the agent is told that it takes minutes, and what to do meanwhile'
   );
   await b.fyo.close();
 });

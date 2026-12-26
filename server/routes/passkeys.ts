@@ -10,7 +10,6 @@ import {
 } from '../../agent-tools/approverHttp';
 import {
   currentCompanyId,
-  runInCompany,
 } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import {
@@ -24,6 +23,7 @@ import type { PasskeysPageView } from '../../agent-tools/passkeyViewTypes';
 import { companies } from '../companies';
 import { Router, sendJson } from '../http';
 import { refusalOf } from '../passkeyGuard';
+import { passkeysId } from '../lastRead';
 import { approvalListener } from '../passkeyListener';
 import { actOf, bodyOf, fieldRefused, onlyKnown } from './credentials';
 
@@ -36,13 +36,10 @@ async function sameElsewhere(own: string | null): Promise<boolean> {
   const here = currentCompanyId();
   for (const company of companies()) {
     if (company.id === here) continue;
-    // Read past its write queue: its own page may be asking this company now,
-    // and each would wait for the other (issue 401).
-    const its = await runInCompany(company, async () => {
-      const fyo = company.fyo();
-      return fyo && (await readPasskeys(fyo)).id;
-    });
-    if (its === own) return true;
+    // Not in its write queue: its own page may be asking this company now, and
+    // each would wait for the other (issue 401).
+    const fyo = company.fyo();
+    if (fyo && (await passkeysId(fyo)) === own) return true;
   }
   return false;
 }

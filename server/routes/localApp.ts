@@ -6,6 +6,7 @@
  */
 import { automaticBackups } from 'backend/database/backupRoom';
 import { MAIN_COMPANY } from '../../agent-tools/companyContext';
+import { actTime } from '../../agent-tools/writeQueue';
 import packageJson from '../../package.json';
 import { companies, companiesOpening, mainCompany, mainRefusal, refusalShown } from '../companies';
 import { companySetupPending } from '../companySetup';
@@ -66,6 +67,10 @@ async function isCopy() {
   }
 }
 
+/** Issue 303: a write now would wait for an act that goes on (a large batch). */
+const busy = () =>
+  companies().some(({ id }) => actTime(id) > 1000) ? { busy: true } : {};
+
 async function health(ctx: RouteContext) {
   // #25: waiting for the setup page is running and healthy (the host swaps
   // an update in on this check), with no company yet.
@@ -101,6 +106,7 @@ async function health(ctx: RouteContext) {
     version: info.pacioliVersion,
     company: several ? null : { name: info.companyName, country: info.countryCode, currency: info.currency },
     ...(several ? { companies: companies().length } : await isCopy()),
+    ...busy(),
     approvals: approvals(),
     ...setupField(),
     backups: backups(),

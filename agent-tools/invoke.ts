@@ -1,12 +1,7 @@
-import { AsyncLocalStorage } from 'async_hooks';
 import { Fyo } from 'fyo';
 import { inOneRequest } from 'models/requestReads';
 import { companyCopy, refuseReadOnlyCopy } from './companyCopy';
-import {
-  assertCompanyKnown,
-  currentCompanyId,
-  MAIN_COMPANY,
-} from './companyContext';
+import { currentCompanyId } from './companyContext';
 import {
   AgentToolError,
   FieldIssue,
@@ -17,6 +12,7 @@ import { AGENT_TOOLS, OWNER_ONLY_ACTIONS, RETIRED_TOOLS } from './registry';
 import { ensureRedactionKey, hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
 import { AgentTool, ToolContext } from './types';
+import { serialized } from './writeQueue';
 import { withWhatIfFyo } from './whatif/session';
 import { WHATIF_SESSION_TOOLS } from './tools/whatifSession';
 import { WHATIF_PLAN_TOOLS } from './tools/whatifPlan';
@@ -32,113 +28,7 @@ export interface InvokeResult {
   };
 }
 
-/**
- * All tool executions run one at a time. fyo documents are read-modify-write
- * (e.g. an invoice's outstanding amount), so two interleaved writes could
- * both pass validation against the same stale value; reads are queued too so
- * they never observe a half-applied write.
- */
-// #46 P1: one queue per company (the request's, `main` outside a request),
-// so one company's writes never wait on another's; with one company there
-// is one queue, as before.
-const queues = new Map<string, Promise<unknown>>();
-
-/** A place in a company's write queue, and the one that it was taken in. */
-interface Place {
-  company: string;
-  open: boolean;
-  within: Place | undefined;
-  /** One that takes in what is queued within it (inOneTurn): the last. */
-  last: Promise<unknown> | null;
-}
-const held = new AsyncLocalStorage<Place>();
-/** The nearest place that this code still has in such a company. */
-function placeHeld(is: (company: string) => boolean): Place | undefined {
-  let p = held.getStore();
-  while (p && !(p.open && is(p.company))) p = p.within;
-  return p;
-}
-/** Whether this code has the company's write queue. */
-export const hasWriteQueue = (company = currentCompanyId()): boolean =>
-  !!placeHeld((c) => c === company);
-
-/**
- * Issue 401: something that breaks the queue's rules, so a write could be
- * undone with another one or an act wait for ever. Tests refuse it
- * (tests/harness/isolate.ts); in use the log says so, and it goes on.
- */
-export function againstTheQueue(what: string): void {
-  const error = new Error(what);
-  // eslint-disable-next-line no-console
-  console.error('[pacioli]', error);
-  const refuse = Symbol.for('pacioli.test.refuseUnqueuedWrites');
-  if ((globalThis as Record<symbol, unknown>)[refuse]) throw error;
-}
-
-/**
- * Issue 360: runs `fn` in one place of the queue, together with everything
- * that it queues itself, in that order. A route's handler queues its own
- * writes; run again as part of a larger act, nothing else may come between.
- */
-export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
-  return serialized(async () => {
-    const place = held.getStore()!;
-    place.last = Promise.resolve();
-    try {
-      return await fn();
-    } finally {
-      // What is queued while the last one ends is within it too.
-      for (let last = null; last !== place.last; ) await (last = place.last);
-      place.last = null;
-    }
-  });
-}
-
-export function serialized<T>(work: () => Promise<T>): Promise<T> {
-  assertCompanyKnown('A queued write');
-  return queued(work);
-}
-
-async function queued<T>(work: () => Promise<T>): Promise<T> {
-  const company = currentCompanyId();
-  const fn = async () => {
-    const place: Place = {
-      company,
-      open: true,
-      within: held.getStore(),
-      last: null,
-    };
-    try {
-      return await held.run(place, work);
-    } finally {
-      place.open = false;
-    }
-  };
-  const mine = placeHeld((c) => c === company);
-  if (mine?.last) {
-    const next = mine.last.then(fn, fn);
-    mine.last = next.catch(() => undefined);
-    return await next;
-  }
-  if (mine) {
-    // Behind itself it would wait for ever, and all that comes after it.
-    againstTheQueue(`A place in ${company}'s write queue inside another one`);
-    return await fn();
-  }
-  // Only main's requests act in other companies (the owner's list of them):
-  // the other way round at the same time, both would wait for ever.
-  const other = placeHeld((c) => c !== MAIN_COMPANY);
-  if (other)
-    againstTheQueue(
-      `${other.company} has its write queue and waits for ${company}'s`
-    );
-  const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
-  queues.set(
-    company,
-    run.catch(() => undefined)
-  );
-  return await run;
-}
+export * from './writeQueue';
 
 const stores = new WeakMap<Fyo, AgentCallStore>();
 function contextFor(fyo: Fyo): ToolContext {

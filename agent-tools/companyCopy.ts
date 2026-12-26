@@ -29,6 +29,7 @@ import { AgentToolError, validationError } from './errors';
 import { dateToISO } from './money';
 import { COPY_NEED, needVersion } from './needVersion';
 import { endCeremonies } from './passkeyCeremonies';
+import { besideTheQueue, lastRead } from './lastRead';
 import { anyPasskeyIn } from './passkeys';
 import { APPROVER_ACTION, recordApproverAction } from './selfApproval';
 import type {
@@ -165,9 +166,17 @@ const placeOf = (mark: CopyMark | null, before: Place | null): Place =>
 export const booksNeedNewKeys = (s: CopyState): boolean =>
   keysOfCopies(s.mark, s.before).length > 0;
 
+/** What the file says; its passkeys only where they decide something. */
+async function inFile(fyo: Fyo) {
+  const found = await markIn(fyo);
+  const isTried =
+    !!found && found !== 'unreadable' && found.documents === 'try';
+  return { found, passkeys: isTried && (await anyPasskeyIn(fyo)) };
+}
+
 /** Of the request's company, `fyo` its open file. */
 export async function companyCopy(fyo: Fyo): Promise<CopyState> {
-  const found = await markIn(fyo);
+  const { found, passkeys } = await lastRead(fyo, 'copy', () => inFile(fyo));
   const before = placeNow() ?? null;
   const mark = found === 'unreadable' ? null : found;
   const undecided: Undecided | null =
@@ -185,6 +194,7 @@ export async function companyCopy(fyo: Fyo): Promise<CopyState> {
   const here = placeOf(mark, before);
   if (
     !undecided &&
+    !besideTheQueue(fyo) &&
     (before?.was === 'nothing' ||
       (before?.was === 'copy' &&
         here.was === 'copy' &&
@@ -206,7 +216,7 @@ export async function companyCopy(fyo: Fyo): Promise<CopyState> {
   const waitsFor =
     mark?.documents !== 'try'
       ? null
-      : (await anyPasskeyIn(fyo))
+      : passkeys
       ? 'passkeys'
       : hasOwnKeys(mark)
       ? null

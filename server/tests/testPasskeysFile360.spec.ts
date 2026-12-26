@@ -129,6 +129,13 @@ test('360: each company keeps its passkeys beside its file', async (t) => {
     ],
     'both pages at once'
   );
+  // Issue 303: nor while the other one is in the middle of an act.
+  let end = () => undefined as void;
+  const act = within('acme', () => new Promise<void>((done) => (end = done)));
+  const during = await page(OWNER);
+  end();
+  await act;
+  t.deepEqual(during, [200, false], 'answered during the other’s act');
   await stop();
 });
 

@@ -782,8 +782,9 @@ test('360: another request in the middle of a step', async (t) => {
   await stays(a, '2026-05-01');
   const id = (proposed as Any).change as string;
   const b = meanwhile('2026-05-02');
+  const by = await inCompany(() => serialized(() => owner.name(phone)));
   await inCompany(async () =>
-    startChange(owner.here, { id, by: await owner.name(phone) }, ME, b.perform)
+    startChange(owner.here, { id, by }, ME, b.perform)
   );
   await stays(b, '2026-05-02');
 });

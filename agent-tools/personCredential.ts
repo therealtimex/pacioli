@@ -26,6 +26,7 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { withTheQueue } from './lastRead';
 import {
   SignInRow,
   recordedRevokes,
@@ -66,7 +67,6 @@ interface Entry extends PersonIdentity {
 }
 
 const loaded = new WeakMap<Fyo, Entry[]>();
-const loading = new WeakMap<Fyo, Promise<void>>();
 
 const entryOf = (row: SignInRow, isRevoked = false): Entry => ({
   id: String(row.name),
@@ -77,22 +77,25 @@ const entryOf = (row: SignInRow, isRevoked = false): Entry => ({
   row,
 });
 
-/** Reads a company file's credentials once (again after the file reopens). */
-export function loadPersonCredentials(fyo: Fyo): Promise<void> {
-  if (loaded.has(fyo)) return Promise.resolve();
-  let p = loading.get(fyo);
-  if (!p) {
-    p = (async () => {
-      const revokes = await recordedRevokes(fyo);
-      const rows = await signInRows(fyo);
-      loaded.set(
-        fyo,
-        rows.map((r) => entryOf(r, revokes.has(String(r.name))))
-      );
-    })().finally(() => loading.delete(fyo));
-    loading.set(fyo, p);
-  }
-  return p;
+/**
+ * Reads a company file's credentials once (again after the file reopens). Then
+ * only an act changes the list, never what the file says later: somebody could
+ * have put a revoked one back into it.
+ */
+export async function loadPersonCredentials(fyo: Fyo): Promise<void> {
+  if (loaded.has(fyo)) return;
+  await withTheQueue(fyo, async () => {
+    if (!loaded.has(fyo)) await readPersons(fyo);
+  });
+}
+
+async function readPersons(fyo: Fyo): Promise<void> {
+  const revokes = await recordedRevokes(fyo);
+  const rows = await signInRows(fyo);
+  loaded.set(
+    fyo,
+    rows.map((r) => entryOf(r, revokes.has(String(r.name))))
+  );
 }
 
 /** A credential made, as its row is stored: the list in memory follows. */

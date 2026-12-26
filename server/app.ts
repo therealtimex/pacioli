@@ -4,8 +4,9 @@
 import path from 'path';
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { MAIN_COMPANY, runInCompany } from '../agent-tools/companyContext';
-import { serialized } from '../agent-tools/invoke';
+import { serialized, untilActsEnd } from '../agent-tools/invoke';
 import {
+  companies,
   mainCompany,
   mainRefusal,
   setMainRefusal,
@@ -40,6 +41,7 @@ import {
 } from './companyCopyPlace';
 import { refuseInCopy } from './copyGuard';
 import { startEInvoices, stopEInvoices } from './einvoice';
+import { readAtOpening } from './lastRead';
 import { watchWrites } from './oneQueue';
 import { passkeyGuard } from './passkeyGuard';
 import {
@@ -59,6 +61,9 @@ import {
   personShapeOf,
 } from '../agent-tools/personCredential';
 
+/** Issue 303: the host gives a stop 5 seconds before it kills the process. */
+const STOP_WAIT_MS = 3000;
+
 export interface RunningServer {
   server: http.Server;
   router: Router;
@@ -70,7 +75,8 @@ export interface RunningServer {
   port: number;
   /** Issue 360: null unless it is configured. */
   approvals: ApprovalListener | null;
-  close: () => Promise<void>;
+  /** Issue 303: acts get so long to end (ms); one that takes longer is undone. */
+  close: (waitMs?: number) => Promise<void>;
 }
 
 /**
@@ -182,10 +188,11 @@ export async function startServer(
         // Issue 234: what-if copies not used for the TTL go.
         await expireWhatIfCopies();
         await noteCompanyPlaces();
+        for (const company of companies()) await readAtOpening(company);
       });
     } catch (error) {
       await stopEInvoices();
-      await closeHttp(server);
+      await closeHttp(server)();
       resetAgentRefusals();
       await closeCompanyFolders();
       await closeCore();
@@ -217,16 +224,19 @@ export async function startServer(
     approvals,
     port,
     url: `http://${HOST}:${port}`,
-    close: async () => {
+    close: async (waitMs = STOP_WAIT_MS) => {
       if (closed) {
         return;
       }
 
       closed = true;
-      await stopEInvoices();
+      // Issue 303: a stop used to wait for the act that ran, since nothing came
+      // in between. Now it could cut any act, so it waits for them a while.
+      const cut = closeHttp(server);
+      await Promise.all([stopEInvoices(), untilActsEnd(waitMs)]);
       await approvals?.close();
       setApprovalPages(null);
-      await closeHttp(server);
+      await cut();
       // #68: what's pending is written, before the data folder is forgotten.
       resetAgentRefusals();
       await closeCompanyFolders();
@@ -237,14 +247,18 @@ export async function startServer(
   };
 }
 
-function closeHttp(server: http.Server): Promise<void> {
-  return new Promise<void>((resolve) => {
+/** No new connection from now on; what it returns cuts those that are left. */
+function closeHttp(server: http.Server): () => Promise<void> {
+  const ended = new Promise<void>((resolve) => {
     server.close(() => resolve());
+  });
+  return () => {
     // Node >= 18.2; not in the repo's @types/node@17.
     (
       server as unknown as { closeAllConnections?: () => void }
     ).closeAllConnections?.();
-  });
+    return ended;
+  };
 }
 
 /**

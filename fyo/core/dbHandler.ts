@@ -33,8 +33,10 @@ import { Money } from 'pesa';
 type FieldMap = Record<string, Record<string, Field>>;
 
 export class DatabaseHandler extends DatabaseBase {
-  /** Pacioli (#401): the server's look at every write (server/oneQueue.ts). */
-  static writing: ((fyo: Fyo, what: string) => void) | null = null;
+  /** Pacioli (#401): whether this code may touch the file (server/oneQueue.ts). */
+  static touching: ((fyo: Fyo, what: string) => void) | null = null;
+  /** Issue 303: what a statement waits for first, if anything. */
+  static pausing: (() => Promise<void> | undefined) | null = null;
 
   /* eslint-disable @typescript-eslint/no-floating-promises */
   #fyo: Fyo;
@@ -153,15 +155,44 @@ export class DatabaseHandler extends DatabaseBase {
       | undefined;
     // #46: the company it writes to, so a ledger permit issued for another
     // company (several in one process) is refused.
-    DatabaseHandler.writing?.(this.#fyo, `${op} ${schemaName}`);
+    DatabaseHandler.touching?.(this.#fyo, `${op} ${schemaName}`);
     model?.guardWrite?.(op, payload, permit, this.#fyo);
+  }
+
+  /**
+   * Issue 303: every statement on the open file goes through one of these two,
+   * so `touching` sees them all. It is asked again after a wait: the act that
+   * the statement is part of may have ended.
+   */
+  #ask(...args: Parameters<DatabaseDemuxBase['call']>): Promise<unknown> {
+    const call = () => this.#demux.call(...args);
+    return this.#entered(`${args[0]} ${String(args[1] ?? '')}`, call);
+  }
+
+  #askBespoke(
+    ...args: Parameters<DatabaseDemuxBase['callBespoke']>
+  ): Promise<unknown> {
+    return this.#entered(args[0], () => this.#demux.callBespoke(...args));
+  }
+
+  async #entered(
+    what: string,
+    call: () => Promise<unknown>
+  ): Promise<unknown> {
+    DatabaseHandler.touching?.(this.#fyo, what);
+    const wait = DatabaseHandler.pausing?.();
+    if (wait) {
+      await wait;
+      DatabaseHandler.touching?.(this.#fyo, what);
+    }
+    return await call();
   }
 
   async #write(
     method: 'insert' | 'rename' | 'update' | 'delete' | 'deleteAll',
     ...args: unknown[]
   ): Promise<unknown> {
-    return this.#counted(args[0], () => this.#demux.call(method, ...args));
+    return this.#counted(args[0], () => this.#ask(method, ...args));
   }
 
   async #counted(
@@ -200,7 +231,7 @@ export class DatabaseHandler extends DatabaseBase {
     name: string,
     fields?: string | string[]
   ): Promise<DocValueMap> {
-    const rawValueMap = (await this.#demux.call(
+    const rawValueMap = (await this.#ask(
       'get',
       schemaName,
       name,
@@ -236,7 +267,7 @@ export class DatabaseHandler extends DatabaseBase {
   async getSingleValues(
     ...fieldnames: ({ fieldname: string; parent?: string } | string)[]
   ): Promise<SingleValue<DocValue>> {
-    const rawSingleValue = (await this.#demux.call(
+    const rawSingleValue = (await this.#ask(
       'getSingleValues',
       ...fieldnames
     )) as SingleValue<RawValue>;
@@ -316,7 +347,7 @@ export class DatabaseHandler extends DatabaseBase {
         `${schemaName}.${[field, ...other].join(', ')}: isn't set this way`
       );
     const rows = await this.#counted(schemaName, () =>
-      this.#demux.callBespoke('updateOneWay', schemaName, name, field, values)
+      this.#askBespoke('updateOneWay', schemaName, name, field, values)
     );
     if (rows !== 1) return false;
     this.observer.trigger(`update:${schemaName}`, { name, ...values });
@@ -353,7 +384,7 @@ export class DatabaseHandler extends DatabaseBase {
 
   // Other
   async exists(schemaName: string, name?: string): Promise<boolean> {
-    const doesExist = (await this.#demux.call(
+    const doesExist = (await this.#ask(
       'exists',
       schemaName,
       name
@@ -379,9 +410,9 @@ export class DatabaseHandler extends DatabaseBase {
 
   /** Pacioli (Spike 06 core-task r3): see models/dbTransaction.ts. */
   async savepoint(name: string): Promise<void> {
-    DatabaseHandler.writing?.(this.#fyo, 'a transaction');
+    DatabaseHandler.touching?.(this.#fyo, 'a transaction');
     try {
-      await this.#demux.callBespoke('savepoint', name);
+      await this.#askBespoke('savepoint', name);
     } catch (error) {
       // One that was still open was undone (backend/database/transactionEnd.ts).
       this.writes++;
@@ -391,14 +422,14 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   async releaseSavepoint(name: string): Promise<void> {
-    await this.#demux.callBespoke('releaseSavepoint', name);
+    await this.#askBespoke('releaseSavepoint', name);
   }
 
   async rollbackToSavepoint(name: string): Promise<void> {
     this.writes++;
     this.#rollbacks++;
     try {
-      await this.#demux.callBespoke('rollbackToSavepoint', name);
+      await this.#askBespoke('rollbackToSavepoint', name);
     } finally {
       this.writes++;
       this.#rollbacks++;
@@ -407,7 +438,7 @@ export class DatabaseHandler extends DatabaseBase {
 
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
   async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
-    return (await this.#demux.callBespoke('readWhatIfMarker')) as Record<
+    return (await this.#askBespoke('readWhatIfMarker')) as Record<
       string,
       unknown
     >[];
@@ -420,14 +451,14 @@ export class DatabaseHandler extends DatabaseBase {
       );
     }
 
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getLastInserted',
       schemaName
     )) as number;
   }
 
   async getTopExpenses(fromDate: string, toDate: string): Promise<TopExpenses> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getTopExpenses',
       fromDate,
       toDate
@@ -439,7 +470,7 @@ export class DatabaseHandler extends DatabaseBase {
     fromDate: string,
     toDate: string
   ): Promise<TotalOutstanding> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getTotalOutstanding',
       schemaName,
       fromDate,
@@ -448,7 +479,7 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   async getCashflow(fromDate: string, toDate: string): Promise<Cashflow> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getCashflow',
       fromDate,
       toDate
@@ -459,7 +490,7 @@ export class DatabaseHandler extends DatabaseBase {
     fromDate: string,
     toDate: string
   ): Promise<IncomeExpense> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getIncomeAndExpenses',
       fromDate,
       toDate
@@ -467,14 +498,14 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   async getLedgerStamp(toDate: string): Promise<LedgerStampRow> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getLedgerStamp',
       toDate
     )) as LedgerStampRow;
   }
 
   async getTotalCreditAndDebit(): Promise<TotalCreditAndDebit[]> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getTotalCreditAndDebit'
     )) as TotalCreditAndDebit[];
   }
@@ -487,7 +518,7 @@ export class DatabaseHandler extends DatabaseBase {
     batch?: string,
     serialNumbers?: string[]
   ): Promise<number | null> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getStockQuantity',
       item,
       location,
@@ -502,7 +533,7 @@ export class DatabaseHandler extends DatabaseBase {
     schemaName: string,
     docName: string
   ): Promise<Record<string, ReturnDocItem> | undefined> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getReturnBalanceItemsQty',
       schemaName,
       docName
@@ -514,7 +545,7 @@ export class DatabaseHandler extends DatabaseBase {
     toDate: Date,
     lastShiftClosingDate?: Date
   ): Promise<Record<string, Money> | undefined> {
-    return (await this.#demux.callBespoke(
+    return (await this.#askBespoke(
       'getPOSTransactedAmount',
       fromDate,
       toDate,
@@ -529,7 +560,7 @@ export class DatabaseHandler extends DatabaseBase {
     schemaName: string,
     options: GetAllOptions = {}
   ): Promise<RawValueMap[]> {
-    return (await this.#demux.call(
+    return (await this.#ask(
       'getAll',
       schemaName,
       options
