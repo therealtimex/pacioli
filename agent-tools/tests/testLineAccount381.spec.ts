@@ -7,6 +7,7 @@
 import test from 'tape';
 import { fixedAssetVatTemplateName } from 'regional/vn';
 import { listApprovalRecords } from '../approvals';
+import { lineAccountIssues } from '../lineAccount';
 import { Any, closeAll, Company, JE, make, PI } from './vatCompany287';
 
 const DAY = '2026-08-05';
@@ -148,6 +149,18 @@ test('381: which accounts, and each refusal by its code', async (t) => {
     at('LINE_ACCOUNT_STOCK_ITEM')
   );
   t.equal(await tried({ account: null }), null, 'null: the item’s');
+  t.deepEqual(
+    (
+      await lineAccountIssues(c.fyo, {
+        schemaName: PI,
+        items: [line({ account: '2111' })],
+        onDraft: [],
+        receipt: 'PREC-1001',
+      })
+    ).map((i) => [i.field, i.code]),
+    at('LINE_ACCOUNT_FROM_RECEIPT'),
+    'a bill made from a receipt'
+  );
 
   // An account of the company's own, without a number, and one numbered so
   // that is no asset.
@@ -167,6 +180,8 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   const van = await own('Xe tải', group.parentAccount);
   const bill = await c.bill({ items: [line({ account: van, tax: TSCD })] });
   t.deepEqual(await linesOf(c, bill.name), [van], 'without a number');
+  const onVan = await c.bill({ items: [line({ account: van })] });
+  t.deepEqual(onVan.fixedAssetLines.on1331, [TSCD], 'its VAT is an asset’s');
   const cost = (await c.doc('Account', c.acc('6422'))) as Any;
   const odd = await own('2119 Chi phí', cost.parentAccount, {
     accountNumber: '2119',
@@ -247,6 +262,10 @@ test('381: an update sets, moves and clears it; the approval goes stale', async 
   await c.write('request_approval', { schemaName: PI, name: d.name });
   const moved = await update(c, d.name, [line({ account: '2412' })]);
   t.equal(moved.approvalsInvalidated.length, 1, 'by the account alone');
+  t.notOk(
+    /create_fixed_asset/.test(moved.fixedAssetLines.message),
+    'work in progress isn’t in the register yet'
+  );
   t.deepEqual(
     (await listApprovalRecords(c.fyo, { schemaName: PI, name: d.name })).length,
     1
