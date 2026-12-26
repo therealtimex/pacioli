@@ -58,12 +58,12 @@ function wayBack(fyo: Fyo, left: Money, above: Money): PageWords {
 
 /**
  * On a return's own approval (finding of 26 December 2026): what it leaves
- * booked too much, before it posts. `handled`: entries by hand had already
- * corrected some of the months, so what is left to do is only known after.
+ * booked too much, before it posts. The way back is given only where it is
+ * `sure`; otherwise only that it will be known after.
  */
 export function returnToComeWords(
   fyo: Fyo,
-  x: { schedule: string; booked: Money; left: Money; handled: boolean }
+  x: { schedule: string; booked: Money; left: Money; sure: boolean }
 ): PageWords {
   const above = x.booked.sub(x.left);
   const way = wayBack(fyo, x.left, above);
@@ -94,19 +94,19 @@ export function returnToComeWords(
   ];
   return {
     en: `Once this return posts, ${bookedEn}. ${
-      x.handled
-        ? 'Part of this was already corrected by hand: “Prepaid and deferred” then says what is still to correct.'
-        : `After that, c${way.en}`
+      x.sure
+        ? `After that, c${way.en}`
+        : 'After that, “Prepaid and deferred” says what is still to correct, if anything.'
     }`,
     vi: `Khi chứng từ trả lại này được ghi sổ, ${bookedVi}. ${
-      x.handled
-        ? 'Một phần số này đã được điều chỉnh bằng bút toán riêng: sau đó trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì.'
-        : `Sau đó, h${way.vi}`
+      x.sure
+        ? `Sau đó, h${way.vi}`
+        : 'Sau đó, trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì không.'
     }`,
     pl: `Gdy ten zwrot zostanie zaksięgowany, ${bookedPl}. ${
-      x.handled
-        ? 'Część tego skorygowano już osobnym zapisem: strona „Rozliczenia międzyokresowe” pokaże wtedy, co jeszcze trzeba skorygować.'
-        : `Potem a${way.pl}`
+      x.sure
+        ? `Potem a${way.pl}`
+        : 'Potem strona „Rozliczenia międzyokresowe” pokaże, czy i co jeszcze trzeba skorygować.'
     }`,
   };
 }
