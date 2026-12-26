@@ -14918,6 +14918,10 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   );
   let again: { batch?: { id: string } | null } = {};
   try {
+    // The page shows the button once it has read its session.
+    await until33(
+      () => sp33.byTest('till-session-request-again').length > 0
+    );
     const offered33 = sp33.byTest('till-session-request-again').length;
     // Not awaited: the page waits, blocked, until Try again answers.
     void (
@@ -14931,8 +14935,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       sp33.byTest('till-retry')[0]?.props.onClick as (e: unknown) => unknown
     )?.({});
     // The real close route answers: until the page names the new batch.
-    for (let i = 0; i < 100 && !sp33.byTest('till-session-asked').length; i++)
-      await new Promise((r) => setTimeout(r, 50));
+    await until33(() => sp33.byTest('till-session-asked').length > 0);
     const asked33 = sp33
       .byTest('till-session-asked')
       .map((n) => textOf(n))
@@ -30657,7 +30660,13 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     ];
     const writtenAtSignIn = written.length;
     await submit(allNodes(signin.root).find((n) => n.tag === 'form'));
-    await until(() => ses.session.token === tok);
+    // The page moves on, and the sign-in is kept, a moment after the token.
+    await until(
+      () =>
+        ses.session.token === tok &&
+        written.length > writtenAtSignIn &&
+        !String(signin.route().fullPath).startsWith('/signin')
+    );
     const landed = String(signin.route().fullPath);
     signin.unmount();
     const signedIn = [
