@@ -77,7 +77,7 @@ Do it only when the document, the Human or their accountant says that the cost i
 - **Was part of it already spread by hand?** Then don't make a schedule for the whole bill: it would draft those months again. Bring in what is left: `openingDate` (the last month end that is done), `total` = what is left on `242` for it, `months` = the months left, and the bill as the source, so that each month's approval names it and who approved it.
 - **A month that is closed** gets no draft: the first open month takes what is still due. A month before the bill's own gets none either: the bill's month takes it.
 - **Months of an earlier year.** If that year is closed, or ended before the bill's date, `create_allocation_schedule` refuses and says how much it is: the Human asks the accountant. Small enough for this year: `earlierYear: "thisYear"`. If not, the accountant books it (a closed year: debit `4211`, credit `242`; a year that is open but ended before the bill: in that year debit the cost, credit `335`, and in the bill's month debit `335`, credit `242`), and the schedule is made for the rest, with the same bill as the source and the `total`, `months` and `startMonth` that the refusal gives. If that year is still open, draft its last month before January.
-- `get_allocation_schedules { asOf }` (a date, always needed) names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
+- `get_allocation_schedules { asOf }` (a date, always needed: today, unless the owner asks about another day) names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
 
 ### 4a. Income paid ahead (3387), monthly
 

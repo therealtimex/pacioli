@@ -695,10 +695,17 @@ async function refuseUnknownItems(
     'ITEM_UNKNOWN',
     `There ${one ? 'is no item' : 'are no items'} named ${quotedList(
       unknown
-    )}. Check the exact ${one ? 'name' : 'names'}${
+    )}. ${
       actor
-        ? `, or ask the owner to add ${one ? 'it' : 'them'}`
-        : '; your agent adds an item with create_item'
+        ? `Check the exact ${one ? 'name' : 'names'}, or ask the owner to add ${
+            one ? 'it' : 'them'
+          }`
+        : // An item added beside a renamed one would take the sale.
+          `${
+            one
+              ? 'It may have been renamed: use its name as it is now. Add it'
+              : 'They may have been renamed: use their names as they are now. Add one'
+          } with create_item only if the owner says that it is new, with the account and tax they give`
     }. Nothing was recorded.`,
     { field: 'lines', items: unknown }
   );

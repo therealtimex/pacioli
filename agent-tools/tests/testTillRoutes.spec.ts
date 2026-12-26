@@ -488,10 +488,15 @@ function harness(fyo: Fyo) {
       );
       t.equal(
         unknown.payload.error,
-        'There are no items named "No such cake" and "No such tea". Check the exact names; your agent adds an item with create_item. Nothing was recorded.',
+        'There are no items named "No such cake" and "No such tea". They may have been renamed: use their names as they are now. Add one with create_item only if the owner says that it is new, with the account and tax they give. Nothing was recorded.',
         `${what}: the words`
       );
     }
+    t.equal(
+      (await h.till([s, 'price'], ticket('No such cake'))).payload.error,
+      'There is no item named "No such cake". It may have been renamed: use its name as it is now. Add it with create_item only if the owner says that it is new, with the account and tax they give. Nothing was recorded.',
+      'one name'
+    );
     const asked = await priceSale(fyo, s, ticket('No such cake'), {
       login: 'fay',
       fullName: 'Fay',

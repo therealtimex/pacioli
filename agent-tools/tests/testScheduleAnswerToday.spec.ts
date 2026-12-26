@@ -12,6 +12,7 @@ import { pinClock } from 'tests/pinClock';
 import { approvalsPostingGate } from '../postingGate';
 import { allocationCompany } from './allocationCompany';
 import { Any } from './fa3Company';
+import { returnsCompany } from './returnsCompany';
 
 pinClock('2026-12-20T10:00:00+07:00');
 
@@ -108,6 +109,27 @@ inCompany(
     await asListed(t, c, answer);
   }
 );
+
+test('one that takes over after a return dated later: as at the return', async (t) => {
+  pinClock('2026-12-20T10:00:00+07:00');
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const c = await returnsCompany(fyo, false);
+  const bill = await c.invoice('2026-03-05', 6);
+  await c.plan('OLD', bill, { total: '3000000' });
+  await c.giveBack(bill, '2026-12-28', 2);
+  const answer = await c.plan('NEW', bill, {
+    total: '4000000',
+    startMonth: '2026-12',
+  });
+  t.equal(answer?.asOf, '2026-12-28', 'the list has it from then');
+  const { asOf, ...schedule } = answer;
+  const { schedules } = await c.at(asOf);
+  t.deepEqual(
+    schedules.filter((s: Any) => s.schedule === 'NEW'),
+    [schedule]
+  );
+  await fyo.close();
+});
 
 test('restore the token', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
