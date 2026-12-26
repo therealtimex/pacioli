@@ -67,6 +67,10 @@ import {
   vatCutRows,
   vatPercentAfterCut,
 } from './householdVatCut';
+import {
+  LEFTOVER_HOUSEHOLD_WORDS,
+  leftoversInReport,
+} from './leftoverDiscounts';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
 
@@ -532,6 +536,13 @@ export const listWords = (xs: HouseholdWords[], by = ', '): HouseholdWords => ({
 
 export const amountText = (m: Money) => householdAmountWords(moneyToString(m));
 
+export interface HouseholdTaxNoteView {
+  key: HouseholdTaxNote;
+  words: HouseholdWords;
+  /** Issue 388: the sales that `leftoverDiscounts` is about. */
+  invoices?: string[];
+}
+
 export type HouseholdTaxNote =
   // #136 (task hh4): the income method's provisional PIT, ND398's 30 %.
   | 'provisionalOnIncome'
@@ -562,6 +573,8 @@ export type HouseholdTaxNote =
   | 'vatCutPartDates'
   | 'vatCutOtherKind'
   | 'mealsExempt'
+  // Issue 388.
+  | 'leftoverDiscounts'
   | 'pitOnIncome'
   | 'notSubject';
 
@@ -832,7 +845,7 @@ export async function householdTax(
     !hasNoLine &&
     !groups.some((g) => g.vat === null && Number(g.revenueYearToDate) !== 0);
 
-  const notes: { key: HouseholdTaxNote; words: HouseholdWords }[] = [];
+  const notes: HouseholdTaxNoteView[] = [];
   const note = (
     key: HouseholdTaxNote,
     vars: Record<string, string | HouseholdWords> = {}
@@ -1002,6 +1015,19 @@ export async function householdTax(
     )
   )
     note('mealsExempt');
+  // The tax is worked out from the year's revenue so far.
+  const leftover = await leftoversInReport(
+    fyo,
+    { fromDate: yearStart, toDate },
+    ['SalesInvoice'],
+    'inTaxReports'
+  );
+  if (leftover.length)
+    notes.push({
+      key: 'leftoverDiscounts',
+      words: LEFTOVER_HOUSEHOLD_WORDS,
+      invoices: leftover,
+    });
   if (reduction && !pitTotal.isZero()) {
     if (lostInPeriod)
       note('reductionLost', {

@@ -223,8 +223,10 @@ interface CheckLine {
 }
 
 interface Note {
-  key: HouseholdReturnNote;
+  /** Issue 388's is the tax's own, with its invoices. */
+  key: HouseholdReturnNote | 'leftoverDiscounts';
   words: HouseholdWords;
+  invoices?: string[];
 }
 
 const W = HOUSEHOLD_RETURN_WORDS;
@@ -444,9 +446,14 @@ export async function householdReturn(
       n.key === 'vatCutDropped' ||
       n.key === 'vatCutPartDates' ||
       n.key === 'vatCutOtherKind' ||
-      n.key === 'mealsExempt'
+      n.key === 'mealsExempt' ||
+      n.key === 'leftoverDiscounts'
     )
-      notes.push({ key: n.key, words: n.words });
+      notes.push({
+        key: n.key,
+        words: n.words,
+        ...(n.invoices ? { invoices: n.invoices } : {}),
+      });
   // Task vn12 (#188): [14] is after the cut, nothing of it in [19].
   if (tax.vatCut && Number(tax.vatCut.cut) !== 0)
     notes.push(note('vatCutColumn'));

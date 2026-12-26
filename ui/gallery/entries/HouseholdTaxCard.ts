@@ -12,6 +12,7 @@ import {
   TAX_CARD_INCOME,
   TAX_CARD_INCOME_Q4,
   TAX_CARD_INCOME_UNDER,
+  TAX_CARD_LEFTOVER,
   TAX_CARD_MUST_SWITCH,
   TAX_CARD_MUST_SWITCH_NO_GROUP,
   TAX_CARD_NO_CUT,
@@ -211,6 +212,13 @@ export default defineEntry({
       label:
         'Issue 188: the books hold less than was entered: the full rate again, with how much and why',
       render: () => card(TAX_CARD_VAT_CUT_DROPPED),
+    },
+    {
+      id: 'leftover',
+      kind: 'other',
+      label:
+        'Issue 388: sales from Frappe Books whose shares of the lines of business are wrong',
+      render: () => card(TAX_CARD_LEFTOVER),
     },
     {
       id: 'must-switch',

@@ -54,6 +54,7 @@ import {
   openedTakesFocus,
 } from '../lib/householdReturns';
 import HouseholdCited from './HouseholdCited.vue';
+import LeftoverInvoices from './LeftoverInvoices.vue';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
@@ -251,6 +252,8 @@ const cut = computed(() =>
 const reductionLost = computed(() => note('reductionLost'));
 /** issue 188: the owner's amount is more than the books hold now. */
 const cutDropped = computed(() => note('vatCutDropped'));
+/** Issue 388: sales whose shares of the lines of business are wrong. */
+const leftover = computed(() => note('leftoverDiscounts'));
 const CUT_COLUMNS = [
   'cutRevenue',
   'cutPercent',
@@ -696,6 +699,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               >
             </template>
           </Notice>
+
+          <LeftoverInvoices
+            v-if="leftover"
+            :words="w(leftover.words)"
+            schema-name="SalesInvoice"
+            :invoices="leftover.invoices ?? []"
+          />
 
           <Notice
             v-for="n in aboveNotes"

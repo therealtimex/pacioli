@@ -3372,6 +3372,10 @@ export default language({
       'Các phiên bản Pacioli trước đã tính sai các hóa đơn bán này trong tờ khai: {netBefore} chưa thuế và {vatBefore} thuế GTGT. Nay là {net} và {vat}. Nếu bạn đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển kỳ sau ở chỉ tiêu [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Các phiên bản Pacioli trước đã ghi một phần của các hóa đơn bán này vào sai chỉ tiêu trong tờ khai. Tổng số không đổi: {net} chưa thuế và {vat} thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này, hãy so từng chỉ tiêu với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không.',
+    'vatReturn.issue.LEFTOVER_DISCOUNT':
+      'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không, nên các chỉ tiêu ở trên có thể sai. Tờ khai này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp. Nếu đã nộp tờ khai của kỳ này, cũng hãy cho kế toán xem.',
+    'vatReturn.issue.BILLS_LEFTOVER_DISCOUNT':
+      'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không, nên các chỉ tiêu ở trên có thể sai. Tờ khai này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp. Nếu đã nộp tờ khai của kỳ này, cũng hãy cho kế toán xem.',
     'vatReturn.issue.TAX_PUT_BACK':
       'Chủ doanh nghiệp đã khôi phục thuế trên các hóa đơn này về nội dung đã duyệt. Một phiên bản Pacioli trước đây đã thay đổi thuế sau khi ghi sổ, nên trước đó tờ khai này hiện số liệu khác. Nếu đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển sang kỳ sau ở [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
@@ -5952,6 +5956,8 @@ export default language({
     'vat.kind.purchase': 'Mua vào',
     'vat.emptySales': 'Không có hóa đơn bán ra từ {from} đến {to}',
     'vat.emptyPurchase': 'Không có hóa đơn mua vào từ {from} đến {to}',
+    'vat.leftover':
+      'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không. Bảng kê này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp tờ khai, và cả khi đã nộp rồi.',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
     'vat.inCostAll': 'Công ty không được khấu trừ khoản thuế GTGT này. Thuế đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostSome': 'Công ty không được khấu trừ {amount} trong số thuế GTGT này. Khoản đó đã tính vào chi phí hoặc giá gốc.',

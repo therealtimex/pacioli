@@ -27,6 +27,7 @@ import {
 import type { MovedLine, StoredTerms } from './approvedLines';
 import { chargedNets } from './chargedNets';
 import type { Invoice } from './Invoice';
+import { leftoverRefusal, takesAmount } from './leftoverDiscount';
 import type { LinkedEntries, LinkedEntry, NotCounted } from './linkedEntries';
 import { allTogether, returnOverLimit } from './returnLimit';
 
@@ -48,6 +49,9 @@ export class PaidAsApprovedError extends MovedLinesError {}
 /** A return of all that is left that doesn't come to the invoice's total. */
 export class ReturnNotExactError extends ValidationError {}
 
+/** Issue 388: it would go by a discount that was never charged. */
+export class LeftoverDiscountError extends ReturnNotExactError {}
+
 const originalOf = async (ret: Invoice) =>
   (await ret.fyo.doc.getDoc(ret.schemaName, ret.returnAgainst)) as Invoice;
 
@@ -55,6 +59,25 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
   if (!ret.isReturn || !ret.returnAgainst || ret.keepsStoredAmounts) return;
   const original = await originalOf(ret);
   if (!original.submitted) return;
+  await assertAsMoved(ret, original);
+  await assertNoLeftover(ret, original);
+}
+
+/**
+ * Issue 388: after issue 384's, which says who puts a line back. Not for one
+ * the till has paid out: it posts as it is. Nor for all that is left: its sum
+ * is what the invoice still has.
+ */
+async function assertNoLeftover(ret: Invoice, original: Invoice) {
+  if (!original.items?.some(takesAmount) || (await isPaidOut(ret))) return;
+  const moved = await movedInvoice(original);
+  if (moved && typeof moved === 'object' && moved.money) return;
+  if (await allTogether(ret, original)) return;
+  const words = await leftoverRefusal(ret, original);
+  if (words) throw new LeftoverDiscountError(words);
+}
+
+async function assertAsMoved(ret: Invoice, original: Invoice): Promise<void> {
   // The till checks a return before it pays it out. One that an earlier
   // version paid out by the changed lines posts as it is, or its session
   // would never close; the approval says what was charged (returnNote.ts).

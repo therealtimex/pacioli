@@ -1228,6 +1228,21 @@ export const TAX_CARD_VAT_CUT: HouseholdTaxCard = {
 };
 
 /** issue 188: the books now hold less than was entered: the full rate. */
+/** Issue 388: the server's words (agent-tools/leftoverDiscounts.ts), copied. */
+export const LEFTOVER_SALES = {
+  key: 'leftoverDiscounts' as const,
+  words: {
+    en: "On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice's total is right, but how it is split between your lines of business isn't, so the tax here can be wrong. Show this to your accountant before you file, and also if you have filed already.",
+    vi: 'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng phần chia cho từng ngành nghề thì không, nên số thuế ở đây có thể sai. Hãy cho kế toán xem trước khi nộp tờ khai, và cả khi đã nộp rồi.',
+    pl: 'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury jest prawidłowa, ale jej podział na rodzaje działalności już nie, więc podatek może tu być błędny. Pokaż to księgowemu przed złożeniem deklaracji, a także jeśli jest już złożona.',
+  },
+  invoices: ['SINV-1004', 'SINV-1017', 'SINV-1021'],
+};
+export const TAX_CARD_LEFTOVER: HouseholdTaxCard = {
+  ...TAX_CARD_OWN,
+  tax: { ...own, notes: [...own.notes, LEFTOVER_SALES] },
+};
+
 export const TAX_CARD_VAT_CUT_DROPPED: HouseholdTaxCard = {
   ...TAX_CARD_VAT_CUT,
   tax: {

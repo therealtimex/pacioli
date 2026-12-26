@@ -26,6 +26,7 @@ import {
   VatVndMissingError,
 } from 'reports/vn/vatInvoiceList';
 import { AgentToolError, fieldError } from '../errors';
+import { LEFTOVER_NOTE, leftoversInReport } from '../leftoverDiscounts';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -223,9 +224,18 @@ export const getVatInvoiceListTool: ReadTool = {
     );
     // Issue 258: 8 % invoices dated after the rate ended, by name.
     const afterCut = await vatCutListed(ctx.fyo, args.kind, list.rows);
-    const cut = afterCut.length
-      ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
-      : {};
+    // Issue 388: invoices whose sums at each rate are wrong, by name.
+    const leftover = await leftoversInReport(ctx.fyo, args, [
+      args.kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice',
+    ]);
+    const cut = {
+      ...(afterCut.length
+        ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
+        : {}),
+      ...(leftover.length
+        ? { leftoverDiscounts: { note: LEFTOVER_NOTE, invoices: leftover } }
+        : {}),
+    };
     if (args.format !== 'csv') {
       return {
         ...list,

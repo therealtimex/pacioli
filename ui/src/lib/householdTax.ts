@@ -71,6 +71,8 @@ export type TaxNoteKey =
   | 'reduction398'
   | 'reductionLost'
   | 'reductionNone10bn'
+  // Issue 388: sales with a discount that was never charged.
+  | 'leftoverDiscounts'
   | 'mustSwitch';
 
 /** issue 188: one group's revenue the owner entered for one period. */
@@ -194,7 +196,7 @@ export interface HouseholdTax {
     chosen: boolean;
     used: { group: SectorGroup; amount: string }[];
   };
-  notes: { key: TaxNoteKey; words: Words3 }[];
+  notes: { key: TaxNoteKey; words: Words3; invoices?: string[] }[];
 }
 
 export interface TaxSetupGroup {

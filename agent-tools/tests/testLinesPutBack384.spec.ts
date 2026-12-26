@@ -546,7 +546,8 @@ test('a discount on the line that the invoice never gave', async (t) => {
     });
     t.match(
       await s.refusal(part),
-      /nothing was saved/,
+      // Issue 388: with what was charged, and what the line says now.
+      /charged .*100[.,]000.*says .*90[.,]000.*Nothing was saved\.$/,
       'refused, not 90,000 for goods sold at 100,000'
     );
   } finally {

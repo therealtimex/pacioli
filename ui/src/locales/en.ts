@@ -3449,6 +3449,10 @@ export default language({
       'Earlier versions of Pacioli counted these sales wrongly in this return: {netBefore} before tax and {vatBefore} VAT. Now it is {net} and {vat}. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Earlier versions of Pacioli put part of these sales on the wrong lines of this return. The totals are the same: {net} before tax and {vat} VAT. If you have filed this period, compare each line with the return you filed, and ask your accountant whether to correct it.',
+    'vatReturn.issue.LEFTOVER_DISCOUNT':
+      'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not, so the lines above can be wrong. This return changes no figure for it. Show the invoices to your accountant before you file, and also if you have filed this period already.',
+    'vatReturn.issue.BILLS_LEFTOVER_DISCOUNT':
+      'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not, so the lines above can be wrong. This return changes no figure for it. Show the invoices to your accountant before you file, and also if you have filed this period already.',
     'vatReturn.issue.TAX_PUT_BACK':
       'The owner put the tax on these invoices back to what was approved. An earlier version of Pacioli had changed it after they posted, so this return showed other figures before. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
@@ -6084,6 +6088,8 @@ export default language({
     'vat.kind.purchase': 'Purchases (mua vào)',
     'vat.emptySales': 'No sales invoices from {from} to {to}',
     'vat.emptyPurchase': 'No purchase invoices from {from} to {to}',
+    'vat.leftover':
+      'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not. This list changes no figure for it. Show the invoices to your accountant before you file the return, and also if it is filed already.',
     'vat.accounts': 'VAT read from {accounts}',
     'vat.inCostAll': 'This company can’t deduct this VAT. It is in the cost.',
     'vat.inCostSome': 'This company can’t deduct {amount} of this VAT. It is in the cost.',

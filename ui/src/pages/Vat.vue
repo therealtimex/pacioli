@@ -40,6 +40,7 @@ import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
 import VatMethodNote from '../components/VatMethodNote.vue';
+import LeftoverInvoices from '../components/LeftoverInvoices.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -177,6 +178,13 @@ watch([kind, period], () => void vat.load());
         <VatCutInvoices
           v-if="vat.data.value.vatCut"
           :invoices="vat.data.value.vatCut.invoices"
+        />
+        <!-- Issue 388: their sums at each rate are wrong; no figure changes. -->
+        <LeftoverInvoices
+          v-if="vat.data.value.leftoverDiscounts"
+          :words="t('vat.leftover')"
+          :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
+          :invoices="vat.data.value.leftoverDiscounts.invoices"
         />
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">

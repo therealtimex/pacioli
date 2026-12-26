@@ -51,6 +51,7 @@ import {
   type TaxGroupRow,
   type TaxNoteKey,
 } from '../lib/householdTax';
+import LeftoverInvoices from './LeftoverInvoices.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -167,6 +168,10 @@ const cut = computed(() => (tax.value ? reductionRows(tax.value) : null));
 const vatOff = computed(() => (tax.value ? vatCutRows(tax.value) : null));
 const cutDropped = computed(
   () => tax.value?.notes.find((n) => n.key === 'vatCutDropped') ?? null
+);
+/** Issue 388: sales whose shares of the lines of business are wrong. */
+const leftover = computed(
+  () => tax.value?.notes.find((n) => n.key === 'leftoverDiscounts') ?? null
 );
 const pitSummary = computed(() => (tax.value ? pitToPay(tax.value) : null));
 const mustSwitch = computed(() => tax.value?.mustSwitch ?? null);
@@ -473,6 +478,13 @@ watch(
         data-test="household-tax-reduction-lost"
         ><WholeText :text="w(reductionLost.words)"
       /></Notice>
+
+      <LeftoverInvoices
+        v-if="leftover"
+        :words="w(leftover.words)"
+        schema-name="SalesInvoice"
+        :invoices="leftover.invoices ?? []"
+      />
 
       <Notice
         v-if="cutDropped"

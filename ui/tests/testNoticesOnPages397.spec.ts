@@ -181,6 +181,8 @@ const VAT_LISTS: Record<string, Said> = {
   vatInCost: [LIST_PAGE, "t('vat.inCostSome'"],
   vatCut: [LIST_PAGE, '<VatCutInvoices'],
   'vatCut.note': [LIST_PAGE, '<VatCutInvoices'],
+  leftoverDiscounts: [LIST_PAGE, "t('vat.leftover')"],
+  'leftoverDiscounts.note': [LIST_PAGE, "t('vat.leftover')"],
   '...vatMethodNotSaved': [LIST_PAGE, '<VatMethodNote'],
 };
 

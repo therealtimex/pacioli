@@ -18,6 +18,8 @@ export type ReturnPeriodKind = 'year' | 'quarter' | 'month';
 export interface ReturnNote {
   key: string;
   words: Words3;
+  /** Issue 388: the sales that `leftoverDiscounts` is about. */
+  invoices?: string[];
 }
 
 export interface ReturnEntry {
@@ -386,7 +388,7 @@ export const NOTE_PLACES = {
   /** Directly above the table: it changes how every figure reads. */
   above: ['crossingSpan', 'crossingSpanAgain', 'backUnder', 'inProgress'],
   /** Warn: the owner must act. */
-  attention: ['noGroup', 'vatCutDropped'],
+  attention: ['leftoverDiscounts', 'noGroup', 'vatCutDropped'],
   /** Under the table. */
   below: [
     'vatCut',

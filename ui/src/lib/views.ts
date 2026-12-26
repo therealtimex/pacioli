@@ -650,6 +650,8 @@ export interface VatListView {
   vatInCost?: { invoices: number; net: string; vat: string };
   /** Issue 258: 8% invoices dated after the rate ended, to check. */
   vatCut?: VatReturn['vatCut'];
+  /** Issue 388: invoices whose sums at each rate are wrong, by name. */
+  leftoverDiscounts?: { note: string; invoices: string[] };
 }
 
 export interface AgentAction {

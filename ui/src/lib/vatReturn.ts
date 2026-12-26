@@ -395,6 +395,9 @@ const SIDE_CODES = [
   'SALES_BESIDE_CHARGE',
   // Issue 384.
   'TAX_PUT_BACK',
+  // Issue 388.
+  'LEFTOVER_DISCOUNT',
+  'BILLS_LEFTOVER_DISCOUNT',
   // Issue 381.
   'BILLS_CAR_LIMIT',
 ];

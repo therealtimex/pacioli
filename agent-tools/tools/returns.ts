@@ -54,7 +54,7 @@ import { RestrictionError } from 'models/baseModels/DonorRestriction/restriction
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { allTogether } from 'models/baseModels/Invoice/returnLimit';
-import { assertLinesAsApproved, chargedFor, MovedLinesError, movedLinesFirst, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
+import { assertLinesAsApproved, chargedFor, LeftoverDiscountError, MovedLinesError, movedLinesFirst, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
 import { othersBack } from 'models/inventory/noteFirst';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
@@ -678,7 +678,7 @@ export const createDraftCreditNote: WriteTool = {
         returnAgainst: invoice.name,
         ...(err instanceof MovedLinesError
           ? { reason: 'RETURN_LINES_CHANGED', canPutBack: err.canPutBack }
-          : { reason: 'RETURN_NOT_EXACT' }),
+          : { reason: err instanceof LeftoverDiscountError ? 'RETURN_LEFTOVER_DISCOUNT' : 'RETURN_NOT_EXACT' }),
       });
     };
     if (before.length) {
@@ -693,6 +693,8 @@ export const createDraftCreditNote: WriteTool = {
           canPutBack: words.canPutBack,
           problems: before,
         });
+      // Issue 388: price rules take the tick off the note's line again.
+      if (!completes) await assertLinesAsApproved(doc as Invoice).catch(ofMoved);
       throw coreChanged(before, 'before saving; nothing was saved');
     }
 

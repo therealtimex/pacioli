@@ -67,6 +67,7 @@ import { addDays, ledgerDateToISO } from '../money';
 import { vatMethodNotSaved } from '../vatMethod';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
+import { LEFTOVER_NOTE, leftoversInReport } from '../leftoverDiscounts';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import {
   EARLIER_PERIOD_CHANGED,
@@ -1491,6 +1492,20 @@ export const getVatReturnTool: ReadTool = {
     // Issue 384: taxes the owner put back to what was approved.
     const putBack = await taxPutBack(fyo, p);
     if (putBack) issues.push(putBack);
+
+    // Issue 388: a discount from Frappe Books that was never charged.
+    for (const [schemaName, code] of [
+      ['SalesInvoice', 'LEFTOVER_DISCOUNT'],
+      ['PurchaseInvoice', 'BILLS_LEFTOVER_DISCOUNT'],
+    ] as const) {
+      const leftover = await leftoversInReport(fyo, p, [schemaName]);
+      if (leftover.length)
+        issues.push({
+          code,
+          invoices: leftover,
+          message: `${namedDocuments(leftover)}: ${LEFTOVER_NOTE}`,
+        });
+    }
 
     // Issue 261 (289, 291): invoices whose tax template puts them on the wrong
     // lines, or on none. Named, never recomputed.
