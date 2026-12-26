@@ -14,6 +14,11 @@ tasks:
   agent: {{HEARTBEAT_AGENT}}
   skills: pacioli
   prompt: Call list_approvals and list_batch_approvals. If anything has waited more than a day, send the Human one short message listing it. Otherwise answer HEARTBEAT_OK. Write nothing.
+- name: findings
+  cron: 30 8 * * 1-5
+  agent: {{HEARTBEAT_AGENT}}
+  skills: pacioli
+  prompt: Call take_new_findings. If it gives a report, call confirm_owner_told with its number, then answer with its message exactly as it is, as your whole answer, with nothing before or after it. If it gives a sentence for notChecked, answer with that sentence. Otherwise answer HEARTBEAT_OK. Send nothing any other way. Request, discard, cancel, approve, post and dismiss nothing.
 - name: sources
   cron: 0 8-18/2 * * 1-5
   agent: {{HEARTBEAT_AGENT}}

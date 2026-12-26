@@ -194,6 +194,13 @@ import { addEquityGroup } from './equityGroup';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setTaxFilingFrequency } from './taxFilingFrequency';
 import {
+  openBefore,
+  setTellOwner,
+  TELL_CHOICES,
+  TELL_LANGUAGES,
+  tellOwnerSettings,
+} from './controls/tellOwnerSetting';
+import {
   nameDistributionEntry,
   withdrawDistributionEntry,
 } from './distributionEntry';
@@ -2424,6 +2431,21 @@ const settingsSpec = s.object({
     })
   ),
   companyContact: s.optional(s.object({ ...contactFields })),
+  // Issue 308: which new control findings the owner's agent tells them of.
+  tellOwner: s.optional(
+    s.object({
+      what: s.enum(
+        TELL_CHOICES,
+        'off, paidTwice (bills and payments that may be there twice) or all (also price rises and manual entries). What is open now is set aside and not told.'
+      ),
+      language: s.optional(
+        s.enum(
+          TELL_LANGUAGES,
+          'The language of the messages; needed the first time.'
+        )
+      ),
+    })
+  ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000 }),
@@ -3719,6 +3741,8 @@ async function handleDrafting(
           ...(await covenantSettings(fyo)),
           // Issue 258: the 8 % VAT rate's end and what is on it (Vietnam).
           ...(await vatCutSettings(fyo)),
+          // Issue 308: which new findings the owner is told of.
+          ...(await tellOwnerSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -3828,6 +3852,14 @@ async function handleDrafting(
       "addEquityGroup: only the owner adds an Equity group to the chart, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  // Issue 308: what the owner is told of is theirs to choose, as a Human.
+  if (input.tellOwner !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "tellOwner: only the owner chooses which new findings they are told of, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
+  const openNow = input.tellOwner && (await openBefore(fyo, input.tellOwner));
   const who = {
     approverId: input.approverId,
     approverKind: input.approverKind,
@@ -4063,6 +4095,11 @@ async function handleDrafting(
       input.taxFilingFrequency === undefined
         ? null
         : await setTaxFilingFrequency(fyo, input.taxFilingFrequency, who);
+    // Issue 308: the morning message.
+    const telling =
+      input.tellOwner && openNow
+        ? await setTellOwner(fyo, input.tellOwner, openNow, who)
+        : null;
     // Issue 258: the 8 % VAT rate's extensions.
     const vatCutSet =
       input.vatCutExtensions === undefined
@@ -4325,6 +4362,7 @@ async function handleDrafting(
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       ...(covenantSet ? { covenantsRequest: covenantSet } : {}),
       ...(equityGroup ? { addEquityGroupRequest: equityGroup } : {}),
+      ...(telling ? { tellOwnerRequest: telling } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -4384,7 +4422,8 @@ async function handleDrafting(
           received?.changed ||
           sgCit?.changed ||
           covenantSet?.changed ||
-          equityGroup?.changed
+          equityGroup?.changed ||
+          telling?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -4443,6 +4482,7 @@ async function handleDrafting(
         sgCit?.actionId ??
         covenantSet?.actionId ??
         equityGroup?.actionId ??
+        telling?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -4499,6 +4539,7 @@ async function handleDrafting(
         sgCit?.actionId,
         covenantSet?.actionId,
         equityGroup?.actionId,
+        telling?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

@@ -52,6 +52,7 @@ export const RECORDED_AS: Record<string, string> = {
   fctDeclareByMonth: 'set_fct_declare_by_month',
   taxFilingFrequency: 'set_tax_filing_frequency',
   vatCutExtensions: 'set_vat_cut_extensions',
+  tellOwner: 'set_tell_owner',
   vatCarLimit: 'set_vat_car_limit',
   fctTaxForPayment: 'set_fct_tax_for_payment',
   goodsPricedApart: 'set_fct_goods_priced_apart',

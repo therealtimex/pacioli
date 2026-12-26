@@ -84,6 +84,7 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
+import TellOwnerRow from '../components/TellOwnerRow.vue';
 
 usePageTitle(() => t('controlFindings.page.title'));
 const route = useRoute();
@@ -414,6 +415,7 @@ const earlier = (f: LogFinding) =>
           : null
       "
     />
+    <TellOwnerRow />
     <section v-if="period" class="space-y-3" aria-labelledby="findings-title">
       <PeriodPicker :from="period.from" :to="period.to" id-base="findings" />
       <StateBlock

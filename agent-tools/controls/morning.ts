@@ -41,22 +41,27 @@ export interface TellOwner {
   language: TellLanguage;
 }
 
-/** What the owner chose; null: nothing (the default, or unreadable). */
-export async function tellOwner(fyo: Fyo): Promise<TellOwner | null> {
+/** What the owner chose; null: nothing. One that can't be read is nothing. */
+export async function readTellOwner(
+  fyo: Fyo
+): Promise<{ tell: TellOwner | null; unreadable: boolean }> {
   const rows = await fyo.db.getSingleValues({
     fieldname: TELL_OWNER,
     parent: ModelNameEnum.SystemSettings,
   });
+  const stored = str(rows[0]?.value);
+  if (!stored) return { tell: null, unreadable: false };
   try {
-    const v = JSON.parse(String(rows[0]?.value ?? '')) as Partial<TellOwner>;
-    return TELL.includes(v.what as Tell) &&
-      (v.language === 'en' || v.language === 'vi')
-      ? (v as TellOwner)
-      : null;
+    const { what, language } = JSON.parse(stored) as Partial<TellOwner>;
+    if (TELL.includes(what as Tell) && (language === 'en' || language === 'vi'))
+      return { tell: { what: what as Tell, language }, unreadable: false };
   } catch {
-    return null;
+    // Said below.
   }
+  return { tell: null, unreadable: true };
 }
+export const tellOwner = async (fyo: Fyo): Promise<TellOwner | null> =>
+  (await readTellOwner(fyo)).tell;
 
 /** The order (finance-architect): what can still cost money comes first. */
 export const LINE = {

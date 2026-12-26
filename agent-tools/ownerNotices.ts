@@ -122,7 +122,8 @@ export function lastReport(
     report: last.report!,
     day: dayOf(fyo, last.givenAt!),
     things: its.length,
-    confirmed: its.every((n) => n.state === 'told'),
+    // Set aside since: nothing of it is waiting any more.
+    confirmed: its.every((n) => n.state !== 'given'),
   };
 }
 
@@ -187,19 +188,17 @@ export async function giveOut(
   return report;
 }
 
-/** What is there when the owner asks to be told: set aside, never told. */
+/** What the caller finds new when the owner asks to be told: never told. */
 export async function setAside(
   fyo: Fyo,
   kind: NoticeKind,
   notices: Map<string, Notice>,
   things: NoticeThing[]
-): Promise<number> {
-  const added = things.filter((t) => !notices.has(t.key));
+): Promise<void> {
   await withDbTransaction(fyo, async () => {
-    for (const thing of added)
+    for (const thing of things)
       await keep(fyo, kind, notices, thing, { state: 'before' });
   });
-  return added.length;
 }
 
 /**
