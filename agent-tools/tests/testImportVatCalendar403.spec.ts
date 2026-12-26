@@ -8,6 +8,7 @@
 import test from 'tape';
 import { parseUnits } from '../decimal';
 import { DONG, ImportVatMonths } from '../finance/tax/importVatMonths';
+import { followImportVat } from '../vat/importVat';
 import { Any, closeAll, company, n } from './taxCalendar393Kit';
 
 const M = 1e6;
@@ -134,7 +135,7 @@ for (const currency of ['VND', 'USD']) {
       },
       usd
         ? { '09': [60, 60, null, 27, null] }
-        : { '09': [27, 27, null, 27, 60] },
+        : { '09': [60, 60, null, 27, 60] },
     ],
     [
       'more VAT at customs than tax, nothing paid',
@@ -144,11 +145,11 @@ for (const currency of ['VND', 'USD']) {
       },
       {
         '08': [20, 20, null, -13, null],
-        '09': usd ? [60, 60, null, 47, null] : [47, 47, null, 47, 60],
+        '09': usd ? [60, 60, null, 47, null] : [60, 60, null, 47, 60],
       },
     ],
     [
-      'and 20 paid: 27, not 14, with the VAT that is still missing',
+      'and 20 paid: 60, or 27 with the VAT that is still missing',
       async (b) => {
         await august(b, 20);
         await b.tax('2026-09-15', 20);
@@ -156,7 +157,7 @@ for (const currency of ['VND', 'USD']) {
       },
       {
         '08': [20, 0, 'shown', -13, null],
-        '09': usd ? [60, 60, null, 27, null] : [47, 47, null, 27, 60],
+        '09': usd ? [60, 60, null, 27, null] : [60, 60, null, 27, 60],
       },
     ],
     [
@@ -179,7 +180,7 @@ for (const currency of ['VND', 'USD']) {
       },
       usd
         ? { '09': [60, 60, null, 60, null] }
-        : { '09': [27, 27, null, 60, 60] },
+        : { '09': [60, 60, null, 60, 60] },
     ],
   ];
   for (const [label, make, want] of cases)
@@ -326,10 +327,13 @@ test('403: taken back after it was deducted', async (t) => {
   let { months, said } = await read(c);
   t.deepEqual(
     months['09'],
-    [0, 0, null, 33, null],
-    'nothing by the return, and 33 is due'
+    [33, 33, null, 33, null],
+    '33 is due, though not by the return'
   );
-  t.ok(said['09'].includes('33000000.00 đồng is to pay'), said['09']);
+  t.equal(
+    said['09'],
+    'This counts that the VAT paid at customs (33312) taken back was on a return filed before. If it was on none, nothing is to pay.'
+  );
   await b.tax('2026-10-15', 33);
   ({ months } = await read(c));
   t.deepEqual(months['09'], [33, 0, 'added', 33, null], 'paid');
@@ -389,6 +393,11 @@ test('403: which payment decides which month', (t) => {
         deductible: x(r.paid ?? r.booked),
         unpaid: x(r.unpaid ?? 0),
         unpaidBefore: x(0),
+        back: x(0),
+        careful: {
+          deductible: x(r.paid ?? r.booked),
+          unpaid: x(r.unpaid ?? 0),
+        },
       })
     );
     return all.months.map((m) => [m.filed, m.figure, m.added]);
@@ -525,14 +534,17 @@ test('403: what VAT taken back leaves for the months after it', (t) => {
         deductible: x(booked),
         unpaid: x(0),
         unpaidBefore: x(0),
+        back: x(booked < 0 ? -booked : 0),
+        careful: { deductible: x(booked), unpaid: x(0) },
       });
     add('2026-07', 50, 33);
     add('2026-08', shown, -back);
     return { all, add };
   };
+  const none = { left: x(0), next: x(0), nextCareful: x(0) };
   // A credit of 3 and 5 taken back: a tax of 2, and paid.
   const paid = after(2, -3, 5).all;
-  t.deepEqual(paid.state(), { left: x(0), next: x(0) }, 'nothing is left over');
+  t.deepEqual(paid.state(), none, 'nothing is left over');
   t.equal(paid.lowers(x(0)), x(0), 'and no later [22] is lower');
 
   // A credit of 13 and 8 taken back: the books have 5.
@@ -541,7 +553,7 @@ test('403: what VAT taken back leaves for the months after it', (t) => {
   t.equal(all.lowers(x(-5)), x(3), 'by what there was of it');
   t.equal(all.lowers(x(-20)), x(0), 'and by nothing where there was none');
   add('2026-09', 55, 0, 8);
-  t.deepEqual(all.state(), { left: x(0), next: x(0) }, 'once only');
+  t.deepEqual(all.state(), none, 'once only');
   t.end();
 });
 
@@ -551,10 +563,14 @@ test('403: taken back between two months', async (t) => {
   const b = books(c, 'VND');
   await august(b, 20);
   await b.sale('2026-09-05', 60);
-  t.deepEqual((await read(c)).months['09'].slice(0, 2), [47, 47], '60 less 13');
+  t.deepEqual(
+    (await read(c)).months['09'].slice(0, 2),
+    [60, 60],
+    'or 47, if the 13 are in [43]'
+  );
   await b.entry('2026-09-20', ['33312', 10], ['1331', -10]);
   const one = await read(c);
-  t.deepEqual(one.months['09'].slice(0, 2), [57, 57], '60 less the 3 left');
+  t.deepEqual(one.months['09'].slice(0, 2), [60, 60], 'or 57, with 3 left');
   t.ok(one.vat.ties, JSON.stringify(one.vat));
 
   // Always added: 5 less 20, then 3 of its own less 17 taken back: 1 goes on.
@@ -572,5 +588,294 @@ test('403: taken back between two months', async (t) => {
   t.deepEqual(two.months['08'].slice(0, 2), [0, 0], 'so August owed nothing');
   t.ok(two.vat.ties, JSON.stringify(two.vat));
   await closeAll();
+  t.end();
+});
+
+test('403: the higher amount, and the other one is named', async (t) => {
+  type Step = (b: Books) => Promise<unknown>;
+  // August: 200 on sales, 160 of its own and 33 at customs; filed with it.
+  const start = async (more: Step[]) => {
+    const c = await company('VND');
+    const b = books(c, 'VND');
+    await b.sale('2026-08-10', 200);
+    await c.invoice(false, '2026-08-11', 160 * M);
+    await b.customs('2026-08-12', 33);
+    await b.paidAtCustoms('2026-08-12', 33);
+    await b.tax('2026-09-15', 7);
+    for (const step of more) await step(b);
+    return c;
+  };
+  const back =
+    (date: string, m: number): Step =>
+    (b) =>
+      b.entry(date, ['33312', m], ['1331', -m]);
+  const sold =
+    (date: string, m: number): Step =>
+    (b) =>
+      b.sale(date, m);
+  const at =
+    (date: string, m: number, paid = true): Step =>
+    async (b) => {
+      await b.customs(date, m);
+      if (paid) await b.paidAtCustoms(date, m);
+    };
+  for (const [label, steps, asOf, month, due, other] of [
+    [
+      'taken back in October, and another import in September',
+      [at('2026-09-10', 20), sold('2026-10-05', 103), back('2026-10-20', 33)],
+      '2026-11-10',
+      '10',
+      116,
+      '103000000.00',
+    ],
+    [
+      'taken back while October isn’t paid',
+      [
+        sold('2026-09-05', 1),
+        sold('2026-10-05', 70),
+        sold('2026-11-05', 60),
+        back('2026-11-20', 33),
+      ],
+      '2026-12-10',
+      '11',
+      93,
+      '60000000.00',
+    ],
+    [
+      'taken back while another import isn’t paid at customs',
+      [
+        at('2026-09-10', 40, false),
+        sold('2026-10-05', 100),
+        back('2026-10-20', 33),
+      ],
+      '2026-11-10',
+      '10',
+      133,
+      '100000000.00',
+    ],
+    [
+      'nothing taken back: an import that isn’t paid at customs is in [22]',
+      [at('2026-09-10', 40, false), sold('2026-10-05', 134)],
+      '2026-11-10',
+      '10',
+      134,
+      '94000000.00',
+    ],
+  ] as [string, Step[], string, string, number, string][]) {
+    const c = await start(steps);
+    const r = await c.calendar(asOf);
+    const o = r.of(`vn-vat-2026-${month}`);
+    t.equal((n(o.amount) as number) / M, due, label);
+    t.ok(JSON.stringify(o.ask).includes(other), JSON.stringify(o.ask));
+    t.notOk(
+      JSON.stringify(o.ask).includes('Still open here'),
+      'no earlier month is open at a higher amount'
+    );
+    const vat = r.ties.find((x: Any) => x.queue === 'vn-vat');
+    t.ok(vat.ties, `the ledger agrees: ${JSON.stringify(vat)}`);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('403: a part-paid month stays open when the next is paid exactly', (t) => {
+  const x = (m: number) => parseUnits(String(m * M))!;
+  const all = new ImportVatMonths([
+    { date: '2026-08-20', amount: x(15), within: DONG },
+    { date: '2026-09-20', amount: x(100), within: DONG },
+  ]);
+  const add = (key: string, r: Any) =>
+    all.add({
+      key,
+      to: `${key}-28`,
+      shown: x(r.shown),
+      in22: x(0),
+      lowered: x(0),
+      booked: x(r.booked),
+      deductible: x(r.booked),
+      unpaid: x(0),
+      unpaidBefore: x(0),
+      back: x(0),
+      careful: { deductible: x(r.careful ?? r.booked), unpaid: x(0) },
+    });
+  // 29, or a credit of 4 that goes on: it isn't known which import went back.
+  add('2026-07', { shown: 19, booked: 23, careful: -10 });
+  add('2026-08', { shown: 104, booked: 0 });
+  const [july, august] = all.months;
+  t.deepEqual([august.filed, august.figure], ['added', x(100)]);
+  t.deepEqual([july.filed, july.figure], [null, x(29)], 'July isn’t settled');
+  t.end();
+});
+
+test('403: an earlier month that is open at the higher amount is named', async (t) => {
+  const c = await company('VND');
+  const b = books(c, 'VND');
+  await august(b, 50);
+  await b.sale('2026-09-05', 60);
+  await b.sale('2026-10-05', 70);
+  const open = async () => {
+    const r = await c.calendar('2026-11-10');
+    const at = (key: string) =>
+      ((r.of(`vn-vat-${key}`)?.ask ?? []) as string[]).filter((x) =>
+        x.startsWith('Still open here')
+      );
+    return [at('2026-09'), at('2026-10')];
+  };
+  t.deepEqual(await open(), [[], []], 'not where nothing goes by it');
+  await b.entry('2026-10-20', ['33312', 33], ['1331', -33]);
+  t.deepEqual(await open(), [
+    [],
+    [
+      'Still open here at the higher amount: 2026-08 with 50000000.00 đồng. The amount for 2026-10 goes by that. If less was to pay on a return filed for an earlier month, as much more can be to pay for 2026-10: pay the oldest month first, by [40] of the return filed for it, and read the calendar again.',
+    ],
+  ]);
+  await b.tax('2026-09-15', 17);
+  t.deepEqual(await open(), [[], []], 'nor once a payment has decided');
+  const d = await company('VND');
+  const e = books(d, 'VND');
+  await august(e, 50);
+  await e.tax('2026-09-15', 50);
+  await e.sale('2026-10-05', 70);
+  await e.entry('2026-10-20', ['33312', 33], ['1331', -33]);
+  const october = (await d.calendar('2026-11-10')).of('vn-vat-2026-10');
+  t.notOk(
+    JSON.stringify(october).includes('Still open here'),
+    'nor one that was paid at the higher amount'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('403: taken back from the credit of an earlier return', async (t) => {
+  // August is filed with its 33; September has a credit of 50 of its own.
+  for (const [label, july, back, paid, want] of [
+    ['33', 0, 33, 7, { '10': [103, 103, 103], '11': [60, 60, 60] }],
+    // As much as July's tax, which isn't paid: only then the books agree.
+    ['10', 10, 10, 7, { '10': [80, 80, 80], '11': [60, 60, 60] }],
+    ['33', 33, 33, 7, { '10': [103, 103, 103], '11': [60, 60, 60] }],
+  ] as [string, number, number, number, Any][]) {
+    const c = await company('VND');
+    const b = books(c, 'VND');
+    if (july) await b.sale('2026-07-10', july);
+    await b.sale('2026-08-10', 200);
+    await c.invoice(false, '2026-08-11', 160 * M);
+    await b.customs('2026-08-12', 33);
+    await b.paidAtCustoms('2026-08-12', 33);
+    await b.tax('2026-09-15', paid);
+    await c.invoice(false, '2026-09-20', 50 * M);
+    await b.sale('2026-10-02', 120);
+    await b.entry('2026-10-05', ['33312', back], ['1331', -back]);
+    const at = async (asOf: string, month: string) => {
+      const r = await c.calendar(asOf);
+      const o = r.of(`vn-vat-2026-${month}`);
+      const tie = r.ties.find((x: Any) => x.queue === 'vn-vat');
+      t.ok(tie.ties, `${asOf}: ${JSON.stringify(tie)}`);
+      const amount = n(o.amount) as number;
+      return [
+        amount,
+        o.importVat ? n(o.importVat.byTheReturn) : amount,
+        o.importVat ? n(o.importVat.withIt) : amount,
+      ].map((x) => (x as number) / M);
+    };
+    const name = `${label} back, ${july} of July unpaid`;
+    t.deepEqual(await at('2026-10-25', '10'), want['10'], `${name}: running`);
+    t.deepEqual(await at('2026-11-10', '10'), want['10'], `${name}: ended`);
+    await b.sale('2026-11-02', 60);
+    t.deepEqual(await at('2026-12-10', '11'), want['11'], `${name}: the next`);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('403: the amount in between, and paid as the highest', async (t) => {
+  const c = await company('VND');
+  const b = books(c, 'VND');
+  await august(b, 50);
+  await b.tax('2026-09-15', 17);
+  await b.customs('2026-09-10', 40);
+  await b.sale('2026-10-05', 100);
+  // The 40 that customs isn't paid for and 10 of August's, or all of August's.
+  await b.entry('2026-10-20', ['33312', 50], ['1331', -50]);
+  const october = async () =>
+    (await c.calendar('2026-11-20')).of('vn-vat-2026-10');
+  let o = await october();
+  t.equal((n(o.amount) as number) / M, 133);
+  t.ok(
+    o.ask.includes(
+      "If customs wasn't paid yet for the VAT that was taken back, 110000000.00 đồng is to pay."
+    ),
+    JSON.stringify(o.ask)
+  );
+  await b.tax('2026-11-15', 133);
+  o = await october();
+  t.deepEqual([o.importVat.paidAs, Number(o.unpaid)], ['added', 0]);
+  await closeAll();
+  t.end();
+});
+
+test('403: which import was taken back', (t) => {
+  const x = (m: number) => parseUnits(String(m))!;
+  type Kind = 'booked' | 'paid' | 'back' | 'refund';
+  const both = (...moves: [string, Kind, number][]) =>
+    [false, true].map((careful) => {
+      const { deductible, open } = followImportVat(
+        moves.map(([date, kind, m], i) => ({
+          name: `JV-${i}`,
+          date: `2026-${date}`,
+          kind,
+          amount: x(m),
+        })),
+        undefined,
+        careful
+      );
+      const sum = (a: { amount: bigint }[]) =>
+        Number(a.reduce((k, y) => k + y.amount, BigInt(0)) / x(1));
+      return [sum(deductible), sum(open)];
+    });
+  const two: [string, Kind, number][] = [
+    ['07-10', 'booked', 33],
+    ['07-11', 'paid', 33],
+    ['08-10', 'booked', 40],
+  ];
+  t.deepEqual(both(...two), [
+    [33, 40],
+    [33, 40],
+  ]);
+  t.deepEqual(
+    both(...two, ['09-20', 'back', 33]),
+    [
+      [33, 7],
+      [0, 40],
+    ],
+    'the unpaid one, or the paid one'
+  );
+  t.deepEqual(
+    both(...two, ['09-20', 'back', 50]),
+    [
+      [23, 0],
+      [0, 23],
+    ],
+    'more than either: both'
+  );
+  t.deepEqual(
+    both(...two, ['09-20', 'back', 33], ['09-25', 'refund', 33])[1],
+    [0, 40],
+    'customs pays it back: nothing goes off twice'
+  );
+  t.deepEqual(
+    both(
+      ...two,
+      ['08-11', 'paid', 40],
+      ['09-20', 'back', 33],
+      ['09-25', 'refund', 33]
+    )[1],
+    [40, 0],
+    'nor off the other one'
+  );
+  t.deepEqual(
+    both(...two, ['09-20', 'back', 33], ['09-25', 'paid', 40])[1],
+    [40, 0],
+    'the other one is paid by its own money'
+  );
   t.end();
 });

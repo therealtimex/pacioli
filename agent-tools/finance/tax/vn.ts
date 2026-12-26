@@ -866,18 +866,26 @@ export async function vietnam(
         parts: ImportVatPart[] | undefined,
         p: { from: string; to: string }
       ) => (parts ?? []).filter((x) => x.date >= p.from && x.date <= p.to);
-      /** Of that VAT in a [22], what the period's entries take back. */
-      const offIn22 = (p: { from: string }, to: string, imported: Units) =>
-        least(
-          above(
-            -sum(
-              inPeriod(imports?.booked, { from: p.from, to }).map(
-                (x) => x.amount
-              )
-            )
-          ),
-          imported
+      /**
+       * A [22] without the VAT on imports that the period's entries take back:
+       * as the return, all of it up to the credit, also what an earlier return
+       * had. That part is more than was in no figure (`lowered`).
+       */
+      const withoutBack = (
+        p: { from: string },
+        to: string,
+        imported: Units,
+        credit: Units
+      ) => {
+        const back = -sum(
+          inPeriod(imports?.booked, { from: p.from, to }).map((x) =>
+            least(x.amount, ZERO)
+          )
         );
+        const off = least(back, above(credit));
+        const ofNew = least(off, imported);
+        return { off, imported: imported - ofNew, lowered: off - ofNew };
+      };
       const paidDong = foreign
         ? await dongFigures(fyo, imports ? ownPayments : [])
         : null;
@@ -896,8 +904,11 @@ export async function vietnam(
         exact.sort((a, b) => a.date.localeCompare(b.date))
       );
       /** Nothing by the return, and still a tax by another figure. */
-      const toSay = (m: { added: Units; without: Units }) =>
-        m.added > ZERO || m.without > ZERO;
+      const toSay = (m: {
+        added: Units;
+        without: Units;
+        addedCareful: Units;
+      }) => m.added > ZERO || m.without > ZERO || m.addedCareful > ZERO;
       type Span = { key: string; from: string; to: string };
       const itemOf = new Map<string, Obligation>();
       /** A period's figures; what a payment decides is due from then on. */
@@ -921,6 +932,17 @@ export async function vietnam(
           unpaidBefore: importsInDong.sum(
             imports.unpaidOn(p.to).filter((x) => x.date < p.from)
           ),
+          back: importsInDong.sum(
+            inPeriod(imports.booked, p)
+              .filter((x) => x.amount < ZERO)
+              .map((x) => ({ ...x, amount: -x.amount }))
+          ),
+          careful: {
+            deductible: importsInDong.sum(
+              inPeriod(imports.careful.deductible, p)
+            ),
+            unpaid: importsInDong.sum(imports.careful.unpaidOn(p.to)),
+          },
         });
         was.set(month, shown);
         if (due !== null)
@@ -1029,8 +1051,8 @@ export async function vietnam(
           // Not the balance alone: a payment beyond what was owed is in it,
           // and is allocated to this period as well (#235 round 4).
           const into = await carriedInto(p.from);
-          const importsOff = offIn22(p, to, into.imported);
-          const v22 = above(into.credit - importsOff);
+          const taken = withoutBack(p, to, into.imported, into.credit);
+          const v22 = above(into.credit - taken.off);
           // Issue 403: the return of a period still running leaves it out.
           const atCustoms = ended
             ? ZERO
@@ -1108,8 +1130,8 @@ export async function vietnam(
               : withImports(
                   p,
                   amount,
-                  into.imported - importsOff,
-                  into.lowered
+                  taken.imported,
+                  into.lowered + taken.lowered
                 );
           if (amount === ZERO && !(month && toSay(month))) continue;
           items.push(
@@ -1181,7 +1203,7 @@ export async function vietnam(
             )
           )
         );
-        const importsOff = foreign ? ZERO : offIn22(p, p.to, imported);
+        const taken = withoutBack(p, p.to, imported, foreign ? ZERO : atFirst);
         const refund = above(
           sum(
             back.map((x, k) =>
@@ -1195,12 +1217,19 @@ export async function vietnam(
         /** The last return's credit; in đồng, where it is known. */
         const before22 = foreign
           ? above(-(dongNet ?? ZERO))
-          : above(atFirst - importsOff);
+          : above(atFirst - taken.off);
         creditsInto.push(before22);
         const credit = above(before22 - refund);
         const beyondCredit = above(refund - before22);
         if (
-          foreign ? credit > ZERO : theirsIn22 || credit !== inBooks || cars.any
+          foreign
+            ? credit > ZERO
+            : theirsIn22 ||
+              credit !== inBooks ||
+              // The return takes that off the books' credit itself: equal here
+              // is chance, as with the same amount of tax unpaid.
+              taken.off > ZERO ||
+              cars.any
         )
           last43 = money(credit);
         const in37 = cars.counted('37', p.from, p.to);
@@ -1288,8 +1317,8 @@ export async function vietnam(
         const month = withImports(
           p,
           amount,
-          foreign ? ZERO : least(imported - importsOff, credit),
-          lowered
+          foreign ? ZERO : least(taken.imported, credit),
+          lowered + taken.lowered
         );
         if (month?.figure != null) prevNet = month.figure;
         if (
@@ -1375,7 +1404,12 @@ export async function vietnam(
         ].sort();
         const noDong = entries.filter((x) => importsInDong.unknown.has(x));
         const ask = [
-          ...importVatAsk(m, months.state(i + 1).left - m.unpaid, money),
+          ...importVatAsk(
+            m,
+            months.state(i + 1).left - m.unpaid,
+            money,
+            months.goesBy(m)
+          ),
           ...(noDong.length
             ? [
                 `The đồng of ${noDong.join(

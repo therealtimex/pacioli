@@ -80,6 +80,8 @@ export interface ImportVat {
   deductible: ImportVatPart[];
   /** Booked and not paid at the end of a day. */
   unpaidOn(day: string): ImportVatPart[];
+  /** The same two, where what is taken back had been paid (issue 403). */
+  careful: Pick<ImportVat, 'deductible' | 'unpaidOn'>;
 }
 
 interface Move {
@@ -98,16 +100,25 @@ interface Open {
   ours: boolean;
 }
 
-/** First in, first paid. Pure: the order is all there is to it. */
+/**
+ * First in, first paid. Pure: the order is all there is to it.
+ *
+ * An entry that takes VAT back doesn't say of which import. Usually the unpaid
+ * ones go first, and what was paid for it is there for another. `careful`: it
+ * was a paid one, and its money pays nothing else. So less can be deducted.
+ */
 export function followImportVat(
   moves: Move[],
-  upTo = '9999-12-31'
+  upTo = '9999-12-31',
+  careful = false
 ): { deductible: ImportVatPart[]; open: Open[] } {
   const deductible: ImportVatPart[] = [];
   const open: Open[] = [];
   const settled: Open[] = [];
   /** Paid before anything was booked for it. */
   let ahead = ZERO;
+  /** Paid for what was taken back: only a refund takes it. */
+  let released = ZERO;
   const settle = (date: string, of: Units) => {
     let left = of;
     while (left > ZERO && open.length) {
@@ -154,16 +165,22 @@ export function followImportVat(
     } else if (m.kind === 'paid') ahead += settle(date, amount);
     else if (m.kind === 'back') {
       const ours = (x: Open) => x.ours;
-      const left = undo(open, amount, ours, () => undefined);
-      undo(settled, left, ours, (x) => {
-        deductible.push({ entry: x.entry, date, amount: -x.amount });
-        // What was paid for it is there for the next.
-        ahead += x.amount;
-      });
+      const unpaid = (of: Units) => undo(open, of, ours, () => undefined);
+      const paid = (of: Units) =>
+        undo(settled, of, ours, (x) => {
+          deductible.push({ entry: x.entry, date, amount: -x.amount });
+          // What was paid for it is there for the next.
+          if (careful) released += x.amount;
+          else ahead += x.amount;
+        });
+      if (careful) unpaid(paid(amount));
+      else paid(unpaid(amount));
       ahead = settle(date, ahead);
     } else {
-      const beyond = least(ahead, amount);
-      ahead -= beyond;
+      const back = least(released, amount);
+      released -= back;
+      const beyond = back + least(ahead, amount - back);
+      ahead -= beyond - back;
       const again: Open[] = [];
       undo(
         settled,
@@ -261,18 +278,18 @@ export async function importVatOf(
       amount: kind === 'back' ? -amount : amount,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  return {
-    booked,
-    deductible: followImportVat(moves, asOf).deductible,
-    unpaidOn: (day) =>
-      followImportVat(moves, day)
+  const by = (careful: boolean) => ({
+    deductible: followImportVat(moves, asOf, careful).deductible,
+    unpaidOn: (day: string) =>
+      followImportVat(moves, day, careful)
         .open.filter((x) => x.ours)
         .map((x) => ({
           entry: x.entry,
           amount: x.amount,
           date: moves.find((m) => m.name === x.entry)?.date ?? day,
         })),
-  };
+  });
+  return { booked, ...by(false), careful: by(true) };
 }
 
 /** Whether a line of the bill has a tax that puts it on the supplier. */

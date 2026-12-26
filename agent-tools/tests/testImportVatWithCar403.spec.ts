@@ -77,7 +77,7 @@ const CASES: [string, (c: Company) => Promise<unknown>, number[]][] = [
         ['1331', -10],
       ]);
     },
-    [57, 60, 0],
+    [57, 70, 0],
   ],
   [
     'and more at customs in October',
