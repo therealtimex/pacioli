@@ -34,7 +34,9 @@ type Any = any;
 const src = path.resolve(__dirname, '../src');
 const g = globalThis as Any;
 const added: string[] = [];
+const own: Record<string, unknown> = {};
 const define = (name: string, value: unknown) => {
+  own[name] = value;
   if (name in g) return;
   Object.defineProperty(g, name, { configurable: true, value });
   added.push(name);
@@ -158,6 +160,13 @@ async function open(
   };
 }
 const PAGE = 'pages/Asking.vue';
+
+// Another spec's, there while this file loaded, goes when that one ends.
+test('310 page: what stands in for the browser', (t) => {
+  for (const [name, value] of Object.entries(own)) define(name, value);
+  t.ok(g.window && g.navigator, 'a window and a navigator');
+  t.end();
+});
 
 test('310 page: the owner’s only', (t) => {
   t.ok(OWNER_PAGES.has('asking'));
