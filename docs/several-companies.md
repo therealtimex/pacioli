@@ -73,12 +73,13 @@ The message names the file and the table. The steps below are for `SalesInvoice`
           where referenceType = '"'SalesInvoice'"' and referenceName in missing) as ledger'
    ```
 
-   If the named table is one of lines, look for their documents instead: a line whose document is still there, and has no lines, is lost.
+   If the named table is one of lines, look for their documents instead: a line whose document is still there may be lost, also when somebody entered lines in it again.
 
    ```sh
    sqlite3 -header -column pacioli.books.db '
-     select name from "SalesInvoice" where name in (select parent from "__SalesInvoiceItem")
-       and name not in (select parent from "SalesInvoiceItem")'
+     select name from "SalesInvoice" where name in (
+       select parent from "__SalesInvoiceItem"
+         where name not in (select name from "SalesInvoiceItem"))'
    ```
 
 4. **Decide.** The rows were deleted by somebody only if **all** of this is so:
