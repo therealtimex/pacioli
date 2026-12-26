@@ -12,6 +12,7 @@
 import type { CompanyContext } from '../agent-tools/companyContext';
 import { runInCompany } from '../agent-tools/companyContext';
 import { runWorker, sweep, WorkerDeps } from '../agent-tools/einvoice/issues';
+import { inOneTurn } from '../agent-tools/invoke';
 import { credentialsFor, providerById } from '../agent-tools/einvoice/registry';
 import { companies, companyById } from './companies';
 import type { Router } from './http';
@@ -29,7 +30,9 @@ function depsFor(company: CompanyContext): WorkerDeps {
   return {
     enqueue: (fn) =>
       router
-        ? router.enqueue(company.id, () => runInCompany(company, fn))
+        ? router.enqueue(company.id, () =>
+            runInCompany(company, () => inOneTurn(fn))
+          )
         : runInCompany(company, fn),
     provider: providerById,
     credentials: () => credentialsFor(company.id),

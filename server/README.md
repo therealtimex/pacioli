@@ -414,6 +414,15 @@ Requests are handled one at a time (one queue) unless a route passes
 `{ concurrent: true }`. fyo has one SQLite connection and a submit is many
 awaits; the queue stops writes and report reads interleaving.
 
+**Every write to an open company holds that company's write queue**
+(`serialized` in `agent-tools/invoke.ts`): one that doesn't is undone when
+another act that runs then is refused, though its caller was told it is done.
+A request that isn't concurrent has it from its start to its end. A concurrent
+route, a timer and the start of the server take it themselves for what they
+write. Tests refuse a write without it (`server/oneQueue.ts`); in use the log
+says so. Only an act of the first company (`main`) may wait for another
+company's queue.
+
 **Filling docs:** `fyo.doc.getNewDoc(schema, data)` does not run the models'
 formulas (item rate, amounts, totals, accounts). Set fields with
 `doc.set(...)` / `doc.append(...)` as the form does (see

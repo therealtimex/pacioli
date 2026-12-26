@@ -4,6 +4,7 @@
 import path from 'path';
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { MAIN_COMPANY, runInCompany } from '../agent-tools/companyContext';
+import { serialized } from '../agent-tools/invoke';
 import {
   mainCompany,
   mainRefusal,
@@ -39,6 +40,7 @@ import {
 } from './companyCopyPlace';
 import { refuseInCopy } from './copyGuard';
 import { startEInvoices, stopEInvoices } from './einvoice';
+import { watchWrites } from './oneQueue';
 import { passkeyGuard } from './passkeyGuard';
 import {
   ApprovalListener,
@@ -97,6 +99,7 @@ export async function startServer(
   }
   const router = new Router();
   registerRoutes(router);
+  watchWrites();
   // Issue 360: with passkeys the owner's key alone loosens nothing.
   router.guardWrites(passkeyGuard(router));
   // Issue 376: a copy that is read only refuses before anything is asked.
@@ -174,7 +177,7 @@ export async function startServer(
         const made = mainCompany().fyo();
         if (made && !mainRefusal() && getCoreInfo().created)
           await runInCompany(mainCompany(), () =>
-            startWithAgentKeyAlways(made)
+            serialized(() => startWithAgentKeyAlways(made))
           );
         // Issue 234: what-if copies not used for the TTL go.
         await expireWhatIfCopies();

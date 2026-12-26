@@ -12,6 +12,7 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { inOneTurn } from '../../agent-tools/invoke';
 import { usable } from '../../agent-tools/passkeyChain';
 import { passkeyRepair, putPasskeysBack } from '../../agent-tools/passkeyCopy';
 import { readPasskeys } from '../../agent-tools/passkeys';
@@ -20,6 +21,8 @@ import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { companies } from '../companies';
 import { PASSKEYS_FILE } from '../rulesMemory';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
 const OWNER = 'main-approver-token-for-passkeys-file-0123456789';
 const AGENT = 'main-agent-token-for-passkeys-file-0123456789ab';
 const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
@@ -46,7 +49,7 @@ async function stop() {
 /** In a company's own context, as a request runs. */
 const within = <T>(id: string, fn: (fyo: Fyo) => Promise<T>) => {
   const c = companies().find((x) => x.id === id)!;
-  return runInCompany(c, () => fn(c.fyo()!));
+  return runInCompany(c, () => inOneTurn(() => fn(c.fyo()!)));
 };
 const names = (file: string) =>
   (
@@ -104,6 +107,27 @@ test('360: each company keeps its passkeys beside its file', async (t) => {
   t.notOk(
     [OWNER, AGENT, code].some((s) => text.includes(s)),
     'no secret'
+  );
+
+  // Issue 401: each page looks into the other company; neither waits for it.
+  const acme = path.join(dir, 'companies', 'acme', 'approver.token');
+  const page = async (key: string) => {
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), 20_000);
+    const res = await fetch(`${running!.url}/api/approvals/passkeys`, {
+      headers: { authorization: `Bearer ${key}` },
+      signal: stop.signal,
+    });
+    clearTimeout(late);
+    return [res.status, ((await res.json()) as Any).sameElsewhere];
+  };
+  t.deepEqual(
+    await Promise.all([OWNER, fs.readFileSync(acme, 'utf8').trim()].map(page)),
+    [
+      [200, false],
+      [200, false],
+    ],
+    'both pages at once'
   );
   await stop();
 });

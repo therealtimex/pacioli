@@ -13,6 +13,7 @@ import type { ApproverWho } from '../../agent-tools/approverHttp';
 import { keyIdFor } from '../../agent-tools/approvals';
 import { companyCopy } from '../../agent-tools/companyCopy';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { inOneTurn } from '../../agent-tools/invoke';
 import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
@@ -69,7 +70,7 @@ test('376: passkeys and the mark', async (t) => {
   });
   const fyo = companyFyo()!;
   const inCompany = <T>(run: () => Promise<T>) =>
-    runInCompany(companyById('main')!, run);
+    runInCompany(companyById('main')!, () => inOneTurn(run));
   const owner = new Person(fyo);
   const phone: Device = (await inCompany(() => owner.first())).device;
   await fyo.db.update('AccountingSettings', { approvalOrigin: ORIGIN });

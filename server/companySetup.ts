@@ -29,6 +29,7 @@ import { setAsideKeptRules } from './rulesMemory';
 import { openCompanyFolders } from './companyFolders';
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { runInCompany } from '../agent-tools/companyContext';
+import { serialized } from '../agent-tools/invoke';
 import { noteApproverKeys } from './approverKeys';
 import { mainCompany } from './companies';
 import {
@@ -362,7 +363,9 @@ export async function createCompanyFromSetup(
     // Issue 363: a new company's agents always need their key.
     const fyo = mainCompany().fyo();
     if (fyo)
-      await runInCompany(mainCompany(), () => startWithAgentKeyAlways(fyo));
+      await runInCompany(mainCompany(), () =>
+        serialized(() => startWithAgentKeyAlways(fyo))
+      );
     return made;
   });
   return { info, created };

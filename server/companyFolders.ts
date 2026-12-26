@@ -17,6 +17,7 @@ import {
   MAIN_COMPANY,
   runInCompany,
 } from '../agent-tools/companyContext';
+import { serialized } from '../agent-tools/invoke';
 import {
   CompanyError,
   companies,
@@ -563,7 +564,9 @@ export async function createCompanyFolder(
     // the next start, so a decision copied in meanwhile can't stand for it.
     await noteCompanyApproverKey(company);
     // Issue 363: a new company's agents always need their key.
-    await runInCompany(company, () => startWithAgentKeyAlways(fyo));
+    await runInCompany(company, () =>
+      serialized(() => startWithAgentKeyAlways(fyo))
+    );
     return { id, fyo, approverToken, agentToken };
   } catch (e) {
     broken.set(id, 'open_failed');

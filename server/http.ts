@@ -25,7 +25,8 @@
  *   concurrent route that reads or writes a company's documents then would see
  *   them, or lose its write. GET /api/session writes who read: that is kept
  *   because it goes through `serialized` (agent-tools/invoke.ts), as every
- *   trial does. A new one has to as well.
+ *   trial does. A new one has to as well; every other request holds that
+ *   queue as a whole (issue 401, server/oneQueue.ts).
  */
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import {
@@ -51,6 +52,7 @@ import { INSTALLATION, recordAgentRefusal } from './agentRefusals';
 import { isArchived } from './companyFolders';
 import { AGENT_TOOLS_PREFIX } from '../agent-tools/http';
 import { AgentToolError, httpStatusFor } from '../agent-tools/errors';
+import { inOneTurn } from '../agent-tools/invoke';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -361,7 +363,9 @@ export class Router {
             ? await run()
             : await this.#enqueue(company.id, run)
           : await runInCompany(company, () =>
-              route.options.concurrent ? run() : this.#enqueue(company.id, run)
+              route.options.concurrent
+                ? run()
+                : this.#enqueue(company.id, () => inOneTurn(run))
             );
       } finally {
         if (counted) inFlight.set(company.id, companyInFlight(company.id) - 1);

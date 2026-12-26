@@ -17,6 +17,7 @@ import test from 'tape';
 import { approvalRules, rulesToConfirm } from '../../agent-tools/approvalRules';
 import type { ApproverWho } from '../../agent-tools/approverHttp';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { inOneTurn } from '../../agent-tools/invoke';
 import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
@@ -58,7 +59,7 @@ async function start(key: string) {
   owner = new Person(companyFyo()!);
 }
 const inCompany = <T>(run: () => Promise<T>) =>
-  runInCompany(companyById('main')!, run);
+  runInCompany(companyById('main')!, () => inOneTurn(run));
 const state = () =>
   inCompany(async () => {
     const s = (await approvalRules(companyFyo()!)) as Any;

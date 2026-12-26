@@ -36,9 +36,11 @@ async function sameElsewhere(own: string | null): Promise<boolean> {
   const here = currentCompanyId();
   for (const company of companies()) {
     if (company.id === here) continue;
+    // Read past its write queue: its own page may be asking this company now,
+    // and each would wait for the other (issue 401).
     const its = await runInCompany(company, async () => {
       const fyo = company.fyo();
-      return fyo ? serialized(async () => (await readPasskeys(fyo)).id) : null;
+      return fyo && (await readPasskeys(fyo)).id;
     });
     if (its === own) return true;
   }

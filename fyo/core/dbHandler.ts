@@ -33,6 +33,9 @@ import { Money } from 'pesa';
 type FieldMap = Record<string, Record<string, Field>>;
 
 export class DatabaseHandler extends DatabaseBase {
+  /** Pacioli (#401): the server's look at every write (server/oneQueue.ts). */
+  static writing: ((fyo: Fyo, what: string) => void) | null = null;
+
   /* eslint-disable @typescript-eslint/no-floating-promises */
   #fyo: Fyo;
   converter: Converter;
@@ -150,6 +153,7 @@ export class DatabaseHandler extends DatabaseBase {
       | undefined;
     // #46: the company it writes to, so a ledger permit issued for another
     // company (several in one process) is refused.
+    DatabaseHandler.writing?.(this.#fyo, `${op} ${schemaName}`);
     model?.guardWrite?.(op, payload, permit, this.#fyo);
   }
 
@@ -375,6 +379,7 @@ export class DatabaseHandler extends DatabaseBase {
 
   /** Pacioli (Spike 06 core-task r3): see models/dbTransaction.ts. */
   async savepoint(name: string): Promise<void> {
+    DatabaseHandler.writing?.(this.#fyo, 'a transaction');
     try {
       await this.#demux.callBespoke('savepoint', name);
     } catch (error) {

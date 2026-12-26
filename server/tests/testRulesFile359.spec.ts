@@ -19,6 +19,7 @@ import {
   saveApprovalRules,
 } from '../../agent-tools/approvalRules';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { inOneTurn } from '../../agent-tools/invoke';
 import { companies } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { confirmRules } from '../credentials';
@@ -69,7 +70,7 @@ const reason = 'synthetic';
 /** In a company's own context, as a request runs. */
 const within = <T>(id: string, fn: (fyo: Any) => Promise<T>) => {
   const c = companies().find((x) => x.id === id)!;
-  return runInCompany(c, () => fn(c.fyo()));
+  return runInCompany(c, () => inOneTurn(() => fn(c.fyo())));
 };
 const save = (id: string, above: string) =>
   within(id, (fyo) =>

@@ -62,6 +62,10 @@ for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
   const books = require('../booksSound') as typeof import('../booksSound');
   books.checkServerCompany(company as never, runTmp);
 };
+// Issue 401: a write outside its company's queue is refused (server/oneQueue.ts).
+(globalThis as Record<symbol, unknown>)[
+  Symbol.for('pacioli.test.refuseUnqueuedWrites')
+] = true;
 /**
  * Brief 10 H4′ (core r107): a company file this run opens is written
  * without an fsync per statement (backend/database/core.ts connect reads

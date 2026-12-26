@@ -70,15 +70,48 @@ export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
-export function serialized<T>(fn: () => Promise<T>): Promise<T> {
+/** A place in a company's write queue, and the one that it was taken in. */
+interface Place {
+  company: string;
+  open: boolean;
+  within: Place | undefined;
+}
+const held = new AsyncLocalStorage<Place>();
+/** Whether this code has the company's write queue. */
+export function hasWriteQueue(company = currentCompanyId()): boolean {
+  for (let p = held.getStore(); p; p = p.within)
+    if (p.open && p.company === company) return true;
+  return false;
+}
+
+/**
+ * The server's look at a wait for one company's queue by who has another's:
+ * the other way round at the same time, both would wait for ever.
+ */
+let waits: ((has: string, wants: string) => void) | null = null;
+export function watchWaits(look: typeof waits): void {
+  waits = look;
+}
+
+export function serialized<T>(work: () => Promise<T>): Promise<T> {
   assertCompanyKnown('A queued write');
   const company = currentCompanyId();
+  const fn = async () => {
+    const place = { company, open: true, within: held.getStore() };
+    try {
+      return await held.run(place, work);
+    } finally {
+      place.open = false;
+    }
+  };
   const turn = turns.getStore();
   if (turn?.open && turn.company === company) {
     const next = turn.last.then(fn, fn);
     turn.last = next.catch(() => undefined);
     return next;
   }
+  const has = held.getStore();
+  if (has?.open && has.company !== company) waits?.(has.company, company);
   const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
   queues.set(
     company,
