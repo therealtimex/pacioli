@@ -198,3 +198,30 @@ test('random histories: once all is billed, each place has its units, none ever 
   );
   t.end();
 });
+
+test('what one return left a place short of, no other settles (issue 404)', (t) => {
+  const [X, Y] = ['x', 'y'];
+  const at = (place: string, units: number, of: string): UnitEvent => ({
+    ...{ kind: 'billedBack', noted: true, place, units, of },
+    ...(place === Y ? { settled: { units: 1, from: SOLD } } : {}),
+  });
+  const its = (...back: UnitEvent[]) => {
+    const { bills } = BillParts.of('MovingAverage', [
+      { kind: 'in', place: Y, units: 8 },
+      { kind: 'in', place: X, units: 4 },
+      bill(4),
+      { ...{ kind: 'out', place: X, units: 3, to: SOLD } },
+      { ...{ kind: 'out', place: Y, units: 4, to: SOLD } },
+      ...back,
+      bill(8),
+    ]);
+    const { stock, gone } = bills[1];
+    return [stock.get(Y)?.units ?? 0, gone.get(SOLD)?.units ?? 0];
+  };
+  // The bill was for 4 of the 8 at y. 1 leaves x with a unit's part that x never
+  // had: that stays without a place. 3 leave y, and take 1 unit's part off those
+  // sold, back onto the 1 that stays.
+  t.deepEqual(its(at(X, 1, 'old'), at(Y, 3, 'new')), [1, 6], 'an older one');
+  t.deepEqual(its(at(X, 1, 'new'), at(Y, 3, 'new')), [1, 6], 'another place');
+  t.end();
+});

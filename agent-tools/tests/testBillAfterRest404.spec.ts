@@ -201,6 +201,63 @@ for (const [what, x] of Object.entries(CASES))
     });
   }
 
+// 8 at one place, 4 of them billed, and 4 at another. 1 went back from there as
+// 0.4.67 posted it, and left that place 1 unit's VAT short. The next return isn't for that:
+// 10,000 of the last bill stay on goods received, not yet invoiced, as before.
+test('right after a return posted before, from another place', async (t) => {
+  const g = (await goods('MovingAverage', 'household')) as Any;
+  const a = await g.item();
+  const receipt = await g.receive(
+    [
+      { item: a, quantity: 8, rate: 100000, location: 'Kho 2' },
+      { item: a, quantity: 4, rate: 100000 },
+    ],
+    '2026-12-01'
+  );
+  const bill = (quantity: number, on: string) =>
+    g.post(
+      'PurchaseInvoice',
+      {
+        ...{ party: 'NCC', date: day(on), account: g.acc('331') },
+        backReference: receipt.name,
+      },
+      [
+        {
+          ...{ item: a, account: g.acc('3389'), rate: 100000 },
+          ...{ tax: VAT, quantity },
+        },
+      ]
+    );
+  const back = (on: string, quantity: number, location: string) =>
+    g.post(
+      'PurchaseReceipt',
+      { party: 'NCC', date: day(on), returnAgainst: receipt.name },
+      [{ item: a, location, quantity: -quantity, rate: 100000 }]
+    );
+  const first = await bill(4, '2026-12-02');
+  await g.ship(a, '2026-12-03', 3);
+  await g.ship(a, '2026-12-03', 4, 'Kho 2');
+  await g.noteOf(first, '2026-12-04', { [a]: 4 });
+  await g.receive([{ item: a, quantity: 20, rate: 100000 }], '2026-12-04');
+  const { of } = AverageRests;
+  AverageRests.of = () => Promise.resolve(null);
+  try {
+    await back('2026-12-05', 1, g.location);
+  } finally {
+    AverageRests.of = of;
+  }
+  await g.ship(a, '2026-12-06', 20);
+  await back('2026-12-07', 3, 'Kho 2');
+  await bill(8, '2026-12-08');
+  const has = await g.balances('1561', '3389', '632');
+  t.deepEqual(
+    [has['1561'], has['3389'], has['632']],
+    [110000, -1990000, 2760000]
+  );
+  t.ok((await stockValueTie(g.fyo, '2026-12-31')).ties, 'the stock ties');
+  t.end();
+});
+
 test('close', async (t) => {
   await closeAll();
   t.end();

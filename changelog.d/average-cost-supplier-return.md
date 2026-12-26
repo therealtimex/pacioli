@@ -6,7 +6,7 @@
   - The approval says what the supplier credits, what the books have, the difference and its account.
   - Beside a return to a supplier, approvals now show what the supplier credits. Until now they showed all that the return posts, which could be more. That changes the amount shown for some returns you have already approved; what they posted stays the same.
   - If the goods were only used, not sold, the difference goes to the account they were used on. If you used them for an asset, have more of them in another warehouse, date the return before the same goods moved again, or name a delivery whose goods had all left, the return can be refused, and Pacioli tells you what to do first.
-  - If the supplier credited goods with a debit note first, they then went back, and a new bill comes for the rest, that bill no longer leaves a part of its VAT or discount on goods received, not yet invoiced. After a return posted before this version it still can, and so it can where the same goods came in at several prices on one receipt.
+  - If the supplier credited goods with a debit note first, they then went back, and a new bill comes for the rest, that bill no longer leaves a part of its VAT or discount on goods received, not yet invoiced. After a return posted before this version it still can, and so it can while the same goods from another receipt, at another price, are in stock.
   - Up to v0.4.67, a return that named a delivery whose goods had all left could post. Now it is refused where it would leave a wrong price: name the delivery that the goods came with.
   - Returns you have already posted stay as they are. First in, first out doesn't change.
   - Once such a return is posted, an older version of Pacioli can't open the company file.

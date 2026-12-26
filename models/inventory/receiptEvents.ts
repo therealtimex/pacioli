@@ -223,6 +223,9 @@ export async function receiptEvents(
       '\u0000'
     );
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
+  const linesOf = new Map<string, number>();
+  for (const e of entries)
+    linesOf.set(restKey(e), (linesOf.get(restKey(e)) ?? 0) + 1);
   for (const e of all) {
     const mark = isAverageRest(e.lots) ? e.lots![0].average : undefined;
     if (e.quantity || !mark) continue;
@@ -234,11 +237,15 @@ export async function receiptEvents(
             costCenter: mark.costCenter ?? null,
             project: mark.project ?? null,
           });
-    const lines = entries.filter((x) => restKey(x) === restKey(e)).length;
+    const lines = linesOf.get(restKey(e)) ?? 0;
     const none = { part: 0, units: 0 };
     rests.set(restKey(e), { value: e.value.float, from, lines, ...none });
   }
-  /** At the return's last line: what its own entry settles (billParts.ts). */
+  /**
+   * At the return's last line: what its own entry settles (billParts.ts). A
+   * line told by its price isn't counted, so a return with one settles nothing
+   * and is read as one without an entry.
+   */
   const settledAt = (e: ValuedEntry, noted: number, billed: number) => {
     const its = rests.get(restKey(e));
     if (!its) return undefined;
@@ -532,6 +539,7 @@ export async function receiptEvents(
           kind: 'billedBack',
           units: noted,
           noted: true,
+          of,
           ...(price === undefined ? {} : { byLine: true, linePrice: price }),
           ...(its ? { at: its } : {}),
           ...from,
@@ -551,6 +559,7 @@ export async function receiptEvents(
         tell(key, {
           kind: 'billedBack',
           units: billed,
+          of,
           ...(price === undefined ? {} : { byLine: true }),
           ...(price === undefined ? {} : { price }),
           ...(isNamed

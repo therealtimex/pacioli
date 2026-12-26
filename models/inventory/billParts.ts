@@ -84,6 +84,8 @@ export type UnitEvent = {
       units: number;
       apart?: boolean;
       noted?: boolean;
+      /** The return's name. */
+      of?: string;
       /** Issue 337: which units of the lot those were. */
       at?: { units: number; behind: number; back?: string }[];
       atOwn?: boolean;
@@ -255,8 +257,13 @@ export class BillParts {
     billed: number;
   }[] = [];
   private day = '';
-  /** At average cost: what a return left a place short of, on no units. */
-  private short = 0;
+  /**
+   * At average cost, by return and place: what it left that place short of, on
+   * no units. A return without a stock entry of its own (issue 404) never
+   * settles it, so nobody else may.
+   */
+  private short = new Map<string, number>();
+  private back = '';
   /** First in, first out, per location: billed, on no units there. */
   private waiting = new Map<string, { day: string; billed: number }[]>();
 
@@ -280,7 +287,8 @@ export class BillParts {
 
   add(e: UnitEvent): PlacedBill | null {
     if (e.freed && this.average) this.free(e.freed);
-    if (e.kind !== 'billedBack' && e.kind !== 'returned') this.short = 0;
+    this.back =
+      e.kind === 'billedBack' || e.kind === 'returned' ? e.of ?? '' : '';
     const placed = e.units > 0 ? this.addUnits(e) : null;
     if (e.kind === 'billedBack' && e.settled) this.settle(e.place, e.settled);
     return placed;
@@ -475,7 +483,12 @@ export class BillParts {
     const left = total(rest.map((r) => r.units));
     for (const r of rest) r.billed += billed / left;
     if (left) this.change(place, 0, billed);
-    else this.short = round(this.short - billed);
+    else this.addShort(place, -billed);
+  }
+
+  private addShort(place: string, billed: number) {
+    const key = JSON.stringify([this.back, place]);
+    this.short.set(key, round((this.short.get(key) ?? 0) + billed));
   }
 
   /**
@@ -490,8 +503,9 @@ export class BillParts {
     if (!this.average) return;
     const there = total(this.at(place).map((r) => r.units * r.billed));
     const here = Math.max(0, Math.min(its.units, -there));
-    let left = this.short + here;
-    this.short = 0;
+    const key = JSON.stringify([this.back, place]);
+    let left = (this.short.get(key) ?? 0) + here;
+    this.short.delete(key);
     const own = this.gone.get(its.from) ?? [];
     for (const outs of [own, [...this.gone.values()].flat()]) {
       const all = total(outs.map((x) => x.billed));
@@ -628,7 +642,7 @@ export class BillParts {
     const left = total(rest.map((r) => r.units));
     const more = mine - total(took.map((r) => r.units * r.billed));
     const billed = left ? more : 0;
-    if (!left) this.short = round(this.short + more);
+    if (!left) this.addShort(place, more);
     for (const r of rest) r.billed -= billed / left;
     this.change(
       place,
