@@ -693,7 +693,9 @@ const ledger = async (fyo: Fyo, name: string) =>
     );
     const back = await returnOf(fyo, a, '2026-04-04', 2);
     t.deepEqual(
-      (await entries(fyo, back.name!)).sort((x, y) => x[0] - y[0]),
+      (await entries(fyo, back.name!)).sort(
+        (x, y) => Number(x[0]) - Number(y[0])
+      ),
       [
         [-2, -2000, a.name!],
         [0, 990, null],
