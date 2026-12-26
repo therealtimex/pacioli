@@ -15,7 +15,8 @@ import { lenderPack } from '../packs/lenderPack';
 import { ownerBrief } from '../packs/ownerBrief';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
-import { dataFontDirs } from './print';
+import { copyFileName } from '../print/copyStamp';
+import { printOptions } from './print';
 
 const briefInput = s.object({
   asOf: s.optional(
@@ -134,10 +135,11 @@ export const printPackTool: ReadTool = {
       taxId,
       today: companyTodaySync(fyo),
     });
-    const rendered = await renderPack(model, { fontDirs: dataFontDirs(fyo) });
+    const made = await printOptions(fyo);
+    const rendered = await renderPack(model, made);
     const buffer = Buffer.from(rendered.bytes);
     return {
-      fileName: model.fileName,
+      fileName: copyFileName(made.copy, model.fileName),
       contentType: 'application/pdf',
       bytes: buffer.length,
       pages: rendered.pages,

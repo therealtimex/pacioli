@@ -1,3 +1,6 @@
+import { copyFileName } from './companyCopy';
+import { session } from './session';
+
 /**
  * Save text as a file in the browser (the statements' CSV). The text comes
  * from the view (`format=csv`); nothing is fetched from anywhere else.
@@ -6,6 +9,8 @@
  * Vietnamese and Polish words as UTF-8. Only the file gets it: what the
  * server answers (an agent reads it) and what the page builds stay as they
  * are.
+ *
+ * Issue 376: from a copy, the file's name begins with which copy it is.
  */
 export function downloadText(
   text: string,
@@ -17,23 +22,29 @@ export function downloadText(
   );
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName;
+  a.download = copyFileName(session.companyCopy, fileName);
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Save bytes as a file (a printed PDF); nothing is kept after the save. */
+/**
+ * Save bytes as a file (a printed PDF); nothing is kept after the save.
+ * `original`: a file somebody attached, given back as it came.
+ */
 export function downloadBytes(
   bytes: Uint8Array,
   fileName: string,
-  type = 'application/pdf'
+  type = 'application/pdf',
+  original = false
 ) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName;
+  a.download = original
+    ? fileName
+    : copyFileName(session.companyCopy, fileName);
   document.body.append(a);
   a.click();
   a.remove();

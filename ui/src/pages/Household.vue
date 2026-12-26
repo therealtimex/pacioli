@@ -60,6 +60,7 @@ import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
 import { focusAfterIfStill } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
+import CopyTag from '../components/CopyTag.vue';
 import Button from '../components/ui/Button.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -404,6 +405,7 @@ async function savePdf(part: HouseholdPart) {
             @click="savePdf(part)"
             >{{ t('household.pdf') }}</Button
           >
+          <CopyTag />
         </template>
         <template #book-alerts="{ part }">
           <Alert v-if="pdfError && pdfError.from === part.from" tone="error">{{

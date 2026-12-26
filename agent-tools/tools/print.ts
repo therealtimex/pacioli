@@ -13,6 +13,7 @@
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import path from 'path';
+import { copyFileName, PrintedCopy, printedCopy } from '../print/copyStamp';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PRINT_LANGUAGES, PrintLanguage } from '../print/language';
 import {
@@ -76,6 +77,14 @@ export function dataFontDirs(fyo: Fyo): string[] {
     : [];
 }
 
+/** How a PDF of this company is made: its fonts, and whether it is a copy. */
+export async function printOptions(
+  fyo: Fyo,
+  fontDirs = dataFontDirs(fyo)
+): Promise<{ fontDirs: string[]; copy: PrintedCopy | null }> {
+  return { fontDirs, copy: await printedCopy(fyo) };
+}
+
 export interface PrintedPdf {
   fileName: string;
   contentType: 'application/pdf';
@@ -113,16 +122,18 @@ export async function printPdf(
     options
   );
   const engine = getPdfEngine();
-  const out = await engine.render(model, { fontDirs });
+  const made = await printOptions(fyo, fontDirs);
+  const out = await engine.render(model, made);
   const buffer = Buffer.from(out.bytes);
   const safe = model.name.replace(/[^A-Za-z0-9._-]+/g, '-');
   // issue 120 SG6b-2: the simplified paper has its own name, the watermark
   // after it ("SINV-1001-simplified-DRAFT.pdf"); the full paper's is as before.
   const paper = model.sgTaxInvoice?.simplified ? '-simplified' : '';
   return {
-    fileName: `${safe}${paper}${
-      model.watermark ? `-${model.watermark}` : ''
-    }.pdf`,
+    fileName: copyFileName(
+      made.copy,
+      `${safe}${paper}${model.watermark ? `-${model.watermark}` : ''}.pdf`
+    ),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,
@@ -187,11 +198,12 @@ export async function tillReceiptPdf(
   fontDirs = dataFontDirs(fyo)
 ): Promise<PrintedReceipt> {
   const model = await tillReceiptModel(fyo, invoice, options);
-  const out = await renderReceipt(model, { fontDirs });
+  const made = await printOptions(fyo, fontDirs);
+  const out = await renderReceipt(model, made);
   const buffer = Buffer.from(out.bytes);
   const safe = model.number.replace(/[^A-Za-z0-9._-]+/g, '-');
   return {
-    fileName: `receipt-${safe}.pdf`,
+    fileName: copyFileName(made.copy, `receipt-${safe}.pdf`),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,
@@ -267,7 +279,8 @@ export async function statementPdf(
       `must be on or after fromDate (${input.fromDate})`
     );
   const model = await statementPrintModel(fyo, input);
-  const out = await renderStatement(model, { fontDirs });
+  const made = await printOptions(fyo, fontDirs);
+  const out = await renderStatement(model, made);
   const buffer = Buffer.from(out.bytes);
   // verifier-2 r22 note 2: diacritics folded first ("Khách Hàng" →
   // "Khach-Hang"), then anything else outside [A-Za-z0-9._-] → "-".
@@ -278,7 +291,10 @@ export async function statementPdf(
     .replace(/Đ/g, 'D')
     .replace(/[^A-Za-z0-9._-]+/g, '-');
   return {
-    fileName: `statement-${safe}-${model.fromDate}-${model.toDate}.pdf`,
+    fileName: copyFileName(
+      made.copy,
+      `statement-${safe}-${model.fromDate}-${model.toDate}.pdf`
+    ),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,

@@ -116,6 +116,7 @@ export async function loadCompany(
       const c = (await tries(() => api.session(token))).company;
       if (!current()) return;
       session.company = kept(c);
+      session.companyCopy = c.companyCopy ?? null;
       if (session.company.timeZone) session.zoneLoading = false;
     } catch {
       /* amounts fall back to 2 decimals; times to the browser's zone */

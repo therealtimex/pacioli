@@ -101,6 +101,7 @@ import type { CovenantSet } from '../lib/covenants';
 import DraftsForRow from './DraftsForRow.vue';
 import BackupsGroup from './BackupsGroup.vue';
 import SettingsAgentGroups from './SettingsAgentGroups.vue';
+import CompanyFileGroup from './CompanyFileGroup.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import type { SettingsView } from '../../../agent-tools/viewTypes';
 import type { Credential } from '../lib/credentials';
@@ -771,6 +772,8 @@ async function readCredentials(tk: string): Promise<Credential[]> {
 async function reloadSettings(): Promise<boolean> {
   return load();
 }
+/** Issue 376: as it was when the page opened. */
+const fileFirst = !!session.companyCopy?.undecided;
 const emit = defineEmits<{
   /** Issue 247: a link's row this company doesn't show (or no such row). */
   (e: 'focus-missed', key: string): void;
@@ -861,6 +864,7 @@ const sections = computed<string[]>(() => {
     'set-stock-title': !!view.value?.stock,
     'set-accounts-title': !!view.value,
     'set-people-title': true,
+    'set-file-title': true,
     'set-backups-title': true,
     'set-log-title': true,
   };
@@ -869,6 +873,7 @@ const sections = computed<string[]>(() => {
 defineExpose({ hasEdits, focusChange, sections });
 async function focusRowFor(key: string) {
   if (key === 'zone') await focusZone();
+  if (key === 'company-file') await focusAfter('#set-file-title');
   if (key === 'tax-group') await focusTaxGroup();
   if (key === 'vat-method')
     await focusRow('vat-method', () => taxGroup.value?.openMethod());
@@ -910,6 +915,7 @@ async function focusRowFor(key: string) {
 }
 /** Issue 247: each link's row (or card, or field), to say when it's absent. */
 const FOCUS_ROWS: Record<string, string> = {
+  'company-file': '#set-file-title',
   zone: '[data-row=time-zone]',
   'tax-group': '[data-row=tax-group]',
   'vat-method': '[data-row=vat-method]',
@@ -1033,6 +1039,17 @@ async function focusZone() {
     ?.scrollIntoView?.({ block: 'start' });
   if (isOwnerSignIn()) zoneRow.value?.start();
   await focusAfter('#zone-name');
+}
+
+/** Issue 376: the log again. If that fails, it stays as it was read. */
+async function readLog() {
+  try {
+    const a = await api.approverActions(token(), shown.value);
+    actions.value = a.actions;
+    more.value = a.actions.length >= shown.value;
+  } catch {
+    // The act itself is done, and its group has said so.
+  }
 }
 
 async function showOlder() {
@@ -1727,6 +1744,9 @@ function zoneChange(a: ApproverAction): string {
     <!-- A read that fails once the page has loaded (after a save, Show
          older): the page stays, and says it here. The first read's failure
          is the StateBlock's, with Try again. -->
+    <!-- Issue 376: a file that doesn't fit its place is decided before any
+         other setting. It stays here until the page is opened again. -->
+    <CompanyFileGroup v-if="fileFirst" @recorded="readLog" />
     <Alert v-if="error && current !== null" tone="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="ok" tabindex="-1" data-test="settings-notice">{{
       notice
@@ -2482,6 +2502,12 @@ function zoneChange(a: ApproverAction): string {
             />
           </template>
         </SettingsAgentGroups>
+
+        <!-- Issue 376: the books, or a copy. -->
+        <CompanyFileGroup
+          v-if="current !== null && !fileFirst"
+          @recorded="readLog"
+        />
 
         <!-- Issue 362: the backups and their room (GET /api/view/backups). -->
         <BackupsGroup v-if="current !== null" />

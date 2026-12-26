@@ -121,6 +121,32 @@ const stopWaitingWatch = api.onApprovalsChanged?.(() => void readWaiting());
 onBeforeUnmount(() => stopWaitingWatch?.());
 const menuCount = computed(() => waitingShown(waiting.count));
 
+// Issue 376: whether this file is a copy. The sign-in page has it from
+// /api/health (one company open); signed in, the session says it when the
+// company loads, and it is asked again on a later page, at most once a
+// minute: the owner may have marked the file elsewhere meanwhile. Not for a
+// viewer, whose every read is recorded.
+let copyAskedAt = 0;
+async function readCopy() {
+  const tk = session.token;
+  if (tk && (!session.company || session.role === 'viewer')) return;
+  if (tk && Date.now() - copyAskedAt < 60_000) return;
+  copyAskedAt = Date.now();
+  try {
+    const { companyCopy } = tk
+      ? (await api.session(tk)).company
+      : await api.health();
+    if (session.token === tk) session.companyCopy = companyCopy ?? null;
+  } catch {
+    /* what is shown stays */
+  }
+}
+watch(
+  () => [session.token, route.path] as const,
+  () => void readCopy(),
+  { immediate: true }
+);
+
 watch(
   () => session.lang,
   (lang) => {

@@ -490,7 +490,7 @@ export async function renderDonorLetter(
     m
   );
   lay(m, layout);
-  const bytes = await savePdf(pdf);
+  const bytes = await savePdf(pdf, options.copy, m.language);
   return {
     bytes,
     pages: layout.pages,

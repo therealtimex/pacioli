@@ -94,6 +94,7 @@ import {
 } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { moneyToString } from '../money';
+import { copyFileName, printedCopy } from '../print/copyStamp';
 import {
   sgBelowThresholdLeft,
   sgBelowThresholdWays,
@@ -538,6 +539,10 @@ async function belowThresholdNotes(
 export function invoiceNowFileNameFor(recordName: string): string {
   return `${recordName.replace(/[^A-Za-z0-9._-]/gu, '_')}.xml`;
 }
+
+/** As it leaves this company file: a copy's says so (issue 376). */
+const fileNameIn = async (fyo: Fyo, recordName: string): Promise<string> =>
+  copyFileName(await printedCopy(fyo), invoiceNowFileNameFor(recordName));
 
 /** The words for what moved, by invoiceNowFingerprintMoves' names. */
 const MOVED_WORDS: Record<string, string> = {
@@ -1042,7 +1047,7 @@ async function prepareOne(
         supersedes: s.supersedes,
         revisionReasons: s.revisionReasons,
         approval: storedApproval(s),
-        fileName: invoiceNowFileNameFor(s.name),
+        fileName: await fileNameIn(fyo, s.name),
         file: s.name,
       },
     };
@@ -1189,7 +1194,7 @@ async function prepareOne(
       supersedes: latest?.name ?? null,
       revisionReasons,
       approval: approvalOf(binding),
-      fileName: invoiceNowFileNameFor(stored.name),
+      fileName: await fileNameIn(fyo, stored.name),
       file: stored.name,
     },
   };
@@ -1557,7 +1562,7 @@ export async function getInvoiceNowFile(
     size: Number(row.size),
     preparedAt: at instanceof Date ? at.toISOString() : String(at),
     supersedes: (row.supersedes as string | null) || null,
-    fileName: invoiceNowFileNameFor(String(row.name)),
+    fileName: await fileNameIn(fyo, String(row.name)),
     xml: String(row.xml),
   };
 }

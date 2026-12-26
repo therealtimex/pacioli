@@ -145,6 +145,11 @@ export const session = reactive({
    * never shows the first one's name, figures or settings.
    */
   company: null as null | SessionZoneCompany,
+  /**
+   * Issue 376: this company file is a copy (lib/companyCopy); null: the
+   * books. Signed out, the one company open here, as /api/health says.
+   */
+  companyCopy: null as null | import('./companyCopy').CompanyCopyView,
   /** #46: whether this token is the installation owner's (main's). */
   owner: false,
   /** /api/view/company once loaded (decimals, fiscal year, accounts). */
@@ -196,6 +201,7 @@ export function signIn(
   // over to this one (switching company is signing in with its token).
   if (token !== session.token) {
     session.company = null;
+    session.companyCopy = null;
     session.companyView = null;
     session.zoneLoading = false;
     session.companyLoading = false;
@@ -224,6 +230,24 @@ export function signIn(
   }
 }
 
+/**
+ * Issue 376: the same person goes on with a new key of the same company, made
+ * on this page: nothing is loaded again, and the page stays.
+ */
+export function replaceToken(token: string) {
+  session.token = token;
+  try {
+    const kept = readSession();
+    if (kept)
+      window.sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({ ...kept, token })
+      );
+  } catch {
+    /* memory only */
+  }
+}
+
 export function signOut(notice = '') {
   session.token = null;
   session.role = 'approver';
@@ -231,6 +255,7 @@ export function signOut(notice = '') {
   session.credential = null;
   session.device = false;
   session.company = null;
+  session.companyCopy = null;
   session.companyView = null;
   session.zoneLoading = false;
   session.companyLoading = false;

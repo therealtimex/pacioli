@@ -1264,7 +1264,7 @@ export async function renderPack(
     if (b.en) l.block(b.en, b.kind, true);
   });
   l.footers();
-  const bytes = await savePdf(pdf);
+  const bytes = await savePdf(pdf, options.copy, m.language);
   return {
     bytes,
     pages: l.pages,

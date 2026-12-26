@@ -67,6 +67,7 @@ import {
   type MadeCompany,
   type NewCompanyForm,
 } from '../lib/companies';
+import { copyLine } from '../lib/companyCopy';
 import {
   fiscalYearEnd,
   fiscalYearStartFrom,
@@ -832,6 +833,13 @@ function switchCompany() {
                         class="text-text-muted text-sm"
                         data-test="companies-this"
                         >· {{ t('companies.thisOne') }}</span
+                      >
+                      <!-- Issue 376: which of them are copies. -->
+                      <strong
+                        v-if="c.companyCopy"
+                        class="block text-sm"
+                        data-test="companies-copy"
+                        >{{ copyLine(c.companyCopy, t) }}</strong
                       >
                     </td>
                     <td

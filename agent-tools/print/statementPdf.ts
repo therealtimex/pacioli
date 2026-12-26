@@ -788,7 +788,7 @@ export async function renderStatement(
     t.page
   );
   lay(m, layout);
-  const bytes = await savePdf(pdf);
+  const bytes = await savePdf(pdf, options.copy, m.language);
   return {
     bytes,
     pages: layout.pages,

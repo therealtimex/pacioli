@@ -20,6 +20,7 @@ import { api, handleError, token } from '../../lib/useApi';
 import { tillWaitOf } from '../../lib/tillWait';
 import type { TillWait } from '../../lib/tillWait';
 import Alert from '../ui/Alert.vue';
+import CopyTag from '../CopyTag.vue';
 import Button from '../ui/Button.vue';
 import PdfPrint from '../PdfPrint.vue';
 
@@ -117,6 +118,7 @@ defineExpose({ print });
         @click="save"
         >{{ t('till.print.save') }}</Button
       >
+      <CopyTag />
     </div>
     <Alert v-if="error" tone="error" data-test="till-print-error">{{
       error

@@ -41,6 +41,7 @@ import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { pack } from '../locales';
 import Alert from './ui/Alert.vue';
+import CopyTag from './CopyTag.vue';
 import Button from './ui/Button.vue';
 
 const props = withDefaults(
@@ -229,6 +230,7 @@ async function print(paper: Paper, event?: Event) {
       >
         {{ t('print.sgSimplified') }}
       </Button>
+      <CopyTag />
     </div>
     <template v-if="part !== 'buttons'">
       <Alert v-if="done" tone="ok" data-test="print-done">{{ done }}</Alert>

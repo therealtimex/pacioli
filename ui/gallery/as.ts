@@ -13,6 +13,7 @@ import { session } from '../src/lib/session';
 import type { Role } from '../src/lib/session';
 import { waiting } from '../src/lib/waiting';
 import type { Lang } from '../src/lib/money';
+import type { CompanyCopyView } from '../src/lib/companyCopy';
 import type { CompanyView } from '../src/lib/views';
 import { COMPANY, PARTIES, VN_COMPANY, VN_PARTIES } from './sample/company';
 
@@ -42,6 +43,8 @@ export interface SampleSession {
    * name, currency and zone, unless set above.
    */
   companyView?: CompanyView;
+  /** Issue 376: this company file is a copy. */
+  companyCopy?: CompanyCopyView;
 }
 
 const OWNER: SampleSession = {
@@ -119,6 +122,7 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
                 timeZoneSource: 'set',
               },
           companyView: view,
+          companyCopy: who.companyCopy ?? null,
           zoneLoading: Boolean(who.zoneLoading),
           lang: who.lang ?? 'en',
         });

@@ -67,7 +67,8 @@ import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { createHash } from 'crypto';
 import { exportFileName, formPrintModel, renderForm } from '../print/formPdf';
-import { dataFontDirs } from './print';
+import { copyFileName } from '../print/copyStamp';
+import { printOptions } from './print';
 import { csvLine } from './vnReports';
 import { tt132YearsIn } from '../micro';
 import { MICRO_REGIMES } from 'regional/vnMicro';
@@ -860,14 +861,18 @@ export async function statutoryFormPdf(
     args.toDate ?? args.asOf ?? (await companyToday(ctx.fyo))
   );
   if (cooperative) model.notes = [cooperative.vi, ...(model.notes ?? [])];
-  const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
+  const made = await printOptions(ctx.fyo);
+  const out = await renderForm(model, made);
   const buffer = Buffer.from(out.bytes);
   return {
     // tools r144: the CSV's name with .pdf (exportFileName).
-    fileName: exportFileName(
-      read.def.id,
-      args.asOf ? [args.asOf] : [args.fromDate, args.toDate],
-      'pdf'
+    fileName: copyFileName(
+      made.copy,
+      exportFileName(
+        read.def.id,
+        args.asOf ? [args.asOf] : [args.fromDate, args.toDate],
+        'pdf'
+      )
     ),
     contentType: 'application/pdf',
     bytes: buffer.length,

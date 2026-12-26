@@ -821,7 +821,9 @@ test('ui r142 4: a CSV download starts with a UTF-8 BOM, once; other files and t
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const mod: Any = { exports: {} };
-  new Function('module', 'exports', out)(mod, mod.exports);
+  // What it imports (issue 376: which copy) is for a file's name, not its text.
+  const none = () => ({});
+  new Function('module', 'exports', 'require', out)(mod, mod.exports, none);
   const { fileText } = mod.exports as typeof import('../src/lib/download');
   const bytes = (s: string) => [...Buffer.from(s, 'utf8')];
   t.deepEqual(

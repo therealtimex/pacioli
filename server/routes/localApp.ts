@@ -5,11 +5,13 @@
  * JSON index of the endpoints.
  */
 import { automaticBackups } from 'backend/database/backupRoom';
+import { MAIN_COMPANY } from '../../agent-tools/companyContext';
 import packageJson from '../../package.json';
-import { companies, companiesOpening, mainRefusal, refusalShown } from '../companies';
+import { companies, companiesOpening, mainCompany, mainRefusal, refusalShown } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
+import { copyField } from './companies';
 import { setupState } from './setup';
 
 function rtx() {
@@ -51,7 +53,20 @@ function backups() {
   }
 }
 
-function health(ctx: RouteContext) {
+/**
+ * Issue 376: the one company open is a copy, for the band on the sign-in
+ * page. A failed read says nothing here: the host waits for this answer.
+ */
+async function isCopy() {
+  const fyo = mainCompany().fyo();
+  try {
+    return fyo ? await copyField(MAIN_COMPANY, fyo) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function health(ctx: RouteContext) {
   // #25: waiting for the setup page is running and healthy (the host swaps
   // an update in on this check), with no company yet.
   if (companySetupPending()) {
@@ -85,7 +100,7 @@ function health(ctx: RouteContext) {
     app: 'pacioli',
     version: info.pacioliVersion,
     company: several ? null : { name: info.companyName, country: info.countryCode, currency: info.currency },
-    ...(several ? { companies: companies().length } : {}),
+    ...(several ? { companies: companies().length } : await isCopy()),
     approvals: approvals(),
     ...setupField(),
     backups: backups(),

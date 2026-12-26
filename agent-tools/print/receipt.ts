@@ -816,7 +816,7 @@ export async function renderReceipt(
       });
     }
   }
-  const bytes = await savePdf(pdf);
+  const bytes = await savePdf(pdf, options.copy, m.language);
   return {
     bytes,
     pages: 1,

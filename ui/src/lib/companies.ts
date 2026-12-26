@@ -31,6 +31,8 @@ export interface SessionCompany {
   /** ui r135 (core-dev-2 r105): `/api/session`'s company, every role. */
   timeZone?: string;
   timeZoneSource?: 'set' | 'country' | 'fallback';
+  /** Issue 376: it is a copy; not there: the books. */
+  companyCopy?: import('./companyCopy').CompanyCopyView;
 }
 
 /**

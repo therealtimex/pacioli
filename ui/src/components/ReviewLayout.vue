@@ -53,8 +53,8 @@ withDefaults(defineProps<{ fit?: 'viewport' | 'content' }>(), {
   }
   .review-layout:not([data-fit='content']) .review-aside {
     position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
+    top: calc(1rem + var(--copy-band));
+    max-height: calc(100vh - 2rem - var(--copy-band));
     overflow-y: auto;
   }
 }
@@ -65,8 +65,8 @@ withDefaults(defineProps<{ fit?: 'viewport' | 'content' }>(), {
   }
   .review-layout[data-fit='content'] .review-aside {
     position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
+    top: calc(1rem + var(--copy-band));
+    max-height: calc(100vh - 2rem - var(--copy-band));
     overflow-y: auto;
   }
 }

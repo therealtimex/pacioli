@@ -101,6 +101,8 @@ export interface Health {
   mainRefused?: { code: string; reason: string; needs?: string };
   /** How many companies are open, given only when there are more than one. */
   companies?: number;
+  /** Issue 376: the one company open is a copy. */
+  companyCopy?: import('./companyCopy').CompanyCopyView;
 }
 
 type Fetch = typeof fetch;
@@ -854,6 +856,30 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'GET',
         'api/agent-access'
       ),
+    /** Issue 376: this company file is a copy, or the books. */
+    companyFile: (token: string) =>
+      call<import('./companyCopy').CompanyFileView>(
+        token,
+        'GET',
+        'api/company-copy'
+      ),
+    companyFileAct: (
+      token: string,
+      act: 'mark' | 'change' | 'keep' | 'books',
+      body: OwnerActBody & { name?: string; documents?: 'read' | 'try' }
+    ) =>
+      call<import('./companyCopy').CompanyFileView>(
+        token,
+        'POST',
+        `api/company-copy/${act}`,
+        body
+      ),
+    /** Both keys of a copy anew, shown this once. */
+    newCopyKeys: (token: string, body: OwnerActBody) =>
+      call<
+        import('./companyCopy').CompanyFileView &
+          import('./companyCopy').NewKeys
+      >(token, 'POST', 'api/company-copy/new-keys', body),
     /** Issue 363: agents always need their key, on or off (recorded). */
     setAgentKeyAlways: (token: string, always: boolean, body: OwnerActBody) =>
       call<{

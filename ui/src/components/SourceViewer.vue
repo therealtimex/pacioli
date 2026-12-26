@@ -40,7 +40,7 @@ function save() {
   const f = props.file;
   const bytes = props.bytes;
   if (!f || !bytes) return;
-  downloadBytes(bytes, f.fileName, f.mediaType);
+  downloadBytes(bytes, f.fileName, f.mediaType, true);
 }
 </script>
 

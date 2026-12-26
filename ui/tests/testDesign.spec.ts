@@ -156,6 +156,9 @@ function barePaper(text: string): string[] {
   );
 }
 
+/** Issue 376: the one rule for every page (lib/companyCopy). */
+const COPY_LINE = path.join('src', 'lib', 'companyCopy.ts');
+
 test('design (issue 202): no page sets the paper for the whole app; a page that needs its own paper names it', (t) => {
   t.deepEqual(
     [
@@ -184,14 +187,26 @@ test('design (issue 202): no page sets the paper for the whole app; a page that 
     text: fs.readFileSync(f, 'utf8'),
   }));
   t.deepEqual(
-    used.flatMap(({ f, text }) => barePaper(text).map((x) => `${f}:${x}`)),
+    used
+      .filter(({ f }) => f !== COPY_LINE)
+      .flatMap(({ f, text }) => barePaper(text).map((x) => `${f}:${x}`)),
     [],
     'write `@page <name>` and give the printed element `page: <name>`'
+  );
+  // Issue 376: a copy's line is for every page that is printed, whatever its
+  // paper: one rule, and it sets no paper.
+  const line = used.find(({ f }) => f === COPY_LINE)!.text;
+  t.equal(barePaper(line).length, 1, 'the copy’s line: one rule');
+  t.match(
+    line,
+    /^@page \{ @top-center \{ content: [^;]*; font: [^;]*; \} \}$/m,
+    'text in the top margin, and nothing else'
   );
   // A named page nobody asks for does nothing.
   const all = used.map((x) => x.text).join('\n');
   const names = [...all.matchAll(/^@page ([\w-]+)/gm)].map((m) => m[1]);
   t.deepEqual(names.sort(), [
+    'copy-stamped',
     'fct-form',
     'pc-landscape',
     'pit-annex',

@@ -172,6 +172,7 @@ test('376: the books: nothing is said, and nothing refused', async (t) => {
     [null, null],
     'nor on the page'
   );
+  await write('create_party', { name: 'Sample Customer', role: 'Customer' });
   const drafted = await write('create_draft_journal_entry', await entry());
   t.equal(drafted.status, 200, JSON.stringify(drafted.json).slice(0, 200));
   t.equal(
@@ -329,6 +330,47 @@ const undecided = async () => {
 const drafts = async () =>
   (await write('create_draft_journal_entry', await entry())).json.code ??
   'drafted';
+
+/** What a page is told: signed out, signed in, and in the owner's list. */
+async function toldToPages() {
+  const health = await send('GET', '/api/health', '');
+  const session = await send('GET', '/api/session', keys.approverToken);
+  const list = await send('GET', '/api/companies', keys.approverToken);
+  return [health.json, session.json.company, list.json.companies[0]].map(
+    (x) => x.companyCopy
+  );
+}
+
+test('376: the pages know it before and after the sign-in; a paper is named', async (t) => {
+  await start(books);
+  t.deepEqual(
+    await toldToPages(),
+    [undefined, undefined, undefined],
+    'the books: not there'
+  );
+  await stop();
+  await start(marked376);
+  const copy = (await page()).companyCopy;
+  t.equal(copy.name, 'Test copy');
+  t.deepEqual(await toldToPages(), [copy, copy, copy], 'the copy: all three');
+  t.equal(
+    Object.keys(copy).sort().join(),
+    'documents,id,name',
+    'health, which asks for no key, says no reason and no person'
+  );
+  const res = await fetch(
+    `${
+      running!.url
+    }/api/view/party-statement.pdf?party=Sample%20Customer&from=2026-01-01&to=2026-12-31`,
+    { headers: { authorization: `Bearer ${keys.approverToken}` } }
+  );
+  t.equal(res.status, 200);
+  t.ok(
+    res.headers.get('content-disposition')?.includes(`"COPY-${copy.id}-`),
+    res.headers.get('content-disposition') ?? 'no name'
+  );
+  await stop();
+});
 
 test('376: a file where another one was', async (t) => {
   const copy = marked376;

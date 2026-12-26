@@ -11,6 +11,7 @@
 import { ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import AccountMenu from './AccountMenu.vue';
+import CopyBand from './CopyBand.vue';
 import MenuDrawer from './MenuDrawer.vue';
 import ShellNav from './ShellNav.vue';
 import Button from './ui/Button.vue';
@@ -81,6 +82,8 @@ function closeBlocked() {
       <ShellNav mode="side" @hide="emit('hide')" @sign-out="emit('sign-out')" />
     </aside>
     <div class="shell-main">
+      <!-- Issue 376: a copy says so on every page. -->
+      <CopyBand />
       <!-- Below 1024 px, or with the sidebar hidden: one row, Menu ·
            Pacioli · company. Signed out and for a cashier: the account
            menu here instead. -->
@@ -187,7 +190,7 @@ function closeBlocked() {
           <div
             v-if="session.blocked"
             class="px-3 sm:px-6 pt-3 sm:pt-4"
-            :class="{ 'sticky top-0 z-10': session.device }"
+            :class="{ 'shell-blocked': session.device }"
           >
             <Alert tone="info" data-test="route-blocked"
               ><p>{{ t(session.blocked) }}</p>
@@ -272,6 +275,11 @@ function closeBlocked() {
   margin-left: auto;
   min-width: 0;
   max-width: 11rem;
+}
+.shell-blocked {
+  position: sticky;
+  top: var(--copy-band);
+  z-index: 10;
 }
 .bar-row {
   display: flex;

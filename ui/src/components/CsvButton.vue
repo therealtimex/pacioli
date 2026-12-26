@@ -8,6 +8,7 @@ import { t } from '../lib/session';
 import { handleError } from '../lib/useApi';
 import { errorWords } from '../lib/pageState';
 import { downloadText } from '../lib/download';
+import CopyTag from './CopyTag.vue';
 import Button from './ui/Button.vue';
 
 const props = defineProps<{
@@ -53,6 +54,7 @@ async function run() {
     >
       {{ t('csv.download') }}
     </Button>
+    <CopyTag />
     <span v-if="error" role="alert" class="text-sm text-status-danger-fg">{{
       error
     }}</span>

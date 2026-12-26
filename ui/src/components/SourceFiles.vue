@@ -195,7 +195,7 @@ async function open(f: SourceFile) {
     }
     const as = showAs(f.mediaType, got.bytes);
     if (as === 'download') {
-      downloadBytes(got.bytes, f.fileName, 'application/octet-stream');
+      downloadBytes(got.bytes, f.fileName, 'application/octet-stream', true);
       return;
     }
     close();

@@ -75,6 +75,7 @@ export const SETTINGS_FOCUS_KEYS: readonly string[] = [
   'coop-charter',
   'late-fee',
   'association',
+  'company-file',
 ];
 
 /**
@@ -92,6 +93,7 @@ export const SETTINGS_SECTIONS: readonly { heading: string; key: string }[] = [
   { heading: 'set-stock-title', key: 'settings.group.stock' },
   { heading: 'set-accounts-title', key: 'settings.group.accounts' },
   { heading: 'set-people-title', key: 'settings.group.people' },
+  { heading: 'set-file-title', key: 'settings.group.file' },
   { heading: 'set-backups-title', key: 'settings.group.backups' },
   { heading: 'set-log-title', key: 'settings.log.title' },
 ];

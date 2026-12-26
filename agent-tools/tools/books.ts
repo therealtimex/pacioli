@@ -51,7 +51,8 @@ import {
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { microBooksOn } from '../micro';
-import { dataFontDirs } from './print';
+import { copyFileName } from '../print/copyStamp';
+import { printOptions } from './print';
 import { csvLine } from './vnReports';
 
 export const ACCOUNTING_BOOK_CSV_LAYOUT = [
@@ -553,11 +554,15 @@ export async function accountingBookPdf(
     (out.micro?.spans ?? []).filter((x) => x.regime === 'TT132')
   );
   const model = await accountingBookPrintModel(ctx.fyo, def, out);
-  const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
+  const made = await printOptions(ctx.fyo);
+  const rendered = await renderForm(model, made);
   const buffer = Buffer.from(rendered.bytes);
   return {
     // tools r144: the CSV's name with .pdf (exportFileName).
-    fileName: exportFileName(def.id, [args.fromDate, args.toDate], 'pdf'),
+    fileName: copyFileName(
+      made.copy,
+      exportFileName(def.id, [args.fromDate, args.toDate], 'pdf')
+    ),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: rendered.pages,

@@ -48,6 +48,7 @@ import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
+import CopyTag from '../components/CopyTag.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
@@ -630,6 +631,7 @@ async function saveValue(c: DonorContribution, row: string) {
                 @click="letter(d.party)"
                 >{{ t('donors.letter') }}</Button
               >
+              <CopyTag v-if="d.contributions.length" />
             </div>
           </div>
           <p

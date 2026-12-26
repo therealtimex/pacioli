@@ -592,7 +592,7 @@ export async function renderForm(
       }
     }
   }
-  const bytes = await savePdf(pdf);
+  const bytes = await savePdf(pdf, options.copy);
   return {
     bytes,
     pages: l.pages,

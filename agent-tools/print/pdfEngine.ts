@@ -36,6 +36,8 @@ import {
   formatQuantity,
   rateText,
 } from './numberFormat';
+import type { PrintedCopy } from './copyStamp';
+import { stampCopy } from './copyStamp';
 import { PrintLanguage } from './language';
 import { PrintedPoints, PrintModel, PrintParty } from './printModel';
 import type { SgSupplyKind, SgTaxInvoiceLine } from './sgTaxInvoice';
@@ -44,12 +46,17 @@ import { drawVnPaymentPaper, vnPaymentPaperTexts } from './vnPaymentPaperPdf';
 export interface RenderOptions {
   /** Folders to look in for extra fonts (`<data>/fonts`). */
   fontDirs?: string[];
+  /** Issue 376: the copy these are made in (copyStamp.ts); null: the books. */
+  copy?: PrintedCopy | null;
 }
 
 export interface RenderedPdf {
   bytes: Uint8Array;
   pages: number;
-  /** Every string drawn, in order: what the PDF shows (for checks). */
+  /**
+   * Every string drawn, in order: what the PDF shows (for checks), without
+   * a copy's line (copyStamp.ts).
+   */
   texts: string[];
   /**
    * core2 r136b: where each string was drawn (page, x, baseline y, width),
@@ -124,8 +131,16 @@ export function embedPdfFont(pdf: PDFDocument, file: string) {
   });
 }
 
-/** The PDF's bytes, its fonts' ToUnicode maps in blocks (see above). */
-export async function savePdf(pdf: PDFDocument): Promise<Uint8Array> {
+/**
+ * The PDF's bytes, its fonts' ToUnicode maps in blocks (see above). Made in
+ * a copy (issue 376), each of its pages says so.
+ */
+export async function savePdf(
+  pdf: PDFDocument,
+  copy: PrintedCopy | null | undefined,
+  language?: PrintLanguage
+): Promise<Uint8Array> {
+  if (copy) await stampCopy(pdf, copy, language ?? copy.language);
   // Fonts are embedded (and their maps written) on flush; fix the maps,
   // then save: a flushed font isn't embedded again.
   await pdf.flush();
@@ -1764,7 +1779,7 @@ export const pdfLibEngine: PdfEngine = {
       fontkitFont(regularFile) ??
         fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!
     );
-    const bytes = await savePdf(pdf);
+    const bytes = await savePdf(pdf, options.copy, model.language);
     return {
       bytes,
       pages: layout.pages,

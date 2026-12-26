@@ -53,7 +53,8 @@ import { amountStyle, formatAmount } from '../print/numberFormat';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { companyContact, partyContact } from './contacts';
-import { dataFontDirs } from './print';
+import { copyFileName } from '../print/copyStamp';
+import { printOptions } from './print';
 import { csvLine } from './vnReports';
 
 const money = centsToString;
@@ -947,14 +948,15 @@ async function letterFor(
       deductible: fmt(sum('deductible')),
     },
   });
-  const out = await renderDonorLetter(model, { fontDirs: dataFontDirs(fyo) });
+  const made = await printOptions(fyo);
+  const out = await renderDonorLetter(model, made);
   const buffer = Buffer.from(out.bytes);
   const safe = party
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^A-Za-z0-9._-]+/g, '-');
   return {
-    fileName: `donor-letter-${safe}-${year}.pdf`,
+    fileName: copyFileName(made.copy, `donor-letter-${safe}-${year}.pdf`),
     contentType: 'application/pdf' as const,
     bytes: buffer.length,
     pages: out.pages,

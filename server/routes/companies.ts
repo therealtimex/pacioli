@@ -21,8 +21,14 @@
  * Agent tokens are refused (403), as on the approver surface.
  */
 import type { Fyo } from 'fyo';
+import type { CompanyCopyView } from '../../agent-tools/viewTypes';
 import { ModelNameEnum } from 'models/types';
-import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
+import {
+  currentCompany,
+  MAIN_COMPANY,
+  runInCompany,
+} from '../../agent-tools/companyContext';
+import { companyCopy, copyView } from '../../agent-tools/companyCopy';
 import {
   authorizeCredential,
   authorizeOwner,
@@ -36,6 +42,7 @@ import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import {
   CompanyError,
   companies,
+  companyById,
   mainCompany,
   mainRefusal,
   needsOf,
@@ -147,6 +154,19 @@ function asHttp(e: unknown): unknown {
   return e;
 }
 
+/**
+ * Issue 376: that this company file is a copy; {} for the books. Read as its
+ * own company: what was in its place, and its keys, are kept per company.
+ */
+export async function copyField(
+  id: string,
+  fyo: Fyo
+): Promise<{ companyCopy?: CompanyCopyView }> {
+  const c = companyById(id);
+  const copy = c && copyView(await runInCompany(c, () => companyCopy(fyo)));
+  return copy ? { companyCopy: copy } : {};
+}
+
 async function describe(id: string, fyo: Fyo | null) {
   if (!fyo) return { id, name: null, currency: null, country: null };
   const get = async (schema: string, field: string) =>
@@ -156,6 +176,7 @@ async function describe(id: string, fyo: Fyo | null) {
     name: await get(ModelNameEnum.AccountingSettings, 'companyName'),
     currency: await get(ModelNameEnum.SystemSettings, 'currency'),
     country: await get(ModelNameEnum.SystemSettings, 'countryCode'),
+    ...(await copyField(id, fyo)),
   };
 }
 
