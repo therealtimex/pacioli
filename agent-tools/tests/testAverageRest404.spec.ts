@@ -529,44 +529,64 @@ test('month end and the household books read it as what it is', async (t) => {
   t.end();
 });
 
-// Entered out of their order, the bill's VAT is on 632 though its goods were
-// used for 6422. What is left goes back, dearer in the books or cheaper.
+// Entered out of their order, the bill's VAT is where the goods of its own
+// receipt went, and none of it on what is left, which goes back then: dearer
+// in the books or cheaper.
 for (const [first, last] of [
   [120, 100],
   [100, 120],
 ])
-  test(`a wrong amount is still named, ${first} then ${last}`, async (t) => {
+  test(`wrong amounts before and after, ${first} then ${last}`, async (t) => {
     const c = await shop('MovingAverage', 'household');
     const { g } = c;
-    const item = await g.item();
-    const billed = await c.came([[item, 10, first]], '2026-11-01');
-    const other = await c.came([[item, 10, last]], '2026-11-02');
-    await g.issue(item, '2026-11-20', 8);
-    await g.issue(item, '2026-11-10', 7);
-    await g.billOf(await c.fyo.doc.getDoc(P, billed), '2026-11-03', {
-      [item]: {},
-    });
+    const [cost, used] = [g.acc('632'), g.acc('6422')];
     const named = async () =>
       (await wrongAmounts(c.fyo)).map((f) => [
         f.cant,
         f.cost.map((x) => [x.account, x.amount.float / 1000]).sort(),
-        f.stock.map((x) => [x.units, x.booked.float / 1000]),
+        f.stock.length,
       ]);
-    const before = await named();
-    t.equal(before.length, 1, JSON.stringify(before));
-    await c.send(other, [[item, 5]], '2026-11-21');
-    t.equal((await c.stock(item)).rests.length, 1);
-    const vat = first;
-    t.deepEqual(await named(), [
+    /** 8 are used; 7 before them are used or sold; then the bill comes. */
+    const until = async (isSold: boolean) => {
+      const item = await g.item();
+      const billed = await c.came([[item, 10, first]], '2026-11-01');
+      const other = await c.came([[item, 10, last]], '2026-11-02');
+      await g.issue(item, '2026-11-20', 8);
+      if (isSold) await c.came([[item, 7, 200]], '2026-11-10', S);
+      else await g.issue(item, '2026-11-10', 7);
+      const its = await c.fyo.doc.getDoc(P, billed);
+      const bill = await g.billOf(its, '2026-11-03', { [item]: {} });
+      return { item, other, bill: await c.posted(bill.name) };
+    };
+    // Its VAT is as much as `first`; 5 of 20 units are left, so a quarter of
+    // it is missing on them.
+    const one = await until(false);
+    const missing = first / 4;
+    t.deepEqual(await named(), [[null, [[used, missing]], 1]], 'on 6422');
+    await c.send(one.other, [[one.item, 5]], '2026-11-21');
+    t.equal((await c.stock(one.item)).rests.length, 1);
+    t.deepEqual(await named(), [], 'the difference is for 6422 too: right');
+
+    const two = await until(true);
+    await c.send(two.other, [[two.item, 5]], '2026-11-21');
+    t.equal((await c.stock(two.item)).rests.length, 1);
+    // Right for 6422: 8 units of 20. The difference went to 632.
+    const wrong = (two.bill['6422'] ?? 0) - (first * 8) / 20;
+    t.ok(wrong, `the bill put ${JSON.stringify(two.bill)}`);
+    t.deepEqual(
+      await named(),
       [
-        null,
         [
-          [g.acc('632'), vat],
-          [g.acc('6422'), -vat],
+          null,
+          [
+            [cost, -wrong],
+            [used, wrong],
+          ],
+          0,
         ],
-        [],
       ],
-    ]);
+      'on two accounts: still named, with its amount, and none in stock'
+    );
     t.end();
   });
 
