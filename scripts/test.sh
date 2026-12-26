@@ -35,11 +35,18 @@
 # Task ci2: `--part <i>/<n>` runs part i of n of the files, so a leg can be
 # spread over n machines. scripts/testShards.js divides them as it divides
 # shards, so each file is in exactly one part; a part without files fails.
+#
+# `--no-gallery=<commit>` leaves out the four specs that draw the design
+# gallery (scripts/noGallery.js). It refuses when the gallery isn't as it was
+# at that commit, whose own run drew it. The last line then says SKIP, so
+# nobody takes the run for a whole one (push-gated.sh refuses it by that).
 asked="${PACIOLI_TEST_SHARDS:-}"
 part=
 part_given=
 ahead=
 ahead_given=
+gallery=
+gallery_given=
 n=$#
 while [ "$n" -gt 0 ]; do
   a=$1
@@ -64,6 +71,10 @@ while [ "$n" -gt 0 ]; do
       ahead_given=1
       ahead=${1:-}
       [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
+      ;;
+    --no-gallery | --no-gallery=*)
+      gallery_given=1
+      case "$a" in *=*) gallery=${a#--no-gallery=} ;; esac
       ;;
     --ahead=*)
       ahead_given=1
@@ -95,6 +106,10 @@ if [ -n "$part_given" ]; then
     echo "scripts/test.sh: --part must be like 1/3 (part 1 of 3), not \"$part\"" >&2
     exit 1
   fi
+fi
+if [ -n "$gallery_given" ] && [ -z "$gallery" ]; then
+  echo "scripts/test.sh: --no-gallery needs the commit whose run drew the gallery: --no-gallery=<commit>" >&2
+  exit 1
 fi
 if [ -n "$ahead_given" ]; then
   case "$ahead" in
@@ -154,6 +169,27 @@ if [ "$default" -eq 1 ]; then
   node ./scripts/specFloor.js "$@" >/dev/null || exit 1
 fi
 
+# Without the gallery's drawing, once the whole list is known to be right.
+left_out=0
+if [ -n "$gallery_given" ]; then
+  files=$(node ./scripts/noGallery.js "$gallery" "$@") || exit 1
+  [ -n "$files" ] || {
+    echo "scripts/test.sh: --no-gallery leaves no spec file to run" >&2
+    exit 1
+  }
+  set --
+  while IFS= read -r file; do set -- "$@" "$file"; done <<FILES
+$files
+FILES
+  left_out=$((count - $#))
+fi
+# The run's last words, and its exit status.
+finish() {
+  [ "$left_out" -eq 0 ] ||
+    echo "SKIP: this is not a whole run: $left_out spec file(s) that draw the gallery were left out, as nothing in it changed since $gallery (--no-gallery)"
+  exit "$1"
+}
+
 export IS_TEST=true
 
 # Issue 183: in a test run, utils/dates.ts's toCalendarDate throws on a day
@@ -186,7 +222,11 @@ else
 fi
 if [ "$shards" != 1 ] || [ -n "$part" ]; then
   [ "$shards" = auto ] && shards=0
-  PACIOLI_TEST_PART=$part PACIOLI_TEST_SHARDS_ASKED=$shards exec node ./scripts/testShards.js "$@"
+  export PACIOLI_TEST_PART="$part" PACIOLI_TEST_SHARDS_ASKED="$shards"
+  # exec, so that what stops this process stops the run.
+  [ "$left_out" -eq 0 ] && exec node ./scripts/testShards.js "$@"
+  node ./scripts/testShards.js "$@"
+  finish $?
 fi
 # #55: each spec file runs as if alone in the tape process
 # (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods
@@ -205,5 +245,6 @@ statuses=$(
 )
 exec 4>&-
 for status in $statuses; do
-  [ "$status" -eq 0 ] || exit "$status"
+  [ "$status" -eq 0 ] || finish "$status"
 done
+finish 0

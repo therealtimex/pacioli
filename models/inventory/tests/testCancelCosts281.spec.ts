@@ -9,6 +9,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import { ModelNameEnum } from 'models/types';
+import { DatabaseManager } from 'backend/database/manager';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import {
@@ -44,6 +45,29 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
   const fyo = getTestFyo();
   setupTestFyo(fyo, `${__filename} ${method}`);
 
+  /**
+   * Shipments that a test only made up. Each one that goes is looked for in
+   * every shipment that names another, which for 20,000 at once took longer
+   * than the test: nothing names these, so without that.
+   */
+  const deleteMadeUp = async (names: string[]) => {
+    const proto = DatabaseManager.prototype as Any;
+    const call = proto.call;
+    let manager: Any;
+    proto.call = function (this: Any, ...args: Any[]) {
+      manager = this;
+      return call.apply(this, args);
+    };
+    try {
+      await fyo.db.exists(Shipment, names[0]);
+    } finally {
+      proto.call = call;
+    }
+    const { knex } = manager.db;
+    await knex.raw('PRAGMA foreign_keys = OFF');
+    await fyo.db.deleteAll(Shipment, { name: ['in', names] });
+    await knex.raw('PRAGMA foreign_keys = ON');
+  };
   const post = async (doc: Any) => {
     await doc.sync();
     await doc.submit();
@@ -1587,7 +1611,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     // Made up in the stock ledger alone.
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Tea' });
     const made = [...Array(SALES).keys()].map((i) => `TEA-SHPM-${i}`);
-    await fyo.db.deleteAll(Shipment, { name: ['in', made] });
+    await deleteMadeUp(made);
     t.end();
   });
 
@@ -1673,7 +1697,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.ok(took < 10_000, `${took} ms`);
     // Made up in the stock ledger alone.
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Rice' });
-    await fyo.db.deleteAll(Shipment, { name: ['in', names] });
+    await deleteMadeUp(names);
     t.end();
   });
 

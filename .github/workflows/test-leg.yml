@@ -56,4 +56,6 @@ jobs:
         env:
           TZ: ${{ inputs.tz }}
           PACIOLI_TEST_TYPECHECK: '0'
-        run: yarn test --part ${{ inputs.part }}
+        # The gallery is drawn in Vietnam's zone only, on each system: the same
+        # pages in the others would show the same (scripts/noGallery.js).
+        run: yarn test --part ${{ inputs.part }} ${{ inputs.tz != 'Asia/Ho_Chi_Minh' && '--no-gallery=HEAD' || '' }}

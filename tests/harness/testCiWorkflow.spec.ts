@@ -174,7 +174,10 @@ test('ci: no check of a release is left out, or hides a failure', (t) => {
   const steps = stepsOf(job(LEG, 'run'));
   t.deepEqual(
     steps
-      .filter((s) => /continue-on-error|\|\|/.test(s))
+      // The gallery's `|| ''` hides nothing: it is inside an expression.
+      .filter((s) =>
+        /continue-on-error|\|\|/.test(s.replace(/\$\{\{.*?\}\}/g, ''))
+      )
       .map((s) => s.split('\n')[0]),
     ['- name: Build the UI and the gallery once'],
     `${LEG}: only the build that the specs do again`
@@ -184,8 +187,19 @@ test('ci: no check of a release is left out, or hides a failure', (t) => {
   t.notOk(/^ +if:/m.test(tests[0]), 'the tests on no condition');
   t.ok(tests[0].includes('TZ: ${{ inputs.tz }}\n'), 'in the time zone given');
   t.ok(
-    /run: yarn test --part \$\{\{ inputs\.part \}\}\n*$/.test(tests[0]),
-    'and the part given'
+    /run: yarn test --part \$\{\{ inputs\.part \}\} \$\{\{ inputs\.tz != 'Asia\/Ho_Chi_Minh' && '--no-gallery=HEAD' \|\| '' \}\}\n*$/.test(
+      tests[0]
+    ),
+    'and the part given; the gallery is drawn in one zone'
+  );
+  t.deepEqual(
+    [
+      ...new Set(
+        legs.filter((l) => l.tz === 'Asia/Ho_Chi_Minh').map((l) => l.os)
+      ),
+    ].sort(),
+    ['macos-latest', 'ubuntu-latest'],
+    'and that zone is run on both systems'
   );
   t.ok(job(LEG, 'run').includes('runs-on: ${{ inputs.os }}\n'));
   t.end();
@@ -216,7 +230,7 @@ const STEPS: [file: string, job: string, steps: string[]][] = [
       "if: runner.os == 'Linux' run: sudo apt-get update && sudo apt-get install -y zsh",
       INSTALL,
       'continue-on-error: true run: ./scripts/runner.sh ui/tests/prebuilt.ts warm',
-      "env: TZ: ${{ inputs.tz }} PACIOLI_TEST_TYPECHECK: '0' run: yarn test --part ${{ inputs.part }}",
+      "env: TZ: ${{ inputs.tz }} PACIOLI_TEST_TYPECHECK: '0' run: yarn test --part ${{ inputs.part }} ${{ inputs.tz != 'Asia/Ho_Chi_Minh' && '--no-gallery=HEAD' || '' }}",
     ],
   ],
   [
