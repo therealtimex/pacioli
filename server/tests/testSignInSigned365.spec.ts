@@ -261,7 +261,11 @@ test('365 http: one from before they were signed', async (t) => {
   // The made-up row of that name holds it, until it is revoked.
   const held = await replace({});
   t.equal(codeOf(held), '400 VALIDATION_ERROR', 'a second Ann');
-  t.match(JSON.stringify(held.json), /APC-0800, a sign-in of Ann/, 'says which');
+  t.match(
+    JSON.stringify(held.json),
+    /APC-0800, a sign-in of Ann/,
+    'says which'
+  );
   t.equal(JSON.stringify([rowOf(ann.id), rowOf(vera.id)]), before);
   await call('POST', '/api/approvals/credentials/APC-0800/revoke', owner, act);
 
