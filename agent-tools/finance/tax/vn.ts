@@ -211,6 +211,32 @@ const creditInBooks = (credit: string, currency: string) =>
   `The books have a VAT credit of ${credit} ${currency} from before this period, and it isn’t taken off here: its đồng aren’t known. Ask the owner for [43] of the last return filed. If it was above zero, less is to pay than shown.`;
 const CREDIT_NOT_KNOWN =
   'The return of the period before can’t be worked out, so no credit from it is taken off here. Ask the owner for [43] of the last return filed. If it was above zero, less is to pay than shown.';
+/**
+ * Why a return isn't known, and the fact that it waits for. A missing đồng rate
+ * in words, with the documents: the code alone tells an owner nothing.
+ */
+function refusedWords(e: unknown, tool: string, period: string) {
+  const code = refusalCode(e);
+  if (code !== 'VND_RATE_MISSING')
+    return {
+      reason: `${tool} refused ${period}: ${String(code)}`,
+      fact: 'what the refusal asks for',
+    };
+  const { documents } = ((e as AgentToolError).details ?? {}) as {
+    documents?: { referenceName: string }[];
+  };
+  const names = (documents ?? []).map((d) => d.referenceName);
+  const some = names.slice(0, 5).join(', ');
+  const which = !names.length
+    ? 'some entries'
+    : names.length > 5
+    ? `${some} and ${names.length - 5} more`
+    : some;
+  return {
+    reason: `the books don't say how many đồng ${which} came to, so ${period} isn't known`,
+    fact: `the đồng rate of ${which} (set_vnd_rates). For money that left an account: the đồng on the payment slip ÷ the amount that left it. For an invoice: the rate on it. For anything else: ask the accountant`,
+  };
+}
 const journal = ({ name }: { name: string }) => ({
   schemaName: 'JournalEntry',
   name,
@@ -1261,11 +1287,7 @@ export async function vietnam(
               source: 'get_vat_return',
               date,
               code,
-              reason: `get_vat_return refused ${p.key}: ${code}`,
-              fact:
-                code === 'VND_RATE_MISSING'
-                  ? 'the VND rates of the period’s documents (set_vnd_rates)'
-                  : 'what the refusal asks for',
+              ...refusedWords(e, 'get_vat_return', p.key),
             })
           );
           continue;
@@ -1807,13 +1829,12 @@ export async function vietnam(
               date: {
                 used: null,
                 basis: 'none',
-                reason: `get_cit_quarters refused: ${code}`,
+                reason: refusedWords(e, 'get_cit_quarters', String(y)).reason,
               },
               layer: 3,
               queue: null,
               code,
-              reason: `get_cit_quarters refused ${y}: ${code}`,
-              fact: 'what the refusal asks for',
+              ...refusedWords(e, 'get_cit_quarters', String(y)),
             })
           );
           continue;
@@ -2191,6 +2212,7 @@ export async function vietnam(
         if (yearEnd < asOf) {
           let e: Record<string, unknown> | null = null;
           let code: string | null = null;
+          let refused: unknown = null;
           try {
             e = (await getCitReturnTool.run(ctx, {
               year: y,
@@ -2198,6 +2220,7 @@ export async function vietnam(
           } catch (err) {
             code = refusalCode(err);
             if (!code) throw err;
+            refused = err;
           }
           const ind = e
             ? Object.fromEntries(
@@ -2244,7 +2267,7 @@ export async function vietnam(
           if (facts.annualEstimate === undefined || y !== citYear) {
             trueUpNotMoved(`${y}'s final remainder is not read`);
             ans.obligations.push(
-              unknownFinal(y, code ?? 'CIT_RETURN', finalDate)
+              unknownFinal(y, code ?? 'CIT_RETURN', finalDate, refused)
             );
             continue;
           }
@@ -2429,7 +2452,8 @@ export async function vietnam(
   function unknownFinal(
     y: number,
     code: string | null,
-    date: DateUsed
+    date: DateUsed,
+    refused: unknown = null
   ): Obligation {
     return obligation({
       id: `vn-cit-final-${y}`,
@@ -2447,10 +2471,15 @@ export async function vietnam(
       layer: 3,
       queue: null,
       ...(code ? { code } : {}),
-      reason: code
+      reason: refused
+        ? refusedWords(refused, 'get_cit_return', String(y)).reason
+        : code
         ? `get_cit_return refused ${y}: ${code}`
         : `the year ${y} is still running`,
-      fact: 'annualEstimate (or annualFinalised) for the year',
+      fact:
+        code === 'VND_RATE_MISSING'
+          ? refusedWords(refused, 'get_cit_return', String(y)).fact
+          : 'annualEstimate (or annualFinalised) for the year',
     });
   }
 

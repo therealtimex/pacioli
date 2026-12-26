@@ -422,6 +422,10 @@ test('403: taken back after months that were paid as shown', async (t) => {
           customsPaid ? 'paid' : 'not paid'
         }`
       );
+      const off = r.issues.find(
+        (x: Any) => x.code === 'VAT_OFF_1331_IN_PERIOD'
+      );
+      t.equal(Number(off.beyond22), 0, 'no refund beyond [22]');
     }
   await close();
   t.end();

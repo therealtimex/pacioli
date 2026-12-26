@@ -375,6 +375,48 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       },
       /^To look atJV-1003 puts .*before anyone books another\.(?!.*VND) *JV-1003$/,
     ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '0',
+        maybe: [{ entry: 'JV-1021', amount: '1000000' }],
+      },
+      /only 0 VND.*JV-1021 put 1[.,]000[.,]000 VND on 1331.*It may be this VAT(?!.*Not all).*JV-1021$/,
+    ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '1000000',
+        entries: ['JV-1022'],
+        maybe: [{ entry: 'JV-1021', amount: '1000000', twice: true }],
+      },
+      /^To look atContractor VAT in \[24\] is booked in full\. JV-1021 also put 1[.,]000[.,]000 VND.*same VAT again.*JV-1022 *JV-1021$/,
+    ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '0',
+        maybe: [
+          { entry: 'JV-1021', amount: '1000000' },
+          { entry: 'JV-1023', amount: '1000000', linked: true },
+        ],
+      },
+      /JV-1021 put .* without naming a contractor\..*JV-1023 put .*on 1331, linked to something else\..*Not all of these can be it\. *JV-1021 *JV-1023$/,
+    ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '1000000',
+        maybe: [
+          { entry: 'JV-1021', amount: '1000000', twice: true, linked: true },
+        ],
+      },
+      /booked in full\. JV-1021 also put .*linked to something else.*same VAT again(?!.*Not all)/,
+    ],
     // Issue 391: [22] from the books.
     [
       { code: 'VAT_REFUND_NOT_BOOKED', amount: '300000000' },

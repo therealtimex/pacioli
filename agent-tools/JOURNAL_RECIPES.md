@@ -158,7 +158,7 @@ Keep each entry to the tax account and the bank: a payment's other lines are all
 - **Example:** 20,000,000 with the taxes in it, on `6422`, VAT 1,000,000: debit `1331` 1,000,000, credit `6422` 1,000,000.
 - **Ask the accountant** when the cost isn't an expense of this year: goods in stock or partly sold, an asset (its VAT goes to `1332`), a cost being spread, or a bill of a closed year. No entry where the VAT can't be deducted.
 
-`get_vat_return` counts such an entry by its link, when it has no money, no other tax account and nobody but the contractor on it. `FCT_VAT_NOT_ON_1331` then goes, or says that more is on 1331 than was withheld: it was booked twice.
+`get_vat_return` counts such an entry by its link, when it has no money, no other tax account and nobody but the contractor on it. `FCT_VAT_NOT_ON_1331` then goes, or says that more is on 1331 than was withheld: it was booked twice. `maybe` names an entry without a link that has the same amount: ask the Human whether it is this deduction before you book one.
 
 ### 7c. VAT on imports, paid at customs (issue 403)
 

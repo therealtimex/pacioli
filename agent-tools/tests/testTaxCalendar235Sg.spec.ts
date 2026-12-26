@@ -542,6 +542,111 @@ test('round 4 (verifier r4 X12, X13, X8): saved later than the window; the viewâ
   t.end();
 });
 
+test('GST paid from a USD account: a payment, with a gain or a loss (#393)', async (t) => {
+  const USD = 'Example Bank USD';
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: USD,
+      parentAccount: (await fyo.getValue(
+        ModelNameEnum.Account,
+        BANK,
+        'parentAccount'
+      )) as string,
+      rootType: 'Asset',
+      accountType: 'Bank',
+      currency: 'USD',
+      isGroup: false,
+    })
+    .sync();
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const was = [s.exchangeGainAccount, s.exchangeLossAccount];
+  await s.setAndSync({
+    exchangeGainAccount: was[0] || 'Sales Income',
+    exchangeLossAccount: was[1] || expense,
+  } as DocValueMap);
+  /** The account's dollars at a rate, against one line in SGD. */
+  const dollars = async (
+    date: string,
+    side: 'Debit' | 'Credit',
+    amount: number,
+    rate: number,
+    against: string,
+    more: [string, number][] = []
+  ) => {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date: parseCalendarDate(date),
+      accounts: [
+        {
+          account: USD,
+          currency: 'USD',
+          exchangeRate: rate,
+          [`foreign${side}`]: amount,
+        },
+        {
+          account: against,
+          [side === 'Debit' ? 'credit' : 'debit']: fyo.pesa(
+            amount * rate - more.reduce((n, [, x]) => n + x, 0)
+          ),
+        },
+        ...more.map(([account, x]) => ({ account, debit: fyo.pesa(x) })),
+      ],
+    } as DocValueMap) as Any;
+    await doc.sync();
+    await doc.submit();
+    return doc;
+  };
+  const before = find(await cal('2027-01-25'), 'sg-gst-2026-10');
+  t.equal(before.unpaid, '17500.00');
+  await dollars('2027-01-20', 'Debit', 20_000, 1.35, BANK);
+  const paid: string[] = [];
+  // 4,000 dollars each: less than they cost, and more.
+  for (const [rate, differs] of [
+    [1.25, 'a loss'],
+    [1.45, 'a gain'],
+  ] as [number, string][]) {
+    const doc = await dollars(
+      '2027-01-22',
+      'Credit',
+      4_000,
+      rate,
+      'GST-Output'
+    );
+    t.ok(
+      doc.accounts.some((l: Any) => l.isExchangeDifference),
+      differs
+    );
+    paid.push(doc.name as string);
+  }
+  let o = find(await cal('2027-01-25'), 'sg-gst-2026-10');
+  t.deepEqual(
+    [o.payments.map((x: Any) => [x.name, x.amount]), o.corrected ?? null],
+    [
+      [
+        [paid[0], '5000.00'],
+        [paid[1], '5800.00'],
+      ],
+      null,
+    ],
+    'what GST-Output was debited, as payments'
+  );
+  t.equal(o.unpaid, '6700.00');
+  // With a fee on the account of the loss, it is a correction as before.
+  const loss = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'exchangeLossAccount'
+  )) as string;
+  const fee = await dollars('2027-01-23', 'Credit', 1_000, 1.25, 'GST-Output', [
+    [loss, 10],
+  ]);
+  o = find(await cal('2027-01-25'), 'sg-gst-2026-10');
+  t.deepEqual(
+    [o.payments.length, o.corrections.map((x: Any) => [x.name, x.amount])],
+    [2, [[fee.name, '1240.00']]]
+  );
+  t.end();
+});
+
 test('Accr-CPF renamed: CPF unknown, ACCOUNT_NOT_IN_CHART (check 8)', async (t) => {
   await fyo.db.rename(
     ModelNameEnum.Account,

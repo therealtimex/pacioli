@@ -109,6 +109,8 @@ export interface VatReturnIssue {
   against33311?: string[];
   /** Linked to the withholding, but not counted for what else is on them. */
   notCounted?: string[];
+  /** On 1331 without a link: it may be the deduction, or it booked twice. */
+  maybe?: { entry: string; amount: string; twice?: true; linked?: true }[];
   amount?: string;
   /** Issue 390: [22] was higher in earlier versions, not lower. */
   higher?: true;

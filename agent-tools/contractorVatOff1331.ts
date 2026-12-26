@@ -76,9 +76,16 @@ export interface VatOff1331 {
    * What is on 1331 for a contractor beyond the VAT withheld, by the days it
    * changes: no return deducts it before it is withheld.
    */
-  ahead: { date: string; amount: Units }[];
+  ahead: { date: string; party: string; amount: Units }[];
   /** The VAT withheld, booked and taken back, in the entries' order. */
   moves: WithheldMove[];
+  /**
+   * Entries with money or another tax on them, or a debit besides 1331: such
+   * as a purchase. An entry that deducts VAT withheld takes it out of a cost.
+   */
+  notOnlyVat: Set<string>;
+  /** Entries with a link, to whatever. */
+  withLink: Set<string>;
 }
 
 interface Entry {
@@ -95,6 +102,8 @@ interface Entry {
   taxed: boolean;
   /** The same, the other way round. */
   toTax: boolean;
+  /** An account besides 1331 and 33311 is debited, such as a cost. */
+  debits: boolean;
   /** It says of nothing whose it was. */
   opening: boolean;
   /** By party, what is debited to it. */
@@ -118,6 +127,8 @@ export async function contractorVatOff1331(
     asks: [],
     ahead: [],
     moves: [],
+    notOnlyVat: new Set(),
+    withLink: new Set(),
   };
   if (!bills.length && !withheldFor.size) return ans;
   // One that records a sale beside a contractor's cost withholds nothing.
@@ -134,8 +145,11 @@ export async function contractorVatOff1331(
   const entries = (await vatEntries(fyo, output, inputs))
     .filter((e) => e.date <= asOf && !cars.has(e.name))
     .map((e) => (e.out < ZERO && own.has(e.name) ? { ...e, out: ZERO } : e));
+  for (const e of entries)
+    if (e.debits || e.money.size) ans.notOnlyVat.add(e.name);
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
+  links.forEach((_, name) => ans.withLink.add(name));
   const ownBills = await ownBillsVat(fyo, inputs, theirs);
   const saidBy = await linksSay(
     fyo,
@@ -237,7 +251,7 @@ export async function contractorVatOff1331(
     if (!withheldFor.has(party)) return;
     noted.set(party, now);
     if (above(now) !== above(was))
-      ans.ahead.push({ date, amount: above(now) - above(was) });
+      ans.ahead.push({ date, party, amount: above(now) - above(was) });
     const deducted = deducts(party, date);
     const move = (what: WithheldMove['what'], amount: Units) => {
       if (amount > ZERO)
@@ -368,8 +382,8 @@ export async function contractorVatOff1331(
           if (fitsUnbooked(party, x.amount)) {
             booked(x, party);
             ans.ahead.push(
-              { date: x.date, amount: x.amount },
-              { date: e.date, amount: -x.amount }
+              { date: x.date, party, amount: x.amount },
+              { date: e.date, party, amount: -x.amount }
             );
           }
     for (const party of named) noteSurplus(party, e.date);
@@ -629,10 +643,13 @@ async function vatEntries(
       money: new Set<string>(),
       taxed: false,
       toTax: false,
+      debits: false,
       opening: openings.has(r.referenceName),
       parties: new Map<string, Units>(),
     };
     if (refunds.has(r.account)) e.money.add(r.account);
+    if (debit > ZERO && r.account !== output && !inputs.includes(r.account))
+      e.debits = true;
     if (inputs.includes(r.account)) e.off -= debit;
     else if (r.account === output) e.out += debit;
     else if (debit > ZERO && refunds.has(r.account)) {
@@ -761,6 +778,49 @@ async function ownBillsVat(fyo: Fyo, inputs: string[], theirs: Set<string>) {
     own.set(r.referenceName, at);
   }
   return [...own.values()];
+}
+
+/**
+ * Issue 402: an entry on 1331 without a contractor's name or a link that has
+ * the amount withheld for one, whichever month it is in. While the deduction
+ * seems not to be booked, it may be it; once all is booked, it may be the same
+ * VAT again (`twice`): only when more is on 1331 for the contractor than was
+ * withheld, since an entry like it can be for another month. Never one that
+ * does more than put VAT on 1331: that is a purchase of the company's own.
+ */
+export function maybeBooked(
+  {
+    asks,
+    ahead,
+    notOnlyVat,
+    withLink,
+  }: Pick<VatOff1331, 'asks' | 'ahead' | 'notOnlyVat' | 'withLink'>,
+  /** Whose VAT this return deducts, its first day, and what isn't booked. */
+  parties: Set<string>,
+  from: string,
+  missing: Units
+): { entry: string; amount: Units; twice?: true; linked?: true }[] {
+  const beyond = (party: string) =>
+    sum(ahead.filter((x) => x.party === party).map((x) => x.amount));
+  return asks
+    .filter(
+      (x) =>
+        x.on &&
+        x.countedAs === 'contractors' &&
+        x.date >= from &&
+        !notOnlyVat.has(x.name) &&
+        x.about.some((p) => parties.has(p)) &&
+        (missing > ZERO
+          ? x.amount <= missing
+          : missing === ZERO && x.about.some((p) => beyond(p) >= x.amount))
+    )
+    .map((x) => ({
+      entry: x.name,
+      amount: x.amount,
+      ...(missing > ZERO ? {} : { twice: true as const }),
+      // To something else, which can be the wrong link.
+      ...(withLink.has(x.name) ? { linked: true as const } : {}),
+    }));
 }
 
 /**

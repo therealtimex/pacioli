@@ -128,6 +128,7 @@ const documentsOf = (i: VatReturnIssue) => {
     ...(i.against33311 ?? []),
     ...(i.entries ?? []),
     ...(i.notCounted ?? []),
+    ...(i.maybe ?? []).map((x) => x.entry),
   ];
   const [names, schemaName] = entries.length
     ? [entries, 'JournalEntry']
@@ -160,6 +161,22 @@ function issueWords(i: VatReturnIssue) {
               { declared: amt(i.inReturn, 'VND'), booked: amt(i.on1331, 'VND') }
             ),
           ]),
+      ...(i.maybe ?? []).map(({ entry, amount, twice, linked }) =>
+        t(
+          twice
+            ? linked
+              ? 'vatReturn.issue.fctMaybeTwiceLinked'
+              : 'vatReturn.issue.fctMaybeTwice'
+            : linked
+            ? 'vatReturn.issue.fctMaybeLinked'
+            : 'vatReturn.issue.fctMaybe',
+          { entry, amount: amt(amount, 'VND') }
+        )
+      ),
+      ...(declared > booked &&
+      (i.maybe ?? []).reduce((n, x) => n + Number(x.amount), 0) > declared - booked
+        ? [t('vatReturn.issue.fctMaybeNotAll')]
+        : []),
     ].join(' ');
   }
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });

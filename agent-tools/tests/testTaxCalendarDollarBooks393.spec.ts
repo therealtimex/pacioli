@@ -6,7 +6,9 @@
  */
 import test from 'tape';
 import { ownerBrief } from '../packs/ownerBrief';
+import { parseUnits } from '../decimal';
 import { cashForecast } from '../finance/forecast';
+import { payPartWith } from '../finance/tax/common';
 import { dateFromISO } from '../money';
 import { Any, closeAll, company, n, Row, view } from './taxCalendar393Kit';
 
@@ -558,6 +560,17 @@ test('393: corporate tax by quarter, and what is left of the year', async (t) =>
     ['VND_RATE_MISSING', null],
     'not known, and nothing said to be free to spend'
   );
+  t.equal(
+    unsized.reason,
+    `the books don't say how many đồng ${paid} came to, so 2026 isn't known`,
+    'in words, with the entry'
+  );
+  t.ok(
+    /the đồng on the payment slip ÷.*else: ask the accountant$/.test(
+      unsized.fact
+    ),
+    unsized.fact
+  );
   await c.rate(paid, '26000');
   const r = await c.calendar('2026-10-15', { annualEstimate: '20000000' });
   t.deepEqual(view(r.of('vn-cit-2026-Q3')).slice(0, 4), [
@@ -632,7 +645,7 @@ test('393: an entry that takes VAT off without paying it, or adds some', async (
   await c.rate(more, '25000');
   const o = (await c.calendar('2026-08-31')).of('vn-vat-2026-07');
   t.deepEqual(
-    [n(o.amount), n(o.paid), n(o.corrected), n(o.unpaid)],
+    [n(o.amount), n(o.paid), n(o.corrected ?? 0), n(o.unpaid)],
     [7_500_000, 0, 2_500_000, 5_000_000],
     'the first counts at its đồng; the second is in no return'
   );
@@ -790,6 +803,101 @@ test('393: books in đồng have nothing new', async (t) => {
     [r.totals.inVnd, r.spendable.inVnd, r.spendable.why],
     [undefined, undefined, undefined]
   );
+});
+
+test('393: tax paid from the đồng account is a payment, not a correction', async (t) => {
+  // The account in đồng leaves at its own rate: Pacioli books the difference.
+  for (const [rate, sign] of [
+    [0.00004, 0],
+    [0.000041, 1],
+    [0.000039, -1],
+  ]) {
+    const c = await company();
+    await c.invoice(true, '2026-08-05', 7_500_000);
+    await c.add(
+      'JournalEntry',
+      {
+        entryType: 'Journal Entry',
+        date: new Date(2026, 7, 6),
+        accounts: [
+          {
+            account: c.acc('1121-09'),
+            currency: 'VND',
+            foreignDebit: 50_000_000,
+            exchangeRate: rate,
+          },
+          { account: c.acc('4111'), credit: c.fyo.pesa(50_000_000 * rate) },
+        ],
+      },
+      true
+    );
+    const name = await c.add(
+      'JournalEntry',
+      {
+        entryType: 'Journal Entry',
+        date: new Date(2026, 8, 15),
+        accounts: [
+          { account: c.acc('33311'), debit: c.fyo.pesa(300) },
+          {
+            account: c.acc('1121-09'),
+            currency: 'VND',
+            foreignCredit: 7_500_000,
+            exchangeRate: 0.00004,
+          },
+        ],
+      },
+      true
+    );
+    const lines = (await c.fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['isExchangeDifference'],
+      filters: { parent: name },
+    })) as Any[];
+    t.equal(
+      lines.some((l) => Number(l.isExchangeDifference)),
+      sign !== 0,
+      `at ${rate}: ${sign ? 'with' : 'without'} a difference`
+    );
+    const o = (await c.calendar('2026-09-30')).of('vn-vat-2026-08');
+    t.deepEqual(
+      [n(o.amount), n(o.paid), n(o.corrected ?? 0), n(o.unpaid)],
+      [7_500_000, 7_500_000, 0, 0]
+    );
+    t.deepEqual(
+      o.payments.map((x: Any) => x.name),
+      [name]
+    );
+  }
+});
+
+test('393: a fee on the account of the exchange difference is no payment', (t) => {
+  const x = (m: number) => parseUnits(String(m))!;
+  const row = (account: string, debit: number, credit = 0) => ({
+    account,
+    party: null,
+    debit: x(debit),
+    credit: x(credit),
+  });
+  const part = (fee: number) =>
+    payPartWith({ cash: new Set(['bank']), bankOrCash: new Set(['bank']) }, [])(
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-1',
+        date: '2026-09-15',
+        rows: [row('tax', 100), row('635', 2 + fee), row('bank', 0, 102 + fee)],
+        exchange: new Map([['635', x(-2)]]),
+      },
+      ['tax'],
+      null
+    );
+  t.deepEqual(
+    [part(0).pay, part(0).correction, part(0).mixed],
+    [x(100), x(0), []]
+  );
+  t.deepEqual(
+    [part(3).pay, part(3).correction, part(3).mixed],
+    [x(0), x(100), ['635']]
+  );
+  t.end();
 });
 
 test('393: close', async (t) => {
