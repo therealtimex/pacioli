@@ -300,7 +300,7 @@ withCompany('365: a batch', async (t, c) => {
 });
 
 withCompany('365: a till session', async (t, c) => {
-  const { fyo, lan } = c;
+  const { fyo, lan, minh } = c;
   const item = await fyo.doc.getDoc('Item', 'Service');
   await item.setAndSync('rate', fyo.pesa(100));
   const [{ name: location }] = (await fyo.db.getAllRaw('Location', {
@@ -313,30 +313,35 @@ withCompany('365: a till session', async (t, c) => {
   });
   let seq = 0;
   const key = () => ({ idempotencyKey: `till-signed-365-${++seq}-abcdefgh` });
-  const { session } = (await openSession(fyo, {
-    ...key(),
-    till: 'Main till',
-    openedBy: 'Dee',
-    openingCount: [{ denomination: '100', count: 1 }],
-  })) as Any;
-  const id = String(session.name ?? session.id ?? session);
-  const { sale } = (await recordSale(fyo, id, {
-    ...key(),
-    draftedBy: 'Dee',
-    customer: 'Buyer',
-    lines: [{ item: 'Service', quantity: 2 }],
-    payments: [{ method: 'Cash', amount: '200' }],
-  })) as Any;
-  const close = async () => {
-    const closed = (await closeSession(fyo, id, {
+  /** A session with one sale of 200; `cash`: the hundreds before it. */
+  const open = async (cash: number) => {
+    const { session } = (await openSession(fyo, {
       ...key(),
-      closingCount: [{ denomination: '100', count: 3 }],
-      cashOut: null,
-      closedBy: 'Dee',
-      expectedDifference: '0',
+      till: 'Main till',
+      openedBy: 'Dee',
+      openingCount: [{ denomination: '100', count: cash }],
     })) as Any;
-    return closed.batch.id as string;
+    const id = String(session.name ?? session.id ?? session);
+    const { sale } = (await recordSale(fyo, id, {
+      ...key(),
+      draftedBy: 'Dee',
+      customer: 'Buyer',
+      lines: [{ item: 'Service', quantity: 2 }],
+      payments: [{ method: 'Cash', amount: '200' }],
+    })) as Any;
+    const close = async () => {
+      const closed = (await closeSession(fyo, id, {
+        ...key(),
+        closingCount: [{ denomination: '100', count: cash + 2 }],
+        cashOut: null,
+        closedBy: 'Dee',
+        expectedDifference: '0',
+      })) as Any;
+      return closed.batch.id as string;
+    };
+    return { sale, close };
   };
+  const { sale, close } = await open(1);
   const first = await close();
   await c.decideAll(first, lan);
   t.equal(await told(close), 'CONFLICT TILL_BATCH_APPROVED', 'it can post');
@@ -366,6 +371,19 @@ withCompany('365: a till session', async (t, c) => {
   await c.decideAll(second);
   const { result } = (await postUiBatch(fyo, second, 'Dee')) as Any;
   t.ok(result.complete, 'and it posts');
+
+  // The same for an approver who was revoked: v0.4.62 left it stuck.
+  const next = await open(3);
+  const third = await next.close();
+  await c.decideAll(third, minh);
+  await revokeCredential(fyo, minh, { ...OWNER, reason: 'synthetic' });
+  const gone = await refusal(() => postUiBatch(fyo, third, 'Dee'));
+  t.match(gone.message, /APPROVER_REVOKED/);
+  const fourth = await next.close();
+  t.notEqual(fourth, third, 'asked for again');
+  await c.decideAll(fourth);
+  const again = (await postUiBatch(fyo, fourth, 'Dee')) as Any;
+  t.ok(again.result.complete, 'and it posts too');
 });
 
 withCompany('365: it holds no draft', async (t, c) => {
