@@ -578,7 +578,10 @@ test('in use: the number of a draft entry, and a setting', async (t) => {
 
   // Nobody may read the file either, so what is stored can't be read again.
   t.notEqual(await whileHeld(() => set('Not Saved')), 'done');
-  t.equal(await said(() => settings.setAndSync('email', 'owner@sample.test')), 'done');
+  t.equal(
+    await said(() => settings.setAndSync('email', 'owner@sample.test')),
+    'done'
+  );
   t.deepEqual(
     inFile(
       "SELECT value FROM SingleValue WHERE parent = 'AccountingSettings' AND fieldname IN ('fullname', 'email') ORDER BY value"

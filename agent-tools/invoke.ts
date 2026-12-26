@@ -94,8 +94,12 @@ export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
-export async function serialized<T>(work: () => Promise<T>): Promise<T> {
+export function serialized<T>(work: () => Promise<T>): Promise<T> {
   assertCompanyKnown('A queued write');
+  return queued(work);
+}
+
+async function queued<T>(work: () => Promise<T>): Promise<T> {
   const company = currentCompanyId();
   const fn = async () => {
     const place: Place = {

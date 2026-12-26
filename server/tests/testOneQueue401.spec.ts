@@ -82,6 +82,22 @@ test('401: a revoke that is said to be done isn’t undone with another act', as
   t.ok(it.revokedAt ?? it.revoked, `and it is revoked: ${JSON.stringify(it)}`);
 });
 
+test('401: a write beside the queue is refused here', async (t) => {
+  const fyo = mainCompany().fyo()!;
+  const add = () => fyo.doc.getNewDoc('Party', { name: 'Beside' }).sync();
+  const said = (run: () => Promise<unknown>) =>
+    runInCompany(mainCompany(), run).then(
+      () => 'done',
+      (e: Error) => e.message
+    );
+  t.equal(await said(add), 'Outside the write queue: insert Party');
+  t.equal(
+    await said(() => withDbTransaction(fyo, async () => Promise.resolve())),
+    'Outside the write queue: a transaction'
+  );
+  t.equal(await said(() => serialized(add)), 'done');
+});
+
 test('401: who has the queue', async (t) => {
   await runInCompany(mainCompany(), async () => {
     t.equal(hasWriteQueue(), false);
