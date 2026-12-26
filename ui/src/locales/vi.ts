@@ -58,6 +58,8 @@ export default language({
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty.',
     'signin.mainRefused.newer_file':
       'Tệp của công ty này cần một phiên bản Pacioli mới hơn bản này. Tệp chưa bị thay đổi gì. Hãy cài một phiên bản hỗ trợ tệp này khi đã có, và tệp sẽ mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được vào danh sách công ty.',
+    'signin.mainRefused.update_cut_off':
+      'Một lần cập nhật Pacioli trước đây đã bị ngắt giữa chừng, nên một bảng dữ liệu của công ty này bị thiếu dòng. Các dòng đó vẫn còn trong tệp, vì vậy Pacioli không mở tệp và chưa xóa gì. Hãy giữ một bản sao của tệp như hiện nay, và hỏi người đã cài đặt Pacioli trước khi thay bằng bản sao lưu. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết là bảng nào.',
     'signin.mainRefused.code': 'Mã lỗi: {code}',
     'signin.mainRefused.unknown':
       'Tệp của công ty này hiện không mở được. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết lý do.',
@@ -11873,6 +11875,12 @@ export default language({
       'tệp của nó là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty: hãy đặt lại tệp sổ sách của chính công ty, hoặc khôi phục từ một bản sao lưu (backups/)',
     'companies.broken.newer_file':
       'tệp của nó cần một phiên bản Pacioli mới hơn bản này: hãy cài một phiên bản hỗ trợ tệp này khi đã có để mở. Tệp chưa bị thay đổi gì',
+    'companies.broken.update_cut_off':
+      'tệp của nó bị thiếu dòng từ khi một lần cập nhật Pacioli bị ngắt giữa chừng. Chưa có gì bị xóa. Hãy giữ một bản sao của tệp như hiện nay, và nhờ người đã cài đặt Pacioli kiểm tra trước khi thay bằng bản sao lưu',
+    'companies.broken.updateCutOffBackup':
+      'tệp của nó bị thiếu dòng từ khi một lần cập nhật Pacioli bị ngắt giữa chừng. Chưa có gì bị xóa. Hãy giữ một bản sao của tệp như hiện nay, và nhờ người đã cài đặt Pacioli kiểm tra trước khi thay bằng bản sao lưu. Thông tin cho người đó: bảng {table} có {rows} dòng; {missing} dòng nữa chỉ còn trong một bảng tạm của cùng tệp. Bản sao lưu mới nhất có dòng của bảng này là {backup}, với {backupRows} dòng; những gì ghi sau lúc sao lưu không có trong đó',
+    'companies.broken.updateCutOffNoBackup':
+      'tệp của nó bị thiếu dòng từ khi một lần cập nhật Pacioli bị ngắt giữa chừng. Chưa có gì bị xóa. Hãy giữ một bản sao của tệp như hiện nay, và nhờ người đã cài đặt Pacioli kiểm tra. Thông tin cho người đó: bảng {table} có {rows} dòng; {missing} dòng nữa chỉ còn trong một bảng tạm của cùng tệp. Không có bản sao lưu nào trong thư mục của nó có dòng của bảng này',
     'companies.broken.newerFileNeeds':
       'tệp của nó cần Pacioli {needs} trở lên: hãy cài phiên bản đó hoặc mới hơn khi đã có để mở. Tệp chưa bị thay đổi gì',
     'companies.made': 'Đã tạo {name}.',
@@ -11995,6 +12003,8 @@ export default language({
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
     'companies.refused.whatIfCopy':
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty, nên chưa mở gì. Hãy đặt lại tệp sổ sách của chính công ty rồi mở lại.',
+    'companies.refused.updateCutOff':
+      'Một lần cập nhật Pacioli trước đây đã bị ngắt giữa chừng, nên tệp của công ty này bị thiếu dòng. Chưa mở và chưa xóa gì. Hãy giữ một bản sao của tệp như hiện nay, và hỏi người đã cài đặt Pacioli.',
     'companies.refused.newerFile':
       'Tệp của công ty này cần một phiên bản Pacioli mới hơn nên chưa mở và chưa thay đổi gì. Hãy cài một phiên bản hỗ trợ tệp này khi đã có, rồi mở lại.',
     // #83 (lead r101): a company and its RealTimeX workspace.
@@ -12913,6 +12923,7 @@ export default language({
     'settings.log.action.change_company_copy': 'Đã đổi bản sao: {name}',
     'settings.log.action.keep_company_copy': 'Giữ làm bản sao: {name}',
     'settings.log.action.unmark_company_copy': 'Đã đặt làm sổ chính thức',
+    'settings.log.action.tables_taken_back': 'Đã lấy lại các bảng của lần cập nhật bị ngắt',
     'settings.log.action.ledger_record_on': 'Đã bật bản ghi đối chiếu sổ cái',
     'settings.log.action.ledger_record_off': 'Đã tắt bản ghi đối chiếu sổ cái',
     'settings.log.action.ledger_record_again': 'Đã bắt đầu lại bản ghi đối chiếu sổ cái',

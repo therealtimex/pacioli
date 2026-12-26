@@ -63,6 +63,7 @@ import {
   tieRefusals,
   refusedBeforeLink,
   workspaceSlugIssue,
+  type BrokenCompany,
   type CompaniesView,
   type MadeCompany,
   type NewCompanyForm,
@@ -156,10 +157,21 @@ const view = computed<CompaniesView | null>(() => list.data.value);
 const listState = computed(() =>
   view.value ? 'ready' : list.error.value ? 'error' : 'loading'
 );
-const brokenWords = (b: { reason: string; needs?: string }) => {
+const brokenWords = (b: BrokenCompany) => {
   // Issue 387 (v0.4.59): a newer file names the version it asks for.
   if (b.reason === 'newer_file' && b.needs)
     return t('companies.broken.newerFileNeeds', { needs: b.needs });
+  if (b.cut) {
+    const { table, rows, missing, backup } = b.cut;
+    const params = { table, rows: String(rows), missing: String(missing) };
+    return backup
+      ? t('companies.broken.updateCutOffBackup', {
+          ...params,
+          backup: backup.file,
+          backupRows: String(backup.rows),
+        })
+      : t('companies.broken.updateCutOffNoBackup', params);
+  }
   const k = brokenReasonKey(b.reason);
   return k ? t(k) : b.reason;
 };

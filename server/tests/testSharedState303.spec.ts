@@ -23,7 +23,7 @@ const LISTED: [why: string, names: string[]][] = [
       'models/baseModels/Invoice/Invoice.ts postedDiscountingCache postedBasesCache postedWayCache postedLedgerWayCache discountPartsCache postedPointsRowCache postedLinesCache',
       'server/agentRefusals.ts held',
       'server/companies.ts refusedTokens',
-      'server/companyFolders.ts broken brokenWhy brokenNeeds archived agentKeys',
+      'server/companyFolders.ts broken brokenWhy archived agentKeys',
       'server/http.ts inFlight',
       'server/workspaceBinding.ts bindings contests strays',
     ],

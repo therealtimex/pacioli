@@ -23,16 +23,16 @@ import {
   companies,
   companyById,
   companyHoldingToken,
+  isRefusedFile,
   maxOpenCompanies,
   registerCompany,
   resetRefusedTokens,
   resetCompanies,
   setRefusedTokens,
+  toldToOwner,
 } from './companies';
 import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { noteCompanyApproverKey } from './approverKeys';
-import { WhatIfFileError } from '../agent-tools/whatif/check';
-import { NewerFileError } from '../backend/database/neededVersion';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 import { readAtOpening } from './lastRead';
 import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
@@ -49,7 +49,9 @@ let root: string | null = null;
  * - `open_failed`: its file didn't open (the error is in the log);
  * - `whatif_copy`: its file is a what-if copy (issue 234), which never
  *   opens as books;
- * - `newer_file`: its file needs a later Pacioli (issue 359).
+ * - `newer_file`: its file needs a later Pacioli (issue 359);
+ * - `update_cut_off`: rows are missing in it since an update was cut off
+ *   (backend/database/cutUpdate.ts).
  *
  * (#46 r49 2b's `approved_unposted_from_main_signing` went in P3: each
  * company's decisions are signed with its own token, so a decision copied
@@ -61,12 +63,11 @@ export type BrokenReason =
   | 'open_failed'
   | 'duplicate_tokens'
   | 'whatif_copy'
-  | 'newer_file';
+  | 'newer_file'
+  | 'update_cut_off';
 const broken = new Map<string, BrokenReason>();
-/** Why a refused file isn't opened, in words, and the way out. */
-const brokenWhy = new Map<string, string>();
-/** Issue 387 (v0.4.59): the version a refused file asks for. */
-const brokenNeeds = new Map<string, string>();
+/** What the owner is told of a refused file: why, and the way out. */
+const brokenWhy = new Map<string, ReturnType<typeof toldToOwner>>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
 export function companiesRoot(): string | null {
@@ -367,7 +368,6 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
   loadWorkspaceBindings();
   broken.clear();
   brokenWhy.clear();
-  brokenNeeds.clear();
   archived.clear();
   resetRefusedTokens();
   if (!fs.existsSync(root)) return;
@@ -445,11 +445,9 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       await openCompanyFolder(id, approver, agent);
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
-      const refused =
-        e instanceof WhatIfFileError || e instanceof NewerFileError;
+      const refused = isRefusedFile(e);
       broken.set(id, refused ? e.shownAs : 'open_failed');
-      if (refused) brokenWhy.set(id, e.message);
-      if (e instanceof NewerFileError) brokenNeeds.set(id, e.needs);
+      if (refused) brokenWhy.set(id, toldToOwner(e));
       logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
     }
@@ -480,12 +478,10 @@ export async function openCompanyFolder(
 }
 
 /** The folders that are not open companies, and why. */
-export function brokenCompanies(): {
+export function brokenCompanies(): ({
   id: string;
   reason: BrokenReason;
-  message?: string;
-  needs?: string;
-}[] {
+} & Partial<ReturnType<typeof toldToOwner>>)[] {
   // verifier-2 r61 note 1 (lead r74): a folder moved aside since the boot
   // (a copy, before an unarchive) is no longer listed. Its tokens stay
   // refused until a restart: only the list changes.
@@ -493,16 +489,7 @@ export function brokenCompanies(): {
   return [...broken]
     .filter(([id]) => !dataRoot || fs.existsSync(path.join(dataRoot, id)))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([id, reason]) => {
-      const message = brokenWhy.get(id);
-      const needs = brokenNeeds.get(id);
-      return {
-        id,
-        reason,
-        ...(message ? { message } : {}),
-        ...(needs ? { needs } : {}),
-      };
-    });
+    .map(([id, reason]) => ({ id, reason, ...brokenWhy.get(id) }));
 }
 
 /** A fresh token: 32 random bytes, hex. */
@@ -583,7 +570,6 @@ export function resetCompanyFolders(): void {
   agentKeys.clear();
   broken.clear();
   brokenWhy.clear();
-  brokenNeeds.clear();
   archived.clear();
   resetRefusedTokens();
 }

@@ -26,6 +26,7 @@ import { agentKeyNeed, AgentKeyNeed } from '../agent-tools/agentKeyAlways';
 import { actTime, ifQueueIsFree, serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
+import { CutUpdateError, refuseCutUpdate } from '../backend/database/cutUpdate';
 import {
   NewerFileError,
   refuseNewerFile,
@@ -419,8 +420,9 @@ export async function unarchiveCompany(
   }
   try {
     refuseNewerFile(path.join(dir, COMPANY_FILE));
+    refuseCutUpdate(path.join(dir, COMPANY_FILE));
   } catch (e) {
-    if (!(e instanceof NewerFileError)) throw e;
+    if (!(e instanceof NewerFileError || e instanceof CutUpdateError)) throw e;
     throw new CompanyError(409, e.shownAs, e.message, e.details);
   }
   // tools r122 (lead r121 S3): unarchived, it holds no workspace (the owner
