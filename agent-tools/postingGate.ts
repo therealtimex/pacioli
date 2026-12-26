@@ -72,7 +72,7 @@ import type {
 } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
-import { StaleCause, staleCauseWords } from './staleCause';
+import { staleCauseWords, StaleWhy, whyFields } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
@@ -606,8 +606,9 @@ function batchRefusal(
       } | null;
       einvoiceMoved?: string[];
       directionCorrected?: DirectionCorrected | null;
-      cause?: StaleCause | null;
+      why?: StaleWhy | null;
     }[];
+    redated?: { batchId: string; why: StaleWhy }[];
   },
   currentHash: string,
   /** #87: the till session, when it's a till document (its own batch). */
@@ -739,8 +740,11 @@ function batchRefusal(
           ? `What its e-invoice prints moved since: ${einvoiceMovedWords(
               moved
             )}. Request it again for what it prints now.`
-          : unedited.cause
-          ? `${staleCauseWords(unedited.cause)}. Request it again.`
+          : unedited.why
+          ? `${staleCauseWords(
+              unedited.why.cause,
+              unedited.why.dates
+            )}. Request it again.`
           : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
       } Nothing was posted.`,
       {
@@ -750,12 +754,14 @@ function batchRefusal(
         unedited: true,
         ...(d ? { difference: d } : {}),
         ...(moved.length ? { einvoiceMoved: moved } : {}),
-        ...(unedited.cause ? { staleCause: unedited.cause } : {}),
+        ...whyFields(unedited.why ?? null),
         currentContentHash: currentHash,
       }
     );
   }
   if (batch.stale.length) {
+    // Issue 258: only the date printed on the invoice differs.
+    const redated = batch.redated?.[0];
     return new AgentToolError(
       'APPROVAL_STALE',
       `${label} changed after it was put in approval batch ${batch.stale.join(
@@ -763,8 +769,17 @@ function batchRefusal(
       )}: the batch covers other content than the document as it would post now (${currentHash.slice(
         0,
         12
-      )}…). Request approval again for the current content. Nothing was posted.`,
-      { ...details, batchIds: batch.stale, currentContentHash: currentHash }
+      )}…).${
+        redated
+          ? ` ${staleCauseWords(redated.why.cause, redated.why.dates)}.`
+          : ''
+      } Request approval again for the current content. Nothing was posted.`,
+      {
+        ...details,
+        batchIds: batch.stale,
+        currentContentHash: currentHash,
+        ...whyFields(redated?.why ?? null),
+      }
     );
   }
   // Issue 365: said in full already; asking again comes after the owner.

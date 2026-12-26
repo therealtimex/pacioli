@@ -118,6 +118,7 @@ import {
   settledRefusal,
 } from './settledSince';
 import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
+import { calendarDateString } from 'models/posting/postingContent';
 import type {
   DirectionCorrected,
   DistributionStaleView,
@@ -333,7 +334,14 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
-import { staleCause, StaleCause, staleCauseWords } from './staleCause';
+import {
+  StaleCause,
+  staleCauseWords,
+  StaleDates,
+  StaleWhy,
+  whyFields,
+  whyStale,
+} from './staleCause';
 import {
   credentialNameOf,
   credentialRecordOf,
@@ -3410,6 +3418,7 @@ type NotCurrentItem = {
   afterRefused?: true;
   /** Issue 354: why, in a refused decision, as a batch's `staleCauses`. */
   staleCause?: StaleCause;
+  staleDates?: StaleDates;
 };
 
 /**
@@ -4114,12 +4123,12 @@ async function refusedOrMoved(
   seen: Seen
 ): Promise<{
   refused: Map<string, EntryRefusal>;
-  causes: { schemaName: string; name: string; cause: StaleCause }[];
+  causes: ({ schemaName: string; name: string } & StaleWhy)[];
   untouched: Set<string>;
 }> {
   const untouched = new Set<string>();
   const refused = new Map<string, EntryRefusal>();
-  const causes: { schemaName: string; name: string; cause: StaleCause }[] = [];
+  const causes: ({ schemaName: string; name: string } & StaleWhy)[] = [];
   const open = items
     .filter((i) => !i.consumedAt)
     .sort((a, b) => a.position - b.position);
@@ -4147,17 +4156,20 @@ async function refusedOrMoved(
       const content = loaded?.content ?? approvalContent(doc, 'submit');
       const isMatch = contentMatches(i, content);
       if (isMatch && refused.size) untouched.add(draftKey(i));
-      const cause = isMatch
+      const why = isMatch
         ? null
-        : staleCause(i, content, await rowsUnchanged(fyo, i));
-      if (cause) causes.push({ schemaName: i.schemaName, name: i.name, cause });
+        : whyStale(i, content, await rowsUnchanged(fyo, i));
+      if (why) causes.push({ schemaName: i.schemaName, name: i.name, ...why });
     }
     foreign.push(...rows);
   }
   return { refused, causes, untouched };
 }
 
-/** The invoices with a series or number that the batch's content lacks. */
+/**
+ * The invoices with a series or number that the batch's content lacks, or
+ * with another date printed on them than it has.
+ */
 async function numberedSince(
   fyo: Fyo,
   items: BatchItem[]
@@ -4167,25 +4179,29 @@ async function numberedSince(
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ] as string[]) {
-    const names = items
-      .filter((i) => {
-        const signed = documentContentOf(i.snapshot ?? {});
-        return (
-          i.schemaName === schemaName &&
-          !signed?.invoiceSeries &&
-          !signed?.invoiceNumber
-        );
-      })
-      .map((i) => i.name);
     // Only Vietnam's invoices have these fields.
-    if (!names.length || !fyo.getField(schemaName, 'invoiceSeries')) continue;
+    if (!fyo.getField(schemaName, 'invoiceSeries')) continue;
+    const signed = new Map(
+      items
+        .filter((i) => i.schemaName === schemaName)
+        .map((i) => [i.name, documentContentOf(i.snapshot ?? {})])
+    );
+    if (!signed.size) continue;
     const rows = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'invoiceSeries', 'invoiceNumber'],
-      filters: { name: ['in', names] },
+      fields: ['name', 'invoiceSeries', 'invoiceNumber', 'invoiceDate'],
+      filters: { name: ['in', [...signed.keys()]] },
     })) as Record<string, unknown>[];
-    for (const r of rows)
-      if (r.invoiceSeries || r.invoiceNumber)
+    for (const r of rows) {
+      const its = signed.get(String(r.name));
+      const isNumbered =
+        !its?.invoiceSeries &&
+        !its?.invoiceNumber &&
+        (r.invoiceSeries || r.invoiceNumber);
+      // Read as the content reads it.
+      const day = calendarDateString(r.invoiceDate);
+      if (isNumbered || (its?.invoiceDate ?? null) !== day)
         out.add(draftKey({ schemaName, name: r.name }));
+    }
   }
   return out;
 }
@@ -4458,17 +4474,13 @@ async function decideBatchNow(
     if (!returnsMoved && notCurrent.some((n) => n.status === 'changed')) {
       const { causes } = await refusedOrMoved(fyo, items, new Map()).catch(
         () => ({
-          causes: [] as {
-            schemaName: string;
-            name: string;
-            cause: StaleCause;
-          }[],
+          causes: [] as Awaited<ReturnType<typeof refusedOrMoved>>['causes'],
         })
       );
       for (const n of notCurrent) {
         const its = causes.find((c) => draftKey(c) === draftKey(n));
         if (its && !n.einvoiceMoved && !n.directionCorrected)
-          n.staleCause = its.cause;
+          Object.assign(n, whyFields(its));
       }
     }
     // Issue 327: a till's coupon with too few uses left has its own way out:
@@ -4503,7 +4515,9 @@ async function decideBatchNow(
             .map(
               (n) =>
                 `${n.schemaName} ${n.name}: ${
-                  n.staleCause ? staleCauseWords(n.staleCause) : n.status
+                  n.staleCause
+                    ? staleCauseWords(n.staleCause, n.staleDates)
+                    : n.status
                 }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
                   n.einvoiceMoved
                     ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
@@ -4834,6 +4848,7 @@ export async function findBatchItemFor(
    * draft wasn't edited): what it posts moved, e.g. a stock cost after an
    * earlier document of the batch, or another posting of the item.
    */
+  redated: { batchId: string; why: StaleWhy }[];
   unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
@@ -4858,13 +4873,14 @@ export async function findBatchItemFor(
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
   }[] = [];
+  const redated: { batchId: string; why: StaleWhy }[] = [];
   const unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
     einvoiceMoved: string[];
     directionCorrected: DirectionCorrected | null;
     /** Issue 354: why, when the contents prove it. */
-    cause: StaleCause | null;
+    why: StaleWhy | null;
   }[] = [];
   let now: PostingLine[] | null = null;
   let rulesNotMet: AgentToolError | null = null;
@@ -4884,6 +4900,7 @@ export async function findBatchItemFor(
       keyReplaced,
       postsDifferently,
       unedited,
+      redated,
     };
 
   const token = requireApproverToken(fyo);
@@ -4928,8 +4945,12 @@ export async function findBatchItemFor(
             documentContentOf(args.currentContent)?.einvoice
           ),
           directionCorrected: directionCorrected(item, args.currentContent),
-          cause: staleCause(item, args.currentContent, true),
+          why: whyStale(item, args.currentContent, true),
         });
+      } else {
+        // Saved since: which came first, the request or the date, isn't known.
+        const why = whyStale(item, args.currentContent, false);
+        if (why?.dates) redated.push({ batchId: batch.id, why });
       }
       continue;
     }
@@ -5028,6 +5049,7 @@ export async function findBatchItemFor(
       keyReplaced,
       postsDifferently,
       unedited,
+      redated,
     };
   }
   return {
@@ -5044,6 +5066,7 @@ export async function findBatchItemFor(
     keyReplaced,
     postsDifferently,
     unedited,
+    redated,
   };
 }
 

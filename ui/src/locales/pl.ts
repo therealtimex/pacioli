@@ -26,6 +26,9 @@ export default language({
     'field.supplierReference': 'Numer faktury dostawcy',
     'field.invoiceSeries': 'Seria faktury VAT (ký hiệu)',
     'field.invoiceNumber': 'Numer faktury VAT (số hóa đơn)',
+    'field.invoiceDate': 'Data na fakturze',
+    'field.invoiceDateAsked': 'Data na fakturze w tym wniosku',
+    'field.invoiceDateNow': 'Data na fakturze teraz',
     'field.documentUuid': 'UUID dokumentu',
     'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
     'invoiceNow.identityMissing': 'Nie zapisano',
@@ -12963,10 +12966,24 @@ export default language({
       'nikt go nie edytował. Wniosek złożono przed wersją v0.4.49, a zatwierdzenie obejmuje teraz także serię i numer faktury VAT.',
     'staleCause.numbersNotCovered':
       'wniosek nie obejmuje serii i numeru faktury VAT. Złożono go przed wersją v0.4.49 albo wpisano je później.',
+    'staleCause.askedBeforeDate':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.69, a zatwierdzenie obejmuje teraz także datę na fakturze ({now}).',
+    'staleCause.dateNotCovered':
+      'wniosek nie obejmuje daty na fakturze ({now}). Złożono go przed wersją v0.4.69 albo datę wpisano później.',
+    'staleCause.dateChanged':
+      'po złożeniu wniosku zmieniono datę na fakturze z {signed} na {now}.',
+    'staleCause.dateRemoved':
+      'po złożeniu wniosku usunięto datę na fakturze ({signed}).',
+    'staleCause.andDate':
+      'Nie obejmuje też daty na fakturze ({now}).',
     'staleCause.accountRateMoved':
       'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
+    'staleCause.askAgainDate':
+      'Tego wniosku nie można już użyć. Porównaj datę z samą fakturą, a potem poproś agenta o ponowny wniosek o zatwierdzenie.',
+    'staleCause.askAgainBatchDate':
+      'Pakiet zatrzyma się w tym miejscu. Porównaj daty z samymi fakturami, a potem poproś agenta o ponowny wniosek o zatwierdzenie pozostałych dokumentów.',
     'staleCause.askAgainBatch':
       'Pakiet zatrzyma się w tym miejscu. Agent może ponownie poprosić o zatwierdzenie pozostałych dokumentów.',
     'cantPost.title':

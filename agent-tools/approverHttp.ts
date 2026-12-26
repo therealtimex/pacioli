@@ -2565,7 +2565,9 @@ interface StaleWhy {
 
 /** Issue 354: the causes that say nobody edited the draft. */
 const isUnedited = (cause: string | undefined) =>
-  cause === 'ASKED_BEFORE_NUMBERS' || cause === 'ACCOUNT_RATE_MOVED';
+  cause === 'ASKED_BEFORE_NUMBERS' ||
+  cause === 'ASKED_BEFORE_DATE' ||
+  cause === 'ACCOUNT_RATE_MOVED';
 
 /**
  * core r128 (Product/UX S4 on ui r167): stale only through a year-end

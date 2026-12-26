@@ -57,7 +57,7 @@ export const told = async (run: () => Promise<unknown>) => {
   return [e.code ?? String(e), e.details?.reason].filter(Boolean).join(' ');
 };
 
-export async function company() {
+export async function company(country = 'United States') {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   await setupInstance(
@@ -65,7 +65,7 @@ export async function company() {
     await resolveSetupWizardOptions(fyo, {
       companyName: 'Rules Test Co',
       bankName: 'Bank',
-      country: 'United States',
+      country,
       fiscalYearStart: '2026-01-01',
     } as Any),
     fyo

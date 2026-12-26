@@ -907,6 +907,7 @@ const ratesAbove = computed(
             <StaleCauseNote
               v-else-if="r === 'changed' && approval.staleCause"
               :cause="approval.staleCause"
+              :dates="approval.staleDates"
             />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
@@ -1413,6 +1414,7 @@ const ratesAbove = computed(
                 :entered="entered"
                 :tax-rates="approval.taxRates"
                 :tax-chosen="approval.taxChosen"
+                :asked-dates="approval.staleDates"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval

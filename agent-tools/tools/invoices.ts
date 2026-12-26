@@ -366,7 +366,7 @@ const invoiceDateInput = {
   invoiceDate: s.optional(
     s.nullable(
       s.date(
-        "Issue 258, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, when it isn't `date` (a December invoice entered in January). It decides whether 8% VAT still applied. null clears it."
+        "Issue 258, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, when it isn't `date` (a December invoice entered in January). It decides whether 8% VAT still applied. Shown and signed with the approval when set, so give it before request_approval: changing it afterwards makes the approval stale. null clears it."
       )
     )
   ),
