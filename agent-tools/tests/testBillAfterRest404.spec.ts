@@ -361,6 +361,12 @@ const STEPS: Record<string, { steps: string; back: number[] }> = {
       'in 6, bill 3 of 1, sell 5, customer 1, note 2, back 1 to 1, back 1 to 1, refuse return 1 for return 2, cancel return 2, cancel return 1, bill 5 of 1',
     back: [132000, 132000],
   },
+  // A sale took the last one after it: what that settled goes with the cancel.
+  'a return cancelled after a sale that took the last one': {
+    steps:
+      'in 4, bill 1 of 1, sell 3, customer 1, note 1, back 1 to 1, sell 1, cancel return 1, bill 4 of 1',
+    back: [132000],
+  },
   // Neither has a stock entry of its own: as before issue 404.
   'a plain return cancelled after another one': {
     steps:
