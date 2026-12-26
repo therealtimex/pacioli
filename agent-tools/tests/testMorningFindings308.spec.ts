@@ -240,7 +240,11 @@ test('a bill entered twice, one a draft: one message with the proposal to discar
     { report: r.report, confirmed: 0, why: 'confirmedAlready' },
     'again'
   );
-  t.deepEqual(await take(), { status: 'nothing' }, 'the same day');
+  t.deepEqual(
+    await take(),
+    { status: 'nothing', givenToday: r.report },
+    'the same day: it was given, not that nothing is new'
+  );
   morning(3);
   t.deepEqual(await take(), { status: 'nothing' }, 'the next morning');
   await discard(b);

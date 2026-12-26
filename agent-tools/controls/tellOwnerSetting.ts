@@ -6,13 +6,15 @@
  *
  * What is open when they start to hear of a kind is set aside, never told: a
  * first morning that lists a year is read by nobody. So it is with a wider
- * choice, for what it adds, and after a time off.
+ * choice, for what it adds, and after a time off. Only what no agent ever told
+ * them: what they heard of and has got worse still comes.
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, fieldError } from '../errors';
 import {
+  dayOf,
   LastReport,
   lastReport,
   Notice,
@@ -20,6 +22,7 @@ import {
   setAside,
 } from '../ownerNotices';
 import { recordApproverAction } from '../selfApproval';
+import { AGENT_TOOL_CALL } from '../store';
 import { serialized } from '../writeQueue';
 import { DUPLICATE_BILL, DUPLICATE_PAYMENT } from './duplicates';
 import {
@@ -31,6 +34,7 @@ import {
   TellLanguage,
   TellOwner,
   Told,
+  wasTold,
 } from './morning';
 
 const KIND = 'controlFinding' as const;
@@ -48,6 +52,14 @@ export interface TellOwnerState {
   unreadable: boolean;
   /** The last report an agent took; `confirmed`: it said it gave it. */
   last: LastReport | null;
+  /**
+   * The day an agent last looked for new findings since it was turned on;
+   * null: none has, so no message can come yet. Pacioli can't see whether the
+   * agent has a scheduled task, only that it asked.
+   */
+  lookedDay: string | null;
+  /** How many were set aside, until the first confirmed message since. */
+  setAside: number;
 }
 
 /** For the settings' GET, on the Control findings page. */
@@ -55,15 +67,40 @@ export async function tellOwnerSettings(
   fyo: Fyo
 ): Promise<{ tellOwner: TellOwnerState }> {
   const { tell, unreadable } = await readTellOwner(fyo);
-  const notices: Iterable<Notice> = (await noticesOf(fyo, KIND)).values();
+  const notices: Notice[] = [...(await noticesOf(fyo, KIND)).values()];
+  const isTold = notices.some(
+    (n) => n.state === 'told' && isSince(n.givenAt, tell)
+  );
   return {
     tellOwner: {
       what: tell?.what ?? 'off',
       language: tell?.language ?? null,
       unreadable,
       last: lastReport(fyo, notices),
+      lookedDay: tell && (await lookedDay(fyo, tell)),
+      setAside: isTold ? 0 : tell?.aside ?? 0,
     },
   };
+}
+
+const isSince = (at: unknown, tell: TellOwner | null) =>
+  !!at && new Date(at as string) >= new Date(tell?.since ?? 0);
+
+/** From the kept agent calls: the last that did look (not a failed check). */
+async function lookedDay(fyo: Fyo, tell: TellOwner): Promise<string | null> {
+  const calls = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+    fields: ['response', 'completedAt'],
+    filters: { tool: 'take_new_findings', status: 'completed' },
+    orderBy: 'completedAt',
+    order: 'desc',
+    limit: 20,
+  })) as { response: string; completedAt: string }[];
+  const look = calls.find(
+    (c) =>
+      isSince(c.completedAt, tell) &&
+      /"status":"(report|nothing|alreadyGiven)"/.test(c.response)
+  );
+  return look ? dayOf(fyo, look.completedAt) : null;
 }
 
 /** What a choice adds to what the owner hears already, and is open now. */
@@ -72,7 +109,10 @@ export interface OpenBefore {
   found: Told[];
 }
 
-/** Before the write's turn: reading a year would hold the queue for all of it. */
+/**
+ * Before the write's turn: reading a year would hold the queue for all of it.
+ * What is found between this and the write is new, and told the first morning.
+ */
 export async function openBefore(
   fyo: Fyo,
   { what }: TellOwnerChoice
@@ -126,16 +166,24 @@ export async function setTellOwner(
   )
     return { changed: false, actionId: null, setAside: 0 };
 
-  const stored = next ? JSON.stringify(next) : null;
-  const out = await withDbTransaction(fyo, async () => {
+  const { stored, ...out } = await withDbTransaction(fyo, async () => {
     const notices = await noticesOf(fyo, KIND);
-    const aside = before.found.filter((t) => isNew(t, notices));
+    const aside = before.found.filter(
+      (t) => isNew(t, notices) && !wasTold(t, notices)
+    );
     await setAside(
       fyo,
       KIND,
       notices,
       aside.map((t) => t.thing)
     );
+    const stored =
+      next &&
+      JSON.stringify({
+        ...next,
+        since: tell?.since ?? new Date().toISOString(),
+        aside: (tell?.aside ?? 0) + aside.length,
+      });
     // Past the model, which refuses every other write.
     if (stored)
       await fyo.db.update(ModelNameEnum.SystemSettings, {
@@ -154,9 +202,10 @@ export async function setTellOwner(
         setAside: aside.length,
       },
     });
-    return { actionId, setAside: aside.length };
+    return { stored, actionId, setAside: aside.length };
   });
-  // The open settings as stored, so that saving them later changes nothing.
+  // The open settings as stored, so that saving them later changes nothing. In
+  // the route's transaction still: if this fails, the choice is undone with it.
   await fyo.singles.SystemSettings?.set(TELL_OWNER, stored);
   return { changed: true, ...out };
 }

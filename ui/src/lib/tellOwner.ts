@@ -19,6 +19,10 @@ export interface TellOwner {
     things: number;
     confirmed: boolean;
   } | null;
+  /** The day an agent last looked, since it was turned on; null: none has. */
+  lookedDay: string | null;
+  /** How many were set aside, until the first confirmed message. */
+  setAside: number;
 }
 
 /** The language to start with: the saved one, else the page's. */

@@ -39,6 +39,9 @@ export type TellLanguage = 'en' | 'vi';
 export interface TellOwner {
   what: Tell;
   language: TellLanguage;
+  /** When the owner turned it on, and how many were set aside since. */
+  since?: string;
+  aside?: number;
 }
 
 /** What the owner chose; null: nothing. One that can't be read is nothing. */
@@ -52,9 +55,12 @@ export async function readTellOwner(
   const stored = str(rows[0]?.value);
   if (!stored) return { tell: null, unreadable: false };
   try {
-    const { what, language } = JSON.parse(stored) as Partial<TellOwner>;
-    if (TELL.includes(what as Tell) && (language === 'en' || language === 'vi'))
-      return { tell: { what: what as Tell, language }, unreadable: false };
+    const tell = JSON.parse(stored) as TellOwner;
+    if (
+      TELL.includes(tell.what) &&
+      (tell.language === 'en' || tell.language === 'vi')
+    )
+      return { tell, unreadable: false };
   } catch {
     // Said below.
   }
@@ -264,10 +270,26 @@ function isWorse(now: Basis, then: Basis): boolean {
  * another supplier or amount, and match again for another reason.
  */
 export function isNew(told: Told, notices: Map<string, Notice>): boolean {
+  if (notices.get(told.thing.key)?.state === 'given') return true;
   const now = told.thing.documents as Basis;
-  const own = notices.get(told.thing.key);
-  if (own?.state === 'given') return true;
-  const known = [...notices.values()].filter((n) => {
+  return knownOf(told, notices).every((n) => {
+    const then = basisIn(n);
+    return !!then && isWorse(now, then);
+  });
+}
+
+/**
+ * New, but an agent spoke of it before: it got worse, or nobody confirmed the
+ * report. The owner's last word on it is wrong or missing, so it isn't set
+ * aside (finance-architect, issue 308).
+ */
+export const wasTold = (told: Told, notices: Map<string, Notice>): boolean =>
+  notices.get(told.thing.key)?.state === 'given' ||
+  knownOf(told, notices).some((n) => n.state === 'told');
+
+function knownOf(told: Told, notices: Map<string, Notice>): Notice[] {
+  const now = told.thing.documents as Basis;
+  return [...notices.values()].filter((n) => {
     if (n.state === 'given' || n.rule !== told.thing.rule) return false;
     if (n.key === told.thing.key) return true;
     const then = basisIn(n);
@@ -279,10 +301,6 @@ export function isNew(told: Told, notices: Map<string, Notice>): boolean {
         then.docs.some((o) => o.name === d.name && o.state !== 'draft')
       )
     );
-  });
-  return known.every((n) => {
-    const then = basisIn(n);
-    return !!then && isWorse(now, then);
   });
 }
 

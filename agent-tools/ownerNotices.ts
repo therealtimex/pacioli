@@ -62,7 +62,7 @@ const json = (v: unknown): unknown => {
   }
 };
 const nameOf = (kind: NoticeKind, key: string) => `${kind}-${key}`;
-const dayOf = (fyo: Fyo, at: Date | string) =>
+export const dayOf = (fyo: Fyo, at: Date | string) =>
   dateIn(new Date(at), companyTimeZoneSync(fyo).timeZone);
 
 /** A kind's rows, by their key. */
@@ -122,8 +122,7 @@ export function lastReport(
     report: last.report!,
     day: dayOf(fyo, last.givenAt!),
     things: its.length,
-    // Set aside since: nothing of it is waiting any more.
-    confirmed: its.every((n) => n.state !== 'given'),
+    confirmed: its.every((n) => n.state === 'told'),
   };
 }
 
@@ -188,7 +187,7 @@ export async function giveOut(
   return report;
 }
 
-/** What the caller finds new when the owner asks to be told: never told. */
+/** What is there when the owner asks to be told, and never was: set aside. */
 export async function setAside(
   fyo: Fyo,
   kind: NoticeKind,

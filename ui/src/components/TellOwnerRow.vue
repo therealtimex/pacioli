@@ -4,7 +4,8 @@
  * morning, on Control findings. The owner's only (`tellOwner` on POST
  * /api/approvals/settings, agent-tools/controls/tellOwnerSetting.ts); others
  * don't see it. What is open when it is chosen is set aside: the row says how
- * many, once, after the save.
+ * many until the first confirmed message. Until an agent has looked, the row
+ * waits, with the request for the agent to copy: Save alone sends nothing.
  */
 import { computed, onMounted, ref } from 'vue';
 import { ownerAct } from '../lib/companies';
@@ -19,6 +20,7 @@ import {
   type TellOwner,
 } from '../lib/tellOwner';
 import { api, handleError, token } from '../lib/useApi';
+import Button from './ui/Button.vue';
 import Label from './ui/Label.vue';
 import Notice from './ui/Notice.vue';
 import Select from './ui/Select.vue';
@@ -31,6 +33,8 @@ const language = ref<TellLanguage>('en');
 const saving = ref(false);
 const error = ref('');
 const saved = ref('');
+const row = ref<{ start: () => void } | null>(null);
+const copied = ref(false);
 
 async function load() {
   try {
@@ -57,23 +61,46 @@ const dirty = computed(
     (what.value !== now.value.what ||
       (what.value !== 'off' && language.value !== now.value.language))
 );
-const value = computed(() =>
-  now.value && now.value.what !== 'off'
-    ? t('tellOwner.now', {
-        what: t(`tellOwner.what.${now.value.what}`),
-        language: t(`tellOwner.language.${now.value.language ?? 'en'}`),
-      })
-    : t('tellOwner.what.off')
+const waiting = computed(
+  () => !!now.value && now.value.what !== 'off' && !now.value.lookedDay
 );
+const value = computed(() => {
+  const n = now.value;
+  if (!n || n.what === 'off')
+    return t(n?.unreadable ? 'tellOwner.offUnread' : 'tellOwner.what.off');
+  return t(waiting.value ? 'tellOwner.waiting' : 'tellOwner.now', {
+    what: t(`tellOwner.what.${n.what}`),
+    language: t(`tellOwner.language.${n.language ?? 'en'}`),
+  });
+});
+/** What this choice sets aside: only what it adds. */
+const aside = computed(() => {
+  if (what.value === 'off') return '';
+  if (now.value?.what === 'off') return t('tellOwner.aside');
+  return now.value?.what === 'paidTwice' && what.value === 'all'
+    ? t('tellOwner.asideWider')
+    : '';
+});
 const last = computed(() => {
   const l = now.value?.last;
   if (!now.value || now.value.what === 'off') return '';
-  if (!l) return t('tellOwner.noneYet');
-  return t(l.confirmed ? 'tellOwner.last' : 'tellOwner.lastUnsure', {
+  const looked = day(now.value.lookedDay);
+  if (!l) return looked ? t('tellOwner.noneYet', { day: looked }) : '';
+  const its = t(l.confirmed ? 'tellOwner.last' : 'tellOwner.lastUnsure', {
     day: day(l.day),
     count: l.things,
   });
+  return looked ? `${its} ${t('tellOwner.looked', { day: looked })}` : its;
 });
+
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(t('tellOwner.ask'));
+    copied.value = true;
+  } catch {
+    copied.value = false;
+  }
+}
 
 async function save() {
   if (saving.value) return;
@@ -87,9 +114,9 @@ async function save() {
       },
       ...ownerAct(session.name, t('tellOwner.reason')),
     });
-    const aside = out.tellOwnerRequest?.setAside ?? 0;
-    saved.value = aside
-      ? t('tellOwner.savedAside', { count: aside })
+    const count = out.tellOwnerRequest?.setAside ?? 0;
+    saved.value = count
+      ? t('tellOwner.savedAside', { count })
       : t('settingsRow.saved');
     await load();
   } catch (err) {
@@ -113,11 +140,20 @@ async function save() {
     <template v-else-if="now">
       <Notice
         v-if="now.unreadable"
-        level="note"
+        level="attention"
         data-test="tell-owner-unreadable"
-        >{{ t('tellOwner.unreadable') }}</Notice
+        >{{ t('tellOwner.unreadable')
+        }}<template #action
+          ><Button
+            variant="outline"
+            data-test="tell-owner-again"
+            @click="row?.start()"
+            >{{ t('tellOwner.again') }}</Button
+          ></template
+        ></Notice
       >
       <SettingsRow
+        ref="row"
         kind="change"
         id-base="tell-owner"
         :label="t('tellOwner.title')"
@@ -136,6 +172,12 @@ async function save() {
           <span v-if="last" class="block" data-test="tell-owner-last">{{
             last
           }}</span>
+          <span
+            v-if="now.setAside && !saved"
+            class="block"
+            data-test="tell-owner-aside"
+            >{{ t('tellOwner.asideStill', { count: now.setAside }) }}</span
+          >
         </template>
         <fieldset class="min-w-0 space-y-1">
           <legend class="sr-only">{{ t('tellOwner.title') }}</legend>
@@ -164,10 +206,23 @@ async function save() {
             </option>
           </Select>
         </div>
-        <p v-if="what !== 'off'" class="text-sm text-text-muted">
-          {{ t('tellOwner.aside') }}
-        </p>
+        <p v-if="aside" class="text-sm text-text-muted">{{ aside }}</p>
       </SettingsRow>
+      <Notice
+        v-if="waiting"
+        level="attention"
+        :title="t('tellOwner.setUpTitle')"
+        data-test="tell-owner-set-up"
+      >
+        <p>{{ t('tellOwner.setUp') }}</p>
+        <p class="break-words">{{ t('tellOwner.ask') }}</p>
+        <template #action>
+          <Button variant="outline" data-test="tell-owner-copy" @click="copy">{{
+            t('tellOwner.copy')
+          }}</Button>
+          <span role="status">{{ copied ? t('tellOwner.copied') : '' }}</span>
+        </template>
+      </Notice>
     </template>
   </section>
 </template>

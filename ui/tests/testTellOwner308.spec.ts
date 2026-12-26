@@ -49,8 +49,15 @@ const OFF: TellOwner = {
   language: null,
   unreadable: false,
   last: null,
+  lookedDay: null,
+  setAside: 0,
 };
-const ON: TellOwner = { ...OFF, what: 'paidTwice', language: 'vi' };
+const ON: TellOwner = {
+  ...OFF,
+  what: 'paidTwice',
+  language: 'vi',
+  lookedDay: '2026-12-30',
+};
 const LAST = {
   report: 'controlFinding-2026-12-29',
   day: '2026-12-29',
@@ -133,17 +140,22 @@ test('308 row: off; the owner chooses, and reads what was set aside', async (t) 
   t.notOk(p.one('tell-owner-language'), 'off needs no language');
   await pick(p, 'all');
   t.ok(p.one('tell-owner-language'));
+  t.ok(flat(p.root).includes('trừ khi agent đã báo'), 'what is set aside');
   await save(p);
   t.deepEqual(posts, [{ what: 'all', language: 'vi' }], 'the page’s language');
   t.equal(reads, 2, 'read again');
   t.ok(flat(p.root).includes('sẽ không được gửi như phát hiện mới: 4'));
+  t.ok(flat(p.root).includes('Đang chờ agent'), 'Save alone sends nothing');
+  t.ok(p.text('tell-owner-set-up').includes('findings'));
   p.unmount();
 });
 
 test('308 row: on, with its last message; off sends no language', async (t) => {
   const none = await row(ON);
-  t.ok(flat(none.root).includes('may be there twice, in Vietnamese'));
-  t.ok(none.text('tell-owner-last').includes('No message yet'));
+  t.ok(flat(none.root).includes('entered or paid twice, in Vietnamese'));
+  t.ok(none.text('tell-owner-last').includes('nothing was new'));
+  t.notOk(none.one('tell-owner-set-up'), 'an agent has looked');
+  t.notOk(none.one('tell-owner-aside'));
   none.unmount();
   const p = await row({ ...ON, last: LAST });
   t.ok(p.text('tell-owner-last').includes('findings: 3'));
@@ -161,8 +173,10 @@ test('308 row: on, with its last message; off sends no language', async (t) => {
 test('308 row: a choice that can’t be read; a refusal; who sees it', async (t) => {
   const p = await row({ ...OFF, unreadable: true });
   t.ok(p.text('tell-owner-unreadable').includes('can’t be read'));
+  t.ok(flat(p.root).includes('Off, because'));
   answer = () => new ApiError(409, 'CONFLICT', 'made up');
-  await open(p);
+  await (p.one('tell-owner-again') as Any).props.onClick({});
+  await settle(6);
   await pick(p, 'paidTwice');
   await save(p);
   t.ok(flat(p.root).includes('made up'), 'said, and the row stays open');
@@ -174,9 +188,44 @@ test('308 row: a choice that can’t be read; a refusal; who sees it', async (t)
   named.unmount();
 });
 
+test('308 row: waiting, with the number; what each choice sets aside', async (t) => {
+  const wait = { ...ON, lookedDay: null, setAside: 12, last: LAST };
+  const p = await row(wait);
+  t.ok(flat(p.root).includes('Waiting for your agent’s first look'));
+  t.ok(p.text('tell-owner-aside').includes('12'));
+  t.notOk(p.text('tell-owner-last').includes('last looked'));
+  let copied = '';
+  const nav = globalThis.navigator as Any;
+  const had = nav.clipboard;
+  Object.defineProperty(nav, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text: string) => void (copied = text) },
+  });
+  await (p.one('tell-owner-copy') as Any).props.onClick({});
+  await settle(6);
+  t.ok(copied.includes('“findings”'));
+  t.ok(p.text('tell-owner-set-up').includes('Copied.'));
+  Object.defineProperty(nav, 'clipboard', { configurable: true, value: had });
+  await open(p);
+  const says = (words: string) => flat(p.root).includes(words);
+  t.notOk(says('open now'), 'the same choice sets nothing aside');
+  await pick(p, 'all');
+  t.ok(says('Price rises, manual entries and unusual accounts'));
+  p.unmount();
+  const all = await row({ ...ON, what: 'all' });
+  await open(all);
+  await pick(all, 'paidTwice');
+  t.notOk(flat(all.root).includes('open now'), 'narrower: nothing');
+  all.unmount();
+});
+
 test('308 row: in each language, with no key and no gap', async (t) => {
   for (const { code } of LANGUAGES) {
-    const p = await row({ ...ON, unreadable: true, last: LAST }, 'owner', code);
+    const p = await row(
+      { ...ON, unreadable: true, last: LAST, lookedDay: null, setAside: 2 },
+      'owner',
+      code
+    );
     await open(p);
     const text = flat(p.root);
     t.notOk(/tellOwner\.|\{\w+\}/.test(text), code);

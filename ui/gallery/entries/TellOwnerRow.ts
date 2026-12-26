@@ -11,8 +11,16 @@ const OFF: TellOwner = {
   language: null,
   unreadable: false,
   last: null,
+  lookedDay: null,
+  setAside: 0,
 };
-const ON: TellOwner = { ...OFF, what: 'paidTwice', language: 'vi' };
+const ON: TellOwner = {
+  ...OFF,
+  what: 'paidTwice',
+  language: 'vi',
+  lookedDay: '2026-12-30',
+};
+const WAIT: TellOwner = { ...ON, lookedDay: null, setAside: 12 };
 const LAST = {
   report: 'controlFinding-2026-12-29',
   day: '2026-12-29',
@@ -58,14 +66,20 @@ export default defineEntry({
   group: 'Statements',
   source: 'TellOwnerRow.vue',
   about:
-    'On Control findings, the owner only (issue 308): which new findings their agent tells them of each working morning, off until chosen, and in which language. What is open when it is chosen is set aside and not sent; the row says how many, once, after the save. Here it is answered from sample data.',
+    'On Control findings, the owner only (issue 308): which new findings their agent tells them of each working morning, off until chosen, and in which language. What is open when it is chosen is set aside and not sent; the row says how many until the first confirmed message. Until an agent has looked, the row waits and gives the request for the agent. Here it is answered from sample data.',
   states: [
     { id: 'default', kind: 'default', label: 'Off', render: show(OFF) },
     {
+      id: 'waiting',
+      kind: 'other',
+      label: 'Chosen, and no agent has looked yet',
+      render: show(WAIT),
+    },
+    {
       id: 'on',
       kind: 'other',
-      label: 'On, no message yet',
-      render: show(ON),
+      label: 'On: an agent has looked, nothing was new',
+      render: show({ ...ON, setAside: 12 }),
     },
     {
       id: 'last',
@@ -96,7 +110,7 @@ export default defineEntry({
       kind: 'other',
       label: 'Saved: how many were set aside',
       render: show(OFF, [OPEN, ALL, SAVE], undefined, undefined, {
-        ...ON,
+        ...WAIT,
         what: 'all',
         language: 'en',
       }),
@@ -104,9 +118,9 @@ export default defineEntry({
     {
       id: 'vietnamese',
       kind: 'other',
-      label: 'The choice open, the page in Vietnamese',
+      label: 'Waiting, the choice open, the page in Vietnamese',
       alone: true,
-      render: show({ ...ON, last: LAST }, [OPEN, ALL], undefined, {
+      render: show(WAIT, [OPEN, ALL], undefined, {
         ...SIGNED_IN.vnOwner,
         lang: 'vi',
       }),

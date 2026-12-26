@@ -159,6 +159,8 @@ test('off at first; the owner turns it on, and what is open isn’t told', async
     language: null,
     unreadable: false,
     last: null,
+    lookedDay: null,
+    setAside: 0,
   });
   await twice('100.00');
   t.deepEqual(
@@ -184,7 +186,15 @@ test('off at first; the owner turns it on, and what is open isn’t told', async
   t.deepEqual(await actions(), [
     { from: 'off', to: 'paidTwice', language: 'en', setAside: 1 },
   ]);
+  const waits = await now();
+  t.deepEqual([waits.lookedDay, waits.setAside], [null, 1], 'no agent looked');
   t.equal(await told(), 'nothing', 'a year of old findings is no news');
+  const looked = await now();
+  t.deepEqual(
+    [looked.lookedDay, looked.setAside],
+    ['2026-12-01', 1],
+    'an agent looked; the number stays until a message is confirmed'
+  );
 
   const same = await choose({ what: 'paidTwice' });
   t.deepEqual(same, { changed: false, actionId: null, setAside: 0 });
@@ -209,8 +219,10 @@ test('wider: only what it adds is set aside, a new double bill is still told', a
   t.equal(r.findings, 1, 'the bill entered twice since');
   t.match(r.message, /R-200\.00/);
   t.match(r.message, /hóa đơn/i, 'in the language chosen now');
+  t.equal((await now()).setAside, 1 + all.setAside, 'both numbers');
   await write('confirm_owner_told', { report: r.report });
-  const { last } = await now();
+  const { last, setAside } = await now();
+  t.equal(setAside, 0, 'said until the first confirmed message');
   t.deepEqual([last.day, last.things, last.confirmed], ['2026-12-02', 1, true]);
   morning(3);
   await entry('66.00');
@@ -224,7 +236,7 @@ test('narrower, or another language: nothing is set aside', async (t) => {
   t.deepEqual([other.changed, other.setAside], [true, 0]);
 });
 
-test('off for a while: what came, was given or got worse meanwhile isn’t told', async (t) => {
+test('off for a while: what came isn’t told, what was told and got worse is', async (t) => {
   morning(4);
   const [, copy] = await twice('300.00');
   t.equal(await told(), 1);
@@ -240,11 +252,21 @@ test('off for a while: what came, was given or got worse meanwhile isn’t told'
   await twice('500.00');
   await post('PurchaseInvoice', copy);
   const on = await choose({ what: 'paidTwice', language: 'en' });
-  t.equal(on.setAside, 3, 'the new one, the given one, the worse one');
-  t.notOk((await states()).includes('given'));
-  t.equal((await now()).last.confirmed, true, 'nothing waits any more');
+  t.equal(on.setAside, 1, 'only what the owner was never told of');
+  t.ok((await states()).includes('given'), 'nobody confirmed that one');
+  const waits = await now();
+  t.deepEqual(
+    [waits.last.confirmed, waits.lookedDay, waits.setAside],
+    [false, null, 1],
+    'earlier looks don’t count'
+  );
   morning(7);
-  t.equal(await told(), 'nothing');
+  const again = await take();
+  t.equal(again.findings, 2, 'the unconfirmed one and the worse one');
+  t.match(again.message, /R-300\.00/);
+  t.match(again.message, /1 more new finding: 1 bill/);
+  t.notOk(/R-500/.test(again.message), 'not the one that came meanwhile');
+  await write('confirm_owner_told', { report: again.report });
   await twice('600.00');
   morning(8);
   t.equal(await told(), 1, 'and from then on what is new');
