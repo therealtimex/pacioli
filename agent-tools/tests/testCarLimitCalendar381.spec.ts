@@ -133,6 +133,17 @@ test('issue 381: a foreign contractor’s bill with the same VAT', async (t) => 
     fctPriceIncludesTax: 'includes',
   } as Any);
   await party.sync();
+  for (const year of ['2026', c.today.slice(0, 4)])
+    await c.fyo.doc
+      .getNewDoc('FctReturnChoice', {
+        year,
+        choice: 'fctContractors',
+        value: JSON.stringify(['X']),
+        approverId: 'Owner',
+        reason: 'test',
+        actionId: 'x',
+      } as Any)
+      .sync();
   const theirs = c.fyo.doc.getNewDoc('PurchaseInvoice', {
     party: 'X',
     account: c.acc('331'),
@@ -190,7 +201,7 @@ test('issue 381: the entry ready to be drafted', async (t) => {
   });
 
   // The owner takes the answer back: the entry stays, and is named.
-  await c.answer(bill, null as Any);
+  await c.send({ bill: bill.name, period: '2026-08', cars: null });
   const [gone, later] = [await c.read('2026-08'), await c.read('2026-09')];
   t.equal(gone.line('25'), 200);
   t.deepEqual(gone.codes, ['CAR_LIMIT_ENTRY_TOO_MUCH']);
