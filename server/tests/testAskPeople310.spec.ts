@@ -12,6 +12,12 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
+import {
+  approvePerson,
+  enterPerson,
+  goOnAsking,
+  setLimits,
+} from '../../agent-tools/asking/acts';
 import { rowSignature } from '../../agent-tools/signInRow';
 import { PEOPLE } from '../../agent-tools/asking/signedRow';
 import { ASKING_FILE } from '../askingNote';
@@ -435,6 +441,26 @@ test('310 people: changed outside Pacioli is not approved', async (t) => {
   const [forged] = (await view()).people.filter((x: Any) => x.id === made);
   t.equal(forged.state, 'changed', 'nobody signed it');
   t.equal((await ask('remove', { contact: made })).status, 200);
+
+  // Somebody removed, whose row alone is put back as it was signed.
+  const gone = await approve(t, { ...lan, address: '0966 666 666' });
+  const rowNow = async () => {
+    const [r] = await db().getAllRaw('AskContact', {
+      fields: [...PEOPLE.fields, 'signature'],
+      filters: { name: gone },
+    });
+    return r as Any;
+  };
+  const signed = await rowNow();
+  t.equal((await ask('remove', { contact: gone })).status, 200);
+  const emptied = await rowNow();
+  await db().update('AskContact', { ...signed, name: gone });
+  t.equal((await rowNow()).state, 'approved', 'the row is back');
+  t.notOk(
+    (await view()).people.some((x: Any) => x.id === gone),
+    'the record of the removal counts'
+  );
+  await db().update('AskContact', { ...emptied, name: gone });
 });
 
 test('310 people: limits and the switch', async (t) => {
@@ -633,6 +659,27 @@ test('310 people: a copy asks nobody', async (t) => {
       `${what}: ${String(json.code)}`
     );
   }
+  // The route's guard refuses first; the acts refuse by themselves too.
+  const owner = { ...act, approverKind: 'human' as const };
+  const fyo = companyFyo()!;
+  const alone: [string, () => Promise<unknown>][] = [
+    [
+      'enter',
+      () => enterPerson(fyo, { ...lan, address: '0955 555 555' }, owner),
+    ],
+    ['approve', () => approvePerson(fyo, { contact: id }, owner)],
+    ['limits', () => setLimits(fyo, limit, owner)],
+    ['go-on', () => goOnAsking(fyo, { people: [id] }, owner)],
+  ];
+  for (const [what, run] of alone)
+    t.equal(
+      await run().then(
+        () => 'done',
+        (e: Any) => e.code
+      ),
+      'COPY_ASKS_NOBODY',
+      `${what}, without the guard`
+    );
   t.equal((await ask('stop')).status, 200, 'a stop works in it');
   t.equal((await ask('remove', { contact: id })).status, 200, 'a removal too');
   t.deepEqual(
