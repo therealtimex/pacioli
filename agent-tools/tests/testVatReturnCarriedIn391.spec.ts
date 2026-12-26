@@ -696,7 +696,7 @@ test('391: what earlier versions showed in [22]', async (t) => {
   );
   t.match(
     low.message,
-    /0\.4\.60.*lower figure, too much VAT may have been paid/
+    /0\.4\.61.*lower figure, too much VAT may have been paid/
   );
   await c.invoice('X', '2026-07-05', 1000);
   const high = (await c.ret('2026-08')).issue(WAS);
@@ -1017,7 +1017,7 @@ test('391: every reason why earlier versions had another [22]', async (t) => {
     t.deepEqual(
       [thousands(since?.before), reasons(since)],
       [was + 100, all.slice(1)],
-      `${name}: since 0.4.60`
+      `${name}: since 0.4.61`
     );
     await closeAll();
   }

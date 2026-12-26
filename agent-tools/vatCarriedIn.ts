@@ -301,7 +301,7 @@ export function carriedInIssues(
       )}. ${
         c.afterMethod
           ? "VAT that wasn't deducted before that change belongs in cost, not in [22] (Decree 181/2025, Article 23.11): ask the accountant."
-          : `If a return deducted it, [22] is too low by it: ${USE_43}.`
+          : `If a return deducted it, [22] is too low by it: ${USE_43}. If the last return filed only carried it forward in [43], ask the accountant whether that return needs correcting.`
       }`,
     });
   if (r) {

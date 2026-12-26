@@ -3649,7 +3649,7 @@ export default language({
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] z ostatnio złożonej deklaracji.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
-      'Przed {from} zagranicznym wykonawcom potrącono {amount} VAT, który do tego dnia nie był zaksięgowany na 1331 albo został z niego później zdjęty. Pole [22] z ksiąg go nie zawiera. Jeśli któraś z deklaracji go odliczyła, pole [22] jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Przed {from} zagranicznym wykonawcom potrącono {amount} VAT, który do tego dnia nie był zaksięgowany na 1331 albo został z niego później zdjęty. Pole [22] z ksiąg go nie zawiera. Jeśli któraś z deklaracji go odliczyła, pole [22] jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji. Jeśli ostatnio złożona deklaracja tylko przeniosła tę kwotę w polu [43], zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
       'Przed {from}, czyli przed zmianą metody VAT, zagranicznym wykonawcom potrącono {amount} VAT. Do tego dnia nie był on zaksięgowany na 1331 albo został z niego później zdjęty i pole [22] go nie zawiera. VAT nieodliczony przed tą zmianą należy do kosztów, a nie do pola [22]: zapytaj księgowego.',
     'vatReturn.issue.contractorPart':
@@ -3669,13 +3669,13 @@ export default language({
     'vatReturn.issue.was22.unpaid':
       'Odejmowały {amount} VAT potrąconego zagranicznym wykonawcom i jeszcze niezapłaconego.',
     'vatReturn.issue.was22.notBooked':
-      'Pomijały {amount} VAT potrąconego zagranicznym wykonawcom, który deklaracja odlicza, a którego nikt nie zaksięgował na 1331.',
+      'Pomijały {amount} VAT potrąconego zagranicznym wykonawcom, który deklaracja odlicza, a którego na początku tego okresu nie było na 1331.',
     'vatReturn.issue.was22.paid':
-      'Zaliczały do niej także {amount} VAT zapłaconego za zagranicznych wykonawców ponad kwotę potrąconą do tego czasu, jakby był to własny VAT firmy.',
+      'Zaliczały do pola [22] także {amount} VAT zapłaconego za zagranicznych wykonawców ponad kwotę potrąconą do tego czasu, jakby był to własny VAT firmy.',
     'vatReturn.issue.was22.notDeducted':
-      'Zostawiały w niej {amount} VAT zagranicznych wykonawców na 1331, którego nie odlicza żadna deklaracja, na przykład z ich faktur.',
+      'Zostawiały w polu [22] {amount} VAT zagranicznych wykonawców na 1331, którego nie odlicza żadna deklaracja, na przykład z ich faktur.',
     'vatReturn.issue.was22.refund':
-      'Zostawiały w niej {amount} zwrotu zaksięgowanego w tym okresie.',
+      'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':

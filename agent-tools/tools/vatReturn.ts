@@ -139,7 +139,7 @@ import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './taxPeriod';
 
 /** When [22] from the ledger isn't the last return's [43] (r182). */
 export const LEDGER_22_CAVEAT =
-  "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not booked by the end of the period (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it); VAT paid to the tax office beyond what was due (33311 holds it as a debit, so this figure is too high by it).";
+  "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not booked by the end of the period (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it); VAT paid to the tax office beyond what was due (33311 holds it as a debit, so this figure is too high by it); VAT that an entry put on 1331 and no return had (this figure is too high by it).";
 
 /** agent r186 (lead's answer B(i)): how FCT VAT reaches [23]/[24]/[25]. */
 export const FCT_INPUT_READ =
@@ -1120,7 +1120,7 @@ export const getVatReturnTool: ReadTool = {
       foreignBooks
         ? ZERO
         : above(above(net + adjusted22) - (refund22?.off ?? ZERO));
-    /** By the rules of 0.4.59 and 0.4.60 (issue 390 alone). */
+    /** By the rules of 0.4.59 to 0.4.61 (issue 390 alone). */
     const by390 =
       !foreignBooks && net22 + added22 > ZERO ? net22 + added22 : ZERO;
     const fromLedger22 = by22(net22);
@@ -1562,7 +1562,7 @@ export const getVatReturnTool: ReadTool = {
         args.period.includes('Q'),
         VAT_ON_1331_RULES
       );
-      // Up to 0.4.58, and then up to 0.4.60, by the rules of each: which of
+      // Up to 0.4.58, and then up to 0.4.61, by the rules of each: which of
       // them this file ever ran is what the two moments say.
       const older = carriedUntil && p.fromDate < carriedUntil;
       const only390 = by390 !== without22;

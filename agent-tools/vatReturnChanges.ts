@@ -52,7 +52,7 @@ export const VAT_CARRIED_BEFORE = '0.4.58';
 /** And by the count of contractors' VAT on 1331, with refunds (issue 391). */
 export const VAT_ON_1331_RULES = 'vatReturnRules391';
 /** The last version without it. Only named to the owner. */
-export const VAT_ON_1331_BEFORE = '0.4.60';
+export const VAT_ON_1331_BEFORE = '0.4.61';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
@@ -246,7 +246,7 @@ export const was22Words = (
       case 'unpaid':
         return `They took off ${x} of VAT withheld for foreign contractors and not yet paid.`;
       case 'notBooked':
-        return `They left out ${x} of VAT withheld for foreign contractors that a return deducted and no entry had put on 1331.`;
+        return `They left out ${x} of VAT withheld for foreign contractors that a return deducts and that wasn't on 1331 when this period began.`;
       case 'paid':
         return `They counted ${x} of VAT paid for foreign contractors, beyond what was withheld by then, as the company's own.`;
       case 'notDeducted':

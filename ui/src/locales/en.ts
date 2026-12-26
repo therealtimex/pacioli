@@ -3466,7 +3466,7 @@ export default language({
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the last return you filed instead.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
-      'You withheld {amount} of VAT for foreign contractors before {from} that wasn’t on 1331 by that day, or was taken off it again. [22] from the books is without it. If one of your returns deducted it, [22] is too low by it: use [43] of the last return you filed instead.',
+      'You withheld {amount} of VAT for foreign contractors before {from} that wasn’t on 1331 by that day, or was taken off it again. [22] from the books is without it. If one of your returns deducted it, [22] is too low by it: use [43] of the last return you filed instead. If the last return you filed only carried it forward in [43], ask your accountant whether that return needs correcting.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
       'You withheld {amount} of VAT for foreign contractors before {from}, when you changed your VAT method. It wasn’t on 1331 by that day, or was taken off it again, and [22] leaves it out. VAT that you hadn’t deducted before that change belongs in cost, not in [22]: ask your accountant.',
     'vatReturn.issue.contractorPart':
@@ -3486,7 +3486,7 @@ export default language({
     'vatReturn.issue.was22.unpaid':
       'They took off {amount} of VAT you had withheld for foreign contractors and not yet paid.',
     'vatReturn.issue.was22.notBooked':
-      'They left out {amount} of VAT you had withheld for foreign contractors that a return deducts and nobody had booked on 1331.',
+      'They left out {amount} of VAT you had withheld for foreign contractors that a return deducts and that wasn’t on 1331 when this period began.',
     'vatReturn.issue.was22.paid':
       'They counted {amount} of VAT you had paid for foreign contractors, beyond what was withheld by then, as if it were your company’s own.',
     'vatReturn.issue.was22.notDeducted':
