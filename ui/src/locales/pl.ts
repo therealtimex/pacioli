@@ -2513,10 +2513,24 @@ export default language({
       'Salda się zgadzają. Obroty Wn i Ma są w Pacioli wyższe o {amount}',
     'oldBooks.bothLess':
       'Salda się zgadzają. Obroty Wn i Ma są w starych księgach wyższe o {amount}',
+    'oldBooks.with':
+      'Razem z {codes}',
+    'oldBooks.note.closedThere':
+      'Stare księgi zamknęły w tym okresie przychody i koszty na 911. Pacioli jeszcze nie, dlatego te konta się różnią. Porównaj cały rok po jego zamknięciu.',
+    'oldBooks.note.togetherPart':
+      '{from} i {to} porównano razem: na początku {amount} z {from} trafiło na {to}.',
+    'oldBooks.note.together':
+      '{from} i {to} porównano razem: na początku {from} zmieniono na {to}.',
+    'oldBooks.note.movedByOldBooks':
+      'W tym okresie stare księgi same przeniosły {amount} z {from} na {to}. Nie liczy się to jako różnica.',
+    'oldBooks.notProven.oldBooksPeriod':
+      'Czy stare księgi były poprawne i czy plik to ich ostatni stan: eksportuj go po ostatnim zapisie okresu',
+    'oldBooks.notProven.twoMistakes':
+      'Czy każdy zapis jest poprawny: dwa błędy na tym samym koncie mogą się znosić',
     'oldBooks.note.balancesAgree':
       'Wszystkie salda początkowe i końcowe się zgadzają. Różnią się tylko obroty. Może to wynikać z zapisu poprawionego zapisem odwrotnym albo z tego, że w jednych księgach konta częściej zamyka się na 911.',
-    'oldBooks.note.draftEntries':
-      'Zapisy z tych dni, które w chwili porównania były jeszcze szkicami, więc nie są tu liczone: {names}',
+    'oldBooks.note.draftDocuments':
+      'Dokumenty z tych dni, które w chwili porównania były jeszcze szkicami, więc nie są tu liczone: {names}',
     'oldBooks.note.bothSides.opening':
       '{code}, saldo początkowe: stare księgi mają {debit} Wn i {credit} Ma. Pacioli ma tylko różnicę między nimi, bez tego podziału.',
     'oldBooks.note.bothSides.closing':

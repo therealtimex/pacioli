@@ -2249,7 +2249,7 @@ export default language({
     'oldBooks.metaPeriod':
       'Từ {from} đến {day}. {who} đối chiếu lúc {when}',
     'oldBooks.summaryPeriod.MATCHES':
-      'Các tài khoản khớp với tệp {file} từ {from} đến {day}: số dư đầu kỳ, phát sinh nợ, phát sinh có và số dư cuối kỳ, đối chiếu ngày {compared}.',
+      'Các tài khoản khớp với tệp {file} từ {from} đến {day}: số dư đầu kỳ, phát sinh Nợ, phát sinh Có và số dư cuối kỳ, đối chiếu ngày {compared}.',
     'oldBooks.summaryPeriod.MATCHES_APART_FROM_ROUNDING':
       'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Khi nhập, các số tiền dưới đây đã được làm tròn; toàn bộ chênh lệch là do làm tròn.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
@@ -2261,25 +2261,39 @@ export default language({
     'oldBooks.figure.opening':
       'Số dư đầu kỳ',
     'oldBooks.figure.debit':
-      'Phát sinh nợ',
+      'Phát sinh Nợ',
     'oldBooks.figure.credit':
-      'Phát sinh có',
+      'Phát sinh Có',
     'oldBooks.figure.closing':
       'Số dư cuối kỳ',
     'oldBooks.bothMore':
-      'Số dư khớp. Phát sinh nợ và phát sinh có trong Pacioli đều cao hơn {amount}',
+      'Số dư khớp. Phát sinh Nợ và phát sinh Có trong Pacioli đều cao hơn {amount}',
     'oldBooks.bothLess':
-      'Số dư khớp. Phát sinh nợ và phát sinh có trong sổ cũ đều cao hơn {amount}',
+      'Số dư khớp. Phát sinh Nợ và phát sinh Có trong sổ cũ đều cao hơn {amount}',
+    'oldBooks.with':
+      'Gộp với {codes}',
+    'oldBooks.note.closedThere':
+      'Trong kỳ này, sổ cũ đã kết chuyển doanh thu và chi phí sang 911, còn Pacioli thì chưa, nên các tài khoản này lệch. Hãy đối chiếu cả năm sau khi đã khóa sổ năm.',
+    'oldBooks.note.togetherPart':
+      '{from} và {to} được đối chiếu gộp: lúc bắt đầu, {amount} của {from} đã được đưa vào {to}.',
+    'oldBooks.note.together':
+      '{from} và {to} được đối chiếu gộp: lúc bắt đầu, {from} đã được đổi thành {to}.',
+    'oldBooks.note.movedByOldBooks':
+      'Trong kỳ này, sổ cũ cũng đã tự chuyển {amount} từ {from} sang {to}. Khoản này không tính là chênh lệch.',
+    'oldBooks.notProven.oldBooksPeriod':
+      'Sổ cũ có đúng không, và tệp này có phải là số liệu cuối cùng của sổ cũ không: hãy xuất tệp sau bút toán cuối cùng của kỳ',
+    'oldBooks.notProven.twoMistakes':
+      'Từng bút toán có đúng không: hai sai sót trên cùng một tài khoản có thể bù trừ nhau',
     'oldBooks.note.balancesAgree':
-      'Tất cả số dư đầu kỳ và cuối kỳ đều khớp, chỉ phát sinh nợ và phát sinh có là lệch. Điều này có thể do một bút toán được sửa bằng bút toán ngược lại, hoặc do một bên kết chuyển sang 911 nhiều lần hơn.',
-    'oldBooks.note.draftEntries':
-      'Các bút toán trong kỳ còn là bản nháp lúc đối chiếu nên chưa được tính: {names}',
+      'Tất cả số dư đầu kỳ và cuối kỳ đều khớp, chỉ phát sinh Nợ và phát sinh Có là lệch. Có thể do một bút toán được sửa bằng bút toán đảo, hoặc do một bên kết chuyển sang 911 nhiều lần hơn.',
+    'oldBooks.note.draftDocuments':
+      'Các chứng từ trong kỳ còn là bản nháp lúc đối chiếu nên chưa được tính: {names}',
     'oldBooks.note.bothSides.opening':
-      '{code}, đầu kỳ: sổ cũ có dư nợ {debit} và dư có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
+      '{code}, đầu kỳ: sổ cũ có dư Nợ {debit} và dư Có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
     'oldBooks.note.bothSides.closing':
-      '{code}, cuối kỳ: sổ cũ có dư nợ {debit} và dư có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
+      '{code}, cuối kỳ: sổ cũ có dư Nợ {debit} và dư Có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
     'oldBooks.fileMovements':
-      'Phát sinh trong kỳ: nợ {debit}, có {credit}',
+      'Phát sinh trong kỳ: Nợ {debit}, Có {credit}',
     'oldBooks.refused.NOTHING_POSTED':
       'Chưa có gì được ghi sổ đến ngày đó. Các bút toán được nhập vẫn là bản nháp cho đến khi được duyệt.',
     'oldBooks.outcome.MATCHES':

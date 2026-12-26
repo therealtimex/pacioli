@@ -41,6 +41,13 @@ export interface OldBooksPeriodLine {
   /** Its balances agree; debit and credit are both off by this. */
   sameOnBothSides: string | null;
   agreesWithin: string | null;
+  /** Accounts that are in its figures too. */
+  comparedWith: string[];
+}
+interface MovedCode {
+  from: string;
+  to: string;
+  amount: string | null;
 }
 type Part = 'opening' | 'period' | 'closing';
 export type OldFileProblem =
@@ -62,7 +69,9 @@ interface OldBooksCommon extends OldBooksHead {
   fileProblems: OldFileProblem[];
   fileRounding: OldFileProblem[];
   columnsReversed: boolean;
-  otherCodes: { from: string; to: string; amount: string | null }[];
+  otherCodes: MovedCode[];
+  /** Last year's result, moved from 4212 to 4211 in one of the books. */
+  lastYearsResultMoved: string | null;
   openingDrafts: string[];
   postedBefore: { rows: number; first: string } | null;
   foreign: {
@@ -80,7 +89,6 @@ export interface OldBooksOpening extends OldBooksCommon {
   kind: 'opening';
   differences: OldBooksLine[];
   rounded: OldBooksLine[];
-  lastYearsResultMoved: string | null;
   bothSides: { code: string; debit: string; credit: string }[];
   notClosed: string[];
   isYearStart: boolean;
@@ -97,8 +105,15 @@ export interface OldBooksPeriod extends OldBooksCommon {
     debit: string;
     credit: string;
   }[];
-  /** Journal entries of these days that weren't posted. */
-  draftEntries: { count: number; names: string[] };
+  /** Codes that an import joined, where only their sum can be compared. */
+  comparedTogether: {
+    codes: string[];
+    movedByImport: MovedCode[];
+    movedByOldBooks: MovedCode[];
+  }[];
+  closedOnlyInOldBooks: boolean;
+  /** Documents of these days that weren't posted. */
+  draftDocuments: { count: number; names: string[] };
 }
 export type OldBooksComparison = OldBooksOpening | OldBooksPeriod;
 export interface OldBooks {
@@ -106,7 +121,7 @@ export interface OldBooks {
   comparisons: OldBooksHead[];
 }
 
-export const NOT_PROVEN = [
+const NOT_PROVEN = [
   'oldBooks',
   'parties',
   'openInvoices',
@@ -115,6 +130,10 @@ export const NOT_PROVEN = [
   'foreign',
   'bankAndReturns',
 ] as const;
+export const notProvenOf = (kind: OldBooksHead['kind']): string[] =>
+  kind === 'period'
+    ? ['oldBooksPeriod', 'twoMistakes', ...NOT_PROVEN.slice(1)]
+    : [...NOT_PROVEN];
 /** Rows of a list before the rest is only counted. */
 export const SHOWN = 100;
 
@@ -124,6 +143,7 @@ export interface OldBooksGroup {
   name: string;
   within: string | null;
   bothBy: string | null;
+  comparedWith: string[];
   /** `measure` null: the balance with which the books open. */
   figures: (OldBooksFigure & { measure: Measure | null })[];
 }
@@ -137,6 +157,7 @@ export function groupsOf(
       name: l.name,
       within: l.agreesWithin,
       bothBy: null,
+      comparedWith: [],
       figures: [{ ...l, measure: null }],
     }));
   return c[of].map((l) => ({
@@ -144,6 +165,7 @@ export function groupsOf(
     name: l.name,
     within: l.agreesWithin,
     bothBy: l.sameOnBothSides,
+    comparedWith: l.comparedWith,
     figures: MEASURES.flatMap((measure) => {
       const f = l.figures[measure];
       return f ? [{ ...f, measure }] : [];

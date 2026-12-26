@@ -14,7 +14,7 @@ import { ApiError } from '../lib/api';
 import { amt, amtNamed, day, drcr, nonZero, when, zonedDay } from '../lib/format';
 import {
   againRefusedKey,
-  NOT_PROVEN,
+  notProvenOf,
   problemWords,
   groupsOf,
   SHOWN,
@@ -138,9 +138,9 @@ const meta = (x: OldBooksHead) => {
 };
 /** Entries of a period that weren't posted: the first thing to look at. */
 const drafts = computed(() => {
-  if (c.value?.kind !== 'period' || !c.value.draftEntries.count) return '';
-  const { count, names } = c.value.draftEntries;
-  const said = t('oldBooks.note.draftEntries', { names: names.join(', ') });
+  if (c.value?.kind !== 'period' || !c.value.draftDocuments.count) return '';
+  const { count, names } = c.value.draftDocuments;
+  const said = t('oldBooks.note.draftDocuments', { names: names.join(', ') });
   return count > names.length
     ? `${said}. ${t('oldBooks.more', { n: count - names.length })}`
     : said;
@@ -167,7 +167,7 @@ const notes = computed(() => {
         first: day(x.postedBefore.first),
       })
     );
-  if (x.kind === 'opening' && x.lastYearsResultMoved)
+  if (x.lastYearsResultMoved)
     out.push(
       t('oldBooks.note.yearResult', { amount: drcr(x.lastYearsResultMoved) })
     );
@@ -181,6 +181,26 @@ const notes = computed(() => {
           })
         : t('oldBooks.note.otherCode', { from: m.from, to: m.to })
     );
+  for (const g of x.kind === 'period' ? x.comparedTogether : []) {
+    for (const m of g.movedByImport)
+      out.push(
+        m.amount
+          ? t('oldBooks.note.togetherPart', {
+              from: m.from,
+              to: m.to,
+              amount: drcr(m.amount),
+            })
+          : t('oldBooks.note.together', { from: m.from, to: m.to })
+      );
+    for (const m of g.movedByOldBooks)
+      out.push(
+        t('oldBooks.note.movedByOldBooks', {
+          from: m.from,
+          to: m.to,
+          amount: amt((m.amount ?? '0').replace('-', '')),
+        })
+      );
+  }
   for (const b of x.bothSides)
     out.push(
       t(`oldBooks.note.bothSides${'at' in b ? `.${b.at}` : ''}`, {
@@ -327,6 +347,12 @@ const shown = (m: Measure | null, n: string | null) =>
                 </p>
               </div>
               <p v-if="drafts" data-test="old-books-drafts">{{ drafts }}</p>
+              <p
+                v-if="c.kind === 'period' && c.closedOnlyInOldBooks"
+                data-test="old-books-closed-there"
+              >
+                {{ t('oldBooks.note.closedThere') }}
+              </p>
               <div
                 v-for="[kind, lines] in tables"
                 :key="kind"
@@ -374,6 +400,16 @@ const shown = (m: Measure | null, n: string | null) =>
                             ? l.name
                             : `${l.code} ${l.name}`
                         }}
+                        <span
+                          v-if="l.comparedWith.length"
+                          class="block text-sm text-text-muted"
+                          data-test="old-books-with"
+                          >{{
+                            t('oldBooks.with', {
+                              codes: l.comparedWith.join(', '),
+                            })
+                          }}</span
+                        >
                         <span
                           v-if="l.within"
                           class="block text-sm text-text-muted"
@@ -434,7 +470,7 @@ const shown = (m: Measure | null, n: string | null) =>
               <div class="space-y-1">
                 <h3 class="font-semibold">{{ t('oldBooks.notProven') }}</h3>
                 <ul class="list-disc pl-5" data-test="old-books-not-proven">
-                  <li v-for="k in NOT_PROVEN" :key="k">
+                  <li v-for="k in notProvenOf(c.kind)" :key="k">
                     {{ t(`oldBooks.notProven.${k}`) }}
                   </li>
                 </ul>

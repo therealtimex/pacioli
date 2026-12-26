@@ -2341,10 +2341,24 @@ export default language({
       'Its balances agree. Debit and credit are both {amount} higher in Pacioli',
     'oldBooks.bothLess':
       'Its balances agree. Debit and credit are both {amount} higher in the old books',
+    'oldBooks.with':
+      'Together with {codes}',
+    'oldBooks.note.closedThere':
+      'The old books closed revenue and costs to 911 in this period. Pacioli hasn’t, so these accounts differ. Compare the whole year once it is closed.',
+    'oldBooks.note.togetherPart':
+      '{from} and {to} are compared together: at the start, {amount} of {from} was put on {to}.',
+    'oldBooks.note.together':
+      '{from} and {to} are compared together: at the start, {from} was changed to {to}.',
+    'oldBooks.note.movedByOldBooks':
+      'In this period the old books moved {amount} from {from} to {to} themselves. That isn’t counted as a difference.',
+    'oldBooks.notProven.oldBooksPeriod':
+      'Whether the old books were right, or the file is their last state: export it after the last entry of the period',
+    'oldBooks.notProven.twoMistakes':
+      'Whether each entry is right: two mistakes on the same account can cancel out',
     'oldBooks.note.balancesAgree':
       'All opening and closing balances agree. Only debit and credit differ. An entry corrected by an opposite one can do that, or accounts that one of the books closes to 911 more often.',
-    'oldBooks.note.draftEntries':
-      'Journal entries of these days that were still drafts when this was compared, so they aren’t in it: {names}',
+    'oldBooks.note.draftDocuments':
+      'Documents of these days that were still drafts when this was compared, so they aren’t in it: {names}',
     'oldBooks.note.bothSides.opening':
       '{code}, opening: the old books have {debit} debit and {credit} credit. Pacioli has only the difference between them, not that split.',
     'oldBooks.note.bothSides.closing':

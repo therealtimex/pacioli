@@ -228,7 +228,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     oldBooksOf({
       ...OLD_BOOKS_PERIOD,
       balancesAgree: true,
-      draftEntries: { count: 25, names: ['JV-1004'] },
+      draftDocuments: { count: 25, names: ['JV-1004'] },
       differences: [
         {
           ...OLD_BOOKS_PERIOD.differences[2],
@@ -258,6 +258,46 @@ test('309: a period, a row for each figure that differs', async (t) => {
     ['Debit', 'Credit', 'Closing Rounding only']
   );
   agrees.unmount();
+  const joined = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_PERIOD,
+      closedOnlyInOldBooks: true,
+      lastYearsResultMoved: '-500.00',
+      comparedTogether: [
+        {
+          codes: ['4211', '4212'],
+          movedByImport: [{ from: '4212', to: '4211', amount: '-500.00' }],
+          movedByOldBooks: [{ from: '4212', to: '4211', amount: '-500.00' }],
+        },
+        {
+          codes: ['4118', '441'],
+          movedByImport: [{ from: '441', to: '4118', amount: null }],
+          movedByOldBooks: [],
+        },
+      ],
+      differences: [
+        {
+          ...OLD_BOOKS_PERIOD.differences[0],
+          code: '4211',
+          name: '4211 - LNST',
+          comparedWith: ['4212'],
+        },
+      ],
+    })
+  );
+  const why = joined.text('old-books-notes');
+  for (const words of [
+    '4212 and 4211 are compared together: at the start, 500 Cr of 4212 was put on 4211.',
+    'the old books moved 500 from 4212 to 4211 themselves',
+    '441 and 4118 are compared together: at the start, 441 was changed to 4118.',
+    'Last year’s result, 500 Cr, was moved',
+  ])
+    t.ok(why.includes(words), words);
+  t.equal(joined.text('old-books-with'), 'Together with 4212');
+  t.ok(joined.text('old-books-closed-there').includes('closed revenue'));
+  t.ok(joined.text('old-books-not-proven').includes('two mistakes'));
+  t.ok(joined.text('old-books-not-proven').includes('entry of the period'));
+  joined.unmount();
   const match = await section(
     oldBooksOf({
       ...OLD_BOOKS_PERIOD,
@@ -265,11 +305,12 @@ test('309: a period, a row for each figure that differs', async (t) => {
       balancesAgree: true,
       differences: [],
       bothSides: [],
-      draftEntries: { count: 0, names: [] },
+      draftDocuments: { count: 0, names: [] },
     })
   );
   t.notOk(match.one('old-books-notes'), 'nothing to add to a match');
   t.notOk(match.one('old-books-drafts'));
+  t.notOk(match.one('old-books-closed-there'));
   match.unmount();
   t.end();
 });

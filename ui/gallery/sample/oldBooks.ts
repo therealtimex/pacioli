@@ -166,6 +166,7 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
       },
       sameOnBothSides: null,
       agreesWithin: null,
+      comparedWith: [],
     },
     {
       code: '6422',
@@ -178,6 +179,7 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
       },
       sameOnBothSides: null,
       agreesWithin: null,
+      comparedWith: [],
     },
     {
       code: '131',
@@ -190,6 +192,7 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
       },
       sameOnBothSides: '-3000000.00',
       agreesWithin: null,
+      comparedWith: [],
     },
   ],
   rounded: [],
@@ -206,6 +209,9 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
   otherCodes: [],
   openingDrafts: [],
   postedBefore: null,
-  draftEntries: { count: 2, names: ['JV-1004', 'JV-1009'] },
+  comparedTogether: [],
+  lastYearsResultMoved: null,
+  closedOnlyInOldBooks: false,
+  draftDocuments: { count: 2, names: ['JV-1004', 'JV-1009'] },
   foreign: { compared: [], notCompared: [] },
 };

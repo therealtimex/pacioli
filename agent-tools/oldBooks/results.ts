@@ -10,7 +10,7 @@ import { AgentToolError, fieldError } from '../errors';
 import { companyDecimals } from '../tools/imports';
 import { OpeningBooks, chartOf, openingBooks } from './books';
 import { Line, Move, compareOpening } from './compareOpening';
-import { MEASURES, PeriodLine, comparePeriod } from './comparePeriod';
+import { MEASURES, PeriodLine, Together, comparePeriod } from './comparePeriod';
 import { FileProblem, OldFile, readOldFile } from './file';
 import { PeriodBooks, periodBooks } from './periodBooks';
 
@@ -127,6 +127,8 @@ const lineOut = (l: Line) => ({
 const periodLineOut = (l: PeriodLine) => ({
   code: l.code,
   name: l.name,
+  /** Accounts that are in its figures: see `comparedTogether`. */
+  comparedWith: l.comparedWith,
   /** Null: it agrees there. */
   figures: Object.fromEntries(
     MEASURES.map((m) => {
@@ -226,6 +228,11 @@ const movesOut = (moves: Move[]) =>
       to: m.to,
       amount: m.amount === null ? null : money(m.amount),
     }));
+const togetherOut = (g: Together) => ({
+  codes: g.codes,
+  movedByImport: movesOut(g.moves),
+  movedByOldBooks: movesOut(g.inOld),
+});
 const entriesOut = (books: Pick<OpeningBooks, 'entries' | 'before'>) => ({
   openingEntries: books.entries.filter((e) => e.isPosted).map((e) => e.name),
   openingDrafts: books.entries.filter((e) => !e.isPosted).map((e) => e.name),
@@ -344,9 +351,12 @@ export async function periodResult(
         credit: money(b.credit),
       })),
       otherCodes: movesOut(c.moves),
+      comparedTogether: c.together.map(togetherOut),
+      lastYearsResultMoved: c.yearResult === null ? null : money(c.yearResult),
+      closedOnlyInOldBooks: c.isClosedOnlyInOld,
       ...entriesOut(books),
-      /** Journal entries of these days that aren't posted: not compared. */
-      draftEntries: books.drafts,
+      /** Documents of these days that aren't posted: not compared. */
+      draftDocuments: books.drafts,
       foreign,
     },
   };

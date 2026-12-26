@@ -27,7 +27,7 @@ import {
   periodResult,
   refuse,
 } from './results';
-import { NOT_PROVEN } from './words';
+import { notProvenOf } from './words';
 
 export const OLD_BOOKS_COMPARISON = 'OldBooksComparison';
 
@@ -186,8 +186,9 @@ export async function listComparisons(fyo: Fyo, limit = 50) {
 export async function getComparison(fyo: Fyo, name: string) {
   const row = await rowOf(fyo, name);
   const given = JSON.parse(row.given) as Given;
-  const { kind, ...head } = {
-    ...headOf(row, await stampOf(fyo, row.day.slice(0, 10))),
+  const { kind, ...of } = headOf(row, await stampOf(fyo, row.day.slice(0, 10)));
+  const head = {
+    ...of,
     file: {
       name: row.fileName,
       sha256: row.fingerprint,
@@ -195,7 +196,7 @@ export async function getComparison(fyo: Fyo, name: string) {
       headingConfirmed: given.headingConfirmed,
       isKept: isStored(fyo, row.fingerprint),
     },
-    notProven: NOT_PROVEN,
+    notProven: notProvenOf(kind),
   };
   return kind === 'opening'
     ? { kind, ...head, ...(JSON.parse(row.result) as OpeningResult) }

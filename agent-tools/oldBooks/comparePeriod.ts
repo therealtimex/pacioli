@@ -9,7 +9,14 @@
  */
 import { Units, ZERO, abs } from '../decimal';
 import { Balance, Line, beside, isMemo } from './beside';
-import { Move, Outcome, asImported } from './compareOpening';
+import {
+  LAST_YEAR,
+  Move,
+  Outcome,
+  THIS_YEAR,
+  asImported,
+} from './compareOpening';
+import { MoveGroup, moveGroups } from './moveGroups';
 import type { OldFile } from './file';
 
 export const MEASURES = ['opening', 'debit', 'credit', 'closing'] as const;
@@ -34,6 +41,8 @@ export interface Rounded {
 export interface PeriodLine {
   code: string;
   name: string;
+  /** Accounts that are in its figures: see `Period.together`. */
+  comparedWith: string[];
   /** Null: it agrees there, to the last digit. */
   figures: Record<Measure, Line | null>;
   /** Its balances agree; debit and credit are off by this, both. */
@@ -56,7 +65,18 @@ export interface Period {
   }[];
   /** All is on the other side: the file's columns are swapped. */
   isReversed: boolean;
+  /** What an import put on another code, and the figures agree that way. */
   moves: Move[];
+  /** Codes that an import joined, and that agree neither way by themselves. */
+  together: Together[];
+  /** One book has last year's result on 4211 from the start, one moves it. */
+  yearResult: Units | null;
+  /** The old books closed to 911 in these days; Pacioli didn't. */
+  isClosedOnlyInOld: boolean;
+}
+export interface Together extends MoveGroup {
+  /** The old books made these moves themselves in the period: left out. */
+  inOld: { from: string; to: string; amount: Units }[];
 }
 
 const sum = (a: Units | undefined, b: Units) => (a ?? ZERO) + b;
@@ -82,13 +102,202 @@ export function comparePeriod({
   const leaves = rows.filter((r) => !file.hierarchy.parents.has(r.code));
   const here = new Map(pacioli.map((b) => [b.code, b]));
 
+  const groups = moveGroups(moves);
+  const base = {
+    file,
+    leaves,
+    here,
+    pacioli,
+    groups,
+    rounding,
+    isStart,
+    decimals,
+  };
+  // An import's change of codes was right on its day. Later the old books may
+  // have made it too, or the amount may be gone: so each group first as the
+  // file has it, then as the import moved it, and otherwise together.
+  const asFiled = figuresOf(base, []);
+  const isRight = (f: Figures, g: MoveGroup) =>
+    g.codes.every((c) =>
+      MEASURES.every((m) => f.sides[m].line(c).rest === ZERO)
+    );
+  const changed = groups.filter((g) => !isRight(asFiled, g));
+  const figures = figuresOf(
+    base,
+    changed.flatMap((g) => g.moves)
+  );
+  const { sides, old, codes } = figures;
+  const joined = changed
+    .filter((g) => !isRight(figures, g))
+    .map((g): Together => ({ ...g, inOld: movedInOld(g, asFiled) }))
+    // A whole code that Pacioli never used: its figures are on the new one.
+    .filter(
+      (g) =>
+        g.inOld.length ||
+        g.moves.some((m) => m.amount !== null || isUsed(here.get(m.from)))
+    );
+  const inJoined = new Set(joined.flatMap((g) => g.codes));
+
+  const lineOf = (
+    code: string,
+    comparedWith: string[],
+    of: (m: Measure) => Line | null
+  ): PeriodLine => {
+    const its = Object.fromEntries(
+      MEASURES.map((m) => {
+        const l = of(m);
+        return [m, l && (l.by !== ZERO || l.rounding !== ZERO) ? l : null];
+      })
+    ) as PeriodLine['figures'];
+    const rest = (m: Measure) => its[m]?.rest ?? ZERO;
+    const isOnlyTurnover = rest('opening') === ZERO && rest('closing') === ZERO;
+    const above = [code, ...comparedWith].map((c) => sides.closing.above(c));
+    return {
+      code,
+      name: sides.closing.line(code).name,
+      comparedWith,
+      figures: its,
+      bothBy: isOnlyTurnover && rest('debit') ? rest('debit') : null,
+      within:
+        above[0].find(
+          (up) =>
+            above.every((of) => of.includes(up)) &&
+            MEASURES.every((m) => sides[m].agrees(up))
+        ) ?? null,
+    };
+  };
+  const all = [...new Set(MEASURES.flatMap((m) => sides[m].codes))];
+  let lines = [
+    ...all
+      .filter((code) => !inJoined.has(code))
+      .map((code) =>
+        lineOf(code, [], (m) =>
+          sides[m].codes.includes(code) ? sides[m].line(code) : null
+        )
+      ),
+    ...joined.map((g) => {
+      const [code, ...others] = g.codes;
+      return lineOf(code, others, (m) => sumOf(g, m, asFiled));
+    }),
+  ].filter((l) => MEASURES.some((m) => l.figures[m]));
+
+  const yearResult = lastYearsResult(lines);
+  if (yearResult !== null)
+    lines = lines.filter((l) => ![LAST_YEAR, THIS_YEAR].includes(l.code));
+
+  const most = (l: PeriodLine) =>
+    MEASURES.map((m) => abs(l.figures[m]?.rest ?? ZERO)).reduce((a, b) =>
+      a > b ? a : b
+    );
+  const differences = lines
+    .filter((l) => most(l) !== ZERO)
+    .sort((a, b) =>
+      most(a) === most(b)
+        ? a.code < b.code
+          ? -1
+          : 1
+        : most(a) > most(b)
+        ? -1
+        : 1
+    );
+  const rounded = lines.filter((l) => most(l) === ZERO);
+  const isSwapped = (code: string) =>
+    sides.debit.own.get(code) === old.credit.get(code) &&
+    sides.credit.own.get(code) === old.debit.get(code) &&
+    sides.closing.own.get(code) === -old.closing.get(code)!;
+  return {
+    outcome:
+      differences.length || file.problems.length
+        ? 'DOES_NOT_MATCH'
+        : rounded.length
+        ? 'MATCHES_APART_FROM_ROUNDING'
+        : 'MATCHES',
+    differences,
+    rounded,
+    balancesAgree:
+      !file.problems.length &&
+      differences.every(
+        (l) => !l.figures.opening?.rest && !l.figures.closing?.rest
+      ),
+    bothSides: rows.flatMap((r) => [
+      ...(r.openDr && r.openCr
+        ? [
+            {
+              code: r.code,
+              at: 'opening' as const,
+              debit: r.openDr,
+              credit: r.openCr,
+            },
+          ]
+        : []),
+      ...(r.closeDr && r.closeCr
+        ? [
+            {
+              code: r.code,
+              at: 'closing' as const,
+              debit: r.closeDr,
+              credit: r.closeCr,
+            },
+          ]
+        : []),
+    ]),
+    isReversed:
+      differences.length > 0 &&
+      !MEASURES.some((m) => sides[m].only.length) &&
+      [...codes].every(isSwapped),
+    moves: changed
+      .filter((g) => !inJoined.has(g.codes[0]))
+      .flatMap((g) => g.moves),
+    together: joined,
+    yearResult,
+    isClosedOnlyInOld:
+      leaves.some(
+        (r) => r.code.startsWith(RESULT) && Boolean(r.periodDr || r.periodCr)
+      ) && !pacioli.some((t) => t.code.startsWith(RESULT) && hasTurnover(t)),
+  };
+}
+
+const RESULT = '911';
+
+const hasTurnover = (t?: Turnover) => Boolean(t && (t.debit || t.credit));
+const isUsed = (t?: Turnover) => Boolean(t && (t.opening || hasTurnover(t)));
+
+interface Figures {
+  old: Record<Measure, Map<string, Units>>;
+  codes: Set<string>;
+  sides: Record<Measure, ReturnType<typeof beside>>;
+}
+
+/** Both books, account by account, with `moves` made in the old ones too. */
+function figuresOf(
+  {
+    file,
+    leaves,
+    here,
+    pacioli,
+    groups,
+    rounding,
+    isStart,
+    decimals,
+  }: {
+    file: OldFile;
+    leaves: OldFile['rows'];
+    here: Map<string, Turnover>;
+    pacioli: Turnover[];
+    groups: MoveGroup[];
+    rounding: Map<string, Rounded>;
+    isStart: boolean;
+    decimals: number;
+  },
+  moves: Move[]
+): Figures {
   // The opening, as the import put it; later its written changes count.
   const opening = asImported(
     new Map(leaves.map((r) => [r.code, r.openDr - r.openCr])),
     moves,
     decimals
   );
-  const old: Record<Measure, Map<string, Units>> = {
+  const old: Figures['old'] = {
     opening: opening.old,
     debit: new Map(leaves.map((r) => [r.code, r.periodDr])),
     credit: new Map(leaves.map((r) => [r.code, r.periodCr])),
@@ -96,16 +305,19 @@ export function comparePeriod({
   };
   // A code that an import changed altogether, unless Pacioli used it since.
   for (const { from, to, amount } of moves)
-    if (amount === null && from !== to && !hasTurnover(here.get(from)))
+    if (amount === null && !hasTurnover(here.get(from)))
       for (const m of ['debit', 'credit'] as const) {
         const n = old[m].get(from);
         if (!n) continue;
         old[m].set(from, ZERO);
         old[m].set(to, sum(old[m].get(to), n));
       }
-  const codes = new Set(
-    (['opening', 'debit', 'credit'] as const).flatMap((m) => [...old[m].keys()])
-  );
+  const codes = new Set([
+    ...(['opening', 'debit', 'credit'] as const).flatMap((m) => [
+      ...old[m].keys(),
+    ]),
+    ...groups.flatMap((g) => g.codes),
+  ]);
   const imported: typeof old = {
     opening: opening.imported,
     debit: new Map(),
@@ -174,94 +386,94 @@ export function comparePeriod({
       }),
     ])
   ) as Record<Measure, ReturnType<typeof beside>>;
+  return { old, codes, sides };
+}
 
-  const all = [...new Set(MEASURES.flatMap((m) => sides[m].codes))];
-  const lines = all
-    .map((code): PeriodLine => {
-      const figures = Object.fromEntries(
-        MEASURES.map((m) => {
-          const l = sides[m].codes.includes(code) ? sides[m].line(code) : null;
-          return [m, l && (l.by !== ZERO || l.rounding !== ZERO) ? l : null];
-        })
-      ) as PeriodLine['figures'];
-      const rest = (m: Measure) => figures[m]?.rest ?? ZERO;
-      const isOnlyTurnover =
-        rest('opening') === ZERO && rest('closing') === ZERO;
-      return {
-        code,
-        name: sides.closing.line(code).name,
-        figures,
-        bothBy: isOnlyTurnover && rest('debit') ? rest('debit') : null,
-        within:
-          sides.closing
-            .above(code)
-            .find((up) => MEASURES.every((m) => sides[m].agrees(up))) ?? null,
-      };
-    })
-    .filter((l) => MEASURES.some((m) => l.figures[m]));
-
-  const most = (l: PeriodLine) =>
-    MEASURES.map((m) => abs(l.figures[m]?.rest ?? ZERO)).reduce((a, b) =>
-      a > b ? a : b
-    );
-  const differences = lines
-    .filter((l) => most(l) !== ZERO)
-    .sort((a, b) =>
-      most(a) === most(b)
-        ? a.code < b.code
-          ? -1
-          : 1
-        : most(a) > most(b)
-        ? -1
-        : 1
-    );
-  const rounded = lines.filter((l) => most(l) === ZERO);
-  const isSwapped = (code: string) =>
-    sides.debit.own.get(code) === old.credit.get(code) &&
-    sides.credit.own.get(code) === old.debit.get(code) &&
-    sides.closing.own.get(code) === -old.closing.get(code)!;
+/** The figures of a group as one account, without what only moved inside it. */
+function sumOf(g: Together, m: Measure, { sides }: Figures): Line {
+  const its = g.codes.map((c) => sides[m].line(c));
+  const add = (of: (l: Line) => Units) => its.reduce((n, l) => n + of(l), ZERO);
+  const inside =
+    m === 'debit' || m === 'credit'
+      ? g.inOld.reduce((n, x) => n + abs(x.amount), ZERO)
+      : ZERO;
   return {
-    outcome:
-      differences.length || file.problems.length
-        ? 'DOES_NOT_MATCH'
-        : rounded.length
-        ? 'MATCHES_APART_FROM_ROUNDING'
-        : 'MATCHES',
-    differences,
-    rounded,
-    balancesAgree:
-      !file.problems.length &&
-      differences.every(
-        (l) => !l.figures.opening?.rest && !l.figures.closing?.rest
-      ),
-    bothSides: rows.flatMap((r) => [
-      ...(r.openDr && r.openCr
-        ? [
-            {
-              code: r.code,
-              at: 'opening' as const,
-              debit: r.openDr,
-              credit: r.openCr,
-            },
-          ]
-        : []),
-      ...(r.closeDr && r.closeCr
-        ? [
-            {
-              code: r.code,
-              at: 'closing' as const,
-              debit: r.closeDr,
-              credit: r.closeCr,
-            },
-          ]
-        : []),
-    ]),
-    isReversed:
-      differences.length > 0 &&
-      !MEASURES.some((m) => sides[m].only.length) &&
-      [...codes].every(isSwapped),
-    moves,
+    ...its[0],
+    old: add((l) => l.old ?? ZERO) - inside,
+    pacioli: add((l) => l.pacioli ?? ZERO),
+    by: add((l) => l.by) + inside,
+    rounding: add((l) => l.rounding),
+    rest: add((l) => l.rest) + inside,
   };
 }
 
-const hasTurnover = (t?: Turnover) => Boolean(t && (t.debit || t.credit));
+/**
+ * An import's moves that the old books entered in these days themselves: they
+ * have the amount on the right side of both codes, and without it debit and
+ * credit are nearer to Pacioli's. A balance that differs stays as it is.
+ */
+function movedInOld(g: MoveGroup, { old, sides }: Figures): Together['inOld'] {
+  const rest = (m: 'debit' | 'credit') =>
+    g.codes.reduce((n, c) => n + sides[m].line(c).rest, ZERO);
+  let [debit, credit] = [rest('debit'), rest('credit')];
+  const out: Together['inOld'] = [];
+  for (const { from, to, amount: part } of g.moves) {
+    const amount = part ?? old.opening.get(from) ?? ZERO;
+    const n = abs(amount);
+    if (n === ZERO) continue;
+    // A credit balance leaves by a debit, and comes to the other as a credit.
+    const [leaves, comes] =
+      amount < ZERO
+        ? (['debit', 'credit'] as const)
+        : (['credit', 'debit'] as const);
+    const hasBoth =
+      (old[leaves].get(from) ?? ZERO) >= n && (old[comes].get(to) ?? ZERO) >= n;
+    const isNearer =
+      abs(debit + n) + abs(credit + n) < abs(debit) + abs(credit);
+    if (!hasBoth || !isNearer) continue;
+    debit += n;
+    credit += n;
+    out.push({ from, to, amount });
+  }
+  return out;
+}
+
+/**
+ * At the turn of the year one of the books has last year's result on 4211 in
+ * its opening, and the other moves it there by an entry of the period. The
+ * closings agree, and one amount is all that differs.
+ */
+function lastYearsResult(lines: PeriodLine[]): Units | null {
+  const [last, now] = [LAST_YEAR, THIS_YEAR].map((c) =>
+    lines.find((l) => l.code === c)
+  );
+  if (!last || !now || last.comparedWith.length || now.comparedWith.length)
+    return null;
+  const rest = (l: PeriodLine, m: Measure) => l.figures[m]?.rest ?? ZERO;
+  const by = rest(last, 'opening');
+  if (
+    by === ZERO ||
+    rest(now, 'opening') !== -by ||
+    rest(last, 'closing') !== ZERO ||
+    rest(now, 'closing') !== ZERO
+  )
+    return null;
+  // Pacioli's entry has the amount in its turnover, or the old books' has.
+  const [inLast, inNow] =
+    by > ZERO ? (['credit', 'debit'] as const) : (['debit', 'credit'] as const);
+  if (
+    rest(last, inLast) === abs(by) &&
+    rest(now, inNow) === abs(by) &&
+    rest(last, inNow) === ZERO &&
+    rest(now, inLast) === ZERO
+  )
+    return -by;
+  if (
+    rest(last, inNow) === -abs(by) &&
+    rest(now, inLast) === -abs(by) &&
+    rest(last, inLast) === ZERO &&
+    rest(now, inNow) === ZERO
+  )
+    return by;
+  return null;
+}

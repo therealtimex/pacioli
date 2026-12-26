@@ -51,8 +51,8 @@ export interface Opening {
 }
 
 const EXACT = parseUnits('0.001')!;
-const LAST_YEAR = '4211';
-const THIS_YEAR = '4212';
+export const LAST_YEAR = '4211';
+export const THIS_YEAR = '4212';
 const netOf = (r: TbRow) => r.closeDr - r.closeCr;
 
 /** Balances as the import posts them, by its own rule, and where it put them. */

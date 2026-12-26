@@ -9,6 +9,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { OPENING_ENTRY_TYPE } from 'reports/statements/ledger';
 import { Units, ZERO, abs, parseUnits } from '../decimal';
+import { POSTABLE_SCHEMAS } from '../approvals';
 import { JOURNAL_ENTRY } from '../helpers';
 import { AGENT_TOOL_CALL, rowToRecord } from '../store';
 import {
@@ -27,7 +28,7 @@ export interface PeriodBooks
   rounding: Map<string, Rounded>;
   /** The books open on its first day, with nothing before it. */
   isStart: boolean;
-  /** Journal entries of these days that aren't posted; the first names. */
+  /** Documents of these days that aren't posted; the first names. */
   drafts: { count: number; names: string[] };
 }
 
@@ -108,15 +109,24 @@ const NAMED = 20;
 const units = (n: unknown) => parseUnits(String(n ?? '0')) ?? ZERO;
 
 async function draftsOf(fyo: Fyo, from: string, to: string) {
-  const names = (
-    (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
-      fields: ['name', 'date', 'cancelled'],
-      filters: { submitted: false },
-    })) as Record<string, unknown>[]
-  )
-    .filter((r) => !r.cancelled && dayOf(r.date) >= from && dayOf(r.date) <= to)
-    .map((r) => String(r.name))
-    .sort();
+  const names: string[] = [];
+  for (const schema of [
+    JOURNAL_ENTRY,
+    ...POSTABLE_SCHEMAS.filter((s) => s !== JOURNAL_ENTRY),
+  ])
+    names.push(
+      ...(
+        (await fyo.db.getAllRaw(schema, {
+          fields: ['name', 'date', 'cancelled'],
+          filters: { submitted: false },
+        })) as Record<string, unknown>[]
+      )
+        .filter(
+          (r) => !r.cancelled && dayOf(r.date) >= from && dayOf(r.date) <= to
+        )
+        .map((r) => String(r.name))
+        .sort()
+    );
   return { count: names.length, names: names.slice(0, NAMED) };
 }
 
@@ -182,7 +192,7 @@ async function writtenRounding(fyo: Fyo, entries: Entry[], from: string) {
     fields: ['parent', 'account', 'debit', 'credit'],
     filters: { parent: ['in', rounded.map((e) => e.name)] },
   })) as Record<string, string>[]) {
-    const code = chart.label(l.account);
+    const code = chart.label(l.account) ?? '';
     const key = `${code}\u0000${units(l.debit) - units(l.credit)}`;
     lines.set(l.parent, [...(lines.get(l.parent) ?? []), key]);
   }

@@ -2,7 +2,7 @@
  * Issue 309: what a comparison with the old books doesn't prove, whatever its
  * result (finance-architect). The page has the same in its own languages.
  */
-export const NOT_PROVEN = [
+const NOT_PROVEN = [
   {
     what: 'oldBooks',
     en: 'that the old books were right, or that the file is their last state: export it after the last entry and the year-end close',
@@ -39,3 +39,20 @@ export const NOT_PROVEN = [
     vi: 'sao kê ngân hàng và các tờ khai thuế đã nộp: chỉ tiêu [43] của tờ khai thuế GTGT gần nhất, số lỗ được chuyển sang năm sau',
   },
 ] as const;
+const [, ...OTHERS] = NOT_PROVEN;
+const OF_PERIOD = [
+  {
+    what: 'oldBooks',
+    en: 'that the old books were right, or that the file is their last state: export it after the last entry of the period',
+    vi: 'sổ cũ đúng, hay tệp này là số liệu cuối cùng của sổ cũ: hãy xuất tệp sau bút toán cuối cùng của kỳ',
+  },
+  {
+    what: 'twoMistakes',
+    en: 'that each entry is right: two mistakes on the same account can cancel out',
+    vi: 'từng bút toán đều đúng: hai sai sót trên cùng một tài khoản có thể bù trừ nhau',
+  },
+  ...OTHERS,
+];
+
+export const notProvenOf = (kind: 'opening' | 'period') =>
+  kind === 'period' ? OF_PERIOD : NOT_PROVEN;
