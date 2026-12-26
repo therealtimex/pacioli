@@ -113,6 +113,8 @@ export interface OldBooksPeriod extends OldBooksCommon {
     apartAtEnd: MovedCode[];
   }[];
   closedOnlyInOldBooks: boolean;
+  /** An import's change of codes that was then entered in Pacioli too. */
+  movedTwice: MovedCode[];
   /** Documents of these days that weren't posted. */
   draftDocuments: { count: number; names: string[] };
 }

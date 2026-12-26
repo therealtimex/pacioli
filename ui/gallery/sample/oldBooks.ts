@@ -212,6 +212,7 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
   comparedTogether: [],
   lastYearsResultMoved: null,
   closedOnlyInOldBooks: false,
+  movedTwice: [],
   draftDocuments: { count: 2, names: ['JV-1004', 'JV-1009'] },
   foreign: { compared: [], notCompared: [] },
 };

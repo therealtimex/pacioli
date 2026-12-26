@@ -2280,6 +2280,8 @@ export default language({
       '{from} và {to} được đối chiếu gộp: lúc bắt đầu, {from} đã được đổi thành {to}.',
     'oldBooks.note.movedByOldBooks':
       'Trong kỳ này, sổ cũ cũng đã tự chuyển {amount} từ {from} sang {to}. Khoản này không tính là chênh lệch.',
+    'oldBooks.note.movedTwice':
+      'Lúc chuyển dữ liệu, {amount} của {from} đã được đưa vào {to}. Trong kỳ này, bút toán đó lại có ở cả hai sổ, nên Pacioli ghi nhận hai lần.',
     'oldBooks.note.apartAtEnd':
       'Cuối kỳ, {amount} nằm ở {to} trong Pacioli nhưng ở {from} trong sổ cũ. Hãy kiểm tra xem khoản này có thuộc số đã chuyển lúc bắt đầu không.',
     'oldBooks.notProven.oldBooksPeriod':

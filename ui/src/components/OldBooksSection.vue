@@ -361,6 +361,21 @@ const shown = (m: Measure | null, n: string | null) =>
               >
                 {{ t('oldBooks.note.closedThere') }}
               </p>
+              <template v-if="c.kind === 'period'">
+                <p
+                  v-for="m in c.movedTwice"
+                  :key="m.from"
+                  data-test="old-books-moved-twice"
+                >
+                  {{
+                    t('oldBooks.note.movedTwice', {
+                      from: m.from,
+                      to: m.to,
+                      amount: drcr(m.amount ?? '0'),
+                    })
+                  }}
+                </p>
+              </template>
               <div
                 v-for="[kind, lines] in tables"
                 :key="kind"

@@ -356,6 +356,7 @@ export async function periodResult(
       comparedTogether: c.together.map(togetherOut),
       lastYearsResultMoved: c.yearResult === null ? null : money(c.yearResult),
       closedOnlyInOldBooks: c.isClosedOnlyInOld,
+      movedTwice: movesOut(c.movedTwice),
       ...entriesOut(books),
       /** Documents of these days that aren't posted: not compared. */
       draftDocuments: books.drafts,

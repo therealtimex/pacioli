@@ -623,6 +623,25 @@ test('309 period: what is left of a move', (t) => {
     ],
     'each code’s own part'
   );
+  const less = compare(
+    { 1111: CASH, 441: [-300, 0, 0], 466: [-200, 0, 0], 4118: [0, 0, 0] },
+    { 1111: CASH, 4118: [-500, 100, 0], 441: [0, 0, 0], 466: [0, 0, 0] },
+    {
+      moves: [
+        { from: '441', to: '4118', amount: u(-300) },
+        { from: '466', to: '4118', amount: u(-200) },
+      ],
+      isStart: false,
+    }
+  );
+  t.deepEqual(
+    less.together.flatMap((g) => g.atEnd.map((x) => [x.from, x.amount])),
+    [
+      ['441', u(-300)],
+      ['466', u(-100)],
+    ],
+    'never more than Pacioli has there'
+  );
   // A whole code that Pacioli never used, empty at the start of the period.
   const empty = compare(
     { 1111: CASH, 441: [0, 30, 30], 4111: [-500, 0, 0] },
@@ -631,6 +650,107 @@ test('309 period: what is left of a move', (t) => {
   );
   t.equal(empty.outcome, 'MATCHES');
   t.equal(empty.moves.length, 1, 'its movements are on the new code');
+  t.end();
+});
+
+test('309 period: moved by the import, and by the same entry in both', (t) => {
+  const loss = [{ from: '4212', to: '4211', amount: u(500) }];
+  const whole = [{ from: '441', to: '4118', amount: null }];
+  const trade = [{ from: '138', to: '141', amount: u(100) }];
+  const [old, twice]: Sheet[] = [
+    { 1111: CASH, 4211: [0, 0, 500], 4212: [-500, 500, 0] },
+    { 1111: CASH, 4211: [-500, 0, 500], 4212: [0, 500, 0] },
+  ];
+  const off = [
+    '4211 opening -500 closing -500',
+    '4212 opening 500 closing 500',
+  ];
+  const cases: [string, Sheet, Sheet, Move[], string[], Move[]][] = [
+    ['in January', old, twice, RESULT_MOVED, off, RESULT_MOVED],
+    [
+      'a whole year, with a profit of 900',
+      {
+        1111: [500, 900, 0],
+        4211: [0, 0, 500],
+        4212: [-500, 500, 900],
+        5111: [0, 900, 900],
+      },
+      {
+        1111: [500, 900, 0],
+        4211: [-500, 0, 500],
+        4212: [0, 500, 900],
+        5111: [0, 900, 900],
+      },
+      RESULT_MOVED,
+      off,
+      RESULT_MOVED,
+    ],
+    [
+      '7 more beside it',
+      old,
+      { 1111: [500, 7, 0], 4211: [-500, 0, 507], 4212: [0, 500, 0] },
+      RESULT_MOVED,
+      [
+        '4211 opening -500 credit 7 closing -507',
+        '4212 opening 500 closing 500',
+        '1111 debit 7 closing 7',
+      ],
+      RESULT_MOVED,
+    ],
+    [
+      'a whole code',
+      { 1111: CASH, 441: [-500, 500, 0], 4118: [0, 0, 500] },
+      { 1111: CASH, 441: [0, 500, 0], 4118: [-500, 0, 500] },
+      whole,
+      ['4118 opening -500 closing -500', '441 opening 500 closing 500'],
+      [{ ...whole[0], amount: u(-500) }],
+    ],
+    [
+      'a loss',
+      { 4111: [-500, 0, 0], 4211: [0, 500, 0], 4212: [500, 0, 500] },
+      { 4111: [-500, 0, 0], 4211: [500, 500, 0], 4212: [0, 0, 500] },
+      loss,
+      ['4211 opening 500 closing 500', '4212 opening -500 closing -500'],
+      loss,
+    ],
+    [
+      'between two accounts in daily use, differences only',
+      { 4111: [-100, 0, 0], 138: [100, 0, 100], 141: [0, 100, 0] },
+      { 4111: [-100, 0, 0], 138: [0, 0, 100], 141: [100, 100, 0] },
+      trade,
+      ['138 opening -100 closing -100', '141 opening 100 closing 100'],
+      [],
+    ],
+  ];
+  for (const [what, there, here, moves, differences, said] of cases) {
+    const r = compare(there, here, { moves });
+    t.equal(r.outcome, 'DOES_NOT_MATCH', what);
+    t.deepEqual(rests(r.differences), differences, 'shown as they are');
+    t.deepEqual(r.movedTwice, said, 'and why, where it is sure');
+  }
+  // Both sides are used for something else: the import's move still counts.
+  const year = compare(
+    { 1111: [500, 0, 500], 4212: [-500, 500, 0], 4211: [0, 0, 0] },
+    { 1111: [500, 0, 500], 4211: [-500, 0, 0], 4212: [0, 500, 0] },
+    { moves: RESULT_MOVED }
+  );
+  t.deepEqual([year.outcome, year.movedTwice], ['MATCHES', []], 'this loss');
+  const daily = compare(
+    {
+      1111: [0, 300, 400],
+      138: [400, 200, 300],
+      141: [0, 400, 200],
+      4111: [-400, 0, 0],
+    },
+    {
+      1111: [0, 300, 400],
+      138: [300, 200, 300],
+      141: [100, 400, 200],
+      4111: [-400, 0, 0],
+    },
+    { moves: trade, isStart: false }
+  );
+  t.equal(daily.outcome, 'MATCHES', 'daily use');
   t.end();
 });
 

@@ -262,6 +262,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     oldBooksOf({
       ...OLD_BOOKS_PERIOD,
       closedOnlyInOldBooks: true,
+      movedTwice: [{ from: '4212', to: '4211', amount: '-500.00' }],
       lastYearsResultMoved: '-500.00',
       comparedTogether: [
         {
@@ -298,6 +299,11 @@ test('309: a period, a row for each figure that differs', async (t) => {
     t.ok(why.includes(words), words);
   t.equal(joined.text('old-books-with'), 'Together with 4212');
   t.ok(joined.text('old-books-closed-there').includes('closed revenue'));
+  t.ok(
+    joined
+      .text('old-books-moved-twice')
+      .includes('already put 500 Cr of 4212 on 4211.')
+  );
   t.ok(joined.text('old-books-not-proven').includes('two mistakes'));
   t.ok(joined.text('old-books-not-proven').includes('entry of the period'));
   joined.unmount();
@@ -314,6 +320,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
   t.notOk(match.one('old-books-notes'), 'nothing to add to a match');
   t.notOk(match.one('old-books-drafts'));
   t.notOk(match.one('old-books-closed-there'));
+  t.notOk(match.one('old-books-moved-twice'));
   match.unmount();
   t.end();
 });

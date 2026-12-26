@@ -73,6 +73,8 @@ export interface Period {
   yearResult: Units | null;
   /** The old books closed to 911 in these days; Pacioli didn't. */
   isClosedOnlyInOld: boolean;
+  /** Moved by an import, and again by an entry that both books have. */
+  movedTwice: Move[];
 }
 export interface Together extends MoveGroup {
   /** The old books made these moves themselves in the period: left out. */
@@ -129,8 +131,14 @@ export function comparePeriod({
     (m.amount === null &&
       !isUsed(here.get(m.from)) &&
       Boolean(asFiled.old.debit.get(m.from) || asFiled.old.credit.get(m.from)));
+  const twice = groups.flatMap((g) =>
+    g.moves.filter((m) => isMovedTwice(m, asFiled, here))
+  );
   const changed = groups.filter(
-    (g) => !isRight(asFiled, g) && g.moves.some(isStillOld)
+    (g) =>
+      !isRight(asFiled, g) &&
+      g.moves.some(isStillOld) &&
+      !g.moves.some((m) => twice.includes(m))
   );
   const figures = figuresOf(
     base,
@@ -266,6 +274,9 @@ export function comparePeriod({
       .flatMap((g) => g.moves),
     together: joined,
     yearResult,
+    movedTwice: twice
+      .filter(isWholeOrResult)
+      .map((m) => ({ ...m, amount: stillToMove(m, asFiled) })),
     isClosedOnlyInOld:
       leaves.some(
         (r) => r.code.startsWith(RESULT) && Boolean(r.periodDr || r.periodCr)
@@ -414,6 +425,38 @@ function stillToMove({ from, amount: part }: Move, f: Figures): Units {
   const amount = part ?? f.old.opening.get(from) ?? ZERO;
   return commonOf(amount, -f.sides.opening.line(from).rest);
 }
+/**
+ * The import had moved it, the old books moved it in these days, and the same
+ * entry stands in Pacioli: there it is moved twice (finance-architect).
+ * Between accounts in daily use both sides are common, so there the old code
+ * must have lost it too.
+ */
+function isMovedTwice(
+  move: Move,
+  f: Figures,
+  here: Map<string, Turnover>
+): boolean {
+  const amount = stillToMove(move, f);
+  if (amount === ZERO) return false;
+  const [leaves, comes] =
+    amount < ZERO
+      ? (['debit', 'credit'] as const)
+      : (['credit', 'debit'] as const);
+  const { from, to } = move;
+  const n = abs(amount);
+  return (
+    (f.old[leaves].get(from) ?? ZERO) >= n &&
+    (f.old[comes].get(to) ?? ZERO) >= n &&
+    (here.get(from)?.[leaves] ?? ZERO) >= n &&
+    (here.get(to)?.[comes] ?? ZERO) >= n &&
+    (isWholeOrResult(move) ||
+      commonOf(amount, f.old.closing.get(from) ?? ZERO) !== amount)
+  );
+}
+/** Not in daily use: an entry between them is that change and no other. */
+const isWholeOrResult = ({ from, to, amount }: Move) =>
+  amount === null || (from === THIS_YEAR && to === LAST_YEAR);
+
 /** The smaller of two amounts on the same side; on different ones nothing. */
 const commonOf = (a: Units, b: Units): Units =>
   a === ZERO || b === ZERO || a < ZERO !== b < ZERO
