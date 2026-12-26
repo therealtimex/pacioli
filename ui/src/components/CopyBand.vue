@@ -21,6 +21,8 @@ const decide = computed(() => toDecide(copy.value));
 const mayDecide = computed(
   () => decide.value && !!session.token && !session.device && isOwnerSignIn()
 );
+/** Which copy: not where a file without a mark is still to be decided. */
+const named = computed(() => !!copy.value?.id || !decide.value);
 const watermark = !marginBoxes();
 
 /**
@@ -71,13 +73,10 @@ watchEffect(() => setPrintedLine(line.value));
       >
     </p>
     <p>
-      <strong
-        v-if="copy.id || !decide"
-        class="copy-band-line"
-        data-test="copy-band-line"
-        >{{ line }}</strong
-      >
-      {{ ' ' }}
+      <strong v-if="named" class="copy-band-line" data-test="copy-band-line">{{
+        line
+      }}</strong>
+      {{ named ? ' · ' : '' }}
       <span data-test="copy-band-mode">{{
         t(copy.documents === 'try' ? 'copy.band.try' : 'copy.band.read')
       }}</span>

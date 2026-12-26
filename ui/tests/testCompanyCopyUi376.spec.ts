@@ -118,6 +118,12 @@ test('376 band: which copy, and what can be done in it, in three languages', asy
     const page = await band(COPY, lang);
     t.equal(said(page, 'copy-band-line'), want[lang][0]);
     t.equal(said(page, 'copy-band-mode'), want[lang][1]);
+    t.ok(
+      said(page, 'copy-band')!.startsWith(
+        `${want[lang][0]} · ${want[lang][1]}`
+      ),
+      `${lang}: which copy, apart from what can be done in it`
+    );
     t.notOk(page.one('copy-band-open'), `${lang}: nothing to decide`);
     ses().session.companyCopy = { ...COPY, documents: 'try' };
     await settle(3);
@@ -143,6 +149,7 @@ test('376 band: a file that doesn’t fit its place; only the owner is sent to S
   await settle(3);
   t.ok(said(page, 'copy-band-open')!.startsWith(open));
   t.notOk(page.one('copy-band-line'), 'not said twice');
+  t.ok(!/· *Read only/.test(said(page, 'copy-band')!), 'no dot first');
   ses().session.companyCopy = { ...UNMARKED, undecided: 'placeUnreadable' };
   await settle(3);
   t.notOk(page.one('copy-band-open'), 'what can’t be read: no choice');
