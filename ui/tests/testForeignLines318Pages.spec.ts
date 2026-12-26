@@ -22,18 +22,22 @@ if (typeof navigator === 'undefined')
     configurable: true,
     value: { language: 'en' },
   });
-Object.assign(shared.session, {
-  role: 'approver',
-  name: 'Sample Owner',
-  cashier: null,
-  lang: 'en',
-  companyView: null,
-  company: {
-    id: 'sample-vn',
-    name: 'Sample VN (synthetic)',
-    currency: 'VND',
-    timeZone: 'Asia/Ho_Chi_Minh',
-  },
+// Not while it is loaded: a spec before this one signs out when it ends.
+test('testForeignLines318Pages: signs in', (t) => {
+  Object.assign(shared.session, {
+    role: 'approver',
+    name: 'Sample Owner',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+    company: {
+      id: 'sample-vn',
+      name: 'Sample VN (synthetic)',
+      currency: 'VND',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    },
+  });
+  t.end();
 });
 
 const five = foreign(
