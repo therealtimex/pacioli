@@ -411,8 +411,8 @@ test('381: the car recipe, to its end', async (t) => {
     residualValue: '0',
     usefulLifeMonths: 72,
     assetAccount: '2111',
-    accumulatedAccount: '2141',
-    expenseAccount: '6422',
+    accumulatedDepreciationAccount: '2141',
+    depreciationExpenseAccount: '6422',
   });
   t.ok(asset, 'and the register');
 });
