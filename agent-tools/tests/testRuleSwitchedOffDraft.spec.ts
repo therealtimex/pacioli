@@ -156,6 +156,10 @@ test('a price rule is switched off while a draft waits', async (t) => {
     t.notOk(after.items[0].pricingRule);
     t.notOk(after.items[0].discount);
     t.deepEqual(await c.kept(invoice), [], 'no rule is left on the draft');
+    const said = [{ item: name, pricingRule: rule }];
+    t.deepEqual(after.pricingRulesRemoved, said, 'the answer names it');
+    const again = await c.update(invoice, name);
+    t.notOk('pricingRulesRemoved' in again, 'once');
     t.deepEqual(await c.post(invoice), [true, 200]);
   }
   await c.fyo.close();
@@ -173,7 +177,9 @@ test('a draft whose rule no longer applies, or another does', async (t) => {
   t.equal(grandTotal, '900.00');
   t.equal((await c.update(fewer, many, 2)).grandTotal, '200.00', 'too few');
   t.deepEqual(await c.kept(fewer), []);
-  t.equal((await c.update(fewer, many, 10)).grandTotal, '900.00', 'and back');
+  const back = await c.update(fewer, many, 10);
+  t.equal(back.grandTotal, '900.00', 'and back');
+  t.notOk('pricingRulesRemoved' in back, 'nothing was taken off');
   t.deepEqual(await c.kept(fewer), [ten]);
 
   const second = await c.rule(
@@ -182,7 +188,12 @@ test('a draft whose rule no longer applies, or another does', async (t) => {
     { minQuantity: 10 }
   );
   await c.tool('update_pricing_rule', { name: ten, enabled: false });
-  t.equal((await c.update(fewer, many, 10)).grandTotal, '800.00', 'the other');
+  const other = await c.update(fewer, many, 10);
+  t.equal(other.grandTotal, '800.00', 'the other');
+  t.deepEqual(other.pricingRulesRemoved, [{ item: many, pricingRule: ten }]);
+  const plain = await c.item('Plain');
+  t.notOk('pricingRulesRemoved' in (await c.update(fewer, plain, 10)), 'gone');
+  await c.update(fewer, many, 10);
   t.deepEqual(await c.kept(fewer), [second]);
   t.deepEqual(await c.post(fewer), [true, 800]);
   await c.fyo.close();

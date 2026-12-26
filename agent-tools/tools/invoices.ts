@@ -1993,11 +1993,29 @@ const updateInput = s.object({
   ...deliveredOnInput,
 });
 
+/** The price rule on each item of a draft. */
+const rulesOnLines = (doc: Doc) =>
+  ((doc.pricingRuleDetail as Doc[] | null) ?? []).map((d) => ({
+    item: String(d.referenceItem),
+    pricingRule: String(d.referenceName),
+  }));
+
+/** Issue 15: the rules an update took off goods that are still on the draft. */
+function pricingRulesRemoved(before: ReturnType<typeof rulesOnLines>, now: Doc) {
+  const left = rulesOnLines(now);
+  const removed = before.filter(
+    (b) =>
+      ((now.items as Doc[]) ?? []).some((row) => row.item === b.item) &&
+      !left.some((r) => r.item === b.item && r.pricingRule === b.pricingRule)
+  );
+  return removed.length ? { pricingRulesRemoved: removed } : {};
+}
+
 export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` and `prepaidLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` and `prepaidLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 15: pricingRulesRemoved ({item, pricingRule}, absent with none) names the price rules that no longer apply and were taken off, such as one that was switched off: tell the Human, as the total may be higher.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -2049,6 +2067,7 @@ export const updateDraftInvoice: WriteTool = {
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
     const daysBefore = deliveredOnLines(doc);
+    const rulesBefore = rulesOnLines(doc);
 
     // #47 (lead r68): a draft made from an order keeps its order and each
     // line's order line while the line stays the same item; anything else
@@ -2287,6 +2306,7 @@ export const updateDraftInvoice: WriteTool = {
           ...(await deferredLinesField(saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
+        ...pricingRulesRemoved(rulesBefore, saved),
         rates: withRuleEffects(rates, content),
         // Issue 237: a warning, never a refusal; absent with none.
         ...(await withControlFindings(fyo, {

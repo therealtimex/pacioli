@@ -5999,8 +5999,8 @@ export abstract class Invoice extends Transactional {
     if (!this.submitted && (this.coupons?.length ?? 0) !== codes) {
       await this._applyFormula('coupons');
     }
-    // Issue 15: a save passes over a table that is null, and the row of a rule
-    // that no longer applies would stay on the stored draft.
+    // Issue 15: null means that no price rule applies (any more). A save passes
+    // over a table that is null, and the old rule's row would stay stored.
     if (this.inserted && this.pricingRuleDetail === null)
       this.pricingRuleDetail = [];
   }
