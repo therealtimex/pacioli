@@ -5,9 +5,10 @@
  * is right; and what the entries don't explain is named as unexplained.
  */
 import { computed, ref } from 'vue';
-import { amt, day, nonZero } from '../lib/format';
+import { amt, day } from '../lib/format';
 import {
   causeWords,
+  restsOf,
   restWords,
   SHOWN,
   sidesWords,
@@ -23,11 +24,9 @@ const amount = (n: string) => amt(n);
 const FIRST = 5;
 const allFound = ref(false);
 const allRests = ref(false);
-const rests = computed(() =>
-  props.causes.accounts.filter(
-    ({ rest }) => nonZero(rest.debit) || nonZero(rest.credit)
-  )
-);
+const allRounded = ref(false);
+const rests = computed(() => restsOf(props.causes, 'unknown'));
+const rounded = computed(() => restsOf(props.causes, 'rounding'));
 const skipped = computed(() => {
   const s = props.causes.skippedNumbers;
   return s?.numbers.length ? s : null;
@@ -132,8 +131,33 @@ const skipped = computed(() => {
     </div>
     <div class="space-y-1" data-test="old-books-rest">
       <h3 class="font-semibold">{{ t('oldBooks.rest') }}</h3>
-      <p v-if="!rests.length">{{ t('oldBooks.restNone') }}</p>
-      <template v-else>
+      <p v-if="!rests.length && !rounded.length">
+        {{ t('oldBooks.restNone') }}
+      </p>
+      <div v-if="rounded.length" data-test="old-books-rest-rounded">
+        <p>{{ t('oldBooks.restRounded') }}</p>
+        <ul class="list-disc pl-5">
+          <li
+            v-for="a in rounded.slice(0, allRounded ? undefined : FIRST)"
+            :key="a.code"
+          >
+            {{ restWords(a, t, amount) }}
+          </li>
+        </ul>
+        <Button
+          v-if="rounded.length > FIRST"
+          variant="link"
+          :aria-expanded="allRounded"
+          data-test="old-books-more-rounded"
+          @click="allRounded = !allRounded"
+          >{{
+            allRounded
+              ? t('oldBooks.first', { n: FIRST })
+              : t('oldBooks.all', { n: rounded.length })
+          }}</Button
+        >
+      </div>
+      <template v-if="rests.length">
         <p>{{ t('oldBooks.restWhy') }}</p>
         <ul class="list-disc pl-5">
           <li

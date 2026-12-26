@@ -2352,6 +2352,14 @@ export default language({
       'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Khi nhập, các số tiền dưới đây đã được làm tròn; toàn bộ chênh lệch là do làm tròn.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Pacioli không biết nguyên nhân chênh lệch; hãy xem từng khoản cùng kế toán của bạn.',
+    'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
+      'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}, ngoại trừ phần làm tròn: do khi nhập, hoặc do phần mềm cũ, vì bảng cân đối cũ chỉ ghi số tròn đồng. Từng tài khoản bên dưới ghi rõ phần nào.',
+    'oldBooks.rounding.import':
+      'Làm tròn khi nhập: {amount}',
+    'oldBooks.rounding.oldBooks':
+      'Phần mềm cũ làm tròn: {amount}',
+    'oldBooks.rounding.rest':
+      'Phần còn lại: {amount}',
     'oldBooks.onlyRounding':
       'Chỉ do làm tròn',
     'oldBooks.col.figure':
@@ -2446,6 +2454,8 @@ export default language({
       'Phát sinh chưa có bút toán giải thích',
     'oldBooks.restNone':
       'Không có. Nhật ký cũ và bảng cân đối cũ có cùng số phát sinh.',
+    'oldBooks.restRounded':
+      'Chỉ do làm tròn. Bảng cân đối cũ ghi số tròn đồng, còn nhật ký cũ thì không; khi làm tròn, các tổng này của nhật ký đúng bằng số trong bảng cân đối:',
     'oldBooks.restWhy':
       'Ở đây nhật ký cũ và bảng cân đối cũ khác nhau, nên chưa biết nguyên nhân. Hãy xuất lại cả hai từ phần mềm cũ cho cùng kỳ này, rồi đối chiếu lại:',
     'oldBooks.restLess':

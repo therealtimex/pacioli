@@ -92,6 +92,48 @@ export interface Together extends MoveGroup {
 
 const sum = (a: Units | undefined, b: Units) => (a ?? ZERO) + b;
 
+const restOf = (l: PeriodLine, m: Measure) => l.figures[m]?.rest ?? ZERO;
+/** Debit and credit are off by the same, and the balances agree. */
+export const bothByOf = (l: Pick<PeriodLine, 'figures'>): Units | null => {
+  const rest = (m: Measure) => l.figures[m]?.rest ?? ZERO;
+  return rest('opening') === ZERO && rest('closing') === ZERO && rest('debit')
+    ? rest('debit')
+    : null;
+};
+/** The lines that differ, the largest first, and those that rounding explains. */
+export function outcomeOf(
+  lines: PeriodLine[],
+  file: OldFile
+): Pick<Period, 'outcome' | 'differences' | 'rounded' | 'balancesAgree'> {
+  const most = (l: PeriodLine) =>
+    MEASURES.map((m) => abs(restOf(l, m))).reduce((a, b) => (a > b ? a : b));
+  const differences = lines
+    .filter((l) => most(l) !== ZERO)
+    .sort((a, b) =>
+      most(a) === most(b)
+        ? a.code < b.code
+          ? -1
+          : 1
+        : most(a) > most(b)
+        ? -1
+        : 1
+    );
+  const rounded = lines.filter((l) => most(l) === ZERO);
+  return {
+    outcome:
+      differences.length || file.problems.length
+        ? 'DOES_NOT_MATCH'
+        : rounded.length
+        ? 'MATCHES_APART_FROM_ROUNDING'
+        : 'MATCHES',
+    differences,
+    rounded,
+    balancesAgree:
+      !file.problems.length &&
+      differences.every((l) => !restOf(l, 'opening') && !restOf(l, 'closing')),
+  };
+}
+
 export function comparePeriod({
   file,
   pacioli,
@@ -199,15 +241,13 @@ export function comparePeriod({
         return [m, l && (l.by !== ZERO || l.rounding !== ZERO) ? l : null];
       })
     ) as PeriodLine['figures'];
-    const rest = (m: Measure) => its[m]?.rest ?? ZERO;
-    const isOnlyTurnover = rest('opening') === ZERO && rest('closing') === ZERO;
     const above = [code, ...comparedWith].map((c) => sides.closing.above(c));
     return {
       code,
       name: sides.closing.line(code).name,
       comparedWith,
       figures: its,
-      bothBy: isOnlyTurnover && rest('debit') ? rest('debit') : null,
+      bothBy: bothByOf({ figures: its }),
       within:
         above[0].find(
           (up) =>
@@ -235,40 +275,13 @@ export function comparePeriod({
   if (yearResult !== null)
     lines = lines.filter((l) => ![LAST_YEAR, THIS_YEAR].includes(l.code));
 
-  const most = (l: PeriodLine) =>
-    MEASURES.map((m) => abs(l.figures[m]?.rest ?? ZERO)).reduce((a, b) =>
-      a > b ? a : b
-    );
-  const differences = lines
-    .filter((l) => most(l) !== ZERO)
-    .sort((a, b) =>
-      most(a) === most(b)
-        ? a.code < b.code
-          ? -1
-          : 1
-        : most(a) > most(b)
-        ? -1
-        : 1
-    );
-  const rounded = lines.filter((l) => most(l) === ZERO);
+  const split = outcomeOf(lines, file);
   const isSwapped = (code: string) =>
     sides.debit.own.get(code) === old.credit.get(code) &&
     sides.credit.own.get(code) === old.debit.get(code) &&
     sides.closing.own.get(code) === -old.closing.get(code)!;
   return {
-    outcome:
-      differences.length || file.problems.length
-        ? 'DOES_NOT_MATCH'
-        : rounded.length
-        ? 'MATCHES_APART_FROM_ROUNDING'
-        : 'MATCHES',
-    differences,
-    rounded,
-    balancesAgree:
-      !file.problems.length &&
-      differences.every(
-        (l) => !l.figures.opening?.rest && !l.figures.closing?.rest
-      ),
+    ...split,
     bothSides: rows.flatMap((r) => [
       ...(r.openDr && r.openCr
         ? [
@@ -292,7 +305,7 @@ export function comparePeriod({
         : []),
     ]),
     isReversed:
-      differences.length > 0 &&
+      split.differences.length > 0 &&
       !MEASURES.some((m) => sides[m].only.length) &&
       [...codes].every(isSwapped),
     moves: changed
@@ -574,7 +587,7 @@ function lastYearsResult(lines: PeriodLine[]): Units | null {
   );
   if (!last || !now || last.comparedWith.length || now.comparedWith.length)
     return null;
-  const rest = (l: PeriodLine, m: Measure) => l.figures[m]?.rest ?? ZERO;
+  const rest = restOf;
   const by = rest(last, 'opening');
   if (
     by === ZERO ||

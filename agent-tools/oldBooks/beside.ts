@@ -22,6 +22,8 @@ export interface Line {
   /** Pacioli less old, and its two parts. */
   by: Units;
   rounding: Units;
+  /** What the old software rounded, where that is shown (./oldRounding.ts). */
+  oldRounding?: Units;
   rest: Units;
   /** The nearest account above it that agrees as a whole. */
   within: string | null;

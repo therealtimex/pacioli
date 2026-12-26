@@ -2596,6 +2596,14 @@ export default language({
       'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}. Import zaokrąglił poniższe kwoty; to wyjaśnia całą różnicę.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'Konta jeszcze się nie zgadzają z plikiem {file} od {from} do {day}, porównanie z {compared}. Pacioli nie zna przyczyny różnic; sprawdź każdą z księgowym.',
+    'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
+      'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}, poza zaokrągleniami: importu albo starego programu, którego zestawienie jest w pełnych dongach. Przy każdym koncie poniżej podano, które to.',
+    'oldBooks.rounding.import':
+      'Zaokrąglone przez import: {amount}',
+    'oldBooks.rounding.oldBooks':
+      'Zaokrąglone przez stary program: {amount}',
+    'oldBooks.rounding.rest':
+      'Reszta: {amount}',
     'oldBooks.onlyRounding':
       'Tylko zaokrąglenie',
     'oldBooks.col.figure':
@@ -2690,6 +2698,8 @@ export default language({
       'Obroty, których nie wyjaśnia żaden zapis',
     'oldBooks.restNone':
       'Brak. Stary dziennik i stare zestawienie mają te same obroty.',
+    'oldBooks.restRounded':
+      'Tylko zaokrąglenie. Stare zestawienie jest w pełnych dongach, a stary dziennik nie; po zaokrągleniu te sumy dziennika to kwoty z zestawienia:',
     'oldBooks.restWhy':
       'Tu stary dziennik i stare zestawienie różnią się między sobą, więc przyczyna nie jest znana. Wyeksportuj oba ponownie ze starego programu za te same dni i porównaj jeszcze raz:',
     'oldBooks.restLess':

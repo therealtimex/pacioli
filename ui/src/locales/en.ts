@@ -2424,6 +2424,14 @@ export default language({
       'The accounts match the file {file} from {from} to {day}, compared on {compared}. Imports rounded the amounts below; that explains all of the difference.',
     'oldBooks.summaryPeriod.DOES_NOT_MATCH':
       'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. Pacioli doesn’t know the cause of a difference; look at each one with your accountant.',
+    'oldBooks.summaryPeriod.ROUNDED_IN_BOTH':
+      'The accounts match the file {file} from {from} to {day}, compared on {compared}, apart from rounding: the import’s, or that of the old software, whose trial balance is in whole đồng. Each account below says which.',
+    'oldBooks.rounding.import':
+      'Rounded by the import: {amount}',
+    'oldBooks.rounding.oldBooks':
+      'Rounded by the old software: {amount}',
+    'oldBooks.rounding.rest':
+      'The rest: {amount}',
     'oldBooks.onlyRounding':
       'Rounding only',
     'oldBooks.col.figure':
@@ -2518,6 +2526,8 @@ export default language({
       'Movements that no entry explains',
     'oldBooks.restNone':
       'None. The old journal and the old trial balance have the same movements.',
+    'oldBooks.restRounded':
+      'Only rounding. The old trial balance is in whole đồng and the old journal isn’t; rounded, these totals of the journal are the trial balance’s figures:',
     'oldBooks.restWhy':
       'Here the old journal and the old trial balance differ from each other, so the cause isn’t known. Export both again from the old software for the same days, then compare again:',
     'oldBooks.restLess':

@@ -14,7 +14,9 @@ import { ApiError } from '../lib/api';
 import { amt, amtNamed, day, drcr, nonZero, when, zonedDay } from '../lib/format';
 import {
   againRefusedKey,
+  hasOldRounding,
   notProvenOf,
+  partsOf,
   problemWords,
   groupsOf,
   SHOWN,
@@ -142,7 +144,12 @@ const summary = computed(() => {
   if (x.kind === 'opening') return t(`oldBooks.summary.${x.outcome}`, words);
   const isExplained =
     x.outcome === 'DOES_NOT_MATCH' && x.causes && x.causes.found.length > 0;
-  return t(`oldBooks.summaryPeriod.${isExplained ? 'WITH_JOURNAL' : x.outcome}`, {
+  const said = isExplained
+    ? 'WITH_JOURNAL'
+    : x.outcome === 'MATCHES_APART_FROM_ROUNDING' && hasOldRounding(x)
+    ? 'ROUNDED_IN_BOTH'
+    : x.outcome;
+  return t(`oldBooks.summaryPeriod.${said}`, {
     ...words,
     from: day(x.fromDate),
   });
@@ -504,6 +511,17 @@ const shown = (m: Measure | null, n: string | null) =>
                           data-test="old-books-both-by"
                           >{{ bothWords(l.bothBy) }}</span
                         >
+                        <template v-if="!f.measure">
+                          <span
+                            v-for="p in partsOf(f)"
+                            :key="p.key"
+                            class="block text-sm text-text-muted"
+                            data-test="old-books-part"
+                            >{{
+                              t(p.key, { amount: shown(f.measure, p.amount) })
+                            }}</span
+                          >
+                        </template>
                       </td>
                       <td
                         v-if="f.measure"
@@ -517,6 +535,15 @@ const shown = (m: Measure | null, n: string | null) =>
                           "
                           class="block text-sm font-normal text-text-muted"
                           >{{ t('oldBooks.onlyRounding') }}</span
+                        >
+                        <span
+                          v-for="p in partsOf(f)"
+                          :key="p.key"
+                          class="block text-sm font-normal text-text-muted"
+                          data-test="old-books-part"
+                          >{{
+                            t(p.key, { amount: shown(f.measure, p.amount) })
+                          }}</span
                         >
                       </td>
                       <td

@@ -697,6 +697,55 @@ test('309: a viewer, no comparison, a failure', async (t) => {
   t.end();
 });
 
+/** One account whose old figure is whole, with both kinds of rounding. */
+function samples() {
+  const sides = (debit: string, credit: string) => ({ debit, credit });
+  const figure = (unexplained: string) => ({
+    old: '2000001.00',
+    pacioli: '2000000.00',
+    difference: '-1.00',
+    ofItRounding: '-0.80',
+    ofOldRounding: '-0.20',
+    unexplained,
+  });
+  const line = {
+    code: '6422',
+    name: '6422 - Chi phí',
+    figures: {
+      opening: null,
+      debit: figure('0.00'),
+      credit: null,
+      closing: null,
+    },
+    sameOnBothSides: null,
+    agreesWithin: null,
+    comparedWith: [],
+  };
+  const rounded = {
+    code: '6422',
+    explained: sides('0.00', '0.00'),
+    rest: sides('-0.20', '0.00'),
+    ofOldRounding: sides('-0.20', '0.00'),
+  };
+  const causes = {
+    ...OLD_BOOKS_CAUSES.causes!,
+    found: [],
+    skippedNumbers: null,
+    accounts: [rounded],
+  };
+  return { sides, figure, line, rounded, causes };
+}
+const roundedInBoth = (): OldBooksComparison => {
+  const { line, causes } = samples();
+  return {
+    ...OLD_BOOKS_CAUSES,
+    outcome: 'MATCHES_APART_FROM_ROUNDING',
+    differences: [],
+    rounded: [line],
+    causes,
+  };
+};
+
 test('309: in each language, with all it needs', async (t) => {
   const other = { ...OLD_BOOKS_DIFFERS, changedSince: ['other' as const] };
   for (const { code } of LANGUAGES) {
@@ -708,13 +757,70 @@ test('309: in each language, with all it needs', async (t) => {
       oldBooksOf({ ...OLD_BOOKS_PERIOD, balancesAgree: true }),
       { lang: code }
     );
-    for (const p of [page, month]) {
+    const rounded = await section(oldBooksOf(roundedInBoth()), { lang: code });
+    for (const p of [page, month, rounded]) {
       const text = flat(p.root);
       t.notOk(/oldBooks\.|\{\w+\}/.test(text), `${code}: no key, no gap`);
       p.unmount();
     }
   }
   t.end();
+});
+
+test('309: whose rounding it is, and what is left', async (t) => {
+  const { sides, figure, line, rounded, causes } = samples();
+  const page = await section(oldBooksOf(roundedInBoth()));
+  t.ok(page.text('old-books-result').includes('or that of the old software'));
+  t.deepEqual(all(page, 'old-books-part').map(flat), [
+    'Rounded by the import: -0.8',
+    'Rounded by the old software: -0.2',
+  ]);
+  const rest = page.text('old-books-rest');
+  t.ok(rest.includes('Only rounding. The old trial balance'), rest);
+  t.ok(rest.includes('6422, Debit: the journal has 0.2 less.'), rest);
+  t.notOk(rest.includes('Export both again'), 'it would give the same');
+  page.unmount();
+
+  const mixed = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_CAUSES,
+      differences: [
+        { ...line, figures: { ...line.figures, debit: figure('-500.00') } },
+      ],
+      rounded: [],
+      causes: {
+        ...causes,
+        accounts: [
+          rounded,
+          {
+            code: '1111',
+            explained: sides('0.00', '0.00'),
+            rest: sides('0.00', '7.00'),
+          },
+        ],
+      },
+    })
+  );
+  t.ok(
+    mixed.text('old-books-differences').includes('The rest: -500'),
+    'the rest beside them'
+  );
+  const both = mixed.text('old-books-rest');
+  t.ok(both.includes('Only rounding') && both.includes('Export both again'));
+  mixed.unmount();
+
+  const { ofOldRounding: _, ...first } = figure('-0.20');
+  const plain = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_PERIOD,
+      differences: [{ ...line, figures: { ...line.figures, debit: first } }],
+    })
+  );
+  t.ok(
+    plain.text('old-books-differences').includes('Rounded by the import: -0.8'),
+    'the import’s part is named without a journal too'
+  );
+  plain.unmount();
 });
 
 test('close', (t) => {

@@ -51,6 +51,8 @@ export interface OldFile {
   /** Most rows don't fit the layout: another one, or shifted columns. */
   isOtherLayout: boolean;
   problems: FileProblem[];
+  /** Every amount in it is whole. */
+  isWhole: boolean;
   /** Off by no more than rounding whole amounts explains, in the old books. */
   rounding: FileProblem[];
   /** Over the top accounts, for whoever has the old paper. */
@@ -200,6 +202,7 @@ export function readOldFile(
     hierarchy,
     isOtherLayout: rows.length > 0 && shifted * 2 > rows.length,
     problems,
+    isWhole,
     rounding,
     totals,
     heading,

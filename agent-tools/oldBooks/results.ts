@@ -14,6 +14,7 @@ import { Line, Move, compareOpening } from './compareOpening';
 import { MEASURES, PeriodLine, Together, comparePeriod } from './comparePeriod';
 import { FileProblem, OldFile, readOldFile } from './file';
 import { OldJournal, readOldJournal } from './journal';
+import { OldRounding, withOldRounding } from './oldRounding';
 import { PeriodBooks, periodBooks } from './periodBooks';
 
 export interface ForeignGiven {
@@ -136,9 +137,16 @@ const sidesOut = (x: Sides) => ({
 const TOLD = 200;
 const causesOut = (
   journal: OldJournal,
-  { causes, accounts, gaps, sameFigures }: Causes
+  { causes, accounts, gaps, sameFigures }: Causes,
+  rounded: OldRounding['byAccount']
 ) => {
-  const isLeft = accounts.some(({ rest }) => rest.debit || rest.credit);
+  const ofRounding = (code: string) =>
+    rounded.get(code) ?? { debit: ZERO, credit: ZERO };
+  const isLeft = accounts.some(
+    ({ code, rest }) =>
+      rest.debit !== ofRounding(code).debit ||
+      rest.credit !== ofRounding(code).credit
+  );
   return {
     vouchers: journal.vouchers.length,
     /** With an import's record. None: not the file that was imported. */
@@ -168,6 +176,10 @@ const causesOut = (
       code: a.code,
       explained: sidesOut(a.explained),
       rest: sidesOut(a.rest),
+      /** Of `rest`, what the old software rounded in its trial balance. */
+      ...(rounded.has(a.code)
+        ? { ofOldRounding: sidesOut(ofRounding(a.code)) }
+        : {}),
     })),
     /** Only while something is left: a voucher may be missing in the journal. */
     skippedNumbers: isLeft
@@ -191,11 +203,25 @@ const periodLineOut = (l: PeriodLine) => ({
       if (!f) return [m, null];
       const { old, pacioli, difference, ofItRounding, unexplained } =
         lineOut(f);
-      return [m, { old, pacioli, difference, ofItRounding, unexplained }];
+      return [
+        m,
+        {
+          old,
+          pacioli,
+          difference,
+          ofItRounding,
+          ...(f.oldRounding ? { ofOldRounding: money(f.oldRounding) } : {}),
+          unexplained,
+        },
+      ];
     })
   ) as Record<
     typeof MEASURES[number],
-    Omit<ReturnType<typeof lineOut>, 'code' | 'name' | 'agreesWithin'> | null
+    | (Omit<ReturnType<typeof lineOut>, 'code' | 'name' | 'agreesWithin'> & {
+        /** The old software's own, where the old journal shows it. */
+        ofOldRounding?: string;
+      })
+    | null
   >,
   /** Balances agree; debit and credit are both off by this. */
   sameOnBothSides: l.bothBy === null ? null : money(l.bothBy),
@@ -378,7 +404,7 @@ export async function periodResult(
   checkFile(file, [from, to], given);
   const books = await periodBooks(fyo, from, to);
   checkPeriod(books, from, to);
-  const c = comparePeriod({
+  const compared = comparePeriod({
     file,
     pacioli: books.accounts,
     moves: books.moves,
@@ -403,17 +429,20 @@ export async function periodResult(
       vouchers: old.vouchers,
       entries: books.posted,
       elsewhere: old.elsewhere,
-      old: c.turnover,
-      codeOf: c.codeOf,
+      old: compared.turnover,
+      codeOf: compared.codeOf,
       outside: old.outside,
       among: books.among,
       changes: [
-        ...c.together.map((g) => g.inOld),
-        ...(c.yearResult === null
+        ...compared.together.map((g) => g.inOld),
+        ...(compared.yearResult === null
           ? []
-          : [[{ from: '4212', to: '4211', amount: c.yearResult }]]),
+          : [[{ from: '4212', to: '4211', amount: compared.yearResult }]]),
       ],
     });
+  const { period: c, byAccount }: OldRounding = causes
+    ? withOldRounding(compared, causes, file)
+    : { period: compared, byAccount: new Map() };
   // The balances at its end, as those with which the next day opens.
   const foreign = foreignOf(
     await openingBooks(fyo, dayAt(to, 1)),
@@ -445,7 +474,7 @@ export async function periodResult(
       ...entriesOut(books),
       /** Documents of these days that aren't posted: not compared. */
       draftDocuments: books.drafts,
-      causes: old && causes && causesOut(old, causes),
+      causes: old && causes && causesOut(old, causes, byAccount),
       foreign,
     },
   };

@@ -23,7 +23,10 @@ export interface OldBooksFigure {
   old: string | null;
   pacioli: string | null;
   difference: string;
+  /** The import's. */
   ofItRounding: string;
+  /** The old software's, where the old journal shows it. */
+  ofOldRounding?: string;
   unexplained: string;
 }
 export interface OldBooksLine extends OldBooksFigure {
@@ -90,6 +93,8 @@ export interface OldBooksAccountCauses {
   explained: OldBooksSides;
   /** What the old journal has more than the old trial balance. */
   rest: OldBooksSides;
+  /** Of `rest`, what the old software rounded in its trial balance. */
+  ofOldRounding?: OldBooksSides;
 }
 export interface OldBooksCauses {
   vouchers: number;
@@ -344,6 +349,41 @@ export function causeWords(
 }
 
 const isZero = (n: string) => !/[1-9]/.test(n);
+/**
+ * A difference in its parts, where it has more than one or the rounding isn't
+ * the import's: whose rounding it is, and what is left.
+ */
+export function partsOf(f: OldBooksFigure): { key: string; amount: string }[] {
+  const old = f.ofOldRounding ?? '0';
+  if (isZero(old) && (isZero(f.ofItRounding) || isZero(f.unexplained)))
+    return [];
+  return [
+    { key: 'oldBooks.rounding.import', amount: f.ofItRounding },
+    { key: 'oldBooks.rounding.oldBooks', amount: old },
+    { key: 'oldBooks.rounding.rest', amount: f.unexplained },
+  ].filter(({ amount }) => !isZero(amount));
+}
+/** Any of it is the old software's rounding. */
+export const hasOldRounding = (c: OldBooksComparison): boolean =>
+  c.kind === 'period' &&
+  [...c.differences, ...c.rounded].some((l) =>
+    MEASURES.some((m) => !isZero(l.figures[m]?.ofOldRounding ?? '0'))
+  );
+/** Where the two old files differ: by the old software's rounding, or not. */
+export function restsOf(
+  { accounts }: OldBooksCauses,
+  of: 'rounding' | 'unknown'
+): OldBooksAccountCauses[] {
+  return accounts
+    .map((a) => {
+      const side = (s: 'debit' | 'credit') =>
+        isZero(a.ofOldRounding?.[s] ?? '0') === (of === 'unknown')
+          ? a.rest[s]
+          : '0';
+      return { ...a, rest: { debit: side('debit'), credit: side('credit') } };
+    })
+    .filter(({ rest }) => !isZero(rest.debit) || !isZero(rest.credit));
+}
 /** "70 Dr", "70 Dr, 20 Cr"; an account that isn't in it: so. */
 export function sidesWords(
   s: OldBooksSides | null,
