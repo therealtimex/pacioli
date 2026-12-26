@@ -7239,6 +7239,8 @@ export default language({
       'This no longer waits: it was decided, discarded, or ended after a day.',
     'passkey.refused.notYours':
       'Somebody else asked for this change, so only they can confirm it.',
+    'passkey.refused.signInEnded':
+      'This person’s sign-in has ended. So no passkey can be added or used with it. If they still work here, the owner makes them a new sign-in under Settings, Sign-ins.',
     'passkey.refused.signInUnverified':
       'This person’s sign-in doesn’t count any more, because the owner’s key hasn’t signed it. So no passkey can be added or used with it. The owner makes them a new sign-in under Settings, Sign-ins.',
     'passkey.refused.tooMany':

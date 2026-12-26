@@ -7595,6 +7595,8 @@ export default language({
       'To już nie czeka: podjęto decyzję, odrzucono to albo wygasło po dobie.',
     'passkey.refused.notYours':
       'O tę zmianę poprosił ktoś inny, więc tylko ta osoba może ją potwierdzić.',
+    'passkey.refused.signInEnded':
+      'Login tej osoby wygasł. Dlatego nie można z nim dodać ani użyć klucza dostępu. Jeśli ta osoba nadal tu pracuje, właściciel tworzy jej nowy login w: Ustawienia, Loginy.',
     'passkey.refused.signInUnverified':
       'Login tej osoby już nie działa, bo klucz właściciela go nie podpisał. Dlatego nie można z nim dodać ani użyć klucza dostępu. Właściciel tworzy jej nowy login w: Ustawienia, Loginy.',
     'passkey.refused.tooMany':

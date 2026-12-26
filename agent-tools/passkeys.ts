@@ -243,7 +243,6 @@ export async function passkeysKept(fyo: Fyo): Promise<boolean> {
 /** The page goes by the reason; a web server in front by the status. */
 const NOT_ALLOWED: Record<string, AgentToolErrorCode> = {
   OWNER_ONLY: 'OWNER_ONLY',
-  SIGN_IN_ENDED: 'FORBIDDEN',
 };
 export const refused = (message: string, reason: string, detail: object = {}) =>
   new AgentToolError(

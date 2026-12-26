@@ -444,7 +444,7 @@ withCompany('365: no passkey and no drafts for it', async (t, c) => {
   );
   t.equal(
     await told(() => stillSignsIn(fyo, 'APC-9999')),
-    'FORBIDDEN SIGN_IN_ENDED'
+    'CONFLICT SIGN_IN_ENDED'
   );
   t.equal(await told(() => set(lan)), `VALIDATION_ERROR ${UNVERIFIED}`);
   t.equal((await set(minh)).value, minh, 'one that counts: as before');

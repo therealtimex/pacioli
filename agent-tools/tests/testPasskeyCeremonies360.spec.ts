@@ -175,6 +175,14 @@ withCompany('360: another passkey, and a named approver’s', async (t, c) => {
     'SIGN_IN_ENDED'
   );
   t.equal(
+    await letIn(owner.here, late.ceremony, by).then(
+      () => 'let in',
+      (e: { code?: string }) => e.code
+    ),
+    'CONFLICT',
+    'not the 403 that would sign the owner out'
+  );
+  t.equal(
     await told(() => mai.start({ kind: 'add', deviceName: 'x' })),
     'SIGN_IN_ENDED'
   );

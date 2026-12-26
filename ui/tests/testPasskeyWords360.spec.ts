@@ -70,7 +70,7 @@ function reasonsInCode(): Set<string> {
   return found;
 }
 /** Said by the sign-in's own words (lib/credentials). */
-const ELSEWHERE = new Set(['OWNER_ONLY', 'SIGN_IN_ENDED', 'RULES_CHANGED']);
+const ELSEWHERE = new Set(['OWNER_ONLY', 'RULES_CHANGED']);
 
 test('360: every refusal in words, in every language', (t) => {
   const reasons = reasonsInCode();

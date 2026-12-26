@@ -660,7 +660,7 @@ withCompany('360: a named approver’s passkey', async (t, c) => {
     .update({ revokedAt: new Date() });
   t.equal(
     await told(() => finish(asked, minh.person, minh.device)),
-    'FORBIDDEN SIGN_IN_ENDED'
+    'CONFLICT SIGN_IN_ENDED'
   );
 });
 
