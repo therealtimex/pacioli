@@ -95,6 +95,30 @@ test('issue 319: a month, the bill and whose words the reason is', async (t) => 
   t.match(earlier, /paid-in-advance-earlier/);
 });
 
+test('issue 319: months booked for what is returned', async (t) => {
+  const source = { schemaName: 'SalesInvoice', name: 'SINV-1001' };
+  const text = 'S1: after SINV-1001 and SINV-1002.';
+  const returned = [
+    { schedule: 'S1', source, words: { ...words, en: text } },
+    { schedule: 'S2', source, words },
+  ];
+  const html = await said({ returned });
+  t.equal(html.split('paid-in-advance-returned').length - 1, 2, 'one each');
+  t.match(html, /Months booked for what was returned/);
+  t.match(html, /data-level="attention"/);
+  t.equal(html.split('<a ').length - 1, 1, 'the invoice is a link');
+  const after = await said({
+    returned: [{ ...returned[0], returns: ['SINV-1002'] }],
+  });
+  t.equal(after.split('<a ').length - 1, 2, 'and the return, once posted');
+  const batch = await said({
+    returned: [{ ...returned[1], schemaName: 'SalesInvoice', name: 'SINV-9' }],
+  });
+  t.match(batch, /SINV-9/, 'in a batch, which document');
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.ok((await said({ returned }, lang)).includes(words[lang]), lang);
+});
+
 test('issue 319: a line on such an account, on the form', (t) => {
   const [prepaid] = [['242 - Trả trước']];
   t.deepEqual(fixedAssetHints([], prepaid[0], prepaid), [

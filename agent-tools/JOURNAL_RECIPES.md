@@ -87,7 +87,7 @@ A customer who pays for several months ahead (a year's rent, a subscription): th
 2. **The schedule, once it has posted:** `create_allocation_schedule` with `code` (as in 4), `sourceType: "SalesInvoice"`, `kind: "Deferred Revenue"`, `balanceAccount: "3387"`, `targetAccount` (for example `5113`), `months` and `startMonth`, all from the contract.
 3. **Each month:** `create_draft_allocations { month }`: debit `3387`, credit the income.
 
-- **Not where VAT or income tax is a percentage of revenue** (the direct method, a household business, micro-enterprise groups 1 to 3, a cooperative that chose it): those taxes go by `511`, so the invoice stays there, and Pacioli refuses the line. A journal entry on `3387` instead has the same fault: tell the Human, who asks the accountant.
+- **Not where VAT or income tax is a percentage of revenue** (the direct method, a household business, micro-enterprise groups 1 to 3, a cooperative that chose it): those taxes go by `511`, so the invoice stays there, and Pacioli refuses the line. A journal entry on `3387` instead has the same fault: tell the Human, who asks the accountant. Its approval says so too (`deferredLines`).
 - **`3387` is only for money received.** While the customer hasn't paid, Pacioli names the amount: the Human asks the accountant. A set-off or a write-off counts as paid: the customer no longer owes it. Never record a payment or move the line only to make that go away.
 
 ## 5. Depreciation (214), monthly

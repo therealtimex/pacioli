@@ -37,6 +37,7 @@ import type {
   DeferredLinesView,
   PrepaidLinesView,
   AllocationMonthView,
+  ReturnedMonthsView,
 } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
@@ -318,6 +319,7 @@ import { partOfInvoiceNote } from './partOfInvoice';
 import { deferredLinesNote } from './deferredLine';
 import { prepaidLinesNote } from './prepaidLine';
 import { allocationMonthNote } from './allocationMonth';
+import { returnedMonthsNote } from './returnedMonths';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { returnNote } from './returnNote';
@@ -2266,6 +2268,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & AllocationMonthView)[] = [];
+  // Issue 319: as the single approval's returnedMonths.
+  const returnedMonths: ({
+    schemaName: string;
+    name: string;
+  } & ReturnedMonthsView)[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
   // Issue 298: as the single approval's contractorVat.
@@ -2352,6 +2359,8 @@ export async function describeBatch(
         invoicesWithDeferredLines.push({ schemaName, name, ...d });
       for (const m of (await allocationMonthNote(doc)) ?? [])
         allocationMonths.push({ schemaName, name, ...m });
+      for (const m of (await returnedMonthsNote(doc)) ?? [])
+        returnedMonths.push({ schemaName, name, ...m });
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
       const theirs = await contractorVatNote(doc);
@@ -2718,6 +2727,7 @@ export async function describeBatch(
     ...(billsWithPrepaidLines.length ? { billsWithPrepaidLines } : {}),
     ...(invoicesWithDeferredLines.length ? { invoicesWithDeferredLines } : {}),
     ...(allocationMonths.length ? { allocationMonths } : {}),
+    ...(returnedMonths.length ? { returnedMonths } : {}),
     ...(keptVats.length ? { keptVats } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),

@@ -7768,6 +7768,7 @@ export default language({
     'settings.device.versionUnknown': 'Version not known',
     'settings.device.upToDate': 'Up to date',
     'settings.device.newer': 'A newer build is ready.',
+    'settings.device.knownLimits': 'Known limits of this version',
     'settings.device.reload': 'Reload to update',
     'settings.device.storage.title':
       'This device may not remember your choices',
@@ -10055,6 +10056,8 @@ export default language({
       'Income in advance',
     'paidInAdvance.months':
       'A cost or income spread over months',
+    'paidInAdvance.returned':
+      'Months booked for what was returned',
     'paidInAdvance.approved':
       '{document} was approved by {person}, {when}.',
     'paidInAdvance.agentReason':

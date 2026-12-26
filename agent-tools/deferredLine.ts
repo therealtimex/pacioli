@@ -9,6 +9,8 @@
  *   day is refused: those taxes are worked out from 511 (taxOnRevenue.ts).
  *   Where the owner hasn't said how the company is taxed, it is refused too.
  * - Checked here for the tools and the request. The core posts as it did.
+ * - A journal entry can put income there too (finding BW). Nothing refuses it:
+ *   where tax goes by revenue its approval says so, as the invoice's does.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -130,10 +132,54 @@ export async function assertDeferredLines(doc: Doc): Promise<void> {
     });
 }
 
+/**
+ * Vietnam: an entry that puts income on such accounts while tax goes by
+ * revenue. An opening's income isn't of its day, and one that only moves it
+ * between such accounts puts none there.
+ */
+async function deferredEntryNote(
+  doc: Doc
+): Promise<DeferredLinesView[] | null> {
+  const { fyo } = doc;
+  if (!isVietnamCompany(fyo) || doc.entryType === 'Opening Entry') return null;
+  const accounts = await deferredAccounts(fyo);
+  const rows = ((doc.accounts ?? []) as Doc[])
+    .map((row, i) => ({
+      account: String(row.account),
+      line: i + 1,
+      put: ((row.credit as Money) ?? fyo.pesa(0)).sub(
+        (row.debit as Money) ?? fyo.pesa(0)
+      ),
+    }))
+    .filter((r) => accounts.has(r.account));
+  const sum = (of: typeof rows) =>
+    of.reduce((a, r) => a.add(r.put), fyo.pesa(0));
+  if (!sum(rows).isPositive()) return null;
+  const tax = await taxOnRevenueOn(fyo, dateToISO(doc.date) ?? '');
+  if (!tax.vat && !tax.income) return null;
+  return [...new Set(rows.map((r) => r.account))].flatMap((account) => {
+    const mine = rows.filter((r) => r.account === account);
+    const put = sum(mine);
+    if (!put.isPositive()) return [];
+    return [
+      {
+        account,
+        lines: mine.map((r) => r.line),
+        amount: moneyToString(put),
+        currency: companyCurrency(fyo),
+        words: deferredLineWords(account),
+        taxOnRevenue: spreadsRevenueWords,
+      },
+    ];
+  });
+}
+
 /** The approval's sentences: one for each such account, read live. */
 export async function deferredLinesNote(
   doc: Doc
 ): Promise<DeferredLinesView[] | null> {
+  if (doc.schemaName === ModelNameEnum.JournalEntry && !doc.cancelled)
+    return deferredEntryNote(doc);
   const rows = doc.cancelled ? [] : await deferredRows(doc);
   if (!rows.length) return null;
   const { fyo } = doc;

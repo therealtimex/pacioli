@@ -25,6 +25,7 @@ import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
+import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import RaisedByReturnNotice from '../components/RaisedByReturnNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
@@ -702,6 +703,11 @@ const owner = computed(hasOwnerMenu);
                   </li>
                 </ul>
               </Notice>
+              <!-- Issue 319: until it is corrected; then it goes. -->
+              <PaidInAdvanceNotice
+                v-if="check.data.value.returnedMonths"
+                :returned="check.data.value.returnedMonths"
+              />
               <Notice
                 v-if="notSpread.length"
                 level="note"

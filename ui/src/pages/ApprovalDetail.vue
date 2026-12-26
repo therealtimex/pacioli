@@ -1278,11 +1278,13 @@ const ratesAbove = computed(
               v-if="
                 approval.prepaidLines ||
                 approval.deferredLines ||
-                approval.allocationMonths
+                approval.allocationMonths ||
+                approval.returnedMonths
               "
               :lines="approval.prepaidLines"
               :income="approval.deferredLines"
               :months="approval.allocationMonths"
+              :returned="approval.returnedMonths"
             />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->
             <VatInCostNotice

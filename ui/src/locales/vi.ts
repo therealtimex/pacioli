@@ -7612,6 +7612,7 @@ export default language({
     'settings.device.versionUnknown': 'Không rõ phiên bản',
     'settings.device.upToDate': 'Đã cập nhật',
     'settings.device.newer': 'Đã có bản mới.',
+    'settings.device.knownLimits': 'Các giới hạn đã biết của phiên bản này (tiếng Anh)',
     'settings.device.reload': 'Tải lại để cập nhật',
     'settings.device.storage.title':
       'Thiết bị này có thể không nhớ lựa chọn của bạn',
@@ -9856,6 +9857,8 @@ export default language({
       'Doanh thu nhận trước',
     'paidInAdvance.months':
       'Chi phí hoặc doanh thu phân bổ theo tháng',
+    'paidInAdvance.returned':
+      'Phân bổ đã ghi sổ cho phần được trả lại',
     'paidInAdvance.approved':
       '{document} đã được {person} phê duyệt, {when}.',
     'paidInAdvance.agentReason':

@@ -682,6 +682,11 @@ test('issue 247 This device: the version, and a device that can’t store', asyn
   const { page } = await settingsAt('/settings');
   try {
     t.ok(page.text('device-version').includes('0.4.36'), 'the version');
+    t.equal(
+      page.byTest('device-known-limits')[0]?.getAttribute('href'),
+      'https://github.com/therealtimex/pacioli/blob/v0.4.36/docs/known-limits.md',
+      'and that version’s known limits'
+    );
     t.equal(page.byTest('device-storage').length, 0, 'it stores: nothing said');
   } finally {
     page.unmount();

@@ -88,6 +88,7 @@ import {
 import {
   PageWords,
   ReturnedState,
+  returnToComeWords,
   returnedWords,
   stillPostedWords,
 } from './returnedWords';
@@ -105,6 +106,7 @@ import {
   returnEffects,
   sourcesWithReturns,
   spreadAfterReturns,
+  ReturnToCome,
 } from './sourceReturns';
 import { UnpaidDeferred, unpaidOnDeferred } from './unpaidDeferred';
 import {
@@ -534,6 +536,8 @@ export interface ReturnedSource {
   posted: Money;
   /** Drafts to discard: made before the return, and not right after it. */
   draftEntries: string[];
+  /** More is booked than is left, and nothing has taken it back yet. */
+  toCorrect: boolean;
   words: PageWords;
 }
 
@@ -630,6 +634,7 @@ async function returnedSource(
     left,
     posted,
     draftEntries,
+    toCorrect: state === 'too-much-booked' && !by?.settled,
     words: returnedWords(fyo, {
       schedule: s.name,
       source: s.sourceName,
@@ -657,6 +662,53 @@ async function returnedSource(
       drafts: draftEntries,
     }),
   };
+}
+
+/**
+ * The schedules that a return, still a draft, leaves with more booked than is
+ * left of its source: what its approval says before it posts. One that only
+ * stops isn't among them, as no month of it is wrong.
+ */
+export async function bookedPastReturn(
+  fyo: Fyo,
+  toCome: ReturnToCome
+): Promise<{ schedule: string; words: PageWords }[]> {
+  const schedules = await allocationSchedules(fyo);
+  const mine = schedules.filter(
+    (s) =>
+      s.sourceType === toCome.type &&
+      s.sourceName === toCome.source &&
+      !s.sourceCancelled &&
+      toCome
+        .amount(s.kind === 'Prepaid Expense', s.balanceAccount)
+        .isPositive()
+  );
+  if (!mine.length) return [];
+  const effects = await returnEffects(fyo, schedules, Infinity, toCome);
+  const out: { schedule: string; words: PageWords }[] = [];
+  for (const s of mine) {
+    const e = effects.get(s.name);
+    if (!e || e.stopped) continue;
+    const { posted: booked } = await bookedFor(fyo, s);
+    const left = leftAt(fyo, e);
+    if (!booked.gt(left)) continue;
+    // An earlier return can have left too much too, and an entry by hand can
+    // have taken it back: then this return's part can't be told before it.
+    const was = s.returns ? booked.sub(leftAt(fyo, s.returns)) : fyo.pesa(0);
+    const handled =
+      was.isPositive() &&
+      !(await differsFor(fyo, s, toCome.name)).differs.eq(was.neg());
+    out.push({
+      schedule: s.name,
+      words: returnToComeWords(fyo, {
+        schedule: s.name,
+        booked,
+        left,
+        handled,
+      }),
+    });
+  }
+  return out;
 }
 
 /**

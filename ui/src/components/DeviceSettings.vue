@@ -33,6 +33,7 @@ import {
   withdrawnDismissedCount,
 } from '../lib/withdrawnCurrency';
 import { appVersion, build } from '../lib/build';
+import { knownLimitsPage } from '../../../utils/knownLimits';
 import { storageWorks } from '../lib/deviceSettings';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import Select from './ui/Select.vue';
@@ -301,6 +302,16 @@ onMounted(countNotices);
     >
       <div class="device-row">
         <p role="status" data-test="device-version">{{ versionLine }}</p>
+        <p v-if="version" class="text-sm">
+          <a
+            class="link"
+            :href="knownLimitsPage(version)"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-test="device-known-limits"
+            >{{ t('settings.device.knownLimits') }}</a
+          >
+        </p>
         <div v-if="build.newer">
           <Button data-test="device-reload" @click="emit('reload')">
             {{ t('settings.device.reload') }}

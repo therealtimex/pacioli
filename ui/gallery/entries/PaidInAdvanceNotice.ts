@@ -104,6 +104,23 @@ export default defineEntry({
       render: () => h(PaidInAdvanceNotice, { months: [MONTH] }),
     },
     {
+      id: 'returned',
+      kind: 'other',
+      label: 'A return, its months booked already',
+      render: () =>
+        h(PaidInAdvanceNotice, {
+          returned: [
+            {
+              schedule: 'DTCTH-A',
+              source: { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+              words: same(
+                'Once this return posts, DTCTH-A has 1,000,000 booked, 1,000,000 more than the 0 left. After that, cancel all its allocations, then draft those months again so that the other schedules get theirs. If those months are closed, leave them and ask your accountant to take 1,000,000 back in an open month.'
+              ),
+            },
+          ],
+        }),
+    },
+    {
       id: 'earlier',
       kind: 'other',
       label: 'With a closed earlier year',

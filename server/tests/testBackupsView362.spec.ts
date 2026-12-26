@@ -131,6 +131,13 @@ test('issue 362: the view and the health check', async (t) => {
 
   const health = await get('/api/health');
   t.equal(health.status, 200, 'health');
+  t.equal(
+    health.json.knownLimits,
+    `https://github.com/therealtimex/pacioli/blob/v${
+      health.json.version as string
+    }/docs/known-limits.md`,
+    'the page of what this version doesn’t do yet'
+  );
   t.deepEqual(
     health.json.backups,
     { copies: 3, bytes: 1110 },

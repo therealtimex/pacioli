@@ -91,6 +91,16 @@ export interface SourceOnAccount {
   returns: Known[];
 }
 
+/** A return that is still a draft, as if it had posted now. */
+export interface ReturnToCome {
+  type: string;
+  source: string;
+  name: string;
+  date: string;
+  /** What it would take off a balance account. */
+  amount: (prepaid: boolean, account: string) => Money;
+}
+
 /** The invoices of `type` among `names` that have a posted return. */
 export async function sourcesWithReturns(
   fyo: Fyo,
@@ -100,7 +110,8 @@ export async function sourcesWithReturns(
    * Issue 320: only the returns entered before then (ms), by their first row
    * on the account: a document's rows can be some milliseconds apart.
    */
-  before = Infinity
+  before = Infinity,
+  toCome?: ReturnToCome
 ): Promise<
   Map<string, (prepaid: boolean, account: string) => SourceOnAccount>
 > {
@@ -115,8 +126,15 @@ export async function sourcesWithReturns(
       filters: { returnAgainst: ['in', [...new Set(names)]] },
     })) as Raw[]
   ).filter((r) => r.submitted);
-  if (!returns.length) return out;
-  const sources = [...new Set(returns.map((r) => String(r.returnAgainst)))];
+  const coming =
+    toCome?.type === type && names.includes(toCome.source) ? toCome : null;
+  if (!returns.length && !coming) return out;
+  const sources = [
+    ...new Set([
+      ...returns.map((r) => String(r.returnAgainst)),
+      ...(coming ? [coming.source] : []),
+    ]),
+  ];
   const ledger = (await fyo.db.getAllRaw(LEDGER, {
     fields: [
       'referenceName',
@@ -172,6 +190,20 @@ export async function sourcesWithReturns(
               ? Math.max(...rowsOf(r.name).map((l) => ms(l.created)))
               : Infinity,
           }))
+          .concat(
+            coming?.source === source
+              ? [
+                  {
+                    name: coming.name,
+                    date: coming.date,
+                    amount: coming.amount(prepaid, account),
+                    entered: Date.now(),
+                    live: true,
+                    ended: Infinity,
+                  },
+                ]
+              : []
+          )
           .sort(byDate),
       };
     });
@@ -183,7 +215,8 @@ export async function returnEffects(
   fyo: Fyo,
   schedules: ReturnableSchedule[],
   /** Issue 320: as it stood then (ms), of the schedules made by then. */
-  before = Infinity
+  before = Infinity,
+  toCome?: ReturnToCome
 ): Promise<Map<string, ReturnEffect>> {
   const out = new Map<string, ReturnEffect>();
   for (const type of INVOICES) {
@@ -192,7 +225,8 @@ export async function returnEffects(
       fyo,
       type,
       mine.map((s) => s.sourceName),
-      before
+      before,
+      toCome
     );
     for (const s of mine) {
       const source = sources.get(s.sourceName);

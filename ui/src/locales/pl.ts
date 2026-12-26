@@ -8155,6 +8155,7 @@ export default language({
     'settings.device.versionUnknown': 'Wersja nieznana',
     'settings.device.upToDate': 'Aktualna',
     'settings.device.newer': 'Dostępna jest nowsza wersja.',
+    'settings.device.knownLimits': 'Znane ograniczenia tej wersji (po angielsku)',
     'settings.device.reload': 'Odśwież, aby zaktualizować',
     'settings.device.storage.title':
       'To urządzenie może nie zapamiętać Twoich wyborów',
@@ -10550,6 +10551,8 @@ export default language({
       'Przychód z góry',
     'paidInAdvance.months':
       'Koszt lub przychód rozłożony na miesiące',
+    'paidInAdvance.returned':
+      'Miesiące zaksięgowane za to, co zwrócono',
     'paidInAdvance.approved':
       '{document}: zatwierdzenie {person}, {when}.',
     'paidInAdvance.agentReason':

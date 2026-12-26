@@ -36,6 +36,7 @@ import type {
   DeferredLinesView,
   PrepaidLinesView,
   AllocationMonthView,
+  ReturnedMonthsView,
 } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -169,6 +170,7 @@ import { partOfInvoiceNote } from './partOfInvoice';
 import { deferredLinesNote } from './deferredLine';
 import { prepaidLinesNote } from './prepaidLine';
 import { allocationMonthNote } from './allocationMonth';
+import { returnedMonthsNote } from './returnedMonths';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { returnNote } from './returnNote';
@@ -1906,6 +1908,7 @@ export async function describeApproval(
   let prepaidLines: PrepaidLinesView[] | null = null;
   let deferredLines: DeferredLinesView[] | null = null;
   let allocationMonths: AllocationMonthView[] | null = null;
+  let returnedMonths: ReturnedMonthsView[] | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
   let theirVat: ContractorVatView | null = null;
@@ -2056,6 +2059,8 @@ export async function describeApproval(
       deferredLines = await deferredLinesNote(doc);
     if (open && a.action === 'submit')
       allocationMonths = await allocationMonthNote(doc);
+    if (open && a.action === 'submit')
+      returnedMonths = await returnedMonthsNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
@@ -2255,6 +2260,7 @@ export async function describeApproval(
     ...(prepaidLines ? { prepaidLines } : {}),
     ...(deferredLines ? { deferredLines } : {}),
     ...(allocationMonths ? { allocationMonths } : {}),
+    ...(returnedMonths ? { returnedMonths } : {}),
     ...(kept ? { keptVat: kept } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),

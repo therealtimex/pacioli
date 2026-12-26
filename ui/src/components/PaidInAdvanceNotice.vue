@@ -13,15 +13,23 @@
  * - An invoice's line for income in advance, the same way; in Vietnam also
  *   what the customer hasn't paid, and tax that goes by revenue
  *   (agent-tools/deferredLine.ts, deferredTax.ts).
+ * - A return of an invoice or a bill whose months are booked already: how to
+ *   take them back (agent-tools/returnedMonths.ts). At Month end too.
  *
  * Quiet, unless a month has an amount of an earlier year, its bill is spread
- * more than once, or there is something to ask the accountant about income.
+ * more than once, there is something to ask the accountant about income, or
+ * months are to be taken back.
  */
 import { computed } from 'vue';
 import { serverWords } from '../lib/assets';
 import { when } from '../lib/format';
 import { session, t } from '../lib/session';
-import type { AllocationMonth, DeferredLines, PrepaidLines } from '../lib/view';
+import type {
+  AllocationMonth,
+  DeferredLines,
+  PrepaidLines,
+  ReturnedMonths,
+} from '../lib/view';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
 
@@ -31,6 +39,7 @@ const props = defineProps<{
   lines?: (PrepaidLines & Named)[];
   income?: (DeferredLines & Named)[];
   months?: (AllocationMonth & Named)[];
+  returned?: (ReturnedMonths & Named)[];
 }>();
 const named = (x: Named) =>
   x.schemaName && x.name ? [{ schemaName: x.schemaName, name: x.name }] : [];
@@ -50,6 +59,18 @@ const bills = computed(() =>
       };
     }
   )
+);
+const back = computed(() =>
+  (props.returned ?? []).map((x) => ({
+    key: `${x.name ?? ''} ${x.schedule}`,
+    ...serverWords(x.words, session.lang),
+    before: before(x),
+    documents: [
+      ...named(x),
+      x.source,
+      ...(x.returns ?? []).map((name) => ({ ...x.source, name })),
+    ],
+  }))
 );
 /** The months of one bill together: who approved it is said once. */
 const spread = computed(() => {
@@ -93,12 +114,16 @@ const spread = computed(() => {
 });
 const attention = computed(
   () =>
+    back.value.length > 0 ||
     (props.months ?? []).some(
       (x) => x.above || x.earlierYear || x.taxOnRevenue?.length
-    ) || (props.income ?? []).some((x) => x.unpaid || x.taxOnRevenue)
+    ) ||
+    (props.income ?? []).some((x) => x.unpaid || x.taxOnRevenue)
 );
 const title = computed(() =>
-  spread.value.length
+  back.value.length
+    ? 'paidInAdvance.returned'
+    : spread.value.length
     ? 'paidInAdvance.months'
     : props.income?.length
     ? 'paidInAdvance.income'
@@ -108,12 +133,21 @@ const title = computed(() =>
 
 <template>
   <Notice
-    v-if="bills.length || spread.length"
+    v-if="bills.length || spread.length || back.length"
     :level="attention ? 'attention' : 'note'"
     :title="t(title)"
     data-test="paid-in-advance"
   >
     <div class="space-y-2">
+      <p
+        v-for="r in back"
+        :key="r.key"
+        :lang="r.lang"
+        class="break-words"
+        data-test="paid-in-advance-returned"
+      >
+        <LinkedText :text="r.before + r.text" :documents="r.documents" />
+      </p>
       <div v-for="b in bills" :key="b.key" class="space-y-1">
         <p :lang="b.lang" class="break-words" data-test="paid-in-advance-bill">
           <LinkedText :text="b.text" :documents="b.documents" />

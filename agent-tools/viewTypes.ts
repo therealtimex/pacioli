@@ -1205,6 +1205,8 @@ export interface ApprovalView extends RulesView {
   deferredLines?: DeferredLinesView[];
   /** Issue 319: the schedules' months an entry books. Display only. */
   allocationMonths?: AllocationMonthView[];
+  /** Issue 319: a return leaves months booked too much. Display only. */
+  returnedMonths?: ReturnedMonthsView[];
   /** Issue 340: the other bills of its VAT invoice. Display only. */
   partOfInvoice?: PartOfInvoiceView;
   /** Issue 287: a bill's VAT that is part of its cost. Display only. */
@@ -1456,6 +1458,16 @@ export interface AllocationMonthView {
     /** The person who drafted it; null for an agent's request. */
     draftedBy: string | null;
   };
+}
+
+/** Issue 319: agent-tools/returnedMonths.ts, one for each schedule. */
+export interface ReturnedMonthsView {
+  schedule: string;
+  /** The invoice or bill that was, or is to be, returned. */
+  source: { schemaName: string; name: string };
+  /** At Month end: the returns, which have posted. */
+  returns?: string[];
+  words: { en: string; vi: string; pl: string };
 }
 
 /** Issue 340: agent-tools/partOfInvoice.ts, on a part of a VAT invoice. */
@@ -2524,6 +2536,11 @@ export interface BatchView extends RulesView {
     schemaName: string;
     name: string;
   } & AllocationMonthView)[];
+  /** Issue 319: as returnedMonths, by document. Display only. */
+  returnedMonths?: ({
+    schemaName: string;
+    name: string;
+  } & ReturnedMonthsView)[];
   /** Issue 340: as partOfInvoice, one for each VAT invoice. Display only. */
   partsOfInvoices?: PartOfInvoiceView[];
   /** Issue 287: as vatInCost, by document. Display only. */

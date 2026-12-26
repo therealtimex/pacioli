@@ -1410,6 +1410,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.allocationMonths"
             :months="batch.allocationMonths"
           />
+          <PaidInAdvanceNotice
+            v-if="batch.returnedMonths"
+            :returned="batch.returnedMonths"
+          />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"
             :notes="batch.vatsInCost"

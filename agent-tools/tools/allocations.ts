@@ -561,7 +561,7 @@ function cancelledOut(list: CancelledSource[]) {
 function returnedOut(list: ReturnedSource[]) {
   return list.length
     ? {
-        returned: list.map((x) => ({
+        returned: list.map(({ toCorrect: _toCorrect, ...x }) => ({
           ...x,
           returns: x.returns.map((r) => ({
             schemaName: x.source.schemaName,

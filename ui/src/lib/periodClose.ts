@@ -11,7 +11,7 @@
 import type { DistributionStale } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { AllocationsView } from './assets';
-import type { LateBill, WrongAmountList } from './view';
+import type { LateBill, ReturnedMonths, WrongAmountList } from './view';
 
 export interface PeriodLockChange {
   auditRecord: string;
@@ -169,6 +169,8 @@ export interface PeriodCloseCheck {
   invoicesWithoutSchedule?: AllocationsView['invoicesWithoutSchedule'];
   /** Vietnam: income in advance that the customer hasn't paid. */
   unpaidDeferred?: AllocationsView['unpaidDeferred'];
+  /** Issue 319: months still booked for what was returned. */
+  returnedMonths?: ReturnedMonths[];
   /** Issue 301: bills with a part in another year's costs; a reminder. */
   lateBills?: { count: number; bills: LateBill[] };
   /** Receipts with a bill's part in the wrong place; a reminder. */

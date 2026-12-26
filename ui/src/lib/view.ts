@@ -759,6 +759,10 @@ export interface Batch extends RulesView {
     schemaName: string;
     name: string;
   } & AllocationMonth)[];
+  returnedMonths?: ({
+    schemaName: string;
+    name: string;
+  } & ReturnedMonths)[];
   /** Issue 340: its VAT invoices entered in parts; display only. */
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
@@ -1085,6 +1089,13 @@ export interface AllocationMonth {
     draftedBy: string | null;
   };
 }
+/** Issue 319: months a return leaves booked (agent-tools/returnedMonths.ts). */
+export interface ReturnedMonths {
+  schedule: string;
+  source: { schemaName: string; name: string };
+  returns?: string[];
+  words: { en: string; vi: string; pl: string };
+}
 /** Issue 340: a VAT invoice entered in parts (agent-tools/partOfInvoice.ts). */
 export interface PartOfInvoice {
   series: string;
@@ -1282,6 +1293,7 @@ export interface Approval extends RulesView {
   prepaidLines?: PrepaidLines[];
   deferredLines?: DeferredLines[];
   allocationMonths?: AllocationMonth[];
+  returnedMonths?: ReturnedMonths[];
   /** Issue 340: the other bills of its VAT invoice; display only. */
   partOfInvoice?: PartOfInvoice;
   /** Issue 287: a bill's VAT in its cost. */

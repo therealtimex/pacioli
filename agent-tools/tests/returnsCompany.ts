@@ -92,7 +92,8 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
     await doc.sync();
     return post(d.name as string);
   };
-  const giveBack = async (against: string, date: string, quantity: number) => {
+  /** A return that is still a draft. */
+  const draftBack = async (against: string, date: string, quantity: number) => {
     const d = await c.write('create_draft_credit_note', {
       invoiceType: schemaName,
       invoice: against,
@@ -100,8 +101,10 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
       returnReason: 'trả lại thử',
       lines: [{ item: 'Gói thử', quantity }],
     });
-    return post(d.name as string);
+    return d.name as string;
   };
+  const giveBack = async (against: string, date: string, quantity: number) =>
+    post(await draftBack(against, date, quantity));
   const takeBack = async (name: string) => {
     await approve(name, 'cancel');
     await c.write('cancel_document', { schemaName, name });
@@ -141,7 +144,10 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
   };
   return {
     ...c,
+    schemaName,
     invoice,
+    draftBack,
+    postInvoice: post,
     giveBack,
     takeBack,
     plan,
