@@ -10,6 +10,7 @@
  */
 import { ModelNameEnum } from 'models/types';
 import {
+  AfterNote,
   AnsweredCar,
   CarLimitAnswer,
   carLimitHistory,
@@ -84,9 +85,10 @@ export async function carsInCalendar(
   const returns = new Map<string, Promise<PeriodCars | null>>();
   for (const a of answers) {
     if (!((dates.get(a.bill) ?? '9999') <= asOf)) continue;
-    const held = await holds(ctx, a, returns);
+    const now = await holds(ctx, a, returns);
     // Cancelled: only an entry for it can be left, and the return names that.
-    if (held === null) continue;
+    if (!now) continue;
+    const held = now.holds;
     if (!held || a.open !== null) {
       const amount = held ? a.open! : a.amount;
       issues.push({
@@ -114,6 +116,18 @@ export async function carsInCalendar(
           from: fromDate,
           to: toDate,
           entered: c.enteredIn !== null,
+        });
+    }
+    for (const x of now.after) {
+      const { fromDate, toDate } = vatPeriod(x.period);
+      if (fromDate <= asOf)
+        parts.push({
+          bill: a.bill,
+          line: '25',
+          amount: -parseUnits(x.back)!,
+          from: fromDate,
+          to: toDate,
+          entered: false,
         });
     }
   }
@@ -147,16 +161,18 @@ export async function carsInCalendar(
   };
 }
 
+const NOTHING: PeriodCars = { documents: [], rateOf: () => null };
+
 /** Whether it still fits its bill, as its own return reads it. */
 async function holds(
   ctx: ToolContext,
   a: CarLimitAnswer & { cars: AnsweredCar[] },
   returns: Map<string, Promise<PeriodCars | null>>
-): Promise<boolean | null> {
-  const read = async () => {
+): Promise<{ holds: boolean; after: AfterNote[] } | null> {
+  const read = async (period: string) => {
     let cars: PeriodCars | null = null;
     try {
-      await getVatReturnTool.run(ctx, { period: a.period } as never, (seen) => {
+      await getVatReturnTool.run(ctx, { period } as never, (seen) => {
         cars = seen;
       });
     } catch (e) {
@@ -165,8 +181,18 @@ async function holds(
     }
     return cars;
   };
-  const cars = await (returns.get(a.period) ??
-    returns.set(a.period, read()).get(a.period)!);
-  if (!cars) return false;
-  return (await answerHolds(a, () => Promise.resolve(cars)))?.holds ?? null;
+  const at = (period: string) => {
+    const known = returns.get(period) ?? read(period);
+    returns.set(period, known);
+    return known;
+  };
+  if (!(await at(a.period))) return { holds: false, after: [] };
+  // Another period is one of a debit note.
+  const now = await answerHolds(a, async ({ toDate }) => {
+    const period = [a.period, ...a.after.map((x) => x.period)].find(
+      (x) => vatPeriod(x).toDate === toDate
+    )!;
+    return (await at(period)) ?? NOTHING;
+  });
+  return now;
 }

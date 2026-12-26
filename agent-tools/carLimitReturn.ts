@@ -5,11 +5,13 @@
  */
 import { overLimitOf } from './carLimit';
 import {
+  AfterNote,
   AnsweredCar,
   basisOf,
   CarLimitAnswer,
   CountedIn,
   inForce,
+  laterNotes,
   sameBasis,
 } from './carLimitAnswers';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
@@ -53,6 +55,15 @@ export interface CarLimitOnBill {
   tooMuch: string;
   /** Still on 1331 or 1332 for the car, now: what an entry has to move. */
   toMove: string;
+  /** Debit notes for it on this return that came after the answer. */
+  notes: {
+    documents: AfterNote['notes'];
+    /** What is left of each car, once the owner said it. */
+    left: string[] | null;
+    /** On this return's [25] again, or the most that it can be. */
+    back: string;
+    most: string;
+  } | null;
   answeredBy: string;
   answeredAt: string;
 }
@@ -132,18 +143,32 @@ const total = (entries: CarEntry[]) =>
 export async function answerHolds(
   a: Answered,
   read: (p: Span) => Promise<PeriodCars>
-): Promise<{ holds: boolean; own: AssetBill } | null> {
+): Promise<{ holds: boolean; own: AssetBill; after: AfterNote[] } | null> {
   const { documents, rateOf } = await read(vatPeriod(a.period));
   const own = documents.find((d) => d.document === a.bill && !d.isReturn);
   if (!own) return null;
   const over = overOf(a.cars, own);
-  return {
-    own,
-    holds:
-      sameBasis(a.basis, basisOf(a.bill, documents, rateOf(a.bill))) &&
-      over !== null &&
-      over === parseUnits(a.amount),
-  };
+  const holds =
+    sameBasis(a.basis, basisOf(a.bill, documents, rateOf(a.bill))) &&
+    over !== null &&
+    over === parseUnits(a.amount);
+  return { own, holds, after: holds ? await notesAnswered(a, read) : [] };
+}
+
+/** The debit notes after the answer that still are as they were. */
+async function notesAnswered(
+  a: Answered,
+  read: (p: Span) => Promise<PeriodCars>
+): Promise<AfterNote[]> {
+  const out: AfterNote[] = [];
+  for (const x of a.after) {
+    const { documents } = await read(vatPeriod(x.period));
+    const now = laterNotes(a.bill, a.basis, documents);
+    // The ones after it stand on it.
+    if (JSON.stringify(now) !== JSON.stringify(x.notes)) break;
+    out.push(x);
+  }
+  return out;
 }
 
 export async function carLimitsOn(
@@ -163,7 +188,11 @@ export async function carLimitsOn(
   const eve = addDays(p.fromDate, -1);
   const open = new Map<string, Units | null>();
   /** What the books' [22] has too much of one bill's amount. */
-  const carried = async (counts: CountedIn[], entries: CarEntry[]) => {
+  const carried = async (
+    counts: CountedIn[],
+    after: AfterNote[],
+    entries: CarEntry[]
+  ) => {
     if (!books.unpaid) return ZERO;
     // The entry is for all of it, also for a part that counts later.
     let off = -total(entries.filter((e) => e.date <= eve));
@@ -181,7 +210,31 @@ export async function carLimitsOn(
       open.set(at, unpaid - part);
       off += amount - part;
     }
+    for (const x of after)
+      if (endedBefore(x.period, p)) off -= parseUnits(x.back)!;
     return known ? off : null;
+  };
+  /** What the debit notes on this return do, besides their own VAT. */
+  const notesOn = async (a: CarLimitAnswer, after: AfterNote[]) => {
+    const documents = laterNotes(a.bill, a.basis, (await read(p)).documents);
+    if (!documents.length) return null;
+    const mine = after.filter((x) => isIn(x.period, p));
+    const before = after.filter((x) => endedBefore(x.period, p));
+    const over = parseUnits((before[before.length - 1] ?? a).amount)!;
+    if (over === ZERO) return null;
+    const said = JSON.stringify(
+      mine.flatMap((x) => x.notes).sort((x, y) => (x.note < y.note ? -1 : 1))
+    );
+    const answered = said === JSON.stringify(documents);
+    const vat = documents.reduce((n, d) => n + parseUnits(d.vat)!, ZERO);
+    return {
+      documents,
+      left: answered ? mine[mine.length - 1].left : null,
+      back: formatUnits(
+        answered ? mine.reduce((n, x) => n + parseUnits(x.back)!, ZERO) : ZERO
+      ),
+      most: formatUnits(least(vat, over)),
+    };
   };
   const answers = inForce(history);
   const last = new Map(history.map((a) => [a.bill, a]));
@@ -204,7 +257,8 @@ export async function carLimitsOn(
     const unclear = upTo(of?.unclear);
     const moved = total(of?.taken ?? []);
     const counts = same ? a.counts : [];
-    const off22 = await carried(counts, entries);
+    const off22 = await carried(counts, now?.after ?? [], entries);
+    const inReturn = same ? await notesOn(a, now.after) : null;
     const later = counts.some(
       (c) =>
         c.line === '37' &&
@@ -218,12 +272,20 @@ export async function carLimitsOn(
       off22 !== ZERO ||
       unclear.length > 0 ||
       later ||
+      !!inReturn ||
       (same && a.open !== null) ||
       (!same && total(entries) !== ZERO);
     if (!said) continue;
     out.off22 += off22 ?? ZERO;
     const off = same && here ? on25(a.counts) : ZERO;
-    out.off += off;
+    out.off += off - parseUnits(inReturn?.back ?? '0')!;
+    /** Over the limit after the notes up to then. */
+    const over = (upTo?: Span) =>
+      parseUnits(
+        (now?.after ?? [])
+          .filter((x) => !upTo || vatPeriod(x.period).fromDate <= upTo.toDate)
+          .pop()?.amount ?? a.amount
+      )!;
     const shown = (e: CarEntry) => ({ ...e, amount: formatUnits(e.amount) });
     out.bills.push({
       bill,
@@ -243,14 +305,13 @@ export async function carLimitsOn(
       // Until the owner answers again, nobody knows what is too much.
       tooMuch:
         ended || same
-          ? formatUnits(
-              above(total(entries) - (ended ? ZERO : parseUnits(a.amount)!))
-            )
+          ? formatUnits(above(total(entries) - (ended ? ZERO : over(p))))
           : formatUnits(ZERO),
       toMove:
         same && a.open === null && !of?.unclear.length
-          ? formatUnits(above(parseUnits(a.amount)! - moved))
+          ? formatUnits(above(over() - moved))
           : formatUnits(ZERO),
+      notes: inReturn,
       answeredBy: a.approverId,
       answeredAt: a.savedAt,
     });
@@ -271,6 +332,7 @@ export function carLimitIssues(
   money: (v: Units) => string = formatUnits
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
+  const sumOf = (xs: string[]) => xs.reduce((n, x) => n + parseUnits(x)!, ZERO);
   const said = (x: string) => money(parseUnits(x)!);
   const holding = read.bills.filter((b) => !b.askAgain && !b.ended);
   const applied = holding.filter((b) => parseUnits(b.off25)! > ZERO);
@@ -278,9 +340,9 @@ export function carLimitIssues(
     issues.push({
       code: 'CAR_LIMIT_APPLIED',
       documents: applied.map((b) => b.bill),
-      amount: money(read.off),
+      amount: money(sumOf(applied.map((b) => b.off25))),
       message: `[25] is ${money(
-        read.off
+        sumOf(applied.map((b) => b.off25))
       )} lower than [24], by the owner's answer about the car on ${applied
         .map((b) => `${b.bill} (${said(b.off25)})`)
         .join(
@@ -354,6 +416,35 @@ export function carLimitIssues(
         )} for the car on ${
           b.bill
         } that can't be deducted. The owner said that it is filed, so the accountant has to say how much of it belongs in that return and how much in a later one. No figure is changed for it yet, on any return. Tell the owner to ask the accountant and to record the answer; don't suggest a split.`,
+      });
+  }
+  for (const b of holding) {
+    if (!b.notes) continue;
+    const names = b.notes.documents.map((d) => d.note);
+    const common = { documents: [...names, b.bill], notes: b.notes.documents };
+    if (b.notes.left === null)
+      issues.push({
+        code: 'CAR_LIMIT_NOTE_ASK',
+        ...common,
+        amount: said(b.notes.most),
+        message: `${names.join(', ')} lowers ${
+          b.bill
+        }, which has a car whose VAT wasn't all deducted. The debit note's own VAT is off [25], and that can be up to ${said(
+          b.notes.most
+        )} too much. The owner says on the VAT return page what is left of the car's price; ask for that before this return is filed.`,
+      });
+    else if (parseUnits(b.notes.back)! > ZERO)
+      issues.push({
+        code: 'CAR_LIMIT_NOTE',
+        ...common,
+        amount: said(b.notes.back),
+        message: `[25] has ${said(
+          b.notes.back
+        )} more than [24] for ${names.join(
+          ', '
+        )}: that part of the VAT for the car on ${
+          b.bill
+        } wasn't deducted before, so the debit note doesn't take it off. If this return is filed already, ask the accountant about a supplementary one.`,
       });
   }
   const namesOf = (b: CarLimitOnBill) =>

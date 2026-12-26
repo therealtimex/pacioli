@@ -66,29 +66,8 @@ export function countsIn(
 }
 
 /**
- * What to take off [22] from the books, all as of the day before the period.
- * The books hold the amount until an entry has moved it to the car's cost, and
- * what is still unpaid of the bill's own period was never carried on. Below
- * zero, it is added: the entry is still there after the car went back.
+ * What a debit note takes off too much: the VAT over the limit was never
+ * deducted, so the part of it that the note ends isn't lost once more.
  */
-export function offCarriedIn(at: {
-  /** Over the limit, with the debit notes up to then. */
-  over: Units;
-  /** What the entries for it had taken off the input VAT. */
-  moved: Units;
-  /** Of the tax of the bill's own period. */
-  unpaid: Units;
-}): Units {
-  const { over, moved, unpaid } = at;
-  return over - moved - least(over, unpaid > ZERO ? unpaid : ZERO);
-}
-
-/**
- * How much less VAT can be deducted because of a debit note, given what was
- * over the limit before it and after it. The note's own VAT is above zero.
- */
-export const noteLowersBy = (
-  noteVat: Units,
-  overBefore: Units,
-  overAfter: Units
-): Units => noteVat - (overBefore - overAfter);
+export const noteGivesBack = (overBefore: Units, overAfter: Units): Units =>
+  overBefore > overAfter ? overBefore - overAfter : ZERO;

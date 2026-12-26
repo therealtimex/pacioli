@@ -38,6 +38,7 @@ const value = (more: Partial<CarLimitValue> = {}): CarLimitValue => ({
   counts: [on25('40000000')],
   open: null,
   filed: false,
+  after: [],
   ...more,
 });
 

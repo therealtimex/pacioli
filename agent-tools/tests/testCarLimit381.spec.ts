@@ -6,8 +6,7 @@ import test from 'tape';
 import {
   Car,
   countsIn,
-  noteLowersBy,
-  offCarriedIn,
+  noteGivesBack,
   overLimit,
   overLimitOf,
 } from '../carLimit';
@@ -78,27 +77,11 @@ test('issue 381: the period in which it counts', (t) => {
   t.end();
 });
 
-test('issue 381: what comes off [22] from the books', (t) => {
-  const off = (over: number, moved: number, unpaid: number) =>
-    said(offCarriedIn({ over: m(over), moved: m(moved), unpaid: m(unpaid) }));
-  t.equal(off(40, 0, 0), 40, 'no entry yet');
-  t.equal(off(40, 40, 0), 0, 'the entry has posted');
-  t.equal(off(40, 0, 40), 0, 'the 40 more is not paid yet');
-  t.equal(off(40, 0, 140), 0, 'nor is any of that period');
-  t.equal(off(40, 0, 10), 30, 'all but 10 is paid');
-  t.equal(off(40, 40, 40), -40, 'posted, but not paid yet');
-  t.equal(off(0, 40, 0), -40, 'posted, and the car went back');
-  t.equal(off(10, 40, 0), -30, 'posted, and the price went down to 1,700');
-  t.equal(off(0, 0, 100), 0, 'nothing over the limit');
-  t.equal(said(offCarriedIn({ over: m(40), moved: ZERO, unpaid: -m(5) })), 40);
-  t.end();
-});
-
 test('issue 381: a debit note in a later period', (t) => {
-  const by = (vat: number, before: number, after: number) =>
-    said(noteLowersBy(m(vat), m(before), m(after)));
-  t.equal(by(200, 40, 0), 160, 'the car goes back');
-  t.equal(by(30, 40, 10), 0, 'the price goes down to 1,700');
-  t.equal(by(50, 40, 0), 10, 'the price goes down to 1,500');
+  const back = (before: number, after: number) =>
+    said(noteGivesBack(m(before), m(after)));
+  t.equal(back(40, 0), 40, 'the car goes back: 160 of its 200');
+  t.equal(back(40, 10), 30, 'the price goes down to 1,700: none of its 30');
+  t.equal(back(10, 10), 0, 'something else on the bill');
   t.end();
 });

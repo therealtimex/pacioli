@@ -57,10 +57,12 @@ export async function carLimitEntries(
   /** By bill, the amounts answered, in đồng, and the bill's rate. */
   const answered = new Map<string, { amounts: Set<Units>; rate: Units }>();
   for (const a of history) {
-    const amount = parseUnits(a.amount)!;
-    if (amount === ZERO) continue;
+    const amounts = [a, ...a.after]
+      .map((x) => parseUnits(x.amount)!)
+      .filter((x) => x !== ZERO);
+    if (!amounts.length) continue;
     const at = answered.get(a.bill) ?? { amounts: new Set(), rate: ONE };
-    at.amounts.add(amount);
+    for (const x of amounts) at.amounts.add(x);
     if (foreignBooks && a.basis.rate) at.rate = u(a.basis.rate.rate);
     answered.set(a.bill, at);
   }

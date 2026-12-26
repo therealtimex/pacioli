@@ -43,6 +43,23 @@ export interface CountedIn {
   enteredIn: string | null;
 }
 
+/**
+ * A debit note in a later period: what is left of each car after it. The first
+ * answer goes on counting; the note's own VAT takes off too much by `back`,
+ * which counts in the note's period.
+ */
+export interface AfterNote {
+  /** The note's return: YYYY-MM or YYYY-Qn. */
+  period: string;
+  /** The bill's debit notes in it, by name; other ones are asked about. */
+  notes: { note: string; net: string; vat: string }[];
+  /** For each car of the answer, in its order: the price that is left. */
+  left: string[];
+  /** Over the limit after it. */
+  amount: string;
+  back: string;
+}
+
 export interface CarLimitValue {
   bill: string;
   /** The return it was given on, the bill's own: YYYY-MM or YYYY-Qn. */
@@ -58,6 +75,8 @@ export interface CarLimitValue {
   open: string | null;
   /** The bill's own return was filed when the owner answered. */
   filed: boolean;
+  /** The oldest first. */
+  after: AfterNote[];
 }
 
 export interface CarLimitAnswer extends CarLimitValue {
@@ -110,7 +129,18 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     !Array.isArray(counts) ||
     !counts.every(placed) ||
     (open !== null && !isAmount(open)) ||
-    typeof v.filed !== 'boolean'
+    typeof v.filed !== 'boolean' ||
+    !Array.isArray(v.after) ||
+    !v.after.every(
+      (x: unknown) =>
+        isObject(x) &&
+        isPeriod(x.period) &&
+        Array.isArray(x.notes) &&
+        Array.isArray(x.left) &&
+        x.left.every(isAmount) &&
+        isAmount(x.amount) &&
+        isAmount(x.back)
+    )
   )
     return null;
   // A part that is nowhere would be lost silently.
@@ -142,6 +172,23 @@ export function basisOf(
     rate,
   };
 }
+
+/** A bill's debit notes among these, but the ones the answer knew. */
+export const laterNotes = (
+  bill: string,
+  basis: AnswerBasis,
+  documents: AssetBill[]
+): AfterNote['notes'] =>
+  documents
+    .filter(
+      (d) => d.isReturn && d.bill === bill && !basis.notes.includes(d.document)
+    )
+    .map((d) => ({
+      note: d.document,
+      net: formatUnits(-d.net),
+      vat: formatUnits(-d.vat),
+    }))
+    .sort((a, b) => (a.note < b.note ? -1 : 1));
 
 /** The lines in any order; everything else as it is. */
 export function sameBasis(a: AnswerBasis, b: AnswerBasis): boolean {

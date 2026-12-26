@@ -94,6 +94,7 @@ const company = async () => {
       amount: formatUnits(over),
       ...placed(over, where),
       filed: false,
+      after: [],
     };
     await fyo.doc
       .getNewDoc('FctReturnChoice', {

@@ -11,17 +11,24 @@ import { companyToday } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { FCT_RETURN_CHOICE } from 'models/regionalModels/vn/fctReturnChoices';
 import { savedFiling, stretchAt } from 'models/taxFilingChoices';
-import { CarAnswer, CAR_ANSWERS, CAR_LIMIT, countsIn } from './carLimit';
+import {
+  CarAnswer,
+  CAR_ANSWERS,
+  CAR_LIMIT,
+  countsIn,
+  noteGivesBack,
+} from './carLimit';
 import {
   AnsweredCar,
-  AnswerBasis,
   basisOf,
+  CarLimitAnswer,
   carLimitAnswers,
   CAR_LIMIT_CHOICE,
   CarLimitValue,
   CountedIn,
+  laterNotes,
 } from './carLimitAnswers';
-import { overOf } from './carLimitReturn';
+import { answerHolds, overOf, PeriodCars, Span } from './carLimitReturn';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
@@ -72,6 +79,13 @@ export const vatCarLimitInput = s.object({
       laterPeriod: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
     })
   ),
+  /**
+   * After a debit note in a later period (`period`, its return): what is left
+   * of each car's price before VAT, in the order of the answer's cars.
+   */
+  afterNote: s.optional(
+    s.object({ left: s.array(amount(), { min: 1, max: 100 }) })
+  ),
   /** The return whose [37] has the amount; null: it isn't in one after all. */
   enteredIn: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
 });
@@ -84,22 +98,21 @@ export interface CarLimitInput {
     | null;
   filed?: { credit: string; refund: string } | null;
   split?: { here: string; later: string; laterPeriod?: string | null };
+  afterNote?: { left: string[] };
   enteredIn?: string | null;
 }
 
-/** The bill as its return has it. */
-async function billOf(fyo: Fyo, bill: string, period: string) {
-  let documents: AssetBill[] = [];
-  let rate: AnswerBasis['rate'] = null;
+/** The cars on a period's return, as it reads them. */
+async function carsOn(fyo: Fyo, period: string): Promise<PeriodCars> {
+  let cars: PeriodCars = { documents: [], rateOf: () => null };
   await getVatReturnTool.run(
     { fyo, store: new AgentCallStore(fyo) },
     { period },
     (seen) => {
-      documents = seen.documents;
-      rate = seen.rateOf(bill);
+      cars = seen;
     }
   );
-  return { documents, rate };
+  return cars;
 }
 
 const positive = (field: string, v: string, zero = false): Units => {
@@ -325,6 +338,100 @@ function enteredOf(
   };
 }
 
+/** What the owner says is left of the cars after a later debit note. */
+async function afterNoteOf(
+  fyo: Fyo,
+  old: CarLimitAnswer & { cars: AnsweredCar[] },
+  period: string,
+  given: string[]
+): Promise<CarLimitValue> {
+  const { bill } = old;
+  const field = `${KEY}.afterNote.left`;
+  const at = vatPeriod(period);
+  const seen = new Map<string, PeriodCars>();
+  const read = async (span: Span) => {
+    const its = [old.period, period, ...old.after.map((x) => x.period)].find(
+      (x) => vatPeriod(x).toDate === span.toDate
+    )!;
+    const cars = seen.get(its) ?? (await carsOn(fyo, its));
+    seen.set(its, cars);
+    return cars;
+  };
+  const now = await answerHolds(old, read);
+  if (!now?.holds)
+    throw fieldError(
+      `${KEY}.bill`,
+      `${bill} has changed since you answered about it: answer again on the return for ${old.period} first. ${NOTHING}`
+    );
+  const notes = laterNotes(bill, old.basis, (await read(at)).documents);
+  if (!notes.length)
+    throw fieldError(
+      `${KEY}.period`,
+      `There is no debit note for ${bill} in ${period}. ${NOTHING}`
+    );
+  const kept = now.after.filter(
+    (x) => vatPeriod(x.period).toDate < at.fromDate
+  );
+  const last = kept[kept.length - 1];
+  const was = old.cars.map((c, i) => last?.left[i] ?? c.left ?? c.price);
+  if (given.length !== was.length)
+    throw fieldError(
+      field,
+      `You answered about ${was.length} on ${bill}: give what is left of each. ${NOTHING}`
+    );
+  let lower = ZERO;
+  const left = given.map((v, i) => {
+    const x = positive(`afterNote.left[${i}]`, v, true);
+    const before = parseUnits(was[i])!;
+    if (x > before)
+      throw fieldError(
+        `${KEY}.afterNote.left[${i}]`,
+        `What is left can't be more than before the debit note, ${was[i]}. ${NOTHING}`
+      );
+    lower += before - x;
+    return formatUnits(x);
+  });
+  const net = notes.reduce((n, d) => n + parseUnits(d.net)!, ZERO);
+  if (lower > net)
+    throw fieldError(
+      field,
+      `${notes.map((d) => d.note).join(', ')} takes ${formatUnits(
+        net
+      )} before VAT off ${bill}, and what you give as left is ${formatUnits(
+        lower
+      )} less than before. Leave out the VAT. ${NOTHING}`
+    );
+  const cars = old.cars.map((c, i) => ({ ...c, left: left[i] }));
+  const over = overOf(cars, now.own)!;
+  return {
+    ...valueOf(old),
+    after: [
+      ...kept,
+      {
+        period,
+        notes,
+        left,
+        amount: formatUnits(over),
+        back: formatUnits(
+          noteGivesBack(parseUnits((last ?? old).amount)!, over)
+        ),
+      },
+    ],
+  };
+}
+
+const valueOf = (a: CarLimitAnswer): CarLimitValue => ({
+  bill: a.bill,
+  period: a.period,
+  cars: a.cars,
+  basis: a.basis,
+  amount: a.amount,
+  counts: a.counts,
+  open: a.open,
+  filed: a.filed,
+  after: a.after,
+});
+
 export async function setCarLimit(
   fyo: Fyo,
   input: CarLimitInput,
@@ -353,26 +460,18 @@ export async function setCarLimit(
   const bill = input.bill.trim();
   const p = vatPeriod(input.period);
   const old = (await carLimitAnswers(fyo)).get(bill);
-  const before: CarLimitValue | null = old
-    ? {
-        bill,
-        period: old.period,
-        cars: old.cars,
-        basis: old.basis,
-        amount: old.amount,
-        counts: old.counts,
-        open: old.open,
-        filed: old.filed,
-      }
-    : null;
+  const before = old ? valueOf(old) : null;
 
-  const asked = [input.cars, input.split, input.enteredIn].filter(
-    (x) => x !== undefined
-  ).length;
+  const asked = [
+    input.cars,
+    input.split,
+    input.afterNote,
+    input.enteredIn,
+  ].filter((x) => x !== undefined).length;
   if (asked !== 1)
     throw fieldError(
       KEY,
-      `Give one of cars, split or enteredIn at a time. ${NOTHING}`
+      `Give one of cars, split, afterNote or enteredIn at a time. ${NOTHING}`
     );
   const today = await companyToday(fyo);
   let after: CarLimitValue;
@@ -383,6 +482,8 @@ export async function setCarLimit(
         `There is no answer about ${bill} yet: say first which cars are on it. ${NOTHING}`
       );
     if (input.split) after = splitOf(before, input.split, today);
+    else if (input.afterNote)
+      after = await afterNoteOf(fyo, old!, input.period, input.afterNote.left);
     else if (input.enteredIn !== undefined)
       after = enteredOf(before, input.enteredIn, today);
     else {
@@ -399,7 +500,7 @@ export async function setCarLimit(
       after = { ...before, cars: null };
     }
   } else {
-    const { documents, rate } = await billOf(fyo, bill, input.period);
+    const { documents, rateOf } = await carsOn(fyo, input.period);
     const own = documents.find((d) => d.document === bill && !d.isReturn);
     if (!own)
       throw fieldError(
@@ -439,7 +540,7 @@ export async function setCarLimit(
       bill,
       period: input.period,
       cars,
-      basis: basisOf(bill, documents, rate),
+      basis: basisOf(bill, documents, rateOf(bill)),
       amount: formatUnits(over),
       ...placedIn(
         over,
@@ -449,6 +550,8 @@ export async function setCarLimit(
         await periodOf(fyo, today, p.kind)
       ),
       filed: !!filed,
+      // The first answer again: what came after it is asked again too.
+      after: [],
     };
   }
   if (JSON.stringify(before) === JSON.stringify(after))
