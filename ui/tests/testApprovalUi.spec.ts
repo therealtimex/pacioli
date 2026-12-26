@@ -15556,6 +15556,10 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       matchMedia: () => ({ matches: false }),
       print: () => prints.push('print'),
     };
+  // Also when this test throws: one that finds it takes it for a browser.
+  t.teardown(() => {
+    if (!hadWindow) delete g.window;
+  });
   const pdfCalls: unknown[] = [];
   let pdfOut: typeof out = out;
   const savedFrom = downloads.length;
@@ -22796,6 +22800,10 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
     };
+  // Also when this test throws: one that finds it takes it for a browser.
+  t.teardown(() => {
+    if (!hadWindow25) delete g25.window;
+  });
   const sessions25 = (
     await api.view<{ sessions: { name: string }[] }>(
       APPROVER_TOKEN,
@@ -23130,7 +23138,6 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     'the Till group in the nav, its pages under it; each till route'
   );
   nav58.unmount();
-  if (!hadWindow25) delete g25.window;
   t.end();
 });
 
@@ -30660,13 +30667,7 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     ];
     const writtenAtSignIn = written.length;
     await submit(allNodes(signin.root).find((n) => n.tag === 'form'));
-    // The page moves on, and the sign-in is kept, a moment after the token.
-    await until(
-      () =>
-        ses.session.token === tok &&
-        written.length > writtenAtSignIn &&
-        !String(signin.route().fullPath).startsWith('/signin')
-    );
+    await until(() => ses.session.token === tok);
     const landed = String(signin.route().fullPath);
     signin.unmount();
     const signedIn = [
@@ -30939,6 +30940,10 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
     };
+  // Also when this test throws: one that finds it takes it for a browser.
+  t.teardown(() => {
+    if (!hadWindow) delete g.window;
+  });
   const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
