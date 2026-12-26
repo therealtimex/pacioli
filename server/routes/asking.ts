@@ -6,7 +6,8 @@
  *   GET  /api/asking               the people with their addresses, the limits,
  *                                  and why questions are stopped, if they are
  *   GET  /api/asking/switch        only that, for the owner's menu, and how
- *                                  many messages nobody has settled
+ *                                  many messages nobody has settled and how
+ *                                  many answers wait for the owner
  *   GET  /api/asking/entered/:id   a person entered, as shown before approving
  *   POST /api/asking/enter         { person, party | accounts: [{ account,
  *                                    end? }], channel, address, language,
@@ -40,6 +41,7 @@ import {
   setLimits,
   stopAsking,
 } from '../../agent-tools/asking/acts';
+import { answersShown, waits } from '../../agent-tools/asking/besideView';
 import { ownerSettles } from '../../agent-tools/asking/giving';
 import {
   ownerAnswers,
@@ -88,13 +90,20 @@ const ACTS: Record<string, Act> = {
 export function register(router: Router) {
   router.get(
     '/api/asking',
-    owners((ctx) => askingView(ctx.fyo))
+    owners(async ({ fyo }) => ({
+      ...(await askingView(fyo)),
+      answers: await answersShown(fyo),
+    }))
   );
   router.get(
     '/api/asking/switch',
     owners(async (ctx) => {
       const { stopped, messages } = await askingView(ctx.fyo);
-      return { stopped, unsettled: messages.filter(unsettled).length };
+      return {
+        stopped,
+        unsettled: messages.filter(unsettled).length,
+        answers: (await answersShown(ctx.fyo)).filter(waits).length,
+      };
     })
   );
   router.get(

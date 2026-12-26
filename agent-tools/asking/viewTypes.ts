@@ -81,6 +81,10 @@ export interface AskMessageView {
   /** Null: the agent hasn't said. Like `unknown`, the owner settles it. */
   outcome: 'sent' | 'failed' | 'unknown' | null;
   outcomeAt: string | null;
+  /** The answer that showed it was sent. */
+  settledBy: number | null;
+  /** The owner wants no second message about it. */
+  noReminder: boolean;
 }
 
 export interface AskingView {
@@ -91,8 +95,35 @@ export interface AskingView {
   people: AskPerson[];
   /** Newest first, and the unsettled ones however old they are. */
   messages: AskMessageView[];
+  /** Newest first, and what waits for the owner however old it is. */
+  answers: AskAnswerView[];
   /** The company's bank accounts, to choose from. */
   bankAccounts: string[];
+}
+
+/** An answer on the owner's page. */
+export interface AskAnswerView {
+  number: number;
+  /** By name; null: from nobody's approved address. */
+  person: string | null;
+  /** Its number; while it isn't tied, as the agent named it. */
+  message: number | null;
+  channel: AskChannel;
+  text: string;
+  day: string;
+  recordedAt: string;
+  /** Whole while nobody has looked, then its end. */
+  from: string;
+  state: 'tied' | 'unmatched' | 'putAside';
+  why: string | null;
+  removed: boolean;
+  onlyOwner: boolean;
+  read: boolean;
+  files: { fileName: string; mediaType: string; sha256: string }[];
+  /** What it stands beside; of these, posted before it came. */
+  documents: { schemaName: string; name: string }[];
+  afterPosting: boolean;
+  changedInFile: boolean;
 }
 
 /** The owner's acts on an answer; removing its text has a route of its own. */

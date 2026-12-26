@@ -21,9 +21,9 @@ import {
 import { AGENT_APPROVAL_BATCH_ITEM, getBatch, rowToItem } from '../batches';
 import { AgentToolError } from '../errors';
 import { ensureRedactionKey } from '../secretInputs';
-import { QUESTION } from './questions';
-import { AskReply, readReplies, REPLY, writeReply } from './replies';
-import { readMessages } from './messages';
+import { Question, readQuestions } from './questions';
+import { AskReply, readReplies, writeReply } from './replies';
+import { AskMessage, readMessages } from './messages';
 
 export interface DocumentRef {
   schemaName: string;
@@ -31,62 +31,67 @@ export interface DocumentRef {
 }
 /** `unfit`: changed in the file. Never written: that would seal it again. */
 export type Beside = AskReply & { unfit?: true };
-const keyOf = (d: DocumentRef) => `${d.schemaName}\0${d.name}`;
+export const keyOf = (d: DocumentRef) => `${d.schemaName}\0${d.name}`;
 
-/**
- * The answers tied to each document, by its key, oldest first: to a question
- * about it, or to one whose answer it was made with.
- */
+export interface Kept {
+  /** Oldest first. */
+  answers: Beside[];
+  /** By name. */
+  messages: Map<string, AskMessage>;
+  questions: Question[];
+}
+/** Null, nearly always: this company never gave a question out. */
+export async function readKept(fyo: Fyo): Promise<Kept | null> {
+  const messages = await readMessages(fyo, 1);
+  if (!messages.highest) return null;
+  const replies = await readReplies(fyo, 1);
+  // One that was changed in the file still stands there, as shown to nobody.
+  const answers: Beside[] = [
+    ...replies.all,
+    ...replies.unfit.map((r) => ({
+      ...r,
+      seenIn: [],
+      unfit: true as const,
+    })),
+  ];
+  return {
+    answers: answers.sort((x, y) => x.replyNumber - y.replyNumber),
+    messages: new Map(
+      [...messages.all, ...messages.unfit].map((m) => [m.name, m])
+    ),
+    questions: await readQuestions(fyo),
+  };
+}
+
+/** What a question stands beside: what it is about, and a linked draft. */
+export const documentsOfQuestion = (q: Question): DocumentRef[] =>
+  [q.about, ...(q.draft ? [q.draft] : [])].map((d) => ({
+    schemaName: d.type,
+    name: d.name,
+  }));
+
+/** The answers tied to each document, by its key, oldest first. */
 async function answersOf(
   fyo: Fyo,
   documents: DocumentRef[]
 ): Promise<Map<string, Beside[]>> {
   const out = new Map<string, Beside[]>();
-  // Nearly every company: nobody was ever asked.
-  const any = await fyo.db.getAllRaw(REPLY, { fields: ['name'], limit: 1 });
-  if (!any.length || !documents.length) return out;
+  const kept = documents.length ? await readKept(fyo) : null;
+  if (!kept?.answers.length) return out;
   const wanted = new Set(documents.map(keyOf));
-  // One that was changed in the file still stands there, as shown to nobody.
-  const messages = await readMessages(fyo, 1);
-  const replies = await readReplies(fyo, 1);
-  const kept: Beside[] = [
-    ...replies.all,
-    ...replies.unfit.map((r) => ({ ...r, seenIn: [], unfit: true as const })),
-  ].sort((a, b) => a.replyNumber - b.replyNumber);
-  const byMessage = new Map(
-    [...messages.all, ...messages.unfit].map((m) => [m.name, m.questions])
+  const beside = new Map(
+    kept.questions.map((q) => [q.id, documentsOfQuestion(q).map(keyOf)])
   );
-  const byQuestion = new Map<string, string[]>();
-  for (const q of await fyo.db.getAllRaw(QUESTION, {
-    fields: [
-      ...['name', 'referenceType', 'referenceName'],
-      ...['draftType', 'draftName'],
-    ],
-  }))
-    byQuestion.set(
-      String(q.name),
-      [
-        { schemaName: q.referenceType, name: q.referenceName },
-        { schemaName: q.draftType, name: q.draftName },
-      ]
-        .map((d) => keyOf(d as DocumentRef))
-        .filter((k) => wanted.has(k))
-    );
-  for (const r of kept) {
+  for (const r of kept.answers) {
     if (r.state !== 'tied') continue;
-    const about = (byMessage.get(r.message ?? '') ?? []).flatMap(
-      (id) => byQuestion.get(id) ?? []
-    );
+    const about = kept.messages
+      .get(r.message ?? '')
+      ?.questions.flatMap((id) => beside.get(id) ?? [])
+      .filter((k) => wanted.has(k));
     for (const k of new Set(about)) out.set(k, [...(out.get(k) ?? []), r]);
   }
   return out;
 }
-
-export const answersTo = async (
-  fyo: Fyo,
-  document: DocumentRef
-): Promise<Beside[]> =>
-  (await answersOf(fyo, [document])).get(keyOf(document)) ?? [];
 
 /* ---- shown when it was approved ---- */
 
@@ -98,7 +103,10 @@ const isPending = async (fyo: Fyo, id: string): Promise<boolean> =>
   (isBatch(id) ? await getBatch(fyo, id) : await getApproval(fyo, id))
     ?.status === 'pending';
 
-async function documentsOf(fyo: Fyo, id: string): Promise<DocumentRef[]> {
+export async function documentsOf(
+  fyo: Fyo,
+  id: string
+): Promise<DocumentRef[]> {
   const rows = await fyo.db.getAllRaw(
     isBatch(id) ? AGENT_APPROVAL_BATCH_ITEM : AGENT_APPROVAL,
     {

@@ -669,6 +669,118 @@ test('310 answers: no second message where the owner says so', async (t) => {
   t.end();
 });
 
+test('310 answers: what stands beside an approval, and what doesn’t', async (t) => {
+  const read = async (id: string, token = OWNER) =>
+    (await send('GET', `/api/approvals/${id}`, token)).json;
+  const name = await draft();
+  const plain = await requested(name);
+  t.notOk('answersBeside' in (await read(plain)).approval, 'nobody was asked');
+
+  await linked(name);
+  const { approval } = await read(plain);
+  const { documents, shown, words } = approval.answersBeside;
+  t.deepEqual(
+    documents.map((d: Any) => d.name),
+    [name]
+  );
+  const [first] = documents[0].answers;
+  t.equal(first.text, 'Đừng ghi vội.', 'word for word');
+  t.equal(first.person, 'Hoa Mẫu');
+  t.deepEqual(
+    [first.question.message, first.question.nth, first.question.of],
+    [3, 1, 1]
+  );
+  t.deepEqual(
+    [first.changedOn, first.about, first.afterPosting, first.careful],
+    [null, null, false, false]
+  );
+  t.deepEqual(
+    shown,
+    documents[0].answers.map((a: Any) => a.number)
+  );
+  t.match(words, /don't decide: send it to the Human/);
+  const text = JSON.stringify(approval.answersBeside);
+  for (const part of [HOA, '777888', 'fromAddress', 'addressEnd'])
+    t.notOk(text.includes(part), `no address: ${part}`);
+
+  // Changed after it was linked; linked again: no more.
+  const doc = await companyFyo()!.doc.getDoc('SalesInvoice', name);
+  await doc.setAndSync({ date: new Date('2026-06-06') });
+  const answers = async () =>
+    (await read(plain)).approval.answersBeside.documents[0].answers;
+  t.ok((await answers())[0].changedOn, 'after this answer');
+  await linked(name);
+  t.equal((await answers())[0].changedOn, null, 'said again');
+
+  const { number } = await made('record_question_reply', {
+    ...{ text: 'Chuyển vào 0123 456 789 hoặc xem http://mau.example' },
+    ...{ day: '2026-06-18', channel: 'zalo', message: 3, fromAddress: HOA },
+  });
+  const careful = (await answers()).filter((a: Any) => a.careful);
+  t.deepEqual(
+    careful.map((a: Any) => a.number),
+    [number],
+    'an account or a link'
+  );
+  await ask('answer', { number, act: 'onlyMe' });
+  const { withAnswersBeside } = await import(
+    '../../agent-tools/asking/besideView'
+  );
+  const of = [{ schemaName: 'SalesInvoice', name }];
+  const as = async (kind: string) =>
+    (await withAnswersBeside(companyFyo()!, of, { kind })).answersBeside;
+  t.equal(await as('viewer'), undefined, 'a viewer sees none');
+  const approver = await as('approver');
+  const theirs = approver!.documents[0].answers.find(
+    (a) => a.number === number
+  );
+  t.deepEqual(
+    [theirs?.text, theirs?.files, theirs?.careful, theirs?.person],
+    [null, [], false, 'Hoa Mẫu'],
+    'that there is one, not what it says'
+  );
+  t.notOk(approver!.shown.includes(number), 'and it doesn’t count as shown');
+  t.ok((await as('owner'))!.shown.includes(number));
+
+  // A Delegate has the owner's key; that shows a person nothing.
+  const all = (await as('owner'))!.shown;
+  const now = await requested(name);
+  const said = await send('POST', `/api/approvals/${now}/decide`, OWNER, {
+    ...{ decision: 'approve', approverKind: 'delegate', reason: 'synthetic' },
+    ...{ approverId: 'sample-delegate', answersShown: all },
+  });
+  t.equal(said.status, 200, JSON.stringify(said.json).slice(0, 160));
+  const stop = await post(name);
+  t.deepEqual(stop.json.details?.toldReplies, all, JSON.stringify(stop.json));
+  t.end();
+});
+
+test('310 answers: the owner’s page has them all', async (t) => {
+  const { answers, messages } = await view();
+  const of = (n: number) => answers.find((a: Any) => a.number === n);
+  t.deepEqual(
+    [of(1).message, of(1).person, of(1).state, of(1).from],
+    [1, 'Lan Mẫu', 'tied', '1222']
+  );
+  t.deepEqual(of(1).documents, [
+    { schemaName: 'SalesInvoice', name: sales[0] },
+  ]);
+  t.ok(of(1).afterPosting, 'its invoice was posted before');
+  t.ok(of(1).read);
+  t.equal(of(4).from, '0900 111 222', 'whole, while nobody has looked');
+  t.equal(messages.find((m: Any) => m.number === 1).settledBy, 1);
+  t.ok(messages.find((m: Any) => m.number === 1).noReminder);
+  const { json } = await send('GET', '/api/asking/switch', OWNER);
+  t.equal(
+    json.answers,
+    answers.filter(
+      (a: Any) => a.state === 'unmatched' || (a.afterPosting && !a.read)
+    ).length
+  );
+  t.ok(json.answers > 3, `${json.answers}`);
+  t.end();
+});
+
 test('310 answers: changed or deleted in the file, nobody is asked', async (t) => {
   const stopped = async () => (await view()).stopped as string | null;
   t.equal(await stopped(), null);

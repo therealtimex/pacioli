@@ -304,11 +304,15 @@ async function messagesShown(fyo: Fyo, s: Switch): Promise<AskMessageView[]> {
       givenOutAt: m.givenOutAt,
       outcome: m.outcome,
       outcomeAt: m.outcomeAt,
+      settledBy: Number(/^reply-(\d+)$/.exec(m.outcomeBy ?? '')?.[1]) || null,
+      noReminder: m.noReminder,
     }));
 }
 
-/** For the owner's page alone: it has the whole addresses. */
-export async function askingView(fyo: Fyo): Promise<AskingView> {
+/** For the owner's page alone, with its answers (besideView.ts): it has the whole addresses. */
+export async function askingView(
+  fyo: Fyo
+): Promise<Omit<AskingView, 'answers'>> {
   const s = await readSwitch(fyo);
   const { sendsNothing } = await companyCopy(fyo);
   return {
