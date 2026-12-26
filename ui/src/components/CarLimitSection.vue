@@ -6,7 +6,7 @@
  * amount for [37], one that the accountant shares, a later debit note) is
  * asked where it comes up. Everybody else reads it.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
   periodName,
   stepOf,
@@ -14,8 +14,8 @@ import {
   type CarLimitPage,
 } from '../lib/carLimit';
 import { ownerAct } from '../lib/companies';
-import { amt, day } from '../lib/format';
 import { focusTarget } from '../lib/fctChoices';
+import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import CarLimitFollowUp from './CarLimitFollowUp.vue';
@@ -40,7 +40,7 @@ const open = ref('');
 const saved = ref('');
 const failed = ref('');
 const sending = ref(false);
-const statusEl = ref<HTMLElement | null>(null);
+const statusEl = shallowRef<HTMLElement | null>(null);
 watch(
   () => props.period,
   () => {

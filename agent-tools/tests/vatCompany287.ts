@@ -29,7 +29,9 @@ export async function make(
   organizationType: string | null,
   settings?: Any,
   /** False: documents post without an approval, for the posting's specs. */
-  gated: boolean | PostingGate = true
+  gated: boolean | PostingGate = true,
+  /** More of the setup's choices, such as the currency of the books. */
+  setup: Any = {}
 ) {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   const micro = organizationType === 'micro';
@@ -49,6 +51,7 @@ export async function make(
       fiscalYearStart: micro ? '2026-07-01' : '2026-01-01',
       fiscalYearEnd: micro ? '2027-06-30' : '2026-12-31',
       ...(organizationType ? { organizationType } : {}),
+      ...setup,
     } as Any),
     fyo
   );

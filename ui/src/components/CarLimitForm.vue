@@ -166,7 +166,9 @@ async function save() {
     await firstWrong();
     return;
   }
-  const cars: NonNullable<CarLimitBody['cars']> = rows.value.flatMap((r) =>
+  type Cars = NonNullable<CarLimitBody['cars']>;
+  const cars = rows.value.flatMap(
+    (r): Cars =>
     r.answer === 'limited'
       ? typed(r)
           .filter((x) => x.price)

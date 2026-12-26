@@ -17,30 +17,37 @@ export const MONTHLY = {
 };
 export const dong = (millions: number) => String(millions * M);
 
-export const company = async (settings: Any = {}) => {
+export const company = async (
+  settings: Any = {},
+  type = 'tt133',
+  setup: Any = {}
+) => {
   const c = await make(
-    'tt133',
+    type,
     {
       vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' },
       ...settings,
     },
-    false
+    false,
+    setup
   );
   const { fyo } = c;
   const today = await companyToday(fyo);
   const buy = async (
-    lines: [price: number, quantity?: number, account?: string][],
-    date = '2026-08-05'
+    lines: [price: number, quantity?: number, account?: string, tax?: string][],
+    date = '2026-08-05',
+    more: Any = {}
   ) => {
     const doc = fyo.doc.getNewDoc('PurchaseInvoice', {
       party: 'NCC',
       account: c.acc('331'),
       date: dateFromISO(date),
-      items: lines.map(([price, quantity = 1, account = '2111']) => ({
+      ...more,
+      items: lines.map(([price, quantity = 1, account = '2111', tax]) => ({
         item: 'Dịch vụ',
         quantity,
         rate: fyo.pesa(price * M),
-        tax: 'VAT-10-IN',
+        tax: tax ?? 'VAT-10-IN',
         account: c.acc(account),
       })),
     } as Any) as Any;

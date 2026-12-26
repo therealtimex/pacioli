@@ -8,7 +8,7 @@ import test from 'tape';
 import * as ui from '../../ui/src/lib/carLimit';
 import { carLimitPage } from '../carLimitPage';
 import { company, dong, MONTHLY } from './carCompany381';
-import type { Any } from './vatCompany287';
+import { Any, closeAll } from './vatCompany287';
 
 type C = Awaited<ReturnType<typeof company>>;
 const pageOf = async (c: C, period: string) => {
@@ -23,7 +23,6 @@ test('issue 381 page: nothing without a bill over the limit', async (t) => {
   await c.buy([[1600], [900]]);
   t.equal(await pageOf(c, '2026-08'), null, 'a price of 1.6 billion exactly');
   t.equal(await pageOf(c, '2026-09'), null, 'and nothing in the next month');
-  await c.fyo.close();
 });
 
 test('issue 381 page: a bill to answer about, then the answer', async (t) => {
@@ -64,7 +63,6 @@ test('issue 381 page: a bill to answer about, then the answer', async (t) => {
     210_000_000,
     'the credit for the form is still the one before the limit'
   );
-  await c.fyo.close();
 });
 
 test('issue 381 page: several cars on a line, and odd amounts', async (t) => {
@@ -85,7 +83,6 @@ test('issue 381 page: several cars on a line, and odd amounts', async (t) => {
     Number(over),
     'the same amount'
   );
-  await c.fyo.close();
 });
 
 test('issue 381 page: filed, [37] of a later return, and entered', async (t) => {
@@ -122,7 +119,6 @@ test('issue 381 page: filed, [37] of a later return, and entered', async (t) => 
     null,
     'and nothing more is asked'
   );
-  await c.fyo.close();
 });
 
 test('issue 381 page: a debit note in the same month', async (t) => {
@@ -143,5 +139,9 @@ test('issue 381 page: a debit note in the same month', async (t) => {
     ],
   });
   t.equal(said.status, 200, 'without the limit nobody asks what is left');
-  await c.fyo.close();
+});
+
+test('issue 381 page: closes', async (t) => {
+  await closeAll();
+  t.pass('closed');
 });

@@ -136,7 +136,8 @@ test('issue 381: the example, on 1331 and on 1332', async (t) => {
   t.equal(line('25'), 400 * M, '[25] is not changed');
   t.match(issue.message, /passenger car with up to 9 seats/);
   t.match(issue.message, /2000000000(\.00)? before VAT, up to 40000000/);
-  t.match(issue.message, /ask the accountant/);
+  t.match(issue.message, /once the owner has answered on the VAT return page/);
+  t.match(issue.message, /Only they can answer/);
   // The accountant's entry moves the VAT into the price: [25] stays, so does
   // the question.
   const entry = c.fyo.doc.getNewDoc('JournalEntry', {
