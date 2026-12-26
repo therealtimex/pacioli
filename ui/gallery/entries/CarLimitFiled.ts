@@ -26,6 +26,11 @@ export default defineEntry({
   source: 'CarLimitFiled.vue',
   about:
     'Vietnam (issue 381): once the bill’s period is over, whether its return is filed. If an answer before took something off [25], also whether a filed return has that: then the answer can’t be lowered or taken back.',
+  notApplicable: {
+    disabled: 'It is only asked while it can be answered.',
+    loading: 'The form around it saves.',
+    error: 'The form around it shows a refusal.',
+  },
   states: [
     {
       id: 'default',

@@ -187,6 +187,34 @@ test('issue 381: books in dollars', async (t) => {
   );
 });
 
+test('issue 381: books in dollars, and the bill’s rate changes', async (t) => {
+  const c = await company(MONTHLY, 'tt133', { currency: 'USD' });
+  const bill = await c.buy([[0.08]]);
+  const rate = (dong: string) =>
+    c.write('set_vnd_rates', {
+      rates: [
+        {
+          referenceType: 'PurchaseInvoice',
+          referenceName: bill.name,
+          rate: dong,
+          source: 'Made up',
+        },
+      ],
+    });
+  await rate('25000');
+  const first = await c.answer(bill, [2000], { filed: null });
+  t.equal(first.status, 200, JSON.stringify(first.payload).slice(0, 300));
+  await postReady(c, (await c.read('2026-08')).ret.carLimit[0]);
+  await rate('26000');
+  t.deepEqual((await c.read('2026-08')).codes, ['CAR_LIMIT_ASK_AGAIN']);
+  await c.answer(bill, [2080], { filed: null });
+  const now = await c.read('2026-08');
+  t.equal(now.line('25'), 160, '208 less 48');
+  const [car] = now.ret.carLimit;
+  t.deepEqual(car.unclear, [], 'the entry was for the answer before');
+  t.deepEqual([car.entries.length, Number(car.toMove)], [1, 8 * M]);
+});
+
 test('issue 381: closes', async (t) => {
   await closeAll();
   t.pass('closed');
