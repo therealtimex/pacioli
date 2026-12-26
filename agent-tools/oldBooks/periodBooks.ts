@@ -33,6 +33,8 @@ export interface PeriodBooks
   drafts: { count: number; names: string[] };
   /** What is posted in these days, but the opening, by document. */
   posted: PostedEntry[];
+  /** Each number and amount on a document of these days, in any state. */
+  among: { numbers: Set<string>; amounts: Set<Units> };
 }
 
 interface Entry {
@@ -111,7 +113,7 @@ export async function periodBooks(
     })),
     rounding: sumOf(rounding),
     isStart: start.entries.some((e) => e.isPosted) && !start.before,
-    drafts: await draftsOf(fyo, from, to),
+    ...(await documentsOf(fyo, from, to)),
     posted: [...byDocument.values()].map(([first, ...more]): PostedEntry => {
       const lines: PostedEntry['lines'] = new Map();
       for (const r of [first, ...more]) {
@@ -145,26 +147,67 @@ export async function periodBooks(
 const NAMED = 20;
 const units = (n: unknown) => parseUnits(String(n ?? '0')) ?? ZERO;
 
-async function draftsOf(fyo: Fyo, from: string, to: string) {
-  const names: string[] = [];
+/** The documents of these days: which are drafts, and what stands on them. */
+async function documentsOf(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<Pick<PeriodBooks, 'drafts' | 'among'>> {
+  const drafts: string[] = [];
+  const numbers = new Set<string>();
+  const amounts = new Set<Units>();
   for (const schema of [
     JOURNAL_ENTRY,
     ...POSTABLE_SCHEMAS.filter((s) => s !== JOURNAL_ENTRY),
-  ])
-    names.push(
-      ...(
-        (await fyo.db.getAllRaw(schema, {
-          fields: ['name', 'date', 'cancelled'],
-          filters: { submitted: false },
-        })) as Record<string, unknown>[]
-      )
-        .filter(
-          (r) => !r.cancelled && dayOf(r.date) >= from && dayOf(r.date) <= to
-        )
+  ]) {
+    const fields = (fyo.schemaMap[schema]?.fields ?? []).filter(
+      (f) => !f.computed
+    );
+    const of = (type: string) =>
+      fields.filter((f) => f.fieldtype === type).map((f) => f.fieldname);
+    const [texts, sums] = [of('Data'), of('Currency')];
+    const rows = (
+      (await fyo.db.getAllRaw(schema, {
+        fields: [
+          ...new Set([
+            'name',
+            'date',
+            'submitted',
+            'cancelled',
+            ...texts,
+            ...sums,
+          ]),
+        ],
+      })) as Record<string, unknown>[]
+    ).filter((r) => dayOf(r.date) >= from && dayOf(r.date) <= to);
+    for (const r of rows) {
+      for (const f of ['name', ...texts]) numbers.add(String(r[f] ?? ''));
+      for (const f of sums) amounts.add(abs(units(r[f])));
+    }
+    drafts.push(
+      ...rows
+        .filter((r) => !r.submitted && !r.cancelled)
         .map((r) => String(r.name))
         .sort()
     );
-  return { count: names.length, names: names.slice(0, NAMED) };
+    // An entry's amounts are on its lines, and what it comes to is on none.
+    if (schema !== JOURNAL_ENTRY || !rows.length) continue;
+    const its = new Map(rows.map((r) => [String(r.name), ZERO]));
+    for (const l of (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent', 'debit', 'credit'],
+    })) as Record<string, unknown>[]) {
+      const was = its.get(String(l.parent));
+      if (was === undefined) continue;
+      const [debit, credit] = [units(l.debit), units(l.credit)];
+      amounts.add(debit).add(credit);
+      its.set(String(l.parent), was + debit);
+    }
+    for (const sum of its.values()) amounts.add(sum);
+  }
+  return {
+    drafts: { count: drafts.length, names: drafts.slice(0, NAMED) },
+    among: { numbers, amounts },
+  };
 }
 
 async function postedEntries(fyo: Fyo, to: string): Promise<Entry[]> {

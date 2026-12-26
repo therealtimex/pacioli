@@ -364,7 +364,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
       ['1121', 'not there', '700,000 Cr'],
       ['6422', '700,000 Dr', '700,000 Dr'],
       [
-        'PINV-1003, 2027-01-20 Posted in Pacioli; no voucher of the old journal is the same',
+        'PINV-1003, 2027-01-20 Posted in Pacioli; not matched with any voucher of the old journal',
         '331',
         'not there',
         '550,000 Cr',
@@ -408,7 +408,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
     ],
     [
       { ...draft, voucher: { ...voucher, state: 'notImported' as const } },
-      'No posted entry in Pacioli is the same',
+      'Not matched with any posted entry in Pacioli',
     ],
     [
       {
@@ -416,7 +416,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
         voucher: { ...voucher, state: 'notImported' as const },
         nothingLikeIt: true,
       },
-      'Nothing in Pacioli in this period looks like it',
+      'No entry or draft of this period in Pacioli has its number or amount',
     ],
     [
       {
@@ -473,7 +473,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
     ],
     [
       { ...causes.found[2], inOldBalance: true },
-      'no voucher of the old journal is the same. The old trial balance seems to have it too',
+      'not matched with any voucher of the old journal. The old trial balance seems to have it too',
     ],
     [{ ...draft, kind: 'sameChange' as const }, 'Pacioli already has it'],
     [

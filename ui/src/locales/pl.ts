@@ -2643,9 +2643,9 @@ export default language({
     'oldBooks.cause.gone':
       'Szkic usunięto w Pacioli',
     'oldBooks.cause.notImported':
-      'W Pacioli nie ma takiego samego zaksięgowanego zapisu',
+      'Nie dopasowano do niego żadnego zaksięgowanego zapisu w Pacioli',
     'oldBooks.cause.nothingLikeIt':
-      'W Pacioli nic w tym okresie go nie przypomina',
+      'W Pacioli żaden zapis ani szkic z tego okresu nie ma jego numeru ani kwoty',
     'oldBooks.cause.amount':
       'Różni się kwota. W Pacioli to {document}',
     'oldBooks.cause.otherPeriod':
@@ -2663,7 +2663,7 @@ export default language({
     'oldBooks.cause.otherAmount':
       'Zaksięgowany z innymi kwotami lub po innej stronie',
     'oldBooks.cause.onlyInPacioli':
-      'Zaksięgowany w Pacioli; w starym dzienniku nie ma takiego samego dowodu',
+      'Zaksięgowany w Pacioli; nie dopasowano do niego żadnego dowodu ze starego dziennika',
     'oldBooks.cause.changeInOld':
       'Tylko przenosi saldo na inne konto. W Pacioli już tam jest',
     'oldBooks.cause.changeInPacioli':

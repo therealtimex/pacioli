@@ -770,7 +770,7 @@ test('309 causes: changed since, but its number, day and text are the same', (t)
   // Another voucher of the same amount doesn't take its entry.
   t.deepEqual(
     kinds([voucher('PX000', PX(20), null, 'notImported'), now], [was]),
-    ['notPosted PX000 - nothing', 'otherAmount PX001 JV-1003'],
+    ['notPosted PX000 -', 'otherAmount PX001 JV-1003'],
     'PX000 is the one that is missing'
   );
   t.deepEqual(
@@ -778,13 +778,56 @@ test('309 causes: changed since, but its number, day and text are the same', (t)
       [on(voucher('PX000', PX(20), null, 'notImported'), '09'), now],
       [was]
     ),
-    ['notPosted PX000 - nothing', 'otherAmount PX001 JV-1003'],
+    ['notPosted PX000 -', 'otherAmount PX001 JV-1003'],
     'also of another day'
   );
   t.deepEqual(
     kinds([{ ...now, state: 'cancelled', document: 'JV-0900' }], [was]),
     ['otherAmount PX001 JV-1003'],
     'cancelled, and entered again with another amount'
+  );
+
+  // Pacioli's numbers can run on their own, with one text on many vouchers.
+  const TEXT = 'Thu tiền hàng';
+  const CASH = (n: number) => `1111 +${n} 131 -${n}`;
+  const old = (no: string, n: number) => ({
+    ...voucher(no, CASH(n), null, 'notImported'),
+    description: TEXT,
+  });
+  const is = (document: string, no: string, n: number) =>
+    known(entry(document, CASH(n)), no, TEXT);
+  const three = [old('PT005', 100), old('PT006', 200), old('PT007', 300)];
+  t.deepEqual(
+    kinds(three, [is('A', 'PT005', 200), is('B', 'PT006', 300)]),
+    ['notPosted PT005 -'],
+    'only the first is missing'
+  );
+  t.deepEqual(
+    kinds(three, [is('A', 'PT005', 200), is('B', 'PT006', 350)]),
+    ['notPosted PT005 -', 'notPosted PT007 -', 'onlyInPacioli - B'],
+    'one of them shows that no number of that day and text says anything'
+  );
+  t.deepEqual(
+    kinds(three, [is('A', 'PT005', 150), is('B', '', 300)]),
+    ['notPosted PT005 -', 'notPosted PT006 -', 'onlyInPacioli - A'],
+    'so does one without a number'
+  );
+  t.deepEqual(
+    kinds(
+      [old('PT005', 100), old('PT006', 100), old('PT007', 300)],
+      [is('A', 'PT005', 100), is('B', 'PT006', 120), is('C', 'PT007', 300)]
+    ),
+    ['otherAmount PT006 B'],
+    'two of one amount don’t: each has its own number'
+  );
+  t.deepEqual(
+    kinds(three, [
+      on(is('A', 'PT008', 200), '06'),
+      is('B', 'PT005', 150),
+      is('C', 'PT007', 300),
+    ]),
+    ['otherAmount PT005 B', 'otherDay PT006 A'],
+    'nor does another day'
   );
   t.end();
 });
@@ -797,6 +840,29 @@ test('309 causes: nothing like it is posted in these days', (t) => {
   const other = on(entry('A', '6422 +7 1111 -7'), '20');
   t.equal(like([]), true);
   t.equal(like([other]), true, 'another day, number and sum');
+  t.equal(
+    like([on(entry('A', '6422 +5 1331 +2 1111 -7'), '20')]),
+    false,
+    'its amount on a line of another entry'
+  );
+  t.equal(like([{ ...other, document: 'PC-1' }]), false, 'a document’s own');
+  // The rent of another month is another voucher's; it looks like it all the same.
+  const rent = on(voucher('PC-9', PC, 'A'), '20');
+  t.equal(
+    find([missing, rent], [on(entry('A', PC), '20')], '').causes[0]
+      .nothingLikeIt,
+    false,
+    'its amount on an entry that is explained'
+  );
+  const among = (numbers: string[], amounts: number[]) =>
+    find([missing], [], '', {
+      among: { numbers: new Set(numbers), amounts: new Set(amounts.map(u)) },
+    }).causes[0].nothingLikeIt;
+  t.deepEqual(
+    [among(['PC-2'], [7]), among([' PC-1 '], []), among([], [5])],
+    [true, false, false],
+    'a document that isn’t posted counts too'
+  );
   t.equal(like([on(other, '05')]), false, 'the same day');
   t.equal(like([known(other, 'PC-1', 'x')]), false, 'the same number');
   t.equal(
@@ -1019,6 +1085,25 @@ test('309 causes: a month with every kind, from the tool', async (t) => {
     )
   );
   t.equal(its('PC-023')[0].nothingLikeIt, true, 'and one that isn’t here');
+  // Entered by hand, on another day, and still a draft.
+  await write('create_draft_journal_entry', {
+    date: '2027-01-20',
+    lines: [
+      { account: '6422', debit: '30' },
+      { account: '1111', credit: '30' },
+    ],
+  });
+  const drafted = await write('compare_old_trial_balance', {
+    ...given,
+    journal: old,
+    journalFileName: 'NKC 2027 (4).csv',
+  });
+  t.equal(
+    drafted.causes.found.find((x: any) => x.voucher?.no === 'PC-023')
+      .nothingLikeIt,
+    undefined,
+    'a draft has its amount'
+  );
   t.equal(corrected.causes.sameFigures, 0);
   const of3 = new Map(corrected.causes.accounts.map((a: any) => [a.code, a]));
   for (const l of corrected.differences)

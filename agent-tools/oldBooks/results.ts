@@ -406,6 +406,7 @@ export async function periodResult(
       old: c.turnover,
       codeOf: c.codeOf,
       outside: old.outside,
+      among: books.among,
       changes: [
         ...c.together.map((g) => g.inOld),
         ...(c.yearResult === null

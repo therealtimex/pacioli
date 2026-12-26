@@ -77,7 +77,10 @@ export interface Cause {
   lines: { code: string; old: Sides | null; pacioli: Sides | null }[];
   /** The old trial balance has it too: the journal may not be complete. */
   inOldBalance?: boolean;
-  /** Not imported, and no unexplained entry here has its day, number or sum. */
+  /**
+   * Not imported, no document of these days has its number or its amount, a
+   * draft neither, and none that is left over is of its day.
+   */
   nothingLikeIt?: boolean;
 }
 export interface AccountCauses {
@@ -169,6 +172,7 @@ export function findCauses({
   codeOf,
   changes = [],
   outside = [],
+  among,
 }: {
   /** The old journal's, of these days. */
   vouchers: OldVoucher[];
@@ -184,6 +188,8 @@ export function findCauses({
   changes?: CodeChange[][];
   /** The journal's vouchers of other days. */
   outside?: OldVoucher[];
+  /** What the documents of these days have, drafts and cancelled ones too. */
+  among?: { numbers: Set<string>; amounts: Set<Units> };
 }): Causes {
   const same = changes.flatMap((g) => [
     linesOf(g),
@@ -257,6 +263,8 @@ export function findCauses({
   // there is one of each, and an account or the sum is the same: a number can
   // start again each month, and "Chi tiền mặt" is on many of them. Found once,
   // before anything is paired: one that is alone only later says less.
+  // Pacioli's numbers can also run on their own: where an entry of that day and
+  // text is another number's voucher to the unit, they say nothing there.
   const numbered = new Map<OldVoucher, PostedEntry>();
   const tiedAtFirst = () => {
     const by = new Map<string, { vs: OldVoucher[]; es: PostedEntry[] }>();
@@ -271,11 +279,25 @@ export function findCauses({
     for (const e of byHand)
       if (e.number?.trim() && !isChange(e.lines))
         at(e.date, e.number, e.text ?? '').es.push(e);
+    const ofText = (date: string, text: string) =>
+      JSON.stringify([date, oneLine(text)]);
+    const figures = new Map<string, Set<string>>();
+    for (const v of open) {
+      const key = ofText(v.date, v.description) + keyOf(v.date, v.lines);
+      figures.set(key, (figures.get(key) ?? new Set()).add(oneLine(v.no)));
+    }
+    const ownNumbers = new Set<string>();
+    for (const e of byHand) {
+      const text = ofText(e.date, e.text ?? '');
+      const nos = figures.get(text + keyOf(e.date, givenOf(e)));
+      if (nos && !nos.has(oneLine(e.number ?? ''))) ownNumbers.add(text);
+    }
     return new Map(
       [...by.values()]
         .filter(({ vs, es }) => vs.length === 1 && es.length === 1)
         .map(({ vs, es }): [PostedEntry, OldVoucher] => [es[0], vs[0]])
         .filter(([e, v]) => {
+          if (ownNumbers.has(ofText(v.date, v.description))) return false;
           const [is, was] = [new Map(), new Map()] as Lines[];
           count(is, givenOf(e));
           count(was, v.lines);
@@ -417,17 +439,25 @@ export function findCauses({
         ? -1
         : 1
     );
-  const alone = entries.filter((e) => !inJournal.has(e.document));
+  const alone = new Set<string>();
+  const numbers = new Set([...(among?.numbers ?? [])].map(oneLine));
+  const amounts = new Set(among?.amounts);
+  for (const e of entries) {
+    if (!inJournal.has(e.document)) alone.add(e.date);
+    for (const no of [e.document, e.number ?? '']) numbers.add(oneLine(no));
+    for (const by of [e.lines, givenOf(e)]) {
+      amounts.add(sumOf([...by.values()]));
+      for (const s of by.values()) amounts.add(s.debit).add(s.credit);
+    }
+  }
+  numbers.delete('');
   for (const c of causes) {
     const v = c.voucher;
     if (c.kind !== 'notPosted' || !v || v.state !== 'notImported') continue;
-    const sum = sumOf(c.lines.map((l) => l.old));
-    c.nothingLikeIt = !alone.some(
-      (e) =>
-        e.date === v.date ||
-        (v.no.trim() !== '' && oneLine(e.number ?? '') === oneLine(v.no)) ||
-        sumOf([...givenOf(e).values()]) === sum
-    );
+    c.nothingLikeIt =
+      !alone.has(v.date) &&
+      !numbers.has(oneLine(v.no)) &&
+      !amounts.has(sumOf(c.lines.map((l) => l.old)));
   }
   // What Pacioli has more, the old trial balance has more too. Where causes
   // only cancel each other out, the account isn't listed at all.
