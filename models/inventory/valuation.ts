@@ -2680,7 +2680,7 @@ export async function documentLineValues(
             goods,
             { quantity: quantity.value, value: worth },
             others,
-            date
+            { date, receipt: rate.receipt }
           );
           const refusal = refusals.get(key);
           if (rest && 'amount' in rest) {
@@ -2784,6 +2784,8 @@ export async function documentLineValues(
         ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
         : rest.why === 'later'
         ? `${item} moved again after that day. Date this return ${rest.date} or later.`
+        : rest.why === 'before'
+        ? `No ${item} was left at ${location} when the goods that are there now came in, on ${rest.date}, so none of them came with that receipt. Return them against the receipt that they came with.`
         : `The goods that are gone went to ${
             rest.account
           }, an asset, and the difference is part of its cost. First cancel ${list(

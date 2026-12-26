@@ -141,6 +141,20 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   t.deepEqual([now.units, now.value], [10, 2950], 'the way on works');
   t.ok(more);
 
+  // All of a receipt's goods had left when other goods came in.
+  const other = await two();
+  await c.came([[other.item, 20, 200]], '2026-11-05', S);
+  const since = await c.came([[other.item, 8, 90]], '2026-11-07');
+  const wrong = await c.no(() => c.send(other.dear, [[other.item, 7]]));
+  t.match(
+    wrong,
+    /came in, on 2026-11-07, so none .* Return them against the receipt/,
+    'the way on'
+  );
+  await c.send(since, [[other.item, 7]]);
+  const last = await c.stock(other.item);
+  t.deepEqual([last.units, last.value], [1, 90], 'the way on works');
+
   const built = await two();
   const asset = c.g.acc('2411');
   const put = async (date: string) =>
@@ -238,7 +252,10 @@ test('month end and the household books read it as what it is', async (t) => {
     ).sectionB.rows.find((r: Any) => r.item === item);
   const faults = async () =>
     JSON.stringify(
-      await periodCloseCheck({ fyo: c.fyo } as Any, { asOf: '2026-12-31' })
+      await periodCloseCheck({ fyo: c.fyo } as Any, {
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      })
     ).match(/"code":"[A-Z_]*(?:WRONG|RAISED|NOT_TIE)[A-Z_]*"/g) ?? [];
   // Both ways: what the books have is dearer, then cheaper.
   for (const [to, out] of [

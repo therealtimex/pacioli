@@ -46,6 +46,7 @@ export interface AverageRest extends IssuedTo {
 export type NoRest =
   | { why: 'elsewhere'; location: string }
   | { why: 'later'; date: string }
+  | { why: 'before'; date: string }
   | { why: 'asset'; account: string; movements: string[] };
 
 interface Place {
@@ -211,7 +212,7 @@ export async function averageRest(
   goods: { item: string; location: string; batch: string },
   after: { quantity: number; value: Money },
   entries: ValuedEntry[],
-  date: string
+  { date, receipt }: { date: string; receipt: string }
 ): Promise<AverageRest | NoRest | null> {
   const minor = 10 ** -decimalsOf(fyo);
   const mine = entries.filter(
@@ -257,7 +258,13 @@ export async function averageRest(
     if (location !== goods.location && p.units.value > SHORT)
       return { why: 'elsewhere', location };
   const gone = goneOf(before, place, goods.location, movements);
-  if (!gone.any) return null;
+  if (!gone.any) {
+    // All of the receipt's goods had left when these came in.
+    const its = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);
+    return isBelow && !place.moved && !place.prices.has(its)
+      ? { why: 'before', date: before[place.since].date }
+      : null;
+  }
   const later = mine.filter((e) => e.date > date);
   if (later.length) return { why: 'later', date: later.at(-1)!.date };
   const cost = {
