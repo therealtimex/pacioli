@@ -1595,10 +1595,9 @@ async function buildTillReturn(
     if (err instanceof ReturnChargesError)
       throw refuse(
         'RETURN_OVER_SALE',
-        `These goods alone can't be returned: the return would come to ${fyo.format(
-          ret.grandTotal,
-          'Currency'
-        )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
+        `These goods alone can't be returned: the return would come to ${
+          err.amount
+        } that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
         { returnAgainst: source }
       );
     // Issue 384: the owner puts the sale's lines back first.

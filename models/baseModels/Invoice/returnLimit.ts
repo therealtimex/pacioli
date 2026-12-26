@@ -53,7 +53,11 @@ export class ReturnOverSaleError extends ValidationError {
 }
 
 /** Issue 210: its discounts come to more than its goods. */
-export class ReturnChargesError extends ValidationError {}
+export class ReturnChargesError extends ValidationError {
+  constructor(message: string, readonly amount: string) {
+    super(message);
+  }
+}
 
 const magnitude = (doc: Invoice) => (doc.grandTotal ?? doc.fyo.pesa(0)).abs();
 
@@ -360,7 +364,7 @@ export async function assertReturnWithinSale(ret: Invoice): Promise<void> {
 /** Why this return can't be saved or posted, with the way out. */
 export function returnOverLimitWords(ret: Invoice, limit: ReturnLimit): string {
   const { t } = ret.fyo;
-  const money = (amount: Money) => ret.fyo.format(amount, 'Currency');
+  const money = (amount: Money) => ret.formatOwn(amount);
   const gives = money(limit.gives);
   const most = money(limit.most);
   const sale = ret.returnAgainst as string;

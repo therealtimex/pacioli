@@ -1201,14 +1201,15 @@ export abstract class Invoice extends Transactional {
     // One that can't post says why, and an old draft's figures are upstream's.
     if (this.redeemedReturnRefusal()) return;
     const party = this.party as string;
-    const amount = this.fyo.format(this.grandTotal, 'Currency');
+    const amount = this.formatOwn(this.grandTotal);
     const sale = (this.returnAgainst as string) || 'the same invoice';
     throw new ReturnChargesError(
       this.schemaName === ModelNameEnum.PurchaseInvoice
         ? this.fyo
             .t`This return would add ${amount} to what you owe ${party} instead of taking it off: its discounts come to more than its goods. Return these goods together with others of ${sale}.`
         : this.fyo
-            .t`This return would charge ${party} ${amount} instead of giving it back: its discounts come to more than its goods. Return these goods together with others of ${sale}.`
+            .t`This return would charge ${party} ${amount} instead of giving it back: its discounts come to more than its goods. Return these goods together with others of ${sale}.`,
+      amount
     );
   }
 
@@ -5433,6 +5434,11 @@ export abstract class Invoice extends Transactional {
     baseGrandTotal: () => this.companyCurrency,
     outstandingAmount: () => this.companyCurrency,
   };
+  /** An amount of this invoice's own currency, with that currency's sign. */
+  formatOwn(amount: Money): string {
+    return this.fyo.format(amount, this.fieldMap.grandTotal, this);
+  }
+
   _getCurrency() {
     if (this.exchangeRate === 1) {
       return this.companyCurrency;
