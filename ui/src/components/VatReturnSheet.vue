@@ -27,6 +27,7 @@ import {
   type VatReturnIssue,
   withheldParties,
 } from '../lib/vatReturn';
+import { periodName } from '../lib/carLimit';
 import { vatFctShown } from '../lib/fctChoices';
 import { contractorsVat, noticeCountWords } from '../lib/vatReturnNotices';
 import { monthOf } from '../lib/foundation';
@@ -131,7 +132,7 @@ const documentsOf = (i: VatReturnIssue) => {
     ? [entries, 'JournalEntry']
     : [
         i.invoices ?? i.documents ?? [],
-        /^(BILLS|CONTRACTOR)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
+        /^(BILLS|CONTRACTOR|CAR_LIMIT)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
       ];
   return names.map((name) => ({ schemaName, name }));
 };
@@ -177,6 +178,7 @@ function issueWords(i: VatReturnIssue) {
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
       from: i.from ? day(i.from) : '',
+      period: i.period ? periodName(i.period, session.lang, t) : '',
       // Issues 390 and 391: each reason with its amount.
       why: was22Reasons(i)
         .map((r) =>
@@ -216,6 +218,11 @@ function issueWords(i: VatReturnIssue) {
           })
         )
         .join(' ')}`;
+    if (i.code === 'CAR_LIMIT_ASK_AGAIN' && i.lines?.length)
+      return `${words} ${t('vatReturn.issue.was25', {
+        before: amt(i.lines[0].before, props.ret.currency),
+        now: amt(i.lines[0].now, props.ret.currency),
+      })}`;
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
   if (i.code === 'EARLIER_PERIOD_CHANGED')

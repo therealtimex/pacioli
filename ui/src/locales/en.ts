@@ -3424,9 +3424,108 @@ export default language({
     'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
       'These bills are paid, but their payments moved another amount than their VAT from {account}: {vat} is right. This return counts that in [24] and [25] in the bill’s month, so its lines are right. The books aren’t: Month end names each bill and says how to put it right.',
     'vatReturn.issue.BILLS_CAR_LIMIT':
-      'A bill here has more than 1.6 billion đồng before VAT on fixed assets. Is there a passenger car with up to 9 seats on it that costs more than that? If so, you can deduct only the VAT on the first 1.6 billion of each such car. If you imported the car yourself, its price includes import duty and special consumption tax. The limit doesn’t apply to a car used in the business of carrying goods or passengers, of tourism or of hotels, or to one that a car dealer has for display and test drives. This return doesn’t apply the limit, so ask your accountant before you file.',
+      'A bill here has more than 1.6 billion đồng before VAT on fixed assets. Is there a passenger car with up to 9 seats on it that costs more than that? If so, you can deduct only the VAT on the first 1.6 billion of each such car. If you imported the car yourself, its price includes import duty and special consumption tax. The limit doesn’t apply to a car used in the business of carrying goods or passengers, of tourism or of hotels, or to one that a car dealer has for display and test drives. Once the owner has answered on this page, the return applies the limit.',
     'vatReturn.issue.carBill':
       '{invoice}: {net} before VAT. If that is one car, {vat} of its VAT can’t be deducted. With several cars it is less.',
+    'vatReturn.issue.CAR_LIMIT_APPLIED':
+      '{amount} of VAT on a passenger car isn’t deducted here: only the VAT on the first 1.6 billion đồng of its price is. [25] is lower by it already, so don’t enter it in [37] too.',
+    'vatReturn.issue.CAR_LIMIT_IN_37':
+      'Enter {amount} in [37] of this return, unless it is in it already. It is VAT on a car that can’t be deducted, and the bill’s own return was filed with it. [40], [41] and [43] here are without it. Show it to your accountant before you file.',
+    'vatReturn.issue.CAR_LIMIT_ELSEWHERE':
+      '[25] still has {amount} of VAT on a car that can’t be deducted. This return is filed, so the amount belongs in [37] of the return for {period}. This one stays as you filed it.',
+    'vatReturn.issue.CAR_LIMIT_37_BEFORE':
+      '{amount} of VAT on a car belonged in [37] of the return for {period}. [22] here is already without it, so don’t enter it in [37] here. Say on this page in which return you entered it.',
+    'vatReturn.issue.CAR_LIMIT_22_UNKNOWN':
+      '[22] is as the books have it, and can be up to {amount} too high: VAT on a car that can’t be deducted. Pacioli can’t tell, because it doesn’t know how often you file VAT, or can’t read an earlier return. Use [43] of the last return you filed as [22].',
+    'vatReturn.issue.CAR_LIMIT_IN_22':
+      '[22] is {amount} lower than the books. That is VAT on a car that can’t be deducted. It is still on 1331 or 1332 until an entry moves it into the car’s price.',
+    'vatReturn.issue.CAR_LIMIT_IN_22.higher':
+      '[22] is {amount} higher than the books. An entry has taken this VAT on a car off 1331 or 1332, but it doesn’t lower the credit from the last return.',
+    'vatReturn.issue.CAR_LIMIT_ENTRY_UNCLEAR':
+      'An entry here can be the one that takes the VAT on a car, {amount}, off 1331 or 1332, but Pacioli can’t tell. [22] counts it as something else. Ask your accountant. One entry with exactly that amount and a link to the bill is recognised.',
+    'vatReturn.issue.CAR_LIMIT_ENTRY_TOO_MUCH':
+      'An entry took {amount} too much VAT on a car off 1331 or 1332. Ask your accountant whether to cancel it or, if its month is closed, to post one the other way for that amount.',
+    'vatReturn.issue.CAR_LIMIT_UNDECIDED':
+      'The return for {period} is filed with {amount} of VAT on a car that can’t be deducted. Ask your accountant how much of it belongs in that return and how much in a later one, and enter it on this page. No figure changes until then.',
+    'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
+      'A bill with a car, its debit notes or its rate in đồng changed after the owner’s answer, so the answer no longer counts. The owner answers again on this page before the return is filed.',
+    'vatReturn.issue.was25':
+      '[25] was {before} with the answer and is {now} now.',
+    'vatReturn.issue.CAR_LIMIT_NOTE_ASK':
+      'A debit note lowers a bill with a car whose VAT wasn’t all deducted. It can take up to {amount} too much off [25]. Before this return is filed, the owner says on this page what is left of the car’s price.',
+    'vatReturn.issue.CAR_LIMIT_NOTE':
+      '[25] is {amount} higher than [24]. A debit note lowers the VAT on a car, and that part of it was never deducted. If this return is filed already, ask your accountant about a supplementary one.',
+    'carLimit.title': 'Passenger cars over 1.6 billion đồng',
+    'carLimit.quarter': 'Q{n} {year}',
+    'carLimit.intro':
+      'If a passenger car with up to 9 seats costs more than 1.6 billion đồng before VAT, you can deduct only the VAT on the first 1.6 billion. Your answer changes this return. It posts nothing to the books.',
+    'carLimit.imported':
+      'You owe tax on this bill yourself, such as on an import. The price of a car you imported includes import duty and special consumption tax, which Pacioli doesn’t count here. Your accountant works out the VAT you can deduct.',
+    'carLimit.askAgain':
+      'This bill, its debit notes or its rate in đồng changed after your answer, so the answer no longer counts. Please answer again.',
+    'carLimit.billGone':
+      'This bill is cancelled, so its answer no longer counts.',
+    'carLimit.noLimit':
+      'All of the VAT on this bill is deducted, by the owner’s answer.',
+    'carLimit.amount': '{amount} of the VAT on this bill can’t be deducted.',
+    'carLimit.in25': '{amount} is taken off [25] in the return for {period}.',
+    'carLimit.in37':
+      '{amount} belongs in [37] of the return for {period}. Pacioli doesn’t enter it there: add it to [37] when you file.',
+    'carLimit.entered': '{amount} is in [37] of the return for {period}.',
+    'carLimit.undecided':
+      '{amount} isn’t placed yet. The return for {period} is filed, and its credit is smaller than this amount. Ask your accountant how much belongs in that return and how much in a later one.',
+    'carLimit.noteAsk':
+      '{notes} lowers this bill. What is left of the car’s price?',
+    'carLimit.noteBack':
+      'The debit note takes {amount} less off [25], as that VAT was never deducted.',
+    'carLimit.by': 'Answered by {who} on {date}.',
+    'carLimit.notOwner': 'Only the owner can answer this.',
+    'carLimit.answerNow': 'Answer',
+    'carLimit.change': 'Change the answer',
+    'carLimit.takeBack': 'Take the answer back',
+    'carLimit.notEntered': 'It isn’t in that return',
+    'carLimit.ownReturn': 'Go to the return for {period}',
+    'carLimit.saved': 'Saved.',
+    'carLimit.save': 'Save',
+    'carLimit.reason': 'Answer about a car on the VAT return page',
+    'carLimit.question': '{item}: is it a passenger car?',
+    'carLimit.linePrice': '{net} before VAT, {vat} of VAT.',
+    'carLimit.answer.limited':
+      'A passenger car with up to 9 seats, and the limit applies',
+    'carLimit.answer.notSuchCar': 'Not a passenger car with up to 9 seats',
+    'carLimit.answer.transportTourismHotel':
+      'A car used in the business of carrying goods or passengers, of tourism or of hotels',
+    'carLimit.answer.dealerDisplay':
+      'We deal in cars, and this one is for display or test drives',
+    'carLimit.answerNeeded': 'Choose an answer.',
+    'carLimit.severalCars':
+      'One price for each car. Leave empty a car that the limit doesn’t apply to.',
+    'carLimit.price': 'Price of the car before VAT (đồng)',
+    'carLimit.priceOf': 'Price of car {n} before VAT (đồng)',
+    'carLimit.priceNeeded': 'Enter the price before VAT.',
+    'carLimit.priceTooMuch':
+      'The line is {net} before VAT. Leave the VAT out of the price.',
+    'carLimit.left': 'What is left of it after the debit note (đồng)',
+    'carLimit.leftNeeded': 'Enter what is left, or 0 if the car went back.',
+    'carLimit.leftTooMuch':
+      'This can’t be more than the price before the debit note.',
+    'carLimit.over': 'Of {vat} of VAT, {over} can’t be deducted.',
+    'carLimit.allDeducted': 'All {vat} of VAT is deducted.',
+    'carLimit.filed':
+      'Have you filed the VAT return for {period} with all of this VAT in [25]?',
+    'carLimit.filed.no': 'No, not yet',
+    'carLimit.filed.yes': 'Yes, it is filed',
+    'carLimit.credit': '[41] on the return you filed (đồng)',
+    'carLimit.refund': '[42], the refund you asked for, or 0 (đồng)',
+    'carLimit.refundTooMuch': 'The refund can’t be more than [41].',
+    'carLimit.splitHere': 'How much belongs in the return for {period}? (đồng)',
+    'carLimit.splitTooMuch': 'This can’t be more than {amount}.',
+    'carLimit.splitLater':
+      'The other {amount} belongs in [37] of a later return.',
+    'carLimit.splitWhich': 'Which return?',
+    'carLimit.leftAfterNote':
+      'Price left after the debit note, before VAT (đồng). It was {price}.',
+    'carLimit.enteredIn': 'In which return did you enter it in [37]?',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

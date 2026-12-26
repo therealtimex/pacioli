@@ -139,19 +139,26 @@ function checkedCars(
         `"${car.line}" isn't a line on a fixed asset of ${own.document}. Load the return again and answer for the lines it shows. ${NOTHING}`
       );
     const price = positive(`${at}price`, car.price);
-    if (notes.length && (car.left === undefined || car.left === null))
+    // Without the limit, its price makes no difference.
+    const limited = car.answer === 'limited';
+    if (
+      limited &&
+      notes.length &&
+      (car.left === undefined || car.left === null)
+    )
       throw fieldError(
         `${KEY}.${at}left`,
         `${notes.map((n) => n.document).join(', ')} lowers ${
           own.document
         }: give the car's price before VAT that is left after it, 0 when the car went back. ${NOTHING}`
       );
-    if (!notes.length && car.left)
+    if (!(limited && notes.length) && car.left)
       throw fieldError(
         `${KEY}.${at}left`,
-        `${own.document} has no debit note in this period, so nothing was taken off its price: leave this out. ${NOTHING}`
+        `Give what is left only for a car with the limit on a bill with a debit note in the same period: leave this out. ${NOTHING}`
       );
-    const left = notes.length ? positive(`${at}left`, car.left!, true) : null;
+    const left =
+      limited && notes.length ? positive(`${at}left`, car.left!, true) : null;
     if (left !== null && left > price)
       throw fieldError(
         `${KEY}.${at}left`,

@@ -3610,6 +3610,105 @@ export default language({
       'Jest tu faktura na środki trwałe za ponad 1,6 miliarda đồng przed VAT. Czy jest na niej samochód osobowy z najwyżej 9 miejscami, który kosztuje więcej? Jeśli tak, możesz odliczyć tylko VAT od pierwszych 1,6 miliarda ceny każdego takiego samochodu. Jeśli samochód został sprowadzony przez Twoją firmę, jego cena obejmuje cło i podatek akcyzowy. Limit nie dotyczy samochodu używanego w działalności polegającej na przewozie towarów lub osób, w turystyce lub hotelarstwie ani samochodu, który dealer ma do pokazów i jazd próbnych. Ta deklaracja nie stosuje tego limitu, więc zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.carBill':
       '{invoice}: {net} przed VAT. Jeśli to jeden samochód, nie można odliczyć {vat} VAT. Przy kilku samochodach ta kwota jest mniejsza.',
+    'vatReturn.issue.CAR_LIMIT_APPLIED':
+      '{amount} VAT od samochodu osobowego nie jest tu odliczane: odlicza się tylko VAT od pierwszych 1,6 mld đồng ceny. [25] jest już o tyle niższe, więc nie wpisuj tej kwoty także w [37].',
+    'vatReturn.issue.CAR_LIMIT_IN_37':
+      'Wpisz {amount} w [37] tej deklaracji, chyba że ta kwota już tam jest. To VAT od samochodu, którego nie można odliczyć, a deklarację za okres faktury złożono z tą kwotą. [40], [41] i [43] jej tu nie obejmują. Przed złożeniem pokaż to księgowemu.',
+    'vatReturn.issue.CAR_LIMIT_ELSEWHERE':
+      'W [25] jest nadal {amount} VAT od samochodu, którego nie można odliczyć. Ta deklaracja jest złożona, więc kwota należy do [37] deklaracji za {period}. Ta zostaje taka, jak ją złożono.',
+    'vatReturn.issue.CAR_LIMIT_37_BEFORE':
+      '{amount} VAT od samochodu należało do [37] deklaracji za {period}. [22] jest tu już bez tej kwoty, więc nie wpisuj jej w [37] tutaj. Podaj na tej stronie, w której deklaracji ją wpisano.',
+    'vatReturn.issue.CAR_LIMIT_22_UNKNOWN':
+      '[22] pochodzi z ksiąg i może być za wysokie o najwyżej {amount}: to VAT od samochodu, którego nie można odliczyć. Pacioli nie może tego ustalić, bo nie wie, jak często składasz VAT, albo nie może odczytać wcześniejszej deklaracji. Jako [22] przyjmij [43] z ostatniej złożonej deklaracji.',
+    'vatReturn.issue.CAR_LIMIT_IN_22':
+      '[22] jest o {amount} niższe niż w księgach. To VAT od samochodu, którego nie można odliczyć. Pozostaje na 1331 lub 1332, dopóki zapis nie przeniesie go do ceny samochodu.',
+    'vatReturn.issue.CAR_LIMIT_IN_22.higher':
+      '[22] jest o {amount} wyższe niż w księgach. Zapis zdjął ten VAT od samochodu z 1331 lub 1332, ale nie obniża to kwoty z poprzedniej deklaracji.',
+    'vatReturn.issue.CAR_LIMIT_ENTRY_UNCLEAR':
+      'Jeden z zapisów może być tym, który zdejmuje VAT od samochodu, {amount}, z 1331 lub 1332, ale Pacioli nie może tego ustalić. [22] traktuje go jako coś innego. Zapytaj księgowego. Jeden zapis z dokładnie tą kwotą i powiązaniem z fakturą zostanie rozpoznany.',
+    'vatReturn.issue.CAR_LIMIT_ENTRY_TOO_MUCH':
+      'Zapis zdjął z 1331 lub 1332 o {amount} za dużo VAT od samochodu. Zapytaj księgowego, czy go anulować, czy, jeśli jego miesiąc jest zamknięty, zaksięgować odwrotny na tę kwotę.',
+    'vatReturn.issue.CAR_LIMIT_UNDECIDED':
+      'Deklarację za {period} złożono z {amount} VAT od samochodu, którego nie można odliczyć. Zapytaj księgowego, ile z tego należy do tamtej deklaracji, a ile do późniejszej, i wpisz to na tej stronie. Do tego czasu żadna kwota się nie zmienia.',
+    'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
+      'Faktura z samochodem, jej noty debetowe lub kurs w đồng zmieniły się po odpowiedzi właściciela, więc ta odpowiedź już się nie liczy. Przed złożeniem deklaracji właściciel odpowiada ponownie na tej stronie.',
+    'vatReturn.issue.was25':
+      '[25] wynosiło {before} z tą odpowiedzią, a teraz wynosi {now}.',
+    'vatReturn.issue.CAR_LIMIT_NOTE_ASK':
+      'Nota debetowa obniża fakturę z samochodem, którego VAT nie był w całości odliczony. Może ona zdjąć z [25] o najwyżej {amount} za dużo. Przed złożeniem deklaracji właściciel podaje na tej stronie, ile zostało z ceny samochodu.',
+    'vatReturn.issue.CAR_LIMIT_NOTE':
+      '[25] jest o {amount} wyższe niż [24]. Nota debetowa obniża VAT od samochodu, a ta część nigdy nie była odliczona. Jeśli ta deklaracja jest już złożona, zapytaj księgowego o korektę.',
+    'carLimit.title': 'Samochody osobowe powyżej 1,6 mld đồng',
+    'carLimit.quarter': '{n}. kwartał {year}',
+    'carLimit.intro':
+      'Jeśli samochód osobowy do 9 miejsc kosztuje bez VAT więcej niż 1,6 mld đồng, można odliczyć tylko VAT od pierwszych 1,6 mld. Twoja odpowiedź zmienia tę deklarację. Niczego nie księguje.',
+    'carLimit.imported':
+      'Podatek od tej faktury rozliczasz samodzielnie, na przykład przy imporcie. Cena samochodu sprowadzonego przez firmę obejmuje cło i podatek akcyzowy, których Pacioli tu nie liczy. VAT do odliczenia oblicza księgowy.',
+    'carLimit.askAgain':
+      'Ta faktura, jej noty debetowe lub kurs w đồng zmieniły się po Twojej odpowiedzi, więc ta odpowiedź już się nie liczy. Odpowiedz ponownie.',
+    'carLimit.billGone':
+      'Ta faktura jest anulowana, więc odpowiedź już się nie liczy.',
+    'carLimit.noLimit':
+      'Zgodnie z odpowiedzią właściciela cały VAT z tej faktury jest odliczany.',
+    'carLimit.amount': '{amount} VAT z tej faktury nie można odliczyć.',
+    'carLimit.in25': '{amount} jest odjęte od [25] w deklaracji za {period}.',
+    'carLimit.in37':
+      '{amount} należy do [37] deklaracji za {period}. Pacioli tego nie wpisuje: dodaj tę kwotę do [37] przy składaniu.',
+    'carLimit.entered': '{amount} jest w [37] deklaracji za {period}.',
+    'carLimit.undecided':
+      '{amount} nie ma jeszcze swojego miejsca. Deklaracja za {period} jest złożona, a jej nadwyżka jest mniejsza niż ta kwota. Zapytaj księgowego, ile należy do tamtej deklaracji, a ile do późniejszej.',
+    'carLimit.noteAsk':
+      '{notes} obniża tę fakturę. Ile zostało z ceny samochodu?',
+    'carLimit.noteBack':
+      'Nota debetowa zdejmuje z [25] o {amount} mniej, bo ten VAT nigdy nie był odliczony.',
+    'carLimit.by': 'Odpowiedź: {who}, {date}.',
+    'carLimit.notOwner': 'Na to pytanie odpowiada tylko właściciel.',
+    'carLimit.answerNow': 'Odpowiedz',
+    'carLimit.change': 'Zmień odpowiedź',
+    'carLimit.takeBack': 'Wycofaj odpowiedź',
+    'carLimit.notEntered': 'Tej kwoty nie ma w tamtej deklaracji',
+    'carLimit.ownReturn': 'Przejdź do deklaracji za {period}',
+    'carLimit.saved': 'Zapisano.',
+    'carLimit.save': 'Zapisz',
+    'carLimit.reason': 'Odpowiedź o samochodzie na stronie deklaracji VAT',
+    'carLimit.question': '{item}: czy to samochód osobowy?',
+    'carLimit.linePrice': '{net} bez VAT, {vat} VAT.',
+    'carLimit.answer.limited': 'Samochód osobowy do 9 miejsc, limit obowiązuje',
+    'carLimit.answer.notSuchCar': 'To nie jest samochód osobowy do 9 miejsc',
+    'carLimit.answer.transportTourismHotel':
+      'Samochód używany w działalności przewozu towarów lub osób, turystycznej lub hotelowej',
+    'carLimit.answer.dealerDisplay':
+      'Handlujemy samochodami, a ten służy do ekspozycji lub jazd próbnych',
+    'carLimit.answerNeeded': 'Wybierz odpowiedź.',
+    'carLimit.severalCars':
+      'Jedna cena dla każdego samochodu. Zostaw puste pole przy samochodzie, którego limit nie dotyczy.',
+    'carLimit.price': 'Cena samochodu bez VAT (đồng)',
+    'carLimit.priceOf': 'Cena samochodu {n} bez VAT (đồng)',
+    'carLimit.priceNeeded': 'Wpisz cenę bez VAT.',
+    'carLimit.priceTooMuch':
+      'Ta pozycja to {net} bez VAT. Nie wliczaj VAT do ceny.',
+    'carLimit.left': 'Ile z niej zostało po nocie debetowej (đồng)',
+    'carLimit.leftNeeded':
+      'Wpisz, ile zostało, albo 0, jeśli samochód zwrócono.',
+    'carLimit.leftTooMuch':
+      'To nie może być więcej niż cena przed notą debetową.',
+    'carLimit.over': 'Z {vat} VAT nie można odliczyć {over}.',
+    'carLimit.allDeducted': 'Całe {vat} VAT jest odliczane.',
+    'carLimit.filed':
+      'Czy deklaracja VAT za {period} została złożona z całym tym VAT w [25]?',
+    'carLimit.filed.no': 'Nie, jeszcze nie',
+    'carLimit.filed.yes': 'Tak, jest złożona',
+    'carLimit.credit': '[41] w złożonej deklaracji (đồng)',
+    'carLimit.refund': '[42], kwota zwrotu z wniosku, albo 0 (đồng)',
+    'carLimit.refundTooMuch': 'Zwrot nie może być większy niż [41].',
+    'carLimit.splitHere': 'Ile należy do deklaracji za {period}? (đồng)',
+    'carLimit.splitTooMuch': 'To nie może być więcej niż {amount}.',
+    'carLimit.splitLater':
+      'Pozostałe {amount} należy do [37] późniejszej deklaracji.',
+    'carLimit.splitWhich': 'Której deklaracji?',
+    'carLimit.leftAfterNote':
+      'Cena po nocie debetowej, bez VAT (đồng). Przedtem {price}.',
+    'carLimit.enteredIn': 'W której deklaracji wpisano tę kwotę w [37]?',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

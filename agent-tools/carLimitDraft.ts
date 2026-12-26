@@ -87,9 +87,7 @@ async function entryFor(
   const { lockDate } = await getPeriodLock(fyo);
   // A part of it is for today: something came after the bill's period.
   const inPeriod =
-    !b.filed &&
-    b.toMove === b.amount &&
-    (!lockDate || own.toDate > lockDate);
+    !b.filed && b.toMove === b.amount && (!lockDate || own.toDate > lockDate);
   const date = inPeriod && own.toDate < today ? own.toDate : today;
   const lines: CarLimitEntry['input']['lines'] = [];
   const short: string[] = [];

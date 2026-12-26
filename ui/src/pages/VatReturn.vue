@@ -57,7 +57,9 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
+import CarLimitSection from '../components/CarLimitSection.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
+import type { CarLimitPage } from '../lib/carLimit';
 import { focusTarget, vatFctShown } from '../lib/fctChoices';
 import TaxFilingCard from '../components/TaxFilingCard.vue';
 import {
@@ -120,15 +122,15 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn; cars?: CarLimitPage } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
-    const out = await api.view<{ vatReturn: VatReturn }>(
+    const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage }>(
       token(),
       'vat-return',
       { period: period.value }
     );
-    return { ret: out.vatReturn };
+    return { ret: out.vatReturn, cars: out.carLimitPage };
   } catch (err) {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
@@ -141,6 +143,12 @@ const view = useLoad<Answer>(async () => {
 });
 const ret = computed(() =>
   view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
+);
+/** Issue 381: the owner's question about a car, only with such a bill. */
+const cars = computed(() =>
+  view.data.value && 'ret' in view.data.value
+    ? view.data.value.cars ?? null
+    : null
 );
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
@@ -424,6 +432,13 @@ watch(period, () => {
       ref="fctSection"
       :ret="ret"
       :year="parts.year"
+      :period="period"
+      :owner="isOwnerSignIn()"
+      :reload="reloadKeeping"
+    />
+    <CarLimitSection
+      v-if="cars"
+      :page="cars"
       :period="period"
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"

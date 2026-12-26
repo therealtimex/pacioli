@@ -46,6 +46,7 @@ import type {
 } from './companyProfile';
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
+import type { CarLimitBody } from './carLimit';
 import { dispositionName, sourceState } from './sources';
 import type {
   ClaimedToken,
@@ -1616,6 +1617,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** issue 287: the VAT method, from a day. */
         vatMethod?: { method: string; effectiveFrom: string };
+        /** issue 381: the owner answers about a car over the limit. */
+        vatCarLimit?: CarLimitBody;
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];

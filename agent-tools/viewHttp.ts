@@ -213,6 +213,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { microRevenueTaxPage } from './microRevenueTaxPage';
+import { carLimitPage } from './carLimitPage';
 import { cooperativeRevenueTaxPage } from './cooperativeRevenueTaxPage';
 import { savedCoopRevenueChoice } from './cooperativeRevenueTax';
 import { landlordView } from './landlordTax';
@@ -3519,7 +3520,10 @@ const ROUTES: Record<
       vatReturnQuery,
       query
     );
-    return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
+    const vatReturn = await read(fyo, 'get_vat_return', defined(q));
+    // Issue 381: only with a bill that has a car over the limit.
+    const cars = await carLimitPage(fyo, q.period, vatReturn as never);
+    return { vatReturn, ...(cars ? { carLimitPage: cars } : {}) };
   },
 
   // Issue 287: the tool's answer as it is; csv for the page's download.

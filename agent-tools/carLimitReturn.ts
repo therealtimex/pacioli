@@ -468,7 +468,7 @@ export function carLimitIssues(
       issues.push({
         code: 'CAR_LIMIT_IN_22',
         documents: [b.bill],
-        entries: b.entries,
+        ...(b.entries.length ? { entries: b.entries.map((e) => e.name) } : {}),
         amount: money(off < ZERO ? -off : off),
         ...(off < ZERO ? { higher: true } : {}),
         message:
@@ -492,7 +492,7 @@ export function carLimitIssues(
       issues.push({
         code: 'CAR_LIMIT_ENTRY_UNCLEAR',
         documents: [b.bill],
-        entries: b.unclear,
+        entries: b.unclear.map((e) => e.name),
         amount: said(b.amount),
         message: `${b.unclear
           .map((e) => `${e.name} (${said(e.amount)})`)
@@ -511,7 +511,7 @@ export function carLimitIssues(
       issues.push({
         code: 'CAR_LIMIT_ENTRY_TOO_MUCH',
         documents: [b.bill],
-        entries: b.entries,
+        entries: b.entries.map((e) => e.name),
         amount: money(extra),
         message: `${namesOf(b)} took ${money(
           extra

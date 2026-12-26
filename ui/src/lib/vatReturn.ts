@@ -126,6 +126,9 @@ export interface VatReturnIssue {
   parties?: string[];
   inReturn?: string;
   on1331?: string;
+  /** Issue 381: the return an amount belongs in, and what [25] was. */
+  period?: string;
+  lines?: { id: string; before: string; now: string }[];
   /** Issue 381: each bill's price on fixed assets, and VAT over the limit. */
   bills?: { invoice: string; net: string; vat: string }[];
   code: string;
@@ -406,6 +409,18 @@ const SIDE_CODES = [
   'BILLS_LEFTOVER_DISCOUNT',
   // Issue 381.
   'BILLS_CAR_LIMIT',
+  'CAR_LIMIT_APPLIED',
+  'CAR_LIMIT_IN_37',
+  'CAR_LIMIT_ELSEWHERE',
+  'CAR_LIMIT_37_BEFORE',
+  'CAR_LIMIT_22_UNKNOWN',
+  'CAR_LIMIT_IN_22',
+  'CAR_LIMIT_ENTRY_UNCLEAR',
+  'CAR_LIMIT_ENTRY_TOO_MUCH',
+  'CAR_LIMIT_UNDECIDED',
+  'CAR_LIMIT_ASK_AGAIN',
+  'CAR_LIMIT_NOTE_ASK',
+  'CAR_LIMIT_NOTE',
 ];
 /** The words' key; `.notes`: of a note whose invoice is in another period. */
 export const sideIssueKey = (i: VatReturnIssue): string | null =>
