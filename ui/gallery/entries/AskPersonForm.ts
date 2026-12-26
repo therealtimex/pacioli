@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import type { AskPerson } from '../../../agent-tools/asking/viewTypes';
 import AskPersonForm from '../../src/components/AskPersonForm.vue';
 import { as, SIGNED_IN, steps } from '../as';
 import type { SampleSession } from '../as';
@@ -7,11 +8,10 @@ import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
 
-type Props = InstanceType<typeof AskPersonForm>['$props'];
 const SEND = '[data-test=ask-continue]';
 const at =
   (
-    person: Props['person'],
+    person: AskPerson | null,
     presses: string[] = [],
     answers: Answers = {},
     who: SampleSession = SIGNED_IN.owner
