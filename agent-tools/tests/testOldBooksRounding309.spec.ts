@@ -273,6 +273,13 @@ test('309 rounding: the month after, and the way on', async (t) => {
   const off = await compare(feb('2000503', '2000003'), null, FEB);
   t.equal(off.roundedBefore, null, 'more than rounding can do');
 
+  const next = await compare(feb('2000501', '2000001'), null, {
+    fromDate: '2028-01-01',
+    toDate: '2028-01-31',
+  });
+  t.equal(next.outcome, 'DOES_NOT_MATCH');
+  t.equal(next.roundedBefore, null, 'not from the day it starts on already');
+
   const both = await compare(sheet('2000501', '2000001'), JOURNAL, {
     ...FEB,
     fromDate: DAY,
@@ -321,6 +328,7 @@ test('309 rounding: what can come from earlier days', (t) => {
   // Old balance 0.4, printed 0; with 0.2 more it is printed 1.
   t.ok(can({ closing: '-0.8' }), 'only the closing one was rounded up');
   t.notOk(can({ opening: '-1', closing: '-1' }), 'a whole đồng');
+  t.notOk(can({ opening: '-1' }), 'in one of them too');
   t.notOk(can({ opening: '0.2', closing: '-1' }));
   t.notOk(can({ debit: '0.2', closing: '0.2' }), 'a movement differs');
   t.notOk(can({ credit: '0.2', closing: '-0.2' }));
