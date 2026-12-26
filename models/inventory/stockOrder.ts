@@ -45,6 +45,51 @@ const givesBack = (r: Row): boolean => {
   );
 };
 
+/**
+ * Issue 404 (averageRest.ts): whether `lots`, as stored or read, are those of
+ * the entry that a goods return at average cost writes beside its units'.
+ */
+export const isAverageRest = (lots: unknown): boolean => {
+  if (typeof lots === 'string') {
+    if (!lots.includes('"average"')) return false;
+    try {
+      lots = JSON.parse(lots);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    Array.isArray(lots) &&
+    (lots[0] as { average?: unknown } | undefined)?.average !== undefined
+  );
+};
+
+/**
+ * Issue 404: such an entry goes with its units' entry, which may have been
+ * posted in the same moment: before it when it adds value, else after it. So
+ * the stock is never worth less than nothing between the two.
+ */
+function withTheirUnits<T extends Row>(rows: T[]): T[] {
+  const rests = rows.filter((r) => isAverageRest(r.lots));
+  if (!rests.length) return rows;
+  const out = rows.filter((r) => !rests.includes(r));
+  const same = (a: Row, b: Row) =>
+    a.referenceType === b.referenceType &&
+    a.referenceName === b.referenceName &&
+    a.item === b.item &&
+    a.location === b.location &&
+    (a.batch || '') === (b.batch || '');
+  for (const r of rests) {
+    const its = out.flatMap((x, i) =>
+      Number(x.quantity) && same(x, r) ? [i] : []
+    );
+    const adds = !String(r.value ?? 0).startsWith('-');
+    if (its.length) out.splice(adds ? its[0] : its.at(-1)! + 1, 0, r);
+    else out.push(r);
+  }
+  return out;
+}
+
 const ms = (v: unknown) =>
   v instanceof Date ? v.getTime() : Date.parse(String(v ?? ''));
 
@@ -59,7 +104,7 @@ export function inStockOrder<T extends Row>(
   updatedAt: string | null
 ): InOrder<T>[] {
   const update = updatedAt === null ? NaN : ms(updatedAt);
-  return rows
+  const sorted = rows
     .map((r, i) => {
       const at = ms(r.created);
       const since = at >= update;
@@ -82,6 +127,7 @@ export function inStockOrder<T extends Row>(
         a.i - b.i
     )
     .map(({ r, day }) => ({ ...r, calendarDate: day }));
+  return withTheirUnits(sorted);
 }
 
 /** When a row was entered, as a number; undefined for a draft's. */
@@ -114,7 +160,11 @@ export async function stockEntriesInOrder(
 ): Promise<InOrder<Row>[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: [
-      ...new Set([...fields, 'name', 'date', 'created', 'quantity', 'lots']),
+      ...new Set([
+        ...fields,
+        ...['name', 'date', 'created', 'quantity', 'lots', 'value'],
+        ...['referenceType', 'referenceName', 'item', 'location', 'batch'],
+      ]),
     ],
     filters,
     orderBy: ['date', 'created', 'name'],

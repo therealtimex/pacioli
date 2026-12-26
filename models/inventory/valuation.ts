@@ -53,9 +53,12 @@ import {
 import {
   enteredAt,
   inStockOrder,
+  isAverageRest,
   stockDatesUpdatedAt,
   stockEntriesInOrder,
 } from './stockOrder';
+import { averageLots, averageRest } from './averageRest';
+import type { AverageRest } from './averageRest';
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { NeverBilled, lessItsPlace } from './neverBilledBack';
 import { PriceStory } from './linePrices';
@@ -243,6 +246,20 @@ export interface LotPart {
   line?: string;
   /** Issue 337: a debit note's row that only moves value (noteSwaps.ts). */
   swap?: SwapMark;
+  /** Issue 404: on a goods return's row with 0 units (averageRest.ts). */
+  average?: AverageMark;
+}
+
+/** Issue 404: where a return's difference to the average cost went. */
+export interface AverageMark {
+  account: string;
+  costCenter?: string;
+  project?: string;
+  /** Units that stayed, and what they were worth then. */
+  left: number;
+  worth: string;
+  /** Some goods were used, for several accounts or for other goods. */
+  ask?: true;
 }
 
 export interface SwapMark {
@@ -563,6 +580,16 @@ export async function pendingStockEntriesOf(
         ...(q < 0 && v.nothing ? { nothing: v.nothing } : {}),
       });
     }
+    if (v.rest)
+      out.push({
+        ...base,
+        location: v.rest.location,
+        serialNumber: '',
+        quantity: 0,
+        value: v.rest.amount.neg(),
+        lot: '',
+        lots: averageLots(doc, v.rest),
+      });
   }
   return out;
 }
@@ -951,8 +978,10 @@ export class Valuer {
     } = {}
   ): LotPart[] {
     // A year's pair (issue 301) names units by their place on its own day.
+    const isRest = !quantity && isAverageRest(opts.lots);
     const holds =
       !quantity &&
+      !isRest &&
       Boolean(opts.lots?.length) &&
       !Number.isNaN(Number(opts.entered)) &&
       !opts.lots?.some((l) => l.year || l.noted);
@@ -1104,6 +1133,11 @@ export class Valuer {
       s.layers = kept;
       this.level(s);
       s.gap.add(quantity);
+    } else if (isRest) {
+      // Issue 404: for all goods there alike; with none, what waited for them.
+      if (s.layers.length) this.spread(s.layers, value);
+      else s.waiting = s.waiting.add(value);
+      this.level(s);
     } else if (opts.lots?.length) {
       // Issue 221: a value-only entry. No units move, so it stays out of the
       // gap and of settle.
@@ -1801,6 +1835,8 @@ export interface LineValues {
   carried?: ReceiptDiscountPart[];
   /** Issue 337: what it moves between the lines' goods (noteSwaps.ts). */
   swaps?: NoteSwap[];
+  /** Issue 404: on its goods' last line, the difference to the average. */
+  rest?: AverageRest;
 }
 
 /**
@@ -1980,6 +2016,11 @@ export async function documentLineValues(
   };
   /** At average cost: the last line that went back, of the same goods. */
   const averaged = new Map<string, LineValues>();
+  /** Issue 404: its goods' last line by place, and what refuses them. */
+  const lastOf = new Map<string, number>();
+  const refusals = new Map<string, () => Promise<ValidationError>>();
+  for (const [i, l] of lines.entries())
+    if (l.toLocation) lastOf.set(keyOf(l.item, l.toLocation, l.batch), i);
   // Issue 221 S3: per receipt, its units at this date without this
   // document (receiptBilling); its earlier lines move them.
   const notesRead = new PostedNotes(fyo);
@@ -2516,28 +2557,29 @@ export async function documentLineValues(
           goes = await goesBack();
           const returned = goes.cost;
           const onHand = v.state(key).value;
-          if (returned.gt(onHand) && !returned.isZero()) {
-            const fmt = (m: Money) => fyo.format(m, 'Currency');
-            const way = goes.noted
-              ? await notedWayOut(fyo, rate.receipt, date)
-              : null;
-            if (way)
-              throw new ValidationError(
-                `Row ${index + 1}: ${-qty} of ${line.item} goes back at ${fmt(
+          // Issue 404: what the average can't cover goes to the goods that are
+          // gone, once all lines are known (below).
+          if (returned.gt(onHand) && !returned.isZero() && !refusals.has(key)) {
+            const { noted } = goes;
+            const what = `Row ${index + 1}: ${-qty} of ${line.item}`;
+            const receipt = rate.receipt;
+            const place = line.toLocation;
+            refusals.set(key, async () => {
+              const fmt = (m: Money) => fyo.format(m, 'Currency');
+              const stock = `${fmt(onHand)} of stock at ${place} on ${date}`;
+              const way = noted ? await notedWayOut(fyo, receipt, date) : null;
+              if (way)
+                return new ValidationError(
+                  `${what} goes back at ${fmt(
+                    returned
+                  )}, more than the ${stock}. Nothing was posted. ${way}`
+                );
+              return new ValidationError(
+                `${what} at ${receipt}'s rate is ${fmt(
                   returned
-                )}, more than the ${fmt(onHand)} of stock at ${
-                  line.toLocation
-                } on ${date}. Nothing was posted. ${way}`
+                )}, more than the ${stock} (moving average): the stock left was issued at a lower average.`
               );
-            throw new ValidationError(
-              `Row ${index + 1}: ${-qty} of ${line.item} at ${
-                rate.receipt
-              }'s rate is ${fmt(returned)}, more than the ${fmt(
-                onHand
-              )} of stock at ${
-                line.toLocation
-              } on ${date} (moving average): the stock left was issued at a lower average. Return fewer, or record the difference with the supplier's debit note.`
-            );
+            });
           }
         } else {
           const left = v.lotLeft(key, lot);
@@ -2623,6 +2665,31 @@ export async function documentLineValues(
               }
             : {}),
         };
+        if (
+          v.method === ValuationMethod.MovingAverage &&
+          lastOf.get(key) === index
+        ) {
+          const { quantity, value: worth } = v.state(key);
+          const goods = {
+            item: line.item,
+            location: line.toLocation,
+            batch: line.batch ?? '',
+          };
+          const rest = await averageRest(
+            fyo,
+            goods,
+            { quantity: quantity.value, value: worth },
+            others,
+            date
+          );
+          const refusal = refusals.get(key);
+          if (rest && 'amount' in rest) {
+            value.rest = rest;
+            const lots = averageLots(doc, rest);
+            v.apply(key, 0, rest.amount.neg(), { lots });
+          } else if (rest?.why === 'asset' || refusal)
+            throw await noRestError(rest, goods, refusal);
+        }
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
         const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
@@ -2679,6 +2746,15 @@ export async function documentLineValues(
           value,
         });
       }
+      const { rest } = out[i];
+      if (rest)
+        changes.push({
+          item: rest.item,
+          location: rest.location,
+          batch: rest.batch,
+          quantity: 0,
+          value: rest.amount.neg(),
+        });
     }
     const noted = lines.findIndex((_, i) => out[i].lots?.some((l) => l.noted));
     await assertWorthKept(doc, others, date, v.decimals, changes, async () =>
@@ -2688,6 +2764,33 @@ export async function documentLineValues(
     );
   }
   return out;
+
+  /** Issue 404: why the return can't post, and the way on. */
+  async function noRestError(
+    rest: Awaited<ReturnType<typeof averageRest>>,
+    { item, location }: { item: string; location: string },
+    refusal?: () => Promise<ValidationError>
+  ): Promise<ValidationError> {
+    const said = (await refusal?.())?.message;
+    if (!rest || !('why' in rest))
+      return new ValidationError(
+        `${said} Nothing was posted. Ask your accountant how to put it right.`
+      );
+    const start =
+      said ??
+      `${item} at ${location} on ${date}: the stock has these goods at an average, not at the price they go back at.`;
+    const way =
+      rest.why === 'elsewhere'
+        ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
+        : rest.why === 'later'
+        ? `${item} moved again after that day. Date this return ${rest.date} or later.`
+        : `The goods that are gone went to ${
+            rest.account
+          }, an asset, and the difference is part of its cost. First cancel ${list(
+            rest.movements.map((m) => `${ModelNameEnum.StockMovement} ${m}`)
+          )}, then post this return, then enter the issue again.`;
+    return new ValidationError(`${start} Nothing was posted. ${way}`);
+  }
 
   function inwardValue(line: TransferLine, qty: number): Money {
     const unit = returnedCost.get(`${line.item}\u0000${line.batch ?? ''}`);

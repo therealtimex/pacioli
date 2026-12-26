@@ -10,12 +10,10 @@
  */
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs-extra';
+import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
-import packageJson from '../../package.json';
 
-export const MIN_APP_VERSION = 'minAppVersion';
-/** The release users see; `version` stays Frappe Books' (docs/versioning.md). */
-export const RUNNING: string = packageJson.pacioliVersion;
+export { MIN_APP_VERSION, RUNNING };
 
 export class NewerFileError extends Error {
   readonly code = 'FILE_NEEDS_NEWER_PACIOLI';

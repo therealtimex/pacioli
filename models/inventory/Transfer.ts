@@ -1,9 +1,11 @@
+import { needVersion, STOCK_REST_NEED } from 'models/needVersion';
 import { ModelNameEnum } from 'models/types';
 import { Transactional } from 'models/Transactional/Transactional';
 import { StockManager } from './StockManager';
 import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
+import { writeAverageRests } from './averageRest';
 import { assertCancelCosts } from './costsTaken';
 import { assertNoSwapStands, writeSwaps } from './noteSwaps';
 import { writeDiscountStock } from './receiptDiscount';
@@ -53,6 +55,12 @@ export abstract class Transfer extends Transactional {
     // Issue 337: what changes for others, a debit note having named those.
     const swaps = values.flatMap((v) => v.swaps ?? []);
     if (swaps.length) await writeSwaps(this, swaps);
+    // Issue 404: the difference between their price and the average cost.
+    const rests = values.flatMap((v) => v.rest ?? []);
+    if (rests.length) {
+      await needVersion(this.fyo, STOCK_REST_NEED);
+      await writeAverageRests(this, rests);
+    }
     this._lineValues = undefined;
   }
 

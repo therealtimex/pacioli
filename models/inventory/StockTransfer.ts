@@ -26,6 +26,7 @@ import type { IssuedAmount } from './receiptUnits';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { withNeverBilled } from './neverBilledBack';
+import { storedAverageRests } from './averageRest';
 import { storedSwaps } from './noteSwaps';
 import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
@@ -453,7 +454,12 @@ export abstract class StockTransfer extends Transfer {
     const settings = fyo.singles.InventorySettings;
     if (this.submitted && !this._lineValues) {
       const isMarked = (await withNeverBilled(fyo, [this.name!])).size > 0;
-      if (!isMarked && !(await storedSwaps(this)).length) return [];
+      if (
+        !isMarked &&
+        !(await storedSwaps(this)).length &&
+        !(await storedAverageRests(this)).length
+      )
+        return [];
       const rows = (await fyo.db.getAllRaw(
         ModelNameEnum.AccountingLedgerEntry,
         {
@@ -504,6 +510,14 @@ export abstract class StockTransfer extends Transfer {
           costCenter: dims.costCenter ?? null,
           project: dims.project ?? null,
         });
+    for (const { rest } of values)
+      if (rest)
+        addIssuedAmount(out, {
+          account: rest.account,
+          amount: rest.amount,
+          costCenter: rest.costCenter,
+          project: rest.project,
+        });
     return out.filter((x) => !x.amount.isZero());
   }
 
@@ -543,7 +557,11 @@ export abstract class StockTransfer extends Transfer {
       .flatMap((v) => v.swaps ?? [])
       .reduce((a, s) => a.sub(s.inStock), onStock);
     return values.reduce(
-      (a, v) => a.add((outward ? v.out : v.in) ?? zero),
+      (a, v) =>
+        a
+          .add((outward ? v.out : v.in) ?? zero)
+          // Issue 404: and the difference to the average cost.
+          .add(v.rest?.amount ?? zero),
       swapped
     );
   }

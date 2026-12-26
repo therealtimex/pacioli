@@ -1,0 +1,31 @@
+/**
+ * Issues 359 and 360: the oldest Pacioli that may open a company file, raised
+ * by what an older one would ignore (backend/database/neededVersion.ts reads
+ * it before the file is opened).
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
+import { Version } from 'utils/version';
+
+/**
+ * Issue 404: the release that knows a goods return's own entry for the
+ * difference to the average cost. An older one would read it as a bill's.
+ */
+export const STOCK_REST_NEED = '0.4.68';
+
+/** Never lowered: what was decided under the newer rules stays. */
+export async function needVersion(fyo: Fyo, release: string): Promise<void> {
+  const rows = await fyo.db.getSingleValues({
+    fieldname: MIN_APP_VERSION,
+    parent: ModelNameEnum.SystemSettings,
+  });
+  const had = rows[0]?.value ? String(rows[0].value) : '0.0.0';
+  // Before the release is numbered, this very version has to open it again.
+  const needs = Version.gt(release, RUNNING) ? RUNNING : release;
+  if (!Version.gt(needs, had)) return;
+  await fyo.db.update(ModelNameEnum.SystemSettings, {
+    [MIN_APP_VERSION]: needs,
+  });
+  await fyo.singles.SystemSettings?.set(MIN_APP_VERSION, needs);
+}
