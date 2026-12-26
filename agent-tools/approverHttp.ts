@@ -94,7 +94,9 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
+import { randomUUID } from 'crypto';
 import { answerPurchasePayment, MAX_BILLS } from './answerPurchasePayment';
+import { compareAgain } from './oldBooks/comparisons';
 import {
   DUE_DATE_ANSWERS,
   PAYMENT_ANSWERS,
@@ -323,6 +325,7 @@ import {
 } from 'models/closing/periodLock';
 import { postUiApproval, postUiBatch, requestFromUi } from './approverPost';
 import {
+  assertDeciderName,
   listApproverActions,
   purchaseOrderApprovalAbove,
   requiresSecondApprover,
@@ -522,6 +525,46 @@ const purchasePaymentAnswerSpec = s.object({
   approverId: s.string({ max: 200, description: 'Who answers.' }),
   approverKind: s.enum(['human', 'delegate'] as const),
 });
+
+/**
+ * Issue 309: a kept comparison with the old books, made again with its own
+ * file. It adds a comparison and changes nothing in the books.
+ */
+export const OLD_BOOKS_AGAIN_ID = 'old-books-again';
+const oldBooksAgainSpec = s.object({
+  comparison: s.string({ max: 140 }),
+  approverId: s.string({ max: 200, description: 'Who compares.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+async function handleOldBooksAgain(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${OLD_BOOKS_AGAIN_ID}/${request.action} does not exist; POST /api/approvals/${OLD_BOOKS_AGAIN_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${OLD_BOOKS_AGAIN_ID}`
+    );
+  const input = parse<InferShape<typeof oldBooksAgainSpec.shape>>(
+    oldBooksAgainSpec,
+    request.body
+  );
+  const comparison = await serialized(async () => {
+    await assertDeciderName(fyo, credential, input);
+    return await compareAgain(fyo, {
+      comparison: input.comparison,
+      by: input.approverId.trim(),
+      callKey: `again:${randomUUID()}`,
+    });
+  });
+  return { status: 200, payload: { success: true, comparison } };
+}
 
 async function handlePurchasePaymentAnswer(
   fyo: Fyo,
@@ -2774,6 +2817,7 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // Statements
   'company',
   'trial-balance',
+  'old-books',
   'ledger',
   'general-ledger',
   'profit-and-loss',
@@ -3170,6 +3214,7 @@ function withOwnName(
     request.id === CONTROL_FINDING_ANSWER_ID ||
     request.id === CONTROL_SIGNOFF_ID ||
     request.id === PURCHASE_PAYMENT_ANSWER_ID ||
+    request.id === OLD_BOOKS_AGAIN_ID ||
     request.id === FIXED_ASSET_MATCH_ID;
   if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
@@ -3282,6 +3327,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === PURCHASE_PAYMENT_ANSWER_ID) {
       return await handlePurchasePaymentAnswer(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === OLD_BOOKS_AGAIN_ID) {
+      return await handleOldBooksAgain(fyo, request, credentialOf(who));
     }
 
     if (request.id === PUT_LINES_BACK_ID) {

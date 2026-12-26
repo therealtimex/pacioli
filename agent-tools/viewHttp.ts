@@ -6,6 +6,7 @@
  *   GET /api/view/company                        get_company_context
  *   GET /api/view/trial-balance?from&to&format   get_trial_balance (plain, default)
  *                                                or get_trial_balance_tt133 (tt133)
+ *   GET /api/view/old-books?comparison           get_old_trial_balance_comparison (309)
  *   GET /api/view/ledger?account&from&to         one account's (or group's) posted
  *       [&costCenter|project|unassigned]         lines with a running balance; #72:
  *       [&closingEntries&since]                  by cost centre or project, closing
@@ -509,6 +510,8 @@ export const VIEW_ROUTES = [
   // sign-offs, for the findings page (Product/UX 237 r3 S3-4: a viewer reads
   // it too, with no forms).
   'control-findings',
+  // Issue 309: comparisons with the old trial balance (Trial balance page).
+  'old-books',
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates',
   // #116 (task vn12): its VAT and CIT as a % of revenue.
@@ -1202,6 +1205,9 @@ const periodQuery = {
   from: s.date('First day (inclusive).'),
   to: s.date('Last day (inclusive).'),
 };
+const oldBooksQuery = s.object({
+  comparison: s.optional(s.string({ max: 140 })),
+});
 const tbQuery = s.object({
   ...periodQuery,
   format: s.optional(s.enum(['plain', 'tt133'] as const)),
@@ -3030,6 +3036,16 @@ const ROUTES: Record<
         // Issue 138 (task vn9): the owner's money, over the returns' year.
         ownerMoney: await householdOwnerCard(fyo, now, returns.year),
       },
+    };
+  },
+
+  async 'old-books'(fyo, query) {
+    const q = parse<InferShape<typeof oldBooksQuery.shape>>(
+      oldBooksQuery,
+      query
+    );
+    return {
+      oldBooks: await read(fyo, 'get_old_trial_balance_comparison', q),
     };
   },
 

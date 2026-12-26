@@ -1028,6 +1028,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/household-owner-answer',
       // issue 290: the owner corrects a foreign sale's loyalty points.
       '/api/approvals/loyalty-points-correction',
+      // issue 309: a comparison with the old books made again; changes nothing.
+      '/api/approvals/old-books-again',
       '/api/approvals/period-lock',
       // core r138 (#104 P6): an association's units, the owner's
       // (testHoaUnits104, testCredentials95).

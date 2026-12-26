@@ -87,6 +87,10 @@ export function register(router: Router) {
   router.post('/api/approvals/purchase-payment-answer', (ctx) =>
     respond(ctx, 'purchase-payment-answer')
   );
+  // Issue 309: a kept comparison with the old books, made again.
+  router.post('/api/approvals/old-books-again', (ctx) =>
+    respond(ctx, 'old-books-again')
+  );
   router.post('/api/approvals/control-signoff', (ctx) =>
     respond(ctx, 'control-signoff')
   );

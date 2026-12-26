@@ -68,6 +68,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'pay-by-bank': '/api/view/pay-by-bank',
   // Issue 237 round 3: the findings page.
   'control-findings': '/api/view/control-findings',
+  // Issue 309: comparisons with the old trial balance.
+  'old-books': '/api/view/old-books',
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates': '/api/view/vnd-statement-rates',
   'micro-revenue-tax': '/api/view/micro-revenue-tax',

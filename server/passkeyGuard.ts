@@ -124,6 +124,9 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/household-owner-answer': { why: ANSWER },
   'POST /api/approvals/purchase-payment-answer': { why: ANSWER },
   'POST /api/approvals/fixed-asset-match': { why: ANSWER },
+  'POST /api/approvals/old-books-again': {
+    why: 'It compares a file that is there with the books, and keeps the result.',
+  },
   'POST /api/agent-access/dismiss': {
     why: 'Refused calls put aside; recorded.',
   },
