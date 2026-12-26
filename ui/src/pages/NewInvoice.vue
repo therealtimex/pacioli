@@ -63,11 +63,7 @@ import {
   restrictionOptions,
 } from '../lib/restrictions';
 import { isVietnam, taxesForSide } from '../lib/vatReturn';
-import {
-  fixedAssetChoices,
-  fixedAssetHints,
-  fixedAssetTax,
-} from '../lib/lineAccount';
+import { fixedAssetHints, fixedAssetTax } from '../lib/lineAccount';
 import { isSingapore, sgGstLabel } from '../lib/sgGst';
 
 const props = defineProps<{ side: InvoiceSide }>();
@@ -117,10 +113,9 @@ const taxLabel = (name: string) =>
   isSingapore(session.companyView?.country) ? sgGstLabel(name, t) : name;
 const subtotal = computed(() => invoiceSubtotal(form.value));
 /** Issue 381: what a bill's line can post to instead of its item's account. */
-const accounts = computed(() => session.companyView?.accounts ?? []);
 const assetAccounts = computed(() =>
   props.side === 'purchase'
-    ? fixedAssetChoices(accounts.value, session.companyView?.country)
+    ? session.companyView?.fixedAssetAccounts ?? []
     : []
 );
 /** Issue 319: for costs paid in advance, in any country that has them. */
@@ -128,7 +123,7 @@ const prepaidAccounts = computed(() =>
   props.side === 'purchase' ? session.companyView?.prepaidAccounts ?? [] : []
 );
 const hintsOf = (account?: string) =>
-  fixedAssetHints(accounts.value, account, prepaidAccounts.value)
+  fixedAssetHints(assetAccounts.value, account, prepaidAccounts.value)
     .map((h) => t(h.key, h.params))
     .join(' ');
 // Issue 238 (lead Q3): the supplier's bill number on a bill, not in Vietnam
@@ -641,8 +636,12 @@ const { back } = useBackLink(() => ({
                   v-if="assetAccounts.length"
                   :label="t('draft.lineAccount.assets')"
                 >
-                  <option v-for="a in assetAccounts" :key="a" :value="a">
-                    {{ a }}
+                  <option
+                    v-for="a in assetAccounts"
+                    :key="a.name"
+                    :value="a.name"
+                  >
+                    {{ a.name }}
                   </option>
                 </optgroup>
                 <optgroup

@@ -665,7 +665,7 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
 
 In Vietnam, a line of a purchase invoice posts to its item's account, a cost. For a fixed asset, name its account on the line. Do it only when the document, the Human or their accountant says that the purchase is a fixed asset.
 
-- **`create_draft_purchase_invoice` and `update_draft_invoice`:** `items[].account`, by code or name: 211, 212, 213, 217, 241 or an account under them. `import_purchase_invoices` takes it as `account`, or for one seller in `accounts`.
+- **`create_draft_purchase_invoice` and `update_draft_invoice`:** `items[].account`, by code or name: 211, 212, 213, 217, 241 or an account under them. `get_company_context` lists them in `fixedAssetAccounts`, the company's own too. `import_purchase_invoices` takes it as `account`, or for one seller in `accounts`.
 - **The approval** shows the account of each line and is signed for it. The answer has `fixedAssetLines`: tell the Human its message.
 - **VAT on 1332** instead of 1331: add `VAT-<rate>-IN-TSCD` once with `create_tax_template`, and give it as the line's `tax`. The VAT return counts both alike.
 - **Refused:** `LINE_ACCOUNT_NOT_ALLOWED` (`allowed` on the refusal names the kinds that may be named here: `fixedAsset`, `prepaid`), `LINE_ACCOUNT_NOT_USABLE` (unknown, a group, disabled), `LINE_ACCOUNT_STOCK_ITEM`, `LINE_ACCOUNT_FROM_RECEIPT`, `LINE_ACCOUNT_NOT_HERE` (a sale, or a company with no such account), and on an update `LINE_ACCOUNT_LEFT_OUT`.

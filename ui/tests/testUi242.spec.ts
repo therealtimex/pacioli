@@ -208,12 +208,6 @@ test('issue 242 1: the lib: both or neither; sent trimmed, on a purchase only, w
 });
 
 test('issue 381: a purchase line posts to its item’s account or a fixed asset’s, in Vietnam', async (t) => {
-  const account = (name: string, parentAccount: string | null) => ({
-    name,
-    parentAccount,
-    rootType: 'Asset',
-    accountType: null,
-  });
   const car = '2111 - TSCĐ hữu hình';
   for (const [country, side, shown] of [
     ['Vietnam', 'purchase', 1],
@@ -222,7 +216,8 @@ test('issue 381: a purchase line posts to its item’s account or a fixed asset�
   ] as const) {
     asOwner('en', country);
     Object.assign(ses().session.companyView as Any, {
-      accounts: [account('211 - TSCĐ', null), account(car, '211 - TSCĐ')],
+      fixedAssetAccounts:
+        country === 'Vietnam' ? [{ name: car, kind: 'owned' }] : undefined,
       taxTemplates: [{ name: 'VAT-10-IN' }, { name: 'VAT-10-IN-TSCD' }],
     });
     const p = await page(side);

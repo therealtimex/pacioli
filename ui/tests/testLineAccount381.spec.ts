@@ -5,47 +5,21 @@ import {
   serverIssues,
 } from '../src/lib/draftForm';
 import { translate } from '../src/lib/i18n';
-import {
-  fixedAssetChoices,
-  fixedAssetHints,
-  fixedAssetTax,
-} from '../src/lib/lineAccount';
+import type { FixedAssetAccount } from '../src/lib/lineAccount';
+import { fixedAssetHints, fixedAssetTax } from '../src/lib/lineAccount';
 
 /**
  * Issue 381: on "New purchase invoice" of a company in Vietnam, a line can
  * post to a fixed asset account. The page itself is in testUi242.spec.ts.
  */
-const row = (
-  name: string,
-  parentAccount: string | null,
-  rootType = 'Asset'
-) => ({
-  name,
-  parentAccount,
-  rootType,
-});
-const ACCOUNTS = [
-  row('211 - TSCĐ', null),
-  row('2111 - TSCĐ hữu hình', '211 - TSCĐ'),
-  row('2112 - TSCĐ thuê tài chính', '211 - TSCĐ'),
-  row('Xe tải', '211 - TSCĐ'),
-  row('2141 - Hao mòn', null),
-  row('242 - Chi phí trả trước', null),
-  row('2428 - Khác', '211 - TSCĐ'),
-  row('2412 - XDCB dở dang', null),
-  row('2119 - Chi phí', null, 'Expense'),
+const ACCOUNTS: FixedAssetAccount[] = [
+  { name: '2111 - TSCĐ hữu hình', kind: 'owned' },
+  { name: '2112 - TSCĐ thuê tài chính', kind: 'leased' },
+  { name: 'Xe tải', kind: 'owned' },
+  { name: 'Xe thuê', kind: 'leased' },
+  { name: '2412 - XDCB dở dang', kind: 'inProgress' },
+  { name: 'Nhà kho đang xây', kind: 'inProgress' },
 ];
-
-test('381: offers the leaf fixed asset accounts, in Vietnam only', (t) => {
-  t.deepEqual(fixedAssetChoices(ACCOUNTS, 'Vietnam'), [
-    '2111 - TSCĐ hữu hình',
-    '2112 - TSCĐ thuê tài chính',
-    '2412 - XDCB dở dang',
-    'Xe tải',
-  ]);
-  t.deepEqual(fixedAssetChoices(ACCOUNTS, 'Singapore'), []);
-  t.end();
-});
 
 test('381: what is said at a line’s account and at its tax', (t) => {
   const said = (account: string) =>
@@ -67,6 +41,12 @@ test('381: what is said at a line’s account and at its tax', (t) => {
     ],
     'the condition first'
   );
+  // The company's own accounts, without a number in the name.
+  t.deepEqual(said('Nhà kho đang xây'), [[progress, undefined]]);
+  t.deepEqual(said('Xe thuê'), [
+    [leased, 'Xe thuê'],
+    [asset, undefined],
+  ]);
   const own = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
   const at = (account: string, chosen: string, taxes = own) =>
     fixedAssetTax({ account, tax: chosen }, taxes);

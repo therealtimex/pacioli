@@ -152,6 +152,54 @@ test('381: the item’s own account by its code', async (t) => {
   );
 });
 
+for (const [type, group, leasedGroup] of [
+  ['tt133', '211', '2112'],
+  ['tt99', '211', '212'],
+] as const)
+  test(`381: ${type}, get_company_context names the accounts a line may name`, async (t) => {
+    const c = await make(type, DEDUCTS);
+    const listed = async () =>
+      ((await c.read('get_company_context')).fixedAssetAccounts ?? []) as Any[];
+    const kinds = async () =>
+      Object.fromEntries((await listed()).map((a) => [a.name, a.kind]));
+    const add = async (
+      name: string,
+      parentAccount: string,
+      accountNumber?: string
+    ) =>
+      (
+        await c.write('create_account', {
+          name,
+          parentAccount: c.acc(parentAccount),
+          isGroup: false,
+          ...(accountNumber ? { accountNumber } : {}),
+        })
+      ).name as string;
+    const before = await kinds();
+    for (const code of [type === 'tt133' ? '2113' : '213', '217'])
+      t.equal(before[c.acc(code)], 'owned', code);
+    t.notOk(before[c.acc('242')], 'not for costs paid in advance');
+    if (type === 'tt133') {
+      t.equal(before[c.acc('2111')], 'owned');
+      t.equal(before[c.acc('2112')], 'leased');
+      t.equal(before[c.acc('2412')], 'inProgress');
+      t.notOk(before[c.acc('211')], 'no group');
+      const van = await add('Xe tải nhẹ', group, '2118');
+      t.equal((await kinds())[van], 'owned', 'the company’s own');
+      const off = await add('Xe đã ngừng', group, '2119');
+      await c.write('set_account_disabled', { account: off, disabled: true });
+      t.notOk((await kinds())[off], 'one that is off isn’t offered');
+      const d = await c.bill({ items: [line({ account: van })] });
+      t.deepEqual(await linesOf(c, d.name), [van], 'and a line takes it');
+    } else t.equal(before[c.acc(leasedGroup)], 'leased');
+    for (const { name } of await listed())
+      t.equal(
+        await refusal(c.bill({ items: [line({ account: name })] })),
+        null,
+        name
+      );
+  });
+
 test('381: which accounts, and each refusal by its code', async (t) => {
   const c = await make('tt133', DEDUCTS);
   const tried = async (more: Any) => refusal(c.bill({ items: [line(more)] }));

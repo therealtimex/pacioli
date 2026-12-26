@@ -9,6 +9,7 @@
  */
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
+import type { FixedAssetAccount } from './lineAccount';
 import type { WithdrawnCurrency } from './setup';
 import type { VatReturn } from './vatReturn';
 import type { FixedAssetWarningsRead } from './view';
@@ -57,6 +58,8 @@ export interface CompanyView {
     accountType: string | null;
     parentAccount: string | null;
   }[];
+  /** Issue 381, Vietnam: for a bill's fixed asset; absent with none. */
+  fixedAssetAccounts?: FixedAssetAccount[];
   /** Issue 319: the accounts for costs paid in advance; absent with none. */
   prepaidAccounts?: string[];
   /** Tax templates, for an invoice line's tax (#11 forms). */

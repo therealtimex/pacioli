@@ -19,6 +19,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
 import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
+import { storedOrganizationType } from 'models/organizationType';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { FIXED_ASSET_ACCOUNTS } from 'regional/vn';
@@ -37,6 +38,38 @@ export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
   return accountsBelow(fyo, FIXED_ASSET_ACCOUNTS, {
     rootType: AccountRootTypeEnum.Asset,
   });
+}
+
+export interface FixedAssetChoice {
+  name: string;
+  /** `leased`: 212 (2112 under Circular 133); `inProgress`: 241. */
+  kind: 'owned' | 'leased' | 'inProgress';
+}
+
+/** Those a line can post to now, by number, as the page offers them. */
+export async function fixedAssetChoices(fyo: Fyo): Promise<FixedAssetChoice[]> {
+  const may = await fixedAssetAccounts(fyo);
+  if (!may.size) return [];
+  const isTT99 = (await storedOrganizationType(fyo)) === 'tt99';
+  const leased = await accountsBelow(fyo, [isTT99 ? '212' : '2112']);
+  const inProgress = await accountsBelow(fyo, ['241']);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountNumber', 'disabled'],
+    filters: { isGroup: false },
+  })) as { name: string; accountNumber?: string | null; disabled?: unknown }[];
+  const order = (r: typeof rows[number]) =>
+    `${String(r.accountNumber ?? '') || '~'} ${r.name}`;
+  return rows
+    .filter((r) => may.has(r.name) && !r.disabled)
+    .sort((a, b) => order(a).localeCompare(order(b)))
+    .map(({ name }) => ({
+      name,
+      kind: leased.has(name)
+        ? 'leased'
+        : inProgress.has(name)
+        ? 'inProgress'
+        : 'owned',
+    }));
 }
 
 const DESCRIPTION =

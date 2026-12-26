@@ -1,68 +1,28 @@
 /**
  * Issue 381: the account a purchase line posts to, on "New purchase invoice":
  * its item's, in Vietnam a fixed asset account, or one for costs paid in
- * advance (issue 319; the server names those, `prepaidAccounts`). The server
- * holds the rule (agent-tools/lineAccount.ts); this offers what it takes.
+ * advance (issue 319). The server names both, `fixedAssetAccounts` and
+ * `prepaidAccounts`, and holds the rule (agent-tools/lineAccount.ts).
  */
-import { isVietnam } from './vatReturn';
-
-const FIXED_ASSETS = ['211', '212', '213', '217', '241'];
-
-export interface AccountRow {
+/** `fixedAssetAccounts` of the company's view (agent-tools/lineAccount.ts). */
+export interface FixedAssetAccount {
   name: string;
-  rootType: string;
-  parentAccount: string | null;
-}
-
-/** Whether an account is numbered with one of `codes`, or under one. */
-export function isUnder(
-  accounts: readonly AccountRow[],
-  name: string,
-  codes: readonly string[]
-): boolean {
-  const seen = new Set<string>();
-  let at = accounts.find((a) => a.name === name);
-  while (at && !seen.has(at.name)) {
-    const { name: own, parentAccount } = at;
-    // An account with a number is what its number says.
-    if (/^\d/.test(own)) return codes.some((c) => own.startsWith(c));
-    seen.add(own);
-    at = accounts.find((a) => a.name === parentAccount);
-  }
-  return false;
-}
-
-/** The fixed asset accounts a line can post to, by number; none elsewhere. */
-export function fixedAssetChoices(
-  accounts: readonly AccountRow[],
-  country: string | null | undefined
-): string[] {
-  if (!isVietnam(country)) return [];
-  const groups = new Set(accounts.map((a) => a.parentAccount));
-  return accounts
-    .filter(
-      (a) =>
-        a.rootType === 'Asset' &&
-        !groups.has(a.name) &&
-        isUnder(accounts, a.name, FIXED_ASSETS)
-    )
-    .map((a) => a.name)
-    .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  kind: 'owned' | 'leased' | 'inProgress';
 }
 
 /** What to say under a line's own account; none for its item's. */
 export function fixedAssetHints(
-  accounts: readonly AccountRow[],
+  assets: readonly FixedAssetAccount[],
   account: string | undefined,
   /** Issue 319: the accounts for costs paid in advance. */
   prepaid: readonly string[] = []
 ): { key: string; params?: Record<string, string> }[] {
   if (!account) return [];
   if (prepaid.includes(account)) return [{ key: 'draft.lineAccount.prepaid' }];
-  if (isUnder(accounts, account, ['241']))
-    return [{ key: 'draft.lineAccount.progress' }];
+  const kind = assets.find((a) => a.name === account)?.kind;
+  if (kind === 'inProgress') return [{ key: 'draft.lineAccount.progress' }];
   const asset = { key: 'draft.lineAccount.asset' };
-  if (!isUnder(accounts, account, ['212', '2112'])) return [asset];
+  if (kind !== 'leased') return [asset];
   // The condition first (Product/UX): 2112's own name says "leased".
   const params = { account: /^\d+/.exec(account)?.[0] ?? account };
   return [{ key: 'draft.lineAccount.leased', params }, asset];

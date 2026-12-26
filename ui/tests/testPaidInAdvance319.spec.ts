@@ -96,11 +96,8 @@ test('issue 319: a month, the bill and whose words the reason is', async (t) => 
 });
 
 test('issue 319: a line on such an account, on the form', (t) => {
-  const accounts = [
-    { name: '242 - Trả trước', rootType: 'Asset', parentAccount: null },
-  ];
   const [prepaid] = [['242 - Trả trước']];
-  t.deepEqual(fixedAssetHints(accounts, prepaid[0], prepaid), [
+  t.deepEqual(fixedAssetHints([], prepaid[0], prepaid), [
     { key: 'draft.lineAccount.prepaid' },
   ]);
   const taxes = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
