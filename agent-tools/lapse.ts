@@ -182,7 +182,13 @@ export async function recordSubmitRefusal(
 export interface DiscardCovers {
   /** What still blocks the discard. */
   approvals: { id: string; action: string; status: string }[];
-  batches: { id: string; status: string; item: string }[];
+  batches: {
+    id: string;
+    status: string;
+    item: string;
+    /** The batch holds nothing else. */
+    alone: boolean;
+  }[];
   /**
    * Approved and current, but a submit under it was refused, or (agent
    * r216, `closing`) it's a year-end closing draft posting would refuse
@@ -223,6 +229,9 @@ async function closingRefusal(
   }
   return null;
 }
+
+const aloneIn = async (fyo: Fyo, batch: string) =>
+  (await fyo.db.count(AGENT_APPROVAL_BATCH_ITEM, { filters: { batch } })) === 1;
 
 /** The approvals and batches that would still post this draft. */
 export async function discardCovers(
@@ -280,7 +289,12 @@ export async function discardCovers(
     const batch = await getBatch(fyo, i.batch);
     if (!batch) continue;
     if (batch.status === 'pending') {
-      out.batches.push({ id: batch.id, status: batch.status, item: i.name });
+      out.batches.push({
+        id: batch.id,
+        status: batch.status,
+        item: i.name,
+        alone: await aloneIn(fyo, batch.id),
+      });
       continue;
     }
     if (batch.status !== 'approved') continue;
@@ -323,7 +337,12 @@ export async function discardCovers(
         closing: true,
       });
     } else if (state === 'current') {
-      out.batches.push({ id: batch.id, status: batch.status, item: i.name });
+      out.batches.push({
+        id: batch.id,
+        status: batch.status,
+        item: i.name,
+        alone: await aloneIn(fyo, batch.id),
+      });
     }
     // Moved and never refused: it can't post as approved, so it doesn't
     // block (as a stale one).
@@ -334,28 +353,30 @@ export async function discardCovers(
 /**
  * What frees a draft that an approval or a batch still holds. An approval
  * can't be taken back as such; a later rejection of the same draft does it
- * (issue 383). Asked for the same way again, the approved request is only
- * given back, so it is asked for the other way: alone in a batch, or alone.
+ * (issue 383), so rejecting one that waits is enough. Asked for as it was
+ * approved, the approved request is only given back. So it is asked for in
+ * another way: alone in a batch, alone, or, if both are approved, in a batch
+ * with one more.
  */
 export function wayToFree(
   { approvals, batches }: Pick<DiscardCovers, 'approvals' | 'batches'>,
   { schemaName, name }: { schemaName: string; name: string }
 ): string {
   const all = [...approvals, ...batches];
+  if (!all.length) return '';
+  if (all.some((a) => a.status === 'pending'))
+    return `A pending one must be rejected first.${
+      all.some((a) => a.status === 'approved')
+        ? ' That takes the approved one back too.'
+        : ''
+    }`;
   const document = `schemaName: "${schemaName}", name: "${name}"`;
-  const again = approvals.some((a) => a.status === 'approved')
-    ? `request_batch_approval { documents: [{ ${document} }] }`
-    : `request_approval { ${document} }`;
-  return [
-    ...(all.some((a) => a.status === 'pending')
-      ? ['A pending one must be rejected first.']
-      : []),
-    ...(all.some((a) => a.status === 'approved')
-      ? [
-          `An approved one stops holding it once the draft is rejected: if the Human doesn't want it posted, ask for this draft alone (${again}), say in the reason that it is to be rejected so that the draft can be discarded, and tell the Human to reject it. It also stops once a submit under it was refused, or once the draft changed.`,
-        ]
-      : []),
-  ].join(' ');
+  const ask = !approvals.length
+    ? `for this draft alone (request_approval { ${document} })`
+    : batches.some((b) => b.alone)
+    ? `for this draft and one other in one batch (request_batch_approval { documents: [{ ${document} }, …] }; the other is rejected with it, and a person can approve it when you ask for it again)`
+    : `for this draft alone in a batch (request_batch_approval { documents: [{ ${document} }] })`;
+  return `An approved one stops holding it once the draft is rejected: if the Human doesn't want it posted, ask ${ask}, say in the reason that it is to be rejected so that the draft can be discarded, and tell the Human to reject it. It also stops once a submit under it was refused, or once the draft changed.`;
 }
 
 /**

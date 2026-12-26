@@ -698,3 +698,54 @@ on('the same with a yes to a batch', async (t, c, x) => {
   await discard();
   t.notOk(await c.fyo.db.exists(SALE, note));
 });
+
+on('approved both ways, one of them by mistake', async (t, c, x) => {
+  const note = await c.sale(900);
+  const other = await c.sale(800);
+  await c.decide(await c.ask(note));
+  const alone = await x.batch([SALE, note]);
+  const discard = () =>
+    c.tool('discard_draft', { schemaName: SALE, name: note });
+  const waits = await refusal(discard);
+  t.ok(
+    waits.message.endsWith(
+      'A pending one must be rejected first. That takes the approved one back too.'
+    ),
+    waits.message
+  );
+  await c.decideAll(alone);
+  const said = await refusal(discard);
+  t.ok(
+    said.message.includes(
+      `one other in one batch (request_batch_approval { documents: [{ schemaName: "SalesInvoice", name: "${note}" }, …] }`
+    ),
+    said.message
+  );
+  await x.wait();
+  const both = await x.batch([SALE, note], [SALE, other]);
+  await c.decideAll(both, 'owner', 'reject');
+  await discard();
+  t.notOk(await c.fyo.db.exists(SALE, note), 'gone');
+  await x.wait();
+  await c.decide(await c.ask(other));
+  await c.post(other);
+  t.ok(await c.posted(other), 'and the other can still be approved');
+});
+
+on('the yes to a cancel, with an approved note in its way', async (t, c, x) => {
+  const sale = await x.posted(900);
+  const waits = await x.cancel(sale);
+  const note = (await x.note(sale)).name as string;
+  await c.decide(await c.ask(note));
+  const said = await refusal(() => c.decide(waits));
+  t.ok(
+    said.message.includes(
+      `ask for this draft alone in a batch (request_batch_approval { documents: [{ schemaName: "SalesInvoice", name: "${note}" }] })`
+    ),
+    said.message
+  );
+  await x.wait();
+  await c.decideAll(await x.batch([SALE, note]), 'owner', 'reject');
+  await c.tool('discard_draft', { schemaName: SALE, name: note });
+  await c.decide(waits);
+});
