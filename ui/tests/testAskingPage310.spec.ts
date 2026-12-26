@@ -10,7 +10,14 @@ import type {
   AskPerson,
   EnteredPerson,
 } from '../../agent-tools/asking/viewTypes';
-import { ENTERED, ENTERED_COMPANY, MESSAGES } from '../gallery/sample/asking';
+import {
+  ANSWERS,
+  BESIDE,
+  ENTERED,
+  ENTERED_COMPANY,
+  MESSAGES,
+  PUT_ASIDE,
+} from '../gallery/sample/asking';
 import { ApiError } from '../src/lib/api';
 import { askingRefusal, limitsWords, weekdaysWords } from '../src/lib/asking';
 import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
@@ -65,6 +72,7 @@ const view = (more: Partial<AskingView> = {}): AskingView => ({
   ...{
     people: [],
     messages: [],
+    answers: [],
     bankAccounts: ['1121 - Bank', '1122 - Other bank'],
   },
   ...more,
@@ -461,6 +469,181 @@ test('310 device: the whole address beside what is signed', async (t) => {
   t.match(s.whole(), /Your agent may ask: Lan \(sample\)/);
 });
 
+test('310 page: what waits for the owner, and where an answer belongs', async (t) => {
+  let now = view({ stopped: null, messages: MESSAGES, answers: ANSWERS });
+  const s = await open(PAGE, {
+    asking: () => now,
+    answerAct: () => {
+      now = view({ stopped: null, messages: MESSAGES, answers: PUT_ASIDE });
+      return { number: 2, changed: true };
+    },
+    removeAnswer: { number: 2, changed: true },
+    noReminder: { number: 1, changed: true },
+  });
+  const rows = () =>
+    s.page
+      .byTest('asking-answer')
+      .map((n) => [n.props['data-number'], n.props['data-state']]);
+  t.deepEqual(
+    rows(),
+    [
+      [3, 'tied'],
+      [2, 'unmatched'],
+      [1, 'tied'],
+    ],
+    'after the posting and without a message first, the others last'
+  );
+  t.match(s.whole(), /Answers that wait for you/);
+  t.match(s.whole(), /It didn’t come from the address you approved/);
+  t.match(s.whole(), /0900 000 777/, 'whole, so that the owner can judge');
+  t.match(s.whole(), /From an address you haven’t approved/);
+  t.match(s.whole(), /It came after the document was posted/);
+  t.notOk(s.page.one('asking-answer-remove'), 'first it is put aside');
+  t.equal(s.page.byTest('asking-answer-read').length, 1);
+  t.equal(s.page.byTest('asking-no-reminder').length, 0, 'answered already');
+
+  await s.click('asking-answer-tie');
+  await s.click('asking-answer-aside');
+  t.deepEqual(
+    s.of('answerAct').map(([, b]) => [b.number, b.act, b.message]),
+    [[2, 'tie', 1]],
+    'to the message the agent named, unless the owner chooses another'
+  );
+  t.match(textOf(s.page.one('asking-notice')!), /Noted/);
+
+  // Now one is put aside, one has no text any more, one is the owner's.
+  t.match(s.whole(), /Its text and files were removed/);
+  t.match(s.whole(), /Only you can read it/);
+  t.notOk(s.page.one('asking-answer-aside'));
+  t.equal(s.page.byTest('asking-answer-remove').length, 1, 'only where any is');
+  await s.click('asking-answer-remove');
+  t.equal(s.of('removeAnswer').length, 0, 'asked once more');
+  t.match(s.whole(), /Backups made before still have them/);
+  await s.click('asking-answer-remove-yes');
+  t.deepEqual(
+    s.of('removeAnswer').map(([, b]) => b.number),
+    [2]
+  );
+  await s.click('asking-answer-only-me');
+  t.equal(s.of('answerAct')[1][1].act, 'everyone', 'undone');
+});
+
+test('310 page: no second message, if the owner says so', async (t) => {
+  const sent = MESSAGES.map((m) => ({ ...m, outcome: 'sent' as const }));
+  const s = await open(PAGE, {
+    asking: view({
+      stopped: null,
+      messages: [
+        { ...sent[0], settledBy: 3 },
+        sent[1],
+        { ...sent[1], number: 5, noReminder: true },
+      ],
+      answers: [ANSWERS[0]],
+    }),
+    noReminder: { number: 1, changed: true },
+  });
+  t.match(s.whole(), /Answer 3 came to it, so it was sent/);
+  t.match(s.whole(), /won’t ask a second time/);
+  t.equal(s.page.byTest('asking-no-reminder').length, 1);
+  await s.click('asking-no-reminder');
+  t.deepEqual(
+    s.of('noReminder').map(([, b]) => b.number),
+    [1]
+  );
+});
+
+test('310 approval: every answer stands open beside it', async (t) => {
+  const [document] = BESIDE.documents;
+  const many = Array.from({ length: 5 }, (_, i) => ({
+    ...document.answers[0],
+    ...{ number: i + 1, text: `<b>words ${i + 1}</b> http://mau.example` },
+  }));
+  const s = await open(
+    'components/AnswersBeside.vue',
+    { sourceFile: new ApiError(404, 'NOT_FOUND', 'gone') },
+    {
+      props: {
+        beside: { ...BESIDE, documents: [{ ...document, answers: many }] },
+      },
+    }
+  );
+  t.match(s.whole(), /Not part of what you approve/);
+  t.equal(s.page.byTest('answer-text').length, 5);
+  for (const { text } of many)
+    t.ok(s.whole().includes(text), 'as text, whatever stands in it');
+  const all: TestNode[] = [];
+  const walk = (n: TestNode) => {
+    all.push(n);
+    n.children?.forEach(walk);
+  };
+  walk(s.page.root);
+  t.notOk(
+    all.some((n) => ['a', 'img', 'details', 'b'].includes(String(n.tag))),
+    'no link, no picture, nothing folded'
+  );
+  t.equal(
+    s.page.byTest('answer-recorded').length,
+    1,
+    'who recorded it: once for a person'
+  );
+  t.equal(s.page.byTest('answer-careful').length, 5);
+  t.match(s.whole(), /Question 1 of 2 in message 1/);
+  t.match(s.whole(), /isn’t tied to a question yet: only the owner/);
+  t.equal(s.of('sourceFile').length, 0, 'no file is asked for by itself');
+  await s.click('answer-file');
+  t.equal(s.of('sourceFile').length, 1, 'only by a click');
+
+  const other = await open(
+    'components/AnswersBeside.vue',
+    {},
+    { props: { beside: BESIDE, documents: 12 } }
+  );
+  t.match(other.whole(), /1 of these 12 documents have an answer, 1 wait/);
+  t.match(
+    textOf(other.page.one('answer-only-owner')!),
+    /Mai \(sample\) answered on .*Only the owner can read it/
+  );
+  t.match(textOf(other.page.one('answer-open')!), /isn’t confirmed/);
+});
+
+test('310 approval: the decision says which answers its page showed', async (t) => {
+  const props = {
+    ...{ id: 'APR-0001', status: 'pending', blockers: [] },
+    confirm: { kind: 'single', schemaName: 'PurchaseInvoice', name: 'PINV-1' },
+  };
+  const FILE = 'components/DecidePanel.vue';
+  const go = async (s: Awaited<ReturnType<typeof open>>) => {
+    await s.type('reason', 'Seen with the invoice');
+    await s.click('approve');
+    await s.click('confirm-send');
+  };
+  const s = await open(
+    FILE,
+    { decide: { replayed: false } },
+    { props: { ...props, answersShown: [1, 4] } }
+  );
+  await go(s);
+  t.deepEqual(s.of('decide')[0]?.[2].answersShown, [1, 4]);
+
+  const plain = await open(FILE, { decide: { replayed: false } }, { props });
+  await go(plain);
+  t.ok(plain.of('decide')[0]);
+  t.notOk('answersShown' in plain.of('decide')[0][2], 'nobody was asked');
+
+  let came = 0;
+  const late = await open(
+    FILE,
+    {
+      decide: new ApiError(409, 'CONFLICT', 'x', {
+        ...{ reason: 'ANSWERS_NOT_SHOWN', answers: [5] },
+      }),
+    },
+    { props: { ...props, answersShown: [1], onAnswersCame: () => came++ } }
+  );
+  await go(late);
+  t.equal(came, 1, 'the page reads them again');
+});
+
 test('310 words: every state, refusal and field, in three languages', (t) => {
   const keys = [
     ...[
@@ -472,6 +655,10 @@ test('310 words: every state, refusal and field, in three languages', (t) => {
       ...['earlierKey', 'changed'],
     ].map((s) => `asking.stopped.${s}`),
     'asking.refused.madeUpNumber',
+    ...[
+      ...['restored', 'noNumber', 'noSuchMessage', 'notThisPerson'],
+      ...['personRemoved', 'notApproved', 'otherAddress', 'messageFailed'],
+    ].map((s) => `asking.answers.why.${s}`),
   ];
   for (const lang of ['en', 'vi', 'pl'] as const) {
     const { messages } = pack(lang);

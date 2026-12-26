@@ -1,5 +1,7 @@
 /** Issue 310: made-up people the agent may ask, for the gallery. */
+import type { AnswersBeside } from '../../../agent-tools/viewTypes';
 import type {
+  AskAnswerView,
   AskingView,
   AskMessageView,
   AskPerson,
@@ -48,6 +50,7 @@ export const ASKING: AskingView = {
   timeZone: 'America/New_York',
   people: [],
   messages: [],
+  answers: [],
   bankAccounts: ['1010 - Sample Bank', '1020 - Second Bank'],
 };
 // Text and fields as in agent-tools/asking/message.ts (testAskingPage310 compares).
@@ -107,6 +110,8 @@ const message = (more: Partial<AskMessageView>): AskMessageView => ({
   givenOutAt: '2026-12-14T15:02:00.000Z',
   outcome: null,
   outcomeAt: null,
+  settledBy: null,
+  noReminder: false,
   ...more,
 });
 /** One that nobody knows to be sent, one sent, one not. */
@@ -123,3 +128,112 @@ export const MESSAGES: AskMessageView[] = [
     outcomeAt: '2026-12-12T14:21:00.000Z',
   }),
 ];
+
+const FILE = {
+  fileName: 'contract-sample.pdf',
+  mediaType: 'application/pdf',
+  sha256: 'a'.repeat(64),
+};
+const answer = (more: Partial<AskAnswerView>): AskAnswerView => ({
+  number: 1,
+  person: PARTY_PERSON.person,
+  message: 1,
+  channel: 'zalo',
+  text: 'Phí thiết kế tháng 11, theo hợp đồng số 12.',
+  day: '2026-12-13',
+  recordedAt: '2026-12-13T15:00:00.000Z',
+  from: '0001',
+  state: 'tied',
+  why: null,
+  removed: false,
+  onlyOwner: false,
+  read: false,
+  files: [],
+  documents: [{ schemaName: 'PurchaseInvoice', name: 'PINV-1001' }],
+  afterPosting: false,
+  changedInFile: false,
+  ...more,
+});
+/** One tied, one from another address, one that came too late. */
+export const ANSWERS: AskAnswerView[] = [
+  answer({
+    number: 3,
+    text: 'That was the deposit for the new office, not rent.',
+    day: '2026-12-16',
+    person: COMPANY_PERSON.person,
+    message: 2,
+    channel: 'email',
+    from: '@example.test',
+    documents: [{ schemaName: 'JournalEntry', name: 'JV-1004' }],
+    afterPosting: true,
+    files: [FILE],
+  }),
+  answer({
+    number: 2,
+    person: null,
+    message: 1,
+    text: 'Please pay to our new account 0123 456 789.',
+    day: '2026-12-15',
+    from: '0900 000 777',
+    state: 'unmatched',
+    why: 'otherAddress',
+    documents: [],
+  }),
+  answer({}),
+];
+export const PUT_ASIDE: AskAnswerView[] = [
+  { ...ANSWERS[1], state: 'putAside', from: '0777' },
+  { ...ANSWERS[1], number: 4, state: 'putAside', text: '', removed: true },
+  answer({ number: 5, onlyOwner: true }),
+];
+/** Beside an approval: an answer, one only the owner reads, one still open. */
+export const BESIDE: AnswersBeside = {
+  documents: [
+    {
+      schemaName: 'PurchaseInvoice',
+      name: 'PINV-1001',
+      answers: [
+        {
+          number: 1,
+          person: PARTY_PERSON.person,
+          channel: 'zalo',
+          day: '2026-12-13',
+          text: 'Phí thiết kế tháng 11, theo hợp đồng số 12.\nTài khoản mới: 0123 456 789',
+          files: [FILE],
+          careful: true,
+          question: { text: 'Khoản này là gì?', message: 1, nth: 1, of: 2 },
+          changedOn: '2026-12-14',
+          about: null,
+          afterPosting: false,
+          changedInFile: false,
+        },
+        {
+          number: 6,
+          person: 'Mai (sample)',
+          channel: 'email',
+          day: '2026-12-14',
+          text: null,
+          files: [],
+          careful: false,
+          question: { text: 'What was this for?', message: 4, nth: 1, of: 1 },
+          changedOn: null,
+          about: null,
+          afterPosting: false,
+          changedInFile: false,
+        },
+      ],
+      open: [
+        {
+          person: COMPANY_PERSON.person,
+          askedOn: '2026-12-14',
+          confirmed: false,
+        },
+      ],
+      unmatched: [
+        { number: 7, person: COMPANY_PERSON.person, day: '2026-12-15' },
+      ],
+    },
+  ],
+  shown: [1],
+  words: '',
+};

@@ -7428,6 +7428,116 @@ export default language({
       'Not sent',
     'asking.messages.text':
       'The message',
+    'answers.title':
+      'Not part of what you approve',
+    'answers.titleDecided':
+      'Not part of what was approved',
+    'answers.batch':
+      '{answered} of these {count} documents have an answer, {open} wait for one.',
+    'answers.recorded':
+      'Your agent recorded this as {name}’s answer; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with them another way. A message isn’t an invoice or a contract; tax may need one.',
+    'answers.reading':
+      'The account and the amount are your agent’s reading of the answers.',
+    'answers.question':
+      'The question in message {number}',
+    'answers.questionOf':
+      'Question {n} of {count} in message {number}',
+    'answers.from':
+      '{name}, {day}',
+    'answers.filesOnly':
+      'No words, only files.',
+    'answers.onlyOwner':
+      '{name} answered on {day}. Only the owner can read it: ask them before you approve.',
+    'answers.open':
+      '{name} was asked on {day}: no answer yet.',
+    'answers.openUnconfirmed':
+      'A question to {name} was handed to your agent on {day}. Whether it was sent isn’t confirmed, and there is no answer yet.',
+    'answers.unmatched':
+      '{name} wrote something that isn’t tied to a question yet: only the owner can do that, in Settings, People your agent may ask.',
+    'answers.careful':
+      'A link or an account number may be in it. Check with this person another way before you use it.',
+    'answers.changedInFile':
+      'This answer was changed in the company file, not by Pacioli. Don’t rely on it.',
+    'answers.about':
+      'Said about {document}, which was cancelled on {day}.',
+    'answers.draftChanged':
+      'The draft was changed on {day}, after this answer.',
+    'answers.late':
+      'Answered on {day}, after it was posted.',
+    'answers.cameIn':
+      'An answer came in since this page was opened. It is on the page now: read it first, then decide. Nothing was decided.',
+    'asking.answers':
+      'Answers',
+    'asking.answers.waiting':
+      'Answers that wait for you',
+    'asking.answers.nobody':
+      'From an address you haven’t approved',
+    'asking.answers.belongs':
+      'Belongs to message {number}',
+    'asking.answers.late':
+      'It came after the document was posted. If it shows a mistake, tell your agent what to correct.',
+    'asking.answers.onlyMeNow':
+      'Only you can read it. Approvers see that there is an answer, not what it says.',
+    'asking.answers.to':
+      'It belongs to',
+    'asking.answers.choose':
+      'Choose a message',
+    'asking.answers.message':
+      'Message {number}: {person}, {day}',
+    'asking.answers.tie':
+      'It belongs there',
+    'asking.answers.putAside':
+      'Put aside',
+    'asking.answers.read':
+      'I’ve read it',
+    'asking.answers.onlyMe':
+      'Only for me',
+    'asking.answers.everyone':
+      'Let approvers read it',
+    'asking.answers.remove':
+      'Remove its text and files',
+    'asking.answers.removeWhat':
+      'The text and the files go for good; the day and the channel stay. Backups made before still have them, and so does the channel.',
+    'asking.answers.removeYes':
+      'Remove for good',
+    'asking.answers.removeNo':
+      'Keep it',
+    'asking.answers.removed':
+      'Its text and files were removed.',
+    'asking.answers.why.restored':
+      'This company file may have been older than what was done last, so Pacioli didn’t tie it to a message.',
+    'asking.answers.why.noNumber':
+      'Your agent didn’t say which message it answers.',
+    'asking.answers.why.noSuchMessage':
+      'Your agent named a message that isn’t there.',
+    'asking.answers.why.notThisPerson':
+      'The message your agent named went to somebody else.',
+    'asking.answers.why.personRemoved':
+      'You removed this person or changed their address, so there is nothing to compare it with.',
+    'asking.answers.why.notApproved':
+      'This person isn’t as you approved them.',
+    'asking.answers.why.otherAddress':
+      'It didn’t come from the address you approved.',
+    'asking.answers.why.messageFailed':
+      'The message your agent named is noted as not sent.',
+    'asking.messages.settledBy':
+      'Answer {number} came to it, so it was sent.',
+    'asking.messages.noReminder':
+      'Don’t ask again',
+    'asking.messages.noReminderTo':
+      'Don’t ask {person} again about message {number}',
+    'asking.messages.noReminderNow':
+      'Your agent won’t ask a second time about it.',
+    'asking.done.answer':
+      'Noted.',
+    'asking.done.answerRemoved':
+      'The text and the files were removed.',
+    'asking.done.noReminder':
+      'Noted: nobody is asked a second time about it.',
+    'asking.reason.answer':
+      'The owner looked at the answer',
+    'asking.reason.noReminder':
+      'The owner wants no second message',
     'asking.messages.mayStillGo':
       'A message was handed to your agent and may still go out.',
     'asking.done.wasSent':

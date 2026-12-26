@@ -17,9 +17,13 @@ const props = defineProps<{
   busy: number | null;
   /** What is still to be settled, or everything else. */
   unsettled: boolean;
+  /** Those that an answer belongs to: nobody is asked again about them. */
+  answered: number[];
 }>();
 const emit = defineEmits<{
   (e: 'settle', message: AskMessageView, outcome: 'sent' | 'failed'): void;
+  /** The owner has told them otherwise: no second message. */
+  (e: 'no-reminder', message: AskMessageView): void;
 }>();
 
 const shown = computed(() =>
@@ -54,6 +58,27 @@ const channel = (m: AskMessageView) => t(`asking.channel.${m.channel}`);
         <p v-if="!unsettled" class="text-sm">
           {{ t(`asking.messages.${m.outcome}`) }}
         </p>
+        <p v-if="m.settledBy" class="text-sm" data-test="asking-settled-by">
+          {{ t('asking.messages.settledBy', { number: m.settledBy }) }}
+        </p>
+        <p v-if="m.noReminder" class="text-sm" data-test="asking-no-second">
+          {{ t('asking.messages.noReminderNow') }}
+        </p>
+        <Button
+          v-else-if="m.outcome === 'sent' && !answered.includes(m.number)"
+          size="sm"
+          variant="outline"
+          :disabled="busy === m.number"
+          :aria-label="
+            t('asking.messages.noReminderTo', {
+              person: m.person,
+              number: m.number,
+            })
+          "
+          data-test="asking-no-reminder"
+          @click="emit('no-reminder', m)"
+          >{{ t('asking.messages.noReminder') }}</Button
+        >
         <component :is="unsettled ? 'div' : 'details'">
           <summary v-if="!unsettled" class="cursor-pointer text-sm">
             {{ t('asking.messages.text') }}

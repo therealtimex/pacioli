@@ -7784,6 +7784,116 @@ export default language({
       'Nie wysłano',
     'asking.messages.text':
       'Treść wiadomości',
+    'answers.title':
+      'To nie jest część tego, co zatwierdzasz',
+    'answers.titleDecided':
+      'To nie jest część tego, co zatwierdzono',
+    'answers.batch':
+      'Dokumenty w tej partii: {count}; z odpowiedzią: {answered}; czekające na odpowiedź: {open}.',
+    'answers.recorded':
+      'Agent zapisał to jako odpowiedź; nadawca: {name}. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź z tą osobą inną drogą. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
+    'answers.reading':
+      'Konto i kwota to odczytanie odpowiedzi przez agenta.',
+    'answers.question':
+      'Pytanie w wiadomości {number}',
+    'answers.questionOf':
+      'Pytanie {n} z {count} w wiadomości {number}',
+    'answers.from':
+      '{name}, {day}',
+    'answers.filesOnly':
+      'Bez słów, tylko pliki.',
+    'answers.onlyOwner':
+      '{name}: odpowiedź z {day}. Może ją przeczytać tylko właściciel: zapytaj go przed zatwierdzeniem.',
+    'answers.open':
+      '{name}: zapytano {day}, jeszcze bez odpowiedzi.',
+    'answers.openUnconfirmed':
+      'Pytanie do tej osoby ({name}) przekazano agentowi {day}. Nie potwierdzono wysłania i nie ma jeszcze odpowiedzi.',
+    'answers.unmatched':
+      '{name}: jest wiadomość, której nie przypisano jeszcze do pytania. Może to zrobić tylko właściciel, w Ustawieniach, Osoby, które agent może pytać.',
+    'answers.careful':
+      'Może zawierać link lub numer konta. Zanim ich użyjesz, potwierdź to z tą osobą inną drogą.',
+    'answers.changedInFile':
+      'Tę odpowiedź zmieniono w pliku firmy poza Pacioli. Nie polegaj na niej.',
+    'answers.about':
+      'Dotyczy dokumentu {document}, anulowanego {day}.',
+    'answers.draftChanged':
+      'Szkic zmieniono {day}, po tej odpowiedzi.',
+    'answers.late':
+      'Odpowiedź z {day}, już po zaksięgowaniu.',
+    'answers.cameIn':
+      'Od otwarcia tej strony przyszła odpowiedź. Jest już na stronie: najpierw ją przeczytaj, potem zdecyduj. Niczego nie zdecydowano.',
+    'asking.answers':
+      'Odpowiedzi',
+    'asking.answers.waiting':
+      'Odpowiedzi, które czekają na Ciebie',
+    'asking.answers.nobody':
+      'Z adresu, którego nie zatwierdzono',
+    'asking.answers.belongs':
+      'Należy do wiadomości {number}',
+    'asking.answers.late':
+      'Przyszła po zaksięgowaniu dokumentu. Jeśli wskazuje na błąd, powiedz agentowi, co poprawić.',
+    'asking.answers.onlyMeNow':
+      'Tylko Ty możesz ją przeczytać. Zatwierdzający widzą, że jest odpowiedź, ale nie jej treść.',
+    'asking.answers.to':
+      'Należy do',
+    'asking.answers.choose':
+      'Wybierz wiadomość',
+    'asking.answers.message':
+      'Wiadomość {number}: {person}, {day}',
+    'asking.answers.tie':
+      'Należy tam',
+    'asking.answers.putAside':
+      'Odłóż',
+    'asking.answers.read':
+      'Przeczytano',
+    'asking.answers.onlyMe':
+      'Tylko dla mnie',
+    'asking.answers.everyone':
+      'Pozwól czytać zatwierdzającym',
+    'asking.answers.remove':
+      'Usuń tekst i pliki',
+    'asking.answers.removeWhat':
+      'Tekst i pliki znikną na zawsze; dzień i kanał zostaną. Wcześniejsze kopie zapasowe nadal je mają, podobnie jak kanał.',
+    'asking.answers.removeYes':
+      'Usuń na zawsze',
+    'asking.answers.removeNo':
+      'Zostaw',
+    'asking.answers.removed':
+      'Tekst i pliki usunięto.',
+    'asking.answers.why.restored':
+      'Plik firmy mógł być starszy niż ostatnie czynności, więc Pacioli nie przypisało odpowiedzi do wiadomości.',
+    'asking.answers.why.noNumber':
+      'Agent nie podał, której wiadomości dotyczy.',
+    'asking.answers.why.noSuchMessage':
+      'Agent podał wiadomość, której nie ma.',
+    'asking.answers.why.notThisPerson':
+      'Wiadomość podana przez agenta poszła do kogoś innego.',
+    'asking.answers.why.personRemoved':
+      'Usunięto tę osobę lub zmieniono jej adres, więc nie ma z czym porównać.',
+    'asking.answers.why.notApproved':
+      'Ta osoba nie jest taka, jak ją zatwierdzono.',
+    'asking.answers.why.otherAddress':
+      'Nie przyszła z adresu, który zatwierdzono.',
+    'asking.answers.why.messageFailed':
+      'Wiadomość podana przez agenta jest zapisana jako niewysłana.',
+    'asking.messages.settledBy':
+      'Przyszła na nią odpowiedź {number}, więc została wysłana.',
+    'asking.messages.noReminder':
+      'Nie pytaj ponownie',
+    'asking.messages.noReminderTo':
+      'Nie pytaj ponownie o wiadomość {number} ({person})',
+    'asking.messages.noReminderNow':
+      'Agent nie zapyta o to po raz drugi.',
+    'asking.done.answer':
+      'Zapisano.',
+    'asking.done.answerRemoved':
+      'Usunięto tekst i pliki.',
+    'asking.done.noReminder':
+      'Zapisano: nikt nie zostanie zapytany o to po raz drugi.',
+    'asking.reason.answer':
+      'Właściciel obejrzał odpowiedź',
+    'asking.reason.noReminder':
+      'Właściciel nie chce drugiej wiadomości',
     'asking.messages.mayStillGo':
       'Wiadomość przekazano agentowi i może jeszcze zostać wysłana.',
     'asking.done.wasSent':

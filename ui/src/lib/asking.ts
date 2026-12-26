@@ -10,6 +10,7 @@ import type {
 } from '../../../agent-tools/asking/viewTypes';
 
 export type {
+  AnswerAct,
   AskingView,
   AskLimitValues,
   EnteredPerson,
@@ -45,6 +46,10 @@ export const ASKING_REFUSALS: Record<string, string> = {
   RESTORED_ASKS_NOBODY: 'restored',
   OUTCOME_REPORTED: 'reported',
   'CONFLICT ACCOUNT': 'account',
+  'CONFLICT ANSWER_CHANGED': 'notAsShown',
+  'CONFLICT TIED': 'notAsShown',
+  'CONFLICT TEXT_REMOVED': 'notAsShown',
+  'CONFLICT NOT_ASIDE': 'notAsShown',
   'CONFLICT ALREADY_APPROVED': 'already',
   'CONFLICT MADE_UP_NUMBER': 'madeUpNumber',
   'CONFLICT NOBODY': 'nobody',

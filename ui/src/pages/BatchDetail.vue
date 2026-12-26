@@ -70,6 +70,7 @@ import {
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
+import { focusAfter } from '../lib/focusHeading';
 import Badge from '../components/ui/Badge.vue';
 import { useBackLink } from '../lib/backLink';
 import { errorWords, recordState } from '../lib/pageState';
@@ -144,6 +145,7 @@ import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
+import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
@@ -247,6 +249,13 @@ const { back } = useBackLink(() => ({ to: '/approvals', label: t('app.back') }))
 /** Task ga1: loading, failed (nothing read yet), or the batch. */
 const block = computed(() => recordState(Boolean(batch.value), error.value));
 
+/** Issue 310: one came in while the page was open; read before deciding. */
+const answerCame = ref(false);
+async function answersCame() {
+  await load();
+  answerCame.value = true;
+  void focusAfter('[data-test=answer-came]');
+}
 async function load() {
   loading.value = true;
   error.value = '';
@@ -2216,6 +2225,20 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               "
               :costs="batch.cashCosts.map((c) => c.cashCost)"
             />
+            <!-- Issue 310: what people answered; never part of what is signed. -->
+            <Alert
+              v-if="answerCame"
+              tone="warn"
+              tabindex="-1"
+              data-test="answer-came"
+              >{{ t('answers.cameIn') }}</Alert
+            >
+            <AnswersBeside
+              v-if="batch.answersBeside"
+              :beside="batch.answersBeside"
+              :decided="!!batch.decision"
+              :documents="batch.documents"
+            />
             <!-- Issue 359: who can approve it under the owner's rules. -->
             <RulesOnRequest
               :view="batch"
@@ -2257,6 +2280,8 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :approve-status="faStatus"
               @decided="decided"
               @approve-stopped="faFocus"
+              :answers-shown="batch.answersBeside?.shown"
+              @answers-came="answersCame"
             />
           </template>
         </ReviewLayout>

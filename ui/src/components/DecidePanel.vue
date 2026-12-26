@@ -126,11 +126,18 @@ const props = defineProps<{
   beforeApprove?: (() => Promise<boolean>) | null;
   /** Task fa3: the page's one status line beside the buttons (role status). */
   approveStatus?: string;
+  /**
+   * Issue 310: the answers that stand open beside it on this page; left out
+   * where nobody was asked. Only an answer the decision names counts as seen.
+   */
+  answersShown?: number[];
 }>();
 
 const emit = defineEmits<{
   (e: 'decided', replayed: boolean): void;
   (e: 'approve-stopped'): void;
+  /** Another answer came in: the page reads them again. */
+  (e: 'answers-came'): void;
 }>();
 /** Task fa3: the warnings are being read again; Approve waits. */
 const rechecking = ref(false);
@@ -479,7 +486,12 @@ async function approveHere(why: string): Promise<boolean> {
     by,
     reason: why,
   });
-  await api.approveOnDevice(token(), ceremony, await signOnDevice(options));
+  const signature = await signOnDevice(options);
+  const { answersShown } = props;
+  await api.approveOnDevice(token(), ceremony, {
+    ...signature,
+    ...(answersShown ? { answersShown } : {}),
+  });
   rememberUsed(by);
   return false;
 }
@@ -509,6 +521,7 @@ async function send() {
           await api.decide(token(), props.id, {
             decision: choice.value,
             ...decided,
+            ...(props.answersShown ? { answersShown: props.answersShown } : {}),
           })
         ).replayed;
     choice.value = null;
@@ -517,6 +530,15 @@ async function send() {
     if (noAnswerOf(err)) {
       unanswered.value = true;
       await readDecision();
+      return;
+    }
+    if (
+      err instanceof ApiError &&
+      (err.details as { reason?: unknown } | null)?.reason ===
+        'ANSWERS_NOT_SHOWN'
+    ) {
+      choice.value = null;
+      emit('answers-came');
       return;
     }
     const elsewhere = alreadyDecidedOf(err, zone());

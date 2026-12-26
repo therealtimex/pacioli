@@ -7283,6 +7283,116 @@ export default language({
       'Chưa gửi',
     'asking.messages.text':
       'Nội dung tin nhắn',
+    'answers.title':
+      'Không thuộc nội dung bạn duyệt',
+    'answers.titleDecided':
+      'Không thuộc nội dung đã duyệt',
+    'answers.batch':
+      'Trong {count} chứng từ này, {answered} đã có câu trả lời, {open} đang chờ trả lời.',
+    'answers.recorded':
+      'Trợ lý ghi lại đây là câu trả lời của {name}; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với họ bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
+    'answers.reading':
+      'Tài khoản và số tiền là do trợ lý hiểu từ các câu trả lời.',
+    'answers.question':
+      'Câu hỏi trong tin nhắn {number}',
+    'answers.questionOf':
+      'Câu hỏi {n} trên {count} trong tin nhắn {number}',
+    'answers.from':
+      '{name}, ngày {day}',
+    'answers.filesOnly':
+      'Không có lời, chỉ có tệp.',
+    'answers.onlyOwner':
+      '{name} đã trả lời ngày {day}. Chỉ chủ sở hữu đọc được: hãy hỏi họ trước khi duyệt.',
+    'answers.open':
+      'Đã hỏi {name} ngày {day}: chưa có câu trả lời.',
+    'answers.openUnconfirmed':
+      'Câu hỏi cho {name} đã được giao cho trợ lý ngày {day}. Chưa xác nhận là đã gửi và chưa có câu trả lời.',
+    'answers.unmatched':
+      '{name} đã viết một điều chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được hỏi.',
+    'answers.careful':
+      'Trong đó có thể có liên kết hoặc số tài khoản. Hãy xác nhận với người này bằng cách khác trước khi dùng.',
+    'answers.changedInFile':
+      'Câu trả lời này đã bị sửa trong tệp công ty, không phải bởi Pacioli. Đừng dựa vào nó.',
+    'answers.about':
+      'Nói về {document}, đã bị hủy ngày {day}.',
+    'answers.draftChanged':
+      'Bản nháp đã được sửa ngày {day}, sau câu trả lời này.',
+    'answers.late':
+      'Đã trả lời ngày {day}, sau khi chứng từ được ghi sổ.',
+    'answers.cameIn':
+      'Có câu trả lời mới từ khi bạn mở trang này. Câu trả lời đã hiện trên trang: hãy đọc trước rồi quyết định. Chưa có gì được quyết định.',
+    'asking.answers':
+      'Câu trả lời',
+    'asking.answers.waiting':
+      'Câu trả lời đang chờ bạn',
+    'asking.answers.nobody':
+      'Từ một địa chỉ bạn chưa duyệt',
+    'asking.answers.belongs':
+      'Thuộc tin nhắn {number}',
+    'asking.answers.late':
+      'Câu trả lời đến sau khi chứng từ được ghi sổ. Nếu nó cho thấy có sai sót, hãy nói trợ lý cần sửa gì.',
+    'asking.answers.onlyMeNow':
+      'Chỉ bạn đọc được. Người duyệt chỉ thấy là có câu trả lời, không thấy nội dung.',
+    'asking.answers.to':
+      'Câu trả lời thuộc',
+    'asking.answers.choose':
+      'Chọn tin nhắn',
+    'asking.answers.message':
+      'Tin nhắn {number}: {person}, {day}',
+    'asking.answers.tie':
+      'Đúng là thuộc tin này',
+    'asking.answers.putAside':
+      'Để sang một bên',
+    'asking.answers.read':
+      'Tôi đã đọc',
+    'asking.answers.onlyMe':
+      'Chỉ dành cho tôi',
+    'asking.answers.everyone':
+      'Cho người duyệt đọc',
+    'asking.answers.remove':
+      'Xóa nội dung và tệp',
+    'asking.answers.removeWhat':
+      'Nội dung và tệp sẽ bị xóa hẳn; ngày và kênh vẫn giữ lại. Các bản sao lưu trước đó và kênh nhắn tin vẫn còn.',
+    'asking.answers.removeYes':
+      'Xóa hẳn',
+    'asking.answers.removeNo':
+      'Giữ lại',
+    'asking.answers.removed':
+      'Nội dung và tệp đã bị xóa.',
+    'asking.answers.why.restored':
+      'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất, nên Pacioli không gắn câu trả lời với tin nhắn nào.',
+    'asking.answers.why.noNumber':
+      'Trợ lý không nói đây là câu trả lời cho tin nhắn nào.',
+    'asking.answers.why.noSuchMessage':
+      'Trợ lý nêu một tin nhắn không tồn tại.',
+    'asking.answers.why.notThisPerson':
+      'Tin nhắn mà trợ lý nêu đã gửi cho người khác.',
+    'asking.answers.why.personRemoved':
+      'Bạn đã xóa người này hoặc đổi địa chỉ của họ, nên không còn gì để đối chiếu.',
+    'asking.answers.why.notApproved':
+      'Người này không còn đúng như khi bạn duyệt.',
+    'asking.answers.why.otherAddress':
+      'Câu trả lời không đến từ địa chỉ bạn đã duyệt.',
+    'asking.answers.why.messageFailed':
+      'Tin nhắn mà trợ lý nêu được ghi là chưa gửi.',
+    'asking.messages.settledBy':
+      'Đã có câu trả lời {number}, nên tin nhắn đã được gửi.',
+    'asking.messages.noReminder':
+      'Không hỏi lại',
+    'asking.messages.noReminderTo':
+      'Không hỏi lại {person} về tin nhắn {number}',
+    'asking.messages.noReminderNow':
+      'Trợ lý sẽ không hỏi lần thứ hai về việc này.',
+    'asking.done.answer':
+      'Đã ghi nhận.',
+    'asking.done.answerRemoved':
+      'Đã xóa nội dung và tệp.',
+    'asking.done.noReminder':
+      'Đã ghi nhận: không ai bị hỏi lần thứ hai về việc này.',
+    'asking.reason.answer':
+      'Chủ sở hữu đã xem câu trả lời',
+    'asking.reason.noReminder':
+      'Chủ sở hữu không muốn nhắn lần thứ hai',
     'asking.messages.mayStillGo':
       'Một tin nhắn đã giao cho trợ lý và vẫn có thể được gửi đi.',
     'asking.done.wasSent':

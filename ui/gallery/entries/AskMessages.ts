@@ -13,7 +13,9 @@ const at =
     busy: number | null = null
   ) =>
   () =>
-    as(SIGNED_IN.owner, () => h(AskMessages, { messages, unsettled, busy }));
+    as(SIGNED_IN.owner, () =>
+      h(AskMessages, { messages, unsettled, busy, answered: [] })
+    );
 
 export default defineEntry({
   id: 'ask-messages',

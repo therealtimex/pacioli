@@ -13,11 +13,14 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import type {
+  AnswerAct,
+  AskAnswerView,
   AskLimitValues,
   AskMessageView,
   AskPerson,
   EnteredPerson,
 } from '../../../agent-tools/asking/viewTypes';
+import AskAnswers from './AskAnswers.vue';
 import AskLimitsForm from './AskLimitsForm.vue';
 import AskMessages from './AskMessages.vue';
 import AskPersonForm from './AskPersonForm.vue';
@@ -176,6 +179,55 @@ async function settle(m: AskMessageView, outcome: 'sent' | 'failed') {
   settling.value = null;
 }
 
+const answered = computed(() =>
+  (view.value?.answers ?? []).flatMap((a) =>
+    a.state === 'tied' && a.message ? [a.message] : []
+  )
+);
+async function noReminder(m: AskMessageView) {
+  settling.value = m.number;
+  await act(
+    'no-reminder',
+    () =>
+      api.noReminder(token(), {
+        ...by('asking.reason.noReminder'),
+        number: m.number,
+      }),
+    t('asking.done.noReminder')
+  );
+  settling.value = null;
+}
+
+/* ---- answers ---- */
+const answering = ref<number | null>(null);
+async function answer(a: AskAnswerView, what: AnswerAct, message?: number) {
+  answering.value = a.number;
+  await act(
+    'answer',
+    () =>
+      api.answerAct(token(), {
+        ...by('asking.reason.answer'),
+        ...{ number: a.number, act: what },
+        ...(message ? { message } : {}),
+      }),
+    t('asking.done.answer')
+  );
+  answering.value = null;
+}
+async function removeText(a: AskAnswerView) {
+  answering.value = a.number;
+  await act(
+    'remove-answer',
+    () =>
+      api.removeAnswer(token(), {
+        ...by('asking.reason.answer'),
+        number: a.number,
+      }),
+    t('asking.done.answerRemoved')
+  );
+  answering.value = null;
+}
+
 /* ---- the limits and the switch ---- */
 const changing = ref(false);
 const save = (limits: AskLimitValues) =>
@@ -249,8 +301,18 @@ const goOn = () =>
           v-if="!isCopy"
           :messages="view.messages"
           :busy="settling"
+          :answered="answered"
           unsettled
           @settle="settle"
+        />
+        <AskAnswers
+          v-if="!isCopy"
+          :answers="view.answers"
+          :messages="view.messages"
+          :busy="answering"
+          waiting
+          @act="answer"
+          @remove="removeText"
         />
 
         <SettingsGroup
@@ -477,8 +539,18 @@ const goOn = () =>
 
         <AskMessages
           :messages="view.messages"
-          :busy="null"
+          :busy="settling"
+          :answered="answered"
           :unsettled="false"
+          @no-reminder="noReminder"
+        />
+        <AskAnswers
+          :answers="view.answers"
+          :messages="isCopy ? [] : view.messages"
+          :busy="answering"
+          :waiting="false"
+          @act="answer"
+          @remove="removeText"
         />
       </div>
     </StateBlock>

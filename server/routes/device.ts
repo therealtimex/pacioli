@@ -99,6 +99,10 @@ const STARTS: { [K in Start['kind']]: (b: Body) => Start } = {
     kept: text(b, 'kept'),
   }),
 };
+/** Issue 310: the answers their page showed; anything else counts as none. */
+const answersShown = ({ answersShown: shown }: Body): number[] | null =>
+  Array.isArray(shown) ? shown.filter((n) => Number.isInteger(n)) : null;
+
 function startOf(body: Body): Start {
   const kind = text(body, 'kind');
   if (!Object.prototype.hasOwnProperty.call(STARTS, kind))
@@ -230,7 +234,8 @@ function steps(
         const { id, status } = await finishDecision(
           here,
           params.ceremony,
-          body
+          body,
+          answersShown(body)
         );
         return plain({ id, status });
       },
