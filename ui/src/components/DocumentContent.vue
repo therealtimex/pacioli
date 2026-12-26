@@ -256,6 +256,8 @@ const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
       ...(r.params.percent ? { percent: num(r.params.percent) } : {}),
     }
   );
+/** Issue 258: beside its longer label the day would break at its hyphens. */
+const isInvoiceDate = (key: string) => key.startsWith('field.invoiceDate');
 /** Task ga1: a field that is a figure (kept whole, tnum). */
 const isFigure = (key: string) =>
   key.includes('Total') ||
@@ -291,7 +293,7 @@ const isFigure = (key: string) =>
             key === 'field.remark' ||
             key === 'field.returnReason' ||
             key === 'field.foreignRest',
-          'flex-wrap': isFigure(key),
+          'flex-wrap': isFigure(key) || isInvoiceDate(key),
           // A sentence: under its label on a phone (Product/UX, issue 295).
           'flex-col sm:flex-row': key === 'field.foreignRest',
         }"
@@ -310,6 +312,8 @@ const isFigure = (key: string) =>
           :class="
             isFigure(key)
               ? 'tnum whitespace-nowrap'
+              : isInvoiceDate(key)
+              ? 'whitespace-nowrap'
               : key === 'field.returnReason'
               ? 'whitespace-pre-line'
               : ''
