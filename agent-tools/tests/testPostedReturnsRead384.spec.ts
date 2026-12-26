@@ -53,10 +53,12 @@ async function reads(s: Shop, name: string) {
   // What the app keeps in memory goes by this.
   s.fyo.store.instanceId = `${s.fyo.store.instanceId}+`;
   s.fyo.doc.removeFromCache('SalesInvoice', name);
+  // The returns are dated today, which a run a year ahead puts in 2027 or
+  // later; the rows are this one's only, so the period can be as long.
   const { rows } = (await s.read('get_vat_invoice_list', {
     kind: 'sales',
     fromDate: '2026-12-01',
-    toDate: '2026-12-31',
+    toDate: '2099-12-31',
   })) as { rows: Any[] };
   const doc = (await s.doc('SalesInvoice', name)) as Invoice;
   const { entries } = (await doc.getPosting())!;
