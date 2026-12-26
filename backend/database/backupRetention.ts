@@ -31,10 +31,13 @@
  * - PACIOLI_BACKUP_KEEP raises the count (a value below 10 keeps 10); 0 or
  *   less turns pruning off.
  * - Each pruned file's name is logged.
+ * - A copy somebody moved out and put back stays for good (issue 373):
+ *   backupsPutBack.ts says how it is known.
  */
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
+import { findPutBack, rememberCopies } from './backupsPutBack';
 
 export const DEFAULT_KEEP = 10;
 export const KEEP_HOURS = 48;
@@ -96,10 +99,17 @@ export function keepCount(env: NodeJS.ProcessEnv = process.env): number | null {
 /**
  * Which backups the rule removes (nothing is deleted here). `written`: the
  * name of the backup just made, which stays whatever its time says.
+ * `putBack`: copies somebody put back: they stay, and no part of the rule
+ * counts them, so they can't push another one out.
  */
 export function backupsToPrune(
   names: string[],
-  options: { keep?: number | null; now?: Date; written?: string } = {}
+  options: {
+    keep?: number | null;
+    now?: Date;
+    written?: string;
+    putBack?: Set<string>;
+  } = {}
 ): string[] {
   const keep = options.keep === undefined ? DEFAULT_KEEP : options.keep;
   if (keep === null) return [];
@@ -109,7 +119,7 @@ export function backupsToPrune(
   for (const name of names) {
     const b = parseBackupName(name);
     // Later than now: it stays, and it doesn't count.
-    if (!b || b.at.getTime() > now) continue;
+    if (!b || b.at.getTime() > now || options.putBack?.has(name)) continue;
     const key = `${b.kind}\0${b.base}`;
     groups.set(key, [...(groups.get(key) ?? []), b]);
   }
@@ -188,20 +198,30 @@ export function pruneBackups(
     .readdirSync(folder, { withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => e.name);
+  const now = options.now ?? new Date();
+  const copies = names
+    .map(parseBackupName)
+    .filter((b): b is BackupFile => b !== null);
+  const putBack = findPutBack(
+    folder,
+    copies.filter((b) => b.name !== path.basename(written)),
+    now,
+    log
+  );
   const prune = backupsToPrune(names, {
+    putBack,
     keep: keepCount(options.env),
-    now: options.now,
+    now,
     written: path.basename(written),
   });
-  if (!prune.length) return [];
-  const fault = backupFault(written);
+  const fault = prune.length ? backupFault(written) : null;
   if (fault) {
     log(
       `[pacioli] no backup pruned: the new one, ${path.basename(
         written
       )}, failed its check: ${fault}`
     );
-    return [];
+    prune.length = 0;
   }
   const removed: string[] = [];
   for (const name of prune) {
@@ -215,5 +235,12 @@ export function pruneBackups(
       );
     }
   }
+  rememberCopies(
+    folder,
+    copies.map((b) => b.name).filter((n) => !removed.includes(n)),
+    putBack,
+    now,
+    log
+  );
   return removed;
 }

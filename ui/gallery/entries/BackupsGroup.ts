@@ -10,9 +10,11 @@ import { defineEntry } from '../types';
 const MB = 1024 * 1024;
 const backups = (
   automatic: [number, number],
-  other: [number, number]
+  other: [number, number],
+  folder = '/srv/sample/pacioli/backups'
 ): BackupsView => ({
   checkedAt: '2026-12-24T08:05:00.000Z',
+  folder,
   room: {
     automatic: { files: automatic[0], bytes: automatic[1] },
     other: { files: other[0], bytes: other[1] },
@@ -32,7 +34,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'BackupsGroup.vue',
   about:
-    'Settings’ Backups group (issue 362): how many copies Pacioli has made of this company file and how much room they take, then the same for the other files in that folder, which it never removes. To read only. When the folder can’t be checked it says so, with Try again, and never shows 0 instead.',
+    'Settings’ Backups group (issue 362): how many copies Pacioli has made of this company file and how much room they take, then the same for the other files in that folder, which it never removes; where the folder is, and how to name a copy that stays (issue 373). To read only. When the folder can’t be checked it says so, with Try again, and never shows 0 instead.',
   states: [
     {
       id: 'default',
@@ -52,7 +54,13 @@ export default defineEntry({
       label: 'Many large copies, in Polish',
       render: group(
         views({
-          backups: { backups: backups([1214, 48211 * MB], [2210, 903 * MB]) },
+          backups: {
+            backups: backups(
+              [1214, 48211 * MB],
+              [2210, 903 * MB],
+              `/srv/sample/${'long-folder-name/'.repeat(9)}backups`
+            ),
+          },
         }),
         'pl'
       ),
@@ -68,6 +76,16 @@ export default defineEntry({
       kind: 'error',
       label: 'It couldn’t be checked',
       render: group(refused(0, 'NETWORK', 'offline')),
+    },
+    {
+      id: 'unreadable',
+      kind: 'other',
+      label: 'The folder couldn’t be read',
+      render: group(
+        views({
+          backups: { backups: { ...backups([0, 0], [0, 0]), room: null } },
+        })
+      ),
     },
     {
       id: 'focus',

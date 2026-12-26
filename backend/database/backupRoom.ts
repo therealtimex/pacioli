@@ -5,7 +5,7 @@
  * - `automatic`: the copies Pacioli made of this company file and may prune
  *   (backupRetention.ts reads the same names).
  * - `other`: what else is in the folder, which Pacioli never removes: the
- *   owner's `manual-…` files, failed and unfinished copies, the kept source
+ *   owner's `manual-…` files, copies put back (issue 373), failed and unfinished copies, the kept source
  *   files. Not all of it is a copy of the books. A link counts as itself,
  *   never what it points to.
  *
@@ -19,6 +19,7 @@ import fs from 'fs';
 import path from 'path';
 import { backupBaseName } from './backup';
 import { parseBackupName } from './backupRetention';
+import { copiesPutBack } from './backupsPutBack';
 
 export interface FilesAndBytes {
   files: number;
@@ -60,15 +61,19 @@ function addAll(to: FilesAndBytes, folder: string) {
 }
 
 /** The company file's backups folder, or null for a company in memory. */
-function folderOf(dbPath: string | undefined): string | null {
+export function folderOf(dbPath: string | undefined): string | null {
   if (!dbPath || dbPath === ':memory:') return null;
   return path.join(path.dirname(dbPath), 'backups');
 }
 
 /** Whose copy it is: this file's, another file's, or none of Pacioli's. */
-function whose(e: fs.Dirent, dbPath: string): 'this' | 'another' | null {
+function whose(
+  e: fs.Dirent,
+  dbPath: string,
+  putBack: Set<string>
+): 'this' | 'another' | null {
   const b = e.isFile() ? parseBackupName(e.name) : null;
-  if (!b) return null;
+  if (!b || putBack.has(e.name)) return null;
   // The launcher names its copies by the file's whole name (local-app/
   // backup.js), the core without `.books` (backup.ts).
   const own =
@@ -85,8 +90,10 @@ export function automaticBackups(
   const folder = folderOf(dbPath);
   if (!folder || !dbPath) return null;
   const out = { files: 0, bytes: 0 };
+  const putBack = copiesPutBack(folder);
   for (const e of entries(folder))
-    if (whose(e, dbPath) === 'this') add(out, path.join(folder, e.name));
+    if (whose(e, dbPath, putBack) === 'this')
+      add(out, path.join(folder, e.name));
   return out;
 }
 
@@ -98,9 +105,10 @@ export function backupRoom(dbPath: string | undefined): BackupRoom | null {
     automatic: { files: 0, bytes: 0 },
     other: { files: 0, bytes: 0 },
   };
+  const putBack = copiesPutBack(folder);
   for (const e of entries(folder)) {
     const full = path.join(folder, e.name);
-    const owner = whose(e, dbPath);
+    const owner = whose(e, dbPath, putBack);
     if (owner === 'this') add(out.automatic, full);
     else if (owner === 'another') continue;
     else if (e.isDirectory()) addAll(out.other, full);

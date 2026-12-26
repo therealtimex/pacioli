@@ -4,7 +4,8 @@
  * backups this company file has and how much room they take (GET
  * /api/view/backups). Two figures: the copies Pacioli made, and the other
  * files in that folder, which it never removes. To read only: nothing to
- * restore or remove here. When the folder can't be checked the row says so,
+ * restore or remove here, but where the folder is and how to name a copy that
+ * stays (issue 373). When the folder can't be checked the row says so,
  * with Try again, and shows no figure: "0" would say there are none.
  */
 import { onMounted, ref } from 'vue';
@@ -21,11 +22,14 @@ import SettingsRow from './ui/SettingsRow.vue';
 const view = ref<BackupsView | null>(null);
 const checking = ref(false);
 const failed = ref(false);
+/** Said too when the folder couldn't be read. */
+const folder = ref<string | null>(null);
 
 async function read() {
   checking.value = true;
   try {
     const out = await api.view<{ backups?: BackupsView }>(token(), 'backups');
+    folder.value = out.backups?.folder ?? null;
     view.value = out.backups?.room ? out.backups : null;
   } catch {
     view.value = null;
@@ -84,6 +88,12 @@ const line = (key: string, x: { files: number; bytes: number }) => {
             t('settings.backups.failed')
           }}</span>
           <template v-else>{{ t('signin.checking') }}</template>
+          <span
+            v-if="folder"
+            class="block text-sm break-all"
+            data-test="backups-folder"
+            >{{ t('settings.backups.folder', { path: folder }) }}</span
+          >
         </span>
       </template>
       <template v-if="failed" #body>

@@ -2209,8 +2209,9 @@ export default language({
     'settings.backups.automatic': 'Kopie automatyczne: {count} · {size}',
     'settings.backups.otherFiles':
       'Inne pliki, których Pacioli nie usuwa: {count} · {size}',
+    'settings.backups.folder': 'Folder: {path}',
     'settings.backups.help':
-      'Nie wszystkie inne pliki są kopiami Twoich ksiąg.',
+      'Aby zachować kopię na stałe, zmień jej nazwę tak, by zaczynała się od „manual-”. Pacioli usuwa starsze kopie automatyczne, ale tych nigdy. Nie wszystkie inne pliki są kopiami Twoich ksiąg.',
     'settings.backups.checked': 'Sprawdzono: {when}',
     'settings.backups.failed': 'Nie udało się sprawdzić kopii zapasowych.',
     'settings.agentSet.notSet': 'Nie ustawiono: poproś swojego agenta',

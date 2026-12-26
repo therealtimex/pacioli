@@ -413,7 +413,11 @@ function wholeBackup(file: string) {
 }
 
 test('pruneBackups deletes only what the rule names, and logs each', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-retention-'));
+  const dir = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-retention-')),
+    'backups'
+  );
+  fs.mkdirSync(dir);
   const old = [...Array(12)].map((_, i) =>
     updateAt(new Date(Date.UTC(2024, 0, 28 - i * 100, 9)).toISOString())
   );
@@ -522,6 +526,9 @@ test('the core prunes right after its open-time backup, not before', async (t) =
     path.join(backups, `manual-${openName(400, 'company')}`),
     'mine'
   );
+
+  // They were there all the time, not put back (issue 373).
+  fs.unlinkSync(path.join(dir, 'backup-copies.json'));
 
   const before = fs.readdirSync(backups);
   await open();

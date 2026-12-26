@@ -2009,8 +2009,9 @@ export default language({
     'settings.backups.label': 'Tệp công ty này',
     'settings.backups.automatic': 'Bản sao tự động: {count} · {size}',
     'settings.backups.otherFiles': 'Tệp khác mà Pacioli không xóa: {count} · {size}',
+    'settings.backups.folder': 'Thư mục: {path}',
     'settings.backups.help':
-      'Các tệp khác không hẳn đều là bản sao sổ sách của bạn.',
+      'Để giữ hẳn một bản sao, hãy đổi tên để tên bắt đầu bằng “manual-”. Pacioli xóa các bản sao tự động cũ, nhưng không bao giờ xóa các bản đó. Các tệp khác không hẳn đều là bản sao sổ sách của bạn.',
     'settings.backups.checked': 'Kiểm tra lúc {when}',
     'settings.backups.failed': 'Không kiểm tra được các bản sao lưu.',
     'settings.agentSet.notSet': 'Chưa đặt: hãy nhờ agent của bạn',

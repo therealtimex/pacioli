@@ -113,6 +113,7 @@ test('issue 362: the view and the health check', async (t) => {
     { automatic: { files: 3, bytes: 1110 }, other: { files: 6, bytes: 54 } },
     'the same figures'
   );
+  t.equal(view.json.backups.folder, folder, 'and where they are (issue 373)');
   t.ok(
     Math.abs(Date.now() - Date.parse(view.json.backups.checkedAt)) < 60000,
     'with when it was checked'
@@ -136,6 +137,7 @@ test('issue 362: the view and the health check', async (t) => {
   const broken = await get('/api/view/backups', OWNER);
   t.equal(broken.status, 200, 'unreadable: the view still answers');
   t.equal(broken.json.backups.room, null, 'and gives no figure');
+  t.equal(broken.json.backups.folder, folder, 'but says where it looked');
   t.ok(broken.json.backups.checkedAt, 'only when it tried');
   const ill = await get('/api/health');
   t.equal(ill.status, 200, 'health stays healthy');

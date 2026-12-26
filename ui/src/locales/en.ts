@@ -2067,8 +2067,9 @@ export default language({
     'settings.backups.automatic': 'Automatic copies: {count} · {size}',
     'settings.backups.otherFiles':
       'Other files Pacioli does not remove: {count} · {size}',
+    'settings.backups.folder': 'Folder: {path}',
     'settings.backups.help':
-      'The other files are not all copies of your books.',
+      'To keep a copy for good, rename it so that its name starts with “manual-”. Pacioli removes older automatic copies, but never those. The other files are not all copies of your books.',
     'settings.backups.checked': 'Checked {when}',
     'settings.backups.failed': 'Couldn’t check backup copies.',
     'settings.agentSet.notSet': 'Not set: ask your agent',

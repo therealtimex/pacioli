@@ -23,6 +23,7 @@ type Any = any;
 const TOKEN = 'synthetic-owner-key';
 const VIEW: BackupsView = {
   checkedAt: '2026-12-24T08:05:00.000Z',
+  folder: '/sample/books/backups',
   room: {
     automatic: { files: 1234, bytes: 38.5 * 1024 * 1024 },
     other: { files: 2, bytes: 512 },
@@ -140,6 +141,16 @@ test('issue 362: the two figures and when, in three languages', async (t) => {
       want[lang][1]
     );
     t.ok(said(page, 'backups-checked')?.includes('08:05'), `${lang}: when`);
+    t.ok(
+      said(page, 'backups-folder')?.includes('/sample/books/backups'),
+      `${lang}: where (issue 373)`
+    );
+    const m = LANGUAGES.find((l) => l.code === lang)!.messages as Any;
+    t.ok(
+      m['settings.backups.help'].includes('“manual-”') ||
+        m['settings.backups.help'].includes('„manual-”'),
+      `${lang}: how to name a copy that stays`
+    );
     for (const id of [
       'backups-failed',
       'backups-again',
@@ -155,7 +166,7 @@ test('issue 362: it couldn’t be checked: said, no figure, Try again', async (t
   const m = LANGUAGES.find((l) => l.code === 'en')!.messages as Any;
   const { page, focus } = await mounted('en', [
     new ApiError(0, 'NETWORK', 'offline'),
-    { checkedAt: VIEW.checkedAt, room: null },
+    { checkedAt: VIEW.checkedAt, folder: VIEW.folder, room: null },
     VIEW,
   ]);
   const failed = (when: string) => {
@@ -164,8 +175,10 @@ test('issue 362: it couldn’t be checked: said, no figure, Try again', async (t
     t.notOk(page.one('backups-checked'), `${when}: no time`);
   };
   failed('offline');
+  t.notOk(page.one('backups-folder'), 'offline: no folder to name');
   await click(page, 'backups-again');
   failed('the folder can’t be read');
+  t.ok(page.one('backups-folder'), 'and the page says which');
   t.deepEqual(focus, ['#set-backups-again'], 'the focus stays on the button');
   await click(page, 'backups-again');
   t.ok(said(page, 'backups-automatic')?.includes('1,234'), 'the figures');

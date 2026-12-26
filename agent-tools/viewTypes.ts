@@ -4319,6 +4319,8 @@ export interface SettingsView {
 export interface BackupsView {
   /** When the folder was read (ISO, UTC). */
   checkedAt: string;
+  /** Issue 373: the folder's path; null for a company in memory. */
+  folder: string | null;
   /** Null: it couldn't be checked. */
   room: null | {
     /** Pacioli's copies of this company file; it prunes them itself. */
