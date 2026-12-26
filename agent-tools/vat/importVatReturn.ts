@@ -2,6 +2,10 @@
  * What the VAT return says of VAT on imports (issue 403). No figure of the
  * return changes by it:
  *
+ * No amount to add or take off is named before [43] is given as it was filed,
+ * unless it is of this period's own imports alone (`alone` in importVat.ts):
+ * else it hangs together with [22], and only [43] parts them.
+ *
  * - IMPORT_VAT_NOT_ON_RETURN: the VAT that belongs on this return and isn't in
  *   [24] and [25], and what customs hasn't been paid yet.
  * - IMPORT_VAT_IN_22: [22] comes from the books, so it holds such VAT that
@@ -82,6 +86,16 @@ const W: Record<string, Words> = {
     vi: 'Trước khi nộp tờ khai, hãy nhờ kế toán cộng số này vào [24] và [24a], phần được khấu trừ vào [25], và giá trị trên tờ khai hải quan vào [23] và [23a]. Bạn cần có chứng từ nộp thuế.',
     pl: 'Przed złożeniem deklaracji poproś księgowego o dodanie tej kwoty do pól [24] i [24a], części podlegającej odliczeniu do pola [25], a wartości ze zgłoszenia celnego do pól [23] i [23a]. Potrzebny jest dowód zapłaty.',
   },
+  ask43: {
+    en: 'VAT on imports (33312) is in the books and not on this return. How much to add or take off depends on [43] of the return you filed for the period before. Give it to your agent, also when it is 0 (it is 0 if you have never filed one); then Pacioli names the amount. Don’t file this return before that.',
+    vi: 'Sổ sách có thuế GTGT hàng nhập khẩu (33312) mà tờ khai này không có. Cần cộng thêm hay trừ đi bao nhiêu còn tùy chỉ tiêu [43] trên tờ khai bạn đã nộp cho kỳ trước. Hãy cho agent biết số đó, kể cả khi bằng 0 (nếu chưa từng nộp tờ khai nào thì là 0); khi đó Pacioli sẽ nêu số tiền. Đừng nộp tờ khai này trước khi làm việc đó.',
+    pl: 'W księgach jest VAT od importu (33312), którego nie ma w tej deklaracji. Ile trzeba dodać lub odjąć, zależy od pola [43] deklaracji złożonej za poprzedni okres. Podaj je agentowi, także gdy wynosi 0 (jeśli żadnej jeszcze nie złożono, to 0); wtedy Pacioli poda kwotę. Nie składaj tej deklaracji wcześniej.',
+  },
+  doubt: {
+    en: '{doubt} of VAT on imports was taken back in this period, and Pacioli took it off an import that customs isn’t paid for. If it was for one that is paid, have your accountant take it off this amount.',
+    vi: 'Trong kỳ này có {doubt} thuế GTGT hàng nhập khẩu được ghi giảm, và Pacioli đã trừ vào lô hàng chưa nộp thuế cho hải quan. Nếu khoản ghi giảm là của lô hàng đã nộp thuế, hãy nhờ kế toán trừ khỏi số tiền này.',
+    pl: 'W tym okresie wycofano {doubt} VAT od importu, a Pacioli odjęło to od importu, za który nie zapłacono urzędowi celnemu. Jeśli dotyczyło to importu już opłaconego, poproś księgowego o odjęcie tego od tej kwoty.',
+  },
   back: {
     en: '{amount} of VAT paid at customs (33312) was taken back in this period, and this return doesn’t have it. If it was added to an earlier return, have your accountant take it off [24], [24a] and [25] of this one.',
     vi: 'Trong kỳ này có {amount} thuế GTGT khâu nhập khẩu (33312) được ghi giảm, và tờ khai này không có số đó. Nếu số này đã được cộng vào một tờ khai trước, hãy nhờ kế toán trừ khỏi [24], [24a] và [25] của tờ khai này.',
@@ -108,9 +122,9 @@ const W: Record<string, Words> = {
     pl: 'Nie są znane kwoty w dongach dla {entries}, więc nie ma ich w tych kwotach. Zapisz kurs.',
   },
   in22: {
-    en: '[22] has {in22} of VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
-    vi: 'Chỉ tiêu [22] có {in22} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có ở chỉ tiêu [24].',
-    pl: 'Pole [22] zawiera {in22} VAT zapłaconego przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24].',
+    en: '[22] has VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
+    vi: 'Chỉ tiêu [22] có thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có ở chỉ tiêu [24].',
+    pl: 'Pole [22] zawiera VAT zapłacony przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24].',
   },
   cantTell: {
     en: '[22] can have VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24]. How much can’t be told, because Pacioli can’t work out its return for {period}.',
@@ -118,9 +132,9 @@ const W: Record<string, Words> = {
     pl: 'Pole [22] może zawierać VAT zapłacony przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24]. Nie da się ustalić ile, bo Pacioli nie może wyliczyć deklaracji za {period}.',
   },
   give43: {
-    en: 'Give your agent [43] of the last return you filed: that is the right [22].',
-    vi: 'Hãy cho agent biết chỉ tiêu [43] trên tờ khai đã nộp gần nhất: đó là số đúng cho chỉ tiêu [22].',
-    pl: 'Podaj agentowi pole [43] z ostatniej złożonej deklaracji: to jest właściwe [22].',
+    en: 'Give your agent [43] of the return you filed for the period before, also when it is 0 (it is 0 if you have never filed one): that is the right [22].',
+    vi: 'Hãy cho agent biết chỉ tiêu [43] trên tờ khai bạn đã nộp cho kỳ trước, kể cả khi bằng 0 (nếu chưa từng nộp tờ khai nào thì là 0): đó là số đúng cho chỉ tiêu [22].',
+    pl: 'Podaj agentowi pole [43] deklaracji złożonej za poprzedni okres, także gdy wynosi 0 (jeśli żadnej jeszcze nie złożono, to 0): to jest właściwe [22].',
   },
   inBooks: {
     en: 'The books have {all} of VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
@@ -138,9 +152,9 @@ const W: Record<string, Words> = {
     pl: 'Jeśli żadna złożona deklaracja nie ma tego VAT ani w polu [24], ani w polu [22], poproś księgowego o wpisanie części podlegającej odliczeniu, najwyżej {all}, w polu [38] deklaracji za okres, w którym to wykryto.',
   },
   tooSoon: {
-    en: '[22] has {early} of VAT on imports (33312) from earlier months that customs isn’t paid for by the books. It can’t be deducted yet: give [43] as it was filed.',
-    vi: 'Chỉ tiêu [22] có {early} thuế GTGT hàng nhập khẩu (33312) của các tháng trước mà theo sổ sách chưa được nộp. Số này chưa được khấu trừ: hãy cho agent biết [43] trên tờ khai đã nộp.',
-    pl: 'Pole [22] zawiera {early} VAT od importu (33312) z wcześniejszych miesięcy, którego według ksiąg nie zapłacono. Nie można go jeszcze odliczyć: podaj [43] ze złożonej deklaracji.',
+    en: '[22] has VAT on imports (33312) from earlier months that customs isn’t paid for by the books. It can’t be deducted yet.',
+    vi: 'Chỉ tiêu [22] có thuế GTGT hàng nhập khẩu (33312) của các tháng trước mà theo sổ sách chưa được nộp cho hải quan. Số này chưa được khấu trừ.',
+    pl: 'Pole [22] zawiera VAT od importu (33312) z wcześniejszych miesięcy, którego według ksiąg nie zapłacono urzędowi celnemu. Nie można go jeszcze odliczyć.',
   },
   onSupplier: {
     en: '{bill} has {vat} of VAT on imports (33312) in what you owe the supplier, and [23] is too high by it. Check it before you pay.',
@@ -180,6 +194,8 @@ export interface ReturnPeriod {
   given38: boolean;
   /** What [22] went down by for such VAT taken back in the period. */
   off22: Units;
+  /** [43] of the period before was given, so [22] isn't a guess. */
+  given43: boolean;
   /** Of such VAT booked before: what is in [22], and in no figure so far. */
   before: (vat: ImportVat) => Promise<BeforeReturn>;
 }
@@ -206,24 +222,25 @@ export async function importVatIssues(
       older.in22,
       inDong.sum(open.filter((x) => x.date < p.from))
     );
-    const inOlder = older.entries(
-      older.in22 > older.left ? older.in22 : older.left
-    );
-    const already = least(
-      older.in22 - early,
-      above(inDong.sum(now.filter((x) => inOlder.includes(x.entry))))
-    );
-    // [22] is without what was taken back, so that isn't taken off here too.
-    const backHere = above(-inDong.sum(now.filter((x) => x.amount < ZERO)));
-    const offIn22 = least(p.off22, backHere);
-    const amount = inDong.sum(now) - already + offIn22;
+    // An amount is right without [43] only if nothing before the period has a
+    // part in it: else [43] as filed comes first.
+    const asks43 = !p.given43 && !vat.alone(p.from, p.to);
+    const amount = inDong.sum(now);
     // What is taken back comes off once: here, and what this month's own can't
     // take, off what is left of before. The two together are never more than
     // what is paid at customs and still in the books.
     const left = least(
-      above(older.left - offIn22 - above(-amount)),
+      above(older.left - above(-amount)),
       above(inDong.sum(vat.deductible) - above(amount))
     );
+    // It can have been for an import that is paid (`careful`). Once customs'
+    // repayment is in the books, the amount is right.
+    const doubt = p.foreign
+      ? ZERO
+      : least(
+          above(amount - inDong.sum(vat.careful.deductible.filter(here))),
+          vat.notRepaid(p.from, p.to)
+        );
     const openHere = open.filter((x) => x.date >= p.from);
     const unpaid = inDong.sum(openHere);
     const names = [
@@ -233,7 +250,18 @@ export async function importVatIssues(
       ]),
     ].sort();
     const unknown = names.filter((x) => inDong.unknown.has(x));
-    if (amount !== ZERO || unpaid > ZERO || unknown.length) {
+    const said43 = asks43 && names.length > 0;
+    if (said43)
+      put('IMPORT_VAT_NOT_ON_RETURN', [{ words: W.ask43, amounts: {} }], {
+        entries: [
+          ...new Set([
+            ...names,
+            ...importVatIn(vat.booked, p.from, p.to).entries,
+          ]),
+        ].sort(),
+        asks43: true,
+      });
+    else if (amount !== ZERO || unpaid > ZERO || unknown.length) {
       const high = least(above(amount), above(p.v40));
       const booked = importVatIn(vat.booked, p.from, p.to).amount;
       const say: Said[] = [];
@@ -253,13 +281,10 @@ export async function importVatIssues(
         add(W.missing, { amount });
         if (high > ZERO) add(W.toPay, { high });
         if (amount > high) add(W.toCarry, { low: amount - high });
-        // [22] went down: what an earlier return had isn't added again.
-        if (p.off22 > ZERO) add(W.give43);
         add(W.add);
+        if (doubt > ZERO) add(W.doubt, { doubt });
       } else if (amount < ZERO) add(W.back, { amount: -amount });
       if (unpaid > ZERO) add(W.unpaid, { unpaid });
-      // Nothing of this month's makes up for it, so [22] has to be right.
-      if (p.off22 > ZERO && amount <= ZERO) add(W.give43);
       if (unknown.length) add(W.noRate, {}, { entries: unknown.join(', ') });
       // Compared in the books' currency, and said only where that is đồng.
       if (!p.foreign && booked !== ZERO && p.tie !== ZERO)
@@ -271,50 +296,41 @@ export async function importVatIssues(
         ...(unpaid > ZERO ? { unpaid: money(unpaid) } : {}),
       });
     }
-    const rest = older.in22 - early;
+    // [38] for what no return has: said only once [43] is given.
     const all = { all: money(left) };
-    const which = { period: older.unknown ?? '' };
-    // [38] for what no return has: also when [43] is given, as without it
-    // nothing would say that the VAT is still to be deducted.
-    const later =
-      left <= ZERO
-        ? []
-        : older.unknown
-        ? [{ words: W.whether, amounts: {} }]
-        : [{ words: W.in38, amounts: all }];
-    const say: Said[] = p.from22
-      ? [
-          ...(early > ZERO
-            ? [{ words: W.tooSoon, amounts: { early: money(early) } }]
-            : []),
-          ...(rest <= ZERO
-            ? []
-            : [
-                older.unknown
-                  ? { words: W.cantTell, amounts: {}, names: which }
-                  : { words: W.in22, amounts: { in22: money(rest) } },
-                { words: W.give43, amounts: {} },
-                ...later,
-              ]),
-        ]
-      : p.given38 || !later.length
-      ? []
-      : [
-          ...(older.unknown ? [] : [{ words: W.inBooks, amounts: all }]),
-          ...later,
-        ];
+    const say: Said[] = [];
+    const add = (words: Words, amounts = {}, names?: Said['names']) =>
+      say.push({ words, amounts, ...(names ? { names } : {}) });
+    if (p.given43) {
+      if (!p.given38 && left > ZERO)
+        if (older.unknown) add(W.whether);
+        else {
+          add(W.inBooks, all);
+          add(W.in38, all);
+        }
+    } else if (p.from22) {
+      if (older.in22 > ZERO) {
+        if (older.in22 <= early) add(W.tooSoon);
+        else if (older.unknown) add(W.cantTell, {}, { period: older.unknown });
+        else add(W.in22);
+        // Asked for once: the period's own imports can have asked already.
+        if (!said43) add(W.give43);
+      }
+    } else if (!p.given38 && left > ZERO && !said43) add(W.ask43);
     if (say.length)
       put('IMPORT_VAT_IN_22', say, {
         entries: older.entries(older.in22 > left ? older.in22 : left),
+        ...(p.given43 ? {} : { asks43: true }),
         // At the most, not known: so not given as if it were.
         ...(older.unknown
           ? { cannotTell: older.unknown }
-          : {
-              in22: money(older.in22),
+          : p.given43
+          ? {
               amount: money(
                 left + inDong.sum(open.filter((x) => x.date < p.from))
               ),
-            }),
+            }
+          : {}),
       });
   }
   const bills = await billsOnSupplier(fyo, p.from, p.to);

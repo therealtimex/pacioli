@@ -82,6 +82,14 @@ export interface ImportVat {
   unpaidOn(day: string): ImportVatPart[];
   /** The same two, where what is taken back had been paid (issue 403). */
   careful: Pick<ImportVat, 'deductible' | 'unpaidOn'>;
+  /**
+   * Whether what can be deducted in a period is of its own imports alone, so
+   * that nothing filed before changes it: 33312 was 0 the day before, and in
+   * it nothing was taken back, nor paid back by customs.
+   */
+  alone(from: string, to: string): boolean;
+  /** Taken back in a period, and customs' repayment isn't in the books. */
+  notRepaid(from: string, to: string): Units;
 }
 
 interface Move {
@@ -289,7 +297,27 @@ export async function importVatOf(
           date: moves.find((m) => m.name === x.entry)?.date ?? day,
         })),
   });
-  return { booked, ...by(false), careful: by(true) };
+  const alone = (from: string, to: string) =>
+    rows.filter((r) => r.date < from).reduce((n, r) => n + r.net, ZERO) ===
+      ZERO &&
+    !moves.some(
+      (m) =>
+        (m.kind === 'back' || m.kind === 'refund') &&
+        m.date >= from &&
+        m.date <= to
+    );
+  const backLessRepaid = (from: string, to: string) =>
+    moves
+      .filter((m) => m.date >= from && m.date <= to)
+      .reduce(
+        (n, { kind, amount }) =>
+          kind === 'back' ? n + amount : kind === 'refund' ? n - amount : n,
+        ZERO
+      );
+  // The money can have come in before the entry that takes the VAT back.
+  const notRepaid = (from: string, to: string) =>
+    above(least(backLessRepaid(from, to), backLessRepaid('', to)));
+  return { booked, ...by(false), careful: by(true), alone, notRepaid };
 }
 
 /** Whether a line of the bill has a tax that puts it on the supplier. */

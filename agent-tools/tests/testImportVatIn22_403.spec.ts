@@ -45,30 +45,49 @@ const pay = (c: Company, date: string, vat: number) =>
 const own = (c: Company, date: string, vat: number) =>
   c.buy([[vat * 10, 1, '6422']], date);
 
-/** [22], [40] and [43]; what is said of [22]; and what isn't on the return. */
+/**
+ * [22], [40] and [43]; what is said of [22]; and what isn't on the return.
+ * Without [43] given no amount is named where it can depend on it
+ * (testImportVatAsk43): `38` and `missing` are what [43] = 0 gives then.
+ */
 async function read(c: Company, period: string, more: Any = {}) {
-  const r = (
-    await invokeAgentTool(c.fyo, 'get_vat_return', { period, ...more })
-  ).result as Any;
-  const of = (code: string) => r.issues.find((i: Any) => i.code === code);
-  const [in22, off] = ['IMPORT_VAT_IN_22', 'IMPORT_VAT_NOT_ON_RETURN'].map(of);
+  const run = async (args: Any) => {
+    const r = (await invokeAgentTool(c.fyo, 'get_vat_return', args))
+      .result as Any;
+    const of = (code: string) => r.issues.find((i: Any) => i.code === code);
+    return {
+      r,
+      in22: of('IMPORT_VAT_IN_22'),
+      off: of('IMPORT_VAT_NOT_ON_RETURN'),
+    };
+  };
+  const { r, in22, off } = await run({ period, ...more });
+  const given =
+    in22?.asks43 || off?.asks43
+      ? await run({ period, carriedForwardIn: '0', ...more })
+      : null;
   const said = [
-    [/^\[22\] has (\d+)\.00 of VAT paid at customs/, 'has'],
-    [/Give your agent \[43\] of the last return you filed/, '43'],
+    [/^\[22\] has VAT paid at customs/, 'has'],
+    [/^\[22\] has VAT on imports .* customs isn’t paid for/, 'soon'],
+    [/Give your agent \[43\] of the return you filed/, '43'],
     [/^The books have (\d+)\.00 of VAT paid at customs/, 'books'],
     [/neither in \[24\] nor in \[22\].* (\d+)\.00 at most, in \[38\]/, '38'],
   ] as [RegExp, string][];
+  const words = (issue: Any, which = said) =>
+    which.flatMap(([re, name]) => {
+      const m = issue && re.exec(issue.message);
+      return m ? [m[1] ? `${name} ${Number(m[1]) / M}` : name] : [];
+    });
+  const names = given ? given.off : off;
   return {
     figures: ['22', '40', '43'].map(
       (id) => Number(r.indicators.find((i: Any) => i.id === id).value) / M
     ),
-    in22: in22
-      ? said.flatMap(([words, name]) => {
-          const m = words.exec(in22.message);
-          return m ? [m[1] ? `${name} ${Number(m[1]) / M}` : name] : [];
-        })
-      : [],
-    missing: off ? Number(off.amount) / M : 0,
+    in22: [
+      ...words(in22),
+      ...(in22 && given ? words(given.in22, said.slice(-1)) : []),
+    ],
+    missing: names ? Number(names.amount) / M : 0,
   };
 }
 
@@ -86,7 +105,7 @@ test('403: a later [22] after months that were paid as shown', async (t) => {
   await pay(c, '2026-10-18', 60);
   let r = await read(c, '2026-11');
   t.deepEqual(r.figures, [13, 57, 0], 'the figures stay the books’');
-  t.deepEqual(r.in22, ['has 13', '43', '38 33'], '13 is in it, 33 to deduct');
+  t.deepEqual(r.in22, ['has', '43', '38 33'], '13 is in it, 33 to deduct');
   // The second half stays, or nothing would say 33 any more.
   r = await read(c, '2026-11', { carriedForwardIn: '0' });
   t.deepEqual(
@@ -112,10 +131,10 @@ test('403: a return that was filed with it in [22] used it up', async (t) => {
   await c.sell(70, '2026-11-05');
   const oct = await read(c, '2026-10');
   t.deepEqual(oct.figures, [33, 0, 13]);
-  t.deepEqual(oct.in22, ['has 33', '43', '38 33']);
+  t.deepEqual(oct.in22, ['has', '43', '38 33']);
   const nov = await read(c, '2026-11');
   t.deepEqual(nov.figures, [13, 57, 0]);
-  t.deepEqual(nov.in22, ['has 13', '43', '38 13'], 'October took 20 of it');
+  t.deepEqual(nov.in22, ['has', '43', '38 13'], 'October took 20 of it');
   await closeAll();
   t.end();
 });
@@ -155,18 +174,18 @@ test('403: a car over the limit beside it, its entry posted or not', async (t) =
     await own(c, '2026-09-20', 50);
     const r = await read(c, '2026-10');
     t.equal(r.figures[0], 83, `${who}: 50 of its own, and 33`);
-    t.deepEqual(r.in22, ['has 33', '43', '38 33'], `${who}: the 33 is named`);
+    t.deepEqual(r.in22, ['has', '43', '38 33'], `${who}: the 33 is named`);
   }
   await closeAll();
   t.end();
 });
 
-test('403: what the notice names, less what [22] went down by', async (t) => {
+test('403: what is taken back comes off once, whatever [22] went down by', async (t) => {
   // September books 12 and takes back August's 10: always 2 between them.
-  for (const [credit, i22, missing] of [
-    [40, 30, 12],
-    [4, 0, 6],
-    [0, 0, 2],
+  for (const [credit, i22] of [
+    [40, 30],
+    [4, 0],
+    [0, 0],
   ]) {
     const c = await company(MONTHLY);
     await customs(c, '2026-08-10', 10);
@@ -177,7 +196,7 @@ test('403: what the notice names, less what [22] went down by', async (t) => {
     const r = await read(c, '2026-09');
     t.deepEqual(
       [r.figures[0], r.missing, r.in22],
-      [i22, missing, []],
+      [i22, 2, []],
       `a credit of ${credit}`
     );
     const given = await read(c, '2026-09', {
@@ -273,7 +292,7 @@ test('403: a part taken back in its own month: the next [22] has all of the rest
   t.deepEqual(r.figures, [60, 50, 0]);
   // 60 less the credit of 20. But only 30 are paid and still in the books: 40
   // would be too much if August was filed with its own credit of 30.
-  t.deepEqual(r.in22, ['has 40', '43', '38 30'], 'the lower of the two');
+  t.deepEqual(r.in22, ['has', '43', '38 30'], 'the lower of the two');
   await closeAll();
   t.end();
 });
@@ -296,10 +315,20 @@ test('403: what a month takes back comes off [38] once', async (t) => {
     await customs(c, '2026-08-12', 33);
     await pay(c, '2026-09-15', 40);
     await back(c, '2026-10-05', of);
-    const some = left ? [`has ${left}`, '43', `38 ${left}`] : [];
+    // [43] is asked for once, beside what is taken back.
+    const some = (...ask: string[]) =>
+      left ? ['has', ...ask, `38 ${left}`] : [];
     const given = left ? [`books ${left}`, `38 ${left}`] : [];
-    t.deepEqual(await seen(c, '2026-10'), [some, 0, given, -of], `${of} back`);
-    t.deepEqual(await seen(c, '2026-11'), [some, 0, given, 0], 'and after it');
+    t.deepEqual(
+      await seen(c, '2026-10'),
+      [some(), -of, given, -of],
+      `${of} back`
+    );
+    t.deepEqual(
+      await seen(c, '2026-11'),
+      [some('43'), 0, given, 0],
+      'and after it'
+    );
   }
   // 44 were never paid at customs: they were not in what can be deducted.
   let c = await company(MONTHLY);
@@ -311,7 +340,7 @@ test('403: what a month takes back comes off [38] once', async (t) => {
     ['33312', -44],
   ]);
   await back(c, '2026-10-05', 44);
-  const all = [['has 26', '43', '38 26'], 0, ['books 26', '38 26'], 0];
+  const all = [['has', '43', '38 26'], 0, ['books 26', '38 26'], 0];
   t.deepEqual(await seen(c, '2026-10'), all, 'an unpaid one: the 26 stay');
   t.deepEqual(await seen(c, '2026-11'), all);
   // What is paid in September is September's own, whichever import it pays.
@@ -351,7 +380,7 @@ test('403: of what is taken back only what no return had comes off', async (t) =
   const given = { carriedForwardIn: '0' };
   t.deepEqual((await read(c, '2026-11', given)).in22, ['books 20', '38 20']);
   await back(c, '2026-11-05', 10);
-  t.deepEqual((await read(c, '2026-11')).in22, ['has 10', '43', '38 10']);
+  t.deepEqual((await read(c, '2026-11')).in22, ['has', '38 10']);
   await back(c, '2026-11-06', 10);
   const nov = await read(c, '2026-11', given);
   t.deepEqual([nov.in22, nov.missing], [[], -20], 'the 33 are not offered');
@@ -427,9 +456,9 @@ test('403: taken off a credit that never had it: give [43]', async (t) => {
       })
     ).result as Any;
     const i = r.issues.find((x: Any) => x.code === 'IMPORT_VAT_NOT_ON_RETURN');
-    return [i.unpaid, /that is the right \[22\]/.test(i.message)];
+    return [i.unpaid, /depends on \[43\] of the return/.test(i.message)];
   };
-  t.deepEqual(await said(), ['30000000.00', true], '[22] is 20, not 30');
+  t.deepEqual(await said(), [undefined, true], '[22] is 20, not 30');
   t.deepEqual(
     await said({ carriedForwardIn: String(30 * M) }),
     ['30000000.00', false],
@@ -473,7 +502,7 @@ test('403: what a month took back was not in its return', async (t) => {
     await customs(c, '2026-10-20', 20);
     const r = await read(c, '2026-11');
     t.deepEqual(r.figures, [left, 0, left], `${paid} paid`);
-    t.deepEqual(r.in22, [`has ${left}`, '43', `38 ${left}`], `${paid} paid`);
+    t.deepEqual(r.in22, ['has', '43', `38 ${left}`], `${paid} paid`);
   }
   await closeAll();
   t.end();
@@ -606,6 +635,8 @@ test('403: a period without a return', async (t) => {
         deductible: [part],
         unpaidOn: () => [],
         careful: { deductible: [part], unpaidOn: () => [] },
+        alone: () => true,
+        notRepaid: () => x(0),
       },
       {
         periods: ['07', '08', '09'].map((m) => ({
@@ -669,6 +700,7 @@ test('403: what is said then, and when [22] went down', async (t) => {
       v40: x(0),
       tie: x(0),
       from22: true,
+      given43: false,
       given38: false,
       off22: x(0),
       before: () =>
@@ -683,23 +715,30 @@ test('403: what is said then, and when [22] went down', async (t) => {
     open,
     /can’t work out its return for 2026-09\. Give your agent \[43\]/
   );
-  t.match(open, /What none of them has belongs in \[38\]/);
+  t.doesNotMatch(open, /\[38\]/, 'not before it is given');
   const [issue] = await said({});
   t.equal(issue.cannotTell, '2026-09');
   t.doesNotMatch(JSON.stringify(issue), /33000000/, 'no amount anywhere');
-  t.match(await say({ from22: false }), ask, '[43] given: that alone');
-  t.equal(await say({ from22: false, given38: true }), '', 'and [38]: nothing');
+  t.match(
+    await say({ from22: false, given43: true }),
+    ask,
+    '[43] given: that alone'
+  );
+  t.equal(
+    await say({ from22: false, given43: true, given38: true }),
+    '',
+    'and [38]: nothing'
+  );
   await customs(c, '2026-09-10', 12);
   const off = async () =>
     (
       (await invokeAgentTool(c.fyo, 'get_vat_return', { period: '2026-09' }))
         .result as Any
     ).issues.find((i: Any) => i.code === 'IMPORT_VAT_NOT_ON_RETURN').message;
-  const both =
-    /that is the right \[22\]\..*have your accountant add it to \[24\]/;
-  t.doesNotMatch(await off(), both, 'nothing taken back');
+  const asks = /depends on \[43\] of the return you filed/;
+  t.doesNotMatch(await off(), asks, 'nothing taken back');
   await back(c, '2026-09-20', 33);
-  t.match(await off(), both, 'taken back: [43] first, then what to add');
+  t.match(await off(), asks, 'taken back: [43] first');
   await closeAll();
   t.end();
 });

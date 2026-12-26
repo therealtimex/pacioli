@@ -714,27 +714,16 @@ export const VAT_RETURN_IMPORTS: VatReturn = {
       message: '',
       entries: ['JV-1019'],
       say: [
-        customs(
-          {
-            en: '[22] has {in22} of VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
-            vi: 'Chỉ tiêu [22] có {in22} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có ở chỉ tiêu [24].',
-            pl: 'Pole [22] zawiera {in22} VAT zapłaconego przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24].',
-          },
-          { in22: '1200000.00' }
-        ),
         customs({
-          en: 'Give your agent [43] of the last return you filed: that is the right [22].',
-          vi: 'Hãy cho agent biết chỉ tiêu [43] trên tờ khai đã nộp gần nhất: đó là số đúng cho chỉ tiêu [22].',
-          pl: 'Podaj agentowi pole [43] z ostatniej złożonej deklaracji: to jest właściwe [22].',
+          en: '[22] has VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
+          vi: 'Chỉ tiêu [22] có thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có ở chỉ tiêu [24].',
+          pl: 'Pole [22] zawiera VAT zapłacony przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24].',
         }),
-        customs(
-          {
-            en: 'If no return you filed has this VAT, neither in [24] nor in [22], ask your accountant to put what of it can be deducted, {all} at most, in [38] of the return for the month or quarter in which you found that out.',
-            vi: 'Nếu không có tờ khai nào đã nộp ghi số thuế này, ở chỉ tiêu [24] hay [22], hãy nhờ kế toán ghi phần được khấu trừ, nhiều nhất là {all}, vào chỉ tiêu [38] của tờ khai cho kỳ phát hiện ra việc này.',
-            pl: 'Jeśli żadna złożona deklaracja nie ma tego VAT ani w polu [24], ani w polu [22], poproś księgowego o wpisanie części podlegającej odliczeniu, najwyżej {all}, w polu [38] deklaracji za okres, w którym to wykryto.',
-          },
-          { all: '3300000.00' }
-        ),
+        customs({
+          en: 'Give your agent [43] of the return you filed for the period before, also when it is 0 (it is 0 if you have never filed one): that is the right [22].',
+          vi: 'Hãy cho agent biết chỉ tiêu [43] trên tờ khai bạn đã nộp cho kỳ trước, kể cả khi bằng 0 (nếu chưa từng nộp tờ khai nào thì là 0): đó là số đúng cho chỉ tiêu [22].',
+          pl: 'Podaj agentowi pole [43] deklaracji złożonej za poprzedni okres, także gdy wynosi 0 (jeśli żadnej jeszcze nie złożono, to 0): to jest właściwe [22].',
+        }),
       ],
     },
     {
