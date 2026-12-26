@@ -550,6 +550,79 @@ test('310 answers: a batch stops as a whole', async (t) => {
   t.end();
 });
 
+test('310 answers: the document changed too, so nobody is asked to post as approved', async (t) => {
+  const redo = async (name: string, quantity: string) => {
+    const doc = await companyFyo()!.doc.getDoc('SalesInvoice', name);
+    await (doc.items as Any[])[0].set('quantity', Number(quantity));
+    await doc.sync();
+  };
+  for (const batch of [false, true]) {
+    const label = batch ? 'approved in a batch' : 'approved alone';
+    const name = await linked(await draft());
+    const asked = async () =>
+      batch
+        ? ((
+            await made('request_batch_approval', {
+              documents: [{ schemaName: 'SalesInvoice', name }],
+            })
+          ).batch.id as string)
+        : requested(name);
+    t.equal((await decide(await asked())).status, 200, label);
+    const valid = await post(name);
+    const { toldReplies } = valid.json.details;
+    t.ok(toldReplies.length, 'only the answer: it asks');
+    t.match(valid.json.error, /the approval stays valid/);
+
+    await redo(name, '2');
+    const both = await post(name);
+    t.deepEqual(
+      [both.status, both.json.code, both.json.details],
+      [
+        409,
+        'ANSWER_SINCE_APPROVAL',
+        {
+          documents: [
+            {
+              ...{ schemaName: 'SalesInvoice', name, answers: toldReplies },
+              approvalStale: true,
+            },
+          ],
+        },
+      ],
+      'the answer and the change: no numbers to post with'
+    );
+    t.match(both.json.error, /can't post it any more, whatever the owner says/);
+    t.match(
+      both.json.error,
+      /Tell the owner what .* ask for its approval again/
+    );
+    t.doesNotMatch(both.json.error, /stays valid|toldReplies|post as approved/);
+    t.equal((await post(name, toldReplies)).json.code, 'APPROVAL_STALE');
+
+    const again = await asked();
+    t.equal(
+      (await decide(again, [])).json.details?.reason,
+      'ANSWERS_NOT_SHOWN',
+      'its page has to show the answer'
+    );
+    t.equal((await decide(again, toldReplies)).status, 200);
+    const done = await post(name);
+    t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  }
+
+  // The earlier approval is out of date, a later one isn't: the yes counts.
+  const two = await linked(await draft());
+  t.equal((await decide(await requested(two))).status, 200);
+  await redo(two, '3');
+  t.equal((await decide(await requested(two))).status, 200);
+  const stop = await post(two);
+  t.match(stop.json.error, /the approval stays valid/, 'one still covers it');
+  t.notOk(stop.json.details.documents[0].approvalStale);
+  const { toldReplies } = stop.json.details;
+  t.equal((await post(two, toldReplies)).status, 200, 'told, and it posts');
+  t.end();
+});
+
 test('310 answers: what the owner keeps for themselves', async (t) => {
   const fyo = companyFyo()!;
   const name = await linked(await draft());

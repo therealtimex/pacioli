@@ -212,11 +212,17 @@ async function keepShown(
 
 /* ---- before the agent posts ---- */
 
+export interface OpenApprovals {
+  ids: string[];
+  /** None of them covers the document as it is now: none can post it. */
+  stale?: boolean;
+}
+
 /**
  * The approvals that could post it now, alone or in a batch: approved, not
  * used, and for the document as it is. All of them must have shown an answer.
  */
-async function openApprovals(fyo: Fyo, doc: Doc): Promise<string[]> {
+async function openApprovals(fyo: Fyo, doc: Doc): Promise<OpenApprovals> {
   const { schemaName, name } = doc as DocumentRef;
   const singles = (
     await listApprovalRecords(fyo, { schemaName, name, action: 'submit' })
@@ -232,8 +238,11 @@ async function openApprovals(fyo: Fyo, doc: Doc): Promise<string[]> {
   }
   const now = approvalContent(doc, 'submit');
   const current = all.filter((a) => contentMatches(a.of, now));
-  // If none is current the gate refuses, and says why.
-  return (current.length ? current : all).map((a) => a.id);
+  // If none is current the gate refuses, and says why. The answer is told
+  // first all the same, but never as if the owner's yes could post it.
+  return current.length
+    ? { ids: current.map((a) => a.id) }
+    : { ids: all.map((a) => a.id), stale: all.length > 0 };
 }
 
 /**
@@ -259,12 +268,15 @@ export async function assertAnswersKnown(
   fyo: Fyo,
   documents: DocumentRef[],
   told: number[] | null | undefined,
-  approvals: (d: DocumentRef) => Promise<string[]>
+  approvals: (d: DocumentRef) => Promise<OpenApprovals>
 ): Promise<void> {
   const kept = documents.length ? await readKept(fyo) : null;
   if (!kept?.answers.length) return;
-  const unknown: (DocumentRef & { answers: number[]; takenBack?: number[] })[] =
-    [];
+  const unknown: (DocumentRef & {
+    answers: number[];
+    takenBack?: number[];
+    approvalStale?: true;
+  })[] = [];
   const beside = answersOf(kept, documents);
   for (const d of documents) {
     const answers = beside.get(keyOf(d)) ?? [];
@@ -272,7 +284,7 @@ export async function assertAnswersKnown(
       (r) => !answers.includes(r) && takenBack(r, d)
     );
     if (!answers.length && !others.length) continue;
-    const ids = await approvals(d);
+    const { ids, stale } = await approvals(d);
     const numbers = (all: Beside[]) =>
       all.map((r) => r.replyNumber).filter((n) => !told?.includes(n));
     const unseen = numbers(
@@ -286,6 +298,7 @@ export async function assertAnswersKnown(
         ...{ schemaName: d.schemaName, name: d.name },
         answers: [...unseen, ...back],
         ...(back.length ? { takenBack: back } : {}),
+        ...(stale ? { approvalStale: true as const } : {}),
       });
   }
   if (!unknown.length) return;
@@ -303,6 +316,14 @@ export async function assertAnswersKnown(
         : '',
     ].join('');
   });
+  if (unknown.every((u) => u.approvalStale))
+    throw new AgentToolError(
+      'ANSWER_SINCE_APPROVAL',
+      `${why.join(
+        '; '
+      )}. Nothing was posted, and that approval can't post it any more, whatever the owner says to the answer: it doesn't cover the document as it is now (changed since, or approved before an update that covers more of it). Tell the owner what the answer says, word for word (list_questions has it). One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”. If they want the draft changed, change it first. Then ask for its approval again (request_approval): the owner decides there, with the answers that belong to it on the page.`,
+      { documents: unknown }
+    );
   throw new AgentToolError(
     'ANSWER_SINCE_APPROVAL',
     `${why.join(

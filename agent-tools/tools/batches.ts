@@ -257,7 +257,7 @@ export const submitBatchTool: WriteTool = {
       async (documents) => {
         // Issue 310: an answer that whoever approved the batch wasn't shown.
         await assertAnswersKnown(ctx.fyo, documents, input.toldReplies, () =>
-          Promise.resolve([batch!.id])
+          Promise.resolve({ ids: [batch!.id] })
         );
         await call.attach(AGENT_APPROVAL_BATCH, input.batchId);
       }
