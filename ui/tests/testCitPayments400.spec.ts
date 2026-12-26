@@ -356,3 +356,33 @@ test('issue 400: on a phone each amount stands under its own name', async (t) =>
     page.unmount();
   }
 });
+
+test('issue 400: the link on an entry asks the page for the choice', async (t) => {
+  const entry = row({ side: 'debit', reason: 'contractors' });
+  for (const [books, cit] of [
+    ['đồng', CIT_2026_SHORT],
+    ['dollars', { ...CIT_USD_QUARTERS, ledger: CIT_USD_LEDGER }],
+  ] as [string, typeof CIT_2026_SHORT][]) {
+    let asked = 0;
+    const page = await mountPage(
+      path.resolve(__dirname, '../src/components/CitQuartersSheet.vue'),
+      {
+        props: {
+          cit: { ...cit, ledger: { ...cit.ledger, differences: [entry] } },
+          fctSection: true,
+          onChoosePayments: () => asked++,
+        },
+      }
+    );
+    const links = allNodes(page.root).filter(
+      (n) => n.props['data-test'] === 'cit-row-choose'
+    );
+    t.equal(links.length, 1, `books in ${books}: one link`);
+    for (const link of links) {
+      const click = [link.props.onClick].flat()[0] as (e: unknown) => void;
+      click({ type: 'click', preventDefault: () => undefined });
+    }
+    t.equal(asked, 1, 'a click asks once');
+    page.unmount();
+  }
+});
