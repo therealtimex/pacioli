@@ -7223,7 +7223,7 @@ export default language({
     'asking.honest':
       'Pacioli never sends anything. Your agent sends the message, and these limits hold for an agent that keeps to its instructions. An agent with a channel of its own can write to anybody without asking Pacioli.',
     'asking.oldAgents':
-      'If your agent was set up before this version of Pacioli, its instructions still forbid it to write to anybody. Update BOOKS.md and DELEGATE.md in its workspace.',
+      'If your agent was set up before this version of Pacioli, its instructions still forbid it to write to anybody. Update BOOKS.md, DELEGATE.md and HEARTBEAT.md in its workspace.',
     'asking.nobodyYet':
       'Approve a person first. Then you can turn on questions here.',
     'asking.start':

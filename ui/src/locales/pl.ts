@@ -7579,7 +7579,7 @@ export default language({
     'asking.honest':
       'Pacioli nigdy niczego nie wysyła. Wiadomość wysyła Twój agent, a te limity działają u agenta, który trzyma się instrukcji. Agent z własnym kanałem może pisać do każdego bez pytania Pacioli.',
     'asking.oldAgents':
-      'Jeśli agenta skonfigurowano przed tą wersją Pacioli, jego instrukcje nadal zabraniają mu pisać do kogokolwiek. Zaktualizuj BOOKS.md i DELEGATE.md w jego obszarze roboczym.',
+      'Jeśli agenta skonfigurowano przed tą wersją Pacioli, jego instrukcje nadal zabraniają mu pisać do kogokolwiek. Zaktualizuj BOOKS.md, DELEGATE.md i HEARTBEAT.md w jego obszarze roboczym.',
     'asking.nobodyYet':
       'Najpierw zatwierdź osobę. Potem włączysz tu pytania.',
     'asking.start':

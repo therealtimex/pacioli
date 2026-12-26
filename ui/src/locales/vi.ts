@@ -7078,7 +7078,7 @@ export default language({
     'asking.honest':
       'Pacioli không bao giờ gửi gì. Trợ lý của bạn gửi tin nhắn, và các giới hạn này có hiệu lực với trợ lý làm đúng hướng dẫn. Trợ lý có kênh nhắn tin riêng có thể viết cho bất kỳ ai mà không hỏi Pacioli.',
     'asking.oldAgents':
-      'Nếu trợ lý của bạn được thiết lập trước phiên bản Pacioli này, hướng dẫn của trợ lý vẫn cấm viết cho người khác. Hãy cập nhật BOOKS.md và DELEGATE.md trong không gian làm việc của trợ lý.',
+      'Nếu trợ lý của bạn được thiết lập trước phiên bản Pacioli này, hướng dẫn của trợ lý vẫn cấm viết cho người khác. Hãy cập nhật BOOKS.md, DELEGATE.md và HEARTBEAT.md trong không gian làm việc của trợ lý.',
     'asking.nobodyYet':
       'Hãy duyệt một người trước. Sau đó bạn có thể bật hỏi tại đây.',
     'asking.start':

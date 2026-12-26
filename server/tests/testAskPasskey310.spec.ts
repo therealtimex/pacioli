@@ -202,12 +202,6 @@ test('310 passkey: what loosens waits, what refuses more does not', async (t) =>
 });
 
 test('310 passkey: only “it wasn’t sent” waits', async (t) => {
-  const { limits } = await view();
-  const always = {
-    ...{ from: '00:00', to: '23:59', weekdays: [1, 2, 3, 4, 5, 6, 7] },
-    ...{ perDay: 9, perPerson: 9, daysOff: [] },
-  };
-  await confirmed(t, 'start', { limits: { ...limits, ...always } });
   const [{ id }] = (await view()).people;
   // As the agent leaves it when it doesn't know.
   const givenOut = async (number: number) => {
