@@ -11,6 +11,9 @@
  *   Change (S4-3); wider, they're a full-width line under its row.
  * - Other suppliers: the likeliest first, ten and "Show all" (S3-4), each
  *   saying why it's listed (S4-1).
+ * - issue 382: whether the contract prices goods and services separately:
+ *   what the owner said, or that their bills have imported goods and nobody
+ *   has. The owner answers in place (FctGoodsQuestion).
  * - From the VAT return or the contractor tax return
  *   (`?party=&from=vat-return|contractor-return&period=`): the owner
  *   gets the form open on the first undecided term, whoever that page
@@ -19,7 +22,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -46,6 +49,7 @@ import Button from '../components/ui/Button.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
+import FctGoodsQuestion from '../components/FctGoodsQuestion.vue';
 import FctTermsForm from '../components/FctTermsForm.vue';
 import WholeText from '../components/WholeText.vue';
 
@@ -121,8 +125,25 @@ const kindNote = (c: FctContractor) =>
     ? t('fctTerms.note.reinsurance')
     : t('fctTerms.note.kind');
 const kindWarns = (c: FctContractor) => !c.terms.securitiesKind;
+/** issue 382: the answer, or that one is needed. */
+const goodsNote = (c: FctContractor) => {
+  const g = c.goods;
+  if (!g) return '';
+  const said =
+    g.apart === true
+      ? t('fctGoods.note.yes')
+      : g.apart === false
+      ? t('fctGoods.note.no')
+      : g.unanswered
+      ? t('fctGoods.note.ask')
+      : '';
+  return [said, g.bills ? tn('fctGoods.note.bills', g.bills) : '']
+    .filter(Boolean)
+    .join(' ');
+};
+const goodsWarns = (c: FctContractor) => !!c.goods?.unanswered;
 const noted = (c: FctContractor) =>
-  !!(undecidedNote(c) || kindNote(c) || changedWords(c));
+  !!(undecidedNote(c) || kindNote(c) || goodsNote(c) || changedWords(c));
 function changedWords(c: FctContractor) {
   const l = c.lastChange;
   if (!l) return '';
@@ -215,6 +236,31 @@ async function saved(out: {
   await forgetParty();
   if (out.changed) await readAgain();
   await focus(`${P}-notice`);
+}
+/* ---- issue 382: goods and services priced separately ---- */
+const goodsOpener = (party: string) => partId('goods', party);
+function startGoods(party: string) {
+  notice.value = '';
+  opener = goodsOpener(party);
+  open.value = `goods:${party}`;
+}
+async function goodsSaved(out: {
+  party: string;
+  changed: boolean;
+  actionId: string | null;
+}) {
+  open.value = null;
+  notice.value = out.changed
+    ? t('fctGoods.saved', { party: out.party, id: out.actionId ?? '' })
+    : t('fctTerms.saved.nothing');
+  if (out.changed) await readAgain();
+  await focus(`${P}-notice`);
+}
+/** Closed; some answers can be saved already, so the page is read again. */
+async function goodsCancelled(saved: boolean) {
+  open.value = null;
+  if (saved) await readAgain();
+  await focus(opener);
 }
 async function readAgain() {
   await view.load({ keep: true });
@@ -424,6 +470,16 @@ const columns = computed(() => (owner.value ? 6 : 5));
                       >
                         {{ kindNote(c) }}
                       </p>
+                      <p
+                        v-if="goodsNote(c)"
+                        :class="
+                          goodsWarns(c)
+                            ? 'text-status-warn-fg'
+                            : 'text-text-muted'
+                        "
+                      >
+                        {{ goodsNote(c) }}
+                      </p>
                       <p v-if="changedWords(c)" class="text-text-muted">
                         <WholeText :text="changedWords(c)" />
                       </p>
@@ -438,6 +494,27 @@ const columns = computed(() => (owner.value ? 6 : 5));
                       :data-test="`ctax-change-${c.party}`"
                       @click="start('row', c.party)"
                       >{{ t('fctTerms.change') }}</Button
+                    >
+                    <Button
+                      v-if="owner && c.goods"
+                      :id="partId('goods', c.party)"
+                      variant="outline"
+                      size="sm"
+                      class="mt-2"
+                      :aria-label="
+                        t(
+                          goodsWarns(c)
+                            ? 'fctGoods.answerFor'
+                            : 'fctGoods.openFor',
+                          { party: c.party }
+                        )
+                      "
+                      :disabled="!!open"
+                      :data-test="`ctax-goods-${c.party}`"
+                      @click="startGoods(c.party)"
+                      >{{
+                        t(goodsWarns(c) ? 'fctGoods.answer' : 'fctGoods.open')
+                      }}</Button
                     >
                   </td>
                 </tr>
@@ -458,9 +535,30 @@ const columns = computed(() => (owner.value ? 6 : 5));
                     >
                       {{ kindNote(c) }}
                     </p>
+                    <p
+                      v-if="goodsNote(c)"
+                      :class="
+                        goodsWarns(c)
+                          ? 'text-status-warn-fg'
+                          : 'text-text-muted'
+                      "
+                      :data-test="`ctax-goods-note-${c.party}`"
+                    >
+                      {{ goodsNote(c) }}
+                    </p>
                     <p v-if="changedWords(c)" class="text-text-muted">
                       <WholeText :text="changedWords(c)" />
                     </p>
+                  </td>
+                </tr>
+                <tr v-if="isOpen('goods', c.party)">
+                  <td :colspan="columns">
+                    <FctGoodsQuestion
+                      :contractor="c"
+                      :id-base="`${P}-form`"
+                      @saved="goodsSaved"
+                      @cancel="goodsCancelled"
+                    />
                   </td>
                 </tr>
                 <tr v-if="isOpen('row', c.party)">

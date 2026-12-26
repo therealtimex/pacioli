@@ -1211,6 +1211,8 @@ export interface ApprovalView extends RulesView {
   billedAgain?: BilledAgainView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
+  /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
+  fctGoods?: FctGoodsNoteView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /** Issue 265: a sale that counts with a member. Display only. */
@@ -1626,6 +1628,28 @@ export interface CashCostView {
   /** What the agent is told; the page has the owner's words. */
   note: string;
 }
+
+/** Issue 382: agent-tools/fct/fctDraftNote.ts. Display only. */
+export type FctGoodsNoteView = {
+  party: string;
+  /** The purchase invoice it pays. */
+  bill: string;
+  /** The tax this draft withholds, in the company's currency. */
+  drafted: string;
+  /** The agent's words. */
+  message: string;
+} & (
+  | {
+      /** One drafted now would withhold `now`. */
+      kind: 'changed';
+      now: string;
+    }
+  | {
+      /** Nobody has answered; with a yes the tax is `less` lower. */
+      kind: 'ask';
+      less: string;
+    }
+);
 
 /** Issue 364: agent-tools/goodsBackNote.ts. Display only. */
 export interface GoodsBackView {
@@ -2425,6 +2449,8 @@ export interface BatchView extends RulesView {
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
+  /** Issue 382: as fctGoods, by journal entry. Display only. */
+  fctGoods?: ({ name: string } & FctGoodsNoteView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;

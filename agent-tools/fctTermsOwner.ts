@@ -43,6 +43,7 @@ import {
   rateOn,
 } from './tools/fctReturn';
 import { accountKinds } from './tools/taxLedger';
+import { GoodsState, goodsStates } from './fct/goodsView';
 
 export const SET_FCT_TERMS_ACTION = 'set_party_foreign_contractor';
 const PREFIX = 'foreignContractorTerms.';
@@ -167,6 +168,8 @@ export interface FctContractorView {
   /** YYYY-MM, oldest first: months whose returns these terms decide. */
   returnMonths: string[];
   lastChange: FctTermsLastChange | null;
+  /** Issue 382: goods and services priced separately, or not. */
+  goods: GoodsState;
 }
 
 export interface ForeignContractorsView {
@@ -378,6 +381,12 @@ export async function foreignContractorsView(
   const changes = viewer
     ? new Map<string, FctTermsLastChange>()
     : await lastChanges(fyo);
+  const goods = await goodsStates(
+    fyo,
+    parties
+      .filter((p) => fctDefaultsOf(p).foreignContractor)
+      .map((p) => String(p.name))
+  );
   const monthsOf = (party: string) =>
     [...(settled.get(party)?.months ?? [])].sort();
 
@@ -398,6 +407,7 @@ export async function foreignContractorsView(
         notDecided: undecidedTerms(terms),
         returnMonths: monthsOf(party),
         lastChange: changes.get(party) ?? null,
+        goods: goods.get(party)!,
       });
       continue;
     }

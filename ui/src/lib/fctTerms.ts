@@ -6,6 +6,7 @@
  */
 import { ApiError } from './api';
 import { pack } from '../locales';
+import type { GoodsState } from './fctGoods';
 
 export type UndecidedTerm =
   | 'vatGroup'
@@ -42,6 +43,8 @@ export interface FctContractor {
     byOwner: boolean;
     reason: string | null;
   } | null;
+  /** issue 382: goods and services priced separately, or not. */
+  goods?: GoodsState;
 }
 export interface FctOther {
   party: string;

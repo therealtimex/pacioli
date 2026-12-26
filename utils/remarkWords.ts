@@ -333,6 +333,8 @@ export const REMARK_WORDS = {
       withheld: (base: string, vat: string, cit: string, paid: string) =>
         `${base} trừ thuế nhà thầu khấu trừ (GTGT ${vat}, TNDN ${cit}), thực trả ${paid}`,
       inFull: (paid: string) => `trả đủ ${paid}`,
+      goods: (amount: string, cit: number) =>
+        `Trong đó ${amount} là tiền hàng hóa có giá riêng: không chịu GTGT, TNDN ${cit}%`,
       exchange: (
         rate: string,
         book: string,
@@ -358,6 +360,8 @@ export const REMARK_WORDS = {
       withheld: (base: string, vat: string, cit: string, paid: string) =>
         `${base} pomniejszone o podatek u źródła zagranicznego kontrahenta (VAT ${vat}, CIT ${cit}), zapłacono ${paid}`,
       inFull: (paid: string) => `zapłacono w całości ${paid}`,
+      goods: (amount: string, cit: number) =>
+        `Z tego ${amount} to towary z osobną ceną: bez VAT, CIT ${cit}%`,
       exchange: (
         rate: string,
         book: string,

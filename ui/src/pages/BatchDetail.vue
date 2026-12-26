@@ -113,6 +113,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
+import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
@@ -1349,6 +1350,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.goodsBacks?.length"
             :notes="batch.goodsBacks"
           />
+          <!-- Issue 382: a foreign contractor's tax on goods. -->
+          <FctGoodsNotice
+            v-if="batch.fctGoods?.length"
+            :notes="batch.fctGoods"
+            :currency="companyCurrency"
+          />
           <!-- Issue 384: as the single approval's. -->
           <ReturnNotice
             v-if="batch.returnNotes?.length"
@@ -2087,6 +2094,18 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('returnNote.title')"
               :text="t('returnNote.above')"
               target="return-note-heading"
+            />
+            <!-- Issue 382: the tax on this payment may be too high. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.fctGoods?.length
+              "
+              :title="t('fctGoods.draft.title')"
+              :text="t('fctGoods.draft.above')"
+              target="fct-goods-heading"
             />
             <!-- Issue 298: as issue 326's, VAT on contractors' bills. -->
             <NoticeAbove

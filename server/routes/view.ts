@@ -134,6 +134,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'fct-return': '/api/view/fct-return',
   // #111 (task vn11).
   'foreign-contractors': '/api/view/foreign-contractors',
+  'contractor-goods': '/api/view/contractor-goods',
   'related-parties': '/api/view/related-parties',
   'related-party-year': '/api/view/related-party-year',
   'vnd-rates': '/api/view/vnd-rates',

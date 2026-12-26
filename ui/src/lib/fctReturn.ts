@@ -98,6 +98,18 @@ export interface FctLinkQuestion {
   party: string;
   entries: FctLinkEntry[];
 }
+/** Columns (5) to (14) of the form, a row of it. */
+export interface FctColumns {
+  '5': string;
+  '7': string;
+  '8': number;
+  '9': string;
+  '10': string;
+  '11': number;
+  '12': string;
+  '13': string;
+  '14': string;
+}
 export interface FctReturnContractor {
   party: string;
   movement: boolean;
@@ -106,17 +118,9 @@ export interface FctReturnContractor {
   /** With the line that takes in reinsurance only; null: not decided. */
   securitiesKind?: SecuritiesKind | null;
   priceIncludesTax: boolean;
-  columns: {
-    '5': string;
-    '7': string;
-    '8': number;
-    '9': string;
-    '10': string;
-    '11': number;
-    '12': string;
-    '13': string;
-    '14': string;
-  };
+  columns: FctColumns;
+  /** issue 382: goods with prices of their own; `columns` is the services. */
+  goods?: { columns: FctColumns };
   payments: FctPayment[];
   withholdings: FctWithholding[];
   ledger: {
@@ -222,6 +226,7 @@ export interface FctReturn {
     }[];
   };
   vatCut?: string;
+  issues?: { code: string; parties?: string[]; entries?: string[] }[];
 }
 
 /* ---- the month ---- */
@@ -315,17 +320,44 @@ export function changedSince(
   return out;
 }
 
+/** Two amounts of the form: whole đồng, so a number holds them. */
+const added = (a: string, b?: string) =>
+  b === undefined ? a : (Number(a) + Number(b)).toFixed(2);
+
+/** A row of the form: services and goods apart, or (null) all in one. */
+export interface FctFormRow {
+  part: 'services' | 'goods' | null;
+  columns: FctColumns;
+}
+/** issue 382: a contractor's rows of the form: services, then goods. */
+export const rowsOf = (c: FctReturnContractor): FctFormRow[] => [
+  { part: c.goods ? 'services' : null, columns: c.columns },
+  ...(c.goods ? [{ part: 'goods' as const, columns: c.goods.columns }] : []),
+];
+/** Why goods weren't split, though the owner said they have own prices. */
+export const GOODS_ISSUES = [
+  'FCT_GOODS_NO_BILL',
+  'FCT_GOODS_TWO_BILLS',
+  'FCT_GOODS_UNSPLIT_RATE',
+] as const;
+export const goodsIssues = (r: FctReturn) =>
+  (r.issues ?? []).filter((i) =>
+    (GOODS_ISSUES as readonly string[]).includes(i.code)
+  );
+
 /** What the books should show and what they do, in the books' currency. */
 export function tieLines(c: FctReturnContractor, currency: string) {
   return {
     currency: c.ledger.currency ?? currency,
     vat: {
       books: c.ledger.vat,
-      expected: c.ledger.expectedVat ?? c.columns['9'],
+      expected:
+        c.ledger.expectedVat ?? added(c.columns['9'], c.goods?.columns['9']),
     },
     cit: {
       books: c.ledger.cit,
-      expected: c.ledger.expectedCit ?? c.columns['13'],
+      expected:
+        c.ledger.expectedCit ?? added(c.columns['13'], c.goods?.columns['13']),
     },
   };
 }

@@ -548,6 +548,7 @@ test('when the tax isn’t drafted: the payment alone, and why', async (t) => {
     party: ALPHA,
     date: '2025-06-15',
     settled: parseUnits('1000000')!,
+    pays: { bill: docs.alpha ?? '', amount: parseUnits('1000000')! },
     cashAccount: acc('1121-02'),
     cashCurrency: null,
   });

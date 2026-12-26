@@ -75,6 +75,8 @@ import { addDays, afterWeekend } from 'regional/vnTaxDeadlines';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
 import { fctVndDocuments } from '../fct/vndFigures';
+import { GOODS_APART_RATES, partTax } from '../fct/goodsApart';
+import { GoodsPaid, goodsOfLines, goodsPaid } from '../fct/goodsPaid';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { vndToBooks, unitDecimals } from '../payroll/vndPosting';
 import {
@@ -87,6 +89,7 @@ import {
 import {
   declaredByMonth,
   docKey,
+  GoodsApart,
   savedDeclareByMonth,
   savedTaxLinks,
   TaxLink,
@@ -338,6 +341,13 @@ const DECIDED = [
   'treatyCitReliefPercent',
 ] as const;
 
+/** What the taxes on a payment also go by, once decided. */
+interface FctDecided {
+  priceIncludesTax: boolean;
+  treatyCitReliefPercent: number;
+}
+export const UNSPLIT_LINE = 'servicesWithGoodsUnsplit';
+
 const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 /** #111 P4: the Party form's labels (Product/UX R1). */
 const FIELD_WORDS: Record<typeof DECIDED[number], string> = {
@@ -357,7 +367,7 @@ export const grossUp = (v: Units, percent: number) =>
   roundHalfAwayFromZero((v * 1_000_000n) / ppm(100 - percent));
 const WHOLE_DONG = parseUnits('1')!;
 /** Down to whole đồng (a share of a shared entry; v2). */
-const wholeDown = (v: Units) => v - (v % WHOLE_DONG);
+export const wholeDown = (v: Units) => v - (v % WHOLE_DONG);
 
 interface Ale {
   account: string;
@@ -485,7 +495,7 @@ export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, `payment.linkQuestion` per contractor the entries that can be linked, each with the payments saving accepts (`choices`, this payment first) and its `linkedTo`, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. The VAT return reads no link: a moved entry’s VAT stays on 01/GTGT in the month withheld (`vatStaysIn` on its `taxLinks` row, null when it withholds no VAT), and FCT_LINK_MOVED says the two returns show that VAT in different months. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE; `taxLinks.stale`, its `why` and `reason`). Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, `payment.linkQuestion` per contractor the entries that can be linked, each with the payments saving accepts (`choices`, this payment first) and its `linkedTo`, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. The VAT return reads no link: a moved entry’s VAT stays on 01/GTGT in the month withheld (`vatStaysIn` on its `taxLinks` row, null when it withholds no VAT), and FCT_LINK_MOVED says the two returns show that VAT in different months. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE; `taxLinks.stale`, its `why` and `reason`). Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). A contractor whose goods and services have prices of their own (the owner’s answer, never a guess) has two rows: `columns` are then the services at the saved rates, and `goods.columns` the goods at VAT 0% and CIT 1%; each payment is split by the bill it names (`goods` on its row). What can’t be split is taxed in full at the services’ rates and named: what a payment, or a part of one, pays without naming a bill (FCT_GOODS_NO_BILL), one linked to tax for another bill (FCT_GOODS_TWO_BILLS), the CIT line for unsplit values (FCT_GOODS_UNSPLIT_RATE). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
   run: (ctx, args: Args) => readFctReturn(ctx, args),
 };
@@ -495,6 +505,7 @@ export const getFctReturnTool: ReadTool = {
  * the VAT withheld for each contractor whatever form declares their tax.
  * `contractorsAt`: the parties' marks and terms, in place of those stored now;
  * the VAT return's alone, to say what it was on an earlier day (issue 298).
+ * `goodsAnswers`: the same for goods priced separately (issue 382).
  */
 export async function readFctReturn(
   ctx: ToolContext,
@@ -502,7 +513,12 @@ export async function readFctReturn(
   {
     allForms = false,
     contractorsAt,
-  }: { allForms?: boolean; contractorsAt?: FctTerms } = {}
+    goodsAnswers,
+  }: {
+    allForms?: boolean;
+    contractorsAt?: FctTerms;
+    goodsAnswers?: GoodsApart[];
+  } = {}
 ): Promise<unknown> {
   const { fyo } = ctx;
   await requireVietnam(fyo, 'The foreign contractor tax return 01/NTNN', true);
@@ -878,7 +894,46 @@ export async function readFctReturn(
     bookVat: Units;
     bookCit: Units;
     rated: { settled: Units; paid: Units; rate: string }[];
+    /** Issue 382: of `settled` and `paid`, for goods with prices of their own. */
+    goodsSettled: Units;
+    goodsPaid: Units;
+    /** Its documents that name no bill, or not for all of it. */
+    noBill: string[];
+    /** Its documents linked to one that names another bill. */
+    twoBills: string[];
   }
+  // Issue 382: null when the owner said it for nobody here.
+  const priced = await goodsPaid(fyo, new Set(named.keys()), goodsAnswers);
+  // One rate for goods and services together: the opposite of that answer.
+  const isSplit = (party: string) =>
+    !!priced?.parties.has(party) && named.get(party)?.citLine !== UNSPLIT_LINE;
+  /** What of a document's amount for a party is for goods, of its payable. */
+  const goodsOf = (
+    g: GoodsPaid | undefined,
+    rows: Ale[],
+    party: string,
+    amount: Units,
+    /** Beside other parties, its amount has no exchange difference in it. */
+    shared: boolean
+  ) => {
+    if (!g) return { goods: ZERO, rest: true };
+    const lines =
+      g.entry?.lines ??
+      rows
+        .filter((r) => r.party === party)
+        .map((r) => ({
+          account: r.account,
+          debit: u(r.debit) - u(r.credit),
+          foreign: u(r.foreignDebit) - u(r.foreignCredit),
+        }));
+    const { goods, rest } = goodsOfLines(
+      g,
+      lines.filter((l) => payables.has(l.account)),
+      amount,
+      shared ? ZERO : g.entry?.exchange
+    );
+    return { goods: wholeDown(goods), rest };
+  };
   /** What these documents pay and withhold, by party. */
   const collect = (entries: [string, { date: string; rows: Ale[] }][]) => {
     const seen = new Map<string, Seen>();
@@ -893,6 +948,10 @@ export async function readFctReturn(
         bookVat: ZERO,
         bookCit: ZERO,
         rated: [],
+        goodsSettled: ZERO,
+        goodsPaid: ZERO,
+        noBill: [],
+        twoBills: [],
       };
       seen.set(party, s0);
       return s0;
@@ -1019,6 +1078,23 @@ export async function readFctReturn(
           ...(shared ? { shared: true } : {}),
         };
         const s0 = at(party);
+        const g = isSplit(party)
+          ? priced?.byDocument
+              .get(`${ref.referenceType}\u0000${ref.referenceName}`)
+              ?.get(party)
+          : undefined;
+        const { goods: goodsSettled, rest } = goodsOf(
+          g,
+          original.rows,
+          party,
+          settled,
+          shared
+        );
+        const goodsMoney = goodsOf(g, original.rows, party, paid, shared).goods;
+        if (isSplit(party) && (money_ > ZERO || vat > ZERO || citC > ZERO)) {
+          if (g?.conflict) s0.twoBills.push(String(ref.referenceName));
+          else if (rest) s0.noBill.push(String(ref.referenceName));
+        }
         if (converted) {
           s0.bookVat += booksShare(bookNet(vatAccounts), 'vat');
           s0.bookCit += booksShare(bookNet(citAccounts), 'cit');
@@ -1028,14 +1104,27 @@ export async function readFctReturn(
         if (money_ > ZERO) {
           s0.paid += paid;
           s0.settled += settled;
+          s0.goodsPaid += goodsMoney;
+          s0.goodsSettled += goodsSettled;
           s0.payments.push({
             ...row,
             paid: money(paid),
+            ...(goodsSettled > ZERO
+              ? {
+                  goods: {
+                    settled: money(goodsSettled),
+                    paid: money(goodsMoney),
+                  },
+                }
+              : {}),
             dueOn: dueOf(doc.date),
           });
         }
         if (vat > ZERO || citC > ZERO) {
-          if (money_ <= ZERO) s0.settled += settled;
+          if (money_ <= ZERO) {
+            s0.settled += settled;
+            s0.goodsSettled += goodsSettled;
+          }
           s0.vatLedger += vatShare;
           s0.citLedger += citShare;
           // vn11: an entry the owner linked to its payment says so, and
@@ -1111,6 +1200,23 @@ export async function readFctReturn(
     );
   const isLinked = (d: Record<string, unknown>) =>
     linkOf.has(`${String(d.schemaName)}\u0000${String(d.name)}`);
+  /** The taxes on what is paid, with those on the goods in it, if any. */
+  const taxes = (
+    c: FctDecided,
+    rates: { vat: number; cit: number },
+    whole: Units,
+    ofGoods: Units
+  ) => {
+    const services = partTax(whole - ofGoods, rates, c);
+    const goods =
+      ofGoods > ZERO ? partTax(ofGoods, GOODS_APART_RATES, c) : null;
+    return {
+      services,
+      goods,
+      vat: services.vat + (goods?.vat ?? ZERO),
+      cit: services.cit + (goods?.cit ?? ZERO),
+    };
+  };
   const taxOfPayment = (
     c: Contractor,
     all: Seen,
@@ -1125,7 +1231,9 @@ export async function readFctReturn(
     const vatPercent = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!.percent;
     const citPercent = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!.percent;
     const relief = c.treatyCitReliefPercent!;
-    const noTax = vatPercent === 0 && (citPercent === 0 || relief === 100);
+    const noTax =
+      vatPercent === 0 &&
+      (relief === 100 || (citPercent === 0 && all.goodsSettled === ZERO));
     // What an entry holds against its own payment's tax. On foreign books,
     // to the rounding of one amount in the books' currency.
     const holds = (
@@ -1133,12 +1241,16 @@ export async function readFctReturn(
     ): 'exact' | 'more' | 'less' | 'noPayment' => {
       const paidHere = all.payments.find((x) => sameDoc(x, d));
       if (!paidHere) return 'noPayment';
-      const of = c.priceIncludesTax
-        ? u(paidHere.settled)
-        : grossUp(u(paidHere.paid), vatPercent + citPercent);
-      const gross = pct(of, citPercent);
-      const vat = pct(of, vatPercent);
-      const cit = gross - pct(gross, relief);
+      const { vat, cit } = taxes(
+        c as FctDecided,
+        { vat: vatPercent, cit: citPercent },
+        u(c.priceIncludesTax ? paidHere.settled : paidHere.paid),
+        u(
+          (paidHere.goods as Record<string, string> | undefined)?.[
+            c.priceIncludesTax ? 'settled' : 'paid'
+          ]
+        )
+      );
       const rate = vnd?.get(`${String(d.schemaName)}\u0000${String(d.name)}`);
       const slack = rate
         ? u(rate.source.rate) / 10n ** BigInt(unitDecimals(fyo))
@@ -1229,6 +1341,9 @@ export async function readFctReturn(
   const unlinked: Record<string, unknown>[] = [];
   const notRecorded: { party: string; entries: string[] }[] = [];
   const differs: string[] = [];
+  /** Of those, more is withheld than is due with the owner's answer. */
+  const tooMuch: string[] = [];
+  const rounded: string[] = [];
   let t9 = ZERO;
   let t12 = ZERO;
   let t13 = ZERO;
@@ -1247,6 +1362,10 @@ export async function readFctReturn(
       bookVat: ZERO,
       bookCit: ZERO,
       rated: [],
+      goodsSettled: ZERO,
+      goodsPaid: ZERO,
+      noBill: [],
+      twoBills: [],
     };
     const eitherKind = c.citLine === SECURITIES_LINE;
     if (!allForms && eitherKind && c.securitiesKind === 'reinsurance') {
@@ -1278,13 +1397,17 @@ export async function readFctReturn(
     }
     const vatRate = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!;
     const citRate = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!;
-    const base = c.priceIncludesTax
-      ? s0.settled
-      : grossUp(s0.paid, vatRate.percent + citRate.percent);
-    const vat = pct(base, vatRate.percent);
-    const citGross = pct(base, citRate.percent);
-    const relief = pct(citGross, c.treatyCitReliefPercent!);
-    const citNet = citGross - relief;
+    const {
+      services,
+      goods,
+      vat,
+      cit: citNet,
+    } = taxes(
+      c as FctDecided,
+      { vat: vatRate.percent, cit: citRate.percent },
+      c.priceIncludesTax ? s0.settled : s0.paid,
+      c.priceIncludesTax ? s0.goodsSettled : s0.goodsPaid
+    );
     const actualVat = foreignBooks ? s0.bookVat : s0.vatLedger;
     const actualCit = foreignBooks ? s0.bookCit : s0.citLedger;
     // Reconcile the exact monthly form amount. Rounding a tax for each
@@ -1369,7 +1492,14 @@ export async function readFctReturn(
     // them with the books.
     const compared = ties || !apart;
     t9 += vat;
-    t12 += relief;
+    // Column 5, what they got: less each part's own tax where that is what was
+    // withheld, else by the part's proportion of the payment.
+    const goodsGot = !goods
+      ? ZERO
+      : c.priceIncludesTax && s0.paid === s0.settled - vat - citNet
+      ? s0.goodsSettled - goods.vat - goods.cit
+      : s0.goodsPaid;
+    t12 += services.relief + (goods?.relief ?? ZERO);
     t13 += citNet;
     if (eitherKind && !c.securitiesKind && movement)
       maybeReinsurers.push(c.party);
@@ -1388,6 +1518,27 @@ export async function readFctReturn(
           }`
         );
       differs.push(`${c.party}: ${parts.join(', ')}`);
+      // Issue 382: a yes after the payment, unless it's only that each entry's
+      // taxes are rounded for themselves: two of the smallest amounts for
+      // each, and for the month.
+      if (goods) {
+        const entries = new Set(
+          [...s0.payments, ...s0.withholdings].map(
+            (d) => `${String(d.schemaName)}\u0000${String(d.name)}`
+          )
+        ).size;
+        const step =
+          parseUnits('1')! /
+          (foreignBooks ? 10n ** BigInt(unitDecimals(fyo)) : 1n);
+        const rounding = step * 2n * BigInt(entries + 1);
+        const [vatOver, citOver] = [
+          actualVat - expectedVat,
+          actualCit - expectedCit,
+        ];
+        if (vatOver > rounding || citOver > rounding) tooMuch.push(c.party);
+        else if (vatOver >= -rounding && citOver >= -rounding)
+          rounded.push(c.party);
+      }
     }
     contractors.push({
       party: c.party,
@@ -1402,16 +1553,35 @@ export async function readFctReturn(
         ? null
         : `net / (1 − ${vatRate.percent}% − ${citRate.percent}%)`,
       columns: {
-        '5': money(s0.paid),
-        '7': money(base),
+        '5': money(s0.paid - goodsGot),
+        '7': money(services.base),
         '8': vatRate.percent,
-        '9': money(vat),
-        '10': money(base),
+        '9': money(services.vat),
+        '10': money(services.base),
         '11': citRate.percent,
-        '12': money(relief),
-        '13': money(citNet),
-        '14': money(vat + citNet),
+        '12': money(services.relief),
+        '13': money(services.cit),
+        '14': money(services.vat + services.cit),
       },
+      // Issue 382: goods with prices of their own, a second row of the form.
+      ...(goods
+        ? {
+            goods: {
+              columns: {
+                '5': money(goodsGot),
+                '7': money(goods.base),
+                '8': GOODS_APART_RATES.vat,
+                '9': money(goods.vat),
+                '10': money(goods.base),
+                '11': GOODS_APART_RATES.cit,
+                '12': money(goods.relief),
+                '13': money(goods.cit),
+                '14': money(goods.vat + goods.cit),
+              },
+              citRate: rateOn(FCT_CIT_RATES.goods, p.fromDate)!,
+            },
+          }
+        : {}),
       vatRate,
       citRate,
       payments,
@@ -1562,6 +1732,42 @@ export async function readFctReturn(
         })
         .join(' '),
     });
+  const withGoods = [...seen].filter(([party]) => named.has(party));
+  const noBill = withGoods.filter(([, x]) => x.noBill.length);
+  if (noBill.length)
+    out.push({
+      code: 'FCT_GOODS_NO_BILL',
+      parties: noBill.map(([party]) => party),
+      entries: noBill.flatMap(([, x]) => x.noBill),
+      message: `The owner said that goods and services have prices of their own, but these entries name no bill, or name one for a part only. What names none is taxed in full at the rates for services: ${noBill
+        .map(([party, x]) => `${x.noBill.join(', ')} (${party})`)
+        .join(
+          '; '
+        )}. A payment is split by the bill it names; an entry with only the tax can also be linked to its payment, on the payment's page.`,
+    });
+  const twoBills = withGoods.filter(([, x]) => x.twoBills.length);
+  if (twoBills.length)
+    out.push({
+      code: 'FCT_GOODS_TWO_BILLS',
+      parties: twoBills.map(([party]) => party),
+      entries: twoBills.flatMap(([, x]) => x.twoBills),
+      message: `A payment and the tax linked to it name different bills, so neither is split into goods and services, and both are taxed in full: ${twoBills
+        .map(([party, x]) => `${x.twoBills.join(', ')} (${party})`)
+        .join('; ')}. Ask the accountant which bill they are for.`,
+    });
+  const opposite = [...named.values()].filter(
+    (c) => c.citLine === UNSPLIT_LINE && priced?.parties.has(c.party)
+  );
+  if (opposite.length)
+    out.push({
+      code: 'FCT_GOODS_UNSPLIT_RATE',
+      parties: opposite.map((c) => c.party),
+      message: `The CIT rate chosen is for goods and services whose values aren't split, but the owner said that they have prices of their own: ${opposite
+        .map((c) => c.party)
+        .join(
+          ', '
+        )}. Taxed in full at the chosen rate, until the owner changes one of the two.`,
+    });
   if (notRecorded.length)
     out.push({
       code: 'FCT_TAX_NOT_RECORDED',
@@ -1626,7 +1832,23 @@ export async function readFctReturn(
   if (differs.length)
     out.push({
       code: 'LEDGER_DIFFERS',
-      message: `The ledger differs from the return: ${differs.join('; ')}.`,
+      message: [
+        `The ledger differs from the return: ${differs.join('; ')}.`,
+        ...(tooMuch.length
+          ? [
+              `For ${tooMuch.join(
+                ', '
+              )}, more is withheld than is due now that the owner said that goods and services have prices of their own. If the payment was entered before that answer: cancel it and enter it again with its old date; a correcting entry isn't enough. A price without the taxes: the same amount. A price with the taxes: what left the bank × the bill ÷ (the bill − its right tax), so that the bank's amount stays as it was. If the tax is already declared, the accountant corrects the contractors' return and the VAT return first. The steps: docs/statutory-forms.md, "Too much was already withheld".`,
+            ]
+          : []),
+        ...(rounded.length
+          ? [
+              `For ${rounded.join(
+                ', '
+              )}, that is rounding: each entry's tax is rounded by itself. There is nothing to correct.`,
+            ]
+          : []),
+      ].join(' '),
     });
   if (sharedEntries.length)
     out.push({

@@ -17,12 +17,13 @@ import {
   SECURITIES_KINDS,
   SECURITIES_LINE,
 } from 'models/regionalModels/vn/fctParty';
+import { savedGoodsApart } from 'models/regionalModels/vn/fctReturnChoices';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
-import { FCT_CIT_RATES, FCT_VAT_RATES } from './fctReturn';
+import { FCT_CIT_RATES, FCT_VAT_RATES, UNSPLIT_LINE } from './fctReturn';
 
 const VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [string, ...string[]];
 const CIT_LINES = Object.keys(FCT_CIT_RATES) as [string, ...string[]];
@@ -149,6 +150,22 @@ export async function writeFctTerms(doc: Doc, change: FctTermsChange) {
       'securitiesKind',
       `securities or reinsurance is only for the CIT line ${SECURITIES_LINE}. Nothing was saved.`
     );
+  // Issue 382: the owner said their goods and services are priced separately.
+  if (line === UNSPLIT_LINE && line !== before.citLine) {
+    const party = String(doc.name);
+    const apart = (await savedGoodsApart(doc.fyo)).filter(
+      (a) => a.party === party && a.apart
+    );
+    if (apart.length)
+      throw fieldError(
+        'citLine',
+        `The owner said that ${party}'s goods and services have prices of their own${
+          apart.some((a) => !a.bill)
+            ? ''
+            : ` on ${apart.map((a) => a.bill).join(', ')}`
+        }, so the corporate tax for services with goods that aren't split can't be theirs as well. The owner takes that answer back first. Nothing was saved.`
+      );
+  }
   for (const k of given) await doc.set(FIELD[k], stored(k, change[k]) as never);
   // Another line: the choice goes, so it can't come back with the line later.
   if (line !== SECURITIES_LINE && doc.get(FIELD.securitiesKind))

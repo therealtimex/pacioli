@@ -132,6 +132,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
@@ -1234,6 +1235,12 @@ const ratesAbove = computed(
               v-if="approval.goodsBack"
               :notes="[approval.goodsBack]"
             />
+            <!-- Issue 382: a foreign contractor's tax on goods. -->
+            <FctGoodsNotice
+              v-if="approval.fctGoods"
+              :notes="[approval.fctGoods]"
+              :currency="companyCurrency"
+            />
             <!-- Issue 384: what a return gives back beside what was charged. -->
             <ReturnNotice
               v-if="approval.returnNote"
@@ -1572,6 +1579,13 @@ const ratesAbove = computed(
               :title="t('returnNote.title')"
               :text="t('returnNote.above')"
               target="return-note-heading"
+            />
+            <!-- Issue 382: the tax on this payment may be too high. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.fctGoods"
+              :title="t('fctGoods.draft.title')"
+              :text="t('fctGoods.draft.above')"
+              target="fct-goods-heading"
             />
             <!-- Issue 335: a cancelled bill's discount can't come back yet. -->
             <NoticeAbove

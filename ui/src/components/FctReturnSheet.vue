@@ -43,11 +43,14 @@ import {
   nothingPaid,
   onOtherForm,
   payKey,
+  goodsIssues,
   nextKey,
+  rowsOf,
   POSSIBLE_SHOWN,
   sameMoney,
   tieLines,
   type FctReturn,
+  type FctFormRow,
   type FctReturnContractor,
 } from '../lib/fctReturn';
 import {
@@ -234,9 +237,12 @@ interface Line {
   strong?: boolean;
 }
 /** Columns (7) to (14), a line each; (5) and (6) are in the template. */
-function linesOf(c: FctReturnContractor): Line[] {
+function linesOf(
+  c: FctReturnContractor,
+  { part, columns: k }: FctFormRow
+): Line[] {
   const percent = (n: number) => percentWords(n, session.lang);
-  const k = c.columns;
+  const goods = part === 'goods';
   return [
     {
       n: '7',
@@ -248,7 +254,9 @@ function linesOf(c: FctReturnContractor): Line[] {
       n: '8',
       label: t('fctReturn.col.8'),
       value: percent(k['8']),
-      about: t(`fctTerms.vat.${c.vatGroup}.name`),
+      about: goods
+        ? t('fctGoods.noVat')
+        : t(`fctTerms.vat.${c.vatGroup}.name`),
     },
     {
       n: '9',
@@ -264,7 +272,7 @@ function linesOf(c: FctReturnContractor): Line[] {
       n: '11',
       label: t('fctReturn.col.11'),
       value: percent(k['11']),
-      about: t(`fctTerms.cit.${c.citLine}.name`),
+      about: goods ? t('fctGoods.goods') : t(`fctTerms.cit.${c.citLine}.name`),
     },
     {
       n: '12',
@@ -284,6 +292,25 @@ function linesOf(c: FctReturnContractor): Line[] {
     },
   ];
 }
+interface RowCard {
+  part: 'whole' | FctFormRow['part'];
+  row: FctFormRow | null;
+}
+/**
+ * issue 382: the cards of a contractor. With goods on a row of their own, the
+ * payments come first, whole: each is for both.
+ */
+const cardsOf = (c: FctReturnContractor) =>
+  rowsOf(c).flatMap<RowCard>((row) =>
+    row.part === 'services' && c.payments.length
+      ? [{ part: 'whole' as const, row: null }, { part: row.part, row }]
+      : [{ part: row.part, row }]
+  );
+/** issue 382: why a payment to them wasn't split into goods and services. */
+const goodsWords = (party: string) =>
+  goodsIssues(props.ret)
+    .filter((i) => i.parties?.includes(party))
+    .map((i) => t(`fctGoods.issue.${i.code}`));
 /** The books against the form, a sentence for each tax that differs. */
 function differWords(c: FctReturnContractor): string[] {
   const tie = tieLines(c, props.ret.currency);
@@ -652,15 +679,28 @@ const anythingToLookAt = computed(
       >
         <WholeText :text="c.party" />
       </h2>
-      <Card as="div" class="p-4">
+      <Card
+        v-for="r in cardsOf(c)"
+        :key="r.part ?? 'all'"
+        as="div"
+        class="p-4"
+        :data-test="r.part ? `fct-return-${r.part}` : undefined"
+      >
+        <h3 v-if="r.part" class="pb-2 font-semibold">
+          {{ t(`fctGoods.${r.part}`) }}
+        </h3>
         <dl class="fct-lines">
-          <div data-col="5">
+          <div v-if="r.row" data-col="5">
             <dt>
               <span class="fct-n">(5)</span>{{ ' ' }}{{ t('fctReturn.col.5') }}
             </dt>
-            <dd class="tnum">{{ amt(c.columns['5'], ret.currency) }}</dd>
+            <dd class="tnum">{{ amt(r.row.columns['5'], ret.currency) }}</dd>
           </div>
-          <div v-if="c.payments.length" data-col="6" class="fct-many">
+          <div
+            v-if="c.payments.length && (!r.part || !r.row)"
+            data-col="6"
+            class="fct-many"
+          >
             <dt>
               <span class="fct-n">(6)</span>{{ ' ' }}{{ t('fctReturn.col.6') }}
             </dt>
@@ -679,7 +719,7 @@ const anythingToLookAt = computed(
             </dd>
           </div>
           <div
-            v-for="l in linesOf(c)"
+            v-for="l in r.row ? linesOf(c, r.row) : []"
             :key="l.n"
             :data-col="l.n"
             :class="{ 'font-semibold': l.strong }"
@@ -693,6 +733,13 @@ const anythingToLookAt = computed(
         </dl>
       </Card>
 
+      <Notice
+        v-if="goodsWords(c.party).length"
+        level="attention"
+        data-test="fct-return-goods-whole"
+      >
+        <p v-for="words in goodsWords(c.party)" :key="words">{{ words }}</p>
+      </Notice>
       <p v-if="c.ledger.ties" class="text-sm" data-test="fct-return-ties">
         <WholeText :text="tiesWords(c)" />
       </p>

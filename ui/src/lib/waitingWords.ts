@@ -53,6 +53,7 @@ export const RECORDED_AS: Record<string, string> = {
   taxFilingFrequency: 'set_tax_filing_frequency',
   vatCutExtensions: 'set_vat_cut_extensions',
   fctTaxForPayment: 'set_fct_tax_for_payment',
+  goodsPricedApart: 'set_fct_goods_priced_apart',
   foreignContractorTerms: 'set_party_foreign_contractor',
   relatedParty: 'set_related_party',
   vndRates: 'record_vnd_rates',

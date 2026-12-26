@@ -1626,6 +1626,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           withholding: { schemaName: string; name: string };
           payment: { schemaName: string; name: string } | null;
         };
+        /** issue 382: a contractor's goods and services priced separately. */
+        goodsPricedApart?: {
+          party: string;
+          bill?: string;
+          apart: boolean | null;
+          goods?: string[];
+          ratesAreForServices?: boolean;
+        };
         /** issue 111 (task vn11): the owner marks a related party. */
         relatedParty?: RelatedBody;
         /** issue 111 (task vn11): the owner records documents' VND rates. */
@@ -1904,6 +1912,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         fctTaxForPaymentRequest?: {
           before: { schemaName: string; name: string } | null;
           after: { schemaName: string; name: string } | null;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
+        /** issue 382: what saving that answer did. */
+        goodsPricedApartRequest?: {
           changed: boolean;
           actionId: string | null;
           words: string;

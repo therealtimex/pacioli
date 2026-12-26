@@ -20,6 +20,7 @@ import {
   onOther,
   reinsurer,
   USD,
+  GOODS_APART,
 } from '../fctReturnSample';
 import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
@@ -210,6 +211,15 @@ export default defineEntry({
       kind: 'other',
       label: 'Books in dollars: the form in đồng, the tie in dollars',
       render: show(USD),
+    },
+    {
+      id: 'goods',
+      kind: 'other',
+      label: 'Goods and services priced separately, and a payment with no bill',
+      render: show({
+        ...GOODS_APART,
+        issues: [{ code: 'FCT_GOODS_NO_BILL', parties: [HARBOR] }],
+      }),
     },
     {
       id: 'long',

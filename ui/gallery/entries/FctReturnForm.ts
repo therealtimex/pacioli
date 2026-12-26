@@ -2,7 +2,14 @@ import { h } from 'vue';
 import FctReturnForm from '../../src/components/FctReturnForm.vue';
 import type { FctReturn } from '../../src/lib/fctReturn';
 import { LONG_WORD } from '../demo';
-import { BUSY, harbor, MONTH, MOVED_IN, ONE } from '../fctReturnSample';
+import {
+  BUSY,
+  harbor,
+  MONTH,
+  MOVED_IN,
+  ONE,
+  GOODS_APART,
+} from '../fctReturnSample';
 import { defineEntry } from '../types';
 
 const show = (ret: FctReturn) => () =>
@@ -50,6 +57,12 @@ export default defineEntry({
       kind: 'other',
       label: 'One payment',
       render: show(ONE),
+    },
+    {
+      id: 'goods',
+      kind: 'other',
+      label: 'Goods and services priced separately: a row each',
+      render: show(GOODS_APART),
     },
     {
       id: 'long',

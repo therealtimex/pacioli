@@ -11,6 +11,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
+import { fctGoodsNote } from '../fct/fctDraftNote';
 import { serializeJournalEntry } from '../helpers';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -457,6 +458,77 @@ test('exchangeRate only: the return reads its line rate, to a VND rate’s 9 dec
   const c = r.contractors.find((x: Any) => x.party === VND_PARTY);
   t.ok(c, 'read, not thrown');
   t.equal(c.ledger.currency, 'USD');
+  t.end();
+});
+
+test('382: on dollar books too, a draft made before the owner’s answer is told apart', async (t) => {
+  await write('create_item', {
+    name: 'Contract goods',
+    for: 'Purchases',
+    itemType: 'Service',
+    incomeAccount: acc('5111'),
+    expenseAccount: acc('64227'),
+    tax: null,
+  });
+  for (const [party, goods, services, rates, amount, before, now] of [
+    [
+      VND_PARTY,
+      '75000000',
+      '25000000',
+      { vndRate: '25000' },
+      '100000000',
+      '393.70',
+      '127.95',
+    ],
+    [USD_PARTY, '3000', '1000', {}, '4000', '400.00', '130.00'],
+  ] as const) {
+    const pi = await write('create_draft_purchase_invoice', {
+      party,
+      date: '2026-08-04',
+      payableAccount: acc('331'),
+      ...rates,
+      items: [goods, services].map((rate, i) => ({
+        item: i ? 'Contract work' : 'Contract goods',
+        quantity: 1,
+        rate,
+        tax: null,
+      })),
+    });
+    await post([{ schemaName: 'PurchaseInvoice', name: pi.name }]);
+    const r = await pay(pi.name, amount, AT);
+    const note = async () =>
+      (await fctGoodsNote(
+        await fyo.doc.getDoc('JournalEntry', r.drafts[0].name)
+      )) as Any;
+    t.equal(await note(), null, `${party}: no goods known, nothing said`);
+    const doc = (await fyo.doc.getDoc('PurchaseInvoice', pi.name)) as Any;
+    await fyo.doc
+      .getNewDoc('FctReturnChoice', {
+        choice: 'goodsPricedApart',
+        year: '2026',
+        value: JSON.stringify({
+          party,
+          bill: pi.name,
+          apart: true,
+          goods: [doc.items[0].name],
+        }),
+        approverId: 'sample-owner',
+        reason: 'test',
+        actionId: 'x',
+      } as Any)
+      .sync();
+    const said = await note();
+    t.deepEqual(
+      [said?.kind, said?.drafted, said?.now],
+      ['changed', before, now],
+      `${party}: in dollars, before and now`
+    );
+    const again = await pay(pi.name, amount, AT);
+    const right = await fctGoodsNote(
+      await fyo.doc.getDoc('JournalEntry', again.drafts[0].name)
+    );
+    t.equal(right, null, `${party}: drafted after it, nothing`);
+  }
   t.end();
 });
 

@@ -536,6 +536,7 @@ export const createDraftPayment: WriteTool = {
       ? await fctPlanFor(fyo, {
           party: invoice.party as string,
           date: args.date,
+          pays: { bill: args.invoice, amount: parseUnits(args.amount)! },
           settled: parseUnits(args.amount)!,
           cashAccount: args.cashAccount,
           cashCurrency: (account?.currency as string) || null,
@@ -744,6 +745,7 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
   const plan = await fctPlanFor(fyo, {
     party: invoice.party as string,
     date: args.date,
+    pays: { bill: args.invoice, amount: parseUnits(args.amount)!, voucher: voucher?.name },
     settled: fromVndAccount
       ? vndRateOf(fyo, args.vndRate!).dong(parseUnits(args.amount)!)
       : dong && args.vndRate && !inVnd
@@ -884,6 +886,7 @@ async function vndAccountSettlement(
     ? await fctPlanFor(fyo, {
         party: invoice.party as string,
         date: args.date,
+        pays: { bill: args.invoice, amount: parseUnits(args.amount)! },
         settled: dong,
         cashAccount: args.cashAccount,
         cashCurrency: 'VND',
@@ -1110,6 +1113,7 @@ async function foreignSettlement(
     ? await fctPlanFor(fyo, {
         party: invoice.party as string,
         date: args.date,
+        pays: { bill: args.invoice, amount: parseUnits(args.amount)! },
         settled: inVnd ? foreign : atRate,
         cashAccount: args.cashAccount,
         cashCurrency: (account!.currency as string) || null,

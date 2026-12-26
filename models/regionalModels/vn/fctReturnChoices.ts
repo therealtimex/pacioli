@@ -20,6 +20,11 @@
  *   only withholds a contractor's tax is for, {party, withholding, payment};
  *   the latest row for a withholding entry is in force, `payment` null
  *   takes the link away. get_fct_return reads it; it posts nothing.
+ * - `goodsPricedApart` (issue 382): whether a contractor's goods and services
+ *   have prices of their own, {party, bill, goods, apart}: for all their bills
+ *   (`bill` null) or for one, whose answer wins. `goods` are the row names of
+ *   the bill's lines that are goods; `apart` null takes the answer away. The
+ *   latest row for a contractor or a bill is in force, in every year.
  *
  * The other values are a JSON array of names (a party name can hold a comma). An
  * empty array is a choice too: the owner said none (contractor VAT off, or
@@ -222,3 +227,71 @@ export async function savedTaxLinks(fyo: Fyo): Promise<TaxLink[]> {
   }
   return [...latest.values()].filter((x): x is TaxLink => !!x);
 }
+
+/* ---- goods and services priced separately (issue 382) ---- */
+
+export const GOODS_PRICED_APART = 'goodsPricedApart';
+/** An answer in force, for a contractor or for one of their bills. */
+export interface GoodsApart {
+  party: string;
+  /** Null: for the contractor's bills without an answer of their own. */
+  bill: string | null;
+  /** On a bill: the row names of its lines that are goods. */
+  goods: string[];
+  apart: boolean;
+  savedOn: string | null;
+  actionId: string | null;
+}
+
+/** The answers in force; `day`: at the end of that day. */
+export async function savedGoodsApart(
+  fyo: Fyo,
+  day?: string
+): Promise<GoodsApart[]> {
+  if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return [];
+  const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
+    fields: ['name', 'value', 'actionId', 'created'],
+    filters: { choice: GOODS_PRICED_APART },
+  })) as Record<string, unknown>[];
+  if (!rows.length) return [];
+  // Append-only with autoincrement names: a later row replaces an earlier.
+  rows.sort((a, b) => Number(a.name) - Number(b.name));
+  const zone = (await companyTimeZone(fyo)).timeZone;
+  const latest = new Map<string, GoodsApart | null>();
+  for (const r of rows) {
+    let v: Record<string, unknown> | null;
+    try {
+      v = JSON.parse(String(r.value)) as Record<string, unknown> | null;
+    } catch {
+      continue;
+    }
+    if (!v || typeof v.party !== 'string' || !v.party) continue;
+    const savedOn = dayOf(r.created, zone);
+    if (day && savedOn && savedOn > day) continue;
+    const bill = typeof v.bill === 'string' && v.bill ? v.bill : null;
+    latest.set(
+      `${v.party}\u0000${bill ?? ''}`,
+      typeof v.apart === 'boolean'
+        ? {
+            party: v.party,
+            bill,
+            goods: bill ? namesOf(JSON.stringify(v.goods ?? [])) : [],
+            apart: v.apart,
+            savedOn,
+            actionId: r.actionId ? String(r.actionId) : null,
+          }
+        : null
+    );
+  }
+  return [...latest.values()].filter((x): x is GoodsApart => !!x);
+}
+
+/** The answer for one bill of a contractor: its own, else the contractor's. */
+export const goodsApartFor = (
+  answers: GoodsApart[],
+  party: string,
+  bill: string
+): GoodsApart | null =>
+  answers.find((a) => a.party === party && a.bill === bill) ??
+  answers.find((a) => a.party === party && a.bill === null) ??
+  null;

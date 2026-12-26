@@ -206,6 +206,10 @@ import {
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
+import {
+  goodsPricedApartInput,
+  setGoodsPricedApart,
+} from './fct/goodsPricedApart';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
 import { recordVndRatesByOwner, vndRatesSpec } from './vndRateOwner';
@@ -1648,6 +1652,9 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // Issue 382: goods and services of a contractor under prices of their own
+  // (agent-tools/fct/goodsPricedApart.ts); the owner only.
+  goodsPricedApart: s.optional(goodsPricedApartInput),
   // #111 (task vn11): the owner sets a foreign contractor's terms on the
   // Foreign contractor tax page (agent-tools/fctTermsOwner.ts); only the
   // keys given change, null clears one; the agent's
@@ -3755,6 +3762,13 @@ async function handleDrafting(
       "vatCutExtensions: only the owner records an extension of the 8% VAT rate, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  // Issue 382: how a contract prices goods and services is the owner's to say.
+  if (input.goodsPricedApart !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "goodsPricedApart: only the owner says whether a contractor's goods and services are priced separately, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   // Issue 265: which entry was the year's distribution is the owner's to say.
   if (
     (input.distributionEntry !== undefined ||
@@ -4027,6 +4041,11 @@ async function handleDrafting(
       input.fctTaxForPayment === undefined
         ? null
         : await setFctTaxForPayment(fyo, input.fctTaxForPayment, who);
+    // Issue 382: a contractor's goods and services priced separately.
+    const goodsApart =
+      input.goodsPricedApart === undefined
+        ? null
+        : await setGoodsPricedApart(fyo, input.goodsPricedApart, who);
     // #111 (task vn11): a foreign contractor's terms.
     const fctTerms =
       input.foreignContractorTerms === undefined
@@ -4252,6 +4271,7 @@ async function handleDrafting(
       ...(filingFrequency ? { taxFilingFrequencyRequest: filingFrequency } : {}),
       ...(vatCutSet ? { vatCutExtensionsRequest: vatCutSet } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
+      ...(goodsApart ? { goodsPricedApartRequest: goodsApart } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
       ...(vndRates ? { vndRatesRequest: vndRates } : {}),

@@ -741,6 +741,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('addEquityGroup') &&
       named.includes('taxFilingFrequency') &&
       named.includes('vatCutExtensions') &&
+      named.includes('goodsPricedApart') &&
       named.includes('companyTaxCode') &&
       named.includes('companyContact'),
     'every setting named'
@@ -755,8 +756,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    64,
-    'the 64 settings, including the VAT method and the seven for how a cooperative’s income is split'
+    65,
+    'the 65 settings, including the VAT method and the seven for how a cooperative’s income is split'
   );
 });
 

@@ -23,6 +23,7 @@ import {
   leftOut,
   maybeReinsurers,
   onOtherForm,
+  rowsOf,
   type FctReturn,
 } from '../lib/fctReturn';
 
@@ -40,7 +41,10 @@ const moved = computed(() => [
 ]);
 const monthName = (m: string) => runWords({ from: m, to: m }, session.lang, t);
 
-const rows = computed(() => inReturn(props.ret));
+/** issue 382: goods with prices of their own have a row of their own. */
+const rows = computed(() =>
+  inReturn(props.ret).flatMap((c) => rowsOf(c).map((r) => ({ ...r, c })))
+);
 const out = computed(() => leftOut(props.ret));
 const differs = computed(() => differing(props.ret));
 const elsewhere = computed(() => onOtherForm(props.ret));
@@ -213,21 +217,27 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(c, i) in rows" :key="c.party" data-test="fct-form-row">
+        <tr
+          v-for="({ c, part, columns: k }, i) in rows"
+          :key="`${c.party}/${part}`"
+          data-test="fct-form-row"
+        >
           <td>{{ i + 1 }}</td>
           <td class="fct-form-name">
             {{ c.party }}{{ ' '
             }}<small>{{
-              t('fctReturn.form.work', {
-                vat: t(`fctTerms.vat.${c.vatGroup}.name`),
-                cit: t(`fctTerms.cit.${c.citLine}.name`),
-              })
+              part === 'goods'
+                ? t('fctGoods.formGoods')
+                : t('fctReturn.form.work', {
+                    vat: t(`fctTerms.vat.${c.vatGroup}.name`),
+                    cit: t(`fctTerms.cit.${c.citLine}.name`),
+                  })
             }}</small>
           </td>
           <td></td>
           <td></td>
           <td></td>
-          <td class="n">{{ money(c.columns['5']) }}</td>
+          <td class="n">{{ money(k['5']) }}</td>
           <td>
             <div
               v-for="p in c.payments"
@@ -237,14 +247,14 @@ const own = (key: string) => (foreign.value ? t(key) : '');
               {{ day(p.date) }}
             </div>
           </td>
-          <td class="n">{{ money(c.columns['7']) }}</td>
-          <td class="n">{{ percent(c.columns['8']) }}</td>
-          <td class="n">{{ money(c.columns['9']) }}</td>
-          <td class="n">{{ money(c.columns['10']) }}</td>
-          <td class="n">{{ percent(c.columns['11']) }}</td>
-          <td class="n">{{ money(c.columns['12']) }}</td>
-          <td class="n">{{ money(c.columns['13']) }}</td>
-          <td class="n">{{ money(c.columns['14']) }}</td>
+          <td class="n">{{ money(k['7']) }}</td>
+          <td class="n">{{ percent(k['8']) }}</td>
+          <td class="n">{{ money(k['9']) }}</td>
+          <td class="n">{{ money(k['10']) }}</td>
+          <td class="n">{{ percent(k['11']) }}</td>
+          <td class="n">{{ money(k['12']) }}</td>
+          <td class="n">{{ money(k['13']) }}</td>
+          <td class="n">{{ money(k['14']) }}</td>
         </tr>
         <tr class="fct-form-total" data-test="fct-form-total">
           <td></td>

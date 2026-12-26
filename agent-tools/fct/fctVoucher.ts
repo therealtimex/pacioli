@@ -41,11 +41,13 @@ import { REMARK_WORDS } from 'utils/remarkWords';
 import {
   FCT_CIT_RATES,
   FCT_VAT_RATES,
-  grossUp,
-  pct,
+  wholeDown,
   Rate,
   rateOn,
+  UNSPLIT_LINE,
 } from '../tools/fctReturn';
+import { GOODS_APART_RATES, PartTax, partTax } from './goodsApart';
+import { goodsOfDraft } from './goodsPaid';
 import { TAX_RETURN_PREVIEW_NOTE } from '../tools/pitReturn';
 import type { DraftLine } from '../tools/imports';
 
@@ -80,6 +82,18 @@ export interface FctDrafted {
   tax: Units;
   /** What the contractor receives, in đồng. */
   paid: Units;
+  /**
+   * Issue 382: the figures above are the sum of these two, when the owner
+   * said that goods and services have prices of their own.
+   */
+  parts?: { services: PartTax; goods: PartTax; settledGoods: Units };
+  /** What the owner's answer, not given yet, could change. */
+  goodsNote?: string;
+  /**
+   * Issue 382: the bill has goods, or the owner answered for it. `answer` null:
+   * not yet; `less`: how much less the tax is with a yes.
+   */
+  goods?: { answer: boolean | null; less?: Units };
   vatAccount: string;
   citAccount: string;
 }
@@ -162,6 +176,8 @@ export async function fctPlanFor(
     date: string;
     /** The amount settled, in đồng (B0). */
     settled: Units;
+    /** The bill it pays, and how much of it, in the bill's currency. */
+    pays: { bill: string; amount: Units; voucher?: string };
     cashAccount: string;
     cashCurrency: string | null;
     /**
@@ -234,13 +250,59 @@ export async function fctPlanFor(
       `${HEAD} it's paid from ${args.cashAccount}, a foreign-currency account (${args.cashCurrency}), and Pacioli can't yet take the tax out of a payment in a foreign currency. To withhold it, discard this draft and pay from a VND account, or ask your accountant how to record the tax on this payment.`
     );
 
-  const base = d.priceIncludesTax
-    ? args.settled
-    : grossUp(args.settled, vatRate.percent + citRate.percent);
-  const vat = pct(base, vatRate.percent);
-  const citBeforeRelief = pct(base, citRate.percent);
-  const relief = pct(citBeforeRelief, d.treatyCitReliefPercent);
-  const cit = citBeforeRelief - relief;
+  const terms = {
+    priceIncludesTax: d.priceIncludesTax === true,
+    treatyCitReliefPercent: d.treatyCitReliefPercent,
+  };
+  const rates = { vat: vatRate.percent, cit: citRate.percent };
+  const inOne = partTax(args.settled, rates, terms);
+  const its = await goodsOfDraft(fyo, {
+    party,
+    date: args.date,
+    ...args.pays,
+  });
+  // Rounded down to whole đồng, as the return does.
+  const dongOf = (goods: Units) =>
+    args.pays.amount > ZERO
+      ? wholeDown((args.settled * goods) / args.pays.amount)
+      : ZERO;
+  const split = (goods: Units) => {
+    const services = partTax(args.settled - goods, rates, terms);
+    const ofGoods = partTax(goods, GOODS_APART_RATES, terms);
+    return { services, goods: ofGoods, settledGoods: goods };
+  };
+  const unsplit = d.citLine === UNSPLIT_LINE;
+  const parts =
+    its.answer === true && !unsplit && its.goods > ZERO
+      ? split(dongOf(its.goods))
+      : undefined;
+  const all = parts ? [parts.services, parts.goods] : [inOne];
+  const total = (k: keyof PartTax) => all.reduce((n, x) => n + x[k], ZERO);
+  const base = total('base');
+  const vat = total('vat');
+  const citBeforeRelief = total('citBeforeRelief');
+  const relief = total('relief');
+  const cit = total('cit');
+  let goodsNote: string | undefined;
+  let goodsLess: Units | undefined;
+  if (its.answer === true && unsplit)
+    goodsNote = `The owner said that ${party}'s goods and services have prices of their own, but the CIT rate chosen is for values that aren't split. The tax is on the whole at that rate, until the owner changes one of the two.`;
+  else if (its.answer === null && !unsplit && its.goods > ZERO) {
+    const would = split(dongOf(its.goods));
+    const less =
+      inOne.vat +
+      inOne.cit -
+      (would.services.vat +
+        would.services.cit +
+        would.goods.vat +
+        would.goods.cit);
+    if (less > ZERO) {
+      goodsLess = less;
+      goodsNote = `The bill has VAT on imported goods, and the tax is on the whole payment. If the contract gives goods and services prices of their own, the tax is ${dong(
+        less
+      )} less: ask the owner to say so on the Foreign contractors page before this is approved, ${REDO}`;
+    }
+  }
   const tax = vat + cit;
   if (tax === ZERO)
     return notDrafted(
@@ -278,6 +340,16 @@ export async function fctPlanFor(
     paid: d.priceIncludesTax ? args.settled - tax : args.settled,
     vatAccount,
     citAccount,
+    ...(parts ? { parts } : {}),
+    ...(goodsNote ? { goodsNote } : {}),
+    ...(its.answer !== null || its.goods > ZERO
+      ? {
+          goods: {
+            answer: its.answer,
+            ...(goodsLess ? { less: goodsLess } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -368,6 +440,14 @@ export function fctRemark(
       )}, CIT ${dong(plan.cit)}), so ${dong(plan.paid)} paid`
     );
   else sentences.push(`${head} ${fx}${dong(plan.paid)} paid in full`);
+  if (plan.parts)
+    sentences.push(
+      `Of it, ${dong(
+        plan.parts.settledGoods
+      )} is for goods with a price of their own: no VAT, CIT ${
+        GOODS_APART_RATES.cit
+      }%`
+    );
   // Product/UX PRODUCTUX-2 S3-1: the exchange line, explained.
   if (exchange)
     sentences.push(
@@ -425,6 +505,10 @@ function fctRemarkIn(
       )}`
     );
   else sentences.push(`${head} ${fx}${w.inFull(vnd(plan.paid))}`);
+  if (plan.parts)
+    sentences.push(
+      w.goods(vnd(plan.parts.settledGoods), GOODS_APART_RATES.cit)
+    );
   if (exchange)
     sentences.push(
       w.exchange(
@@ -480,6 +564,39 @@ const label = (key: string) =>
     .toLowerCase()
     .trim();
 
+/** The base and the taxes in words, with goods and services each for itself. */
+function splitSummary(
+  plan: FctDrafted,
+  { services, goods, settledGoods }: NonNullable<FctDrafted['parts']>
+): string[] {
+  const v = plan.vatRate.percent;
+  const c = plan.citRate.percent;
+  const g = GOODS_APART_RATES.cit;
+  const includes = plan.defaults.priceIncludesTax === true;
+  const settled = includes ? plan.base : plan.paid;
+  const less = (x: PartTax) =>
+    x.relief > ZERO
+      ? `${dong(x.citBeforeRelief)}, less ${
+          plan.defaults.treatyCitReliefPercent
+        }% treaty relief (${dong(x.relief)}), so ${dong(x.cit)}`
+      : dong(x.cit);
+  const up = (x: PartTax, rate: string) =>
+    includes ? '' : `, grossed up by ${rate} to ${dong(x.base)}`;
+  return [
+    `Goods and services have prices of their own (the owner's answer), so each has its own taxes. The payment has the bill's proportion; if it's for the goods or the services only, ask your accountant, or enter the goods and the services as two bills.`,
+    `Goods: ${dong(settledGoods)}${up(
+      goods,
+      `1 − ${g}%`
+    )}. No VAT. CIT ${g}%: ${less(goods)}.`,
+    `Services: ${dong(settled - settledGoods)}${up(
+      services,
+      `1 − ${v}% − ${c}%`
+    )}. VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(
+      services.vat
+    )}. CIT ${c}% (${label(plan.defaults.citLine!)}): ${less(services)}.`,
+  ];
+}
+
 /** The answer's `fct` block (Product/UX W2's summary lines). */
 export function fctAnswer(
   plan: FctDrafted,
@@ -493,24 +610,29 @@ export function fctAnswer(
   const settled = includes ? plan.base : plan.paid;
   const summary = [
     'Drafted one entry holding the payment and the foreign contractor tax: once approved, both are recorded together.',
-    includes
-      ? `Contract price includes the taxes, so the base is the amount settled: ${dong(
-          plan.base
-        )}.`
-      : `The price excludes the taxes, so they're worked out on the price grossed up to include them: ${dong(
-          settled
-        )} / (1 − ${v}% − ${c}%) = ${dong(plan.base)}.`,
-    `VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(
-      plan.vat
-    )}. CIT ${c}% (${label(plan.defaults.citLine!)}): ${dong(
-      plan.citBeforeRelief
-    )}${
-      relief
-        ? `, less ${relief}% treaty relief (${dong(plan.relief)}), so ${dong(
-            plan.cit
-          )}`
-        : ''
-    }.`,
+    ...(plan.parts
+      ? splitSummary(plan, plan.parts)
+      : [
+          includes
+            ? `Contract price includes the taxes, so the base is the amount settled: ${dong(
+                plan.base
+              )}.`
+            : `The price excludes the taxes, so they're worked out on the price grossed up to include them: ${dong(
+                settled
+              )} / (1 − ${v}% − ${c}%) = ${dong(plan.base)}.`,
+          `VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(
+            plan.vat
+          )}. CIT ${c}% (${label(plan.defaults.citLine!)}): ${dong(
+            plan.citBeforeRelief
+          )}${
+            relief
+              ? `, less ${relief}% treaty relief (${dong(
+                  plan.relief
+                )}), so ${dong(plan.cit)}`
+              : ''
+          }.`,
+        ]),
+    ...(plan.goodsNote ? [plan.goodsNote] : []),
     includes
       ? `Paid to the contractor: ${dong(plan.paid)} (${dong(
           plan.base
@@ -542,6 +664,22 @@ export function fctAnswer(
     ...(exchangeRate ? { exchangeRate } : {}),
     base: m(plan.base),
     grossUp: includes ? null : `net / (1 − ${v}% − ${c}%)`,
+    // Issue 382: what of the figures here is for the goods, at rates of their
+    // own; the rates above are then for the services only.
+    ...(plan.parts
+      ? {
+          goods: {
+            settled: m(plan.parts.settledGoods),
+            base: m(plan.parts.goods.base),
+            vat: m(plan.parts.goods.vat),
+            cit: m(plan.parts.goods.cit),
+            relief: m(plan.parts.goods.relief),
+            vatPercent: GOODS_APART_RATES.vat,
+            citPercent: GOODS_APART_RATES.cit,
+            grossUp: includes ? null : `net / (1 − ${GOODS_APART_RATES.cit}%)`,
+          },
+        }
+      : {}),
     vat: m(plan.vat),
     vatRate: plan.vatRate,
     citBeforeRelief: m(plan.citBeforeRelief),

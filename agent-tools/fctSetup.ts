@@ -10,6 +10,8 @@
  *   page. On day D they are the `before` of the first change after D; with
  *   none after it, as they are now.
  *
+ * - Goods priced separately (issue 382): every answer is kept with its time.
+ *
  * A day lasts to its end in the company's time zone. Changes made outside
  * Pacioli aren't seen.
  */
@@ -26,9 +28,11 @@ import {
   hasFctFields,
 } from 'models/regionalModels/vn/fctParty';
 import {
+  GoodsApart,
   savedContractorNames,
   savedFctChoices,
   SavedFctChoice,
+  savedGoodsApart,
 } from 'models/regionalModels/vn/fctReturnChoices';
 import { filingPeriods, savedFiling } from 'models/taxFilingChoices';
 import { ModelNameEnum } from 'models/types';
@@ -44,6 +48,8 @@ export interface FctSetup {
   saved: SavedFctChoice | null;
   /** Every party's, also of those who are no contractors. */
   terms: FctTerms;
+  /** Whose goods and services are priced separately (issue 382). */
+  goods: GoodsApart[];
 }
 
 /** A record's `before`, read as a party's own fields are. */
@@ -89,6 +95,19 @@ const COUNTED = [
   'treatyCitReliefPercent',
 ] as const;
 
+/** What the owner's answers on goods come to for a party, in one value. */
+const goodsTerm = (answers: GoodsApart[], party: string) => {
+  const its = answers.filter((a) => a.party === party);
+  const all = its.some((a) => a.apart && !a.bill);
+  // A "no" says something only beside a "yes" for all the bills.
+  return JSON.stringify(
+    its
+      .filter((a) => a.apart || (a.bill && all))
+      .map((a) => [a.bill ?? '', a.apart, ...[...a.goods].sort()])
+      .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1))
+  );
+};
+
 export interface FctSetupChange {
   added: string[];
   takenOff: string[];
@@ -110,7 +129,10 @@ export function setupChange(
       is,
       (p) =>
         was.has(p) &&
-        COUNTED.some((k) => then.terms.get(p)?.[k] !== now.terms.get(p)?.[k])
+        (COUNTED.some(
+          (k) => then.terms.get(p)?.[k] !== now.terms.get(p)?.[k]
+        ) ||
+          goodsTerm(then.goods, p) !== goodsTerm(now.goods, p))
     ),
   };
   return Object.values(change).some((names) => names.length) ? change : null;
@@ -175,7 +197,8 @@ export function fctSetups(fyo: Fyo) {
   async function at(year: string, day?: string): Promise<FctSetup> {
     const saved = (await savedFctChoices(fyo, year, day)).fctContractors;
     const now = await termsNow();
-    if (!day) return { saved, terms: now };
+    const goods = await savedGoodsApart(fyo, day);
+    if (!day) return { saved, terms: now, goods };
     const terms = new Map(now);
     const known = new Set<string>();
     for (const c of await recorded()) {
@@ -186,7 +209,7 @@ export function fctSetups(fyo: Fyo) {
       // next change's `before` is of a later day.
       if (before) terms.set(c.party, before);
     }
-    return { saved, terms };
+    return { saved, terms, goods };
   }
 
   /**

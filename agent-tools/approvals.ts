@@ -26,6 +26,7 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  FctGoodsNoteView,
   GoodsBackView,
   CantPostView,
   ContractorVatView,
@@ -156,6 +157,7 @@ import {
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
@@ -1899,6 +1901,7 @@ export async function describeApproval(
   let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
   let goodsBack: GoodsBackView | null = null;
+  let fctGoods: FctGoodsNoteView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
   let ofReturn: ReturnNote | null = null;
@@ -2042,6 +2045,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
+    if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit') ofReturn = await returnNote(doc);
@@ -2237,6 +2241,7 @@ export async function describeApproval(
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
     ...(goodsBack ? { goodsBack } : {}),
+    ...(fctGoods ? { fctGoods } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(ofReturn ? { returnNote: ofReturn } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),

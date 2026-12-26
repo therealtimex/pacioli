@@ -90,6 +90,7 @@
  *                                                get_pit_finalisation (#109
  *                                                part 4; POST, as pit-return)
  *   GET  /api/view/foreign-contractors
+ *   GET  /api/view/contractor-goods?party
  *   GET  /api/view/related-parties
  *   GET  /api/view/related-party-year?year
  *   GET  /api/view/vnd-rates?from&to
@@ -161,6 +162,7 @@ import {
 } from './relatedRecords';
 import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
+import { goodsBillsView } from './fct/goodsView';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { lateBillOf } from './lateBills';
 import { payByBankNow, withCashCost } from './notByBank';
@@ -545,6 +547,7 @@ export const VIEW_ROUTES = [
   'fct-return',
   // #111 (task vn11): foreign contractors and their terms.
   'foreign-contractors',
+  'contractor-goods',
   // #111 (task vn11): the related parties (not a viewer's).
   'related-parties',
   'related-party-year',
@@ -1802,6 +1805,9 @@ const citReturnQuery = s.object({
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
+});
+const contractorGoodsQuery = s.object({
+  party: s.string({ min: 1, max: 140 }),
 });
 const relatedYearQuery = s.object({ year: s.string({ max: 4 }) });
 const citReturnChoicesQuery = s.object({
@@ -3666,6 +3672,18 @@ const ROUTES: Record<
       foreignContractors: await serialized(() =>
         foreignContractorsView(fyo, who?.kind === 'viewer')
       ),
+    };
+  },
+
+  // Issue 382: a contractor's bills and which of their lines are goods; not
+  // in VIEWER_VIEWS.
+  async 'contractor-goods'(fyo, query) {
+    const q = parse<InferShape<typeof contractorGoodsQuery.shape>>(
+      contractorGoodsQuery,
+      query
+    );
+    return {
+      contractorGoods: await serialized(() => goodsBillsView(fyo, q.party)),
     };
   },
 

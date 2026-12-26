@@ -1048,6 +1048,28 @@ A contractor missing any of them is listed in `undecided` (`FCT_UNDECIDED`) with
 - **The VAT and the CIT:** (8) and (11) are the rates; (9) and (13) are the taxes, rounded to whole đồng.
 - **The treaty and the total:** (12) is the treaty relief; (14) = (9) + (13).
 
+**Goods and services priced separately** (issue 382). The owner says whether a contractor's contract does, for all their bills or for one, on the Foreign contractors page (`goodsPricedApart` on POST /api/approvals/settings). The bill's answer wins. Never the agent, nor the Delegate.
+- **With a yes, the saved rates are for the services.** Goods have no contractor's VAT, and CIT at 1% (Circular 69/2025 Art. 9(3)(c); Decree 320/2025 Art. 12(3)(a)). Treaty relief is on both.
+- **Which lines are goods:** those of the bill with VAT on 33312, and imported goods the owner names on the bill. Not goods that the contractor bought in Vietnam. The answer for a bill belongs to that bill: one entered again needs a new answer.
+- **Two rows on the form.** `columns` is the services' row, `goods.columns` the goods'. Each part is grossed up and rounded for itself: with VAT 5% and CIT 5% on services, a net 3,000,000 of goods and 1,000,000 of services give VAT 55,556 and CIT 85,859.
+- **A payment is split by the bill it names**, in the bill's proportion. Each part is what is due up to that payment less what came before, by date and then name, so the parts add up to the bill. A debit note changes only what is paid after it.
+- **An entry with only the tax** goes with the payment it is linked to.
+- **Taxed in full, at the services' rates, and named:** an entry, or the part of it, that names no bill (`FCT_GOODS_NO_BILL`); a payment and its linked tax that name different bills (`FCT_GOODS_TWO_BILLS`); the CIT line for values that aren't split (`FCT_GOODS_UNSPLIT_RATE`), which contradicts a yes: saving either after the other is refused.
+- **A yes with VAT 3%, or with the CIT line for goods,** is refused until the owner says that these are the services' rates (`ratesAreForServices`).
+- **Nobody has said, or no:** the whole payment at the saved rates, as before. The page asks when a bill has VAT on 33312, and the payment's draft and approval say what a yes would change.
+- **An answer while a payment waits** doesn't change its draft. The approval then says what the draft withholds and what it would be now (`fctGoods` of kind `changed`): reject it and draft the payment again. Only for a payment as Pacioli drafts it, of one bill to one contractor.
+- **The VAT return** takes the services' row. An answer given after its filing day is named there with the lines it changed, as other terms are (`contractorChanges`).
+- **Not covered:** goods delivered at the border with no services in Vietnam, which may be under neither tax: the page says to ask the accountant. A contractor entered twice as a supplier needs the answer on both.
+
+**Too much was already withheld** (issue 382). When the owner says yes after a payment, the returns show the smaller tax and the payment's entry keeps the old one (`LEDGER_DIFFERS`). A few đồng are rounding, as each entry's tax is rounded by itself: the notice then says so, and there is nothing to correct. A correcting entry isn't enough: the calendar would go on asking for the old tax, and money paid back to the contractor through 331 would be taxed as a new payment. With the accountant, and each step approved:
+1. If the tax was already declared, the accountant first corrects both returns: the contractors' return, and the VAT return, where [24] goes down by the same VAT. VAT can then be due for that month.
+2. Cancel the entry that put the VAT on 1331, if it is one of its own, then the payment. If the bank line was matched, undo that first. If the month is closed, an approver reopens it.
+3. Enter the payment again with its old date.
+   - **Price without the taxes:** the same amount. Only the tax changes.
+   - **Price with the taxes:** the amount that leaves the bank as it was: what was paid × the bill ÷ (the bill − its right tax). For a bill of 4,000,000 with 130,000 of right tax, of which 3,600,000 was paid: 3,600,000 × 4,000,000 ÷ 3,870,000 = 3,720,931. The rest of the bill is still owed to the contractor: pay it as a payment of its own, with its own tax.
+4. Enter the VAT on 1331 again, linked to the new payment. If tax was already paid to the State, cancel that entry too and enter it again, linked to the new payment.
+5. Tax paid too much stays on 33311 and 3334 until the tax office offsets or refunds it.
+
 **Every named contractor is listed.** One with nothing on its payable in the month shows at zero, with `movement: false`, rather than being dropped (v2).
 
 **An entry settling several contractors** (one payment for two invoices from different contractors, say) gives each its share of the money paid and of the 3331/3334 credits, in proportion to its payable line, in whole đồng with the remainder to the last. The row says `shared: true`, and `FCT_SHARED_ENTRY` names the entry: one contractor per entry keeps each one's figures exact (v2).

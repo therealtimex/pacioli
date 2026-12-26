@@ -26,6 +26,7 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  FctGoodsNoteView,
   GoodsBackView,
   ContractorVatView,
   KeptVatView,
@@ -302,6 +303,7 @@ import {
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
@@ -2228,6 +2230,8 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & BilledAgainView)[] = [];
+  // Issue 382: as the single approval's fctGoods.
+  const fctGoods: ({ name: string } & FctGoodsNoteView)[] = [];
   // Issue 364: as the single approval's goodsBack.
   const goodsBacks: ({ schemaName: string; name: string } & GoodsBackView)[] =
     [];
@@ -2302,6 +2306,8 @@ export async function describeBatch(
       if (again) billedAgains.push({ schemaName, name, ...again });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });
+      const ofGoods = await fctGoodsNote(doc);
+      if (ofGoods) fctGoods.push({ name, ...ofGoods });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)
         : null;
@@ -2655,6 +2661,7 @@ export async function describeBatch(
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
+    ...(fctGoods.length ? { fctGoods } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent
