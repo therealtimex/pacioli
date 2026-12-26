@@ -52,7 +52,7 @@ export const VAT_CARRIED_BEFORE = '0.4.58';
 /** And by the count of contractors' VAT on 1331, with refunds (issue 391). */
 export const VAT_ON_1331_RULES = 'vatReturnRules391';
 /** The last version without it. Only named to the owner. */
-export const VAT_ON_1331_BEFORE = '0.4.61';
+export const VAT_ON_1331_BEFORE = '0.4.62';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =

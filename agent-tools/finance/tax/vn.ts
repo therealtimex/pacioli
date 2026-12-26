@@ -152,17 +152,17 @@ function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
             ask: mine.map((x) => {
               const about = x.about.join(', ');
               const own = 'the company’s own';
-              const [did, theirs, other] = x.on
-                ? [
-                    'put on',
-                    `the VAT withheld for ${about}`,
-                    `VAT withheld for a foreign contractor (${about})`,
-                  ]
-                : [
-                    'take off',
-                    `the VAT on ${about}`,
-                    `VAT on a foreign contractor’s bill (${about})`,
-                  ];
+              const did = x.on ? 'put on' : 'take off';
+              const [theirs, other] =
+                x.on || x.withheld
+                  ? [
+                      `the VAT withheld for ${about}`,
+                      `VAT withheld for a foreign contractor (${about})`,
+                    ]
+                  : [
+                      `the VAT on ${about}`,
+                      `VAT on a foreign contractor’s bill (${about})`,
+                    ];
               const [as, if_] =
                 x.countedAs === 'own'
                   ? [own, other]
@@ -712,12 +712,15 @@ export async function vietnam(
         sum(ahead.filter((x) => x.date < day).map((x) => x.amount));
       const takenBefore = (day: string) =>
         sum(taken.filter((x) => x.date < day).map((x) => x.amount));
-      /** Withheld, in a return, and not on 1331, by the entries before a day. */
-      const unbookedOn = (day: string) =>
+      /** Withheld and not on 1331, by the entries before a day. */
+      const notOn1331 = (day: string) =>
         notBooked(
           moves.filter((x) => x.date < day),
           withheld.from
-        ).filter((x) => x.deducted);
+        );
+      /** Of it, what a return deducts. */
+      const unbookedOn = (day: string) =>
+        notOn1331(day).filter((x) => x.deducted);
       const unbookedBefore = (day: string) =>
         sum(unbookedOn(day).map((x) => x.amount));
       /** On 1331 when a period began, and taken off it again by its entries. */
@@ -895,12 +898,13 @@ export async function vietnam(
             (takenBefore(dayAfter(to)) - takenBefore(p.from)) +
             (aheadBefore(dayAfter(to)) - aheadBefore(p.from)) -
             v22 +
-            // Withheld earlier and booked now: v22 has it already. The other
-            // way round for a booking that is taken back now.
+            // Withheld earlier and booked now: v22 has it already, or no return
+            // deducts it. The other way round for a booking taken back now.
             above(
-              unbookedBefore(p.from) -
-                unbookedBefore(dayAfter(to)) +
-                takenBack(p.from, to, true)
+              sum(notOn1331(p.from).map((x) => x.amount)) -
+                sum(notOn1331(dayAfter(to)).map((x) => x.amount)) +
+                takenBack(p.from, to, true) +
+                takenBack(p.from, to, false)
             ) -
             takenBack(p.from, to, true);
           onlyInBooks += theirs.vat;

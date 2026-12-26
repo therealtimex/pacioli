@@ -1120,7 +1120,7 @@ export const getVatReturnTool: ReadTool = {
       foreignBooks
         ? ZERO
         : above(above(net + adjusted22) - (refund22?.off ?? ZERO));
-    /** By the rules of 0.4.59 to 0.4.61 (issue 390 alone). */
+    /** By the rules of 0.4.59 to 0.4.62 (issue 390 alone). */
     const by390 =
       !foreignBooks && net22 + added22 > ZERO ? net22 + added22 : ZERO;
     const fromLedger22 = by22(net22);
@@ -1562,7 +1562,7 @@ export const getVatReturnTool: ReadTool = {
         args.period.includes('Q'),
         VAT_ON_1331_RULES
       );
-      // Up to 0.4.58, and then up to 0.4.61, by the rules of each: which of
+      // Up to 0.4.58, and then up to 0.4.62, by the rules of each: which of
       // them this file ever ran is what the two moments say.
       const older = carriedUntil && p.fromDate < carriedUntil;
       const only390 = by390 !== without22;
@@ -1815,7 +1815,7 @@ export const getVatReturnTool: ReadTool = {
           fctVat
         )} of VAT withheld for foreign contractors, and their entries debit 1331 by ${money(
           fctInput
-        )}: the deduction isn't booked as declared (1331 then differs from [24]). Until it is booked, [22] of later periods from the books adds it (CONTRACTOR_VAT_ADDED_TO_22).`,
+        )}: the deduction isn't booked as declared (1331 then differs from [24]), unless an entry of its own books it, linked to the payment or the bill. Look for one first, so that it isn't booked twice. Until it is booked, [22] of later periods from the books adds it (CONTRACTOR_VAT_ADDED_TO_22).`,
       });
 
     // Issue 258: named, never recomputed.

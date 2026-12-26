@@ -6,7 +6,9 @@
  * Taken wrongly for a contractor's, the company's own VAT would make the
  * credit too high, and the calendar would ask for too little. So:
  * - an entry linked to a bill is about that bill;
- * - one that names a party is about that party's bills;
+ * - one that names a party is about that party's bills, and so is one linked to
+ *   a bill of a contractor without VAT, or to an entry that names them: the VAT
+ *   is what is withheld for them;
  * - one that says neither is a contractor's only when its amount is what is
  *   left of one bill, or of all, no bill of the company's own has that VAT,
  *   and it is no refund: nothing goes to cash, a bank, a receivable or
@@ -14,7 +16,9 @@
  *
  * An entry that puts VAT on 1331 is read in the same way: it books what was
  * withheld for the contractor it names or links to. One that says neither does
- * so only when the amount is what was withheld, by then or later.
+ * so only when the amount is what was withheld, by then or later. One that takes
+ * such a booking off again is read by its amount too. A contractor's bill with
+ * VAT that a return deducts, such as on imports, can mean either: by the amount.
  *
  * What is set off against 33311 in the entry isn't taken off: the return asks
  * for that VAT all the same.
@@ -28,6 +32,7 @@ import { ledgerDateToISO } from './money';
 import type { BillLeftOut } from './vatContractorBills';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
+const sum = (all: Units[]) => all.reduce((n, x) => n + x, ZERO);
 
 /** An entry that doesn't say whose VAT it is about, and what it counts as. */
 export interface UnnamedVatEntry {
@@ -37,7 +42,11 @@ export interface UnnamedVatEntry {
   countedAs: 'contractors' | 'own';
   /** It put VAT on 1331; else it took some off. */
   on?: true;
-  /** The bills it can be about, or the contractors for one that puts it on. */
+  /** `about` names contractors, as it can be VAT withheld for them. */
+  withheld?: true;
+  /** It has links, and they don't say whose. */
+  linked?: true;
+  /** The bills it can be about, or the contractors (`on`, `withheld`). */
   about: string[];
 }
 
@@ -81,6 +90,8 @@ interface Entry {
   money: Set<string>;
   /** Against another tax, such as VAT on imports: the company's own. */
   taxed: boolean;
+  /** The same, the other way round. */
+  toTax: boolean;
   /** It says of nothing whose it was. */
   opening: boolean;
   /** By party, what is debited to it. */
@@ -114,6 +125,14 @@ export async function contractorVatOff1331(
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
   const ownBills = await ownBillsVat(fyo, inputs, theirs);
+  const saidBy = await linksSay(
+    fyo,
+    entries,
+    links,
+    bills,
+    ownBills,
+    withheldFor
+  );
 
   const waiting = [...bills].sort((a, b) => a.date.localeCompare(b.date));
   /** What is left of each bill on 1331, the oldest first. */
@@ -158,8 +177,17 @@ export async function contractorVatOff1331(
   /** Withheld, and booked no more, by the entry being read. */
   const withheld = new Map<string, Units>();
   const unbooked = new Map<string, Units>();
+  /** By contractor, the amounts withheld and booked, one by one. */
+  const amounts = new Map<string, Set<Units>>();
+  const note = (party: string, amount: Units) =>
+    void amounts.set(party, (amounts.get(party) ?? new Set()).add(amount));
+  /** Whether it is all of this, or one of the amounts in it. */
+  const fitsIn = (all: Units, party: string, amount: Units) =>
+    amount === all || (amount < all && !!amounts.get(party)?.has(amount));
   /** What an entry withheld for a contractor and put on 1331 for them. */
   const enter = (party: string, out: Units, onto: Units) => {
+    note(party, out);
+    note(party, onto);
     add(withheld, party, out);
     const was = surplus.get(party) ?? ZERO;
     const rest = onto - use(early, party, onto);
@@ -168,10 +196,12 @@ export async function contractorVatOff1331(
     surplus.set(party, now + rest);
   };
   /**
-   * An entry took more off for a contractor than was there beyond `held`. What
-   * was withheld is not booked any more, and a return deducts it all the same.
+   * An entry took it off for a contractor: first what was booked beyond what
+   * was withheld. Then what was withheld is not booked any more, and a return
+   * deducts it all the same.
    */
-  const beyond = (party: string, amount: Units) => {
+  const beyond = (party: string, off: Units) => {
+    const amount = notSurplus(party, off);
     const part = use(held, party, amount);
     add(surplus, party, -part);
     add(unbooked, party, part);
@@ -210,22 +240,50 @@ export async function contractorVatOff1331(
     move('booked', onto - own);
   };
   const unbookedOf = (party: string) => above(-(surplus.get(party) ?? ZERO));
-  const namedBy = new Map(entries.map((e) => [e.name, [...e.parties.keys()]]));
+  const fitsUnbooked = (party: string, amount: Units) =>
+    withheldFor.has(party) && fitsIn(unbookedOf(party), party, amount);
+  /** Whose it is by the amount: what waits, else one booked twice or ahead. */
+  const byAmount = (of: string[], amount: Units) =>
+    of.find((p) => fitsUnbooked(p, amount)) ??
+    of.find((p) => withheldFor.has(p) && amounts.get(p)?.has(amount));
+  /** On 1331 for a contractor: of what is withheld, and booked ahead of it. */
+  const heldFor = (party: string) => held.get(party) ?? ZERO;
+  const aheadFor = (party: string) => above(surplus.get(party) ?? ZERO);
+  const fitsBooked = (party: string, amount: Units) =>
+    aheadFor(party) === amount ||
+    fitsIn(heldFor(party) + aheadFor(party), party, amount);
   /** Entries that put VAT on 1331 and don't say whose. */
-  const unsaid = new Set<{ name: string; date: string; amount: Units }>();
-  const booked = (
-    x: { name: string; date: string; amount: Units },
-    party: string
-  ) => {
+  interface Unsaid {
+    name: string;
+    date: string;
+    amount: Units;
+    linked?: true;
+  }
+  const unsaid = new Set<Unsaid>();
+  /** Of them, linked to none of these: asked only if a withholding fits. */
+  const saidOwn = new Set<Unsaid>();
+  const booked = (x: Unsaid, party: string) => {
     enter(party, ZERO, x.amount);
-    ans.asks.push({ ...x, on: true, countedAs: 'contractors', about: [party] });
+    ans.asks.push({
+      ...x,
+      on: true,
+      countedAs: 'contractors',
+      about: [party],
+    });
     unsaid.delete(x);
   };
   for (const e of entries) {
     while (waiting.length && waiting[0].date <= e.date) {
       arrive(waiting.shift()!);
     }
-    const named = [...e.parties.keys()];
+    const said = saidBy(e);
+    // Its own lines say it, unless only its links name a contractor.
+    const lines = [...e.parties.keys()];
+    const named =
+      !lines.some((p) => withheldFor.has(p)) &&
+      said.parties.some((p) => withheldFor.has(p))
+        ? []
+        : lines;
     const linked = links.get(e.name) ?? {
       bills: [],
       entries: [],
@@ -244,20 +302,42 @@ export async function contractorVatOff1331(
         enter(party, out, part);
       }
     } else if (!named.length && on > ZERO && !e.opening) {
-      const said = new Set([
-        ...bills
-          .filter((b) => linked.bills.includes(b.invoice))
-          .map((b) => b.party),
-        ...linked.entries.flatMap((name) => namedBy.get(name) ?? []),
-      ]);
-      if (said.size === 1) {
-        const [party] = said;
-        enter(party, ZERO, on);
-        noteSurplus(party, e.date);
-      } else if (!linked.bills.length && !e.taxed) {
-        const x = { name: e.name, date: e.date, amount: on };
+      const [only] = said.parties.length === 1 ? said.parties : [];
+      // The amount is a contractor's, and not of the one that the link names:
+      // the link can be the wrong one.
+      const fits =
+        only !== undefined && byAmount([only], on)
+          ? undefined
+          : byAmount([...withheldFor], on);
+      const wrong = !e.taxed && !!fits && (only !== undefined || said.own);
+      if (wrong) {
+        booked({ name: e.name, date: e.date, amount: on, linked: true }, fits);
+        noteSurplus(fits, e.date);
+      } else if (only !== undefined && withheldFor.has(only)) {
+        enter(only, ZERO, on);
+        noteSurplus(only, e.date);
+      } else if (said.own || only !== undefined) {
+        // Nothing is withheld for whom it names. It can fit one later.
+        if (e.taxed) continue;
+        const x = {
+          name: e.name,
+          date: e.date,
+          amount: on,
+          linked: true as const,
+        };
         unsaid.add(x);
-        const party = [...withheldFor].find((p) => unbookedOf(p) === on);
+        saidOwn.add(x);
+      } else if (!e.taxed) {
+        const x: Unsaid = {
+          name: e.name,
+          date: e.date,
+          amount: on,
+          ...(said.parties.length || said.either.length
+            ? { linked: true as const }
+            : {}),
+        };
+        unsaid.add(x);
+        const party = byAmount([...withheldFor], on);
         if (party) {
           booked(x, party);
           noteSurplus(party, e.date);
@@ -272,8 +352,8 @@ export async function contractorVatOff1331(
     // What was withheld now can be on 1331 already.
     if (e.out < ZERO)
       for (const party of named.filter((p) => withheldFor.has(p)))
-        for (const x of unsaid)
-          if (x.amount === unbookedOf(party)) {
+        for (const x of [...unsaid])
+          if (fitsUnbooked(party, x.amount)) {
             booked(x, party);
             ans.ahead.push(
               { date: x.date, amount: x.amount },
@@ -285,62 +365,128 @@ export async function contractorVatOff1331(
     if (off <= ZERO) continue;
 
     const ofThem = linked.bills.filter((b) => theirs.has(b));
+    /** Whose it is: by its own lines, else by its links. */
+    const whose =
+      named.length || said.parties.length !== 1
+        ? named
+        : said.parties.filter((p) => withheldFor.has(p));
+    const byLine = named.some((p) => withheldFor.has(p));
+    const left = open.filter((b) => b.vat > ZERO);
+    const onBooksFor = (p: string) =>
+      heldFor(p) +
+      aheadFor(p) +
+      sum(left.filter((b) => b.party === p).map((b) => b.vat));
+    const isTheirs = (p: string) =>
+      fitsBooked(p, off) || left.some((b) => b.party === p && b.vat === off);
+    const fitsOther = [...withheldFor].some(isTheirs);
+    // As above, or less of theirs is on 1331, and something of others is.
+    const wrong =
+      !named.length &&
+      !ofThem.length &&
+      ((said.own && !e.refund) ||
+        (whose.length === 1 &&
+          (onBooksFor(whose[0]) < off || (!isTheirs(whose[0]) && fitsOther)) &&
+          [...withheldFor].some(
+            (p) => p !== whose[0] && onBooksFor(p) > ZERO
+          )));
+    const mixed = wrong || (said.own && !byLine);
     let amount = ZERO;
-    if (linked.bills.length && ofThem.length !== linked.bills.length) {
-      // Bills of both, or of the company alone, which says it.
-      if (!ofThem.length) continue;
+    if (mixed) {
+      // Bills of both, or a link that can be the wrong one.
     } else if (ofThem.length) {
-      const rest = named.length === 1 ? notSurplus(named[0], off) : off;
-      amount = takeOff(rest, (b) => ofThem.includes(b.invoice));
+      amount = takeOff(off, (b) => ofThem.includes(b.invoice));
       const later = waiting.find((b) => ofThem.includes(b.invoice));
-      if (later) add(beforeBill, later.invoice, rest - amount);
-      else if (named.length === 1) beyond(named[0], rest - amount);
-    } else if (named.length) {
-      for (const party of named) {
+      if (later) add(beforeBill, later.invoice, off - amount);
+      else if (whose.length === 1) beyond(whose[0], off - amount);
+    } else if (whose.length) {
+      for (const party of whose) {
         // With others on the entry, no more than its own lines say.
-        const its = named.length === 1 ? off : above(e.parties.get(party)!);
+        const its = whose.length === 1 ? off : above(e.parties.get(party)!);
         const rest = least(notSurplus(party, its), off - amount);
         const part = takeOff(rest, (b) => b.party === party);
         beyond(party, rest - part);
         amount += part;
       }
     }
-    if (
-      ofThem.length === linked.bills.length &&
-      (ofThem.length || named.length)
-    ) {
+    if (!mixed && (ofThem.length || whose.length)) {
       if (amount > ZERO) ans.taken.push({ date: e.date, amount });
-      for (const party of named) noteSurplus(party, e.date);
+      for (const party of whose) noteSurplus(party, e.date);
       continue;
     }
 
     // It doesn't say whose VAT it was.
-    const left = open.filter((b) => b.vat > ZERO);
-    if (e.refund || !left.length) continue;
-    const all = left.reduce((n, b) => n + b.vat, ZERO);
+    if (e.refund && !wrong) continue;
+    const other = [...unsaid].find((x) => x.amount === off);
+    if (other) {
+      // What an entry like it put there: nothing is left of either.
+      unsaid.delete(other);
+      continue;
+    }
+    const isOwn = ownBills.some((b) => b.vat === off && b.date <= e.date);
+    /** The amount is that of a linked bill of the company's own as well. */
+    const ownLinked = ownBills.some(
+      (b) => b.vat === off && linked.bills.includes(b.invoice)
+    );
+    const canFit = !isOwn && !linked.others;
+    const all = sum(left.map((b) => b.vat));
     const one = left.find((b) => b.vat === off);
-    const fits =
-      !linked.bills.length &&
-      !linked.others &&
-      (one || off === all) &&
-      !ownBills.some((b) => b.vat === off && b.date <= e.date);
-    const about = fits ? (one ? [one] : left) : left;
-    ans.asks.push({
+    const canBeBills = ofThem.length ? !ownLinked : canFit;
+    const fitting = !canBeBills ? [] : one ? [one] : off === all ? left : [];
+    const its =
+      canFit && !fitting.length
+        ? [...withheldFor].find((p) => fitsBooked(p, off))
+        : undefined;
+    const x = {
       name: e.name,
       date: e.date,
       amount: off,
-      countedAs: fits ? 'contractors' : 'own',
-      about: about.map((b) => b.invoice),
-    });
-    if (fits) {
-      takeOff(off, (b) => about.includes(b));
+      ...(wrong || said.parties.length || said.either.length
+        ? { linked: true as const }
+        : {}),
+    };
+    if (fitting.length) {
+      ans.asks.push({
+        ...x,
+        countedAs: 'contractors',
+        about: fitting.map((b) => b.invoice),
+      });
+      takeOff(off, (b) => fitting.includes(b));
       ans.taken.push({ date: e.date, amount: off });
+    } else if (its) {
+      ans.asks.push({
+        ...x,
+        withheld: true,
+        countedAs: 'contractors',
+        about: [its],
+      });
+      beyond(its, off);
+      noteSurplus(its, e.date);
+    } else {
+      // No more than the VAT on the company's own bill that it links to.
+      const own = sum(
+        ownBills
+          .filter((b) => linked.bills.includes(b.invoice))
+          .map((b) => b.vat)
+      );
+      if (wrong && off <= own) continue;
+      const about = left.length
+        ? left.map((b) => b.invoice)
+        : [...withheldFor].filter((p) => heldFor(p) + aheadFor(p) > ZERO);
+      if (about.length)
+        ans.asks.push({
+          ...x,
+          ...(left.length ? {} : { withheld: true as const }),
+          countedAs: 'own',
+          about,
+        });
     }
   }
   waiting.forEach(arrive);
   for (const x of unsaid) {
+    if (saidOwn.has(x)) continue;
+    // Theirs is all on 1331, and no more than that: this is the company's own.
     const about = new Set([
-      ...[...withheldFor].filter((p) => unbookedOf(p) >= x.amount),
+      ...[...withheldFor].filter((p) => (surplus.get(p) ?? ZERO) !== ZERO),
       ...bills.filter((b) => b.vat === x.amount).map((b) => b.party),
     ]);
     if (about.size)
@@ -362,16 +508,27 @@ export async function vatRefunds(
   contractors: Set<string>,
   bills: BillLeftOut[]
 ): Promise<{ name: string; date: string; amount: Units }[]> {
-  const entries = (await vatEntries(fyo, output, inputs)).filter(
+  const all = await vatEntries(fyo, output, inputs);
+  const entries = all.filter(
     (e) => ![...e.parties.keys()].some((p) => contractors.has(p))
   );
   if (!entries.some((e) => e.refund)) return [];
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);
+  const saidBy = await linksSay(
+    fyo,
+    all,
+    links,
+    bills,
+    await ownBillsVat(fyo, inputs, theirs),
+    contractors
+  );
   const ans: { name: string; date: string; amount: Units }[] = [];
   const open: { amount: Units; money: Set<string> }[] = [];
   for (const e of entries) {
     if (links.get(e.name)?.bills.some((b) => theirs.has(b))) continue;
+    const { withheld, own } = saidBy(e);
+    if (!own && withheld.length === 1 && contractors.has(withheld[0])) continue;
     const amount = above(e.off - above(e.out));
     if (e.refund && amount > ZERO) {
       ans.push({ name: e.name, date: e.date, amount });
@@ -459,14 +616,17 @@ async function vatEntries(
       refund: false,
       money: new Set<string>(),
       taxed: false,
+      toTax: false,
       opening: openings.has(r.referenceName),
       parties: new Map<string, Units>(),
     };
     if (refunds.has(r.account)) e.money.add(r.account);
     if (inputs.includes(r.account)) e.off -= debit;
     else if (r.account === output) e.out += debit;
-    else if (debit > ZERO && refunds.has(r.account)) e.refund = true;
-    else if (debit < ZERO && taxes.has(r.account)) e.taxed = true;
+    else if (debit > ZERO && refunds.has(r.account)) {
+      e.refund = true;
+      if (taxes.has(r.account)) e.toTax = true;
+    } else if (debit < ZERO && taxes.has(r.account)) e.taxed = true;
     if (r.party)
       e.parties.set(r.party, (e.parties.get(r.party) ?? ZERO) + debit);
     entries.set(r.referenceName, e);
@@ -496,9 +656,76 @@ async function billLinks(fyo: Fyo) {
   return links;
 }
 
+/**
+ * Whose VAT an entry's links say it is about. `parties`: by a bill whose VAT no
+ * return deducts, by a contractor's bill without VAT on 1331, and by an entry,
+ * through what it names or links to itself. `withheld`: those by the last two,
+ * so it is VAT withheld for them. `either`: the contractors whose bill has VAT
+ * that a return deducts. `own`: a bill of nobody of these.
+ */
+async function linksSay(
+  fyo: Fyo,
+  entries: Entry[],
+  links: Awaited<ReturnType<typeof billLinks>>,
+  bills: BillLeftOut[],
+  ownBills: { invoice: string }[],
+  contractors: Set<string>
+) {
+  const theirs = new Map(bills.map((b) => [b.invoice, b.party]));
+  const withVat = new Set(ownBills.map((b) => b.invoice));
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  const linked = entries.flatMap((e) => links.get(e.name)?.bills ?? []);
+  const partyOf = new Map(
+    linked.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+            fields: ['name', 'party'],
+            filters: { name: ['in', [...new Set(linked)]] },
+          })) as { name: string; party: string }[]
+        ).map((r) => [r.name, r.party])
+      : []
+  );
+  const read = (e: Entry, seen: Set<string>) => {
+    const said = {
+      bills: new Set<string>(),
+      withheld: new Set<string>(),
+      either: new Set<string>(),
+      own: false,
+    };
+    const at = links.get(e.name);
+    for (const b of at?.bills ?? []) {
+      const party = partyOf.get(b) ?? '';
+      if (theirs.has(b)) said.bills.add(theirs.get(b)!);
+      else if (!contractors.has(party)) said.own = true;
+      else if (withVat.has(b) || e.taxed || e.toTax) said.either.add(party);
+      else said.withheld.add(party);
+    }
+    for (const name of at?.entries ?? []) {
+      const to = byName.get(name);
+      if (!to || seen.has(name)) continue;
+      if (to.parties.size)
+        for (const p of to.parties.keys()) said.withheld.add(p);
+      else {
+        const its = read(to, new Set([...seen, name]));
+        for (const p of [...its.bills, ...its.withheld]) said.withheld.add(p);
+      }
+    }
+    return said;
+  };
+  return (e: Entry) => {
+    const { bills: of, withheld, either, own } = read(e, new Set([e.name]));
+    return {
+      parties: [...new Set([...of, ...withheld])],
+      withheld: [...withheld],
+      either: [...either],
+      own,
+    };
+  };
+}
+
 /** The input VAT of the bills that a return deducts. */
 async function ownBillsVat(fyo: Fyo, inputs: string[], theirs: Set<string>) {
-  const own = new Map<string, { date: string; vat: Units }>();
+  const own = new Map<string, { invoice: string; date: string; vat: Units }>();
   for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['referenceName', 'date', 'debit', 'credit'],
     filters: {
@@ -514,6 +741,7 @@ async function ownBillsVat(fyo: Fyo, inputs: string[], theirs: Set<string>) {
   }[]) {
     if (theirs.has(r.referenceName)) continue;
     const at = own.get(r.referenceName) ?? {
+      invoice: r.referenceName,
       date: ledgerDateToISO(r.date) ?? '',
       vat: ZERO,
     };
@@ -541,35 +769,40 @@ export function unnamedVatIssues(
       figure === 'toPay' ? toPay : toPay === 'high' ? 'low' : 'high'
     } by it`;
   const next =
-    'The next such entry should name the contractor on a payable line or link the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
+    'The next such entry should name the contractor on a payable line, or link the entry that withheld the tax or the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
   const one = (countedAs: UnnamedVatEntry['countedAs'], on?: true) => {
     const mine = asks.filter((x) => x.countedAs === countedAs && x.on === on);
     if (!mine.length) return [];
-    const said = mine.map((x) =>
-      on
-        ? `${x.name} put ${money(
-            x.amount
-          )} on 1331 without naming a contractor or a bill. It is taken as ${
-            countedAs === 'contractors'
-              ? `the VAT withheld for ${x.about.join(
-                  ', '
-                )}, as the amount is the same.`
-              : `the company’s own, though it can be VAT withheld for a foreign contractor (${x.about.join(
-                  ', '
-                )}).`
-          }`
-        : countedAs === 'contractors'
-        ? `${x.name} took ${money(
-            x.amount
-          )} off 1331 without naming a contractor or a bill. It is taken as the VAT on ${x.about.join(
-            ', '
-          )}, as the amount is the same.`
-        : `${x.name} took ${money(
-            x.amount
-          )} off 1331 without saying whose VAT it was. It is counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${x.about.join(
-            ', '
-          )}).`
-    );
+    const said = mine.map((x) => {
+      const about = x.about.join(', ');
+      const what = `${x.name} ${on ? 'put' : 'took'} ${money(x.amount)} ${
+        on ? 'on' : 'off'
+      } 1331`;
+      const without = x.linked
+        ? ', and its links don’t say whose VAT it was'
+        : !on && countedAs === 'own'
+        ? ' without saying whose VAT it was'
+        : ' without naming a contractor or a bill';
+      const withheld = on || x.withheld;
+      return `${what}${without}. It is ${
+        countedAs === 'contractors'
+          ? `taken as ${
+              withheld ? `the VAT withheld for ${about}` : `the VAT on ${about}`
+            }, as the amount is the same.`
+          : withheld
+          ? `${
+              on ? 'taken' : 'counted'
+            } as the company’s own, though it can be VAT withheld for a foreign contractor (${about}).`
+          : `counted as the company’s own, though VAT on foreign contractors’ bills that no return deducts was on 1331 too (${about}).`
+      }`;
+    });
+    /** What it can be, where it is counted as the company's own. */
+    const theirs =
+      on || mine.every((x) => x.withheld)
+        ? 'withheld for a contractor'
+        : mine.some((x) => x.withheld)
+        ? 'withheld for a contractor or on one of those bills'
+        : 'on one of those bills';
     return [
       {
         code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
@@ -579,9 +812,7 @@ export function unnamedVatIssues(
         amount: money(mine.reduce((n, x) => n + x.amount, ZERO)),
         message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
           countedAs === 'own'
-            ? on
-              ? `withheld for a contractor, ${too('low')}`
-              : `on one of those bills, ${too('high')}`
+            ? `${theirs}, ${too(on ? 'low' : 'high')}`
             : `the company’s own, ${too(on ? 'high' : 'low')}`
         }. ${next}`,
       },

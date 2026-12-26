@@ -53,7 +53,13 @@ const company = async (listed: Record<string, string[]> = { 2026: ['X'] }) => {
       reason: 'test',
       actionId: 'x',
     });
-  const invoice = async (party: string, date: string, vat: number) => {
+  /** `tax`: another template; null: a bill without VAT. */
+  const invoice = async (
+    party: string,
+    date: string,
+    vat: number,
+    tax?: string | null
+  ) => {
     const sale = party === 'KH';
     const doc = await add(sale ? 'SalesInvoice' : 'PurchaseInvoice', {
       party,
@@ -64,7 +70,7 @@ const company = async (listed: Record<string, string[]> = { 2026: ['X'] }) => {
           item: 'Dịch vụ',
           quantity: 1,
           rate: fyo.pesa(vat * 10 * T),
-          tax: sale ? 'VAT-10-OUT' : 'VAT-10-IN',
+          tax: tax === undefined ? (sale ? 'VAT-10-OUT' : 'VAT-10-IN') : tax,
           account: c.acc(sale ? '5111' : '6422'),
         },
       ],
@@ -696,7 +702,7 @@ test('391: what earlier versions showed in [22]', async (t) => {
   );
   t.match(
     low.message,
-    /0\.4\.61.*lower figure, too much VAT may have been paid/
+    /0\.4\.62.*lower figure, too much VAT may have been paid/
   );
   await c.invoice('X', '2026-07-05', 1000);
   const high = (await c.ret('2026-08')).issue(WAS);
@@ -742,6 +748,260 @@ test('391: the calendar and the return have the same credit', async (t) => {
   for (const period of ['2026-08', '2026-09', '2026-10', '2026-11']) {
     t.equal(-cal.due(period), (await c.ret(period)).line('43'), period);
   }
+  await closeAll();
+});
+
+/** The company's own [43] of November is 510; for X, 800 is withheld. */
+const withheldForX = async () => {
+  const c = await company();
+  await c.add('Tax', {
+    name: 'Import',
+    details: [
+      { account: c.acc('1331'), rate: 10 },
+      { account: c.acc('33312'), rate: -10 },
+    ],
+  });
+  await c.invoice('NCC', '2026-11-03', 710);
+  await c.invoice('KH', '2026-11-04', 200);
+  return { ...c, voucher: await c.withhold('2026-11-20') };
+};
+const ON: Row[] = [
+  ['1331', 800],
+  ['6422', -800],
+];
+const OFF: Row[] = [
+  ['6422', 800],
+  ['1331', -800],
+];
+const told = (r: Awaited<ReturnType<Book['ret']>>) =>
+  r.unnamed.map((i: Any) => [i.countedAs, thousands(i.amount)]);
+
+test('391: whichever way an entry says whose VAT it is, [22] is the same', async (t) => {
+  type With = Awaited<ReturnType<typeof withheldForX>>;
+  const ways: [string, (c: With, rows: Row[], date: string) => Promise<Any>][] =
+    [
+      ['not at all', (c, rows, date) => c.post(date, rows)],
+      [
+        'the entry that withheld',
+        (c, rows, date) => c.post(date, rows, c.voucher, 'JournalEntry'),
+      ],
+      [
+        'a payable line',
+        (c, rows, date) =>
+          c.post(
+            date,
+            rows.map(([code, n]) =>
+              code === '6422' ? ['331', n, 'X'] : [code, n]
+            )
+          ),
+      ],
+      [
+        'a bill with VAT',
+        async (c, rows, date) =>
+          c.post(date, rows, await c.invoice('X', '2026-11-05', 1000)),
+      ],
+      [
+        'a bill without VAT',
+        async (c, rows, date) =>
+          c.post(date, rows, await c.invoice('X', '2026-11-05', 1600, null)),
+      ],
+    ];
+  for (const [way, post] of ways) {
+    for (const off of [false, true]) {
+      const c = await withheldForX();
+      if (off) await c.book('2026-11-21');
+      const entry = await post(c, off ? OFF : ON, '2026-11-22');
+      const name = `${off ? 'off' : 'on'}, ${way}`;
+      const r = await c.ret('2026-12');
+      t.equal(r.line('22'), 1310, name);
+      t.equal(
+        -(await c.calendar('2026-12-10')).due('2026-11'),
+        1310,
+        `${name}: the calendar`
+      );
+      // Off a bill with VAT, it is that bill's: the 800 stays booked.
+      t.equal(
+        thousands(r.issue('CONTRACTOR_VAT_ADDED_TO_22')?.amount ?? 0),
+        off && way !== 'a bill with VAT' ? 800 : 0,
+        `${name}: what isn’t booked`
+      );
+      t.deepEqual(
+        told(r),
+        way === 'not at all' ? [['contractors', 800]] : [],
+        `${name}: asked`
+      );
+      if (way === 'not at all')
+        t.ok(
+          r.unnamed[0].message.startsWith(
+            `${entry} ${off ? 'took' : 'put'} 800000.00 ${
+              off ? 'off' : 'on'
+            } 1331 without naming a contractor or a bill. It is taken as the VAT withheld for X, as the amount is the same. `
+          ),
+          `${name}: says so`
+        );
+      await closeAll();
+    }
+  }
+});
+
+test('391: through another entry, and beside a bill of the company’s own', async (t) => {
+  const c = await withheldForX();
+  const plain = await c.invoice('X', '2026-11-05', 1600, null);
+  const booked = await c.post('2026-11-21', ON, plain);
+  await c.post('2026-11-22', OFF, booked, 'JournalEntry');
+  const r = await c.ret('2026-12');
+  t.deepEqual(
+    [r.line('22'), told(r)],
+    [1310, []],
+    'taken back with a link to the booking, which has a link to the bill'
+  );
+  await closeAll();
+
+  // 90 isn't what was withheld; nothing is withheld for "Office here".
+  for (const party of ['NCC', 'Office here'])
+    for (const n of [1, -1]) {
+      const o = await withheldForX();
+      await o.post(
+        '2026-11-22',
+        [
+          ['1331', 90 * n],
+          ['6422', -90 * n],
+        ],
+        await o.invoice(party, '2026-11-06', 1600, null)
+      );
+      const own = await o.ret('2026-12');
+      t.deepEqual(
+        [own.line('22'), told(own)],
+        [1310 + 90 * n, []],
+        `${party}, ${n > 0 ? 'on' : 'off'}: the company’s own`
+      );
+      t.equal(
+        -(await o.calendar('2027-01-10')).due('2026-12'),
+        1310 + 90 * n,
+        `${party}: the calendar`
+      );
+      await closeAll();
+    }
+});
+
+test('391: the calendar’s running month, and VAT withheld before the form', async (t) => {
+  const c = await company();
+  await c.withhold('2026-06-20', 100);
+  await c.withhold('2026-08-20', 100);
+  await c.invoice('NCC', '2026-09-05', 710);
+  await c.book('2026-10-05', 200);
+  await c.invoice('KH', '2026-10-06', 1000);
+  // August's 100 was in its [43]; June's is in no return.
+  t.equal((await c.calendar('2026-10-25')).due('2026-10'), 190, 'so far');
+  t.equal((await c.calendar('2026-11-10')).due('2026-10'), 190, 'ended');
+  t.equal((await c.ret('2026-10')).line('40'), 190, 'the return');
+  await closeAll();
+
+  // June's is taken back in the running month: no return deducts it, so nothing
+  // changes. August's 50 is booked in it, and counts since August.
+  const b = await company();
+  await b.withhold('2026-06-20', 100);
+  await b.book('2026-06-25', 100);
+  await b.withhold('2026-08-20', 50);
+  await b.invoice('NCC', '2026-09-05', 710);
+  await b.book('2026-10-04', 50);
+  await takeBack(b, '2026-10-05', 100);
+  await b.invoice('KH', '2026-10-06', 1000);
+  for (const day of ['2026-10-25', '2026-11-10'])
+    t.equal((await b.calendar(day)).due('2026-10'), 240, `taken back, ${day}`);
+  await closeAll();
+});
+
+test('391: a booking is taken back from what was withheld before', async (t) => {
+  const c = await company();
+  const withheldAndBooked = (date: string) =>
+    c.post(date, [
+      ['331', 2000, 'X'],
+      ['1331', 100],
+      ['33311', -100],
+      ['1121', -2000],
+    ]);
+  await c.invoice('NCC', '2026-08-03', 710);
+  await withheldAndBooked('2026-08-20');
+  await takeBack(c, '2026-09-05', 100);
+  await withheldAndBooked('2026-10-20');
+  const r = await c.ret('2026-11');
+  t.deepEqual(
+    [r.line('22'), r.issue('CONTRACTOR_VAT_ADDED_TO_22').contractors[0].months],
+    [910, ['2026-08']],
+    'August’s, not October’s'
+  );
+  await closeAll();
+});
+
+test('391: linked to a contractor’s bill with VAT on imports', async (t) => {
+  const run = async (
+    vat: number,
+    rows: Row[],
+    booked = false,
+    linked = true
+  ) => {
+    const c = await withheldForX();
+    if (booked) await c.book('2026-11-21');
+    const bill = await c.invoice('X', '2026-11-05', vat, 'Import');
+    await c.post('2026-11-22', rows, linked ? bill : undefined);
+    const r = await c.ret('2026-12');
+    const cal = await c.calendar('2027-01-10');
+    t.equal(-cal.due('2026-12'), r.line('22'), 'the calendar has the same');
+    await closeAll();
+    return [r.line('22'), told(r), r.unnamed[0]?.message ?? ''];
+  };
+  const part = (n: number, rows: Row[]) =>
+    rows.map(([code, v]) => [code, (v / 800) * n]) as Row[];
+  const [on, onAsked, onSays] = await run(300, ON);
+  t.deepEqual([on, onAsked], [1610, [['contractors', 800]]], 'on, it fits');
+  t.match(
+    onSays,
+    /on 1331, and its links don’t say whose VAT it was\. It is taken as the VAT withheld for X,/
+  );
+  const [more, moreAsked, moreSays] = await run(300, part(500, ON));
+  t.deepEqual([more, moreAsked], [2110, [['own', 500]]], 'on, it doesn’t fit');
+  t.match(
+    moreSays,
+    /though it can be VAT withheld for a foreign contractor \(X\)/
+  );
+  t.match(
+    moreSays,
+    /If it was withheld for a contractor, \[22\] from the books is too high by it/
+  );
+  const [off, offAsked] = await run(300, OFF, true);
+  t.deepEqual([off, offAsked], [1610, [['contractors', 800]]], 'off, it fits');
+  const [less, lessAsked, lessSays] = await run(300, part(300, OFF), true);
+  t.deepEqual(
+    [less, lessAsked],
+    [1310, [['own', 300]]],
+    'off, as much as the VAT on imports'
+  );
+  t.match(
+    lessSays,
+    /If it was withheld for a contractor, \[22\] from the books is too low by it/
+  );
+  t.deepEqual(
+    (await run(300, part(300, OFF))).slice(0, 2),
+    [1310, []],
+    'off, and nothing withheld is booked: nothing to ask'
+  );
+});
+
+test('391: the entry against VAT on imports is the company’s own', async (t) => {
+  const c = await withheldForX();
+  const bill = await c.invoice('X', '2026-11-05', 8000, null);
+  await c.post(
+    '2026-11-22',
+    [
+      ['1331', 800],
+      ['33312', -800],
+    ],
+    bill
+  );
+  const r = await c.ret('2026-12');
+  t.deepEqual([r.line('22'), told(r)], [2110, []], 'with a link to the bill');
+  t.equal(-(await c.calendar('2027-01-10')).due('2026-12'), 2110);
   await closeAll();
 });
 
@@ -1017,7 +1277,7 @@ test('391: every reason why earlier versions had another [22]', async (t) => {
     t.deepEqual(
       [thousands(since?.before), reasons(since)],
       [was + 100, all.slice(1)],
-      `${name}: since 0.4.61`
+      `${name}: since 0.4.62`
     );
     await closeAll();
   }

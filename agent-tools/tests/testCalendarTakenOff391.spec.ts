@@ -63,7 +63,13 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
     value: JSON.stringify([{ from, months }]),
     approverId: 'Owner',
   });
-  const invoice = async (party: string, date: string, vat: number) => {
+  /** `tax`: another template; null: a bill without VAT. */
+  const invoice = async (
+    party: string,
+    date: string,
+    vat: number,
+    tax?: string | null
+  ) => {
     const sale = party === 'KH';
     const doc = await add(sale ? 'SalesInvoice' : 'PurchaseInvoice', {
       party,
@@ -74,7 +80,7 @@ const company = async (own = 400, from = '2026-07', months = 1) => {
           item: 'Dịch vụ',
           quantity: 1,
           rate: fyo.pesa(vat * 10 * T),
-          tax: sale ? 'VAT-10-OUT' : 'VAT-10-IN',
+          tax: tax === undefined ? (sale ? 'VAT-10-OUT' : 'VAT-10-IN') : tax,
           account: c.acc(sale ? '5111' : '6422'),
         },
       ],
@@ -460,12 +466,12 @@ const CASES: [
     },
   ],
   [
-    'linked to a bill of each: not said how much is whose',
+    'linked to a bill of each: the amount is that of both',
     460,
     async (c) => {
       const bill = await c.theirs('2026-08-05', 60);
-      const own = await c.buy('2026-08-06', 70);
-      await c.sell('2026-08-06', 70);
+      const own = await c.buy('2026-08-06', 60);
+      await c.sell('2026-08-06', 60);
       await c.post(
         LATER,
         [
@@ -697,8 +703,10 @@ const CASES: [
       await c.book('2026-09-05');
       const own = await c.buy('2026-08-07', 1);
       await c.sell('2026-08-07', 1);
+      // More than that bill's VAT, and the contractor's 320 is on 1331.
       await c.toCost(LATER, 60, own.name);
     },
+    'own',
   ],
   [
     'linked to a bill that comes later',
@@ -759,14 +767,15 @@ const CASES: [
   ],
   // Onto 1331, and nobody says whose.
   [
-    'a link to a bill of the company’s own; what was withheld is not booked',
-    -240,
+    'a link to a bill of the company’s own, and the amount is what was withheld',
+    80,
     async (c) => {
       const own = await c.buy('2026-08-07', 1);
       await c.sell('2026-08-07', 1);
       await c.withhold('2026-08-10');
       await c.unnamed('2026-09-05', 320, '6422', own.name);
     },
+    'contractors',
   ],
   [
     'in an opening entry; what was withheld is not booked',
@@ -823,12 +832,24 @@ const CASES: [
     'own',
   ],
   [
+    'a part, and by name the rest and what is withheld later',
+    30,
+    async (c) => {
+      await c.withhold('2026-08-10');
+      await c.unnamed('2026-09-05', 50);
+      await c.book('2026-09-06', 270);
+      await c.book('2026-09-07', 120);
+    },
+    'own',
+  ],
+  [
     'more than was withheld, which is not booked',
     -320,
     async (c) => {
       await c.withhold('2026-08-10');
       await c.unnamed('2026-09-05', 400);
     },
+    'own',
   ],
   [
     'a bill’s VAT, and nothing withheld yet',
@@ -1514,4 +1535,663 @@ test('391: the question stands with each amount it can change', async (t) => {
   t.match(more.ask('2026-09'), /^Whose VAT did/);
   t.match(more.ask('2026-10'), /^Whose VAT did/, 'what is left of it');
   await closeAll();
+});
+
+/** For the contractor 320 is withheld in August, which October takes off. */
+const WITHHELD = '2026-08-10';
+const withLinks = async (withheld = true) => {
+  const c = await company();
+  await c.fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Import',
+      details: [
+        { account: c.acc('1331'), rate: 10 },
+        { account: c.acc('33312'), rate: -10 },
+      ],
+    } as Any)
+    .sync();
+  const plain = async (party = 'Contractor') =>
+    (await c.invoice(party, '2026-08-08', 640, null)).name as string;
+  const voucher = withheld ? await c.withhold(WITHHELD) : '';
+  return { ...c, plain, voucher };
+};
+type With = Awaited<ReturnType<typeof withLinks>>;
+/** VAT on 1331, or off it again, against a cost: the lines name nobody. */
+const cost = (on: boolean, vat = 320): Row[] => [
+  ['1331', on ? vat : -vat],
+  ['6422', on ? -vat : vat],
+];
+const asked = (cal: Awaited<ReturnType<Book['calendar']>>) =>
+  cal.asks.map((x) => [x.countedAs, Number(x.amount) / T]);
+
+test('391: whichever way an entry says whose VAT it is, the calendar is the same', async (t) => {
+  const link = (c: With, rows: Row[], bill: string | string[]) =>
+    c.post('2026-08-12', rows, bill);
+  const ways: [string, (c: With, rows: Row[]) => Promise<Any>][] = [
+    ['not at all', (c, rows) => c.post('2026-08-12', rows)],
+    [
+      'the entry that withheld',
+      (c, rows) => c.post('2026-08-12', rows, c.voucher, 'JournalEntry'),
+    ],
+    [
+      'a payable line',
+      (c, rows) =>
+        c.post(
+          '2026-08-12',
+          rows.map(([code, n]) =>
+            code === '6422' ? ['331', n, 'Contractor'] : [code, n]
+          )
+        ),
+    ],
+    [
+      'a bill with VAT',
+      async (c, rows) =>
+        link(c, rows, (await c.theirs('2026-08-08', 1000)).name),
+    ],
+    ['a bill without VAT', async (c, rows) => link(c, rows, await c.plain())],
+    [
+      'a bill with VAT and one without',
+      async (c, rows) =>
+        link(c, rows, [
+          (await c.theirs('2026-08-08', 1000)).name,
+          await c.plain(),
+        ]),
+    ],
+    [
+      'a cancelled bill with VAT',
+      async (c, rows) => {
+        const bill = await c.theirs('2026-08-08', 1000);
+        const entry = await link(c, rows, bill.name);
+        await bill.cancel();
+        return entry;
+      },
+    ],
+    [
+      'a bill given back in full',
+      async (c, rows) => {
+        const bill = await c.theirs('2026-08-08', 1000);
+        await c.giveBack(bill, '2026-08-11');
+        return link(c, rows, bill.name);
+      },
+    ],
+    [
+      'an entry that has a link to the bill',
+      async (c, rows) => {
+        const bill = await c.plain();
+        const first = await link(c, cost(true, 1), bill);
+        await link(c, cost(false, 1), bill);
+        return c.post('2026-08-12', rows, first, 'JournalEntry');
+      },
+    ],
+  ];
+  for (const [way, post] of ways)
+    for (const on of [true, false]) {
+      const c = await withLinks();
+      if (!on) await c.book('2026-08-11');
+      const entry = await post(c, cost(on));
+      const cal = await c.calendar();
+      const name = `${on ? 'on' : 'off'}, ${way}`;
+      t.equal(cal.due('2026-10'), 80, name);
+      const nobody = way === 'not at all';
+      t.deepEqual(asked(cal), nobody ? [['contractors', 320]] : [], name);
+      if (nobody) {
+        t.ok(
+          cal.asks[0].message.startsWith(
+            `${entry} ${on ? 'put' : 'took'} 320000.00 ${
+              on ? 'on' : 'off'
+            } 1331 without naming a contractor or a bill. It is taken as the VAT withheld for Contractor, as the amount is the same. `
+          ),
+          `${name}: says so`
+        );
+        t.ok(
+          cal
+            .ask('2026-10')
+            .includes(
+              `1331 on 2026-08-12, 320000.00? It is counted as the VAT withheld for Contractor, as the amount is the same. If it was the company’s own, ${
+                on ? 'less' : 'more'
+              } is to pay`
+            ),
+          `${name}: beside the amount`
+        );
+      }
+      await closeAll();
+    }
+});
+
+test('391: a link to a bill that isn’t a contractor’s', async (t) => {
+  // Nothing is withheld for "Exempt", so it is as an ordinary supplier.
+  for (const party of ['NCC', 'Exempt'])
+    for (const on of [true, false]) {
+      const c = await withLinks();
+      await c.post('2026-08-12', cost(on, 60), await c.plain(party));
+      const cal = await c.calendar();
+      t.deepEqual(
+        [cal.due('2026-10'), asked(cal)],
+        [on ? 20 : 140, []],
+        `${party}, ${on ? 'on' : 'off'}: the company’s own`
+      );
+      await closeAll();
+    }
+});
+
+test('391: links to the bills of two contractors, or of both kinds', async (t) => {
+  for (const on of [true, false]) {
+    const c = await withLinks();
+    await c.withhold('2026-08-10', 50, 'Second');
+    if (!on) {
+      await c.book('2026-08-11');
+      await c.post('2026-08-11', [
+        ['1331', 50],
+        ['331', -50, 'Second'],
+      ]);
+    }
+    await c.post('2026-08-12', cost(on, 370), [
+      await c.plain(),
+      await c.plain('Second'),
+    ]);
+    const cal = await c.calendar();
+    // Both can be meant, and the amount is neither's.
+    t.deepEqual(asked(cal), [['own', 370]], `${on ? 'on' : 'off'}: it asks`);
+    t.match(
+      cal.asks[0].message,
+      /, and its links don’t say whose VAT it was\./
+    );
+    t.match(
+      cal.asks[0].message,
+      /as the company’s own, though it can be VAT withheld for a foreign contractor \(Contractor, Second\)\. Ask .* If it was withheld for a contractor, /
+    );
+    await closeAll();
+  }
+  const c = await withLinks();
+  await c.post('2026-08-12', cost(true), [
+    await c.plain(),
+    await c.plain('NCC'),
+  ]);
+  const cal = await c.calendar();
+  t.deepEqual(
+    [cal.due('2026-10'), asked(cal)],
+    [80, []],
+    'only one of them has VAT withheld'
+  );
+  await closeAll();
+});
+
+test('391: a link to a contractor’s bill with VAT on imports', async (t) => {
+  // The bill's own VAT, 60, is in the credit: 20 is due instead of 80.
+  const run = async (on: boolean, vat: number, booked = !on) => {
+    const c = await withLinks();
+    if (booked) await c.book('2026-08-11');
+    const bill = await c.invoice('Contractor', '2026-08-08', 60, 'Import');
+    await c.post('2026-08-12', cost(on, vat), bill.name);
+    const cal = await c.calendar();
+    await closeAll();
+    return [cal.due('2026-10'), asked(cal)];
+  };
+  t.deepEqual(
+    await run(true, 320),
+    [20, [['contractors', 320]]],
+    'on, it fits'
+  );
+  t.deepEqual(await run(true, 15), [5, [['own', 15]]], 'on, it doesn’t');
+  t.deepEqual(
+    await run(false, 320),
+    [20, [['contractors', 320]]],
+    'off, it fits'
+  );
+  t.deepEqual(
+    await run(false, 60),
+    [80, [['own', 60]]],
+    'off, the VAT on imports'
+  );
+  t.deepEqual(
+    await run(false, 60, false),
+    [80, []],
+    'off, and nothing is booked'
+  );
+  // An entry of its own for that VAT.
+  for (const on of [true, false]) {
+    const c = await withLinks();
+    if (!on) await c.book('2026-08-11');
+    const n = on ? 1 : -1;
+    await c.post(
+      '2026-08-12',
+      [
+        ['1331', 60 * n],
+        ['33312', -60 * n],
+      ],
+      await c.plain()
+    );
+    const cal = await c.calendar();
+    t.deepEqual(
+      [cal.due('2026-10'), asked(cal)],
+      [on ? 20 : 140, []],
+      `${on ? 'on' : 'off'}, against 33312: the company’s own`
+    );
+    await closeAll();
+  }
+});
+
+test('391: booked before it is withheld, and taken off again', async (t) => {
+  for (const [vat, due, asks] of [
+    [90, 80, [['contractors', 90]]],
+    [70, 150, [['own', 70]]],
+  ] as [number, number, Any][]) {
+    const c = await withLinks();
+    await c.book('2026-08-11');
+    await c.book('2026-08-12', 90);
+    await c.post('2026-08-13', cost(false, vat));
+    await c.withhold('2026-11-05', 90);
+    const cal = await c.calendar();
+    t.deepEqual([cal.due('2026-10'), asked(cal)], [due, asks], `${vat} of 90`);
+    await closeAll();
+  }
+});
+
+test('391: a line that names somebody else, and a link to the contractor’s bill', async (t) => {
+  for (const on of [true, false]) {
+    const c = await withLinks();
+    if (!on) await c.book('2026-08-11');
+    await c.post(
+      '2026-08-12',
+      [
+        ['1331', on ? 320 : -320],
+        ['331', on ? -320 : 320, 'NCC'],
+      ],
+      await c.plain()
+    );
+    const cal = await c.calendar();
+    t.deepEqual([cal.due('2026-10'), asked(cal)], [80, []], on ? 'on' : 'off');
+    await closeAll();
+  }
+});
+
+test('391: a link to the wrong bill, and the amount fits a contractor', async (t) => {
+  for (const party of ['NCC', 'Second'])
+    for (const what of ['on', 'off', 'the bill’s VAT'] as const) {
+      const c = await withLinks();
+      const wrong = (await c.invoice(party, '2026-08-08', 640, null)).name;
+      if (what === 'off') await c.book('2026-08-11');
+      if (what === 'the bill’s VAT') await c.theirs('2026-08-09', 700);
+      const vat = what === 'the bill’s VAT' ? 700 : 320;
+      await c.post('2026-08-12', cost(what === 'on', vat), wrong);
+      const cal = await c.calendar();
+      t.deepEqual(
+        [cal.due('2026-10'), asked(cal)],
+        [80, [['contractors', vat]]],
+        `${what}, linked to a bill of ${party}`
+      );
+      t.match(
+        cal.asks[0].message,
+        /, and its links don’t say whose VAT it was\./
+      );
+      await closeAll();
+    }
+  // As much as the VAT on that bill: that is what it says.
+  const c = await withLinks();
+  await c.book('2026-08-11');
+  await c.post(
+    '2026-08-12',
+    cost(false, 60),
+    (
+      await c.buy('2026-08-08', 60)
+    ).name
+  );
+  const cal = await c.calendar();
+  t.deepEqual([cal.due('2026-10'), asked(cal)], [80, []], 'the company’s own');
+  await closeAll();
+});
+
+test('391: by nobody’s name, one of two amounts, and one that undoes another', async (t) => {
+  for (const undone of [false, true]) {
+    const c = await withLinks();
+    await c.withhold('2026-08-11', 50);
+    // One of the two, not what is withheld together.
+    await c.unnamed('2026-08-12', 50);
+    if (undone) {
+      await c.unnamed('2026-08-13', 700);
+      await c.post('2026-08-14', cost(false, 700));
+    }
+    const cal = await c.calendar();
+    t.deepEqual(
+      [cal.due('2026-10'), asked(cal)],
+      [30, [['contractors', 50]]],
+      undone ? 'and 700 on and off again: nothing to ask' : 'one of two'
+    );
+    await closeAll();
+  }
+});
+
+test('391: booked twice, and nobody says whose or the link is wrong', async (t) => {
+  for (const linked of [false, true]) {
+    const c = await withLinks();
+    await c.book('2026-08-11');
+    const own = linked ? await c.plain('NCC') : undefined;
+    await c.unnamed('2026-08-12', 320, '6422', own);
+    const cal = await c.calendar();
+    t.deepEqual(
+      [cal.due('2026-10'), asked(cal)],
+      [80, [['contractors', 320]]],
+      linked ? 'a link to an ordinary supplier’s bill' : 'by nobody’s name'
+    );
+    await closeAll();
+  }
+});
+
+test('391: taken off, which of a contractor’s VAT it was', async (t) => {
+  // 320 withheld and booked, 200 on their bill, and 200 on the other's.
+  const both = async () => {
+    const c = await withLinks();
+    await c.book('2026-08-11');
+    await c.theirs('2026-08-09', 210);
+    await c.invoice('Second', '2026-08-09', 200);
+    return c;
+  };
+  const c = await both();
+  // What was withheld, not the bill's 210 and 110 of it: that is still there.
+  await c.post('2026-08-12', cost(false), await c.plain());
+  await c.post('2026-08-13', cost(false, 210), await c.plain('Second'));
+  const cal = await c.calendar();
+  t.deepEqual(
+    [cal.due('2026-10'), asked(cal)],
+    [80, [['contractors', 210]]],
+    'more than the second one has, and it fits the first one’s bill'
+  );
+  await closeAll();
+});
+
+test('391: booked with a wrong link before it is withheld', async (t) => {
+  // Another contractor's bill says whose it is: then it isn't X's.
+  for (const [party, asks] of [
+    ['NCC', [['contractors', 320]]],
+    ['Second', []],
+  ] as const) {
+    const c = await withLinks(false);
+    await c.unnamed('2026-08-08', 320, '6422', await c.plain(party));
+    let cal = await c.calendar();
+    t.deepEqual(asked(cal), [], `${party}: nothing is withheld`);
+    await c.withhold('2026-08-10');
+    cal = await c.calendar();
+    t.deepEqual(
+      [cal.due('2026-10'), asked(cal)],
+      [80, asks],
+      `${party}: withheld later, and the same amount`
+    );
+    await closeAll();
+  }
+});
+
+test('391: linked to a contractor’s bill and one of the company’s own', async (t) => {
+  for (const [vat, due, as] of [
+    [700, 80, 'contractors'],
+    [320, 400, 'own'],
+  ] as const) {
+    const c = await withLinks();
+    const bill = await c.theirs('2026-08-09', 700);
+    await c.post('2026-08-12', cost(false, vat), [
+      bill.name,
+      await c.plain('NCC'),
+    ]);
+    const cal = await c.calendar();
+    t.deepEqual(
+      [cal.due('2026-10'), asked(cal)],
+      [due, [[as, vat]]],
+      `${vat} off, and the contractor’s bill has 700`
+    );
+    await closeAll();
+  }
+});
+
+test('391: no entry on 1331 is passed over', async (t) => {
+  // An ordinary bill and a contractor's, neither with VAT.
+  let c = await withLinks();
+  await c.book('2026-08-11');
+  await c.post('2026-08-12', cost(false), [
+    await c.plain('NCC'),
+    await c.plain('Second'),
+  ]);
+  let cal = await c.calendar();
+  t.deepEqual(
+    [cal.due('2026-10'), asked(cal)],
+    [80, [['contractors', 320]]],
+    'linked to bills of others'
+  );
+  await closeAll();
+
+  c = await withLinks();
+  await c.book('2026-08-11');
+  await c.post('2026-08-12', cost(false, 330));
+  cal = await c.calendar();
+  t.deepEqual(asked(cal), [['own', 330]], 'more than was withheld');
+  await closeAll();
+
+  // Their bill has VAT that no return deducts, and nothing is withheld.
+  c = await withLinks(false);
+  const bill = await c.theirs('2026-08-09', 700);
+  await c.post('2026-08-12', cost(true, 50), bill.name);
+  cal = await c.calendar();
+  t.deepEqual(
+    [cal.due('2026-10'), asked(cal)],
+    [400, []],
+    'nothing is withheld for them: not the company’s own'
+  );
+  await closeAll();
+});
+
+test('391: whose it is by its lines, its links and its amount', async (t) => {
+  const line = (n: number, party = 'Contractor'): Row[] => [
+    ['1331', n],
+    ['331', -n, party],
+  ];
+  const intoBank: Row[] = [
+    ['1331', -320],
+    ['1121', 320],
+  ];
+  const from33312: Row[] = [
+    ['1331', 320],
+    ['33312', -320],
+  ];
+  const second = async (c: With, vat: number) => {
+    await c.withhold('2026-08-10', vat, 'Second');
+    await c.post('2026-08-11', line(vat, 'Second'));
+  };
+  type Case = [string, number, Any[], (c: With) => Promise<Any>, false?];
+  const cases: Case[] = [
+    // Nobody says whose.
+    [
+      'off, what was booked beyond what was withheld',
+      80,
+      [['contractors', 10, 'Contractor']],
+      async (c) => {
+        await c.book('2026-08-11', 330);
+        await c.post('2026-08-12', cost(false, 10));
+      },
+    ],
+    [
+      'off, one of two amounts that were booked',
+      30,
+      [['contractors', 270, 'Contractor']],
+      async (c) => {
+        await c.withhold('2026-08-10', 50);
+        await c.book('2026-08-11', 270);
+        await c.book('2026-08-11', 50);
+        await c.post('2026-08-12', cost(false, 270));
+      },
+    ],
+    [
+      'off, and what was booked is off already: the company’s own',
+      400,
+      [],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.book('2026-08-12', -320);
+        await c.post('2026-08-13', cost(false));
+      },
+    ],
+    [
+      'on, the same amount for two: the one whose VAT isn’t there yet',
+      -240,
+      [['contractors', 320, 'Second']],
+      async (c) => {
+        await c.withhold('2026-08-10', 320, 'Second');
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', cost(true));
+      },
+    ],
+    [
+      'on and off again: nothing to ask',
+      80,
+      [],
+      async (c) => {
+        await c.post('2026-08-11', cost(true, 300));
+        await c.post('2026-08-12', cost(false, 300));
+      },
+    ],
+    [
+      'on and off again, with a link to a supplier’s bill',
+      80,
+      [],
+      async (c) => {
+        await c.post('2026-08-11', cost(true, 300));
+        await c.post('2026-08-12', cost(false, 300), await c.plain('NCC'));
+      },
+    ],
+    // Its own lines go before its links.
+    [
+      'on, a line of one and a link to the other’s bill',
+      80,
+      [],
+      async (c) => c.post('2026-08-12', line(320), await c.plain('Second')),
+    ],
+    [
+      'off, a line of the contractor and a link to a supplier’s bill',
+      80,
+      [],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', line(-320), await c.plain('NCC'));
+      },
+    ],
+    // Against another tax, it is the company's own.
+    [
+      'on, VAT on imports, and the amount is what was withheld',
+      -240,
+      [],
+      async (c) => c.post('2026-08-12', from33312, await c.plain('NCC')),
+    ],
+    [
+      'on, VAT on imports, and the same amount is withheld later',
+      -240,
+      [],
+      async (c) => {
+        await c.post('2026-08-08', from33312, await c.plain('NCC'));
+        await c.withhold('2026-08-10');
+      },
+      false,
+    ],
+    // A link that can be the wrong one.
+    [
+      'off, more than the linked one has, and nobody’s amount',
+      130,
+      [['own', 100, 'Contractor, Second']],
+      async (c) => {
+        await second(c, 50);
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', cost(false, 100), await c.plain('Second'));
+      },
+    ],
+    [
+      'off, less than the linked one has, and the other’s amount',
+      -420,
+      [['contractors', 320, 'Contractor']],
+      async (c) => {
+        await second(c, 500);
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', cost(false), await c.plain('Second'));
+      },
+    ],
+    [
+      'off, less than the linked one has, and the VAT on the other’s bill',
+      -420,
+      [['contractors', 230, 'bill']],
+      async (c) => {
+        await second(c, 500);
+        await c.theirs('2026-08-09', 230);
+        await c.post('2026-08-12', cost(false, 230), await c.plain('Second'));
+      },
+    ],
+    [
+      // 320 was the contractor's, so the other 50 the company's own.
+      'off, more than the linked one has, and nobody else has any',
+      130,
+      [],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', cost(false, 370), await c.plain());
+      },
+    ],
+    [
+      'on by a link, off by nobody’s name, and withheld after that',
+      80,
+      [['contractors', 320, 'Contractor']],
+      async (c) => {
+        await c.post('2026-08-08', cost(true), await c.plain());
+        await c.post('2026-08-09', cost(false));
+        await c.withhold('2026-08-10');
+      },
+      false,
+    ],
+    // Into the bank: a refund only when it is the company's own.
+    [
+      'into the bank, with a link to the contractor’s bill',
+      80,
+      [],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.post('2026-10-05', intoBank, await c.plain());
+      },
+    ],
+    [
+      'into the bank, with a link to the wrong contractor’s bill',
+      80,
+      [['contractors', 320, 'Contractor']],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.post('2026-08-12', intoBank, await c.plain('Second'));
+      },
+    ],
+    [
+      'into the bank, with a link to a supplier’s bill too: a refund',
+      400,
+      [],
+      async (c) => {
+        await c.book('2026-08-11');
+        await c.post('2026-10-05', intoBank, [
+          await c.plain(),
+          await c.plain('NCC'),
+        ]);
+      },
+    ],
+  ];
+  for (const [what, due, asks, post, withheld] of cases) {
+    const c = await withLinks(withheld);
+    await post(c);
+    const cal = await c.calendar();
+    t.deepEqual(
+      [
+        cal.due('2026-10'),
+        cal.asks.map((x) => [
+          x.countedAs,
+          Number(x.amount) / T,
+          /\((.*?)\)|for (.*?), as|the VAT on (.*?), as/
+            .exec(x.message)!
+            .slice(1)
+            .find(Boolean)!
+            .replace(/^PINV.*/, 'bill'),
+        ]),
+      ],
+      [due, asks],
+      what
+    );
+    await closeAll();
+  }
 });

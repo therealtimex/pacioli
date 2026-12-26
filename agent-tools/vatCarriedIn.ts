@@ -79,13 +79,15 @@ export function notBooked(
   from: string
 ): Unbooked[] {
   const lots = moves
-    .filter((x) => x.what === 'withheld' || x.what === 'withBooking')
-    .map(({ what, ...x }) => ({
+    .map(({ what, ...x }, at) => ({
       ...x,
+      at,
+      withheld: what === 'withheld' || what === 'withBooking',
       amount: what === 'withheld' ? x.amount : ZERO,
       onBooks: what === 'withheld' ? ZERO : x.amount,
-    }));
-  for (const x of moves) {
+    }))
+    .filter((x) => x.withheld);
+  for (const [at, x] of moves.entries()) {
     if (x.what !== 'booked' && x.what !== 'takenBack') continue;
     let rest = x.amount;
     const mine = lots.filter((y) => y.party === x.party);
@@ -99,7 +101,8 @@ export function notBooked(
       }
       continue;
     }
-    const last = mine.reverse();
+    // Nothing withheld after it.
+    const last = mine.filter((y) => y.at < at).reverse();
     const first = last.filter((y) => !y.deducted);
     for (const y of [...first, ...last]) {
       const part = least(y.onBooks, rest);
