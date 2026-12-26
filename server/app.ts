@@ -40,8 +40,13 @@ import {
 import { refuseInCopy } from './copyGuard';
 import { startEInvoices, stopEInvoices } from './einvoice';
 import { passkeyGuard } from './passkeyGuard';
-import { ApprovalListener, startApprovalListener } from './passkeyListener';
+import {
+  ApprovalListener,
+  approvalListener,
+  startApprovalListener,
+} from './passkeyListener';
 import { registerRoutes } from './routes';
+import { setApprovalPages } from '../agent-tools/approvalPages';
 import {
   CASHIER_TOKEN_PREFIX,
   isCashierShaped,
@@ -195,6 +200,8 @@ export async function startServer(
         config.dbPath
       )
     : null;
+  // Only while a server runs: a CLI has no pages, and says nothing of them.
+  setApprovalPages(() => !!approvalListener()?.port);
   let closed = false;
 
   return {
@@ -215,6 +222,7 @@ export async function startServer(
       closed = true;
       await stopEInvoices();
       await approvals?.close();
+      setApprovalPages(null);
       await closeHttp(server);
       // #68: what's pending is written, before the data folder is forgotten.
       resetAgentRefusals();

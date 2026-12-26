@@ -6,11 +6,9 @@
 import { AgentToolError } from './errors';
 
 let running: (() => boolean) | null = null;
-/** Gives back what was set before. */
-export function setApprovalPages(is: (() => boolean) | null) {
-  const was = running;
+/** By the server while it runs, and null after it (server/app.ts). */
+export function setApprovalPages(is: (() => boolean) | null): void {
   running = is;
-  return was;
 }
 
 const OFF =

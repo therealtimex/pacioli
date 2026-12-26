@@ -18,10 +18,7 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { inspect } from 'util';
-import {
-  passkeyRequired,
-  setApprovalPages,
-} from '../../agent-tools/approvalPages';
+import { passkeyRequired } from '../../agent-tools/approvalPages';
 import { Device } from '../../agent-tools/tests/passkeyDevice360';
 import { newTlsPair, readTlsPair, TLS_FILE, TLS_NAME } from '../approvalTls';
 import { NoWebServersError, WEB_SERVERS_FILE } from '../approvalWebServers';
@@ -271,17 +268,7 @@ test('360: its certificate holds, whatever the clock said when it was made', (t)
 
 test('360: the listener is off unless it is configured', async (t) => {
   const asked = () => passkeyRequired('x', { reason: 'NO_PASSKEY' });
-  t.equal(asked().details?.pagesOff, true, 'a refusal says so');
-  t.match(asked().message, /ask the System admin to get them running/);
-  const damaged = passkeyRequired('x', { reason: 'PASSKEYS_DAMAGED' });
-  t.deepEqual(
-    [damaged.message, damaged.details?.pagesOff],
-    ['x', undefined],
-    'not where another reason holds it'
-  );
-  const known = setApprovalPages(null);
-  t.equal(asked().message, 'x', 'nor where nobody knows');
-  setApprovalPages(known);
+  t.equal(asked().message, 'x', 'nobody knows of the pages: nothing is said');
   [process.env.PACIOLI_APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN] = [
     OWNER,
     AGENT,
@@ -291,11 +278,21 @@ test('360: the listener is off unless it is configured', async (t) => {
   t.equal(running.approvals, null);
   t.equal(approvalListener(), null);
   t.notOk(fs.existsSync(path.join(dir, 'a', TLS_FILE)), 'and has no key');
+  t.equal(asked().details?.pagesOff, true, 'a refusal says so');
+  t.match(asked().message, /ask the System admin to get them running/);
+  const damaged = passkeyRequired('x', { reason: 'PASSKEYS_DAMAGED' });
+  t.deepEqual(
+    [damaged.message, damaged.details?.pagesOff],
+    ['x', undefined],
+    'not where another reason holds it'
+  );
   for (const p of ['/api/device', `${C}/x/signed`])
     t.equal((await call('GET', p)).status, 404, `${p} isn't on the main port`);
   await running.close();
+  t.equal(asked().message, 'x', 'and nothing once the server is closed');
 
   running = await startServer(config('a'));
+  t.equal(asked().message, 'x', 'nor while they run');
   const { port, host, problem, fingerprint } = running.approvals!;
   t.deepEqual([host, problem, !!port], ['127.0.0.1', null, true]);
   t.equal(approvalListener()?.fingerprint, fingerprint);

@@ -732,6 +732,16 @@ on('approved both ways, one of them by mistake', async (t, c, x) => {
   t.ok(await c.posted(other), 'and the other can still be approved');
 });
 
+on('approved singly, and in a batch with others', async (t, c, x) => {
+  const note = await c.sale(900);
+  await c.decide(await c.ask(note));
+  await c.decideAll(await x.batch([SALE, note], [SALE, await c.sale(800)]));
+  const said = await refusal(() =>
+    c.tool('discard_draft', { schemaName: SALE, name: note })
+  );
+  t.ok(said.message.includes('ask for this draft alone in a batch ('));
+});
+
 on('the yes to a cancel, with an approved note in its way', async (t, c, x) => {
   const sale = await x.posted(900);
   const waits = await x.cancel(sale);
