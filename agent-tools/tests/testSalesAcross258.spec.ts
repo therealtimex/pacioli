@@ -272,6 +272,43 @@ test('orders: only the part delivered before', async (t) => {
   t.end();
 });
 
+test('orders: each period its own part, and goods credited or sent again', async (t) => {
+  const o = await order('2027-10-01', 10);
+  await o.ship('2027-10-05', 2);
+  await o.ship('2027-11-05', 5);
+  const i = await o.bill('2027-12-03', 7);
+  const later = async (period: string) => (await named(period)).later;
+  t.deepEqual(
+    [await later('2027-10'), await later('2027-11')],
+    [{ [i]: 200000 }, { [i]: 500000 }],
+    'a month names what left in it, not what left before'
+  );
+  t.deepEqual((await named('2027-12')).earlier, { [i]: 700000 });
+
+  const kept = await order('2027-10-01', 3);
+  await kept.ship('2027-10-06', 3);
+  await credit(await kept.bill('2027-10-07', 3), '2027-10-08', 1);
+  t.deepEqual(
+    (await named('2027-10')).open,
+    [],
+    'credited, and the goods stayed: nothing left to invoice'
+  );
+
+  const again = await order('2027-10-01', 3);
+  const first = await again.ship('2027-10-09', 3);
+  const sold = await again.bill('2027-10-10', 3);
+  await back(first, '2027-10-11', 1);
+  await credit(sold, '2027-10-11', 1);
+  t.deepEqual((await named('2027-10')).open, [], 'back and credited');
+  const second = await again.ship('2027-10-12', 1);
+  t.deepEqual(
+    (await named('2027-10')).open,
+    [second],
+    'sent again: not invoiced again yet'
+  );
+  t.end();
+});
+
 test('a stated day, services', async (t) => {
   const service = async (deliveredOn?: string) => {
     const d = await write('create_draft_sales_invoice', {
