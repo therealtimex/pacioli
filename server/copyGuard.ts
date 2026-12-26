@@ -5,7 +5,7 @@
  * Every write route is here with its answer. What a `read` copy signs is
  * signed with the books' keys, so what the books would believe is refused.
  * One that isn't here is refused, and a test reads the router itself and
- * names the ones that aren't (testCompanyCopyRoutes376).
+ * names the ones that aren't (testCompanyCopy376).
  */
 import { companyCopy, refuseReadOnlyCopy } from '../agent-tools/companyCopy';
 import { serialized } from '../agent-tools/invoke';

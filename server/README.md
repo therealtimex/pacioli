@@ -398,6 +398,14 @@ export function register(router: Router) {
 }
 ```
 
+**A new route that writes** (every method but `GET` and `HEAD`) is also entered
+in `IN_READ_ONLY_COPY` (`server/copyGuard.ts`): whether it works in a company
+file that is only read, a copy or one nobody has decided about, and why.
+Refused where it keeps anything that the books or their figures would go by; a
+route that does what an agent tool does answers as that tool. One that is
+missing is refused there, and `server/tests/testCompanyCopy376.spec.ts` names
+it.
+
 Requests are handled one at a time (one queue) unless a route passes
 `{ concurrent: true }`. fyo has one SQLite connection and a submit is many
 awaits; the queue stops writes and report reads interleaving.
