@@ -13571,6 +13571,8 @@ export default language({
     'settings.log.action.sign_off_control_findings': 'Zatwierdzono ustalenia kontroli',
     'settings.log.action.set_vat_cut_extensions':
       'Zapisano przedłużenie stawki VAT 8%',
+    'settings.log.action.set_vat_car_limit':
+      'Odpowiedziano o samochodzie powyżej limitu odliczenia VAT',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',

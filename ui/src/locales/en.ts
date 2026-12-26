@@ -12921,6 +12921,8 @@ export default language({
     'settings.log.action.sign_off_control_findings': 'Control findings signed off',
     'settings.log.action.set_vat_cut_extensions':
       '8% VAT rate extension recorded',
+    'settings.log.action.set_vat_car_limit':
+      'Answered about a car over the VAT limit',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',

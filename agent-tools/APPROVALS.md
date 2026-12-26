@@ -510,6 +510,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `fctDeclareByMonth` | Vietnam: foreign contractor tax declared by month, and in which months (#109) | `set_fct_declare_by_month` |
 | `taxFilingFrequency` | Vietnam and Singapore: how often VAT or GST is filed, each stretch and the month it starts (#235 round 4) | `set_tax_filing_frequency` |
 | `vatCutExtensions` | Vietnam: the 8% VAT rate extended by the State, every extension with its last day, legal text and, after a gap, its first day (#258); the owner only, a Delegate is refused | `set_vat_cut_extensions` |
+| `vatCarLimit` | Vietnam: the owner's answer about a car over the limit on a bill, for the VAT that can't be deducted (#381); posts nothing; the owner only, a Delegate is refused | `set_vat_car_limit` |
 | `fctTaxForPayment` | Vietnam: which payment a posted foreign contractor tax entry is for; posts nothing (#109) | `set_fct_tax_for_payment` |
 | `goodsPricedApart` | Vietnam: whether a foreign contractor's goods and services are priced separately, for all their bills or for one, and which lines of that bill are goods; posts nothing (#382); the owner only, a Delegate is refused | `set_fct_goods_priced_apart` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line (and, for the line that covers both, securities transfer or reinsurance), price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |

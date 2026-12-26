@@ -1,0 +1,355 @@
+/**
+ * Issue 381: the owner answers the VAT return's question about a car over the
+ * limit, on the return's page: POST /api/approvals/settings `vatCarLimit`, a
+ * Human only (the route refuses a Delegate), one approver action and one
+ * FctReturnChoice row in one transaction. No agent tool gives, changes or
+ * takes back an answer. It posts nothing, and the approval gate doesn't read
+ * it.
+ */
+import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
+import { withDbTransaction } from 'models/dbTransaction';
+import { FCT_RETURN_CHOICE } from 'models/regionalModels/vn/fctReturnChoices';
+import { savedFiling, stretchAt } from 'models/taxFilingChoices';
+import { CarAnswer, CAR_ANSWERS, CAR_LIMIT, countsIn } from './carLimit';
+import {
+  AnsweredCar,
+  AnswerBasis,
+  basisOf,
+  carLimitAnswers,
+  CAR_LIMIT_CHOICE,
+  CarLimitValue,
+  CountedIn,
+} from './carLimitAnswers';
+import { overOf } from './carLimitReturn';
+import { formatUnits, parseUnits, Units, ZERO } from './decimal';
+import { fieldError } from './errors';
+import { recordApproverAction } from './selfApproval';
+import { s } from './spec';
+import { AgentCallStore } from './store';
+import { vatPeriod } from './tools/taxPeriod';
+import { getVatReturnTool } from './tools/vatReturn';
+import type { AssetBill } from './vatCarBills';
+
+export const SET_CAR_LIMIT_ACTION = 'set_vat_car_limit';
+const KEY = 'vatCarLimit';
+const NOTHING = 'Nothing was saved.';
+const amount = () => s.string({ min: 1, max: 40 });
+
+export const vatCarLimitInput = s.object({
+  bill: s.string({ min: 1, max: 140 }),
+  /** The return the question is on: YYYY-MM or YYYY-Qn. */
+  period: s.string({ min: 7, max: 7 }),
+  /** Null: the answer is taken back. */
+  cars: s.nullable(
+    s.array(
+      s.object({
+        line: s.string({ min: 1, max: 140 }),
+        price: amount(),
+        left: s.optional(s.nullable(amount())),
+        answer: s.enum(CAR_ANSWERS),
+      }),
+      { min: 1, max: 100 }
+    )
+  ),
+  /**
+   * Once the period has ended: null, its return isn't filed; or its [41] and
+   * the refund asked for in [42], as filed with all of this VAT in [25].
+   */
+  filed: s.optional(
+    s.nullable(s.object({ credit: amount(), refund: amount() }))
+  ),
+});
+
+export interface CarLimitInput {
+  bill: string;
+  period: string;
+  cars:
+    | { line: string; price: string; left?: string | null; answer: CarAnswer }[]
+    | null;
+  filed?: { credit: string; refund: string } | null;
+}
+
+/** The bill as its return has it. */
+async function billOf(fyo: Fyo, bill: string, period: string) {
+  let documents: AssetBill[] = [];
+  let rate: AnswerBasis['rate'] = null;
+  await getVatReturnTool.run(
+    { fyo, store: new AgentCallStore(fyo) },
+    { period },
+    (seen) => {
+      documents = seen.documents;
+      rate = seen.rateOf(bill);
+    }
+  );
+  return { documents, rate };
+}
+
+const positive = (field: string, v: string, zero = false): Units => {
+  const x = parseUnits(v.trim());
+  if (x === null || x < ZERO || (!zero && x === ZERO))
+    throw fieldError(
+      `${KEY}.${field}`,
+      `"${v}" isn't an amount in đồng, such as 2000000000. ${NOTHING}`
+    );
+  return x;
+};
+
+function checkedCars(
+  given: NonNullable<CarLimitInput['cars']>,
+  own: AssetBill,
+  documents: AssetBill[]
+): AnsweredCar[] {
+  const notes = documents.filter((d) => d.isReturn && d.bill === own.document);
+  const cars = given.map((car, i): AnsweredCar => {
+    const at = `cars[${i}].`;
+    if (!own.lines.some((l) => l.line === car.line))
+      throw fieldError(
+        `${KEY}.${at}line`,
+        `"${car.line}" isn't a line on a fixed asset of ${own.document}. Load the return again and answer for the lines it shows. ${NOTHING}`
+      );
+    const price = positive(`${at}price`, car.price);
+    if (notes.length && (car.left === undefined || car.left === null))
+      throw fieldError(
+        `${KEY}.${at}left`,
+        `${notes.map((n) => n.document).join(', ')} lowers ${
+          own.document
+        }: give the car's price before VAT that is left after it, 0 when the car went back. ${NOTHING}`
+      );
+    if (!notes.length && car.left)
+      throw fieldError(
+        `${KEY}.${at}left`,
+        `${own.document} has no debit note in this period, so nothing was taken off its price: leave this out. ${NOTHING}`
+      );
+    const left = notes.length ? positive(`${at}left`, car.left!, true) : null;
+    if (left !== null && left > price)
+      throw fieldError(
+        `${KEY}.${at}left`,
+        `What is left can't be more than the price on the bill, ${car.price}. ${NOTHING}`
+      );
+    return {
+      line: car.line,
+      price: formatUnits(price),
+      left: left === null ? null : formatUnits(left),
+      answer: car.answer,
+    };
+  });
+  for (const line of own.lines) {
+    const here = cars.filter((c) => c.line === line.line);
+    const net = formatUnits(line.net);
+    if (!here.length) {
+      if (line.net <= CAR_LIMIT) continue;
+      throw fieldError(
+        `${KEY}.cars`,
+        `${line.item} on ${own.document} costs ${net} before VAT and has no answer. If it isn't a passenger car with up to 9 seats, answer that. ${NOTHING}`
+      );
+    }
+    if (here.length > Math.ceil(line.quantity))
+      throw fieldError(
+        `${KEY}.cars`,
+        `${own.document} has ${line.quantity} of ${line.item}, not ${here.length}. ${NOTHING}`
+      );
+    if (here.reduce((n, c) => n + parseUnits(c.price)!, ZERO) > line.net)
+      throw fieldError(
+        `${KEY}.cars`,
+        `${line.item} on ${own.document} costs ${net} before VAT, after every discount. The prices given are more: leave out the VAT. ${NOTHING}`
+      );
+  }
+  const left = cars.reduce((n, c) => n + parseUnits(c.left ?? '0')!, ZERO);
+  const net = notes.reduce((n, d) => n + d.net, own.net);
+  if (notes.length && left > net)
+    throw fieldError(
+      `${KEY}.cars`,
+      `After its debit notes ${formatUnits(net)} before VAT is left on ${
+        own.document
+      }. The prices left are more. ${NOTHING}`
+    );
+  return cars;
+}
+
+/** The return of the day the answer is given: the period it is found in. */
+async function periodOf(
+  fyo: Fyo,
+  day: string,
+  kind: 'month' | 'quarter'
+): Promise<string> {
+  const month = day.slice(0, 7);
+  const at = stretchAt((await savedFiling(fyo)).stretches, month);
+  return (at ? at.months === 1 : kind === 'month')
+    ? month
+    : `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
+}
+
+/** Where the amount counts; what a filed return has already stays in it. */
+function placedIn(
+  over: Units,
+  before: CountedIn[],
+  filed: { credit: Units; refund: Units } | null,
+  bill: string,
+  found: string
+): Pick<CarLimitValue, 'counts' | 'open'> {
+  const kept = before.filter(
+    (c) => c.enteredIn !== null || (filed && c.line === '25')
+  );
+  const rest = kept.reduce((n, c) => n - parseUnits(c.amount)!, over);
+  if (rest < ZERO)
+    throw fieldError(
+      `${KEY}.cars`,
+      `This answer gives ${formatUnits(over)}, and ${formatUnits(
+        over - rest
+      )} is already in a return that is filed (${kept
+        .map((c) => c.enteredIn ?? c.period)
+        .join(
+          ', '
+        )}). Pacioli doesn't record the difference: ask the accountant to declare it in the return for ${found}, and leave this answer as it is. ${NOTHING}`
+    );
+  if (rest === ZERO) return { counts: kept, open: null };
+  const part = (line: '25' | '37', period: string): CountedIn => ({
+    period,
+    line,
+    amount: formatUnits(rest),
+    enteredIn: null,
+  });
+  const place = countsIn(rest, filed);
+  return place === 'split'
+    ? { counts: kept, open: formatUnits(rest) }
+    : {
+        counts: [
+          ...kept,
+          place === 'bill' ? part('25', bill) : part('37', found),
+        ],
+        open: null,
+      };
+}
+
+export async function setCarLimit(
+  fyo: Fyo,
+  input: CarLimitInput,
+  who: {
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  },
+  /** Asked again where it is written: a sign-in can have ended by then. */
+  stillOwner: () => void = () => undefined
+): Promise<{
+  before: CarLimitValue | null;
+  after: CarLimitValue;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  if (
+    fyo.singles.SystemSettings?.countryCode !== 'vn' ||
+    !fyo.schemaMap[FCT_RETURN_CHOICE]
+  )
+    throw fieldError(
+      KEY,
+      `The limit on a car's VAT is for a company in Vietnam only. ${NOTHING}`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  const bill = input.bill.trim();
+  const p = vatPeriod(input.period);
+  const old = (await carLimitAnswers(fyo)).get(bill);
+  const before: CarLimitValue | null = old
+    ? {
+        bill,
+        cars: old.cars,
+        basis: old.basis,
+        amount: old.amount,
+        counts: old.counts,
+        open: old.open,
+      }
+    : null;
+
+  let after: CarLimitValue;
+  if (!input.cars) {
+    if (!before)
+      throw fieldError(
+        `${KEY}.bill`,
+        `There is no answer about ${bill} to take back. ${NOTHING}`
+      );
+    const entered = before.counts.find((c) => c.enteredIn);
+    if (entered)
+      throw fieldError(
+        `${KEY}.cars`,
+        `You said that ${entered.amount} of this is in the return for ${String(
+          entered.enteredIn
+        )}, so the answer can't be taken back. If it was wrong, ask the accountant how to correct that return. ${NOTHING}`
+      );
+    after = { ...before, cars: null };
+  } else {
+    const { documents, rate } = await billOf(fyo, bill, input.period);
+    const own = documents.find((d) => d.document === bill && !d.isReturn);
+    if (!own)
+      throw fieldError(
+        `${KEY}.bill`,
+        `${bill} isn't a posted bill with VAT deducted on a fixed asset in ${input.period}. Open the return for the bill's own month or quarter. ${NOTHING}`
+      );
+    if (own.owed)
+      throw fieldError(
+        `${KEY}.bill`,
+        `The company owes tax itself on ${bill}, such as on an import. The price of a car that the company imported includes import duty and special consumption tax, which Pacioli doesn't count here: the accountant works out the VAT that can be deducted. ${NOTHING}`
+      );
+    const cars = checkedCars(input.cars, own, documents);
+    const over = overOf(cars, own)!;
+    const today = await companyToday(fyo);
+    const ended = today > p.toDate;
+    if (over > ZERO && ended && input.filed === undefined)
+      throw fieldError(
+        `${KEY}.filed`,
+        `${input.period} has ended: say whether its return is filed. ${NOTHING}`
+      );
+    if (!ended && input.filed)
+      throw fieldError(
+        `${KEY}.filed`,
+        `${input.period} hasn't ended, so its return can't be filed yet. ${NOTHING}`
+      );
+    const filed = input.filed
+      ? {
+          credit: positive('filed.credit', input.filed.credit, true),
+          refund: positive('filed.refund', input.filed.refund, true),
+        }
+      : null;
+    if (filed && filed.refund > filed.credit)
+      throw fieldError(
+        `${KEY}.filed.refund`,
+        `The refund asked for, [42], can't be more than the credit, [41]. ${NOTHING}`
+      );
+    after = {
+      bill,
+      cars,
+      basis: basisOf(bill, documents, rate),
+      amount: formatUnits(over),
+      ...placedIn(
+        over,
+        before?.counts ?? [],
+        filed,
+        input.period,
+        await periodOf(fyo, today, p.kind)
+      ),
+    };
+  }
+  if (JSON.stringify(before) === JSON.stringify(after))
+    return { before, after, changed: false, actionId: null };
+
+  const actionId = await withDbTransaction(fyo, async () => {
+    stillOwner();
+    const id = await recordApproverAction(fyo, {
+      action: SET_CAR_LIMIT_ACTION,
+      ...who,
+      detail: { bill, period: input.period, filed: input.filed, before, after },
+    });
+    await fyo.doc
+      .getNewDoc(FCT_RETURN_CHOICE, {
+        choice: CAR_LIMIT_CHOICE,
+        year: p.toDate.slice(0, 4),
+        value: JSON.stringify(after),
+        approverId: who.approverId,
+        reason: who.reason,
+        actionId: id,
+      })
+      .sync();
+    return id;
+  });
+  return { before, after, changed: true, actionId };
+}

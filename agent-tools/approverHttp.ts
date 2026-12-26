@@ -204,6 +204,7 @@ import {
   saveCooperativeSplit,
 } from './cooperativeSplit';
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
+import { setCarLimit, vatCarLimitInput } from './carLimitOwner';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import {
@@ -1593,6 +1594,9 @@ const settingsSpec = s.object({
   // legal basis (agent-tools/vatCutExtension.ts); the owner's only, never a
   // Delegate's. The whole answer each time; [] takes it back.
   vatCutExtensions: s.optional(vatCutExtensionsInput),
+  // Issue 381: the owner's answer about a car over the limit, on the VAT
+  // return's page (agent-tools/carLimitOwner.ts).
+  vatCarLimit: s.optional(vatCarLimitInput),
   taxFilingFrequency: s.optional(
     s.object({
       stretches: s.array(
@@ -3769,6 +3773,13 @@ async function handleDrafting(
       "goodsPricedApart: only the owner says whether a contractor's goods and services are priced separately, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  // Issue 381: a car's VAT is the owner's to answer for, as a Human.
+  if (input.vatCarLimit !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "vatCarLimit: only the owner answers about a car over the VAT limit, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   // Issue 265: which entry was the year's distribution is the owner's to say.
   if (
     (input.distributionEntry !== undefined ||
@@ -4036,6 +4047,13 @@ async function handleDrafting(
       input.vatCutExtensions === undefined
         ? null
         : await setVatCutExtensions(fyo, input.vatCutExtensions, who);
+    // Issue 381: a car over the VAT limit.
+    const carLimit =
+      input.vatCarLimit === undefined
+        ? null
+        : await setCarLimit(fyo, input.vatCarLimit, who, () => {
+            authorizeOwner(request.headers, 'settings');
+          });
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -4270,6 +4288,7 @@ async function handleDrafting(
       ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
       ...(filingFrequency ? { taxFilingFrequencyRequest: filingFrequency } : {}),
       ...(vatCutSet ? { vatCutExtensionsRequest: vatCutSet } : {}),
+      ...(carLimit ? { vatCarLimitRequest: carLimit } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(goodsApart ? { goodsPricedApartRequest: goodsApart } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
@@ -4333,6 +4352,7 @@ async function handleDrafting(
           fctByMonth?.changed ||
           filingFrequency?.changed ||
           fctTaxLink?.changed ||
+          carLimit?.changed ||
           fctTerms?.changed ||
           related?.changed ||
           vndRates?.changed ||
