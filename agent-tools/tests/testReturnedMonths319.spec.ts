@@ -227,7 +227,7 @@ const moved: {
       return c.draftBack(a, '2026-05-20', 2);
     },
     then: 2,
-    says: /take 2,000,000 back.*Don't cancel the allocations/,
+    says: /already taken part of it back, .* take back only the 2,000,000 that is missing\./,
   },
 ];
 for (const sale of [false, true])
