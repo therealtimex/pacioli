@@ -483,7 +483,10 @@ test('310 people: changed outside Pacioli is not approved', async (t) => {
   // An entered one, made approved by hand.
   const { json } = await ask('enter', { ...lan, address: '0933 333 333' });
   const made = json.entered.id as string;
+  // This write is the spec's own, so it clears up after itself.
+  await db().overwriteFreed(true);
   await db().update('AskContact', { name: made, state: 'approved' });
+  await db().overwriteFreed(false);
   const [forged] = (await view()).people.filter((x: Any) => x.id === made);
   t.equal(forged.state, 'changed', 'nobody signed it');
   t.ok(inBytes('+84933333333'));
