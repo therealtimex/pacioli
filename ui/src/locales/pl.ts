@@ -7802,6 +7802,8 @@ export default language({
       '{name}, {day}',
     'answers.filesOnly':
       'Bez słów, tylko pliki.',
+    'answers.onlyOwnerDecided':
+      '{name}: odpowiedź z {day}. Może ją przeczytać tylko właściciel.',
     'answers.onlyOwner':
       '{name}: odpowiedź z {day}. Może ją przeczytać tylko właściciel: zapytaj go przed zatwierdzeniem.',
     'answers.open':

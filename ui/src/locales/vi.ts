@@ -7301,6 +7301,8 @@ export default language({
       '{name}, ngày {day}',
     'answers.filesOnly':
       'Không có lời, chỉ có tệp.',
+    'answers.onlyOwnerDecided':
+      '{name} đã trả lời ngày {day}. Chỉ chủ sở hữu đọc được.',
     'answers.onlyOwner':
       '{name} đã trả lời ngày {day}. Chỉ chủ sở hữu đọc được: hãy hỏi họ trước khi duyệt.',
     'answers.open':

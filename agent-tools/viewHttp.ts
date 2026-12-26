@@ -339,6 +339,7 @@ import {
 } from './sources/store';
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
+import { withAnswersBeside } from './asking/besideView';
 import { BOX_KEYS } from 'reports/us/form1099';
 import { PRINTABLE, Printable } from './print/printModel';
 import { sgSimplifiedCheck } from './print/sgTaxInvoice';
@@ -3460,7 +3461,7 @@ const ROUTES: Record<
     };
   },
 
-  async document(fyo, query, params) {
+  async document(fyo, query, params, _cred, _body, who) {
     // #69: asOf dates daysOverdue (default today).
     const q = parse<InferShape<typeof documentQuery.shape>>(
       documentQuery,
@@ -3478,7 +3479,9 @@ const ROUTES: Record<
       ]);
     }
     const name = params.name ?? '';
-    return serialized(() => documentView(fyo, schemaName, name, q.asOf));
+    return serialized(() =>
+      documentView(fyo, schemaName, name, q.asOf, who ?? null)
+    );
   },
 
   async einvoices(fyo, query) {
@@ -4750,7 +4753,8 @@ async function documentView(
   fyo: Fyo,
   schemaName: string,
   name: string,
-  asOf?: string
+  asOf: string | undefined,
+  who: ReaderWho | null
 ): Promise<Payload> {
   const doc = await loadDoc(fyo, schemaName, name, 'name');
   let document: Payload;
@@ -4850,6 +4854,12 @@ async function documentView(
   Object.assign(document, await withInCopy(fyo, { schemaName, name }));
   // Issue 293: a draft that pays bills in cash, and what it may cost.
   Object.assign(document, await withCashCost(fyo, { schemaName, name }));
+  // Issue 310: what people answered about one that posted, perhaps too late.
+  if (who && doc.submitted)
+    Object.assign(
+      document,
+      await withAnswersBeside(fyo, [{ schemaName, name }], who)
+    );
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);

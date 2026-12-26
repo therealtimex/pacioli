@@ -15,7 +15,7 @@ const at = (names: string[]) => () =>
 export default defineEntry({
   id: 'answer-files',
   title: 'Asking people: files of an answer',
-  group: 'Approvals',
+  group: 'Document',
   source: 'AnswerFiles.vue',
   about:
     'The files that came with an answer (issue 310), by name. Nothing is fetched before a click.',

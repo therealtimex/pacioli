@@ -12,7 +12,10 @@ const at =
   () =>
     as({ ...SIGNED_IN.owner, lang }, () =>
       answered(
-        { askingSwitch: { stopped: null, unsettled: 0 }, ...answers },
+        {
+          askingSwitch: { stopped: null, unsettled: 0, answers: 0 },
+          ...answers,
+        },
         () => steps(presses, () => h(StopQuestions, { open: true }))
       )
     );
@@ -32,9 +35,10 @@ export default defineEntry({
       id: 'may-still-go',
       kind: 'other',
       label: 'Stopped, with a message handed out just before',
-      render: at({ ...DONE, askingSwitch: { stopped: null, unsettled: 1 } }, [
-        STOP,
-      ]),
+      render: at(
+        { ...DONE, askingSwitch: { stopped: null, unsettled: 1, answers: 0 } },
+        [STOP]
+      ),
     },
     {
       id: 'loading',

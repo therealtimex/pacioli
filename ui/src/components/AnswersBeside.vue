@@ -65,7 +65,12 @@ const count = computed(() => ({
         data-test="answer"
       >
         <p v-if="a.text === null" data-test="answer-only-owner">
-          {{ t('answers.onlyOwner', { name: a.person, day: day(a.day) }) }}
+          {{
+            t(decided ? 'answers.onlyOwnerDecided' : 'answers.onlyOwner', {
+              name: a.person,
+              day: day(a.day),
+            })
+          }}
         </p>
         <template v-else>
           <p v-if="firstOf(d, a)" class="text-sm" data-test="answer-recorded">

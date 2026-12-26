@@ -91,7 +91,13 @@ type Answer = unknown | (() => unknown);
 async function open(
   file: string,
   answers: Record<string, Answer>,
-  { lang = 'en' as Lang, props = {}, credential = 'owner', device = false } = {}
+  {
+    lang = 'en' as Lang,
+    props = {},
+    credential = 'owner',
+    device = false,
+    route = '/',
+  } = {}
 ) {
   ses.signIn('synthetic-key', 'Sample Owner', 'approver', null, credential);
   Object.assign(ses.session, {
@@ -112,8 +118,9 @@ async function open(
     ])
   );
   const page = await mountPage(path.join(src, file), {
-    props,
+    ...{ props, route },
     mocks: {
+      'lib/build': { checkBuild: async () => undefined },
       'lib/useApi': {
         token: () => 'synthetic-key',
         handleError: (e: Any) => {
@@ -690,6 +697,47 @@ test('310 page: the gallery shows the message as it is', (t) => {
     );
   t.deepEqual(ENTERED.fields, FIELDS_OF.party);
   t.deepEqual(ENTERED_COMPANY.fields, FIELDS_OF.company);
+  t.end();
+});
+
+test('310 month end: who hasn’t answered, or too late; it holds nothing up', async (t) => {
+  const check = {
+    ...{ fromDate: '2026-12-01', toDate: '2026-12-31', currency: 'VND' },
+    ...{ ready: true, drafts: { count: 0, documents: [] }, yearEnd: null },
+    openApprovals: { count: 0, approvals: [], batches: [] },
+    unreconciledBankLines: { count: 0, lines: [] },
+    trialBalance: { balanced: true, totals: {} },
+    lock: { lockDate: '2026-11-30', lastChange: null, periodLocked: false },
+  };
+  const monthEnd = async (more: Any, credential = 'owner') => {
+    const p = await open(
+      'pages/MonthEnd.vue',
+      {
+        view: { periodClose: { ...check, ...more } },
+        periodLock: {
+          periodLock: { lockDate: '2026-11-30', lastChange: null, history: [] },
+        },
+      },
+      { credential, route: '/month-end?from=2026-12-01&to=2026-12-31' }
+    );
+    await settle(8);
+    const lines = p.page
+      .byTest('check-asking')
+      .map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+    p.page.unmount();
+    return lines;
+  };
+  t.deepEqual(await monthEnd({}), [], 'nobody was asked');
+  const both = {
+    questionsWithoutAnswer: { count: 3, onPosted: 2, notSentYet: 1 },
+    answeredAfterPosting: { count: 1, answers: [4] },
+  };
+  const [late, open_] = await monthEnd(both);
+  t.match(late, /hasn’t read: 1\. The entry may be wrong\./);
+  t.match(late, /People your agent may ask$/, 'the owner’s way to them');
+  t.match(open_, /answer: 3, .* posted: 2\. .* sent yet: 1\./);
+  const [named] = await monthEnd(both, 'APC-0009');
+  t.match(named, /may be wrong\.$/, 'no link to a page that isn’t theirs');
   t.end();
 });
 

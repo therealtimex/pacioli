@@ -15,7 +15,7 @@ const LONG = 'A person of a customer with a very long name (sample)';
 export default defineEntry({
   id: 'answers-beside',
   title: 'Asking people: answers beside an approval',
-  group: 'Approvals',
+  group: 'Document',
   source: 'AnswersBeside.vue',
   about:
     'What people answered about a document that is to be approved (issue 310). Every answer stands open, since the decision says that the page showed it.',

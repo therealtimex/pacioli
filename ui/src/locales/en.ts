@@ -7446,6 +7446,8 @@ export default language({
       '{name}, {day}',
     'answers.filesOnly':
       'No words, only files.',
+    'answers.onlyOwnerDecided':
+      '{name} answered on {day}. Only the owner can read it.',
     'answers.onlyOwner':
       '{name} answered on {day}. Only the owner can read it: ask them before you approve.',
     'answers.open':

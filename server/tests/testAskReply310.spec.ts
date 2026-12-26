@@ -775,6 +775,19 @@ test('310 answers: month end, and what the agent reads', async (t) => {
   const may = await check('2026-05-01', '2026-05-31');
   t.notOk('questionsWithoutAnswer' in may || 'answeredAfterPosting' in may);
 
+  // The posted document says it too.
+  const { answers: listed } = await view();
+  const posted = listed.find((x: Any) => x.number === 2).documents[0];
+  const page = (token: string) =>
+    send(
+      'GET',
+      `/api/view/document/${posted.schemaName}/${posted.name}`,
+      token
+    );
+  const beside = (await page(OWNER)).json.document.answersBeside;
+  const two = beside.documents[0].answers.find((x: Any) => x.number === 2);
+  t.equal(two.afterPosting, true);
+
   const { answers } = await reads('list_questions', {});
   const of = (n: number) => answers.find((a: Any) => a.number === n);
   t.deepEqual([of(1).message, of(1).state, of(1).text], [1, 'tied', SAYS]);
