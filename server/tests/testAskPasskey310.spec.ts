@@ -206,16 +206,14 @@ test('310 passkey: only “it wasn’t sent” waits', async (t) => {
   // As the agent leaves it when it doesn't know.
   const givenOut = async (number: number) => {
     const key = await ensureRedactionKey(fyo);
-    await inCompany(() =>
-      writeMessage(fyo, key, {
-        ...{ name: messageName(number), messageNumber: number, person: id },
-        ...{ kind: 'first', messageText: 'sample', channel: 'email' },
-        ...{ addressEnd: '@x', addressMark: 'x', questions: [] },
-        givenOutAt: '2026-06-16T02:00:00.000Z',
-        goodUntil: '2026-06-16T02:10:00.000Z',
-        ...{ outcome: 'unknown', outcomeAt: null, outcomeBy: null },
-      })
-    );
+    await writeMessage(fyo, key, {
+      ...{ name: messageName(number), messageNumber: number, person: id },
+      ...{ kind: 'first', messageText: 'sample', channel: 'email' },
+      ...{ addressEnd: '@x', addressMark: 'x', questions: [] },
+      givenOutAt: '2026-06-16T02:00:00.000Z',
+      goodUntil: '2026-06-16T02:10:00.000Z',
+      ...{ outcome: 'unknown', outcomeAt: null, outcomeBy: null },
+    });
   };
   const outcomes = async () =>
     (await view()).messages.map((m: Any) => m.outcome);
