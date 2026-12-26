@@ -11,6 +11,7 @@ import {
   VAT_RETURN_CONTRACTORS,
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
+  VAT_RETURN_CONTRACTORS_PAID,
   VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
@@ -59,6 +60,21 @@ export default defineEntry({
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           sheet(VAT_RETURN_CONTRACTORS)
+        ),
+    },
+    {
+      id: 'contractors-paid',
+      kind: 'other',
+      label: 'VAT withheld for foreign contractors in [24] (issue 397)',
+      render: () => sheet(VAT_RETURN_CONTRACTORS_PAID),
+    },
+    {
+      id: 'contractors-paid-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_CONTRACTORS_PAID)
         ),
     },
     {

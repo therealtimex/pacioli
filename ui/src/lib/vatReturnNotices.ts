@@ -1,0 +1,59 @@
+/**
+ * Issue 397: the notices beside a VAT return's figures, for whoever gets only
+ * the file or the paper: how many the page has, and the one on contractors'
+ * VAT in words. ui/tests/testNoticesOnPages397.spec.ts keeps the server's
+ * answer, the page and this count together.
+ */
+import { hasNotByBank } from './notByBank';
+import type { VatReturn } from './vatReturn';
+
+type Words = (key: string, vars?: Record<string, string>) => string;
+
+/**
+ * The foreign contractors' VAT in [24], or null. It can be deducted only with
+ * the voucher for paying it, which the books may not have by the period's end.
+ */
+export function contractorsVat(r: VatReturn): string | null {
+  const vat = r.indicators.find((i) => i.id === '24')?.ofWhichFct;
+  return vat && Number(vat) > 0 ? vat : null;
+}
+
+/**
+ * What the page asks the reader to look at, by its part of the answer. Not
+ * counted: the preview sentence and what the books don't tell (every return
+ * has them), and the lines from a secondary source, which the file marks.
+ */
+export function vatReturnNotices(r: VatReturn): string[] {
+  const days =
+    (r.percentOfRevenueDays ?? []).length + (r.directMethodDays ?? []).length;
+  return [
+    ...r.issues.map((i) => i.code),
+    ...(contractorsVat(r) ? ['fctInput'] : []),
+    ...(r.vatCut?.invoices.length ? ['vatCut'] : []),
+    ...(r.changes ? ['changes'] : []),
+    ...(r.contractorChanges ? ['contractorChanges'] : []),
+    ...(hasNotByBank(r.notByBank) ? ['notByBank'] : []),
+    ...(r.vatInCost ? ['vatInCost'] : []),
+    ...(r.vatMethodNotSaved ? ['vatMethodNotSaved'] : []),
+    ...(days ? ['otherMethodDays'] : []),
+  ];
+}
+
+/** Said on the paper and in the file; '' without a notice. */
+export function noticeCountWords(r: VatReturn, t: Words): string {
+  const count = vatReturnNotices(r).length;
+  return count ? t('vatReturn.noticeCount', { count: String(count) }) : '';
+}
+
+/** The sentences at the top of the file. */
+export function fileNotices(
+  r: VatReturn,
+  t: Words,
+  amount: (value: string, currency: string) => string
+): string[] {
+  const vat = contractorsVat(r);
+  return [
+    noticeCountWords(r, t),
+    vat ? t('vatReturn.fctPaid', { amount: amount(vat, r.currency) }) : '',
+  ].filter(Boolean);
+}

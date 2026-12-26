@@ -507,13 +507,15 @@ export function csvCell(v: string): string {
  * negative, never the screen's "−", no grouping); [21] is "x" when nothing
  * was bought or sold, else empty, as the form ticks it.
  */
-export function vatReturnCsv(r: VatReturn): string {
+export function vatReturnCsv(r: VatReturn, notices: string[] = []): string {
   const rows: string[][] = [
     ['form', r.form],
     ['period', r.period],
     ['periodLabel', r.periodLabel],
     ['currency', r.currency],
     ['preview', r.preview],
+    // Issue 397: whoever gets only the file hears of the page's notices.
+    ...notices.map((words) => ['notice', words]),
     [],
     ['indicator', 'label', 'value', 'basis'],
     ...r.indicators.map((i) => [

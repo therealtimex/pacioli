@@ -597,3 +597,17 @@ export const VAT_RETURN_CONTRACTORS_NOT_NAMED: VatReturn = {
     },
   ],
 };
+
+/** Issue 397: VAT withheld for foreign contractors in [23] to [25]. */
+export const VAT_RETURN_CONTRACTORS_PAID: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  indicators: VAT_RETURN_OCTOBER.indicators.map((i) => {
+    const part = {
+      '23': '40000000.00',
+      '24': '2000000.00',
+      '25': '2000000.00',
+    }[i.id];
+    return part ? { ...i, ofWhichFct: part, basis: 'secondary' as const } : i;
+  }),
+  issues: [],
+};

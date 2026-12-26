@@ -990,6 +990,10 @@ export default language({
     'vatCutLeft.part':
       'Where only part of a line had left by then, that part goes on its own invoice at 8%, and the rest on another at 10%.',
     'vatCutLeft.unchecked': 'This reading isn’t checked by an accountant yet.',
+    'vatReturn.fctPaid':
+      'Contractors’ VAT in [24]: {amount}. You can deduct it only with the voucher for paying it to the state. If you hadn’t paid it by the end of this period, it may belong in a later return. Ask your accountant before you file.',
+    'vatReturn.noticeCount':
+      'Notices on this return’s page in Pacioli: {count}. Read them before you file.',
     'vatReturn.cutTitle':
       '8% after it ended',
     'vatReturn.cutWhy':
@@ -3370,7 +3374,7 @@ export default language({
     'vatReturn.issue.TAX_PUT_BACK':
       'The owner put the tax on these invoices back to what was approved. An earlier version of Pacioli had changed it after they posted, so this return showed other figures before. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
-      'These bills of foreign contractors carry VAT that can’t be deducted: {vat}. It isn’t in [24] or [25]. What you can deduct is the VAT you withhold and pay for them; it counts in the month you withhold it. Ask your agent to correct the bills. If one of them is a Vietnamese VAT invoice, its series and number are missing in Pacioli: tell your agent before anything is changed. If you have already filed this period, ask your accountant first.',
+      'These bills of foreign contractors carry VAT that can’t be deducted: {vat}. It isn’t in [24] or [25]. What you can deduct is the VAT you withhold and pay for them; Pacioli counts it in the month you withhold it. Ask your agent to correct the bills. If one of them is a Vietnamese VAT invoice, its series and number are missing in Pacioli: tell your agent before anything is changed. If you have already filed this period, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
       'These debit notes take back VAT on bills of foreign contractors: {vat}. Pacioli leaves the VAT of those bills out of the return, so it isn’t taken off [24] or [25] either. They return bills of another period. If you filed that period with the VAT deducted, ask your accountant.',
     'vatReturn.issue.CONTRACTOR_VAT_INVOICE':

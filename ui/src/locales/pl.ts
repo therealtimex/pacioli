@@ -1091,6 +1091,10 @@ export default language({
     'vatCutLeft.part':
       'Gdy do tego dnia wydano tylko część wiersza, ta część trafia na osobną fakturę z 8%, a reszta na inną z 10%.',
     'vatCutLeft.unchecked': 'Księgowy jeszcze tego nie sprawdził.',
+    'vatReturn.fctPaid':
+      'VAT zagranicznych wykonawców w [24]: {amount}. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli do końca tego okresu nie został wpłacony, może należeć do późniejszej deklaracji. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.noticeCount':
+      'Uwagi na stronie tej deklaracji w Pacioli: {count}. Przeczytaj je przed złożeniem.',
     'vatReturn.cutTitle':
       '8% po końcu stawki',
     'vatReturn.cutWhy':
@@ -3553,7 +3557,7 @@ export default language({
     'vatReturn.issue.TAX_PUT_BACK':
       'Właściciel przywrócił podatek na tych fakturach do zatwierdzonego. Wcześniejsza wersja Pacioli zmieniła go po zaksięgowaniu, więc ta deklaracja pokazywała wcześniej inne kwoty. Jeśli deklaracja za ten okres została złożona, porównaj ją ze złożoną i zapytaj księgowego, czy ją skorygować. Jeśli VAT przeszedł na następny okres w [43], sprawdź też późniejsze deklaracje.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
-      'Te faktury zagranicznych wykonawców zawierają VAT, którego nie można odliczyć: {vat}. Nie ma go w [24] ani [25]. Odliczyć można VAT, który firma potrąca i płaci za nich; liczy się w miesiącu potrącenia. Poproś agenta o poprawienie tych faktur. Jeśli któraś z nich jest wietnamską fakturą VAT, w Pacioli brakuje jej serii i numeru: powiedz o tym agentowi, zanim cokolwiek zostanie zmienione. Jeśli deklaracja za ten okres jest już złożona, najpierw zapytaj księgowego.',
+      'Te faktury zagranicznych wykonawców zawierają VAT, którego nie można odliczyć: {vat}. Nie ma go w [24] ani [25]. Odliczyć można VAT, który firma potrąca i płaci za nich; Pacioli liczy go w miesiącu potrącenia. Poproś agenta o poprawienie tych faktur. Jeśli któraś z nich jest wietnamską fakturą VAT, w Pacioli brakuje jej serii i numeru: powiedz o tym agentowi, zanim cokolwiek zostanie zmienione. Jeśli deklaracja za ten okres jest już złożona, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców: {vat}. Pacioli nie wlicza VAT z tych faktur do deklaracji, więc nie odjęto go też od [24] ani [25]. Dotyczą faktur z innego okresu. Jeśli w złożonej deklaracji za tamten okres ten VAT odliczono, zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_INVOICE':

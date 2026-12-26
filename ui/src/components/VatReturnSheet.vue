@@ -26,10 +26,13 @@ import {
   withheldParties,
 } from '../lib/vatReturn';
 import { vatFctShown } from '../lib/fctChoices';
+import { contractorsVat, noticeCountWords } from '../lib/vatReturnNotices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
 import TaxDueLine from './TaxDueLine.vue';
+import Notice from './ui/Notice.vue';
+import VatCutInvoices from './VatCutInvoices.vue';
 import VatReturnChanges from './VatReturnChanges.vue';
 import VatReturnContractorChanges from './VatReturnContractorChanges.vue';
 
@@ -77,18 +80,10 @@ function sourceWords(i: VatReturnIndicator) {
       : t('vatReturn.source.stated');
   return '';
 }
-/**
- * Issue 258: 8 % invoices dated after the rate ended: those to check, then
- * the sales kept at 8 % for their delivery day, whose VAT may belong in an
- * earlier period's return.
- */
-const cutLists = computed(() => {
-  const all = props.ret.vatCut?.invoices ?? [];
-  return [
-    { key: 'ended', why: 'vatReturn.cutWhy', rows: all.filter((i) => i.ended) },
-    { key: 'kept', why: 'vatReturn.cutKept', rows: all.filter((i) => !i.ended) },
-  ].filter((l) => l.rows.length);
-});
+/** Issue 397: their VAT in [24], deducted only once it is paid. */
+const fctVat = computed(() => contractorsVat(props.ret));
+/** Issue 397: the paper leaves out some of the page's notices. */
+const noticeCount = computed(() => noticeCountWords(props.ret, t));
 const secondary = computed(() =>
   props.ret.indicators.filter(isSecondary).map((i) => `[${i.id}]`)
 );
@@ -250,6 +245,13 @@ onBeforeUnmount(() => {
       <p class="vat-return-print-only text-sm">
         {{ t('vatReturn.preview') }}
       </p>
+      <p
+        v-if="noticeCount"
+        class="vat-return-print-only text-sm font-semibold"
+        data-test="vat-return-notice-count"
+      >
+        {{ noticeCount }}
+      </p>
     </header>
 
     <VatReturnChanges
@@ -271,6 +273,11 @@ onBeforeUnmount(() => {
       :to-pay="toPay"
       class="vat-return-no-print"
     />
+
+    <!-- Issue 397: printed too, as it is about a figure on the form. -->
+    <Notice v-if="fctVat" level="attention" data-test="vat-return-fct-paid">{{
+      t('vatReturn.fctPaid', { amount: amt(fctVat, ret.currency) })
+    }}</Notice>
 
     <Card as="div" class="overflow-x-auto">
       <table class="tbl tbl-statement" data-test="vat-return-lines">
@@ -364,28 +371,7 @@ onBeforeUnmount(() => {
       </p>
     </section>
 
-    <section
-      v-if="cutLists.length"
-      class="space-y-1"
-      data-test="vat-return-cut"
-    >
-      <h2 class="text-lg font-semibold">{{ t('vatReturn.cutTitle') }}</h2>
-      <template v-for="l in cutLists" :key="l.key">
-        <p class="text-sm">{{ t(l.why) }}</p>
-        <ul
-          class="list-disc space-y-1 pl-5 text-sm"
-          :data-test="`vat-return-cut-${l.key}`"
-        >
-          <li
-            v-for="i in l.rows"
-            :key="`${i.schemaName}/${i.name}`"
-            class="wrap-anywhere"
-          >
-            {{ i.name }}, {{ i.party }}, {{ day(i.invoiceDate) }}
-          </li>
-        </ul>
-      </template>
-    </section>
+    <VatCutInvoices v-if="ret.vatCut" :invoices="ret.vatCut.invoices" />
 
     <section
       v-if="ret.notFilled.length"

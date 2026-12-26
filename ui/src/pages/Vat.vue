@@ -44,6 +44,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
+import VatCutInvoices from '../components/VatCutInvoices.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -171,6 +172,11 @@ watch([kind, period], () => void vat.load());
           v-if="vat.data.value.vatMethodNotSaved"
           about="vat"
           :before="vat.data.value.vatMethodNotSaved.before"
+        />
+        <!-- Issue 397: the VAT return's page says it too. -->
+        <VatCutInvoices
+          v-if="vat.data.value.vatCut"
+          :invoices="vat.data.value.vatCut.invoices"
         />
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">

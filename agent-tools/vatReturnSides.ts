@@ -131,7 +131,7 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
     case 'CONTRACTOR_BILL_VAT':
       return notes
         ? `${who} take back VAT on bills of foreign contractors: ${vat}. Pacioli leaves the VAT of those bills out of the return, so it isn't taken off [24] or [25] either. They return bills of another period: if that period's return is filed and deducted it, ask the accountant.`
-        : `${who} are bills of foreign contractors that carry VAT that can't be deducted: ${vat}. It isn't in [24] or [25]. What can be deducted is the VAT withheld and paid for them, in the month it is withheld. ${FIX_CONTRACTOR}`;
+        : `${who} are bills of foreign contractors that carry VAT that can't be deducted: ${vat}. It isn't in [24] or [25]. What can be deducted is the VAT withheld and paid for them; Pacioli counts it in the month it is withheld. ${FIX_CONTRACTOR}`;
     case 'CONTRACTOR_VAT_INVOICE':
       return `${who} are bills of foreign contractors that have a Vietnamese VAT invoice, but the company withholds VAT for the same contractors: ${vat}. It isn't in [24] or [25] yet. Ask the accountant before the return is filed. If no VAT should be withheld for a contractor, set their vatGroup to notSubject (set_party_foreign_contractor): the VAT on all their bills then counts.`;
     case 'CONTRACTOR_OWN_VAT':

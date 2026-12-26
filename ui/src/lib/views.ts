@@ -10,6 +10,7 @@
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
 import type { WithdrawnCurrency } from './setup';
+import type { VatReturn } from './vatReturn';
 import type { FixedAssetWarningsRead } from './view';
 
 export interface CompanyView {
@@ -647,6 +648,8 @@ export interface VatListView {
   byRate: { rate: string; invoices: number; net: string; vat: string }[];
   total: { invoices: number; net: string; vat: string };
   vatInCost?: { invoices: number; net: string; vat: string };
+  /** Issue 258: 8% invoices dated after the rate ended, to check. */
+  vatCut?: VatReturn['vatCut'];
 }
 
 export interface AgentAction {

@@ -952,6 +952,10 @@ export default language({
     'vatCutLeft.part':
       'Nếu đến lúc đó chỉ một phần của dòng đã xuất, phần đó phải lập hóa đơn riêng ở mức 8%, phần còn lại lập hóa đơn khác ở mức 10%.',
     'vatCutLeft.unchecked': 'Cách hiểu này chưa được kế toán xác nhận.',
+    'vatReturn.fctPaid':
+      'Thuế GTGT nộp thay nhà thầu trong [24]: {amount}. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu đến hết kỳ này bạn chưa nộp, số thuế này có thể thuộc tờ khai kỳ sau. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.noticeCount':
+      'Số lưu ý trên trang tờ khai này trong Pacioli: {count}. Hãy đọc trước khi nộp tờ khai.',
     'vatReturn.cutTitle':
       'Mức 8% sau khi hết hiệu lực',
     'vatReturn.cutWhy':
@@ -3293,7 +3297,7 @@ export default language({
     'vatReturn.issue.TAX_PUT_BACK':
       'Chủ doanh nghiệp đã khôi phục thuế trên các hóa đơn này về nội dung đã duyệt. Một phiên bản Pacioli trước đây đã thay đổi thuế sau khi ghi sổ, nên trước đó tờ khai này hiện số liệu khác. Nếu đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển sang kỳ sau ở [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
-      'Các hóa đơn này của nhà thầu nước ngoài có thuế GTGT không được khấu trừ: {vat}. Số này không có trong chỉ tiêu [24] và [25]. Số được khấu trừ là thuế GTGT bạn giữ lại khi thanh toán và nộp thay cho họ, tính vào tháng bạn giữ lại số thuế đó. Hãy nhờ trợ lý sửa các hóa đơn này. Nếu trong đó có hóa đơn GTGT của Việt Nam thì Pacioli chưa có ký hiệu và số của hóa đơn đó: hãy báo cho trợ lý trước khi thay đổi gì. Nếu bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
+      'Các hóa đơn này của nhà thầu nước ngoài có thuế GTGT không được khấu trừ: {vat}. Số này không có trong chỉ tiêu [24] và [25]. Số được khấu trừ là thuế GTGT bạn giữ lại khi thanh toán và nộp thay cho họ; Pacioli tính số thuế này vào tháng bạn giữ lại. Hãy nhờ trợ lý sửa các hóa đơn này. Nếu trong đó có hóa đơn GTGT của Việt Nam thì Pacioli chưa có ký hiệu và số của hóa đơn đó: hãy báo cho trợ lý trước khi thay đổi gì. Nếu bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của nhà thầu nước ngoài: {vat}. Pacioli không tính thuế GTGT của các hóa đơn đó vào tờ khai, nên cũng không trừ số này khỏi [24] và [25]. Các chứng từ này thuộc về hóa đơn của kỳ khác. Nếu bạn đã nộp tờ khai kỳ đó và đã khấu trừ số thuế này, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_INVOICE':

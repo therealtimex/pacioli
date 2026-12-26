@@ -43,6 +43,7 @@ import {
   type VatReturn,
 } from '../lib/vatReturn';
 import { hiddenChartType } from '../lib/organizationType';
+import { fileNotices } from '../lib/vatReturnNotices';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
@@ -182,7 +183,11 @@ function showChanges() {
   );
 }
 function csv() {
-  return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
+  return Promise.resolve(
+    ret.value
+      ? vatReturnCsv(ret.value, fileNotices(ret.value, t, amt))
+      : undefined
+  );
 }
 /** The browser's print, of the form only (VatReturnSheet's print sheet). */
 const PRINTING = 'vat-return-printing';
