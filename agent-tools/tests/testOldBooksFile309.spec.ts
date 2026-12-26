@@ -185,6 +185,9 @@ test('309: the days that a heading names', (t) => {
     ['Tại ngày 31 tháng 12 năm 2026', ['2026-12-31']],
     ['Thông tư số 133/2016/TT-BTC', []],
     ['Thông tư 99/2025/TT-BTC', []],
+    ['Thông tư 08/2019/TT-BTC', []],
+    ['Kỳ: 13/2027', []],
+    ['Tháng 1/2027, lập ngày 05/02/2027', ['2027-02-05', ...JANUARY]],
     ['31/02/2027', []],
     ['Số hiệu tài khoản, Nợ, Có', []],
   ] as [string, string[]][])

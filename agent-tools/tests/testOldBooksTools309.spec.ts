@@ -187,8 +187,21 @@ test('309: compared, kept and read again', async (t) => {
     'both, the newest first'
   );
 
-  // The company file comes back from a backup, its folder doesn't.
+  // Someone changes the file in the company's folder.
   const dir = path.join(root, 'c1', 'sources');
+  const stored = path.join(dir, (await getComparison(fyo, id)).file.sha256);
+  const bytes = fs.readFileSync(stored);
+  fs.appendFileSync(stored, '\n1388,Phải thu khác,1,,,,1,');
+  t.equal(
+    await refusal(
+      compareAgain(fyo, { comparison: id, by: 'x', callKey: 'again-3' })
+    ),
+    'FILE_MISSING',
+    'never another file than the one it was compared with'
+  );
+  fs.writeFileSync(stored, bytes);
+
+  // The company file comes back from a backup, its folder doesn't.
   const kept = keptSourcesDir(fyo);
   fs.mkdirSync(path.dirname(kept), { recursive: true });
   fs.renameSync(dir, kept);
@@ -259,6 +272,12 @@ test('309: a file that isn’t whole, or isn’t this one', async (t) => {
   );
   const noDay = OLD.replace(/Từ .*\n/, 'Kỳ này\n');
   t.equal(await refusal(compare(fyo, noDay)), 'ASK_FIRST', 'it names no day');
+  const opening = OLD.replace(/Từ .*\n/, 'Tại ngày 01/01/2027\n');
+  t.equal(
+    await refusal(compare(fyo, opening)),
+    'ASK_FIRST',
+    'the opening day itself: these may be another day’s balances'
+  );
   const sure = await compare(fyo, lastYear, { headingConfirmed: true });
   t.equal(sure.outcome, 'MATCHES', 'after the Human said so');
   t.ok(sure.file.headingConfirmed, 'which it keeps');

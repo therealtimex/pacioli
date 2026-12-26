@@ -31,6 +31,7 @@ const content = (sheet: Sheet) =>
 const PARENTS: Record<string, string> = {
   1111: '111',
   1121: '112',
+  11211: '1121',
   1311: '131',
   1312: '131',
   4118: '411',
@@ -111,6 +112,15 @@ test('309: whole đồng, by the import’s own rule and no further', (t) => {
     other.differences.map((l) => `${l.code} ${f(l.rounding)} ${f(l.rest)}`),
     ['1111 -0.4 1', '131 0.6 -1']
   );
+  const off = compare(
+    { ...sheet, 411: '-200.802' },
+    { 1111: 100, 131: 101, 411: -201 }
+  );
+  t.deepEqual(
+    off.differences.map((l) => `${l.code} ${f(l.rest)}`),
+    ['131 1'],
+    'a file that is off by 0.002 isn’t whole: no line takes a remainder'
+  );
   const one = compare({ 1111: 100, 411: -100 }, { 1111: 101, 411: -101 });
   t.equal(
     one.outcome,
@@ -134,6 +144,15 @@ test('309: more or fewer sub-accounts than the old books', (t) => {
     fewer.differences.map(short),
     ['1121 500 - -500 in 112'],
     'told, and that 112 agrees'
+  );
+  const deeper = compare(
+    { 112: 500, 1121: 500, 11211: 500, 411: -500 },
+    { 1121: 500, 411: -500 }
+  );
+  t.deepEqual(
+    deeper.differences.map(short),
+    ['11211 500 - -500 in 1121'],
+    'the nearest that agrees, not 112'
   );
   const wrong = compare(
     { 112: 500, 1121: 500, 411: -500 },
@@ -217,6 +236,11 @@ test('309: columns the other way round, and a year not closed', (t) => {
   const c = compare({ 1111: -100, 411: 100 }, { 1111: 100, 411: -100 });
   t.ok(c.isReversed);
   t.equal(c.outcome, 'DOES_NOT_MATCH');
+  const more = compare(
+    { 1111: -100, 411: 100 },
+    { 1111: 100, 411: -100, 242: 50, 131: -50 }
+  );
+  t.notOk(more.isReversed, 'Pacioli has accounts that the file lacks');
   const open = compare({ 1111: 100, 511: -100 }, { 1111: 100, 4211: -100 });
   t.deepEqual(open.notClosed, ['511']);
   t.end();
