@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'fs';
 import path from 'path';
+import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { STOCK_REST_NEED } from 'models/needVersion';
 import test from 'tape';
 import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
@@ -527,6 +528,47 @@ test('month end and the household books read it as what it is', async (t) => {
   t.equal(await c.ties(), 0);
   t.end();
 });
+
+// Entered out of their order, the bill's VAT is on 632 though its goods were
+// used for 6422. What is left goes back, dearer in the books or cheaper.
+for (const [first, last] of [
+  [120, 100],
+  [100, 120],
+])
+  test(`a wrong amount is still named, ${first} then ${last}`, async (t) => {
+    const c = await shop('MovingAverage', 'household');
+    const { g } = c;
+    const item = await g.item();
+    const billed = await c.came([[item, 10, first]], '2026-11-01');
+    const other = await c.came([[item, 10, last]], '2026-11-02');
+    await g.issue(item, '2026-11-20', 8);
+    await g.issue(item, '2026-11-10', 7);
+    await g.billOf(await c.fyo.doc.getDoc(P, billed), '2026-11-03', {
+      [item]: {},
+    });
+    const named = async () =>
+      (await wrongAmounts(c.fyo)).map((f) => [
+        f.cant,
+        f.cost.map((x) => [x.account, x.amount.float / 1000]).sort(),
+        f.stock.map((x) => [x.units, x.booked.float / 1000]),
+      ]);
+    const before = await named();
+    t.equal(before.length, 1, JSON.stringify(before));
+    await c.send(other, [[item, 5]], '2026-11-21');
+    t.equal((await c.stock(item)).rests.length, 1);
+    const vat = first;
+    t.deepEqual(await named(), [
+      [
+        null,
+        [
+          [g.acc('632'), vat],
+          [g.acc('6422'), -vat],
+        ],
+        [],
+      ],
+    ]);
+    t.end();
+  });
 
 test('an older Pacioli can no longer open the file, once there is one', async (t) => {
   const c = await shop();
