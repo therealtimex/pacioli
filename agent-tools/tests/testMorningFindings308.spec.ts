@@ -886,6 +886,175 @@ test('all: one entry with two findings is one thing', async (t) => {
     )
   );
   t.equal((await rows()).length, before + 2, 'both are remembered');
+  pinClock('2027-03-17T08:30:00Z');
+  await pair('MF One', '2027-03-16', '58.00', 1);
+  t.match(
+    (await clear()).message,
+    /\nLast report: 16 Mar 2027, 1 finding\.\n/,
+    'as many as the message said'
+  );
+});
+
+test('an approval in a batch, and one left over from posting it', async (t) => {
+  await choose('paidTwice');
+  let day = 1;
+  const at = () =>
+    pinClock(`2027-04-${String(day++).padStart(2, '0')}T08:30:00Z`);
+  const batch = async (name: string, decision?: 'approve' | 'reject') => {
+    const { id } = (
+      await write('request_batch_approval', {
+        documents: [{ schemaName: PI, name }],
+      })
+    ).batch;
+    if (decision)
+      await decideBatch(fyo, id, { decision, ...HUMAN }, APPROVER_TOKEN);
+  };
+  const submit = (name: string) =>
+    write('submit_document', { schemaName: PI, name });
+
+  at();
+  let [, b] = await pair('MF One', '2027-03-20', '61.00', 1);
+  await batch(b);
+  let r = await clear();
+  t.equal(r.proposal, null, 'pending in a batch');
+  t.ok(
+    r.message.includes(`The draft ${b} waits for your approval.`),
+    r.message
+  );
+
+  at();
+  [, b] = await pair('MF One', '2027-03-20', '62.00', 1);
+  await batch(b, 'approve');
+  r = await clear();
+  t.equal(r.proposal, null, 'approved in a batch');
+  t.ok(r.message.includes(`The draft ${b} has been approved`), r.message);
+
+  // Changed since: that approval can't post it, and the draft can go.
+  at();
+  [, b] = await pair('MF One', '2027-03-20', '63.00', 1);
+  await approve(PI, b);
+  await fyo.db.update(PI, { name: b, dueDate: '2027-05-31' } as Any);
+  r = await clear();
+  t.deepEqual(
+    r.proposal,
+    { action: 'discard', schemaName: PI, name: b },
+    'changed since'
+  );
+  t.ok((await discard(b)).discarded, 'as the message promises');
+
+  const left: [string, (name: string) => Promise<unknown>][] = [
+    [
+      'a pending batch, then approved alone',
+      async (x) => {
+        await batch(x);
+        await post(PI, x);
+      },
+    ],
+    [
+      'an approved batch, then approved alone',
+      async (x) => {
+        await batch(x, 'approve');
+        await post(PI, x);
+      },
+    ],
+    [
+      'approved alone, then in a batch',
+      async (x) => {
+        await approve(PI, x);
+        await batch(x, 'approve');
+        await submit(x);
+      },
+    ],
+    [
+      'pending alone, then in a batch',
+      async (x) => {
+        await write('request_approval', { schemaName: PI, name: x });
+        await batch(x, 'approve');
+        await submit(x);
+      },
+    ],
+  ];
+  for (const [i, [what, postIt]] of left.entries()) {
+    at();
+    [, b] = await pair('MF One', '2027-03-21', `${70 + i}.00`, 1);
+    await postIt(b);
+    r = await clear();
+    t.deepEqual(
+      r.proposal,
+      { action: 'cancel', schemaName: PI, name: b },
+      `${what}: nobody asked to cancel it`
+    );
+    t.notOk(/request to cancel/.test(r.message), what);
+  }
+});
+
+test('what only the later one has on its lines', async (t) => {
+  await write('create_project', { name: 'MF Project' });
+  await write('create_project', { name: 'MF Other Project' });
+  await write('create_cost_center', { name: 'MF Centre' });
+  let day = 10;
+  const says = async (
+    earlier: Record<string, unknown>,
+    later: Record<string, unknown>
+  ) => {
+    pinClock(`2027-04-${day++}T08:30:00Z`);
+    const number = nextNumber();
+    const of = (more: Record<string, unknown>) =>
+      bill('MF Two', '2027-04-08', `${day}.50`, number, {
+        items: [
+          {
+            item: 'MF Service',
+            quantity: 1,
+            rate: `${day}.50`,
+            tax: null,
+            ...more,
+          },
+        ],
+      });
+    await post(PI, await of(earlier));
+    const b = await of(later);
+    const r = await clear();
+    return { b, r };
+  };
+  for (const [more, words] of [
+    [{ project: 'MF Project' }, 'a project'],
+    [{ costCenter: 'MF Centre' }, 'a cost centre'],
+  ] as [Record<string, unknown>, string][]) {
+    const { b, r } = await says({}, more);
+    t.equal(r.proposal, null, words);
+    t.ok(
+      r.message.includes(`The draft ${b} is the only one with ${words}. Which`),
+      r.message
+    );
+  }
+  const other = await says(
+    { project: 'MF Project' },
+    { project: 'MF Other Project' }
+  );
+  t.equal(other.r.proposal, null, 'another project');
+  t.match(
+    other.r.message,
+    /Their lines or tax differ\. Is this the same bill\?/
+  );
+  const worded = await says(
+    { description: 'Repair in January' },
+    { description: 'Repair in February' }
+  );
+  t.equal(worded.r.proposal, null, 'other words');
+  const kept = await says({ project: 'MF Project' }, {});
+  t.equal(kept.r.proposal?.name, kept.b, 'the one that stays has more');
+  const same = await says({ project: 'MF Project' }, { project: 'MF Project' });
+  t.equal(same.r.proposal?.name, same.b, 'both have it');
+});
+
+test('a report nobody confirmed, and all of the next is new', async (t) => {
+  pinClock('2027-04-20T08:30:00Z');
+  const [, gone] = await pair('MF Two', '2027-04-19', '81.00', 1);
+  t.equal((await take()).findings, 1);
+  pinClock('2027-04-21T08:30:00Z');
+  await discard(gone);
+  await pair('MF Two', '2027-04-19', '82.00', 1);
+  t.match((await clear()).message, /\nLast report: 20 Apr 2027, 1 finding\.\n/);
 });
 
 test('what is typed is one line, short, and no link', (t) => {

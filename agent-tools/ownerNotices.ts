@@ -22,7 +22,8 @@ const NOTICE_KINDS = ['controlFinding'] as const;
 export type NoticeKind = typeof NOTICE_KINDS[number];
 export type NoticeState = 'before' | 'given' | 'told';
 /** `first`: with its proposal or question. `counted`: only as a number. */
-export type NoticePlace = 'first' | 'named' | 'counted';
+/** Null: remembered, and in the message as part of another thing. */
+export type NoticePlace = 'first' | 'named' | 'counted' | null;
 
 export interface NoticeThing {
   key: string;
@@ -39,6 +40,7 @@ export interface Notice {
   documents: unknown;
   state: NoticeState;
   report: string | null;
+  place: string | null;
   givenAt: string | null;
   givenTo: string | null;
   toldAt: string | null;
@@ -48,6 +50,7 @@ export interface Notice {
 export interface LastReport {
   report: string;
   day: string;
+  /** As many as its message said. */
   things: number;
   confirmed: boolean;
 }
@@ -78,6 +81,7 @@ export async function noticesOf(
       'documents',
       'state',
       'report',
+      'place',
       'givenAt',
       'givenTo',
       'toldAt',
@@ -97,6 +101,7 @@ export async function noticesOf(
         documents: json(r.documents),
         state: str(r.state) as NoticeState,
         report: str(r.report) || null,
+        place: str(r.place) || null,
         givenAt: str(r.givenAt) || null,
         givenTo: str(r.givenTo) || null,
         toldAt: str(r.toldAt) || null,
@@ -121,7 +126,7 @@ export function lastReport(
   return {
     report: last.report!,
     day: dayOf(fyo, last.givenAt!),
-    things: its.length,
+    things: its.filter((n) => n.place).length,
     confirmed: its.every((n) => n.state === 'told'),
   };
 }

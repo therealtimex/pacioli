@@ -287,6 +287,18 @@ export const wasTold = (told: Told, notices: Map<string, Notice>): boolean =>
   notices.get(told.thing.key)?.state === 'given' ||
   knownOf(told, notices).some((n) => n.state === 'told');
 
+/** Given out before, and nobody confirmed it: by its key, or its documents. */
+export const wasGiven = (told: Told, notices: Map<string, Notice>): boolean => {
+  const { docs } = told.thing.documents as Basis;
+  return [...notices.values()].some(
+    (n) =>
+      n.state === 'given' &&
+      n.rule === told.thing.rule &&
+      (n.key === told.thing.key ||
+        !!basisIn(n)?.docs.some((o) => docs.some((d) => d.name === o.name)))
+  );
+};
+
 function knownOf(told: Told, notices: Map<string, Notice>): Notice[] {
   const now = told.thing.documents as Basis;
   return [...notices.values()].filter((n) => {

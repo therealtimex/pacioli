@@ -9,9 +9,8 @@ import type { Fyo } from 'fyo';
 import type { Schema } from 'schemas/types';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
-import { AGENT_APPROVAL } from '../approvals';
-import { AGENT_APPROVAL_BATCH } from '../batches';
 import { parseUnits, ZERO } from '../decimal';
+import { discardCovers } from '../lapse';
 import type { Finding } from './duplicates';
 
 export type WhyAsk =
@@ -24,6 +23,21 @@ export type WhyAsk =
   | 'somethingHangsOnIt'
   | 'periodClosed';
 
+/** On a line, beside what it costs: where the cost is counted, and its words. */
+const LINE_HAS = [
+  'costCenter',
+  'project',
+  'donorRestriction',
+  'description',
+] as const;
+export type Has =
+  | 'invoiceNumber'
+  | 'invoiceDate'
+  | 'sourceFile'
+  | 'terms'
+  | 'tax'
+  | typeof LINE_HAS[number];
+
 export type WhichCopy =
   | { copy: string; stays: string; isDraft: boolean; ask: null }
   | {
@@ -32,7 +46,7 @@ export type WhichCopy =
       stays?: string;
       isDraft?: boolean;
       /** `copyHasMore`: what only the later one has. */
-      has?: 'invoiceNumber' | 'invoiceDate' | 'sourceFile' | 'tax';
+      has?: Has;
       /** `waitsForApproval`: approved, and not posted or cancelled yet. */
       isApproved?: boolean;
     };
@@ -63,8 +77,23 @@ const LOGS: ReadonlySet<string> = new Set([
 ]);
 const NAMING: ReadonlySet<string> = new Set(['Data', 'Link', 'DynamicLink']);
 
-const columns = (schema: Schema | undefined, wanted: string[]) =>
-  wanted.filter((w) => schema?.fields.some((f) => f.fieldname === w));
+/** Fields of a purchase bill that only some countries' books have. */
+const SOME_COUNTRIES: ReadonlySet<string> = new Set([
+  'invoiceSeries',
+  'invoiceNumber',
+  'invoiceDate',
+  'supplierDocumentUuid',
+]);
+const has = (schema: Schema | undefined, f: string) =>
+  !!schema?.fields.some((x) => x.fieldname === f);
+
+/** A name that is no field is a mistake here: left out, it would hide what it asks for. */
+const columns = (schemaName: string, schema: Schema | undefined, w: string[]) =>
+  w.filter((f) => {
+    if (has(schema, f)) return true;
+    if (SOME_COUNTRIES.has(f)) return false;
+    throw new Error(`${schemaName} has no field ${f}`);
+  });
 
 async function read(
   fyo: Fyo,
@@ -73,7 +102,7 @@ async function read(
   filters: Record<string, unknown>
 ): Promise<Row[]> {
   return (await fyo.db.getAllRaw(schemaName, {
-    fields: columns(fyo.schemaMap[schemaName], wanted),
+    fields: columns(schemaName, fyo.schemaMap[schemaName], wanted),
     filters: filters as never,
   })) as Row[];
 }
@@ -83,7 +112,7 @@ async function stands(fyo: Fyo, schema: Schema, row: Row): Promise<boolean> {
   if (Number(row.cancelled)) return false;
   const parent = str(row.parentSchemaName);
   const above = schema.isChild ? fyo.schemaMap[parent] : undefined;
-  if (!above?.fields.some((f) => f.fieldname === 'cancelled')) return true;
+  if (!has(above, 'cancelled')) return true;
   const [doc] = await read(fyo, parent, ['cancelled'], {
     name: str(row.parent),
   });
@@ -109,7 +138,9 @@ export async function hangsOn(fyo: Fyo, bill: string): Promise<boolean> {
       for (const row of await read(
         fyo,
         schemaName,
-        ['name', 'cancelled', 'parent', 'parentSchemaName'],
+        ['name', 'cancelled', 'parent', 'parentSchemaName'].filter((f) =>
+          has(schema, f)
+        ),
         { [fieldname]: bill }
       )) {
         const own =
@@ -122,42 +153,25 @@ export async function hangsOn(fyo: Fyo, bill: string): Promise<boolean> {
 }
 
 /**
- * An open approval of it: to post a draft, or to cancel what is posted. The
+ * An open approval of it: to post a draft, or to cancel what is posted. One to
+ * post it, left over from before it was posted, asks for nothing any more. What
+ * holds a draft is what `discard_draft` goes by; a batch only ever posts. The
  * pending one first: rejected, it takes the approved one back too.
  */
 async function openApproval(
   fyo: Fyo,
-  bill: string
+  bill: string,
+  isDraft: boolean
 ): Promise<'pending' | 'approved' | null> {
-  const found = new Set<string>();
-  const of = { referenceType: PI, referenceName: bill };
-  const alone = await read(
-    fyo,
-    AGENT_APPROVAL,
-    ['name', 'status', 'consumedAt'],
-    of
-  );
-  for (const a of alone) if (!a.consumedAt) found.add(str(a.status));
-  for (const item of await read(
-    fyo,
-    'AgentApprovalBatchItem',
-    ['parent', 'consumedAt'],
-    of
-  )) {
-    if (item.consumedAt) continue;
-    const [batch] = await read(fyo, AGENT_APPROVAL_BATCH, ['status'], {
-      name: str(item.parent),
-    });
-    if (batch) found.add(str(batch.status));
-  }
-  return found.has('pending')
-    ? 'pending'
-    : found.has('approved')
-    ? 'approved'
-    : null;
+  const { approvals, batches } = await discardCovers(fyo, PI, bill);
+  const open = isDraft
+    ? [...approvals.filter((a) => a.action === 'submit'), ...batches]
+    : approvals.filter((a) => a.action === 'cancel');
+  if (!open.length) return null;
+  return open.some((a) => a.status === 'pending') ? 'pending' : 'approved';
 }
 
-/** The lines, without their tax; and each one's tax. */
+/** The lines, without their tax; each one's tax; and what else is on them. */
 async function linesOf(fyo: Fyo, bill: string) {
   const rows = await read(
     fyo,
@@ -172,6 +186,7 @@ async function linesOf(fyo: Fyo, bill: string) {
       'itemDiscountAmount',
       'itemDiscountPercent',
       'tax',
+      ...LINE_HAS,
     ],
     { parent: bill }
   );
@@ -186,11 +201,17 @@ async function linesOf(fyo: Fyo, bill: string) {
         amount(r.itemDiscountPercent),
       ]),
       tax: str(r.tax),
+      row: r,
     }))
     .sort((a, b) => (a.line + a.tax < b.line + b.tax ? -1 : 1));
   return {
     lines: JSON.stringify(lines.map((l) => l.line)),
     taxes: lines.map((l) => l.tax),
+    /** Each line that has a value there, with it. */
+    with: (f: typeof LINE_HAS[number]) =>
+      lines
+        .filter((l) => str(l.row[f]).trim())
+        .map((l) => JSON.stringify([l.line, str(l.row[f]).trim()])),
   };
 }
 
@@ -210,6 +231,8 @@ const BILL = [
   'invoiceSeries',
   'invoiceNumber',
   'invoiceDate',
+  'terms',
+  'attachment',
 ];
 
 /** What only the copy has and the one that would stay hasn't. */
@@ -233,8 +256,9 @@ async function hasMore(fyo: Fyo, copy: Row, stays: Row) {
       })
     ).map((r) => str(r.sha256));
   const kept = await files(stays);
-  if ((await files(copy)).some((f) => !kept.includes(f)))
+  if (only('attachment') || (await files(copy)).some((f) => !kept.includes(f)))
     return 'sourceFile' as const;
+  if (only('terms')) return 'terms' as const;
   return null;
 }
 
@@ -279,11 +303,22 @@ export async function whichCopy(fyo: Fyo, f: Finding): Promise<WhichCopy> {
     JSON.stringify(its.taxes) !== JSON.stringify(others.taxes)
   )
     return { ask: 'notTheSame', ...which };
-  const has = await hasMore(fyo, copy, stays);
-  if (has) return { ask: 'copyHasMore', has, ...which };
+  const more = await hasMore(fyo, copy, stays);
+  if (more) return { ask: 'copyHasMore', has: more, ...which };
+  for (const f of LINE_HAS) {
+    const kept = others.with(f);
+    const isKept = its.with(f).every((l) => {
+      const i = kept.indexOf(l);
+      return i >= 0 && kept.splice(i, 1).length;
+    });
+    if (isKept) continue;
+    return others.with(f).length
+      ? { ask: 'notTheSame', ...which }
+      : { ask: 'copyHasMore', has: f, ...which };
+  }
   if (str(copy.order) || str(copy.backReference))
     return { ask: 'somethingHangsOnIt', ...which };
-  const approval = await openApproval(fyo, which.copy);
+  const approval = await openApproval(fyo, which.copy, which.isDraft);
   if (approval)
     return {
       ask: 'waitsForApproval',

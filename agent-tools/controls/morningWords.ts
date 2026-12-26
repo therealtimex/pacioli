@@ -87,6 +87,14 @@ const ONLY_IT_HAS: Record<
   invoiceDate: { en: "the supplier's date", vi: 'ngày hóa đơn' },
   sourceFile: { en: 'this file of the bill', vi: 'tệp hóa đơn này' },
   tax: { en: 'the tax', vi: 'thuế' },
+  terms: { en: 'a note', vi: 'ghi chú' },
+  costCenter: { en: 'a cost centre', vi: 'trung tâm chi phí' },
+  project: { en: 'a project', vi: 'dự án' },
+  donorRestriction: {
+    en: "a donor's restriction",
+    vi: 'hạn chế của nhà tài trợ',
+  },
+  description: { en: 'a description of its lines', vi: 'diễn giải dòng hàng' },
 };
 
 /** What follows the first sentence of the same bill: remedy or question. */
@@ -460,6 +468,8 @@ export function messageOf(
     named: Told[];
     counted: Told[];
     last: LastReport | null;
+    /** Something here was in the last report, which nobody confirmed. */
+    isAgain: boolean;
   },
   lang: TellLanguage
 ): string {
@@ -491,7 +501,7 @@ export function messageOf(
   if (last) {
     const day = dateWords(last.day, lang);
     out.push(
-      last.confirmed
+      last.confirmed || !report.isAgain
         ? vi
           ? `Báo cáo trước: ${day}, ${last.things} phát hiện.`
           : `Last report: ${day}, ${last.things} finding${

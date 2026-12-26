@@ -21,6 +21,7 @@ import {
   Told,
   TellOwner,
   tellOwner,
+  wasGiven,
 } from '../controls/morning';
 import { Facts, messageOf, NOT_CHECKED, typed } from '../controls/morningWords';
 import { whichCopy } from '../controls/whichCopy';
@@ -183,7 +184,7 @@ export const takeNewFindingsTool: WriteTool = {
   name: 'take_new_findings',
   kind: 'write',
   description:
-    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day. For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new; with `givenToday` (a number) it isn’t that: today’s report was given already, and what is new since then comes in the next one, so don’t say that nothing is new; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual. After the owner’s answer to a question, do only what they then ask for, each step approved as usual. Money that went out twice is with the supplier: ask the owner how they want it back, and never cancel a payment on your own reading.',
+    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day (a new `idempotencyKey` each day: yesterday’s gives yesterday’s report again). For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new; with `givenToday` (a number) it isn’t that: today’s report was given already, and what is new since then comes in the next one, so don’t say that nothing is new; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual. After the owner’s answer to a question, do only what they then ask for, each step approved as usual. Money that went out twice is with the supplier: ask the owner how they want it back, and never cancel a payment on your own reading.',
   input: s.object({ ...writeFields }),
   readFirst: ({ fyo }) => readFirst(fyo),
   async run({ fyo }, input: { agentId: string }, _call, before) {
@@ -234,6 +235,7 @@ export const takeNewFindingsTool: WriteTool = {
         named,
         counted,
         last,
+        isAgain: open.some((t) => wasGiven(t, notices)),
       },
       language
     );
@@ -243,7 +245,14 @@ export const takeNewFindingsTool: WriteTool = {
       notices,
       open.map((t) => ({
         ...t.thing,
-        place: t === first ? 'first' : named.includes(t) ? 'named' : 'counted',
+        place:
+          t === first
+            ? 'first'
+            : named.includes(t)
+            ? 'named'
+            : counted.includes(t)
+            ? 'counted'
+            : null,
       })),
       { agentId: input.agentId, now }
     );
