@@ -20,6 +20,7 @@ import {
   type OldBooks,
   type OldBooksHead,
 } from '../lib/oldBooks';
+import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
 import { reportState } from '../lib/reportPage';
 import { session, t } from '../lib/session';
@@ -89,8 +90,10 @@ async function again(x: OldBooksHead) {
       approverKind: 'human',
     });
     await open(comparison);
-    if (c.value?.comparison === comparison)
-      said.value = t('oldBooks.said', {
+    if (c.value?.comparison !== comparison) return;
+    // It is the newest, at the top: the person may have been further down.
+    void focusAfter(`#old-books-${comparison}`);
+    said.value = t('oldBooks.said', {
         result: t(`oldBooks.outcome.${c.value.outcome}`),
       });
   } catch (err) {
@@ -215,7 +218,12 @@ const side = (n: string | null) =>
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
-                <p class="font-semibold break-words">{{ x.fileName }}</p>
+                <p
+                  :id="`old-books-${x.comparison}`"
+                  class="font-semibold break-words"
+                >
+                  {{ x.fileName }}
+                </p>
                 <p class="text-sm text-text-muted">
                   {{
                     t('oldBooks.meta', {
@@ -290,47 +298,64 @@ const side = (n: string | null) =>
                 <h3 :id="`old-books-${kind}`" class="font-semibold">
                   {{ t(`oldBooks.${kind}`) }}
                 </h3>
-                <div class="overflow-x-auto">
-                  <table
-                    class="tbl"
-                    :aria-labelledby="`old-books-${kind}`"
-                    :data-test="`old-books-${kind}`"
-                  >
-                    <thead>
-                      <tr>
-                        <th scope="col">{{ t('tb.col.account') }}</th>
-                        <th scope="col" class="num">
-                          {{ t('oldBooks.col.old') }}
-                        </th>
-                        <th scope="col" class="num">Pacioli</th>
-                        <th scope="col" class="num">
-                          {{ t('oldBooks.col.difference') }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="l in lines.slice(0, SHOWN)" :key="l.code">
-                        <th scope="row" class="th-row">
-                          {{
-                            l.name.startsWith(l.code)
-                              ? l.name
-                              : `${l.code} ${l.name}`
-                          }}
-                          <span
-                            v-if="l.agreesWithin"
-                            class="block text-sm font-normal text-text-muted"
-                            >{{
-                              t('oldBooks.within', { code: l.agreesWithin })
-                            }}</span
-                          >
-                        </th>
-                        <td class="num">{{ side(l.old) }}</td>
-                        <td class="num">{{ side(l.pacioli) }}</td>
-                        <td class="num">{{ drcr(l.difference) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <table
+                  class="tbl tbl-cards tbl-cards-wide"
+                  role="table"
+                  :aria-labelledby="`old-books-${kind}`"
+                  :data-test="`old-books-${kind}`"
+                >
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader">{{ t('tb.col.account') }}</th>
+                      <th role="columnheader" class="num">
+                        {{ t('oldBooks.col.old') }}
+                      </th>
+                      <th role="columnheader" class="num">Pacioli</th>
+                      <th role="columnheader" class="num">
+                        {{ t('oldBooks.col.difference') }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup">
+                    <tr
+                      v-for="l in lines.slice(0, SHOWN)"
+                      :key="l.code"
+                      role="row"
+                    >
+                      <td role="cell">
+                        {{
+                          l.name.startsWith(l.code)
+                            ? l.name
+                            : `${l.code} ${l.name}`
+                        }}
+                        <span
+                          v-if="l.agreesWithin"
+                          class="block text-sm text-text-muted"
+                          >{{
+                            t('oldBooks.within', { code: l.agreesWithin })
+                          }}</span
+                        >
+                      </td>
+                      <td
+                        role="cell"
+                        class="num"
+                        :data-label="t('oldBooks.col.old')"
+                      >
+                        {{ side(l.old) }}
+                      </td>
+                      <td role="cell" class="num" data-label="Pacioli">
+                        {{ side(l.pacioli) }}
+                      </td>
+                      <td
+                        role="cell"
+                        class="num"
+                        :data-label="t('oldBooks.col.difference')"
+                      >
+                        {{ drcr(l.difference) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
                 <p v-if="lines.length > SHOWN">
                   {{ t('oldBooks.more', { n: lines.length - SHOWN }) }}
                 </p>
@@ -350,8 +375,8 @@ const side = (n: string | null) =>
                   </li>
                 </ul>
               </div>
-              <div class="space-y-1 text-sm" data-test="old-books-file">
-                <h3 class="font-semibold text-base">
+              <div class="space-y-1" data-test="old-books-file">
+                <h3 class="font-semibold">
                   {{ t('oldBooks.file') }}
                 </h3>
                 <p>
