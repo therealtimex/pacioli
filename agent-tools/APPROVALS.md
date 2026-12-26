@@ -492,6 +492,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `approvalAddress` | where people approve on their own device: `origin`, `certificate`, `endOldCertificate` (#360) | `set_approval_address` |
 | `ownerApproverName` | the name the owner's key decides as (#95) | `set_owner_approver_name` |
 | `agentDraftsFor` | whom the agent drafts for (#95) | `set_agent_drafts_for` |
+| `tellOwner` | which new control findings the owner's agent tells them of each working morning: `what` (`off`, `paidTwice`, `all`) and `language` (`en`, `vi`); a Human only, and what is open then is set aside (#308) | `set_tell_owner` |
 | `organizationType` | the organization's type (#107); with `organizationTypeFrom` for an S corporation or a private foundation | `set_organization_type` |
 | `companyTaxCode` | the company's tax code (#129) | `set_company_tax_code` |
 | `companyContact` | the company's contact details (#129) | `set_company_contact` |

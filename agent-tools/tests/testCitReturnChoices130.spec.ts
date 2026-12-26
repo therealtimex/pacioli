@@ -740,6 +740,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('requireSecondApprover') &&
       named.includes('addEquityGroup') &&
       named.includes('taxFilingFrequency') &&
+      named.includes('tellOwner') &&
       named.includes('vatCutExtensions') &&
       named.includes('goodsPricedApart') &&
       named.includes('vatCarLimit') &&
@@ -757,8 +758,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    66,
-    'the 66 settings, including the VAT method and the seven for how a cooperative’s income is split'
+    67,
+    'the 67 settings, including the VAT method and the seven for how a cooperative’s income is split'
   );
 });
 

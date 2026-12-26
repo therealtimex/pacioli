@@ -349,6 +349,15 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
         },
         // Issue 241 round 2: the lenders' covenant sets; none saved here.
         covenants: [],
+        // Issue 308: the owner is told of no new findings, until they choose.
+        tellOwner: {
+          what: 'off',
+          language: null,
+          unreadable: false,
+          last: null,
+          lookedDay: null,
+          setAside: 0,
+        },
       },
     ],
     'GET: both settings and the time zone (#84)'

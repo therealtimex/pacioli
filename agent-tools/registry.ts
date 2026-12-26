@@ -104,6 +104,7 @@ import {
   getTaxCalendarTool,
 } from './tools/finance';
 import { getControlFindingsTool } from './tools/controls';
+import { confirmOwnerToldTool, takeNewFindingsTool } from './tools/ownerReports';
 import {
   getBoardSummaryTool,
   getLenderPackTool,
@@ -698,6 +699,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     explainChangeTool,
     // Issue 237: the controls' findings (duplicates, round 1), read-only.
     getControlFindingsTool,
+    // Issue 308: the new ones each morning, and that the owner has them.
+    takeNewFindingsTool,
+    confirmOwnerToldTool,
     // Issue 241: the owner's packs, read-only.
     getOwnerBriefTool,
     // Issue 241 round 2: the owner's covenant sets, and the lender pack.

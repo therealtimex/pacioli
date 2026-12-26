@@ -139,6 +139,7 @@ import AskLimits from './app/AskLimits.json';
 import AskQuestion from './app/AskQuestion.json';
 import AskMessage from './app/AskMessage.json';
 import AskReply from './app/AskReply.json';
+import OwnerNotice from './app/OwnerNotice.json';
 import FixedAssetMatch from './app/FixedAssetMatch.json';
 import InvoiceNowFile from './app/InvoiceNowFile.json';
 import BankStatement from './app/BankStatement.json';
@@ -377,6 +378,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AskQuestion as Schema,
   AskMessage as Schema,
   AskReply as Schema,
+  OwnerNotice as Schema,
   FixedAssetMatch as Schema,
   // #120 (task inf0): one row per prepared InvoiceNow file; insert-only,
   // written by server code (models/baseModels/InvoiceNowFile).

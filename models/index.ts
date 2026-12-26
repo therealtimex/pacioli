@@ -21,6 +21,7 @@ import {
   AskReply,
 } from './baseModels/Asking/asking';
 import { OldBooksComparison } from './baseModels/OldBooksComparison/OldBooksComparison';
+import { OwnerNotice } from './baseModels/OwnerNotice/OwnerNotice';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
 import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
@@ -115,6 +116,7 @@ export const models = {
   AskQuestion,
   AskMessage,
   AskReply,
+  OwnerNotice,
   FixedAssetMatch,
   PurchasePaymentAnswer,
   InvoiceNowFile,

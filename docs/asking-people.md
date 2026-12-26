@@ -90,7 +90,7 @@ The instructions of an agent set up before this version still forbid it to send 
 `HEARTBEAT.md`, under "Never":
 
 ```
-- take a question's message (`take_question_message`) or record anything as sent;
+- take a question's message (`take_question_message`) or report one as sent (`report_question_message`);
 - write back to somebody who answered: only keep the answer (`record_question_reply`) and tell the Human;
 ```
 

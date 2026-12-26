@@ -23,6 +23,7 @@ export default class SystemSettings extends Doc {
   minAppVersion?: string;
   companyCopy?: string;
   ledgerRecord?: string;
+  tellOwner?: string;
 
   /**
    * Issue 363: `agentKeyAlways` is the owner's, set by one act of theirs
@@ -31,7 +32,8 @@ export default class SystemSettings extends Doc {
    * Issue 359: the same for `minAppVersion`, which Pacioli itself writes
    * (agent-tools/approvalRules.ts). Issue 376: and for `companyCopy`, the
    * owner's mark that this file is a copy (agent-tools/companyCopy.ts). Issue
-   * 361: and for `ledgerRecord` (agent-tools/ledgerRecord.ts).
+   * 361: and for `ledgerRecord` (agent-tools/ledgerRecord.ts). Issue 308: and
+   * for `tellOwner` (agent-tools/controls/morning.ts).
    */
   async beforeSync() {
     const differs = async (
@@ -40,6 +42,7 @@ export default class SystemSettings extends Doc {
         | 'minAppVersion'
         | 'companyCopy'
         | 'ledgerRecord'
+        | 'tellOwner'
     ) => {
       const rows = await this.fyo.db.getSingleValues({
         fieldname,
@@ -62,6 +65,10 @@ export default class SystemSettings extends Doc {
     if (await differs('ledgerRecord'))
       throw new ValidationError(
         t`Only the owner turns the record of ledger and stock rows on or off, in Settings.`
+      );
+    if (await differs('tellOwner'))
+      throw new ValidationError(
+        t`Only the owner chooses which new findings they are told of, on Control findings.`
       );
   }
 

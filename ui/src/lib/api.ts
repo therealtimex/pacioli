@@ -55,6 +55,7 @@ import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import type { CarLimitBody } from './carLimit';
 import { dispositionName, sourceState } from './sources';
+import type { TellChoice, TellLanguage, TellOwner } from './tellOwner';
 import type {
   ClaimedToken,
   CreatedCompany,
@@ -1726,6 +1727,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         taxFilingFrequency?: {
           stretches: { from: string; months: 1 | 3 | 6 }[];
         };
+        /** issue 308: the new findings the owner's agent tells them of. */
+        tellOwner?: { what: TellChoice; language?: TellLanguage };
         /** issue 258: the 8 % VAT rate extended, every extension; [] none. */
         vatCutExtensions?: {
           cuts: { from?: string; through: string; basis: string }[];
@@ -2019,6 +2022,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           words: string;
+        };
+        /** issue 308: `setAside`: open findings that won't be sent as new. */
+        tellOwnerRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          setAside: number;
         };
         /** issue 258: what saving the 8 % VAT rate's extensions did. */
         vatCutExtensionsRequest?: {
@@ -2799,6 +2808,8 @@ export interface InputVatChange {
 }
 
 export interface ApprovalSettings {
+  /** Issue 308: which new findings the owner's agent tells them of. */
+  tellOwner?: TellOwner;
   /** Issue 287: absent where the type or the tax group decides. */
   vatMethod?: VatMethodSettings;
   vatMethodPreview?: VatMethodPreview;

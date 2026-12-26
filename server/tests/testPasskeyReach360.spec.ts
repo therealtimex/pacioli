@@ -111,6 +111,7 @@ import_opening_balances create_draft_opening_from_tt200 import_sales_invoices
 import_purchase_invoices compare_old_trial_balance
 write_question withdraw_question take_question_message
 report_question_message record_question_reply link_question_draft
+take_new_findings confirm_owner_told
 `
   .trim()
   .split(/\s+/);

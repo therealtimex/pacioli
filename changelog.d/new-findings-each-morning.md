@@ -1,0 +1,3 @@
+### Added
+
+- **Your agent tells you each working morning what the checks found new** (Refs #308). Turn it on under Month end, Control findings: only bills and payments that may be entered or paid twice, or all new findings, in English or Vietnamese. You get one short message when there is something new, and none when there isn't. When the books show which bill is the copy, the message offers to cancel it, or to discard it if it is a draft. A cancellation still needs your approval. Otherwise the message asks you a question. Your agent requests, cancels, posts and dismisses nothing by itself. What is open when you turn it on isn't sent as new. A workspace made with an earlier version needs the task `findings` in its `HEARTBEAT.md`; `docs/several-companies.md` says how.
