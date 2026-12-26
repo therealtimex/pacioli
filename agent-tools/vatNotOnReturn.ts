@@ -1,18 +1,16 @@
 /**
  * Pacioli (issue 381, task wo1): a journal entry draft that books a purchase
- * with VAT against a supplier. The VAT return and the list of purchase
- * invoices read bills only, so that VAT is on neither: the return can only say
- * that the ledger differs. The way is the bill.
+ * with VAT, owed to a supplier or paid at once. The VAT return and the list of
+ * purchase invoices read bills only, so that VAT is on neither: the return can
+ * only say that the ledger differs. The way is the bill.
  *
  * Told on the draft's answer, beside vatNotDeducted.ts's note (VAT in a
  * company that can't deduct it, which this one leaves to it). Nothing is
  * refused, and what the draft posts is as before.
  *
- * Not said of:
- * - an opening entry;
- * - an entry that also credits 3331 (customs VAT, a foreign contractor's):
- *   that VAT comes from no supplier's invoice;
- * - an entry linked to a purchase invoice: it corrects one.
+ * Not said of an opening entry, or of one linked to a purchase invoice, which
+ * it corrects. VAT that the entry also credits to 3331 (customs, a foreign
+ * contractor's) comes from no supplier's invoice and is taken off.
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
@@ -24,9 +22,11 @@ import { dateToISO, moneyToString } from './money';
 import { noDeductionOn, templateOf } from './vatNotDeducted';
 
 export interface VatNotOnReturnNote {
-  /** What the draft puts on 133, in the company's currency. */
+  /** Owed to a supplier, paid at once, or VAT with no purchase beside it. */
+  kind: 'owed' | 'paid' | 'vatOnly';
+  /** The VAT it leaves on 133, in the company's currency. */
   amount: string;
-  /** The suppliers it names; empty when its line on 331 names none. */
+  /** The suppliers it names. */
   suppliers: string[];
   /** The recurring template it was drafted from: it needs the change too. */
   template: string | null;
@@ -34,14 +34,41 @@ export interface VatNotOnReturnNote {
   message: string;
 }
 
+const NOT_THERE =
+  'The VAT return and the list of purchase invoices read bills only, so this VAT will be on neither; the return will only say that the ledger differs.';
+
+const WORDS: Record<
+  VatNotOnReturnNote['kind'],
+  (n: { amount: string; suppliers: string[] }) => string[]
+> = {
+  owed: ({ amount, suppliers }) => [
+    `This entry books ${amount} of VAT on a purchase from ${
+      suppliers.join(', ') || 'a supplier'
+    }.`,
+    NOT_THERE,
+    "If there is a VAT invoice, don't post this entry: discard_draft it and draft the bill, with create_draft_purchase_invoice and the invoice's series and number, or import_purchase_invoices. For a fixed asset, such as a car or a machine, see JOURNAL_RECIPES.md, 5a.",
+  ],
+  paid: ({ amount }) => [
+    `This entry books ${amount} of VAT on a purchase that was paid at once, and names no supplier.`,
+    NOT_THERE,
+    "If there is a VAT invoice, don't post this entry: discard_draft it, draft the bill with the seller and the invoice's series and number, and then its payment. A bank usually gives one VAT invoice for a whole month's fees: that is one bill, and each fee is a payment to the bank.",
+  ],
+  vatOnly: ({ amount }) => [
+    `This entry has only VAT, ${amount}, and no purchase.`,
+    NOT_THERE,
+    'If it was paid at customs, it goes through 33312. Otherwise ask the Human, who asks the accountant.',
+  ],
+};
+
 const messageOf = (n: Omit<VatNotOnReturnNote, 'message'>): string =>
   [
-    `This entry books ${n.amount} of VAT on a purchase from ${
-      n.suppliers.join(', ') || 'a supplier'
-    }. The VAT return and the list of purchase invoices read bills only, so this VAT will be on neither; the return will only say that the ledger differs.`,
-    "If the supplier gave a VAT invoice, don't post this entry: discard_draft it and draft the bill, with create_draft_purchase_invoice and the invoice's series and number, or import_purchase_invoices. For a fixed asset, such as a car or a machine, see JOURNAL_RECIPES.md, 5a.",
+    ...WORDS[n.kind](n),
     // As vatNotDeducted.ts: a draft in a request can't be discarded.
-    'If a request holds this draft (DRAFT_IN_APPROVAL), the approver rejects it first.',
+    ...(n.kind === 'vatOnly'
+      ? []
+      : [
+          'If a request holds this draft (DRAFT_IN_APPROVAL), the approver rejects it first.',
+        ]),
     'If there is no VAT invoice, or this entry corrects something, ask the Human, who asks the accountant.',
     ...(n.template
       ? [
@@ -49,6 +76,10 @@ const messageOf = (n: Omit<VatNotOnReturnNote, 'message'>): string =>
         ]
       : []),
   ].join(' ');
+
+/** What pays a purchase at once: money, an employee's advance, others. */
+const PAID_TYPES: unknown[] = [AccountTypeEnum.Cash, AccountTypeEnum.Bank];
+const PAID_CODES = ['111', '112', '113', '141', '338'];
 
 /** The note on a draft; null when there is nothing to say. */
 export async function vatNotOnReturnNote(
@@ -80,23 +111,35 @@ export async function vatNotOnReturnNote(
   );
   let amount = fyo.pesa(0);
   let isOwed = false;
+  let isPaid = false;
+  let hasPurchase = false;
   const suppliers = new Set<string>();
   for (const row of rows) {
-    const account = accounts.get(String(row.account));
-    const number = String(account?.accountNumber ?? '');
+    const { accountNumber, accountType } =
+      accounts.get(String(row.account)) ?? {};
+    const is = (...codes: string[]) =>
+      codes.some((c) => String(accountNumber ?? '').startsWith(c));
     const credit = ((row.credit as Money) ?? fyo.pesa(0)).sub(
       (row.debit as Money) ?? 0
     );
-    if (number.startsWith('133')) amount = amount.sub(credit);
-    if (!credit.isPositive()) continue;
-    if (number.startsWith('3331')) return null;
-    if (account?.accountType !== AccountTypeEnum.Payable) continue;
-    isOwed = true;
-    if (row.party) suppliers.add(String(row.party));
+    if (is('133')) amount = amount.sub(credit);
+    else if (credit.isNegative()) hasPurchase = true;
+    else if (!credit.isPositive()) continue;
+    else if (is('3331')) amount = amount.sub(credit);
+    else if (accountType === AccountTypeEnum.Payable) {
+      isOwed = true;
+      if (row.party) suppliers.add(String(row.party));
+    } else if (PAID_TYPES.includes(accountType) || is(...PAID_CODES))
+      isPaid = true;
   }
-  if (!isOwed || !amount.isPositive()) return null;
+  if (!(isOwed || isPaid) || !amount.isPositive()) return null;
   if (await noDeductionOn(fyo, date)) return null;
   const note = {
+    kind: !hasPurchase
+      ? ('vatOnly' as const)
+      : isOwed
+      ? ('owed' as const)
+      : ('paid' as const),
     amount: moneyToString(amount),
     suppliers: [...suppliers],
     template: await templateOf(doc),

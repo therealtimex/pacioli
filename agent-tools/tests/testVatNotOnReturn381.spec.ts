@@ -4,6 +4,7 @@
  * on the VAT return, and the bill it names is. Synthetic (shared rule 9).
  */
 import test from 'tape';
+import { vatNotOnReturnNote } from '../vatNotOnReturn';
 import { Any, closeAll, Company, group, JE, make, PI } from './vatCompany287';
 
 const DAY = '2026-08-05';
@@ -32,8 +33,8 @@ test('381: an entry with a supplier’s VAT names the bill, in both charts', asy
     const d = await entry(c, lines);
     const n = d.vatNotOnReturn;
     t.deepEqual(
-      [n?.amount, n?.suppliers, n?.template],
-      ['200000000.00', ['NCC'], null],
+      [n?.kind, n?.amount, n?.suppliers, n?.template],
+      ['owed', '200000000.00', ['NCC'], null],
       type
     );
     t.ok(/create_draft_purchase_invoice/.test(n.message), 'the way');
@@ -46,11 +47,11 @@ test('381: an entry with a supplier’s VAT names the bill, in both charts', asy
       );
     };
     t.deepEqual(await boxes(), [0, 0, 0], 'not on the return');
-    const posted = await c.read('get_document', {
-      schemaName: JE,
-      name: d.name,
-    });
-    t.notOk(JSON.stringify(posted).includes('vatNotOnReturn'), 'only a draft');
+    t.equal(
+      await vatNotOnReturnNote(await c.doc(JE, d.name)),
+      null,
+      'only a draft'
+    );
 
     // The way it names, to its end.
     await c.post(JE, d.name, 'cancel');
@@ -68,49 +69,66 @@ test('381: an entry with a supplier’s VAT names the bill, in both charts', asy
   }
 });
 
-test('381: said only of a supplier’s VAT', async (t) => {
+test('381: whose VAT it says it of', async (t) => {
   const c = await make('tt133', DEDUCTS);
   const cost = { account: '6422', debit: '1000000' };
   const vat = { account: '1331', debit: '100000' };
   const owed = (credit: string) => ({ account: '331', credit, party: 'NCC' });
-  const cases: [string, boolean, Any[], Any?][] = [
-    ['a cost', true, [cost, vat, owed('1100000')]],
-    ['no VAT', false, [cost, owed('1000000')]],
+  const from = (account: string, credit = '1100000') => ({ account, credit });
+  const cases: [string, [string, number] | null, Any[], Any?][] = [
+    ['a cost owed', ['owed', 100000], [cost, vat, owed('1100000')]],
+    ['paid in cash', ['paid', 100000], [cost, vat, from('1111')]],
+    ['a bank fee', ['paid', 100000], [cost, vat, from('1121')]],
+    ['an advance', ['paid', 100000], [cost, vat, from('141')]],
+    ['paid by somebody', ['paid', 100000], [cost, vat, from('3388')]],
+    ['only VAT', ['vatOnly', 100000], [vat, from('1121', '100000')]],
     [
-      'customs VAT',
-      false,
-      [cost, vat, { account: '33312', credit: '100000' }, owed('1000000')],
-    ],
-    [
-      'VAT set off',
-      false,
+      'customs VAT and a supplier’s',
+      ['owed', 10000],
       [
-        { account: '33311', debit: '100000' },
-        { account: '1331', credit: '100000' },
+        cost,
+        { account: '1331', debit: '110000' },
+        from('33312', '100000'),
+        owed('1010000'),
       ],
     ],
     [
+      'customs VAT',
+      null,
+      [cost, vat, from('33312', '100000'), owed('1000000')],
+    ],
+    ['a contractor’s, withheld', null, [vat, from('33311', '100000')]],
+    ['no VAT', null, [cost, owed('1000000')]],
+    [
+      'VAT set off',
+      null,
+      [{ account: '33311', debit: '100000' }, from('1331', '100000')],
+    ],
+    [
+      'moved to 1332',
+      null,
+      [{ account: '1332', debit: '100000' }, from('1331', '100000')],
+    ],
+    [
       'given back',
-      false,
+      null,
       [
         { account: '331', debit: '1100000', party: 'NCC' },
-        { account: '6422', credit: '1000000' },
-        { account: '1331', credit: '100000' },
+        from('6422', '1000000'),
+        from('1331', '100000'),
       ],
     ],
     [
       'an opening',
-      false,
+      null,
       [cost, vat, owed('1100000')],
       { entryType: 'Opening Entry' },
     ],
   ];
-  for (const [label, isTold, lines, more] of cases)
-    t.equal(
-      Boolean((await entry(c, lines, more)).vatNotOnReturn),
-      isTold,
-      label
-    );
+  for (const [label, expected, lines, more] of cases) {
+    const n = (await entry(c, lines, more)).vatNotOnReturn;
+    t.deepEqual(n ? [n.kind, Number(n.amount)] : null, expected, label);
+  }
 
   const bill = await c.bill();
   await c.post(PI, bill.name);
@@ -123,8 +141,8 @@ test('381: said only of a supplier’s VAT', async (t) => {
 test('381: a company that can’t deduct VAT hears that instead', async (t) => {
   const c = await make('micro', group(1));
   const d = await entry(c, [
-    { account: '642', debit: '1000000' },
-    { account: '133', debit: '100000' },
+    { account: '6422', debit: '1000000' },
+    { account: '1331', debit: '100000' },
     { account: '331', credit: '1100000', party: 'NCC' },
   ]);
   t.deepEqual([!!d.vatNotDeducted, !!d.vatNotOnReturn], [true, false]);

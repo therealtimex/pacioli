@@ -34,8 +34,11 @@ export const FIXED_ASSET_VAT_CATEGORIES: readonly VatCategory[] = [
   '8',
   '5',
 ];
-/** What a line must be booked to before such a template is proposed. */
-const FIXED_ASSET_ACCOUNTS = ['211', '213', '217', '241'];
+/**
+ * What a line must be booked to before such a template is proposed, and what
+ * a purchase line may name (issue 381).
+ */
+export const FIXED_ASSET_ACCOUNTS = ['211', '212', '213', '217', '241'];
 
 export const isFixedAssetCode = (accountNumber: unknown): boolean =>
   FIXED_ASSET_ACCOUNTS.some((c) => String(accountNumber ?? '').startsWith(c));

@@ -60,10 +60,10 @@ test('291 TSCD: the names', (t) => {
     t.equal(parseVatTemplateName(name), null, `${name} isn’t one`);
   // Circular 99's chart has 213; Circular 133's keeps it under 2113.
   t.deepEqual(
-    ['2112', '2131', '2113', '217', '2412', '214', '242', '153', null].map(
+    ['212', '2112', '2131', '2113', '217', '2412', '214', '242', '153', null].map(
       isFixedAssetCode
     ),
-    [true, true, true, true, true, false, false, false, false]
+    [true, true, true, true, true, true, false, false, false, false]
   );
   t.equal(usualTemplate('VAT-8-IN-TSCD'), 'VAT-10-IN-TSCD');
   t.equal(usualTemplate('VAT-8-IN'), 'VAT-10-IN');

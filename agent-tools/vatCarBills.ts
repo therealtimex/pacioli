@@ -24,6 +24,7 @@ import {
   IMPORT_VAT_ACCOUNT,
   isUnderCode,
 } from 'models/baseModels/Tax/taxSide';
+import { accountsBelow } from './accountsBelow';
 import { closingPack } from 'models/closing/yearEnd';
 import { refKey, toVnd } from 'models/regionalModels/vn/vndFigures';
 import { ModelNameEnum } from 'models/types';
@@ -59,32 +60,9 @@ export interface CarBillsIssue {
  * on other charts 2113 is for vehicles.
  */
 async function carAccounts(fyo: Fyo): Promise<Set<string>> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'parentAccount', 'accountNumber'],
-  })) as {
-    name: string;
-    parentAccount?: string | null;
-    accountNumber?: string | null;
-  }[];
-  const byName = new Map(rows.map((r) => [r.name, r]));
   const intangible =
     (await closingPack(fyo)).kind === 'TT133' ? ['2113'] : ([] as string[]);
-  const under = (name: string, codes: string[]) => {
-    const seen = new Set<string>();
-    let at = byName.get(name);
-    while (at && !seen.has(at.name)) {
-      seen.add(at.name);
-      const number = String(at.accountNumber ?? '');
-      if (codes.some((code) => number.startsWith(code))) return true;
-      at = byName.get(at.parentAccount ?? '');
-    }
-    return false;
-  };
-  return new Set(
-    rows
-      .map((r) => r.name)
-      .filter((n) => under(n, ['211', '212', '2411']) && !under(n, intangible))
-  );
+  return accountsBelow(fyo, ['211', '212', '2411'], { except: intangible });
 }
 
 /** The bills to ask about, from a return's purchase list in VND. */

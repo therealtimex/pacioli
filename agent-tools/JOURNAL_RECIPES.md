@@ -88,6 +88,23 @@ Straight line, from the fixed-asset register (cost, start month, useful life in 
 
 Set `entryType: "Depreciation Entry"`. The asset's cost stays on `211x`. When the asset is fully depreciated, its `214x` balance equals its cost.
 
+### 5a. Buying a fixed asset: a bill, not a journal entry (issue 381)
+
+**Enter the supplier's VAT invoice as a purchase invoice.** The VAT return and the list of purchase invoices read bills only: VAT that a journal entry puts on 1331 or 1332 is on neither.
+
+1. **Once per company:** `create_tax_template` with `VAT-10-IN-TSCD`, 10% on `1332`. Without it the VAT goes to `1331`; the return counts both alike.
+2. **The bill**, one of two ways. The account is `2111` under Circular 133 and `211` under Circular 99.
+   - `create_draft_purchase_invoice` with the seller, the invoice's series and number, and a line with `account: "2111"` and `tax: "VAT-10-IN-TSCD"`.
+   - `import_purchase_invoices` with the list from the tax portal, or `layout: "vat-list"`, and `account: "2111"`. If the list has other invoices too, name only this seller: `accounts: [{ taxId, account: "2111" }]`.
+3. **After it has posted:** `create_fixed_asset`, when the Human says so.
+
+**A passenger car with up to 9 seats that costs more than 1.6 billion đồng before VAT:** only the VAT on the first 1.6 billion can be deducted, with exceptions (Decree 181/2025 Art. 24(4)). `get_vat_return` asks about such bills (`BILLS_CAR_LIMIT`) and applies no limit itself. **Ask the accountant before you do any of this:**
+
+4. **The VAT over the limit goes into the cost of the car,** by an entry in the same period: debit `2111`, credit `1332` (or `1331`, where the bill put it). For a car of 2 billion with 200 million VAT, that is 40 million: 200 less the 160 on 1.6 billion. For corporate income tax, neither that part nor the depreciation of what is above 1.6 billion can be deducted.
+5. **On the form for that period,** the accountant corrects [25] by hand, to 160 million in the example, and the lines worked out from it. The return goes on asking about the bill and says that the ledger differs: both are expected. The next period is right without a correction, as [22] comes from the ledger.
+
+**Already entered as a journal entry?** If the return for that period isn't filed yet, cancel the entry (`request_approval` with `action: "cancel"`, then `cancel_document`) and start at step 1. If it is filed, ask the accountant first. Don't split the bill to stay under the limit.
+
 ## 6. Owner funding
 
 Money the owner puts into the company can be booked in three ways. Which one is right depends on what the owner and the company agreed, and that is not the agent's decision. **Book the variant that lead or the Human has confirmed for this company. Never pick one yourself.**

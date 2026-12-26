@@ -10,6 +10,7 @@ import {
   FIXED_ASSET_VAT_ACCOUNT,
   FIXED_ASSET_VAT_CATEGORIES,
   fixedAssetVatTemplateName,
+  parseVatTemplateName,
   VatCategory,
   vatTemplateName,
 } from 'regional/vn';
@@ -43,7 +44,7 @@ export async function offersFixedAssetVat(
 
 /**
  * The template a drafted line takes for a VAT category: 1332's where the line
- * is booked to a fixed asset (211, 213, 217, 241) and the company has it at
+ * is booked to a fixed asset (211, 212, 213, 217, 241) and the company has it at
  * that rate, else the everyday one.
  */
 export async function vatTemplateFor(
@@ -102,4 +103,33 @@ export async function fixedAssetOn1331Field(
       message: `This bill is booked to a fixed asset, and its VAT is on 1331: the company has no ${names}, which puts it on 1332. The VAT return counts both alike. To have it on 1332: discard_draft this draft, add ${names} with create_tax_template, then import the invoice again.`,
     },
   };
+}
+
+/**
+ * Issue 381: the templates on 1332 that a draft's fixed asset lines could
+ * have had and don't, whether or not the company has added them yet.
+ */
+export async function fixedAssetTemplatesLeftOut(
+  fyo: Fyo,
+  date: string,
+  lines: { account: string; tax: unknown }[]
+): Promise<string[]> {
+  const out = new Set<string>();
+  for (const { account, tax } of lines) {
+    const category = parseVatTemplateName(String(tax ?? ''))?.category;
+    if (
+      category &&
+      FIXED_ASSET_VAT_CATEGORIES.includes(category) &&
+      tax !== fixedAssetVatTemplateName(category) &&
+      (await onFixedAsset(fyo, account))
+    )
+      out.add(fixedAssetVatTemplateName(category));
+  }
+  if (
+    !out.size ||
+    !(await getAccountByCode(fyo, FIXED_ASSET_VAT_ACCOUNT)) ||
+    (await cannotDeductVatOn(fyo, date))
+  )
+    return [];
+  return [...out];
 }

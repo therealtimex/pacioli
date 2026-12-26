@@ -420,16 +420,29 @@ export async function fixedAssetTemplates(fyo: Fyo): Promise<Set<string>> {
   );
 }
 
-/** Whether a purchase line is booked to a fixed asset (211, 213, 217, 241). */
+/**
+ * Whether a purchase line is booked to a fixed asset: an account numbered so
+ * (regional/vn.ts FIXED_ASSET_ACCOUNTS), or under one, as a company's own
+ * sub-account may have no number (issue 381).
+ */
 export async function onFixedAsset(
   fyo: Fyo,
   account: unknown
 ): Promise<boolean> {
   if (!isVietnamCompany(fyo) || typeof account !== 'string' || !account)
     return false;
-  return isFixedAssetCode(
-    await fyo.getValue(ModelNameEnum.Account, account, 'accountNumber')
-  );
+  const seen = new Set<string>();
+  let at: unknown = account;
+  while (typeof at === 'string' && at && !seen.has(at)) {
+    seen.add(at);
+    const [number, parent] = await Promise.all([
+      fyo.getValue(ModelNameEnum.Account, at, 'accountNumber'),
+      fyo.getValue(ModelNameEnum.Account, at, 'parentAccount'),
+    ]);
+    if (isFixedAssetCode(number)) return true;
+    at = parent;
+  }
+  return false;
 }
 
 /** Why a kind doesn't carry to the other side. */

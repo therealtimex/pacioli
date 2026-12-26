@@ -31,6 +31,7 @@ import {
 } from '../errors';
 import { loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
+import { accountsToCopy } from '../lineAccount';
 import { moneyToString } from '../money';
 import { CallHandle } from '../store';
 import {
@@ -460,8 +461,11 @@ export async function bodyFromDocument(
       `fromDocument: ${type} "${name}" is a return; a recurring document is an invoice`,
       { field: 'fromDocument.name' }
     );
-  const items = ((doc.items as Doc[]) ?? []).map((r) => ({
+  const accounts = await accountsToCopy(fyo, doc);
+  const items = ((doc.items as Doc[]) ?? []).map((r, i) => ({
     item: String(r.item),
+    // Issue 381: a purchase line's fixed asset account.
+    ...(accounts[i] ? { account: accounts[i] } : {}),
     quantity: Number(r.quantity),
     rate: moneyToString(r.rate),
     tax: r.tax ? String(r.tax) : null,

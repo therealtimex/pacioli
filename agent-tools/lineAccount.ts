@@ -1,0 +1,258 @@
+/**
+ * Pacioli (issue 381, task wo1): the account an invoice line posts to when it
+ * isn't its item's.
+ *
+ * - A purchase line of a company in Vietnam may name a fixed asset account
+ *   (211, 212, 213, 217, 241, or under one of them) and no other: an item
+ *   can't have one, and only import_purchase_invoices put a line there.
+ * - An update writes the lines anew. A line whose item is on another account
+ *   on the draft has to say which it means, whichever account and side it is
+ *   (an import also puts lines on 242 or 6422): left out, it would go to the
+ *   item's account and nobody would be told.
+ *
+ * What posts is as before: the core posts to whatever account a line has.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import type { Money } from 'pesa';
+import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { ModelNameEnum } from 'models/types';
+import { FIXED_ASSET_ACCOUNTS } from 'regional/vn';
+import { accountsBelow } from './accountsBelow';
+import { AgentToolError, FieldIssue } from './errors';
+import { fixedAssetTemplatesLeftOut } from './fixedAssetVat';
+import { resolveAccountRef } from './imports/accounts';
+import { dateToISO } from './money';
+import { s } from './spec';
+
+/** The accounts a purchase line may name; none outside Vietnam. */
+export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
+  if (!isVietnamCompany(fyo)) return new Set();
+  return accountsBelow(fyo, FIXED_ASSET_ACCOUNTS, {
+    rootType: AccountRootTypeEnum.Asset,
+  });
+}
+
+const DESCRIPTION =
+  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: it takes the amount out of this year's costs. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_FIXED_ASSET, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
+
+const input = (description: string) => ({
+  account: s.optional(s.nullable(s.string({ max: 200, description }))),
+});
+export const lineAccountInput = input(DESCRIPTION);
+export const lineAccountUpdateInput = input(
+  `${DESCRIPTION} On either side and in any country: where the draft has this item on an account other than the item's (items[].account in the draft's answer), give that account again to keep it, or null for the item's account. Left out, the update is refused (LINE_ACCOUNT_LEFT_OUT).`
+);
+
+export interface LineOnDraft {
+  item: string;
+  account: string;
+}
+
+/** Each line's account, checked and set to its name; the refusals. */
+export async function lineAccountIssues(
+  fyo: Fyo,
+  about: {
+    schemaName: string;
+    items: { item: string; account?: string | null }[];
+    /** An update: the draft's lines as they are, and its receipt. */
+    onDraft?: LineOnDraft[];
+    receipt?: string | null;
+  }
+): Promise<FieldIssue[]> {
+  const issues: FieldIssue[] = [];
+  const isBill = about.schemaName === ModelNameEnum.PurchaseInvoice;
+  let allowed: Set<string> | undefined;
+  for (const [i, line] of about.items.entries()) {
+    if (line.account === undefined && !about.onDraft) continue;
+    const refuse = (code: string, message: string) =>
+      issues.push({ field: `items[${i}].account`, code, message });
+    const [item] = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+      fields: ['trackItem', 'expenseAccount', 'incomeAccount'],
+      filters: { name: line.item },
+      limit: 1,
+    })) as {
+      trackItem?: unknown;
+      expenseAccount?: string | null;
+      incomeAccount?: string | null;
+    }[];
+    // An item that doesn't exist is refused by its own name.
+    if (!item) continue;
+    const usual = (isBill ? item.expenseAccount : item.incomeAccount) ?? '';
+    const onDraft = new Set(
+      (about.onDraft ?? [])
+        .filter((l) => l.item === line.item && l.account)
+        .map((l) => l.account)
+    );
+    onDraft.delete(usual);
+    if (line.account === undefined) {
+      if (onDraft.size)
+        refuse(
+          'LINE_ACCOUNT_LEFT_OUT',
+          `on this draft, "${line.item}" posts to ${[...onDraft]
+            .map((a) => `"${a}"`)
+            .join(
+              ' and '
+            )}, not to the item's account "${usual}". Give account again to keep it, or account: null for the item's account`
+        );
+      continue;
+    }
+    if (line.account === null) continue;
+    const found = await resolveAccountRef(fyo, line.account);
+    if (found.ok && onDraft.has(found.name)) {
+      line.account = found.name;
+      continue;
+    }
+    if (!isBill || !isVietnamCompany(fyo)) {
+      refuse(
+        'LINE_ACCOUNT_NOT_HERE',
+        "only a line of a purchase invoice of a company in Vietnam can name its account. Leave it out: the line posts to the item's account"
+      );
+      continue;
+    }
+    if (item.trackItem) {
+      refuse(
+        'LINE_ACCOUNT_STOCK_ITEM',
+        `"${line.item}" is a stock item: its bill clears what its receipt put in stock. For a fixed asset, use an item that isn't tracked in stock (create_item)`
+      );
+      continue;
+    }
+    if (about.receipt) {
+      refuse(
+        'LINE_ACCOUNT_FROM_RECEIPT',
+        `this bill was made from receipt ${about.receipt}, for goods in stock. Draft another bill for the fixed asset`
+      );
+      continue;
+    }
+    if (!found.ok) {
+      refuse('LINE_ACCOUNT_NOT_USABLE', found.message);
+      continue;
+    }
+    allowed ??= await fixedAssetAccounts(fyo);
+    if (!allowed.has(found.name)) {
+      refuse(
+        'LINE_ACCOUNT_NOT_FIXED_ASSET',
+        `"${
+          found.name
+        }" isn't a fixed asset account (${FIXED_ASSET_ACCOUNTS.join(
+          ', '
+        )}). For another account, use an item that posts to it (create_item)`
+      );
+      continue;
+    }
+    line.account = found.name;
+  }
+  return issues;
+}
+
+/**
+ * Each line's account as a new document's input gives it: undefined for the
+ * item's own. Refused when a new document can't name it.
+ */
+export async function accountsToCopy(
+  fyo: Fyo,
+  doc: Doc
+): Promise<(string | undefined)[]> {
+  const isBill = doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  const allowed = isBill ? await fixedAssetAccounts(fyo) : new Set<string>();
+  const out: (string | undefined)[] = [];
+  for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
+    const account = String(row.account ?? '');
+    const usual = String(
+      (await fyo.getValue(
+        ModelNameEnum.Item,
+        String(row.item),
+        isBill ? 'expenseAccount' : 'incomeAccount'
+      )) ?? ''
+    );
+    if (account && account !== usual && !allowed.has(account))
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `line ${i + 1} of ${String(
+          doc.name
+        )} posts to "${account}", not to the account of its item "${String(
+          row.item
+        )}" ("${usual}"), where a copy would post. Give body instead, with an item that posts to "${account}" (create_item)`,
+        { field: 'fromDocument.name', reason: 'LINE_ACCOUNT_NOT_COPIED' }
+      );
+    out.push(account && account !== usual ? account : undefined);
+  }
+  return out;
+}
+
+export interface FixedAssetLines {
+  /** `byItem`: nobody named the account; the line's item has it. */
+  lines: { line: number; account: string; byItem: boolean }[];
+  /** The templates on 1332 that these lines could have had. */
+  on1331?: string[];
+  message: string;
+}
+
+/** What to tell of a draft bill with lines on fixed asset accounts. */
+export async function fixedAssetLinesField(
+  doc: Doc
+): Promise<{ fixedAssetLines?: FixedAssetLines }> {
+  const { fyo } = doc;
+  if (doc.schemaName !== ModelNameEnum.PurchaseInvoice) return {};
+  const accounts = await fixedAssetAccounts(fyo);
+  const rows = ((doc.items ?? []) as Doc[]).flatMap((row, i) =>
+    accounts.has(String(row.account)) ? [{ row, line: i + 1 }] : []
+  );
+  if (!rows.length) return {};
+  const lines: FixedAssetLines['lines'] = [];
+  for (const { row, line } of rows)
+    lines.push({
+      line,
+      account: String(row.account),
+      byItem:
+        row.account ===
+        (await fyo.getValue(
+          ModelNameEnum.Item,
+          String(row.item),
+          'expenseAccount'
+        )),
+    });
+  const on1331 = await fixedAssetTemplatesLeftOut(
+    fyo,
+    dateToISO(doc.date) ?? '',
+    rows.map(({ row }) => ({ account: String(row.account), tax: row.tax }))
+  );
+  // An import's VAT is stated for the account it is on, so another template
+  // can't take it (STATED_VAT_NO_ROW).
+  const isStated = ((doc.taxes ?? []) as Doc[]).some(
+    (t) => t.statedAmount && !(t.statedAmount as Money).isZero()
+  );
+  const names = on1331.join(' and ');
+  const isRegistered = await accountsBelow(fyo, ['211', '212', '213']);
+  return {
+    fixedAssetLines: {
+      lines,
+      ...(on1331.length ? { on1331 } : {}),
+      message: [
+        `Tell the Human before request_approval: ${lines
+          .map(
+            (l) =>
+              `line ${l.line} posts to "${l.account}"${
+                l.byItem ? ', because its item does' : ''
+              }`
+          )
+          .join('; ')}. That is a fixed asset, not a cost of this year.`,
+        ...(lines.some((l) => isRegistered.has(l.account))
+          ? [
+              "The bill doesn't put it in the fixed asset register, and nothing is depreciated until it is there: that is create_fixed_asset, once the bill has posted and the Human says so.",
+            ]
+          : []),
+        ...(on1331.length
+          ? [
+              `Its VAT is on 1331; ${names} would put it on 1332. The VAT return counts both alike. If the Human or the accountant wants it on 1332: add ${names} with create_tax_template if the company doesn't have it, then ${
+                isStated
+                  ? 'discard_draft this draft and import the invoice again'
+                  : "change the line's tax with update_draft_invoice"
+              }.`,
+            ]
+          : []),
+      ].join(' '),
+    },
+  };
+}
