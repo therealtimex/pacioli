@@ -494,6 +494,17 @@ test('309: an opening that differs already', async (t) => {
   t.equal(await of(null), '');
   const figure = first.figures.closing ?? first.figures.debit!;
   t.ok((await of(figure)).includes('Compare the earlier period first'));
+  t.equal(
+    await of({
+      old: '5000.40',
+      pacioli: '5000.00',
+      difference: '-0.40',
+      ofItRounding: '-0.40',
+      unexplained: '0.00',
+    }),
+    '',
+    'an import’s rounding has no cause to look for'
+  );
   t.end();
 });
 

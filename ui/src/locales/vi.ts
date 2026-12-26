@@ -2393,7 +2393,7 @@ export default language({
     'oldBooks.inOldBalance':
       'Có vẻ bảng cân đối cũ cũng có bút toán này: tệp nhật ký có thể chưa đủ.',
     'oldBooks.opensApart':
-      'Số dư đầu kỳ đã khác nhau, và nguyên nhân nằm trước kỳ này. Hãy đối chiếu kỳ trước đó trước, hoặc số dư ban đầu nếu không có kỳ trước.',
+      'Số dư đầu kỳ đã khác nhau, và nguyên nhân nằm trước kỳ này. Trước tiên hãy đối chiếu kỳ trước đó, hoặc số dư ban đầu nếu không có kỳ trước.',
     'oldBooks.cause.otherAccount':
       'Đã ghi vào {posted}; nhật ký cũ ghi {old}',
     'oldBooks.cause.otherAmount':

@@ -123,11 +123,13 @@ async function again(x: OldBooksHead) {
   }
 }
 
-/** Then the movements of these days can't be all of it. */
+/** By more than rounding: the movements of these days can't be all of it. */
 const opensApart = computed(
   () =>
     c.value?.kind === 'period' &&
-    c.value.differences.some((l) => l.figures.opening)
+    c.value.differences.some((l) =>
+      nonZero(l.figures.opening?.unexplained ?? '0')
+    )
 );
 const summary = computed(() => {
   const x = c.value;
