@@ -5,6 +5,7 @@
  * rule 9).
  */
 import type { Doc } from 'fyo/model/doc';
+import { AverageRests } from 'models/inventory/averageRest';
 import { PriceStory } from 'models/inventory/linePrices';
 import setupInstance from 'setup/setupInstance';
 import {
@@ -28,13 +29,24 @@ export type Method = typeof METHODS[number];
 /** Units, price, and the receipt's cost centre. */
 export type Line = [number, number, string?];
 
+/** Posted without issue 404's entry for the difference to the average cost. */
+export async function withoutRest<T>(post: () => Promise<T>): Promise<T> {
+  const { of } = AverageRests;
+  AverageRests.of = () => Promise.resolve(null);
+  try {
+    return await post();
+  } finally {
+    AverageRests.of = of;
+  }
+}
+
 /** As a version before issue 358 posted it. */
 export async function asBefore<T>(post: () => Promise<T>): Promise<T> {
   const story = PriceStory as Any;
   const { of } = story;
   story.of = () => Promise.resolve(null);
   try {
-    return await post();
+    return await withoutRest(post);
   } finally {
     story.of = of;
   }

@@ -12,6 +12,7 @@ import { NeverBilled } from 'models/inventory/neverBilledBack';
 import { receiptBilling } from 'models/inventory/receiptBilling';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
+import { withoutRest } from './linePrices358';
 import { Any, closeAll } from './vatCompany287';
 import { day as goodsDay, goods, METHODS } from './vatGoods287';
 
@@ -338,7 +339,7 @@ for (const method of METHODS)
       await x.g.ship(x.a, '2026-12-03', sold);
       NeverBilled.prototype.of = () => Promise.resolve(0);
       try {
-        await x.back(4, '2026-12-04');
+        await withoutRest(() => x.back(4, '2026-12-04'));
       } finally {
         NeverBilled.prototype.of = today;
       }
@@ -461,7 +462,9 @@ test('average cost: an old return, then a customer brings goods back', async (t)
   const today = NeverBilled.prototype.of;
   NeverBilled.prototype.of = () => Promise.resolve(0);
   try {
-    const { x, right, named } = await play(method, 'household', 'b6 s2 r4 c1');
+    const { x, right, named } = await withoutRest(() =>
+      play(method, 'household', 'b6 s2 r4 c1')
+    );
     const now = await x.now();
     // What the 4 carried stayed on the goods in stock, not on the 2 sold.
     t.deepEqual(now, [106000, 0, 554000, 0], 'the books are wrong');

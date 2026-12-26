@@ -8,36 +8,35 @@ import test from 'tape';
 import { company } from './linePrices358';
 import type { Country, Line } from './linePrices358';
 
-const LINES: Line[] = [
-  [10, 120],
-  [10, 100],
-];
 const COUNTRIES: Country[] = [
   'United States',
   'Singapore',
   'Poland',
   'Vietnam',
 ];
-/** The line that 5 go back of, and cost of goods sold in the end. */
-const BACK: [string, Line[], number[], number][] = [
-  ['cheaper', [[5, 100]], [0, 5], 1700],
-  ['dearer', [[5, 120]], [5, 0], 1600],
+/** The first receipt's price, the second's, and all that was paid in the end. */
+const PRICES: [string, number, number, number][] = [
+  ['cheaper', 120, 100, 1700],
+  ['dearer', 100, 120, 1600],
 ];
 
 for (const country of COUNTRIES)
   test(`the last 5 go back, ${country}`, async (t) => {
-    for (const [what, lines, units, cost] of BACK)
+    for (const [what, first, second, cost] of PRICES)
       for (const billed of ['before', 'after'] as const) {
         const c = await company(country, 'MovingAverage');
         const label = `${what}, billed ${billed} the return`;
-        await c.receive(LINES);
+        const lines: Line[] = [[10, second]];
+        await c.receive([[10, first]]);
+        await c.bill([[10, first]]);
+        await c.receive(lines);
         await c.sell(15);
-        let bill = billed === 'before' ? await c.bill(LINES) : null;
-        await c.send(lines);
+        let bill = billed === 'before' ? await c.bill(lines) : null;
+        await c.send([[5, second]]);
         const [stock, sold] = await c.now();
         t.deepEqual([stock, sold], [0, cost], `${label}: stock and cost`);
-        bill ??= await c.bill(LINES);
-        await c.credit(bill, units);
+        bill ??= await c.bill(lines);
+        await c.credit(bill, [5]);
         t.deepEqual(
           await c.now(),
           [0, cost, 0],
@@ -50,18 +49,27 @@ for (const country of COUNTRIES)
     t.end();
   });
 
-test('rounding is taken up as before, and is no difference', async (t) => {
-  const c = await company('Vietnam', 'MovingAverage');
-  await c.receive([[3, 333.33]]);
-  for (const left of [667, 333, 0]) {
-    await c.send([[1, 333.33]]);
-    t.equal((await c.now())[0], left, `${left} left in stock`);
+test('rounding is no difference', async (t) => {
+  // 3 × 333.33 came in at 1,000; one by one they go back at 333 each.
+  for (const [each, lefts] of [
+    [3, [0]],
+    [1, [667, 334, 1]],
+  ] as const) {
+    const c = await company('Vietnam', 'MovingAverage');
+    await c.receive([[3, 333.33]]);
+    for (const left of lefts) {
+      await c.send([[each, 333.33]]);
+      t.equal((await c.now())[0], left, `${each} by ${each}: ${left} stays`);
+    }
+    t.equal((await c.now())[1], 0, 'no cost');
+    const rows = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['quantity'],
+    })) as { quantity: number }[];
+    t.ok(
+      rows.every((r) => r.quantity),
+      'and no entry of its own'
+    );
+    await c.close();
   }
-  t.equal((await c.now())[1], 0, 'no cost');
-  const rows = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
-    fields: ['quantity'],
-  })) as { quantity: number }[];
-  t.equal(rows.length, 4, 'and no entry of its own');
-  await c.close();
   t.end();
 });

@@ -207,7 +207,7 @@ async function isAsset(fyo: Fyo, account: string): Promise<boolean> {
  * can stay as it is. `entries`: every live one of the item, in stock order,
  * without the return's.
  */
-export async function averageRest(
+async function averageRest(
   fyo: Fyo,
   goods: { item: string; location: string; batch: string },
   after: { quantity: number; value: Money },
@@ -401,3 +401,6 @@ export async function storedAverageRests(doc: {
     ];
   });
 }
+
+/** Asked through this, so that a spec can post as an earlier version did. */
+export const AverageRests = { of: averageRest };

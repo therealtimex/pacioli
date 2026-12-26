@@ -57,7 +57,7 @@ import {
   stockDatesUpdatedAt,
   stockEntriesInOrder,
 } from './stockOrder';
-import { averageLots, averageRest } from './averageRest';
+import { averageLots, AverageRests } from './averageRest';
 import type { AverageRest } from './averageRest';
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { NeverBilled, lessItsPlace } from './neverBilledBack';
@@ -2675,7 +2675,7 @@ export async function documentLineValues(
             location: line.toLocation,
             batch: line.batch ?? '',
           };
-          const rest = await averageRest(
+          const rest = await AverageRests.of(
             fyo,
             goods,
             { quantity: quantity.value, value: worth },
@@ -2767,7 +2767,7 @@ export async function documentLineValues(
 
   /** Issue 404: why the return can't post, and the way on. */
   async function noRestError(
-    rest: Awaited<ReturnType<typeof averageRest>>,
+    rest: Awaited<ReturnType<typeof AverageRests.of>>,
     { item, location }: { item: string; location: string },
     refusal?: () => Promise<ValidationError>
   ): Promise<ValidationError> {

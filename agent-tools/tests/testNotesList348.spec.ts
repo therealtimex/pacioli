@@ -8,6 +8,7 @@ import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import { NeverBilled } from 'models/inventory/neverBilledBack';
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
+import { withoutRest } from './linePrices358';
 import { Any, closeAll } from './vatCompany287';
 import { day as goodsDay, goods, METHODS } from './vatGoods287';
 
@@ -79,9 +80,10 @@ const play = async (method: Method, kind: Kind, steps: string) => {
       );
     else {
       const today = NeverBilled.prototype.of;
+      const back = () => g.sendBack(r, a, date, n);
       if (step[0] === 'o') NeverBilled.prototype.of = () => Promise.resolve(0);
       try {
-        await g.sendBack(r, a, date, n);
+        await (step[0] === 'o' ? withoutRest(back) : back());
       } finally {
         NeverBilled.prototype.of = today;
       }
