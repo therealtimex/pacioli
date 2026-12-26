@@ -118,6 +118,7 @@ import {
   WithheldDeducted,
 } from '../vatCarriedIn';
 import { contractorVatBooked } from '../contractorVatBooked';
+import { importVatOf } from '../vat/importVat';
 import { importVatIssues, importVatTakenBack } from '../vat/importVatReturn';
 import { unpaidIn22 } from '../vatUnpaidIn22';
 import { unnamedVatIssues } from '../contractorVatOff1331';
@@ -955,7 +956,19 @@ function unpaidVat(
         const theirs = books.theirs.find((t) => t.name === x.name);
         return n - u(x.outputVat) + u(x.inputVat) - (theirs?.amount ?? ZERO);
       }, ZERO);
-    if (paid <= ZERO) return due;
+    // Issue 403: VAT paid at customs is on 1331 and on no return, so in the
+    // books it covers the tax as a payment does. Taken back in a later period,
+    // it lowers that one's credit, and this one's tax stays covered.
+    const { toDate } = vatPeriod(period);
+    const imports = await importVatOf(fyo, day);
+    const covered = (imports?.booked ?? [])
+      .filter(
+        (x) =>
+          x.date >= VAT_RETURN_FORM_FROM &&
+          (x.amount > ZERO || x.date <= toDate)
+      )
+      .reduce((n, x) => n + x.amount, paid);
+    if (covered <= ZERO) return due;
     const opening =
       (await inputVatBefore(
         fyo,
@@ -969,7 +982,7 @@ function unpaidVat(
       if (amount === null) return null;
       all.push({ key, amount });
     }
-    return stillUnpaid(all, paid).get(period) ?? null;
+    return stillUnpaid(all, covered).get(period) ?? null;
   };
 }
 
