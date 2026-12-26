@@ -6,4 +6,4 @@
   - Month end no longer says it can't check such a delivery when all of it is in the right place.
   - An approval given before this version no longer covers a return that now posts differently: Pacioli refuses it, and your agent asks again.
   - Returns you have already posted stay as they are, with what they left on that account.
-  - Once such a return is posted, don't open that company with an older version any more: v0.4.55 to v0.4.68 refuse to, and versions before that can show wrong figures.
+  - Once such a return is posted, don't open that company with an older version any more: v0.4.55 to v0.4.69 refuse to, and versions before that can show wrong figures.
