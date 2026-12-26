@@ -50,4 +50,10 @@ export default defineEntry({
       render: () => note([row, { ...row, item: LONG_WORD, ask: true }]),
     },
   ],
+  notApplicable: {
+    focus: 'A line of text: nothing in it takes focus.',
+    disabled: 'Nothing to act on.',
+    loading: 'Shown with the page’s data, never on its own.',
+    error: 'It reads what the page already has; the page shows its errors.',
+  },
 });

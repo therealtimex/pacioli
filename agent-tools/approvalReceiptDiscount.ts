@@ -280,10 +280,7 @@ async function withNote(
  * invoiced at the receipt's rate and as invoiced at the rate less their
  * discount, when its receipt's invoices took a discount off the goods.
  */
-async function withReceiptReturn(
-  fyo: Fyo,
-  name: string
-): Promise<Shown> {
+async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
   if (!(await fyo.db.exists(ModelNameEnum.PurchaseReceipt, name))) return {};
   const doc = (await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, name, {
     skipDocumentCache: true,
