@@ -49,11 +49,7 @@ async function forgetUndone(fyo: Fyo): Promise<void> {
   );
   fyo.doc.docs = new Observable();
   for (const [single, doc] of singles) {
-    try {
-      await doc.load();
-    } catch {
-      continue;
-    }
+    await doc._forgetUnsaved();
     fyo.doc.docs.set(single, { [single]: doc });
   }
 }

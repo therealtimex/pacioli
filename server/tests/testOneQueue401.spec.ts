@@ -5,7 +5,7 @@
  * Every act holds the company's one write queue. Synthetic.
  */
 import { runInCompany } from 'agent-tools/companyContext';
-import { hasWriteQueue, serialized } from 'agent-tools/invoke';
+import { hasWriteQueue, inOneTurn, serialized } from 'agent-tools/invoke';
 import fs from 'fs';
 import { withDbTransaction } from 'models/dbTransaction';
 import os from 'os';
@@ -94,6 +94,23 @@ test('401: who has the queue', async (t) => {
     });
     t.equal(await late, false, 'not what goes on after its end');
   });
+  let ended = false;
+  await runInCompany(mainCompany(), () =>
+    inOneTurn(async () => {
+      const later = (ms: number) =>
+        new Promise<void>((done) => setTimeout(done, ms));
+      void serialized(() => later(30));
+      // Queued while the other one, the last until then, still runs.
+      void later(10).then(() =>
+        serialized(async () => {
+          await later(20);
+          ended = hasWriteQueue();
+        })
+      );
+      return Promise.resolve();
+    })
+  );
+  t.ok(ended, 'a turn ends after all that was queued within it');
   // Two companies whose acts ask each other's queue would wait for ever.
   const another = { ...mainCompany(), id: 'another', fyo: () => null };
   const within = (a: Any, b: Any) =>
@@ -104,6 +121,11 @@ test('401: who has the queue', async (t) => {
   t.equal(
     await within(another, mainCompany()),
     "another has its write queue and waits for main's"
+  );
+  t.equal(
+    await within(mainCompany(), mainCompany()),
+    "A place in main's write queue inside another one",
+    'nor does one wait for itself'
   );
   await running.close();
   if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;

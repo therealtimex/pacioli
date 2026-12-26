@@ -19,6 +19,7 @@ import {
   TargetField,
 } from 'schemas/types';
 import { getIsNullOrUndef, getMapFromList, getRandomString } from 'utils';
+import { isFileBusy } from 'utils/sqlError';
 import { markRaw, reactive } from 'vue';
 import { isPesa } from '../utils/index';
 import { getDbSyncError } from './errorHelpers';
@@ -72,6 +73,8 @@ export class Doc extends Observable<DocValue | Doc[]> {
   _notInserted = true;
 
   _syncing = false;
+  /** Issue 401: its values may not be the stored ones: read it before use. */
+  _unread = false;
 
   /**
    * Whether the row in the database is a posted one (`isStoredPosted`), as
@@ -322,6 +325,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
       return await this.setMultiple(fieldname);
     }
 
+    if (this._unread) await this.load();
     if (!this._canSet(fieldname, value)) {
       return false;
     }
@@ -341,12 +345,17 @@ export class Doc extends Observable<DocValue | Doc[]> {
       this[fieldname] = value;
     }
 
-    // always run applyChange from the parentdoc
-    if (this.schema.isChild && this.parentdoc) {
-      await this._applyChange(fieldname);
-      await this.parentdoc._applyChange(this.parentFieldname as string);
-    } else {
-      await this._applyChange(fieldname, retriggerChildDocApplyChange);
+    try {
+      // always run applyChange from the parentdoc
+      if (this.schema.isChild && this.parentdoc) {
+        await this._applyChange(fieldname);
+        await this.parentdoc._applyChange(this.parentFieldname as string);
+      } else {
+        await this._applyChange(fieldname, retriggerChildDocApplyChange);
+      }
+    } catch (error) {
+      if (isFileBusy(error)) await (this.parentdoc ?? this)._forgetUnsaved();
+      throw error;
     }
 
     return true;
@@ -645,6 +654,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
     this._setDirty(false);
     this._notInserted = false;
+    this._unread = false;
     this.fyo.doc.observer.trigger(`load:${this.schemaName}`, this.name);
   }
 
@@ -905,6 +915,8 @@ export class Doc extends Observable<DocValue | Doc[]> {
     try {
       data = await this.fyo.db.insert(this.schemaName, validDict);
     } catch (err) {
+      // It may have taken the place of the stored one of its name.
+      await this._forgetUnsaved();
       throw await getDbSyncError(err as Error, this, this.fyo);
     }
     await this._syncValues(data);
@@ -951,13 +963,14 @@ export class Doc extends Observable<DocValue | Doc[]> {
    * isn't stored. Whoever reads the document next must get the stored one: a
    * number series that is ahead of the file refused every later entry. Single
    * documents keep their instance (models/dbTransaction.ts), so it is read
-   * again.
+   * again: now, or before its next use when nobody may read the file either.
    */
   async _forgetUnsaved() {
     if (!this.schema.isSingle) {
       if (this.name) this.fyo.doc.removeFromCache(this.schemaName, this.name);
       return;
     }
+    this._unread = true;
     try {
       await this.load();
     } catch {
@@ -1080,6 +1093,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
   }
 
   async sync(): Promise<Doc> {
+    if (this._unread) await this.load();
     await this._assertParentNotPosted('saved');
     this._syncing = true;
     try {
@@ -1094,6 +1108,10 @@ export class Doc extends Observable<DocValue | Doc[]> {
       await this.trigger('afterSync');
       this.fyo.doc.observer.trigger(`sync:${this.schemaName}`, this.name);
       return doc;
+    } catch (error) {
+      // A look before the write was refused, not only the write itself.
+      if (isFileBusy(error)) await this._forgetUnsaved();
+      throw error;
     } finally {
       this._syncing = false;
     }

@@ -69,6 +69,7 @@ export class DocHandler {
     }
 
     if (doc) {
+      if (doc._unread) await doc.load();
       return doc;
     }
 

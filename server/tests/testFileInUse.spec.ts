@@ -7,6 +7,7 @@
  * and everything after it was lost at the end. Synthetic.
  */
 import { rehearse } from 'agent-tools/postingTrial';
+import { AgentToolError } from 'agent-tools/errors';
 import { AgentCallStore } from 'agent-tools/store';
 import BetterSQLite3 from 'better-sqlite3';
 import DatabaseCore from 'backend/database/core';
@@ -61,6 +62,17 @@ async function whileRead<T>(fn: () => Promise<T>): Promise<T> {
   const other = new BetterSQLite3(file, { readonly: true });
   other.exec('BEGIN');
   other.prepare('SELECT count(*) FROM Party').get();
+  try {
+    return await fn();
+  } finally {
+    other.exec('COMMIT');
+    other.close();
+  }
+}
+/** While another program lets nobody read the file either. */
+async function whileHeld<T>(fn: () => Promise<T>): Promise<T> {
+  const other = new BetterSQLite3(file);
+  other.exec('BEGIN EXCLUSIVE');
   try {
     return await fn();
   } finally {
@@ -563,6 +575,39 @@ test('in use: the number of a draft entry, and a setting', async (t) => {
     inFile("SELECT value FROM SingleValue WHERE fieldname = 'fullname'"),
     ['Saved']
   );
+
+  // Nobody may read the file either, so what is stored can't be read again.
+  t.notEqual(await whileHeld(() => set('Not Saved')), 'done');
+  t.equal(await said(() => settings.setAndSync('email', 'owner@sample.test')), 'done');
+  t.deepEqual(
+    inFile(
+      "SELECT value FROM SingleValue WHERE parent = 'AccountingSettings' AND fieldname IN ('fullname', 'email') ORDER BY value"
+    ),
+    ['Saved', 'owner@sample.test'],
+    'another change is saved, and doesn’t write it'
+  );
+  t.notEqual(await whileHeld(() => set('Not Saved')), 'done');
+  const read = await fyo().doc.getDoc('AccountingSettings');
+  t.deepEqual([read, read.fullname], [settings, 'Saved'], 'nor is it read');
+  const undone = await said(() =>
+    withDbTransaction(fyo(), async () => {
+      await set('Undone');
+      throw new Error('undone');
+    })
+  );
+  t.deepEqual([undone, settings.fullname], ['Error: undone', 'Saved']);
+  t.notEqual(await whileHeld(() => mail('no@sample.test')), 'done');
+  const stored = async () => (await fyo().doc.getDoc('Party', 'P1')).email;
+  t.equal(await stored(), 'yes@sample.test');
+
+  // Refused for another reason: the name is there already.
+  const twice = fyo().doc.getNewDoc('Party', {
+    name: 'P1',
+    role: 'Customer',
+    email: 'second@sample.test',
+  });
+  t.match(await said(() => twice.sync()), /^DuplicateEntryError/);
+  t.equal(await stored(), 'yes@sample.test', 'the first one is read');
   await stop();
 });
 
@@ -591,6 +636,30 @@ test('in use: a call undone with the act it was made in', async (t) => {
   await store.complete('in-use-undone-abcdefgh', { made: 2 });
   const again = (await begin()) as Any;
   t.deepEqual([again.kind, again.record?.response], ['replay', { made: 2 }]);
+  await stop();
+});
+
+test('in use: a failure that couldn’t be told is told once', async (t) => {
+  await start();
+  const store = new AgentCallStore(fyo());
+  const key = 'in-use-failed-abcdefgh';
+  const begin = async () =>
+    (await store.begin({
+      key,
+      tool: 'sample',
+      agentId: 'shop-agent',
+      reason: 'sample',
+      requestHash: 'same',
+      request: {},
+    })) as Any;
+  await begin();
+  await whileRead(() =>
+    said(() => store.fail(key, new AgentToolError('CONFLICT', 'sample')))
+  );
+  t.equal((await begin()).kind, 'run', 'it failed, so it runs again');
+  await store.complete(key, { made: 1 });
+  const third = await begin();
+  t.deepEqual([third.kind, third.record?.response], ['replay', { made: 1 }]);
   await stop();
 });
 
