@@ -634,7 +634,12 @@ export abstract class InvoiceItem extends Doc {
     },
     setItemDiscountAmount: {
       formula: async () => {
-        if (!this.fyo.singles.AccountingSettings?.enablePricingRule) {
+        // Issue 388: no rule prices a return, so its line keeps the invoice
+        // line's. An amount stored there without the tick was never charged.
+        if (
+          this.isReturn ||
+          !this.fyo.singles.AccountingSettings?.enablePricingRule
+        ) {
           return this.setItemDiscountAmount;
         }
 

@@ -14,6 +14,7 @@ import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
+import { openSession, recordReturn } from '../till/tillWrites';
 import { gate, gateOfTests } from './pointsBooks';
 import {
   closedAtEnd,
@@ -68,7 +69,6 @@ const read = async (c: Pick<Co, 'fyo'>, tool: string, input: Any = {}) =>
 
 const REFUSED =
   /^RETURN_LEFTOVER_DISCOUNT: SINV-\d+ charged .*(100|90)[.,]000.* for each One, but its line now says .*95[.,]000.*, so a return of a part would give back a wrong amount\. Don't give anything back yet: ask your accountant/;
-const CORE = /The core changed the requested credit note/;
 
 for (const purchase of [false, true])
   for (const rules of [false, true])
@@ -80,9 +80,9 @@ for (const purchase of [false, true])
         ? new RegExp(REFUSED.source.replace('SINV', 'PINV'))
         : REFUSED;
       for (const [kind, percent, tick, part, all] of [
-        ['A', 0, false, rules ? CORE : 100000, 300000],
+        ['A', 0, false, 100000, 300000],
         ['B', 0, true, refused, null],
-        ['C', 10, false, rules ? CORE : 90000, 270000],
+        ['C', 10, false, 90000, 270000],
         ['D', 10, true, refused, 270000],
       ] as [string, number, boolean, RegExp | number, number | null][]) {
         const line: SaleLine = { item: 'One', quantity: 3, rate: 100000 };
@@ -93,11 +93,20 @@ for (const purchase of [false, true])
           } as Any);
         const sale = await leave(c, await post(), 5000, tick);
         const whole = await leave(c, await post(), 5000, tick);
+        const other = await leave(c, await post(), 5000, tick);
         await turn(rules);
         const got = await back(c, sale, ['One']);
         if (part instanceof RegExp)
           t.match(String(got), part, `${kind}: a part`);
         else t.equal(got, part, `${kind}: a part, as charged`);
+        // The core's own return, which the till saves.
+        const own = await c.postReturn(other, [1]).then(
+          (d) => -d.grandTotal!.float,
+          (e: Error) => `RETURN_LEFTOVER_DISCOUNT: ${e.message}`
+        );
+        if (part instanceof RegExp)
+          t.match(String(own), part, `${kind}: the core's return`);
+        else t.equal(own, part, `${kind}: the core's return, as charged`);
         const every = await back(c, whole);
         if (all === null)
           t.equal(typeof every, 'string', `${kind}: all of it is refused`);
@@ -217,6 +226,64 @@ test('issue 388: which line, and what goes back beside it', async (t) => {
     /^RETURN_LEFTOVER_DISCOUNT: The discounts on the lines of SINV-\d+ don't fit its total/
   );
   t.equal(await back(c, unclear, ['Three']), 110000, 'one that had none');
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 388: at the till, price rules on, what was charged', async (t) => {
+  const c = await company();
+  let n = 0;
+  const key = () => ({ idempotencyKey: `till-leftover-388-${++n}` });
+  const { session } = (await openSession(c.fyo, {
+    ...key(),
+    openedBy: 'Mai',
+    openingCount: [{ denomination: '500000', count: 1 }],
+  })) as Any;
+  for (const [percent, stored, charged] of [
+    [0, 5000, 100000],
+    [10, 5000, 90000],
+    [10, 15000, 90000],
+  ]) {
+    const rate = 100000;
+    const line: SaleLine = { item: 'One', quantity: 3, rate, percent };
+    await c.fyo.singles.AccountingSettings!.setAndSync({
+      enablePricingRule: false,
+    } as Any);
+    const sale = await leave(c, await c.post([line]), stored, false);
+    await c.fyo.singles.AccountingSettings!.setAndSync({
+      enablePricingRule: true,
+    } as Any);
+    const { sale: its } = (await recordReturn(c.fyo, session.name as string, {
+      ...key(),
+      draftedBy: 'Mai',
+      returnAgainst: sale.name,
+      lines: [{ item: 'One', quantity: 1 }],
+      refundMethod: 'Cash',
+    })) as Any;
+    const [{ grandTotal }] = (await c.fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['grandTotal'],
+      filters: { name: its.invoice },
+    })) as Any[];
+    t.equal(-Number(grandTotal), charged, `${percent}%, ${stored} stored`);
+
+    // Paid out by v0.4.65, its session still open: it posts as it was paid.
+    // More than was charged was refused there.
+    const paid = rate - stored;
+    if (paid > charged) continue;
+    const old = (await c.fyo.doc.getDoc(
+      'SalesInvoice',
+      its.invoice
+    )) as Invoice;
+    await c.fyo.db.update('SalesInvoice', {
+      name: its.invoice as string,
+      grandTotal: c.fyo.pesa(-paid),
+      baseGrandTotal: c.fyo.pesa(-paid),
+      outstandingAmount: c.fyo.pesa(-paid),
+    });
+    const posted = await leave(c, old, stored, true);
+    await posted.submit();
+    t.equal(-posted.grandTotal!.float, paid, 'as the till paid it');
+  }
   await c.fyo.close();
   t.end();
 });

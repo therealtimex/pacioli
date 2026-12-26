@@ -719,7 +719,7 @@ export const createDraftCreditNote: WriteTool = {
           canPutBack: words.canPutBack,
           problems: before,
         });
-      // Issue 388: price rules take the tick off the note's line again.
+      // Issue 388: an amount that was never charged is why.
       if (!completes) await assertLinesAsApproved(doc as Invoice).catch(ofMoved);
       throw coreChanged(before, 'before saving; nothing was saved');
     }
