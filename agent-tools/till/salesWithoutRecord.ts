@@ -3,7 +3,8 @@
  * version that kept no record of what they were priced with (before 0.4.59).
  * A price rule, coupon or loyalty program that changes now can still stop
  * their session (salePriced.ts), so it is said before anybody changes one, on
- * the till, and in the answer to an agent that did. Read-only.
+ * the till, and in the answer to an agent that did. A sale without any of
+ * them never has a record, and nothing stops it: it isn't named. Read-only.
  */
 import type { Fyo } from 'fyo';
 import { SALE_PRICED_KIND } from 'models/inventory/Point of Sale/salePricedRecord';
@@ -16,14 +17,19 @@ export async function salesWithoutRecord(
 ): Promise<{ invoice: string; session: string }[]> {
   const sales = (
     (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-      fields: ['name', 'tillSession', 'returnAgainst'],
+      fields: ['name', 'tillSession', 'returnAgainst', 'redeemLoyaltyPoints'],
       filters: {
         submitted: false,
         tillSession: session ?? ['!=', ''],
       } as Record<string, unknown> as Record<string, string>,
       orderBy: 'name',
       order: 'asc',
-    })) as { name: string; tillSession: string; returnAgainst: string | null }[]
+    })) as {
+      name: string;
+      tillSession: string;
+      returnAgainst: string | null;
+      redeemLoyaltyPoints: number | null;
+    }[]
   ).filter((s) => !s.returnAgainst);
   if (!sales.length) return [];
   const kept = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
@@ -35,8 +41,27 @@ export async function salesWithoutRecord(
     },
   })) as { referenceName: string }[];
   const names = new Set(kept.map((r) => r.referenceName));
-  return sales
-    .filter((s) => !names.has(s.name))
+  const without = sales.filter((s) => !names.has(s.name));
+  if (!without.length) return [];
+  // As `pricingDependent` asks of a sale's content (approvals.ts), of its rows.
+  const having = async (schemaName: string, field: string) =>
+    (
+      (await fyo.db.getAllRaw(schemaName, {
+        fields: ['parent', field],
+        filters: {
+          parentSchemaName: ModelNameEnum.SalesInvoice,
+          parent: ['in', without.map((s) => s.name)],
+        },
+      })) as Record<string, string | null>[]
+    )
+      .filter((row) => row[field])
+      .map((row) => row.parent);
+  const priced = new Set([
+    ...(await having(ModelNameEnum.PricingRuleDetail, 'referenceName')),
+    ...(await having(ModelNameEnum.AppliedCouponCodes, 'coupons')),
+  ]);
+  return without
+    .filter((s) => Boolean(s.redeemLoyaltyPoints) || priced.has(s.name))
     .map((s) => ({ invoice: s.name, session: s.tillSession }));
 }
 

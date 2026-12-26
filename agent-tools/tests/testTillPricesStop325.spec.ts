@@ -199,6 +199,56 @@ test('325: an open session with sales from an older version is named', async (t)
   );
 });
 
+test('325: a sale without a rule, coupon or points is never named', async (t) => {
+  // Its price depends on none of them, so no version kept a record of it.
+  const saidOf = async (session: string) =>
+    (await c.sessionOf(session)).salesWithoutRecord;
+  const titled = async (name: string) =>
+    (await c.write('update_pricing_rule', { name, title: `T${name}` }))
+      .tillSalesWithoutRecord;
+  const plain = await c.item();
+  const item = await c.item();
+  const rule = await c.rule(item);
+  const coupon = await c.couponItem();
+
+  // In a shop that uses none of them; its sales give the points used below.
+  const settings = (isOn: boolean) =>
+    c.write('update_accounting_settings', {
+      enablePricingRule: isOn,
+      enableCouponCode: isOn,
+    });
+  await settings(false);
+  const first = await c.open();
+  t.equal(await saidOf(first), undefined, 'no sale yet');
+  const bare = await c.sell(first, [[plain, 2]]);
+  t.equal((await c.records({ referenceName: bare })).length, 0, 'no record');
+  t.equal(await saidOf(first), undefined, 'and the till says nothing');
+  t.equal(await titled(rule), undefined, 'nor is an agent told');
+  await finish(t, { session: first, batch: await c.close(first) });
+  await settings(true);
+
+  // Beside sales with one each: only those count once their record is gone.
+  const session = await c.open();
+  await c.sell(session, [[plain, 1]]);
+  const priced = [
+    await c.sell(session, [
+      [plain, 1],
+      [item, 1],
+    ]),
+    await c.sell(session, [[coupon.item, 1]], { coupon: coupon.code }),
+    await c.sell(session, [[plain, 1]], { redeemLoyaltyPoints: 10 }),
+  ];
+  t.equal(await saidOf(session), undefined, 'each has its record');
+  for (const [i, sale] of priced.entries()) {
+    const rows = await c.records({ referenceName: sale });
+    t.equal(rows.length, 1, 'a rule, a coupon, points: kept');
+    await knex(ModelNameEnum.AuditRecord).where({ name: rows[0].name }).del();
+    t.equal(await saidOf(session), i + 1, 'without it, it counts');
+  }
+  t.equal((await titled(rule)).sales, 3, 'an agent is told of these');
+  await finish(t, { session, batch: await c.close(session) });
+});
+
 test('325: a sale made before its content had another field', async (t) => {
   // As a version that signs less would have written it; and with the total
   // changed since.
