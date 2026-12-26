@@ -59,7 +59,7 @@ import {
   sameGoodsLeftOut,
 } from '../batchRest';
 import { recordSubmitRefusal } from '../lapse';
-import { assertAnswersKnown } from '../asking/beside';
+import { assertAnswersKnown, openInBatch } from '../asking/beside';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { batchPointsBack } from '../approvalPointsBack';
@@ -238,7 +238,7 @@ export const submitBatchTool: WriteTool = {
   name: 'submit_batch',
   kind: 'write',
   description:
-    'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document (also APPROVAL_RULES_NOT_MET, with its `booksRate`). Documents already posted from this batch are skipped, so calling again continues where an earlier call stopped: after one that ended with stoppedAt or at its limit, with a new idempotencyKey. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts (entries that belong together, as draft_late_bill_entries makes them, post whole, also past the limit). A large batch can take minutes. If a call gets no answer it may still be running: send the same idempotencyKey and input again (it waits behind the first and gets its answer), or read get_batch_approval, which also waits until the batch ends. Use a new key only once you know that the first call has ended. Issue 383: a rejection takes back every earlier approval of a draft. It looks for such drafts before it posts anything: an invoice, a payment or a goods document is left out with those that name it, and the others post (`notPosted`, `notPostedWords`); tell the Human. With a journal entry left out nothing of the batch posts (APPROVAL_REJECTED, `reason` JOURNAL_ENTRY_TAKEN_BACK), as entries can belong together: ask the Human whether the others stand without it, and only then for them in a new batch. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about a document of the batch, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. It stops the whole batch before anything posts.',
+    'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document (also APPROVAL_RULES_NOT_MET, with its `booksRate`). Documents already posted from this batch are skipped, so calling again continues where an earlier call stopped: after one that ended with stoppedAt or at its limit, with a new idempotencyKey. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts (entries that belong together, as draft_late_bill_entries makes them, post whole, also past the limit). A large batch can take minutes. If a call gets no answer it may still be running: send the same idempotencyKey and input again (it waits behind the first and gets its answer), or read get_batch_approval, which also waits until the batch ends. Use a new key only once you know that the first call has ended. Issue 383: a rejection takes back every earlier approval of a draft. It looks for such drafts before it posts anything: an invoice, a payment or a goods document is left out with those that name it, and the others post (`notPosted`, `notPostedWords`); tell the Human. With a journal entry left out nothing of the batch posts (APPROVAL_REJECTED, `reason` JOURNAL_ENTRY_TAKEN_BACK), as entries can belong together: ask the Human whether the others stand without it, and only then for them in a new batch. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about a document of the batch, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. It stops the whole batch before anything posts. With `approvalStale` on the documents, and no `toldReplies` in `details`, no document left in the batch is as it was approved, so that approval can\'t post any of them: tell the Human the answer, and ask for approval again.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const batch = await getBatch(ctx.fyo, input.batchId);
@@ -256,8 +256,11 @@ export const submitBatchTool: WriteTool = {
       { agentId: input.agentId, key: call.key },
       async (documents) => {
         // Issue 310: an answer that whoever approved the batch wasn't shown.
-        await assertAnswersKnown(ctx.fyo, documents, input.toldReplies, () =>
-          Promise.resolve({ ids: [batch!.id] })
+        await assertAnswersKnown(
+          ctx.fyo,
+          documents,
+          input.toldReplies,
+          openInBatch(ctx.fyo, batch!.id, documents)
         );
         await call.attach(AGENT_APPROVAL_BATCH, input.batchId);
       }
