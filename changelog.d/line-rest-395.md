@@ -1,3 +1,0 @@
-### Fixed
-
-- **A line's last goods give back exactly what is left of that line** (Refs #395). Each credit or debit note rounds for itself. When all of one line had come back, a cent or a đồng of its amount, of the discount on the whole invoice or of its tax could stay over, and the invoice's last note then took it on another line: in Vietnam even as 1 đ of VAT at a rate that none of its goods had. Now the note that returns a line's last goods takes it. The price stays as it was sold at, so a line can show 33.34 at a price of 33.333; notes already posted don't change, and a VAT amount stated from the e-invoice is still accepted as before. Where a line's amount isn't its price times the quantity, or the tax isn't its rate on the note's own sum, the approval says so.

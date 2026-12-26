@@ -1,3 +1,0 @@
-### Fixed
-
-- **Another program that has your company file open as a database can no longer make Pacioli lose what you enter afterwards.** It took a program that was reading the file for about 10 seconds or more, just as Pacioli saved: a database viewer, for example, or a script of your own. Ordinary backups don't do that. Pacioli then answered "database is locked" or "Internal error", which was right, but what was entered after that was gone when Pacioli was closed, though it had said that it was saved. Now only the one step is refused, in plain words, and everything after it is kept. If you saw one of those two messages before: close the other program, restart Pacioli, and compare the last entries with your documents.
