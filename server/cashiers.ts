@@ -55,17 +55,20 @@ export interface CashierRow {
   makeNew?: Exclude<CashierState['signing'], 'signed'>;
   /** Their till session that isn't posted yet: it stays with this sign-in. */
   openSession?: string;
+  /** It is closed and waits for the owner to approve and post it. */
+  sessionWaits?: true;
 }
 
 /** The company's cashiers, oldest first: never a digest. */
 export async function listCashiers(fyo: Fyo): Promise<CashierRow[]> {
   const states = await cashierStates(fyo);
-  return states.map(({ signing, openSession, ...row }) => ({
+  return states.map(({ signing, openSession, sessionWaits, ...row }) => ({
     ...row,
     ...(!row.revokedAt && signing && signing !== 'signed'
       ? { makeNew: signing }
       : {}),
     ...(!row.revokedAt && openSession ? { openSession } : {}),
+    ...(!row.revokedAt && sessionWaits ? { sessionWaits } : {}),
   }));
 }
 

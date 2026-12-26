@@ -96,10 +96,39 @@ export async function recordedCashierRevokes(
   return out;
 }
 
-function cashierIn(detail: unknown): string | null {
+/**
+ * The same person's sign-ins before `id`, which the owner made new one by one
+ * (issue 398). For words only: it lets nobody into anything.
+ */
+export async function signInsBefore(
+  fyo: Fyo,
+  id: string
+): Promise<Set<string>> {
+  const acts = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail'],
+    filters: { action: 'cashier_create' },
+  })) as { detail?: unknown }[];
+  const replaced = new Map<string, string>();
+  for (const { detail } of acts) {
+    const [made, old] = [idIn(detail, 'cashier'), idIn(detail, 'replaces')];
+    if (made && old) replaced.set(made, old);
+  }
+  const before = new Set<string>();
+  for (
+    let old = replaced.get(id);
+    old && old !== id && !before.has(old);
+    old = replaced.get(old)
+  )
+    before.add(old);
+  return before;
+}
+
+const cashierIn = (detail: unknown) => idIn(detail, 'cashier');
+
+function idIn(detail: unknown, field: 'cashier' | 'replaces'): string | null {
   try {
-    const { cashier } = JSON.parse(String(detail)) as Record<string, unknown>;
-    return typeof cashier === 'string' ? cashier : null;
+    const id = (JSON.parse(String(detail)) as Record<string, unknown>)[field];
+    return typeof id === 'string' ? id : null;
   } catch {
     return null;
   }

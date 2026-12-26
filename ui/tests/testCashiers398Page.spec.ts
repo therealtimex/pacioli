@@ -7,6 +7,7 @@
 import path from 'path';
 import test from 'tape';
 import * as build from '../src/lib/build';
+import { tillReasonKey } from '../src/lib/cashiers';
 import type { Cashier } from '../src/lib/cashiers';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
@@ -60,14 +61,19 @@ function asOwner(lang: Lang = 'en') {
   ses().signIn('made-up-key', 'Sample Owner', 'approver', null, 'owner');
   Object.assign(ses().session, { lang, companyView: null });
 }
-const mount = (file: string, more: Any = {}, calls: [string, Any][] = []) =>
+const mount = (
+  file: string,
+  more: Any = {},
+  calls: [string, Any][] = [],
+  cashiers = [ANN, BO, CY]
+) =>
   mountPage(path.join(src, file), {
     mocks: {
       'lib/focusHeading': { ...focusHeading },
       'lib/build': { ...build, checkBuild: async () => false },
       'lib/useApi': {
         api: {
-          cashiers: async () => ({ cashiers: [ANN, BO, CY], oldUntil }),
+          cashiers: async () => ({ cashiers, oldUntil }),
           agentAccess: async () => ({ company: { keyInUseAt: 'x' } }),
           newCashier: async (_: string, body: Any) => {
             calls.push(['make', body]);
@@ -183,6 +189,40 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
     await page.click('cashiers-revoke-send');
     t.deepEqual(calls, [['revoke', ANN.id]]);
     page.unmount();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[])
+  test(`398 page: a session that is closed and waits, in ${lang}`, async (t) => {
+    const m = words(lang);
+    asOwner(lang);
+    for (const waits of [true, undefined] as const) {
+      const page = await mount(
+        'pages/Cashiers.vue',
+        { route: '/till/cashiers' },
+        [],
+        [{ ...ANN, sessionWaits: waits }]
+      );
+      await settle();
+      await page.clickWhere('data-test', 'cashiers-renew');
+      t.equal(
+        page.text('cashiers-open-session').trim(),
+        m[waits ? 'cashiers.sessionWaits' : 'cashiers.openSession']
+          .split('{session}')
+          .join('TS-0004'),
+        waits ? 'closed: approve and post it' : 'open: to be closed first'
+      );
+      page.unmount();
+    }
+    const refused = (openedBy: string) =>
+      tillReasonKey({
+        reason: 'TILL_SESSION_NOT_YOURS',
+        session: 'x',
+        openedBy,
+      });
+    t.equal(refused('yourself'), 'till.refusal.SESSION_NOT_YOURS_EARLIER');
+    t.equal(refused('cashier'), 'till.refusal.SESSION_NOT_YOURS');
+    for (const k of ['EARLIER', 'EARLIER_VIEW'])
+      t.ok(m[`till.refusal.SESSION_NOT_YOURS_${k}`], k);
   });
 
 test('398 page: on Home, short; and the question for a changed one', async (t) => {

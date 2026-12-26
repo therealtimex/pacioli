@@ -100,13 +100,18 @@ onMounted(s.load);
 watch(() => props.name, () => void s.load());
 /**
  * Lead r118 (Product/UX): on this page the owner's session says only that
- * a cashier sees the sessions they opened. The server answers the same
+ * a cashier sees the sessions they opened. So does one of their own that they
+ * opened with an earlier sign-in (issue 398). The server answers the same
  * once it is closed, so "ask the owner to close it" would go stale here.
  */
+const VIEW_WORDS: Record<string, string> = {
+  'till.refusal.SESSION_NOT_YOURS_OWNER':
+    'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
+  'till.refusal.SESSION_NOT_YOURS_EARLIER':
+    'till.refusal.SESSION_NOT_YOURS_EARLIER_VIEW',
+};
 const waitWords = (w: TillWait) =>
-  w.key === 'till.refusal.SESSION_NOT_YOURS_OWNER'
-    ? t('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW')
-    : w.words;
+  w.key && VIEW_WORDS[w.key] ? t(VIEW_WORDS[w.key]) : w.words;
 const cur = computed(() => s.data.value?.currency ?? null);
 const { back } = useBackLink(() => ({
   to: { name: 'till-sessions' },

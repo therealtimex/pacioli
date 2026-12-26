@@ -6,8 +6,9 @@
  * - **A cashier acts only in a session they opened** (its `cashierLogin` is
  *   their id). Another session, its writes, its view and its receipts: 403,
  *   `details.reason` TILL_SESSION_NOT_YOURS (the till's page code
- *   SESSION_NOT_YOURS), with `details.openedBy` owner or cashier; the
- *   words name who opened it (lead r138).
+ *   SESSION_NOT_YOURS), with `details.openedBy` owner, cashier or yourself
+ *   (with the sign-in that theirs replaced: it stays closed to the new one);
+ *   the words name who opened it (lead r138).
  * - **The approver in a cashier's session** may close or discard (one left
  *   open, a revoked cashier's), never price, sell or return:
  *   TILL_SESSION_CASHIER_ONLY (SESSION_CASHIER_ONLY). So every sale and
@@ -21,6 +22,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { TillCredential } from '../approverHttp';
+import { signInsBefore } from '../cashierRow';
 import { AgentToolError } from '../errors';
 
 /** The cashier acting (null: the approver). */
@@ -64,12 +66,15 @@ export async function sessionLogin(
 /** Who opened `session`: the owner (no cashier sign-in) or a cashier. */
 export type SessionOpener =
   | { kind: 'owner' }
-  | { kind: 'cashier'; fullName: string | null };
+  | { kind: 'cashier'; fullName: string | null }
+  /** The same person, with a sign-in that the owner has made new since. */
+  | { kind: 'yourself' };
 
-/** Who opened `session` (undefined: no such session). */
+/** Who opened `session`, for the cashier `asking` (undefined: no such session). */
 export async function sessionOpener(
   fyo: Fyo,
-  session: string
+  session: string,
+  asking: string
 ): Promise<SessionOpener | undefined> {
   const [row] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
     fields: ['cashierLogin', 'cashier'],
@@ -77,6 +82,8 @@ export async function sessionOpener(
   })) as { cashierLogin?: unknown; cashier?: unknown }[];
   if (!row) return undefined;
   if (!row.cashierLogin) return { kind: 'owner' };
+  if ((await signInsBefore(fyo, asking)).has(String(row.cashierLogin)))
+    return { kind: 'yourself' };
   return {
     kind: 'cashier',
     fullName: (row.cashier as string) || null,
@@ -87,13 +94,15 @@ export async function sessionOpener(
  * The refusal of a session a cashier didn't open (lead r138). The words
  * name who opened it, the owner or another cashier by full name; the code
  * stays in `details.reason`, never in the words, and `details.openedBy`
- * ('owner' | 'cashier') lets a page choose its own.
+ * ('owner' | 'cashier' | 'yourself') lets a page choose its own.
  */
 export const notYours = (session: string, opener: SessionOpener) =>
   new AgentToolError(
     'FORBIDDEN',
     opener.kind === 'owner'
       ? `The owner opened till session ${session}: a cashier works only in a session they opened. Ask the owner to close it before you open yours.`
+      : opener.kind === 'yourself'
+      ? `Till session ${session} was opened with your earlier sign-in, and the new one can't work in it. Ask the owner to close it.`
       : `Till session ${session} was opened by another cashier${
           opener.fullName ? `, ${opener.fullName}` : ''
         }: a cashier works only in a session they opened.`,
@@ -126,7 +135,10 @@ export async function assertTillAccess(
   if (login === undefined) return;
   if (cred.kind === 'cashier') {
     if (login !== cred.cashier.id)
-      throw notYours(session, (await sessionOpener(fyo, session))!);
+      throw notYours(
+        session,
+        (await sessionOpener(fyo, session, cred.cashier.id))!
+      );
     return;
   }
   if (login && CASHIER_ONLY.includes(op))
@@ -146,7 +158,10 @@ export async function assertSessionVisible(
   if (cred.kind !== 'cashier' || !session) return;
   const login = await sessionLogin(fyo, session);
   if (login !== undefined && login !== cred.cashier.id)
-    throw notYours(session, (await sessionOpener(fyo, session))!);
+    throw notYours(
+      session,
+      (await sessionOpener(fyo, session, cred.cashier.id))!
+    );
 }
 
 /**

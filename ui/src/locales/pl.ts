@@ -12936,6 +12936,8 @@ export default language({
       'Tylko jeśli znasz tę osobę: {name}. Stary login od razu przestaje działać. Nowy jest pokazany raz, aby go przekazać.',
     'cashiers.openSession':
       'Zmiana {session} nie jest jeszcze zaksięgowana. Tylko stary login może na niej sprzedawać i ją zamknąć. Niech kasjer najpierw ją zamknie, inaczej trzeba to zrobić za niego.',
+    'cashiers.sessionWaits':
+      'Zmiana {session} jest zamknięta i czeka na ciebie: zatwierdź ją i zaksięguj. Kasjer nie ma na niej już nic do zrobienia.',
     'openedWith.title':
       'Sprawdź każdą sprzedaż na tej zmianie',
     'openedWith.none':
@@ -12989,6 +12991,10 @@ export default language({
       'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie i zatwierdzenie zamknięcia, a potem otwórz własną.',
     'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
       'Tę zmianę otworzył właściciel: kasjer widzi tylko zmiany, które sam otworzył.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER':
+      'Ta zmiana została otwarta twoim poprzednim loginem, a nowy nie może na niej pracować. Poproś właściciela o jej zamknięcie i zatwierdzenie zamknięcia, a potem otwórz własną.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER_VIEW':
+      'Ta zmiana została otwarta twoim poprzednim loginem: nowy widzi tylko zmiany otwarte nowym loginem.',
     'till.refusal.NOT_A_TILL_SALE':
       'To nie jest sprzedaż z kasy: kasjer drukuje tylko potwierdzenia sprzedaży ze zmiany, którą sam otworzył.',
     'till.refusal.SESSION_CASHIER_ONLY':

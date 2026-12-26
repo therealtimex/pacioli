@@ -28,6 +28,8 @@ export interface CashierState {
   signing: CashierSigning | null;
   /** Their session that isn't posted yet. */
   openSession: string | null;
+  /** It is closed, and only the owner has to do something: approve or post. */
+  sessionWaits: boolean;
 }
 
 const text = (v: unknown) => (v ? String(v) : null);
@@ -54,7 +56,8 @@ export async function cashierStates(fyo: Fyo): Promise<CashierState[]> {
       madeBy: text(row.madeBy),
       ...revokeOf(row, revokes.get(id)),
       signing: key && cashierSigning(key, row),
-      openSession: sessions.get(id) ?? null,
+      openSession: sessions.get(id)?.name ?? null,
+      sessionWaits: sessions.get(id)?.waits ?? false,
     };
   });
 }
@@ -77,7 +80,12 @@ function revokeOf(row: StoredCashier, recorded?: CashierRevoke) {
 const isUnposted = (status: unknown) =>
   status !== 'posted' && status !== 'closed';
 
-async function unpostedByCashier(fyo: Fyo): Promise<Map<string, string>> {
+/** Rejected isn't one of them: its closing has to be counted again. */
+const WAITS = ['closingRequested', 'approved'];
+
+async function unpostedByCashier(
+  fyo: Fyo
+): Promise<Map<string, { name: string; waits: boolean }>> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
     fields: ['name', 'status', 'cashierLogin'],
     orderBy: 'openedAt',
@@ -86,7 +94,10 @@ async function unpostedByCashier(fyo: Fyo): Promise<Map<string, string>> {
   return new Map(
     rows
       .filter((s) => s.cashierLogin && isUnposted(s.status))
-      .map((s) => [String(s.cashierLogin), String(s.name)])
+      .map((s) => [
+        String(s.cashierLogin),
+        { name: String(s.name), waits: WAITS.includes(String(s.status)) },
+      ])
   );
 }
 

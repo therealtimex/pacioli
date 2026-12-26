@@ -526,7 +526,14 @@ async function sendRevoke() {
           class="font-semibold"
           data-test="cashiers-open-session"
         >
-          {{ t('cashiers.openSession', { session: revoking.openSession }) }}
+          {{
+            t(
+              revoking.sessionWaits
+                ? 'cashiers.sessionWaits'
+                : 'cashiers.openSession',
+              { session: revoking.openSession }
+            )
+          }}
         </p>
       </template>
       <div class="space-y-1" data-field="revokeReason">

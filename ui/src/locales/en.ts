@@ -12339,6 +12339,8 @@ export default language({
       'Only if you know {name}. The old sign-in ends at once. The new one is shown once, for you to hand over.',
     'cashiers.openSession':
       'Session {session} isn’t posted yet. Only the old sign-in can sell in it and close it. Let the cashier close it first, or you have to close it for them.',
+    'cashiers.sessionWaits':
+      'Session {session} is closed. It waits for you: approve and post it. The cashier has nothing left to do in it.',
     'openedWith.title':
       'Look at every sale in this session',
     'openedWith.none':
@@ -12393,6 +12395,10 @@ export default language({
     // Lead r118: the session's own page, open or closed.
     'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
       'The owner opened this session: a cashier sees only the sessions they opened.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER':
+      'You opened this session with your earlier sign-in, and the new one can’t work in it. Ask the owner to close it and approve its closing, then open your own.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER_VIEW':
+      'You opened this session with your earlier sign-in: the new one sees only sessions opened with the new one.',
     'till.refusal.NOT_A_TILL_SALE':
       'This isn’t a sale made at the till: a cashier prints only the receipts of a session they opened.',
     'till.refusal.SESSION_CASHIER_ONLY':

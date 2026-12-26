@@ -12087,6 +12087,8 @@ export default language({
       'Chỉ khi bạn biết {name}. Mã cũ hết hiệu lực ngay. Mã mới chỉ hiện một lần để bạn trao cho người đó.',
     'cashiers.openSession':
       'Ca {session} chưa được ghi sổ. Chỉ mã cũ mới bán hàng và đóng được ca này. Hãy để thu ngân đóng ca trước, nếu không bạn phải đóng thay họ.',
+    'cashiers.sessionWaits':
+      'Ca {session} đã đóng và đang chờ bạn duyệt rồi ghi sổ. Thu ngân không còn việc gì phải làm trong ca này.',
     'openedWith.title':
       'Hãy xem từng giao dịch bán trong ca này',
     'openedWith.none':
@@ -12140,6 +12142,10 @@ export default language({
       'Ca này do chủ mở: thu ngân chỉ làm việc trong ca do chính mình mở. Hãy nhờ chủ đóng ca và duyệt việc đóng ca, rồi mở ca của bạn.',
     'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
       'Ca này do chủ mở: thu ngân chỉ xem được các ca do chính mình mở.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER':
+      'Bạn đã mở ca này bằng mã cũ, mã mới không làm việc được trong ca. Hãy nhờ chủ đóng ca và duyệt việc đóng ca, rồi mở ca của bạn.',
+    'till.refusal.SESSION_NOT_YOURS_EARLIER_VIEW':
+      'Bạn đã mở ca này bằng mã cũ: mã mới chỉ xem được các ca mở bằng mã mới.',
     'till.refusal.NOT_A_TILL_SALE':
       'Đây không phải là đơn bán tại quầy: thu ngân chỉ in được biên nhận của ca do chính mình mở.',
     'till.refusal.SESSION_CASHIER_ONLY':
