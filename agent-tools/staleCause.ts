@@ -11,22 +11,85 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { contentMatches, documentContentOf } from './approvals';
 import { canonical } from './store';
-import type { StaleCause } from './viewTypes';
+import type { StaleCause, StaleDates } from './viewTypes';
 
-export type { StaleCause };
+export type { StaleCause, StaleDates };
 
 type Content = Record<string, unknown>;
 
+/** The date printed on the invoice: `{signed}` in the request, `{now}`. */
 const WORDS: Record<StaleCause, string> = {
   ASKED_BEFORE_NUMBERS:
     "It was asked for before v0.4.49. Since then an approval also covers the VAT invoice's series and number, and this one doesn't. Nobody edited the document",
   NUMBERS_NOT_COVERED:
     "The approval doesn't cover the VAT invoice's series and number: it was asked for before v0.4.49, or they were entered afterwards. Nothing else changed",
+  ASKED_BEFORE_DATE:
+    "It was asked for before v0.4.69. Since then an approval also covers the date printed on the invoice ({now}), and this one doesn't. Nobody edited the document",
+  DATE_NOT_COVERED:
+    "The approval doesn't cover the date printed on the invoice ({now}): it was asked for before v0.4.69, or the date was entered afterwards. Nothing else changed",
+  DATE_CHANGED:
+    'The date printed on the invoice was changed after the request, from {signed} to {now}. Nothing else changed',
+  DATE_REMOVED:
+    'The date printed on the invoice ({signed}) was taken off after the request. Nothing else changed',
   ACCOUNT_RATE_MOVED:
     "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
 };
-/** One or two sentences, without the last full stop. */
-export const staleCauseWords = (cause: StaleCause) => WORDS[cause];
+/** Issue 258: the number and the date were both new. */
+const AND_DATE =
+  ". It doesn't cover the date printed on the invoice ({now}) either";
+const isNumberCause = (cause: StaleCause) =>
+  cause === 'ASKED_BEFORE_NUMBERS' || cause === 'NUMBERS_NOT_COVERED';
+/** One to three sentences, without the last full stop. */
+export const staleCauseWords = (cause: StaleCause, dates?: StaleDates) =>
+  `${WORDS[cause]}${isNumberCause(cause) && dates ? AND_DATE : ''}`
+    .replace('{signed}', dates?.signed ?? '')
+    .replace('{now}', dates?.now ?? '');
+
+export interface StaleWhy {
+  cause: StaleCause;
+  dates?: StaleDates;
+}
+
+/** For an answer or a page: both only when there is a cause. */
+export const whyFields = (why: StaleWhy | null) =>
+  why
+    ? {
+        staleCause: why.cause,
+        ...(why.dates ? { staleDates: why.dates } : {}),
+      }
+    : {};
+
+const dateOf = (c: Content | null | undefined) =>
+  typeof c?.invoiceDate === 'string' ? c.invoiceDate : null;
+
+/** `current` with the date that was signed, or without one. */
+function withSignedDate(current: Content, signed: string | null): Content {
+  const inner = documentContentOf(current);
+  const rest = { ...inner };
+  delete rest.invoiceDate;
+  if (signed) rest.invoiceDate = signed;
+  return inner === current ? rest : { ...current, document: rest };
+}
+
+/** Only the date printed on the invoice differs: how. */
+function dateCause(
+  stored: { contentHash: string; snapshot: Content },
+  current: Content,
+  unedited: boolean
+): StaleWhy | null {
+  const signed = dateOf(documentContentOf(stored.snapshot));
+  const now = dateOf(documentContentOf(current));
+  if (signed === now) return null;
+  if (!contentMatches(stored, withSignedDate(current, signed))) return null;
+  const cause = signed
+    ? now
+      ? 'DATE_CHANGED'
+      : 'DATE_REMOVED'
+    : unedited
+    ? 'ASKED_BEFORE_DATE'
+    : 'DATE_NOT_COVERED';
+  return { cause, dates: { signed, now } };
+}
 
 /** `current` without the VAT invoice's own key; null when it has none. */
 function withoutNumbers(current: Content): Content | null {
@@ -71,18 +134,33 @@ function withoutRateLessAmounts(content: Content): Content {
  * The cause, for content that doesn't match (`contentMatches`), or null when
  * it isn't one of these. `unedited`: the draft's rows are as at the request.
  */
-export function staleCause(
+export const staleCause = (
+  ...of: Parameters<typeof whyStale>
+): StaleCause | null => whyStale(...of)?.cause ?? null;
+
+/** As `staleCause`, with the dates when it is the invoice's date. */
+export function whyStale(
   stored: { contentHash: string; snapshot: Content },
   current: Content,
   unedited: boolean
-): StaleCause | null {
+): StaleWhy | null {
   const signed = documentContentOf(stored.snapshot ?? {});
   if (!signed) return null;
   if (!signed.invoiceSeries && !signed.invoiceNumber) {
-    const before = withoutNumbers(current);
+    // One from before v0.4.49 doesn't cover the date either.
+    const now = dateOf(documentContentOf(current));
+    const isDateNew = !dateOf(signed) && !!now;
+    const before = withoutNumbers(
+      isDateNew ? withSignedDate(current, null) : current
+    );
     if (before && contentMatches(stored, before))
-      return unedited ? 'ASKED_BEFORE_NUMBERS' : 'NUMBERS_NOT_COVERED';
+      return {
+        cause: unedited ? 'ASKED_BEFORE_NUMBERS' : 'NUMBERS_NOT_COVERED',
+        ...(isDateNew ? { dates: { signed: null, now } } : {}),
+      };
   }
+  const date = dateCause(stored, current, unedited);
+  if (date) return date;
   if (
     unedited &&
     current.schemaName === ModelNameEnum.JournalEntry &&
@@ -92,7 +170,7 @@ export function staleCause(
     // The gain or loss account alone can differ too: no rate moved then.
     canonical(rateLessAmounts(signed)) !== canonical(rateLessAmounts(current))
   )
-    return 'ACCOUNT_RATE_MOVED';
+    return { cause: 'ACCOUNT_RATE_MOVED' };
   return null;
 }
 

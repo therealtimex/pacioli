@@ -542,18 +542,37 @@ export type StaleCause =
   | 'ASKED_BEFORE_NUMBERS'
   /** As above, or they were entered after the request: it can't be told. */
   | 'NUMBERS_NOT_COVERED'
+  /** Asked before v0.4.69; the date printed on the invoice is new. */
+  | 'ASKED_BEFORE_DATE'
+  /** As above, or it was entered after the request: it can't be told. */
+  | 'DATE_NOT_COVERED'
+  /** The date printed on the invoice was changed, or taken off, since. */
+  | 'DATE_CHANGED'
+  | 'DATE_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED';
+
+/** Issue 258: the date printed on the invoice, in the request and now. */
+export interface StaleDates {
+  signed: string | null;
+  now: string | null;
+}
 
 const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   ASKED_BEFORE_NUMBERS: 'staleCause.askedBeforeNumbers',
   NUMBERS_NOT_COVERED: 'staleCause.numbersNotCovered',
+  ASKED_BEFORE_DATE: 'staleCause.askedBeforeDate',
+  DATE_NOT_COVERED: 'staleCause.dateNotCovered',
+  DATE_CHANGED: 'staleCause.dateChanged',
+  DATE_REMOVED: 'staleCause.dateRemoved',
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 /** The causes that say nobody edited the document. */
 const isUnedited = (cause: StaleCause | undefined) =>
-  cause === 'ASKED_BEFORE_NUMBERS' || cause === 'ACCOUNT_RATE_MOVED';
+  cause === 'ASKED_BEFORE_NUMBERS' ||
+  cause === 'ASKED_BEFORE_DATE' ||
+  cause === 'ACCOUNT_RATE_MOVED';
 
 /**
  * r45 (agent-dev r42, master 5dce90ba): an unposted document that posts to
@@ -728,7 +747,12 @@ export interface Batch extends RulesView {
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
   /** Issue 354: the ones it no longer covers, where the cause is known. */
-  staleCauses?: { schemaName: string; name: string; cause: StaleCause }[];
+  staleCauses?: {
+    schemaName: string;
+    name: string;
+    cause: StaleCause;
+    dates?: StaleDates;
+  }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
@@ -1253,6 +1277,8 @@ export interface Approval extends RulesView {
   postsToDisabled?: PostsToDisabled[];
   /** Issue 354: why it no longer covers its draft, when that is known. */
   staleCause?: StaleCause;
+  /** Issue 258: with it, the date printed on the invoice. */
+  staleDates?: StaleDates;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**
@@ -3191,6 +3217,9 @@ export function documentView(
     // content only when set), on a bill or a sale issued elsewhere.
     field('field.invoiceSeries', c.invoiceSeries);
     field('field.invoiceNumber', c.invoiceNumber);
+    // Issue 258: the date printed on it, as signed (only when set). The VAT
+    // rate and the return go by it, so it is compared with the paper.
+    field('field.invoiceDate', c.invoiceDate);
 
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // task rsn: a note's reason, as signed (in the content only when set;

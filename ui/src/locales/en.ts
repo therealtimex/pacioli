@@ -19,6 +19,7 @@ export default language({
     'field.supplierReference': 'Supplier’s bill number',
     'field.invoiceSeries': 'VAT invoice series (ký hiệu)',
     'field.invoiceNumber': 'VAT invoice number (số hóa đơn)',
+    'field.invoiceDate': 'Date on the invoice',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',
@@ -11745,6 +11746,16 @@ export default language({
       'nobody edited it. It was asked for before v0.4.49, and an approval now also covers the VAT invoice’s series and number.',
     'staleCause.numbersNotCovered':
       'the request doesn’t cover the VAT invoice’s series and number. It was asked for before v0.4.49, or they were entered afterwards.',
+    'staleCause.askedBeforeDate':
+      'nobody edited it. It was asked for before v0.4.69, and an approval now also covers the date printed on the invoice ({now}).',
+    'staleCause.dateNotCovered':
+      'the request doesn’t cover the date printed on the invoice ({now}). It was asked for before v0.4.69, or the date was entered afterwards.',
+    'staleCause.dateChanged':
+      'the date printed on the invoice was changed after the request, from {signed} to {now}.',
+    'staleCause.dateRemoved':
+      'the date printed on the invoice ({signed}) was taken off after the request.',
+    'staleCause.andDate':
+      'It doesn’t cover the date printed on the invoice ({now}) either.',
     'staleCause.accountRateMoved':
       'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
     'staleCause.askAgain':

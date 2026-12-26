@@ -991,6 +991,8 @@ export interface ApprovalView extends RulesView {
    * draft, when its contents prove it (staleCause.ts). Read each time.
    */
   staleCause?: StaleCause;
+  /** Issue 258: with it, the date printed on the invoice. */
+  staleDates?: StaleDates;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -2220,8 +2222,21 @@ export type StaleCause =
   | 'ASKED_BEFORE_NUMBERS'
   /** As above, or they were entered after the request: it can't be told. */
   | 'NUMBERS_NOT_COVERED'
+  /** Asked before v0.4.69; the date printed on the invoice is new. */
+  | 'ASKED_BEFORE_DATE'
+  /** As above, or it was entered after the request: it can't be told. */
+  | 'DATE_NOT_COVERED'
+  /** The date printed on the invoice was changed, or taken off, since. */
+  | 'DATE_CHANGED'
+  | 'DATE_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED';
+
+/** Issue 258: the date printed on the invoice, in the request and now. */
+export interface StaleDates {
+  signed: string | null;
+  now: string | null;
+}
 
 /** Issue 215: a draft under review that posting would refuse now. */
 export interface CantPostView {
@@ -2500,7 +2515,12 @@ export interface BatchView extends RulesView {
   roundedApart?: { difference: string };
   postsToDisabled?: PostsToDisabledView[];
   /** Issue 354: as an approval's `staleCause`, by document. */
-  staleCauses?: { schemaName: string; name: string; cause: StaleCause }[];
+  staleCauses?: {
+    schemaName: string;
+    name: string;
+    cause: StaleCause;
+    dates?: StaleDates;
+  }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */

@@ -26,6 +26,7 @@ export default language({
     'field.supplierReference': 'Numer faktury dostawcy',
     'field.invoiceSeries': 'Seria faktury VAT (ký hiệu)',
     'field.invoiceNumber': 'Numer faktury VAT (số hóa đơn)',
+    'field.invoiceDate': 'Data na fakturze',
     'field.documentUuid': 'UUID dokumentu',
     'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
     'invoiceNow.identityMissing': 'Nie zapisano',
@@ -12342,6 +12343,16 @@ export default language({
       'nikt go nie edytował. Wniosek złożono przed wersją v0.4.49, a zatwierdzenie obejmuje teraz także serię i numer faktury VAT.',
     'staleCause.numbersNotCovered':
       'wniosek nie obejmuje serii i numeru faktury VAT. Złożono go przed wersją v0.4.49 albo wpisano je później.',
+    'staleCause.askedBeforeDate':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.69, a zatwierdzenie obejmuje teraz także datę na fakturze ({now}).',
+    'staleCause.dateNotCovered':
+      'wniosek nie obejmuje daty na fakturze ({now}). Złożono go przed wersją v0.4.69 albo datę wpisano później.',
+    'staleCause.dateChanged':
+      'po złożeniu wniosku zmieniono datę na fakturze z {signed} na {now}.',
+    'staleCause.dateRemoved':
+      'po złożeniu wniosku usunięto datę na fakturze ({signed}).',
+    'staleCause.andDate':
+      'Nie obejmuje też daty na fakturze ({now}).',
     'staleCause.accountRateMoved':
       'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
     'staleCause.askAgain':

@@ -7,15 +7,33 @@
  */
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
-import { staleCauseKey, type StaleCause } from '../lib/view';
+import { day } from '../lib/format';
+import { staleCauseKey, type StaleCause, type StaleDates } from '../lib/view';
 
 /** After the title it is a sentence of its own; in a list it follows a name. */
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const words = (cause: StaleCause, dates?: StaleDates) => {
+  const of = {
+    signed: dates?.signed ? day(dates.signed) : '',
+    now: dates?.now ? day(dates.now) : '',
+  };
+  const isNumber =
+    cause === 'ASKED_BEFORE_NUMBERS' || cause === 'NUMBERS_NOT_COVERED';
+  const why = t(staleCauseKey(cause), of);
+  // Issue 258: the number and the date were both new.
+  return isNumber && dates ? `${why} ${t('staleCause.andDate', of)}` : why;
+};
 
 defineProps<{
   cause?: StaleCause;
+  dates?: StaleDates;
   /** A batch: its documents, at most 20 named. */
-  items?: { schemaName: string; name: string; cause: StaleCause }[];
+  items?: {
+    schemaName: string;
+    name: string;
+    cause: StaleCause;
+    dates?: StaleDates;
+  }[];
 }>();
 </script>
 
@@ -24,7 +42,7 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(t(staleCauseKey(cause))) }} {{ t('staleCause.askAgain') }}
+        {{ sentence(words(cause, dates)) }} {{ t('staleCause.askAgain') }}
       </p>
     </template>
     <template v-else-if="items?.length">
@@ -40,7 +58,7 @@ defineProps<{
           :data-cause="i.cause"
         >
           {{ documentTypeName(t, i.schemaName) }} {{ i.name }}:
-          {{ t(staleCauseKey(i.cause)) }}
+          {{ words(i.cause, i.dates) }}
         </li>
       </ul>
       <p>{{ t('staleCause.askAgainBatch') }}</p>

@@ -66,6 +66,8 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  *    on its invoice: + `foreignRest`, by row and the most that anything
  *    differs by (models/baseModels/Invoice/foreignInvoice.ts). Only when
  *    there is any, not shaped, as einvoice.
+ * 15. (issue 258) + `invoiceDate`, the date printed on the VAT invoice, on a
+ *    bill or a sale. Only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -266,6 +268,12 @@ function invoiceContent(doc: Doc): PostingContent {
     // is. Not shaped fields: one set after approval must show.
     ...(doc.invoiceSeries ? { invoiceSeries: str(doc.invoiceSeries) } : {}),
     ...(doc.invoiceNumber ? { invoiceNumber: str(doc.invoiceNumber) } : {}),
+    // Pacioli (issue 258): the date printed on it, only when set, as the two
+    // above. The VAT rate, whether VAT is deducted and the limit for paying in
+    // cash go by it, so one set, changed or cleared after approval must show.
+    ...(doc.invoiceDate
+      ? { invoiceDate: calendarDateString(doc.invoiceDate) }
+      : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

@@ -18,6 +18,7 @@ export default language({
     'field.supplierReference': 'Số hóa đơn của nhà cung cấp',
     'field.invoiceSeries': 'Ký hiệu hóa đơn GTGT',
     'field.invoiceNumber': 'Số hóa đơn GTGT',
+    'field.invoiceDate': 'Ngày ghi trên hóa đơn',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',
@@ -11502,6 +11503,16 @@ export default language({
       'không ai sửa chứng từ. Yêu cầu được lập trước bản v0.4.49, còn nay phê duyệt bao gồm cả ký hiệu và số hóa đơn GTGT.',
     'staleCause.numbersNotCovered':
       'yêu cầu chưa bao gồm ký hiệu và số hóa đơn GTGT. Yêu cầu được lập trước bản v0.4.49, hoặc ký hiệu và số được nhập sau đó.',
+    'staleCause.askedBeforeDate':
+      'không ai sửa chứng từ. Yêu cầu được lập trước bản v0.4.69, còn nay phê duyệt bao gồm cả ngày ghi trên hóa đơn ({now}).',
+    'staleCause.dateNotCovered':
+      'yêu cầu chưa bao gồm ngày ghi trên hóa đơn ({now}). Yêu cầu được lập trước bản v0.4.69, hoặc ngày được nhập sau đó.',
+    'staleCause.dateChanged':
+      'ngày ghi trên hóa đơn đã bị sửa sau khi yêu cầu, từ {signed} thành {now}.',
+    'staleCause.dateRemoved':
+      'ngày ghi trên hóa đơn ({signed}) đã bị xóa sau khi yêu cầu.',
+    'staleCause.andDate':
+      'Yêu cầu cũng chưa bao gồm ngày ghi trên hóa đơn ({now}).',
     'staleCause.accountRateMoved':
       'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ hoặc bị hủy sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
     'staleCause.askAgain':
