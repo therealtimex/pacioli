@@ -116,7 +116,7 @@ test('every method that writes is counted', (t) => {
     'get getAll getAllRaw getSingleValues count exists getLastInserted',
     'getTopExpenses getTotalOutstanding getCashflow getIncomeAndExpenses',
     'getTotalCreditAndDebit getStockQuantity getReturnBalanceItemsQty',
-    'getPOSTransactedAmount',
+    'getPOSTransactedAmount getLedgerStamp',
   ].join(' ');
   t.deepEqual(
     Object.getOwnPropertyNames(DatabaseHandler.prototype).sort(),
