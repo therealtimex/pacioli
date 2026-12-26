@@ -298,6 +298,8 @@ export async function approvePerson(
 ): Promise<{ id: string }> {
   await assertOwnerThemselves(fyo, who);
   await refuseInCopy(fyo);
+  const s = await readSwitch(fyo);
+  refuseBehind(s);
   const id = String(body.contact ?? '');
   const { entered: p, mark } = await enteredPerson(fyo, id);
   if (mark !== body.mark)
@@ -328,7 +330,7 @@ export async function approvePerson(
       approvedAt: at,
       approvedBy: who.approverId,
     });
-    await act(fyo, who, APPROVED, {
+    await act(fyo, s, who, APPROVED, {
       contact: id,
       ...named(p),
       addressMark: mark,
@@ -373,10 +375,11 @@ export async function removePerson(
   const [p] = await people(fyo, id);
   if (!p)
     throw conflict('There is no such person, or not any more.', 'PERSON_GONE');
+  const s = await readSwitch(fyo);
   await withDbTransaction(fyo, async () => {
     if (p.state === 'entered') return deleteEntered(fyo, id);
     await emptyRow(fyo, id, who, timeOfAct());
-    await act(fyo, who, REMOVED, { removed: id, ...named(p) });
+    await act(fyo, s, who, REMOVED, { removed: id, ...named(p) });
   });
   return { id };
 }
@@ -403,6 +406,7 @@ export async function setLimits(
   await withDbTransaction(fyo, () =>
     act(
       fyo,
+      s,
       who,
       on ? 'start_asking' : 'set_ask_limits',
       { from: s.signing === 'signed' ? s.limits : null, to },
@@ -420,7 +424,7 @@ export async function stopAsking(
   const s = await readSwitch(fyo);
   if (!s.on && !(isNote(s.note) && !s.note.stopped)) return { changed: false };
   await withDbTransaction(fyo, () =>
-    act(fyo, who, 'stop_asking', {}, { on: false })
+    act(fyo, s, who, 'stop_asking', {}, { on: false })
   );
   return { changed: true };
 }
@@ -457,6 +461,7 @@ export async function goOnAsking(
   await withDbTransaction(fyo, () =>
     act(
       fyo,
+      s,
       who,
       'go_on_asking',
       { people: now.map((p) => ({ contact: p.id, ...named(p) })), on },
@@ -473,17 +478,17 @@ const sane = (n: number) =>
 /**
  * Counts the act, in the limits' row and in the note, and records it; in the
  * caller's transaction. Each act signs that row again: what today's key hadn't
- * signed isn't taken over (`readSwitch`).
+ * signed isn't taken over. `s`: as it was before the caller wrote anything,
+ * since the first person approved has no note yet.
  */
 async function act(
   fyo: Fyo,
+  s: Switch,
   who: OwnerAct,
   action: string,
   detail: Body,
   change: { limits?: AskLimitValues; on?: boolean; goOn?: boolean } = {}
 ): Promise<void> {
-  const s = await readSwitch(fyo);
-  if (action === APPROVED) refuseBehind(s);
   const note = isNote(s.note) ? s.note : null;
   const stays = s.behind && !change.goOn;
   // A file that may be an older one keeps its distance to the note.
