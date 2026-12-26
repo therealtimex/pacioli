@@ -11732,6 +11732,7 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
   const press = async (n: N26 | undefined) => {
     await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
     for (let i = 0; i < 60; i++) await settle(2);
+    await answered();
   };
   const openItems = async (page: Awaited<ReturnType<typeof mountApp>>) => {
     const items = (page.byTest('items')[0]?.children ?? []).filter(
