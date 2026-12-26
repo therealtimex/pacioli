@@ -51,6 +51,8 @@ For whoever set up Pacioli. Rows are only in the leftover table, for one of two 
 - **They are lost.** The update was cut off after the table was dropped, and an empty one took its place.
 - **Somebody deleted them.** The update was cut off before that, the company went back to an older version, and there every row from before the update was deleted, for example a test invoice, and others were entered.
 
+**Don't open the file with an older version meanwhile.** It would open, and a later update there can delete the rows for good.
+
 The message names the file and the table. The steps below are for `SalesInvoice`; put the named table in its place. They use `sqlite3` (part of macOS; on Linux, the package `sqlite3`).
 
 1. **Stop Pacioli, and copy the whole company folder** to a place outside the data folder. Keep that copy: step 5 deletes the leftover from the file.
@@ -340,7 +342,7 @@ In RealTimeX, each company's agent works in a workspace of its own, which keeps 
     - **New findings each working morning (#308)** also needs your choice in Pacioli: Month end, Control findings, "New findings each working morning". You get one message when there is something new, and none when there isn't. Until your agent has looked for the first time, the page says that it is waiting. After that it says when your agent last looked. Pacioli can't see whether the task is scheduled: if that day falls behind, copy the request from the page and give it to your agent. Your agent asks what you want done; it cancels, discards and approves nothing by itself.
     - **What is open when you turn it on isn't sent as new,** also after a time off. What your agent told you of before comes again if it has got worse, for example a second copy of a bill that was a draft and is posted now.
     - **When it comes:** Monday to Friday at 8:30, in the time zone set for the workspace's heartbeat. Pacioli doesn't know public holidays. If you work on Saturdays, change `1-5` to `1-6` in the task `findings`.
-    - **A workspace made before v0.4.69 doesn't have this task.** Ask your agent to add it to `HEARTBEAT.md`, or copy it from [the template](../plugin/templates/company-books/HEARTBEAT.md).
+    - **A workspace made before v0.4.69 doesn't have this task.** Ask your agent to add it to `HEARTBEAT.md`, or copy it from [the template](../plugin/templates/company-books/HEARTBEAT.md) and put in the same `agent:` as your other tasks.
     - **What it can't know:** a message counts as given once your agent confirms it, just before it answers. If RealTimeX then can't deliver it, those findings don't come again, but they stay on the page, and the next message says when the last one was. After you put back an older company file, some can come a second time.
   - `DELEGATE.md`: a draft mandate for your Delegate, inactive until you read and activate it. It never lets anything approve a draft.
   - `sources/`: `inbox/` for new documents, `done/` for those drafted, never uploaded or sent outside.
