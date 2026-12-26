@@ -10801,6 +10801,9 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
+    'billedTwice.title': 'Khách hàng có thể bị tính tiền hai lần',
+    'billedTwice.above':
+      'Một hóa đơn khác có cùng mặt hàng hoặc dịch vụ cho cùng kỳ. Hãy so sánh hai hóa đơn trước khi quyết định.',
     'keptVat.above':
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
     'booksCheck.title': 'Thay đổi ngoài Pacioli',

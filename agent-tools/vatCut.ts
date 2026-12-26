@@ -427,7 +427,7 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       p.usual ? `to ${p.usual}, the usual rate, or another template,` : ''
     } with update_recurring_template and call draft_due_recurring again. If the Human says this period's goods or service were delivered by ${String(
       p.through
-    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: when draft_due_recurring drafts it after the change, discard that second draft (discard_draft), which closes the period.`.replace(
+    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: when draft_due_recurring drafts it after the change, discard that second draft (discard_draft), which closes the period; its billedTwice names the one made by hand.`.replace(
       'tax  with',
       'tax with'
     ),

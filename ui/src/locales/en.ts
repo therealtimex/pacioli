@@ -11015,6 +11015,9 @@ export default language({
       'The VAT here may not belong in your VAT return. Check it before you decide.',
     'contractorVat.aboveBatch':
       'Bills or debit notes to check: {count}. Their VAT may not belong in your VAT return.',
+    'billedTwice.title': 'A customer may be billed twice',
+    'billedTwice.above':
+      'Another sale has the same item for the same period. Compare the two before you decide.',
     'keptVat.above':
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
     'booksCheck.title': 'Changes outside Pacioli',

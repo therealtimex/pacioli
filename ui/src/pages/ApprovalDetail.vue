@@ -135,6 +135,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
+import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
@@ -1276,6 +1277,11 @@ const ratesAbove = computed(
               v-if="approval.contractorVat"
               :notes="[approval.contractorVat]"
             />
+            <!-- Issue 258: a recurring sale's period billed by hand too. -->
+            <BilledTwiceNotice
+              v-if="approval.billedTwice"
+              :notes="[approval.billedTwice]"
+            />
             <!-- Issue 343: units a debit note took off, billed again. -->
             <BilledAgainNotice
               v-if="approval.billedAgain"
@@ -1602,6 +1608,13 @@ const ratesAbove = computed(
               :title="t('rateCheck.titleAbove')"
               :text="ratesAbove.text"
               :target="ratesAbove.target"
+            />
+            <!-- Issue 258: the notice is far from here on a phone. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.billedTwice"
+              :title="t('billedTwice.title')"
+              :text="t('billedTwice.above')"
+              target="billed-twice-heading"
             />
             <!-- Issue 330: as issue 326's, when VAT can count twice. -->
             <NoticeAbove

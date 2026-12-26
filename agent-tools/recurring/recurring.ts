@@ -33,6 +33,7 @@ import {
 import { loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
 import { accountsToCopy } from '../lineAccount';
+import { billedTwiceNote } from '../billedTwice';
 import { moneyToString } from '../money';
 import { CallHandle } from '../store';
 import {
@@ -53,6 +54,7 @@ import {
   nextAfter,
   periodsThrough,
   Schedule,
+  storedSchedule,
 } from './schedule';
 
 export const RECURRING_TEMPLATE = 'RecurringTemplate';
@@ -181,13 +183,7 @@ export async function loadTemplate(
     name,
     documentType: row.documentType as RecurringType,
     body: JSON.parse(String(row.body ?? '{}')) as Record<string, unknown>,
-    frequency: row.frequency as Frequency,
-    // An empty Int is stored as 0: 0 is "not set" (none is valid as 0).
-    interval: num(row.interval) || 1,
-    dayOfMonth: num(row.dayOfMonth) || null,
-    startDate: dateOf(row.startDate) ?? '',
-    endDate: dateOf(row.endDate),
-    count: num(row.count) || null,
+    ...storedSchedule(row),
     disabled: Boolean(Number(row.disabled)),
     agentId: str(row.agentId),
     runs,
@@ -684,12 +680,15 @@ export async function draftPeriod(
     const inCost = await vatInCostNote(drafted);
     // Its steps with it: this answer is where the agent gets them.
     const onSale = await vatOnDirectSaleNote(drafted);
+    const twice = await billedTwiceNote(drafted, 'draft');
     const notes = [
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
       // Issue 287: VAT on 133, or a bill that leaves something on 3389 or has
       // VAT that the company owes itself (issue 351).
       await vatNotDeductedNote(drafted),
       // Issue 321: VAT on a sale of a company that pays it on revenue.
+      // Issue 258: the period was billed by hand before.
+      twice && { message: `${twice.words.en} ${twice.todo.en}` },
       onSale && { message: [onSale.message, ...onSale.steps].join(' ') },
       inCost?.left.length || inCost?.earlierYear || inCost?.selfOwed
         ? inCost

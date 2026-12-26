@@ -28,6 +28,7 @@ import { atOnce, withMoments } from './moments';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  BilledTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
   ContractorVatView,
@@ -311,6 +312,7 @@ import {
 import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { billedTwiceNote } from './billedTwice';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -2286,6 +2288,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & BilledAgainView)[] = [];
+  // Issue 258: as the single approval's billedTwice.
+  const billedTwices: ({
+    schemaName: string;
+    name: string;
+  } & BilledTwiceView)[] = [];
   // Issue 382: as the single approval's fctGoods.
   const fctGoods: ({ name: string } & FctGoodsNoteView)[] = [];
   // Issue 364: as the single approval's goodsBack.
@@ -2368,6 +2375,8 @@ export async function describeBatch(
       if (theirs) contractorVats.push({ schemaName, name, ...theirs });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
+      const twice = await billedTwiceNote(doc, 'batch');
+      if (twice) billedTwices.push({ schemaName, name, ...twice });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });
       const ofGoods = await fctGoodsNote(doc, true);
@@ -2733,6 +2742,7 @@ export async function describeBatch(
     ...(keptVats.length ? { keptVats } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
+    ...(billedTwices.length ? { billedTwices } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
     ...(fctGoods.length ? { fctGoods } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),

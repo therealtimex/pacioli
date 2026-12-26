@@ -1294,6 +1294,8 @@ export interface ApprovalView extends RulesView {
   contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
   billedAgain?: BilledAgainView;
+  /** Issue 258: a recurring sale's period billed by hand too. Display only. */
+  billedTwice?: BilledTwiceView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -1856,6 +1858,25 @@ export interface BilledAgainView {
   /** Bills after such a note, before this one. */
   before: string[];
   words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 258: agent-tools/billedTwice.ts, on a draft sale. */
+export interface BilledTwiceView {
+  /** This draft is the recurring sale; else it was entered by hand. */
+  recurring: boolean;
+  /** The other sales that have some of its items for the same period. */
+  others: {
+    name: string;
+    date: string;
+    posted: boolean;
+    period: string;
+    items: string[];
+  }[];
+  words: { en: string; vi: string; pl: string };
+  /** What the owner does if it is so; in a batch, for the whole batch. */
+  todo: { en: string; vi: string; pl: string };
+  /** On a draft: the requests it is in, named in `todo`. */
+  requests?: string[];
 }
 
 /** Issue 298: agent-tools/contractorVatNote.ts, on a contractor's bill. */
@@ -2632,6 +2653,8 @@ export interface BatchView extends RulesView {
   contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
+  /** Issue 258: as billedTwice, by document. Display only. */
+  billedTwices?: ({ schemaName: string; name: string } & BilledTwiceView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */
