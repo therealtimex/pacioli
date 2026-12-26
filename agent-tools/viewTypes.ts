@@ -65,6 +65,25 @@ export type BatchStatus = 'pending' | 'approved' | 'rejected';
 export type PointsUse = 'ok' | 'expired' | 'none' | 'off' | 'ended' | 'usedUp';
 
 /**
+ * Issue 404: goods that go back to a supplier at average cost. The supplier
+ * credits `credit`, the books have them at `books`, and `diff` goes to
+ * `account`: on it, or off it with a minus.
+ */
+export interface AverageRestView {
+  item: string;
+  location: string;
+  credit: string;
+  books: string;
+  diff: string;
+  account: string;
+  /** Units that stay in stock, and the price of each. */
+  left: number;
+  each?: string;
+  /** Some were used, not sold: the Human asks the accountant. */
+  ask?: true;
+}
+
+/**
  * Issue 221: a Vietnamese purchase invoice's discount before tax on goods of
  * the receipt it was made from: it clears 3389 at the receipt's price and
  * takes the discount off those goods, off stock for units still in stock
@@ -1156,6 +1175,8 @@ export interface ApprovalView extends RulesView {
    * posting, which holds those rows.
    */
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 404: display only, too (the signed posting holds the rows). */
+  averageRest?: AverageRestView[];
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in
@@ -2054,6 +2075,8 @@ export interface BatchItemView extends DocumentFacts {
    * posting, which holds those rows.
    */
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 404: display only, too (the signed posting holds the rows). */
+  averageRest?: AverageRestView[];
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in

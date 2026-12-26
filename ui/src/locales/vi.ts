@@ -9438,6 +9438,17 @@ export default language({
       'Chứng từ trả lại hàng mua cho hàng còn tồn kho: hàng giữ nguyên giá trị',
     'stock.entry.otherLineInStock':
       'Chênh lệch giá của hàng đã trả lại nhà cung cấp',
+    'stock.entry.averageInStock':
+      'Chênh lệch so với giá bình quân của hàng đã trả lại nhà cung cấp',
+    'averageRest.title': 'Chênh lệch so với giá bình quân',
+    'averageRest.goods': '{item} tại {location}',
+    'averageRest.more':
+      'Nhà cung cấp ghi giảm {credit} cho số hàng này; sổ sách đang ghi {books}. Phần chênh lệch {diff} được cộng vào {account}: số hàng đã xuất có giá vốn cao hơn đúng bằng số đó.',
+    'averageRest.less':
+      'Nhà cung cấp ghi giảm {credit} cho số hàng này; sổ sách đang ghi {books}. Phần chênh lệch {diff} được trừ khỏi {account}: số hàng đã xuất có giá vốn thấp hơn đúng bằng số đó.',
+    'averageRest.left': 'Còn lại {units} đơn vị trong kho, giá {price} mỗi đơn vị.',
+    'averageRest.ask':
+      'Một phần số hàng này đã được sử dụng, chứ không phải đem bán. Hãy hỏi kế toán xem phần chênh lệch có thuộc {account} không.',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',

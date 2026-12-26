@@ -25,7 +25,7 @@ import { issuedOf, movementsOf, sameTarget } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
 import { isAverageRest } from './stockOrder';
 import { MovementTypeEnum } from './types';
-import { decimalsOf, parseLots, sourceOf } from './valuation';
+import { decimalsOf, keyOf, parseLots, sourceOf } from './valuation';
 import type { AverageMark, ValuedEntry } from './valuation';
 
 /** What a return moves between the stock's value and the goods that are gone. */
@@ -315,6 +315,26 @@ export const averageLots = (
     } as AverageMark,
   },
 ];
+
+/** What the supplier credits for the same goods: their units' entries. */
+export async function postedCredits(doc: Doc): Promise<Map<string, Money>> {
+  const { fyo } = doc;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'location', 'batch', 'quantity', 'value'],
+    filters: {
+      referenceType: doc.schemaName,
+      referenceName: String(doc.name),
+    },
+  })) as Record<string, string | number | null>[];
+  const out = new Map<string, Money>();
+  for (const r of rows) {
+    if (!Number(r.quantity)) continue;
+    const k = keyOf(String(r.item), String(r.location), r.batch as string);
+    const value = fyo.pesa(String(r.value ?? 0)).neg();
+    out.set(k, value.add(out.get(k) ?? fyo.pesa(0)));
+  }
+  return out;
+}
 
 /** Its stock entries, when the return posts. */
 export async function writeAverageRests(

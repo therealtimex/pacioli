@@ -294,11 +294,13 @@ test('moving average: the stock check takes the net price, so a return the net p
   const { back, note } = await sendBack(a.name!, i, 7);
   t.deepEqual(
     await gl(back),
-    { '3389': 350000, '1561': -350000 },
+    // Issue 404: the last unit stays at 100,000, the dearest it was bought at,
+    // not at 250,000; the 12 sold cost 1,050,000 = 1,500,000 − 350,000 − it.
+    { '3389': 350000, '1561': -500000, '632': 150000 },
     '7 at 50,000 is 350,000, under the 600,000 held (at the receipt’s 100,000 it would be 700,000, more than held)'
   );
   t.equal(await left3389([a.name!, i.name!, back, note]), 0);
-  t.deepEqual(await stock(), [1, 250000]);
+  t.deepEqual(await stock(), [1, 100000]);
   t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
   await fyo.close();
   t.end();

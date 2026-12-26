@@ -9636,6 +9636,17 @@ export default language({
       'A debit note for goods still in stock: they keep their value',
     'stock.entry.otherLineInStock':
       'A difference in price for goods that went back to the supplier',
+    'stock.entry.averageInStock':
+      'The difference to the average cost, for goods that went back to the supplier',
+    'averageRest.title': 'The difference to the average cost',
+    'averageRest.goods': '{item} at {location}',
+    'averageRest.more':
+      'The supplier credits {credit} for these goods; the books have them at {books}. The difference of {diff} is added to {account}: the units that are gone cost that much more.',
+    'averageRest.less':
+      'The supplier credits {credit} for these goods; the books have them at {books}. The difference of {diff} is taken off {account}: the units that are gone cost that much less.',
+    'averageRest.left': 'Units that stay in stock: {units}, at {price} each.',
+    'averageRest.ask':
+      'Some of these goods were used, not sold. Ask your accountant whether the difference belongs in {account}.',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',

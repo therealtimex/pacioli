@@ -5,8 +5,8 @@
  * price, and the difference is a cost of the goods that are gone.
  */
 import test from 'tape';
+import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { Any, P, S, shop } from './averageRest404';
-import { refused } from './goodsBack364';
 import { closeAll } from './vatCompany287';
 
 /** First receipt, second, sold; what goes back, and to which of the two. */
@@ -99,8 +99,8 @@ test('goods that were used, moved, or put into an asset', async (t) => {
 
   const moved = await two();
   await g.move(moved.item, '2026-11-05', 10);
-  const no = await refused(() => c.send(moved.dear, [[moved.item, 10]]));
-  t.match(no.message, /more of .* in Kho 2.* move it to/s, 'the way on');
+  const no = await c.no(() => c.send(moved.dear, [[moved.item, 10]]));
+  t.match(no, /more of .* in Kho 2.* move it to/s, 'the way on');
   t.equal((await c.stock(moved.item)).units, 20, 'nothing was posted');
   await g.post(
     'StockMovement',
@@ -126,8 +126,42 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   );
 
   const early = await two();
-  await c.came([[early.item, 5, 200]], '2026-11-05', S);
-  await c.came([[early.item, 8, 200]], '2026-11-20', S);
+  await c.came([[early.item, 15, 200]], '2026-11-05', S);
+  const more = await c.came([[early.item, 10, 300]], '2026-11-20');
+  const late = await c.no(() => c.send(early.dear, [[early.item, 5]]));
+  t.match(late, /Date this return 2026-11-20 or later/, 'the way on');
+  await c.send(early.dear, [[early.item, 5]], '2026-11-20');
+  const now = await c.stock(early.item);
+  t.deepEqual([now.units, now.value], [10, 2950], 'the way on works');
+  t.ok(more);
+
+  const built = await two();
+  const asset = c.g.acc('2411');
+  const put = async (date: string) =>
+    (await g.post(
+      'StockMovement',
+      { movementType: 'MaterialIssue', date: new Date(`${date}T00:00:00`) },
+      [
+        {
+          item: built.item,
+          fromLocation: g.location,
+          quantity: 15,
+          rate: 100000,
+          account: asset,
+        },
+      ]
+    )) as Any;
+  const first = await put('2026-11-05');
+  const why = await c.no(() => c.send(built.cheap, [[built.item, 5]]));
+  t.match(why, /an asset.*First cancel StockMovement/, 'the way on');
+  await first.cancel();
+  await c.send(built.cheap, [[built.item, 5]]);
+  const again = await put('2026-11-11');
+  t.deepEqual(
+    await c.posted(again.name),
+    { stock: -1700, '2411': 1700 },
+    'the way on works: the asset has what was paid'
+  );
   t.equal(await c.ties(), 0);
   t.end();
 });
@@ -142,6 +176,44 @@ test('first in, first out is as before', async (t) => {
   t.deepEqual(await c.posted(back.name), { received: 500, stock: -500 });
   const its = await c.stock(item);
   t.deepEqual([its.units, its.value, its.rests.length], [0, 0, 0]);
+  t.end();
+});
+
+test('the approval says where the difference goes', async (t) => {
+  const c = await shop();
+  const item = await c.g.item();
+  const dear = await c.came([[item, 10, 120]], '2026-11-01');
+  await c.came([[item, 10, 100]], '2026-11-02');
+  await c.came([[item, 15, 200]], '2026-11-05', S);
+  const draft = await c.back(dear, [{ item, quantity: 4 }], {
+    date: '2026-11-10',
+  });
+  const says = async () =>
+    (await withReceiptDiscount(c.fyo, { schemaName: P, name: draft.name }))
+      .averageRest;
+  const { costOfGoodsSold } = c.fyo.singles.InventorySettings;
+  const want = [
+    {
+      item,
+      location: c.g.location,
+      credit: '480000.00',
+      books: '450000.00',
+      diff: '-30000.00',
+      account: costOfGoodsSold,
+      left: 1,
+      each: '100000.00',
+    },
+  ];
+  t.deepEqual(await says(), want, 'the draft');
+  await (await c.fyo.doc.getDoc(P, draft.name)).submit();
+  t.deepEqual(await says(), want, 'and once posted');
+  const ledger = await c.g.read('get_stock_ledger', {
+    toDate: '2026-12-31',
+    item,
+  });
+  const [row] = ledger.entries.filter((e: Any) => e.quantity === 0);
+  t.equal(row.what, 'averageInStock', 'the stock ledger names its entry');
+  t.equal(ledger.entries.at(-1).balanceValue, '100000.00');
   t.end();
 });
 

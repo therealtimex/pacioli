@@ -25,6 +25,7 @@ import {
   unusedWords,
   type Approval,
 } from '../lib/view';
+import AverageRestNote from '../components/AverageRestNote.vue';
 import RelatedRecords from '../components/RelatedRecords.vue';
 import {
   drafterOf,
@@ -1195,6 +1196,12 @@ const ratesAbove = computed(
             <ReceiptDiscountNote
               v-if="approval.receiptDiscount"
               :discount="approval.receiptDiscount"
+              :currency="companyCurrency"
+            />
+            <!-- Issue 404: goods sent back at average cost. -->
+            <AverageRestNote
+              v-if="approval.averageRest"
+              :rests="approval.averageRest"
               :currency="companyCurrency"
             />
             <!-- Issue 256: a tax Pacioli chose, for the approver to check. -->

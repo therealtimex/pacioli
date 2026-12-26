@@ -3752,7 +3752,10 @@ async function receiptDiscountsIn(
   const asks = (i: BatchItem) =>
     i.schemaName === ModelNameEnum.PurchaseInvoice ||
     i.schemaName === ModelNameEnum.JournalEntry;
-  if (!items.some(asks)) return out;
+  // Issue 404: a goods return at average cost.
+  const mayRest = (i: BatchItem) =>
+    i.schemaName === ModelNameEnum.PurchaseReceipt;
+  if (!items.some((i) => asks(i) || mayRest(i))) return out;
   const pending: PendingStockEntry[] = [];
   for (const i of [...items].sort((a, b) => a.position - b.position)) {
     if (asks(i)) {
@@ -3761,6 +3764,14 @@ async function receiptDiscountsIn(
       );
       if (extra.receiptDiscount) out.set(i.id, extra);
       continue;
+    }
+    if (mayRest(i)) {
+      const { averageRest } = await withPendingStockEntries(
+        fyo,
+        [...pending],
+        () => withReceiptDiscount(fyo, i)
+      );
+      if (averageRest) out.set(i.id, { averageRest });
     }
     if (
       i.consumedAt ||

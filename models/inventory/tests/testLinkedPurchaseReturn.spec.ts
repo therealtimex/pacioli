@@ -628,7 +628,11 @@ const ledger = async (fyo: Fyo, name: string) =>
     const ret = await returnOf(fyo, n.a, '2026-03-08', 1);
     t.deepEqual(
       await entries(fyo, ret.name!),
-      [[-1, -100, n.a.name!]],
+      // Issue 404: the unit left stays at 200, the dearest price, not 233.33.
+      [
+        [-1, -100, n.a.name!],
+        [0, -33.33, null],
+      ],
       "1 of A, after issues beyond B's quantity: allowed, at A's 100"
     );
     const stock = await refusal(() => returnOf(fyo, n.a, '2026-03-09', 2));
@@ -640,10 +644,11 @@ const ledger = async (fyo: Fyo, name: string) =>
     t.ok(tie.ties, 'the tie holds');
   });
 
-  test("moving average: a return worth more at its receipt's rate than the stock on hand is refused (verifier-2 r35 item 1)", async (t) => {
+  test("moving average: a return worth more at its receipt's rate than the stock on hand lowers the cost of what was issued (issue 404; refused before: verifier-2 r35 item 1)", async (t) => {
     // Hàng Đắt: A 10 @ 1,000, B 10 @ 10; 18 issued at the 505 average
     // (9,090), 2 left worth 1,010. Returning 2 of A at 1,000 would take
     // 2,000: stock −990 at zero quantity, and the next issue breaks the tie.
+    // The 18 issued cost 10,100 − 2,000 = 8,100, so 990 comes off them.
     const DAT = 'Hàng Đắt';
     await fyo.doc
       .getNewDoc('Item', { name: DAT, rate: 10, for: 'Both', trackItem: true })
@@ -686,19 +691,21 @@ const ledger = async (fyo: Fyo, name: string) =>
       [[-18, -9090, null]],
       '18 at the 505 average: 9,090; 2 left worth 1,010'
     );
-    const refused = await refusal(() => returnOf(fyo, a, '2026-04-04', 2));
-    t.ok(
-      /2 of Hàng Đắt at PREC-\d+'s rate is \$ 2,000\.00, more than the \$ 1,010\.00 of stock at Kho Ba on 2026-04-04/.test(
-        refused
-      ),
-      `refused, naming both amounts: ${refused}`
+    const back = await returnOf(fyo, a, '2026-04-04', 2);
+    t.deepEqual(
+      (await entries(fyo, back.name!)).sort((x, y) => x[0] - y[0]),
+      [
+        [-2, -2000, a.name!],
+        [0, 990, null],
+      ],
+      'at its price, and 990 less for what was issued'
     );
     await inn('2026-04-05', 1, 10);
     const next = await out('2026-04-06', 1);
     t.deepEqual(
       await entries(fyo, next.name!),
-      [[-1, -340, null]],
-      'the next receipt and issue: 3 units worth 1,020, one out at 340'
+      [[-1, -10, null]],
+      'the next receipt and issue: at its own 10, nothing is left of before'
     );
     const tie = await stockValueTie(fyo, '2026-04-30');
     t.ok(tie.ties, 'the tie holds');

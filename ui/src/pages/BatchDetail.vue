@@ -83,6 +83,7 @@ import {
   noProofWords,
   pricesPaidAbove,
 } from '../lib/tillPrices';
+import AverageRestNote from '../components/AverageRestNote.vue';
 import TillPricesNotice from '../components/TillPricesNotice.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
@@ -1744,6 +1745,13 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 <ReceiptDiscountNote
                   v-if="item.receiptDiscount"
                   :discount="item.receiptDiscount"
+                  :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 404: goods sent back at average cost. -->
+                <AverageRestNote
+                  v-if="item.averageRest"
+                  :rests="item.averageRest"
                   :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />

@@ -199,6 +199,25 @@ export function settlesOf(
  * back, and what the customer can do with it now (agent-tools/viewTypes.ts).
  */
 /**
+ * Issue 404: goods that go back to a supplier at average cost. The supplier
+ * credits `credit`, the books have them at `books`, and `diff` goes to
+ * `account`: on it, or off it with a minus.
+ */
+export interface AverageRestView {
+  item: string;
+  location: string;
+  credit: string;
+  books: string;
+  diff: string;
+  account: string;
+  /** Units that stay in stock, and the price of each. */
+  left: number;
+  each?: string;
+  /** Some were used, not sold: the Human asks the accountant. */
+  ask?: true;
+}
+
+/**
  * Issue 221: why a Vietnamese purchase invoice posts to stock and to the cost
  * of goods sold (agent-tools/viewTypes.ts).
  */
@@ -465,6 +484,7 @@ export interface BatchItem {
   /** Issue 326: bills entered earlier and dated later, read live. */
   beforeItsBill?: BeforeItsBill[];
   receiptDiscount?: ReceiptDiscount;
+  averageRest?: AverageRestView[];
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */
@@ -1421,6 +1441,7 @@ export interface Approval extends RulesView {
   /** Issue 293: bills it pays in cash (not signed). */
   cashCost?: CashCost;
   receiptDiscount?: ReceiptDiscount;
+  averageRest?: AverageRestView[];
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */

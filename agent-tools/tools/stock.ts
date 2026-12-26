@@ -1134,7 +1134,7 @@ export const getStockLedgerTool: ReadTool = {
   name: 'get_stock_ledger',
   kind: 'read',
   description:
-    "#18: the stock ledger: every stock entry to toDate (from fromDate), in valuation order: date, item, location, quantity (+ in, − out), the value it adds, and the item's balance quantity and value at that location after it, with the document. Issue 221: an entry of quantity 0 from a purchase invoice (what: discountInStock) is the purchase invoice's discount on goods still in stock: a Vietnamese invoice's discount before tax on goods of the receipt it was made from, taken off their value. Issue 323: with what: notedInStock and a value of 0, it is a debit note's, for units still in stock: they keep their value until they go back to the supplier. Issue 358: with what: otherLineInStock it is from a purchase invoice, a debit note or a goods return: other goods of the receipt went back to the supplier than the document names, and it is what the goods still in stock change by.",
+    "#18: the stock ledger: every stock entry to toDate (from fromDate), in valuation order: date, item, location, quantity (+ in, − out), the value it adds, and the item's balance quantity and value at that location after it, with the document. Issue 221: an entry of quantity 0 from a purchase invoice (what: discountInStock) is the purchase invoice's discount on goods still in stock: a Vietnamese invoice's discount before tax on goods of the receipt it was made from, taken off their value. Issue 323: with what: notedInStock and a value of 0, it is a debit note's, for units still in stock: they keep their value until they go back to the supplier. Issue 358: with what: otherLineInStock it is from a purchase invoice, a debit note or a goods return: other goods of the receipt went back to the supplier than the document names, and it is what the goods still in stock change by. Issue 404: with what: averageInStock it is a goods return's at average cost: the difference between the supplier's price and what the books had the goods at, which went to the cost of the goods that are gone.",
   input: ledgerInput,
   async run(ctx, input: InferShape<typeof ledgerInput.shape>) {
     const { fyo } = ctx;
@@ -1174,6 +1174,8 @@ export const getStockLedgerTool: ReadTool = {
         // Issue 221: a purchase invoice's entry of no quantity.
         ...(r.moved
           ? { what: 'otherLineInStock' }
+          : r.average
+          ? { what: 'averageInStock' }
           : r.quantity === 0 && r.referenceType === 'PurchaseInvoice'
           ? { what: r.noted ? 'notedInStock' : 'discountInStock' }
           : {}),

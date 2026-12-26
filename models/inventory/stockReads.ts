@@ -16,6 +16,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { MovementTypeEnum } from './types';
+import { isAverageRest } from './stockOrder';
 import { isSwap, valuedEntries as storedValues } from './valuation';
 
 export interface StockLedgerRow {
@@ -36,6 +37,8 @@ export interface StockLedgerRow {
   noted?: number;
   /** Issue 337: it only moves value between goods of a receipt's lines. */
   moved?: true;
+  /** Issue 404: a goods return's difference to the average cost. */
+  average?: true;
 }
 
 export { valuationMethodOf } from './valuation';
@@ -61,6 +64,7 @@ async function valuedEntries(
     referenceName: e.referenceName,
     ...(notedOf(e) ? { noted: notedOf(e) } : {}),
     ...(!e.quantity && isSwap(e.lots) ? { moved: true as const } : {}),
+    ...(isAverageRest(e.lots) ? { average: true as const } : {}),
   }));
 }
 

@@ -9,7 +9,13 @@
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  AverageRest,
+  postedCredits,
+  storedAverageRests,
+} from 'models/inventory/averageRest';
 import { billedAgainBy } from 'models/inventory/billedAgain';
+import { quantityText } from 'models/inventory/quantities';
 import {
   ReceiptDiscountPart,
   receiptDiscountParts,
@@ -25,16 +31,23 @@ import {
 import { noteSwaps, storedSwaps } from 'models/inventory/noteSwaps';
 import { noteBackParts } from 'models/inventory/receiptBilling';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
-import { documentLineValues } from 'models/inventory/valuation';
+import { documentLineValues, keyOf } from 'models/inventory/valuation';
+import type { LineValues } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { moneyToString } from './money';
-import type { ReceiptDiscount } from './viewTypes';
+import type { AverageRestView, ReceiptDiscount } from './viewTypes';
+
+interface Shown {
+  receiptDiscount?: ReceiptDiscount;
+  averageRest?: AverageRestView[];
+}
 
 /** `{ receiptDiscount }` for a purchase invoice with one; else nothing. */
 export async function withReceiptDiscount(
   fyo: Fyo,
   approval: { schemaName: string; name: string }
-): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+): Promise<Shown> {
   const out = await discountOf(fyo, approval);
   // Issue 302: a schedule or an asset made of what is on such an account.
   for (const r of out.receiptDiscount?.rows ?? [])
@@ -52,7 +65,7 @@ export async function withReceiptDiscount(
 async function discountOf(
   fyo: Fyo,
   approval: { schemaName: string; name: string }
-): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+): Promise<Shown> {
   const { schemaName, name } = approval;
   if (schemaName === ModelNameEnum.JournalEntry)
     return withCorrection(fyo, name);
@@ -270,7 +283,7 @@ async function withNote(
 async function withReceiptReturn(
   fyo: Fyo,
   name: string
-): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+): Promise<Shown> {
   if (!(await fyo.db.exists(ModelNameEnum.PurchaseReceipt, name))) return {};
   const doc = (await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, name, {
     skipDocumentCache: true,
@@ -312,12 +325,22 @@ async function withReceiptReturn(
     ? await storedSwaps(doc)
     : values.flatMap((v) => v.swaps ?? []);
   const otherLine = swaps.reduce((a, s) => a.add(s.amount), zero);
-  if (!rows.length && otherLine.isZero()) return {};
+  // Issue 404: what the average cost gave the goods that are gone.
+  const rests = doc.submitted
+    ? await storedAverageRests(doc)
+    : values.flatMap((v) => v.rest ?? []);
+  const average = rests.length
+    ? { averageRest: restsView(rests, await creditsOf(doc, lines, values)) }
+    : {};
+  if (!rows.length && otherLine.isZero()) return average;
   // Issue 346: what they carried of a bill, for goods sold or used.
   const account = receivedNotBilledAccount(fyo);
   const carried = (account ? await doc.carriedOn(account) : []).reduce(
     (a, x) => a.add(x.amount),
-    swaps.flatMap((s) => s.gone).reduce((a, g) => a.sub(g.amount), zero)
+    [...swaps.flatMap((s) => s.gone), ...rests].reduce(
+      (a, g) => a.sub(g.amount),
+      zero
+    )
   );
   return {
     receiptDiscount: {
@@ -329,5 +352,44 @@ async function withReceiptReturn(
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       rows,
     },
+    ...average,
   };
 }
+
+/** By item, place and batch: what the supplier credits for the units. */
+async function creditsOf(
+  doc: StockTransfer,
+  lines: ReturnType<StockTransfer['_getTransferDetails']>,
+  values: LineValues[]
+): Promise<Map<string, Money>> {
+  if (doc.submitted) return await postedCredits(doc);
+  const out = new Map<string, Money>();
+  for (const [i, l] of lines.entries()) {
+    const k = keyOf(l.item, String(l.toLocation), l.batch);
+    const value = values[i].out ?? doc.fyo.pesa(0);
+    out.set(k, value.add(out.get(k) ?? doc.fyo.pesa(0)));
+  }
+  return out;
+}
+
+const restsView = (
+  rests: AverageRest[],
+  credits: Map<string, Money>
+): AverageRestView[] =>
+  rests.map((r) => {
+    const none = r.amount.sub(r.amount);
+    const credit = credits.get(keyOf(r.item, r.location, r.batch)) ?? none;
+    return {
+      item: r.item,
+      location: r.location,
+      credit: moneyToString(credit),
+      books: moneyToString(credit.add(r.amount)),
+      diff: moneyToString(r.amount),
+      account: r.account,
+      left: r.left,
+      ...(r.left
+        ? { each: moneyToString(r.worth.div(quantityText(r.left))) }
+        : {}),
+      ...(r.ask ? { ask: true as const } : {}),
+    };
+  });

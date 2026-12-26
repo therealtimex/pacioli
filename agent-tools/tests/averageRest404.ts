@@ -69,9 +69,16 @@ export async function shop(method: Any = 'MovingAverage', kind: Any = 'tt133') {
     );
   };
   /** The stock ledger agrees with the stock account. */
-  const ties = async () => {
-    const tie = (await stockValueTie(fyo, '2026-12-31')) as Any;
-    return Number(tie.difference ?? tie.diff ?? NaN);
+  const ties = async () =>
+    (await stockValueTie(fyo, '2026-12-31')).difference.float;
+  /** The words that refuse it; '' when nothing does. */
+  const no = async (run: () => Promise<unknown>): Promise<string> => {
+    try {
+      await run();
+      return '';
+    } catch (e) {
+      return (e as Error).message;
+    }
   };
-  return { ...c, fyo, stock, posted, send, ties };
+  return { ...c, fyo, stock, posted, send, ties, no };
 }

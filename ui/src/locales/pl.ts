@@ -10126,6 +10126,17 @@ export default language({
       'Faktura korygująca zakupu za towar nadal w magazynie: zachowuje on swoją wartość',
     'stock.entry.otherLineInStock':
       'Różnica ceny towarów, które wróciły do dostawcy',
+    'stock.entry.averageInStock':
+      'Różnica wobec średniego kosztu towarów, które wróciły do dostawcy',
+    'averageRest.title': 'Różnica wobec średniego kosztu',
+    'averageRest.goods': '{item} w {location}',
+    'averageRest.more':
+      'Dostawca uznaje {credit} za te towary; w księgach mają wartość {books}. Różnica {diff} zwiększa {account}: towary, których już nie ma, kosztowały o tyle więcej.',
+    'averageRest.less':
+      'Dostawca uznaje {credit} za te towary; w księgach mają wartość {books}. Różnica {diff} zmniejsza {account}: towary, których już nie ma, kosztowały o tyle mniej.',
+    'averageRest.left': 'Jednostki, które zostają na stanie: {units}, po {price}.',
+    'averageRest.ask':
+      'Część tych towarów została zużyta, a nie sprzedana. Zapytaj księgowego, czy różnica należy do {account}.',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
