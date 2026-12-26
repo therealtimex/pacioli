@@ -365,6 +365,7 @@ const VIEWER_ALLOWED = new Set([
     'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
     'control-findings', // issue 237 r3: the findings page, read only
+    'old-books', // issue 309: under the trial balance, whose figures it has
     'accounts',
     'dimensions',
     'budgets',

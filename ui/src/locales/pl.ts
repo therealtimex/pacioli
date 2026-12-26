@@ -2482,6 +2482,145 @@ export default language({
     'tb.col.period': 'Obroty okresu',
     'tb.col.closing': 'Saldo końcowe',
     'tb.empty': 'Brak zapisów w tym okresie.',
+    // Issue 309: comparisons with the old trial balance (Trial balance).
+    'oldBooks.title':
+      'Porównanie ze starymi księgami',
+    'oldBooks.none':
+      'Nie ma jeszcze porównania.',
+    'oldBooks.noneHelp':
+      'Przechodzisz z innego programu? Daj agentowi stare zestawienie obrotów i sald i poproś o porównanie bilansu otwarcia.',
+    'oldBooks.meta':
+      'Bilans otwarcia na {day}. Porównanie: {when}, {who}',
+    'oldBooks.outcome.MATCHES':
+      'Konta się zgadzają',
+    'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':
+      'Zgadzają się poza zaokrągleniem',
+    'oldBooks.outcome.DOES_NOT_MATCH':
+      'Jeszcze się nie zgadzają',
+    'oldBooks.summary.MATCHES':
+      'Konta zgadzają się z plikiem {file}: bilans otwarcia na {day}, porównanie z {compared}.',
+    'oldBooks.summary.MATCHES_APART_FROM_ROUNDING':
+      'Konta zgadzają się z plikiem {file}: bilans otwarcia na {day}, porównanie z {compared}. Import zaokrąglił kwoty poniżej i to wyjaśnia całą różnicę.',
+    'oldBooks.summary.DOES_NOT_MATCH':
+      'Konta nie zgadzają się jeszcze z plikiem {file}: bilans otwarcia na {day}, porównanie z {compared}. Pacioli nie zna przyczyny różnicy; sprawdź każdą z księgowym.',
+    'oldBooks.stale':
+      'Księgi zmieniły się od tego czasu: {what}. Porównaj ponownie, aby zobaczyć obecny wynik.',
+    'oldBooks.changed.posted':
+      'coś zaksięgowano',
+    'oldBooks.changed.cancelled':
+      'coś anulowano',
+    'oldBooks.changed.accounts':
+      'zmieniono konta',
+    'oldBooks.changed.other':
+      'inne zmiany',
+    'oldBooks.again':
+      'Porównaj ponownie',
+    'oldBooks.againOf':
+      'Porównaj ponownie: {file}',
+    'oldBooks.open':
+      'Pokaż',
+    'oldBooks.openOf':
+      'Pokaż {file}',
+    'oldBooks.all':
+      'Pokaż wszystkie ({n})',
+    'oldBooks.said':
+      'Porównano ponownie: {result}',
+    'oldBooks.more':
+      'I jeszcze {n}',
+    'oldBooks.problems':
+      'Co jest nie tak w pliku',
+    'oldBooks.problem.unreadable':
+      'Wiersz {row}, konto {code}: nie można odczytać kwoty',
+    'oldBooks.problem.twice':
+      'Konto {code} występuje więcej niż raz (wiersze {rows})',
+    'oldBooks.problem.row':
+      'Wiersz {row}, konto {code}: saldo końcowe różni się o {amount} od bilansu otwarcia i obrotów',
+    'oldBooks.problem.parent':
+      'Konto {code}, {part}: różni się o {amount} od sumy kont podrzędnych',
+    'oldBooks.problem.moreDebit':
+      'Może brakować wiersza. W pliku, {part}: strona Wn większa o {amount}',
+    'oldBooks.problem.moreCredit':
+      'Może brakować wiersza. W pliku, {part}: strona Ma większa o {amount}',
+    'oldBooks.problem.leftOut':
+      'Wiersz {row} ma kwoty, ale nie ma konta: {text}',
+    'oldBooks.part.opening':
+      'bilans otwarcia',
+    'oldBooks.part.period':
+      'obroty',
+    'oldBooks.part.closing':
+      'saldo końcowe',
+    'oldBooks.differences':
+      'Różnice, od największej',
+    'oldBooks.rounded':
+      'Zaokrąglone przy imporcie',
+    'oldBooks.col.old':
+      'Stare księgi',
+    'oldBooks.col.difference':
+      'Różnica',
+    'oldBooks.notThere':
+      'brak',
+    'oldBooks.within':
+      'Konto {code} jako całość się zgadza',
+    'oldBooks.note.reversed':
+      'W tym pliku strony Wn i Ma są zamienione.',
+    'oldBooks.note.notClosed':
+      'Konta przychodów, kosztów lub wyniku mają w pliku saldo ({codes}). Najpierw zamknij rok w starych księgach i wyeksportuj plik ponownie.',
+    'oldBooks.note.drafts':
+      'Inny zapis otwarcia jest nadal szkicem i nie liczy się tutaj: {names}.',
+    'oldBooks.note.before':
+      'Zaksięgowane w Pacioli przed {day}: wierszy księgi {n}, pierwszy z {first}. Liczą się tu w saldach.',
+    'oldBooks.note.yearResult':
+      'Wynik zeszłego roku, {amount}, przeniesiono z 4212 na 4211. 421 się zgadza.',
+    'oldBooks.note.otherCode':
+      '{from} jest w Pacioli na {to}.',
+    'oldBooks.note.otherCodePart':
+      '{amount} z {from} jest w Pacioli na {to}.',
+    'oldBooks.note.bothSides':
+      '{code}: stare księgi mają {debit} Wn i {credit} Ma. Pacioli ma tylko różnicę między nimi, bez tego podziału.',
+    'oldBooks.note.foreignRight':
+      '{code}: {pacioli} się zgadza.',
+    'oldBooks.note.foreignOff':
+      '{code}: {old} w starych księgach, {pacioli} w Pacioli.',
+    'oldBooks.note.foreignNot':
+      '{code}: salda w {currency} nie porównano, bo go nie podano.',
+    'oldBooks.note.fileRounding':
+      'Niektóre sumy w pliku różnią się minimalnie przez zaokrąglenia w starych księgach.',
+    'oldBooks.note.midYear':
+      'Te księgi zaczynają się w środku roku obrotowego. Wcześniejszych przychodów i kosztów nie ma w Pacioli, więc wynik i deklaracje za ten rok nie są pełne.',
+    'oldBooks.notProven':
+      'Czego to nie pokazuje',
+    'oldBooks.notProven.oldBooks':
+      'Czy stare księgi były poprawne i czy plik to ich ostatni stan: eksportuj go po ostatnim zapisie i zamknięciu roku',
+    'oldBooks.notProven.parties':
+      'Rozrachunków i zaliczek poszczególnych klientów, dostawców i pracowników',
+    'oldBooks.notProven.openInvoices':
+      'Które faktury są nadal nieopłacone',
+    'oldBooks.notProven.stockAndAssets':
+      'Towarów według pozycji i ilości, środków trwałych i kosztów do rozliczenia w czasie',
+    'oldBooks.notProven.loans':
+      'Pożyczek i kredytów według pożyczkodawcy i terminu spłaty',
+    'oldBooks.notProven.foreign':
+      'Kwot w walutach obcych, których nie podano',
+    'oldBooks.notProven.bankAndReturns':
+      'Wyciągu bankowego i złożonych deklaracji podatkowych, w tym strat do rozliczenia',
+    'oldBooks.file':
+      'Plik',
+    'oldBooks.fileTotals':
+      'Jeśli masz stary wydruk, sprawdź te sumy. Salda końcowe: Wn {debit}, Ma {credit}',
+    'oldBooks.heading':
+      'Nagłówek: {text}',
+    'oldBooks.givenBy':
+      'Podany przez: {who}',
+    'oldBooks.fingerprint':
+      'Odcisk (SHA-256): {sha}',
+    'oldBooks.refused.FILE_MISSING':
+      'Pliku {file} nie ma już w folderze firmy albo został tam zmieniony. Poproś agenta, aby podał go ponownie i porównał.',
+    'oldBooks.refused.OPENING_NOT_POSTED':
+      'Zapis otwarcia jest nadal szkicem. Porównaj, gdy zostanie zatwierdzony i zaksięgowany.',
+    'oldBooks.refused.NO_OPENING':
+      'Na ten dzień nie ma już zapisu otwarcia i nic wcześniej nie zaksięgowano.',
+    'oldBooks.refused.CODES_CHANGED':
+      'Otwarcie przeniosło salda na inne numery kont, a informacji o tym już nie ma. Wynik byłby błędny.',
     'tb.unbalanced':
       'Zestawienie obrotów i sald się nie bilansuje. Powiadom programistów; księgi wymagają sprawdzenia.',
     'ledger.title': 'Księga konta',

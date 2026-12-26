@@ -2239,6 +2239,145 @@ export default language({
     'tb.col.period': 'Phát sinh trong kỳ',
     'tb.col.closing': 'Số dư cuối kỳ',
     'tb.empty': 'Không có phát sinh trong kỳ.',
+    // Issue 309: comparisons with the old trial balance (Trial balance).
+    'oldBooks.title':
+      'Đối chiếu với sổ cũ',
+    'oldBooks.none':
+      'Chưa có lần đối chiếu nào.',
+    'oldBooks.noneHelp':
+      'Bạn chuyển từ phần mềm khác? Hãy đưa bảng cân đối số phát sinh cũ cho agent của bạn và nhờ đối chiếu số dư đầu kỳ.',
+    'oldBooks.meta':
+      'Số dư đầu kỳ ngày {day}. {who} đối chiếu lúc {when}',
+    'oldBooks.outcome.MATCHES':
+      'Các tài khoản khớp',
+    'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':
+      'Khớp, chỉ lệch do làm tròn',
+    'oldBooks.outcome.DOES_NOT_MATCH':
+      'Chưa khớp',
+    'oldBooks.summary.MATCHES':
+      'Các tài khoản khớp với tệp {file} cho số dư đầu kỳ ngày {day}, đối chiếu ngày {compared}.',
+    'oldBooks.summary.MATCHES_APART_FROM_ROUNDING':
+      'Các tài khoản khớp với tệp {file} cho số dư đầu kỳ ngày {day}, đối chiếu ngày {compared}. Khi nhập, các số tiền dưới đây đã được làm tròn; toàn bộ chênh lệch là do đó.',
+    'oldBooks.summary.DOES_NOT_MATCH':
+      'Các tài khoản chưa khớp với tệp {file}: số dư đầu kỳ ngày {day}, đối chiếu ngày {compared}. Pacioli không biết nguyên nhân của chênh lệch; hãy xem từng khoản cùng kế toán của bạn.',
+    'oldBooks.stale':
+      'Sổ đã thay đổi từ lúc đó: {what}. Hãy đối chiếu lại để có kết quả hiện tại.',
+    'oldBooks.changed.posted':
+      'có bút toán mới được ghi sổ',
+    'oldBooks.changed.cancelled':
+      'có bút toán bị hủy',
+    'oldBooks.changed.accounts':
+      'tài khoản đã thay đổi',
+    'oldBooks.changed.other':
+      'thay đổi khác',
+    'oldBooks.again':
+      'Đối chiếu lại',
+    'oldBooks.againOf':
+      'Đối chiếu lại {file}',
+    'oldBooks.open':
+      'Xem',
+    'oldBooks.openOf':
+      'Xem {file}',
+    'oldBooks.all':
+      'Xem tất cả ({n})',
+    'oldBooks.said':
+      'Đã đối chiếu lại: {result}',
+    'oldBooks.more':
+      'Và {n} mục khác',
+    'oldBooks.problems':
+      'Điểm sai trong tệp',
+    'oldBooks.problem.unreadable':
+      'Dòng {row}, tài khoản {code}: có số tiền không đọc được',
+    'oldBooks.problem.twice':
+      'Tài khoản {code} có nhiều hơn một dòng (dòng {rows})',
+    'oldBooks.problem.row':
+      'Dòng {row}, tài khoản {code}: số dư cuối kỳ lệch {amount} so với số đầu kỳ và phát sinh',
+    'oldBooks.problem.parent':
+      'Tài khoản {code}, {part}: lệch {amount} so với tổng các tài khoản con',
+    'oldBooks.problem.moreDebit':
+      'Có thể thiếu một dòng. Trong tệp, {part}: bên Nợ nhiều hơn bên Có {amount}',
+    'oldBooks.problem.moreCredit':
+      'Có thể thiếu một dòng. Trong tệp, {part}: bên Có nhiều hơn bên Nợ {amount}',
+    'oldBooks.problem.leftOut':
+      'Dòng {row} có số tiền nhưng không có tài khoản: {text}',
+    'oldBooks.part.opening':
+      'số dư đầu kỳ',
+    'oldBooks.part.period':
+      'phát sinh',
+    'oldBooks.part.closing':
+      'số dư cuối kỳ',
+    'oldBooks.differences':
+      'Chênh lệch, lớn nhất trước',
+    'oldBooks.rounded':
+      'Được làm tròn khi nhập',
+    'oldBooks.col.old':
+      'Sổ cũ',
+    'oldBooks.col.difference':
+      'Chênh lệch',
+    'oldBooks.notThere':
+      'không có',
+    'oldBooks.within':
+      'Cả tài khoản {code} thì khớp',
+    'oldBooks.note.reversed':
+      'Trong tệp này, bên Nợ và bên Có bị đảo ngược.',
+    'oldBooks.note.notClosed':
+      'Trong tệp, tài khoản doanh thu, chi phí hoặc kết quả vẫn còn số dư ({codes}). Hãy khóa sổ năm trong sổ cũ trước, rồi xuất lại tệp.',
+    'oldBooks.note.drafts':
+      'Còn một bút toán đầu kỳ khác là bản nháp nên chưa được tính ở đây: {names}.',
+    'oldBooks.note.before':
+      'Đã ghi sổ trong Pacioli trước ngày {day}: {n} dòng sổ cái, dòng đầu tiên ngày {first}. Các dòng này được tính vào số dư ở đây.',
+    'oldBooks.note.yearResult':
+      'Kết quả năm trước, {amount}, đã được chuyển từ 4212 sang 4211. 421 khớp.',
+    'oldBooks.note.otherCode':
+      '{from} nằm ở {to} trong Pacioli.',
+    'oldBooks.note.otherCodePart':
+      '{amount} của {from} nằm ở {to} trong Pacioli.',
+    'oldBooks.note.bothSides':
+      '{code}: sổ cũ có {debit} bên Nợ và {credit} bên Có. Pacioli chỉ có số chênh lệch giữa hai bên, không tách riêng.',
+    'oldBooks.note.foreignRight':
+      '{code}: {pacioli} khớp.',
+    'oldBooks.note.foreignOff':
+      '{code}: sổ cũ có {old}, Pacioli có {pacioli}.',
+    'oldBooks.note.foreignNot':
+      '{code}: chưa đối chiếu số dư {currency} vì chưa được cung cấp.',
+    'oldBooks.note.fileRounding':
+      'Một số tổng trong tệp lệch rất nhỏ do sổ cũ làm tròn.',
+    'oldBooks.note.midYear':
+      'Sổ này bắt đầu giữa năm tài chính. Doanh thu và chi phí trước đó không có trong Pacioli, nên kết quả và tờ khai thuế của năm đó chưa đầy đủ.',
+    'oldBooks.notProven':
+      'Kết quả này không cho biết',
+    'oldBooks.notProven.oldBooks':
+      'Sổ cũ có đúng không, và tệp này có phải là số liệu cuối cùng của sổ cũ không: hãy xuất tệp sau bút toán cuối cùng và sau khi khóa sổ cuối năm',
+    'oldBooks.notProven.parties':
+      'Công nợ và tạm ứng của từng khách hàng, nhà cung cấp, nhân viên',
+    'oldBooks.notProven.openInvoices':
+      'Những hóa đơn chưa thanh toán',
+    'oldBooks.notProven.stockAndAssets':
+      'Hàng tồn kho theo từng mặt hàng và số lượng, tài sản cố định, chi phí trả trước còn phải phân bổ',
+    'oldBooks.notProven.loans':
+      'Khoản vay theo từng bên cho vay và ngày đến hạn',
+    'oldBooks.notProven.foreign':
+      'Số tiền ngoại tệ chưa được cung cấp',
+    'oldBooks.notProven.bankAndReturns':
+      'Sao kê ngân hàng và các tờ khai thuế đã nộp, chỉ tiêu [43] của tờ khai thuế GTGT gần nhất, số lỗ được chuyển sang năm sau',
+    'oldBooks.file':
+      'Tệp',
+    'oldBooks.fileTotals':
+      'Nếu còn bản giấy cũ, hãy kiểm tra các số tổng này. Số dư cuối kỳ: Nợ {debit}, Có {credit}',
+    'oldBooks.heading':
+      'Tiêu đề trong tệp: {text}',
+    'oldBooks.givenBy':
+      'Được đưa vào bởi {who}',
+    'oldBooks.fingerprint':
+      'Mã băm (SHA-256): {sha}',
+    'oldBooks.refused.FILE_MISSING':
+      '{file} không còn trong thư mục của công ty hoặc đã bị thay đổi ở đó. Hãy nhờ agent của bạn đưa lại tệp và đối chiếu.',
+    'oldBooks.refused.OPENING_NOT_POSTED':
+      'Bút toán đầu kỳ vẫn là bản nháp. Hãy đối chiếu sau khi bút toán được duyệt và ghi sổ.',
+    'oldBooks.refused.NO_OPENING':
+      'Ngày đó không còn bút toán đầu kỳ, và trước đó chưa có gì được ghi sổ.',
+    'oldBooks.refused.CODES_CHANGED':
+      'Khi nhập đầu kỳ, số dư đã được chuyển sang mã tài khoản khác, và thông tin chuyển đi đâu không còn được lưu. Kết quả sẽ sai.',
     'tb.unbalanced':
       'Bảng cân đối không cân. Hãy báo cho nhóm phát triển; sổ sách cần được kiểm tra.',
     'ledger.title': 'Sổ chi tiết',

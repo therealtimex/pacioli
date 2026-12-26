@@ -10,6 +10,8 @@
  * StateBlock, a period with nothing posted said in words. Six figure
  * columns: a table at every width that scrolls in its box below 640 px,
  * its account column staying in view (`tbl-statement tbl-sticky`).
+ *
+ * Issue 309: under it, comparisons with the old books (OldBooksSection).
  */
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
@@ -30,6 +32,7 @@ import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
+import OldBooksSection from '../components/OldBooksSection.vue';
 import StatementBar from '../components/StatementBar.vue';
 
 const route = useRoute();
@@ -193,6 +196,7 @@ watch([period, format], () => void tb.load());
         </table>
       </Card>
     </StateBlock>
+    <OldBooksSection />
   </main>
 </template>
 

@@ -2310,6 +2310,145 @@ export default language({
     'tb.col.period': 'In the period',
     'tb.col.closing': 'Closing',
     'tb.empty': 'No postings in this period.',
+    // Issue 309: comparisons with the old trial balance (Trial balance).
+    'oldBooks.title':
+      'Compare with old books',
+    'oldBooks.none':
+      'No comparison yet.',
+    'oldBooks.noneHelp':
+      'Moved from other software? Give your agent the old trial balance and ask it to compare the opening balances.',
+    'oldBooks.meta':
+      'Opening balances on {day}. Compared {when} by {who}',
+    'oldBooks.outcome.MATCHES':
+      'The accounts match',
+    'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':
+      'They match, apart from rounding',
+    'oldBooks.outcome.DOES_NOT_MATCH':
+      'They don’t match yet',
+    'oldBooks.summary.MATCHES':
+      'The accounts match the file {file} for the opening balances on {day}, compared on {compared}.',
+    'oldBooks.summary.MATCHES_APART_FROM_ROUNDING':
+      'The accounts match the file {file} for the opening balances on {day}, compared on {compared}. The import rounded the amounts below; that explains all of the difference.',
+    'oldBooks.summary.DOES_NOT_MATCH':
+      'The accounts don’t match the file {file} yet: opening balances on {day}, compared on {compared}. Pacioli doesn’t know the cause of a difference; look at each one with your accountant.',
+    'oldBooks.stale':
+      'The books have changed since: {what}. Compare again for the result as it is now.',
+    'oldBooks.changed.posted':
+      'something was posted',
+    'oldBooks.changed.cancelled':
+      'something was cancelled',
+    'oldBooks.changed.accounts':
+      'accounts were changed',
+    'oldBooks.changed.other':
+      'other changes',
+    'oldBooks.again':
+      'Compare again',
+    'oldBooks.againOf':
+      'Compare {file} again',
+    'oldBooks.open':
+      'Show',
+    'oldBooks.openOf':
+      'Show {file}',
+    'oldBooks.all':
+      'Show all {n}',
+    'oldBooks.said':
+      'Compared again: {result}',
+    'oldBooks.more':
+      'And {n} more',
+    'oldBooks.problems':
+      'What is wrong in the file',
+    'oldBooks.problem.unreadable':
+      'Row {row}, account {code}: an amount can’t be read',
+    'oldBooks.problem.twice':
+      'Account {code} is listed more than once (rows {rows})',
+    'oldBooks.problem.row':
+      'Row {row}, account {code}: the closing balance is {amount} off from opening and movements',
+    'oldBooks.problem.parent':
+      'Account {code}, {part}: {amount} off from the sum of its sub-accounts',
+    'oldBooks.problem.moreDebit':
+      'A row may be missing. The file, {part}: {amount} more debit than credit',
+    'oldBooks.problem.moreCredit':
+      'A row may be missing. The file, {part}: {amount} more credit than debit',
+    'oldBooks.problem.leftOut':
+      'Row {row} has amounts and no account: {text}',
+    'oldBooks.part.opening':
+      'opening',
+    'oldBooks.part.period':
+      'movements',
+    'oldBooks.part.closing':
+      'closing',
+    'oldBooks.differences':
+      'Differences, the largest first',
+    'oldBooks.rounded':
+      'Rounded by the import',
+    'oldBooks.col.old':
+      'Old books',
+    'oldBooks.col.difference':
+      'Difference',
+    'oldBooks.notThere':
+      'not there',
+    'oldBooks.within':
+      'Account {code} as a whole agrees',
+    'oldBooks.note.reversed':
+      'Debit and credit are the other way round in this file.',
+    'oldBooks.note.notClosed':
+      'Revenue, cost or result accounts still have a balance in the file ({codes}). Close the year in the old books first, then export it again.',
+    'oldBooks.note.drafts':
+      'Another opening entry is still a draft and doesn’t count here: {names}.',
+    'oldBooks.note.before':
+      'Posted in Pacioli before {day}: {n} ledger rows, the first on {first}. They count in its balances here.',
+    'oldBooks.note.yearResult':
+      'Last year’s result, {amount}, was moved from 4212 to 4211. 421 agrees.',
+    'oldBooks.note.otherCode':
+      '{from} is on {to} in Pacioli.',
+    'oldBooks.note.otherCodePart':
+      '{amount} of {from} is on {to} in Pacioli.',
+    'oldBooks.note.bothSides':
+      '{code}: the old books have {debit} debit and {credit} credit. Pacioli has only the difference between them, not that split.',
+    'oldBooks.note.foreignRight':
+      '{code}: {pacioli} agrees.',
+    'oldBooks.note.foreignOff':
+      '{code}: {old} in the old books, {pacioli} in Pacioli.',
+    'oldBooks.note.foreignNot':
+      '{code}: the {currency} balance wasn’t compared, because it wasn’t given.',
+    'oldBooks.note.fileRounding':
+      'Some totals in the file are slightly off from the old books’ own rounding.',
+    'oldBooks.note.midYear':
+      'These books start in the middle of a financial year. Revenue and costs from before aren’t in Pacioli, so its results and tax returns for that year aren’t complete.',
+    'oldBooks.notProven':
+      'What this doesn’t show',
+    'oldBooks.notProven.oldBooks':
+      'That the old books were right, or that the file is their last state: export it after the last entry and the year-end close',
+    'oldBooks.notProven.parties':
+      'What each customer, supplier or employee owes or is owed, and advances',
+    'oldBooks.notProven.openInvoices':
+      'Which invoices are still open',
+    'oldBooks.notProven.stockAndAssets':
+      'Goods by item and quantity, fixed assets, and prepaid costs still to be spread',
+    'oldBooks.notProven.loans':
+      'Loans by lender and due date',
+    'oldBooks.notProven.foreign':
+      'Amounts in foreign currency that weren’t given',
+    'oldBooks.notProven.bankAndReturns':
+      'The bank’s statement, and the tax returns you filed, with losses carried forward',
+    'oldBooks.file':
+      'The file',
+    'oldBooks.fileTotals':
+      'If you have the old paper, check these totals. Closing balances: debit {debit}, credit {credit}',
+    'oldBooks.heading':
+      'Its title: {text}',
+    'oldBooks.givenBy':
+      'Given by {who}',
+    'oldBooks.fingerprint':
+      'Fingerprint (SHA-256): {sha}',
+    'oldBooks.refused.FILE_MISSING':
+      '{file} isn’t in the company’s folder any more, or was changed there. Ask your agent to give it again and compare.',
+    'oldBooks.refused.OPENING_NOT_POSTED':
+      'The opening entry is still a draft. Compare once it is approved and posted.',
+    'oldBooks.refused.NO_OPENING':
+      'There is no opening entry on that day any more, and nothing is posted before it.',
+    'oldBooks.refused.CODES_CHANGED':
+      'The opening put balances under other account codes, and what went where isn’t kept any more. The result would be wrong.',
     'tb.unbalanced':
       'The trial balance does not balance. Tell the developers; the books need checking.',
     'ledger.title': 'Ledger',

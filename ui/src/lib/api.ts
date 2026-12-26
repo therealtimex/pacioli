@@ -2039,6 +2039,22 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
 
     /**
+     * Issue 309: a comparison with the old trial balance made again, with its
+     * own file; the owner's or a named approver's. Changes nothing in the
+     * books.
+     */
+    oldBooksAgain: (
+      token: string,
+      body: { comparison: string; approverId: string; approverKind: 'human' }
+    ) =>
+      call<{ comparison: string }>(
+        token,
+        'POST',
+        'api/approvals/old-books-again',
+        body
+      ),
+
+    /**
      * Issue 237 round 3: dismiss a control finding of a period, or take the
      * dismissal back; the owner or a named approver (in their sign-in's
      * name). Recorded once, never changed; posts nothing.
