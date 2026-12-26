@@ -438,9 +438,7 @@ function billFinding(group: Bill[], strength: Strength): Finding {
 /** Every duplicate-bill group among `bills`: exact first, then likely. */
 function billFindings(bills: Bill[]): Finding[] {
   const byKey = new Map<string, number[]>();
-  bills.forEach((b, i) =>
-    b.keys.forEach((k) => addTo(byKey, k.key, i))
-  );
+  bills.forEach((b, i) => b.keys.forEach((k) => addTo(byKey, k.key, i)));
   const isLive = (i: number) =>
     !['cancelled', 'returned'].includes(billState(bills[i]));
   const exactJoins: [number, number][] = [];

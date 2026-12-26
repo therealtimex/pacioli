@@ -135,6 +135,9 @@ test('the drafter’s year: none, one, the same day, over a year ago, tomorrow',
   t.ok(isNew(await same(t, a, 'one dated tomorrow')), 'a later one');
   await posted('ann', '2026-06-09');
   t.notOk(isNew(await same(t, a, 'one the day before')), 'seen before');
+  // Their newest is over a year old by then, the one made before it isn't.
+  const next = await draft('ann', '2027-06-20');
+  t.notOk(isNew(await same(t, next, 'made out of order')), 'seen before');
   const far = await draft('first', '2027-01-10');
   t.notOk(isNew(await same(t, far, '365 days')), 'still in the year');
   const over = await draft('first', '2027-01-11');
