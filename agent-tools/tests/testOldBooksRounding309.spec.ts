@@ -23,19 +23,23 @@ import { setSourcesDir } from '../sources/store';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-rounding-'));
 const DAY = '2027-01-01';
 let seq = 0;
-const VOUCHERS = [
-  ['05/01/2027', 'PC-001', '6422', '3388', '1000000.4'],
-  ['06/01/2027', 'PC-002', '6422', '3388', '1000000.4'],
+const vouchersOf = (amount: string) => [
+  ['05/01/2027', 'PC-001', '6422', '3388', amount],
+  ['06/01/2027', 'PC-002', '6422', '3388', amount],
   ['07/01/2027', 'PC-003', '6422', '1111', '500'],
 ];
 /** Each line twice, once from each side, as the old software prints it. */
-const JOURNAL = VOUCHERS.flatMap(([day, no, debit, credit, amount]) => {
-  const head = [day, no, day, '', `Chứng từ ${no}`, 'v', '', ''];
-  return [
-    [...head, debit, credit, amount, ''].join(','),
-    [...head, credit, debit, '', amount].join(','),
-  ];
-}).join('\n');
+const journalOf = (each: string) =>
+  vouchersOf(each)
+    .flatMap(([day, no, debit, credit, amount]) => {
+      const head = [day, no, day, '', `Chứng từ ${no}`, 'v', '', ''];
+      return [
+        [...head, debit, credit, amount, ''].join(','),
+        [...head, credit, debit, '', amount].join(','),
+      ];
+    })
+    .join('\n');
+const JOURNAL = journalOf('1000000.4');
 /** Costs on 6422 and what is owed on 3388, as the old software prints them. */
 const sheet = (cost: string, owed: string, cash = '4500') =>
   [
@@ -45,7 +49,7 @@ const sheet = (cost: string, owed: string, cash = '4500') =>
     `6422,Chi phí QLDN,,,${cost},,${cost},`,
   ].join('\n');
 
-async function company(posted: number) {
+async function company(posted: number, each = '1000000.4') {
   const fyo: Fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: 'Làm Tròn Mẫu (synthetic)',
@@ -71,7 +75,7 @@ async function company(posted: number) {
   });
   const { documents } = await write('import_journal', {
     layout: 'nkc',
-    content: JOURNAL,
+    content: journalOf(each),
   });
   for (const { name } of [drafts[0], ...documents.slice(0, posted)])
     await ((await fyo.doc.getDoc('JournalEntry', name)) as any).submit();
@@ -265,6 +269,24 @@ test('309 rounding: the month after, and the way on', async (t) => {
   t.equal(both.roundedBefore, null);
   const start = await compare(sheet('2000501', '2000001'), null);
   t.equal(start.roundedBefore, null, 'nothing is before the first day');
+  await fyo.close();
+});
+
+test('309 rounding: the same amount in both is no difference', async (t) => {
+  // Rounded by the import to 2,000,500, and by the old software too.
+  const { fyo, compare } = await company(3, '1000000.2');
+  for (const journal of [null, journalOf('1000000.2')]) {
+    const c = await compare(sheet('2000500', '2000000'), journal);
+    t.equal(c.outcome, 'MATCHES', journal ? 'with the journal' : 'without it');
+    t.deepEqual(partsIn(c), []);
+  }
+  const off = await compare(sheet('2000501', '2000000'), null);
+  t.equal(off.outcome, 'DOES_NOT_MATCH');
+  t.deepEqual(
+    partsIn(off).map((p) => p.split(':')[0]),
+    ['6422 closing', '6422 debit'],
+    'only the account that differs'
+  );
   await fyo.close();
 });
 

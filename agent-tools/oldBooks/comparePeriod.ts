@@ -173,7 +173,10 @@ export function comparePeriod({
   const asFiled = figuresOf(base, []);
   const isRight = (f: Figures, g: MoveGroup) =>
     g.codes.every((c) =>
-      MEASURES.every((m) => f.sides[m].line(c).rest === ZERO)
+      MEASURES.every((m) => {
+        const { by, rest } = f.sides[m].line(c);
+        return by === ZERO || rest === ZERO;
+      })
     );
   const isStillOld = (m: Move) =>
     stillToMove(m, asFiled) !== ZERO ||
@@ -238,7 +241,8 @@ export function comparePeriod({
     const its = Object.fromEntries(
       MEASURES.map((m) => {
         const l = of(m);
-        return [m, l && (l.by !== ZERO || l.rounding !== ZERO) ? l : null];
+        // The same amount in both is no difference, whatever an import rounded.
+        return [m, l && l.by !== ZERO ? l : null];
       })
     ) as PeriodLine['figures'];
     const above = [code, ...comparedWith].map((c) => sides.closing.above(c));

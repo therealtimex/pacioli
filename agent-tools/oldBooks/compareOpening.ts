@@ -115,7 +115,8 @@ export function compareOpening({
   });
   let lines = codes
     .map(line)
-    .filter((l) => l.by !== ZERO || l.rounding !== ZERO);
+    // The same amount in both is no difference, whatever the import rounded.
+    .filter((l) => l.by !== ZERO);
 
   let yearResult: Units | null = null;
   const [last, now] = [LAST_YEAR, THIS_YEAR].map((c) =>

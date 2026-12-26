@@ -777,7 +777,7 @@ test('309: whose rounding it is, and what is left', async (t) => {
     'Rounded by the old software: −0.2',
   ]);
   t.ok(
-    page.text('old-books-notes').includes('To see it, compare from '),
+    page.text('old-books-notes').includes('To check, compare from '),
     'the way on'
   );
   const rest = page.text('old-books-rest');
