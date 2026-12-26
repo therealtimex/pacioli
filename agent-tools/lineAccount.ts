@@ -118,6 +118,11 @@ export async function lineAccountIssues(
       line.account = found.name;
       continue;
     }
+    // The item's own, named by its code: as if it were left to the item.
+    if (found.ok && found.name === usual) {
+      line.account = null;
+      continue;
+    }
     may ??= {
       assets: isBill ? await fixedAssetAccounts(fyo) : new Set(),
       prepaid: isBill ? await prepaidAccounts(fyo) : new Set(),

@@ -131,13 +131,34 @@ test('381: a bill on a fixed asset posts as the import’s, in both charts', asy
   }
 });
 
+test('381: the item’s own account by its code', async (t) => {
+  const c = await make('tt133', DEDUCTS);
+  const usual = c.acc('6422');
+  const accounts = (d: Any) => d.items.map((l: Any) => l.account);
+  const draft = await c.bill({ items: [line({ account: '2111' })] });
+  t.deepEqual(accounts(draft), [c.acc('2111')]);
+  const back = await c.write('update_draft_invoice', {
+    schemaName: PI,
+    name: draft.name,
+    party: 'NCC',
+    date: '2026-08-05',
+    items: [line({ account: '6422' })],
+  });
+  t.deepEqual(accounts(back), [usual], 'on an update');
+  t.equal(
+    await refusal(c.bill({ items: [line({ account: '6422' })] })),
+    null,
+    'on a new draft'
+  );
+});
+
 test('381: which accounts, and each refusal by its code', async (t) => {
   const c = await make('tt133', DEDUCTS);
   const tried = async (more: Any) => refusal(c.bill({ items: [line(more)] }));
   const at = (code: string) => [['items[0].account', code]];
   for (const account of ['2111', '2112', '217', '2412', c.acc('2413')])
     t.equal(await tried({ account }), null, account);
-  for (const account of ['6422', '153', '2141', '1331'])
+  for (const account of ['6421', '153', '2141', '1331'])
     t.deepEqual(
       await tried({ account }),
       at('LINE_ACCOUNT_NOT_ALLOWED'),
@@ -189,7 +210,7 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   const onVan = await c.bill({ items: [line({ account: van })] });
   t.deepEqual(onVan.fixedAssetLines.on1331, [TSCD], 'its VAT is an asset’s');
   const refused = await c
-    .bill({ items: [line({ account: '6422' })] })
+    .bill({ items: [line({ account: '6421' })] })
     .catch((e: Any) => e);
   t.deepEqual(refused.details.issues[0].allowed, ['fixedAsset', 'prepaid']);
   // One with a number of its own is what that says, also under 211.
