@@ -728,6 +728,20 @@ test('309 period: moved by the import, and by the same entry in both', (t) => {
     t.deepEqual(rests(r.differences), differences, 'shown as they are');
     t.deepEqual(r.movedTwice, said, 'and why, where it is sure');
   }
+  // Only Pacioli has the entry: that is a difference of this period.
+  const alone = compare(
+    { 1111: CASH, 4211: [0, 0, 0], 4212: [-500, 0, 0] },
+    { 1111: CASH, 4211: [-500, 0, 500], 4212: [0, 500, 0] },
+    { moves: RESULT_MOVED }
+  );
+  t.deepEqual(alone.movedTwice, [], 'the old books don’t have it');
+  t.equal(alone.outcome, 'DOES_NOT_MATCH');
+  t.deepEqual(rests(alone.differences), ['4211 debit 500 credit 500']);
+  t.deepEqual(
+    alone.together[0].atEnd,
+    [{ from: '4212', to: '4211', amount: u(-1000) }],
+    'and the codes are apart at the end'
+  );
   // Both sides are used for something else: the import's move still counts.
   const year = compare(
     { 1111: [500, 0, 500], 4212: [-500, 500, 0], 4211: [0, 0, 0] },
