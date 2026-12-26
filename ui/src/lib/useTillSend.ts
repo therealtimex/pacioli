@@ -133,6 +133,8 @@ function heldPointsReturn(err: ApiError): string | null {
       ? d.overSale
         ? 'till.held.overKeyReplaced'
         : 'till.held.keyReplaced'
+      : typeof d.leavesLocked === 'string'
+      ? 'till.held.discardLeavesLocked'
       : ended
       ? 'till.held.discardKeyReplaced'
       : 'till.held.discard';
@@ -155,7 +157,11 @@ function heldPointsReturn(err: ApiError): string | null {
         ),
       }
     ),
-    t(step, { invoice: invoice as string, first: String(first ?? '') }),
+    t(step, {
+      invoice: invoice as string,
+      first: String(first ?? ''),
+      other: String(d.leavesLocked ?? ''),
+    }),
   ].join(' ');
 }
 

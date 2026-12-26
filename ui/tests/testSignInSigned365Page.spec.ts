@@ -342,6 +342,24 @@ test('365 page: an approval given with one', async (t) => {
     t.equal(page.text('lapsed-again'), 'Then approval is asked for again.');
     page.unmount();
   }
+  // Issue 192: of a till's batch, revoking opens nothing, so it isn't named.
+  const ofTill = await mount('components/LapsedNote.vue', null, {
+    props: {
+      batch: true,
+      again: 'till',
+      tillSession: 'TILL-1',
+      lapsed: {
+        at: null,
+        code,
+        by: null,
+        message: null,
+        discarded: { schemaName: 'SalesInvoice', name: 'SINV-1' },
+      },
+    },
+  });
+  t.match(ofTill.text('lapsed-unverified'), /page says whether the session/);
+  t.doesNotMatch(ofTill.text('lapsed-unverified'), /revoke/);
+  ofTill.unmount();
   const again = async (who: string) => {
     const page = await mount('components/LapsedNote.vue', null, {
       props: {

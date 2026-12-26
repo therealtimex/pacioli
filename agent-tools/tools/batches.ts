@@ -48,6 +48,7 @@ import { collectingPaid, groupPaid } from '../till/salePriced';
 import type { PricePaid } from '../till/salePriced';
 import {
   APPROVER_SIGN_IN_UNVERIFIED,
+  forTillSession,
   keepUnverifiedLapse,
   lapseNow,
 } from '../signInEnd';
@@ -345,12 +346,18 @@ export async function postApprovedBatch(
   if (lapse?.code === APPROVER_SIGN_IN_UNVERIFIED) {
     const [of] = await getBatchItems(fyo, batch.id);
     if (of) await keepUnverifiedLapse(fyo, batch, of);
-    throw new AgentToolError('APPROVAL_REQUIRED', String(lapse.message), {
-      field: 'batchId',
-      batchId: batch.id,
-      lapsed: true,
-      lapseCode: lapse.code,
-    });
+    // Issue 192: of a till session, its page says what can be done.
+    const words = String(lapse.message);
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      batch.till ? forTillSession(words) : words,
+      {
+        field: 'batchId',
+        batchId: batch.id,
+        lapsed: true,
+        lapseCode: lapse.code,
+      }
+    );
   }
   if (lapse) {
     throw new AgentToolError(

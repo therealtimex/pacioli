@@ -47,6 +47,7 @@ import {
   closingWayOut,
   discardCovers,
   recordLapses,
+  onlyUnchecked,
   wayToFree,
 } from '../lapse';
 import {
@@ -214,10 +215,9 @@ export const discardDraft: WriteTool = {
         'DRAFT_IN_APPROVAL',
         way
           ? way.words
-          : `${schemaName} ${name} is in ${named}, which would post it as it is. Nothing was deleted. ${wayToFree(
-              open,
-              { schemaName, name }
-            )}`,
+          : `${schemaName} ${name} is in ${named}${
+              onlyUnchecked(open) ? '' : ', which would post it as it is'
+            }. Nothing was deleted. ${wayToFree(open, { schemaName, name })}`,
         {
           approvals: open.approvals,
           batches: open.batches,

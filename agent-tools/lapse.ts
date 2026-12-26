@@ -4,7 +4,8 @@
  *
  * An approval or batch covers a draft only while it can still post it:
  * pending, or approved, unused, not lapsed, and holding the draft's current
- * content. Then:
+ * content. Issue 408: one that today's approver key can't check covers it too,
+ * though it posts nothing. Then:
  * - **stale** (the content differs): it can never post the draft, so it
  *   doesn't block the discard;
  * - **current, and a submit under it was refused** by a core or tool rule
@@ -26,17 +27,26 @@ import {
   recordApprovalEvent,
   refusalOf,
 } from './approvalEvents';
-import type { ApprovalAction } from './approvals';
+import type {
+  ApprovalAction,
+  ApprovalRecord,
+  SignatureCheck,
+} from './approvals';
 import {
   approvalContent,
+  approvalSignatureCheck,
   contentMatches,
+  getApproval,
   listApprovalRecords,
   loadProjected,
+  uncheckable,
 } from './approvals';
+import type { BatchRecord } from './batches';
 import {
   AGENT_APPROVAL_BATCH_ITEM,
   CANT_POST,
   batchItemStates,
+  batchSignatureCheck,
   getBatch,
   getBatchItem,
   getBatchItems,
@@ -66,9 +76,12 @@ import {
 } from './postingPreview';
 import { currentOrigin, originOf } from './selfApproval';
 import {
+  APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   keepUnverifiedLapse,
+  keyOf,
   lapseNow,
+  signInEndOf,
 } from './signInEnd';
 
 /** The draft's submit content as it would post now, or null if it can't. */
@@ -102,11 +115,15 @@ function takenBackRead(fyo: Fyo, schemaName: string, name: string) {
 /**
  * The approval or batch under which a submit of the draft would post now
  * (approved, unused, not lapsed, current content, this posting's origin).
+ * `unverifiedToo` (issue 408): also one whose approver's sign-in the owner's
+ * key hasn't signed. It posts nothing, but it holds the draft, so a refusal is
+ * written down for it as for the owner's own.
  */
 export async function coverOf(
   fyo: Fyo,
   schemaName: string,
-  name: string
+  name: string,
+  unverifiedToo = false
 ): Promise<{
   id: string;
   kind: 'approval' | 'batch';
@@ -116,6 +133,12 @@ export async function coverOf(
   const content = await currentContent(fyo, schemaName, name);
   if (!content) return null;
   const origin = currentOrigin();
+  const ended = async (a: ApprovalRecord | BatchRecord) => {
+    const lapse = await lapseNow(fyo, a);
+    return (
+      !!lapse && !(unverifiedToo && lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
+    );
+  };
   // Issue 383: one that a later rejection took back would post nothing.
   const takenBack = takenBackRead(fyo, schemaName, name);
   for (const a of await listApprovalRecords(fyo, {
@@ -125,7 +148,7 @@ export async function coverOf(
   })) {
     if (a.status !== 'approved' || a.consumedAt) continue;
     if (originOf(a) !== origin || !contentMatches(a, content)) continue;
-    if (await lapseNow(fyo, a)) continue;
+    if (await ended(a)) continue;
     if (await takenBack(a)) continue;
     return { id: a.id, kind: 'approval', snapshot: a.snapshot };
   }
@@ -143,7 +166,7 @@ export async function coverOf(
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
       continue;
-    if (await lapseNow(fyo, batch)) continue;
+    if (await ended(batch)) continue;
     if (await takenBack(batchDecision(batch, item))) continue;
     return { id: batch.id, kind: 'batch', snapshot: item.snapshot };
   }
@@ -171,8 +194,11 @@ export async function recordSubmitRefusal(
   if (!(await fyo.db.exists(schemaName, name))) return;
   const submitted = await fyo.db.get(schemaName, name, ['submitted']);
   if (submitted?.submitted) return;
-  const cover = await coverOf(fyo, schemaName, name);
-  if (!cover) return;
+  // Issue 192: a till's sale or return stays locked by an approval that posts
+  // nothing. A refusal made under it would let go of it, so it isn't written.
+  const till = schemaName === 'SalesInvoice' && !!doc.tillSession;
+  const cover = await coverOf(fyo, schemaName, name, !till);
+  if (!cover || (till && !(await checksNow(fyo, cover)))) return;
   await recordApprovalEvent(fyo, {
     approval: cover.id,
     kind: 'submitRefused',
@@ -183,6 +209,21 @@ export async function recordSubmitRefusal(
     agentId: by.agentId ?? null,
     callKey: by.key ?? null,
   });
+}
+
+/** Whether today's approver key can check this approval or batch. */
+async function checksNow(
+  fyo: Fyo,
+  { id, kind }: { id: string; kind: 'approval' | 'batch' }
+): Promise<boolean> {
+  const key = keyOf(fyo);
+  if (!key) return false;
+  if (kind === 'batch') {
+    const batch = await getBatch(fyo, id);
+    return !!batch && !uncheckable(batchSignatureCheck(key, batch));
+  }
+  const approval = await getApproval(fyo, id);
+  return !!approval && !uncheckable(approvalSignatureCheck(key, approval));
 }
 
 /** Issue 365: every approval of it that lapsed so is written down as lapsed. */
@@ -200,16 +241,23 @@ async function keepUnverified(fyo: Fyo, schemaName: string, name: string) {
   }
 }
 
+/** Issue 408: approved, and today's approver key can't check it. */
+interface Unchecked {
+  unchecked?: true;
+  /** By a named approver: who, as the owner can revoke their sign-in. */
+  signIn?: string;
+}
+
 export interface DiscardCovers {
   /** What still blocks the discard. */
-  approvals: { id: string; action: string; status: string }[];
-  batches: {
+  approvals: ({ id: string; action: string; status: string } & Unchecked)[];
+  batches: ({
     id: string;
     status: string;
     item: string;
     /** The batch holds nothing else. */
     alone: boolean;
-  }[];
+  } & Unchecked)[];
   /**
    * Approved and current, but a submit under it was refused, or (agent
    * r216, `closing`) it's a year-end closing draft posting would refuse
@@ -254,6 +302,43 @@ async function closingRefusal(
 const aloneIn = async (fyo: Fyo, batch: string) =>
   (await fyo.db.count(AGENT_APPROVAL_BATCH_ITEM, { filters: { batch } })) === 1;
 
+/**
+ * Whether its lapse lets go of the draft. Issue 408: not when today's key
+ * can't check it. A named approver's then reads lapsed, where the owner's
+ * reads unverifiable: both post nothing, and both hold the draft. The owner
+ * ends it by revoking the sign-in. Without any approver key (`check` null)
+ * nothing can be checked, so it holds as well.
+ */
+async function freedByLapse(
+  fyo: Fyo,
+  a: ApprovalRecord | BatchRecord,
+  check: SignatureCheck | null
+): Promise<boolean> {
+  const lapse = await lapseNow(fyo, a);
+  if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return !!lapse;
+  // Today's key can check it: it's the sign-in that doesn't count (365).
+  if (check !== null && !uncheckable(check)) return true;
+  const end = await signInEndOf(fyo, a.approverCredential);
+  return end?.code === APPROVER_REVOKED;
+}
+
+async function uncheckedOf(
+  fyo: Fyo,
+  a: ApprovalRecord | BatchRecord,
+  check: SignatureCheck | null
+): Promise<Unchecked> {
+  if (!uncheckable(check)) return {};
+  const end = await signInEndOf(fyo, a.approverCredential);
+  return { unchecked: true, ...(end ? { signIn: String(a.approverId) } : {}) };
+}
+
+/** Whether nothing that holds the draft can post it, as today's key is. */
+export const onlyUnchecked = ({
+  approvals,
+  batches,
+}: Pick<DiscardCovers, 'approvals' | 'batches'>): boolean =>
+  [...approvals, ...batches].every((a) => a.unchecked);
+
 /** The approvals and batches that would still post this draft. */
 export async function discardCovers(
   fyo: Fyo,
@@ -265,6 +350,7 @@ export async function discardCovers(
   // Issue 383: what a later rejection took back can't post the draft, so it
   // doesn't hold it. Nor does it lapse: a batch's others keep their approval.
   const takenBack = takenBackRead(fyo, schemaName, name);
+  const key = keyOf(fyo);
 
   for (const a of await listApprovalRecords(fyo, { schemaName, name })) {
     if (a.status === 'pending') {
@@ -272,7 +358,8 @@ export async function discardCovers(
       continue;
     }
     if (a.status !== 'approved' || a.consumedAt) continue;
-    if (await lapseNow(fyo, a)) continue;
+    const check = key ? approvalSignatureCheck(key, a) : null;
+    if (await freedByLapse(fyo, a, check)) continue;
     if (await takenBack(a)) continue;
     // Stale: it can never post this draft.
     const content =
@@ -297,7 +384,12 @@ export async function discardCovers(
         closing: true,
       });
     } else {
-      out.approvals.push({ id: a.id, action: a.action, status: a.status });
+      out.approvals.push({
+        id: a.id,
+        action: a.action,
+        status: a.status,
+        ...(await uncheckedOf(fyo, a, check)),
+      });
     }
   }
 
@@ -319,7 +411,8 @@ export async function discardCovers(
       continue;
     }
     if (batch.status !== 'approved') continue;
-    if (await lapseNow(fyo, batch)) continue;
+    const check = key ? batchSignatureCheck(key, batch) : null;
+    if (await freedByLapse(fyo, batch, check)) continue;
     const item = await getBatchItem(fyo, i.name);
     if (item && (await takenBack(batchDecision(batch, item)))) continue;
     if (await blockedBatch(fyo, batch)) continue;
@@ -363,6 +456,7 @@ export async function discardCovers(
         status: batch.status,
         item: i.name,
         alone: await aloneIn(fyo, batch.id),
+        ...(await uncheckedOf(fyo, batch, check)),
       });
     }
     // Moved and never refused: it can't post as approved, so it doesn't
@@ -392,6 +486,19 @@ export function wayToFree(
         : ''
     }`;
   const document = `schemaName: "${schemaName}", name: "${name}"`;
+  if (onlyUnchecked({ approvals, batches })) {
+    const ids = all.map((a) => a.id).join(' and ');
+    const people = [...new Set(all.map((a) => a.signIn))];
+    return `The key in use now can't check ${ids}, so nothing posts under ${
+      all.length > 1 ? 'them' : 'it'
+    }, but the draft stays held. Ask for its approval again (request_approval { ${document} }), and the owner decides: approved, it posts; rejected, it can be discarded. If that is refused because its period is closed, submit it instead (submit_document): that is refused too, and then it can be discarded.${
+      people.every(Boolean)
+        ? ` Or the owner revokes the sign-in of ${people.join(
+            ' and '
+          )} in Settings: then it can be discarded too, but nothing else that they approved and that isn't posted yet will post either.`
+        : ''
+    }`;
+  }
   const ask = !approvals.length
     ? `for this draft alone (request_approval { ${document} })`
     : batches.some((b) => b.alone)
@@ -458,6 +565,7 @@ export async function closingWayOut(
   if (
     open.approvals.length === 1 &&
     !open.batches.length &&
+    !onlyUnchecked(open) &&
     (await vnCloseDrafts(doc))
   )
     // Q2: post it, don't ask (the owner approved exactly this). Only

@@ -6438,6 +6438,8 @@ export default language({
       'Lô này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt lô.',
     'lapsed.unverified':
       'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
+    'lapsed.unverifiedTill':
+      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':
@@ -11468,6 +11470,8 @@ export default language({
       'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.outsideOver':
       'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này. Sau đó hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi. Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.discardLeavesLocked':
+      'Mã người duyệt hiện dùng không kiểm tra được phê duyệt của ca này, nên không có gì được ghi sổ theo phê duyệt đó. Hủy bỏ {invoice} sẽ chấm dứt hẳn phê duyệt này, nhưng không mở khóa {other}: chứng từ đó không thể hủy bỏ. Vì vậy hiện chưa thể hoàn tất ca này.',
     'till.held.discardKeyReplaced':
       'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên không có gì được ghi sổ theo phê duyệt đó. Hủy bỏ {invoice} sẽ chấm dứt hẳn phê duyệt này, kể cả khi dùng lại mã cũ. Sau đó hãy yêu cầu phê duyệt lại: phần còn lại cần phê duyệt mới.',
     'till.held.discarded':
@@ -11497,6 +11501,8 @@ export default language({
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.held.bodyApproved':
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
+    'till.held.bodyLeavesLocked':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt hẳn phê duyệt của ca, kể cả khi dùng lại mã cũ. Việc này không mở khóa {other}, nên hiện chưa thể hoàn tất ca này. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.held.bodyKeyReplaced':
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt hẳn phê duyệt của ca, kể cả khi dùng lại mã cũ: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':

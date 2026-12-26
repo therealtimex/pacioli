@@ -1281,22 +1281,23 @@ async function refuseHeldPointsReturn(
   s: { status: string; batch: string | null }
 ) {
   const held = await heldPointsReturns(fyo, session);
+  const all = held.length
+    ? inOrder(held, await heldTaxSales(fyo, session))
+    : held;
   for (const r of held) {
     const name = r.invoice;
     const {
       step: way,
       first,
       keyReplaced,
-    } = await heldWayOut(
-      fyo,
-      s,
-      name,
-      held
-    );
+      leavesLocked,
+    } = await heldWayOut(fyo, s, name, all);
     const step = {
       reject: `Reject the session's batch, discard ${name}, then close again.`,
       post: `Post the approved batch: it stops at ${name}. Then discard ${name}, and close again for a new approval.`,
-      discard: keyReplaced
+      discard: leavesLocked
+        ? `The key in use now can't check this session's approval, so it posts nothing. Discarding ${name} ends it, for good, but doesn't open ${leavesLocked}: that can't be discarded, so this session can't be finished yet.`
+        : keyReplaced
         ? `The session was approved with an approver key that has been replaced since, so that approval posts nothing. Discard ${name}: that ends it, for good. Then close again for a new approval.`
         : `Discard ${name}, then close.`,
       after: `Discard ${String(first)} first, then ${name}, and close again.`,
@@ -1324,6 +1325,7 @@ async function refuseHeldPointsReturn(
         step: way,
         ...(first ? { first } : {}),
         ...(keyReplaced ? { keyReplaced } : {}),
+        ...(leavesLocked ? { leavesLocked } : {}),
       }
     );
   }

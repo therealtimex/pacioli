@@ -49,7 +49,11 @@ import {
   SIGN_OFF_NOT_REQUIRED,
 } from 'models/posting/gate';
 import { lapseOf, recordApprovalEvent } from './approvalEvents';
-import { APPROVER_SIGN_IN_UNVERIFIED, UnverifiedLapse } from './signInEnd';
+import {
+  APPROVER_SIGN_IN_UNVERIFIED,
+  UnverifiedLapse,
+  forTillSession,
+} from './signInEnd';
 import {
   ApprovalAction,
   POSTABLE_SCHEMAS,
@@ -375,9 +379,9 @@ export const approvalsPostingGate: PostingGate = {
             'APPROVAL_REQUIRED',
             `${request.schemaName} ${
               request.name
-            } (till session ${session}) is in batch ${unverified.id}. ${String(
-              unverified.words
-            )} For a till session, the cashier then requests its batch again (closing).`,
+            } (till session ${session}) is in batch ${unverified.id}. ${forTillSession(
+              String(unverified.words)
+            )}`,
             {
               field: 'name',
               schemaName: request.schemaName,

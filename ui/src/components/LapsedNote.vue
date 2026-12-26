@@ -85,7 +85,7 @@ const doc = (d: { schemaName: string; name: string }) =>
     <!-- Issue 365: with a sign-in that the owner's key didn't sign. -->
     <template v-else-if="lapsed.code === 'APPROVER_SIGN_IN_UNVERIFIED'">
       <p data-test="lapsed-unverified">
-        {{ t('lapsed.unverified') }}
+        {{ t(tillSession ? 'lapsed.unverifiedTill' : 'lapsed.unverified') }}
         <router-link
           v-if="isOwnerSignIn()"
           :to="WHO_HAS_ONE"

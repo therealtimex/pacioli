@@ -18,6 +18,7 @@ import { makeCredential, revokeCredential } from '../../server/credentials';
 import { decideApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
+import { postUiBatch } from '../approverPost';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { outsideBooksOf, outsideBooksWords } from '../redeemedReturn';
@@ -910,50 +911,133 @@ test('a wrong return, approved with a key replaced since: no way out, and it say
   t.equal((await closeOnly(session)).status, 200, 'and the session closes');
 });
 
-test('365: the same where a named approver approved it; once revoked, it can go', async (t) => {
+/** Approved by a named approver; `run` gets what to do with the session. */
+async function approvedByAnn(
+  run: (x: {
+    session: string;
+    note: string;
+    batch: string;
+    revoke: () => Promise<unknown>;
+    step: () => Promise<unknown>;
+    discardUnder: (token: string) => Promise<Any>;
+  }) => Promise<void>
+) {
   const who = { approverId: 'Mai', approverKind: 'human', reason: 'made up' };
   const sale = await sell(4);
   const session = await open();
-  const wrong = await asBefore(() => giveBack(session, sale.name));
-  const made = await makeCredential(
+  const { note } = await asBefore(() => giveBack(session, sale.name));
+  const { credential } = await makeCredential(
     fyo,
-    { kind: 'approver', fullName: 'Ann Synthetic' },
+    { kind: 'approver', fullName: `Ann Synthetic ${++seq}` },
     who as Any
   );
+  let batch = '';
   await asBefore(async () => {
-    const { id } = (await closeOnly(session)).payload.batch;
+    batch = (await closeOnly(session)).payload.batch.id;
     await decideBatch(
       fyo,
-      id,
-      { ...who, decision: 'approve', approverId: 'Ann Synthetic' } as Any,
+      batch,
+      { ...who, decision: 'approve', approverId: credential.fullName } as Any,
       APPROVER_TOKEN,
-      made.credential.id
+      credential.id
     );
   });
-  const step = async () =>
-    (await held(session)).map((h: Any) => h.slice(0, 3))[0];
-  const newKey = `${APPROVER_TOKEN}-replaced`;
-  process.env.PACIOLI_APPROVER_TOKEN = newKey;
   try {
-    t.deepEqual(await step(), [wrong.note, 'keyReplaced', false], 'locked');
-    const no = (await handleTillRequest(
-      {
-        method: 'POST',
-        parts: [session, 'sales', wrong.note, 'discard'],
-        body: { idempotencyKey: key(), discardedBy: 'Mai', reason: 'wrong' },
-        headers: { authorization: `Bearer ${newKey}` },
-      },
-      { getFyo: () => fyo }
-    )) as Any;
-    t.equal(no.status, 409, 'it stays locked');
-    t.match(no.payload.error, /can't be finished yet/, 'and says so');
+    await run({
+      session,
+      note,
+      batch,
+      revoke: () => revokeCredential(fyo, credential.id, who as Any),
+      step: async () => (await held(session)).map((h: Any) => h.slice(0, 3))[0],
+      discardUnder: (token) =>
+        handleTillRequest(
+          {
+            method: 'POST',
+            parts: [session, 'sales', note, 'discard'],
+            body: { idempotencyKey: key(), discardedBy: 'Mai', reason: 'x' },
+            headers: { authorization: `Bearer ${token}` },
+          },
+          { getFyo: () => fyo }
+        ) as Promise<Any>,
+    });
   } finally {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   }
-  await revokeCredential(fyo, made.credential.id, who as Any);
-  t.deepEqual(await step(), [wrong.note, 'discard', true], 'revoked: as ever');
-  t.equal((await discard(session, wrong.note)).status, 200);
-  t.equal((await closeOnly(session)).status, 200, 'and the session closes');
+}
+const NEW_KEY = `${APPROVER_TOKEN}-replaced`;
+
+test('365: the same where a named approver approved it, revoked or not', async (t) => {
+  // Whether the lapse was written down (a post refused), and when the owner
+  // revoked the approver: under the new key, or before the key was replaced.
+  for (const [what, tried, before] of [
+    ['revoked under the new key', false, false],
+    ['revoked under it, the lapse written down', true, false],
+    ['revoked before the key was replaced', false, true],
+  ] as [string, boolean, boolean][])
+    await approvedByAnn(async (x) => {
+      const locked = async (when: string) => {
+        t.deepEqual(
+          await x.step(),
+          [x.note, 'keyReplaced', false],
+          `${what}, ${when}: locked`
+        );
+        const no = await x.discardUnder(NEW_KEY);
+        t.equal(no.status, 409, 'not discarded');
+        const closed = (await handleTillRequest(
+          {
+            method: 'POST',
+            parts: [x.session, 'close'],
+            body: {
+              idempotencyKey: key(),
+              closingCount: [{ denomination: '500000', count: 1 }],
+              closedBy: 'Mai',
+            },
+            headers: { authorization: `Bearer ${NEW_KEY}` },
+          },
+          { getFyo: () => fyo }
+        )) as Any;
+        t.equal(closed.status, 409, 'nor closed again');
+        for (const { payload } of [no, closed]) {
+          t.match(payload.error, /key in use now can't check/, 'it says why');
+          t.match(payload.error, /can't be finished yet/, 'and how it stands');
+          t.doesNotMatch(payload.error, /revok/i, 'and names no revoking');
+        }
+      };
+      if (before) await x.revoke();
+      process.env.PACIOLI_APPROVER_TOKEN = NEW_KEY;
+      if (tried) {
+        const r = await postUiBatch(fyo, x.batch, 'Mai').then(
+          (out: Any) => out.result.stoppedAt?.error,
+          (e: Any) => e
+        );
+        const words = String(r?.message ?? r);
+        t.match(words, /which the owner's key hasn't signed/, 'nothing posts');
+        t.doesNotMatch(words, /revoke/i, 'and it names no revoking');
+      }
+      if (!before) {
+        await locked('not revoked');
+        await x.revoke();
+      }
+      await locked('revoked');
+      process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+      t.deepEqual(
+        await x.step(),
+        [x.note, 'discard', true],
+        'the old key back: as ever'
+      );
+      t.equal((await x.discardUnder(APPROVER_TOKEN)).status, 200, 'discarded');
+      t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
+    });
+});
+
+test('365: revoked, and the key not replaced: it can go, as before', async (t) => {
+  await approvedByAnn(async (x) => {
+    t.deepEqual(await x.step(), [x.note, 'post', false], 'not yet');
+    await x.revoke();
+    t.deepEqual(await x.step(), [x.note, 'discard', true], 'revoked');
+    t.equal((await x.discardUnder(APPROVER_TOKEN)).status, 200, 'discarded');
+    t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
+  });
 });
 
 test('an earlier return gave too much: the rest, in one return, gives back what is left', async (t) => {

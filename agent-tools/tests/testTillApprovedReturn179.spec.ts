@@ -27,8 +27,9 @@ import { postUiBatch, requestFromUi } from '../approverPost';
 import { decideApproval, keyIdFor, requestApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { madeOnPurpose } from './refusedOnPurpose';
 import { approvalsPostingGate } from '../postingGate';
-import { makeCredential } from '../../server/credentials';
+import { makeCredential, revokeCredential } from '../../server/credentials';
 import { approvedEarlier } from './approvedEarlier';
 import { runAsApprover } from '../selfApproval';
 import { lapseOf } from '../approvalEvents';
@@ -1359,6 +1360,327 @@ for (const c of COUNTRIES) {
       named = null;
     }
   });
+
+  test(`${c.country}: the key replaced, then that approver revoked: such a return can still go (issue 192)`, async (t) => {
+    const who = {
+      approverId: 'Owner',
+      approverKind: 'human' as const,
+      reason: 'synthetic',
+    };
+    const { credential } = await makeCredential(
+      fyo,
+      { kind: 'approver', fullName: 'Bea Synthetic' },
+      who
+    );
+    named = { id: credential.id, fullName: 'Bea Synthetic' };
+    try {
+      await underNewKey(async ({ session, sale, ret, old }) => {
+        named = null;
+        await revokeCredential(fyo, credential.id, who);
+        const way = (await view(session)).heldPointsReturns[0];
+        t.deepEqual([way.step, way.canDiscard], ['discard', true], 'as before');
+        t.equal(
+          (await discard(session, sale))?.code,
+          'SESSION_LOCKED',
+          'any other draft stays locked'
+        );
+        t.equal(await discard(session, ret.name), null, 'discarded');
+        const { batch } = (await closeSession(
+          fyo,
+          session,
+          body((-ret.paid * c.k).toFixed(2))
+        )) as Any;
+        t.notEqual(batch.id, old, 'the session is asked for again');
+        await decideNow(batch.id);
+        await postUiBatch(fyo, batch.id, 'Dee');
+        t.equal(await posted(sale), 1, 'and the sale posts');
+      });
+    } finally {
+      named = null;
+    }
+  });
+
+  // Issue 192: the points return goes, by the Human's decision of 2026-12-16,
+  // and opens nothing else that today's key would hold. Whoever approved it.
+  if (c.country === 'Vietnam')
+    test('Vietnam: the key replaced: discarding such a return opens no other draft (issue 192)', async (t) => {
+      const tax = 'Own 10 on 1331';
+      const { wrongSideOf, wrongSidesOf } = wrongSide;
+      const model = Invoice.prototype as Any;
+      const { getReturnTakes, getReturnDoc } = model;
+      /** As before issues 192 and 261: neither draft was refused. */
+      const earlier = async <T>(work: () => Promise<T>): Promise<T> => {
+        Object.assign(wrongSide, {
+          wrongSideOf: () => Promise.resolve(null),
+          wrongSidesOf: () => Promise.resolve([]),
+        });
+        model.getReturnTakes = async () => [[]];
+        model.getReturnDoc = async function () {
+          const doc = await getReturnDoc.call(this);
+          for (const item of doc.items)
+            await item.set('itemDiscountPercent', 0);
+          return doc;
+        };
+        try {
+          return await work();
+        } finally {
+          Object.assign(wrongSide, { wrongSideOf, wrongSidesOf });
+          Object.assign(model, { getReturnTakes, getReturnDoc });
+        }
+      };
+      const owner = {
+        approverId: 'Owner',
+        approverKind: 'human' as const,
+        reason: 'synthetic',
+      };
+      for (const other of ['sale on a purchase tax', 'return of too much'])
+        for (const by of ['the owner', 'a named approver', 'one revoked']) {
+          const what = `${other}, approved by ${by}`;
+          const first = await open();
+          const source = await ring(first, SALES['partly in points']);
+          const cheap = await ring(first, {
+            item: 'Taxed Cup',
+            points: 0,
+            due: 198,
+            percent: 10,
+          });
+          await finish(t, first, 'the sales post');
+          const session = await open();
+          const ret = await oldReturn(session, source);
+          let bad: string;
+          let badPaid: number;
+          if (other.startsWith('sale')) {
+            bad = await ring(session, {
+              item: 'Taxed Cup',
+              points: 0,
+              due: 220,
+            });
+            badPaid = 220;
+            const [row] = await raw('SalesInvoiceItem', {
+              fields: ['name'],
+              filters: { parent: bad },
+            });
+            await fyo.db.update('SalesInvoiceItem', { name: row.name, tax });
+            fyo.doc.removeFromCache(SI, bad);
+          } else {
+            const { sale } = (await earlier(() =>
+              recordReturn(fyo, session, {
+                idempotencyKey: key('return'),
+                draftedBy: 'Dee',
+                returnAgainst: cheap,
+                lines: [{ item: 'Taxed Cup', quantity: 1 }],
+                refundMethod: 'Cash',
+              })
+            )) as Any;
+            bad = sale.invoice as string;
+            badPaid = -110;
+            cash -= 110;
+          }
+          let id = '';
+          if (by !== 'the owner') {
+            const fullName = `Cy ${key('name')}`;
+            const made = await makeCredential(
+              fyo,
+              { kind: 'approver', fullName },
+              owner
+            );
+            id = made.credential.id;
+            named = { id, fullName };
+          }
+          await earlier(() => approvedBefore(session)).finally(() => {
+            named = null;
+          });
+          const steps = async () => {
+            const v = await view(session);
+            return Object.fromEntries(
+              [...(v.heldPointsReturns ?? []), ...(v.heldTaxSales ?? [])].map(
+                (h: Any) => [h.invoice, h.leavesLocked ?? h.step]
+              )
+            );
+          };
+          process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+          try {
+            if (by === 'one revoked') await revokeCredential(fyo, id, owner);
+            t.deepEqual(
+              await steps(),
+              { [ret.name]: bad, [bad]: 'keyReplaced' },
+              `${what}: the page says before that it opens nothing else`
+            );
+            const told = await refusal(() =>
+              closeSession(fyo, session, body())
+            );
+            t.match(
+              String(told?.message),
+              /can't be finished yet/,
+              'the close too'
+            );
+            t.equal(await discard(session, ret.name), null, 'the return goes');
+            for (const after of ['after it', 'and again']) {
+              t.deepEqual(await steps(), { [bad]: 'keyReplaced' }, after);
+              const no = await discard(session, bad);
+              t.equal(no?.code, 'SESSION_LOCKED', 'the other stays');
+              t.match(String(no?.message), /can't be finished yet/, 'in words');
+              t.doesNotMatch(String(no?.message), /revok/i, 'without a way');
+            }
+          } finally {
+            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+          }
+          t.deepEqual(await steps(), { [bad]: 'discard' }, 'the old key back');
+          t.equal(await discard(session, bad), null, 'then it goes');
+          const short = (-(ret.paid - badPaid) * c.k).toFixed(2);
+          const closed = await refusal(() =>
+            closeSession(fyo, session, body(short))
+          );
+          t.equal(closed, null, `${what}: and the session closes`);
+          const [{ status: end }] = await raw('TillSession', {
+            fields: ['status'],
+            filters: { name: session },
+          });
+          t.notEqual(end, 'approved', 'the old approval is over');
+          if (end === 'closingRequested') {
+            const next = (await view(session)).batch as string;
+            await decide(next);
+            await posts(t, next, 'approved again, it posts');
+          }
+        }
+    });
+
+  // Posting stopped at one before the key was replaced: that let go of it, and
+  // of the one after it, as in v0.4.64.
+  if (c.country === 'Vietnam')
+    test('Vietnam: refused, and then the key replaced: the session ends (issue 192)', async (t) => {
+      const model = Invoice.prototype as Any;
+      const { getReturnTakes, getReturnDoc } = model;
+      const earlier = async <T>(work: () => Promise<T>): Promise<T> => {
+        model.getReturnTakes = async () => [[]];
+        model.getReturnDoc = async function () {
+          const doc = await getReturnDoc.call(this);
+          for (const item of doc.items)
+            await item.set('itemDiscountPercent', 0);
+          return doc;
+        };
+        try {
+          return await work();
+        } finally {
+          Object.assign(model, { getReturnTakes, getReturnDoc });
+        }
+      };
+      const owner = {
+        approverId: 'Owner',
+        approverKind: 'human' as const,
+        reason: 'synthetic',
+      };
+      for (const by of [
+        'the owner',
+        'a named approver',
+        'one revoked',
+        'one, and tried under the new key first',
+      ])
+        for (const before of [false, true]) {
+          const tried = by.startsWith('one, and tried');
+          if (tried && before) continue;
+          const what = `by ${by}, ${
+            before ? 'a points return first' : 'alone'
+          }`;
+          const first = await open();
+          const source = await ring(first, SALES['partly in points']);
+          const cheap = await ring(first, {
+            item: 'Taxed Cup',
+            points: 0,
+            due: 198,
+            percent: 10,
+          });
+          await finish(t, first, 'the sales post');
+          const session = await open();
+          const ret = before ? await oldReturn(session, source) : null;
+          const { sale } = (await earlier(() =>
+            recordReturn(fyo, session, {
+              idempotencyKey: key('return'),
+              draftedBy: 'Dee',
+              returnAgainst: cheap,
+              lines: [{ item: 'Taxed Cup', quantity: 1 }],
+              refundMethod: 'Cash',
+            })
+          )) as Any;
+          const bad = sale.invoice as string;
+          cash -= 110;
+          let id = '';
+          if (by !== 'the owner') {
+            const fullName = `Cy ${key('name')}`;
+            const made = await makeCredential(
+              fyo,
+              { kind: 'approver', fullName },
+              owner
+            );
+            id = made.credential.id;
+            named = { id, fullName };
+          }
+          const batch = await earlier(() => approvedBefore(session)).finally(
+            () => {
+              named = null;
+            }
+          );
+          // Tried under a new key first: that lets go of nothing.
+          if (tried || (!ret && by === 'the owner')) {
+            await madeOnPurpose(t, {
+              fyo,
+              name: bad,
+              batch,
+              newKey: `${TOKEN}-new`,
+              discard: () => discard(session, bad),
+              post: () => postUiBatch(fyo, batch, 'Dee'),
+            });
+            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+          }
+          // Tried, a named approver's lapse is written down (365).
+          if (tried) await revokeCredential(fyo, id, owner);
+          else await postUiBatch(fyo, batch, 'Dee');
+          const steps = async () => {
+            const v = await view(session);
+            return (v.heldPointsReturns ?? []).map((h: Any) => [
+              h.invoice,
+              h.step,
+              h.first ?? h.leavesLocked ?? null,
+            ]);
+          };
+          if (!tried) process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+          try {
+            if (by === 'one revoked') await revokeCredential(fyo, id, owner);
+            t.deepEqual(
+              await steps(),
+              ret
+                ? [
+                    [ret.name, 'discard', null],
+                    [bad, 'after', ret.name],
+                  ]
+                : [[bad, 'discard', null]],
+              `${what}: the page says so`
+            );
+            if (ret)
+              t.equal(await discard(session, ret.name), null, 'the first');
+            t.deepEqual(await steps(), [[bad, 'discard', null]], 'then it');
+            t.equal(await discard(session, bad), null, 'discarded');
+          } finally {
+            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+          }
+          const short = (-((ret?.paid ?? 0) + 110) * c.k).toFixed(2);
+          t.equal(
+            await refusal(() => closeSession(fyo, session, body(short))),
+            null,
+            `${what}: and the session closes`
+          );
+          const [{ status: end }] = await raw('TillSession', {
+            fields: ['status'],
+            filters: { name: session },
+          });
+          t.notEqual(end, 'approved', 'the old approval is over');
+          if (end === 'closingRequested') {
+            const next = (await view(session)).batch as string;
+            await decide(next);
+            await posts(t, next, 'approved again, it posts');
+          }
+        }
+    });
 
   test(`${c.country}: the approver key replaced: the return ends that approval`, async (t) => {
     await underNewKey(async ({ session, sale, ret, old }) => {

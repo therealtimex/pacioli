@@ -6904,6 +6904,8 @@ export default language({
       'Ten pakiet nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym go zatwierdzono.',
     'lapsed.unverified':
       'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
+    'lapsed.unverifiedTill':
+      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':
@@ -12269,6 +12271,8 @@ export default language({
       'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.held.outsideOver':
       'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje. Potem zrób zwrot jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze. Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.discardLeavesLocked':
+      'Obecny klucz nie może sprawdzić zatwierdzenia tej zmiany, więc nic się na jego podstawie nie zaksięguje. Odrzucenie {invoice} kończy to zatwierdzenie na dobre, ale nie odblokowuje {other}: tego dokumentu nie można odrzucić. Dlatego tej zmiany nie można jeszcze zakończyć.',
     'till.held.discardKeyReplaced':
       'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc na podstawie tego zatwierdzenia nic się nie zaksięguje. Odrzucenie {invoice} kończy je na dobre, nawet jeśli stary klucz wróci. Potem ponownie poproś o zatwierdzenie: reszta wymaga nowego.',
     'till.held.discarded':
@@ -12298,6 +12302,8 @@ export default language({
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyApproved':
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
+    'till.held.bodyLeavesLocked':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany na dobre, nawet jeśli stary klucz wróci. Nie odblokowuje to {other}, więc zmiany nie można jeszcze zakończyć. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyKeyReplaced':
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany na dobre, nawet jeśli stary klucz wróci: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':

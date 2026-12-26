@@ -22,7 +22,7 @@ export interface SignInEnd {
 }
 
 /** The company's own key; never that of the company a request is for. */
-function keyOf(fyo: Fyo): string | null {
+export function keyOf(fyo: Fyo): string | null {
   const company = openCompanyOf(fyo);
   if (company) return company.approverToken()?.trim() || null;
   try {
@@ -143,12 +143,25 @@ export async function lapseNow(
   };
 }
 
+const IF_NOT_KNOWN = ' If not, the owner revokes it.';
+
+/**
+ * Issue 192: the same for a till session. What can be done is on its page: one
+ * that holds a draft which can't post may have no way out, and revoking the
+ * approver gives none.
+ */
+export const forTillSession = (words: string): string =>
+  `${words.replace(
+    IF_NOT_KNOWN,
+    ''
+  )} For a till session, the cashier then requests its batch again (closing), unless the session's page says that it can't be finished yet.`;
+
 /** For an approval that posts nothing: what the owner does about it. */
 export function unverifiedWords(what: string, fullName: string | null): string {
   const whose = fullName ? `${fullName}'s sign-in` : 'a sign-in';
   return `${what} lapsed: it was decided with ${whose}, which the owner's key hasn't signed (${APPROVER_SIGN_IN_UNVERIFIED}), so it posts nothing. Nothing was posted. Whether that sign-in was changed can't be told. If the owner knows ${
     fullName ?? 'who has it'
-  }, they make them a new sign-in in Settings, and then the approval is asked for again. If not, the owner revokes it.`;
+  }, they make them a new sign-in in Settings, and then the approval is asked for again.${IF_NOT_KNOWN}`;
 }
 
 /**

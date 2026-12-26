@@ -44,6 +44,7 @@ const step = computed(() => {
       : 'till.held.keyReplaced';
   if (props.cashier) return 'till.held.askOwner';
   if (props.held.step !== 'discard') return `till.held.${props.held.step}`;
+  if (props.held.leavesLocked) return 'till.held.discardLeavesLocked';
   if (props.held.keyReplaced) return 'till.held.discardKeyReplaced';
   return props.status === 'open' ? 'till.held.discard' : 'till.held.discardAsk';
 });
@@ -101,7 +102,13 @@ function send() {
       }}
     </p>
     <p class="font-bold mt-1" data-test="till-held-step">
-      {{ t(step, { invoice: held.invoice, first: held.first ?? '' }) }}
+      {{
+        t(step, {
+          invoice: held.invoice,
+          first: held.first ?? '',
+          other: held.leavesLocked ?? '',
+        })
+      }}
     </p>
     <p
       v-if="held.overSale && held.step !== 'keyReplaced' && !cashier"
@@ -157,12 +164,17 @@ function send() {
       }}</template>
       <template #description>{{
         t(
-          held.keyReplaced
+          held.leavesLocked
+            ? 'till.held.bodyLeavesLocked'
+            : held.keyReplaced
             ? 'till.held.bodyKeyReplaced'
             : held.endsApproval
             ? 'till.held.bodyApproved'
             : 'till.held.body',
-          { paid: amt(held.paidBack, currency) }
+          {
+            paid: amt(held.paidBack, currency),
+            other: held.leavesLocked ?? '',
+          }
         )
       }}</template>
       <p

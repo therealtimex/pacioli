@@ -25,6 +25,7 @@ import { postUiBatch } from '../approverPost';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { madeOnPurpose } from './refusedOnPurpose';
 import { approvalsPostingGate } from '../postingGate';
 import { tillSessionView } from '../till/tillViews';
 import {
@@ -559,7 +560,107 @@ test('261 till: approved with a key replaced since: locked, as for other drafts'
   await nextSession(t, 220000);
 });
 
-test('365 till: approved by a named approver: a replaced key locks it, a revoke does not', async (t) => {
+// The refusal let go of it, as in v0.4.64, whatever key came after.
+for (const by of ['the owner', 'a named approver', 'one revoked since'])
+  for (const when of ['refused', 'refused, and the first one discarded'])
+    test(`261 till: approved by ${by}, ${when}, and then the key replaced: it ends`, async (t) => {
+      const who: Any = {
+        approverId: 'Owner',
+        approverKind: 'human',
+        reason: 'made up',
+      };
+      let id = '';
+      if (by !== 'the owner') {
+        const { credential } = await makeCredential(
+          fyo,
+          { kind: 'approver', fullName: 'Ann Synthetic' },
+          who
+        );
+        named = id = credential.id;
+      }
+      const session = await open();
+      const one = await old(session, { cash: 220000 });
+      const two = await old(session, { cash: 220000 });
+      cash += 440000;
+      const batch = await approvedBefore(session);
+      named = undefined;
+      await post(batch);
+      const early = when !== 'refused';
+      if (early) t.equal(await discard(session, one), null, 'the first');
+      process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+      if (by.startsWith('one')) await revokeCredential(fyo, id, who);
+      const steps = async () =>
+        ((await view(session)).heldTaxSales ?? []).map((h: Any) => [
+          h.invoice,
+          h.step,
+          h.first ?? h.leavesLocked ?? null,
+        ]);
+      if (!early) {
+        t.deepEqual(
+          await steps(),
+          [
+            [one, 'discard', null],
+            [two, 'after', one],
+          ],
+          'the page says so'
+        );
+        t.match(
+          String((await discard(session, two))?.message),
+          /comes first/,
+          'not the second one first'
+        );
+        t.equal(await discard(session, one), null, 'the first');
+      }
+      t.deepEqual(await steps(), [[two, 'discard', null]], 'then the second');
+      t.equal(await discard(session, two), null, 'discarded');
+      await finish(t, session, '440000.00', 'the count alone is left');
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+      if (by === 'a named approver') await revokeCredential(fyo, id, who);
+      await nextSession(t, 220000);
+      await nextSession(t, 220000);
+    });
+
+// Never refused under the key that approved it: no refusal made on purpose
+// under the new key lets go of it.
+for (const by of ['the owner', 'a named approver'])
+  test(`261 till: approved by ${by}, the key replaced, and then posting tried: locked`, async (t) => {
+    const who: Any = {
+      approverId: 'Owner',
+      approverKind: 'human',
+      reason: 'made up',
+    };
+    if (by !== 'the owner')
+      named = (
+        await makeCredential(
+          fyo,
+          { kind: 'approver', fullName: 'Ann Synthetic' },
+          who
+        )
+      ).credential.id;
+    const id = named;
+    const session = await open();
+    const bad = await old(session, { cash: 220000 });
+    cash += 220000;
+    const batch = await approvedBefore(session);
+    named = undefined;
+    await madeOnPurpose(t, {
+      fyo,
+      name: bad,
+      batch,
+      newKey: `${TOKEN}-new`,
+      discard: () => discard(session, bad),
+      post: () => postUiBatch(fyo, batch, 'Dee'),
+    });
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    // A named approver's lapse was written down (365): only revoking helps.
+    if (id) await revokeCredential(fyo, id, who);
+    else await post(batch);
+    t.equal(await discard(session, bad), null, 'the old key: it goes');
+    await finish(t, session, '220000.00', 'and it ends');
+    await nextSession(t, 220000);
+  });
+
+test('365 till: approved by a named approver: a replaced key locks it, revoked or not', async (t) => {
   const who: Any = {
     approverId: 'Owner',
     approverKind: 'human',
@@ -588,6 +689,7 @@ test('365 till: approved by a named approver: a replaced key locks it, a revoke 
     const r = await discard(session, bad);
     t.equal(r?.code, 'SESSION_LOCKED', `${what}: not discarded`);
     t.match(String(r?.message), /can't be finished yet/, 'the words say so');
+    t.doesNotMatch(String(r?.message), /revok/i, 'and name no revoking');
     const c = await refusal(() => close(session));
     t.match(String(c?.message), /can't be finished yet/, 'the close too');
   };
@@ -599,18 +701,59 @@ test('365 till: approved by a named approver: a replaced key locks it, a revoke 
   );
   await locked('and once that is written down');
 
-  // Revoked: the approval ends with the sign-in, as before.
+  // Revoked: no way out either, while today's key can't check the approval.
   await revokeCredential(fyo, named, who);
+  await locked('and the approver revoked');
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   t.deepEqual(
     [(await held(session)).step, (await held(session)).canDiscard],
     ['discard', true],
-    'the page says what to do'
+    'the old key back: the page says what to do'
   );
   t.equal(await discard(session, bad), null, 'discarded');
-  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   named = undefined;
   await finish(t, session, '220000.00', 'asked for again, it ends');
   await nextSession(t, 220000);
+});
+
+test('365 till: the same where nobody tried to post it, and with the key not replaced', async (t) => {
+  const who: Any = {
+    approverId: 'Owner',
+    approverKind: 'human',
+    reason: 'made up',
+  };
+  for (const replaced of [true, false]) {
+    const made = await makeCredential(
+      fyo,
+      { kind: 'approver', fullName: `Ann Synthetic ${++seq}` },
+      who
+    );
+    named = made.credential.id;
+    const session = await open();
+    const bad = await old(session, { cash: 220000 });
+    cash += 220000;
+    await approvedBefore(session);
+    const step = async () =>
+      ((await view(session)).heldTaxSales[0] as Any).step as string;
+    if (replaced) process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    await revokeCredential(fyo, named, who);
+    t.equal(
+      await step(),
+      replaced ? 'keyReplaced' : 'discard',
+      `revoked, the key ${replaced ? '' : 'not '}replaced`
+    );
+    if (replaced) {
+      const r = await discard(session, bad);
+      t.equal(r?.code, 'SESSION_LOCKED', 'not discarded');
+      t.doesNotMatch(String(r?.message), /revok/i, 'and names no revoking');
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+      t.equal(await step(), 'discard', 'the old key back');
+    }
+    t.equal(await discard(session, bad), null, 'discarded');
+    named = undefined;
+    await finish(t, session, '220000.00', 'asked for again, it ends');
+    await nextSession(t, 220000);
+  }
 });
 
 test('365 till: approved by a sign-in not signed: discarded, and nothing is left', async (t) => {

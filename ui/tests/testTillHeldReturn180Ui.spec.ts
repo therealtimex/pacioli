@@ -142,6 +142,46 @@ test('issue 182: a held return approved with a key replaced since', async (t) =>
   page.unmount?.();
 });
 
+test('issue 192: a held return whose discard opens nothing else', async (t) => {
+  const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+    props: {
+      held: {
+        ...HELD,
+        canDiscard: true,
+        step: 'discard',
+        endsApproval: true,
+        keyReplaced: true,
+        leavesLocked: 'SINV-1009',
+      },
+      batch: 'APB-0003',
+      status: 'approved',
+      currency: 'USD',
+      cashier: false,
+      sending: false,
+      error: '',
+    },
+  });
+  await settle(2);
+  const step = textOf(page.byTest('till-held-step')[0]).trim();
+  t.equal(
+    step,
+    translate('en', 'till.held.discardLeavesLocked', {
+      invoice: 'SINV-1005',
+      other: 'SINV-1009',
+    }),
+    'said before the button is pressed'
+  );
+  t.doesNotMatch(step, /ask for approval again|revok/i, 'and no way is promised');
+  (page.byTest('till-held-discard')[0].props.onClick as () => void)();
+  await settle(2);
+  t.match(
+    textOf(page.byTest('till-held-confirm')[0]),
+    /doesn’t open SINV-1009, so the session can’t be finished yet/,
+    'and in the dialog'
+  );
+  page.unmount?.();
+});
+
 for (const [step, canDiscard, cashier, words] of [
   ['discard', true, false, 'discardAsk'],
   ['post', false, false, 'post'],

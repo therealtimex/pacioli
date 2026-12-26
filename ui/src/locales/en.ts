@@ -6572,6 +6572,8 @@ export default language({
       'This batch cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
     'lapsed.unverified':
       'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
+    'lapsed.unverifiedTill':
+      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. The till session’s page says whether the session can be finished.',
     'lookAgain.changed':
       'This request has changed. It is now: {status}',
     'lapsed.againHere':
@@ -11700,6 +11702,8 @@ export default language({
       '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.outsideOver':
       '{amount} of it was paid back by {method}. Discarding doesn’t record that. Then make the return again once, paid back by {method}. Hand over nothing: the customer already has the money. Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.discardLeavesLocked':
+      'The key in use now can’t check this session’s approval, so nothing posts under it. Discarding {invoice} ends that approval for good, but doesn’t open {other}: that can’t be discarded. So this session can’t be finished yet.',
     'till.held.discardKeyReplaced':
       'This session was approved with an approver key that has been replaced since, so nothing posts under that approval. Discarding {invoice} ends it for good, even if the old key comes back. Then ask for approval again: what is left needs a new one.',
     'till.held.discarded':
@@ -11729,6 +11733,8 @@ export default language({
       'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyApproved':
       'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyLeavesLocked':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval for good, even if the old key comes back. It doesn’t open {other}, so the session can’t be finished yet. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyKeyReplaced':
       'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval for good, even if the old key comes back: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':

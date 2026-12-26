@@ -360,6 +360,8 @@ export interface HeldPointsReturn extends PointsReturn {
   endsApproval?: true;
   /** That approval was given with an approver key replaced since. */
   keyReplaced?: true;
+  /** Issue 192: a draft that the discard doesn't open. */
+  leavesLocked?: string;
 }
 
 /** Issue 261: a sale the session holds on a tax for purchases. */

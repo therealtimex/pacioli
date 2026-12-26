@@ -256,23 +256,26 @@ export const inOrder = (...held: HeldDraft[][]): HeldDraft[] =>
 export async function lapsingBatch(
   fyo: Fyo,
   batch: string,
-  { invoice, overSale, taxSide }: HeldDraft
+  draft: HeldDraft
 ): Promise<DiscardCovers['lapsing'] | null> {
+  const { invoice, taxSide } = draft;
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
+  const inOther =
+    covers.approvals.length || covers.batches.some((b) => b.id !== batch);
   // The Human allowed the replaced key for returns of points sales only.
-  if (covers.approvals.length || covers.batches.length)
-    return overSale || taxSide
-      ? null
-      : await replacedKeyLapse(fyo, batch, invoice);
-  // Issue 365: nor for a named approver's, which has lapsed with their sign-in.
-  const check = await uncheckedLapse(fyo, batch);
+  // Issue 365: a named approver's too, which has lapsed with their sign-in.
+  const check = inOther ? null : await uncheckedLapse(fyo, batch, draft);
   if (check)
     return check === 'earlierKey' &&
-      !overSale &&
-      !taxSide &&
+      !staysLocked(draft) &&
       (await asApproved(fyo, batch))
       ? [KEY_REPLACED_LAPSE(batch)]
       : null;
+  // The same for the owner's, which hasn't lapsed.
+  if (covers.approvals.length || covers.batches.length)
+    return staysLocked(draft)
+      ? null
+      : await replacedKeyLapse(fyo, batch, invoice);
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
@@ -288,7 +291,15 @@ export async function lapsingBatch(
   if (lapsing.length) return lapsing;
   // Issue 365: also by its approver's sign-in, which nobody wrote down yet.
   const approved = await getBatch(fyo, batch);
-  return approved && (await lapseNow(fyo, approved)) ? [] : null;
+  if (!approved || !(await lapseNow(fyo, approved))) return null;
+  // Its approver revoked and the key replaced: the refusal is written down as
+  // its end all the same, or the draft after this one would stay locked.
+  const token = approverToken();
+  const refused =
+    token && uncheckable(batchSignatureCheck(token, approved))
+      ? await ownRefusal(fyo, batch, draft)
+      : null;
+  return refused ? [{ id: batch, kind: 'batch', code: refused.code }] : [];
 }
 
 /**
@@ -338,36 +349,84 @@ async function asApproved(fyo: Fyo, id: string): Promise<boolean> {
 }
 
 /**
+ * Whether posting itself let go of the draft: the batch stopped at it, for
+ * what it holds, or ended when another draft it had stopped at was discarded.
+ * That is no matter of the key, and no key replaced since takes it back: the
+ * session couldn't be finished otherwise.
+ */
+async function endedByRefusal(
+  fyo: Fyo,
+  id: string,
+  draft: HeldDraft
+): Promise<boolean> {
+  if (await ownRefusal(fyo, id, draft)) return true;
+  return (await eventsOf(fyo, id)).some(
+    (e) => e.kind === 'lapsed' && !NOT_BY_POSTING.includes(String(e.code))
+  );
+}
+/** The batch's posting stopped at this draft, for what it holds. */
+async function ownRefusal(
+  fyo: Fyo,
+  id: string,
+  { invoice, taxSide }: HeldDraft
+) {
+  const refusal = await refusalOf(fyo, id, ModelNameEnum.SalesInvoice, invoice);
+  return refusal && (!taxSide || refusal.message?.includes(taxSide))
+    ? refusal
+    : null;
+}
+/** What ends a batch for its approval's sake, not for a draft's. */
+const NOT_BY_POSTING: readonly string[] = [
+  'APPROVER_KEY_REPLACED',
+  APPROVER_REVOKED,
+  APPROVER_SIGN_IN_UNVERIFIED,
+];
+
+/** What the Human's decision of 2026-12-16 keeps locked (issues 192, 261). */
+const staysLocked = (h: HeldDraft): boolean => !!(h.overSale || h.taxSide);
+
+/**
  * Issue 365: another approver key ends the named approvers' sign-ins too, so
  * a session's batch that one of them approved has lapsed, where the owner's
  * reads unverifiable. The Human's decision above holds for both alike: a
  * draft stays locked by it, but for a return of a points sale. Answers why
- * today's key can't check the batch. Null when it can, or when the batch
- * ended by something else: its approver was revoked, or a draft discarded.
+ * today's key can't check the batch; null when it can.
+ *
+ * Issue 192: no lapse opens what stays locked. Not the approver's revoke, nor
+ * the discard of a points return beside it. For a return of a points sale a
+ * batch that ended so has ended: null.
+ *
+ * So one whose approver was revoked before the key was replaced is locked
+ * again after it. That is meant: today's key can't check that revoke either
+ * (`signInEndOf` takes `revokedAt` as the row says it).
  */
 async function uncheckedLapse(
   fyo: Fyo,
-  id: string
+  id: string,
+  draft: HeldDraft
 ): Promise<SignatureCheck | null> {
   const batch = await getBatch(fyo, id);
-  if (batch?.status !== 'approved') return null;
+  const token = approverToken();
+  if (batch?.status !== 'approved' || !token) return null;
+  const signed = batchSignatureCheck(token, batch);
+  const check = uncheckable(signed) ? signed : null;
+  if (!check || (await endedByRefusal(fyo, id, draft))) return null;
+  if (staysLocked(draft)) return check;
   const lapse = await lapseNow(fyo, batch);
   if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return null;
   const ended = (await eventsOf(fyo, id)).some(
     (e) => e.kind === 'lapsed' && e.code !== APPROVER_SIGN_IN_UNVERIFIED
   );
   const by = await signInEndOf(fyo, batch.approverCredential);
-  const token = approverToken();
-  if (ended || by?.code === APPROVER_REVOKED || !token) return null;
-  const check = batchSignatureCheck(token, batch);
-  return uncheckable(check) ? check : null;
+  return ended || by?.code === APPROVER_REVOKED ? null : check;
 }
 
 /**
  * The next step for a return the session holds, said alike by its page, the
  * close and the discard:
  * - `discard`: now (`endsApproval`: that ends the session's approval;
- *   `keyReplaced`: one given with an approver key replaced since);
+ *   `keyReplaced`: one given with an approver key replaced since;
+ *   `leavesLocked`: the session still can't be finished, because of that one);
  * - `reject` the waiting batch first;
  * - `post` the approved batch first: it stops at the return;
  * - `after`: another held return (`first`) goes first: the batch stops at the
@@ -380,7 +439,26 @@ export type HeldWayOut = {
   first?: string;
   endsApproval?: true;
   keyReplaced?: true;
+  /** Issue 192: with `discard`: a draft that this doesn't open. */
+  leavesLocked?: string;
 };
+
+/** Another draft of the session that the discard of `invoice` leaves locked. */
+async function firstLocked(
+  fyo: Fyo,
+  batch: string,
+  invoice: string,
+  held: HeldDraft[]
+): Promise<string | undefined> {
+  for (const h of held)
+    if (
+      h.invoice !== invoice &&
+      staysLocked(h) &&
+      (await uncheckedLapse(fyo, batch, h))
+    )
+      return h.invoice;
+  return undefined;
+}
 
 export async function heldWayOut(
   fyo: Fyo,
@@ -391,21 +469,34 @@ export async function heldWayOut(
 ): Promise<HeldWayOut> {
   if (s.status === 'closingRequested') return { step: 'reject' };
   if (s.status !== 'approved' || !s.batch) return { step: 'discard' };
-  const own = held.find((h) => h.invoice === invoice) ?? { invoice };
+  const own: HeldDraft = held.find((h) => h.invoice === invoice) ?? { invoice };
   const lapsing = await lapsingBatch(fyo, s.batch, own);
-  if (lapsing)
+  if (lapsing) {
+    // Ended by a refusal, it holds the others no more either.
+    const locked = lapsing.some((l) => !l.earlierKey)
+      ? undefined
+      : await firstLocked(fyo, s.batch, invoice, held);
     return {
       step: 'discard',
+      ...(locked ? { leavesLocked: locked } : {}),
       ...(lapsing.length ? { endsApproval: true as const } : {}),
       ...(lapsing.some((l) => l.earlierKey)
         ? { keyReplaced: true as const }
         : {}),
     };
+  }
+  // Where posting stopped at another one, that one's discard opens this too.
+  for (const h of held)
+    if (
+      h.invoice !== invoice &&
+      (await lapsingBatch(fyo, s.batch, h))?.some((l) => !l.earlierKey)
+    )
+      return { step: 'after', first: h.invoice };
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;
   if (
     shown?.effectiveStatus === 'unverifiable' ||
-    (await uncheckedLapse(fyo, s.batch))
+    (await uncheckedLapse(fyo, s.batch, own))
   )
     return { step: 'keyReplaced' };
   return held[0].invoice === invoice
