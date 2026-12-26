@@ -683,7 +683,7 @@ test('issue 247 This device: the version, and a device that can’t store', asyn
   try {
     t.ok(page.text('device-version').includes('0.4.36'), 'the version');
     t.equal(
-      page.byTest('device-known-limits')[0]?.getAttribute('href'),
+      page.byTest('device-known-limits')[0]?.props.href,
       'https://github.com/therealtimex/pacioli/blob/v0.4.36/docs/known-limits.md',
       'and that version’s known limits'
     );
