@@ -8,13 +8,14 @@ import { runInCompany } from 'agent-tools/companyContext';
 import { hasWriteQueue, inOneTurn, serialized } from 'agent-tools/invoke';
 import fs from 'fs';
 import http from 'http';
+import net from 'net';
 import { withDbTransaction } from 'models/dbTransaction';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { mainCompany } from '../companies';
-import { UPLOADS } from '../http';
+import { MAX_BODY_BYTES, UPLOADS } from '../http';
 
 type Any = any;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-one-queue-'));
@@ -185,6 +186,109 @@ test('401: uploads don’t fill the memory', async (t) => {
   await later(200);
   t.equal(UPLOADS.held, 0, 'nothing is held after them');
   UPLOADS.most = most;
+});
+
+/**
+ * A client that reads nothing before all of its body is sent, as many do:
+ * the answer, or how the connection ended. `sent` parts of `part` bytes,
+ * `pause` ms between them; it says that it sends `length`.
+ */
+async function sendsFirst(part: number, sent: number, pause = 0, length = 0) {
+  const { hostname, port } = new URL(running.url);
+  const socket = net.connect({ host: hostname, port: Number(port) });
+  socket.pause();
+  let broken = '';
+  socket.on('error', (e: NodeJS.ErrnoException) => (broken = e.code ?? 'gone'));
+  const closed = new Promise<void>((done) => socket.on('close', () => done()));
+  const write = (what: string | Buffer) =>
+    new Promise<void>((done) => {
+      if (socket.write(what)) return done();
+      const go = () => done();
+      socket.once('drain', go).once('close', go);
+    });
+  await write(
+    `POST /api/till/cashiers HTTP/1.1\r\nhost: x\r\nauthorization: Bearer ${OWNER}\r\n` +
+      `content-type: application/json\r\ncontent-length: ${
+        length || part * sent
+      }\r\n\r\n`
+  );
+  const bytes = Buffer.alloc(part, 'x');
+  for (let i = 0; i < sent && !broken; i++) {
+    await write(bytes);
+    if (pause) await later(pause);
+  }
+  await later(300);
+  let text = '';
+  socket.on('data', (d) => (text += String(d)));
+  socket.resume();
+  await Promise.race([closed, later(4000)]);
+  socket.destroy();
+  const said = /^HTTP\/1\.1 (\d+)/.exec(text)?.[1] ?? 'nothing';
+  const code = /"code":"(\w+)"/.exec(text)?.[1] ?? '';
+  return [said, code, broken].filter(Boolean).join(' ');
+}
+
+const MB = 1024 * 1024;
+const tooLarge = '413 body_too_large';
+
+test('401: who is still sending gets the answer too', async (t) => {
+  t.equal(await sendsFirst(MB, 3), tooLarge, '3 MB');
+  let held = 0;
+  const look = setInterval(() => (held = Math.max(held, UPLOADS.held)), 5);
+  const many = sendsFirst(MB, 100);
+  const list = await call('GET', '/api/till/cashiers');
+  t.equal(list.status, 200, 'the others meanwhile');
+  t.equal(await many, tooLarge, '100 MB');
+  clearInterval(look);
+  t.ok(held <= MAX_BODY_BYTES, `not kept: ${held}`);
+  t.equal(await sendsFirst(64 * 1024, 40, 25), tooLarge, 'slowly');
+
+  const { most, idleMs } = UPLOADS;
+  UPLOADS.most = 100 * 1024;
+  t.equal(await sendsFirst(64 * 1024, 14), '503 too_many_uploads', 'no room');
+  UPLOADS.most = most;
+  UPLOADS.idleMs = 150;
+  const parts = sendsFirst(64 * 1024, 4, 400);
+  t.equal(await parts, '408 body_timeout', 'one that stopped, and goes on');
+  UPLOADS.idleMs = idleMs;
+  t.equal(UPLOADS.held, 0);
+});
+
+test('401: the rest of a refused upload has an end', async (t) => {
+  const { rest } = UPLOADS;
+  const took = async (run: () => Promise<unknown>) => {
+    const from = Date.now();
+    await run();
+    return Date.now() - from;
+  };
+  const open = () =>
+    new Promise<number>((done) =>
+      (running.server as http.Server).getConnections((_, n) => done(n))
+    );
+  const before = await open();
+  // It says 1 GB, sends 2 MB and stops.
+  UPLOADS.rest = { ...rest, idleMs: 200 };
+  const stops = begin('x'.repeat(2 * MB), 1024 * MB);
+  t.equal(await soon(stops.answer), '413 body_too_large close');
+  await later(500);
+  t.ok((await open()) <= before, 'one that sends no more is closed');
+
+  UPLOADS.rest = { ...rest, ms: 500 };
+  const trickles = await took(() => sendsFirst(64 * 1024, 200, 25, 1024 * MB));
+  t.ok(trickles < 4000, `one that never ends, in time: ${trickles}`);
+
+  UPLOADS.rest = { ...rest, bytes: 5 * MB };
+  const floods = sendsFirst(MB, 100, 0, 1024 * MB);
+  t.notEqual(await floods, tooLarge, 'nor in bytes');
+  UPLOADS.rest = rest;
+
+  // One that breaks off while its rest is dropped.
+  const cut = begin('x'.repeat(2 * MB), 1024 * MB);
+  t.equal(await soon(cut.answer), '413 body_too_large close');
+  cut.req.destroy();
+  await later(200);
+  t.ok((await open()) <= before, 'nothing is left of it');
+  t.equal((await call('GET', '/api/till/cashiers')).status, 200);
 });
 
 test('401: a key taken back during an upload', async (t) => {

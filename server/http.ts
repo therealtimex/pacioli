@@ -393,10 +393,13 @@ export class Router {
         sendJson(res, 200, result ?? null);
       }
     } catch (error) {
-      // Its rest stays unread, so the connection can't be used again.
-      if (upload.isCut && !res.headersSent)
-        res.setHeader('connection', 'close');
-      sendError(res, error);
+      sendError(
+        res,
+        error,
+        upload.isCut
+          ? (...answer) => sendLast(...answer, () => upload.drop())
+          : sendJson
+      );
     } finally {
       upload.done();
     }
@@ -595,6 +598,11 @@ export const UPLOADS = {
   /** And so much beyond it, of all together, until they are answered. */
   most: 128 * 1024 * 1024,
   held: 0,
+  /**
+   * What still comes of a refused one is read and dropped, until its end, a
+   * pause of `idleMs`, `ms` in all, or so many bytes.
+   */
+  rest: { bytes: 256 * 1024 * 1024, idleMs: 5_000, ms: 30_000 },
 };
 
 /** The body of one request. */
@@ -602,6 +610,7 @@ class Upload {
   #req: http.IncomingMessage;
   #held = 0;
   #isBegun = false;
+  #parts!: AsyncIterator<Buffer>;
   constructor(req: http.IncomingMessage) {
     this.#req = req;
   }
@@ -618,13 +627,13 @@ class Upload {
 
   async read(maxBytes: number): Promise<unknown> {
     this.#isBegun = true;
-    const parts = this.#req[Symbol.asyncIterator]();
+    this.#parts = this.#req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
     const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
-      const part = await inTime(parts.next());
+      const part = await inTime(this.#parts.next(), UPLOADS.idleMs);
       if (part.done) break;
-      const chunk = part.value as Buffer;
+      const chunk = part.value;
       size += chunk.length;
       if (size > maxBytes)
         throw new HttpError(413, 'body_too_large', 'Request body too large');
@@ -652,6 +661,21 @@ class Upload {
     }
   }
 
+  /** Reads what still comes, and keeps nothing of it. */
+  async drop(): Promise<void> {
+    const { bytes, idleMs, ms } = UPLOADS.rest;
+    const end = Date.now() + ms;
+    try {
+      for (let size = 0; size < bytes && Date.now() < end; ) {
+        const part = await inTime(this.#parts.next(), idleMs);
+        if (part.done) return;
+        size += part.value.length;
+      }
+    } catch {
+      // It was broken off, or no more came.
+    }
+  }
+
   #hold(more: number): void {
     if (more <= 0) return;
     if (UPLOADS.held + more > UPLOADS.most)
@@ -666,7 +690,7 @@ class Upload {
 }
 
 /** The next part of a body, or a refusal when none comes. */
-async function inTime<T>(next: Promise<T>): Promise<T> {
+async function inTime<T>(next: Promise<T>, ms: number): Promise<T> {
   let give = () => undefined as void;
   const late = new Promise<never>((_, reject) => {
     const timer = setTimeout(
@@ -678,7 +702,7 @@ async function inTime<T>(next: Promise<T>): Promise<T> {
             'The request stopped before its end, so nothing of it was done.'
           )
         ),
-      UPLOADS.idleMs
+      ms
     );
     give = () => clearTimeout(timer);
   });
@@ -689,28 +713,52 @@ async function inTime<T>(next: Promise<T>): Promise<T> {
   }
 }
 
+const headersFor = (body: string) => ({
+  'content-type': 'application/json; charset=utf-8',
+  'content-length': Buffer.byteLength(body),
+  'cache-control': 'no-store',
+});
+
 export function sendJson(
   res: http.ServerResponse,
   status: number,
   payload: unknown
 ) {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'content-length': Buffer.byteLength(body),
-    'cache-control': 'no-store',
-  });
+  res.writeHead(status, headersFor(body));
   res.end(body);
 }
 
-function sendError(res: http.ServerResponse, error: unknown) {
+/**
+ * The last answer on a connection whose request is still coming in. A client
+ * may read only once it has sent everything, and closing on unread bytes
+ * resets the connection: on a Mac the answer is then lost. So the answer goes
+ * out whole, and the connection is closed after `rest`.
+ */
+function sendLast(
+  res: http.ServerResponse,
+  status: number,
+  payload: unknown,
+  rest: () => Promise<void>
+) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, { ...headersFor(body), connection: 'close' });
+  res.write(body);
+  void rest().finally(() => res.end());
+}
+
+function sendError(
+  res: http.ServerResponse,
+  error: unknown,
+  send: typeof sendJson = sendJson
+) {
   if (res.headersSent) {
     res.end();
     return;
   }
 
   if (error instanceof HttpError) {
-    sendJson(res, error.status, {
+    send(res, error.status, {
       error: {
         code: error.code,
         message: error.message,
@@ -723,7 +771,7 @@ function sendError(res: http.ServerResponse, error: unknown) {
   // Issue 376: a refusal by a rule that is also the agent tools', in a route
   // that doesn't answer it itself. Its words are meant to be read.
   if (error instanceof AgentToolError && httpStatusFor(error.code) < 500) {
-    sendJson(res, httpStatusFor(error.code), {
+    send(res, httpStatusFor(error.code), {
       error: {
         code: error.code,
         message: error.message,
@@ -737,7 +785,7 @@ function sendError(res: http.ServerResponse, error: unknown) {
   if (isRawDatabaseError(error)) {
     console.error('[pacioli] database error', error);
     const busy = isFileBusy(error);
-    sendJson(res, busy ? 503 : 500, {
+    send(res, busy ? 503 : 500, {
       error: {
         code: busy ? FILE_BUSY : 'internal_error',
         message: busy ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
@@ -751,7 +799,7 @@ function sendError(res: http.ServerResponse, error: unknown) {
       error.statusCode >= 400 && error.statusCode < 600
         ? error.statusCode
         : 500;
-    sendJson(res, status, {
+    send(res, status, {
       error: {
         code: (error instanceof NotSavedError && error.code) || error.name,
         message: error.message,
@@ -763,7 +811,7 @@ function sendError(res: http.ServerResponse, error: unknown) {
   // The exception's text and stack stay in the server log: an unexpected
   // error's words can name files, values or internals.
   console.error('[pacioli] unhandled error', error);
-  sendJson(res, 500, {
+  send(res, 500, {
     error: {
       code: 'internal_error',
       message: 'Internal error; the server log has the details',
