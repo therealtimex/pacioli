@@ -20,7 +20,7 @@ import {
 } from 'schemas/types';
 import { getIsNullOrUndef, getMapFromList, getRandomString } from 'utils';
 import { isFileBusy } from 'utils/sqlError';
-import { markRaw, reactive } from 'vue';
+import { markRaw } from 'vue';
 import { isPesa } from '../utils/index';
 import { getDbSyncError } from './errorHelpers';
 import {
@@ -94,6 +94,8 @@ export class Doc extends Observable<DocValue | Doc[]> {
     convertToDocValue = true
   ) {
     super();
+    // Without effect outside ui/ (issue 303): no document is a Vue proxy any
+    // more, so nothing here asks for the mark.
     this.fyo = markRaw(fyo);
     this.schema = schema;
     this.fieldMap = getMapFromList(schema.fields, 'fieldname');
@@ -104,7 +106,6 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
     this._setDefaults();
     this._setValuesWithoutChecks(data, convertToDocValue);
-    return reactive(this) as Doc;
   }
 
   get schemaName(): string {

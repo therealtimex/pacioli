@@ -37,8 +37,8 @@ export class LedgerWriteRefusedError extends ValidationError {
 }
 
 export interface LedgerPermit {
-  /** Looked up in the issuing registry: docs are reactive proxies, so a
-   * permit read back from a doc may be a proxy of the issued object. */
+  /** Looked up in the issuing registry, whatever object carries it: a permit
+   * that somebody copied or wrapped is still the one that was issued. */
   readonly id: string;
   readonly kind: 'posting' | 'migration';
   /** `SalesInvoice SINV-1001 submit`, or the migration's name. */
