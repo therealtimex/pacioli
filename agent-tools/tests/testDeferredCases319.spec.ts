@@ -108,7 +108,7 @@ test('319: a part is rounded down, and money that is gone pays nothing', async (
   const pay = async (
     party: string,
     amount: number,
-    invoice: string,
+    invoice?: string,
     refund = false
   ) => {
     const p = c.fyo.doc.getNewDoc('Payment', {
@@ -119,13 +119,17 @@ test('319: a part is rounded down, and money that is gone pays nothing', async (
       account: c.acc(refund ? '1111' : '131'),
       paymentAccount: c.acc(refund ? '131' : '1111'),
       amount: c.fyo.pesa(amount),
-      for: [
-        {
-          referenceType: SI,
-          referenceName: invoice,
-          amount: c.fyo.pesa(amount),
-        },
-      ],
+      ...(invoice
+        ? {
+            for: [
+              {
+                referenceType: SI,
+                referenceName: invoice,
+                amount: c.fyo.pesa(amount),
+              },
+            ],
+          }
+        : {}),
     }) as Any;
     await p.sync();
     await p.submit();
@@ -177,9 +181,16 @@ test('319: a part is rounded down, and money that is gone pays nothing', async (
     [0, 12000000],
     'refunded: the second is owed again'
   );
+
+  party = await customer();
+  const sale = await sell(party, '2026-08-01');
+  await pay(party, 13200000);
+  t.deepEqual(await left(sale), [0], 'paid, without naming the invoice');
+  await pay(party, 13200000, undefined, true);
+  t.deepEqual(await left(sale), [12000000], 'refunded the same way: owed');
 });
 
-test('319: an entry that was cancelled pays nothing', async (t) => {
+test('319: an entry that was cancelled, or is on another account, pays nothing', async (t) => {
   const c = await free({});
   const sale = await submit(c, SI, (await draft(c, [line()])).name);
   const amount = c.fyo.pesa(13200000);
@@ -202,6 +213,22 @@ test('319: an entry that was cancelled pays nothing', async (t) => {
   t.deepEqual(await unpaid(c), [], 'paid by an entry');
   await entry.cancel();
   t.deepEqual(await unpaid(c), [[sale, 12000000]], 'cancelled: owed');
+
+  const other = c.fyo.doc.getNewDoc(JE, {
+    entryType: 'Journal Entry',
+    date: '2026-08-07',
+    accounts: [
+      { account: c.acc('1111'), debit: amount },
+      { account: c.acc('141'), credit: amount, party: 'KH' },
+    ],
+  }) as Any;
+  await other.sync();
+  await other.submit();
+  t.deepEqual(
+    await unpaid(c),
+    [[sale, 12000000]],
+    'money on 141 that names the customer pays no invoice'
+  );
 });
 
 test('319: a schedule for a part, two accounts, a discount on the whole', async (t) => {
