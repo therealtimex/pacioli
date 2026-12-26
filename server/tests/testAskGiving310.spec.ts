@@ -901,6 +901,12 @@ test('310 giving: a person removed while a message is on its way', async (t) => 
 });
 
 test('310 giving: through the tools, and what the log keeps', async (t) => {
+  // The tools go by this computer's clock, and the last minute of a day is in
+  // nobody's hours: shortly before midnight the company is somewhere else.
+  const settings = companyFyo()!.singles.SystemSettings!;
+  const zone = settings.timeZone as string;
+  const late = new Date(Date.now() + 7 * 3_600_000).getUTCHours() === 23;
+  if (late) await settings.setAndSync('timeZone', 'America/Los_Angeles');
   await setLimits(t, {
     from: '00:00',
     to: '23:59',
@@ -955,12 +961,15 @@ test('310 giving: through the tools, and what the log keeps', async (t) => {
   await setLimits(t, {}, 'start');
   const four = await tool('take_question_message', input, key);
   t.equal(four.json.code, 'OUTCOME_REPORTED', 'the same key after the report');
+  if (late) await settings.setAndSync('timeZone', zone || 'Asia/Ho_Chi_Minh');
   t.end();
 });
 
 test('310 giving: a clock that was years ahead', async (t) => {
   const then = '2041-06-18T10:00:00+07:00';
-  const now = new Date().toISOString();
+  // Noon tomorrow: after what the tools gave out just now.
+  const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const now = `${day}T12:00:00+07:00`;
   const q = await write(ids.nam, 'PurchaseInvoice', docs.next);
   t.equal(q.status, 200, JSON.stringify(q.json).slice(0, 200));
   const g = await take(ids.nam, then);
