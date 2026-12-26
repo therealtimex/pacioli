@@ -263,8 +263,8 @@ export function findCauses({
   // there is one of each, and an account or the sum is the same: a number can
   // start again each month, and "Chi tiền mặt" is on many of them. Found once,
   // before anything is paired: one that is alone only later says less.
-  // Pacioli's numbers can also run on their own: where an entry of that day and
-  // text is another number's voucher to the unit, they say nothing there.
+  // Pacioli's numbers can also run on their own: once an entry of that text is
+  // another number's voucher to the unit, they say nothing where it stands.
   const numbered = new Map<OldVoucher, PostedEntry>();
   const tiedAtFirst = () => {
     const by = new Map<string, { vs: OldVoucher[]; es: PostedEntry[] }>();
@@ -279,16 +279,14 @@ export function findCauses({
     for (const e of byHand)
       if (e.number?.trim() && !isChange(e.lines))
         at(e.date, e.number, e.text ?? '').es.push(e);
-    const ofText = (date: string, text: string) =>
-      JSON.stringify([date, oneLine(text)]);
     const figures = new Map<string, Set<string>>();
     for (const v of open) {
-      const key = ofText(v.date, v.description) + keyOf(v.date, v.lines);
+      const key = oneLine(v.description) + keyOf(v.date, v.lines);
       figures.set(key, (figures.get(key) ?? new Set()).add(oneLine(v.no)));
     }
     const ownNumbers = new Set<string>();
     for (const e of byHand) {
-      const text = ofText(e.date, e.text ?? '');
+      const text = oneLine(e.text ?? '');
       const nos = figures.get(text + keyOf(e.date, givenOf(e)));
       if (nos && !nos.has(oneLine(e.number ?? ''))) ownNumbers.add(text);
     }
@@ -297,7 +295,7 @@ export function findCauses({
         .filter(({ vs, es }) => vs.length === 1 && es.length === 1)
         .map(({ vs, es }): [PostedEntry, OldVoucher] => [es[0], vs[0]])
         .filter(([e, v]) => {
-          if (ownNumbers.has(ofText(v.date, v.description))) return false;
+          if (ownNumbers.has(oneLine(v.description))) return false;
           const [is, was] = [new Map(), new Map()] as Lines[];
           count(is, givenOf(e));
           count(was, v.lines);

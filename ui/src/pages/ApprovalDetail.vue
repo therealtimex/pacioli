@@ -723,6 +723,7 @@ onMounted(async () => {
 /** Opened in a tab before: decided or lapsed since. */
 const nowIs = ref('');
 useLookAgain(
+  () => approval.value,
   () =>
     Boolean(approval.value) &&
     (!approval.value?.decision || Boolean(posting.value)),
@@ -731,10 +732,12 @@ useLookAgain(
       const fresh = (await api.getApproval(token(), props.id)).approval;
       if (JSON.stringify(fresh) === JSON.stringify(approval.value)) return;
       const lines = await fetchEntered(fresh);
-      nowIs.value = changedWords(approval.value, fresh);
-      approval.value = fresh;
-      entered.value = lines;
-      watchPosting();
+      return () => {
+        nowIs.value = changedWords(approval.value, fresh);
+        approval.value = fresh;
+        entered.value = lines;
+        watchPosting();
+      };
     } catch (err) {
       // What was read stays; the next return asks again.
       handleError(err);

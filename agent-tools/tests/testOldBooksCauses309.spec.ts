@@ -805,7 +805,7 @@ test('309 causes: changed since, but its number, day and text are the same', (t)
   t.deepEqual(
     kinds(three, [is('A', 'PT005', 200), is('B', 'PT006', 350)]),
     ['notPosted PT005 -', 'notPosted PT007 -', 'onlyInPacioli - B'],
-    'one of them shows that no number of that day and text says anything'
+    'one of them shows that no number with that text says anything'
   );
   t.deepEqual(
     kinds(three, [is('A', 'PT005', 150), is('B', '', 300)]),
@@ -828,6 +828,14 @@ test('309 causes: changed since, but its number, day and text are the same', (t)
     ]),
     ['otherAmount PT005 B', 'otherDay PT006 A'],
     'nor does another day'
+  );
+  t.deepEqual(
+    kinds(
+      [old('PT005', 100), on(old('PT006', 200), '06')],
+      [is('A', 'PT005', 150), on(is('B', 'PT007', 200), '06')]
+    ),
+    ['notPosted PT005 -', 'onlyInPacioli - A'],
+    'shown on one day, it holds on the others'
   );
   t.end();
 });

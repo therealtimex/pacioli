@@ -14,6 +14,7 @@ import {
   signedNotSaid,
   stopReasons,
 } from '../src/lib/approvalStop';
+import { lookOnce } from '../src/lib/lookAgain';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -1000,11 +1001,17 @@ test('BN: a tab that was open before reads again when it is seen', async (t) => 
   ] as [string, string, typeof batch][]) {
     let asked = 0;
     let now: Any = row(revokedLapse('Lan Sample'));
+    let meanwhile: () => unknown = () => undefined;
     const left = await leftOpen(
       file,
       id,
       row(),
-      () => (asked++, now),
+      () => {
+        asked++;
+        meanwhile();
+        meanwhile = () => undefined;
+        return now;
+      },
       async (m, comeBack) => {
         await comeBack(5);
         t.deepEqual([asked, approveOffered(m)], [0, true], 'not at a glance');
@@ -1015,6 +1022,15 @@ test('BN: a tab that was open before reads again when it is seen', async (t) => 
         await comeBack(60);
         doc.querySelector = find;
         t.equal(asked, 0, 'not under an open question');
+        meanwhile = () => (doc.querySelector = () => ({}));
+        await comeBack(60);
+        doc.querySelector = find;
+        t.deepEqual(
+          [asked, approveOffered(m), m.text('looked-again')],
+          [1, true, ''],
+          'nor under one that was opened while it read'
+        );
+        asked = 0;
         const lapsed = now;
         now = { ...row(), requestedAt: '2026-06-04T03:30:00.000Z' };
         await comeBack(60);
@@ -1058,6 +1074,23 @@ test('BN: a tab that was open before reads again when it is seen', async (t) => 
       }
     );
   }
+  t.end();
+});
+
+test('BN: an answer from before the page’s own change isn’t shown', async (t) => {
+  let page = 'waits';
+  const read = (meanwhile: () => void) => () => {
+    meanwhile();
+    return Promise.resolve(() => void (page = 'as it was read'));
+  };
+  const change = () => void (page = 'approved here');
+  await lookOnce(() => page, read(change));
+  t.equal(page, 'approved here');
+  await lookOnce(
+    () => page,
+    read(() => undefined)
+  );
+  t.equal(page, 'as it was read');
   t.end();
 });
 

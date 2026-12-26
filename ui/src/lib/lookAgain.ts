@@ -21,17 +21,35 @@ export function changedWords(was: State | null, is: State): string {
     : t('lookAgain.changed', { status: t(`status.${now}`) });
 }
 
-export function useLookAgain(waits: () => boolean, look: () => Promise<void>) {
+/** A question that is open is about what it says; the server checks again. */
+const isAsking = () =>
+  Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+
+type Read = () => Promise<(() => void) | undefined>;
+/**
+ * `shown`: what the page shows. `read` gives what shows the new answer; that is
+ * left out where a question was opened, or the page changed, meanwhile.
+ */
+export async function lookOnce(shown: () => unknown, read: Read) {
+  const was = shown();
+  const show = await read();
+  if (shown() === was && !isAsking()) show?.();
+}
+
+export function useLookAgain(
+  shown: () => unknown,
+  waits: () => boolean,
+  read: Read
+) {
   let last = Date.now();
   let looking = false;
   const onReturn = async () => {
     if (document.visibilityState !== 'visible' || looking || !waits()) return;
     if (Date.now() - last < NOT_BEFORE_MS) return;
-    // A question that is open is about what it says; the server checks again.
-    if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    if (isAsking()) return;
     looking = true;
     try {
-      await look();
+      await lookOnce(shown, read);
     } finally {
       last = Date.now();
       looking = false;

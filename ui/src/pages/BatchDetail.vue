@@ -840,6 +840,7 @@ onMounted(async () => {
 /** Opened in a tab before: decided, lapsed or replaced since. */
 const nowIs = ref('');
 useLookAgain(
+  () => batch.value,
   () =>
     Boolean(batch.value) &&
     !superseded.value &&
@@ -848,11 +849,13 @@ useLookAgain(
     try {
       const fresh = (await api.getBatch(token(), props.id)).batch;
       if (JSON.stringify(fresh) === JSON.stringify(batch.value)) return;
-      enteredAsked.clear();
-      entered.value = new Map();
-      nowIs.value = changedWords(batch.value, fresh);
-      batch.value = fresh;
-      watchPosting();
+      return () => {
+        enteredAsked.clear();
+        entered.value = new Map();
+        nowIs.value = changedWords(batch.value, fresh);
+        batch.value = fresh;
+        watchPosting();
+      };
     } catch (err) {
       // What was read stays; the next return asks again.
       handleError(err);
