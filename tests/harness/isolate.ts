@@ -564,6 +564,10 @@ function bracket(file: string, loadFile: () => unknown): unknown {
   const umask0 = umaskNow();
   const cwd0 = process.cwd();
   const globals0 = globalsNow();
+  // As the module made it: what an earlier file set while it loaded is still
+  // there, and a file that sets the same would seem to have set nothing, and
+  // start signed out (testRateCheck378Pages after testForeignLines318Pages).
+  if (sessionPristine) setSession(sessionPristine);
   const session0 = sessionNow();
   const members0 = new Map(
     [...watched.keys()].map((o) => [o, membersOf(o)] as const)

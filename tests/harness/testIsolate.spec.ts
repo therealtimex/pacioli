@@ -203,6 +203,22 @@ test('isolate: the ui session a spec signs in is put back; its own load-time sig
   t.end();
 });
 
+test('isolate: two files that sign the same company in while they load each start with it', (t) => {
+  const on = runTape(true, [
+    fixture('sessionSameOne'),
+    fixture('sessionSameTwo'),
+  ]);
+  t.equal(on.status, 0, 'both pass');
+  for (const n of ['One', 'Two'])
+    t.ok(
+      new RegExp(`^ok \\d+ sessionSame${n}: its own company$`, 'm').test(
+        on.tap
+      ),
+      `sessionSame${n} has its company`
+    );
+  t.end();
+});
+
 test('isolate: a clock one file pins (tests/pinClock.ts) is its own: the next file loads and runs on the run’s (task ck1)', (t) => {
   const files = [fixture('pinFirst'), fixture('pinSecond')];
   const on = runTape(true, files);
