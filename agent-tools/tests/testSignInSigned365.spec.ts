@@ -377,8 +377,9 @@ withCompany('365: a till session', async (t, c) => {
   // core-dev: the old key put back doesn't bring the first batch back.
   await row(c, lan).update(good);
   t.equal(await signInEndOf(fyo, lan), null, 'the sign-in counts again');
-  t.ok(
-    await refusal(() => postUiBatch(fyo, first, 'Dee')),
+  t.match(
+    await told(() => postUiBatch(fyo, first, 'Dee')),
+    /^APPROVAL_/,
     'never the old one'
   );
 
