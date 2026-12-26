@@ -401,4 +401,18 @@ withCompany('378: only a Delegate did, after the rules', async (t, c) => {
     'shown, and that it counts for no rule'
   );
   t.equal(low.seen.counted.why, 'NO_BOOKS_RATE', 'still above every limit');
+  await c.decide(low.id, 'owner', 'reject');
+
+  const lans = await entry(
+    eur('Euro Loan', 'Debit', 1, '20'),
+    usd(cash, 'credit', 20)
+  );
+  await c.decide(await c.ask(lans, JE), c.lan);
+  await c.post(lans, JE);
+  const [after] = (await checkOf(c, await euro(10, '0.02'))).asked;
+  t.deepEqual(
+    [after.books.perOne, after.books.approved, after.books.counts],
+    ['20', undefined, false],
+    'a person’s goes before the higher one'
+  );
 });

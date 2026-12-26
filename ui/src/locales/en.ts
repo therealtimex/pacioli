@@ -7140,7 +7140,7 @@ export default language({
     'passkey.refused.needed':
       'This needs a passkey, confirmed on your own device. Nothing was changed. If you have no passkey yet, the owner lets you add one.',
     'passkey.refused.neededOff':
-      'This needs a passkey, and the approval pages, where a passkey is added and used, aren’t running. Nothing was changed. Ask the System admin to turn them on.',
+      'This needs a passkey, and the approval pages, where a passkey is added and used, aren’t running. Nothing was changed. Ask the System admin to get them running.',
     'passkey.refused.noPosting':
       'What this posts wasn’t stored when approval was asked for, so no passkey can sign it. Ask for approval again.',
     'passkey.refused.needsCode':

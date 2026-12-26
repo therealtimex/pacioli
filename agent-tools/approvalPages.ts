@@ -6,12 +6,15 @@
 import { AgentToolError } from './errors';
 
 let running: (() => boolean) | null = null;
-export function setApprovalPages(is: (() => boolean) | null): void {
+/** Gives back what was set before. */
+export function setApprovalPages(is: (() => boolean) | null) {
+  const was = running;
   running = is;
+  return was;
 }
 
 const OFF =
-  "The approval pages, where a passkey is added and used, aren't running: ask the System admin to turn them on.";
+  "The approval pages, where a passkey is added and used, aren't running: ask the System admin to get them running.";
 
 /**
  * `PASSKEY_REQUIRED`, with `pagesOff` while nobody could add or use one. Only

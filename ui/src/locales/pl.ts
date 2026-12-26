@@ -7496,7 +7496,7 @@ export default language({
     'passkey.refused.needed':
       'To wymaga klucza dostępu, potwierdzonego na Twoim urządzeniu. Nic nie zmieniono. Jeśli nie masz jeszcze klucza, właściciel pozwoli Ci go dodać.',
     'passkey.refused.neededOff':
-      'To wymaga klucza dostępu, a strony zatwierdzania, na których dodaje się i używa klucza, nie działają. Nic nie zmieniono. Poproś administratora systemu, aby je włączył.',
+      'To wymaga klucza dostępu, a strony zatwierdzania, na których dodaje się i używa klucza, nie działają. Nic nie zmieniono. Poproś administratora systemu, aby je uruchomił.',
     'passkey.refused.noPosting':
       'Nie zapisano, co to księguje, gdy proszono o zatwierdzenie, więc żaden klucz dostępu nie może tego podpisać. Poproś o zatwierdzenie ponownie.',
     'passkey.refused.needsCode':

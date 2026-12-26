@@ -18,7 +18,10 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { inspect } from 'util';
-import { passkeyRequired } from '../../agent-tools/approvalPages';
+import {
+  passkeyRequired,
+  setApprovalPages,
+} from '../../agent-tools/approvalPages';
 import { Device } from '../../agent-tools/tests/passkeyDevice360';
 import { newTlsPair, readTlsPair, TLS_FILE, TLS_NAME } from '../approvalTls';
 import { NoWebServersError, WEB_SERVERS_FILE } from '../approvalWebServers';
@@ -269,13 +272,16 @@ test('360: its certificate holds, whatever the clock said when it was made', (t)
 test('360: the listener is off unless it is configured', async (t) => {
   const asked = () => passkeyRequired('x', { reason: 'NO_PASSKEY' });
   t.equal(asked().details?.pagesOff, true, 'a refusal says so');
-  t.match(asked().message, /ask the System admin to turn them on/);
+  t.match(asked().message, /ask the System admin to get them running/);
   const damaged = passkeyRequired('x', { reason: 'PASSKEYS_DAMAGED' });
   t.deepEqual(
     [damaged.message, damaged.details?.pagesOff],
     ['x', undefined],
     'not where another reason holds it'
   );
+  const known = setApprovalPages(null);
+  t.equal(asked().message, 'x', 'nor where nobody knows');
+  setApprovalPages(known);
   [process.env.PACIOLI_APPROVER_TOKEN, process.env.PACIOLI_AGENT_TOOL_TOKEN] = [
     OWNER,
     AGENT,
@@ -841,6 +847,8 @@ test('360: a listener that cannot start stops nothing else', async (t) => {
     approvalListener: { host: '127.0.0.1', port, webServers: () => list },
   });
   t.equal(running.approvals!.why, 'PORT_TAKEN');
+  const asked = passkeyRequired('x', { reason: 'NO_PASSKEY' });
+  t.equal(asked.details?.pagesOff, true, 'turned on, and not running');
   t.match(
     String(running.approvals!.problem),
     /Another program holds the approval port\. Don't type your recovery code/
