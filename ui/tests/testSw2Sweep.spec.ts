@@ -149,6 +149,45 @@ test('sw2 1 (issue 156): the sales list with no `sales` says “No sales yet”,
 });
 
 /* ------------------------------------------------------------------ */
+/* An item that doesn't exist, by name, for who asks                    */
+/* ------------------------------------------------------------------ */
+
+test('ITEM_UNKNOWN names the items, in the owner’s language', async (t) => {
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const refusal = (items?: unknown) =>
+    new ApiError(400, 'ITEM_UNKNOWN', 'There are no items named …', {
+      field: 'lines',
+      items,
+    });
+  const both: Record<string, string> = {
+    en: '“No such cake” and “No such tea”',
+    vi: '“No such cake” và “No such tea”',
+    pl: '„No such cake” i „No such tea”',
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    for (const [who, key] of [
+      ['owner', 'till.refusal.itemUnknownOwner'],
+      ['cashier', 'till.refusal.itemUnknown'],
+    ] as [Who, string][]) {
+      signIn(lang, who);
+      const got = tillRefusalText(refusal(['No such cake', 'No such tea']));
+      t.equal(got, words(lang, key, { items: both[lang] }), `${lang} ${who}`);
+      t.equal(
+        got?.includes('create_item'),
+        who === 'owner',
+        `${lang}: only the owner is told the agent's tool`
+      );
+    }
+    for (const items of [undefined, [], ['']])
+      t.equal(
+        tillRefusalText(refusal(items)),
+        words(lang, 'till.refusal.ITEM_UNKNOWN'),
+        `${lang}: no names given, so none said`
+      );
+  }
+});
+
+/* ------------------------------------------------------------------ */
 /* 2. Issue 120: the SRCA-S refusal names its items, once              */
 /* ------------------------------------------------------------------ */
 

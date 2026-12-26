@@ -11275,6 +11275,12 @@ export default language({
     'till.refusal.itemTaxSideFixNone':
       '{item}: a sales template instead of {tax}',
     'till.refusal.itemQuoted': '“{item}”',
+    'till.refusal.ITEM_UNKNOWN':
+      'An item on this ticket isn’t in the item list. Nothing was recorded.',
+    'till.refusal.itemUnknown':
+      'Not in the item list: {items}. Nothing was recorded. Take it off the ticket and pick it from the list again, or ask the owner to add it.',
+    'till.refusal.itemUnknownOwner':
+      'Not in the item list: {items}. Nothing was recorded. Take it off the ticket and pick it from the list again, or have your agent add it (create_item).',
     'till.refusal.CUSTOMER_REQUIRED':
       'Choose a customer. If this till should have a default one, ask the owner to set it.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

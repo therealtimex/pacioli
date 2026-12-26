@@ -11043,6 +11043,12 @@ export default language({
     'till.refusal.itemTaxSideFixNone':
       '{item}: một mẫu thuế bán ra thay cho {tax}',
     'till.refusal.itemQuoted': '“{item}”',
+    'till.refusal.ITEM_UNKNOWN':
+      'Có mặt hàng trong lần bán này không có trong danh mục. Chưa ghi nhận gì.',
+    'till.refusal.itemUnknown':
+      'Không có trong danh mục mặt hàng: {items}. Chưa ghi nhận gì. Hãy bỏ ra và chọn lại trong danh sách, hoặc nhờ chủ thêm mặt hàng.',
+    'till.refusal.itemUnknownOwner':
+      'Không có trong danh mục mặt hàng: {items}. Chưa ghi nhận gì. Hãy bỏ ra và chọn lại trong danh sách, hoặc nhờ agent của bạn thêm mặt hàng (create_item).',
     'till.refusal.CUSTOMER_REQUIRED':
       'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

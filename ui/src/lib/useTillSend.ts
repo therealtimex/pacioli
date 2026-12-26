@@ -36,6 +36,25 @@ function customerAccountingItems(err: ApiError): string[] | null {
   return names.length ? names : null;
 }
 
+/** The items of a sale that don't exist, worded for who asks, or null. */
+function unknownItems(err: ApiError): string | null {
+  if (err.code !== 'ITEM_UNKNOWN') return null;
+  const all = (err.details as { items?: unknown } | null)?.items;
+  const items = (Array.isArray(all) ? all : []).filter(
+    (i): i is string => typeof i === 'string' && i.trim() !== ''
+  );
+  if (!items.length) return null;
+  return t(
+    `till.refusal.itemUnknown${session.role === 'cashier' ? '' : 'Owner'}`,
+    {
+      items: listNames(
+        items.map((item) => t('till.refusal.itemQuoted', { item })),
+        pack(session.lang).locale
+      ),
+    }
+  );
+}
+
 /** Issue 261: the items a till can't sell yet, and what to set instead. */
 function itemTaxSide(err: ApiError): string | null {
   if (err.code !== 'TILL_ITEM_TAX_SIDE') return null;
@@ -246,6 +265,8 @@ export function tillRefusalText(
       .join(' ');
   // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
   // owner's language, not the server's English after the words.
+  const unknown = unknownItems(err);
+  if (unknown) return unknown;
   const taxSide = itemTaxSide(err);
   if (taxSide) return taxSide;
   const items = customerAccountingItems(err);

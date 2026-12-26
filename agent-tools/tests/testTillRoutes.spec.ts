@@ -34,7 +34,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
-import { TILL_CODES } from '../till/tillWrites';
+import { priceSale, TILL_CODES } from '../till/tillWrites';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -465,6 +465,46 @@ function harness(fyo: Fyo) {
         filters: { tillSession: s },
       })
     ).length;
+    // An item that doesn't exist: the core named only the missing account.
+    const ticket = (...names: string[]) => ({
+      customer: CUSTOMER,
+      lines: ['Bánh Quầy', ...names].map((item) => ({ item, quantity: 1 })),
+    });
+    for (const what of ['price', 'sales']) {
+      const unknown = await h.till([s, what], {
+        ...ticket('No such cake', 'No such tea', 'No such cake'),
+        ...(what === 'sales'
+          ? {
+              idempotencyKey: h.key(),
+              draftedBy: 'Lan',
+              payments: [{ method: 'Cash', amount: '20000' }],
+            }
+          : {}),
+      });
+      t.deepEqual(
+        [unknown.status, unknown.payload.code, unknown.payload.details?.items],
+        [400, 'ITEM_UNKNOWN', ['No such cake', 'No such tea']],
+        `${what}: 400 ITEM_UNKNOWN, each name once, not the item that exists`
+      );
+      t.equal(
+        unknown.payload.error,
+        'There are no items named "No such cake" and "No such tea". Check the exact names; your agent adds an item with create_item. Nothing was recorded.',
+        `${what}: the words`
+      );
+    }
+    const asked = await priceSale(fyo, s, ticket('No such cake'), {
+      login: 'fay',
+      fullName: 'Fay',
+      till: null,
+    } as Any).then(
+      () => null,
+      (e: Error) => e.message
+    );
+    t.equal(
+      asked,
+      'There is no item named "No such cake". Check the exact name, or ask the owner to add it. Nothing was recorded.',
+      'a cashier is told to ask the owner'
+    );
     const noCash = await h.till([s, 'sales'], {
       idempotencyKey: h.key(),
       customer: CUSTOMER,

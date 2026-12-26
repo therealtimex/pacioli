@@ -377,6 +377,7 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 | `CUSTOMER_REQUIRED` | 400 | A price or sale names no customer (lead r160) |
 | `CUSTOMER_UNKNOWN` | 400 | A price or sale names a customer that is no party |
 | `CUSTOMER_NO_RECEIVABLE` | 409 | A price or sale names a party with no receivable account |
+| `ITEM_UNKNOWN` | 400 | A price or sale with an item that doesn't exist: nothing is recorded or paid. `details` is `{ field: "lines", items }`, every such name as given |
 | `SESSION_NOT_FOUND`, `TILL_NOT_FOUND` | 404 | |
 | `PRICE_CHANGED` | 409 | The total is not `expectedGrandTotal` (what the customer was shown) |
 | `PAYMENT_MISMATCH` | 400 | The payments don't sum to the total |

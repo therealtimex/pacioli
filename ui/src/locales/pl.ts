@@ -11846,6 +11846,12 @@ export default language({
     'till.refusal.itemTaxSideFixNone':
       '{item}: szablon sprzedażowy zamiast {tax}',
     'till.refusal.itemQuoted': '„{item}”',
+    'till.refusal.ITEM_UNKNOWN':
+      'Jednej z pozycji tej sprzedaży nie ma na liście. Nic nie zapisano.',
+    'till.refusal.itemUnknown':
+      'Nie ma na liście pozycji: {items}. Nic nie zapisano. Usuń to ze sprzedaży i wybierz ponownie z listy albo poproś właściciela o dodanie.',
+    'till.refusal.itemUnknownOwner':
+      'Nie ma na liście pozycji: {items}. Nic nie zapisano. Usuń to ze sprzedaży i wybierz ponownie z listy albo poproś agenta o dodanie (create_item).',
     'till.refusal.CUSTOMER_REQUIRED':
       'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

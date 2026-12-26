@@ -182,6 +182,8 @@ export const TILL_CODES: Record<string, [string, number]> = {
   CUSTOMER_REQUIRED: ['CUSTOMER_REQUIRED', 400],
   CUSTOMER_UNKNOWN: ['CUSTOMER_UNKNOWN', 400],
   CUSTOMER_NO_RECEIVABLE: ['CUSTOMER_NO_RECEIVABLE', 409],
+  // The same for an item: the core said "Value missing for … Account".
+  ITEM_UNKNOWN: ['ITEM_UNKNOWN', 400],
   // #120 L17: a Singapore till sale, price or return with an SRCA-S line.
   TILL_CUSTOMER_ACCOUNTING: ['TILL_CUSTOMER_ACCOUNTING', 409],
   TILL_ITEM_TAX_SIDE: ['TILL_ITEM_TAX_SIDE', 409],
@@ -673,6 +675,35 @@ async function refuseTaxSide(inv: Doc): Promise<void> {
   );
 }
 
+/**
+ * The items a price or sale names that don't exist, all at once, before the
+ * core's own message, which names only the account it would have taken from
+ * them. A line without an item is left to the core, which says so.
+ */
+async function refuseUnknownItems(
+  fyo: Fyo,
+  lines: SaleLine[],
+  actor: TillActor | undefined
+): Promise<void> {
+  const unknown: string[] = [];
+  for (const item of new Set(lines.map((l) => String(l.item ?? ''))))
+    if (item.trim() && !(await fyo.db.exists(ModelNameEnum.Item, item)))
+      unknown.push(item);
+  if (!unknown.length) return;
+  const one = unknown.length === 1;
+  throw refuse(
+    'ITEM_UNKNOWN',
+    `There ${one ? 'is no item' : 'are no items'} named ${quotedList(
+      unknown
+    )}. Check the exact ${one ? 'name' : 'names'}${
+      actor
+        ? `, or ask the owner to add ${one ? 'it' : 'them'}`
+        : '; your agent adds an item with create_item'
+    }. Nothing was recorded.`,
+    { field: 'lines', items: unknown }
+  );
+}
+
 /** The invoice of a sale, built, not saved (in the caller's transaction). */
 async function buildSaleInvoice(
   fyo: Fyo,
@@ -685,6 +716,8 @@ async function buildSaleInvoice(
     : await today(fyo);
   const customer = String(body.customer ?? '');
   await refuseCustomer(fyo, session, customer, actor);
+  const lines = saleLines(body.lines);
+  await refuseUnknownItems(fyo, lines, actor);
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     party: String(body.customer ?? ''),
     date: dateFromISO(date),
@@ -692,7 +725,7 @@ async function buildSaleInvoice(
     isPOS: true,
   });
   await inv.set('party', String(body.customer ?? ''));
-  for (const l of saleLines(body.lines)) {
+  for (const l of lines) {
     // lead r122c (sandbox dogfood): the item is set on the appended row, so
     // the core's rate formula (dependsOn item) fills a rate left out, as
     // till-items shows it: the item's, or its price list's. Appended with
