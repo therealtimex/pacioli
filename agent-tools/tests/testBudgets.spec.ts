@@ -22,7 +22,7 @@ import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { budgetHistory } from '../tools/budgets';
 import { handleViewRequest } from '../viewHttp';
-import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
+import { FILE_BUSY_MESSAGE } from 'utils/sqlError';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1328,7 +1328,7 @@ const sign = (rootType: string) =>
         e.message,
         JSON.stringify([e.message, e.details]).includes(SECRET),
       ],
-      ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE, false],
+      ['EXECUTION_ERROR', FILE_BUSY_MESSAGE, false],
       'the fixed message; the statement is not returned'
     );
   });
