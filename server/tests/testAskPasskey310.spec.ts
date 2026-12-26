@@ -22,6 +22,7 @@ import { Person, told } from '../../agent-tools/tests/passkeyPerson360';
 import { ASKING_FILE } from '../askingNote';
 import { companyById, companyFyo } from '../companies';
 import { performer } from '../passkeyGuard';
+import { inOneTurn } from '../../agent-tools/invoke';
 import { withPerson } from '../routes/device';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,8 +65,9 @@ async function call(method: string, p: string, body?: unknown) {
 const ask = (what: string, body: Any = {}) =>
   call('POST', `/${what}`, { ...act, ...body });
 const view = async () => (await call('GET', '')).json as Any;
+/** As the device's routes (server/routes/device.ts): in one turn. */
 const inCompany = <T>(run: () => Promise<T>) =>
-  runInCompany(companyById('main')!, run);
+  runInCompany(companyById('main')!, () => inOneTurn(run));
 const start = async (id: string) =>
   await inCompany(
     async () =>
