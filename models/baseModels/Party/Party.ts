@@ -28,6 +28,13 @@ export class Party extends Doc {
   loyaltyPoints?: number;
   outstandingAmount?: Money;
   async updateOutstandingAmount() {
+    await this.setAndSync({
+      outstandingAmount: await this.outstandingAmountNow(),
+    });
+  }
+
+  /** What `updateOutstandingAmount` saves; it writes nothing. */
+  async outstandingAmountNow(): Promise<Money> {
     /**
      * If Role === "Both" then outstanding Amount
      * will be the amount to be paid to the party.
@@ -38,7 +45,7 @@ export class Party extends Doc {
     // its unallocated payments (models/baseModels/JournalEntry/
     // journalParty.ts), so that it matches the party's ledger balance.
     const journal = await partyLedgerOutstanding(this.fyo, this.name as string);
-    const outstandingAmount = Party.combineOutstanding(
+    return Party.combineOutstanding(
       this.role as PartyRole,
       (await this._getTotalOutstandingAmount('SalesInvoice')).add(
         journal.receivable
@@ -47,8 +54,6 @@ export class Party extends Doc {
         journal.payable
       )
     );
-
-    await this.setAndSync({ outstandingAmount });
   }
 
   /**

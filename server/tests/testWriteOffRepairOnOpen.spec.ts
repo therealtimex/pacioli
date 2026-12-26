@@ -202,6 +202,33 @@ test('stopped halfway: the file is as it was, and the next open repairs it', asy
   await closeCore();
 });
 
+/** Saving the party checked its email, at every opening again. */
+test('a party that today’s checks refuse doesn’t keep the file shut', async (t) => {
+  const old = path.join(tmpDir, 'old', 'wo.books.db');
+  fs.mkdirSync(path.dirname(old));
+  fs.copyFileSync(dbPath, old);
+  const left = new DatabaseManager();
+  await left.connectToDatabase(old);
+  await left.db!.knex!(ModelNameEnum.Party)
+    .where({ name: 'Khach Le' })
+    .update({ email: 'broken', phone: 'n/a', outstandingAmount: '999' });
+  await left.call('close');
+
+  await initCore({ dbPath: old });
+  t.equal((await rows(receipt)).includes('Write Off Dr 40'), true, 'repaired');
+  const [{ email, outstandingAmount }] = (await getFyo().db.getAllRaw(
+    ModelNameEnum.Party,
+    { fields: ['email', 'outstandingAmount'], filters: { name: 'Khach Le' } }
+  )) as Row[];
+  t.deepEqual(
+    [email, Number(outstandingAmount)],
+    ['broken', 0],
+    'its balance is written, and nothing else'
+  );
+  t.equal((await runs()).length, 1);
+  await closeCore();
+});
+
 test('the server repairs it on open, after a backup', async (t) => {
   await initCore({ dbPath });
   t.deepEqual(

@@ -412,7 +412,13 @@ export async function repairWriteOffPostings(
       const doc = (await fyo.doc.getDoc(ModelNameEnum.Party, party, {
         skipDocumentCache: true,
       })) as Party;
-      await doc.updateOutstandingAmount();
+      // Only the balance: saving the party checks all of it, and what an old
+      // file holds there (an email of before the checks) would undo the
+      // repair at every opening, and the file would never open.
+      await fyo.db.update(ModelNameEnum.Party, {
+        name: party,
+        outstandingAmount: await doc.outstandingAmountNow(),
+      });
     }
 
     return migration.run;
