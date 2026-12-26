@@ -59,7 +59,6 @@ import { companyDecimals } from './imports';
 import { csvLine } from './vnReports';
 import { listApprovalRecords } from '../approvals';
 import { lapseOf, recordApprovalEvent } from '../approvalEvents';
-import { lapseNow } from '../signInEnd';
 import {
   BudgetStanding,
   inForce,
@@ -902,7 +901,7 @@ export async function standingFields(fyo: Fyo, name: string) {
           decidedAt: newest.decidedAt,
           approverId: newest.approverId,
           decisionReason: newest.decisionReason,
-          lapsed: Boolean(await lapseNow(fyo, newest)),
+          lapsed: Boolean(await lapseOf(fyo, newest.id)),
         }
       : null,
   };
