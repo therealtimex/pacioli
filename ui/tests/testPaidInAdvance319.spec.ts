@@ -1,0 +1,120 @@
+/**
+ * Issue 319: what the approver reads about costs paid in advance, and what
+ * "New purchase invoice" offers for them. Synthetic data.
+ */
+import path from 'path';
+import test from 'tape';
+import { fixedAssetHints, fixedAssetTax } from '../src/lib/lineAccount';
+import { needsLooking } from '../src/lib/assets';
+import type { AllocationsView } from '../src/lib/assets';
+import { session } from '../src/lib/session';
+import { renderSfc } from './sfc';
+
+const file = path.resolve(
+  __dirname,
+  '../src/components/PaidInAdvanceNotice.vue'
+);
+const words = { en: 'It says so.', vi: 'Nói vậy.', pl: 'Tak mówi.' };
+const month = {
+  schedule: 'S1',
+  amount: '1000000.00',
+  source: { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+  words: {
+    en: 'It spreads PINV-1001.',
+    vi: 'Từ PINV-1001.',
+    pl: 'Z PINV-1001.',
+  },
+  sourceApproval: {
+    approverId: 'Owner',
+    decidedAt: '2026-01-06T03:00:00.000Z',
+    requestReason: 'Insurance, <b>12</b> months',
+    draftedBy: null as string | null,
+  },
+};
+const said = async (
+  props: Record<string, unknown>,
+  lang: typeof session.lang = 'en'
+) => {
+  const was = session.lang;
+  session.lang = lang;
+  try {
+    return await renderSfc(file, props);
+  } finally {
+    session.lang = was;
+  }
+};
+
+test('issue 319: a bill, in each language', async (t) => {
+  const lines = [
+    { account: '242', lines: [1], amount: '1', currency: 'VND', words },
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.ok((await said({ lines }, lang)).includes(words[lang]), lang);
+  t.notOk((await said({ lines })).includes('paid-in-advance-month'));
+  t.equal((await said({})).replace(/<!--.*?-->/g, ''), '', 'nothing to say');
+});
+
+test('issue 319: a month, the bill and whose words the reason is', async (t) => {
+  const html = await said({ months: [month] });
+  t.match(html, /PINV-1001/);
+  t.match(html, /was approved by Owner/);
+  t.match(html, /The agent’s reason then:/);
+  t.ok(html.includes('&lt;b&gt;12&lt;/b&gt;'), 'the reason is text, no markup');
+  t.doesNotMatch(html, /paid-in-advance-earlier/);
+  const own = await said({
+    months: [
+      {
+        ...month,
+        sourceApproval: { ...month.sourceApproval, draftedBy: 'Lan' },
+      },
+    ],
+  });
+  t.match(own, /Lan’s reason then:/, 'a person’s request isn’t the agent’s');
+  const other = { schemaName: 'PurchaseInvoice', name: 'PINV-2002' };
+  const batch = await said({
+    months: ['JV-1', 'JV-2', 'JV-3'].map((name, i) => ({
+      ...month,
+      schemaName: 'JournalEntry',
+      name,
+      ...(i === 1 ? { source: other } : {}),
+    })),
+  });
+  const count = (s: string) => batch.split(s).length - 1;
+  t.deepEqual(
+    [count('paid-in-advance-month'), count('paid-in-advance-reason')],
+    [3, 2],
+    'every entry, and each bill’s approval once'
+  );
+  t.ok(
+    ['JV-1', 'JV-2', 'JV-3', 'PINV-2002'].every((x) => batch.includes(x)),
+    'each is named'
+  );
+  const earlier = await said({ months: [{ ...month, earlierYear: words }] });
+  t.match(earlier, /paid-in-advance-earlier/);
+});
+
+test('issue 319: a line on such an account, on the form', (t) => {
+  const accounts = [
+    { name: '242 - Trả trước', rootType: 'Asset', parentAccount: null },
+  ];
+  const [prepaid] = [['242 - Trả trước']];
+  t.deepEqual(fixedAssetHints(accounts, prepaid[0], prepaid), [
+    { key: 'draft.lineAccount.prepaid' },
+  ]);
+  const taxes = ['VAT-10-IN', 'VAT-10-IN-TSCD'];
+  const line = { account: prepaid[0], tax: 'VAT-10-IN' };
+  t.equal(fixedAssetTax(line, taxes, prepaid), null, 'no fixed asset’s tax');
+  t.equal(
+    fixedAssetTax({ ...line, account: '2111' }, taxes, prepaid),
+    taxes[1]
+  );
+  t.end();
+});
+
+test('issue 319: a bill without a schedule needs looking at', (t) => {
+  const view = { billsWithoutSchedule: [] } as unknown as AllocationsView;
+  t.notOk(needsLooking(view));
+  view.billsWithoutSchedule = [{ name: 'PINV-1001', account: '242', words }];
+  t.ok(needsLooking(view));
+  t.end();
+});

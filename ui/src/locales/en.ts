@@ -6210,16 +6210,24 @@ export default language({
     'draft.lineAccount': 'Posts to',
     'draft.lineAccount.item': 'The item’s account',
     'draft.lineAccount.help':
-      'For a car, a machine or another fixed asset, choose its account.',
+      'For a car, a machine or another fixed asset, or for a cost of several months, choose its account.',
     'draft.lineAccount.asset':
       'This is a fixed asset, so its price isn’t a cost all at once. If you aren’t sure, ask your accountant.',
     'draft.lineAccount.progress':
       'This only collects the cost until the asset is ready or the repair is finished. Then ask your accountant where it goes.',
     'draft.lineAccount.leased':
       'If this invoice is from the leasing company, ask your accountant before using {account}.',
+    'draft.lineAccount.assets':
+      'Fixed assets',
+    'draft.lineAccount.prepaids':
+      'Costs paid in advance',
+    'draft.lineAccount.prepaid':
+      'Not a cost yet. Ask your agent to spread it over the months.',
+    'draft.lineAccount.helpPrepaid':
+      'For a cost of several months, such as a year’s insurance, choose its account.',
     'draft.lineAccount.tax': 'For a fixed asset, choose the tax {tax}.',
     'draft.issue.lineAccountStock':
-      'This item is kept in stock, so it can’t be posted as a fixed asset. Choose the item’s account, or another item.',
+      'This item is kept in stock, so it can’t be posted to another account. Choose the item’s account, or another item.',
     'draft.noTax': 'No tax',
     'draft.subtotal': 'Quantity × price, before tax: {amount}',
     'draft.taxByCore':
@@ -9215,6 +9223,10 @@ export default language({
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Balances paid or received in advance with no schedule, as at {date}',
     'schedules.changed': 'Schedules changed by a cancellation or a return',
+    'schedules.above':
+      'Schedules that spread more than their document has',
+    'schedules.aboveHelp':
+      'Ask your accountant before you approve more of their months.',
     'schedules.schedule': 'Schedule',
     'schedules.months': 'Months',
     'schedules.total': 'Total',
@@ -9866,6 +9878,18 @@ export default language({
       'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
     'keepsCost.yearEnd':
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
+    'paidInAdvance.bill':
+      'Paid in advance',
+    'paidInAdvance.months':
+      'A cost or income spread over months',
+    'paidInAdvance.approved':
+      '{document} was approved by {person}, {when}.',
+    'paidInAdvance.agentReason':
+      'The agent’s reason then:',
+    'paidInAdvance.reasonOf':
+      '{person}’s reason then:',
+    'paidInAdvance.compare':
+      'Compare the months and the account with the contract before you approve.',
     'partOfInvoice.title': 'One invoice for several deliveries',
     'partOfInvoice.is':
       'VAT invoice {series} {number} is entered in parts, one for each delivery: {parts}.',

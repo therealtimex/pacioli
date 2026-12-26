@@ -136,6 +136,7 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
+import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
@@ -1245,6 +1246,12 @@ const ratesAbove = computed(
             <ReturnNotice
               v-if="approval.returnNote"
               :notes="[approval.returnNote]"
+            />
+            <!-- Issue 319: costs paid in advance, and their months. -->
+            <PaidInAdvanceNotice
+              v-if="approval.prepaidLines || approval.allocationMonths"
+              :lines="approval.prepaidLines"
+              :months="approval.allocationMonths"
             />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->
             <VatInCostNotice

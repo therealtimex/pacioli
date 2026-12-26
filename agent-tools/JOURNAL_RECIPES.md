@@ -66,17 +66,18 @@ The PIT withheld in a quarter must equal the quarter's PIT return.
 
 ## 4. Prepaid costs (242), monthly allocation
 
-A cost paid for several months (a software licence, rent, an annual service) is not expensed at once.
+A cost paid for several months (a year's insurance, rent, a software licence) is not expensed at once. Pacioli keeps its months: don't keep a register of your own, and don't draft the monthly entries by hand.
 
-1. **When it is bought:** the purchase invoice line goes to `242-xx`, not to the expense. With `import_purchase_invoices`, map the supplier's tax code to `242-xx` in `accounts`.
-2. **Each month:** debit the expense, credit `242-xx`, for cost ÷ months, using the prepaid register (start month, number of months, cost).
+Do it only when the document, the Human or their accountant says that the cost is for later months, never to move a cost out of a month or a year. **Ask the Human for the months, the first month and the cost account, from the contract.** Never choose them yourself. For some costs, tax allows at most 3 years: for more than 36 months, ask the accountant.
 
-| Debit | Credit | Amount |
-|---|---|---|
-| the expense: `64223` tools, `64227` outside services, `6421x` for sales use | `242-xx` | cost ÷ months, rounded to whole đồng |
+1. **The bill:** name the account on its line, `items[].account: "242"` in `create_draft_purchase_invoice` (with `import_purchase_invoices`, `account`, or `accounts` for the supplier's tax code). The VAT stays in the bill's month. Put the months, the first month and the cost account in `request_approval`'s `reason`, as the Human gave them. A cost with no bill is a journal entry that debits `242`.
+2. **The schedule, once the bill has posted:** `create_allocation_schedule` with `sourceType: "PurchaseInvoice"`, `sourceName`, `kind: "Prepaid Expense"`, `balanceAccount: "242"`, `targetAccount` (for example `64223` tools, `64227` outside services, `6421x` for sales use), `months` and `startMonth`. It posts nothing.
+3. **Each month:** `create_draft_allocations { month }` drafts one entry for all schedules: debit the expense, credit `242`. The approval says which month it is and which bill it spreads. Each month is rounded to whole đồng, and the last month takes the rest, so `242` ends at exactly zero.
 
-- Round each month half away from zero. The **last** month takes what is left, so `242-xx` ends at exactly zero.
-- Use one `242-xx` per item, so each item's balance can be checked against the register.
+- **Was part of it already spread by hand?** Then don't make a schedule for the whole bill: it would draft those months again. Bring in what is left: `openingDate` (the last month end that is done), `total` = what is left on `242` for it, `months` = the months left, and the bill as the source, so that each month's approval names it and who approved it.
+- **A month that is closed** gets no draft: the first open month takes what is still due. A month before the bill's own gets none either: the bill's month takes it.
+- **Months of an earlier year.** If that year is closed, or ended before the bill's date, `create_allocation_schedule` refuses and says how much it is: the Human asks the accountant. Small enough for this year: `earlierYear: "thisYear"`. If not, the accountant books it (a closed year: debit `4211`, credit `242`; a year that is open but ended before the bill: in that year debit the cost, credit `335`, and in the bill's month debit `335`, credit `242`), and the schedule is made for the rest, with the same bill as the source and the `total`, `months` and `startMonth` that the refusal gives. If that year is still open, draft its last month before January.
+- `get_allocation_schedules` names bills on `242` that no schedule spreads (`billsWithoutSchedule`), and so does `get_period_close_check`.
 
 ## 5. Depreciation (214), monthly
 

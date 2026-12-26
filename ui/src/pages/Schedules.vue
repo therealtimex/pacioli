@@ -22,6 +22,7 @@
  * the schedules a cancelled or returned source stopped or changed, in the
  * server's words.
  */
+import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -74,9 +75,23 @@ const view = useLoad(
 );
 const tie = computed(() => (view.data.value ? scheduleTie(view.data.value) : []));
 /** issue 255 and issues 282, 283: what is said above the schedules. */
-const without = computed(() =>
-  (view.data.value?.accountsWithoutSchedule ?? []).map((x) => ({
-    account: x.account,
+const without = computed(() => [
+  ...(view.data.value?.accountsWithoutSchedule ?? []).map((x) => ({
+    key: x.account,
+    documents: [],
+    ...serverWords(x.words, session.lang),
+  })),
+  // Issue 319: the bills behind such a balance.
+  ...(view.data.value?.billsWithoutSchedule ?? []).map((x) => ({
+    key: `${x.account} ${x.name}`,
+    documents: [{ schemaName: 'PurchaseInvoice', name: x.name }],
+    ...serverWords(x.words, session.lang),
+  })),
+]);
+/** Issue 319: made with an older version; they still draft. */
+const above = computed(() =>
+  (view.data.value?.aboveSource ?? []).map((x) => ({
+    key: x.schedules.join(' '),
     ...serverWords(x.words, session.lang),
   }))
 );
@@ -184,15 +199,33 @@ watch(asOf, () => void view.load());
           <ul class="space-y-2">
             <li
               v-for="x in without"
-              :key="x.account"
+              :key="x.key"
               :lang="x.lang"
               class="break-words"
               data-test="schedules-without-line"
             >
-              {{ x.text }}
+              <LinkedText :text="x.text" :documents="x.documents" />
             </li>
           </ul>
         </Notice>
+        <Notice
+          v-if="above.length"
+          level="attention"
+          :title="t('schedules.above')"
+          data-test="schedules-above"
+          ><ul class="space-y-2">
+            <li
+              v-for="x in above"
+              :key="x.key"
+              :lang="x.lang"
+              class="break-words"
+              data-test="schedules-above-line"
+            >
+              {{ x.text }}
+            </li>
+          </ul>
+          <p class="mt-2">{{ t('schedules.aboveHelp') }}</p></Notice
+        >
         <Notice
           v-if="changed.length"
           level="attention"

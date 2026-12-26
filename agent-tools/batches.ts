@@ -32,6 +32,8 @@ import type {
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
+  PrepaidLinesView,
+  AllocationMonthView,
 } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
@@ -309,6 +311,8 @@ import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
+import { prepaidLinesNote } from './prepaidLine';
+import { allocationMonthNote } from './allocationMonth';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { returnNote } from './returnNote';
@@ -858,7 +862,7 @@ export function rowToItem(row: Record<string, unknown>): BatchItem {
   };
 }
 
-const ITEM_FIELDS = [
+export const ITEM_FIELDS = [
   'name',
   'batch',
   'position',
@@ -2218,6 +2222,16 @@ export async function describeBatch(
     [];
   // Issue 340: as the single approval's partOfInvoice, once an invoice.
   const partsOfInvoices: PartOfInvoiceView[] = [];
+  // Issue 319: as the single approval's prepaidLines.
+  const billsWithPrepaidLines: ({
+    schemaName: string;
+    name: string;
+  } & PrepaidLinesView)[] = [];
+  // Issue 319: as the single approval's allocationMonths.
+  const allocationMonths: ({
+    schemaName: string;
+    name: string;
+  } & AllocationMonthView)[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
   // Issue 298: as the single approval's contractorVat.
@@ -2298,6 +2312,10 @@ export async function describeBatch(
       const part = await partOfInvoiceNote(doc);
       if (part && !partsOfInvoices.some((p) => p.parts.includes(name)))
         partsOfInvoices.push(part);
+      for (const p of (await prepaidLinesNote(doc)) ?? [])
+        billsWithPrepaidLines.push({ schemaName, name, ...p });
+      for (const m of (await allocationMonthNote(doc)) ?? [])
+        allocationMonths.push({ schemaName, name, ...m });
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
       const theirs = await contractorVatNote(doc);
@@ -2657,6 +2675,8 @@ export async function describeBatch(
     ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(partsOfInvoices.length ? { partsOfInvoices } : {}),
+    ...(billsWithPrepaidLines.length ? { billsWithPrepaidLines } : {}),
+    ...(allocationMonths.length ? { allocationMonths } : {}),
     ...(keptVats.length ? { keptVats } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),

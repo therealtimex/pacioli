@@ -36,6 +36,7 @@ import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { vndRateView } from '../vndRate';
 import { markedAsCopy, wasCopy } from '../companyCopy';
+import { prepaidAccounts } from '../prepaidLine';
 
 const describeSchemaInput = s.object({
   schemaName: s.string({
@@ -157,6 +158,9 @@ export const getCompanyContext: ReadTool = {
     const approvalRules = newlyCovered ? { ...brief, newlyCovered } : brief;
     const passkeys = await passkeysBrief(fyo);
     const copyOnce = await wasCopy(fyo);
+    const prepaid = [...(await prepaidAccounts(fyo))]
+      .filter((name) => accounts.some((a) => a.name === name && !a.disabled))
+      .sort();
     return {
       companyName: acc.companyName ?? null,
       // Issue 363: whether every call needs the agent key.
@@ -215,6 +219,8 @@ export const getCompanyContext: ReadTool = {
         accountType: a.accountType || null,
         parentAccount: a.parentAccount || null,
       })),
+      // Issue 319: those a bill's line may name for a cost paid in advance.
+      ...(prepaid.length ? { prepaidAccounts: prepaid } : {}),
       taxTemplates: taxes.map((t) => ({
         name: t.name,
         details: taxDetails

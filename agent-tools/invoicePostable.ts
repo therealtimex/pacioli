@@ -36,6 +36,7 @@ import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
 import { notPostable } from './outflowsPostable';
+import { prepaidDiscountProblem } from './prepaidLine';
 import { saysWhatToDo, TRANSFER_OF } from './stockLinkView';
 
 export const RETURN_PAST_INVOICE = 'RETURN_PAST_INVOICE';
@@ -141,12 +142,22 @@ const details = (doc: Doc, r: InvoiceRefusal, field: string) => ({
   ...(r.discount ? { discount: r.discount } : {}),
 });
 
+/**
+ * Issue 319: a prepaid line beside a discount the core posts apart. Posting
+ * would take it, so only a request is refused, never one already made.
+ */
+async function prepaidRefusal(doc: Doc): Promise<InvoiceRefusal | null> {
+  if (doc.submitted || doc.cancelled) return null;
+  const problem = await prepaidDiscountProblem(doc);
+  return problem && { ...problem, message: `${problem.message}.`, fix: '' };
+}
+
 /** request_approval: refused before an approval is spent on it. */
 export async function assertInvoiceRequestable(
   doc: Doc,
   field: string
 ): Promise<void> {
-  const r = await invoiceRefusal(doc);
+  const r = (await invoiceRefusal(doc)) ?? (await prepaidRefusal(doc));
   if (!r) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
@@ -162,7 +173,7 @@ export async function invoiceIssue(
   doc: Doc,
   earlier: EarlierDrafts
 ): Promise<{ message: string; coreCode: string } | null> {
-  const r = await invoiceRefusal(doc, earlier);
+  const r = (await invoiceRefusal(doc, earlier)) ?? (await prepaidRefusal(doc));
   return r
     ? {
         message: withFix(doc, r),

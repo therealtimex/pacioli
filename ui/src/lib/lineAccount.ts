@@ -1,6 +1,7 @@
 /**
- * Issue 381: the account a purchase line posts to, on "New purchase invoice"
- * of a company in Vietnam: its item's, or a fixed asset account. The server
+ * Issue 381: the account a purchase line posts to, on "New purchase invoice":
+ * its item's, in Vietnam a fixed asset account, or one for costs paid in
+ * advance (issue 319; the server names those, `prepaidAccounts`). The server
  * holds the rule (agent-tools/lineAccount.ts); this offers what it takes.
  */
 import { isVietnam } from './vatReturn';
@@ -49,12 +50,15 @@ export function fixedAssetChoices(
     .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
 }
 
-/** What to say under a line's fixed asset account; none for its item's. */
+/** What to say under a line's own account; none for its item's. */
 export function fixedAssetHints(
   accounts: readonly AccountRow[],
-  account: string | undefined
+  account: string | undefined,
+  /** Issue 319: the accounts for costs paid in advance. */
+  prepaid: readonly string[] = []
 ): { key: string; params?: Record<string, string> }[] {
   if (!account) return [];
+  if (prepaid.includes(account)) return [{ key: 'draft.lineAccount.prepaid' }];
   if (isUnder(accounts, account, ['241']))
     return [{ key: 'draft.lineAccount.progress' }];
   const asset = { key: 'draft.lineAccount.asset' };
@@ -70,8 +74,10 @@ export function fixedAssetHints(
  */
 export function fixedAssetTax(
   line: { account?: string; tax: string },
-  taxes: readonly string[]
+  taxes: readonly string[],
+  prepaid: readonly string[] = []
 ): string | null {
+  if (line.account && prepaid.includes(line.account)) return null;
   const own = `${line.tax}-TSCD`;
   return line.account && line.tax && taxes.includes(own) ? own : null;
 }

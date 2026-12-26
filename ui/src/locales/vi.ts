@@ -6076,16 +6076,24 @@ export default language({
     'draft.lineAccount': 'Ghi vào tài khoản',
     'draft.lineAccount.item': 'Tài khoản của mặt hàng',
     'draft.lineAccount.help':
-      'Với ô tô, máy móc hoặc tài sản cố định khác, hãy chọn tài khoản của tài sản đó.',
+      'Với ô tô, máy móc hoặc tài sản cố định khác, hoặc chi phí của nhiều tháng, hãy chọn tài khoản của khoản đó.',
     'draft.lineAccount.asset':
       'Đây là tài sản cố định, nên giá mua không được tính hết vào chi phí ngay. Nếu chưa chắc, hãy hỏi kế toán.',
     'draft.lineAccount.progress':
       'Tài khoản này chỉ tập hợp chi phí cho đến khi tài sản hoàn thành hoặc sửa chữa xong. Khi đó, hãy hỏi kế toán chuyển sang tài khoản nào.',
     'draft.lineAccount.leased':
       'Nếu hóa đơn này của công ty cho thuê tài chính, hãy hỏi kế toán trước khi dùng {account}.',
+    'draft.lineAccount.assets':
+      'Tài sản cố định',
+    'draft.lineAccount.prepaids':
+      'Chi phí trả trước',
+    'draft.lineAccount.prepaid':
+      'Chưa phải là chi phí. Hãy yêu cầu agent phân bổ khoản này theo từng tháng.',
+    'draft.lineAccount.helpPrepaid':
+      'Với chi phí của nhiều tháng, ví dụ bảo hiểm cả năm, hãy chọn tài khoản của khoản đó.',
     'draft.lineAccount.tax': 'Với tài sản cố định, hãy chọn thuế {tax}.',
     'draft.issue.lineAccountStock':
-      'Mặt hàng này được theo dõi tồn kho nên không ghi được là tài sản cố định. Hãy chọn tài khoản của mặt hàng, hoặc mặt hàng khác.',
+      'Mặt hàng này được theo dõi tồn kho nên không ghi được vào tài khoản khác. Hãy chọn tài khoản của mặt hàng, hoặc mặt hàng khác.',
     'draft.noTax': 'Không thuế',
     'draft.subtotal': 'Số lượng × đơn giá, chưa thuế: {amount}',
     'draft.taxByCore':
@@ -9024,6 +9032,10 @@ export default language({
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Số dư trả trước hoặc nhận trước chưa có lịch phân bổ tại ngày {date}',
     'schedules.changed': 'Lịch phân bổ thay đổi do chứng từ bị hủy hoặc trả lại',
+    'schedules.above':
+      'Lịch phân bổ nhiều hơn số tiền của chứng từ',
+    'schedules.aboveHelp':
+      'Hãy hỏi kế toán trước khi phê duyệt thêm các tháng của những lịch này.',
     'schedules.schedule': 'Lịch phân bổ',
     'schedules.months': 'Các tháng',
     'schedules.total': 'Tổng số',
@@ -9668,6 +9680,18 @@ export default language({
       'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
     'keepsCost.yearEnd':
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
+    'paidInAdvance.bill':
+      'Trả trước',
+    'paidInAdvance.months':
+      'Chi phí hoặc doanh thu phân bổ theo tháng',
+    'paidInAdvance.approved':
+      '{document} đã được {person} phê duyệt, {when}.',
+    'paidInAdvance.agentReason':
+      'Lý do của agent khi đó:',
+    'paidInAdvance.reasonOf':
+      'Lý do của {person} khi đó:',
+    'paidInAdvance.compare':
+      'Hãy đối chiếu số tháng và tài khoản với hợp đồng trước khi phê duyệt.',
     'partOfInvoice.title': 'Một hóa đơn cho nhiều lần giao hàng',
     'partOfInvoice.is':
       'Hóa đơn GTGT ký hiệu {series}, số {number} được nhập thành nhiều phần, mỗi lần giao hàng một phần: {parts}.',

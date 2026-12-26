@@ -126,6 +126,7 @@ import {
   lineAccountUpdateInput,
   LineOnDraft,
 } from '../lineAccount';
+import { assertNoPrepaidDiscount, prepaidLinesField } from '../prepaidLine';
 import { disabledAccountMessage } from '../imports/accounts';
 import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
 import { areParts } from '../imports/vatInvoices';
@@ -1801,7 +1802,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     kind: 'write',
     description: isSales
       ? "Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees."
-      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. A line posts to its items[].account in the answer. Issue 381, Vietnam: for a fixed asset, such as a car or a machine, name its account on the line (items[].account), only when the document, the Human or their accountant says that it is one; the answer then has `fixedAssetLines` (`lines` [{ line, account, byItem: the item has that account }], `on1331`: templates that would put its VAT on 1332): tell the Human its message. It doesn\'t put the asset in the register (create_fixed_asset). To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill.',
+      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. A line posts to its items[].account in the answer. Issue 381, Vietnam: for a fixed asset, such as a car or a machine, name its account on the line (items[].account), only when the document, the Human or their accountant says that it is one; the answer then has `fixedAssetLines` (`lines` [{ line, account, byItem: the item has that account }], `on1331`: templates that would put its VAT on 1332): tell the Human its message. It doesn\'t put the asset in the register (create_fixed_asset). For a cost of several months, the line can name an account for costs paid in advance (issue 319); the answer then has `prepaidLines`: tell the Human its message before request_approval. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -1862,6 +1863,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         }
         // #42 (lead r122 item 5): a default centre can make two lines alike.
         assertStoredLinesUnique(stored, content.items);
+        await assertNoPrepaidDiscount(stored);
         await assertSaleInCut(stored, {
           field: (line) => `items[${line - 1}].tax`,
           deliveredOn: content.deliveredOn,
@@ -1875,6 +1877,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           ...(await serializeInvoice(fyo, saved)),
           ...(await deliveredOnSaid(saved, content.deliveredOn)),
           ...(await fixedAssetLinesField(saved)),
+          ...(await prepaidLinesField(saved)),
           rates: withRuleEffects(rates, content),
           // Issue 237: a warning, never a refusal; absent with none.
           ...(await withControlFindings(fyo, { schemaName, name })),
@@ -1990,7 +1993,7 @@ export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` and `prepaidLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -2243,6 +2246,7 @@ export const updateDraftInvoice: WriteTool = {
         );
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items, 'items', content.atPrices);
+      await assertNoPrepaidDiscount(stored);
       await assertSaleInCut(stored, {
         field: (line) => `items[${line - 1}].tax`,
         deliveredOn: content.deliveredOn,
@@ -2274,6 +2278,7 @@ export const updateDraftInvoice: WriteTool = {
         ),
         ...(await deliveredOnSaid(saved, content.deliveredOn)),
         ...(await fixedAssetLinesField(saved)),
+        ...(await prepaidLinesField(saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         rates: withRuleEffects(rates, content),

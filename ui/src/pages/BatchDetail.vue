@@ -117,6 +117,7 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
+import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
@@ -1360,6 +1361,15 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           <ReturnNotice
             v-if="batch.returnNotes?.length"
             :notes="batch.returnNotes"
+          />
+          <!-- Issue 319: bills first, then the months of entries. -->
+          <PaidInAdvanceNotice
+            v-if="batch.billsWithPrepaidLines"
+            :lines="batch.billsWithPrepaidLines"
+          />
+          <PaidInAdvanceNotice
+            v-if="batch.allocationMonths"
+            :months="batch.allocationMonths"
           />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"

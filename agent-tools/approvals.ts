@@ -33,6 +33,8 @@ import type {
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
+  PrepaidLinesView,
+  AllocationMonthView,
 } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -163,6 +165,8 @@ import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
+import { prepaidLinesNote } from './prepaidLine';
+import { allocationMonthNote } from './allocationMonth';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { returnNote } from './returnNote';
@@ -1896,6 +1900,9 @@ export async function describeApproval(
   let vatInCost: VatInCostNote | null = null;
   // Issue 340: the other bills of its VAT invoice (display only too).
   let partOfInvoice: PartOfInvoiceView | null = null;
+  // Issue 319: costs paid in advance, and the months of their schedules.
+  let prepaidLines: PrepaidLinesView[] | null = null;
+  let allocationMonths: AllocationMonthView[] | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
   let theirVat: ContractorVatView | null = null;
@@ -2041,6 +2048,9 @@ export async function describeApproval(
     if (open && a.action === 'submit') vatInCost = await vatInCostNote(doc);
     if (open && a.action === 'submit')
       partOfInvoice = await partOfInvoiceNote(doc);
+    if (open && a.action === 'submit') prepaidLines = await prepaidLinesNote(doc);
+    if (open && a.action === 'submit')
+      allocationMonths = await allocationMonthNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
@@ -2237,6 +2247,8 @@ export async function describeApproval(
     ...(vatOnDirectSale ? { vatOnDirectSale } : {}),
     ...(vatInCost ? { vatInCost } : {}),
     ...(partOfInvoice ? { partOfInvoice } : {}),
+    ...(prepaidLines ? { prepaidLines } : {}),
+    ...(allocationMonths ? { allocationMonths } : {}),
     ...(kept ? { keptVat: kept } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),

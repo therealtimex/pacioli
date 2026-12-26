@@ -123,8 +123,12 @@ const assetAccounts = computed(() =>
     ? fixedAssetChoices(accounts.value, session.companyView?.country)
     : []
 );
+/** Issue 319: for costs paid in advance, in any country that has them. */
+const prepaidAccounts = computed(() =>
+  props.side === 'purchase' ? session.companyView?.prepaidAccounts ?? [] : []
+);
 const hintsOf = (account?: string) =>
-  fixedAssetHints(accounts.value, account)
+  fixedAssetHints(accounts.value, account, prepaidAccounts.value)
     .map((h) => t(h.key, h.params))
     .join(' ');
 // Issue 238 (lead Q3): the supplier's bill number on a bill, not in Vietnam
@@ -616,7 +620,7 @@ const { back } = useBackLink(() => ({
             <!-- Issue 381: a fixed asset's bill, in Vietnam. Before Tax,
                  which depends on it (Product/UX). -->
             <div
-              v-if="assetAccounts.length"
+              v-if="assetAccounts.length || prepaidAccounts.length"
               class="space-y-1 draft-line-span draft-line-account"
               :data-field="`items[${i}].account`"
             >
@@ -633,9 +637,22 @@ const { back } = useBackLink(() => ({
                 @update:model-value="l.account = $event"
               >
                 <option value="">{{ t('draft.lineAccount.item') }}</option>
-                <option v-for="a in assetAccounts" :key="a" :value="a">
-                  {{ a }}
-                </option>
+                <optgroup
+                  v-if="assetAccounts.length"
+                  :label="t('draft.lineAccount.assets')"
+                >
+                  <option v-for="a in assetAccounts" :key="a" :value="a">
+                    {{ a }}
+                  </option>
+                </optgroup>
+                <optgroup
+                  v-if="prepaidAccounts.length"
+                  :label="t('draft.lineAccount.prepaids')"
+                >
+                  <option v-for="a in prepaidAccounts" :key="a" :value="a">
+                    {{ a }}
+                  </option>
+                </optgroup>
               </Select>
               <FieldError
                 v-if="issueAt(`items[${i}].account`)"
@@ -645,7 +662,14 @@ const { back } = useBackLink(() => ({
               <HelpText
                 :id="`inv-line-account-${i}-help`"
                 data-test="inv-line-account-help"
-                >{{ hintsOf(l.account) || t('draft.lineAccount.help') }}</HelpText
+                >{{
+                  hintsOf(l.account) ||
+                  t(
+                    assetAccounts.length
+                      ? 'draft.lineAccount.help'
+                      : 'draft.lineAccount.helpPrepaid'
+                  )
+                }}</HelpText
               >
             </div>
             <div
@@ -661,7 +685,7 @@ const { back } = useBackLink(() => ({
                 :aria-describedby="
                   issueAt(`items[${i}].tax`)
                     ? `inv-tax-${i}-error`
-                    : fixedAssetTax(l, taxes)
+                    : fixedAssetTax(l, taxes, prepaidAccounts)
                     ? `inv-tax-${i}-asset`
                     : undefined
                 "
@@ -682,7 +706,7 @@ const { back } = useBackLink(() => ({
                 >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
               >
               <p
-                v-else-if="fixedAssetTax(l, taxes)"
+                v-else-if="fixedAssetTax(l, taxes, prepaidAccounts)"
                 :id="`inv-tax-${i}-asset`"
                 class="text-sm text-status-warn-fg break-words"
                 role="status"
@@ -690,7 +714,7 @@ const { back } = useBackLink(() => ({
               >
                 {{
                   t('draft.lineAccount.tax', {
-                    tax: fixedAssetTax(l, taxes) ?? '',
+                    tax: fixedAssetTax(l, taxes, prepaidAccounts) ?? '',
                   })
                 }}
               </p>

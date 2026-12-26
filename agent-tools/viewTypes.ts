@@ -1199,6 +1199,10 @@ export interface ApprovalView extends RulesView {
   vatNotDeducted?: VatNotDeductedView;
   /** Issue 321: a sale's VAT where VAT is paid on revenue. Display only. */
   vatOnDirectSale?: VatOnDirectSaleView;
+  /** Issue 319: a bill's lines for costs paid in advance. Display only. */
+  prepaidLines?: PrepaidLinesView[];
+  /** Issue 319: the schedules' months an entry books. Display only. */
+  allocationMonths?: AllocationMonthView[];
   /** Issue 340: the other bills of its VAT invoice. Display only. */
   partOfInvoice?: PartOfInvoiceView;
   /** Issue 287: a bill's VAT that is part of its cost. Display only. */
@@ -1407,6 +1411,38 @@ export interface VatInCostView {
   earlierYear: string | null;
   /** The agent's words. */
   message: string;
+}
+
+/** Issue 319: agent-tools/prepaidLine.ts, one for each such account. */
+export interface PrepaidLinesView {
+  account: string;
+  /** The bill's lines on it, from 1. */
+  lines: number[];
+  /** What they put there before VAT, in the bill's currency. */
+  amount: string;
+  currency: string;
+  words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 319: agent-tools/allocationMonth.ts, one for each schedule. */
+export interface AllocationMonthView {
+  schedule: string;
+  /** What this entry books for it. */
+  amount: string;
+  source: { schemaName: string; name: string } | null;
+  words: { en: string; vi: string; pl: string };
+  /** Its source's schedules spread more than the source has. */
+  above?: true;
+  /** What belongs to a closed earlier financial year. */
+  earlierYear?: { en: string; vi: string; pl: string };
+  /** The approval that posted the source; `requestReason` as it was given. */
+  sourceApproval?: {
+    approverId: string | null;
+    decidedAt: string | null;
+    requestReason: string;
+    /** The person who drafted it; null for an agent's request. */
+    draftedBy: string | null;
+  };
 }
 
 /** Issue 340: agent-tools/partOfInvoice.ts, on a part of a VAT invoice. */
@@ -2437,6 +2473,16 @@ export interface BatchView extends RulesView {
     schemaName: string;
     name: string;
   } & VatOnDirectSaleView)[];
+  /** Issue 319: as prepaidLines, by document. Display only. */
+  billsWithPrepaidLines?: ({
+    schemaName: string;
+    name: string;
+  } & PrepaidLinesView)[];
+  /** Issue 319: as allocationMonths, by document. Display only. */
+  allocationMonths?: ({
+    schemaName: string;
+    name: string;
+  } & AllocationMonthView)[];
   /** Issue 340: as partOfInvoice, one for each VAT invoice. Display only. */
   partsOfInvoices?: PartOfInvoiceView[];
   /** Issue 287: as vatInCost, by document. Display only. */

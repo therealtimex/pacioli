@@ -137,7 +137,7 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   const at = (code: string) => [['items[0].account', code]];
   for (const account of ['2111', '2112', '217', '2412', c.acc('2413')])
     t.equal(await tried({ account }), null, account);
-  for (const account of ['6422', '242', '153', '2141', '1331'])
+  for (const account of ['6422', '153', '2141', '1331'])
     t.deepEqual(
       await tried({ account }),
       at('LINE_ACCOUNT_NOT_ALLOWED'),
@@ -191,7 +191,7 @@ test('381: which accounts, and each refusal by its code', async (t) => {
   const refused = await c
     .bill({ items: [line({ account: '6422' })] })
     .catch((e: Any) => e);
-  t.deepEqual(refused.details.issues[0].allowed, ['fixedAsset']);
+  t.deepEqual(refused.details.issues[0].allowed, ['fixedAsset', 'prepaid']);
   // One with a number of its own is what that says, also under 211.
   const prepaid = await own('2428 Khác', group.parentAccount, {
     accountNumber: '2428',

@@ -65,14 +65,10 @@ function onVietnamCodes(fyo: Fyo): boolean {
     : settings?.country === 'Vietnam';
 }
 
-export async function accountsWithoutSchedule(
-  fyo: Fyo,
-  asOf: string,
-  /** The accounts the schedules are compared on already. */
-  compared: string[],
-  /** Schedules brought in with an opening after `asOf`. */
-  later: LaterSchedule[]
-): Promise<AccountWithoutSchedule[]> {
+/** Every account for costs or income in advance on the company's chart. */
+export async function accountsInAdvance(
+  fyo: Fyo
+): Promise<Map<string, AdvanceKind>> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: [
       'name',
@@ -84,7 +80,7 @@ export async function accountsWithoutSchedule(
     ],
   })) as Record<string, unknown>[];
   const text = (v: unknown) => (v ? String(v) : null);
-  const found = advanceAccounts(
+  return advanceAccounts(
     rows.map((r) => ({
       name: String(r.name),
       accountNumber: text(r.accountNumber),
@@ -95,6 +91,17 @@ export async function accountsWithoutSchedule(
     })),
     onVietnamCodes(fyo)
   );
+}
+
+export async function accountsWithoutSchedule(
+  fyo: Fyo,
+  asOf: string,
+  /** The accounts the schedules are compared on already. */
+  compared: string[],
+  /** Schedules brought in with an opening after `asOf`. */
+  later: LaterSchedule[]
+): Promise<AccountWithoutSchedule[]> {
+  const found = await accountsInAdvance(fyo);
   for (const s of later) found.set(s.balanceAccount, s.kind);
   for (const account of compared) found.delete(account);
   const names = [...found.keys()].sort();

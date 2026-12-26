@@ -57,6 +57,8 @@ export interface CompanyView {
     accountType: string | null;
     parentAccount: string | null;
   }[];
+  /** Issue 319: the accounts for costs paid in advance; absent with none. */
+  prepaidAccounts?: string[];
   /** Tax templates, for an invoice line's tax (#11 forms). */
   taxTemplates?: {
     name: string;

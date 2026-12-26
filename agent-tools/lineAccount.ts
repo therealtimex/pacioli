@@ -2,9 +2,10 @@
  * Pacioli (issue 381, task wo1): the account an invoice line posts to when it
  * isn't its item's.
  *
- * - A purchase line of a company in Vietnam may name a fixed asset account
- *   (211, 212, 213, 217, 241, or under one of them) and no other: an item
- *   can't have one, and only import_purchase_invoices put a line there.
+ * - A purchase line may name a fixed asset account in Vietnam (211, 212, 213,
+ *   217, 241, or under one of them), and in any country one for costs paid in
+ *   advance (issue 319, prepaidLine.ts); no other. An item can't have one, and
+ *   only import_purchase_invoices put a line there.
  * - An update writes the lines anew. A line whose item is on another account
  *   on the draft has to say which it means, whichever account and side it is
  *   (an import also puts lines on 242 or 6422): left out, it would go to the
@@ -24,6 +25,7 @@ import { AgentToolError, FieldIssue } from './errors';
 import { fixedAssetTemplatesLeftOut } from './fixedAssetVat';
 import { resolveAccountRef } from './imports/accounts';
 import { dateToISO } from './money';
+import { prepaidAccounts } from './prepaidLine';
 import { s } from './spec';
 
 /** The accounts a purchase line may name; none outside Vietnam. */
@@ -35,7 +37,7 @@ export async function fixedAssetAccounts(fyo: Fyo): Promise<Set<string>> {
 }
 
 const DESCRIPTION =
-  "Issue 381, Vietnam, a purchase line: the fixed asset account this line posts to, by code or name, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them; no other). Omitted: the item's account. Name one only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price then isn't a cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. Refused with a code: LINE_ACCOUNT_NOT_ALLOWED, LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or another country).";
+  "Issues 381 and 319, a purchase line: the account this line posts to when it isn't the item's, by code or name. Omitted: the item's account. Two kinds, no other. (1) Vietnam, a fixed asset account, e.g. \"2111\" for a car (211, 212, 213, 217, 241 or an account under them): only when the document, the Human or their accountant says that the purchase is a fixed asset, never to change a result or a tax: its price then isn't a cost all at once. 212 (2112 under Circular 133), a leased asset, isn't for the lessor's invoices: the accountant says how those are booked. (2) An account for costs paid in advance, e.g. \"242\" in Vietnam or \"Prepaid expenses\", for a cost of several months such as a year's insurance or rent: only when the document, the Human or their accountant says that the cost is for later months, never to move a cost out of a month or a year. The VAT stays in the bill's month. Then ask the Human for the months, the first month and the cost account, from the contract, never your own guess; give them in request_approval's reason, and after posting create_allocation_schedule with exactly those (the answer's `prepaidLines` says so). Refused with a code: LINE_ACCOUNT_NOT_ALLOWED (`allowed`: the kinds this line may name), LINE_ACCOUNT_NOT_USABLE (unknown, a group, disabled), LINE_ACCOUNT_STOCK_ITEM, LINE_ACCOUNT_FROM_RECEIPT, LINE_ACCOUNT_NOT_HERE (a sale, or a company with no such account), and PREPAID_LINE_DISCOUNT for a bill with a prepaid line and a discount that posts to an account of its own.";
 
 const input = (description: string) => ({
   account: s.optional(s.nullable(s.string({ max: 200, description }))),
@@ -63,7 +65,7 @@ export async function lineAccountIssues(
 ): Promise<FieldIssue[]> {
   const issues: FieldIssue[] = [];
   const isBill = about.schemaName === ModelNameEnum.PurchaseInvoice;
-  let allowed: Set<string> | undefined;
+  let may: { assets: Set<string>; prepaid: Set<string> } | undefined;
   for (const [i, line] of about.items.entries()) {
     if (line.account === undefined && !about.onDraft) continue;
     const refuse = (
@@ -107,24 +109,33 @@ export async function lineAccountIssues(
       line.account = found.name;
       continue;
     }
-    if (!isBill || !isVietnamCompany(fyo)) {
+    if (isBill)
+      may ??= {
+        assets: await fixedAssetAccounts(fyo),
+        prepaid: await prepaidAccounts(fyo),
+      };
+    if (!may || !(may.assets.size || may.prepaid.size)) {
       refuse(
         'LINE_ACCOUNT_NOT_HERE',
-        "only a line of a purchase invoice of a company in Vietnam can name its account. Leave it out: the line posts to the item's account"
+        `${
+          isBill
+            ? "this company has no account that a bill's line can name: one for costs paid in advance"
+            : "only a purchase invoice's line can name its account"
+        }. Leave it out: the line posts to the item's account`
       );
       continue;
     }
     if (item.trackItem) {
       refuse(
         'LINE_ACCOUNT_STOCK_ITEM',
-        `"${line.item}" is a stock item: its bill clears what its receipt put in stock. For a fixed asset, use an item that isn't tracked in stock (create_item)`
+        `"${line.item}" is a stock item: its bill clears what its receipt put in stock. For a fixed asset or a cost paid in advance, use an item that isn't tracked in stock (create_item)`
       );
       continue;
     }
     if (about.receipt) {
       refuse(
         'LINE_ACCOUNT_FROM_RECEIPT',
-        `this bill was made from receipt ${about.receipt}, for goods in stock. Draft another bill for the fixed asset`
+        `this bill was made from receipt ${about.receipt}, for goods in stock. Draft another bill for a fixed asset or a cost paid in advance`
       );
       continue;
     }
@@ -132,16 +143,34 @@ export async function lineAccountIssues(
       refuse('LINE_ACCOUNT_NOT_USABLE', found.message);
       continue;
     }
-    allowed ??= await fixedAssetAccounts(fyo);
-    if (!allowed.has(found.name)) {
+    if (!may.assets.has(found.name) && !may.prepaid.has(found.name)) {
+      const prepaid = [...may.prepaid].sort();
       refuse(
         'LINE_ACCOUNT_NOT_ALLOWED',
-        `"${
-          found.name
-        }" isn't a fixed asset account (${FIXED_ASSET_ACCOUNTS.join(
-          ', '
-        )}). For another account, use an item that posts to it (create_item)`,
-        { allowed: ['fixedAsset'] }
+        `"${found.name}" can't be named on a bill's line. ${[
+          ...(may.assets.size
+            ? [`a fixed asset account (${FIXED_ASSET_ACCOUNTS.join(', ')})`]
+            : []),
+          ...(prepaid.length
+            ? [
+                `an account for costs paid in advance (${prepaid
+                  .slice(0, 5)
+                  .map((a) => `"${a}"`)
+                  .join(', ')}${prepaid.length > 5 ? ', …' : ''})`,
+              ]
+            : []),
+        ]
+          .join(' or ')
+          .replace(
+            /^a/,
+            'A'
+          )} can. For another account, use an item that posts to it (create_item)`,
+        {
+          allowed: [
+            ...(may.assets.size ? ['fixedAsset'] : []),
+            ...(prepaid.length ? ['prepaid'] : []),
+          ],
+        }
       );
       continue;
     }

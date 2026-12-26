@@ -27,8 +27,8 @@ const both = (f: (l: Language) => string): Words => ({
   vi: f('vi'),
 });
 
-/** 2026-03 (en) / 03/2026 (vi). */
-export const monthIn = (month: string, l: Language) =>
+/** 2026-03 (en, pl) / 03/2026 (vi). */
+export const monthIn = (month: string, l: Language | 'pl') =>
   l === 'vi' ? `${month.slice(5, 7)}/${month.slice(0, 4)}` : month;
 
 /** At most ten, then how many more. */

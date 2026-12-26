@@ -742,6 +742,15 @@ export interface Batch extends RulesView {
   } & VatOnDirectSale)[];
   /** Issue 287: its bills whose VAT is in the cost. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
+  /** Issue 319: as an approval's, by document; display only. */
+  billsWithPrepaidLines?: ({
+    schemaName: string;
+    name: string;
+  } & PrepaidLines)[];
+  allocationMonths?: ({
+    schemaName: string;
+    name: string;
+  } & AllocationMonth)[];
   /** Issue 340: its VAT invoices entered in parts; display only. */
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
@@ -1039,6 +1048,29 @@ export interface CashCost {
   note: string;
 }
 
+/** Issue 319: a bill's lines paid in advance (agent-tools/prepaidLine.ts). */
+export interface PrepaidLines {
+  account: string;
+  lines: number[];
+  amount: string;
+  currency: string;
+  words: { en: string; vi: string; pl: string };
+}
+/** Issue 319: a schedule's month (agent-tools/allocationMonth.ts). */
+export interface AllocationMonth {
+  schedule: string;
+  amount: string;
+  source: { schemaName: string; name: string } | null;
+  words: { en: string; vi: string; pl: string };
+  above?: true;
+  earlierYear?: { en: string; vi: string; pl: string };
+  sourceApproval?: {
+    approverId: string | null;
+    decidedAt: string | null;
+    requestReason: string;
+    draftedBy: string | null;
+  };
+}
 /** Issue 340: a VAT invoice entered in parts (agent-tools/partOfInvoice.ts). */
 export interface PartOfInvoice {
   series: string;
@@ -1232,6 +1264,9 @@ export interface Approval extends RulesView {
   vatNotDeducted?: VatNotDeducted;
   /** Issue 321: a sale's VAT though it is paid on revenue; display only. */
   vatOnDirectSale?: VatOnDirectSale;
+  /** Issue 319: costs paid in advance, and their months; display only. */
+  prepaidLines?: PrepaidLines[];
+  allocationMonths?: AllocationMonth[];
   /** Issue 340: the other bills of its VAT invoice; display only. */
   partOfInvoice?: PartOfInvoice;
   /** Issue 287: a bill's VAT in its cost. */

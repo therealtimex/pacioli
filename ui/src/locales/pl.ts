@@ -6537,16 +6537,24 @@ export default language({
     'draft.lineAccount': 'Księguj na koncie',
     'draft.lineAccount.item': 'Konto towaru lub usługi',
     'draft.lineAccount.help':
-      'Dla samochodu, maszyny lub innego środka trwałego wybierz jego konto.',
+      'Dla samochodu, maszyny lub innego środka trwałego albo dla kosztu dotyczącego kilku miesięcy wybierz jego konto.',
     'draft.lineAccount.asset':
       'To środek trwały, więc jego cena nie jest od razu w całości kosztem. W razie wątpliwości zapytaj księgowego.',
     'draft.lineAccount.progress':
       'To konto tylko zbiera koszty, aż środek trwały będzie gotowy albo remont się zakończy. Wtedy zapytaj księgowego, gdzie je przenieść.',
     'draft.lineAccount.leased':
       'Jeśli to faktura firmy leasingowej, przed użyciem konta {account} zapytaj księgowego.',
+    'draft.lineAccount.assets':
+      'Środki trwałe',
+    'draft.lineAccount.prepaids':
+      'Koszty opłacone z góry',
+    'draft.lineAccount.prepaid':
+      'To jeszcze nie koszt. Poproś agenta o rozłożenie go na miesiące.',
+    'draft.lineAccount.helpPrepaid':
+      'Dla kosztu dotyczącego kilku miesięcy, np. rocznego ubezpieczenia, wybierz jego konto.',
     'draft.lineAccount.tax': 'Dla środka trwałego wybierz podatek {tax}.',
     'draft.issue.lineAccountStock':
-      'Ta pozycja jest prowadzona w magazynie, więc nie można jej zaksięgować jako środka trwałego. Wybierz konto towaru albo inną pozycję.',
+      'Ta pozycja jest prowadzona w magazynie, więc nie można jej zaksięgować na innym koncie. Wybierz konto towaru albo inną pozycję.',
     'draft.noTax': 'Bez podatku',
     'draft.subtotal': 'Ilość × cena, przed podatkiem: {amount}',
     'draft.taxByCore':
@@ -9697,6 +9705,10 @@ export default language({
     // issue 255 (balances with no schedule), issues 282 and 283.
     'schedules.without': 'Salda opłacone lub otrzymane z góry bez harmonogramu na dzień {date}',
     'schedules.changed': 'Harmonogramy zmienione przez anulowanie lub zwrot',
+    'schedules.above':
+      'Harmonogramy rozliczają więcej, niż ma ich dokument',
+    'schedules.aboveHelp':
+      'Zapytaj księgowego, zanim zatwierdzisz kolejne ich miesiące.',
     'schedules.schedule': 'Harmonogram',
     'schedules.months': 'Miesiące',
     'schedules.total': 'Kwota',
@@ -10361,6 +10373,18 @@ export default language({
       'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
+    'paidInAdvance.bill':
+      'Zapłacone z góry',
+    'paidInAdvance.months':
+      'Koszt lub przychód rozłożony na miesiące',
+    'paidInAdvance.approved':
+      '{document}: zatwierdzenie {person}, {when}.',
+    'paidInAdvance.agentReason':
+      'Uzasadnienie agenta z tamtej chwili:',
+    'paidInAdvance.reasonOf':
+      'Uzasadnienie z tamtej chwili ({person}):',
+    'paidInAdvance.compare':
+      'Przed zatwierdzeniem porównaj miesiące i konto z umową.',
     'partOfInvoice.title': 'Jedna faktura na kilka dostaw',
     'partOfInvoice.is':
       'Faktura VAT {series} {number} jest wprowadzona w częściach, po jednej na każdą dostawę: {parts}.',
