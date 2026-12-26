@@ -9,7 +9,7 @@ import path from 'path';
 import test from 'tape';
 import { day } from '../src/lib/format';
 import { translate } from '../src/lib/i18n';
-import { forgetCompiled, mountPage, settle, textOf } from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -213,25 +213,26 @@ test('schedules a cancelled or returned source changed', async (t) => {
   }
 });
 
+const monthCheck = (x: Any) => ({
+  fromDate: '2026-03-01',
+  toDate: '2026-03-31',
+  currency: 'VND',
+  ready: true,
+  drafts: { count: 0, documents: [] },
+  openApprovals: { count: 0, approvals: [], batches: [] },
+  unreconciledBankLines: { count: 0, lines: [] },
+  trialBalance: { balanced: true, totals: {} },
+  lock: { lockDate: '2026-02-28', lastChange: null, periodLocked: false },
+  yearEnd: null,
+  ...x,
+});
+
 test('Month end: one line, apart from ready, linking to the page at the day', async (t) => {
-  const check = (x: Any) => ({
-    fromDate: '2026-03-01',
-    toDate: '2026-03-31',
-    currency: 'VND',
-    ready: true,
-    drafts: { count: 0, documents: [] },
-    openApprovals: { count: 0, approvals: [], batches: [] },
-    unreconciledBankLines: { count: 0, lines: [] },
-    trialBalance: { balanced: true, totals: {} },
-    lock: { lockDate: '2026-02-28', lastChange: null, periodLocked: false },
-    yearEnd: null,
-    ...x,
-  });
   for (const some of [true, false]) {
     const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
       route: '/month-end?from=2026-03-01&to=2026-03-31',
       mocks: mocks('en', {
-        periodClose: check(
+        periodClose: monthCheck(
           some
             ? { balancesWithoutSchedule: { count: 1, accounts: [NO_SCHEDULE] } }
             : {}
@@ -261,6 +262,67 @@ test('Month end: one line, apart from ready, linking to the page at the day', as
       m.unmount();
     }
   }
+});
+
+test('319: Month end names what nothing spreads, and what is not paid yet', async (t) => {
+  const words = (of: string) => ({
+    en: `${of} en words`,
+    vi: `${of} vi words`,
+    pl: `${of} pl words`,
+  });
+  const lists = {
+    balancesWithoutSchedule: { count: 1, accounts: [NO_SCHEDULE] },
+    billsWithoutSchedule: [
+      { name: 'PINV-1001', account: '242', words: words('PINV-1001') },
+    ],
+    invoicesWithoutSchedule: [
+      { name: 'SINV-1002', account: '3387', words: words('SINV-1002') },
+    ],
+    unpaidDeferred: [
+      { invoice: 'SINV-1001', account: '3387', words: words('SINV-1001') },
+    ],
+  };
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const some of [true, false]) {
+      const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+        route: '/month-end?from=2026-03-01&to=2026-03-31',
+        mocks: mocks(lang, { periodClose: monthCheck(some ? lists : {}) }),
+      });
+      try {
+        await settle(8);
+        t.ok(m.one('check-ready'), 'ready as before');
+        t.deepEqual(
+          m.byTest('check-not-spread-line').map((x) => flat(x)),
+          some ? [`PINV-1001 ${lang} words`, `SINV-1002 ${lang} words`] : [],
+          `${lang}: the bill and the invoice`
+        );
+        t.deepEqual(
+          m.byTest('check-unpaid-ahead-line').map((x) => flat(x)),
+          some ? [`SINV-1001 ${lang} words`] : [],
+          `${lang}: what the customer hasn't paid`
+        );
+        t.equal(!!m.one('check-not-spread'), some);
+        t.equal(!!m.one('check-unpaid-ahead'), some);
+        const all = allNodes(m.root).map((n) => n.props['data-test']);
+        if (some)
+          t.ok(
+            all.includes('check-no-schedule') &&
+              all.indexOf('check-no-schedule') <
+                all.indexOf('check-unpaid-ahead') &&
+              all.indexOf('check-unpaid-ahead') <
+                all.indexOf('check-not-spread'),
+            'the reminder, what is not paid, then what nothing spreads'
+          );
+        if (some)
+          t.ok(
+            flat(m.one('check-unpaid-ahead')).includes('2026') &&
+              !flat(m.one('check-unpaid-ahead')).includes('{'),
+            'as at the last day'
+          );
+      } finally {
+        m.unmount();
+      }
+    }
 });
 
 test('teardown: the session as it was', (t) => {

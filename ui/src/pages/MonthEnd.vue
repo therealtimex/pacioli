@@ -52,6 +52,7 @@ import {
   approvalStaleWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
+import { serverWords, type ServerWords } from '../lib/assets';
 import { refusalText } from '../lib/ownDraft';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { hasOwnerMenu } from '../lib/nav';
@@ -197,6 +198,28 @@ const notPostingOf = (approvalId: string) =>
 /** Issue 349: only something to review, corrected after the period. */
 const later = computed(
   () => !!check.data.value && correctedLater(check.data.value)
+);
+const said = (
+  schemaName: string,
+  x: { name: string; account: string; words: ServerWords }
+) => ({
+  key: `${x.account} ${x.name}`,
+  documents: [{ schemaName, name: x.name }],
+  ...serverWords(x.words, session.lang),
+});
+/** Issue 319: bills and invoices that nothing spreads, by name. */
+const notSpread = computed(() => {
+  const c = check.data.value;
+  return [
+    ...(c?.billsWithoutSchedule ?? []).map((x) => said('PurchaseInvoice', x)),
+    ...(c?.invoicesWithoutSchedule ?? []).map((x) => said('SalesInvoice', x)),
+  ];
+});
+/** Issue 319, Vietnam: 3387 is only for money received. */
+const unpaidAhead = computed(() =>
+  (check.data.value?.unpaidDeferred ?? []).map(({ invoice, ...x }) =>
+    said('SalesInvoice', { ...x, name: invoice })
+  )
 );
 const itemKey = (key: string) =>
   plain(
@@ -611,6 +634,49 @@ const owner = computed(hasOwnerMenu);
                     >{{ t('close.noScheduleLink') }}</router-link
                   >
                 </template>
+              </Notice>
+              <!-- Issue 319: reminders too, as on that page; what is not paid
+                   first (Product/UX). -->
+              <Notice
+                v-if="unpaidAhead.length"
+                level="attention"
+                data-test="check-unpaid-ahead"
+                ><template #title
+                  ><WholeText
+                    :text="
+                      t('schedules.unpaid', {
+                        date: day(check.data.value.toDate),
+                      })
+                    "
+                /></template>
+                <ul class="space-y-2">
+                  <li
+                    v-for="x in unpaidAhead"
+                    :key="x.key"
+                    :lang="x.lang"
+                    class="break-words"
+                    data-test="check-unpaid-ahead-line"
+                  >
+                    <LinkedText :text="x.text" :documents="x.documents" />
+                  </li>
+                </ul>
+              </Notice>
+              <Notice
+                v-if="notSpread.length"
+                level="note"
+                data-test="check-not-spread"
+              >
+                <ul class="space-y-2">
+                  <li
+                    v-for="x in notSpread"
+                    :key="x.key"
+                    :lang="x.lang"
+                    class="break-words"
+                    data-test="check-not-spread-line"
+                  >
+                    <LinkedText :text="x.text" :documents="x.documents" />
+                  </li>
+                </ul>
               </Notice>
               <!-- Issue 301: a reminder too. -->
               <LateBillsNotice

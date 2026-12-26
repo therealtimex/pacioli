@@ -10,6 +10,7 @@
  */
 import type { DistributionStale } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
+import type { AllocationsView } from './assets';
 import type { LateBill, WrongAmountList } from './view';
 
 export interface PeriodLockChange {
@@ -161,6 +162,11 @@ export interface PeriodCloseCheck {
    * (ready is unchanged); absent when none.
    */
   balancesWithoutSchedule?: { count: number; accounts: unknown[] };
+  /** Issue 319: reminders too, by name; the words are the check's own. */
+  billsWithoutSchedule?: AllocationsView['billsWithoutSchedule'];
+  invoicesWithoutSchedule?: AllocationsView['invoicesWithoutSchedule'];
+  /** Vietnam: income in advance that the customer hasn't paid. */
+  unpaidDeferred?: AllocationsView['unpaidDeferred'];
   /** Issue 301: bills with a part in another year's costs; a reminder. */
   lateBills?: { count: number; bills: LateBill[] };
   /** Receipts with a bill's part in the wrong place; a reminder. */
