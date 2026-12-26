@@ -147,6 +147,19 @@ test('309: more or fewer sub-accounts than the old books', (t) => {
   t.end();
 });
 
+test('309: an account that got sub-accounts after its postings', (t) => {
+  const c = compare(
+    { 1111: 300, 411: -300 },
+    { 1111: 300, 112: 40, 1121: 60, 411: -400 }
+  );
+  t.deepEqual(
+    c.differences.map(short),
+    ['411 -300 -400 -100', '1121 - 60 60', '112 - 40 40'],
+    'what is on it alone is told too'
+  );
+  t.end();
+});
+
 test('309: both sides in the old books', (t) => {
   const c = compare(
     { 1111: 700, 131: [500, 200], 411: -1000 },
@@ -172,6 +185,10 @@ test('309: last year’s result, 4212 to 4211', (t) => {
       compare(sheet, { 1111: 90, 4211: -90 }, { isYearStart: false }),
     ],
     ['421 differs', compare(sheet, { 1111: 80, 4211: -80 })],
+    [
+      'something on 421 itself',
+      compare(sheet, { 1111: 95, 421: -5, 4211: -90 }),
+    ],
   ] as const) {
     t.equal(c.outcome, 'DOES_NOT_MATCH', why);
     t.equal(c.yearResult, null, why);

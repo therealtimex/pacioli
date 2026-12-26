@@ -143,12 +143,15 @@ export function compareOpening({
     const sum = under.reduce((n, c) => n + imported.get(c)!, ZERO);
     return here.has(code) && here.get(code)!.net === sum;
   };
-  const isParent = new Set(pacioli.map((b) => b.parent));
+  // Without what is below it: an account can have got sub-accounts later.
+  const alone = new Map(pacioli.map((b) => [b.code, b.net]));
+  for (const b of pacioli)
+    if (b.parent && alone.has(b.parent))
+      alone.set(b.parent, alone.get(b.parent)! - b.net);
   const only = pacioli.filter(
     (b) =>
-      !isParent.has(b.code) &&
       !isMemo(b.code) &&
-      b.net !== ZERO &&
+      alone.get(b.code) !== ZERO &&
       ![b.code, ...above(b.code)].some((c) => old.has(c)) &&
       // Only the old books divide it: the accounts below it say so.
       !agrees(b.code)
@@ -156,7 +159,7 @@ export function compareOpening({
 
   const line = (code: string): Line => {
     const was = old.get(code) ?? ZERO;
-    const now = own.get(code) ?? here.get(code)?.net ?? ZERO;
+    const now = own.get(code) ?? alone.get(code) ?? ZERO;
     const rounding = (imported.get(code) ?? ZERO) - was;
     return {
       code,

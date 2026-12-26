@@ -123,6 +123,7 @@ test('309: from the draft of the opening entry to the balances', async (t) => {
   const then = await stampOf(fyo, DAY);
   await cancel(fyo, document);
   t.deepEqual(movedSince(then, await stampOf(fyo, DAY)), ['cancelled']);
+  t.deepEqual((await openingBooks(fyo, DAY)).entries, [], 'none any more');
   const again = await write(fyo, 'import_opening_balances', {
     date: DAY,
     content: OLD.replaceAll('300', '200').replaceAll('900', '800'),
