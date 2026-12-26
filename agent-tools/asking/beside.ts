@@ -64,9 +64,9 @@ export async function readKept(fyo: Fyo): Promise<Kept | null> {
   };
 }
 
-/** What a question stands beside: what it is about, and a linked draft. */
+/** What a question stands beside: what it is about, and every linked draft. */
 export const documentsOfQuestion = (q: Question): DocumentRef[] =>
-  [q.about, ...(q.draft ? [q.draft] : [])].map((d) => ({
+  [q.about, ...q.drafts].map((d) => ({
     schemaName: d.type,
     name: d.name,
   }));

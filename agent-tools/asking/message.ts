@@ -17,10 +17,10 @@ export type DocumentKind =
 
 export interface AboutDocument {
   documentKind: DocumentKind;
-  /** The number the other side knows; null: there is none. */
+  /** The number the other side knows; null: none, or nothing like one. */
   theirNumber: string | null;
-  /** Pacioli's own, to tie the answer. */
-  ownNumber: string;
+  /** Pacioli's own, to tie the answer; null: nothing like a number. */
+  ownNumber: string | null;
   documentDate: string;
   /** Null on a draft: its amount may be the agent's guess. */
   amount: { value: string; currency: string } | null;
@@ -217,7 +217,9 @@ function aboutIn(w: Words, a: AboutDocument | AboutLine): string {
     `${known.join(' ')} ${w.of(dayIn(w, a.documentDate))}`,
     ...(a.amount ? [amountIn(w, a.amount)] : []),
     // Theirs is enough where it is the same.
-    ...(a.ownNumber === a.theirNumber ? [] : [w.ours(a.ownNumber)]),
+    ...(!a.ownNumber || a.ownNumber === a.theirNumber
+      ? []
+      : [w.ours(a.ownNumber)]),
   ].join(', ');
 }
 

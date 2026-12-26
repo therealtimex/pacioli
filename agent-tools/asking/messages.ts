@@ -43,6 +43,8 @@ export interface AskMessage {
   outcomeBy: string | null;
   /** The owner: they needn't be asked again. */
   noReminder: boolean;
+  /** Documents whose number doesn't look like one, so it isn't in the text. */
+  withoutNumber: string[];
 }
 
 /** The order of the seal. */
@@ -63,6 +65,7 @@ const FIELDS = [
   'outcomeAt',
   'outcomeBy',
   'noReminder',
+  'withoutNumber',
 ] as const;
 type Row = Record<string, unknown>;
 
@@ -109,6 +112,7 @@ function messageOf(row: Row): AskMessage {
     outcomeAt: text(row.outcomeAt),
     outcomeBy: text(row.outcomeBy),
     noReminder: !!row.noReminder,
+    withoutNumber: listOf<string>(row.withoutNumber),
   };
 }
 
@@ -198,6 +202,7 @@ export async function writeMessage(
     const values: DocValueMap = {
       ...m,
       questions: JSON.stringify(m.questions),
+      withoutNumber: JSON.stringify(m.withoutNumber),
     };
     const doc = (await fyo.db.exists(MESSAGE, m.name))
       ? await fyo.doc.getDoc(MESSAGE, m.name, { skipDocumentCache: true })

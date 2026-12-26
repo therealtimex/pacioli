@@ -15,12 +15,15 @@ import { About, aboutFor, AboutRef, AboutType } from './about';
 import { AboutDocument, AboutLine, amountText } from './message';
 import {
   FAULT_WORDS,
+  looksLikeNumber,
+  looksLikeSeries,
   READY_ABOUT,
   readyFor,
   ReadyQuestion,
   sentenceRefusal,
   written,
 } from './sentence';
+import { listOf } from './messages';
 import { PEOPLE } from './signedRow';
 import { onePerson, people, readSwitch, Switch, whyStopped } from './state';
 import type { AskPerson } from './viewTypes';
@@ -43,8 +46,16 @@ export interface Question {
   writtenBy: string;
   message: string | null;
   closedWhy: string | null;
-  /** Made with the answer, as the agent says. */
-  draft: { type: string; name: string; linkedAt: string } | null;
+  /**
+   * Made with the answer, as the agent says, or drafted from the bank line it
+   * is about. Each keeps the answers beside it, the ones before too.
+   */
+  drafts: LinkedDraft[];
+}
+export interface LinkedDraft {
+  type: string;
+  name: string;
+  linkedAt: string;
 }
 
 const FIELDS = [
@@ -58,9 +69,7 @@ const FIELDS = [
   'askedBy',
   'message',
   'closedWhy',
-  'draftType',
-  'draftName',
-  'draftLinkedAt',
+  'drafts',
 ];
 
 /** Oldest first. */
@@ -87,13 +96,7 @@ export async function readQuestions(
     writtenBy: String(r.askedBy ?? ''),
     message: r.message ? String(r.message) : null,
     closedWhy: r.closedWhy ? String(r.closedWhy) : null,
-    draft: r.draftName
-      ? {
-          type: String(r.draftType),
-          name: String(r.draftName),
-          linkedAt: String(r.draftLinkedAt),
-        }
-      : null,
+    drafts: listOf<LinkedDraft>(r.drafts),
   }));
 }
 
@@ -188,8 +191,33 @@ export const companyNameOf = async (fyo: Fyo): Promise<string> =>
     (await fyo.getValue(ModelNameEnum.AccountingSettings, 'companyName')) ?? ''
   );
 
+/** `withoutNumber`: one stands in the books, and the message leaves it out. */
+export interface Checked {
+  about: AboutDocument | AboutLine;
+  withoutNumber: boolean;
+}
+
 const isLine = (f: About['facts']): f is Omit<AboutLine, 'sentence'> =>
   'lineDate' in f;
+
+/**
+ * The numbers in a message to an outsider, or none where what stands there
+ * could be anything: a supplier's number is what the agent typed.
+ */
+export function onlyNumbers(
+  facts: Omit<AboutDocument, 'sentence'>,
+  series: string | undefined,
+  names: { own: string[]; others: string[] }
+): Omit<AboutDocument, 'sentence'> {
+  const number = (n: string | null) =>
+    n && looksLikeNumber(n, names) ? n : null;
+  return {
+    ...facts,
+    theirNumber:
+      series && !looksLikeSeries(series) ? null : number(facts.theirNumber),
+    ownNumber: number(facts.ownNumber),
+  };
+}
 
 /** What the message says of it, or a refusal: written now, or given out now. */
 export async function checkedQuestion(
@@ -197,8 +225,18 @@ export async function checkedQuestion(
   p: AskPerson,
   ref: AboutRef,
   sentence: string
-): Promise<AboutDocument | AboutLine> {
-  const { facts, bankText } = await aboutFor(fyo, p, ref);
+): Promise<Checked> {
+  const { facts: read, bankText, series } = await aboutFor(fyo, p, ref);
+  const names = {
+    own: [p.person, p.party ?? '', await companyNameOf(fyo)],
+    others: await otherNames(fyo, p),
+  };
+  const facts = isLine(read) ? read : onlyNumbers(read, series, names);
+  const withoutNumber =
+    !isLine(read) &&
+    !isLine(facts) &&
+    (facts.theirNumber !== read.theirNumber ||
+      facts.ownNumber !== read.ownNumber);
   const ready = readyFor(p);
   // Also of a question that stands in the file already.
   if (p.party && !Object.values(ready).includes(sentence))
@@ -232,8 +270,7 @@ export async function checkedQuestion(
       amount && amountText(p.language, amount),
     ].flatMap((n) => (n ? [n] : [])),
     day: isLine(facts) ? facts.lineDate : facts.documentDate,
-    own: [p.person, p.party ?? '', await companyNameOf(fyo)],
-    others: await otherNames(fyo, p),
+    ...names,
     bankText,
   });
   if (refused)
@@ -244,7 +281,8 @@ export async function checkedQuestion(
       } Or take one of the ready questions, as it is: they always pass.`,
       { field: 'sentence', ...refused, ready }
     );
-  return { ...facts, sentence } as AboutDocument | AboutLine;
+  const about = { ...facts, sentence } as AboutDocument | AboutLine;
+  return { about, withoutNumber };
 }
 
 /* ---- the agent's acts ---- */
@@ -286,8 +324,8 @@ export async function writeQuestion(
         )} is only for people of the owner's own company.`,
         { field: 'ready', ready: readyFor(p) }
       );
-    const facts = await checkedQuestion(fyo, p, input.about, sentence);
-    await refuseTwice(fyo, p, input.about, facts);
+    const { about } = await checkedQuestion(fyo, p, input.about, sentence);
+    await refuseTwice(fyo, p, input.about, about);
     await fyo.doc
       .getNewDoc(
         QUESTION,
@@ -427,12 +465,38 @@ export async function linkDraft(
       }. Nothing was changed.`,
       { field: 'draft' }
     );
-  await changeQuestion(fyo, id, {
-    draftType: draft.type,
-    draftName: draft.name,
-    draftLinkedAt: now.toISOString(),
-  });
+  await addDraft(fyo, q, draft, now);
   return oneQuestion(fyo, id);
+}
+
+/** Beside those that were linked before: one payment may be split into two. */
+async function addDraft(
+  fyo: Fyo,
+  q: Question,
+  { type, name }: Omit<LinkedDraft, 'linkedAt'>,
+  now: Date
+): Promise<void> {
+  const others = q.drafts.filter((d) => d.type !== type || d.name !== name);
+  const drafts = [...others, { type, name, linkedAt: now.toISOString() }];
+  await changeQuestion(fyo, q.id, { drafts: JSON.stringify(drafts) });
+}
+
+/** Drafted from a bank line that somebody was asked about: Pacioli knows it. */
+export async function linkLineDraft(
+  fyo: Fyo,
+  line: string,
+  draft: Omit<LinkedDraft, 'linkedAt'>,
+  now = new Date()
+): Promise<void> {
+  const about = { type: 'BankStatementLine', name: line };
+  for (const q of await readQuestions(fyo, {}))
+    if (
+      q.about.type === about.type &&
+      q.about.name === about.name &&
+      q.state !== 'closed' &&
+      !q.drafts.some((d) => d.type === draft.type && d.name === draft.name)
+    )
+      await addDraft(fyo, q, draft, now);
 }
 
 /** With the owner's removal of a person, in that transaction. */

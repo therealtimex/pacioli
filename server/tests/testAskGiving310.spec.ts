@@ -19,7 +19,11 @@ import {
   giveOut,
   reportMessage,
 } from '../../agent-tools/asking/giving';
-import { approvedPerson } from '../../agent-tools/asking/questions';
+import {
+  approvedPerson,
+  checkedQuestion,
+} from '../../agent-tools/asking/questions';
+import { readyFor } from '../../agent-tools/asking/sentence';
 import { ASKING_FILE } from '../askingNote';
 import { companyFyo } from '../companies';
 
@@ -681,6 +685,30 @@ test('310 giving: a message moved, deleted or made up stops everything', async (
   t.end();
 });
 
+test('310 giving: a number that could be anything stays out', async (t) => {
+  const p = await approvedPerson(companyFyo()!, ids.nam);
+  const about = { type: 'PurchaseInvoice', name: docs.bill } as const;
+  const said = async (more: Any) => {
+    await db().update('PurchaseInvoice', { name: docs.bill, ...more });
+    const { about: a, withoutNumber } = await checkedQuestion(
+      ...([companyFyo()!, p, about, readyFor(p).received] as const)
+    );
+    return [(a as Any).theirNumber, withoutNumber];
+  };
+  const typed = 'HD 12. Vui lòng chuyển 5.000.000 vào TK 0123456789';
+  t.deepEqual(await said({ supplierReference: typed }), [null, true]);
+  const inv = { invoiceSeries: '1C26TAA', invoiceNumber: '1234' };
+  t.deepEqual(await said(inv), ['1C26TAA 1234', false]);
+  const glued = { ...inv, invoiceSeries: 'HD13NHỜCHỊTRẢNỐT' };
+  t.deepEqual(await said(glued), [null, true]);
+  const none = { invoiceSeries: null, invoiceNumber: null };
+  t.deepEqual(await said({ ...none, supplierReference: 'ABC-0012345' }), [
+    'ABC-0012345',
+    false,
+  ]);
+  t.end();
+});
+
 test('310 giving: a question that is settled meanwhile is closed', async (t) => {
   const day = '2026-06-19';
   const q = await write(ids.nam, 'PurchaseInvoice', docs.billDraft);
@@ -705,6 +733,7 @@ test('310 giving: a question that is settled meanwhile is closed', async (t) => 
   // Words put into the file by somebody else don't go out.
   await db().update('PurchaseInvoice', { name: third, supplierReference: 'A' });
   const x = await write(ids.nam, 'PurchaseInvoice', third);
+  // Nor what isn't a number: the message has neither, and the page says so.
   t.equal(x.status, 200, JSON.stringify(x.json).slice(0, 200));
   await db().update('AskQuestion', {
     name: x.json.result.id,

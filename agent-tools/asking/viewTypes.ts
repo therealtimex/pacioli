@@ -85,6 +85,8 @@ export interface AskMessageView {
   settledBy: number | null;
   /** The owner wants no second message about it. */
   noReminder: boolean;
+  /** Documents whose number doesn't look like one: it isn't in the text. */
+  withoutNumber: string[];
 }
 
 export interface AskingView {
@@ -108,10 +110,10 @@ export interface AskAnswerView {
   person: string | null;
   /** Tied: whom its message went to, by name. */
   to: string | null;
-  /** The owner matched it to a message to another address. */
+  /** The owner matched it; its address isn't approved for `to`. */
   fromOther: boolean;
-  /** The owner matched it, so only they can take that back. */
-  byOwner: boolean;
+  /** It is approved for `to`, but the message went to another one. */
+  newAddress: boolean;
   /** Not tied: the messages that went to the address it came from. */
   fits: number[];
   /** An approval's page showed it: its text stays. */

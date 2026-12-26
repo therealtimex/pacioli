@@ -379,11 +379,16 @@ test('310 answers: the draft that was made with one', async (t) => {
   t.equal((await link(open.name, sales[3])).json.details?.state, 'open');
   const [before] = await rows('SalesInvoice', { name: sales[3] });
   const done = await link(q.name, sales[3]);
-  t.equal(done.json.result?.draft?.name, sales[3], JSON.stringify(done.json));
+  t.equal(
+    done.json.result?.drafts?.[0]?.name,
+    sales[3],
+    JSON.stringify(done.json)
+  );
   t.deepEqual(await rows('SalesInvoice', { name: sales[3] }), [before]);
-  const first = done.json.result.draft.linkedAt as string;
+  const first = done.json.result.drafts[0].linkedAt as string;
   const twice = await link(q.name, sales[3]);
-  t.ok(twice.json.result.draft.linkedAt > first, 'said again after a change');
+  t.equal(twice.json.result.drafts.length, 1, 'the same one, once');
+  t.ok(twice.json.result.drafts[0].linkedAt > first, 'said again after it');
   t.end();
 });
 
@@ -508,7 +513,8 @@ test('310 answers: shown when it was approved, posted at once', async (t) => {
   t.equal((await decide(second, all)).status, 200);
   const done = await post(two);
   t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
-  t.equal((await post(one)).status, 200, 'the first is linked no more');
+  t.deepEqual(await stop(), [late], 'the first one keeps the answers too');
+  t.equal((await post(one, [late])).status, 200);
 
   const three = await linked(await draft());
   const third = await requested(three);
@@ -695,10 +701,10 @@ test('310 answers: the owner says where one belongs, or puts it aside', async (t
   t.equal(await why(act(2, 'tie', { message: 1 })), 'TIED');
   const shown = async (n: number) =>
     (await view()).answers.find((a: Any) => a.number === n);
-  const fields = ({ person, to, fromOther, byOwner, why }: Any) => [
-    ...[person, to, fromOther, byOwner, why],
+  const fields = ({ person, to, fromOther, newAddress, why }: Any) => [
+    ...[person, to, fromOther, newAddress, why],
   ];
-  t.deepEqual(fields(await shown(2)), [null, 'Lan Mẫu', true, true, null]);
+  t.deepEqual(fields(await shown(2)), [null, 'Lan Mẫu', true, false, null]);
   const { afterPosting, matchedLate } = await shown(2);
   t.deepEqual(
     [afterPosting, matchedLate],
@@ -738,8 +744,8 @@ test('310 answers: the owner says where one belongs, or puts it aside', async (t
     'and the agent, under Lan’s name too'
   );
 
-  t.equal(await why(act(1, 'untie')), 'NOT_MATCHED_BY_OWNER');
   t.equal((await act(2, 'untie')).status, 200);
+  t.equal(await why(act(2, 'untie')), 'NOT_TIED');
   const free = await row(2);
   t.deepEqual(
     [free.state, free.why, free.message, free.person, free.tiedAt],

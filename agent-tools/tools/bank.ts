@@ -58,6 +58,7 @@ import {
   ownerMoneyDraftWarnings,
   ownerMoneyQuestion,
 } from '../householdOwnerMoney';
+import { linkLineDraft } from '../asking/questions';
 import { AccountRefReason, resolveAccountRef } from '../imports/accounts';
 import {
   BANK_LAYOUTS,
@@ -1753,6 +1754,11 @@ export const createDraftFromBankLineTool: WriteTool = {
             }
       )
     );
+    // Before the call is noted: broken off here, it is done the next time.
+    await linkLineDraft(fyo, result.line, {
+      type: result.schemaName,
+      name: result.name,
+    });
     await call.attach(result.schemaName, result.name);
     const line = await getBankLine(fyo, result.line);
     const warnings =

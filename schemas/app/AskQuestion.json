@@ -69,21 +69,9 @@
       "readOnly": true
     },
     {
-      "fieldname": "draftType",
-      "label": "Draft Type",
-      "fieldtype": "Data",
-      "readOnly": true
-    },
-    {
-      "fieldname": "draftName",
-      "label": "Draft",
-      "fieldtype": "Data",
-      "readOnly": true
-    },
-    {
-      "fieldname": "draftLinkedAt",
-      "label": "Draft Linked At",
-      "fieldtype": "Data",
+      "fieldname": "drafts",
+      "label": "Drafts",
+      "fieldtype": "Text",
       "readOnly": true
     },
     {

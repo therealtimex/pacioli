@@ -25,6 +25,7 @@ import {
   companyCountryCode,
   typeOfCompanyChart,
 } from 'models/organizationType';
+import { linkLineDraft } from '../asking/questions';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import { resolveAccountRef } from '../imports/accounts';
@@ -692,6 +693,10 @@ export const draftCardPayoutTool: WriteTool = {
             payment: null,
             journalEntry: je,
           });
+        await linkLineDraft(fyo, args.bankLine, {
+          type: JOURNAL_ENTRY,
+          name: je,
+        });
       }
       return drafted;
     });

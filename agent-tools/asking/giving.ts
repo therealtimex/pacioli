@@ -40,6 +40,7 @@ import {
   changeQuestion,
   checkedQuestion,
   closed,
+  Checked,
   companyNameOf,
   Question,
   readQuestions,
@@ -148,12 +149,11 @@ function refuseOverLimit(
 
 /* ---- the message ---- */
 
-type Checked = AboutDocument | AboutLine;
 const textOf = async (
   fyo: Fyo,
   p: AskPerson,
   messageNumber: number,
-  about: Checked[],
+  about: (AboutDocument | AboutLine)[],
   askedOn: string | null = null
 ) =>
   messageText(p.language, {
@@ -288,6 +288,9 @@ export async function giveOut(
       outcomeAt: null,
       outcomeBy: null,
       noReminder: false,
+      withoutNumber: fits
+        .filter((f) => f.withoutNumber)
+        .map((f) => f.question.about.name),
     };
     await writeMessage(fyo, key, message);
     // The second time they stay what they are: asked, in the first message.
@@ -394,7 +397,7 @@ function toRemindOf(
 
 /** Of a message that was sent: what is still to be asked. */
 async function stillHold(fyo: Fyo, p: AskPerson, m: AskMessage) {
-  const fits: { question: Question; about: Checked }[] = [];
+  const fits: (Checked & { question: Question })[] = [];
   for (const id of m.questions) {
     const [question] = await readQuestions(fyo, { name: id });
     if (question?.state !== 'asked') continue;
@@ -402,7 +405,7 @@ async function stillHold(fyo: Fyo, p: AskPerson, m: AskMessage) {
       const { about, sentence } = question;
       fits.push({
         question,
-        about: await checkedQuestion(fyo, p, about, sentence),
+        ...(await checkedQuestion(fyo, p, about, sentence)),
       });
     } catch (err) {
       if (!(err instanceof AgentToolError && whyNotAny(err))) throw err;
@@ -413,7 +416,7 @@ async function stillHold(fyo: Fyo, p: AskPerson, m: AskMessage) {
 
 /** The oldest open questions that still hold; the others are closed. */
 async function stillToAsk(fyo: Fyo, p: AskPerson, now: Date) {
-  const fits: { question: Question; about: Checked }[] = [];
+  const fits: (Checked & { question: Question })[] = [];
   const closedNow: GivenOut['closedNow'] = [];
   const open = await readQuestions(fyo, { person: p.id, state: 'open' });
   for (const question of open) {
@@ -422,7 +425,7 @@ async function stillToAsk(fyo: Fyo, p: AskPerson, now: Date) {
     try {
       fits.push({
         question,
-        about: await checkedQuestion(fyo, p, about, sentence),
+        ...(await checkedQuestion(fyo, p, about, sentence)),
       });
     } catch (err) {
       const why = err instanceof AgentToolError && whyNotAny(err);
@@ -486,11 +489,12 @@ export async function giveAgain(
   const p = await approvedPerson(fyo, m.person);
   refuseOtherChannel(p, input.channel);
   insideHours(s.limits, now, zone);
-  const about: Checked[] = [];
+  const about: (AboutDocument | AboutLine)[] = [];
   for (const id of m.questions) {
     const [q] = await readQuestions(fyo, { name: id });
     try {
-      if (q) about.push(await checkedQuestion(fyo, p, q.about, q.sentence));
+      if (q)
+        about.push((await checkedQuestion(fyo, p, q.about, q.sentence)).about);
     } catch (err) {
       if (!(err instanceof AgentToolError && whyNotAny(err))) throw err;
     }
@@ -544,18 +548,23 @@ export async function settle(
   // After a second message the questions stay asked: the first one was sent.
   if (outcome === 'unknown' || m.kind === 'reminder') return after;
   const gone = !(await people(fyo, m.person)).length;
-  for (const id of m.questions)
+  for (const id of m.questions) {
+    const [q] = await readQuestions(fyo, { name: id });
+    // In a new message since: that one says what becomes of it.
+    if (q?.message && q.message !== m.name) continue;
     await changeQuestion(
       fyo,
       id,
       outcome === 'sent'
-        ? { state: 'asked' }
+        ? // Noted as not sent, and then somebody answered it: it had been.
+          { state: 'asked', message: m.name, closedAt: '', closedWhy: '' }
         : // Not sent: to be asked in a new message, if there is still somebody.
           {
             message: '',
             ...(gone ? closed('personRemoved') : { state: 'open' }),
           }
     );
+  }
   return after;
 }
 

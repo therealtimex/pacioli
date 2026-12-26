@@ -13,6 +13,7 @@ import { isNote, NoteRead, readNote } from './note';
 import { AskReply, readReplies } from './replies';
 import { LIMITS, PEOPLE, Row, rowsOf, signingOf } from './signedRow';
 import { tillCustomers } from './standsForMany';
+import type { SamePerson } from './replies';
 import type {
   AskAccount,
   AskingStopped,
@@ -281,6 +282,18 @@ export async function onePerson(fyo: Fyo, id: string): Promise<Set<string>> {
   return ids;
 }
 
+/** One person, whichever of their addresses: the ids go back to one entry. */
+export async function personsSame(fyo: Fyo): Promise<SamePerson> {
+  const rows = await fyo.db.getAllRaw(PEOPLE.table, { fields: ['name'] });
+  const first = new Map<string, string>();
+  for (const { name } of rows)
+    first.set(
+      String(name),
+      [...(await onePerson(fyo, String(name)))].pop() ?? String(name)
+    );
+  return (a, b) => !!a && !!b && (first.get(a) ?? a) === (first.get(b) ?? b);
+}
+
 const MESSAGES_SHOWN = 100;
 
 /** Nobody knows yet whether it was sent. */
@@ -306,6 +319,7 @@ async function messagesShown(fyo: Fyo, s: Switch): Promise<AskMessageView[]> {
       outcomeAt: m.outcomeAt,
       settledBy: Number(/^reply-(\d+)$/.exec(m.outcomeBy ?? '')?.[1]) || null,
       noReminder: m.noReminder,
+      withoutNumber: m.withoutNumber,
     }));
 }
 

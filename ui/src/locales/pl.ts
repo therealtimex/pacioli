@@ -7804,6 +7804,8 @@ export default language({
       'Z adresu, który nie jest zatwierdzony (osoba: {name}), {day}',
     'answers.matchedByOwner':
       'Właściciel przypisał tę odpowiedź do wiadomości; adresat: {name}. Przyszła z innego adresu, więc mógł ją napisać ktoś inny.',
+    'answers.newAddress':
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano pytanie. Właściciel zatwierdził ten adres (osoba: {name}).',
     'answers.recordedOther':
       'Agent zapisał tę odpowiedź. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź inną drogą; osoba: {name}. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
     'answers.filesOnly':
@@ -7858,6 +7860,8 @@ export default language({
       'Nie przyszła z zatwierdzonego adresu; adresat wiadomości: {name}. Zanim ją przypiszesz, upewnij się inną drogą, że napisała ją ta osoba.',
     'asking.answers.youMatched':
       'To Ty przypisujesz ją do wiadomości; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
+    'asking.answers.newAddress':
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano wiadomość. Ten adres masz zatwierdzony (osoba: {name}).',
     'asking.answers.untie':
       'Nie należy tam',
     'asking.answers.untieWhat':
@@ -7906,6 +7910,8 @@ export default language({
       'Cofnięto przypisanie do wiadomości.',
     'asking.messages.settledBy':
       'Przyszła na nią odpowiedź {number}, więc została wysłana.',
+    'asking.messages.withoutNumber':
+      'Wiadomość pomija numer dokumentu ({names}): to, co tam wpisano, nie wygląda na numer.',
     'asking.messages.noReminder':
       'Nie pytaj ponownie',
     'asking.messages.noReminderTo':
@@ -8034,6 +8040,8 @@ export default language({
       'Najpierw zatwierdź osobę. Nic nie zmieniono.',
     'asking.refused.notAsShown':
       'To już nie jest to, co Ci pokazano. Sprawdź ponownie. Nic nie zmieniono.',
+    'asking.refused.fileInApproval':
+      'Zatwierdzenie, które czeka lub z którym jeszcze nic nie zaksięgowano, zawiera plik z tej odpowiedzi. Do tego czasu tekst i pliki zostają. Nic nie zmieniono.',
     'asking.refused.notEntered':
       'Tę osobę w międzyczasie zatwierdzono lub odrzucono albo wpisano ją ponad dzień temu. W razie potrzeby wpisz ją ponownie. Nic nie zmieniono.',
     'asking.refused.party':

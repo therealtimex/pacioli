@@ -159,7 +159,8 @@ const PAYS = listed(`
   pay, pays, paid, paying, payable, payment, payments, prepay, repay,
   transfer, transfers, transferred, transferring, settle, remit, wire,
   deposit, deposits, money, cash, funds, reimburse, lend, charge, the rest,
-  send* (?:us |me )?(?:the |your |a )?(?:rest|amount),
+  send* (?:us |me )?(?:the |your |a )?(?:rest|amount), send \\p{L}+ over,
+  venmo, paypal, zelle, revolut, cash app, which account,
   clear (?:the |this |your |it), top (?:it |this )?up,
   your card, your account, our account,
   zaplac*, plac(?!ow)*, przela*, przelej*, przelew*, wplac*, wplat*, wyplac*,
@@ -170,7 +171,7 @@ const PAYS_VI = `
   chuyển, chuyển tiền, trả !lời|hàng|lại hàng, thanh toán, gửi tiền,
   gửi lại tiền, nộp, đóng tiền, hoàn tiền, tất toán, tiền này, tiền về,
   về tiền, nhận tiền, nhận được tiền, bắn tiền, khoản tiền, mượn tiền,
-  đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của,
+  momo, zalopay, viettelpay, đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của,
   bank qua,
   ck`;
 /** "Per cent" and "freight" have a word of these lists in them. */
@@ -321,6 +322,62 @@ function fromTheBank(s: string, c: SentenceContext): string | null {
     if (hasRow(text, folded.slice(i, i + 3)))
       return words.slice(i, i + 3).join(' ');
   return null;
+}
+
+/* ---- a document's number ---- */
+
+const NUMBER_AT_MOST = 40;
+const NUMBER_SIGNS = new RegExp(`^[${LETTERS}0-9 /._#()-]+$`, 'u');
+/** "No. 12", "số 12": the first of them is "debt" without its marks. */
+const NUMBER_LABEL = /(?<![\p{L}\p{N}])(?:no|nr|num|số|so)(?![\p{L}\p{N}])/giu;
+const WORDS_IN_NUMBER = 3;
+/**
+ * Of a Vietnamese invoice: `1C26TAA`, `C26TAA` (models/einvoice/symbol.ts).
+ * Stored without spaces, so no list of words finds anything in it.
+ */
+const SERIES = /^[1-9]?[CK]\d\d[A-Z]{3}$/;
+/** `HD1PAYNOW`: written as one, no list of words finds it. */
+const GLUED =
+  /pay|transfer|wire|bank|money|chuyen|thanhtoan|trano|quahan|conno|taikhoan|przel|zaplac|wplac|konto|rachun|http|www/;
+
+export const looksLikeSeries = (s: string) => SERIES.test(s);
+
+/** An account's or a telephone's: counted across what stands between them. */
+const DIGITS_IN_A_ROW = 8;
+function longDigits(s: string): boolean {
+  // "2026-06-0045": the year isn't part of it.
+  const rest = s.replace(/(?<!\d)20[23]\d(?!\d)/g, '');
+  const joined = rest.replace(/[ /._#()-]/g, '');
+  return new RegExp(`\\d{${DIGITS_IN_A_ROW + 1}}`).test(joined);
+}
+
+/**
+ * Whether what somebody typed as a document's number looks like one. It goes
+ * to outsiders word for word, and an agent may have typed it, so in doubt the
+ * message goes without it. `1C26TAA 00001234`, `INV/2026/12-0007 (rev. 2)`.
+ */
+export function looksLikeNumber(
+  s: string,
+  c: Pick<SentenceContext, 'own' | 'others'>
+): boolean {
+  if ([...s].length > NUMBER_AT_MOST || !NUMBER_SIGNS.test(s)) return false;
+  if (!/\d/.test(s) || longDigits(s)) return false;
+  if (GLUED.test(fold(s).replace(/[^a-z]/g, ''))) return false;
+  // In every language, and without marks: whoever typed it chose neither.
+  const any: SentenceContext = { ...c, language: 'vi', numbers: [], day: '' };
+  const rest = s.replace(NUMBER_LABEL, (x) => '.'.repeat(x.length));
+  if ((rest.match(/\p{L}{2,}/gu) ?? []).length > WORDS_IN_NUMBER) return false;
+  // "104B" is a number, "chuyen 5tr" isn't.
+  const units = /^[\p{L}\d]+$/u.test(s) ? null : NUMBER_AND_UNIT.exec(s);
+  return !(
+    LINK.test(s) ||
+    units ||
+    find(rest, any, MONEY, MONEY_VI) ||
+    find(rest, any, SECRET, SECRET_VI) ||
+    find(rest, any, DEBT, DEBT_VI) ||
+    find(rest, any, PAYS, PAYS_VI) ||
+    otherName(s, any)
+  );
 }
 
 /* ---- all of it ---- */

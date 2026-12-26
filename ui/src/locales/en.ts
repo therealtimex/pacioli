@@ -7448,6 +7448,8 @@ export default language({
       'From an address that isn’t approved for {name}, {day}',
     'answers.matchedByOwner':
       'The owner matched this answer to {name}’s message. It came from another address, so {name} may not have written it.',
+    'answers.newAddress':
+      'It came from another address than the question went to. The owner approved that address for {name}.',
     'answers.recordedOther':
       'Your agent recorded this; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with {name} another way. A message isn’t an invoice or a contract; tax may need one.',
     'answers.filesOnly':
@@ -7502,6 +7504,8 @@ export default language({
       'It didn’t come from the address you approved for {name}. Before you match it, ask {name} another way whether they wrote it.',
     'asking.answers.youMatched':
       'You matched it to {name}’s message. It came from another address, and whoever approves is told so.',
+    'asking.answers.newAddress':
+      'It came from another address than the message went to. You approved that address for {name}.',
     'asking.answers.untie':
       'It doesn’t belong there',
     'asking.answers.untieWhat':
@@ -7550,6 +7554,8 @@ export default language({
       'You took back which message it belongs to.',
     'asking.messages.settledBy':
       'Answer {number} came to it, so it was sent.',
+    'asking.messages.withoutNumber':
+      'The message leaves out the number of {names}: what stands there doesn’t look like a document’s number.',
     'asking.messages.noReminder':
       'Don’t ask again',
     'asking.messages.noReminderTo':
@@ -7678,6 +7684,8 @@ export default language({
       'Approve a person first. Nothing was changed.',
     'asking.refused.notAsShown':
       'This isn’t what you were shown any more. Look at it again. Nothing was changed.',
+    'asking.refused.fileInApproval':
+      'An approval that is waiting, or that nothing was posted with yet, has a file of this answer. Its text and files stay until then. Nothing was changed.',
     'asking.refused.notEntered':
       'This person was approved or discarded meanwhile, or entered more than a day ago. Enter them again if you need to. Nothing was changed.',
     'asking.refused.party':

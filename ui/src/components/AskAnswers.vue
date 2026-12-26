@@ -114,6 +114,13 @@ const untying = ref<number | null>(null);
           >{{ t('asking.answers.youMatched', { name: a.to ?? '' }) }}</Notice
         >
         <p
+          v-if="a.newAddress"
+          class="text-sm"
+          data-test="asking-answer-new-address"
+        >
+          {{ t('asking.answers.newAddress', { name: a.to ?? '' }) }}
+        </p>
+        <p
           v-if="a.state !== 'tied' && a.why"
           class="text-sm"
           data-test="asking-answer-why"
@@ -214,7 +221,7 @@ const untying = ref<number | null>(null);
             >
             <template v-if="a.state === 'tied'">
               <Button
-                v-if="a.byOwner && untying !== a.number"
+                v-if="untying !== a.number"
                 size="sm"
                 variant="outline"
                 data-test="asking-answer-untie"

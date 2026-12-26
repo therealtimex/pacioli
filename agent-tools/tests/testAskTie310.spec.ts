@@ -25,6 +25,7 @@ const message: AskMessage = {
   outcomeAt: '2026-06-16T03:01:00.000Z',
   outcomeBy: 'agent',
   noReminder: false,
+  withoutNumber: [],
 };
 const lan: AskPerson = {
   id: 'lan',

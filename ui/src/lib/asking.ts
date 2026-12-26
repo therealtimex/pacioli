@@ -50,6 +50,8 @@ export const ASKING_REFUSALS: Record<string, string> = {
   'CONFLICT TIED': 'notAsShown',
   'CONFLICT TEXT_REMOVED': 'notAsShown',
   'CONFLICT NOT_ASIDE': 'notAsShown',
+  'CONFLICT NOT_TIED': 'notAsShown',
+  'CONFLICT FILE_IN_APPROVAL': 'fileInApproval',
   'CONFLICT ALREADY_APPROVED': 'already',
   'CONFLICT MADE_UP_NUMBER': 'madeUpNumber',
   'CONFLICT NOBODY': 'nobody',

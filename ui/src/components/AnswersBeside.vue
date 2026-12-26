@@ -75,6 +75,9 @@ const count = computed(() => ({
           data-test="answer-from-other"
           >{{ t('answers.matchedByOwner', { name: a.person }) }}</Notice
         >
+        <p v-if="a.newAddress" class="text-sm" data-test="answer-new-address">
+          {{ t('answers.newAddress', { name: a.person }) }}
+        </p>
         <p v-if="a.text === null" data-test="answer-only-owner">
           {{
             t(decided ? 'answers.onlyOwnerDecided' : 'answers.onlyOwner', {

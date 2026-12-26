@@ -16,6 +16,7 @@ import {
   ENTERED,
   ENTERED_COMPANY,
   MATCHED,
+  NEW_ADDRESS,
   MESSAGES,
   PUT_ASIDE,
 } from '../gallery/sample/asking';
@@ -751,7 +752,7 @@ test('310 page: matched by the owner, from another address', async (t) => {
       const back = { ...MATCHED, state: 'unmatched' as const, why: 'untied' };
       now = view({
         ...{ stopped: null, messages: MESSAGES },
-        answers: [{ ...back, to: null, fromOther: false, byOwner: false }],
+        answers: [{ ...back, to: null, fromOther: false }],
       });
       return { number: 2, changed: true };
     },
@@ -784,8 +785,13 @@ test('310 page: matched by the owner, from another address', async (t) => {
       props: { answers, messages: MESSAGES, waiting: false, busy: null },
     } as Any);
   const tied = await others([own]);
-  t.notOk(tied.page.one('asking-answer-untie'), 'not the owner’s to undo');
+  t.ok(tied.page.one('asking-answer-untie'), 'the agent may name a wrong one');
+  t.notOk(tied.page.one('asking-answer-new-address'));
   tied.page.unmount();
+  const later = await others([NEW_ADDRESS]);
+  t.match(later.whole(), /You approved that address for Lan \(sample\)/);
+  t.notOk(later.page.one('asking-answer-from-other'));
+  later.page.unmount();
   const aside = { ...PUT_ASIDE[0], shown: true };
   const shown = await others([aside]);
   t.notOk(shown.page.one('asking-answer-remove'));

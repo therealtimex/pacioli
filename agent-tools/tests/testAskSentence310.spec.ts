@@ -5,6 +5,8 @@
 import test from 'tape';
 import {
   FAULT_WORDS,
+  looksLikeNumber,
+  looksLikeSeries,
   READY,
   READY_ABOUT,
   readyFor,
@@ -219,6 +221,42 @@ test('310 sentence: numbers that the message names', (t) => {
   const draft = { ...c, numbers: ['ABC-0012345', 'PINV-1007'] };
   t.equal(said('Is 1,250,000 the whole of it?', draft), 'number');
   t.equal(said('Is it 12.000.000?', c), 'number', 'not from pieces of them');
+  t.end();
+});
+
+test('310 sentence: what may stand as a document’s number', (t) => {
+  const names = { own: ['Minh An'], others: ['Hòa Phát Mẫu'] };
+  for (const s of [
+    ...['1C26TAA 00001234', 'INV/2026/12-0007 (rev. 2)', 'HD#45_b', '104B'],
+    ...['2026-06-0045', 'No. 123', 'số 12/2026', 'Minh An 12', '12345678'],
+    ...['FV/0012/12/2026', 'ABC-0012345', 'PINV-1007'],
+  ])
+    t.ok(looksLikeNumber(s, names), s);
+  for (const s of [
+    ...['', 'Lan', 'HD 13\nNhờ chị', `1${'A'.repeat(40)}`, 'HD1 mau.example'],
+    ...['HD1 http://mau.example', 'HD 1 lan@mau.example', 'HĐ1\u200b2', 'НD12'],
+    ...['TK 0123456789', '0123456789', '1234 5678 9012', '1234-5678-9012'],
+    ...['12(34)56#78/90', '2026 1234 56789', 'HD1 5000 USD', 'HD1 5tr'],
+    ...['HD1 owe', 'HD1 pay now', 'HD1PAYNOW', 'HD1-P-A-Y', 'HD1 tra no'],
+    ...['HD1 trả nốt', 'HD13CHUYỂNTIỀN', 'HD1 password', '1 zaplac dzis'],
+    ...['HD 1 goi cho chi Lan', 'HD 1 Hòa Phát Mẫu'],
+  ])
+    t.notOk(looksLikeNumber(s, names), s);
+  for (const s of ['1C26TAA', 'C26TMA', 'K26DAB']) t.ok(looksLikeSeries(s), s);
+  for (const s of ['HD1PAYNOW', 'PAYNOW', 'TRANOT', 'AA/19E', '1C26TAAA', ''])
+    t.notOk(looksLikeSeries(s), s);
+  t.end();
+});
+
+test('310 sentence: a few ways to ask for money by another name', (t) => {
+  for (const s of [
+    'Could you send twenty over?',
+    'Can you Venmo Hung?',
+    'Could you PayPal it over?',
+    'Which account should we use from now on?',
+  ])
+    t.equal(said(s, about('en')), 'paying', s);
+  t.equal(said('Anh momo cho em nhé?', about('vi')), 'paying');
   t.end();
 });
 

@@ -37,6 +37,8 @@ export interface About {
   facts: Omit<AboutDocument, 'sentence'> | Omit<AboutLine, 'sentence'>;
   /** Of a bank line: what the agent mustn't repeat. */
   bankText?: { description: string; counterparty: string };
+  /** The first part of `theirNumber`, where it has two. */
+  series?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -69,7 +71,7 @@ export async function aboutFor(
       'partyLine',
       `a customer or supplier isn't asked about a bank line. If the line is matched to a payment of theirs, ask about that payment.`
     );
-  return { facts: await aboutDocument(fyo, person.party, ref) };
+  return aboutDocument(fyo, person.party, ref);
 }
 
 /* ---- a document of the party ---- */
@@ -94,32 +96,42 @@ async function aboutDocument(
   fyo: Fyo,
   party: string,
   ref: AboutRef
-): Promise<Omit<AboutDocument, 'sentence'>> {
+): Promise<About> {
   const row = await rowOf(fyo, ref);
   if (row.party !== party)
     throw no(ref, 'otherParty', `it isn't a document of ${party}.`);
   if (row.cancelled)
     throw no(ref, 'cancelled', 'it is cancelled, so there is nothing to ask.');
-  const theirNumber = await numberTheyKnow(fyo, ref, row);
+  const { series, number } = await numberTheyKnow(fyo, ref, row);
+  const theirNumber = words(series, number) || null;
   if (!row.submitted && (ref.type !== 'PurchaseInvoice' || !theirNumber))
     throw no(
       ref,
       'draft',
       "it is a draft. Only a supplier's bill may be asked about before it is posted, and only with the supplier's own number on it."
     );
+  const amount = amountOf(fyo, ref, row);
   return {
-    documentKind: kindOf(ref, row),
-    theirNumber,
-    ownNumber: ref.name,
-    documentDate:
-      (ref.type === 'PurchaseInvoice' && dayOf(row.invoiceDate)) ||
-      dayOf(row.date),
-    amount:
-      row.submitted && !(await paidInAnotherCurrency(fyo, ref))
-        ? amountOf(fyo, ref, row)
-        : null,
+    facts: {
+      documentKind: kindOf(ref, row),
+      theirNumber,
+      ownNumber: ref.name,
+      documentDate:
+        (ref.type === 'PurchaseInvoice' && dayOf(row.invoiceDate)) ||
+        dayOf(row.date),
+      amount:
+        row.submitted &&
+        CURRENCY.test(amount.currency) &&
+        !(await paidInAnotherCurrency(fyo, ref))
+          ? amount
+          : null,
+    },
+    ...(series ? { series } : {}),
   };
 }
+
+/** A currency can be added with any name. */
+const CURRENCY = /^[A-Z]{3,5}$/;
 
 function kindOf(ref: AboutRef, row: Row): DocumentKind {
   if (ref.type === 'Payment')
@@ -177,13 +189,17 @@ async function numberTheyKnow(
   fyo: Fyo,
   ref: AboutRef,
   row: Row
-): Promise<string | null> {
-  if (ref.type === 'Payment') return null;
+): Promise<{ series: string; number: string }> {
+  const of = (number: unknown, series: unknown = '') => ({
+    series: words(series),
+    number: words(number),
+  });
+  if (ref.type === 'Payment') return of('');
   const vietnamese = row.invoiceNumber
-    ? words(row.invoiceSeries, row.invoiceNumber)
-    : '';
+    ? of(String(row.invoiceNumber), row.invoiceSeries)
+    : null;
   if (ref.type === 'PurchaseInvoice')
-    return vietnamese || words(row.supplierReference) || null;
+    return vietnamese ?? of(row.supplierReference);
   const [issued] = await fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
     fields: ['series', 'number'],
     filters: { invoice: ref.name, status: 'issued' },
@@ -191,11 +207,9 @@ async function numberTheyKnow(
     order: 'desc',
     limit: 1,
   });
-  return (
-    (issued?.number ? words(issued.series, issued.number) : '') ||
-    vietnamese ||
-    ref.name
-  );
+  return issued?.number
+    ? of(String(issued.number), issued.series)
+    : vietnamese ?? of(ref.name);
 }
 
 /* ---- an unexplained line of the company's own bank account ---- */
@@ -240,15 +254,14 @@ async function aboutLine(
       'suggest_matches has a document that fits it. Look at that first.'
     );
   const amount = (line.currency && line.foreignAmount) || line.amount;
-  if (amount.isZero()) throw no(ref, 'noAmount', 'it has no amount.');
+  const currency =
+    line.currency ?? String(fyo.singles.SystemSettings?.currency ?? '');
+  if (amount.isZero() || !CURRENCY.test(currency))
+    throw no(ref, 'noAmount', 'it has no amount.');
   return {
     facts: {
       lineDate: line.date,
-      lineAmount: {
-        value: amount.abs().store,
-        currency:
-          line.currency ?? String(fyo.singles.SystemSettings?.currency ?? ''),
-      },
+      lineAmount: { value: amount.abs().store, currency },
       direction: amount.isNegative() ? 'out' : 'in',
       accountEnd: account.end,
     },

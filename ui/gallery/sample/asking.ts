@@ -112,6 +112,7 @@ const message = (more: Partial<AskMessageView>): AskMessageView => ({
   outcomeAt: null,
   settledBy: null,
   noReminder: false,
+  withoutNumber: [],
   ...more,
 });
 /** One that nobody knows to be sent, one sent, one not. */
@@ -126,6 +127,7 @@ export const MESSAGES: AskMessageView[] = [
     givenOutAt: '2026-12-12T14:20:00.000Z',
     outcome: 'sent',
     outcomeAt: '2026-12-12T14:21:00.000Z',
+    withoutNumber: ['PINV-1002'],
   }),
 ];
 
@@ -139,7 +141,7 @@ const answer = (more: Partial<AskAnswerView>): AskAnswerView => ({
   person: PARTY_PERSON.person,
   to: PARTY_PERSON.person,
   fromOther: false,
-  byOwner: false,
+  newAddress: false,
   fits: [],
   shown: false,
   message: 1,
@@ -195,8 +197,13 @@ export const ANSWERS: AskAnswerView[] = [
 export const MATCHED: AskAnswerView = {
   ...ANSWERS[1],
   ...{ state: 'tied', why: null, from: '0777', to: PARTY_PERSON.person },
-  ...{ fromOther: true, byOwner: true },
+  fromOther: true,
   documents: ANSWERS[2].documents,
+};
+/** From an address approved after the message had gone to the earlier one. */
+export const NEW_ADDRESS: AskAnswerView = {
+  ...ANSWERS[2],
+  ...{ number: 7, from: '0888', newAddress: true },
 };
 export const PUT_ASIDE: AskAnswerView[] = [
   { ...ANSWERS[1], state: 'putAside', from: '0777' },
@@ -221,6 +228,7 @@ export const BESIDE: AnswersBeside = {
           day: '2026-12-13',
           text: 'Phí thiết kế tháng 11, theo hợp đồng số 12.\nTài khoản mới: 0123 456 789',
           fromOther: false,
+          newAddress: false,
           files: [FILE],
           careful: true,
           question: { text: 'Khoản này là gì?', message: 1, nth: 1, of: 2 },
@@ -237,6 +245,7 @@ export const BESIDE: AnswersBeside = {
           day: '2026-12-14',
           text: null,
           fromOther: false,
+          newAddress: false,
           files: [],
           careful: false,
           question: { text: 'What was this for?', message: 4, nth: 1, of: 1 },

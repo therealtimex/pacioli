@@ -61,6 +61,17 @@ const channel = (m: AskMessageView) => t(`asking.channel.${m.channel}`);
         <p v-if="m.settledBy" class="text-sm" data-test="asking-settled-by">
           {{ t('asking.messages.settledBy', { number: m.settledBy }) }}
         </p>
+        <p
+          v-if="m.withoutNumber.length"
+          class="text-sm break-words"
+          data-test="asking-without-number"
+        >
+          {{
+            t('asking.messages.withoutNumber', {
+              names: m.withoutNumber.join(', '),
+            })
+          }}
+        </p>
         <p v-if="m.noReminder" class="text-sm" data-test="asking-no-second">
           {{ t('asking.messages.noReminderNow') }}
         </p>

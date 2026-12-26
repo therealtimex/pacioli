@@ -9,12 +9,13 @@ import { countryCodeOf } from '../companyProfile';
 import { AgentToolError, validationError } from '../errors';
 import { ensureRedactionKey } from '../secretInputs';
 import { recordApproverAction } from '../selfApproval';
+import { approvedSourceFile } from '../sources/approved';
 import { dropBytes, linksWithHash } from '../sources/store';
 import { assertOwnerThemselves, inOneGo, OwnerAct } from './acts';
 import { settle } from './giving';
 import { messageName, writeMessage } from './messages';
-import { AskReply, fromOther, writeReply } from './replies';
-import { people, readSwitch, Switch, unsettled } from './state';
+import { AskReply, SamePerson, writeReply } from './replies';
+import { people, personsSame, readSwitch, Switch } from './state';
 import { isFrom } from './tie';
 import type { AnswerAct, AskPerson } from './viewTypes';
 
@@ -53,6 +54,7 @@ const looked = { fromAddress: '' };
 interface Known {
   all: AskPerson[];
   country: string;
+  samePerson: SamePerson;
 }
 
 function tiedTo(
@@ -60,7 +62,7 @@ function tiedTo(
   r: AskReply,
   body: Body,
   at: string,
-  { all, country }: Known
+  { all, country, samePerson }: Known
 ): AskReply {
   // The numbers of an older file may name other messages than the owner means.
   if (s.behind)
@@ -84,22 +86,22 @@ function tiedTo(
     why: null,
     message: m.name,
     // Never somebody whose approved address it isn't: the approver is told.
-    person: isFrom(
-      r,
-      all.find((p) => p.id === m.person),
-      country
-    )
-      ? m.person
-      : r.person,
+    // An address approved for them since the message is theirs as well.
+    person:
+      all.find((p) => samePerson(p.id, m.person) && isFrom(r, p, country))
+        ?.id ?? r.person,
   };
 }
 
-/** Only what the owner matched: what Pacioli compared itself stays. */
+/**
+ * Also what Pacioli tied: it can only compare the address, and the agent may
+ * have named the wrong message.
+ */
 function untied(r: AskReply): AskReply {
-  if (r.state !== 'tied' || !r.tiedAt)
+  if (r.state !== 'tied')
     throw refused(
-      `You didn't match answer ${r.replyNumber} to a message yourself.`,
-      'NOT_MATCHED_BY_OWNER'
+      `Answer ${r.replyNumber} doesn't belong to a message.`,
+      'NOT_TIED'
     );
   return {
     ...r,
@@ -147,9 +149,11 @@ export async function ownerAnswers(
   const s = await readSwitch(fyo, now);
   const before = answerOf(s, body);
   const number = before.replyNumber;
+  const samePerson = await personsSame(fyo);
   const next = after(s, before, act, body, now.toISOString(), {
     all: act === 'tie' ? await people(fyo) : [],
     country: countryCodeOf(fyo),
+    samePerson,
   });
   if (JSON.stringify(next) === JSON.stringify(before))
     return { number, changed: false };
@@ -158,8 +162,8 @@ export async function ownerAnswers(
     await writeReply(fyo, key, next);
     const m = s.messages.all.find((x) => x.name === next.message);
     // Somebody who answered has got it (answers.ts).
-    if (act === 'tie' && m && unsettled(m))
-      await settle(fyo, m.messageNumber, 'sent', next.name, now, unsettled);
+    if (act === 'tie' && m && m.outcome !== 'sent')
+      await settle(fyo, m.messageNumber, 'sent', next.name, now, () => true);
     if (act === 'untie') await unsettle(fyo, s, before, now);
     await recordApproverAction(fyo, {
       action: 'settle_ask_answer',
@@ -167,7 +171,10 @@ export async function ownerAnswers(
       detail: {
         ...{ number, act, contact: next.person },
         ...(act === 'tie'
-          ? { message: m!.messageNumber, otherAddress: fromOther(next, m) }
+          ? {
+              message: m!.messageNumber,
+              otherAddress: next.person !== m!.person,
+            }
           : {}),
       },
     });
@@ -210,6 +217,13 @@ export async function removeAnswerText(
       `An approval's page showed answer ${number}, so its text stays.`,
       'SHOWN'
     );
+  // A decision that is still open was asked for with this file.
+  for (const { sha256 } of r.files)
+    if (await approvedSourceFile(fyo, sha256))
+      throw refused(
+        `An approval that is waiting, or that nothing was posted with yet, has a file of answer ${number}, so both stay until then.`,
+        'FILE_IN_APPROVAL'
+      );
   const key = await ensureRedactionKey(fyo);
   await inOneGo(fyo, async () => {
     await writeReply(fyo, key, { ...r, replyText: '', files: [] });

@@ -926,6 +926,8 @@ export interface AnswerBeside {
    * that isn't approved for them.
    */
   fromOther: boolean;
+  /** Approved for them, but the message went to another address. */
+  newAddress: boolean;
   files: { fileName: string; mediaType: string; sha256: string }[];
   /** A link or what may be a bank account stands in it. */
   careful: boolean;

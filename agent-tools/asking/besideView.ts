@@ -25,8 +25,8 @@ import {
 } from './beside';
 import type { AskMessage } from './messages';
 import { isRemoved } from './ownerAnswers';
-import { fromOther } from './replies';
-import { people } from './state';
+import { fromOther, newAddress, SamePerson } from './replies';
+import { people, personsSame } from './state';
 import { isFrom } from './tie';
 import { Question, readQuestions } from './questions';
 import { PEOPLE } from './signedRow';
@@ -140,16 +140,15 @@ function answerOf(
   r: Beside,
   m: AskMessage,
   q: Question,
-  { of, rows, names, owner, day }: Reading
+  { of, rows, names, owner, day, samePerson }: Reading
 ): AnswerBeside {
   const doc = rows.get(keyOf(of));
   const about = { schemaName: q.about.type, name: q.about.name };
   const asked = rows.get(keyOf(about));
-  const linked = q.draft && keyOf(of) !== keyOf(about) ? q.draft : null;
-  const lastLinked =
-    q.draft?.type === of.schemaName && q.draft.name === of.name
-      ? q.draft.linkedAt
-      : null;
+  const linked = keyOf(of) !== keyOf(about);
+  const lastLinked = q.drafts.find(
+    (d) => d.type === of.schemaName && d.name === of.name
+  )?.linkedAt;
   const hidden = r.onlyOwner && !owner;
   return {
     number: r.replyNumber,
@@ -157,7 +156,8 @@ function answerOf(
     channel: r.channel,
     day: r.replyDay,
     text: hidden ? null : r.replyText,
-    fromOther: fromOther(r, m),
+    fromOther: fromOther(r, m, samePerson),
+    newAddress: newAddress(r, m, samePerson),
     files: hidden ? [] : filesOf(r),
     careful: !hidden && needsCare(r.replyText),
     question: {
@@ -186,6 +186,7 @@ interface Reading {
   names: Map<string, string>;
   owner: boolean;
   day: (at: string) => string;
+  samePerson: SamePerson;
 }
 
 function documentAnswers(kept: Kept, reading: Reading): DocumentAnswers | null {
@@ -260,6 +261,7 @@ export async function withAnswersBeside(
     names: await personNames(fyo),
     owner: who.kind === 'owner',
     day: (at: string) => dateIn(new Date(at), zone),
+    samePerson: await personsSame(fyo),
   };
   const found = wanted.flatMap(
     (of) => documentAnswers(kept, { ...reading, of }) ?? []
@@ -286,12 +288,13 @@ export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
   const names = await personNames(fyo);
   const all = await people(fyo);
   const country = countryCodeOf(fyo);
+  const samePerson = await personsSame(fyo);
   const fits = (r: Beside) => {
     const senders = all.filter(
       (p) => p.id === r.person || isFrom(r, p, country)
     );
     return [...kept.messages.values()]
-      .filter((m) => senders.some((p) => p.id === m.person))
+      .filter((m) => senders.some((p) => samePerson(p.id, m.person)))
       .map((m) => m.messageNumber);
   };
   const about = new Map(
@@ -321,8 +324,8 @@ export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
         number: r.replyNumber,
         person: r.person && (names.get(r.person) ?? r.person),
         to: to && (names.get(to) ?? to),
-        fromOther: fromOther(r, tiedTo),
-        byOwner: r.state === 'tied' && Boolean(r.tiedAt),
+        fromOther: fromOther(r, tiedTo, samePerson),
+        newAddress: newAddress(r, tiedTo, samePerson),
         fits: r.state === 'tied' ? [] : fits(r),
         shown: r.seenIn.length > 0,
         message: Number(/^message-(\d+)$/.exec(r.message ?? '')?.[1]) || null,

@@ -7303,6 +7303,8 @@ export default language({
       'Từ một địa chỉ chưa được duyệt cho {name}, ngày {day}',
     'answers.matchedByOwner':
       'Chủ sở hữu đã gắn câu trả lời này với tin nhắn gửi {name}. Câu trả lời đến từ địa chỉ khác, nên có thể không phải do {name} viết.',
+    'answers.newAddress':
+      'Câu trả lời đến từ một địa chỉ khác với địa chỉ đã gửi câu hỏi. Chủ sở hữu đã duyệt địa chỉ đó cho {name}.',
     'answers.recordedOther':
       'Trợ lý ghi lại câu trả lời này; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với {name} bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
     'answers.filesOnly':
@@ -7357,6 +7359,8 @@ export default language({
       'Câu trả lời không đến từ địa chỉ bạn đã duyệt cho {name}. Trước khi gắn, hãy hỏi {name} bằng cách khác xem có đúng họ viết không.',
     'asking.answers.youMatched':
       'Bạn đã gắn câu trả lời này với tin nhắn gửi {name}. Nó đến từ địa chỉ khác, và người duyệt được báo điều này.',
+    'asking.answers.newAddress':
+      'Câu trả lời đến từ một địa chỉ khác với địa chỉ đã gửi tin nhắn. Bạn đã duyệt địa chỉ đó cho {name}.',
     'asking.answers.untie':
       'Không thuộc tin này',
     'asking.answers.untieWhat':
@@ -7405,6 +7409,8 @@ export default language({
       'Bạn đã bỏ gắn câu trả lời này với tin nhắn.',
     'asking.messages.settledBy':
       'Đã có câu trả lời {number}, nên tin nhắn đã được gửi.',
+    'asking.messages.withoutNumber':
+      'Tin nhắn không ghi số của {names}: nội dung ở đó không giống số chứng từ.',
     'asking.messages.noReminder':
       'Không hỏi lại',
     'asking.messages.noReminderTo':
@@ -7533,6 +7539,8 @@ export default language({
       'Hãy duyệt một người trước. Chưa thay đổi gì.',
     'asking.refused.notAsShown':
       'Nội dung này không còn như bạn đã xem. Hãy xem lại. Chưa thay đổi gì.',
+    'asking.refused.fileInApproval':
+      'Một phê duyệt đang chờ, hoặc chưa được dùng để ghi sổ, có tệp của câu trả lời này. Nội dung và tệp được giữ đến lúc đó. Chưa có gì thay đổi.',
     'asking.refused.notEntered':
       'Người này đã được duyệt hoặc bỏ trong lúc đó, hoặc được nhập hơn một ngày trước. Hãy nhập lại nếu cần. Chưa thay đổi gì.',
     'asking.refused.party':

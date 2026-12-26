@@ -57,11 +57,17 @@ export interface AskReply {
   files: SourceLink[];
 }
 
-/** Matched by the owner to a message that went to another address. */
-export const fromOther = (
-  r: Pick<AskReply, 'state' | 'person'>,
-  m: { person: string } | undefined
-): boolean => r.state === 'tied' && r.person !== m?.person;
+/** Whether two ids are one person with an earlier and a later address. */
+export type SamePerson = (a: string | null, b: string | null) => boolean;
+type Tied = Pick<AskReply, 'state' | 'person'>;
+type To = { person: string } | undefined;
+
+/** Matched by the owner, from no address that they approved for this person. */
+export const fromOther = (r: Tied, m: To, same: SamePerson): boolean =>
+  r.state === 'tied' && !same(r.person, m?.person ?? null);
+/** Approved for this person, but the message went to another one of theirs. */
+export const newAddress = (r: Tied, m: To, same: SamePerson): boolean =>
+  r.state === 'tied' && r.person !== m?.person && !fromOther(r, m, same);
 
 /** The order of the seal; the files after them. */
 const FIELDS = [

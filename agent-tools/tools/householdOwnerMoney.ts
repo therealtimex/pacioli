@@ -31,6 +31,7 @@ import {
   OWNER_MONEY_RULE_WORDS,
 } from 'regional/vnHouseholdOwner';
 import { remarkPair } from 'utils/remarks';
+import { linkLineDraft } from '../asking/questions';
 import { recordConfigAudit } from '../auditLog';
 import { evaluateBook } from '../books/engine';
 import { parseUnits, roundHalfAwayFromZero, ZERO } from '../decimal';
@@ -255,6 +256,7 @@ export const createDraftHouseholdOwnerMoneyTool: WriteTool = {
             ownerMoney: { kind, remark },
           })
         ).name;
+        await linkLineDraft(fyo, line.name, { type: 'JournalEntry', name });
       } else {
         const type = await fyo.getValue(ACCOUNT, cash.name, 'accountType');
         name = await createDraftJournalEntry(fyo, {

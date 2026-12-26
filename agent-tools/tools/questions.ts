@@ -40,7 +40,13 @@ import {
   ReadyQuestion,
   SENTENCE_AT_MOST,
 } from '../asking/sentence';
-import { people, readSwitch, unsettled, whyStopped } from '../asking/state';
+import {
+  people,
+  personsSame,
+  readSwitch,
+  unsettled,
+  whyStopped,
+} from '../asking/state';
 import type { AskChannel } from '../asking/viewTypes';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -57,6 +63,7 @@ const ANSWERS_AT_MOST = 50;
 /** Newest first; what the owner keeps for themselves without its words. */
 async function answersListed(fyo: Fyo, person: string | null) {
   const { replies, messages } = await readSwitch(fyo);
+  const same = await personsSame(fyo);
   const byName = new Map(messages.all.map((m) => [m.name, m]));
   const messageOf = (r: AskReply) =>
     r.state === 'tied' ? byName.get(r.message ?? '') : undefined;
@@ -68,7 +75,7 @@ async function answersListed(fyo: Fyo, person: string | null) {
       number: r.replyNumber,
       person: r.person,
       message: messageOf(r)?.messageNumber ?? null,
-      fromOther: messageOf(r) ? fromOther(r, messageOf(r)) : false,
+      fromOther: messageOf(r) ? fromOther(r, messageOf(r), same) : false,
       state: r.state,
       why: r.why,
       day: r.replyDay,
@@ -334,7 +341,7 @@ export const linkQuestionDraftTool: WriteTool = {
   name: 'link_question_draft',
   kind: 'write',
   description:
-    'Say which draft you made or changed with the answer to a question (#310), so that whoever approves it sees question and answer beside it. Do it before request_approval, and again whenever you change that draft: they are told of a change that came after. Also for a document that was itself asked about. In the reason of the draft name the answer (its number and day), so that your reading of it can be compared with the words. It changes nothing in the draft.',
+    'Say which draft you made or changed with the answer to a question (#310), so that whoever approves it sees question and answer beside it. Do it before request_approval, and again whenever you change that draft: they are told of a change that came after. Also for a document that was itself asked about. If you made several with it, link each: all keep the answers (one from create_draft_from_bank_line, for the line you asked about, is linked by itself). In the reason of the draft name the answer (its number and day), so that your reading of it can be compared with the words. It changes nothing in the draft.',
   input: linkInput,
   async run({ fyo }, input: InferShape<typeof linkInput.shape>) {
     return outcomeOf(await linkDraft(fyo, input.question, input.draft));

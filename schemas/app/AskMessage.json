@@ -112,6 +112,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "withoutNumber",
+      "label": "Without Number",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
       "fieldname": "seal",
       "label": "Seal",
       "fieldtype": "Data",
