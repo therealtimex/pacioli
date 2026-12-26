@@ -541,3 +541,12 @@ test('cleanup', (t) => {
   fs.rmSync(dir, { recursive: true, force: true });
   t.end();
 });
+
+test('the parts do not depend on a machine’s language (task ci2)', (t) => {
+  // Files of one weight, by their code units: a language would put a before B.
+  const [first, second] = [1, 2].map((i) =>
+    shards.partFiles(['tests/a.spec.ts', 'tests/B.spec.ts'], `${i}/2`, {})
+  );
+  t.deepEqual([first, second], [['tests/B.spec.ts'], ['tests/a.spec.ts']]);
+  t.end();
+});

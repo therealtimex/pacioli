@@ -1,0 +1,59 @@
+name: Test leg
+
+# Task ci2: the steps of one test leg, on one system, in one time zone, for
+# one part of the spec files. No event starts it: test.yml (Ubuntu) and
+# macos-test-*.yml call it, so every leg runs the same steps.
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+      tz:
+        type: string
+        required: true
+      # scripts/test.sh --part: '1/3' is the first of three parts, '1/1' all.
+      part:
+        type: string
+        required: true
+
+jobs:
+  run:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on it),
+      # and the only Node Pacioli supports.
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      # scripts/runner.sh runs under zsh: macOS has it, Ubuntu doesn't.
+      - name: Install zsh (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      # ui r149 (brief 10 H3c): the UI and the gallery built once for the
+      # run (ui/tests/prebuilt.ts keeps them by a hash of their sources);
+      # testApprovalUi and testGallery copy them instead of building each
+      # time. A failed or stale build here is no failure: they build then.
+      - name: Build the UI and the gallery once
+        continue-on-error: true
+        run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
+
+      # core r103 (brief 10): test.sh runs the suite in shards (min(4,
+      # cores) at once, fewer when memory is short, and more of them when the
+      # files outgrow 160 a shard), each its own tape process with a heap
+      # ceiling from the memory budget (tools r193, the macOS out-of-memory),
+      # and transpile-only: test.yml's typecheck job type-checks once.
+      - name: Run tests
+        env:
+          TZ: ${{ inputs.tz }}
+          PACIOLI_TEST_TYPECHECK: '0'
+        run: yarn test --part ${{ inputs.part }}

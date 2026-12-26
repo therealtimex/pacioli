@@ -1,0 +1,70 @@
+name: Small checks on macOS
+
+# Task ci2: run-month's three countries and ui-build (test.yml) on macOS, one
+# after another on one Mac, in a run of its own (macos-test-utc.yml says why).
+# As four jobs of 1 to 4 minutes each waited for a Mac of its own. A step runs
+# also when an earlier one failed, so one run names every failure.
+# testCiWorkflow.spec.ts compares the months with test.yml's.
+# Started nightly, by a v* tag and by hand, not by a push to master.
+# .github/release-runs.json lists it among a release's runs.
+on:
+  push:
+    tags: ['v*']
+  schedule:
+    # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: macos-small-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
+  cancel-in-progress: true
+
+jobs:
+  macos-small:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Install dependencies
+        id: install
+        run: yarn install --frozen-lockfile
+
+      - name: Run a month (United States, UTC vs Asia/Ho_Chi_Minh)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          TZ: UTC
+        run: >-
+          node tests/invariants/run-month.mjs
+          --country "United States"
+          --compare-tz "Asia/Ho_Chi_Minh"
+          --port 17439
+
+      - name: Run a month (Japan, Asia/Ho_Chi_Minh vs America/Los_Angeles)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          TZ: Asia/Ho_Chi_Minh
+        run: >-
+          node tests/invariants/run-month.mjs
+          --country "Japan"
+          --compare-tz "America/Los_Angeles"
+          --port 17440
+
+      - name: Run a month (India, America/Los_Angeles vs UTC)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          TZ: America/Los_Angeles
+        run: >-
+          node tests/invariants/run-month.mjs
+          --country "India"
+          --compare-tz "UTC"
+          --port 17441
+
+      - name: Build the approval UI
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: yarn ui:build
