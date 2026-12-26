@@ -657,6 +657,12 @@ export function credentialOf(
   return c === 'owner' ? { kind: 'owner' } : { kind: 'person', id: c };
 }
 
+/** Issue 365: whose sign-in the owner's key hasn't signed. */
+export const unverifiedOf = (all: Credential[]) =>
+  all.filter((c) => c.doesNotCount === 'unverified');
+/** Issue 365: the Sign-ins page, at who has one. */
+export const WHO_HAS_ONE = { name: 'credentials', query: { focus: 'who' } };
+
 /** Where a lapsed request opens (both kinds open at /a/:id). */
 export const lapsedLink = (r: LapsedRequest) => ({
   name: 'detail',

@@ -121,11 +121,13 @@ const type = (n: TestNode | undefined, value: string) => {
 };
 
 for (const lang of ['en', 'vi', 'pl'] as Lang[])
-  test(`365 page: on Home, in ${lang}`, async (t) => {
+  test(`365 page: the notice, in ${lang}`, async (t) => {
     const m = words(lang);
     asOwner(lang);
-    const home = async (answer: Any) => {
-      const page = await mount('components/SignInsNotice.vue', answer);
+    const home = async (credentials: Credential[]) => {
+      const page = await mount('components/SignInsNotice.vue', null, {
+        props: { credentials, home: true },
+      });
       await settle();
       const text = page.byTest('sign-ins-unverified').length
         ? page.text('sign-ins-unverified')
@@ -133,17 +135,14 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
       page.unmount();
       return text;
     };
-    const said = await home({ credentials: [ANN, BO, CY, DEE] });
+    const said = await home([ANN, BO, CY, DEE]);
     t.ok(said.includes(m['credentials.unverified.title']));
     t.ok(said.includes('Sample Ann'), 'whose');
     for (const name of ['Bo', 'Cy', 'Dee'])
       t.notOk(said.includes(`Sample ${name}`), `not ${name}`);
     t.ok(said.includes(m['credentials.unverified.do']), 'and what to do');
     t.ok(said.includes(m['credentials.unverified.open']));
-    t.equal(await home({ credentials: [BO, CY, DEE] }), '', 'else nothing');
-    t.equal(await home(new Error('down')), '', 'nor when the read fails');
-    asOwner(lang, 'APC-0002');
-    t.equal(await home({ credentials: [ANN] }), '', 'for the owner only');
+    t.equal(await home([BO, CY, DEE]), '', 'else nothing');
   });
 
 for (const lang of ['en', 'vi', 'pl'] as Lang[])
@@ -189,11 +188,18 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
     t.ok(asked.includes(m['credentials.renewRules']), 'the rules name the old');
     t.equal(
       page.text('credentials-revoke-lapses'),
-      m['credentials.lapsedAlready']
-        .replace('{name}', 'Sample Ann')
-        .replace('{ids}', 'APR-0007'),
+      `${m['credentials.lapsedAlready'].replace(
+        '{name}',
+        'Sample Ann'
+      )} APR-0007`,
       'nothing lapses by it: that posts nothing already'
     );
+    t.equal(
+      page.one('credentials-lapsed-request')?.props.href,
+      '/a/APR-0007',
+      'and it can be read first'
+    );
+    t.deepEqual(page.router.currentRoute.value.query, { renew: 'APC-0001' });
     t.ok(asked.includes('APR-0007'), 'what lapses');
     await page.click('credentials-revoke-send');
     t.deepEqual(calls, [], 'a reason first');
@@ -213,6 +219,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
       'one request that does both'
     );
     t.equal(page.one('credentials-token')?.props.value, TOKEN, 'shown once');
+    t.deepEqual(page.router.currentRoute.value.query, {}, 'asked and done');
     await page.click('credentials-made-close');
     t.equal(page.byTest('credentials-token').length, 0);
     t.ok(page.text('credentials-lapsed').includes('JV-1'), 'what lapsed');
@@ -231,6 +238,39 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
     t.deepEqual(calls, [['revoke', 'APC-0001']]);
     page.unmount();
   });
+
+test('365 page: back from a request, and from Home', async (t) => {
+  asOwner();
+  const all = { credentials: [ANN, BO] };
+  const at = async (query: string, answer: Any = all) => {
+    const page = await mount('pages/Credentials.vue', answer, {
+      route: `/settings/sign-ins${query}`,
+    });
+    await settle();
+    await settle();
+    return page;
+  };
+  const back = await at('?focus=who&renew=APC-0001');
+  t.match(back.text('credentials-revoke-confirm'), /Sample Ann a new sign-in/);
+  await back.click('credentials-revoke-cancel');
+  await settle();
+  t.deepEqual(
+    back.router.currentRoute.value.query,
+    { focus: 'who' },
+    'closed: not asked again'
+  );
+  back.unmount();
+  for (const [query, answer] of [
+    ['?renew=APC-0002', all],
+    ['?renew=APC-9999', all],
+    ['?renew=APC-0001', { ...all, cannotMake: true }],
+  ] as [string, Any][]) {
+    const page = await at(query, answer);
+    t.equal(page.text('credentials-revoke-confirm'), '', query);
+    page.unmount();
+  }
+  t.end();
+});
 
 test('365 page: none can be made', async (t) => {
   asOwner();
@@ -266,8 +306,46 @@ test('365 page: an approval given with one', async (t) => {
     t.match(text, batch ? /^This batch cannot post/ : /^This approval cannot/);
     t.match(text, /Nobody can tell whether/);
     t.doesNotMatch(text, /discarded|revoked before/);
+    t.equal(
+      page.one('lapsed-open-sign-ins')?.props.href,
+      '/settings/sign-ins?focus=who'
+    );
+    t.equal(page.text('lapsed-again'), 'Then approval is asked for again.');
     page.unmount();
   }
+  const again = async (who: string) => {
+    const page = await mount('components/LapsedNote.vue', null, {
+      props: {
+        again: who,
+        lapsed: {
+          at: null,
+          code,
+          by: null,
+          message: null,
+          discarded: { schemaName: 'JournalEntry', name: 'JV-1' },
+        },
+      },
+    });
+    const said = page.text('lapsed-again');
+    const links = page.byTest('lapsed-open-sign-ins').length;
+    page.unmount();
+    return [said, links];
+  };
+  t.deepEqual(await again('ui'), [
+    'Then ask for approval again, with the button on this page.',
+    1,
+  ]);
+  t.deepEqual(await again('agent'), [
+    'Ask your agent to request approval again.',
+    1,
+  ]);
+  t.deepEqual(await again('till'), [
+    'Ask for approval again on its till session page.',
+    1,
+  ]);
+  asOwner('en', 'APC-0002');
+  t.equal((await again('agent'))[1], 0, 'only the owner makes sign-ins');
+  asOwner();
   const own = {
     draftedBy: 'Sample Owner',
     action: 'submit',
@@ -278,6 +356,37 @@ test('365 page: an approval given with one', async (t) => {
   } as Any;
   t.equal(ownAgainKey(own), 'own.requestAgainUnverified');
   t.equal(ownAgainKey({ ...own, documentStatus: 'Submitted' }), null);
+  t.end();
+});
+
+test('365 page: a lapsed approval is not the end of the work', async (t) => {
+  asOwner();
+  const decision = {
+    decision: 'approve',
+    at: '2026-12-26T03:00:00.000Z',
+    approverId: 'Sample Ann',
+    approverKind: 'human',
+    reason: 'made up',
+  };
+  for (const [effectiveStatus, said] of [
+    ['lapsed', 0],
+    ['posted', 1],
+  ] as [string, number][]) {
+    const page = await mount('components/AfterDecision.vue', null, {
+      props: {
+        id: 'APR-0007',
+        decision,
+        batch: false,
+        posted: said,
+        documents: 1,
+        effectiveStatus,
+        next: false,
+      },
+    });
+    t.equal(page.byTest('caught-up').length, said, effectiveStatus);
+    t.equal(page.byTest('to-inbox').length, 1, 'the way to the others stays');
+    page.unmount();
+  }
   t.end();
 });
 

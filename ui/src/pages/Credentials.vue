@@ -24,7 +24,8 @@
  *   said here, with the warning; since task set3 (issue 142) it is set in
  *   Settings' Approvals group, which the line links to.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   draftsForUnsaid,
   foldReads,
@@ -37,6 +38,7 @@ import {
   readKindOf,
   readsPages,
   readText,
+  unverifiedOf,
   type Credential,
   type CredentialRead,
   type LapsedRequest,
@@ -71,6 +73,8 @@ import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('credentials.title'));
 provideSettingsRows();
+const route = useRoute();
+const router = useRouter();
 const list = useLoad(async () => {
   const r = await api.credentials(token());
   cannotMake.value = r.cannotMake === true;
@@ -78,7 +82,6 @@ const list = useLoad(async () => {
 });
 /** Issue 365: the company has passkeys, and none of the owner's counts. */
 const cannotMake = ref(false);
-onMounted(list.load);
 /** Oldest first, whatever order the server gives. */
 const credentials = computed<Credential[]>(() =>
   [...(list.data.value ?? [])].sort(
@@ -105,7 +108,15 @@ const listState = computed(() =>
 
 // ------------------------------------------------------- the owner's name
 const settings = useLoad(async () => (await api.approvalSettings(token())).settings);
-onMounted(() => void settings.load());
+/** Issue 365: a link to who has a sign-in, or back to the question left. */
+onMounted(async () => {
+  await Promise.all([list.load(), settings.load()]);
+  if (route.query.focus === 'who') await focusAfter('#credentials-who-title');
+  const asked = unverifiedOf(credentials.value).find(
+    (c) => c.id === route.query.renew
+  );
+  if (asked && !cannotMake.value) askRevoke(asked, true);
+});
 /** Null until the owner sets it (and on a server that doesn't say it yet). */
 const ownerName = computed(() => settings.data.value?.ownerApproverName ?? null);
 const nameDraft = ref('');
@@ -278,6 +289,13 @@ onBeforeUnmount(dropMade);
 const revoking = ref<Credential | null>(null);
 /** Issue 365: a new one is made for the same person in the same step. */
 const renews = ref(false);
+/** Its question stays in the address: Back from a request opens it again. */
+watch(revoking, (c) => {
+  const { renew, ...query } = route.query;
+  const now = c && renews.value ? c.id : undefined;
+  if (renew !== now)
+    void router.replace({ query: now ? { ...query, renew: now } : query });
+});
 const revokeReason = ref('');
 const revokeTried = ref(false);
 const revokeSending = ref(false);
@@ -331,10 +349,7 @@ const lapsesText = computed(() => {
   // Issue 365: with one that doesn't count they post nothing already.
   if (c.doesNotCount)
     return l.ids.length
-      ? t('credentials.lapsedAlready', {
-          name: c.fullName,
-          ids: l.ids.join(', '),
-        })
+      ? t('credentials.lapsedAlready', { name: c.fullName })
       : '';
   return l.ids.length
     ? tn('credentials.revokeLapses', l.ids.length, {
@@ -357,8 +372,8 @@ const revokeRules = computed(() => {
   ];
 });
 function askRevoke(c: Credential, renew = false) {
-  revoking.value = c;
   renews.value = renew;
+  revoking.value = c;
   revokeReason.value = '';
   revokeTried.value = false;
   revokeError.value = '';
@@ -939,6 +954,18 @@ const queryText = (q: Record<string, unknown> | null) =>
           data-test="credentials-revoke-lapses"
         >
           {{ lapsesText }}
+          <!-- Issue 365: each can be read before the new one is made. -->
+          <template v-if="revoking?.doesNotCount">
+            <template v-for="id in revokeLapses?.ids" :key="id"
+              >{{ ' '
+              }}<router-link
+                :to="{ name: 'detail', params: { id } }"
+                class="link id"
+                data-test="credentials-lapsed-request"
+                >{{ id }}</router-link
+              ></template
+            >
+          </template>
         </p>
         <p
           v-if="lapsesText && revokeLapses?.lookup"

@@ -6339,7 +6339,11 @@ export default language({
     'lapsed.unverifiedBatchTitle':
       'This batch cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
     'lapsed.unverified':
-      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins, and then approval is asked for again. If not, the owner revokes it.',
+      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
+    'lapsed.againHere':
+      'Then ask for approval again, with the button on this page.',
+    'lapsed.againOther':
+      'Then approval is asked for again.',
     'lapsed.revokedRecord': 'Recorded:',
     'lapsed.revoked':
       '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing. Ask for it again: another approver decides the new request.',
@@ -7503,7 +7507,7 @@ export default language({
     'credentials.revokeLapses.other':
       'If you revoke it, {count} requests {name} approved lapse before they post: {ids}.',
     'credentials.lapsedAlready':
-      'What {name} approved with the old sign-in doesn’t post any more. These need a new approval: {ids}.',
+      'What {name} approved with the old sign-in doesn’t post any more. These need a new approval:',
     'credentials.revokeLapsesNone':
       'Nothing {name} approved is waiting to post: nothing lapses.',
     'credentials.revokeLapsesLookup':
@@ -10019,6 +10023,7 @@ export default language({
     'home.payByBank.drafted': 'A bank payment is already entered for: {count}.',
     'home.payByBank.action': 'Review bills',
     'home.unchecked.payByBank': 'bills to pay by bank',
+    'home.unchecked.signIns': 'sign-ins of other people',
     'notByBank.inTime': 'Still in time to pay by bank: {count}. VAT that may come off: {amount}',
     'notByBank.lateNote': 'Past due: if you pay these bills by bank by {last}, no VAT comes off this return for them. If you pay by bank later, their VAT comes off this return and can be deducted in the period you pay. What you pay in cash can’t be deducted.',
     'notByBank.maybePaid': 'A payment to this supplier names no bill and may be for this one: check that before you pay.',

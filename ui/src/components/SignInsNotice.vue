@@ -2,26 +2,19 @@
 /**
  * Issue 365: the named approvers' and viewers' sign-ins that let nobody in
  * any more, because the owner's key hasn't signed them, and what the owner
- * does about it. On the owner's Home it reads them itself and leads to the
- * page; on that page it gets them. A read that fails says nothing here: the
- * page says it.
+ * does about it. On the owner's Home (under "Needs you") it leads to the
+ * people on the Sign-ins page; on that page their rows have the buttons.
  */
-import { computed, onMounted } from 'vue';
+import { computed } from 'vue';
+import { unverifiedOf, WHO_HAS_ONE } from '../lib/credentials';
 import type { Credential } from '../lib/credentials';
-import { isOwnerSignIn, t } from '../lib/session';
-import { api, token } from '../lib/useApi';
-import { useLoad } from '../lib/useLoad';
+import { t } from '../lib/session';
 import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
 
-const props = defineProps<{ credentials?: Credential[] }>();
-const load = useLoad(async () =>
-  isOwnerSignIn() ? (await api.credentials(token())).credentials : []
-);
-onMounted(() => (props.credentials ? undefined : load.load()));
+const props = defineProps<{ credentials: Credential[]; home?: boolean }>();
 const names = computed(() =>
-  (props.credentials ?? load.data.value ?? [])
-    .filter((c) => c.doesNotCount === 'unverified')
+  unverifiedOf(props.credentials)
     .map((c) => c.fullName)
     .join(', ')
 );
@@ -36,8 +29,8 @@ const names = computed(() =>
   >
     <p class="break-words">{{ t('credentials.unverified.text', { names }) }}</p>
     <p>{{ t('credentials.unverified.do') }}</p>
-    <template v-if="!credentials" #action>
-      <Button size="sm" :to="{ name: 'credentials' }">{{
+    <template v-if="home" #action>
+      <Button size="sm" :to="WHO_HAS_ONE" data-test="sign-ins-open">{{
         t('credentials.unverified.open')
       }}</Button>
     </template>

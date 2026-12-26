@@ -12,7 +12,8 @@
  */
 import type { Lapse, SubmitRefusal } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
-import { t } from '../lib/session';
+import { WHO_HAS_ONE } from '../lib/credentials';
+import { isOwnerSignIn, t } from '../lib/session';
 import { when } from '../lib/format';
 import { refusalKey } from '../lib/refusals';
 import WholeText from './WholeText.vue';
@@ -21,6 +22,11 @@ defineProps<{
   lapsed: Lapse | null | undefined;
   refusals?: SubmitRefusal[];
   batch?: boolean;
+  /**
+   * Issue 365: who asks for approval again: this page's button, the till
+   * session's page, the agent, or null (not known: said in general).
+   */
+  again?: 'ui' | 'till' | 'agent' | null;
 }>();
 
 const doc = (d: { schemaName: string; name: string }) =>
@@ -69,12 +75,29 @@ const doc = (d: { schemaName: string; name: string }) =>
       </p>
     </template>
     <!-- Issue 365: with a sign-in that the owner's key didn't sign. -->
-    <p
-      v-else-if="lapsed.code === 'APPROVER_SIGN_IN_UNVERIFIED'"
-      data-test="lapsed-unverified"
-    >
-      {{ t('lapsed.unverified') }}
-    </p>
+    <template v-else-if="lapsed.code === 'APPROVER_SIGN_IN_UNVERIFIED'">
+      <p data-test="lapsed-unverified">
+        {{ t('lapsed.unverified') }}
+        <router-link
+          v-if="isOwnerSignIn()"
+          :to="WHO_HAS_ONE"
+          class="link"
+          data-test="lapsed-open-sign-ins"
+          >{{ t('credentials.unverified.open') }}</router-link
+        >
+      </p>
+      <p data-test="lapsed-again">
+        {{
+          again === 'ui'
+            ? t('lapsed.againHere')
+            : again === 'till'
+            ? t('rules.request.againTill')
+            : again === 'agent'
+            ? t('rules.request.againAgent')
+            : t('lapsed.againOther')
+        }}
+      </p>
+    </template>
     <p v-else data-test="lapsed-what">
       <WholeText
         :text="

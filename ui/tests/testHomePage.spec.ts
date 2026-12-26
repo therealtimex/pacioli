@@ -119,6 +119,8 @@ interface Setup {
   credential?: string;
   /** Routes whose answer never comes, from the start. */
   hangFrom?: string[];
+  /** Issue 365: the people whose sign-in the owner's key hasn't signed. */
+  unsigned?: string[];
   /** Task ac1: the oldest waiting request, as the inbox answers it. */
   oldest?: Record<string, unknown>;
 }
@@ -275,6 +277,15 @@ async function home(o: Setup = {}) {
           recent: [],
           key: { agentKeyRequired: true, keptOn: o.keptOn === true },
         },
+      })),
+    credentials: () =>
+      answer('credentials', () => ({
+        credentials: (o.unsigned ?? []).map((fullName, i) => ({
+          id: `APC-000${i + 1}`,
+          kind: 'approver',
+          fullName,
+          doesNotCount: 'unverified',
+        })),
       })),
     companies: () =>
       answer('companies', () => ({
@@ -639,6 +650,47 @@ const HRK = {
   since: '2023-01',
   euro: true,
 };
+
+test('365: sign-ins that don’t count: under Needs you, never beside "Nothing needs you"', async (t) => {
+  const nothing: Setup = {
+    lockDate: dayBefore(monthsBefore(TODAY, 0)),
+    refuse: ['overdue'],
+  };
+  const h = await home({ ...nothing, unsigned: ['Sample Ann'] });
+  t.ok(h.inside('needs-you', 'sign-ins-unverified'), 'in Needs you');
+  t.notOk(h.page.one('needs-you-none'), 'and nothing says all is done');
+  t.equal(
+    h.hrefIn(h.page.one('sign-ins-unverified')!, 'sign-ins-open'),
+    '/settings/sign-ins?focus=who',
+    'its button opens the people'
+  );
+  h.page.unmount();
+  const loading = await home({
+    unsigned: ['Sample Ann'],
+    hangFrom: ['waiting'],
+  });
+  t.ok(loading.page.one('sign-ins-unverified'), 'said while the rest loads');
+  loading.page.unmount();
+  const failed = await home({ ...nothing, refuse: [], fail: ['credentials'] });
+  t.notOk(failed.page.one('needs-you-none'), 'not known: nothing says so');
+  t.ok(
+    failed.page.text('home-unchecked').includes(EN('home.unchecked.signIns')),
+    'the read that failed is named'
+  );
+  failed.fail.delete('credentials');
+  await failed.page.click('home-unchecked-retry');
+  await settle(5);
+  t.notOk(failed.page.one('home-unchecked'), 'Try again asks for it');
+  failed.page.unmount();
+  const named = await home({
+    unsigned: ['Sample Ann'],
+    credential: 'APC-0009',
+  });
+  t.notOk(named.page.one('sign-ins-unverified'), 'for the owner only');
+  t.notOk(named.reads.credentials, 'and nobody else asks');
+  named.page.unmount();
+  t.end();
+});
 
 test('issue 363: an older company file put back: Needs you asks for the decision, never beside "Nothing needs you"', async (t) => {
   const nothing: Setup = {

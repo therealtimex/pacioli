@@ -6671,7 +6671,11 @@ export default language({
     'lapsed.unverifiedBatchTitle':
       'Ten pakiet nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym go zatwierdzono.',
     'lapsed.unverified':
-      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy, a potem trzeba ponownie poprosić o zatwierdzenie. Jeśli nie, właściciel go cofa.',
+      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
+    'lapsed.againHere':
+      'Potem poproś ponownie o zatwierdzenie przyciskiem na tej stronie.',
+    'lapsed.againOther':
+      'Potem trzeba ponownie poprosić o zatwierdzenie.',
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
       '{document} zatwierdzono kluczem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
@@ -7888,7 +7892,7 @@ export default language({
     'credentials.revokeLapses.other':
       'Jeśli cofniesz login, {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
     'credentials.lapsedAlready':
-      'Wnioski zatwierdzone przez {name} starym loginem już się nie zaksięgują. Nowego zatwierdzenia wymagają: {ids}.',
+      'Wnioski zatwierdzone przez {name} starym loginem już się nie zaksięgują. Nowego zatwierdzenia wymagają:',
     'credentials.revokeLapsesNone':
       'Nic, co zatwierdził(a) {name}, nie czeka na zaksięgowanie: nic nie wygaśnie.',
     'credentials.revokeLapsesLookup':
@@ -10516,6 +10520,7 @@ export default language({
     'home.payByBank.drafted': 'Przelew jest już wprowadzony dla: {count}.',
     'home.payByBank.action': 'Zobacz faktury',
     'home.unchecked.payByBank': 'faktury do zapłaty przelewem',
+    'home.unchecked.signIns': 'loginy innych osób',
     'notByBank.inTime': 'Jeszcze można zdążyć z przelewem: {count}. VAT, który może zostać odjęty: {amount}',
     'notByBank.lateNote': 'Po terminie: jeśli zapłacisz te faktury przelewem najpóźniej {last}, ta deklaracja nie straci VAT z tych faktur. Przy późniejszym przelewie VAT odejmuje się w tej deklaracji, a odliczyć go można w okresie zapłaty. Części zapłaconej gotówką nie można odliczyć.',
     'notByBank.maybePaid': 'Płatność dla tego dostawcy nie wskazuje faktury i może dotyczyć tej: sprawdź to przed zapłatą.',

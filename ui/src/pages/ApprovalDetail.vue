@@ -854,6 +854,7 @@ const ratesAbove = computed(
               v-else-if="r === 'lapsed'"
               :lapsed="approval.lapsed"
               :refusals="approval.submitRefusals ?? []"
+              :again="newerRequest ? null : approvalAgainVia(approval)"
             />
             <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an
                older draft on the other side's VAT template: what's wrong and

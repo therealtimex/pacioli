@@ -39,6 +39,7 @@ import {
 import { pack } from '../locales';
 import { bankAccountInUse } from '../lib/views';
 import type { AgentActionsView, BankView, CompanyView } from '../lib/views';
+import { unverifiedOf, type Credential } from '../lib/credentials';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { plain } from '../lib/ownerWords';
 import {
@@ -163,6 +164,7 @@ const reads = reactive({
   household: blank<HouseholdView>(),
   microSize: blank<MicroSize | null>(),
   payByBank: blank<PayByBank | null>(),
+  signIns: blank<Credential[]>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
@@ -325,6 +327,18 @@ function readPayByBank() {
     async () =>
       (await api.view<{ payByBank: PayByBank | null }>(token(), 'pay-by-bank'))
         .payByBank
+  );
+}
+
+/** Issue 365: people whose sign-in doesn't count any more, for the owner. */
+function readSignIns() {
+  if (!isOwnerSignIn()) {
+    reads.signIns.state = 'ok';
+    reads.signIns.data = null;
+    return Promise.resolve();
+  }
+  return readInto(reads.signIns, async () =>
+    unverifiedOf((await api.credentials(token())).credentials)
   );
 }
 
@@ -724,7 +738,8 @@ type NeedRead =
   | 'overdue'
   | 'household'
   | 'microSize'
-  | 'payByBank';
+  | 'payByBank'
+  | 'signIns';
 /**
  * The reads Try again is asking again: still named in the line (with the
  * button loading) until they answer, so Needs you never says "Nothing
@@ -734,7 +749,14 @@ const retryingKeys = ref<NeedRead[]>([]);
 /** The reads that failed, in words, for the one "couldn't check" line. */
 const failed = computed(() =>
   (
-    ['close', 'overdue', 'household', 'microSize', 'payByBank'] as const
+    [
+      'close',
+      'overdue',
+      'household',
+      'microSize',
+      'payByBank',
+      'signIns',
+    ] as const
   ).filter(
     (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
   )
@@ -748,7 +770,7 @@ const failedWords = computed(() =>
 const retrying = ref(false);
 async function retryFailed() {
   const keys = [...failed.value];
-  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank };
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank, signIns: readSignIns };
   retryingKeys.value = keys;
   retrying.value = true;
   try {
@@ -808,7 +830,7 @@ const accessSettled = ref(false);
 const needsState = computed<'loading' | 'error' | 'ready'>(() => {
   const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
   if (waiting === 'failed') return 'error';
-  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state];
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state, reads.signIns.state];
   if (
     !companySettled.value ||
     !accessSettled.value ||
@@ -899,7 +921,7 @@ const cash = computed(() =>
 
 /** Needs you's reads; Try again on the block's error reads them all again. */
 async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
-  const steps: Promise<unknown>[] = [readOverdue()];
+  const steps: Promise<unknown>[] = [readOverdue(), readSignIns()];
   if (session.role !== 'viewer') steps.push(readWaiting());
   await Promise.all([
     ...steps,
@@ -1045,8 +1067,6 @@ onMounted(() => {
     <ApprovalRulesNotice v-if="isOwnerSignIn()" />
     <!-- Issue 360: the passkeys, what the owner should know of them. -->
     <PasskeysNotice v-if="isOwnerSignIn()" />
-    <!-- Issue 365: people whose sign-in doesn't count any more. -->
-    <SignInsNotice v-if="isOwnerSignIn()" />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
     <!-- #84: a company whose country gives no one zone shows its times in
@@ -1090,6 +1110,11 @@ onMounted(() => {
         :may-create="isOwnerSignIn()"
         @dismiss="dismissWithdrawn"
       />
+      <SignInsNotice
+        v-if="needsState !== 'ready' && reads.signIns.data?.length"
+        :credentials="reads.signIns.data"
+        home
+      />
       <StateBlock
         :state="needsState"
         :rows="2"
@@ -1105,6 +1130,12 @@ onMounted(() => {
               :from="withdrawnFrom"
               :may-create="isOwnerSignIn()"
               @dismiss="dismissWithdrawn"
+            />
+            <!-- Issue 365: people whose sign-in doesn't count any more. -->
+            <SignInsNotice
+              v-if="reads.signIns.data?.length"
+              :credentials="reads.signIns.data"
+              home
             />
             <!-- Issue 363 (Product/UX): an older company file was put back:
                  the agent key stays needed until the owner decides. -->

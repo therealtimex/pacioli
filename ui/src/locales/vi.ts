@@ -6206,7 +6206,11 @@ export default language({
     'lapsed.unverifiedBatchTitle':
       'Lô này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt lô.',
     'lapsed.unverified':
-      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập, rồi xin duyệt lại. Nếu không, chủ sở hữu thu hồi mã đó.',
+      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
+    'lapsed.againHere':
+      'Sau đó hãy xin duyệt lại bằng nút trên trang này.',
+    'lapsed.againOther':
+      'Sau đó cần xin duyệt lại.',
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
       '{document} được duyệt bằng khóa của một người duyệt có tên, khóa này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
@@ -7347,7 +7351,7 @@ export default language({
     'credentials.revokeLapses.other':
       'Nếu thu hồi, {count} yêu cầu {name} đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: {ids}.',
     'credentials.lapsedAlready':
-      'Những gì {name} đã duyệt bằng mã đăng nhập cũ không còn được ghi sổ. Các yêu cầu này cần phê duyệt mới: {ids}.',
+      'Những gì {name} đã duyệt bằng mã đăng nhập cũ không còn được ghi sổ. Các yêu cầu này cần phê duyệt mới:',
     'credentials.revokeLapsesNone':
       'Không có yêu cầu nào {name} đã duyệt đang chờ ghi sổ: không có gì hết hiệu lực.',
     'credentials.revokeLapsesLookup':
@@ -9820,6 +9824,7 @@ export default language({
     'home.payByBank.drafted': 'Đã nhập chứng từ chuyển khoản cho: {count}.',
     'home.payByBank.action': 'Xem các hóa đơn',
     'home.unchecked.payByBank': 'hóa đơn cần chuyển khoản',
+    'home.unchecked.signIns': 'mã đăng nhập của những người khác',
     'notByBank.inTime': 'Còn kịp chuyển khoản: {count}. Thuế GTGT có thể bị giảm: {amount}',
     'notByBank.lateNote': 'Quá hạn: nếu bạn chuyển khoản các hóa đơn này chậm nhất ngày {last}, tờ khai kỳ này không bị giảm thuế GTGT được khấu trừ của các hóa đơn này. Nếu chuyển khoản sau ngày đó, số thuế này bị giảm ở tờ khai kỳ này và được khấu trừ lại ở kỳ bạn chuyển khoản. Phần trả bằng tiền mặt không được khấu trừ.',
     'notByBank.maybePaid': 'Có một khoản trả cho nhà cung cấp này không ghi hóa đơn nào và có thể là cho hóa đơn này: hãy kiểm tra trước khi trả.',

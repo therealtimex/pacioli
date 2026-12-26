@@ -948,6 +948,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               v-else-if="r === 'lapsed'"
               :lapsed="batch.lapsed"
               :refusals="batch.submitRefusals ?? []"
+              :again="batchAgainVia(batch)"
               batch
             />
             <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
