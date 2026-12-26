@@ -7,6 +7,7 @@
  * Going round, it never lets a timer run, so no time limit can stop it here:
  * the readings are counted, and too many of them throw. Synthetic figures.
  */
+import { foreignRestText } from 'models/baseModels/Invoice/foreignInvoice';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { fillForeignRest } from 'server/foreignRestOnOpen';
@@ -242,6 +243,18 @@ test('issue 295: a sale that earned loyalty points', async (t) => {
   t.end();
 });
 
+/** An open session, for returns that wait for it. */
+const tillSession = async (c: Company, sale: Invoice, name: string) =>
+  await c.fyo.doc
+    .getNewDoc('TillSession', {
+      name,
+      cashier: 'Thu Ngân',
+      status: 'open',
+      cashAccount: sale.account!,
+      openedAt: new Date(Date.UTC(2026, 10, 30)),
+    })
+    .sync();
+
 /**
  * Returns the till holds aren't posted yet, so each one's rest is worked out
  * for the one after it. By name in one session, by time across sessions: here
@@ -258,16 +271,7 @@ test('issue 295: till returns that wait for each other', async (t) => {
     names.push(doc.name!);
   }
   names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  for (const name of ['TILL-A', 'TILL-B'])
-    await fyo.doc
-      .getNewDoc('TillSession', {
-        name,
-        cashier: 'Thu Ngân',
-        status: 'open',
-        cashAccount: sale.account!,
-        openedAt: new Date(Date.UTC(2026, 10, 30)),
-      })
-      .sync();
+  for (const name of ['TILL-A', 'TILL-B']) await tillSession(c, sale, name);
   for (const [i, tillSession, hour] of [
     [0, 'TILL-A', 3],
     [1, 'TILL-A', 1],
@@ -293,3 +297,58 @@ test('issue 295: till returns that wait for each other', async (t) => {
   await fyo.close();
   t.end();
 });
+
+/**
+ * The second brings back the last of an account and takes what rounding left
+ * there; the third, the last of all, must count that. Else it would be signed
+ * with another figure than it posts.
+ */
+for (const country of ['Vietnam', 'United States'] as const)
+  test(`issue 295, ${country}: a waiting till return counts what the one before it takes`, async (t) => {
+    const c = await company(country);
+    const { fyo } = c;
+    const sale = await c.sell(
+      ['One', 'Two'].map((item) => ({ item, quantity: 2, rate: 10.01 }))
+    );
+    await tillSession(c, sale, 'TILL-A');
+    const names: string[] = [];
+    for (const quantities of [
+      [1, 0],
+      [1, 0],
+      [0, 2],
+    ]) {
+      const doc = await c.draftReturn(await c.fresh(sale), quantities);
+      await fyo.db.update('SalesInvoice', {
+        name: doc.name!,
+        tillSession: 'TILL-A',
+      });
+      names.push(doc.name!);
+    }
+    const read = async (name: string) => {
+      // Cached, the others don't know their session: it was set in the file.
+      for (const n of names) fyo.doc.removeFromCache('SalesInvoice', n);
+      const doc = await c.fresh({ schemaName: 'SalesInvoice', name } as Any);
+      await doc.loadTaxBase();
+      return doc;
+    };
+    const waiting: string[] = [];
+    // The last one first: the order asked in changes nothing.
+    for (const name of [...names].reverse())
+      waiting.unshift(
+        String(foreignRestText(fyo, (await read(name))._foreignRest ?? null))
+      );
+    t.equal(waiting[0], 'null', 'the first takes nothing');
+    t.notEqual(waiting[1], 'null', 'the second takes the rest of its account');
+    for (const name of names)
+      await fyo.db.update('SalesInvoice', { name, tillSession: null });
+    for (const [i, name] of names.entries()) {
+      const doc = await c.fresh({ schemaName: 'SalesInvoice', name } as Any);
+      await doc.submit();
+      const posted = await read(name);
+      t.ok(posted.submitted, `${name} posted`);
+      t.equal(posted.foreignRest || 'null', waiting[i], 'as it waited');
+    }
+    t.deepEqual(await c.open([sale.name!, ...names]), [], 'nothing stays open');
+    await fyo.close();
+    t.end();
+  });
