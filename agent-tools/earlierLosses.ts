@@ -3,9 +3,10 @@
  * year with a profit on 03/TNDN. The return takes none of them off, and
  * without this it doesn't say so.
  *
- * - A debit balance on 421 (4211 and 4212 together) on 1 January; or, with
- *   none, a loss before tax in one of the five years before: a loss in 2024
- *   and a larger profit in 2025 leave no debit balance.
+ * - A debit balance on 421 (4211 and 4212 together) on 1 January, and the
+ *   years with a loss before tax among the five before. Both: a loss in 2024
+ *   and a larger profit in 2025 leave no debit balance, and a loss that nobody
+ *   has closed isn't on 421.
  * - Never what can be taken off: the loss for tax isn't the loss in the books,
  *   and part of it may be used up or too old. The returns filed for those
  *   years say it (C3a, appendix 03-2). finance-architect's words.
@@ -16,32 +17,55 @@ import type { Fyo } from 'fyo';
 import { loadClassification } from 'models/statements/classification';
 import { closingEntriesOf } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
-import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
+import {
+  bookStartOpeningRowsOn,
+  booksStartDate,
+} from 'reports/statements/ledger';
 import type { QueryFilter } from 'utils/db/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import type { Money } from 'pesa';
-import { amountIn } from './lateBills';
+import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
 
 /** A loss can be taken off in the five years after it. */
 const YEARS = 5;
 
 const BALANCE: HouseholdWords = {
-  en: 'Your books show a loss from earlier years: {amount} on {account} on 1 January. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not this amount.',
-  vi: 'Sổ sách còn lỗ của các năm trước: {amount} trên {account} vào ngày 01/01. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển bao nhiêu ([C3a], phụ lục 03-2). Số được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số tiền này.',
-  pl: 'W księgach jest strata z lat ubiegłych: {amount} na {account} na 1 stycznia. Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, ile można jeszcze odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie ta kwota.',
+  en: 'Your books show a loss from earlier years: {amount} on {account} on {date}.',
+  vi: 'Sổ sách còn lỗ của các năm trước: {amount} trên {account} vào ngày {date}.',
+  pl: 'W księgach jest strata z lat ubiegłych: {amount} na {account} na {date}.',
+};
+const BY_YEAR: HouseholdWords = {
+  en: 'Losses before tax by year in the books: {years}. The two can be the same loss, so don’t add them up.',
+  vi: 'Lỗ trước thuế theo từng năm trên sổ sách: {years}. Hai số này có thể là cùng một khoản lỗ, đừng cộng lại.',
+  pl: 'Straty przed opodatkowaniem według lat w księgach: {years}. To może być ta sama strata, więc nie dodawaj tych kwot.',
+};
+const ASK: HouseholdWords = {
+  en: 'This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, {not}.',
+  vi: 'Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển bao nhiêu ([C3a], phụ lục 03-2). Số lỗ được chuyển tính theo tờ khai đã nộp của các năm đó, {not}.',
+  pl: 'Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, ile można jeszcze odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, {not}.',
+};
+const NOT_THIS: HouseholdWords = {
+  en: 'not this amount',
+  vi: 'không theo số tiền này',
+  pl: 'a nie ta kwota',
+};
+const NOT_THESE: HouseholdWords = {
+  en: 'not these amounts',
+  vi: 'không theo các số tiền này',
+  pl: 'a nie te kwoty',
 };
 const IN_YEARS: HouseholdWords = {
   en: 'Your books show a loss in earlier years: {years}. This return takes none of it off. Before you pay, ask your accountant whether some of it can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not what the books show.',
-  vi: 'Sổ sách có lỗ ở các năm trước: {years}. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển lỗ không ([C3a], phụ lục 03-2). Số được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số trên sổ sách.',
+  vi: 'Sổ sách có lỗ ở các năm trước: {years}. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển lỗ không ([C3a], phụ lục 03-2). Số lỗ được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số trên sổ sách.',
   pl: 'W księgach jest strata z lat ubiegłych: {years}. Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, czy można jeszcze coś odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie to, co pokazują księgi.',
 };
 
 export interface EarlierLosses {
-  /** Net on 421 on 1 January. */
+  /** Net on 421 on 1 January, or on the later day the books begin. */
   balance?: { amount: string; accounts: string[]; date: string };
-  /** Years with a loss before tax in the books; only without a balance. */
+  /** Years with a loss before tax in the books; may be the same loss. */
   years?: { year: number; loss: string }[];
   words: HouseholdWords;
 }
@@ -85,20 +109,28 @@ const netOf = (fyo: Fyo, lines: Line[]) =>
   lines.reduce((sum, l) => sum.add(l.debit).sub(l.credit), fyo.pesa(0));
 const isDebit = (m: Money) => m.isPositive() && !m.isZero();
 
-/** The debit balance on 421 when 1 January begins, or null. */
-async function balanceOn(
+/** The opening entries that begin the books on a day: from before it. */
+const openersOn = async (fyo: Fyo, day: string) =>
+  new Set((await bookStartOpeningRowsOn(fyo, day)).map((r) => r.referenceName));
+
+/**
+ * The debit balance on 421 when the year begins, or null. Books that begin
+ * later in the year: what they began with, but not 4212, the year's own result.
+ */
+async function balanceOf(
   fyo: Fyo,
   numbers: Map<string, string>,
-  day: string
-): Promise<{ amount: Money; accounts: string[] } | null> {
+  year: number
+): Promise<{ amount: Money; accounts: string[]; date: string } | null> {
+  const first = `${year}-01-01`;
+  const start = await booksStartDate(fyo);
+  const isLater = !!start && start > first && start.startsWith(String(year));
+  const day = isLater ? start : first;
   const names = [...numbers].flatMap(([n, code]) =>
-    code.startsWith('421') ? [n] : []
+    code.startsWith('421') && !(isLater && code.startsWith('4212')) ? [n] : []
   );
   if (!names.length) return null;
-  // An opening entry that begins the books on the day is before it.
-  const openers = new Set(
-    (await bookStartOpeningRowsOn(fyo, day)).map((r) => r.referenceName)
-  );
+  const openers = await openersOn(fyo, day);
   const lines = (
     await linesOf(fyo, { account: ['in', names], date: ['<=', `${day}T23:59`] })
   ).filter(
@@ -115,7 +147,11 @@ async function balanceOn(
         lines.filter((l) => l.account === n)
       ).isZero()
   );
-  return { amount, accounts: accounts.map((n) => numbers.get(n)!).sort() };
+  return {
+    amount,
+    accounts: accounts.map((n) => numbers.get(n)!).sort(),
+    date: day,
+  };
 }
 
 /**
@@ -167,6 +203,9 @@ async function lossesBefore(
   );
   for (const l of lines)
     if (numbers.get(l.account)?.startsWith('911')) left.add(l.referenceName);
+  // What the books began with isn't the year's own, as in its statements.
+  for (let y = year - YEARS; y < year; y++)
+    for (const name of await openersOn(fyo, `${y}-01-01`)) left.add(name);
   const byYear = new Map<number, Money>();
   for (const l of lines) {
     if (!isResult(l.account) || numbers.get(l.account)?.startsWith('821'))
@@ -194,25 +233,50 @@ export async function earlierLosses(
   const numbers = new Map(
     accounts.map((a) => [String(a.name), String(a.accountNumber ?? '')])
   );
-  const date = `${year}-01-01`;
-  const balance = await balanceOn(fyo, numbers, date);
-  if (balance)
-    return {
-      balance: { ...balance, amount: moneyToString(balance.amount), date },
-      words: fillReturnWords(BALANCE, {
-        amount: amountIn(fyo, balance.amount),
-        account: balance.accounts.join(' + '),
-      }),
-    };
-  const years = await lossesBefore(fyo, numbers, year);
-  if (!years.length) return null;
-  const said = years.map((y) => ({ ...y, words: amountIn(fyo, y.loss) }));
+  const balance = await balanceOf(fyo, numbers, year);
+  const losses = await lossesBefore(fyo, numbers, year);
+  if (!balance && !losses.length) return null;
+  const said = losses.map((y) => ({ ...y, words: amountIn(fyo, y.loss) }));
   const list = (lang: keyof HouseholdWords) =>
     said.map((y) => `${y.year} (${y.words[lang]})`).join(', ');
+  const years = { en: list('en'), vi: list('vi'), pl: list('pl') };
   return {
-    years: years.map((y) => ({ year: y.year, loss: moneyToString(y.loss) })),
-    words: fillReturnWords(IN_YEARS, {
-      years: { en: list('en'), vi: list('vi'), pl: list('pl') },
-    }),
+    ...(balance
+      ? { balance: { ...balance, amount: moneyToString(balance.amount) } }
+      : {}),
+    ...(losses.length
+      ? {
+          years: losses.map((y) => ({
+            year: y.year,
+            loss: moneyToString(y.loss),
+          })),
+        }
+      : {}),
+    words: balance
+      ? joinWords([
+          fillReturnWords(BALANCE, {
+            amount: amountIn(fyo, balance.amount),
+            account: balance.accounts.join(' + '),
+            date: dayWords(balance.date),
+          }),
+          ...(losses.length ? [fillReturnWords(BY_YEAR, { years })] : []),
+          fillReturnWords(ASK, { not: losses.length ? NOT_THESE : NOT_THIS }),
+        ])
+      : fillReturnWords(IN_YEARS, { years }),
+  };
+}
+
+/** "1 January", "01/01", "1 stycznia": the year is the return's. */
+function dayWords(date: string): HouseholdWords {
+  const of = (lang: string) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString(lang, {
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    });
+  return {
+    en: of('en-GB'),
+    vi: `${date.slice(8, 10)}/${date.slice(5, 7)}`,
+    pl: of('pl'),
   };
 }

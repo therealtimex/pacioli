@@ -106,7 +106,7 @@ test('a loss in the five years before, and not one from longer ago', async (t) =
   t.equal((await said(2027)).found, null, 'six years ago: too long');
 });
 
-test('a debit balance on 421 on 1 January', async (t) => {
+test('a debit balance on 421 on 1 January, and the years beside it', async (t) => {
   await post([
     await pair('2024-05-10', '64227', BANK, '120000000'),
     await pair('2024-12-31', '4212', '64227', '120000000'),
@@ -116,15 +116,19 @@ test('a debit balance on 421 on 1 January', async (t) => {
     [found.balance, found.years],
     [
       { amount: '120000000.00', accounts: ['4212'], date: '2026-01-01' },
-      undefined,
-    ]
+      [
+        { year: 2021, loss: '50000000.00' },
+        { year: 2024, loss: '120000000.00' },
+      ],
+    ],
+    'the one of 2021 was never closed, so it isn’t on 421'
   );
-  t.ok(
-    found.message.startsWith(
-      'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January.'
-    ),
-    found.message
+  t.equal(
+    found.message,
+    'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January. Losses before tax by year in the books: 2021 (50,000,000 đồng), 2024 (120,000,000 đồng). The two can be the same loss, so don’t add them up. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not these amounts.'
   );
+  t.ok(found.words.pl.includes('na 4212 na 1 stycznia. '), found.words.pl);
+  t.ok(found.words.vi.includes('vào ngày 01/01. '), found.words.vi);
   await post([await pair('2025-01-01', '4211', '4212', '120000000')]);
   t.deepEqual(
     (await said(2026)).found.balance.accounts,

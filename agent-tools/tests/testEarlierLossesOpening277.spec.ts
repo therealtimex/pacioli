@@ -83,19 +83,29 @@ test('setup: the approver token', (t) => {
   t.end();
 });
 
-test('the loss is in the opening balances of the year', async (t) => {
+test('the opening balances of 1 January: a loss on 421, and costs', async (t) => {
   await post([
     await journal(
       '2026-01-01',
       [
         { account: '4211', debit: '70000000' },
+        { account: '64227', debit: '40000000' },
         { account: BANK, debit: '30000000' },
-        { account: '4111', credit: '100000000' },
+        { account: '4111', credit: '140000000' },
       ],
       'Opening Entry'
     ),
-    await pair('2026-03-10', BANK, '5113-05', '90000000'),
+    await pair('2026-03-10', BANK, '5113-05', '30000000'),
+    await pair('2027-03-10', BANK, '5113-05', '30000000'),
   ]);
+  const of2027 = (await said(2027)).found;
+  t.deepEqual(of2027?.balance, {
+    amount: '70000000.00',
+    accounts: ['4211'],
+    date: '2027-01-01',
+  });
+  t.equal(of2027?.years, undefined, 'the costs are from before 2026');
+  await post([await pair('2026-04-10', BANK, '5113-05', '60000000')]);
   t.deepEqual((await said(2026)).found?.balance, {
     amount: '70000000.00',
     accounts: ['4211'],
