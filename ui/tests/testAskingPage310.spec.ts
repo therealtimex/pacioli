@@ -186,13 +186,23 @@ test('310 page: never used, then the first person, then turned on', async (t) =>
   t.equal(textOf(s.page.one('ask-address')!), PHONE, 'the exact address');
   t.match(s.whole(), /stands for many customers/);
   t.match(s.whole(), /Hello, an example\./);
-  t.match(s.whole(), /It can name only: this person’s name, its amount\./);
+  t.match(
+    s.whole(),
+    /A message can name only: this person’s name, its amount\./
+  );
   t.match(
     textOf(s.page.one('ask-ready')!),
     /Khoản này là gì\?/,
     'all that somebody outside can be asked'
   );
   t.notOk(s.page.one('ask-own-words'));
+  const order = ['Khoản này là gì?', 'can name only', 'Hello, an example.'];
+  const places = order.map((words) => s.whole().indexOf(words));
+  t.deepEqual(
+    places,
+    [...places].sort((a, b) => a - b),
+    'all that is allowed, before the example'
+  );
   t.match(s.whole(), /Pacioli never sends anything/, 'where it is decided');
   t.match(s.whole(), /Approving doesn’t turn on questions/);
   t.equal(s.of('approvePerson').length, 0, 'only shown so far');

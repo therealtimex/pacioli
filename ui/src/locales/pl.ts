@@ -7725,9 +7725,9 @@ export default language({
     'asking.shown.pay':
       'Ta osoba może poznać dzień i kwotę każdej niewyjaśnionej pozycji na tych kontach, także pożyczek, podatków oraz wpłat i wypłat właścicieli. Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
     'asking.shown.example':
-      'Jak może wyglądać wiadomość (przykład)',
+      'Zobacz przykładową wiadomość',
     'asking.shown.fields':
-      'Może podać tylko: {fields}.',
+      'Wiadomość może podać tylko: {fields}.',
     'asking.field.personName':
       'imię i nazwisko tej osoby',
     'asking.field.companyName':
@@ -7751,7 +7751,7 @@ export default language({
     'asking.field.accountEnd':
       'ostatnie 4 cyfry Twojego konta',
     'asking.field.readyQuestion':
-      'jedno z pytań poniżej',
+      'jedno z pytań powyżej',
     'asking.field.sentence':
       'jedno zdanie agenta',
     'asking.field.askedOn':

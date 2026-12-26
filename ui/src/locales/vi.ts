@@ -7224,7 +7224,7 @@ export default language({
     'asking.shown.pay':
       'Người này có thể biết ngày và số tiền của mọi dòng chưa ai giải thích trên các tài khoản này, kể cả khoản vay, thuế và tiền của chủ sở hữu. Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
     'asking.shown.example':
-      'Một tin nhắn có thể trông như sau (ví dụ)',
+      'Xem một tin nhắn ví dụ',
     'asking.shown.fields':
       'Tin nhắn chỉ có thể nêu: {fields}.',
     'asking.field.personName':
@@ -7250,7 +7250,7 @@ export default language({
     'asking.field.accountEnd':
       '4 số cuối tài khoản của bạn',
     'asking.field.readyQuestion':
-      'một trong những câu hỏi bên dưới',
+      'một trong những câu hỏi bên trên',
     'asking.field.sentence':
       'một câu do trợ lý viết',
     'asking.field.askedOn':

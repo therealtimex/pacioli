@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * Issue 310: whom the owner is about to approve, as it was entered: the exact
- * address, what your agent may ask them about, and an example with everything
- * a message can name; somebody at a customer or supplier gets only the ready
- * questions, all of them listed. On the page, and on the owner's own device beside what
- * their passkey signs.
+ * address and all that your agent may ask them and tell them; then, folded, a
+ * made-up message, which is long and must not be taken for the whole of it.
+ * Somebody at a customer or supplier gets only the ready questions, listed
+ * here. On the page, and on the owner's own device beside what their passkey
+ * signs.
  */
 import type { EnteredPerson } from '../../../agent-tools/asking/viewTypes';
 import { accountWords } from '../lib/asking';
@@ -55,8 +56,30 @@ defineProps<{ person: EnteredPerson }>();
       </ul>
       <p class="text-sm" data-test="ask-pay">{{ t('asking.shown.pay') }}</p>
     </template>
-    <div class="space-y-1">
-      <p class="text-sm font-medium">{{ t('asking.shown.example') }}</p>
+    <div v-if="person.ready.length" class="space-y-1">
+      <p class="text-sm">{{ t('asking.shown.ready') }}</p>
+      <ul
+        class="list-disc pl-5 text-sm"
+        :lang="person.entered.language"
+        data-test="ask-ready"
+      >
+        <li v-for="q in person.ready" :key="q">{{ q }}</li>
+      </ul>
+    </div>
+    <p v-else class="text-sm" data-test="ask-own-words">
+      {{ t('asking.shown.own') }}
+    </p>
+    <p class="text-sm" data-test="ask-fields">
+      {{
+        t('asking.shown.fields', {
+          fields: person.fields.map((f) => t(`asking.field.${f}`)).join(', '),
+        })
+      }}
+    </p>
+    <details>
+      <summary class="cursor-pointer text-sm">
+        {{ t('asking.shown.example') }}
+      </summary>
       <p
         class="
           whitespace-pre-wrap
@@ -64,6 +87,7 @@ defineProps<{ person: EnteredPerson }>();
           border border-border
           rounded-md
           p-3
+          mt-1
           text-sm
         "
         :lang="person.entered.language"
@@ -71,26 +95,6 @@ defineProps<{ person: EnteredPerson }>();
       >
         {{ person.example }}
       </p>
-      <p class="text-sm" data-test="ask-fields">
-        {{
-          t('asking.shown.fields', {
-            fields: person.fields.map((f) => t(`asking.field.${f}`)).join(', '),
-          })
-        }}
-      </p>
-      <template v-if="person.ready.length">
-        <p class="text-sm">{{ t('asking.shown.ready') }}</p>
-        <ul
-          class="list-disc pl-5 text-sm"
-          :lang="person.entered.language"
-          data-test="ask-ready"
-        >
-          <li v-for="q in person.ready" :key="q">{{ q }}</li>
-        </ul>
-      </template>
-      <p v-else class="text-sm" data-test="ask-own-words">
-        {{ t('asking.shown.own') }}
-      </p>
-    </div>
+    </details>
   </div>
 </template>

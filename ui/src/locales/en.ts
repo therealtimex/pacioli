@@ -7369,9 +7369,9 @@ export default language({
     'asking.shown.pay':
       'They can learn the day and amount of any unexplained line on these accounts, also of loans, tax and money to or from the owners. Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
     'asking.shown.example':
-      'What a message can look like (made up)',
+      'See an example message (made up)',
     'asking.shown.fields':
-      'It can name only: {fields}.',
+      'A message can name only: {fields}.',
     'asking.field.personName':
       'this person’s name',
     'asking.field.companyName':
@@ -7395,7 +7395,7 @@ export default language({
     'asking.field.accountEnd':
       'the last 4 digits of your account',
     'asking.field.readyQuestion':
-      'one of the questions below',
+      'one of the questions above',
     'asking.field.sentence':
       'one sentence by your agent',
     'asking.field.askedOn':
