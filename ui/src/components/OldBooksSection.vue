@@ -452,7 +452,10 @@ const shown = (m: Measure | null, n: string | null) =>
                       </th>
                       <th role="columnheader" class="num">Pacioli</th>
                       <th role="columnheader" class="num">
-                        {{ t('oldBooks.col.difference') }}
+                        <!-- It may wrap: `.num` keeps a figure whole. -->
+                        <span class="whitespace-normal">{{
+                          t('oldBooks.col.difference')
+                        }}</span>
                       </th>
                     </tr>
                   </thead>
