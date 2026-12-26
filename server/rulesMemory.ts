@@ -13,9 +13,11 @@ import { besideCompanyFile } from './agentKeyMemory';
 export const RULES_FILE = 'approval-rules.json';
 /** Issue 360: the same for the passkeys' chain (agent-tools/passkeyCopy.ts). */
 export const PASSKEYS_FILE = 'approval-passkeys.json';
+/** Issue 361: and for the end of the ledger record (ledgerEndMemory.ts). */
+export const END_FILES = ['ledger-record.json', 'ledger-record-earlier.json'];
 
 /** The new name too is on the disk then; not every system can (Windows). */
-function syncFolder(dir: string): void {
+export function syncFolder(dir: string): void {
   let fd: number | null = null;
   try {
     fd = fs.openSync(dir, 'r');
@@ -70,7 +72,7 @@ export function keepRulesMemory(): void {
  * that was here before. It is moved aside, never deleted.
  */
 export function setAsideKeptRules(id: string): void {
-  for (const kept of [RULES_FILE, PASSKEYS_FILE]) {
+  for (const kept of [RULES_FILE, PASSKEYS_FILE, ...END_FILES]) {
     const file = besideCompanyFile(id, kept);
     if (!file || !fs.existsSync(file)) continue;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');

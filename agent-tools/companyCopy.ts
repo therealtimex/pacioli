@@ -26,6 +26,7 @@ import type { QueryFilter } from 'utils/db/types';
 import { agentToken, approverToken, keyIdFor } from './approvals';
 import { currentCompanyId } from './companyContext';
 import { AgentToolError, validationError } from './errors';
+import { acceptEnd } from './ledgerEnd';
 import { dateToISO } from './money';
 import { COPY_NEED, needVersion } from './needVersion';
 import { endCeremonies } from './passkeyCeremonies';
@@ -606,6 +607,7 @@ async function act(
   await withDbTransaction(fyo, async () => {
     if (mark) await needVersion(fyo, COPY_NEED);
     const did = (await more.write?.()) ?? {};
+    if (!mark) await fyo.db.ledgerSays('made the books');
     await store(fyo, mark);
     const said = (m: CopyMark | null) =>
       m && { id: m.id, name: m.name, documents: m.documents };
@@ -624,6 +626,8 @@ async function act(
   await refresh(fyo, mark);
   if (mark) endCeremonies(fyo);
   remember(placeOf(mark, before.before));
+  // Issue 361: the owner said which company file is here.
+  if (before.undecided || !mark) await acceptEnd(fyo);
   return companyCopy(fyo);
 }
 

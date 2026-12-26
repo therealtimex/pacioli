@@ -385,12 +385,16 @@ const alreadyClosed = computed(
 
 /** Issue 361: what is open and changed outside Pacioli, as shown above. */
 /** Issue 361: what a period was closed over. */
-const closedOver = ({ count, atLeast }: ChangedAtClosing) =>
+const closedOver = ({ count, atLeast, other, ends }: ChangedAtClosing) =>
   count
     ? t(atLeast ? 'booksCheck.close.wasMany' : 'booksCheck.close.was', {
         count: num(count),
       })
-    : t('booksCheck.close.wasElse');
+    : t(
+        ends && other.every((o) => ends.some((e) => e.kind === o))
+          ? 'booksCheck.close.wasEnd'
+          : 'booksCheck.close.wasElse'
+      );
 const booksNotice = ref<{
   load: () => Promise<void>;
   recordOn: () => boolean;

@@ -185,6 +185,9 @@ const debitOf = (name: string) =>
       .pluck()
       .get(name)
   ) as string;
+/** Without what the note beside the file says: testLedgerEnd361 has that. */
+const inFile = (p: Any) =>
+  p.other.filter((o: string) => !p.end.findings.some((e: Any) => e.kind === o));
 const told = (p: Any) =>
   p.documents.map((d: Any) => [d.name, d.what.join(), d.rows.join()]);
 const refusal = ({ status, json }: { status: number; json: Any }) => [
@@ -574,7 +577,7 @@ test('361: a kept result that another program wrote over', async (t) => {
     await stop();
     fs.copyFileSync(copy, file);
     await writeOver('checked', text);
-    t.deepEqual((await page()).other, ['recordChanged'], `at once: ${text}`);
+    t.deepEqual(inFile(await page()), ['recordChanged'], `at once: ${text}`);
     const off = await doIt('off');
     t.deepEqual([off.status, off.json.booksCheck?.state], [200, 'off'], 'off');
     const on = await doIt('on', { seen: (await page()).seen });
@@ -584,7 +587,7 @@ test('361: a kept result that another program wrote over', async (t) => {
     fs.copyFileSync(copy, file);
     await writeOver('checked', text);
     const p = await check();
-    t.deepEqual([p.failedAt, p.other], [null, ['recordChanged']], 'checked');
+    t.deepEqual([p.failedAt, inFile(p)], [null, ['recordChanged']], 'checked');
     t.ok(p.documents.some((d: Any) => d.name === name));
     t.deepEqual(refusal(await close('2026-06-30')), [409, 'BOOKS_CHANGED']);
     const again = await doIt('again', { seen: p.seen });
@@ -604,7 +607,7 @@ test('361: a kept result that another program wrote over', async (t) => {
   );
   await start(file);
   const p = await page();
-  t.deepEqual(p.other, ['recordChanged']);
+  t.deepEqual(inFile(p), ['recordChanged']);
   t.deepEqual(told(p), [[name, 'changed', 'ledger']]);
   t.notEqual(p.lastClean, p.checkedAt, 'an emptied one is not a clean one');
 
@@ -615,8 +618,9 @@ test('361: a kept result that another program wrote over', async (t) => {
     await start(file);
     await doIt('off');
     await writeOver('off', text);
-    const { state, seen, other } = await page();
-    t.deepEqual([state, other], ['off', ['recordChanged']], `off: ${text}`);
+    const p = await page();
+    const { state, seen } = p;
+    t.deepEqual([state, inFile(p)], ['off', ['recordChanged']], `off: ${text}`);
     t.equal((await doIt('on', { seen })).status, 200);
   }
   await stop();

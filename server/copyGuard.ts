@@ -45,6 +45,9 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/books-check/on': refused(RECORD),
   'POST /api/books-check/off': refused(RECORD),
   'POST /api/books-check/again': refused(RECORD),
+  'POST /api/books-check/accept': works(
+    'Only the note beside this file, which a copy has of its own.'
+  ),
 
   /* Decisions, and what is signed. */
   'POST /api/approvals/:id/decide': refused(FIGURES),

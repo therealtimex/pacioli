@@ -110,6 +110,7 @@ const ON: BooksCheckPage = {
   months: [],
   undated: false,
   other: [],
+  end: { since: null, findings: [] },
   interrupted: false,
   seen: 'seen-0',
   needs: '9.8.7',
@@ -733,6 +734,157 @@ test('361 Month end: what is open is named; what was found meanwhile stops it on
 });
 
 /* ------------------------------------------------------------ the words */
+
+/* ------------------------- the file isn't the one Pacioli wrote last */
+
+const LACKS = {
+  kind: 'lastMissing' as const,
+  from: '2026-01-03T16:40:00.000Z',
+  until: '2026-03-09T17:25:00.000Z',
+  seen: '2026-03-10T08:05:00.000Z',
+};
+const ended = (
+  of: BooksCheckPage,
+  ...findings: BooksCheckPage['end']['findings']
+): BooksCheckPage => ({
+  ...of,
+  other: [...of.other, ...findings.map((f) => f.kind)],
+  end: { since: '2026-01-05T07:30:00.000Z', findings },
+  seen: 'seen-end',
+});
+/** The words between the places, as they stand on the page. */
+const parts = (text: string) => text.split(/\{\w+\}/);
+
+test('361 end: the notice says it for every period, with both times', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    for (const who of ['owner', 'viewer'] as const) {
+      const { page, seen } = await notice(
+        ended(ON, LACKS),
+        { upTo: '2019-12-31' },
+        lang,
+        who
+      );
+      const text = said(page, 'books-changed')!;
+      t.ok(text.includes(w['booksCheck.foundEnd']), `${lang}, ${who}: ${text}`);
+      for (const x of parts(w['booksCheck.end.lastMissing']))
+        t.ok(text.includes(x), x);
+      t.equal(text.split('2026').length - 1, 2, 'the year of both times');
+      t.notOk(text.includes(w['booksCheck.who']), 'not that rows were changed');
+      t.notOk(text.includes(w['booksCheck.foundElse']));
+      t.equal(seen[seen.length - 1], 'seen-end', 'for closing');
+      page.unmount();
+    }
+    const both = await notice(ended(FOUND, LACKS), { home: true }, lang);
+    const text = said(both.page, 'books-changed')!;
+    t.ok(text.includes(w['booksCheck.who']), `${lang}: changed rows as well`);
+    t.ok(text.includes(parts(w['booksCheck.end.lastMissing'])[0]));
+    both.page.unmount();
+  }
+});
+
+test('361 end: the page has its eight steps, and accepting comes last', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const read = async (v: BooksCheckPage) => {
+      const { page } = await panel([v], undefined, lang);
+      const out = {
+        result: said(page, 'books-check-result')!,
+        older: said(page, 'books-check-older'),
+        todo: said(page, 'books-check-todo'),
+        again: !!page.one('books-check-again'),
+        accept: !!page.one('books-check-accept'),
+      };
+      page.unmount();
+      return out;
+    };
+    const lacks = await read(ended(ON, LACKS));
+    t.ok(lacks.result.includes(w['booksCheck.foundEnd']), lang);
+    for (let n = 1; n <= 8; n++) {
+      t.ok(lacks.older!.includes(w[`booksCheck.older.${n}.head`]), `${n}`);
+      t.ok(lacks.older!.includes(w[`booksCheck.older.${n}.text`]), `${n}`);
+    }
+    t.notOk(lacks.older!.includes(w['booksCheck.older.changed']));
+    t.notOk(lacks.older!.includes(w['booksCheck.older.last']));
+    t.deepEqual([lacks.todo, lacks.again, lacks.accept], [null, true, false]);
+
+    const other = await read(ended(ON, { ...LACKS, kind: 'otherWay' }));
+    t.ok(other.older!.includes(w['booksCheck.older.changed']), 'or changed');
+    t.ok(other.todo!.includes(w['booksCheck.todo.1']), 'those steps are there');
+
+    const never = await read(
+      ended(NEVER, { ...LACKS, kind: 'beforeRecord', from: null })
+    );
+    t.ok(never.older!.includes(w['booksCheck.older.last']), 'an older Pacioli');
+    t.deepEqual([never.again, never.accept], [false, true], 'a way out');
+
+    const note = await read(
+      ended(ON, { ...LACKS, kind: 'noteUnreadable', from: null, until: null })
+    );
+    t.ok(note.result.includes(w['booksCheck.end.noteUnreadable']));
+    t.deepEqual([note.older, note.todo, note.again], [null, null, true]);
+
+    const back = await read(
+      ended(ON, { ...LACKS, back: '2026-03-11T08:00:00.000Z' })
+    );
+    for (const x of parts(w['booksCheck.end.back']))
+      t.ok(back.result.includes(x), `is back: ${x}`);
+    t.notOk(
+      back.result.includes(parts(w['booksCheck.end.lastMissing'])[0]),
+      'then nothing of that is lacking'
+    );
+    t.deepEqual([back.older, back.again], [null, true], 'no steps, one act');
+
+    const both = await read(ended(FOUND, LACKS));
+    t.ok(both.older && both.todo, 'both lists of steps');
+    const since = await read(ended(ON));
+    t.ok(
+      since.result.includes(parts(w['booksCheck.end.since'])[1]),
+      'since when it is known'
+    );
+  }
+});
+
+test('361 end: what stops with it is said before each act that accepts', async (t) => {
+  const OFF = off('2026-03-20T09:30:00.000Z');
+  const acts = [
+    ['again', ended(ON, LACKS), true],
+    ['again', ended(FOUND, LACKS), true],
+    ['again', FOUND, false],
+    ['accept', ended(OFF, LACKS), true],
+    ['turn-on', ended(OFF, LACKS), true],
+    ['turn-on', OFF, false],
+    ['turn-off', ended(ON, LACKS), false],
+  ] as const;
+  for (const lang of LANGS)
+    for (const [act, view, isSaid] of acts) {
+      const { page } = await panel([view], undefined, lang);
+      await press(page, `books-check-${act}`);
+      t.equal(
+        said(page, 'books-check-does')!.includes(
+          words(lang)['booksCheck.does.endOpen']
+        ),
+        isSaid,
+        `${lang}, ${act}`
+      );
+      page.unmount();
+    }
+});
+
+test('361 end: accepted while the record is off', async (t) => {
+  const w = words('en');
+  const view = ended(off('2026-03-20T09:30:00.000Z'), LACKS);
+  const { page, calls } = await panel([view], () => NEVER);
+  await press(page, 'books-check-accept');
+  t.ok(
+    said(page, 'books-check-does')!.includes(w['booksCheck.does.againElse'])
+  );
+  await type(page, 'books-check-reason', 'all is entered');
+  await press(page, 'books-check-send');
+  t.deepEqual([calls[0][0], calls[0][1].seen], ['accept', 'seen-end']);
+  t.ok(said(page, 'books-check-done')!.includes(w['booksCheck.done.accept']));
+  page.unmount();
+});
 
 test('361 words: none promises that the books are safe', (t) => {
   const never: Record<string, RegExp> = {

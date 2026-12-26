@@ -11,6 +11,7 @@ import { booksCheck } from '../agent-tools/booksCheck';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { companyCopy } from '../agent-tools/companyCopy';
 import { lastRead } from '../agent-tools/lastRead';
+import { beginEnd } from '../agent-tools/ledgerEnd';
 import { readPasskeys } from '../agent-tools/passkeys';
 
 /** Its name, currency and country, and its zone (`get_company_context`'s). */
@@ -55,6 +56,7 @@ const ALL = [companyCard, passkeysId, companyCopy, agentKeyNeed, recordKept];
 export async function readAtOpening(company: CompanyContext): Promise<void> {
   const fyo = company.fyo();
   if (!fyo) return;
+  beginEnd(fyo);
   await runInCompany(company, async () => {
     for (const read of ALL)
       try {

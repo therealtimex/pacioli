@@ -401,6 +401,12 @@ export class LedgerRecord {
     })();
   }
 
+  /** That the file was made the books, say: a link of no rows. */
+  says(what: string) {
+    this.settle();
+    this.#link('written', [], what);
+  }
+
   /** The owner's last act (`actOf`): null for a file that has none. */
   static lastAct(db: Database): string | null {
     if (!hasLinks(db, 'main')) return null;

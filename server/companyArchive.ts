@@ -24,6 +24,7 @@ import {
 } from '../agent-tools/companyContext';
 import { agentKeyNeed, AgentKeyNeed } from '../agent-tools/agentKeyAlways';
 import { actTime, ifQueueIsFree, serialized } from '../agent-tools/invoke';
+import { noteEnd } from '../agent-tools/ledgerEnd';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
 import {
@@ -272,8 +273,10 @@ export async function archiveCompany(
     ifQueueIsFree(async () => {
       const pending = await pendingWork(fyo);
       name = await companyName(fyo);
-      if (!pending.approvals.length && !pending.batches.length)
+      if (!pending.approvals.length && !pending.batches.length) {
+        await noteEnd(fyo, { safely: true });
         await fyo.close().catch((error: unknown) => (closing = { error }));
+      }
       return pending;
     })
   );

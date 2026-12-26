@@ -1213,6 +1213,7 @@ test('361: nobody else opens a company file to write to it', (t) => {
     [
       'agent-tools/whatif/builder.ts', // reads the books; writes its copy
       'backend/database/backupRetention.ts', // reads
+      'backend/database/ledgerEnd.ts', // reads
       'backend/database/manager.ts', // reads
       'backend/database/neededVersion.ts', // reads
       'local-app/backup.js', // reads

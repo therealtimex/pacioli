@@ -8,6 +8,7 @@ import {
 } from 'utils/db/types';
 import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
+import { lastLinkOf, LedgerEnd, readLedgerEnd } from './ledgerEnd';
 import { LedgerHistory, LedgerRecord, OwnerAct } from './ledgerRecord';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
@@ -84,6 +85,26 @@ export class BespokeQueries {
 
   static async hasLedgerRecord(db: DatabaseCore): Promise<boolean> {
     return Promise.resolve(LedgerRecord.any(db.connection!));
+  }
+
+  /** Issue 361: a link of no rows that says what happened to the file. */
+  static async ledgerSays(db: DatabaseCore, what: string): Promise<void> {
+    if (db.ledgerRecord?.where === 'main') db.ledgerRecord.says(what);
+    return Promise.resolve();
+  }
+
+  /** Issue 361: null while a transaction is open: its links may be undone. */
+  static async ledgerEnd(
+    db: DatabaseCore,
+    asked: number[]
+  ): Promise<LedgerEnd | null> {
+    const connection = db.connection!;
+    return Promise.resolve(
+      connection.inTransaction ? null : readLedgerEnd(connection, asked)
+    );
+  }
+  static async lastLedgerLink(db: DatabaseCore): Promise<number | null> {
+    return Promise.resolve(lastLinkOf(db.connection!));
   }
 
   /** SQLite's own look at one table: null, or what it says is wrong. */

@@ -1110,6 +1110,7 @@ const WAITS = [
   'POST /api/approvals/rules/confirm',
   'POST /api/approvals/rules/confirm-here',
   // Issue 361: the record of ledger rows on, off or started again.
+  'POST /api/books-check/accept',
   'POST /api/books-check/again',
   'POST /api/books-check/off',
   'POST /api/books-check/on',

@@ -26,21 +26,52 @@ The page lists the steps. In short: keep a copy of the file as it is now and of 
 
 Then **Accept and start the record again**. That changes no figure: the rows count as they are now. It is refused when anything else was changed since you looked, also a second change to the same row. Turning the record on again after it was off accepts what was open in the same way. What was changed while it was off isn't known. Turning the record on or off and accepting need the owner, a reason and, where the company has passkeys, a passkey. An agent can do none of them, nor can a delegate. Each is in the approver log.
 
+## When this isn't the company file that Pacioli wrote last
+
+Pacioli also notes where the record ends: the last entry's number, hash and time, in `ledger-record.json` beside the company file, without names or amounts. `ledger-record-earlier.json` is a second copy, at most a minute older, for the case that a power cut empties the first. The page says since when: a record from before Pacioli did this has no note until the first start after the update. Before Pacioli opens the file, after each of its own entries, with each comparison and before a closing, it looks whether the noted entry is still there.
+
+| What is found | What it means |
+|---|---|
+| The last entries are missing | An older file was put in this one's place, or its last postings were taken out together with their part of the record. |
+| The file goes on in another way | An older file was put in its place and worked in, or the record was written anew. |
+| The file has no record at all | A copy from before the record was turned on. |
+| The note can't be read | A power cut, for example. Whether something is missing isn't known. |
+
+The page gives the time from the last entry that is still there until the last one that was noted. **That is when something was entered, not its date:** an invoice entered in January can be dated in December. So such a finding stands on every return and statement of every period, also when the record is off. It stays as it was first found until the owner accepts the file, and what else goes missing meanwhile is named too.
+
+**Put a backup back?** Copy only the company file, and leave the two notes where they are. Then the page says from when on something is missing, and lists eight steps:
+
+1. **Look for the newer file first.** Often it is still there, under another name or in `backups/`. With it back in its place nothing has to be entered again. The page says that it is back.
+2. If it is gone, don't pay, chase, file or close anything from these books yet.
+3. Collect what came since, by when it was entered. **The source files** (`sources/` beside the company file) may still be there when only the company file was put back.
+4. Enter it again with its own dates, and sales invoices in the order of their numbers, so that each gets the number the customer has. If a number was left out, such as that of a draft that was discarded, the agent can move the next number up before the next invoice (`set_number_series`). It can't move it back. Nothing that was sent or paid is sent or paid a second time.
+5. Compare bank, customers, suppliers, stock, VAT and profit with statements, documents, a count and the last return.
+6. A return that was filed stands. **In Vietnam, line [22] of the next VAT return is line [43] of the return you filed,** not the figure in the books, until these are complete.
+7. A return that isn't filed waits until the books are complete.
+8. **Accept last.** Until then Home and the returns say that figures may be missing.
+
+**Keep a copy of each return you file outside Pacioli's folder.** Without it there is nothing to compare with.
+
+**Accepting** needs the owner, a reason and, where the company has passkeys, a passkey. With the record on, **Accept and start the record again** accepts this together with everything else that is open. With the record off, or in a file that never had one, **Accept this company file** does it and leaves the record as it is.
+
+If the notes can't be written, as in a folder that is full, postings go on, and Pacioli's log says so.
+
 ## What it doesn't notice
 
 - Invoices, bills and entries themselves: their dates, lines, tax and what is still owed. The VAT return uses them, so "nothing found" doesn't show that a return is right.
 - Accounts, tax rates, customers, suppliers and their bank accounts, bank lines and files.
 - Until when the books are closed, and the tax settings.
-- An older company file put in the place of this one.
-- The last postings deleted together with their part of the record.
-- **Somebody who knows the record and sets out to hide a change.** The record is in the same file, and whoever can write there can rewrite it. It doesn't stop anybody. Where RealTimeX starts Pacioli, an agent works in the same account. To keep the file away from it, run Pacioli as a service that only the system administrator can change.
+- **The whole data folder put back from a backup:** the note in it is as old as the file. So after that, compare as in step 5.
+- A company file that was changed on another computer: there is no note of it there.
+- Somebody who can write in Pacioli's data folder: they can change the note as well as the file.
+- **Somebody who knows how the record is made.** They can add a valid entry behind the last one, to the file alone or to both: the note has to allow a file that is ahead of it, since a stop can come between an entry and its note. The record doesn't stop anybody. Where RealTimeX starts Pacioli, an agent works in the same account. To keep the file away from it, run Pacioli as a service that only the system administrator can change.
 
 If Pacioli itself loses its connection to the file in the middle of a posting, a row can be reported that Pacioli did write. It is a false alarm, never a change that is missed.
 
 ## Copies
 
-A copy of the file has the record too, and goes on from there. In a copy that is only read, rows can be compared, but the record can't be turned on or off.
+A copy of the file has the record too, and goes on from there. In a copy that is only read, rows can be compared, but the record can't be turned on or off. A copy in a folder of its own has notes of its own. When the owner makes a copy the books, or says that the file here is a copy, that is also the answer to which file is here: the note begins anew, and an entry in the record says that the file was made the books. A what-if copy writes no note. When a new company is made where another one was, the other one's notes are moved aside.
 
 ## Routes
 
-The owner's: `GET /api/books-check`; `POST /api/books-check/run`; `/on`, `/off` and `/again`, each with `{"approverId","reason"}`, and `/again` with `seen` as `GET` gave it (`/on` too, while something is open). For whoever may look at the books: `GET /api/view/books-check`. The agent's tool is `get_books_check`.
+The owner's: `GET /api/books-check`; `POST /api/books-check/run`; `/on`, `/off` and `/again`, each with `{"approverId","reason"}`, and `/again` with `seen` as `GET` gave it (`/on` too, while something is open); `/accept`, with `seen` too, for a company file that isn't the one Pacioli wrote last. `end` in the answer has these findings and since when the end is known. For whoever may look at the books: `GET /api/view/books-check`. The agent's tool is `get_books_check`.

@@ -118,6 +118,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'books-check/on': 'recordOn',
   'books-check/off': 'recordOff',
   'books-check/again': 'recordAgain',
+  'books-check/accept': 'companyFile',
 };
 
 /** An action without its values: "Related party set". */

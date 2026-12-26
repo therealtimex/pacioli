@@ -8,8 +8,10 @@
  *   POST /api/books-check/on      { seen }: from now on; asked if one is open
  *   POST /api/books-check/off     what is open then stays open
  *   POST /api/books-check/again   { seen }: accepts what was found
+ *   POST /api/books-check/accept  { seen }: that the file isn't the one that
+ *                                 Pacioli wrote last; in every state
  *
- * The last three have { approverId, approverKind?, reason } too, and are in
+ * The last four have { approverId, approverKind?, reason } too, and are in
  * the company's approver log.
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
@@ -18,6 +20,7 @@ import type { CopyAct } from '../../agent-tools/companyCopy';
 import { validationError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
 import {
+  acceptLedgerEnd,
   startLedgerRecordAgain,
   turnLedgerRecordOff,
   turnLedgerRecordOn,
@@ -34,6 +37,7 @@ const ACTS: Record<string, Act> = {
   on: (fyo, by, body) => turnLedgerRecordOn(fyo, body.seen, by),
   off: (fyo, by) => turnLedgerRecordOff(fyo, by),
   again: (fyo, by, body) => startLedgerRecordAgain(fyo, body.seen, by),
+  accept: (fyo, by, body) => acceptLedgerEnd(fyo, body.seen, by),
 };
 
 /** The owner's own answer or refusal, in the shape of the approver's routes. */
