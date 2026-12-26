@@ -136,7 +136,7 @@ Money the owner puts into the company can be booked in three ways. Which one is 
 
 At the end of each period for which the company files VAT (a month or a quarter), offset input VAT against output VAT: debit `33311`, credit `1331` (and `1332` for the VAT on fixed assets that is there). The amount is [35] less [40a] from `get_vat_return` for that period; without adjustments that is the smaller of [35] and [22] + [25]. What is left on 1331 and 1332 is the VAT carried forward, [43], and a refund asked for, [42], until it is received.
 
-**With foreign contractors, don't go by the two balances** (issue 390). `33311` also holds the VAT withheld for them, which input VAT can't pay. First book the deduction of that VAT: while the return shows `FCT_VAT_NOT_ON_1331`, it isn't on 1331. `1331` can also hold VAT on their bills that the return leaves out (`CONTRACTOR_BILL_VAT`). It stays there until the bill is corrected, so 1331 is higher than [43] by it. The return's [22] from the books and the tax calendar leave it out (issue 391). An entry that takes it off `1331` should name the contractor on a payable line, or have a link to the bill: `links: [{ schemaName: "PurchaseInvoice", name: <the bill> }]`. Without that, `get_tax_calendar` and `get_vat_return` ask whose VAT it was (`CONTRACTOR_VAT_ENTRY_UNNAMED`). The same goes for the entry that puts the VAT withheld on `1331`: name the contractor on a payable line, or link the entry that withheld it or the contractor's bill.
+**With foreign contractors, don't go by the two balances** (issue 390). `33311` also holds the VAT withheld for them, which input VAT can't pay. First book the deduction of that VAT (7b). `1331` can also hold VAT on their bills that the return leaves out (`CONTRACTOR_BILL_VAT`). It stays there until the bill is corrected, so 1331 is higher than [43] by it. The return's [22] from the books and the tax calendar leave it out (issue 391). An entry that takes it off `1331` should name the contractor on a payable line, or have a link to the bill: `links: [{ schemaName: "PurchaseInvoice", name: <the bill> }]`. Without that, `get_tax_calendar` and `get_vat_return` ask whose VAT it was (`CONTRACTOR_VAT_ENTRY_UNNAMED`). The same goes for the entry that puts the VAT withheld on `1331`: name the contractor on a payable line, or link the entry that withheld it or the contractor's bill.
 
 Never credit more than 1331 and 1332 hold, nor debit more than the company's own VAT on 33311. If the amount is more than that, something in the return isn't on these accounts yet, such as VAT held until payment: ask the accountant before posting.
 
@@ -148,6 +148,17 @@ The contractor's VAT and CIT are withheld when the contractor is paid (`create_d
 - **The CIT:** debit `3334`, credit the bank account, in an entry of its own. The owner names it on the CIT quarters page (`fctPayments`), so it stays out of the company's provisional CIT and G2.
 
 Keep each entry to the tax account and the bank: a payment's other lines are all money. A `1331` line in it makes it neither the contractor's payment nor the company's.
+
+### 7b. Booking the deduction of a foreign contractor's VAT (issue 402)
+
+**Look first:** does an entry linked to the withholding or to the bill debit `1331` already? Then don't book it again. If none does: debit `1331`, credit the account that holds the VAT as a cost, dated in the period whose [24] has it, with `links: [{ schemaName: "JournalEntry", name: <the entry that withheld it> }]`.
+
+- **Which account to credit:** the bill line's when the price includes the taxes. When it doesn't, the contractor's account for the tax that the company bears (`borneTaxAccount`).
+- **Only the VAT,** never the corporate tax. **Never credit `33311`:** the withholding credited it already, so the VAT would be owed twice. If an entry did, cancel it: `get_vat_return` names it until then.
+- **Example:** 20,000,000 with the taxes in it, on `6422`, VAT 1,000,000: debit `1331` 1,000,000, credit `6422` 1,000,000.
+- **Ask the accountant** when the cost isn't an expense of this year: goods in stock or partly sold, an asset (its VAT goes to `1332`), a cost being spread, or a bill of a closed year. No entry where the VAT can't be deducted.
+
+`get_vat_return` counts such an entry by its link, when it has no money, no other tax account and nobody but the contractor on it. `FCT_VAT_NOT_ON_1331` then goes, or says that more is on 1331 than was withheld: it was booked twice.
 
 ## 8. Foreign currency (USD, EUR)
 

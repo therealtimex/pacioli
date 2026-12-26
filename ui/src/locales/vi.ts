@@ -3424,6 +3424,8 @@ export default language({
       'Nếu chính tờ khai này đề nghị hoàn khoản đó, hãy ghi vào chỉ tiêu [42]. Khi đó chỉ tiêu [22] giữ nguyên.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
       'Còn {beyond} vượt quá số ở chỉ tiêu [22]. Một tờ khai trước vẫn chuyển số này sang kỳ sau và có thể cần khai bổ sung: hãy hỏi kế toán.',
+    'vatReturn.issue.UNPAID_VAT_IN_22':
+      'Trước khi nộp tờ khai, hãy nhờ kế toán đối chiếu chỉ tiêu [22] với số thuế còn được khấu trừ của kỳ trước và số thuế GTGT chưa nộp: số lấy từ sổ sách có thể thấp hơn thực tế, nhiều nhất là {amount}. Khi kỳ này bắt đầu, số thuế GTGT đó của một kỳ trước vẫn chưa nộp, dù một kỳ sau đó có thuế còn được khấu trừ. Thuế chưa nộp không làm giảm số thuế được chuyển kỳ sau. Nếu bạn đã nộp tờ khai gần nhất, hãy dùng chỉ tiêu [43] của tờ khai đó. Bạn vẫn phải nộp số thuế còn thiếu.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
       'Chỉ tiêu [22] lấy từ sổ sách là {amount}. Từ 300 triệu đồng, bạn có thể đề nghị hoàn thuế GTGT. Nếu bạn đã đề nghị ở một tờ khai trước mà đến hết kỳ này khoản hoàn chưa được ghi sổ trên 1331 thì số này vẫn còn khoản đó: hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp.',
     'vatReturn.issue.was22.unpaid':
@@ -14716,7 +14718,9 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên trên nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
-    "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
+    "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; trên 1331 hoặc 1332 mới có {booked} VND cho khoản này. Hãy hỏi kế toán xem có thiếu bút toán cho phần còn lại không.",
+    "vatReturn.issue.fctDeductionTwice": "Thuế GTGT nhà thầu tại [24] là {declared} VND, nhưng trên 1331 hoặc 1332 có {booked} VND cho khoản này. Có thể đã ghi sổ hai lần. Hãy nhờ kế toán kiểm tra trước khi ghi thêm.",
+    "vatReturn.issue.fctAgainst33311": "{entry} ghi thuế GTGT của nhà thầu vào 1331, đối ứng 33311. Khi khấu trừ, 33311 đã ghi khoản thuế này rồi, nên nó bị tính hai lần. Hãy nhờ kế toán hủy bút toán này trước khi ghi thêm.",
     "vatReturn.issue.fctUndecided": "Thông tin nhà thầu {parties} chưa đầy đủ; thuế GTGT của họ chưa được tính cho đến khi thiết lập điều khoản trên trang Nhà thầu nước ngoài.",
     "citVnd.units": "Tờ khai và lựa chọn: VND. Đối chiếu sổ: {currency}.",
     "citVnd.counts": "{entered} chứng từ giữ số VND đã nhập; {converted} chứng từ quy đổi theo tỷ giá riêng.",

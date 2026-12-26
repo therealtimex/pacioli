@@ -98,6 +98,10 @@ export interface VatReturnIssue {
   till?: true;
   /** Issue 390: entries that took VAT off 33311 and name nobody. */
   entries?: string[];
+  /** Issue 402: contractors' VAT put on 1331 against 33311, which is wrong. */
+  against33311?: string[];
+  /** Linked to the withholding, but not counted for what else is on them. */
+  notCounted?: string[];
   amount?: string;
   /** Issue 390: [22] was higher in earlier versions, not lower. */
   higher?: true;
@@ -385,6 +389,8 @@ const SIDE_CODES = [
   'CONTRACTOR_VAT_ENTRY_UNNAMED',
   'VAT_OFF_1331_IN_PERIOD',
   'VAT_ON_1331_WAS_IN_22',
+  // Issue 402.
+  'UNPAID_VAT_IN_22',
   'VAT_REFUND_NOT_BOOKED',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',

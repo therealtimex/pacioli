@@ -45,6 +45,11 @@ export interface ContractorsIn22 {
   notDeducted: Units;
   /** Deducted by the returns, and not on 1331. */
   added: AddedVat[];
+  /**
+   * What both change in the books' balance before a day, had each deduction
+   * been booked when the VAT was withheld.
+   */
+  asDeducted: (day: string) => Units;
   /** Withheld before the returns this can go by, and not on 1331. */
   tooEarly: AddedVat[];
   /** The first day of the returns this goes by. */
@@ -241,6 +246,20 @@ export async function contractorsIn22(
   const before = <T extends { date: string }>(xs: T[]) =>
     xs.filter((x) => x.date <= eve);
   const taken = takenBackIn(all.moves, from, { eve, end }, false);
+  const dated = [
+    ...allBills.map((b) => ({ date: b.date, amount: -b.vat })),
+    ...all.taken,
+    ...all.ahead.map((x) => ({ date: x.date, amount: -x.amount })),
+    ...all.moves.map((x) => ({
+      date: x.date,
+      amount:
+        x.what === 'booked'
+          ? -x.amount
+          : x.what === 'takenBack' || (x.what === 'withheld' && x.deducted)
+          ? x.amount
+          : ZERO,
+    })),
+  ];
   const open = [...notBooked(before(all.moves), from), ...taken];
   return {
     notDeducted:
@@ -249,6 +268,8 @@ export async function contractorsIn22(
       sum(before(all.ahead).map((x) => x.amount)) +
       sum(taken.map((x) => x.amount)),
     added: byParty(open.filter((x) => x.deducted)),
+    asDeducted: (day) =>
+      sum(dated.filter((x) => x.date < day).map((x) => x.amount)),
     tooEarly: byParty(open.filter((x) => !x.deducted && x.date < from)),
     from,
     afterMethod,
@@ -316,6 +337,8 @@ export function carriedInIssues(
   asked: Units,
   /** [22] from the books, as shown, on books in VND. */
   shown: Units,
+  /** Of it, what VAT still unpaid took off (`unpaidIn22`). */
+  unpaid: Units,
   money: (v: Units) => string
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
@@ -388,6 +411,14 @@ export function carriedInIssues(
       message: words.join(' '),
     });
   }
+  if (unpaid > ZERO)
+    issues.push({
+      code: 'UNPAID_VAT_IN_22',
+      amount: money(unpaid),
+      message: `[22] from the books can be too low by up to ${money(
+        unpaid
+      )}: VAT of an earlier period was still unpaid when this one began, and 33311 holds it, though a later period ended in credit. Unpaid VAT doesn't lower the credit carried forward. If the last return is filed, ${USE_43}. The unpaid VAT itself is still to pay.`,
+    });
   if (shown >= REFUND_FROM)
     issues.push({
       code: 'VAT_REFUND_NOT_BOOKED',

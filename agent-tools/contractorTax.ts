@@ -215,6 +215,12 @@ export interface ContractorVat {
   before: (day: string) => Units;
   /** On 33311 from the bills with no VAT withheld, and not paid yet. */
   ownBillsBefore: (day: string) => Units;
+  /**
+   * 1331 less the company's own part of 33311 before a day, as if none of its
+   * payments had been made: what they were for needn't be asked, and so
+   * neither how `parts` shares them.
+   */
+  withoutPayments: (day: string) => Units;
   /** The entries that don't count as they are named, up to the last day. */
   parts: TaxParts;
   /** The books have VAT of theirs, also after the last day that is read. */
@@ -296,6 +302,13 @@ export async function contractorVat(
   const byDate = (a: { date: string }, b: { date: string }) =>
     a.date.localeCompare(b.date);
   read.sort((a, b) => byDate(a.doc, b.doc));
+  const unpaid = [
+    ...held.map((r) => ({ date: r.date, amount: u(r.amount) })),
+    ...read.map(({ doc, kind }) => ({
+      date: doc.date,
+      amount: doc.in - (kind === 'theirs' ? ZERO : doc.out),
+    })),
+  ];
   // It lowers no VAT that is due, by the return: so it isn't own input VAT.
   const left = any
     ? (await leftOut(until)).filter((b) => b.date < until).sort(byDate)
@@ -361,6 +374,7 @@ export async function contractorVat(
       if (amount > ZERO && !releases.has(name)) {
         own += amount;
         moves.push({ date, name, kind: 'unnamed', amount });
+        unpaid.push({ date, amount: -amount });
       }
     }
     if (own !== ZERO) moves.push({ date, kind: 'own', amount: own });
@@ -374,6 +388,7 @@ export async function contractorVat(
     before: (day) =>
       sum(theirs, day) + sum(parts.own, day) - sum(parts.theirs, day),
     ownBillsBefore: (day) => sum(ownBills, day),
+    withoutPayments: (day) => sum(unpaid, day),
     parts,
     any,
   };

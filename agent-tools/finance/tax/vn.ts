@@ -2249,6 +2249,26 @@ export async function vietnam(
     const fctUnpaid = sum(
       [opening, ...fctItems].filter((o): o is Obligation => !!o).map(unpaidOf)
     );
+    // Issue 402: until the owner chooses them, no return has the VAT withheld for them.
+    const setAside = fctItems.filter(
+      (o) => (o.period?.from ?? '') >= VAT_RETURN_FORM_FROM
+    );
+    for (const year of new Set(
+      setAside.map((o) => (o.period?.from ?? '').slice(0, 4))
+    )) {
+      if (await savedContractorsInUse(setups, year)) continue;
+      const entries = setAside
+        .filter((o) => o.period?.from.startsWith(year))
+        .map((o) => o.id.replace('vn-fct-', ''));
+      ans.issues.push({
+        code: 'CONTRACTORS_NOT_CHOSEN',
+        year,
+        entries,
+        message: `${entries.join(
+          ', '
+        )} withheld VAT for foreign contractors, and the VAT returns of ${year} have none chosen, so they don’t deduct it: the company’s own VAT can show as due here, or in another month, when it isn’t. Before the owner pays it, ask them to choose the contractors on the VAT return page (get_vat_return’s fctCandidates lists them).`,
+      });
+    }
     if (countedAsTheirs.length)
       ans.issues.push({
         code: 'FCT_VAT_PAYMENT_UNNAMED',

@@ -122,8 +122,13 @@ const earlierChanged = computed(() =>
 );
 /** What an issue names (issue 261: `documents`), linked below it. */
 const documentsOf = (i: VatReturnIssue) => {
-  const [names, schemaName] = i.entries
-    ? [i.entries, 'JournalEntry']
+  const entries = [
+    ...(i.against33311 ?? []),
+    ...(i.entries ?? []),
+    ...(i.notCounted ?? []),
+  ];
+  const [names, schemaName] = entries.length
+    ? [entries, 'JournalEntry']
     : [
         i.invoices ?? i.documents ?? [],
         /^(BILLS|CONTRACTOR)_/.test(i.code) ? 'PurchaseInvoice' : 'SalesInvoice',
@@ -136,7 +141,25 @@ function issueWords(i: VatReturnIssue) {
     return t('vatReturn.issue.noCategory', {
       net: `${amt(i.net, props.ret.currency)}${props.ret.ledger.currency && props.ret.ledger.currency !== props.ret.currency ? ` ${props.ret.currency}` : ''}`,
     });
-  if (i.code === 'FCT_VAT_NOT_ON_1331') return t('vatReturn.issue.fctDeduction', { declared: amt(i.inReturn, 'VND'), booked: amt(i.on1331, 'VND') });
+  if (i.code === 'FCT_VAT_NOT_ON_1331') {
+    const [declared, booked] = [Number(i.inReturn), Number(i.on1331)];
+    // Issue 402: the wrong entry first, before anyone books another.
+    return [
+      ...(i.against33311 ?? []).map((entry) =>
+        t('vatReturn.issue.fctAgainst33311', { entry })
+      ),
+      ...(declared === booked
+        ? []
+        : [
+            t(
+              booked > declared
+                ? 'vatReturn.issue.fctDeductionTwice'
+                : 'vatReturn.issue.fctDeduction',
+              { declared: amt(i.inReturn, 'VND'), booked: amt(i.on1331, 'VND') }
+            ),
+          ]),
+    ].join(' ');
+  }
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });

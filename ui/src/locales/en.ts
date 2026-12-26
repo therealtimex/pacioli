@@ -3501,6 +3501,8 @@ export default language({
       'If this return itself asks for that refund, enter it in [42]. [22] then stays as it is.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
       '{beyond} is more than [22] has. An earlier return still carried it forward and may need correcting: ask your accountant.',
+    'vatReturn.issue.UNPAID_VAT_IN_22':
+      'Before you file, ask your accountant to check [22] against the credit of the last period and the unpaid VAT: from the books it can be too low by up to {amount}. That much VAT of an earlier period was still unpaid when this period began, though a later period ended in credit. Unpaid VAT doesn’t lower the credit you carry forward. If you have filed the last return, use its [43] instead. You still have to pay the unpaid VAT.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
       '[22] from the books is {amount}. From 300 million đồng you can ask for a VAT refund. If you did so on an earlier return and the refund isn’t booked on 1331 by the end of this period, it is still in this figure: use [43] of the last return you filed instead.',
     'vatReturn.issue.was22.unpaid':
@@ -15021,7 +15023,9 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries above name the old and current rates; their posted ledger amounts stay unchanged.",
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
-    "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
+    "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; on 1331 or 1332 there is only {booked} VND for it. Ask your accountant whether an entry for the rest is missing.",
+    "vatReturn.issue.fctDeductionTwice": "Contractor VAT in [24] is {declared} VND, but on 1331 or 1332 there is {booked} VND for it. It may have been booked twice. Ask your accountant to check before anyone books it again.",
+    "vatReturn.issue.fctAgainst33311": "{entry} puts a contractor's VAT on 1331 against 33311. 33311 has it already from the withholding, so it is owed twice there. Ask your accountant to cancel this entry before anyone books another.",
     "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractors page.",
     "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",
     "citVnd.counts": "{entered} documents as entered in VND; {converted} converted at each document’s rate.",

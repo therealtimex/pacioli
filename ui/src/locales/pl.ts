@@ -3684,6 +3684,8 @@ export default language({
       'Jeśli o ten zwrot występuje ta deklaracja, wpisz go w polu [42]. Pole [22] pozostanie wtedy bez zmian.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
       '{beyond} to więcej, niż jest w polu [22]. Wcześniejsza deklaracja nadal przenosiła tę kwotę i może wymagać korekty: zapytaj księgowego.',
+    'vatReturn.issue.UNPAID_VAT_IN_22':
+      'Zanim złożysz deklarację, poproś księgowego o porównanie pola [22] z nadwyżką z poprzedniego okresu i niezapłaconym VAT: wartość z ksiąg może być zaniżona najwyżej o {amount}. Tyle VAT z wcześniejszego okresu było jeszcze niezapłacone, gdy zaczynał się ten okres, choć późniejszy okres zakończył się nadwyżką. Niezapłacony VAT nie zmniejsza nadwyżki do przeniesienia. Jeśli ostatnia deklaracja jest już złożona, użyj jej pola [43]. Niezapłacony VAT nadal trzeba zapłacić.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
       'Pole [22] z ksiąg to {amount}. Od 300 mln dongów można wystąpić o zwrot VAT. Jeśli wystąpiono o niego we wcześniejszej deklaracji, a do końca tego okresu nie zaksięgowano go na 1331, nadal jest w tej kwocie: użyj pola [43] z ostatnio złożonej deklaracji.',
     'vatReturn.issue.was22.unpaid':
@@ -15736,7 +15738,9 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Zapisany kurs VND się zmienił. Powyższe zapisy wskazują poprzednie i aktualne kursy; zaksięgowane kwoty pozostają bez zmian.",
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
-    "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
+    "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; na 1331 lub 1332 jest z tego tylko {booked} VND. Zapytaj księgowego, czy brakuje zapisu na resztę.",
+    "vatReturn.issue.fctDeductionTwice": "VAT wykonawców w [24] wynosi {declared} VND, a na 1331 lub 1332 jest z tego tytułu {booked} VND. Mógł zostać zaksięgowany dwa razy. Poproś księgowego o sprawdzenie, zanim ktoś zaksięguje go ponownie.",
+    "vatReturn.issue.fctAgainst33311": "{entry} księguje VAT wykonawcy na 1331 w korespondencji z 33311. Przy potrąceniu ten VAT już zapisano na 33311, więc figuruje tam dwa razy. Poproś księgowego o anulowanie tego zapisu, zanim ktoś zaksięguje kolejny.",
     "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Wykonawcy zagraniczni.",
     "citVnd.units": "Formularz i wybory: VND. Kontrola księgi: {currency}.",
     "citVnd.counts": "{entered} dokumentów wprowadzonych w VND; {converted} przeliczonych według własnego kursu.",

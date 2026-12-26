@@ -344,6 +344,37 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       // The sentence about earlier versions, then the lines in a table.
       /Earlier versions of Pacioli[^{]*\[24\]\s*300[.,]000\s*200[.,]000/,
     ],
+    [
+      { code: 'UNPAID_VAT_IN_22', amount: '800000' },
+      /^To look atBefore you file, ask your accountant.*too low by up to 800[.,]000.*\[43\].*still have to pay/,
+    ],
+    [
+      { code: 'FCT_VAT_NOT_ON_1331', inReturn: '1000000', on1331: '400000' },
+      /only 400[.,]000 VND.*is missing/,
+    ],
+    [
+      { code: 'FCT_VAT_NOT_ON_1331', inReturn: '1000000', on1331: '2000000' },
+      /there is 2[.,]000[.,]000 VND.*booked twice/,
+    ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '0',
+        against33311: ['JV-1003'],
+        notCounted: ['JV-1004'],
+      },
+      /^To look atJV-1003 puts .* against 33311.*cancel this entry before anyone books another\. .*only 0 VND.*JV-1003 *JV-1004$/,
+    ],
+    [
+      {
+        code: 'FCT_VAT_NOT_ON_1331',
+        inReturn: '1000000',
+        on1331: '1000000.00',
+        against33311: ['JV-1003'],
+      },
+      /^To look atJV-1003 puts .*before anyone books another\.(?!.*VND) *JV-1003$/,
+    ],
     // Issue 391: [22] from the books.
     [
       { code: 'VAT_REFUND_NOT_BOOKED', amount: '300000000' },

@@ -405,6 +405,7 @@ export const VAT_RETURN_USD_FCT: VatReturn = {
       message: 'Synthetic source deduction differs.',
       inReturn: '2500000.00',
       on1331: '0.00',
+      against33311: ['JV-1003'],
     },
   ],
 };
