@@ -14,7 +14,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { approvalsPostingGate } from '../postingGate';
 import { returnNote } from '../returnNote';
 import { withReturnReason } from 'tests/helpers';
-import { closingTest, returnsCompany } from './returnsWithin';
+import { closingTest, COUNTRIES, returnsCompany } from './returnsWithin';
 import {
   Case,
   changed,
@@ -687,5 +687,45 @@ test('two returns of everything wait: the second is refused', async (t) => {
   c.notes.push(one.name!);
   t.deepEqual(await c.left(), [], 'given back once');
 });
+
+// A version without today's limit could post a return that took more discount
+// on a line than the line had. Nobody changed the invoice, so its last return
+// is refused, as before: posted, it leaves a sum on the discount account.
+for (const country of COUNTRIES) {
+  closingTest(`384: nobody changed the invoice, ${country}`, async (t) => {
+    const c = await returnsCompany(country);
+    const rate = country === 'Vietnam' ? 10000 : 10;
+    const sale = await c.post([
+      { item: 'One', quantity: 2, rate, tax: null },
+      { item: 'Two', quantity: 3, rate, tax: null, percent: 50 },
+    ]);
+    const from = () => c.fyo.doc.getDoc(sale.schemaName, sale.name!);
+    const first: Any = withReturnReason(
+      (await ((await from()) as Invoice).getReturnDoc()) as Invoice
+    );
+    for (const row of first.items) {
+      await row.set('quantity', -1);
+      await row.set('setItemDiscountAmount', false);
+      await row.set('itemDiscountPercent', 5);
+    }
+    first.validateReturnLimit = async () => undefined;
+    await first.sync();
+    await first.submit();
+    c.fyo.doc.removeFromCache(sale.schemaName, sale.name!);
+    c.fyo.doc.removeFromCache(sale.schemaName, first.name);
+
+    const rest = withReturnReason(
+      (await ((await from()) as Invoice).getReturnDoc()) as Invoice
+    );
+    const said = await rest
+      .sync()
+      .then(() => rest.submit())
+      .then(
+        () => 'posted',
+        (error: Error) => error.message
+      );
+    t.match(said, /below zero/, 'the last return is refused');
+  });
+}
 
 test('close', closeAll);

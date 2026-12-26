@@ -3908,8 +3908,12 @@ export abstract class Invoice extends Transactional {
     // its line had. What it took too much of is given back as part of the
     // line's amount. Where discounts have an account of their own, that leaves
     // a sum on it, and the return is refused for that (assertMakesUpForAll).
+    // Only after such a return: nothing asks that of any other invoice, so
+    // there it stays refused, as before.
     const tooMuch =
-      !this.discountAfterTax && lineDiscounts.some((own) => own.isNegative());
+      wentByMoved.size > 0 &&
+      !this.discountAfterTax &&
+      lineDiscounts.some((own) => own.isNegative());
     if (
       (
         await this.returnTermsDifferences(
