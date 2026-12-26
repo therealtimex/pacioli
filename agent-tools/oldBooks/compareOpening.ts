@@ -16,20 +16,16 @@ import {
 } from '../decimal';
 import { roundBalanced } from '../imports/rounding';
 import type { TbRow } from '../imports/trialBalance';
+import { Balance, Line, beside, isMemo } from './beside';
 import type { OldFile } from './file';
+
+export type { Balance, Line } from './beside';
 
 export type Outcome =
   | 'MATCHES'
   | 'MATCHES_APART_FROM_ROUNDING'
   | 'DOES_NOT_MATCH';
 
-/** An account in Pacioli, with all below it. Debit positive. */
-export interface Balance {
-  code: string;
-  name: string;
-  parent: string | null;
-  net: Units;
-}
 /** An import put `from` on `to`: all of it, or `amount` (debit positive). */
 export interface Move {
   from: string;
@@ -37,19 +33,6 @@ export interface Move {
   amount: Units | null;
 }
 
-export interface Line {
-  code: string;
-  name: string;
-  /** Null: this side doesn't have the account. */
-  old: Units | null;
-  pacioli: Units | null;
-  /** Pacioli less old, and its two parts. */
-  by: Units;
-  rounding: Units;
-  rest: Units;
-  /** The nearest account above it that agrees as a whole. */
-  within: string | null;
-}
 export interface Opening {
   outcome: Outcome;
   /** With a rest, the largest first. */
@@ -70,8 +53,35 @@ export interface Opening {
 const EXACT = parseUnits('0.001')!;
 const LAST_YEAR = '4211';
 const THIS_YEAR = '4212';
-const isMemo = (code: string) => code.startsWith('0');
 const netOf = (r: TbRow) => r.closeDr - r.closeCr;
+
+/** Balances as the import posts them, by its own rule, and where it put them. */
+export function asImported(
+  balances: Map<string, Units>,
+  moves: Move[],
+  decimals: number
+) {
+  const given = [...balances].filter(([, n]) => n !== ZERO);
+  const nets = given.map(([, n]) => n);
+  // It refuses a file whose balances don't add up to nothing: then no line
+  // took a remainder, and what is missing must not pass for rounding.
+  const isEven = abs(nets.reduce((n, x) => n + x, ZERO)) <= EXACT;
+  const amounts = isEven
+    ? roundBalanced(nets, decimals).amounts
+    : nets.map((n) => roundHalfAwayFromZero(n, decimals));
+  const old = new Map(given);
+  const imported = new Map(given.map(([code], i) => [code, amounts[i]]));
+  // Those of a part first: all of the rest can go somewhere else.
+  const isPart = (m: Move) => (m.amount === null ? 1 : 0);
+  for (const m of [...moves].sort((a, b) => isPart(a) - isPart(b)))
+    for (const of of [old, imported]) {
+      const n = m.amount ?? of.get(m.from) ?? ZERO;
+      if (n === ZERO || m.from === m.to) continue;
+      of.set(m.from, (of.get(m.from) ?? ZERO) - n);
+      of.set(m.to, (of.get(m.to) ?? ZERO) + n);
+    }
+  return { old, imported };
+}
 
 export function compareOpening({
   file,
@@ -90,89 +100,20 @@ export function compareOpening({
 }): Opening {
   const rows = file.rows.filter((r) => !isMemo(r.code));
   const leaves = rows.filter((r) => !file.hierarchy.parents.has(r.code));
-  const rowOf = new Map(rows.map((r) => [r.code, r]));
 
-  // What the import would have posted, by its own rule.
-  const given = leaves.filter((r) => netOf(r) !== ZERO);
-  const nets = given.map(netOf);
-  // It refuses a file whose balances don't add up to nothing: then no line
-  // took a remainder, and what is missing must not pass for rounding.
-  const isEven = abs(nets.reduce((n, x) => n + x, ZERO)) <= EXACT;
-  const amounts = isEven
-    ? roundBalanced(nets, decimals).amounts
-    : nets.map((n) => roundHalfAwayFromZero(n, decimals));
-  const old = new Map<string, Units>();
-  const imported = new Map<string, Units>();
-  const add = (to: Map<string, Units>, code: string, n: Units) =>
-    to.set(code, (to.get(code) ?? ZERO) + n);
-  given.forEach((r, i) => {
-    add(old, r.code, netOf(r));
-    add(imported, r.code, amounts[i]);
-  });
-  // Those of a part first: all of the rest can go somewhere else.
-  const isPart = (m: Move) => (m.amount === null ? 1 : 0);
-  for (const m of [...moves].sort((a, b) => isPart(a) - isPart(b)))
-    for (const of of [old, imported]) {
-      const n = m.amount ?? of.get(m.from) ?? ZERO;
-      if (n === ZERO || m.from === m.to) continue;
-      add(of, m.from, -n);
-      add(of, m.to, n);
-    }
-
-  const here = new Map(pacioli.map((b) => [b.code, b]));
-  const parentOf = (code: string) =>
-    here.get(code)?.parent ?? file.hierarchy.parentOf.get(code) ?? null;
-  /** From the nearest up, each once. */
-  const above = (code: string) => {
-    const out: string[] = [];
-    for (let p = parentOf(code); p && !out.includes(p); p = parentOf(p))
-      out.push(p);
-    return out;
-  };
-  // An account that the old books don't divide: all that is below it here.
-  const own = new Map<string, Units>();
-  for (const code of old.keys()) own.set(code, here.get(code)?.net ?? ZERO);
-  for (const code of old.keys()) {
-    const over = above(code).find((p) => old.has(p));
-    if (over) own.set(over, own.get(over)! - (here.get(code)?.net ?? ZERO));
-  }
-  const agrees = (code: string) => {
-    const under = [...old.keys()].filter((c) =>
-      [c, ...above(c)].includes(code)
-    );
-    const sum = under.reduce((n, c) => n + imported.get(c)!, ZERO);
-    return here.has(code) && here.get(code)!.net === sum;
-  };
-  // Without what is below it: an account can have got sub-accounts later.
-  const alone = new Map(pacioli.map((b) => [b.code, b.net]));
-  for (const b of pacioli)
-    if (b.parent && alone.has(b.parent))
-      alone.set(b.parent, alone.get(b.parent)! - b.net);
-  const only = pacioli.filter(
-    (b) =>
-      !isMemo(b.code) &&
-      alone.get(b.code) !== ZERO &&
-      ![b.code, ...above(b.code)].some((c) => old.has(c)) &&
-      // Only the old books divide it: the accounts below it say so.
-      !agrees(b.code)
+  const { old, imported } = asImported(
+    new Map(leaves.map((r) => [r.code, netOf(r)])),
+    moves,
+    decimals
   );
 
-  const line = (code: string): Line => {
-    const was = old.get(code) ?? ZERO;
-    const now = own.get(code) ?? alone.get(code) ?? ZERO;
-    const rounding = (imported.get(code) ?? ZERO) - was;
-    return {
-      code,
-      name: here.get(code)?.name ?? rowOf.get(code)?.name ?? '',
-      old: old.has(code) ? was : null,
-      pacioli: here.has(code) ? now : null,
-      by: now - was,
-      rounding,
-      rest: now - was - rounding,
-      within: above(code).find(agrees) ?? null,
-    };
-  };
-  let lines = [...old.keys(), ...only.map((b) => b.code)]
+  const { own, only, agrees, line, codes } = beside({
+    file,
+    old,
+    imported,
+    pacioli,
+  });
+  let lines = codes
     .map(line)
     .filter((l) => l.by !== ZERO || l.rounding !== ZERO);
 
