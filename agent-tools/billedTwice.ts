@@ -75,7 +75,7 @@ const DISCARD_THIS: HouseholdWords = {
 /** As DISCARD_THIS, when the other is a draft too. */
 const DISCARD_ONE: HouseholdWords = {
   en: 'If both are for the same delivery or service, only one may stay: ask your agent to discard the draft that is too much.',
-  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ được giữ một: hãy bảo agent của bạn bỏ bản nháp bị thừa.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ được giữ một: hãy bảo agent của bạn bỏ bản nháp thừa.',
   pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, może zostać tylko jedna: poproś agenta o usunięcie zbędnego szkicu.',
 };
 /** Its request waits: a draft in one can’t be discarded. */
@@ -99,7 +99,7 @@ const APPROVED: HouseholdWords = {
 /** Reject sends a whole batch back, so none of it can be approved alone. */
 const REJECT_BATCH: HouseholdWords = {
   en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
-  vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+  vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp thừa và gửi lại yêu cầu chỉ có hóa đơn đúng.',
   pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
 };
 /** Two drafts at two VAT rates: which one is right. */

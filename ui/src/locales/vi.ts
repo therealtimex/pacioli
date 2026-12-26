@@ -10218,7 +10218,7 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
-    'billedTwice.title': 'Có thể tính tiền khách hàng hai lần',
+    'billedTwice.title': 'Khách hàng có thể bị tính tiền hai lần',
     'billedTwice.above':
       'Một hóa đơn khác có cùng mặt hàng hoặc dịch vụ cho cùng kỳ. Hãy so sánh hai hóa đơn trước khi quyết định.',
     'keptVat.above':

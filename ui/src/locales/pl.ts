@@ -10957,7 +10957,7 @@ export default language({
       'Ten VAT może nie należeć do deklaracji VAT. Sprawdź to przed podjęciem decyzji.',
     'contractorVat.aboveBatch':
       'Faktury lub korekty do sprawdzenia: {count}. VAT z nich może nie należeć do deklaracji VAT.',
-    'billedTwice.title': 'Klient może zapłacić dwa razy',
+    'billedTwice.title': 'Klient może zostać obciążony dwa razy',
     'billedTwice.above':
       'Inna sprzedaż zawiera tę samą pozycję za ten sam okres. Porównaj obie, zanim podejmiesz decyzję.',
     'keptVat.above':

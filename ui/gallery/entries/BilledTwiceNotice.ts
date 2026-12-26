@@ -45,7 +45,7 @@ const ofRun: BilledTwice = {
   },
   todo: {
     en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
-    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp thừa và gửi lại yêu cầu chỉ có hóa đơn đúng.',
     pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
   },
 };
@@ -67,7 +67,7 @@ const ofHand: BilledTwice = {
   },
   todo: {
     en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
-    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp thừa và gửi lại yêu cầu chỉ có hóa đơn đúng.',
     pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
   },
 };
