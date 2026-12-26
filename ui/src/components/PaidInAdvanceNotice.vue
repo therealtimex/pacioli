@@ -13,8 +13,8 @@
  * - An invoice's line for income in advance, the same way; in Vietnam also
  *   what the customer hasn't paid, and tax that goes by revenue
  *   (agent-tools/deferredLine.ts, deferredTax.ts).
- * - A return of an invoice or a bill whose months are booked already: how to
- *   take them back (agent-tools/returnedMonths.ts). At Month end too.
+ * - A return of an invoice or a bill whose months are booked already: how much
+ *   (agent-tools/returnedMonths.ts). At Month end, how to take them back.
  *
  * Quiet, unless a month has an amount of an earlier year, its bill is spread
  * more than once, there is something to ask the accountant about income, or

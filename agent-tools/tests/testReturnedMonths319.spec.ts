@@ -1,7 +1,8 @@
 /**
  * Issue 319: a return of an invoice or a bill whose months are booked already
- * says so on its own approval, before it posts, and Month end says it until
- * it is corrected. The words agree with "Prepaid and deferred". Synthetic.
+ * says so on its own approval, before it posts, but never how to correct it.
+ * After it, "Prepaid and deferred" and Month end say that, until it is done.
+ * Synthetic.
  */
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -38,10 +39,7 @@ const monthEnd = async (c: Company, month: string) => {
   ).returnedMonths ?? []) as Any[];
 };
 const names = (list: Any[]) => list.map((x) => x.schedule);
-/** From the instruction on: the part both places share. */
-const way = (w: string) => w.slice(w.search(/[Cc]ancel (all )?its /) + 1);
-
-/** No way back, and no guess that an entry by hand was there. */
+/** The approval never says how to correct it: it can't know yet. */
 const onlyLater = (t: Any, words: Any, why: string) => {
   t.notOk(/cancel|by hand/i.test(words.en), `${why}: ${String(words.en)}`);
   t.ok(
@@ -71,17 +69,11 @@ for (const sale of [false, true])
       t.deepEqual(said[0].source, { schemaName: c.schemaName, name: a });
       t.ok(
         said[0].words.en.startsWith(
-          'Once this return posts, nothing is left for A to spread, but 2,000,000 is already booked. After that, cancel all its allocations, then draft those months again'
+          'Once this return posts, nothing is left for A to spread, but 2,000,000 is already booked. After that, “Prepaid'
         ),
         said[0].words.en
       );
-      t.ok(
-        /Sau đó, hãy hủy tất cả .*khóa sổ.* 2\.000\.000 /.test(
-          said[0].words.vi
-        ),
-        said[0].words.vi
-      );
-      t.ok(/ Potem anuluj wszystkie /.test(said[0].words.pl), said[0].words.pl);
+      onlyLater(t, said[0].words, 'also where nothing else moved');
       t.deepEqual(
         await monthEnd(c, '2026-04'),
         [],
@@ -115,11 +107,7 @@ for (const sale of [false, true])
         ['A', a, [back], now[0].words],
         'Month end says what the schedules answer says'
       );
-      t.equal(
-        way(said[0].words.en),
-        way(end.words.en),
-        'and the approval had said to do the same'
-      );
+      t.match(end.words.en, /Cancel all its allocations, then draft/);
       t.deepEqual(
         names(await monthEnd(c, '2026-05')),
         ['A'],
@@ -163,62 +151,50 @@ inCompany('more booked than a part leaves', async (t, c) => {
   for (const m of ['2026-03', '2026-04', '2026-05']) await c.month(m);
   const back = await c.draftBack(a, '2026-05-20', 4);
   const [x] = await asked(c, back);
-  t.ok(
-    /A has 3,000,000 booked, 1,000,000 more than the 2,000,000 left\. After that, cancel its latest allocations until no more than 2,000,000 /.test(
-      x.words.en
-    ),
-    x.words.en
+  t.match(
+    x.words.en,
+    /A has 3,000,000 booked, 1,000,000 more than the 2,000,000 left\. After/
   );
+  onlyLater(t, x.words, 'in part');
   await c.postInvoice(back);
   const [end] = await monthEnd(c, '2026-05');
-  t.equal(way(x.words.en), way(end.words.en), 'the same at Month end');
+  t.match(end.words.en, /Cancel its latest allocations until no more than 2,/);
 });
 
-inCompany('an earlier return corrected by hand', async (t, c) => {
-  const a = await c.invoice('2026-03-02', 6);
-  await c.plan('A', a);
-  for (const m of ['2026-03', '2026-04', '2026-05']) await c.month(m);
-  await c.giveBack(a, '2026-05-20', 4);
-  const second = () => c.draftBack(a, '2026-05-25', 2);
-  const [before] = await asked(c, await second());
-  t.ok(/After that, cancel all its /.test(before.words.en), before.words.en);
-  await c.byHand('2026-05-31', 1);
-  const list = await c.read('list_approvals', { status: 'pending' });
-  const [x] = (
-    await c.read('get_approval', { id: (list.approvals as Any[])[0].id })
-  ).returnedMonths;
-  onlyLater(t, x.words, 'cancelling would correct it twice');
-});
-
-/** 339177b3's cases: something else has moved the account before the return. */
-const moved: [string, (c: Company, a: string) => Promise<string>][] = [
-  [
-    'all months taken back by hand, then all returned',
-    async (c, a) => {
+/**
+ * What else can have moved the account before the return (339177b3's cases).
+ * `then`: months still to take back by hand after it, as the page and Month
+ * end say it, or none, if everything is corrected already.
+ */
+const moved: {
+  title: string;
+  go: (c: Company, a: string) => Promise<string>;
+  then: number;
+  says: RegExp;
+}[] = [
+  {
+    title: 'all months taken back by hand, then all returned',
+    go: async (c, a) => {
       for (const m of ['2026-03', '2026-04']) await c.month(m);
       await c.byHand('2026-04-10', 2);
       return c.draftBack(a, '2026-04-20', 6);
     },
-  ],
-  [
-    'one month taken back by hand, then a part returned',
-    async (c, a) => {
+    then: 0,
+    says: /nothing to correct|already (taken back|corrected)/,
+  },
+  {
+    title: 'one month taken back by hand, then a part returned',
+    go: async (c, a) => {
       for (const m of ['2026-03', '2026-04', '2026-05']) await c.month(m);
       await c.byHand('2026-05-10', 1);
       return c.draftBack(a, '2026-05-20', 4);
     },
-  ],
-  [
-    'another invoice there without a schedule',
-    async (c, a) => {
-      for (const m of ['2026-03', '2026-04']) await c.month(m);
-      await c.invoice('2026-04-05', 3);
-      return c.draftBack(a, '2026-04-20', 6);
-    },
-  ],
-  [
-    'another invoice in the same months, returned and corrected by hand',
-    async (c, a) => {
+    then: 0,
+    says: /nothing to correct|already (taken back|corrected)/,
+  },
+  {
+    title: 'another one in the same months, returned and corrected by hand',
+    go: async (c, a) => {
       const b = await c.invoice('2026-03-02', 6);
       await c.plan('B', b);
       for (const m of ['2026-03', '2026-04']) await c.month(m);
@@ -226,10 +202,12 @@ const moved: [string, (c: Company, a: string) => Promise<string>][] = [
       await c.byHand('2026-04-12', 2);
       return c.draftBack(a, '2026-04-20', 6);
     },
-  ],
-  [
-    'another invoice corrected by hand before its return, then a part of this',
-    async (c, a) => {
+    then: 2,
+    says: /take 2,000,000 back.*Don't cancel the allocations: they also hold B/,
+  },
+  {
+    title: 'another one corrected by hand before its return, then a part',
+    go: async (c, a) => {
       const b = await c.invoice('2026-03-02', 6);
       await c.plan('B', b);
       for (const m of ['2026-03', '2026-04']) await c.month(m);
@@ -237,10 +215,23 @@ const moved: [string, (c: Company, a: string) => Promise<string>][] = [
       await c.giveBack(b, '2026-04-12', 6);
       return c.draftBack(a, '2026-04-20', 5);
     },
-  ],
+    then: 1,
+    says: /take 1,000,000 back.*Don't cancel the allocations: they also hold B/,
+  },
+  {
+    title: 'an earlier part returned and corrected by hand',
+    go: async (c, a) => {
+      for (const m of ['2026-03', '2026-04', '2026-05']) await c.month(m);
+      await c.giveBack(a, '2026-05-10', 4);
+      await c.byHand('2026-05-12', 1);
+      return c.draftBack(a, '2026-05-20', 2);
+    },
+    then: 2,
+    says: /take 2,000,000 back.*Don't cancel the allocations/,
+  },
 ];
 for (const sale of [false, true])
-  for (const [title, go] of moved)
+  for (const { title, go, then, says } of moved)
     inCompany(
       title,
       async (t, c) => {
@@ -248,50 +239,36 @@ for (const sale of [false, true])
         await c.plan('A', a);
         const back = await go(c, a);
         const said = await asked(c, back);
-        t.deepEqual(names(said), ['A'], 'the approval still says what is left');
+        t.deepEqual(names(said), ['A'], 'the approval says what is left');
         onlyLater(t, said[0].words, title);
+
+        await c.postInvoice(back);
+        const now = await c.at('2026-05-31');
+        const page = (now.returned as Any[]).find((x) => x.schedule === 'A');
+        t.match(page.words.en, says, 'then the page says what to do');
+        const end = await monthEnd(c, '2026-05');
+        t.deepEqual(
+          end.map((x) => [x.schedule, x.words]),
+          then ? [['A', page.words]] : [],
+          'and Month end the same, or nothing'
+        );
+        if (then) await c.byHand('2026-05-31', then);
+        t.equal((await c.at('2026-05-31')).ties, true, 'done as said: right');
+        t.deepEqual(await monthEnd(c, '2026-05'), [], 'and nothing is left');
       },
       sale
     );
 
-// Months given back first, months taken back by hand. After 5 and 1 the account
-// fits again, but cancelling every allocation would take that month back twice.
-for (const [first, hand] of [
-  [2, 0],
-  [2, 2],
-  [5, 1],
-])
-  inCompany(
-    `an earlier return of ${first} stopped two schedules, ${hand} by hand`,
-    async (t, c) => {
-      const a = await c.invoice('2026-03-02', 6);
-      const half = { total: String(3 * M), months: 3 };
-      await c.plan('A1', a, half);
-      await c.plan('A2', a, half);
-      await c.month('2026-03');
-      await c.giveBack(a, '2026-03-20', first);
-      if (hand) await c.byHand('2026-03-31', hand);
-      const said = await asked(
-        c,
-        await c.draftBack(a, '2026-04-20', 6 - first)
-      );
-      t.deepEqual(names(said).sort(), ['A1', 'A2']);
-      for (const x of said) onlyLater(t, x.words, x.schedule);
-    }
-  );
-
-inCompany('an earlier return that left nothing too much', async (t, c) => {
+inCompany('an earlier return stopped two schedules', async (t, c) => {
   const a = await c.invoice('2026-03-02', 6);
-  await c.plan('A', a);
+  const half = { total: String(3 * M), months: 3 };
+  await c.plan('A1', a, half);
+  await c.plan('A2', a, half);
   await c.month('2026-03');
-  await c.giveBack(a, '2026-04-03', 2);
-  const [x] = await asked(c, await c.draftBack(a, '2026-04-20', 4));
-  t.ok(
-    /but 1,000,000 is already booked\. After that, cancel all /.test(
-      x.words.en
-    ),
-    x.words.en
-  );
+  await c.giveBack(a, '2026-03-20', 2);
+  const said = await asked(c, await c.draftBack(a, '2026-04-20', 4));
+  t.deepEqual(names(said).sort(), ['A1', 'A2']);
+  for (const x of said) onlyLater(t, x.words, x.schedule);
 });
 
 inCompany('two schedules on it, and one with no month yet', async (t, c) => {

@@ -1,8 +1,8 @@
 /**
  * Issue 319: a return of an invoice or a bill that is spread over months, on
  * the return's own approval, when it leaves a schedule with more booked than
- * is left: what to do after it posts. "Prepaid and deferred" said it only
- * then, and whoever approved the return didn't see it there.
+ * is left: how much, and that "Prepaid and deferred" says after it posts what
+ * is still to correct. Whoever approved the return didn't see it there.
  *
  * Read live, for display only: not in contentHash, the snapshot or the
  * signature. Month end has the same until it is corrected (`returned` of

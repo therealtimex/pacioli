@@ -21,52 +21,17 @@ export type ReturnedState =
 /** The words the schedules page shows, in each of its languages. */
 export type PageWords = Words & { pl: string };
 
-/** How the months booked past `left` are taken back, less its first letter. */
-function wayBack(fyo: Fyo, left: Money, above: Money): PageWords {
-  const say = (l: 'en' | 'vi' | 'pl') => (m: Money) => amountIn(fyo, m, l);
-  const [en, vi, pl] = [say('en'), say('vi'), say('pl')];
-  return {
-    en: `ancel ${
-      left.isZero()
-        ? 'all its allocations, then draft those months again so that the other schedules get theirs'
-        : `its latest allocations until no more than ${en(
-            left
-          )} is booked, then draft those months again`
-    }. If those months are closed, leave them and ask your accountant to take ${en(
-      above
-    )} back in an open month.`,
-    vi: `ãy hủy ${
-      left.isZero()
-        ? 'tất cả các bút toán phân bổ của lịch này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại'
-        : `các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
-            left
-          )}, rồi lập lại phân bổ các tháng đó`
-    }. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
-      above
-    )} trong một tháng còn mở.`,
-    pl: `nuluj ${
-      left.isZero()
-        ? 'wszystkie jego rozliczenia, a potem przygotuj szkice za te miesiące ponownie, aby objęły pozostałe harmonogramy'
-        : `jego najnowsze rozliczenia, aż zaksięgowane będzie nie więcej niż ${pl(
-            left
-          )}, a potem przygotuj szkice za te miesiące ponownie`
-    }. Jeśli te miesiące są zamknięte, zostaw je i poproś księgowego o wycofanie ${pl(
-      above
-    )} w otwartym miesiącu.`,
-  };
-}
-
 /**
  * On a return's own approval (finding of 26 December 2026): what it leaves
- * booked too much, before it posts. The way back is given only where it is
- * `sure`; otherwise only that it will be known after.
+ * booked too much, before it posts. Never how to take it back: that depends on
+ * what else has moved the account, by hand or through another return, and it
+ * is known only once this one has posted.
  */
 export function returnToComeWords(
   fyo: Fyo,
-  x: { schedule: string; booked: Money; left: Money; sure: boolean }
+  x: { schedule: string; booked: Money; left: Money }
 ): PageWords {
   const above = x.booked.sub(x.left);
-  const way = wayBack(fyo, x.left, above);
   const say = (l: 'en' | 'vi' | 'pl') => (m: Money) => amountIn(fyo, m, l);
   const [en, vi, pl] = [say('en'), say('vi'), say('pl')];
   const s = x.schedule;
@@ -93,21 +58,9 @@ export function returnToComeWords(
         )} więcej niż ${pl(x.left)}, które zostaje`,
   ];
   return {
-    en: `Once this return posts, ${bookedEn}. ${
-      x.sure
-        ? `After that, c${way.en}`
-        : 'After that, “Prepaid and deferred” says what is still to correct, if anything.'
-    }`,
-    vi: `Khi chứng từ trả lại này được ghi sổ, ${bookedVi}. ${
-      x.sure
-        ? `Sau đó, h${way.vi}`
-        : 'Sau đó, trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì không.'
-    }`,
-    pl: `Gdy ten zwrot zostanie zaksięgowany, ${bookedPl}. ${
-      x.sure
-        ? `Potem a${way.pl}`
-        : 'Potem strona „Rozliczenia międzyokresowe” pokaże, czy i co jeszcze trzeba skorygować.'
-    }`,
+    en: `Once this return posts, ${bookedEn}. After that, “Prepaid and deferred” says what is still to correct, if anything.`,
+    vi: `Khi chứng từ trả lại này được ghi sổ, ${bookedVi}. Sau đó, trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì không.`,
+    pl: `Gdy ten zwrot zostanie zaksięgowany, ${bookedPl}. Potem strona „Rozliczenia międzyokresowe” pokaże, czy i co jeszcze trzeba skorygować.`,
   };
 }
 
@@ -265,7 +218,35 @@ export function returnedWords(
           pl: `${said.pl} Saldo konta ${x.account} zgadza się już z harmonogramami, więc nie trzeba nic korygować.`,
         };
       // The way back when nothing was taken back by hand.
-      const way = wayBack(fyo, x.left, above);
+      const way = {
+        en: `ancel ${
+          x.left.isZero()
+            ? 'all its allocations, then draft those months again so that the other schedules get theirs'
+            : `its latest allocations until no more than ${en(
+                x.left
+              )} is booked, then draft those months again`
+        }. If those months are closed, leave them and ask your accountant to take ${en(
+          above
+        )} back in an open month.`,
+        vi: `ãy hủy ${
+          x.left.isZero()
+            ? 'tất cả các bút toán phân bổ của lịch này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại'
+            : `các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
+                x.left
+              )}, rồi lập lại phân bổ các tháng đó`
+        }. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
+          above
+        )} trong một tháng còn mở.`,
+        pl: `nuluj ${
+          x.left.isZero()
+            ? 'wszystkie jego rozliczenia, a potem przygotuj szkice za te miesiące ponownie, aby objęły pozostałe harmonogramy'
+            : `jego najnowsze rozliczenia, aż zaksięgowane będzie nie więcej niż ${pl(
+                x.left
+              )}, a potem przygotuj szkice za te miesiące ponownie`
+        }. Jeśli te miesiące są zamknięte, zostaw je i poproś księgowego o wycofanie ${pl(
+          above
+        )} w otwartym miesiącu.`,
+      };
       if (x.untouched)
         return {
           en: `${said.en} C${way.en}`,

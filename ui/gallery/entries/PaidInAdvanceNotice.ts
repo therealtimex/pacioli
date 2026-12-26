@@ -114,7 +114,7 @@ export default defineEntry({
               schedule: 'DTCTH-A',
               source: { schemaName: 'SalesInvoice', name: 'SINV-1001' },
               words: same(
-                'Once this return posts, nothing is left for DTCTH-A to spread, but 1,000,000 is already booked. After that, cancel all its allocations, then draft those months again so that the other schedules get theirs. If those months are closed, leave them and ask your accountant to take 1,000,000 back in an open month.'
+                'Once this return posts, nothing is left for DTCTH-A to spread, but 1,000,000 is already booked. After that, “Prepaid and deferred” says what is still to correct, if anything.'
               ),
             },
           ],

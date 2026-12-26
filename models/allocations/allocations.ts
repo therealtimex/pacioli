@@ -692,34 +692,9 @@ export async function bookedPastReturn(
     const { posted: booked } = await bookedFor(fyo, s);
     const left = leftAt(fyo, e);
     if (!booked.gt(left)) continue;
-    // Cancelling its allocations is right only where nothing else has moved
-    // the account: it differs by what an earlier return left too much, or not
-    // at all. An entry by hand may have taken these months back already, before
-    // this return too; other documents can be on the account; and an earlier
-    // return that stopped a schedule leaves open what was its own. So does
-    // another source on the account, returned or cancelled before: its months
-    // are in the same entries, and may be corrected by hand, which leaves no
-    // difference to see.
-    const was = s.returns ? booked.sub(leftAt(fyo, s.returns)) : fyo.pesa(0);
-    const sure =
-      !mine.some((m) => m.returns?.stopped) &&
-      !schedules.some(
-        (o) =>
-          !mine.includes(o) &&
-          o.balanceAccount === s.balanceAccount &&
-          (o.returns || o.sourceCancelled)
-      ) &&
-      (await differsFor(fyo, s, toCome.name)).differs.eq(
-        was.isPositive() ? was.neg() : fyo.pesa(0)
-      );
     out.push({
       schedule: s.name,
-      words: returnToComeWords(fyo, {
-        schedule: s.name,
-        booked,
-        left,
-        sure,
-      }),
+      words: returnToComeWords(fyo, { schedule: s.name, booked, left }),
     });
   }
   return out;
