@@ -333,9 +333,15 @@ test('the note in a batch, and beside a discount', async (t) => {
     [item]: { itemDiscountPercent: 10 },
   });
   await c.came([[item, 15, 200]], '2026-11-05', S);
-  const { name } = await c.back(cheap, [{ item, quantity: 5 }], {
-    date: '2026-11-10',
+  const back = c.fyo.doc.getNewDoc(P, {
+    party: 'NCC',
+    date: new Date('2026-11-10T00:00:00'),
+    returnAgainst: cheap,
   });
+  const { location } = c.g;
+  await back.append('items', { item, location, quantity: -5, rate: 100000 });
+  await back.sync();
+  const name = back.name as string;
   const says = async () => {
     const all = await withReceiptDiscount(c.fyo, { schemaName: P, name });
     const { carried, otherLine, rows } = all.receiptDiscount!;
