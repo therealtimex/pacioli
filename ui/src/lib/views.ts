@@ -7,6 +7,7 @@
  * from the API. The checks below only compare what the API says with itself
  * (a running balance that does not add up is shown as a warning).
  */
+import type { AnswersBeside } from '../../../agent-tools/viewTypes';
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
 import type { FixedAssetAccount } from './lineAccount';
@@ -381,6 +382,8 @@ export interface DocumentViewPayload {
     /** Draft, Submitted, Cancelled, or an invoice's Paid / Unpaid / PartlyPaid / Applied / RefundDue / Refunded. */
     status: string;
     ledgerEntries?: DocumentLedgerEntry[];
+    /** Issue 310: once posted; never for a viewer. */
+    answersBeside?: AnswersBeside;
   } & FixedAssetWarningsRead;
   approvals: {
     id: string;

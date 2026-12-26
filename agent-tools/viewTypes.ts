@@ -934,7 +934,59 @@ export interface RejectedBeforeView {
   }[];
 }
 
+/** Issue 310: one answer beside a document that is to be approved, or was. */
+export interface AnswerBeside {
+  number: number;
+  person: string;
+  /** AskChannel (asking/viewTypes.ts). */
+  channel: string;
+  /** YYYY-MM-DD, as the agent says. */
+  day: string;
+  /** Null: the owner keeps it for themselves, and the reader isn't the owner. */
+  text: string | null;
+  /**
+   * The owner matched it to this person's message; it came from an address
+   * that isn't approved for them.
+   */
+  fromOther: boolean;
+  /** Approved for them, but the message went to another address. */
+  newAddress: boolean;
+  files: { fileName: string; mediaType: string; sha256: string }[];
+  /** A link or what may be a bank account stands in it. */
+  careful: boolean;
+  /** The question it answers; `of` its message's questions, from 1. */
+  question: { text: string; message: number; nth: number; of: number };
+  /** The day the draft was changed on, after the agent last linked it. */
+  changedOn: string | null;
+  /** It was asked about this one, which was cancelled. */
+  about: { schemaName: string; name: string; cancelledOn: string } | null;
+  afterPosting: boolean;
+  /** Of these: it was here before, and matched only after the posting. */
+  matchedLate: boolean;
+  /** Its row was changed in the company file, not by Pacioli. */
+  changedInFile: boolean;
+}
+export interface DocumentAnswers {
+  schemaName: string;
+  name: string;
+  answers: AnswerBeside[];
+  /** Asked, and nothing tied to it yet. */
+  open: { person: string; askedOn: string; confirmed: boolean }[];
+  /** From somebody in `open`, and the owner hasn't said where it belongs. */
+  unmatched: { number: number; person: string; day: string }[];
+}
+/** Beside an approval or a batch: only documents somebody was asked about. */
+export interface AnswersBeside {
+  documents: DocumentAnswers[];
+  /** Sent back with the decision: those whose text is here. */
+  shown: number[];
+  /** For a Delegate or an agent that reads this. */
+  words: string;
+}
+
 export interface ApprovalView extends RulesView {
+  /** Issue 310: what people answered; never part of what is signed. */
+  answersBeside?: AnswersBeside;
   id: string;
   schemaName: string;
   name: string;
@@ -2393,6 +2445,8 @@ export interface SessionSignIn {
 }
 
 export interface BatchView extends RulesView {
+  /** Issue 310: as on an approval, for its documents. */
+  answersBeside?: AnswersBeside;
   id: string;
   kind: 'batch';
   action: 'submit';

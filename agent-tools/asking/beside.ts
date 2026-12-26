@@ -1,0 +1,328 @@
+/**
+ * Issue 310: the answers that stand beside a document's approval, and whether
+ * whoever approved it was shown them. An answer counts as seen only if the
+ * decision carried its number: a decision made where answers aren't shown
+ * (approvals-cli, a Delegate, a batch without its documents opened) carries
+ * none. Days and times are never compared.
+ *
+ * What is approved, how it is signed and what may post stay as they are. An
+ * answer nobody saw only stops the agent's posting once, until the owner has
+ * been told and has said to go on.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  AGENT_APPROVAL,
+  approvalContent,
+  contentMatches,
+  getApproval,
+  listApprovalRecords,
+} from '../approvals';
+import { AGENT_APPROVAL_BATCH_ITEM, getBatch, rowToItem } from '../batches';
+import { AgentToolError } from '../errors';
+import { ensureRedactionKey } from '../secretInputs';
+import { Question, readQuestions } from './questions';
+import { AskReply, readReplies, writeReply } from './replies';
+import { AskMessage, readMessages } from './messages';
+
+export interface DocumentRef {
+  schemaName: string;
+  name: string;
+}
+/** `unfit`: changed in the file. Never written: that would seal it again. */
+export type Beside = AskReply & { unfit?: true };
+export const keyOf = (d: DocumentRef) => `${d.schemaName}\0${d.name}`;
+
+export interface Kept {
+  /** Oldest first. */
+  answers: Beside[];
+  /** By name. */
+  messages: Map<string, AskMessage>;
+  questions: Question[];
+}
+/** Null, nearly always: this company never gave a question out. */
+export async function readKept(fyo: Fyo): Promise<Kept | null> {
+  const messages = await readMessages(fyo, 1);
+  if (!messages.highest) return null;
+  const replies = await readReplies(fyo, 1);
+  // One that was changed in the file still stands there, as shown to nobody.
+  const answers: Beside[] = [
+    ...replies.all,
+    ...replies.unfit.map((r) => ({
+      ...r,
+      seenIn: [],
+      unfit: true as const,
+    })),
+  ];
+  return {
+    answers: answers.sort((x, y) => x.replyNumber - y.replyNumber),
+    messages: new Map(
+      [...messages.all, ...messages.unfit].map((m) => [m.name, m])
+    ),
+    questions: await readQuestions(fyo),
+  };
+}
+
+/** What a question stands beside: what it is about, and every linked draft. */
+export const documentsOfQuestion = (q: Question): DocumentRef[] =>
+  [q.about, ...q.drafts].map((d) => ({
+    schemaName: d.type,
+    name: d.name,
+  }));
+
+/** The answers tied to each document, by its key, oldest first. */
+function answersOf(
+  kept: Kept | null,
+  documents: DocumentRef[]
+): Map<string, Beside[]> {
+  const out = new Map<string, Beside[]>();
+  if (!kept?.answers.length) return out;
+  const wanted = new Set(documents.map(keyOf));
+  const beside = new Map(
+    kept.questions.map((q) => [q.id, documentsOfQuestion(q).map(keyOf)])
+  );
+  for (const r of kept.answers) {
+    if (r.state !== 'tied') continue;
+    const about = kept.messages
+      .get(r.message ?? '')
+      ?.questions.flatMap((id) => beside.get(id) ?? [])
+      .filter((k) => wanted.has(k));
+    for (const k of new Set(about)) out.set(k, [...(out.get(k) ?? []), r]);
+  }
+  return out;
+}
+
+/* ---- shown when it was approved ---- */
+
+type Stored = Parameters<typeof contentMatches>[0];
+const isBatch = (id: string) => id.startsWith('APB-');
+
+/** Whether it still waits for a decision. */
+const isPending = async (fyo: Fyo, id: string): Promise<boolean> =>
+  (isBatch(id) ? await getBatch(fyo, id) : await getApproval(fyo, id))
+    ?.status === 'pending';
+
+export async function documentsOf(
+  fyo: Fyo,
+  id: string
+): Promise<DocumentRef[]> {
+  const rows = await fyo.db.getAllRaw(
+    isBatch(id) ? AGENT_APPROVAL_BATCH_ITEM : AGENT_APPROVAL,
+    {
+      fields: ['referenceType', 'referenceName'],
+      filters: isBatch(id) ? { batch: id } : { name: id },
+    }
+  );
+  return rows.map((r) => ({
+    schemaName: String(r.referenceType),
+    name: String(r.referenceName),
+  }));
+}
+
+/** Who decides, and what of the answers was on their page. */
+export interface ShownTo {
+  /** `owner`, or a named approver's APC id. */
+  by: string;
+  /** The answers' numbers; none: made where answers aren't shown. */
+  shown?: number[] | null;
+}
+
+/**
+ * Around a decision: an approval isn't taken while an answer stands beside it
+ * that its page didn't show. What it showed is kept with the answer.
+ */
+export async function decidedWith<T extends { replayed: boolean }>(
+  fyo: Fyo,
+  approval: string,
+  { by, shown }: ShownTo,
+  approving: boolean,
+  decide: () => Promise<T>
+): Promise<T> {
+  if (!shown) return decide();
+  const beside = answersOf(
+    await readKept(fyo),
+    await documentsOf(fyo, approval)
+  );
+  // One can stand beside several documents of a batch. A named approver never
+  // sees what the owner keeps for themselves.
+  const all = new Map(
+    [...beside.values()]
+      .flat()
+      .filter((r) => by === 'owner' || !r.onlyOwner)
+      .map((r) => [r.name, r])
+  );
+  const missing = [...all.values()]
+    .map((r) => r.replyNumber)
+    .filter((n) => !shown.includes(n));
+  if (approving && missing.length && (await isPending(fyo, approval)))
+    throw new AgentToolError(
+      'CONFLICT',
+      'An answer came in since this page was opened. Read it first. Nothing was decided.',
+      { reason: 'ANSWERS_NOT_SHOWN', answers: missing }
+    );
+  const done = await decide();
+  // The same request again adds nothing to a decision that was taken. A
+  // rejection keeps it too: only an approval ever counts (openApprovals).
+  if (done.replayed || !all.size) return done;
+  const read = [...all.values()].filter(
+    (r) => shown.includes(r.replyNumber) && !r.unfit
+  );
+  const about = (r: AskReply) =>
+    [...beside].flatMap(([k, rs]) =>
+      rs.some((x) => x.name === r.name) ? k.replace('\0', ' ') : []
+    );
+  await keepShown(
+    fyo,
+    approval,
+    read.map((r) => ({
+      ...r,
+      seenIn: [
+        ...r.seenIn,
+        { approval, by, message: r.message!, about: about(r) },
+      ],
+    }))
+  );
+  return done;
+}
+
+/**
+ * All of them or none. The decision is taken by now: if this fails they count
+ * as not shown, posting asks, and whoever decided isn't told of an error.
+ */
+async function keepShown(
+  fyo: Fyo,
+  approval: string,
+  read: AskReply[]
+): Promise<void> {
+  try {
+    const key = await ensureRedactionKey(fyo);
+    await withDbTransaction(fyo, async () => {
+      for (const r of read) await writeReply(fyo, key, r);
+    });
+  } catch (error) {
+    // Its kind only: a database error's message has the answer's words.
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] asking: ${approval} is decided; which answers its page showed wasn't kept:`,
+      (error as { code?: unknown })?.code ?? (error as Error)?.name ?? 'error'
+    );
+  }
+}
+
+/* ---- before the agent posts ---- */
+
+/**
+ * The approvals that could post it now, alone or in a batch: approved, not
+ * used, and for the document as it is. All of them must have shown an answer.
+ */
+async function openApprovals(fyo: Fyo, doc: Doc): Promise<string[]> {
+  const { schemaName, name } = doc as DocumentRef;
+  const singles = (
+    await listApprovalRecords(fyo, { schemaName, name, action: 'submit' })
+  ).filter((a) => a.status === 'approved' && !a.consumedAt);
+  const all = singles.map((of) => ({ id: of.id, of: of as Stored }));
+  for (const row of await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['*'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) {
+    const item = rowToItem(row);
+    const batch = item.consumedAt ? null : await getBatch(fyo, item.batch);
+    if (batch?.status === 'approved') all.push({ id: batch.id, of: item });
+  }
+  const now = approvalContent(doc, 'submit');
+  const current = all.filter((a) => contentMatches(a.of, now));
+  // If none is current the gate refuses, and says why.
+  return (current.length ? current : all).map((a) => a.id);
+}
+
+/**
+ * Whether one of these approvals (or any) was given with it beside this document, and
+ * the owner has taken back since whose it is, or matched it elsewhere. Moving
+ * the question to another draft changes nothing about that.
+ */
+const takenBack = (r: Beside, d: DocumentRef, ids?: string[]): boolean =>
+  r.seenIn.some(
+    (s) =>
+      (!ids || ids.includes(s.approval)) &&
+      s.about.includes(`${d.schemaName} ${d.name}`) &&
+      (r.state !== 'tied' || r.message !== s.message)
+  );
+
+/**
+ * Throws if there is an answer that wasn't shown to whoever approved it, or
+ * that was and has been taken back, and that the owner hasn't been told either
+ * (`told`, as the agent says). Before anything is posted. Without an approval
+ * the gate refuses by itself.
+ */
+export async function assertAnswersKnown(
+  fyo: Fyo,
+  documents: DocumentRef[],
+  told: number[] | null | undefined,
+  approvals: (d: DocumentRef) => Promise<string[]>
+): Promise<void> {
+  const kept = documents.length ? await readKept(fyo) : null;
+  if (!kept?.answers.length) return;
+  const unknown: (DocumentRef & { answers: number[]; takenBack?: number[] })[] =
+    [];
+  const beside = answersOf(kept, documents);
+  for (const d of documents) {
+    const answers = beside.get(keyOf(d)) ?? [];
+    const others = kept.answers.filter(
+      (r) => !answers.includes(r) && takenBack(r, d)
+    );
+    if (!answers.length && !others.length) continue;
+    const ids = await approvals(d);
+    const numbers = (all: Beside[]) =>
+      all.map((r) => r.replyNumber).filter((n) => !told?.includes(n));
+    const unseen = numbers(
+      answers.filter((r) =>
+        ids.some((id) => !r.seenIn.some((s) => s.approval === id))
+      )
+    );
+    const back = numbers(others.filter((r) => takenBack(r, d, ids)));
+    if (unseen.length || back.length)
+      unknown.push({
+        ...{ schemaName: d.schemaName, name: d.name },
+        answers: [...unseen, ...back],
+        ...(back.length ? { takenBack: back } : {}),
+      });
+  }
+  if (!unknown.length) return;
+  const all = [...new Set(unknown.flatMap((u) => u.answers))];
+  const why = unknown.map((u) => {
+    const unseen = u.answers.filter((n) => !u.takenBack?.includes(n));
+    return [
+      `${u.schemaName} ${u.name}: whoever approved it`,
+      unseen.length ? ` wasn't shown answer ${unseen.join(', ')}` : '',
+      unseen.length && u.takenBack ? ', and' : '',
+      u.takenBack
+        ? ` was shown answer ${u.takenBack.join(
+            ', '
+          )}, and the owner has since taken back that it belongs there`
+        : '',
+    ].join('');
+  });
+  throw new AgentToolError(
+    'ANSWER_SINCE_APPROVAL',
+    `${why.join(
+      '; '
+    )}. Nothing was posted, and the approval stays valid. Tell the owner what it says, word for word (list_questions has it), and wait. One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”; they read it there and then say whether to post. Only after a Human has heard it and said to post as approved, call again with toldReplies [${all.join(
+      ', '
+    )}] and a new idempotencyKey. If they don't, or they want the draft changed, don't post.`,
+    { documents: unknown, toldReplies: all }
+  );
+}
+
+/** The same for one document that is about to be posted by itself. */
+export const assertAnswersKnownOf = (
+  fyo: Fyo,
+  doc: Doc,
+  told: number[] | null | undefined
+): Promise<void> =>
+  assertAnswersKnown(
+    fyo,
+    [{ schemaName: doc.schemaName, name: doc.name! }],
+    told,
+    () => openApprovals(fyo, doc)
+  );

@@ -330,12 +330,14 @@ test('set3 1: the nine groups in order; Tax only for Vietnam; the log last', asy
         'passkeys',
         // Issue 361: a page of its own too.
         'books-check',
+        // Issue 310: whom the agent may ask.
+        'asking',
         'second-approver',
         'drafts-for',
         'po-threshold',
         'books-closed',
       ],
-      'Approvals: who approves, the rules, the passkeys, changes outside Pacioli, second approver, whom the agent drafts for, the sign-off, books closed'
+      'Approvals: who approves, the rules, the passkeys, changes outside Pacioli, whom the agent may ask, second approver, whom the agent drafts for, the sign-off, books closed'
     );
   } finally {
     vn.unmount();

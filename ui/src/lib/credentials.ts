@@ -200,6 +200,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'passkeys',
   // Issue 361: what another program changed in the company file.
   'books-check',
+  // Issue 310: whom the agent may ask.
+  'asking',
   // issue 120 (task inf0, lic): confirming older invoices' UEN.
   'invoicenow-confirm',
   // issue 120 (task gn1): correcting a customer's GST registration number.

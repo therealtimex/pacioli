@@ -14,6 +14,7 @@ import {
 import { runInCompany } from '../agent-tools/companyContext';
 import { serialized } from '../agent-tools/invoke';
 import { besideCompanyFile } from './agentKeyMemory';
+import { newAskingNote } from './askingNote';
 import { companies } from './companies';
 
 export const PLACE_FILE = 'company-copy.json';
@@ -64,6 +65,7 @@ export function keepPlaceMemory(): void {
 export function newCompanyHere(id: string): void {
   const books: Place = { was: 'books' };
   memory.write(id, books);
+  newAskingNote(id);
 }
 
 /** At the start: each open company's place is noted, and what waits is said. */

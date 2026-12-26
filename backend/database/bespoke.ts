@@ -115,6 +115,25 @@ export class BespokeQueries {
   }
 
   /**
+   * Issue 310: whether what a write frees is overwritten with zeros, on this
+   * connection. Otherwise a deleted or changed value can still be read in the
+   * file's bytes until SQLite uses that place again.
+   */
+  static async overwriteFreed(db: DatabaseCore, on: boolean): Promise<void> {
+    await db.knex!.raw(`PRAGMA secure_delete = ${on ? 'ON' : 'OFF'}`);
+  }
+
+  /**
+   * Issue 310: takes what was committed into the file itself, and empties the
+   * `-wal` beside it. Only for a file that another program put into WAL mode,
+   * which the file keeps; in Pacioli's own mode it does nothing. Not inside a
+   * transaction. While another program reads, it does what it can.
+   */
+  static async emptyWriteAheadLog(db: DatabaseCore): Promise<void> {
+    await db.knex!.raw('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  /**
    * Issue 234 round 2: the what-if copy marker's rows (agent-tools/whatif/
    * builder.ts), read on this connection, so inside the posting's
    * savepoint; [] when the table isn't there. The what-if gate reads it.

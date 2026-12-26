@@ -1,0 +1,138 @@
+{
+  "name": "AskReply",
+  "label": "Answer of a Person",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Answer of a Person Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "replyNumber",
+      "label": "Number",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "person",
+      "label": "Person",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "replyText",
+      "label": "Text",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "replyDay",
+      "label": "Day",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "recordedAt",
+      "label": "Recorded At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "recordedBy",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fromApproved",
+      "label": "From the Approved Address",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "fromAddress",
+      "label": "Other Address",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "fromEnd",
+      "label": "Address, Last Characters",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "why",
+      "label": "Why Not Tied",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "seenIn",
+      "label": "Seen In Decisions",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "onlyOwner",
+      "label": "Only for the Owner",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "readAt",
+      "label": "Read by the Owner At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "tiedAt",
+      "label": "Matched by the Owner At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "sourceFiles",
+      "label": "Source Files",
+      "fieldtype": "Table",
+      "readOnly": true,
+      "target": "SourceFileLink"
+    },
+    {
+      "fieldname": "seal",
+      "label": "Seal",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name", "person"]
+}

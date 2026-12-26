@@ -301,6 +301,8 @@ import {
   getBatchItems,
   listBatches,
 } from './batches';
+import { decidedWith } from './asking/beside';
+import { withAnswersBeside } from './asking/besideView';
 import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
@@ -395,6 +397,12 @@ const decideSpec = s.object({
   approverId: s.string({ max: 200, description: 'Who decides (a person, or a Delegate id).' }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; stored with the decision.' }),
+  answersShown: s.optional(
+    s.array(s.int({ min: 1, max: 1_000_000 }), {
+      max: 500,
+      description: 'Issue 310: the numbers of the answers the page showed beside it. Without them none count as shown.',
+    })
+  ),
 });
 
 export const PERIOD_LOCK_ID = 'period-lock';
@@ -3277,6 +3285,10 @@ function withOwnName(
   return { ...request, body };
 }
 
+/** Issue 310: a Delegate decides with the owner's key; a person saw nothing. */
+const shownToPerson = (input: { approverKind: string }, shown: number[] | null | undefined) =>
+  input.approverKind === 'human' ? shown : null;
+
 /** #95: the credential a decision records: `owner`, or the APC id. */
 export function credentialOf(who: ReaderWho): string {
   return who.kind === 'owner' ? 'owner' : who.id;
@@ -3338,7 +3350,7 @@ export async function handleApprovalsRequest(
     }
 
     if (request.id && BATCH_ID.test(request.id)) {
-      return await handleBatch(fyo, request, token, credentialOf(who));
+      return await handleBatch(fyo, request, token, who);
     }
 
     if (request.id === CARD_CLEARING_ID) {
@@ -3467,10 +3479,16 @@ export async function handleApprovalsRequest(
       if (request.method !== 'POST') {
         throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval');
       }
-      const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+      const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
       const id = request.id!;
       const out = await serialized(() =>
-        decideApproval(fyo, id, input, token, credentialOf(who))
+        decidedWith(
+          fyo,
+          id,
+          { by: credentialOf(who), shown: shownToPerson(input, answersShown) },
+          input.decision === 'approve',
+          () => decideApproval(fyo, id, input, token, credentialOf(who))
+        )
       );
       return {
         status: 200,
@@ -3558,6 +3576,8 @@ export async function handleApprovalsRequest(
               // Task fa3 (#246): depreciation booked twice; live, not
               // signed, never stale, never a refusal.
               ...(await approvalFixedAssetWarnings(fyo, record)),
+              // Issue 310: what people answered; never part of what is signed.
+              ...(await withAnswersBeside(fyo, [record], who)),
             })),
           }),
         },
@@ -4512,9 +4532,10 @@ async function handleBatch(
   fyo: Fyo,
   request: ApprovalsRequest,
   token: string,
-  credential: string
+  who: ReaderWho
 ): Promise<{ status: number; payload: unknown }> {
   const id = request.id!;
+  const credential = credentialOf(who);
   if (request.action === 'post') {
     if (request.method !== 'POST') {
       throw new AgentToolError(
@@ -4537,9 +4558,15 @@ async function handleBatch(
     if (request.method !== 'POST') {
       throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
     }
-    const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+    const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
     const out = await serialized(() =>
-      decideBatch(fyo, id, input, token, credential)
+      decidedWith(
+        fyo,
+        id,
+        { by: credential, shown: shownToPerson(input, answersShown) },
+        input.decision === 'approve',
+        () => decideBatch(fyo, id, input, token, credential)
+      )
     );
     return {
       status: 200,
@@ -4568,8 +4595,8 @@ async function handleBatch(
     payload: {
       success: true,
       ...answer<BatchDetailAnswer>({
-      batch: await serialized(async () =>
-        withImportSources(
+      batch: await serialized(async () => ({
+        ...(await withImportSources(
           fyo,
           await describeBatch(fyo, batch, {
             items: snapshots || flag(request.query?.items),
@@ -4583,8 +4610,10 @@ async function handleBatch(
             // Task fa3 (#246): depreciation booked twice, per item.
             fixedAssetWarnings: true,
           })
-        )
-      ),
+        )),
+        // Issue 310: what people answered about its documents.
+        ...(await withAnswersBeside(fyo, await getBatchItems(fyo, batch.id), who)),
+      })),
       }),
     },
   };

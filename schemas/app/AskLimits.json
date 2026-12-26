@@ -1,0 +1,102 @@
+{
+  "name": "AskLimits",
+  "label": "Limits of Asking",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Limits of Asking Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "asking",
+      "label": "Questions On",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "perDay",
+      "label": "Messages a Day",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "perPerson",
+      "label": "Messages a Day to One Person",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "fromTime",
+      "label": "From",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "toTime",
+      "label": "To",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "weekdays",
+      "label": "Weekdays",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "daysOff",
+      "label": "Days Off",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "acts",
+      "label": "Acts of the Owner",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "numbersFrom",
+      "label": "Messages Counted From",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "repliesFrom",
+      "label": "Answers Counted From",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "changedAt",
+      "label": "Changed At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "changedBy",
+      "label": "Changed By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name"]
+}

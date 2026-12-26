@@ -185,9 +185,19 @@ async function invokeParsed(
   });
 
   if (begun.kind === 'replay') {
+    const { referenceType: schemaName, referenceName: name } = begun.record;
+    let result = begun.record.response;
+    if (tool.replay)
+      try {
+        const reference = schemaName && name ? { schemaName, name } : null;
+        result = await tool.replay(ctx, input, reference);
+      } catch (err) {
+        // The call itself stays done.
+        throw toAgentToolError(err);
+      }
     return {
       tool: tool.name,
-      result: begun.record.response,
+      result,
       idempotency: {
         key,
         replayed: true,
@@ -199,7 +209,9 @@ async function invokeParsed(
 
   try {
     const outcome = await tool.run(ctx, input, begun.handle);
-    await ctx.store.complete(key, outcome.result, outcome.reference);
+    const { result, reference } = outcome;
+    const kept = tool.logResponse ? tool.logResponse(result) : result;
+    await ctx.store.complete(key, kept, reference);
     return {
       tool: tool.name,
       result: outcome.result,

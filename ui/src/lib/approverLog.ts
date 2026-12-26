@@ -28,7 +28,9 @@ export function approverActionWords(
       str((d.after as { name?: unknown } | null)?.name) ||
       str(d.cashier) ||
       str(d.party) ||
-      str(d.budget),
+      str(d.budget) ||
+      // Issue 310: never with the address.
+      str(d.person),
     id: str(d.id) || str(d.company) || str(d.cashier),
   });
 }

@@ -22,6 +22,7 @@ import { defineComponent, getCurrentInstance, h, inject, provide } from 'vue';
 import type { InjectionKey, VNodeChild } from 'vue';
 import { ApiError, isTokenRefusal } from '../src/lib/api';
 import type { Api } from '../src/lib/api';
+import { askingRefusal } from '../src/lib/asking';
 import { cashierRefusalKey } from '../src/lib/cashiers';
 import {
   credentialRefusalKey,
@@ -157,6 +158,8 @@ export function handleError(err: unknown): string {
     if (err.status === 0) return t('app.unreachable');
     const passkey = passkeyWords(err);
     if (passkey) return t(passkey.key, passkey.params);
+    const asking = askingRefusal(err);
+    if (asking) return t(asking);
     const words = cashierRefusalKey(err.code);
     if (words) return t(words);
     const person = credentialRefusalKey(err.code);

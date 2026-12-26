@@ -14,6 +14,7 @@ import { useRoute } from 'vue-router';
 import { LANGUAGES } from '../lib/i18n';
 import type { Lang } from '../lib/money';
 import { session, setLang, t } from '../lib/session';
+import StopQuestions from './StopQuestions.vue';
 import ThemeSwitch from './ThemeSwitch.vue';
 import Button from './ui/Button.vue';
 import Select from './ui/Select.vue';
@@ -154,6 +155,8 @@ onUnmounted(() => {
         data-test="account-settings"
         >{{ t('nav.settings') }}</RouterLink
       >
+      <!-- Issue 310: the owner's, while their agent may ask people. -->
+      <StopQuestions :open="open" />
       <Button
         v-if="session.token"
         variant="outline"

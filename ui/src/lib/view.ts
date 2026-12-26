@@ -38,6 +38,7 @@ import type {
   DistributionStale,
 } from '../../../agent-tools/viewTypes';
 import type {
+  AnswersBeside,
   DocumentFacts,
   FctGoodsNoteView,
   Overview,
@@ -623,6 +624,8 @@ export interface TillDiscount {
 }
 
 export interface Batch extends RulesView {
+  /** Issue 310: what people answered; never part of what is signed. */
+  answersBeside?: AnswersBeside;
   /** Issue 263: apart by a payment's rounding alone, proved by the server. */
   roundedApart?: { difference: string };
   /** Issue 383: which of it a later rejection took back; read live. */
@@ -1221,6 +1224,8 @@ export type DriftFact =
     };
 
 export interface Approval extends RulesView {
+  /** Issue 310: what people answered; never part of what is signed. */
+  answersBeside?: AnswersBeside;
   id: string;
   schemaName: string;
   name: string;

@@ -39,6 +39,7 @@ import {
   newCompanyHere,
   noteCompanyPlaces,
 } from './companyCopyPlace';
+import { keepAskingNote } from './askingNote';
 import { refuseInCopy } from './copyGuard';
 import {
   lookForDueChecks,
@@ -96,8 +97,7 @@ export async function startServer(
 ): Promise<RunningServer> {
   // agent-dev r117 note 2: an approver or agent token is never of a
   // cashier's shape (it would be refused everywhere as a cashier's).
-  for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'])
-  {
+  for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN']) {
     if (isCashierShaped(process.env[name]?.trim()))
       throw new Error(
         `${name} starts with ${CASHIER_TOKEN_PREFIX}, the prefix of a cashier's till sign-in: make a new token`
@@ -139,6 +139,8 @@ export async function startServer(
   keepRulesMemory();
   // Issue 376: and whether the books or a copy were here.
   keepPlaceMemory();
+  // Issue 310: and what the owner said last about asking people.
+  keepAskingNote();
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.

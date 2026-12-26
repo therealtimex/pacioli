@@ -43,7 +43,8 @@ export function maskSecret(value: string): string {
     : '*'.repeat(value.length);
 }
 
-async function storedKey(fyo: Fyo): Promise<string | null> {
+/** Null: this company has none yet. */
+export async function storedKey(fyo: Fyo): Promise<string | null> {
   const rows = await fyo.db.getSingleValues({
     fieldname: 'redactionKey',
     parent: 'Misc',
@@ -84,15 +85,22 @@ export async function ensureRedactionKey(fyo: Fyo): Promise<string> {
 const secretsOf = (tool: WriteTool, input: Record<string, unknown>) =>
   (tool.secretInputs ?? []).filter((f) => typeof input[f] === 'string');
 
-/** The request as the log keeps it: each secret masked. */
+/** The request as the log keeps it: each secret masked, `notLogged` gone. */
 export function loggedRequest(
   tool: WriteTool,
   request: Record<string, unknown>
 ): Record<string, unknown> {
   const secrets = secretsOf(tool, request);
-  if (!secrets.length) return request;
+  const gone = tool.notLogged ?? [];
+  if (!secrets.length && !gone.length) return request;
   const out = { ...request };
   for (const f of secrets) out[f] = maskSecret(request[f] as string);
+  for (const f of gone) {
+    delete out[f];
+    const value = request[f];
+    if (typeof value === 'string' || Array.isArray(value))
+      out[`${f}Length`] = value.length;
+  }
   return out;
 }
 

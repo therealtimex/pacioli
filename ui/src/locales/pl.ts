@@ -7579,6 +7579,518 @@ export default language({
       'Wpuść je tylko, jeśli to urządzenie pokazuje ten sam numer i wiesz, kto je trzyma.',
     'device.waiting.letIn':
       'Wpuść: {name}',
+    'copy.does.askPeople':
+      'Jeśli Twój agent może pytać osoby o transakcje, zatwierdź potem każdą z nich ponownie w: Ustawienia, Osoby, które agent może pytać.',
+    'passkeys.what.askPerson':
+      'Osoba, którą agent może pytać',
+    'passkeys.what.askLimits':
+      'Jak często i kiedy agent może pytać',
+    'passkeys.what.askStart':
+      'Włączenie pytań do osób',
+    'passkeys.what.askSettle':
+      'Wiadomość do osoby, która nie została wysłana',
+    'passkeys.act.askSettle':
+      'Wiadomość {number} ({person}) nie została wysłana. Jej pytania mogą zostać wysłane ponownie, w ramach limitów.',
+    'passkeys.what.askGoOn':
+      'Dalsze pytanie osób z listy',
+    'settings.log.action.approve_ask_person':
+      'Agent może pytać: {name}',
+    'settings.log.action.remove_ask_person':
+      'Agent nie może już pytać: {name}',
+    'settings.log.action.set_ask_limits':
+      'Zmieniono limity pytań do osób',
+    'settings.log.action.start_asking':
+      'Włączono pytania do osób',
+    'settings.log.action.stop_asking':
+      'Zatrzymano nowe pytania do osób',
+    'settings.log.action.settle_ask_message':
+      'Ustalono, czy wiadomość do osoby została wysłana',
+    'settings.log.action.settle_ask_answer':
+      'Ustalono, czego dotyczy odpowiedź lub kto może ją czytać',
+    'settings.log.action.remove_ask_answer':
+      'Usunięto tekst i pliki odpowiedzi',
+    'settings.log.action.no_ask_reminder':
+      'Bez drugiej wiadomości w sprawie pytania',
+    'settings.log.action.go_on_asking':
+      'Przejrzano osoby, które agent może pytać, po starszym pliku',
+    'asking.title':
+      'Osoby, które agent może pytać',
+    'asking.settingsHelp':
+      'Zatwierdź osobę, zanim agent będzie mógł zapytać ją o transakcje.',
+    'asking.intro':
+      'Agent może pytać te osoby o pojedyncze transakcje, na przykład „Czego to dotyczyło?”. Każdą osobę i jej adres zatwierdzasz samodzielnie. Ich odpowiedzi niczego nie zatwierdzają.',
+    'asking.on':
+      'Pytania są włączone',
+    'asking.off':
+      'Pytania są wyłączone',
+    'asking.honest':
+      'Pacioli nigdy niczego nie wysyła. Wiadomość wysyła Twój agent, a te limity działają u agenta, który trzyma się instrukcji. Agent z własnym kanałem może pisać do każdego bez pytania Pacioli.',
+    'asking.oldAgents':
+      'Jeśli agenta skonfigurowano przed tą wersją Pacioli, jego instrukcje nadal zabraniają mu pisać do kogokolwiek. Zaktualizuj BOOKS.md, DELEGATE.md i HEARTBEAT.md w jego obszarze roboczym.',
+    'asking.nobodyYet':
+      'Najpierw zatwierdź osobę. Potem włączysz tu pytania.',
+    'asking.start':
+      'Włącz pytania',
+    'asking.stop':
+      'Zatrzymaj nowe pytania',
+    'asking.goOn':
+      'Osoby i limity przejrzane: kontynuuj',
+    'asking.stopped.copy':
+      'To jest kopia Twoich ksiąg, więc nikt nie jest stąd pytany.',
+    'asking.stopped.restored':
+      'Ten plik firmy może być starszy niż to, co ostatnio tu zrobiono, albo brakuje w nim wiadomości, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
+    'asking.stopped.clock':
+      'Ostatnią wiadomość przekazano później, niż wskazuje teraz zegar tego komputera, więc nikt nie jest pytany. Sprawdź datę i godzinę komputera. Jeśli są teraz prawidłowe, przejrzyj osoby i limity. Potem wybierz kontynuację na końcu tej strony.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
+    'asking.stopped.earlierKey':
+      'Limity ustawiono wcześniejszym kluczem właściciela, więc nikt nie jest pytany. Sprawdź je i włącz pytania ponownie.',
+    'asking.stopped.changed':
+      'Limity zmieniono poza Pacioli, więc nikt nie jest pytany. Sprawdź je i włącz pytania ponownie.',
+    'asking.people':
+      'Osoby',
+    'asking.none':
+      'Jeszcze nikogo. Zatwierdź osobę, zanim agent będzie mógł zapytać ją o transakcje.',
+    'asking.ofCompany':
+      'Ta firma: {accounts}',
+    'asking.add':
+      'Zatwierdź osobę',
+    'asking.read':
+      'Przeczytaj i zatwierdź',
+    'asking.change':
+      'Zmień',
+    'asking.changeOf':
+      'Zmień: {person}',
+    'asking.again':
+      'Zatwierdź ponownie',
+    'asking.againOf':
+      'Zatwierdź ponownie: {person}',
+    'asking.remove':
+      'Usuń',
+    'asking.removeOf':
+      'Usuń: {person}',
+    'asking.state.entered':
+      'Jeszcze niezatwierdzona, więc nie jest pytana. Wpis zniknie sam po dniu.',
+    'asking.state.earlierKey':
+      'Zatwierdzona wcześniejszym kluczem właściciela, więc nie jest pytana. Zatwierdź tę osobę ponownie.',
+    'asking.state.changed':
+      'Zmieniona poza Pacioli, więc nie jest pytana. Sprawdź adres, a potem zatwierdź tę osobę ponownie lub ją usuń.',
+    'asking.state.partyChanged':
+      '{party} to już nie ten sam klient lub dostawca, więc osoba nie jest pytana. Usuń ją.',
+    'asking.state.standsForMany':
+      '{party} jest lub był klientem kasy i oznacza wiele osób, więc osoba nie jest pytana. Usuń ją.',
+    'asking.state.accountChanged':
+      'Konto bankowe nie jest już to samo, więc osoba nie jest pytana. Zatwierdź ją ponownie.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'wietnamski',
+    'asking.language.en':
+      'angielski',
+    'asking.language.pl':
+      'polski',
+    'asking.form.of':
+      'Kto to jest?',
+    'asking.form.of.party':
+      'Osoba u jednego klienta lub dostawcy, pytana o jego dokumenty',
+    'asking.form.of.company':
+      'Osoba w tej firmie, pytana o niewyjaśnione jeszcze pozycje z banku',
+    'asking.form.party':
+      'Klient lub dostawca',
+    'asking.form.partyUnknown':
+      'Nie ma klienta ani dostawcy o tej nazwie. Nic nie zapisano.',
+    'asking.form.accounts':
+      'Konta bankowe, o które można pytać tę osobę',
+    'asking.form.accountsHelp':
+      'Jeśli podasz 4 ostatnie cyfry numeru konta, wiadomość je wymieni, aby ta osoba wiedziała, o które konto chodzi. Pacioli nie zna tego numeru. Możesz to pominąć.',
+    'asking.form.noAccounts':
+      'Ta firma nie ma w księgach żadnego konta bankowego.',
+    'asking.form.end':
+      'Ostatnie 4 cyfry',
+    'asking.form.name':
+      'Imię i nazwisko',
+    'asking.form.channel':
+      'Kanał',
+    'asking.form.language':
+      'Język wiadomości',
+    'asking.form.email':
+      'Adres e-mail',
+    'asking.form.phone':
+      'Numer telefonu albo @nazwa w Telegramie',
+    'asking.form.addressHelp':
+      'Weź go ze źródła, o którym wiesz, że należy do tej osoby, nigdy od agenta. Inny adres później to nowe zatwierdzenie. Uprzedź tę osobę, że napisze do niej agent, aby wiedziała, że wiadomość jest od Ciebie.',
+    'asking.form.badEmail':
+      'Podaj adres e-mail jednej osoby, a nie listę.',
+    'asking.form.badPhone':
+      'Podaj numer telefonu jednej osoby, a nie grupy. Jeśli numer nie zostanie przyjęty, zacznij od + i numeru kierunkowego kraju, np. +65.',
+    'asking.form.badTelegram':
+      'Podaj numer telefonu lub @nazwę jednej osoby, a nie grupy. Jeśli numer nie zostanie przyjęty, zacznij od + i numeru kierunkowego kraju, np. +65.',
+    'asking.form.need.party':
+      'Podaj klienta lub dostawcę.',
+    'asking.form.need.accounts':
+      'Wybierz co najmniej jedno konto bankowe.',
+    'asking.form.need.end':
+      'Podaj dokładnie 4 cyfry albo je pomiń.',
+    'asking.form.need.name':
+      'Podaj imię i nazwisko.',
+    'asking.form.need.address':
+      'Podaj adres.',
+    'asking.form.continue':
+      'Dalej',
+    'asking.approve.title':
+      'Sprawdź, zanim zatwierdzisz',
+    'asking.approve.replaces':
+      'To zatwierdzenie kończy wcześniejsze zatwierdzenie tej osoby.',
+    'asking.approve.staysOff':
+      'Zatwierdzenie nie włącza pytań. Włączysz je poniżej.',
+    'asking.approve.send':
+      'Zatwierdź: {person}',
+    'asking.approve.back':
+      'Wróć',
+    'asking.approve.notNow':
+      'Nie teraz',
+    'asking.shown.language':
+      'Język wiadomości: {language}',
+    'asking.shown.party':
+      'Agent może wtedy pytać: {person}, o każdy dokument: {party}.',
+    'asking.shown.many':
+      'Nie zatwierdzaj tego dla nazwy, która oznacza wielu klientów.',
+    'asking.shown.company':
+      'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
+    'asking.shown.ready':
+      'O każdy dokument wiadomość zadaje jedno z tych pytań, które do niego pasuje, i żadnego innego:',
+    'asking.shown.own':
+      'Agent może zadać pytanie własnymi słowami. Pacioli odrzuca linki, kwoty, nazwy innych osób oraz słowa o płaceniu i długach, ale nie rozpozna każdej aluzji ani tego, czy pytanie zdradza tej osobie coś, czego nie powinna wiedzieć.',
+    'asking.shown.pay':
+      'Ta osoba może poznać dzień i kwotę każdej niewyjaśnionej pozycji na tych kontach, także pożyczek, podatków oraz wpłat i wypłat właścicieli. Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
+    'asking.shown.example':
+      'Zobacz przykładową wiadomość',
+    'asking.shown.fields':
+      'Wiadomość może podać tylko: {fields}.',
+    'asking.field.personName':
+      'imię i nazwisko tej osoby',
+    'asking.field.companyName':
+      'nazwę Twojej firmy',
+    'asking.field.documentKind':
+      'rodzaj dokumentu',
+    'asking.field.theirNumber':
+      'numer, który oni znają',
+    'asking.field.ownNumber':
+      'numer w Pacioli',
+    'asking.field.documentDate':
+      'datę dokumentu',
+    'asking.field.amount':
+      'kwotę dokumentu',
+    'asking.field.lineDate':
+      'datę pozycji z banku',
+    'asking.field.lineAmount':
+      'jej kwotę',
+    'asking.field.direction':
+      'czy to wpływ, czy wypłata',
+    'asking.field.accountEnd':
+      'ostatnie 4 cyfry Twojego konta',
+    'asking.field.readyQuestion':
+      'jedno z pytań powyżej',
+    'asking.field.sentence':
+      'jedno zdanie agenta',
+    'asking.field.askedOn':
+      'dzień poprzedniego pytania',
+    'asking.field.messageNumber':
+      'numer wiadomości',
+    'asking.messages':
+      'Wiadomości',
+    'asking.messages.unsettled':
+      'Przekazane agentowi, wysłanie niepotwierdzone',
+    'asking.messages.look':
+      'Ta osoba nie dostanie nic więcej, dopóki nie wskażesz, co się stało. Sprawdź kanał {channel}: czy wiadomość wyszła?',
+    'asking.messages.wasSent':
+      'Wysłano',
+    'asking.messages.wasSentTo':
+      'Wiadomość została wysłana: {person}',
+    'asking.messages.notSent':
+      'Nie wysłano',
+    'asking.messages.notSentTo':
+      'Wiadomość nie została wysłana: {person}',
+    'asking.messages.sent':
+      'Wysłano',
+    'asking.messages.failed':
+      'Nie wysłano',
+    'asking.messages.text':
+      'Treść wiadomości',
+    'answers.title':
+      'To nie jest część tego, co zatwierdzasz',
+    'answers.titleDecided':
+      'To nie jest część tego, co zatwierdzono',
+    'answers.batch':
+      'Dokumenty w tej partii: {count}; z odpowiedzią: {answered}; czekające na odpowiedź: {open}.',
+    'answers.recorded':
+      'Agent zapisał to jako odpowiedź; nadawca: {name}. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź z tą osobą inną drogą. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
+    'answers.reading':
+      'To, co szkic bierze z odpowiedzi, jest odczytem agenta.',
+    'answers.question':
+      'Pytanie w wiadomości {number}',
+    'answers.questionOf':
+      'Pytanie {n} z {count} w wiadomości {number}',
+    'answers.from':
+      '{name}, {day}',
+    'answers.fromOther':
+      'Z adresu, który nie jest zatwierdzony (osoba: {name}), {day}',
+    'answers.matchedByOwner':
+      'Właściciel przypisał tę odpowiedź do wiadomości; adresat: {name}. Przyszła z innego adresu, więc mógł ją napisać ktoś inny.',
+    'answers.newAddress':
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano pytanie. Właściciel zatwierdził ten nowy adres (osoba: {name}).',
+    'answers.recordedOther':
+      'Agent zapisał tę odpowiedź. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź inną drogą; osoba: {name}. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
+    'answers.filesOnly':
+      'Bez słów, tylko pliki.',
+    'answers.onlyOwnerDecided':
+      '{name}: odpowiedź z {day}. Może ją przeczytać tylko właściciel.',
+    'answers.onlyOwner':
+      '{name}: odpowiedź z {day}. Może ją przeczytać tylko właściciel: zapytaj go przed zatwierdzeniem.',
+    'answers.open':
+      '{name}: zapytano {day}, jeszcze bez odpowiedzi.',
+    'answers.openUnconfirmed':
+      'Pytanie do tej osoby ({name}) przekazano agentowi {day}. Nie potwierdzono wysłania i nie ma jeszcze odpowiedzi.',
+    'answers.unmatched':
+      '{name}: jest wiadomość, której nie przypisano jeszcze do pytania. Może to zrobić tylko właściciel, w Ustawieniach, Osoby, które agent może pytać.',
+    'answers.careful':
+      'Może zawierać link lub numer konta. Zanim go użyjesz, sprawdź to inną drogą u osoby, którą zapytano.',
+    'answers.changedInFile':
+      'Tę odpowiedź zmieniono w pliku firmy poza Pacioli. Nie polegaj na niej.',
+    'answers.about':
+      'Dotyczy dokumentu {document}, anulowanego {day}.',
+    'answers.draftChanged':
+      'Szkic zmieniono {day}, po tej odpowiedzi.',
+    'answers.late':
+      'Odpowiedź z {day}, już po zaksięgowaniu.',
+    'answers.matchedLate':
+      'Tę odpowiedź z {day} przypisano dopiero po zaksięgowaniu.',
+    'answers.cameIn':
+      'Od otwarcia tej strony przyszła odpowiedź. Jest już na stronie: najpierw ją przeczytaj, potem zdecyduj. Niczego nie zdecydowano.',
+    'asking.answers':
+      'Odpowiedzi',
+    'asking.answers.waiting':
+      'Odpowiedzi, które czekają na Ciebie',
+    'asking.answers.nobody':
+      'Z adresu, którego nie zatwierdzono',
+    'asking.answers.belongs':
+      'Należy do wiadomości {number}',
+    'asking.answers.late':
+      'Przyszła po zaksięgowaniu dokumentu.',
+    'asking.answers.lateWhat':
+      'Jeśli wskazuje na błąd, powiedz agentowi, co poprawić. Jeśli deklaracja podatkowa za ten miesiąc jest już złożona, najpierw zapytaj księgowego.',
+    'asking.answers.onlyMeNow':
+      'Tylko Ty możesz ją przeczytać. Zatwierdzający widzą, że jest odpowiedź, ale nie jej treść.',
+    'asking.answers.to':
+      'Należy do',
+    'asking.answers.choose':
+      'Wybierz wiadomość',
+    'asking.answers.message':
+      'Wiadomość {number}: {person}, {day}',
+    'asking.answers.tie':
+      'Należy tam',
+    'asking.answers.checkSender':
+      'Nie przyszła z zatwierdzonego adresu; adresat wiadomości: {name}. Zanim ją przypiszesz, upewnij się inną drogą, że napisała ją ta osoba.',
+    'asking.answers.youMatched':
+      'To Ty przypisujesz ją do wiadomości; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
+    'asking.answers.newAddress':
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano wiadomość. Ten nowy adres masz zatwierdzony (osoba: {name}).',
+    'asking.answers.untie':
+      'Nie należy tam',
+    'asking.answers.untieWhat':
+      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Jeśli coś przy niej zatwierdzono, zatwierdzenie zostaje, ale agent musi Cię zapytać, zanim zaksięguje. To, co już zaksięgowano, zostaje: sprawdź, czy nadal jest prawidłowe.',
+    'asking.answers.untieYes':
+      'Cofnij przypisanie',
+    'asking.answers.untieNo':
+      'Zostaw',
+    'asking.answers.shown':
+      'Pokazano ją na stronie zatwierdzania, więc jej tekst zostaje.',
+    'asking.answers.putAside':
+      'Odłóż',
+    'asking.answers.read':
+      'Przeczytano',
+    'asking.answers.onlyMe':
+      'Tylko dla mnie',
+    'asking.answers.everyone':
+      'Pozwól czytać zatwierdzającym',
+    'asking.answers.remove':
+      'Usuń tekst i pliki',
+    'asking.answers.removeWhat':
+      'Tekst i pliki znikną na zawsze; dzień i kanał zostaną. Wcześniejsze kopie zapasowe nadal je mają, podobnie jak kanał.',
+    'asking.answers.removeYes':
+      'Usuń na zawsze',
+    'asking.answers.removeNo':
+      'Zostaw',
+    'asking.answers.removed':
+      'Tekst i pliki usunięto.',
+    'asking.answers.why.restored':
+      'Plik firmy mógł być starszy niż ostatnie czynności, więc Pacioli nie przypisało odpowiedzi do wiadomości.',
+    'asking.answers.why.noNumber':
+      'Agent nie podał, której wiadomości dotyczy.',
+    'asking.answers.why.noSuchMessage':
+      'Agent podał wiadomość, której nie ma.',
+    'asking.answers.why.notThisPerson':
+      'Wiadomość podana przez agenta poszła do kogoś innego.',
+    'asking.answers.why.personRemoved':
+      'Usunięto tę osobę lub zmieniono jej adres, więc nie ma z czym porównać.',
+    'asking.answers.why.notApproved':
+      'Ta osoba nie jest taka, jak ją zatwierdzono.',
+    'asking.answers.why.otherAddress':
+      'Nie przyszła z adresu, który zatwierdzono.',
+    'asking.answers.why.messageFailed':
+      'Wiadomość podana przez agenta jest zapisana jako niewysłana.',
+    'asking.answers.why.untied':
+      'Cofnięto przypisanie do wiadomości.',
+    'asking.messages.settledBy':
+      'Przyszła na nią odpowiedź {number}, więc została wysłana.',
+    'asking.messages.withoutNumber':
+      'Wiadomość pomija numer dokumentu ({names}): to, co tam wpisano, nie wygląda na numer.',
+    'asking.messages.noReminder':
+      'Nie pytaj ponownie',
+    'asking.messages.noReminderTo':
+      'Nie pytaj ponownie o wiadomość {number} ({person})',
+    'asking.messages.noReminderNow':
+      'Agent nie zapyta o to po raz drugi.',
+    'asking.done.answer':
+      'Zapisano.',
+    'asking.done.answerRemoved':
+      'Usunięto tekst i pliki.',
+    'asking.done.noReminder':
+      'Zapisano: nikt nie zostanie zapytany o to po raz drugi.',
+    'asking.reason.answer':
+      'Właściciel obejrzał odpowiedź',
+    'asking.reason.noReminder':
+      'Właściciel nie chce drugiej wiadomości',
+    'home.unchecked.asking':
+      'pytań agenta do osób',
+    'home.asking.title':
+      'Osoby zapytane przez agenta',
+    'home.asking.answers':
+      'Odpowiedzi, które czekają na Ciebie: {count}.',
+    'home.asking.unsettled':
+      'Wiadomości bez potwierdzenia wysłania: {count}.',
+    'home.asking.action':
+      'Zobacz',
+    'close.questions':
+      'Pytania bez odpowiedzi: {count}, w tym o już zaksięgowane: {posted}. Napisane, jeszcze niewysłane: {open}.',
+    'close.answeredLate':
+      'Odpowiedzi, które przyszły lub zostały przypisane po zaksięgowaniu i których właściciel nie przeczytał: {count}. Zapis może być błędny.',
+    'asking.messages.mayStillGo':
+      'Wiadomość przekazano agentowi i może jeszcze zostać wysłana.',
+    'asking.done.wasSent':
+      'Zapisano: wiadomość została wysłana ({person}).',
+    'asking.done.notSent':
+      'Zapisano: wiadomość nie została wysłana ({person}). Agent może poprosić o nową, w ramach limitów.',
+    'asking.reason.settle':
+      'Właściciel sprawdził kanał',
+    'asking.refused.madeUpNumber':
+      'W pliku firmy jest wiadomość z numerem, którego Pacioli nigdy nie nadaje. Z tym plikiem nie można kontynuować. Przywróć wcześniejszą kopię zapasową.',
+    'asking.refused.reported':
+      'Ustalono już, co się stało z tą wiadomością. Nic nie zmieniono.',
+    'asking.limits':
+      'Limity',
+    'asking.limits.now':
+      'Wiadomości: najwyżej {day} dziennie łącznie i {person} dziennie do jednej osoby, {weekdays}, od {from} do {to} ({zone}).',
+    'asking.limits.off':
+      'Nie w dni: {days}',
+    'asking.limits.noneOff':
+      'Nie podano dni wolnych. Pacioli nie zna świąt.',
+    'asking.limits.change':
+      'Zmień limity',
+    'asking.limits.perDay':
+      'Wiadomości dziennie łącznie',
+    'asking.limits.perPerson':
+      'Wiadomości dziennie do jednej osoby',
+    'asking.limits.weekdays':
+      'Dni',
+    'asking.limits.from':
+      'Od',
+    'asking.limits.to':
+      'Do',
+    'asking.limits.zone':
+      'Na przykład 09:00, w strefie czasowej firmy: {zone}.',
+    'asking.limits.daysOff':
+      'Dni wolne',
+    'asking.limits.daysOffHelp':
+      'Pacioli nie zna świąt. Dodaj dni, w których nikogo nie należy pytać.',
+    'asking.limits.addDay':
+      'Dodaj ten dzień',
+    'asking.limits.dropDay':
+      'Usuń {day}',
+    'asking.limits.save':
+      'Zapisz limity',
+    'asking.limits.need.perDay':
+      'Podaj liczbę od 1 do 50.',
+    'asking.limits.need.perPerson':
+      'Podaj liczbę od 1 do 5, nie większą niż łączna liczba dziennie.',
+    'asking.limits.need.weekdays':
+      'Wybierz co najmniej jeden dzień.',
+    'asking.limits.need.hours':
+      'Podaj dwie godziny, na przykład 09:00 i 17:00, późniejszą jako drugą.',
+    'asking.done.approved':
+      'Agent może teraz pytać: {person}.',
+    'asking.done.approvedOff':
+      'Zatwierdzono: {person}. Pytania są nadal wyłączone: włącz je poniżej, gdy zechcesz.',
+    'asking.done.removed':
+      'Agent nie może już pytać: {person}. Adres usunięto z pliku firmy. Jest nadal w kopiach zapasowych.',
+    'asking.done.discarded':
+      'Odrzucono. Osoby {person} nie zatwierdzono.',
+    'asking.done.limits':
+      'Zapisano limity.',
+    'asking.done.on':
+      'Włączono pytania.',
+    'asking.done.off':
+      'Zatrzymano pytania.',
+    'asking.done.goOn':
+      'Potwierdzono te osoby i limity.',
+    'asking.reason.enter':
+      'Wpisano w: Osoby, które agent może pytać',
+    'asking.reason.discard':
+      'Nie zatwierdzono',
+    'asking.reason.approve':
+      'Zatwierdzono w: Osoby, które agent może pytać',
+    'asking.reason.remove':
+      'Usunięto w: Osoby, które agent może pytać',
+    'asking.reason.limits':
+      'Zmieniono limity w: Osoby, które agent może pytać',
+    'asking.reason.start':
+      'Włączył właściciel',
+    'asking.reason.stop':
+      'Zatrzymał właściciel',
+    'asking.reason.goOn':
+      'Właściciel przejrzał osoby i limity',
+    'asking.refused.standsForMany':
+      'Ta nazwa jest lub była klientem kasy, więc jej dokumenty należą do wielu osób. Nikogo nie można o nie pytać. Nic nie zmieniono.',
+    'asking.refused.copy':
+      'To jest kopia Twoich ksiąg, więc nikogo nie można stąd pytać. Nic nie zmieniono.',
+    'asking.refused.restored':
+      'Ten plik firmy może być starszy niż Twoje ostatnie zmiany tutaj. Najpierw przejrzyj osoby i limity, a potem kontynuuj. Nic nie zmieniono.',
+    'asking.refused.account':
+      'Konto bankowe nie jest już to samo. Wpisz tę osobę ponownie. Nic nie zmieniono.',
+    'asking.refused.already':
+      'Ktoś jest już zatwierdzony z tym adresem. Nic nie zmieniono.',
+    'asking.refused.nobody':
+      'Najpierw zatwierdź osobę. Nic nie zmieniono.',
+    'asking.refused.notAsShown':
+      'To już nie jest to, co Ci pokazano. Sprawdź ponownie. Nic nie zmieniono.',
+    'asking.refused.fileInApproval':
+      'Zatwierdzenie, które czeka lub z którym jeszcze nic nie zaksięgowano, zawiera plik z tej odpowiedzi. Tekst i pliki zostają, dopóki to zatwierdzenie nie zostanie wykorzystane lub nie straci ważności. Nic nie zmieniono.',
+    'asking.refused.notEntered':
+      'Tę osobę w międzyczasie zatwierdzono lub odrzucono albo wpisano ją ponad dzień temu. W razie potrzeby wpisz ją ponownie. Nic nie zmieniono.',
+    'asking.refused.party':
+      'Ten klient lub dostawca nie jest już ten sam. Wpisz tę osobę ponownie. Nic nie zmieniono.',
+    'asking.refused.gone':
+      'Tę osobę w międzyczasie usunięto. Nic nie zmieniono.',
+    'asking.refused.tooMany':
+      'Zbyt wiele osób jest wpisanych i jeszcze niezatwierdzonych. Najpierw je zatwierdź lub odrzuć. Nic nie zmieniono.',
     'device.changes':
       'Zmiany czekające na klucz dostępu',
     'passkeys.what.sgIdentifiers':

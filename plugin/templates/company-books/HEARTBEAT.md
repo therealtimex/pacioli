@@ -38,4 +38,6 @@ Answer `HEARTBEAT_OK`.
 
 - approve or post anything;
 - send anything outside;
+- take a question's message (`take_question_message`) or record anything as sent;
+- write back to somebody who answered: only keep the answer (`record_question_reply`) and tell the Human;
 - touch another company's books or key.

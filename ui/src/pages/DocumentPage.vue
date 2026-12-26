@@ -53,6 +53,7 @@ import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
 import { printHasResults, printState } from '../lib/printState';
+import AnswersBeside from '../components/AnswersBeside.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
@@ -750,6 +751,13 @@ const printing = printState();
           v-if="links"
           :links="links"
           :schema-name="d.schemaName"
+        />
+
+        <!-- Issue 310: after the posting the entry may be wrong. -->
+        <AnswersBeside
+          v-if="d.answersBeside"
+          :beside="d.answersBeside"
+          decided
         />
 
         <Alert

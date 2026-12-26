@@ -49,6 +49,7 @@ const LISTED: [why: string, names: string[]][] = [
     [
       'agent-tools/agentKeyAlways.ts memory',
       'agent-tools/approvalPages.ts running',
+      'agent-tools/asking/note.ts memory',
       'agent-tools/companyContext.ts openCompanies openCompanyList',
       'agent-tools/companyCopy.ts memory',
       'agent-tools/einvoice/registry.ts installed',

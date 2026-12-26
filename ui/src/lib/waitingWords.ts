@@ -118,6 +118,11 @@ export const OTHER_ROUTES: Record<string, string> = {
   'books-check/on': 'recordOn',
   'books-check/off': 'recordOff',
   'books-check/again': 'recordAgain',
+  'asking/approve': 'askPerson',
+  'asking/limits': 'askLimits',
+  'asking/start': 'askStart',
+  'asking/go-on': 'askGoOn',
+  'asking/settle': 'askSettle',
 };
 
 /** An action without its values: "Related party set". */
@@ -205,6 +210,14 @@ export function actInWords(
         all: !coupons,
       };
     }
+    case 'settle_ask_message':
+      // Issue 310: only "it wasn't sent" waits.
+      return said(
+        t('passkeys.act.askSettle', {
+          number: String(d.number),
+          person: String(d.person),
+        })
+      );
     case 'set_agent_key_always':
       // What it means, for whoever has to decide it.
       return said(

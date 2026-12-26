@@ -9,6 +9,7 @@ import * as agentAccess from './agentAccess';
 import * as agentTools from './agentTools';
 import * as approvalRules from './approvalRules';
 import * as approvals from './approvals';
+import * as asking from './asking';
 import * as cardClearing from './cardClearing';
 import * as cashiers from './cashiers';
 import * as einvoice from './einvoice';
@@ -42,6 +43,8 @@ export function registerRoutes(router: Router) {
   // Issue 360: and for "passkeys".
   passkeys.register(router);
   approvals.register(router);
+  // Issue 310: whom the agent may ask about a transaction.
+  asking.register(router);
   companies.register(router);
   till.register(router);
   cashiers.register(router);
