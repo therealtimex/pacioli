@@ -17218,12 +17218,15 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     String(c.props.class ?? '').includes('cell-none')
   );
   await bp.clickWhere('data-figure', 'actual');
+  await answered();
   await bp.clickWhere('data-ytd', '1');
+  await answered();
   await bp.push(
     `/budgets?budget=${encodeURIComponent(
       'R38 Plan'
     )}&fromPeriod=2026-11&toPeriod=2026-11`
   );
+  await answered();
   const oneMonth =
     monthCells().length > 0 &&
     monthCells().every(
@@ -19195,6 +19198,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
   };
   const before = childDec();
   await bPage.clickWhere('data-ytd', '1');
+  await answered();
   t.deepEqual(
     [
       rowsShown,
@@ -19223,9 +19227,11 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
     'R51 Plan'
   )}&account=${encodeURIComponent('R51 Old Group')}`;
   await bPage.push(plainAddress);
+  await answered();
   const plainDec = childDec();
   calls.splice(0);
   await bPage.push(`${plainAddress}&cumulative=1`);
+  await answered();
   t.deepEqual(
     [
       plainDec,
