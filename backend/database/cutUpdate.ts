@@ -11,11 +11,13 @@
  * - The table is gone: the new one is whole as the update read the table,
  *   since it is filled in a transaction of its own before the old one is
  *   dropped. It gets the name.
- * - Both are there, and the leftover has nothing that the table lacks: it was
- *   cut off before the drop. The next update may delete it, as ever.
+ * - Both are there, and every row of the leftover is in the table just so: it
+ *   was cut off before the drop. The leftover is dropped at that opening. If it
+ *   stayed, it would look like a loss once the last of its rows is deleted.
  * - The same, but the owner went back to an older version, which left it there
  *   and changed or deleted rows. The table has a row that was made at the same
  *   moment as the leftover's of that name: one that was made empty has none.
+ *   The leftover stays, and the next update may delete it, as ever.
  * - Both are there, no such row, and the leftover has something that the table
  *   lacks: the file was opened after the loss. Nobody but the owner knows what
  *   was entered since, so the file isn't opened.
@@ -93,16 +95,18 @@ function leftIn(db: Database): { table: string; isThere: boolean }[] {
 }
 
 /**
- * How many of the leftover's rows the table doesn't have just so; none where
- * the table is the one that the leftover was filled from.
+ * How many of the leftover's rows the table doesn't have just so, whether the
+ * table is the one that the leftover was filled from (`goesOn`), and whether
+ * it has all of the leftover, columns too (`hasAll`).
  */
-function onlyLeft(db: Database, table: string): number {
+function compared(db: Database, table: string) {
   const columns = (name: string) =>
     (db.pragma(`table_info(${quoted(name)})`) as { name: string }[]).map((c) =>
       quoted(c.name)
     );
   const has = new Set(columns(table));
-  const shared = columns(`__${table}`).filter((c) => has.has(c));
+  const left = columns(`__${table}`);
+  const shared = left.filter((c) => has.has(c));
   // A line has no time, but a name at random, and its document.
   const same = ['name', 'created', 'parent']
     .map(quoted)
@@ -116,9 +120,8 @@ function onlyLeft(db: Database, table: string): number {
         )} t on ${same.map((c) => `l.${c} = t.${c}`).join(' and ')} limit 1`
       )
       .get();
-  if (goesOn) return 0;
   const both = shared.join(', ');
-  return db
+  const missing = db
     .prepare(
       `select count(*) from (select ${both} from ${quoted(
         `__${table}`
@@ -126,6 +129,11 @@ function onlyLeft(db: Database, table: string): number {
     )
     .pluck()
     .get() as number;
+  return {
+    missing,
+    goesOn: !!goesOn,
+    hasAll: !missing && shared.length === left.length,
+  };
 }
 
 function backupWith(file: string, table: string): CutUpdateError['backup'] {
@@ -153,32 +161,57 @@ function backupWith(file: string, table: string): CutUpdateError['backup'] {
   return null;
 }
 
-function look(file: string, takesBack: boolean): TakenBack[] {
+/** `tell` is given where the file may be changed. */
+function look(file: string, tell?: (words: string) => void): TakenBack[] {
   if (!file || file === ':memory:' || !fs.existsSync(file)) return [];
   const db = new BetterSQLite3(file, { fileMustExist: true, timeout: 5000 });
   try {
-    const left = leftIn(db);
-    for (const { table, isThere } of left) {
-      const missing = isThere ? onlyLeft(db, table) : 0;
-      if (missing)
-        throw new CutUpdateError(
-          file,
-          table,
-          countOf(db, table),
-          missing,
-          backupWith(file, table)
-        );
+    if (!leftIn(db).length) return [];
+    const judge = () => {
+      // Read again: here nobody else writes any more.
+      const left = leftIn(db).map((l) => ({
+        ...l,
+        ...(l.isThere ? compared(db, l.table) : null),
+      }));
+      for (const { table, missing, goesOn } of left)
+        if (missing && !goesOn)
+          throw new CutUpdateError(
+            file,
+            table,
+            countOf(db, table),
+            missing,
+            backupWith(file, table)
+          );
+      return left;
+    };
+    if (!tell) {
+      judge();
+      return [];
     }
-    const gone = left.filter((l) => !l.isThere).map(({ table }) => table);
-    if (!gone.length || !takesBack) return [];
-    return db.transaction(() =>
-      gone.map((table) => {
-        db.exec(
-          `alter table ${quoted(`__${table}`)} rename to ${quoted(table)}`
-        );
-        return { table, rows: countOf(db, table) };
-      })
-    )();
+    const said: string[] = [];
+    const takenBack = db
+      .transaction(() =>
+        judge().flatMap(({ table, isThere, hasAll, missing = 0 }) => {
+          const leftover = `__${table}`;
+          if (!isThere) {
+            db.exec(
+              `alter table ${quoted(leftover)} rename to ${quoted(table)}`
+            );
+            return [{ table, rows: countOf(db, table) }];
+          }
+          const rows = countOf(db, leftover);
+          if (hasAll) db.exec(`drop table ${quoted(leftover)}`);
+          said.push(
+            hasAll
+              ? `the leftover table ${leftover} is deleted: all of its ${rows} rows are in ${table}`
+              : `the leftover table ${leftover} stays: ${missing} of its ${rows} rows aren't in ${table} just so, which went on after it`
+          );
+          return [];
+        })
+      )
+      .immediate();
+    said.forEach(tell);
+    return takenBack;
   } catch (error) {
     // Not a company file: opening it says so.
     if ((error as { code?: string }).code === 'SQLITE_NOTADB') return [];
@@ -190,13 +223,17 @@ function look(file: string, takesBack: boolean): TakenBack[] {
 
 /** Throws CutUpdateError when rows of `file` are lost; reads only. */
 export function refuseCutUpdate(file: string): void {
-  look(file, false);
+  look(file);
 }
 
 /**
  * Before the file is connected: gives the tables that an update left without
- * their name back, and says which. Throws as refuseCutUpdate.
+ * their name back, and says which. Deletes a leftover of which the table has
+ * every row, and says that in the log. Throws as refuseCutUpdate.
  */
-export function takeBackCutTables(file: string): TakenBack[] {
-  return look(file, true);
+export function takeBackCutTables(
+  file: string,
+  tell: (words: string) => void = () => undefined
+): TakenBack[] {
+  return look(file, tell);
 }

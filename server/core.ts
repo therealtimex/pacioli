@@ -319,7 +319,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // connecting migrates the file and may back it up.
   refuseWhatIfFile(dbPath);
   refuseNewerFile(dbPath);
-  const takenBack = takeBackCutTables(dbPath);
+  const takenBack = takeBackCutTables(dbPath, (words) =>
+    console.warn(`[pacioli] an update of ${dbPath} was cut off: ${words}`)
+  );
   for (const { table, rows } of takenBack)
     console.warn(
       `[pacioli] an update of ${dbPath} was cut off: its table ${table} is taken back, with ${rows} rows`
