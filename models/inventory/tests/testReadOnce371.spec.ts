@@ -113,6 +113,8 @@ test('every method that writes is counted', (t) => {
     'constructor schemaMap fieldMap isConnected',
     'createNewDatabase connectToDatabase init translateSchemaMap purgeCache',
     'close savepoint releaseSavepoint readWhatIfMarker writesTo overwriteFreed',
+    // Issue 310: what freed pages and the write-ahead log keep, no row.
+    'emptyWriteAheadLog',
     'get getAll getAllRaw getSingleValues count exists getLastInserted',
     'getTopExpenses getTotalOutstanding getCashflow getIncomeAndExpenses',
     'getTotalCreditAndDebit getStockQuantity getReturnBalanceItemsQty',
