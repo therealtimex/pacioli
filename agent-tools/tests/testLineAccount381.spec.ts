@@ -338,7 +338,7 @@ test('381: a bill in dollars', async (t) => {
   });
   const d = await c.bill({
     party: 'Seller',
-    payableAccount: '331',
+    payableAccount: c.acc('331'),
     exchangeRate: '25000',
     items: [line({ account: '2111', rate: '1000', tax: TSCD })],
   });
