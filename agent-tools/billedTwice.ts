@@ -10,9 +10,9 @@
  * the period's when it has an item of the recurring sale and is dated from the
  * period's day until the next one's, or says it was delivered since the
  * period before. In Vietnam, for the one period between whose days the 8 % rate
- * ended, so does a sale at 8 % dated since the period before and up to the
- * rate's last day: whoever delivered by then dates the sale then, too. It may
- * be another sale all the same, so this only asks to look. Read live, for display only: not in contentHash, the snapshot or the
+ * ended, so does a sale at 8 % dated since the period before: whoever
+ * delivered by the last day often dates the sale then, too. It may be another
+ * sale all the same, so this only asks to look. Read live, for display only: not in contentHash, the snapshot or the
  * signature, and it refuses nothing.
  */
 import type { Fyo } from 'fyo';
@@ -66,6 +66,36 @@ const REJECT_ONE: HouseholdWords = {
   vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ duyệt hóa đơn đúng. Hãy từ chối hóa đơn còn lại rồi bảo agent của bạn bỏ bản nháp đó.',
   pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, zatwierdź tylko właściwą. Drugą odrzuć i poproś agenta o usunięcie jej szkicu.',
 };
+/** On the draft itself, where nothing can be rejected. */
+const DISCARD_THIS: HouseholdWords = {
+  en: 'If both are for the same delivery or service, ask your agent to discard this draft.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy bảo agent của bạn bỏ bản nháp này.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, poproś agenta o usunięcie tego szkicu.',
+};
+/** As DISCARD_THIS, when the other is a draft too. */
+const DISCARD_ONE: HouseholdWords = {
+  en: 'If both are for the same delivery or service, only one may stay: ask your agent to discard the draft that is too much.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ được giữ một: hãy bảo agent của bạn bỏ bản nháp bị thừa.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, może zostać tylko jedna: poproś agenta o usunięcie zbędnego szkicu.',
+};
+/** Its request waits: a draft in one can’t be discarded. */
+const REQUEST_FIRST: HouseholdWords = {
+  en: 'If both are for the same delivery or service, reject {request} first, then ask your agent to discard this draft.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, trước hết hãy từ chối yêu cầu {request}, rồi bảo agent của bạn bỏ bản nháp này.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, najpierw odrzuć prośbę {request}, a potem poproś agenta o usunięcie tego szkicu.',
+};
+/** As REQUEST_FIRST, when the other is a draft too. */
+const REQUEST_ONE: HouseholdWords = {
+  en: 'If both are for the same delivery or service, only one may stay. To discard this draft, reject {request} first, then ask your agent.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ được giữ một. Nếu bỏ bản nháp này, trước hết hãy từ chối yêu cầu {request}, rồi bảo agent của bạn bỏ.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, może zostać tylko jedna. Aby usunąć ten szkic, najpierw odrzuć prośbę {request}, a potem poproś o to agenta.',
+};
+/** Approved, not posted: only a new request, rejected, frees it (lapse.ts). */
+const APPROVED: HouseholdWords = {
+  en: 'This draft is already approved ({request}) and can post. If both are for the same delivery or service, ask your agent not to post it, and to send it to you once more so that you can reject it. Then the draft can be discarded.',
+  vi: 'Bản nháp này đã được duyệt ({request}) và có thể được ghi sổ. Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy bảo agent của bạn không ghi sổ và gửi lại yêu cầu để bạn từ chối. Sau đó mới bỏ được bản nháp.',
+  pl: 'Ten szkic jest już zatwierdzony ({request}) i może zostać zaksięgowany. Jeśli obie dotyczą tej samej dostawy lub usługi, poproś agenta, aby go nie księgował i przysłał ponowną prośbę do odrzucenia. Potem szkic można usunąć.',
+};
 /** Reject sends a whole batch back, so none of it can be approved alone. */
 const REJECT_BATCH: HouseholdWords = {
   en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
@@ -100,8 +130,8 @@ interface Period {
   /** The scheduled day before it, and the one after. */
   before: string;
   next: string;
-  /** The last day of the 8 % rate, when it ended since the day before. */
-  cutEnd: string | null;
+  /** The 8 % rate ended since the day before. */
+  cutEnded: boolean;
 }
 
 /** How far back and ahead a sale can be from its period: a year and more. */
@@ -140,7 +170,7 @@ async function periodOf(fyo: Fyo, run: Row): Promise<Period | null> {
     day: at,
     before: since,
     next,
-    cutEnd: cut?.ended && cut.through >= since ? cut.through : null,
+    cutEnded: Boolean(cut?.ended && cut.through >= since),
   };
 }
 
@@ -161,7 +191,7 @@ function sharedItems(run: Sale, hand: Sale, p: Period): string[] {
       hand.delivered.some((d) => d > p.before && d <= p.day)
       ? both
       : [];
-  return p.cutEnd && hand.date > p.before && hand.date <= p.cutEnd
+  return p.cutEnded && hand.date > p.before
     ? both.filter((x) => [...hand.items.get(x)!].some(isVatCutTemplate))
     : [];
 }
@@ -207,9 +237,25 @@ const runsOf = async (fyo: Fyo, filters: Record<string, unknown>) =>
     } as never,
   })) as Row[];
 
+const NO_REQUESTS = { requests: [] as string[], isPending: false };
+
+/** The requests that keep a draft from being discarded: pending ones first. */
+async function requestsOf(doc: Doc): Promise<typeof NO_REQUESTS> {
+  // In use only here: lapse.ts reads approvals.ts, which reads this file.
+  const { discardCovers } = await import('./lapse');
+  const covers = await discardCovers(doc.fyo, doc.schemaName, doc.name!);
+  const all = [...covers.approvals, ...covers.batches];
+  const pending = all.filter((x) => x.status === 'pending');
+  return {
+    requests: (pending.length ? pending : all).map((x) => x.id),
+    isPending: pending.length > 0,
+  };
+}
+
+/** `on`: where it is said, as only a request can be rejected. */
 export async function billedTwiceNote(
   doc: Doc,
-  inBatch = false
+  on: 'approval' | 'batch' | 'draft'
 ): Promise<BilledTwiceView | null> {
   if (
     doc.schemaName !== ModelNameEnum.SalesInvoice ||
@@ -286,6 +332,23 @@ export async function billedTwiceNote(
     ({ sale, items }) =>
       !sale.posted && items.some((x) => taxes(sale, x) !== taxes(mine, x))
   );
+  const isPosted = others.every((o) => o.posted);
+  const open = on === 'draft' ? await requestsOf(doc) : NO_REQUESTS;
+  const what =
+    on === 'batch'
+      ? REJECT_BATCH
+      : on === 'approval'
+      ? isPosted
+        ? REJECT_THIS
+        : REJECT_ONE
+      : !open.requests.length
+      ? isPosted
+        ? DISCARD_THIS
+        : DISCARD_ONE
+      : fillReturnWords(
+          !open.isPending ? APPROVED : isPosted ? REQUEST_FIRST : REQUEST_ONE,
+          { request: open.requests.join(', ') }
+        );
   return {
     recurring: Boolean(own),
     others,
@@ -301,18 +364,16 @@ export async function billedTwiceNote(
         })
       ),
       // A batch says what to do once, for all of it: the rate goes here.
-      ...(inBatch && isTwoRates ? [RIGHT_RATE] : []),
+      ...(on === 'batch' && isTwoRates ? [RIGHT_RATE] : []),
     ]),
-    todo: inBatch
-      ? REJECT_BATCH
-      : !others.every((o) => o.posted)
-      ? joinWords([REJECT_ONE, ...(isTwoRates ? [RIGHT_RATE] : [])])
-      : own
-      ? joinWords([
-          REJECT_THIS,
-          fillReturnWords(CLOSES, { period: others[0].period }),
-        ])
-      : REJECT_THIS,
+    todo: joinWords([
+      what,
+      ...(on !== 'batch' && !isPosted && isTwoRates ? [RIGHT_RATE] : []),
+      ...(on !== 'batch' && isPosted && own
+        ? [fillReturnWords(CLOSES, { period: others[0].period })]
+        : []),
+    ]),
+    ...(open.requests.length ? { requests: open.requests } : {}),
   };
 }
 
@@ -320,6 +381,6 @@ export async function billedTwiceNote(
 export async function billedTwiceField(
   doc: Doc
 ): Promise<{ billedTwice?: BilledTwiceView }> {
-  const note = await billedTwiceNote(doc);
+  const note = await billedTwiceNote(doc, 'draft');
   return note ? { billedTwice: note } : {};
 }

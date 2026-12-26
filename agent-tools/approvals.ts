@@ -2067,7 +2067,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
-    if (open && a.action === 'submit') twice = await billedTwiceNote(doc);
+    if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')

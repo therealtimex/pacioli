@@ -9,7 +9,7 @@ import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   text: string;
-  /** The documents the sentence may name. */
+  /** The documents the sentence may name; a request: AgentApproval. */
   documents: { schemaName: string; name: string }[];
 }>();
 const parts = computed(() => {
@@ -40,10 +40,14 @@ const parts = computed(() => {
     ><template v-for="(p, k) in parts" :key="k"
       ><router-link
         v-if="p.schemaName"
-        :to="{
-          name: 'document',
-          params: { schemaName: p.schemaName, name: p.text },
-        }"
+        :to="
+          p.schemaName === 'AgentApproval'
+            ? { name: 'detail', params: { id: p.text } }
+            : {
+                name: 'document',
+                params: { schemaName: p.schemaName, name: p.text },
+              }
+        "
         class="link whitespace-nowrap"
         >{{ p.text }}</router-link
       ><WholeText v-else :text="p.text" /></template

@@ -25,11 +25,12 @@ const rows = computed(() =>
 );
 const text = (n: BilledTwice) =>
   n.name ? `${n.name}. ${said(n.words)}` : `${said(n.words)} ${said(n.todo)}`;
-const documents = (n: BilledTwice) =>
-  [...(n.name ? [n.name] : []), ...n.others.map((o) => o.name)].map((name) => ({
-    schemaName: 'SalesInvoice',
-    name,
-  }));
+const documents = (n: BilledTwice) => [
+  ...[...(n.name ? [n.name] : []), ...n.others.map((o) => o.name)].map(
+    (name) => ({ schemaName: 'SalesInvoice', name })
+  ),
+  ...(n.requests ?? []).map((name) => ({ schemaName: 'AgentApproval', name })),
+];
 </script>
 
 <template>

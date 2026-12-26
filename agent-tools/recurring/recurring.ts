@@ -680,7 +680,7 @@ export async function draftPeriod(
     const inCost = await vatInCostNote(drafted);
     // Its steps with it: this answer is where the agent gets them.
     const onSale = await vatOnDirectSaleNote(drafted);
-    const twice = await billedTwiceNote(drafted);
+    const twice = await billedTwiceNote(drafted, 'draft');
     const notes = [
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
       // Issue 287: VAT on 133, or a bill that leaves something on 3389 or has

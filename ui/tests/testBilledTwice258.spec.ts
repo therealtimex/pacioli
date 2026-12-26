@@ -23,9 +23,9 @@ async function shown(notes: BilledTwice[]) {
     props: ['to'],
     setup(props: Record<string, unknown>, { slots }) {
       const { params } = props.to as {
-        params: { schemaName: string; name: string };
+        params: { schemaName?: string; name?: string; id?: string };
       };
-      links.push(`${params.schemaName}/${params.name}`);
+      links.push(params.id ?? `${params.schemaName!}/${params.name!}`);
       return () => h('a', slots.default?.());
     },
   });
@@ -60,6 +60,18 @@ test('billed twice: the words whole, the other sale as a link', async (t) => {
   const { links, text } = await shown([note]);
   t.equal(text, `${TITLE} ${words} Do this.`);
   t.deepEqual(links, ['SalesInvoice/SINV-1003']);
+});
+
+test('billed twice: on a draft, its request is a link', async (t) => {
+  const { links, text } = await shown([
+    {
+      ...note,
+      todo: { ...note.todo, en: 'Reject APR-0003 first.' },
+      requests: ['APR-0003'],
+    },
+  ]);
+  t.equal(text, `${TITLE} ${words} Reject APR-0003 first.`);
+  t.deepEqual(links, ['SalesInvoice/SINV-1003', 'APR-0003']);
 });
 
 test('billed twice: a batch, what to do first and once', async (t) => {

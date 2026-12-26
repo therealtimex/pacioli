@@ -177,7 +177,7 @@ test('January billed by hand at 8 %, then drafted again at 10 %', async (t) => {
   );
   t.equal(
     `${String(said.words.en)} ${String(said.todo.en)}`,
-    `This may bill ${CUSTOMER} twice. It is the recurring sale for 2027-01-01, and ${hand} of 2027-01-05 (already posted) has Thuê bàn too. If both are for the same delivery or service, reject this one and have your agent discard the draft. The recurring sale for 2027-01-01 then counts as done.`
+    `This may bill ${CUSTOMER} twice. It is the recurring sale for 2027-01-01, and ${hand} of 2027-01-05 (already posted) has Thuê bàn too. If both are for the same delivery or service, ask your agent to discard this draft. The recurring sale for 2027-01-01 then counts as done.`
   );
   for (const lang of ['en', 'vi', 'pl']) {
     t.ok(said.words[lang].includes(hand), `${lang}: names it`);
@@ -190,7 +190,31 @@ test('January billed by hand at 8 %, then drafted again at 10 %', async (t) => {
     schemaName: 'SalesInvoice',
     name: jan.name,
   });
-  t.deepEqual(req.approval.billedTwice, said, 'so does its approval');
+  t.deepEqual(
+    { ...req.approval.billedTwice, todo: undefined },
+    { ...said, todo: undefined },
+    'so does its approval'
+  );
+  t.match(
+    req.approval.billedTwice.todo.en,
+    /, reject this one and have your agent discard the draft\. The recurring sale for 2027-01-01 then counts as done\.$/,
+    'where it can be rejected'
+  );
+  const waiting = await note(jan.name);
+  t.deepEqual(
+    waiting.requests,
+    [req.approval.id],
+    'the draft names its request'
+  );
+  t.match(
+    waiting.todo.en,
+    new RegExp(
+      `, reject ${String(
+        req.approval.id
+      )} first, then ask your agent to discard this draft\\. `
+    ),
+    'to be rejected first'
+  );
   t.equal(req.approval.contentHash, before, 'the hash is the draft’s');
   t.notOk(
     JSON.stringify(req.approval.snapshot).includes('billedTwice'),
@@ -237,7 +261,7 @@ test('two drafts: each names the other, and so does a batch', async (t) => {
   );
   t.equal(
     `${String(ofHand.words.en)} ${String(ofHand.todo.en)}`,
-    `This may bill ${CUSTOMER} twice. ${run} (still a draft), the recurring sale for 2027-01-01, has Bảo trì too. If both are for the same delivery or service, approve only the right one. Reject the other and have your agent discard its draft.`
+    `This may bill ${CUSTOMER} twice. ${run} (still a draft), the recurring sale for 2027-01-01, has Bảo trì too. If both are for the same delivery or service, only one may stay: ask your agent to discard the draft that is too much.`
   );
   const batch = await write('request_batch_approval', {
     documents: [run, hand].map((name) => ({
@@ -321,13 +345,19 @@ test('the last period at 8 %: a sale dated by its last day is named', async (t) 
     [hand],
     'January names the one at 8 %, not one at 10 %'
   );
-  t.match(said.todo.en, /The right one has the VAT rate/, 'which is right');
+  t.match(
+    said.todo.en,
+    /too much\. The right one has the VAT rate/,
+    'which is right'
+  );
   t.equal(await note(feb.name), undefined, 'February: nothing');
   t.deepEqual(
     (await note(hand)).others.map((o: Any) => o.period),
     ['2026-12-01', '2027-01-01'],
     'the one by hand can be December’s or January’s'
   );
+  const older = await byHand('2026-11-20', [line('Thuê bàn', 'VAT-8-OUT')], of);
+  t.equal(await note(older), undefined, 'one from November: nothing');
   t.deepEqual(
     (await note(usual)).others.map((o: Any) => o.period),
     ['2026-12-01'],
@@ -342,6 +372,29 @@ test('the last period at 8 %: a sale dated by its last day is named', async (t) 
       !/The right one has/.test(inBatch.todo.en),
     'in a batch the rate stands with the sale'
   );
+  t.end();
+});
+
+test('a period in the middle of January', async (t) => {
+  await write('create_party', { name: 'Khách Giữa Tháng', role: 'Customer' });
+  const of = { party: 'Khách Giữa Tháng' };
+  await recurring('Thuê giữa tháng', 'Thuê bàn', 'VAT-10-OUT', {
+    body: { ...of, items: [line('Thuê bàn', 'VAT-10-OUT')] },
+    startDate: '2026-12-15',
+    dayOfMonth: 15,
+  });
+  const runs = (await due('Thuê giữa tháng', '2027-02-15')).drafted as Any[];
+  const hand = await byHand('2027-01-05', [line('Thuê bàn', 'VAT-8-OUT')], {
+    ...of,
+    deliveredOn: '2026-12-31',
+  });
+  t.deepEqual(
+    (await note(hand)).others.map((o: Any) => [o.name, o.period]),
+    runs.slice(0, 2).map((r) => [r.name, r.period]),
+    'at 8 % between the two days: named for both, not for February'
+  );
+  t.equal((await note(runs[1].name)).others[0].name, hand, 'and on January’s');
+  t.equal(await note(runs[2].name), undefined, 'nothing on February’s');
   t.end();
 });
 
@@ -364,6 +417,32 @@ test('on the period’s own day, and once the other is cancelled', async (t) => 
   t.equal((await note(july.name)).others[0].name, last, 'the last period too');
   await post(same);
   t.ok((await note(june.name)).others[0].posted, 'posted');
+  const ofJuly = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: july.name,
+  });
+  t.match(
+    ofJuly.approval.billedTwice.todo.en,
+    /approve only the right one\. Reject the other/,
+    'an approval beside another draft'
+  );
+  t.match(
+    (await note(july.name)).todo.en,
+    new RegExp(
+      `To discard this draft, reject ${String(ofJuly.approval.id)} first`
+    ),
+    'and its draft'
+  );
+  await decide(ofJuly.approval.id, 'approve');
+  t.match(
+    (await note(july.name)).todo.en,
+    new RegExp(
+      `already approved \\(${String(
+        ofJuly.approval.id
+      )}\\) and can post\\..*not to post it`
+    ),
+    'approved and not posted yet'
+  );
   const { approval } = await write('request_approval', {
     schemaName: 'SalesInvoice',
     name: same,
