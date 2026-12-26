@@ -2651,7 +2651,7 @@ export default language({
     'oldBooks.first':
       'Pokaż tylko pierwsze {n}',
     'oldBooks.notKept':
-      'Tu są tylko największe zapisy: {kept}. Różni się jeszcze {n}. Aby je zobaczyć, poproś agenta o porównanie krótszego okresu, np. miesiąca.',
+      'Tu są tylko największe zapisy: {kept}. Różni się jeszcze {n}. Aby je zobaczyć, przekaż agentowi stare zestawienie z krótszego okresu, np. miesiąca, i poproś o jego porównanie.',
     'oldBooks.notThisFile':
       'Żaden dowód z tego pliku nie jest znany z importu. Jeśli dziennik był importowany, to zapewne nie jest ten sam plik i lista poniżej nie pokazuje, czego brakuje. Przekaż agentowi plik, który został zaimportowany.',
     'oldBooks.sameFigures':

@@ -2479,7 +2479,7 @@ export default language({
     'oldBooks.first':
       'Show the first {n} only',
     'oldBooks.notKept':
-      'Only the {kept} largest entries are kept here. {n} more differ. To see them, have your agent compare a shorter period, such as one month.',
+      'Only the {kept} largest entries are kept here. {n} more differ. To see them, give your agent the old trial balance of a shorter period, such as one month, and have it compare that.',
     'oldBooks.notThisFile':
       'No voucher in this file is known from an import. If you imported the journal, this is probably not the same file, and the list below then doesn’t show what is missing. Give your agent the file that was imported.',
     'oldBooks.sameFigures':

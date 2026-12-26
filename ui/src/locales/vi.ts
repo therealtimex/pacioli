@@ -2407,7 +2407,7 @@ export default language({
     'oldBooks.first':
       'Chỉ xem {n} mục đầu',
     'oldBooks.notKept':
-      'Ở đây chỉ giữ {kept} bút toán lớn nhất. Còn {n} bút toán khác nhau nữa. Để xem, hãy nhờ agent của bạn đối chiếu một kỳ ngắn hơn, ví dụ một tháng.',
+      'Ở đây chỉ giữ {kept} bút toán lớn nhất. Còn {n} bút toán khác nhau nữa. Để xem, hãy đưa cho agent của bạn bảng cân đối cũ của một kỳ ngắn hơn, ví dụ một tháng, và nhờ đối chiếu kỳ đó.',
     'oldBooks.notThisFile':
       'Không có chứng từ nào trong tệp này khớp với lần nhập trước. Nếu bạn đã nhập nhật ký, có lẽ đây không phải là tệp đó, và danh sách dưới đây không cho biết điều gì còn thiếu. Hãy đưa cho agent của bạn đúng tệp đã nhập.',
     'oldBooks.sameFigures':

@@ -549,7 +549,10 @@ test('309: long lists can be opened', async (t) => {
   }
   const left = page.text('old-books-not-kept');
   t.ok(left.includes('150 largest') && left.includes('40 more differ'), left);
-  t.ok(left.includes('a shorter period'), 'and how to see those');
+  t.ok(
+    left.includes('the old trial balance of a shorter period'),
+    'and how to see those'
+  );
   page.unmount();
   t.end();
 });
