@@ -7857,11 +7857,11 @@ export default language({
     'asking.answers.checkSender':
       'Nie przyszła z zatwierdzonego adresu; adresat wiadomości: {name}. Zanim ją przypiszesz, upewnij się inną drogą, że napisała ją ta osoba.',
     'asking.answers.youMatched':
-      'Odpowiedź przypisano do wiadomości na Twoje polecenie; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
+      'To Ty przypisujesz ją do wiadomości; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
     'asking.answers.untie':
       'Nie należy tam',
     'asking.answers.untieWhat':
-      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Jeśli coś przy niej zatwierdzono, zatwierdzenie zostaje, ale agent musi Cię zapytać, zanim zaksięguje.',
+      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Jeśli coś przy niej zatwierdzono, zatwierdzenie zostaje, ale agent musi Cię zapytać, zanim zaksięguje. To, co już zaksięgowano, zostaje: sprawdź, czy nadal jest prawidłowe.',
     'asking.answers.untieYes':
       'Cofnij przypisanie',
     'asking.answers.untieNo':
