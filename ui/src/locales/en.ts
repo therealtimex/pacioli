@@ -2317,6 +2317,40 @@ export default language({
       'Moved from other software? Ask your agent to compare your old trial balance with the opening balances here.',
     'oldBooks.meta':
       'Opening balances on {day}. Compared {when} by {who}',
+    'oldBooks.metaPeriod':
+      '{from} to {day}. Compared {when} by {who}',
+    'oldBooks.summaryPeriod.MATCHES':
+      'The accounts match the file {file} from {from} to {day}: opening, debit, credit and closing, compared on {compared}.',
+    'oldBooks.summaryPeriod.MATCHES_APART_FROM_ROUNDING':
+      'The accounts match the file {file} from {from} to {day}, compared on {compared}. Imports rounded the amounts below; that explains all of the difference.',
+    'oldBooks.summaryPeriod.DOES_NOT_MATCH':
+      'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. Pacioli doesn’t know the cause of a difference; look at each one with your accountant.',
+    'oldBooks.col.figure':
+      'Figure',
+    'oldBooks.figure.opening':
+      'Opening',
+    'oldBooks.figure.debit':
+      'Debit',
+    'oldBooks.figure.credit':
+      'Credit',
+    'oldBooks.figure.closing':
+      'Closing',
+    'oldBooks.bothMore':
+      'Its balances agree. Debit and credit are both {amount} higher in Pacioli',
+    'oldBooks.bothLess':
+      'Its balances agree. Debit and credit are both {amount} higher in the old books',
+    'oldBooks.note.balancesAgree':
+      'All opening and closing balances agree. Only debit and credit differ. An entry corrected by an opposite one can do that, or accounts that one of the books closes to 911 more often.',
+    'oldBooks.note.draftEntries':
+      'Journal entries of these days that were still drafts when this was compared, so they aren’t in it: {names}',
+    'oldBooks.note.bothSides.opening':
+      '{code}, opening: the old books have {debit} debit and {credit} credit. Pacioli has only the difference between them, not that split.',
+    'oldBooks.note.bothSides.closing':
+      '{code}, closing: the old books have {debit} debit and {credit} credit. Pacioli has only the difference between them, not that split.',
+    'oldBooks.fileMovements':
+      'Movements: debit {debit}, credit {credit}',
+    'oldBooks.refused.NOTHING_POSTED':
+      'Nothing is posted up to that day. Imported entries are drafts until they are approved.',
     'oldBooks.outcome.MATCHES':
       'The accounts match',
     'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':

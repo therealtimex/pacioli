@@ -4,6 +4,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import {
   OLD_BOOKS_DIFFERS,
   OLD_BOOKS_MATCHES,
+  OLD_BOOKS_PERIOD,
   OLD_BOOKS_ROUNDED,
   oldBooksOf,
 } from '../sample/oldBooks';
@@ -38,7 +39,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'OldBooksSection.vue',
   about:
-    'Under the trial balance (issue 309): the comparisons of the old software’s trial balance with the opening balances in Pacioli. Each has its file, day and result, says when the books have changed since, and has its own Compare again. The newest is open, with the differences and, beside every result, what it doesn’t show. The agent gives the file; nothing here corrects anything. Here the read is answered from sample data.',
+    'Under the trial balance (issue 309): the comparisons of the old software’s trial balance with the opening balances in Pacioli, or of a period with the same days there (opening, debit, credit and closing of each account). Each has its file, day and result, says when the books have changed since, and has its own Compare again. The newest is open, with the differences and, beside every result, what it doesn’t show. The agent gives the file; nothing here corrects anything. Here the read is answered from sample data.',
   states: [
     {
       id: 'default',
@@ -84,6 +85,24 @@ export default defineEntry({
       alone: true,
       render: section(
         { oldBooks: oldBooksOf(OLD_BOOKS_DIFFERS, OLD_BOOKS_MATCHES) },
+        { lang: 'pl' }
+      ),
+    },
+    {
+      id: 'period',
+      kind: 'other',
+      label: 'A month: a row for each figure that differs, drafts named',
+      render: section({
+        oldBooks: oldBooksOf(OLD_BOOKS_PERIOD, OLD_BOOKS_MATCHES),
+      }),
+    },
+    {
+      id: 'period-pl',
+      kind: 'long',
+      label: 'The month in Polish',
+      alone: true,
+      render: section(
+        { oldBooks: oldBooksOf(OLD_BOOKS_PERIOD, OLD_BOOKS_MATCHES) },
         { lang: 'pl' }
       ),
     },

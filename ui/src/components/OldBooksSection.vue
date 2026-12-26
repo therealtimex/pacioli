@@ -16,9 +16,11 @@ import {
   againRefusedKey,
   NOT_PROVEN,
   problemWords,
+  rowsOf,
   SHOWN,
   type OldBooks,
   type OldBooksHead,
+  type OldBooksRow,
 } from '../lib/oldBooks';
 import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
@@ -110,22 +112,51 @@ async function again(x: OldBooksHead) {
   }
 }
 
-const summary = computed(() =>
-  c.value
-    ? t(`oldBooks.summary.${c.value.outcome}`, {
-        file: c.value.file.name,
-        day: day(c.value.day),
-        compared: zonedDay(c.value.comparedAt),
-      })
-    : ''
-);
+const summary = computed(() => {
+  const x = c.value;
+  if (!x) return '';
+  const words = {
+    file: x.file.name,
+    day: day(x.day),
+    compared: zonedDay(x.comparedAt),
+  };
+  if (x.kind === 'opening') return t(`oldBooks.summary.${x.outcome}`, words);
+  return t(`oldBooks.summaryPeriod.${x.outcome}`, {
+    ...words,
+    from: day(x.fromDate),
+  });
+});
+const meta = (x: OldBooksHead) => {
+  const words = {
+    day: day(x.day),
+    when: when(x.comparedAt),
+    who: x.comparedBy,
+  };
+  return x.fromDate
+    ? t('oldBooks.metaPeriod', { ...words, from: day(x.fromDate) })
+    : t('oldBooks.meta', words);
+};
 /** What else a person has to know to read the result. */
 const notes = computed(() => {
   const x = c.value;
   if (!x) return [];
   const out: string[] = [];
   if (x.columnsReversed) out.push(t('oldBooks.note.reversed'));
-  if (x.notClosed.length)
+  if (x.kind === 'period') {
+    if (x.outcome === 'DOES_NOT_MATCH' && x.balancesAgree)
+      out.push(t('oldBooks.note.balancesAgree'));
+    const { count, names } = x.draftEntries;
+    if (count)
+      out.push(
+        [
+          t('oldBooks.note.draftEntries', { names: names.join(', ') }),
+          ...(count > names.length
+            ? [t('oldBooks.more', { n: count - names.length })]
+            : []),
+        ].join('. ')
+      );
+  }
+  if (x.kind === 'opening' && x.notClosed.length)
     out.push(t('oldBooks.note.notClosed', { codes: x.notClosed.join(', ') }));
   if (x.openingDrafts.length)
     out.push(t('oldBooks.note.drafts', { names: x.openingDrafts.join(', ') }));
@@ -133,11 +164,11 @@ const notes = computed(() => {
     out.push(
       t('oldBooks.note.before', {
         n: x.postedBefore.rows,
-        day: day(x.day),
+        day: day(x.fromDate ?? x.day),
         first: day(x.postedBefore.first),
       })
     );
-  if (x.lastYearsResultMoved)
+  if (x.kind === 'opening' && x.lastYearsResultMoved)
     out.push(
       t('oldBooks.note.yearResult', { amount: drcr(x.lastYearsResultMoved) })
     );
@@ -153,7 +184,7 @@ const notes = computed(() => {
     );
   for (const b of x.bothSides)
     out.push(
-      t('oldBooks.note.bothSides', {
+      t(`oldBooks.note.bothSides${'at' in b ? `.${b.at}` : ''}`, {
         code: b.code,
         debit: amt(b.debit),
         credit: amt(b.credit),
@@ -177,19 +208,29 @@ const notes = computed(() => {
       t('oldBooks.note.foreignNot', { code: f.code, currency: f.currency })
     );
   if (x.fileRounding.length) out.push(t('oldBooks.note.fileRounding'));
-  if (!x.isYearStart) out.push(t('oldBooks.note.midYear'));
+  if (x.kind === 'opening' && !x.isYearStart) out.push(t('oldBooks.note.midYear'));
   return out;
 });
 const tables = computed(() =>
   c.value
     ? ([
-        ['differences', c.value.differences],
-        ['rounded', c.value.rounded],
+        ['differences', rowsOf(c.value, 'differences')],
+        ['rounded', rowsOf(c.value, 'rounded')],
       ] as const).filter(([, lines]) => lines.length)
     : []
 );
-const side = (n: string | null) =>
-  n === null ? t('oldBooks.notThere') : drcr(n);
+const bothWords = (by: string) =>
+  t(
+    by.startsWith('-') ? 'oldBooks.bothLess' : 'oldBooks.bothMore',
+    { amount: amt(by.replace('-', '')) }
+  );
+/** A balance has a side; debit and credit are each one already. */
+const shown = (r: OldBooksRow, n: string | null) =>
+  n === null
+    ? t('oldBooks.notThere')
+    : r.measure === 'debit' || r.measure === 'credit'
+    ? amt(n)
+    : drcr(n);
 </script>
 
 <template>
@@ -227,13 +268,7 @@ const side = (n: string | null) =>
                   {{ x.fileName }}
                 </p>
                 <p class="text-sm text-text-muted">
-                  {{
-                    t('oldBooks.meta', {
-                      day: day(x.day),
-                      when: when(x.comparedAt),
-                      who: x.comparedBy,
-                    })
-                  }}
+                  {{ meta(x) }}
                 </p>
               </div>
               <Badge :variant="VARIANT[x.outcome]">{{
@@ -309,6 +344,9 @@ const side = (n: string | null) =>
                   <thead role="rowgroup">
                     <tr role="row">
                       <th role="columnheader">{{ t('tb.col.account') }}</th>
+                      <th v-if="c.kind === 'period'" role="columnheader">
+                        {{ t('oldBooks.col.figure') }}
+                      </th>
                       <th role="columnheader" class="num">
                         {{ t('oldBooks.col.old') }}
                       </th>
@@ -321,7 +359,7 @@ const side = (n: string | null) =>
                   <tbody role="rowgroup">
                     <tr
                       v-for="l in lines.slice(0, SHOWN)"
-                      :key="l.code"
+                      :key="`${l.code} ${l.measure}`"
                       role="row"
                     >
                       <td role="cell">
@@ -331,29 +369,40 @@ const side = (n: string | null) =>
                             : `${l.code} ${l.name}`
                         }}
                         <span
-                          v-if="l.agreesWithin"
+                          v-if="l.within"
                           class="block text-sm text-text-muted"
-                          >{{
-                            t('oldBooks.within', { code: l.agreesWithin })
-                          }}</span
+                          >{{ t('oldBooks.within', { code: l.within }) }}</span
                         >
+                        <span
+                          v-if="l.bothBy"
+                          class="block text-sm text-text-muted"
+                          data-test="old-books-both-by"
+                          >{{ bothWords(l.bothBy) }}</span
+                        >
+                      </td>
+                      <td
+                        v-if="l.measure"
+                        role="cell"
+                        :data-label="t('oldBooks.col.figure')"
+                      >
+                        {{ t(`oldBooks.figure.${l.measure}`) }}
                       </td>
                       <td
                         role="cell"
                         class="num"
                         :data-label="t('oldBooks.col.old')"
                       >
-                        {{ side(l.old) }}
+                        {{ shown(l, l.old) }}
                       </td>
                       <td role="cell" class="num" data-label="Pacioli">
-                        {{ side(l.pacioli) }}
+                        {{ shown(l, l.pacioli) }}
                       </td>
                       <td
                         role="cell"
                         class="num"
                         :data-label="t('oldBooks.col.difference')"
                       >
-                        {{ drcr(l.difference) }}
+                        {{ shown(l, l.difference) }}
                       </td>
                     </tr>
                   </tbody>
@@ -386,6 +435,14 @@ const side = (n: string | null) =>
                     t('oldBooks.fileTotals', {
                       debit: amt(c.fileTotals.closingDebit),
                       credit: amt(c.fileTotals.closingCredit),
+                    })
+                  }}
+                </p>
+                <p v-if="c.kind === 'period'">
+                  {{
+                    t('oldBooks.fileMovements', {
+                      debit: amt(c.fileTotals.periodDebit),
+                      credit: amt(c.fileTotals.periodCredit),
                     })
                   }}
                 </p>

@@ -113,6 +113,7 @@ Before approving, look at the summary: the number of documents, the date range, 
 Compare Pacioli with the accountant's figures, not with what the agent expected:
 
 - **Trial balance.** `get_trial_balance_tt133` for the period gives the Bảng cân đối số phát sinh: opening, period and closing, Dr and Cr, rolled up to parents. With `format: "csv"` it uses the accountant's column layout, so it compares line by line. Allowed differences: the opening roundings, each listed when it was imported. The approval UI shows the same trial balance read-only.
+- **All accounts at once.** `compare_old_trial_balance` with the accountant's trial balance of the month, `fromDate` and `toDate`: opening, debit, credit and closing of every account, kept with the file. Entries that are still drafts are named, since they aren't in the figures. It doesn't know the cause of a difference.
 - **VAT.** `get_vat_invoice_list` (sales or purchases, per period, `format: "csv"` for the Bảng kê layout) lists every invoice with its category and VAT. Compare its totals with the filed VAT return (01/GTGT): sales, output VAT, purchases, input VAT, VAT carried forward. Keep the return's figures in `$BOOKS/expected.json`.
 - **Foreign balances.** Each USD or EUR account's foreign balance against the bank statement's closing balance on the same date.
 - **Bank.** `get_bank_reconciliation` for every VND account.

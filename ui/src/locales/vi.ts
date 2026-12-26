@@ -2246,6 +2246,40 @@ export default language({
       'Bạn chuyển từ phần mềm khác? Hãy nhờ agent của bạn đối chiếu bảng cân đối số phát sinh cũ với số dư đầu kỳ ở đây.',
     'oldBooks.meta':
       'Số dư đầu kỳ ngày {day}. {who} đối chiếu lúc {when}',
+    'oldBooks.metaPeriod':
+      'Từ {from} đến {day}. {who} đối chiếu lúc {when}',
+    'oldBooks.summaryPeriod.MATCHES':
+      'Các tài khoản khớp với tệp {file} từ {from} đến {day}: số dư đầu kỳ, phát sinh nợ, phát sinh có và số dư cuối kỳ, đối chiếu ngày {compared}.',
+    'oldBooks.summaryPeriod.MATCHES_APART_FROM_ROUNDING':
+      'Các tài khoản khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Khi nhập, các số tiền dưới đây đã được làm tròn; toàn bộ chênh lệch là do làm tròn.',
+    'oldBooks.summaryPeriod.DOES_NOT_MATCH':
+      'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Pacioli không biết nguyên nhân chênh lệch; hãy xem từng khoản cùng kế toán của bạn.',
+    'oldBooks.col.figure':
+      'Số liệu',
+    'oldBooks.figure.opening':
+      'Số dư đầu kỳ',
+    'oldBooks.figure.debit':
+      'Phát sinh nợ',
+    'oldBooks.figure.credit':
+      'Phát sinh có',
+    'oldBooks.figure.closing':
+      'Số dư cuối kỳ',
+    'oldBooks.bothMore':
+      'Số dư khớp. Phát sinh nợ và phát sinh có trong Pacioli đều cao hơn {amount}',
+    'oldBooks.bothLess':
+      'Số dư khớp. Phát sinh nợ và phát sinh có trong sổ cũ đều cao hơn {amount}',
+    'oldBooks.note.balancesAgree':
+      'Tất cả số dư đầu kỳ và cuối kỳ đều khớp, chỉ phát sinh nợ và phát sinh có là lệch. Điều này có thể do một bút toán được sửa bằng bút toán ngược lại, hoặc do một bên kết chuyển sang 911 nhiều lần hơn.',
+    'oldBooks.note.draftEntries':
+      'Các bút toán trong kỳ còn là bản nháp lúc đối chiếu nên chưa được tính: {names}',
+    'oldBooks.note.bothSides.opening':
+      '{code}, đầu kỳ: sổ cũ có dư nợ {debit} và dư có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
+    'oldBooks.note.bothSides.closing':
+      '{code}, cuối kỳ: sổ cũ có dư nợ {debit} và dư có {credit}. Pacioli chỉ có phần chênh lệch giữa hai số này, không tách hai bên.',
+    'oldBooks.fileMovements':
+      'Phát sinh trong kỳ: nợ {debit}, có {credit}',
+    'oldBooks.refused.NOTHING_POSTED':
+      'Chưa có gì được ghi sổ đến ngày đó. Các bút toán được nhập vẫn là bản nháp cho đến khi được duyệt.',
     'oldBooks.outcome.MATCHES':
       'Các tài khoản khớp',
     'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':

@@ -3,10 +3,14 @@ import type {
   OldBooks,
   OldBooksComparison,
   OldBooksHead,
+  OldBooksOpening,
+  OldBooksPeriod,
 } from '../../src/lib/oldBooks';
 
 const head = (c: OldBooksComparison): OldBooksHead => ({
   comparison: c.comparison,
+  kind: c.kind,
+  fromDate: c.fromDate,
   day: c.day,
   comparedAt: c.comparedAt,
   comparedBy: c.comparedBy,
@@ -22,8 +26,10 @@ export const oldBooksOf = (
   comparisons: [comparison, ...others].map(head),
 });
 
-export const OLD_BOOKS_MATCHES: OldBooksComparison = {
+export const OLD_BOOKS_MATCHES: OldBooksOpening = {
   comparison: 'OBC-5f0c1b2a3d4e5f60718a',
+  kind: 'opening',
+  fromDate: null,
   day: '2027-01-01',
   comparedAt: '2027-01-05T03:12:00.000Z',
   comparedBy: 'Books agent',
@@ -38,7 +44,12 @@ export const OLD_BOOKS_MATCHES: OldBooksComparison = {
     isKept: true,
   },
   heading: ['Bảng cân đối số phát sinh', 'Từ 01/01/2026 đến 31/12/2026'],
-  fileTotals: { closingDebit: '1250000000.00', closingCredit: '1250000000.00' },
+  fileTotals: {
+    periodDebit: '6400000000.00',
+    periodCredit: '6400000000.00',
+    closingDebit: '1250000000.00',
+    closingCredit: '1250000000.00',
+  },
   fileProblems: [],
   fileRounding: [],
   differences: [],
@@ -54,7 +65,7 @@ export const OLD_BOOKS_MATCHES: OldBooksComparison = {
   foreign: { compared: [], notCompared: [] },
 };
 
-export const OLD_BOOKS_ROUNDED: OldBooksComparison = {
+export const OLD_BOOKS_ROUNDED: OldBooksOpening = {
   ...OLD_BOOKS_MATCHES,
   comparison: 'OBC-71a2b3c4d5e6f7081920',
   outcome: 'MATCHES_APART_FROM_ROUNDING',
@@ -78,7 +89,7 @@ export const OLD_BOOKS_ROUNDED: OldBooksComparison = {
   },
 };
 
-export const OLD_BOOKS_DIFFERS: OldBooksComparison = {
+export const OLD_BOOKS_DIFFERS: OldBooksOpening = {
   ...OLD_BOOKS_MATCHES,
   comparison: 'OBC-82b3c4d5e6f708192a3b',
   outcome: 'DOES_NOT_MATCH',
@@ -113,4 +124,88 @@ export const OLD_BOOKS_DIFFERS: OldBooksComparison = {
   otherCodes: [{ from: '441', to: '4118', amount: '-300000000.00' }],
   notClosed: ['5111', '6422'],
   isYearStart: false,
+};
+
+const figure = (old: string | null, pacioli: string | null, by: string) => ({
+  old,
+  pacioli,
+  difference: by,
+  ofItRounding: '0.00',
+  unexplained: by,
+});
+/** A month: a payment that isn't posted, and an entry corrected by another. */
+export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
+  comparison: 'OBC-93c4d5e6f708192a3b4c',
+  kind: 'period',
+  fromDate: '2027-01-01',
+  day: '2027-01-31',
+  comparedAt: '2027-02-02T02:05:00.000Z',
+  comparedBy: 'Books agent',
+  fileName: 'CDSPS 01-2027.csv',
+  outcome: 'DOES_NOT_MATCH',
+  changedSince: [],
+  file: { ...OLD_BOOKS_MATCHES.file, name: 'CDSPS 01-2027.csv' },
+  heading: ['Bảng cân đối số phát sinh', 'Từ 01/01/2027 đến 31/01/2027'],
+  fileTotals: {
+    periodDebit: '412000000.00',
+    periodCredit: '412000000.00',
+    closingDebit: '1268000000.00',
+    closingCredit: '1268000000.00',
+  },
+  fileProblems: [],
+  fileRounding: [],
+  differences: [
+    {
+      code: '1111',
+      name: '1111 - Tiền Việt Nam',
+      figures: {
+        opening: null,
+        debit: null,
+        credit: figure('32500000.00', '20500000.00', '-12000000.00'),
+        closing: figure('33200000.00', '45200000.00', '12000000.00'),
+      },
+      sameOnBothSides: null,
+      agreesWithin: null,
+    },
+    {
+      code: '6422',
+      name: '6422 - Chi phí quản lý doanh nghiệp',
+      figures: {
+        opening: null,
+        debit: figure('12000000.00', null, '-12000000.00'),
+        credit: null,
+        closing: figure('12000000.00', null, '-12000000.00'),
+      },
+      sameOnBothSides: null,
+      agreesWithin: null,
+    },
+    {
+      code: '131',
+      name: '131 - Phải thu của khách hàng',
+      figures: {
+        opening: null,
+        debit: figure('88000000.00', '85000000.00', '-3000000.00'),
+        credit: figure('61000000.00', '58000000.00', '-3000000.00'),
+        closing: null,
+      },
+      sameOnBothSides: '-3000000.00',
+      agreesWithin: null,
+    },
+  ],
+  rounded: [],
+  balancesAgree: false,
+  columnsReversed: false,
+  bothSides: [
+    {
+      code: '131',
+      at: 'closing',
+      debit: '500000000.00',
+      credit: '200000000.00',
+    },
+  ],
+  otherCodes: [],
+  openingDrafts: [],
+  postedBefore: null,
+  draftEntries: { count: 2, names: ['JV-1004', 'JV-1009'] },
+  foreign: { compared: [], notCompared: [] },
 };

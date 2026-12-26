@@ -8,6 +8,7 @@ import test from 'tape';
 import {
   OLD_BOOKS_DIFFERS,
   OLD_BOOKS_MATCHES,
+  OLD_BOOKS_PERIOD,
   OLD_BOOKS_ROUNDED,
   oldBooksOf,
 } from '../gallery/sample/oldBooks';
@@ -167,6 +168,100 @@ test('309: differences, what is wrong in the file, and out of date', async (t) =
   t.end();
 });
 
+test('309: a period, a row for each figure that differs', async (t) => {
+  const page = await section(oldBooksOf(OLD_BOOKS_PERIOD, OLD_BOOKS_MATCHES));
+  t.ok(
+    page
+      .text('old-books-result')
+      .includes('don’t match the file CDSPS 01-2027.csv from'),
+    page.text('old-books-result')
+  );
+  const [one, two] = all(page, 'old-books-record').map(flat);
+  t.notOk(one.includes('Opening balances on'), 'its days, not an opening');
+  t.ok(two.includes('Opening balances on'));
+  t.deepEqual(cells(page.one('old-books-differences')!), [
+    [
+      '1111 - Tiền Việt Nam',
+      'Credit',
+      '32,500,000',
+      '20,500,000',
+      '−12,000,000',
+    ],
+    [
+      '1111 - Tiền Việt Nam',
+      'Closing',
+      '33,200,000 Dr',
+      '45,200,000 Dr',
+      '12,000,000 Dr',
+    ],
+    [
+      '6422 - Chi phí quản lý doanh nghiệp',
+      'Debit',
+      '12,000,000',
+      'not there',
+      '−12,000,000',
+    ],
+    [
+      '6422 - Chi phí quản lý doanh nghiệp',
+      'Closing',
+      '12,000,000 Dr',
+      'not there',
+      '12,000,000 Cr',
+    ],
+    [
+      '131 - Phải thu của khách hàng Its balances agree. Debit and credit are both 3,000,000 higher in the old books',
+      'Debit',
+      '88,000,000',
+      '85,000,000',
+      '−3,000,000',
+    ],
+    [
+      '131 - Phải thu của khách hàng',
+      'Credit',
+      '61,000,000',
+      '58,000,000',
+      '−3,000,000',
+    ],
+  ]);
+  const notes = page.text('old-books-notes');
+  t.ok(notes.includes('aren’t in it: JV-1004, JV-1009'), notes);
+  t.ok(notes.includes('131, closing: the old books have 500,000,000 debit'));
+  t.notOk(notes.includes('All opening and closing'), 'they don’t');
+  t.ok(page.text('old-books-file').includes('Movements: debit 412,000,000'));
+  page.unmount();
+
+  const agrees = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_PERIOD,
+      balancesAgree: true,
+      draftEntries: { count: 25, names: ['JV-1004'] },
+      differences: [
+        { ...OLD_BOOKS_PERIOD.differences[2], sameOnBothSides: '3000000.00' },
+      ],
+    })
+  );
+  const say = agrees.text('old-books-notes');
+  t.ok(say.includes('All opening and closing balances agree'), say);
+  t.ok(say.includes('JV-1004. And 24 more'));
+  t.ok(
+    agrees.text('old-books-both-by').includes('3,000,000 higher in Pacioli')
+  );
+  agrees.unmount();
+  const match = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_PERIOD,
+      outcome: 'MATCHES',
+      balancesAgree: true,
+      differences: [],
+      bothSides: [],
+      draftEntries: { count: 0, names: [] },
+    })
+  );
+  t.notOk(match.one('old-books-notes'), 'nothing to add to a match');
+  match.unmount();
+  t.end();
+});
+
 test('309: Compare again belongs to its own record', async (t) => {
   const old = { ...OLD_BOOKS_DIFFERS, comparison: 'OBC-old' };
   const page = await section(oldBooksOf(OLD_BOOKS_MATCHES, old));
@@ -241,9 +336,15 @@ test('309: in each language, with all it needs', async (t) => {
       oldBooksOf(OLD_BOOKS_DIFFERS, OLD_BOOKS_ROUNDED, other),
       { lang: code }
     );
-    const text = flat(page.root);
-    t.notOk(/oldBooks\.|\{\w+\}/.test(text), `${code}: no key, no gap`);
-    page.unmount();
+    const month = await section(
+      oldBooksOf({ ...OLD_BOOKS_PERIOD, balancesAgree: true }),
+      { lang: code }
+    );
+    for (const p of [page, month]) {
+      const text = flat(p.root);
+      t.notOk(/oldBooks\.|\{\w+\}/.test(text), `${code}: no key, no gap`);
+      p.unmount();
+    }
   }
   t.end();
 });

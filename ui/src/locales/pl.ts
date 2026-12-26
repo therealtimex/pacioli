@@ -2489,6 +2489,40 @@ export default language({
       'Przechodzisz z innego programu? Poproś agenta, aby porównał stare zestawienie obrotów i sald z bilansem otwarcia tutaj.',
     'oldBooks.meta':
       'Bilans otwarcia na {day}. Porównanie: {when}, {who}',
+    'oldBooks.metaPeriod':
+      'Od {from} do {day}. Porównanie: {when}, {who}',
+    'oldBooks.summaryPeriod.MATCHES':
+      'Konta zgadzają się z plikiem {file} od {from} do {day}: saldo początkowe, obroty Wn i Ma oraz saldo końcowe, porównanie z {compared}.',
+    'oldBooks.summaryPeriod.MATCHES_APART_FROM_ROUNDING':
+      'Konta zgadzają się z plikiem {file} od {from} do {day}, porównanie z {compared}. Import zaokrąglił poniższe kwoty; to wyjaśnia całą różnicę.',
+    'oldBooks.summaryPeriod.DOES_NOT_MATCH':
+      'Konta jeszcze się nie zgadzają z plikiem {file} od {from} do {day}, porównanie z {compared}. Pacioli nie zna przyczyny różnic; sprawdź każdą z księgowym.',
+    'oldBooks.col.figure':
+      'Pozycja',
+    'oldBooks.figure.opening':
+      'Saldo początkowe',
+    'oldBooks.figure.debit':
+      'Obroty Wn',
+    'oldBooks.figure.credit':
+      'Obroty Ma',
+    'oldBooks.figure.closing':
+      'Saldo końcowe',
+    'oldBooks.bothMore':
+      'Salda się zgadzają. Obroty Wn i Ma są w Pacioli wyższe o {amount}',
+    'oldBooks.bothLess':
+      'Salda się zgadzają. Obroty Wn i Ma są w starych księgach wyższe o {amount}',
+    'oldBooks.note.balancesAgree':
+      'Wszystkie salda początkowe i końcowe się zgadzają. Różnią się tylko obroty. Może to wynikać z zapisu poprawionego zapisem odwrotnym albo z tego, że w jednych księgach konta częściej zamyka się na 911.',
+    'oldBooks.note.draftEntries':
+      'Zapisy z tych dni, które w chwili porównania były jeszcze szkicami, więc nie są tu liczone: {names}',
+    'oldBooks.note.bothSides.opening':
+      '{code}, saldo początkowe: stare księgi mają {debit} Wn i {credit} Ma. Pacioli ma tylko różnicę między nimi, bez tego podziału.',
+    'oldBooks.note.bothSides.closing':
+      '{code}, saldo końcowe: stare księgi mają {debit} Wn i {credit} Ma. Pacioli ma tylko różnicę między nimi, bez tego podziału.',
+    'oldBooks.fileMovements':
+      'Obroty: Wn {debit}, Ma {credit}',
+    'oldBooks.refused.NOTHING_POSTED':
+      'Do tego dnia nic nie zaksięgowano. Zaimportowane zapisy są szkicami, dopóki nie zostaną zatwierdzone.',
     'oldBooks.outcome.MATCHES':
       'Konta się zgadzają',
     'oldBooks.outcome.MATCHES_APART_FROM_ROUNDING':
