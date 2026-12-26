@@ -7538,6 +7538,20 @@ export default language({
       'The owner looked at the answer',
     'asking.reason.noReminder':
       'The owner wants no second message',
+    'home.unchecked.asking':
+      'what your agent asked people',
+    'home.asking.title':
+      'People your agent asked',
+    'home.asking.answers':
+      'Answers that wait for you: {count}.',
+    'home.asking.unsettled':
+      'Messages not confirmed as sent: {count}.',
+    'home.asking.action':
+      'Look at them',
+    'close.questions':
+      'Questions to people without an answer: {count}, of them about something already posted: {posted}. Written and not sent yet: {open}.',
+    'close.answeredLate':
+      'Answers that came after the posting and that the owner hasn’t read: {count}. The entry may be wrong.',
     'asking.messages.mayStillGo':
       'A message was handed to your agent and may still go out.',
     'asking.done.wasSent':

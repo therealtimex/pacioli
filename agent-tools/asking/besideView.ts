@@ -6,6 +6,7 @@
  */
 import type { Fyo } from 'fyo';
 import { companyTimeZoneSync, dateIn } from 'models/companyTimeZone';
+import { calendarDateString } from 'models/posting/postingContent';
 import { AGENT_APPROVAL } from '../approvals';
 import { AGENT_APPROVAL_BATCH_ITEM } from '../batches';
 import type {
@@ -23,7 +24,7 @@ import {
 } from './beside';
 import type { AskMessage } from './messages';
 import { isRemoved } from './ownerAnswers';
-import type { Question } from './questions';
+import { Question, readQuestions } from './questions';
 import { PEOPLE } from './signedRow';
 import type { AskAnswerView } from './viewTypes';
 
@@ -44,6 +45,8 @@ const personNames = async (fyo: Fyo) =>
   );
 
 interface DocumentRow {
+  /** YYYY-MM-DD. */
+  date: string;
   modified: string;
   submitted: boolean;
   cancelled: boolean;
@@ -52,16 +55,20 @@ interface DocumentRow {
 }
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 
-/** Those that are there; a bank line isn't a document that posts. */
+/** Those that are there. A bank line has a day and never posts. */
 async function documentRows(
   fyo: Fyo,
   documents: DocumentRef[]
 ): Promise<Map<string, DocumentRow>> {
   const out = new Map<string, DocumentRow>();
   for (const { schemaName, name } of documents) {
-    if (schemaName === 'BankStatementLine') continue;
+    const posts = schemaName !== 'BankStatementLine';
     const [row] = await fyo.db.getAllRaw(schemaName, {
-      fields: ['modified', 'submitted', 'cancelled'],
+      fields: [
+        'date',
+        'modified',
+        ...(posts ? ['submitted', 'cancelled'] : []),
+      ],
       filters: { name },
     });
     if (!row) continue;
@@ -81,6 +88,7 @@ async function documentRows(
           .sort()
       : [];
     out.set(keyOf({ schemaName, name }), {
+      date: calendarDateString(row.date) ?? '',
       modified: iso(row.modified) ?? '',
       submitted: Boolean(row.submitted),
       cancelled: Boolean(row.cancelled),
@@ -292,3 +300,83 @@ export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
 export const waits = (
   a: Pick<AskAnswerView, 'state' | 'afterPosting' | 'read'>
 ): boolean => a.state === 'unmatched' || (a.afterPosting && !a.read);
+
+export interface PeriodQuestions {
+  /** Handed out or sent, and nothing tied to it; `notSentYet` apart. */
+  questionsWithoutAnswer?: {
+    count: number;
+    onPosted: number;
+    notSentYet: number;
+  };
+  /** Not read by the owner yet: the entry may be wrong. */
+  answeredAfterPosting?: { count: number; answers: number[] };
+}
+
+/** For the month end: about what is dated in it. Absent with none. */
+export async function questionsIn(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<PeriodQuestions> {
+  const kept = await readKept(fyo);
+  const questions = kept ? kept.questions : await readQuestions(fyo);
+  if (!questions.length) return {};
+  const rows = await documentRows(fyo, [
+    ...new Map(
+      questions.flatMap(documentsOfQuestion).map((d) => [keyOf(d), d])
+    ).values(),
+  ]);
+  const answered = new Set(
+    (kept?.answers ?? [])
+      .filter((r) => r.state === 'tied')
+      .flatMap((r) => kept!.messages.get(r.message ?? '')?.questions ?? [])
+  );
+  const inPeriod = questions.filter((q) =>
+    documentsOfQuestion(q).some((d) => {
+      const date = rows.get(keyOf(d))?.date;
+      return !!date && date >= from && date <= to;
+    })
+  );
+  const waiting = inPeriod.filter(
+    (q) => ['givenOut', 'asked'].includes(q.state) && !answered.has(q.id)
+  );
+  const notSentYet = inPeriod.filter((q) => q.state === 'open').length;
+  const isPosted = (d: DocumentRef) => {
+    const row = rows.get(keyOf(d));
+    return Boolean(row?.submitted && !row.cancelled);
+  };
+  const ids = new Set(inPeriod.map((q) => q.id));
+  const late = (kept?.answers ?? []).filter((r) => {
+    if (r.state !== 'tied' || r.readAt) return false;
+    const about = kept!.messages.get(r.message ?? '')?.questions ?? [];
+    return questions.some(
+      (q) =>
+        ids.has(q.id) &&
+        about.includes(q.id) &&
+        documentsOfQuestion(q).some((d) =>
+          cameAfterPosting(r, rows.get(keyOf(d)))
+        )
+    );
+  });
+  return {
+    ...(waiting.length || notSentYet
+      ? {
+          questionsWithoutAnswer: {
+            count: waiting.length,
+            onPosted: waiting.filter((q) =>
+              documentsOfQuestion(q).some(isPosted)
+            ).length,
+            notSentYet,
+          },
+        }
+      : {}),
+    ...(late.length
+      ? {
+          answeredAfterPosting: {
+            count: late.length,
+            answers: late.map((r) => r.replyNumber),
+          },
+        }
+      : {}),
+  };
+}

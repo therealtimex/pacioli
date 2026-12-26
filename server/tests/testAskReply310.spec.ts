@@ -372,11 +372,11 @@ test('310 answers: the draft that was made with one', async (t) => {
   t.end();
 });
 
-const draft = async (rate = '1250000') =>
+const draft = async (quantity = 1) =>
   (
     await made('create_draft_sales_invoice', {
       ...{ party: MINH, date: '2026-06-05' },
-      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate, tax: null }],
+      items: [{ item: 'Dịch vụ mẫu', quantity, rate: '1250000', tax: null }],
     })
   ).name as string;
 const linked = async (name: string) => {
@@ -673,7 +673,7 @@ test('310 answers: what stands beside an approval, and what doesn’t', async (t
   const read = async (id: string, token = OWNER) =>
     (await send('GET', `/api/approvals/${id}`, token)).json;
   // Another amount than the one that was rejected: a Delegate may decide it.
-  const name = await draft('990000');
+  const name = await draft(3);
   const plain = await requested(name);
   t.notOk('answersBeside' in (await read(plain)).approval, 'nobody was asked');
 
@@ -750,9 +750,38 @@ test('310 answers: what stands beside an approval, and what doesn’t', async (t
     ...{ decision: 'approve', approverKind: 'delegate', reason: 'synthetic' },
     ...{ approverId: 'sample-delegate', answersShown: all },
   });
-  t.equal(said.status, 200, JSON.stringify(said.json).slice(0, 160));
+  t.equal(said.status, 200, JSON.stringify(said.json).slice(0, 900));
   const stop = await post(name);
   t.deepEqual(stop.json.details?.toldReplies, all, JSON.stringify(stop.json));
+  t.end();
+});
+
+test('310 answers: month end, and what the agent reads', async (t) => {
+  const reads = async (name: string, input: Any) => {
+    const r = await send('POST', `/api/agent-tools/${name}`, AGENT, input);
+    t.equal(r.status, 200, JSON.stringify(r.json).slice(0, 160));
+    return r.json.result;
+  };
+  const check = (fromDate: string, toDate: string) =>
+    reads('get_period_close_check', { fromDate, toDate });
+  const june = await check('2026-06-01', '2026-06-30');
+  const { questionsWithoutAnswer: q, answeredAfterPosting: late } = june;
+  t.deepEqual(
+    [q, late.count, late.answers.includes(1)],
+    [{ count: 0, onPosted: 0, notSentYet: 1 }, late.answers.length, false],
+    `Nam’s went back to open; Lan’s was read: ${JSON.stringify(late)}`
+  );
+  t.ok(late.answers.includes(2), 'tied by the owner, to a posted invoice');
+  const may = await check('2026-05-01', '2026-05-31');
+  t.notOk('questionsWithoutAnswer' in may || 'answeredAfterPosting' in may);
+
+  const { answers } = await reads('list_questions', {});
+  const of = (n: number) => answers.find((a: Any) => a.number === n);
+  t.deepEqual([of(1).message, of(1).state, of(1).text], [1, 'tied', SAYS]);
+  t.deepEqual([of(4).message, of(4).state], [null, 'unmatched']);
+  const kept = answers.find((a: Any) => a.onlyOwner);
+  t.equal(kept.text, null, 'the owner’s alone');
+  t.notOk(JSON.stringify(answers).includes('0900 111'), 'no address');
   t.end();
 });
 

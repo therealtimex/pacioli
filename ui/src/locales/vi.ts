@@ -7308,7 +7308,7 @@ export default language({
     'answers.openUnconfirmed':
       'Câu hỏi cho {name} đã được giao cho trợ lý ngày {day}. Chưa xác nhận là đã gửi và chưa có câu trả lời.',
     'answers.unmatched':
-      '{name} đã viết một điều chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được hỏi.',
+      '{name} đã viết một điều chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được phép hỏi.',
     'answers.careful':
       'Trong đó có thể có liên kết hoặc số tài khoản. Hãy xác nhận với người này bằng cách khác trước khi dùng.',
     'answers.changedInFile':
@@ -7393,6 +7393,20 @@ export default language({
       'Chủ sở hữu đã xem câu trả lời',
     'asking.reason.noReminder':
       'Chủ sở hữu không muốn nhắn lần thứ hai',
+    'home.unchecked.asking':
+      'những gì trợ lý đã hỏi mọi người',
+    'home.asking.title':
+      'Những người trợ lý đã hỏi',
+    'home.asking.answers':
+      'Câu trả lời đang chờ bạn: {count}.',
+    'home.asking.unsettled':
+      'Tin nhắn chưa xác nhận là đã gửi: {count}.',
+    'home.asking.action':
+      'Xem',
+    'close.questions':
+      'Câu hỏi chưa có câu trả lời: {count}, trong đó về chứng từ đã ghi sổ: {posted}. Đã viết nhưng chưa gửi: {open}.',
+    'close.answeredLate':
+      'Câu trả lời đến sau khi ghi sổ mà chủ sở hữu chưa đọc: {count}. Bút toán có thể sai.',
     'asking.messages.mayStillGo':
       'Một tin nhắn đã giao cho trợ lý và vẫn có thể được gửi đi.',
     'asking.done.wasSent':

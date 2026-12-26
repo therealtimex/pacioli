@@ -44,6 +44,13 @@ export interface PeriodCloseCheck {
    * any; a reminder that never changes `ready`.
    */
   openControlFindings?: { count: number; rules: Record<string, number> };
+  /** Issue 310: reminders too, each absent with none. */
+  questionsWithoutAnswer?: {
+    count: number;
+    onPosted: number;
+    notSentYet: number;
+  };
+  answeredAfterPosting?: { count: number; answers: number[] };
   drafts: {
     count: number;
     documents: {

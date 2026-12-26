@@ -7894,6 +7894,20 @@ export default language({
       'Właściciel obejrzał odpowiedź',
     'asking.reason.noReminder':
       'Właściciel nie chce drugiej wiadomości',
+    'home.unchecked.asking':
+      'pytań agenta do osób',
+    'home.asking.title':
+      'Osoby zapytane przez agenta',
+    'home.asking.answers':
+      'Odpowiedzi, które czekają na Ciebie: {count}.',
+    'home.asking.unsettled':
+      'Wiadomości bez potwierdzenia wysłania: {count}.',
+    'home.asking.action':
+      'Zobacz',
+    'close.questions':
+      'Pytania bez odpowiedzi: {count}, w tym o już zaksięgowane: {posted}. Napisane, jeszcze niewysłane: {open}.',
+    'close.answeredLate':
+      'Odpowiedzi po zaksięgowaniu, których właściciel nie przeczytał: {count}. Zapis może być błędny.',
     'asking.messages.mayStillGo':
       'Wiadomość przekazano agentowi i może jeszcze zostać wysłana.',
     'asking.done.wasSent':
