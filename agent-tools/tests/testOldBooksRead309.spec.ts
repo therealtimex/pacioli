@@ -215,6 +215,46 @@ test('309: from Circular 132, cost and depreciation apart', async (t) => {
   t.end();
 });
 
+test('309: a kept comparison can’t be changed or deleted', async (t) => {
+  const fyo = opened[0];
+  const name = 'OBC-test';
+  await fyo.doc
+    .getNewDoc(
+      'OldBooksComparison',
+      {
+        name,
+        kind: 'opening',
+        day: new Date(2027, 0, 1),
+        fileName: 'cdsps.csv',
+        fingerprint: 'f'.repeat(64),
+        outcome: 'MATCHES',
+        given: '{}',
+        result: '{}',
+        stamp: '{}',
+        comparedBy: 'old-books',
+        callKey: 'k',
+      },
+      false
+    )
+    .sync();
+  const doc = await fyo.doc.getDoc('OldBooksComparison', name);
+  for (const [what, change] of [
+    ['changed', () => doc.setAndSync('outcome', 'DOES_NOT_MATCH')],
+    ['deleted', () => fyo.db.delete('OldBooksComparison', name)],
+  ] as const)
+    try {
+      await change();
+      t.fail(what);
+    } catch (e) {
+      t.equal((e as any).code, 'CONTROL_RECORD_IMMUTABLE', what);
+    }
+  const [row] = (await fyo.db.getAllRaw('OldBooksComparison', {
+    fields: ['outcome'],
+  })) as { outcome: string }[];
+  t.equal(row.outcome, 'MATCHES', 'as it was');
+  t.end();
+});
+
 test('close', async () => {
   for (const fyo of opened) await fyo.close();
 });

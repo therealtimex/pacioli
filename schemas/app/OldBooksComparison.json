@@ -1,0 +1,96 @@
+{
+  "name": "OldBooksComparison",
+  "label": "Old Books Comparison",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Comparison Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "day",
+      "label": "Opening Day",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fileName",
+      "label": "Old File",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fingerprint",
+      "label": "Old File's SHA-256",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Result",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "given",
+      "label": "Given With It",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "result",
+      "label": "Details",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "stamp",
+      "label": "Ledger Then",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "comparedBy",
+      "label": "Compared By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "callKey",
+      "label": "Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "sourceFiles",
+      "label": "Source Files",
+      "fieldtype": "Table",
+      "target": "SourceFileLink",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["day", "fileName", "outcome"],
+  "keywordFields": ["name", "fileName"]
+}

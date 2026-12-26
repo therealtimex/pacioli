@@ -13,6 +13,7 @@ import {
 } from './baseModels/ApproverPasskey/ApproverPasskey';
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
+import { OldBooksComparison } from './baseModels/OldBooksComparison/OldBooksComparison';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
 import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
@@ -101,6 +102,7 @@ export const models = {
   AuditRecord,
   ControlFindingAnswer,
   ControlSignOff,
+  OldBooksComparison,
   FixedAssetMatch,
   PurchasePaymentAnswer,
   InvoiceNowFile,
