@@ -59,7 +59,9 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `ACCOUNT_DISABLED` | 409 | The draft posts to a disabled account (`set_account_disabled`): it cannot be approved or posted. `details.accounts` names them. Refused by `request_approval`, `request_batch_approval`, approving, and the core's gate at `submit_document` / `submit_batch` (`stoppedAt.code`) and an in-process submit, whatever approvals exist. A cancel of a posted document is not refused. Move the line elsewhere or enable the account, then request a new approval |
 | `APPROVER_SURFACE_DISABLED` | 503 | `PACIOLI_APPROVER_TOKEN` unset, too short or equal to the agent token; nothing can post |
 | `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token, or the approver token sent to the agent surface |
-| `EXECUTION_ERROR` | 500 | Unexpected failure |
+| `EXECUTION_ERROR` | 500 | Unexpected failure; with `details.coreCode: "file_busy"`, another program has the company file (below) |
+
+**`file_busy`:** another program has the company file open as a database, for example a database viewer. That isn't a fault in Pacioli. Tell the Human, who closes that program; never close or stop it yourself. Then look whether what you asked for was done already. If it was, don't send it again; if it wasn't, send the same call with the same `idempotencyKey`.
 
 ## Conventions
 
@@ -1012,7 +1014,7 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
     - a period the draft tool refuses, with its code;
     - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
     - a closed period, `PERIOD_LOCKED`.
-    - **An `EXECUTION_ERROR` skip is a bug to report,** not a business refusal: Pacioli failed while drafting. The view keeps its code, and `redraft_recurring_period` redoes the period once it's fixed.
+    - **An `EXECUTION_ERROR` skip is a bug to report,** not a business refusal: Pacioli failed while drafting. Not where its reason says that another program is using the company file: redo the period once that program is closed. The view keeps its code, and `redraft_recurring_period` redoes the period once it's fixed.
   - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
   - **`redraft_recurring_period { template, period }`** redoes one. The period keeps **one run**, updated with who (`agentId`) and why (`reason`), and the reason keeps what it was ("before: drafted SINV-n by …"). It's refused while the period's document still exists, and for a period never drafted.
 - **Bounds:** `interval` ≥ 1, `count` ≥ 1, `dayOfMonth` 1–31 or −1, `endDate` on or after `startDate`, `body` a JSON object, and one run per period. The tools refuse these, and so does the `RecurringTemplate` model for any path that saves it. Periods are stored as days, the same in any time zone.

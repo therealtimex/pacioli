@@ -57,7 +57,7 @@ export class NotSavedError extends BaseError {
  * act saved before the refused write isn't known here: look first.
  */
 export const FILE_BUSY_MESSAGE =
-  'Another program is using the company file as a database, so Pacioli could not finish this. Close that program, look whether the entry is there already, and try again.';
+  'Another program is using the company file as a database, so Pacioli could not finish this. Close that program, look whether it was done already, and try again.';
 
 export const isFileBusy = (error: unknown): boolean =>
   /^SQLITE_BUSY/.test(String((error as { code?: unknown })?.code ?? ''));

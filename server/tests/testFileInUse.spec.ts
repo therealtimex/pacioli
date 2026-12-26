@@ -374,7 +374,7 @@ const inUse = (t: Test, what: string, out: { status: number; json: Any }) => {
   const words = JSON.stringify(out.json);
   t.ok(out.status >= 500, `${what}: ${out.status}`);
   t.ok(words.includes('Another program is using the company file'), words);
-  t.ok(words.includes('look whether the entry is there already'), words);
+  t.ok(words.includes('look whether it was done already'), words);
   t.ok(words.includes('"file_busy"'), 'a page knows it by its code');
   outside(t, what);
 };
@@ -512,7 +512,7 @@ test('in use: through the server, a journal entry and the till', async (t) => {
     const out = await sell(n);
     AgentCallStore.prototype.complete = complete;
     other.close();
-    t.match(JSON.stringify(out.json), /look whether the entry is there/);
+    t.match(JSON.stringify(out.json), /look whether it was done/);
     const same = await sell(n);
     t.deepEqual([same.status, same.json.replayed], [200, true], 'told now');
     names.push(same.json.sale.invoice);

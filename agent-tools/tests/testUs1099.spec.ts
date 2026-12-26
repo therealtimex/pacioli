@@ -807,7 +807,7 @@ test('a database error saving the payee: a fixed message, no TIN (agent-dev r71,
     (fyo.db as Any).update = update;
   }
   t.equal(e1?.code, 'EXECUTION_ERROR');
-  t.match(String(e1?.message), /^Another program is using .* look whether the entry is there already, and try again\.$/, 'with the fixed message');
+  t.match(String(e1?.message), /^Another program is using .* look whether it was done already, and try again\.$/, 'with the fixed message');
   t.notOk(JSON.stringify({ m: e1?.message, d: e1?.details }).includes(TIN_STUB), 'the TIN is not in the answer');
   t.notOk((await callError(key1)).includes(TIN_STUB), 'nor in AgentToolCall.error');
   t.ok((await callError(key1)).includes('EXECUTION_ERROR'), 'which is the fixed error');
