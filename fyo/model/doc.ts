@@ -50,7 +50,11 @@ import {
   ValidationMap,
 } from './types';
 import { validateOptions, validateRequired } from './validationFunction';
-import { checkPostingGate, postingTransition } from 'models/posting/gate';
+import {
+  checkPostingGate,
+  endPermissionOfSave,
+  postingTransition,
+} from 'models/posting/gate';
 
 export class Doc extends Observable<DocValue | Doc[]> {
   /* eslint-disable @typescript-eslint/no-floating-promises */
@@ -1114,6 +1118,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
       throw error;
     } finally {
       this._syncing = false;
+      endPermissionOfSave(this);
     }
   }
 

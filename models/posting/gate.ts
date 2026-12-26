@@ -262,21 +262,81 @@ interface Authorisation {
   gateId: string | null;
 }
 
+/** The live permissions: what the ledger's guard reads. */
 const authorised = new WeakMap<Doc, Authorisation>();
+/** Child to parent, and back: a link ends with its parent's act. */
 const derived = new WeakMap<Doc, Doc>();
+const derivedOf = new WeakMap<Doc, Doc[]>();
+/** How many acts (submit, cancel) of a document are under way. */
+const acting = new WeakMap<Doc, number>();
+
+/** What allowed a posting, for who tells it afterwards. It permits nothing. */
+export type PostingAllowedBy = Readonly<
+  Pick<Authorisation, 'action' | 'ref' | 'gateId'>
+>;
+const allowedBy = new WeakMap<Doc, PostingAllowedBy>();
+
+function permit(doc: Doc, auth: Authorisation) {
+  authorised.set(doc, auth);
+  const { action, ref, gateId } = auth;
+  allowedBy.set(doc, { action, ref, gateId });
+}
+
+/**
+ * Issue 303: runs a document's submit or cancel, the undo of a failed one
+ * included. The permission that the gate gives in it ends with it, whether it
+ * returns or throws; it used to stay with the instance. So does the link of
+ * what is posted for the document (`derivePosting`): that is posted inside,
+ * while the permission lives. If the same instance is submitted twice at once,
+ * the first to end ends it for both.
+ */
+export async function inPostingAct<T>(
+  doc: Doc,
+  act: () => Promise<T>
+): Promise<T> {
+  const under = acting.get(doc) ?? 0;
+  // What is told afterwards is told of this act only.
+  if (!under) allowedBy.delete(doc);
+  acting.set(doc, under + 1);
+  try {
+    return await act();
+  } finally {
+    acting.set(doc, (acting.get(doc) ?? 1) - 1);
+    authorised.delete(doc);
+    for (const child of derivedOf.get(doc) ?? [])
+      if (derived.get(child) === doc) derived.delete(child);
+    derivedOf.delete(doc);
+  }
+}
+
+/**
+ * The same for a save that isn't part of a submit or a cancel (the flag set by
+ * hand, then `sync()`): what it was given ends with it.
+ */
+export function endPermissionOfSave(doc: Doc): void {
+  if (!acting.get(doc)) authorised.delete(doc);
+}
 
 /**
  * Mark `child` as posted on behalf of `parent` (an invoice's automatic
  * payment or stock transfer). The gate sees `derivedFrom` only if `parent`
- * is authorised at the time `child` is checked.
+ * is authorised at the time `child` is checked. Only inside the parent's
+ * submit or cancel (issue 303): it throws outside.
  */
 export function derivePosting(child: Doc, parent: Doc): void {
+  if (!acting.get(parent))
+    throw new Error(
+      `${parent.schemaName} ${String(
+        parent.name
+      )}: nothing is posted for it outside its own submit or cancel`
+    );
   derived.set(child, parent);
+  derivedOf.set(parent, [...(derivedOf.get(parent) ?? []), child]);
 }
 
-/** The authorisation that the last gate check recorded for `doc`, if any. */
-export function getPostingAuthorisation(doc: Doc): Authorisation | null {
-  return authorised.get(doc) ?? null;
+/** What the last gate check of `doc` allowed it by, if it did. */
+export function postingAllowedBy(doc: Doc): PostingAllowedBy | null {
+  return allowedBy.get(doc) ?? null;
 }
 
 function refuse(
@@ -289,6 +349,7 @@ function refuse(
   extra?: Record<string, unknown>
 ): never {
   authorised.delete(doc);
+  allowedBy.delete(doc);
   throw new PostingRefusedError({
     code,
     message,
@@ -303,8 +364,10 @@ function refuse(
 
 /**
  * Ask the gate whether `doc` may post `action` with its current content.
- * Throws PostingRefusedError if not; records the authorisation if so.
- * Called by Doc._insert / Doc._update; not meant to be called elsewhere.
+ * Throws PostingRefusedError if not; records the authorisation if so, until
+ * the act that asked ends.
+ * Called by Doc._insert / Doc._update, whose sync() ends what it gives. For
+ * them and the specs only (testPermissionEnds303 holds that).
  */
 export async function checkPostingGate(
   doc: Doc,
@@ -408,7 +471,7 @@ export async function checkPostingGate(
       );
     }
 
-    authorised.set(doc, {
+    permit(doc, {
       action,
       contentHash,
       ref: 'approval-not-required',
@@ -479,7 +542,7 @@ export async function checkPostingGate(
     );
   }
 
-  authorised.set(doc, {
+  permit(doc, {
     action,
     contentHash,
     ref: decision.ref,

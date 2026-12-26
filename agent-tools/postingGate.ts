@@ -41,7 +41,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
-  getPostingAuthorisation,
+  postingAllowedBy,
   PostingDecision,
   PostingGate,
   PostingRefusedError,
@@ -788,7 +788,7 @@ export function approvalRefFor(
   doc: Doc,
   action: ApprovalAction
 ): string | null {
-  const auth = getPostingAuthorisation(doc);
+  const auth = postingAllowedBy(doc);
   if (!auth || auth.gateId !== APPROVALS_GATE_ID || auth.action !== action)
     return null;
   return auth.ref;

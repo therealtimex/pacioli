@@ -7,6 +7,7 @@ import {
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { withDbTransaction } from 'models/dbTransaction';
+import { inPostingAct } from 'models/posting/gate';
 import { assertNoGroupAccounts } from './groupAccounts';
 import { LedgerPosting } from './LedgerPosting';
 import { balanceFunds } from 'models/fund/funds';
@@ -150,15 +151,21 @@ export abstract class Transactional extends Doc {
     await this.allOrNothing(() => super.cancel());
   }
 
-  private async allOrNothing(step: () => Promise<void>): Promise<void> {
-    try {
-      await withDbTransaction(this.fyo, step);
-    } catch (error) {
-      if (this.name && (await this.fyo.db.exists(this.schemaName, this.name))) {
-        await this.load();
+  /** Issue 303: what the gate allowed in it ends with it (inPostingAct). */
+  private allOrNothing(step: () => Promise<void>): Promise<void> {
+    return inPostingAct(this, async () => {
+      try {
+        await withDbTransaction(this.fyo, step);
+      } catch (error) {
+        if (
+          this.name &&
+          (await this.fyo.db.exists(this.schemaName, this.name))
+        ) {
+          await this.load();
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 
   /**

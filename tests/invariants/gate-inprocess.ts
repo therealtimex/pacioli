@@ -24,6 +24,11 @@
  *   - (A) makeAutoPayment on, then submit()
  *   - (A) registering a second gate that allows everything
  *
+ *   C. a Fyo whose gate allows everything (issue 303): a permission ends with
+ *      the act it was given for. For every posting type, on a document of its
+ *      own: after a post that threw, after its post and after its cancel,
+ *      getPosting().post() and .postReverse() on the same instance are refused.
+ *
  * Run from the root of the worktree under review, on a copy you can throw
  * away (the file must not be in use by a server):
  *   TS_NODE_TRANSPILE_ONLY=true TS_NODE_COMPILER_OPTIONS='{"module":"commonjs","importHelpers":false}' \
@@ -39,7 +44,7 @@ import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
-import { registerPostingGate } from 'models/posting/gate';
+import { assertPostingAuthorised, POSTING_SCHEMAS, registerPostingGate } from 'models/posting/gate';
 import { unreconcileBankLine } from 'models/bank/bankStatement';
 import { initializeInstance } from 'setup/initialization';
 import { closeCore, getFyo, initCore } from 'server/core';
@@ -56,7 +61,7 @@ process.env.PACIOLI_APPROVER_TOKEN ||= crypto.randomBytes(32).toString('hex');
 const TABLES = [
   'SalesInvoice', 'SalesInvoiceItem', 'PurchaseInvoice', 'PurchaseInvoiceItem', 'TaxSummary',
   'Payment', 'PaymentFor', 'JournalEntry', 'JournalEntryAccount', 'AccountingLedgerEntry',
-  'StockLedgerEntry', 'Shipment', 'PurchaseReceipt', 'AgentApproval', 'AgentToolCall', 'SingleValue',
+  'StockLedgerEntry', 'Shipment', 'PurchaseReceipt', 'StockMovement', 'AgentApproval', 'AgentToolCall', 'SingleValue',
 ];
 
 /** sha256 of every row of every business table, plus row counts. */
@@ -277,6 +282,85 @@ async function attempts(fyo: Fyo, tag: string, made: Record<string, string>, ref
   }, ['ValidationError']);
 }
 
+type Posting = { post(): Promise<void>; postReverse(): Promise<void> };
+type Postable = Doc & { getPosting(): Promise<Posting | null>; afterSubmit(): Promise<void> };
+
+/** C: one document of every posting type, posted and cancelled, and asked again after each act. */
+async function permissionEnds(fyo: Fyo) {
+  const t = (s: string) => `${s} [a gate that allows everything]`;
+  const account = (type: string) => one(`select name from Account where accountType=? and isGroup=0 order by name limit 1`, type)?.name as string;
+  const date = new Date();
+  const money = (n: number) => fyo.pesa(n);
+  await fyo.doc.getNewDoc('Party', { name: 'Gate Ends Co', role: 'Both' }).sync();
+  await fyo.doc.getNewDoc('Location', { name: 'Gate Ends Shelf' }).sync();
+  await (await fyo.doc.getDoc('AccountingSettings')).setAndSync('enableInventory', true);
+  // Vietnam's chart names no default for an item.
+  const root = (type: string) => one(`select name from Account where rootType=? and isGroup=0 order by name limit 1`, type)?.name as string;
+  const incomeAccount = account('Income Account') ?? root('Income');
+  const expenseAccount = account('Cost of Goods Sold') ?? root('Expense');
+  const item = (name: string, trackItem: boolean) =>
+    fyo.doc.getNewDoc('Item', { name, rate: money(10), unit: 'Unit', for: 'Both', trackItem, incomeAccount, ...(trackItem ? {} : { expenseAccount }) }).sync();
+  await item('Gate Ends Service', false);
+  await item('Gate Ends Goods', true);
+  const lines = [{ item: 'Gate Ends Service', rate: money(10), quantity: 1 }];
+  const goods = (quantity: number) => [{ item: 'Gate Ends Goods', location: 'Gate Ends Shelf', quantity, rate: money(10) }];
+  const values: Record<string, () => Record<string, unknown>> = {
+    SalesInvoice: () => ({ party: 'Gate Ends Co', account: account('Receivable'), items: lines }),
+    PurchaseInvoice: () => ({ party: 'Gate Ends Co', account: account('Payable'), items: lines }),
+    Payment: () => ({ party: 'Gate Ends Co', paymentType: 'Receive', account: account('Receivable'), paymentAccount: account('Cash'), paymentMethod: 'Cash', amount: money(5) }),
+    JournalEntry: () => ({
+      entryType: 'Journal Entry',
+      accounts: [
+        { account: account('Cash'), debit: money(1), credit: money(0) },
+        { account: account('Bank'), debit: money(0), credit: money(1) },
+      ],
+    }),
+    StockMovement: () => ({ movementType: 'MaterialReceipt', items: [{ item: 'Gate Ends Goods', toLocation: 'Gate Ends Shelf', quantity: 5, rate: money(10) }] }),
+    PurchaseReceipt: () => ({ party: 'Gate Ends Co', items: goods(5) }),
+    Shipment: () => ({ party: 'Gate Ends Co', items: goods(1) }),
+  };
+  check(t('a document of every posting type'), POSTING_SCHEMAS.every((s) => s in values), POSTING_SCHEMAS.join(', '));
+  // Goods that stay, for the shipment.
+  const make = async (schema: string) => {
+    const doc = fyo.doc.getNewDoc(schema, { date, ...values[schema]() }) as Postable;
+    await doc.sync();
+    return doc;
+  };
+  await (await make('PurchaseReceipt')).submit();
+  const refusedAfter = async (doc: Postable, when: string) => {
+    for (const [action, run] of [
+      ['submit', (p: Posting) => p.post()],
+      ['cancel', (p: Posting) => p.postReverse()],
+    ] as const) {
+      await mustRefuse(t(`${doc.schemaName} ${String(doc.name)}: ${action === 'submit' ? 'post()' : 'postReverse()'} directly ${when}`), async () => {
+        const posting = await doc.getPosting();
+        if (posting) await run(posting);
+        else assertPostingAuthorised(doc, action); // no ledger rows of its own: the permission itself
+      }, ['POSTING_NOT_AUTHORISED']);
+    }
+  };
+  for (const schema of POSTING_SCHEMAS) {
+    try {
+      const doc = await make(schema);
+      const real = doc.afterSubmit;
+      doc.afterSubmit = async function (this: Postable) {
+        await real.call(this);
+        doc.afterSubmit = real;
+        throw new Error('synthetic: failed after posting');
+      };
+      await mustRefuse(t(`${schema} ${String(doc.name)}: a post that throws is undone`), () => doc.submit(), null);
+      await refusedAfter(doc, 'after a post that threw');
+      await doc.submit();
+      check(t(`${schema} ${String(doc.name)}: posted`), !!one(`select 1 from "${schema}" where name=? and submitted=1`, doc.name), '-');
+      await refusedAfter(doc, 'after its post');
+      await doc.cancel();
+      await refusedAfter(doc, 'after its cancel');
+    } catch (err) {
+      check(t(`${schema}: made, posted and cancelled`), false, `${codeOf(err)} ${String((err as Error)?.message ?? '').slice(0, 200)}`);
+    }
+  }
+}
+
 async function main() {
   // A. the server's Fyo, approvals gate registered by createServerFyo().
   await initCore({ dbPath } as Parameters<typeof initCore>[0]);
@@ -317,6 +401,13 @@ async function main() {
   await desk.close();
   const afterB = fingerprint();
   check('no-gate Fyo: file unchanged after all attempts', afterB.hash === baseB.hash, JSON.stringify(afterB.counts));
+
+  // C. a gate that allows everything: last, since it posts.
+  const open = new Fyo({ DatabaseDemux: DatabaseManager, AuthDemux: DummyAuthDemux, isElectron: false, isTest: false });
+  registerPostingGate(open, { id: 'verifier-allow-all', check: async () => ({ allow: true, ref: 'x' }) });
+  await initializeInstance(dbPath, false, await open.db.connectToDatabase(dbPath), open);
+  await permissionEnds(open);
+  await open.close();
 
   const failed = results.filter((r) => !r.ok);
   if (asJson) console.log(JSON.stringify({ db: dbPath, passed: results.length - failed.length, failed: failed.length, results }, null, 2));
