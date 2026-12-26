@@ -16,9 +16,15 @@ import test from 'tape';
 import { runBooksCheck } from '../../agent-tools/booksCheck';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
+import { acceptEnd } from '../../agent-tools/ledgerEnd';
+import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
+import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
+import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { LEDGER_LINK, linkHash } from 'backend/database/ledgerRecord';
+import { atTheEnd, withDbTransaction } from 'models/dbTransaction';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { companyById, companyFyo } from '../companies';
+import { performer } from '../passkeyGuard';
 import { END_FILES } from '../rulesMemory';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +43,7 @@ let running: RunningServer | null = null;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-end-'));
 const file = path.join(dir, 'pacioli.books.db');
 const notes = END_FILES.map((name) => path.join(dir, name));
-async function start() {
+async function start(dbPath = file) {
   await stop();
   const keyFile = path.join(dir, 'approver.token');
   fs.writeFileSync(keyFile, `${OWNER_KEY}\n`);
@@ -46,7 +52,7 @@ async function start() {
   process.env.PACIOLI_APPROVER_TOKEN_FILE = keyFile;
   running = await startServer({
     port: 0,
-    dbPath: file,
+    dbPath,
     newCompany: {
       companyName: 'Synthetic End Co',
       country: 'United States',
@@ -308,6 +314,18 @@ test('361 end: the last posting taken out while Pacioli runs', async (t) => {
   t.end();
 });
 
+test('361 end: taken out right before the owner’s answer', async (t) => {
+  await check();
+  takeOut(await post());
+  // As the act does it, though nobody has looked since.
+  await runInCompany(companyById('main')!, () =>
+    serialized(() => acceptEnd(companyFyo()!))
+  );
+  t.deepEqual(kinds(await page()), ['lastMissing'], 'nobody was shown it');
+  await accepted(t, 'once shown');
+  t.end();
+});
+
 test('361 end: two servers with one data folder', async (t) => {
   await post();
   // The other one posted and noted it. Its note counts further than ours.
@@ -539,11 +557,17 @@ test('361 end: notes that are empty, cut off or odd', async (t) => {
     ['null', () => 'null'],
     [
       'another shape',
-      () => '{"n":1,"since":"x","last":{"link":"1"},"found":[]}',
+      () =>
+        '{"n":1,"since":"x","file":"x","company":null,"last":{"link":"1"},"found":[]}',
     ],
     [
       'odd findings',
-      () => '{"n":1,"since":"x","last":null,"found":[{"kind":"no"}]}',
+      () =>
+        '{"n":1,"since":"x","file":"x","company":null,"last":null,"found":[{"kind":"no"}]}',
+    ],
+    [
+      'of nobody',
+      () => '{"n":1,"since":"x","company":null,"last":null,"found":[]}',
     ],
   ];
   for (const [what, make] of odd) {
@@ -653,7 +677,11 @@ test('361 end: copies', async (t) => {
     approverKind: 'human',
   });
   t.equal(made.status, 200, JSON.stringify(made.json).slice(0, 200));
-  t.deepEqual(kinds(await check()), [], 'the owner said which one it is');
+  t.deepEqual(
+    kinds(await check()),
+    ['lastMissing'],
+    'made the books, it lacks what it lacked before'
+  );
   t.equal(
     outside((db) =>
       db
@@ -666,13 +694,362 @@ test('361 end: copies', async (t) => {
     1,
     'and a link says so'
   );
-  await start();
-  t.deepEqual(kinds(await check()), []);
+  await accepted(t, 'the copy that is the books now');
   t.ok(books);
+
+  // The same where the owner says that it is still a copy.
+  await stop();
+  const before = copy();
+  await start();
+  await post();
+  const marked = await send('POST', '/api/company-copy/mark', OWNER_KEY, {
+    ...act,
+    approverKind: 'human',
+    name: 'Synthetic copy',
+    documents: 'read',
+  });
+  t.equal(marked.status, 200);
+  await stop();
+  before();
+  await start();
+  t.deepEqual(kinds(await page()), ['lastMissing']);
+  const kept = await send('POST', '/api/company-copy/keep', OWNER_KEY, {
+    ...act,
+    approverKind: 'human',
+  });
+  t.equal(kept.status, 200, JSON.stringify(kept.json).slice(0, 200));
+  let p = await check();
+  t.deepEqual(kinds(p), ['lastMissing'], 'open until accepted');
+  t.deepEqual([p.state, p.readOnlyCopy], ['on', true]);
+  t.equal((await doIt('again', { seen: p.seen })).status, 409, 'read only');
+  t.equal((await doIt('accept', { seen: p.seen })).status, 200, 'but accepted');
+  await start();
+  p = await check();
+  t.deepEqual([kinds(p), p.other, p.count], [[], [], 0]);
+  const books2 = await send('POST', '/api/company-copy/books', OWNER_KEY, {
+    ...act,
+    approverKind: 'human',
+  });
+  t.equal(books2.status, 200);
+  p = await check();
+  t.deepEqual([kinds(p), 'readOnlyCopy' in p], [[], false]);
+  t.end();
+});
+
+test('361 end: a file in between, then the newest', async (t) => {
+  await stop();
+  const oldest = copy();
+  await start();
+  await post();
+  await stop();
+  const between = copy();
+  await start();
+  await post();
+  await stop();
+  const newest = copy();
+  oldest();
+  await start();
+  await post('2026-05-06', '4');
+  await stop();
+  between();
+  await start();
+  let p = await check();
+  t.equal(p.end.findings.length, 2, 'each file that was put here is named');
+  t.ok(
+    p.end.findings.every((f: Any) => !f.back),
+    'the newest isn’t back'
+  );
+  await stop();
+  newest();
+  await start();
+  p = await check();
+  t.deepEqual(kinds(p), ['lastMissing'], 'one says all of it');
+  t.ok(p.end.findings[0].back);
+  t.notOk(/may be missing|lacks/.test((await agent()).booksChanged.say));
+  await accepted(t, 'the newest is back');
+  t.end();
+});
+
+test('361 end: an older file worked in elsewhere', async (t) => {
+  await stop();
+  const older = copy();
+  await start();
+  for (let i = 0; i < 4; i++) await post();
+  await stop();
+  const kept = notes.map((f) => [f, fs.readFileSync(f)] as const);
+  // Elsewhere there is no note of it.
+  older();
+  for (const f of notes) fs.rmSync(f);
+  await start();
+  await post();
+  await stop();
+  for (const [f, bytes] of kept) fs.writeFileSync(f, bytes);
+  await start();
+  const [finding, ...rest] = (await check()).end.findings;
+  t.deepEqual(
+    [finding.kind, finding.from, rest],
+    ['otherWay', null, []],
+    'no time that goes backwards'
+  );
+  await accepted(t, 'worked in elsewhere');
+  t.end();
+});
+
+/** Nothing can be read in place of a folder, whoever this user is. */
+function unreadable(f: string) {
+  fs.rmSync(f, { recursive: true, force: true });
+  fs.mkdirSync(path.join(f, 'x'), { recursive: true });
+}
+test('361 end: notes that can’t be read at all', async (t) => {
+  const log = console.error;
+  for (const which of [[0], [1], [0, 1]]) {
+    await stop();
+    const older = copy();
+    await start();
+    await post();
+    await stop();
+    older();
+    for (const i of which) unreadable(notes[i]);
+    const said: string[] = [];
+    console.error = (...x: unknown[]) =>
+      void said.push(x.map(String).join(' '));
+    try {
+      await start();
+      const p = await check();
+      t.deepEqual(
+        kinds(p),
+        [which.length === 1 ? 'lastMissing' : 'noteUnreadable'],
+        `${which.join(' and ')}: said on the page`
+      );
+      t.ok(p.end.since);
+      await post();
+      t.equal((await check()).end.findings.length, 1, 'once');
+    } finally {
+      console.error = log;
+    }
+    t.equal(
+      said.filter((x) => /can't be read/.test(x)).length,
+      which.length,
+      'and in the log, once for each'
+    );
+    await stop();
+    for (const i of which) fs.rmSync(notes[i], { recursive: true });
+    // Where neither could be written, it is known no more after a stop.
+    await start();
+    if (which.length === 1) await accepted(t, `${which[0]} read again`);
+    else t.deepEqual(kinds(await check()), []);
+  }
+  t.end();
+});
+
+test('361 end: two company files in one folder', async (t) => {
+  await check();
+  const other = path.join(dir, 'other.books.db');
+  const mine = note();
+  await start(other);
+  t.deepEqual((await page()).end, { since: null, findings: [] });
+  t.equal((await doIt('on')).status, 200);
+  await post();
+  t.deepEqual(kinds(await check()), [], 'the other one');
+  t.notEqual(note().company, mine.company);
+  t.deepEqual(
+    note().others.map((n: Any) => [n.file, n.company]),
+    [['pacioli.books.db', mine.company]],
+    'the first one’s note goes along'
+  );
+  for (const at of [file, other, file]) {
+    await start(at);
+    await post();
+    t.deepEqual(kinds(await check()), [], `${path.basename(at)}: none`);
+  }
+  // Each one's own is still found.
+  await stop();
+  const back = copy();
+  await start();
+  await post();
+  await start(other);
+  await post();
+  await stop();
+  back();
+  await start(other);
+  t.deepEqual(kinds(await check()), [], 'not with the other one');
+  await start();
+  t.deepEqual(kinds(await check()), ['lastMissing'], 'an older first one');
+  await accepted(t, 'an older first one');
+
+  // The same company under another name is still the same.
+  await stop();
+  const older = path.join(dir, 'older.books.db');
+  fs.copyFileSync(file, older);
+  await start();
+  await post();
+  await start(older);
+  t.deepEqual(kinds(await check()), ['lastMissing'], 'an older one beside it');
+  const { seen } = await page();
+  t.equal((await doIt('again', { seen })).status, 200);
+  await start();
+  const p = await check();
+  t.equal(kinds(p).length, 1, 'and the first one isn’t the last any more');
+  await accepted(t, 'the first one again');
+
+  // Another company's file in this one's place.
+  await stop();
+  const own = fs.readFileSync(file);
+  fs.copyFileSync(other, file);
+  notes.forEach((f) => {
+    const { others: _, ...n } = JSON.parse(fs.readFileSync(f, 'utf8')) as Any;
+    fs.writeFileSync(f, JSON.stringify(n));
+  });
+  await start();
+  t.equal(kinds(await check()).length, 1, 'another company’s is named');
+  await stop();
+  fs.writeFileSync(file, own);
+  await start();
+  t.ok((await check()).end.findings[0].back, 'and that this one is back');
+  await accepted(t, 'this one is back');
+  t.end();
+});
+
+test('361 end: what waits for a transaction', async (t) => {
+  const fyo = companyFyo()!;
+  const said: string[] = [];
+  const tell = (name: string) =>
+    atTheEnd(fyo, (saved) => void said.push(`${name} ${String(saved)}`));
+  const refused = () => Promise.reject(new Error('refused'));
+  await runInCompany(companyById('main')!, () =>
+    serialized(async () => {
+      await tell('none open');
+      t.deepEqual(said.splice(0), ['none open true']);
+      await withDbTransaction(fyo, async () => {
+        await tell('outer');
+        await withDbTransaction(fyo, () => tell('inner'));
+        await withDbTransaction(fyo, async () => {
+          await tell('undone');
+          await refused();
+        }).catch(() => undefined);
+        t.deepEqual(said.splice(0), ['undone false']);
+        await tell('last');
+      });
+      t.deepEqual(said.splice(0), ['outer true', 'inner true', 'last true']);
+      await withDbTransaction(fyo, async () => {
+        await withDbTransaction(fyo, () => tell('saved within'));
+        await refused();
+      }).catch(() => undefined);
+      t.deepEqual(said.splice(0), ['saved within false']);
+      await withDbTransaction(fyo, () => Promise.resolve());
+      t.deepEqual(said, [], 'nothing is left for the next one');
+    })
+  );
+  t.end();
+});
+
+test('361 end: accepted with the owner’s passkey', async (t) => {
+  const inMain = <T>(run: () => Promise<T>) =>
+    runInCompany(companyById('main')!, run);
+  const device = new Device();
+  let has = false;
+  /** Signs what waits, as the owner's phone does. */
+  const sign = async (change: string, by = device) => {
+    const owner = new Person(companyFyo()!);
+    const { here } = owner;
+    const who = { kind: 'owner' } as Any;
+    const perform = performer(running!.router);
+    const id = {
+      id: change,
+      by: await inMain(() => serialized(() => owner.name(device))),
+    };
+    const asked = (await inMain(() =>
+      startChange(here, id, who, perform)
+    )) as Any;
+    const challenge = Buffer.from(asked.options.challenge, 'base64url');
+    const answer = by.sign({ challenge });
+    return inMain(() =>
+      finishChange(here, asked.ceremony, answer, who, perform)
+    ) as Any;
+  };
+  const passkey = async () => {
+    if (has) return;
+    has = true;
+    const fyo = companyFyo()!;
+    await inMain(() => serialized(() => new Person(fyo).first(device)));
+    await inMain(() =>
+      serialized(() =>
+        fyo.db.update('AccountingSettings', { approvalOrigin: ORIGIN })
+      )
+    );
+  };
+  /** An older file in place, with the record as `state` says. */
+  const older = async (state: 'on' | 'off') => {
+    if ((await page()).state !== state) {
+      const out = await doIt(state === 'on' ? 'on' : 'off');
+      if (out.status === 202) await sign(out.json.change);
+    }
+    t.equal((await page()).state, state);
+    await stop();
+    const back = copy();
+    await start();
+    if (state === 'off') {
+      const on = await doIt('on');
+      if (on.status === 202) await sign(on.json.change);
+    }
+    await post();
+    await stop();
+    back();
+    await start();
+    t.deepEqual(kinds(await check()), ['lastMissing']);
+  };
+  await start();
+  await passkey();
+  for (const [state, what] of [
+    ['on', 'again'],
+    ['off', 'accept'],
+    ['off', 'on'],
+  ] as const) {
+    await older(state);
+    const say = `${state}, ${what}`;
+    const { seen } = await page();
+    const asked = await doIt(what, { seen });
+    t.equal(asked.status, 202, `${say}: waits for the passkey`);
+    t.deepEqual(kinds(await check()), ['lastMissing'], 'only tried');
+    t.equal(note().found.length, 1);
+    try {
+      await sign(asked.json.change, new Device());
+      t.fail('signed by another device');
+    } catch (error) {
+      t.ok(error, 'another device is refused');
+    }
+    t.deepEqual(kinds(await check()), ['lastMissing'], 'and changes nothing');
+    const out = await sign(asked.json.change);
+    t.equal(out.status, 200, JSON.stringify(out).slice(0, 300));
+    t.deepEqual(
+      out.payload.booksCheck.end.findings,
+      [],
+      `${say}: the answer shows it as accepted`
+    );
+    t.deepEqual([note().found, note(1).found], [[], []], 'noted, safely too');
+    t.deepEqual(kinds(await check()), [], 'accepted');
+    await start();
+    t.deepEqual(kinds(await check()), [], 'also after a restart');
+  }
+
+  // Found while the phone was asked: what was shown isn't all any more.
+  await older('on');
+  const asked = await doIt('again', { seen: (await page()).seen });
+  takeOut(await post());
+  t.equal((await check()).end.findings.length, 2);
+  const late = (await sign(asked.json.change).catch((e: Any) => ({
+    status: e.code,
+  }))) as Any;
+  t.notEqual(late.status, 200, String(late.status));
+  t.equal((await check()).end.findings.length, 2, 'both stay open');
   t.end();
 });
 
 test('361 end: another company made where one was', async (t) => {
+  const aside = () =>
+    fs.readdirSync(dir).filter((f) => /^ledger-record.*\.before-/.test(f))
+      .length;
+  const before = aside();
   await stop();
   fs.rmSync(file);
   await start();
@@ -682,12 +1059,17 @@ test('361 end: another company made where one was', async (t) => {
     notes.map((f) => fs.existsSync(f)),
     [false, false]
   );
-  t.equal(
-    fs.readdirSync(dir).filter((f) => /^ledger-record.*\.before-/.test(f))
-      .length,
-    2,
-    'the notes of the other one are moved aside'
-  );
+  t.equal(aside() - before, 2, 'the notes of the other one are moved aside');
+  // Without a record there is nothing to know.
+  notes.forEach(unreadable);
+  const log = console.error;
+  console.error = () => undefined;
+  try {
+    await post();
+    t.deepEqual(kinds(await check()), [], 'not even that they can’t be read');
+  } finally {
+    console.error = log;
+  }
   t.end();
 });
 

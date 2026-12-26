@@ -25,7 +25,7 @@ const LISTED: [why: string, names: string[]][] = [
       'server/companies.ts refusedTokens',
       'server/companyFolders.ts broken brokenWhy brokenNeeds archived agentKeys',
       'server/http.ts inFlight',
-      'server/ledgerEndMemory.ts safelyAt',
+      'server/ledgerEndMemory.ts safelyAt unread',
       'server/workspaceBinding.ts bindings contests strays',
     ],
   ],

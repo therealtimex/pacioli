@@ -20,6 +20,7 @@ export interface LinkAt {
   hash: string;
   at: string;
 }
+export type Asked = Pick<LinkAt, 'link' | 'hash'>;
 export interface LedgerEnd {
   /** Null: the file has no link. */
   last: LinkAt | null;
@@ -27,7 +28,11 @@ export interface LedgerEnd {
   isGone: boolean;
   /** The links that were asked for: null where there is no such number. */
   there: Map<number, string | null>;
-  /** The end that the owner accepted with the last act, as the note had it. */
+  /**
+   * The end that the owner accepted with the last act, as the note had it.
+   * Looked for only where a link that was asked for isn't there: it goes
+   * through the record.
+   */
   accepted: { link: number; hash: string } | null;
 }
 
@@ -36,6 +41,17 @@ const linkAt = (l: LedgerLink): LinkAt => ({
   hash: linkHash(l),
   at: String(l.at),
 });
+
+/** The company's own id, made with it. Null: a file without one yet. */
+function companyIn(db: Database): string | null {
+  const id = db
+    .prepare(
+      "select value from main.SingleValue where parent = 'SystemSettings' and fieldname = 'instanceId'"
+    )
+    .pluck()
+    .get();
+  return typeof id === 'string' && id ? id : null;
+}
 
 /** The number of the last link: read after each act, so nothing else is. */
 export function lastLinkOf(db: Database): number | null {
@@ -66,8 +82,8 @@ function acceptedIn(db: Database): LedgerEnd['accepted'] {
   }
 }
 
-export function readLedgerEnd(db: Database, asked: number[]): LedgerEnd {
-  const there: LedgerEnd['there'] = new Map(asked.map((n) => [n, null]));
+export function readLedgerEnd(db: Database, asked: Asked[]): LedgerEnd {
+  const there: LedgerEnd['there'] = new Map(asked.map((a) => [a.link, null]));
   const isOn = !!actInSettings(db);
   if (!hasLinks(db, 'main'))
     return { last: null, isGone: isOn, there, accepted: null };
@@ -75,7 +91,7 @@ export function readLedgerEnd(db: Database, asked: number[]): LedgerEnd {
     .prepare(`${linksIn('main')} order by name desc limit 1`)
     .get() as LedgerLink | undefined;
   const one = db.prepare(`${linksIn('main')} where name = ?`);
-  for (const n of asked) {
+  for (const n of there.keys()) {
     const l = one.get(n) as LedgerLink | undefined;
     if (l) there.set(n, linkHash(l));
   }
@@ -88,15 +104,20 @@ export function readLedgerEnd(db: Database, asked: number[]): LedgerEnd {
     last: last ? linkAt(last) : null,
     isGone: isOn && !anyAct,
     there,
-    accepted: acceptedIn(db),
+    accepted: asked.some((a) => there.get(a.link) !== a.hash)
+      ? acceptedIn(db)
+      : null,
   };
 }
 
 /**
  * Before Pacioli opens the file, which may write links at once. Null: it isn't
- * a company file, or not one yet.
+ * a company file, or not one yet. `asked`: which links, of this company.
  */
-export function readEndOfFile(file: string, asked: number[]): LedgerEnd | null {
+export function readEndOfFile(
+  file: string,
+  asked: (company: string | null) => Asked[]
+): LedgerEnd | null {
   const db = new BetterSQLite3(file, { fileMustExist: true, timeout: 5000 });
   try {
     db.pragma('query_only = ON');
@@ -105,7 +126,7 @@ export function readEndOfFile(file: string, asked: number[]): LedgerEnd | null {
         "select 1 from sqlite_master where type = 'table' and name = 'SingleValue'"
       )
       .get();
-    return isCompany ? readLedgerEnd(db, asked) : null;
+    return isCompany ? readLedgerEnd(db, asked(companyIn(db))) : null;
   } catch (error) {
     // Opening it says so.
     if ((error as { code?: string }).code === 'SQLITE_NOTADB') return null;

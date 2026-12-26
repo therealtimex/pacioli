@@ -81,6 +81,12 @@ const older = computed(() =>
 const perhapsChanged = computed(() =>
   older.value.some((e) => e.kind === 'otherWay')
 );
+/** By itself: what else was found stays open. */
+const acceptsFile = computed(
+  () =>
+    !!view.value?.end.findings.length &&
+    (view.value.state !== 'on' || !!view.value.readOnlyCopy)
+);
 const offAct = computed(() =>
   view.value?.state === 'off' ? view.value.acts[0] ?? null : null
 );
@@ -222,6 +228,8 @@ const does = computed<string[]>(() => {
         t('booksCheck.does.offHome'),
         ...(isOpen.value ? [t('booksCheck.does.offOpen')] : []),
       ];
+    case 'accept':
+      return [t('booksCheck.does.againElse'), t('booksCheck.does.endOpen')];
     default:
       return accepted;
   }
@@ -434,14 +442,14 @@ const does = computed<string[]>(() => {
         <p>{{ t('booksCheck.noRepair') }}</p>
       </Card>
       <Button
-        v-if="isOpen && view.state === 'on'"
+        v-if="isOpen && view.state === 'on' && !acceptsFile"
         variant="outline"
         data-test="books-check-again"
         @click="ask('again')"
         >{{ t('booksCheck.act.again') }}</Button
       >
       <Button
-        v-else-if="view.end.findings.length"
+        v-else-if="acceptsFile"
         variant="outline"
         data-test="books-check-accept"
         @click="ask('accept')"

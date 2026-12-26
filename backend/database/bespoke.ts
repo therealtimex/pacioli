@@ -8,7 +8,7 @@ import {
 } from 'utils/db/types';
 import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
-import { lastLinkOf, LedgerEnd, readLedgerEnd } from './ledgerEnd';
+import { Asked, lastLinkOf, LedgerEnd, readLedgerEnd } from './ledgerEnd';
 import { LedgerHistory, LedgerRecord, OwnerAct } from './ledgerRecord';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
@@ -96,7 +96,7 @@ export class BespokeQueries {
   /** Issue 361: null while a transaction is open: its links may be undone. */
   static async ledgerEnd(
     db: DatabaseCore,
-    asked: number[]
+    asked: Asked[]
   ): Promise<LedgerEnd | null> {
     const connection = db.connection!;
     return Promise.resolve(

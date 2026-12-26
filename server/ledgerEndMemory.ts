@@ -8,6 +8,9 @@
  *   minute at most, at a stop, and with whatever is found or accepted. Where
  *   the first can't be read this one holds, at worst a minute behind.
  *
+ * One that can't be read at all, as when it belongs to another account, counts
+ * as an empty one.
+ *
  * Each is written whole under a name of its own and then put in place: two
  * servers can have one data folder.
  */
@@ -42,15 +45,25 @@ function put(file: string, text: string, safely: boolean): void {
   if (safely) syncFolder(path.dirname(file));
 }
 
+/** Which couldn't be read: said once. */
+const unread = new Set<string>();
+
 const memory: EndMemory = {
   read(company) {
     const dir = path.dirname(company);
     return END_FILES.flatMap((name) => {
+      const file = path.join(dir, name);
       try {
-        return [fs.readFileSync(path.join(dir, name), 'utf8')];
+        const text = fs.readFileSync(file, 'utf8');
+        unread.delete(file);
+        return [text];
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-        throw error;
+        if (!unread.has(file))
+          // eslint-disable-next-line no-console
+          console.error(`[pacioli] ${file} can't be read:`, error);
+        unread.add(file);
+        return [''];
       }
     });
   },

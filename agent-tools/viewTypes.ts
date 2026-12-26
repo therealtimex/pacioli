@@ -4524,7 +4524,7 @@ export interface EndFinding {
    * all. `noteUnreadable`: the note itself can't be read.
    */
   kind: 'lastMissing' | 'otherWay' | 'beforeRecord' | 'noteUnreadable';
-  /** The last entry that the file still had (ISO, UTC). */
+  /** `lastMissing`: the last entry that the file still has (ISO, UTC). */
   from: string | null;
   /** The last one that Pacioli noted. */
   until: string | null;
@@ -4596,6 +4596,8 @@ export interface BooksCheckPage extends BooksCheckView {
   needs: string;
   /** The last closed day. */
   lockDate: string | null;
+  /** The record can't be started again in it; the file can be accepted. */
+  readOnlyCopy?: true;
   documents: ChangedOutsideMore[];
 }
 /** Issue 361: what was open when a period was closed all the same. */

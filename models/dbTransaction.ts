@@ -35,6 +35,31 @@ export function inDbTransaction(fyo: Fyo): boolean {
   return (depth.get(fyo) ?? 0) > 0;
 }
 
+type AtTheEnd = (saved: boolean) => void | Promise<void>;
+/** What waits for the end of the transactions that are open. */
+const waiting = new WeakMap<Fyo, AtTheEnd[]>();
+
+/**
+ * For what lies outside the database, such as a file beside it: runs `fn` once
+ * the outermost transaction is saved, or with `false` once the one it was
+ * asked in is undone (a trial, a refusal). Without a transaction at once.
+ */
+export async function atTheEnd(fyo: Fyo, fn: AtTheEnd): Promise<void> {
+  if (!inDbTransaction(fyo)) return await fn(true);
+  waiting.set(fyo, [...(waiting.get(fyo) ?? []), fn]);
+}
+
+async function tellAll(told: AtTheEnd[], saved: boolean): Promise<void> {
+  for (const fn of told)
+    try {
+      await fn(saved);
+    } catch (error) {
+      // What was saved stays saved, and what was undone stays undone.
+      // eslint-disable-next-line no-console
+      console.error('[pacioli] database: after a transaction', error);
+    }
+}
+
 /** After an undo: the caches hold nothing of it. */
 async function forgetUndone(fyo: Fyo): Promise<void> {
   // Cached docs may hold values that were rolled back.
@@ -66,10 +91,18 @@ export async function withDbTransaction<T>(
     throw error;
   }
   const outermost = !inDbTransaction(fyo);
+  const before = waiting.get(fyo) ?? [];
+  let told: AtTheEnd[] = [];
+  let saved = false;
   depth.set(fyo, (depth.get(fyo) ?? 0) + 1);
   try {
     const result = await fn();
     await fyo.db.releaseSavepoint(name);
+    saved = true;
+    if (outermost) {
+      told = waiting.get(fyo) ?? [];
+      waiting.delete(fyo);
+    }
     return result;
   } catch (error) {
     try {
@@ -79,9 +112,12 @@ export async function withDbTransaction<T>(
       // eslint-disable-next-line no-console
       console.error('[pacioli] database: the undo failed', undo);
     }
+    told = (waiting.get(fyo) ?? []).slice(before.length);
+    waiting.set(fyo, before);
     await forgetUndone(fyo);
     throw outermost ? asNotSaved(error) : error;
   } finally {
     depth.set(fyo, (depth.get(fyo) ?? 1) - 1);
+    await tellAll(told, saved);
   }
 }

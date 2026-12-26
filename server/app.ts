@@ -183,7 +183,7 @@ export async function startServer(
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
         if (!mainRefusal() && getCoreInfo().created) {
-          setAsideKeptRules(MAIN_COMPANY);
+          setAsideKeptRules(MAIN_COMPANY, config.dbPath);
           newCompanyHere(MAIN_COMPANY);
         }
         // #87 3c (lead r170): a replaced approver key, in each company's log.

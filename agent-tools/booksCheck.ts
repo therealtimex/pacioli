@@ -343,7 +343,14 @@ export async function booksCheckPage(fyo: Fyo): Promise<BooksCheckPage> {
       outOfBalance: await outOfBalance(fyo, d),
       ...(await approvalOf(fyo, d)),
     });
-  return { ...view, documents, lockDate, needs: LEDGER_NEED };
+  const { readOnly } = await companyCopy(fyo);
+  return {
+    ...view,
+    documents,
+    lockDate,
+    ...(readOnly ? { readOnlyCopy: true } : {}),
+    needs: LEDGER_NEED,
+  };
 }
 
 async function outOfBalance(
@@ -770,7 +777,7 @@ export async function openAtClosing(
 /** Said with every result, also with an empty one. */
 export const NOT_PROVEN = [
   'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right.',
-  'Nor are accounts, tax rates, customers, suppliers and their bank accounts, bank lines, the period lock and the settings.',
+  'Nor are accounts, tax rates, customers, suppliers, bank lines, the period lock and the settings, or a supplier’s bank account kept in an address, a note or a file.',
   "It doesn't notice when the whole data folder was put back from a backup, a company file that was changed on another computer, somebody who can write in Pacioli's data folder, or somebody who knows how the record is made and adds an entry to both.",
 ];
 

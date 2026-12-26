@@ -28,20 +28,20 @@ Then **Accept and start the record again**. That changes no figure: the rows cou
 
 ## When this isn't the company file that Pacioli wrote last
 
-Pacioli also notes where the record ends: the last entry's number, hash and time, in `ledger-record.json` beside the company file, without names or amounts. `ledger-record-earlier.json` is a second copy, at most a minute older, for the case that a power cut empties the first. The page says since when: a record from before Pacioli did this has no note until the first start after the update. Before Pacioli opens the file, after each of its own entries, with each comparison and before a closing, it looks whether the noted entry is still there.
+Pacioli also notes where the record ends: the last entry's number, hash and time, in `ledger-record.json` beside the company file, without amounts or anybody's name. It says which company file it is of, by the company's own id and the file's name, so one folder can have several. `ledger-record-earlier.json` is a second copy, at most a minute older, for the case that a power cut empties the first. The page says since when: a record from before Pacioli did this has no note until the first start after the update. Before Pacioli opens the file, after each of its own entries, with each comparison and before a closing, it looks whether the noted entry is still there.
 
 | What is found | What it means |
 |---|---|
 | The last entries are missing | An older file was put in this one's place, or its last postings were taken out together with their part of the record. |
-| The file goes on in another way | An older file was put in its place and worked in, or the record was written anew. |
+| The file goes on in another way | An older file was put in its place and worked in, also on another computer, or the record was written anew, or it is another company's file. |
 | The file has no record at all | A copy from before the record was turned on. |
-| The note can't be read | A power cut, for example. Whether something is missing isn't known. |
+| The note can't be read | Neither of the two: after a power cut, for example, or because they belong to another account on the computer. Whether something is missing isn't known. |
 
 The page gives the time from the last entry that is still there until the last one that was noted. **That is when something was entered, not its date:** an invoice entered in January can be dated in December. So such a finding stands on every return and statement of every period, also when the record is off. It stays as it was first found until the owner accepts the file, and what else goes missing meanwhile is named too.
 
 **Put a backup back?** Copy only the company file, and leave the two notes where they are. Then the page says from when on something is missing, and lists eight steps:
 
-1. **Look for the newer file first.** Often it is still there, under another name or in `backups/`. With it back in its place nothing has to be entered again. The page says that it is back.
+1. **Look for the newer file first.** Often it is still there, under another name or in `backups/`. With it back in its place nothing has to be entered again. The page says that it is back, and what was found with the older files in between goes with that.
 2. If it is gone, don't pay, chase, file or close anything from these books yet.
 3. Collect what came since, by when it was entered. **The source files** (`sources/` beside the company file) may still be there when only the company file was put back.
 4. Enter it again with its own dates, and sales invoices in the order of their numbers, so that each gets the number the customer has. If a number was left out, such as that of a draft that was discarded, the agent can move the next number up before the next invoice (`set_number_series`). It can't move it back. Nothing that was sent or paid is sent or paid a second time.
@@ -59,7 +59,7 @@ If the notes can't be written, as in a folder that is full, postings go on, and 
 ## What it doesn't notice
 
 - Invoices, bills and entries themselves: their dates, lines, tax and what is still owed. The VAT return uses them, so "nothing found" doesn't show that a return is right.
-- Accounts, tax rates, customers, suppliers and their bank accounts, bank lines and files.
+- Accounts, tax rates, customers, suppliers, bank lines and files. Pacioli has no field for a supplier's bank account: where you keep one, in an address, a note or a file, a change isn't noticed.
 - Until when the books are closed, and the tax settings.
 - **The whole data folder put back from a backup:** the note in it is as old as the file. So after that, compare as in step 5.
 - A company file that was changed on another computer: there is no note of it there.
@@ -70,7 +70,7 @@ If Pacioli itself loses its connection to the file in the middle of a posting, a
 
 ## Copies
 
-A copy of the file has the record too, and goes on from there. In a copy that is only read, rows can be compared, but the record can't be turned on or off. A copy in a folder of its own has notes of its own. When the owner makes a copy the books, or says that the file here is a copy, that is also the answer to which file is here: the note begins anew, and an entry in the record says that the file was made the books. A what-if copy writes no note. When a new company is made where another one was, the other one's notes are moved aside.
+A copy of the file has the record too, and goes on from there. In a copy that is only read, rows can be compared, but the record can't be turned on or off. A copy in a folder of its own has notes of its own. When the owner makes a copy the books, or says that the file here is a copy, what was found stays open: the postings that it lacks are still missing. It is accepted like any other. An entry in the record says that the file was made the books. A what-if copy writes no note. When a new company is made where another one was, the other one's notes are moved aside, and those of other company files in the folder stay.
 
 ## Routes
 

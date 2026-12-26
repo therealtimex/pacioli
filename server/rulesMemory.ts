@@ -7,6 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { RulesMemory, setRulesMemory } from '../agent-tools/keptRules';
+import { othersIn } from '../agent-tools/ledgerEnd';
 import { setPasskeysMemory } from '../agent-tools/passkeyMemory';
 import { besideCompanyFile } from './agentKeyMemory';
 
@@ -69,14 +70,22 @@ export function keepRulesMemory(): void {
 
 /**
  * A company was just made at this place: a copy found there is of another one
- * that was here before. It is moved aside, never deleted.
+ * that was here before. It is moved aside, never deleted. The end notes of
+ * other company files in the folder stay.
  */
-export function setAsideKeptRules(id: string): void {
+export function setAsideKeptRules(id: string, dbPath: string): void {
   for (const kept of [RULES_FILE, PASSKEYS_FILE, ...END_FILES]) {
     const file = besideCompanyFile(id, kept);
     if (!file || !fs.existsSync(file)) continue;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const { dir, name, ext } = path.parse(file);
-    fs.renameSync(file, path.join(dir, `${name}.before-${stamp}${ext}`));
+    const aside = path.join(dir, `${name}.before-${stamp}${ext}`);
+    fs.renameSync(file, aside);
+    if (!END_FILES.includes(kept)) continue;
+    const others = othersIn(
+      fs.readFileSync(aside, 'utf8'),
+      path.basename(dbPath)
+    );
+    if (others) fs.writeFileSync(file, `${others}\n`, { mode: 0o600 });
   }
 }

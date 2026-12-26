@@ -818,6 +818,11 @@ test('361 end: the page has its eight steps, and accepting comes last', async (t
     t.ok(never.older!.includes(w['booksCheck.older.last']), 'an older Pacioli');
     t.deepEqual([never.again, never.accept], [false, true], 'a way out');
 
+    const copy = await read({ ...ended(ON, LACKS), readOnlyCopy: true });
+    t.deepEqual([copy.again, copy.accept], [false, true], 'nor in a copy');
+    const rows = await read({ ...FOUND, readOnlyCopy: true });
+    t.deepEqual([rows.again, rows.accept], [true, false], 'rows by the record');
+
     const note = await read(
       ended(ON, { ...LACKS, kind: 'noteUnreadable', from: null, until: null })
     );
@@ -856,6 +861,15 @@ test('361 end: what stops with it is said before each act that accepts', async (
     ['turn-on', OFF, false],
     ['turn-off', ended(ON, LACKS), false],
   ] as const;
+  const { page: both } = await panel([
+    { ...ended(FOUND, LACKS), state: 'off' as const },
+  ]);
+  await press(both, 'books-check-accept');
+  t.notOk(
+    said(both, 'books-check-does')!.includes('JV-'),
+    'changed rows aren’t accepted with the file'
+  );
+  both.unmount();
   for (const lang of LANGS)
     for (const [act, view, isSaid] of acts) {
       const { page } = await panel([view], undefined, lang);
