@@ -75,11 +75,12 @@ withCompany('399: a revoked approver’s till session', async (t, c) => {
   const second = await close();
   t.notEqual(second, first, 'asked for again: a new batch');
   t.equal(await reads(second), 'pending', 'which waits for somebody');
-  t.ok(await refusal(() => postUiBatch(fyo, second, 'Dee')), 'not before');
+  const post = (batch: string) => told(() => postUiBatch(fyo, batch, 'Dee'));
+  t.match(await post(second), /^APPROVAL_/, 'not before');
   t.notOk(await c.posted(sale.invoice));
   await c.decideAll(second);
   const { result } = (await postUiBatch(fyo, second, 'Dee')) as Any;
   t.ok(result.complete, 'approved by somebody else, it posts');
   t.ok(await c.posted(sale.invoice));
-  t.ok(await refusal(() => postUiBatch(fyo, first, 'Dee')), 'the old: never');
+  t.match(await post(first), /^APPROVAL_/, 'the old: never');
 });

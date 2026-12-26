@@ -2997,8 +2997,8 @@ export async function requestTillSessionBatch(
     if (
       !(shown.notCurrent?.length ?? 0) &&
       shown.effectiveStatus !== 'unverifiable' &&
-      // Issue 399: nor one that lapsed as its approver's sign-in was revoked:
-      // it posts nothing, whatever its drafts are.
+      // Issue 399: nor one that lapsed, for whatever reason (its approver's
+      // sign-in was revoked, for one): it posts nothing.
       shown.effectiveStatus !== 'lapsed' &&
       !shown.needsSecondApprover &&
       !shown.rulesNotMet
