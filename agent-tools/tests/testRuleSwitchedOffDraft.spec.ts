@@ -198,3 +198,41 @@ test('a draft whose rule no longer applies, or another does', async (t) => {
   t.deepEqual(await c.post(fewer), [true, 800]);
   await c.fyo.close();
 });
+
+test('price rules are switched off for the whole company', async (t) => {
+  const c = await company();
+  const pricing = (on: boolean) =>
+    c.tool('update_accounting_settings', { enablePricingRule: on });
+  for (const [kind, value, total] of [
+    ['percentage', '10', '180.00'],
+    ['amount', '5', '190.00'],
+    ['rate', '80', '160.00'],
+  ]) {
+    await pricing(true);
+    const name = await c.item(`Off ${kind}`);
+    const rule = await c.rule(name, { kind, value });
+    const { name: changed } = await c.draft(name);
+    const { name: left, grandTotal } = await c.draft(name);
+    t.equal(grandTotal, total, kind);
+    await pricing(false);
+    const after = await c.update(changed, name, 3);
+    t.equal(after.grandTotal, '300.00', 'an update goes through');
+    t.notOk(after.items[0].pricingRule);
+    t.notOk(after.items[0].discount);
+    t.deepEqual(await c.kept(changed), [], 'no rule is left on it');
+    t.deepEqual(after.pricingRulesRemoved, [{ item: name, pricingRule: rule }]);
+    t.deepEqual(await c.kept(left), [rule], 'one that nobody updates keeps it');
+    t.deepEqual(await c.post(left), [true, Number(total)], 'and its price');
+    t.deepEqual(await c.post(changed), [true, 300]);
+  }
+  await pricing(true);
+  const name = await c.item('On again');
+  await c.rule(name, { kind: 'percentage', value: '10' });
+  const { name: draft } = await c.draft(name);
+  await pricing(false);
+  await c.update(draft, name);
+  await pricing(true);
+  const back = await c.update(draft, name);
+  t.equal(back.grandTotal, '180.00', 'switched on again: the rule is back');
+  await c.fyo.close();
+});

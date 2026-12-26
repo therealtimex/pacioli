@@ -192,6 +192,22 @@ for (const [type, group, leasedGroup] of [
       const d = await c.bill({ items: [line({ account: van })] });
       t.deepEqual(await linesOf(c, d.name), [van], 'and a line takes it');
     } else t.equal(before[c.acc(leasedGroup)], 'leased');
+    // One from an older file, without a number.
+    const none = c.fyo.doc.getNewDoc('Account', {
+      name: 'Aaa không số',
+      rootType: 'Asset',
+      accountType: 'Fixed Asset',
+      parentAccount: c.acc(group),
+      isGroup: false,
+    } as Any);
+    await none.sync();
+    const names = (await listed()).map((a) => a.name);
+    t.equal(names.at(-1), none.name, 'it comes last');
+    const numbers = [];
+    for (const name of names.slice(0, -1))
+      numbers.push(await c.fyo.getValue('Account', name, 'accountNumber'));
+    t.ok(numbers.every(Boolean), 'the others have one');
+    t.deepEqual(numbers, [...numbers].sort(), 'and are in its order');
     for (const { name } of await listed())
       t.equal(
         await refusal(c.bill({ items: [line({ account: name })] })),

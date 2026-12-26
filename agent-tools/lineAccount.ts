@@ -58,10 +58,15 @@ export async function fixedAssetChoices(fyo: Fyo): Promise<FixedAssetChoice[]> {
     filters: { isGroup: false },
   })) as { name: string; accountNumber?: string | null; disabled?: unknown }[];
   const order = (r: typeof rows[number]) =>
-    `${String(r.accountNumber ?? '') || '~'} ${r.name}`;
+    `${String(r.accountNumber ?? '')} ${r.name}`;
+  // Those without a number come last.
   return rows
     .filter((r) => may.has(r.name) && !r.disabled)
-    .sort((a, b) => order(a).localeCompare(order(b)))
+    .sort(
+      (a, b) =>
+        Number(!a.accountNumber) - Number(!b.accountNumber) ||
+        order(a).localeCompare(order(b))
+    )
     .map(({ name }) => ({
       name,
       kind: leased.has(name)

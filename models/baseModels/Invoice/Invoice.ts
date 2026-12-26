@@ -5560,6 +5560,17 @@ export abstract class Invoice extends Transactional {
         }
 
         if (!this.fyo.singles.AccountingSettings?.enablePricingRule) {
+          // Issue 15: off for the whole company, they leave a stored draft
+          // whose lines change, as one rule that is switched off does.
+          if (this.inserted && this.pricingRuleDetail?.length) {
+            await this.clearReplacedRuleDiscounts([]);
+            this._choosingRules = true;
+            try {
+              await this.appendPricingRuleDetail([]);
+            } finally {
+              this._choosingRules = false;
+            }
+          }
           return false;
         }
 
