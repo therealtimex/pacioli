@@ -12,6 +12,7 @@ import {
   listComparisons,
   OLD_BOOKS_COMPARISON,
 } from '../oldBooks/comparisons';
+import { fieldError } from '../errors';
 import { sha256Of } from '../sources/store';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -19,9 +20,17 @@ import { MAX_IMPORT_CONTENT } from './imports';
 
 const compareInput = s.object({
   ...writeFields,
-  openingDay: s.date(
-    'The first day of the books in Pacioli, the date of the opening entry (e.g. 2027-01-01 for an old trial balance that closes on 2026-12-31).'
+  openingDay: s.optional(
+    s.date(
+      'For opening balances: the first day of the books in Pacioli, the date of the opening entry (e.g. 2027-01-01 for an old trial balance that closes on 2026-12-31). Give either this or fromDate and toDate.'
+    )
   ),
+  fromDate: s.optional(
+    s.date(
+      'For a period: its first day in the old trial balance (e.g. 2027-01-01). With toDate.'
+    )
+  ),
+  toDate: s.optional(s.date('For a period: its last day (e.g. 2027-01-31).')),
   trialBalance: s.string({
     max: MAX_IMPORT_CONTENT,
     description:
@@ -67,6 +76,24 @@ const compareInput = s.object({
   ),
 });
 
+/** The last day that it reads, and a period's first one. */
+function daysOf(input: {
+  openingDay?: string;
+  fromDate?: string;
+  toDate?: string;
+}): { day: string; from?: string } {
+  const { openingDay, fromDate, toDate } = input;
+  if (openingDay && !fromDate && !toDate) return { day: openingDay };
+  if (openingDay || !fromDate || !toDate)
+    throw fieldError(
+      'openingDay',
+      'give openingDay for the opening balances, or fromDate and toDate for a period, not both'
+    );
+  if (fromDate > toDate)
+    throw fieldError('toDate', `is before fromDate ${fromDate}`);
+  return { day: toDate, from: fromDate };
+}
+
 export const compareOldTrialBalanceTool: WriteTool = {
   name: 'compare_old_trial_balance',
   kind: 'write',
@@ -81,14 +108,16 @@ export const compareOldTrialBalanceTool: WriteTool = {
     )}`,
   }),
   async run({ fyo }, input: InferShape<typeof compareInput.shape>, call) {
+    const { day, from } = daysOf(input);
     const name = await keepComparison(fyo, {
-      day: input.openingDay,
+      day,
       fileName: input.fileName,
       content: input.trialBalance,
       given: {
         delimiter: input.delimiter ?? ',',
         foreignBalances: input.foreignBalances ?? [],
         headingConfirmed: Boolean(input.headingConfirmed),
+        ...(from === undefined ? {} : { from }),
       },
       by: input.agentId,
       callKey: call.key,

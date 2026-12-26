@@ -4,7 +4,10 @@
  * Pacioli, from figures alone and from imported books. Made-up amounts and
  * companies (shared rule 9).
  */
+import fs from 'fs';
 import type { Fyo } from 'fyo';
+import os from 'os';
+import path from 'path';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -20,8 +23,10 @@ import {
   Turnover,
   comparePeriod,
 } from '../oldBooks/comparePeriod';
+import { compareAgain } from '../oldBooks/comparisons';
 import { readOldFile } from '../oldBooks/file';
 import { periodBooks } from '../oldBooks/periodBooks';
+import { setSourcesDir } from '../sources/store';
 
 const u = (n: number | string) => parseUnits(String(n))!;
 const PARENTS: Record<string, string> = {
@@ -316,6 +321,7 @@ test('309 period: both sides on one account, 0xx, and swapped columns', (t) => {
 /* ---------------------------------------------- from imported books */
 
 const DAY = '2027-01-01';
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-period-'));
 const opened: Fyo[] = [];
 let seq = 0;
 
@@ -330,6 +336,7 @@ async function company() {
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
   opened.push(fyo);
+  setSourcesDir(path.join(root, `c${opened.length}`, 'sources'));
   return fyo;
 }
 const write = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
@@ -512,7 +519,119 @@ test('309 period: an entry before the first day leaves the opening alone', async
   t.end();
 });
 
-test('309 period: close', async (t) => {
-  for (const fyo of opened) await fyo.close();
+const HEAD =
+  'Bảng cân đối số phát sinh\nTừ ngày 01/01/2027 đến ngày 31/01/2027\n';
+const given = {
+  trialBalance: HEAD + JANUARY,
+  fileName: 'CDSPS 01-2027.csv',
+  fromDate: JAN[0],
+  toDate: JAN[1],
+};
+const refused = async (t: any, fyo: Fyo, more: object, why: string) => {
+  const rows = async () => await fyo.db.count('OldBooksComparison');
+  const before = await rows();
+  try {
+    await write(fyo, 'compare_old_trial_balance', { ...given, ...more });
+    t.fail(`${why}: not refused`);
+  } catch (err) {
+    const { code, message, details } = err as any;
+    t.equal(details?.reason ?? code, why, message);
+  }
+  t.equal(await rows(), before, 'nothing kept');
+};
+
+test('309 period: the tool keeps it, and compares it again', async (t) => {
+  const fyo = await company();
+  await refused(t, fyo, {}, 'NOTHING_POSTED');
+  const { opening, vouchers } = await imported(fyo);
+  await refused(t, fyo, {}, 'OPENING_NOT_POSTED');
+  await post(fyo, opening);
+  await post(fyo, vouchers[1]);
+  const c = await write(fyo, 'compare_old_trial_balance', given);
+  t.deepEqual(
+    [c.kind, c.fromDate, c.day, c.outcome, c.balancesAgree],
+    ['period', JAN[0], JAN[1], 'DOES_NOT_MATCH', false]
+  );
+  t.deepEqual(c.draftEntries, { count: 1, names: [vouchers[0]] });
+  t.deepEqual(c.differences[0], {
+    code: '1111',
+    name: '1111 - Tiền Việt Nam',
+    figures: {
+      opening: c.differences[0].figures.opening,
+      debit: null,
+      credit: {
+        old: '100.40',
+        pacioli: '0.00',
+        difference: '-100.40',
+        ofItRounding: '0.00',
+        unexplained: '-100.40',
+      },
+      closing: c.differences[0].figures.closing,
+    },
+    sameOnBothSides: null,
+    agreesWithin: null,
+  });
+  await post(fyo, vouchers[2]);
+  const read = async (id: string) =>
+    (await invokeAgentTool(fyo, 'get_old_trial_balance_comparison', {
+      comparison: id,
+    })) as any;
+  const kept = async (id: string) => {
+    const r = await read(id);
+    return (r.result ?? r).comparison;
+  };
+  t.deepEqual(
+    (await kept(c.comparison)).changedSince,
+    [],
+    'February doesn’t make January old'
+  );
+  await post(fyo, vouchers[0]);
+  t.deepEqual((await kept(c.comparison)).changedSince, ['posted']);
+  const id = await compareAgain(fyo, {
+    comparison: c.comparison,
+    by: 'Chủ DN Mẫu',
+    callKey: 'period-again',
+  });
+  const now = await kept(id);
+  t.deepEqual(
+    [now.kind, now.fromDate, now.day, now.outcome, now.balancesAgree],
+    ['period', JAN[0], JAN[1], 'MATCHES_APART_FROM_ROUNDING', true]
+  );
+  t.deepEqual(now.draftEntries, { count: 0, names: [] });
+  t.equal(now.file.givenBy, 'old-period', 'the agent gave the file');
   t.end();
+});
+
+test('309 period: what the tool asks first, or refuses', async (t) => {
+  const fyo = await company();
+  const { opening, vouchers } = await imported(fyo);
+  await post(fyo, opening);
+  for (const v of vouchers.slice(0, 2)) await post(fyo, v);
+  const february = { fromDate: FEB[0], toDate: FEB[1] };
+  await refused(t, fyo, february, 'ASK_FIRST');
+  await refused(t, fyo, { fromDate: '2026-12-01' }, 'ASK_FIRST');
+  for (const more of [
+    { openingDay: DAY },
+    { toDate: undefined },
+    { fromDate: undefined },
+    { fromDate: undefined, toDate: undefined },
+    { fromDate: '2027-02-01' },
+  ])
+    await refused(t, fyo, more, 'VALIDATION_ERROR');
+  const c = await write(fyo, 'compare_old_trial_balance', {
+    ...given,
+    foreignBalances: [{ code: '1122', currency: 'USD', foreign: '5' }],
+  });
+  t.equal(c.outcome, 'DOES_NOT_MATCH', 'the amounts agree, the dollars don’t');
+  t.deepEqual(
+    [c.differences.length, c.foreign.compared[0].difference],
+    [0, '-5.00']
+  );
+  t.end();
+});
+
+test('309 period: close', async () => {
+  setSourcesDir(null);
+  for (const fyo of opened) await fyo.close();
+  fs.rmSync(root, { recursive: true, force: true });
 });

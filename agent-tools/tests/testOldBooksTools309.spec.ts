@@ -151,6 +151,7 @@ test('309: compared, kept and read again', async (t) => {
   });
   const now = await getComparison(fyo, id);
   t.equal(now.outcome, 'DOES_NOT_MATCH');
+  if (now.kind !== 'opening') throw new Error('another kind');
   t.deepEqual(
     now.differences.map((d) => [d.code, d.old, d.pacioli, d.unexplained]),
     [

@@ -27,6 +27,8 @@ export interface PeriodBooks
   rounding: Map<string, Rounded>;
   /** The books open on its first day, with nothing before it. */
   isStart: boolean;
+  /** Journal entries of these days that aren't posted; the first names. */
+  drafts: { count: number; names: string[] };
 }
 
 interface Entry {
@@ -97,10 +99,26 @@ export async function periodBooks(
     })),
     rounding: await writtenRounding(fyo, entries, from),
     isStart: start.entries.some((e) => e.isPosted) && !start.before,
+    drafts: await draftsOf(fyo, from, to),
   };
 }
 
+/** Of the drafts: the rest is only counted. */
+const NAMED = 20;
 const units = (n: unknown) => parseUnits(String(n ?? '0')) ?? ZERO;
+
+async function draftsOf(fyo: Fyo, from: string, to: string) {
+  const names = (
+    (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
+      fields: ['name', 'date', 'cancelled'],
+      filters: { submitted: false },
+    })) as Record<string, unknown>[]
+  )
+    .filter((r) => !r.cancelled && dayOf(r.date) >= from && dayOf(r.date) <= to)
+    .map((r) => String(r.name))
+    .sort();
+  return { count: names.length, names: names.slice(0, NAMED) };
+}
 
 async function postedEntries(fyo: Fyo, to: string): Promise<Entry[]> {
   const rows = (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
