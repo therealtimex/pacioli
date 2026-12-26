@@ -7,9 +7,15 @@
 import type { Fyo } from 'fyo';
 import { movedInvoice } from 'models/baseModels/Invoice/approvedLines';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { leftoverDiscounts } from 'models/baseModels/Invoice/leftoverDiscount';
+import {
+  hasAmount,
+  keepsPercent,
+  leftoverDiscounts,
+  unitPrice,
+} from 'models/baseModels/Invoice/leftoverDiscount';
 import type { LeftoverLine } from 'models/baseModels/Invoice/leftoverDiscount';
 import { calendarDateString } from 'models/posting/postingContent';
+import type { Money } from 'pesa';
 
 type SchemaName = 'SalesInvoice' | 'PurchaseInvoice';
 
@@ -62,6 +68,119 @@ export async function leftoverInvoices(
         inVatReports: wrong && hasSeveralRates(invoice),
         invoice,
       });
+    }
+  }
+  return out;
+}
+
+export interface ShortReturns {
+  /** What each gave back for a unit, counted as `charged` is. */
+  returns: { name: string; quantity: number; gaveBack: Money }[];
+  /** The difference in all. */
+  short: Money;
+}
+
+export interface PercentLine extends ShortReturns {
+  schemaName: SchemaName;
+  name: string;
+  /** Its place on the invoice, from 0. */
+  at: number;
+  charged: Money;
+  invoice: Invoice;
+}
+
+/**
+ * The returns of line `at` that took off what is stored on it, though it was
+ * never charged: price rules were on, up to v0.4.65. One that the till has
+ * paid out counts, posted or not: it posts as it was paid.
+ */
+export async function shortReturns(
+  invoice: Invoice,
+  at: number,
+  charged: Money
+): Promise<ShortReturns> {
+  const { fyo, schemaName } = invoice;
+  const line = invoice.items![at];
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    // A bill has no till.
+    fields: [
+      'name',
+      'submitted',
+      ...(schemaName === 'SalesInvoice' ? ['tillSession'] : []),
+    ],
+    filters: { returnAgainst: invoice.name!, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; submitted: unknown; tillSession?: string | null }[];
+  const before: Invoice[] = [];
+  const out: ShortReturns = { returns: [], short: fyo.pesa(0) };
+  for (const row of rows) {
+    if (!Number(row.submitted) && !row.tillSession) continue;
+    // A copy of its own: whether it posted with discounts is set on it.
+    const ret = (await fyo.doc.getDoc(schemaName, row.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
+    await ret.loadPostedDiscounting();
+    const takes = await ret.getReturnTakes(invoice, before);
+    before.push(ret);
+    if (!ret.enableDiscounting) continue;
+    for (const [i, its] of (ret.items ?? []).entries()) {
+      const took = hasAmount(line)
+        ? !!its.setItemDiscountAmount &&
+          !!its.itemDiscountAmount?.eq(line.itemDiscountAmount!)
+        : !its.setItemDiscountAmount &&
+          its.itemDiscountPercent === line.itemDiscountPercent;
+      const quantity = takes[i]
+        .filter((take) => take.line === at)
+        .reduce((sum, take) => sum + take.quantity, 0);
+      if (!took || !quantity) continue;
+      const gaveBack = await unitPrice(its, hasAmount(line));
+      const less = charged.sub(gaveBack);
+      if (!less.isPositive()) continue;
+      out.returns.push({ name: row.name, quantity, gaveBack });
+      out.short = out.short.add(less.mul(quantity));
+    }
+  }
+  return out;
+}
+
+/** Lines with a percentage that was never charged, but a return took it off. */
+export async function percentLines(fyo: Fyo): Promise<PercentLine[]> {
+  const out: PercentLine[] = [];
+  for (const schemaName of ['SalesInvoice', 'PurchaseInvoice'] as const) {
+    const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+      fields: ['parent', 'itemDiscountAmount', 'itemDiscountPercent'],
+      filters: { setItemDiscountAmount: true },
+    })) as {
+      parent: string;
+      itemDiscountAmount: unknown;
+      itemDiscountPercent: unknown;
+    }[];
+    const names = new Set(
+      rows
+        .filter(
+          (r) =>
+            Number(r.itemDiscountAmount ?? 0) === 0 &&
+            Number(r.itemDiscountPercent ?? 0) !== 0
+        )
+        .map((r) => r.parent)
+    );
+    for (const name of [...names].sort()) {
+      const invoice = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+      if (!invoice.submitted || invoice.cancelled || invoice.isReturn) continue;
+      for (const [at, line] of invoice.items!.entries()) {
+        if (!keepsPercent(line)) continue;
+        const its = await shortReturns(invoice, at, line.rate!);
+        if (its.returns.length)
+          out.push({
+            schemaName,
+            name,
+            at,
+            charged: line.rate!,
+            invoice,
+            ...its,
+          });
+      }
     }
   }
   return out;

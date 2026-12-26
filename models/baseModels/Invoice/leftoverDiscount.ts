@@ -29,7 +29,7 @@ export interface Leftovers {
   unclear: boolean;
 }
 
-const hasAmount = (line: InvoiceItem) =>
+export const hasAmount = (line: InvoiceItem) =>
   !!line.itemDiscountAmount && !line.itemDiscountAmount.isZero();
 export const takesAmount = (line: InvoiceItem) =>
   !!line.setItemDiscountAmount && hasAmount(line);
@@ -65,8 +65,20 @@ export async function leftoverDiscounts(
   return lines.length || !never ? { lines, unclear: !never } : null;
 }
 
+/**
+ * A percentage stored beside the tick for an amount, and no amount: it was
+ * never taken off. Up to v0.4.65 a return with price rules on lost the tick.
+ */
+export const keepsPercent = (line: InvoiceItem) =>
+  !!line.setItemDiscountAmount &&
+  !hasAmount(line) &&
+  !!line.itemDiscountPercent;
+
 /** A unit of `line` less its own discount, before tax. */
-async function unitPrice(line: InvoiceItem, byAmount: boolean): Promise<Money> {
+export async function unitPrice(
+  line: InvoiceItem,
+  byAmount: boolean
+): Promise<Money> {
   const rate = line.rate!;
   if (!byAmount) return rate.sub(rate.percent(line.itemDiscountPercent ?? 0));
   const off = line.itemDiscountAmount!;
