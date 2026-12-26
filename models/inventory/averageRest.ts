@@ -361,7 +361,11 @@ export async function writeAverageRests(
 }
 
 /** Those of a posted return, as its entries say. */
-export async function storedAverageRests(doc: Doc): Promise<AverageRest[]> {
+export async function storedAverageRests(doc: {
+  fyo: Fyo;
+  schemaName: string;
+  name?: string;
+}): Promise<AverageRest[]> {
   const { fyo } = doc;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'location', 'batch', 'value', 'lots'],

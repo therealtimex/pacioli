@@ -36,6 +36,7 @@ import {
 } from 'reports/statements/ledger';
 import { LedgerEntry } from 'reports/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { storedAverageRests } from 'models/inventory/averageRest';
 import { goneGoodsCosts } from 'models/inventory/goneGoods';
 import { decimalsOf } from 'models/inventory/valuation';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -172,6 +173,18 @@ export async function costsBook(
   const goodsIn = async (head: LedgerEntry, rows: LedgerEntry[]) => {
     if (head.referenceType === ModelNameEnum.JournalEntry)
       return corrections.has(head.referenceName) ? 'all' : null;
+    // Issue 404: goods sent back at average cost.
+    if (head.referenceType === ModelNameEnum.PurchaseReceipt) {
+      const costs = new Map<string, Money>();
+      const { referenceType, referenceName } = head;
+      for (const r of await storedAverageRests({
+        fyo,
+        schemaName: referenceType,
+        name: referenceName,
+      }))
+        costs.set(r.account, r.amount.add(costs.get(r.account) ?? zero()));
+      return costs;
+    }
     if (
       head.referenceType !== ModelNameEnum.PurchaseInvoice ||
       !rows.some((r) => r.account === notBilled)

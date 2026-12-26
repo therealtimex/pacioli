@@ -541,7 +541,8 @@ export async function householdIncomeSettlement(
   })) {
     const r = row(e.item);
     // A bill's discount (issue 221) lowers what came in; nothing went out.
-    if (e.quantity < 0) r.out = r.out.sub(e.valueChange);
+    // Issue 404: what goods sent back leave the stock at is all in what went out.
+    if (e.quantity < 0 || e.average) r.out = r.out.sub(e.valueChange);
     else r.in = r.in.add(e.valueChange);
   }
   // Issues 287, 221: a bill's part for goods that had left this year is in

@@ -11,6 +11,7 @@ import test from 'tape';
 import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
+import { periodCloseCheck } from '../tools/periodClose';
 import { Any, P, S, shop } from './averageRest404';
 import { closeAll } from './vatCompany287';
 
@@ -219,6 +220,67 @@ test('the approval says where the difference goes', async (t) => {
   const [row] = ledger.entries.filter((e: Any) => e.quantity === 0);
   t.equal(row.what, 'averageInStock', 'the stock ledger names its entry');
   t.equal(ledger.entries.at(-1).balanceValue, '100000.00');
+  t.end();
+});
+
+test('month end and the household books read it as what it is', async (t) => {
+  const c = await shop('MovingAverage', 'household');
+  const { g } = c;
+  const book = async (id: string) =>
+    (await g.read('get_accounting_book', {
+      book: id,
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })) as Any;
+  const stockOf = async (item: string) =>
+    (
+      (await g.read('get_household_income_settlement', { year: 2026 })) as Any
+    ).sectionB.rows.find((r: Any) => r.item === item);
+  const faults = async () =>
+    JSON.stringify(
+      await periodCloseCheck({ fyo: c.fyo } as Any, { asOf: '2026-12-31' })
+    ).match(/"code":"[A-Z_]*(?:WRONG|RAISED|NOT_TIE)[A-Z_]*"/g) ?? [];
+  // Both ways: what the books have is dearer, then cheaper.
+  for (const [to, out] of [
+    [1, 2200],
+    [0, 2200],
+  ] as const) {
+    const item = await g.item();
+    const receipts = [
+      await c.came([[item, 10, 120]], '2026-11-01'),
+      await c.came([[item, 10, 100]], '2026-11-02'),
+    ];
+    const bill = await g.billOf(
+      await c.fyo.doc.getDoc(P, receipts[to]),
+      '2026-11-03',
+      { [item]: {} }
+    );
+    t.ok(bill.name);
+    await c.came([[item, 15, 200]], '2026-11-05', S);
+    const was = await faults();
+    const back = await c.send(receipts[to], [[item, 5]]);
+    const its = await c.stock(item);
+    t.deepEqual([its.units, its.value, its.rests.length], [0, 0, 1]);
+    t.deepEqual(await faults(), was, 'month end finds nothing wrong in it');
+    const vat = to ? 100 : 120;
+    const row = await stockOf(item);
+    t.deepEqual(
+      [row.in, row.out, row.closing].map((x) => Number(x) / 1000),
+      [out + vat, out + vat, 0],
+      'all that came in went out'
+    );
+    const costs = await book('VN-S2c-HKD');
+    const lines = costs.sections
+      .flatMap((x: Any) => x.rows)
+      .filter((r: Any) => r.reference?.referenceName === back.name);
+    t.equal(lines.length, 1, 'once in the book of costs');
+    for (const x of [costs, await book('VN-S2d-HKD')])
+      t.deepEqual(
+        x.checks.filter((y: Any) => !y.ties),
+        [],
+        `${String(x.book?.id ?? x.id)} agrees with the ledger`
+      );
+  }
   t.end();
 });
 

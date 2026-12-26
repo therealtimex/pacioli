@@ -7,6 +7,7 @@ import { ModelNameEnum } from 'models/types';
 import { allBilled, billedFrom } from './returnedShare';
 import type { BilledTimes } from './returnedShare';
 import { MovementTypeEnum } from './types';
+import { isAverageRest } from './stockOrder';
 import { decimalsOf, sourceOf } from './valuation';
 import type { ValuedEntry } from './valuation';
 import { movementsOf } from './wrongAmountsMoves';
@@ -246,6 +247,8 @@ export async function walk(
       const sentBack = e.referenceType === ModelNameEnum.PurchaseReceipt;
       if (!sentBack && e.referenceType !== ModelNameEnum.PurchaseInvoice)
         continue;
+      // Issue 404: the difference to the average cost isn't a bill's.
+      if (isAverageRest(e.lots)) continue;
       const bill = [...receipts.values()].find((r) =>
         sentBack
           ? r.name === returned.get(e.referenceName)
