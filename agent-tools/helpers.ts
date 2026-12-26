@@ -38,6 +38,7 @@ import { vatInCostField } from './vatInCost';
 import { partOfInvoiceField } from './partOfInvoice';
 import { vatOnDirectSaleField } from './vatOnDirectSale';
 import { vatNotDeductedField } from './vatNotDeducted';
+import { vatNotOnReturnField } from './vatNotOnReturn';
 import { vndRateView } from './vndRate';
 
 export const SALES_INVOICE = 'SalesInvoice';
@@ -558,6 +559,8 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
       : {}),
     // Issue 287: VAT put on 133 by a company that can't deduct it.
     ...(await vatNotDeductedField(doc)),
+    // Issue 381: a purchase's VAT, on an entry instead of a bill.
+    ...(await vatNotOnReturnField(doc)),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,
