@@ -207,7 +207,7 @@ Pacioli never sends anything outside: you do, through your own channel, and only
 
 1. **Look first,** then ask the owner here. Ask somebody else only what only they know.
 2. **`list_questions`**: whether questions are on, whom the owner approved, and each person's `ready` questions. If nobody fits or questions are off, tell the owner. Never ask them to approve more people or to raise the limits unless they bring it up.
-3. **`write_question`** `{ person, about: { type, name }, ready }`: one question about one of that person's own transactions. Nothing goes out yet. A customer or supplier gets only a ready question. If none fits, tell the owner, who asks the person themself. For a person of the owner's own company you may give a `sentence` of your own if no ready one fits.
+3. **`write_question`** `{ person, about: { type, name }, ready }`: one question about one of that person's own transactions. Nothing goes out yet. A customer or supplier gets only a ready question, and only one that `readyAbout` lists for that kind of document. If none fits, tell the owner, who asks the person themself. For a person of the owner's own company you may give a `sentence` of your own if no ready one fits.
 4. **`take_question_message`** `{ person, channel }` only when you can send at once, while you work with the owner, never in a scheduled run. Send exactly that text to exactly that address, once, before `goodUntil`. Keep the address nowhere.
 5. **`report_question_message`** `{ number, outcome }` right after: `sent`; `failed` only if you know that it didn't go out; otherwise `unknown`, and tell the owner. Never send it again yourself, and try no other address or channel. With `givenOutBefore`, send only if you know that it didn't go out.
 
