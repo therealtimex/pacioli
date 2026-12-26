@@ -76,6 +76,23 @@ for (const sale of [false, true])
         'a draft: not at Month end'
       );
 
+      const r = await c.write('request_batch_approval', {
+        documents: [{ schemaName: c.schemaName, name: back }],
+      });
+      const batch = await c.read('get_batch_approval', {
+        id: (r.batch ?? r).id,
+        checkCurrent: true,
+      });
+      t.deepEqual(
+        (batch.returnedMonths as Any[]).map((x) => [
+          x.name,
+          x.schedule,
+          x.words,
+        ]),
+        [[back, 'A', said[0].words]],
+        'the same in a batch, by the return’s name'
+      );
+
       await c.postInvoice(back);
       const now = (await c.at('2026-04-30')).returned as Any[];
       t.notOk('toCorrect' in now[0], 'the schedules answer has its fields');

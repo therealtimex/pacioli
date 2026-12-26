@@ -77,7 +77,7 @@ test('319: such an entry in a batch', async (t) => {
   const r = await c.write('request_batch_approval', {
     documents: names.map((name) => ({ schemaName: JE, name })),
   });
-  const { batch } = await c.read('get_batch_approval', {
+  const batch = await c.read('get_batch_approval', {
     id: (r.batch ?? r).id,
     checkCurrent: true,
   });

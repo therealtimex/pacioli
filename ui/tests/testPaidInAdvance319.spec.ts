@@ -106,11 +106,15 @@ test('issue 319: months booked for what is returned', async (t) => {
   t.equal(html.split('paid-in-advance-returned').length - 1, 2, 'one each');
   t.match(html, /Months booked for what was returned/);
   t.match(html, /data-level="attention"/);
-  t.equal(html.split('<a ').length - 1, 1, 'the invoice is a link');
+  t.equal(html.split('<router-link').length - 1, 1, 'the invoice is a link');
   const after = await said({
     returned: [{ ...returned[0], returns: ['SINV-1002'] }],
   });
-  t.equal(after.split('<a ').length - 1, 2, 'and the return, once posted');
+  t.equal(
+    after.split('<router-link').length - 1,
+    2,
+    'and the return, once posted'
+  );
   const batch = await said({
     returned: [{ ...returned[1], schemaName: 'SalesInvoice', name: 'SINV-9' }],
   });
