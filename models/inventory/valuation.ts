@@ -2771,14 +2771,13 @@ export async function documentLineValues(
     { item, location }: { item: string; location: string },
     refusal?: () => Promise<ValidationError>
   ): Promise<ValidationError> {
-    const said = (await refusal?.())?.message;
+    const start =
+      (await refusal?.())?.message ??
+      `${item} at ${location} on ${date}: the stock has these goods at an average, not at the price they go back at.`;
     if (!rest || !('why' in rest))
       return new ValidationError(
-        `${said} Nothing was posted. Ask your accountant how to put it right.`
+        `${start} Nothing was posted. Ask your accountant how to put it right.`
       );
-    const start =
-      said ??
-      `${item} at ${location} on ${date}: the stock has these goods at an average, not at the price they go back at.`;
     const way =
       rest.why === 'elsewhere'
         ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`

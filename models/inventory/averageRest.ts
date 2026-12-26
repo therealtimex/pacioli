@@ -173,7 +173,7 @@ function goneOf(
         : undefined;
     const isIssue = movement?.type === MovementTypeEnum.MaterialIssue;
     // Asked for each of them: it counts a document's lines down.
-    const to = isIssue && e.quantity < 0 ? issuedOf(movement!, e) : null;
+    const to = isIssue && e.quantity < 0 ? issuedOf(movement, e) : null;
     if (i < place.since || (!place.moved && e.location !== location)) continue;
     if (e.referenceType === ModelNameEnum.Shipment) sold -= e.quantity;
     if (e.quantity > 0) continue;

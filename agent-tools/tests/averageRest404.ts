@@ -20,8 +20,9 @@ export async function shop(method: Any = 'MovingAverage', kind: Any = 'tt133') {
       filters: { item, ...(location ? { location } : {}) },
     })) as Any[];
     return {
-      units: rows.reduce((a, r) => a + Number(r.quantity), 0),
-      value: Math.round(rows.reduce((a, r) => a + Number(r.value), 0)) / K,
+      units: rows.reduce((a: number, r) => a + Number(r.quantity), 0),
+      value:
+        Math.round(rows.reduce((a: number, r) => a + Number(r.value), 0)) / K,
       rests: rows.filter((r) => String(r.lots).includes('"average"')),
     };
   };
@@ -53,7 +54,7 @@ export async function shop(method: Any = 'MovingAverage', kind: Any = 'tt133') {
     date = '2026-11-10',
     location = g.location
   ): Promise<Doc> => {
-    const from = (await fyo.doc.getDoc(P, receipt)) as Any;
+    const from: Any = await fyo.doc.getDoc(P, receipt);
     return await g.post(
       P,
       { party: 'NCC', date: day(date), returnAgainst: receipt },
