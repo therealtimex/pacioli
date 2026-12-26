@@ -65,6 +65,27 @@ test('issue 381 page: a bill to answer about, then the answer', async (t) => {
   );
 });
 
+test('issue 381 page: the credit while an older month’s VAT is unpaid', async (t) => {
+  // August owes 100, September ends with 50 of credit: October's own [43] is
+  // 50 + 200 − 100, or 50 + 200 − 230 with more sales.
+  for (const [sales, credit] of [
+    [100, 150],
+    [230, 20],
+    [300, 0],
+  ]) {
+    const c = await company(MONTHLY);
+    await c.sell(100, '2026-08-10');
+    await c.buy([[500, 1, '6422']], '2026-09-10');
+    const bill = await c.buy([[2000]], '2026-10-05');
+    await c.sell(sales, '2026-10-10');
+    const shown = async () =>
+      Number((await pageOf(c, '2026-10'))!.bills[0].credit) / 1_000_000;
+    t.equal(await shown(), credit, `sales VAT ${sales}: before the answer`);
+    await c.answer(bill, [2000], { period: '2026-10', filed: null });
+    t.equal(await shown(), credit, 'and after it');
+  }
+});
+
 test('issue 381 page: several cars on a line, and odd amounts', async (t) => {
   const c = await company(MONTHLY);
   const bill = await c.buy([[1777.777, 2]]);

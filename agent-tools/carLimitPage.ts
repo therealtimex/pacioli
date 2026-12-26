@@ -58,7 +58,7 @@ export interface CarLimitPage {
 interface ReturnRead {
   period: string;
   indicators: { id: string; value: unknown }[];
-  issues: { code: string; documents?: string[] }[];
+  issues: { code: string; documents?: string[]; amount?: unknown }[];
   carLimit?: CarLimitOnBill[];
 }
 
@@ -85,6 +85,9 @@ export async function carLimitPage(
   const u = (id: string): Units =>
     parseUnits(String(ret.indicators.find((i) => i.id === id)?.value ?? 0)) ??
     ZERO;
+  // Older VAT still unpaid makes [22] from the books too low, and [43] with it.
+  const older = ret.issues.find((i) => i.code === 'UNPAID_VAT_IN_22')?.amount;
+  const net = u('41') - u('40') + (parseUnits(String(older ?? 0)) ?? ZERO);
   const bills = names.map((bill): CarLimitPageBill => {
     const car = cars.get(bill) ?? null;
     const own = seen.documents.find((d) => d.document === bill && !d.isReturn);
@@ -118,7 +121,7 @@ export async function carLimitPage(
         ? formatUnits(notes.reduce((n, d) => n - d.net, ZERO))
         : null,
       ended: today > vatPeriod(at).toDate,
-      credit: formatUnits(above(u('41') - u('40') + off)),
+      credit: formatUnits(above(net + off)),
       owed: !!own?.owed,
       later: laterPeriods(at, today, stretches),
       unsaid37: unsaid.length
