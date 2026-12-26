@@ -6,7 +6,8 @@
  * fit its place is one to act on: that is said first, with the way to
  * Settings for the owner, who decides it.
  */
-import { computed, onBeforeUnmount, shallowRef, watch, watchEffect } from 'vue';
+import { computed, watchEffect } from 'vue';
+import { useBandHeight } from '../lib/bandHeight';
 import {
   copyLine,
   marginBoxes,
@@ -29,26 +30,7 @@ const watermark = !marginBoxes();
  * It stays in view while the page scrolls. How high it is now, for what else
  * is held at the top, and for where a jump within the page stops.
  */
-const band = shallowRef<HTMLElement | null>(null);
-let sizes: ResizeObserver | undefined;
-function setHeight(px: number) {
-  globalThis.document?.documentElement?.style?.setProperty(
-    '--copy-band',
-    `${px}px`
-  );
-}
-watch(band, () => {
-  const el = band.value;
-  sizes?.disconnect();
-  setHeight(el?.offsetHeight ?? 0);
-  if (!el || typeof ResizeObserver === 'undefined') return;
-  sizes = new ResizeObserver(() => setHeight(el.offsetHeight));
-  sizes.observe(el);
-});
-onBeforeUnmount(() => {
-  sizes?.disconnect();
-  setHeight(0);
-});
+const band = useBandHeight('--copy-band');
 watchEffect(() => setPrintedLine(line.value));
 </script>
 

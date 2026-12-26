@@ -10,7 +10,9 @@
  */
 import { ref, watch } from 'vue';
 import { session, t } from '../lib/session';
+import { slowAnswer } from '../lib/slowAnswer';
 import AccountMenu from './AccountMenu.vue';
+import BusyBand from './BusyBand.vue';
 import CopyBand from './CopyBand.vue';
 import MenuDrawer from './MenuDrawer.vue';
 import ShellNav from './ShellNav.vue';
@@ -84,6 +86,7 @@ function closeBlocked() {
     <div class="shell-main">
       <!-- Issue 376: a copy says so on every page. -->
       <CopyBand />
+      <BusyBand :busy="slowAnswer.busy" />
       <!-- Below 1024 px, or with the sidebar hidden: one row, Menu ·
            Pacioli · company. Signed out and for a cashier: the account
            menu here instead. -->
@@ -226,6 +229,7 @@ function closeBlocked() {
 .shell-main {
   flex: 1 1 auto;
   min-width: 0;
+  padding-bottom: var(--busy-band);
 }
 .shell-content {
   container-type: inline-size;
@@ -303,6 +307,10 @@ function closeBlocked() {
     top: 0;
     height: 100vh;
     overflow-y: auto;
+  }
+  /* Over the page, not over the sidebar. */
+  .shell-with-side .busy-band {
+    left: 16rem;
   }
   .shell-with-side .bar {
     display: none;

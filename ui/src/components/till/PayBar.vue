@@ -101,7 +101,7 @@ const emit = defineEmits<{ (e: 'sell'): void }>();
 <style>
 .till-paybar {
   position: sticky;
-  bottom: 0;
+  bottom: var(--busy-band);
   z-index: 5;
   display: flex;
   align-items: center;

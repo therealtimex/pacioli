@@ -1,5 +1,5 @@
 /** The API bound to the session; a refused token ends the session. */
-import { ApiError, createApi, isTokenRefusal } from './api';
+import { ApiError, createApi, isTokenRefusal, patientFetch } from './api';
 import { cashierRefusalKey } from './cashiers';
 import { COPY_REFUSALS } from './companyCopy';
 import {
@@ -14,7 +14,7 @@ import { session, signOut, t } from './session';
 import { DeviceError } from './webauthn';
 import { router } from '../router';
 
-export const api = createApi();
+export const api = createApi('', patientFetch);
 
 export function token(): string {
   if (!session.token) throw new ApiError(401, 'UNAUTHORIZED', 'not signed in');

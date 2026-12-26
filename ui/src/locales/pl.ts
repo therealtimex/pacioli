@@ -56,6 +56,8 @@ export default language({
     'app.retry': 'Spróbuj ponownie',
     'app.back': 'Wszystkie zatwierdzenia',
     'app.error': 'Coś poszło nie tak: {message}',
+    'app.busy':
+      'Pacioli przetwarza dużą partię. To, co tu robisz, poczeka, aż się skończy.',
     'app.unreachable':
       'Nie można połączyć się z serwerem Pacioli. Czy jest uruchomiony?',
     'app.signedInAs': 'Zalogowano jako {name}',

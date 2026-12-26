@@ -464,8 +464,16 @@ test('#97 item 2: on a phone the total and Sale stay in a bar at the bottom', as
     // #77 G2: the bar and its styles are till/PayBar.vue (from Till.vue).
     const css = fs.readFileSync(path.join(components, 'PayBar.vue'), 'utf8');
     t.ok(
-      /\.till-paybar\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0/.test(css),
-      'sticky at the bottom'
+      /\.till-paybar\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*var\(--busy-band\);/.test(
+        css
+      ),
+      'sticky at the bottom, above the band that says a large batch runs (issue 303)'
+    );
+    t.ok(
+      /--busy-band:\s*0px;/.test(
+        fs.readFileSync(path.join(components, '../../theme.css'), 'utf8')
+      ),
+      'at the very bottom without that band'
     );
   } finally {
     page.unmount();

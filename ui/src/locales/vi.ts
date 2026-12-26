@@ -47,6 +47,8 @@ export default language({
     'app.retry': 'Thử lại',
     'app.back': 'Tất cả yêu cầu',
     'app.error': 'Có lỗi: {message}',
+    'app.busy':
+      'Pacioli đang xử lý một lô lớn. Việc bạn làm ở đây sẽ chờ đến khi lô đó xong.',
     'app.unreachable':
       'Không kết nối được máy chủ Pacioli. Máy chủ có đang chạy không?',
     'app.signedInAs': 'Đăng nhập: {name}',

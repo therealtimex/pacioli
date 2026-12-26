@@ -62,6 +62,7 @@ import type {
   SaleResult,
   TillSale,
 } from './till';
+import { askPatiently } from './slowAnswer';
 
 export { ApiError, isTokenRefusal } from './apiError';
 
@@ -102,11 +103,23 @@ export interface Health {
   mainRefused?: { code: string; reason: string; needs?: string };
   /** How many companies are open, given only when there are more than one. */
   companies?: number;
+  /** Issue 303: a large batch is being approved or posted. */
+  busy?: boolean;
   /** Issue 376: the one company open is a copy. */
   companyCopy?: import('./companyCopy').CompanyCopyView;
 }
 
 type Fetch = typeof fetch;
+
+/** Issue 303: `fetch`; a long wait asks whether Pacioli is busy. */
+export const patientFetch: Fetch = (...asked) =>
+  askPatiently(
+    () => fetch(...asked),
+    async () => {
+      const res = await fetch('/api/health', { cache: 'no-store' });
+      return ((await res.json()) as Health).busy === true;
+    }
+  );
 
 export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function call<T>(

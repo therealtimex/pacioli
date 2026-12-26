@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
                 v-if="owner && draft.method"
                 class="
                   sticky
-                  bottom-0
+                  rates-bar
                   z-10
                   -mx-3
                   space-y-2
@@ -649,3 +649,10 @@ onBeforeUnmount(() => {
     </Dialog>
   </main>
 </template>
+
+<style>
+/* Issue 303: above the band that says a large batch is running. */
+.rates-bar {
+  bottom: var(--busy-band);
+}
+</style>

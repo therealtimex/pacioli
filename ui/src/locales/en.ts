@@ -49,6 +49,8 @@ export default language({
     'app.retry': 'Try again',
     'app.back': 'All approvals',
     'app.error': 'Something went wrong: {message}',
+    'app.busy':
+      'Pacioli is working on a large batch. What you do here waits until it ends.',
     'app.unreachable': 'Cannot reach the Pacioli server. Is it running?',
     'app.signedInAs': 'Signed in as {name}',
 
