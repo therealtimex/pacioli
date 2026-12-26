@@ -486,6 +486,45 @@ test('month end and the household books read it as what it is', async (t) => {
         `${String(x.book?.id ?? x.id)} agrees with the ledger`
       );
   }
+
+  // The bills' VAT is followed through the stock, and through this too.
+  const day = (d: string) => new Date(`${d}T00:00:00`);
+  const bill = async (receipt: string, date: string, item: string) =>
+    await g.billOf(await c.fyo.doc.getDoc(P, receipt), date, { [item]: {} });
+  const none = [undefined, undefined, undefined];
+
+  const one = await g.item();
+  const dear = await c.came([[one, 8, 200]], '2026-11-01');
+  const low = await c.came([[one, 16, 40]], '2026-11-01');
+  await bill(dear, '2026-11-02', one);
+  const sold = await c.came([[one, 19, 200]], '2026-11-03', S);
+  await c.send(low, [[one, 5]], '2026-11-04');
+  t.equal((await c.stock(one)).value, 0, 'all gone, the VAT too');
+  await g.post(
+    S,
+    { party: 'KH', date: day('2026-11-05'), returnAgainst: sold },
+    [{ item: one, location: g.location, quantity: -9, rate: 150000 }]
+  );
+  await c.came([[one, 4, 200]], '2026-11-06', S);
+  t.deepEqual(await faults(), none, 'then a customer brings some back');
+  await bill(low, '2026-11-07', one);
+  t.deepEqual(await faults(), none, 'and the other bill comes');
+
+  const two = await g.item();
+  const first = await c.came([[two, 10, 100]], '2026-11-01');
+  const last = await c.came([[two, 6, 130]], '2026-11-02');
+  await bill(last, '2026-11-02', two);
+  await c.came([[two, 9, 200]], '2026-11-03', S);
+  await c.send(last, [[two, 6]], '2026-11-04');
+  const kept = await c.stock(two);
+  t.deepEqual([kept.units, kept.rests.length], [1, 1], 'one stays');
+  t.deepEqual(await faults(), none, 'with goods left');
+  await bill(first, '2026-11-05', two);
+  await c.came([[two, 5, 100]], '2026-11-06');
+  await g.move(two, '2026-11-07', 3);
+  await c.came([[two, 3, 200]], '2026-11-08', S);
+  t.deepEqual(await faults(), none, 'billed, moved and sold since');
+  t.equal(await c.ties(), 0);
   t.end();
 });
 

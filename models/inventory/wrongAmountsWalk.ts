@@ -233,7 +233,19 @@ export async function walk(
       : 'isAgain' in x
       ? again(x)
       : put(x as Paper & Put);
+  // Issue 404: each after its goods return, which can come behind it.
+  let rests: ValuedEntry[] = [];
+  const endRests = async () => {
+    for (const x of rests) await restWent(x);
+    rests = [];
+  };
   for (const e of rows) {
+    if (rests.some((x) => x.referenceName !== e.referenceName))
+      await endRests();
+    if (!e.quantity && isAverageRest(e.lots)) {
+      rests.push(e);
+      continue;
+    }
     while (papers.length && isEarlier(papers[0], e))
       await turn(papers.shift()!);
     const place = placeOf(e);
@@ -247,8 +259,6 @@ export async function walk(
       const sentBack = e.referenceType === ModelNameEnum.PurchaseReceipt;
       if (!sentBack && e.referenceType !== ModelNameEnum.PurchaseInvoice)
         continue;
-      // Issue 404: the difference to the average cost isn't a bill's.
-      if (isAverageRest(e.lots)) continue;
       const bill = [...receipts.values()].find((r) =>
         sentBack
           ? r.name === returned.get(e.referenceName)
@@ -461,6 +471,7 @@ export async function walk(
       await went(its, gone, (value * rest) / wants, 1, account);
     }
   }
+  await endRests();
   for (const x of papers) await turn(x);
   for (const [place, pieces] of at)
     for (const piece of pieces)
@@ -875,6 +886,34 @@ export async function walk(
       for (const [y, n] of took.whole)
         addCost('whole', goods, account, y > year ? y : year, sign * n);
     }
+  }
+
+  /**
+   * Issue 404: the difference to the average cost, on the account it went to.
+   * Of goods that are all gone it is what they left, the bills' part too; else
+   * it is a price's, and the goods there keep the bills' part.
+   */
+  async function restWent(e: ValuedEntry) {
+    const goods = goodsKey(e.item, e.batch);
+    const r = leadOf(goods);
+    if (!r) return;
+    const pool = poolAt(placeOf(e));
+    const all = !pool.units;
+    const out = -e.value.float;
+    const base = all ? pool.base : out;
+    const up = all ? pool.up : 0;
+    const whole = all ? pool.whole : new Map<string, number>();
+    pool.base -= base;
+    pool.up -= up;
+    if (all) pool.whole = new Map();
+    const account = e.lots?.[0]?.average?.account ?? cost;
+    const year = await later(e.date, e.date);
+    r.rows++;
+    add(r.booked, placeOf(e), base - out);
+    add(r.cost, `${account}\u0000${year}`, out - base);
+    addCost('right', goods, account, year, up);
+    for (const [y, n] of whole)
+      addCost('whole', goods, account, y > year ? y : year, n);
   }
 
   /**
