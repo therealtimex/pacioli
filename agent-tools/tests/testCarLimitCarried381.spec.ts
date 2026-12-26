@@ -153,8 +153,8 @@ test('issue 381: tax that the amount raised, unpaid and paid', async (t) => {
 
 test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) => {
   // October's [22] is 0 by the books: what August owes is more than the credit.
-  const tooLow = async (c: Company) =>
-    Number((await c.read('2026-10')).issue('UNPAID_VAT_IN_22')?.amount ?? 0) /
+  const tooLow = async (c: Company, period = '2026-10') =>
+    Number((await c.read(period)).issue('UNPAID_VAT_IN_22')?.amount ?? 0) /
     1_000_000;
   // The car in the month with the credit, 50 of which 40 can't be deducted.
   const c = await company(MONTHLY);
@@ -185,6 +185,21 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
   await d.answer(other, [2000], { filed: null });
   t.deepEqual(await on22(d, '2026-10'), [0]);
   t.equal(await tooLow(d), 50);
+
+  // In [37] of November: a credit until then, and none from December on.
+  const e = await company(MONTHLY);
+  await e.sell(100, '2026-07-10');
+  const late = await e.buy([[2000]]);
+  await e.answer(late, [2000], FILED(200));
+  await e.send({ bill: late.name, period: '2026-08', enteredIn: '2026-11' });
+  t.deepEqual(
+    await on22(e, '2026-10', '2026-11', '2026-12'),
+    [100, 100, 60],
+    'by the books, and less the car’s part after November'
+  );
+  t.equal(await tooLow(e), 100, 'July’s VAT, October');
+  t.equal(await tooLow(e, '2026-11'), 100, 'November');
+  t.equal(await tooLow(e, '2026-12'), 100, 'December');
 });
 
 test('issue 381: where Pacioli can’t tell', async (t) => {
