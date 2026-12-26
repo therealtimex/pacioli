@@ -23444,6 +23444,13 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
                 { id: 'b-one', reason: 'incomplete' },
                 { id: 'b-two', reason: 'company_limit' },
                 { id: 'b-three', reason: 'open_failed' },
+                ...[{ file: 'kept.books.db', rows: 7 }, null].map(
+                  (backup, i) => ({
+                    id: `b-cut${i}`,
+                    reason: 'update_cut_off',
+                    cut: { table: 'SalesInvoice', rows: 2, missing: 5, backup },
+                  })
+                ),
               ],
             }),
           },
@@ -23460,6 +23467,18 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
         `b-one: ${translate('en', 'companies.broken.incomplete')}`,
         `b-two: ${translate('en', 'companies.broken.company_limit')}`,
         `b-three: ${translate('en', 'companies.broken.open_failed')}`,
+        `b-cut0: ${translate('en', 'companies.broken.updateCutOffBackup', {
+          table: 'SalesInvoice',
+          rows: '2',
+          missing: '5',
+          backup: 'kept.books.db',
+          backupRows: '7',
+        })}`,
+        `b-cut1: ${translate('en', 'companies.broken.updateCutOffNoBackup', {
+          table: 'SalesInvoice',
+          rows: '2',
+          missing: '5',
+        })}`,
       ],
       'the folders that didn’t open, each with its reason in words'
     );

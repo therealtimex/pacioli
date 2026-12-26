@@ -14,6 +14,7 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import http from 'http';
 import type { Fyo } from 'fyo';
+import path from 'path';
 import {
   CompanyContext,
   currentCompany,
@@ -33,8 +34,9 @@ import {
   personShapeOf,
 } from '../agent-tools/personCredential';
 import { getFyo, isCoreReady } from './core';
-import type { WhatIfFileError } from '../agent-tools/whatif/check';
-import type { NewerFileError } from '../backend/database/neededVersion';
+import { WhatIfFileError } from '../agent-tools/whatif/check';
+import { CutUpdateError } from '../backend/database/cutUpdate';
+import { NewerFileError } from '../backend/database/neededVersion';
 import {
   bindingOf,
   bindWorkspace,
@@ -118,8 +120,13 @@ export function mainCompany(): CompanyContext {
  * open, the owner's company list names main's refusal (file, reason,
  * evidence, way out), and main's routes answer 409 `whatif_copy` with it.
  * Issue 359: the same for a file that needs a later Pacioli, `newer_file`.
+ * And for one that lacks rows since an update was cut off, `update_cut_off`.
  */
-export type RefusedFile = WhatIfFileError | NewerFileError;
+export type RefusedFile = WhatIfFileError | NewerFileError | CutUpdateError;
+export const isRefusedFile = (e: unknown): e is RefusedFile =>
+  e instanceof WhatIfFileError ||
+  e instanceof NewerFileError ||
+  e instanceof CutUpdateError;
 let mainRefused: RefusedFile | null = null;
 
 export function mainRefusal(): RefusedFile | null {
@@ -144,6 +151,26 @@ export function refusalShown(refused: RefusedFile): {
     code: refused.shownAs,
     reason: refused.reason,
     ...needsOf(refused),
+  };
+}
+
+/** What the owner's company list tells of a refused file. */
+export function toldToOwner(refused: RefusedFile) {
+  const cut = refused instanceof CutUpdateError ? refused : null;
+  return {
+    message: refused.message,
+    ...needsOf(refused),
+    ...(cut && {
+      cut: {
+        table: cut.table,
+        rows: cut.rows,
+        missing: cut.missing,
+        backup: cut.backup && {
+          file: path.basename(cut.backup.file),
+          rows: cut.backup.rows,
+        },
+      },
+    }),
   };
 }
 

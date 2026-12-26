@@ -7,13 +7,12 @@ import { MAIN_COMPANY, runInCompany } from '../agent-tools/companyContext';
 import { serialized, untilActsEnd } from '../agent-tools/invoke';
 import {
   companies,
+  isRefusedFile,
   mainCompany,
   mainRefusal,
   setMainRefusal,
   whileCompaniesOpen,
 } from './companies';
-import { WhatIfFileError } from '../agent-tools/whatif/check';
-import { NewerFileError } from '../backend/database/neededVersion';
 import { noteApproverKeys } from './approverKeys';
 import { expireWhatIfCopies } from './whatifOnOpen';
 import { keepAgentKeyMemory } from './agentKeyMemory';
@@ -173,11 +172,7 @@ export async function startServer(
             newCompany: config.newCompany,
           });
         } catch (error) {
-          if (
-            !(error instanceof WhatIfFileError) &&
-            !(error instanceof NewerFileError)
-          )
-            throw error;
+          if (!isRefusedFile(error)) throw error;
           setMainRefusal(error);
           console.error(`[pacioli] main company not opened: ${error.message}`);
         }

@@ -24,6 +24,7 @@ import { judgeBeforeOpening } from 'agent-tools/ledgerEnd';
 import { countMoneyOnce } from 'agent-tools/ruleMoneyOnce';
 import { countRatesOnce } from 'agent-tools/ruleRatesOnce';
 import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
+import { takeBackCutTables } from 'backend/database/cutUpdate';
 import { DatabaseManager } from 'backend/database/manager';
 import { refuseNewerFile } from 'backend/database/neededVersion';
 import {
@@ -63,6 +64,8 @@ import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';
 import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
+import { SYSTEM_APPROVER } from 'agent-tools/approverKeyLog';
+import { recordApproverAction } from 'agent-tools/selfApproval';
 import { refuseWhatIfFile } from 'agent-tools/whatif/check';
 import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
 import { postedDiscountingOnOpen } from './postedDiscountingOnOpen';
@@ -320,6 +323,13 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // that it wrote last. One for a later Pacioli isn't judged by this one.
   refuseNewerFile(dbPath);
   judgeBeforeOpening(fyo, dbPath);
+  const takenBack = takeBackCutTables(dbPath, (words) =>
+    console.warn(`[pacioli] an update of ${dbPath} was cut off: ${words}`)
+  );
+  for (const { table, rows } of takenBack)
+    console.warn(
+      `[pacioli] an update of ${dbPath} was cut off: its table ${table} is taken back, with ${rows} rows`
+    );
   const countryCode = await fyo.db.connectToDatabase(dbPath);
   const setupComplete = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
@@ -351,6 +361,15 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   }
 
   await initializeInstance(dbPath, false, countryCode, fyo);
+  if (takenBack.length)
+    await recordApproverAction(fyo, {
+      action: 'tables_taken_back',
+      approverId: SYSTEM_APPROVER,
+      approverKind: 'system',
+      reason:
+        'An update of Pacioli was cut off, and these tables were taken back as the update had made them. A backup made after this has them too',
+      detail: { tables: takenBack },
+    });
   // Pacioli (#18, r7 item 3): an existing company gets the receipt and
   // issue adjustment accounts where they are empty and the account exists.
   await ensureChartInventoryDefaults(fyo);

@@ -257,6 +257,14 @@ test('issue 387: while main is refused the sign-in page says why, the form under
       undefined,
     ],
     [
+      'update_cut_off',
+      'update_cut_off',
+      en['signin.mainRefused.update_cut_off'],
+      'Code: update_cut_off',
+      false,
+      undefined,
+    ],
+    [
       'a_later_code',
       'a_later_code',
       en['signin.mainRefused.unknown'],

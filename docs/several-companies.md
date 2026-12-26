@@ -39,9 +39,63 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
   | `open_failed` | the file didn't open (the error is in the server's log) |
 | `whatif_copy` | the company file is a what-if copy (issue 234), which never opens as a company's books: put the company's own file back, or restore one from `backups/`. The owner's list gives the file, the marker found and the way out (`message`). If it is main's file, Pacioli still starts: main is listed here and the other companies open |
+| `update_cut_off` | an update of the file's tables was cut off (a power cut, a kill) in v0.4.67 or earlier, and the file was opened again since: rows of a table are only in a leftover table of the same file. Nothing is changed or deleted. (A leftover from before the table was replaced stops nothing, also after some time with an older version: Pacioli knows it by a row that both have, made at the same moment. One whose rows are all in the table is deleted at the start, and the server's log says so.) The owner's list names the table, how many rows, and the latest backup that has them (`message`). Keep a copy of the file before a backup takes its place. It can also be no loss at all: see [A file refused with `update_cut_off`](#a-file-refused-with-update_cut_off). If it is main's file, Pacioli still starts, as above |
 | `duplicate_tokens` | two or more folders with a company file hold the same token (a copied company folder): none of them is opened, whatever their order or the open-company limit, and the log names them all; move all but one aside and restart. A copy of main's folder (main's token files and a company file) is `duplicate_tokens` too, and is never opened, so nothing touches its file; main itself always opens. A copy without a company file is only `incomplete`, and the real company still opens |
 
   A broken folder's tokens are refused (401 `company_token_required`), like an archived company's, so they never reach `main`'s books when `main` is the only company open.
+
+## A file refused with `update_cut_off`
+
+For whoever set up Pacioli. Rows are only in the leftover table, for one of two reasons, and Pacioli can't tell which:
+
+- **They are lost.** The update was cut off after the table was dropped, and an empty one took its place.
+- **Somebody deleted them.** The update was cut off before that, the company went back to an older version, and there every row from before the update was deleted, for example a test invoice, and others were entered.
+
+The message names the file and the table. The steps below are for `SalesInvoice`; put the named table in its place. They use `sqlite3` (part of macOS; on Linux, the package `sqlite3`).
+
+1. **Stop Pacioli, and copy the whole company folder** to a place outside the data folder. Keep that copy: step 5 deletes the leftover from the file.
+
+2. **Look at both tables.** `cd` to the company folder first. The first list is what the leftover has, the second what the table has:
+
+   ```sh
+   sqlite3 -header -column pacioli.books.db 'select * from "__SalesInvoice"'
+   sqlite3 -header -column pacioli.books.db 'select * from "SalesInvoice"'
+   ```
+
+3. **Look for what still belongs to the missing rows.** Deleting an invoice deletes its lines and its ledger rows too; a cut-off update leaves them. For an invoice, a bill, a payment or an entry (the lines are in `SalesInvoiceItem`, `PurchaseInvoiceItem`, `PaymentFor`, `JournalEntryAccount`):
+
+   ```sh
+   sqlite3 -header -column pacioli.books.db '
+     with missing as (select name from "__SalesInvoice" except select name from "SalesInvoice")
+     select (select count(*) from missing) as missing,
+       (select count(*) from "SalesInvoiceItem" where parent in missing) as lines,
+       (select count(*) from "AccountingLedgerEntry"
+          where referenceType = '"'SalesInvoice'"' and referenceName in missing) as ledger'
+   ```
+
+   If the named table is one of lines, look for their documents instead: a line whose document is still there may be lost, also when somebody entered lines in it again.
+
+   ```sh
+   sqlite3 -header -column pacioli.books.db '
+     select name from "SalesInvoice" where name in (
+       select parent from "__SalesInvoiceItem"
+         where name not in (select name from "SalesInvoiceItem"))'
+   ```
+
+4. **Decide.** The rows were deleted by somebody only if **all** of this is so:
+   - the company was used in an older version after the update that was cut off;
+   - whoever did that knows each of the missing rows and says that they deleted it;
+   - step 3 finds nothing: `missing` isn't 0, `lines` and `ledger` are 0, or, for lines, no document.
+
+   Anything else is a loss, or may be one. Then **don't do step 5:** the leftover has the rows. A backup that has them too is named in the message; it lacks what was entered after it was made. Ask for help with the message and the numbers from step 3, not with the file: it holds the company's books. Another table (accounts, customers) has no lines to look for: without a clear answer to the second point, take it for a loss.
+
+5. **Only if they were deleted by somebody,** delete the leftover, and start Pacioli:
+
+   ```sh
+   sqlite3 pacioli.books.db 'drop table "__SalesInvoice"'
+   ```
+
+   If Pacioli then names another table, begin again at step 2 with that one. When the company is open, compare its list of invoices with the second list of step 2.
 
 ## The owner, and making a company
 

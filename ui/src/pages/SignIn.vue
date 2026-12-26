@@ -39,7 +39,7 @@ const route = useRoute();
  * and the company list names the way out.
  */
 const refusal = ref<MainRefusal | null>(null);
-const REFUSED_CODES = ['whatif_copy', 'newer_file'] as const;
+const REFUSED_CODES = ['whatif_copy', 'newer_file', 'update_cut_off'] as const;
 // The server's code, and its reason when that says more (a what-if
 // copy's reason): for whoever helps, not words of their own.
 const refusalCode = computed(() => {
