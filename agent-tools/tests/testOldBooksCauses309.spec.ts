@@ -229,8 +229,8 @@ test('309 causes: an invoice that the old journal has too', (t) => {
   const other = find([v], [{ ...invoice, date: '2027-01-06' }], HD);
   t.deepEqual(
     said(other),
-    [['notPosted HD-1', 'onlyInPacioli SINV-1'], []],
-    'on another day both are named'
+    [['otherDay HD-1'], []],
+    'on another day it is told, and nothing is explained by it'
   );
   t.equal(other.sameFigures, 0);
   const mine = find(
@@ -243,6 +243,140 @@ test('309 causes: an invoice that the old journal has too', (t) => {
     find([voucher('PC-1', HD, 'A', 'cancelled')], [invoice], HD).sameFigures,
     1,
     'cancelled, and entered again by hand'
+  );
+  t.end();
+});
+
+test('309 causes: what agrees doesn’t hide what is missing', (t) => {
+  const on = <T extends { date: string }>(x: T, date: string): T => ({
+    ...x,
+    date,
+  });
+  const sale = '131 +11 5111 -10 33311 -1 632 +6 156 -6';
+  const byHand = (no: string, of: string, date = '2027-01-05') =>
+    on(voucher(no, of, null, 'notImported'), date);
+  const two = (n: number, goods = 6) => [
+    entry(`SINV-${n}`, '131 +11 5111 -10 33311 -1'),
+    entry(`SHPM-${n}`, `632 +${goods} 156 -${goods}`),
+  ];
+  const dayOf = (n: number) =>
+    `2027-01-${String(1 + (n % 28)).padStart(2, '0')}`;
+  const many = Array.from({ length: 250 }, (_, n) => n);
+  const flood = find(
+    [
+      ...many.map((n) => byHand(`HD-${n}`, sale, dayOf(n))),
+      byHand('PC-9', '6422 +5 1111 -5', '2027-01-30'),
+    ],
+    many.flatMap((n) => two(n).map((e) => on(e, dayOf(n)))),
+    ''
+  );
+  t.deepEqual(said(flood)[0], ['notPosted PC-9'], 'only what is missing');
+  t.equal(flood.sameFigures, 250);
+
+  const off = find(
+    [byHand('HD-1', sale), byHand('HD-2', sale, '2027-01-06')],
+    [...two(1), ...two(2, 5).map((e) => on(e, '2027-01-06'))],
+    ''
+  );
+  t.deepEqual(
+    said(off)[0].sort(),
+    ['notPosted HD-2', 'onlyInPacioli SHPM-2', 'onlyInPacioli SINV-2'],
+    'only the day that differs'
+  );
+  t.equal(off.sameFigures, 1);
+
+  const change = '441 +3 4118 -3';
+  const withChange = find(
+    [byHand('HD-1', sale)],
+    [...two(1), entry('JV-9', change)],
+    '',
+    { changes: [[{ from: '441', to: '4118', amount: u(-3) }]] }
+  );
+  t.deepEqual(said(withChange)[0], ['sameChange JV-9'], 'apart from the sales');
+
+  // Three months' rent, each a day late here; January's is missing.
+  const PC = '6422 +5 1111 -5';
+  const rents = find(
+    ['01', '02', '03'].map((m) => byHand(`R-${m}`, PC, `2027-${m}-05`)),
+    ['02', '03'].map((m) => on(entry(`JV-${m}`, PC), `2027-${m}-06`)),
+    ''
+  );
+  t.deepEqual(said(rents)[0], [
+    'notPosted R-01',
+    'otherDay R-02',
+    'otherDay R-03',
+  ]);
+  t.deepEqual(
+    rents.causes.map((c) => c.entry?.document ?? null),
+    [null, 'JV-02', 'JV-03']
+  );
+  t.equal(rents.sameFigures, 0);
+  const years = find(
+    [byHand('R-1', PC, '2027-01-31')],
+    [on(entry('JV-1', PC), '2027-02-01')],
+    ''
+  );
+  t.deepEqual(said(years)[0], ['otherDay R-1'], 'or in the next month');
+
+  const sub = find(
+    [byHand('HD-1', '131 +10 51111 -10')],
+    [entry('SINV-1', '131 +10 5111 -10')],
+    '',
+    { codeOf: (c) => (c === '51111' ? '5111' : c) }
+  );
+  t.deepEqual([said(sub)[0], sub.sameFigures], [[], 1], 'by compared account');
+  t.end();
+});
+
+test('309 causes: sides, other days of the file, the old balance', (t) => {
+  const PC = '6422 +5 1111 -5';
+  for (const [was, is] of [
+    ['1111 +5 131 -5', '1111 -5 131 +5'],
+    ['6421 +6 6422 +4 1111 -10', '6421 +4 6422 +6 1111 -10'],
+  ])
+    t.deepEqual(
+      said(find([voucher('PC-1', was, 'A')], [entry('A', is)], was))[0],
+      ['otherAmount PC-1'],
+      'the accounts are the same'
+    );
+
+  const january = { ...voucher('PC-9', PC, 'A'), date: '2026-12-30' };
+  const from = find([], [entry('A', PC)], '', { outside: [january] });
+  t.equal(from.causes[0].kind, 'fromOtherPeriod');
+  t.equal(from.causes[0].voucher?.date, '2026-12-30');
+  t.deepEqual(
+    from.causes[0].lines.map((l) => l.old),
+    [null, null],
+    'the journal has nothing of it in these days'
+  );
+  t.deepEqual(said(from)[1], [
+    '1111 0.0 5.0 | 0.0 0.0',
+    '6422 5.0 0.0 | 0.0 0.0',
+  ]);
+
+  const isIn = (r: ReturnType<typeof find>) =>
+    r.causes.map((c) => Boolean(c.inOldBalance));
+  t.deepEqual(isIn(find([], [entry('A', PC)], PC)), [true]);
+  t.deepEqual(isIn(find([], [entry('A', PC)], '')), [false]);
+  t.deepEqual(
+    isIn(find([], [entry('A', PC)], '6422 +5')),
+    [false],
+    'on each of its accounts'
+  );
+  t.deepEqual(
+    isIn(
+      find(
+        [voucher('PC-1', PC, null, 'notImported')],
+        [entry('A', '6422 +5 1111 -5 0021 +1')].map((e) => ({
+          ...e,
+          date: '2027-02-05',
+          lines: lines('6422 +5 1111 -4 1112 -1'),
+        })),
+        PC
+      )
+    ),
+    [false, false],
+    'not where two causes only cancel out'
   );
   t.end();
 });
@@ -436,8 +570,13 @@ test('309 causes: a month with every kind, from the tool', async (t) => {
     ]
   );
   t.deepEqual(
-    [c.causes.vouchers, c.causes.ofOtherDays, c.causes.more],
-    [8, 1, 0]
+    [
+      c.causes.vouchers,
+      c.causes.recognised,
+      c.causes.ofOtherDays,
+      c.causes.more,
+    ],
+    [8, 7, 1, 0]
   );
   t.deepEqual(
     c.causes.found[3].lines.map((l: any) => [
@@ -495,6 +634,34 @@ test('309 causes: a month with every kind, from the tool', async (t) => {
     'both are kept with it'
   );
 
+  // Exported again, with one word changed in each voucher: another file.
+  const other = await write('compare_old_trial_balance', {
+    ...given,
+    journal: old.replace(/Chứng từ/g, 'CT'),
+    journalFileName: 'NKC 2027 (2).csv',
+  });
+  t.equal(other.causes.recognised, 0, 'none is known, and nothing is guessed');
+  t.equal(
+    other.causes.sameFigures,
+    1,
+    'but the one that is right, which the import rounded'
+  );
+  const accounts = new Map(other.causes.accounts.map((a: any) => [a.code, a]));
+  for (const l of other.differences)
+    for (const side of ['debit', 'credit'] as const) {
+      const a = accounts.get(l.code) as any;
+      t.equal(
+        u(a?.explained[side] ?? 0) + u(a?.rest[side] ?? 0),
+        u(l.figures[side]?.unexplained ?? 0),
+        `${l.code as string} ${side}: rounding is not a cause here either`
+      );
+    }
+  t.ok(
+    other.causes.found.every(
+      (x: any) => x.voucher?.state === 'notImported' || !x.voucher
+    )
+  );
+
   const refusal = async (more: object) => {
     try {
       await write('compare_old_trial_balance', { ...given, ...more });
@@ -528,7 +695,7 @@ test('309 causes: a month with every kind, from the tool', async (t) => {
     filters: { tool: 'compare_old_trial_balance' },
   })) as { request: string }[];
   t.notOk(
-    calls.some((x) => x.request.includes('Chứng từ PC')),
+    calls.some((x) => /(Chứng từ|CT) PC/.test(x.request)),
     'the call log keeps the journal’s hash only'
   );
   t.end();

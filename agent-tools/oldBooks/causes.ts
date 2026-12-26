@@ -53,6 +53,10 @@ export type CauseKind =
   | 'notPosted'
   /** Posted on another day, outside the period. */
   | 'otherPeriod'
+  /** Posted in these days; the old journal has it on a day outside them. */
+  | 'fromOtherPeriod'
+  /** The same accounts and amounts, on another day of these. */
+  | 'otherDay'
   /** The same amounts on another account. */
   | 'otherAccount'
   | 'otherAmount'
@@ -67,10 +71,12 @@ export interface Cause {
   entry: Omit<PostedEntry, 'lines' | 'rounding'> | null;
   /** Its accounts, as each side has them; null: not there. */
   lines: { code: string; old: Sides | null; pacioli: Sides | null }[];
+  /** The old trial balance has it too: the journal may not be complete. */
+  inOldBalance?: boolean;
 }
 export interface AccountCauses {
   code: string;
-  /** What `causes` explain of Pacioli less old. */
+  /** What `causes` explain of Pacioli less old; a `sameChange` counts too. */
   explained: Sides;
   /** What the old journal has more than the old trial balance. */
   rest: Sides;
@@ -81,8 +87,15 @@ export interface Causes {
   accounts: AccountCauses[];
   /** Numbers that a series of vouchers skips. */
   gaps: string[];
-  /** Vouchers that no import made an entry of, found by day and figures. */
+  /** Vouchers that no import made an entry of, on days that agree. */
   sameFigures: number;
+}
+
+/** To the list of `key`, which is made with its first one. */
+export function addTo<K, V>(lists: Map<K, V[]>, key: K, value: V) {
+  const its = lists.get(key);
+  if (its) its.push(value);
+  else lists.set(key, [value]);
 }
 
 const NONE: Sides = { debit: ZERO, credit: ZERO };
@@ -112,10 +125,10 @@ const linesOf = (changes: CodeChange[]): Lines => {
   return out;
 };
 /** Its day, accounts and amounts: what an entry made by hand has too. */
-const figuresKey = ({ date, lines }: { date: string; lines: Lines }) =>
+const figuresKey = (date: string, compared: Lines) =>
   JSON.stringify([
     date,
-    ...[...lines]
+    ...[...compared]
       .filter(([, s]) => !isNothing(s))
       .map(([code, s]) => [code, String(s.debit), String(s.credit)].join(' '))
       .sort(),
@@ -127,6 +140,14 @@ const isSame = (a: Lines, b: Lines) =>
     return other && isNothing(add(s, other, -1n));
   });
 
+/** Its lines before the import's rounding: that one isn't a difference. */
+function givenOf({ lines, rounding }: PostedEntry): Lines {
+  const out: Lines = new Map(lines);
+  for (const [code, s] of rounding)
+    out.set(code, add(out.get(code) ?? NONE, s, -1n));
+  return out;
+}
+
 export function findCauses({
   vouchers,
   entries,
@@ -134,7 +155,7 @@ export function findCauses({
   old,
   codeOf,
   changes = [],
-  otherNumbers = [],
+  outside = [],
 }: {
   /** The old journal's, of these days. */
   vouchers: OldVoucher[];
@@ -148,8 +169,8 @@ export function findCauses({
   codeOf: (code: string) => string;
   /** Changes that one book has as an entry and the other from the start. */
   changes?: CodeChange[][];
-  /** Numbers of the journal's vouchers of other days. */
-  otherNumbers?: string[];
+  /** The journal's vouchers of other days. */
+  outside?: OldVoucher[];
 }): Causes {
   const same = changes.flatMap((g) => [
     linesOf(g),
@@ -197,25 +218,77 @@ export function findCauses({
   };
 
   // An invoice entered in Pacioli is in the old journal too, and no import made
-  // it from there. With the same day, accounts and amounts nothing differs.
-  const made = new Set(vouchers.map((v) => v.document));
-  const byHand = new Map<string, PostedEntry[]>();
-  for (const e of entries)
-    if (!made.has(e.document))
-      byHand.set(figuresKey(e), [...(byHand.get(figuresKey(e)) ?? []), e]);
-  let sameFigures = 0;
+  // it from there. Those are compared by what they come to.
+  const made = new Set([...vouchers, ...outside].map((v) => v.document));
+  const agreed = new Set<OldVoucher>();
+  const otherDays = new Map<OldVoucher, PostedEntry>();
+  let byHand = entries.filter((e) => !made.has(e.document));
+  let open = vouchers.filter(
+    ({ document: d }) => d === null || !(here.has(d) || elsewhere.has(d))
+  );
+  const settle = (v: OldVoucher, e: PostedEntry) => {
+    agreed.add(v);
+    inJournal.add(e.document);
+  };
+  const next = () => {
+    open = open.filter((v) => !agreed.has(v));
+    byHand = byHand.filter((e) => !inJournal.has(e.document));
+  };
+  const keyOf = (date: string, lines: Lines) => {
+    const compared: Lines = new Map();
+    count(compared, lines);
+    return figuresKey(date, compared);
+  };
+  const pair = (
+    dayFor: (date: string) => string,
+    found?: (v: OldVoucher, e: PostedEntry) => void
+  ) => {
+    const same = new Map<string, PostedEntry[]>();
+    // The last is taken first: so the earliest goes with the earliest.
+    for (const e of [...byHand].reverse())
+      addTo(same, keyOf(dayFor(e.date), givenOf(e)), e);
+    for (const v of open) {
+      const e = same.get(keyOf(dayFor(v.date), v.lines))?.pop();
+      if (!e) continue;
+      settle(v, e);
+      found?.(v, e);
+    }
+    next();
+  };
+  // One and the same: nothing differs.
+  pair((date) => date);
+  // A sale is one voucher there and two entries here, the invoice and its
+  // goods. A day that comes to the same on every account differs in nothing.
+  const days = new Map<string, { vs: OldVoucher[]; es: PostedEntry[] }>();
+  const dayAt = (date: string) => {
+    const its = days.get(date) ?? { vs: [], es: [] };
+    days.set(date, its);
+    return its;
+  };
+  for (const v of open) if (!isChange(v.lines)) dayAt(v.date).vs.push(v);
+  for (const e of byHand) if (!isChange(e.lines)) dayAt(e.date).es.push(e);
+  for (const { vs, es } of days.values()) {
+    if (!vs.length || !es.length) continue;
+    const left: Lines = new Map();
+    vs.forEach((v) => count(left, v.lines, -1n));
+    es.forEach((e) => count(left, givenOf(e)));
+    if (![...left.values()].every(isNothing)) continue;
+    vs.forEach((v) => agreed.add(v));
+    es.forEach((e) => inJournal.add(e.document));
+  }
+  next();
+  const sameFigures = agreed.size;
+  // In a year it can move VAT to another month, so these are told.
+  // The rent of the same month first, so that the one that is missing is left.
+  for (const dayFor of [(date: string) => date.slice(0, 7), () => ''])
+    pair(dayFor, (v, e) => otherDays.set(v, e));
 
   for (const v of vouchers) {
     count(journal, v.lines);
     const e = v.document === null ? undefined : here.get(v.document);
-    if (!e && !elsewhere.has(v.document ?? '')) {
-      const same = byHand.get(figuresKey(v))?.pop();
-      if (same) {
-        inJournal.add(same.document);
-        sameFigures += 1;
-        continue;
-      }
-    }
+    const later = otherDays.get(v);
+    if (later) cause('otherDay', v, later);
+    if (agreed.has(v)) continue;
     if (!e) {
       count(explained, v.lines, -1n);
       const other = v.document === null ? null : elsewhere.get(v.document);
@@ -227,19 +300,25 @@ export function findCauses({
       continue;
     }
     inJournal.add(e.document);
-    const by: Lines = new Map(e.lines);
-    for (const [code, s] of [...e.rounding, ...v.lines])
+    const by = givenOf(e);
+    for (const [code, s] of v.lines)
       by.set(code, add(by.get(code) ?? NONE, s, -1n));
     const off = [...by].filter(([code, s]) => !isMemo(code) && !isNothing(s));
     if (!off.length) continue;
     count(explained, new Map(off));
     const total = off.reduce((n, [, s]) => add(n, s), NONE);
-    cause(isNothing(total) ? 'otherAccount' : 'otherAmount', v, e);
+    // Swapped or split otherwise on the same accounts: these are amounts.
+    const has = (of: Lines, code: string) => !isNothing(of.get(code) ?? NONE);
+    const isMoved = off.some(([c]) => has(v.lines, c) !== has(e.lines, c));
+    cause(isNothing(total) && isMoved ? 'otherAccount' : 'otherAmount', v, e);
   }
+  const fromOutside = new Map(outside.map((v) => [v.document, v]));
   for (const e of entries) {
     if (inJournal.has(e.document)) continue;
-    count(explained, e.lines);
-    cause(isChange(e.lines) ? 'sameChange' : 'onlyInPacioli', null, e);
+    count(explained, givenOf(e));
+    const from = fromOutside.get(e.document);
+    if (from) cause('fromOtherPeriod', { ...from, lines: new Map() }, e);
+    else cause(isChange(e.lines) ? 'sameChange' : 'onlyInPacioli', null, e);
   }
 
   const accounts = [
@@ -271,10 +350,26 @@ export function findCauses({
         ? -1
         : 1
     );
+  // What Pacioli has more, the old trial balance has more too.
+  const at = new Map(accounts.map((a) => [a.code, a]));
+  for (const c of causes) {
+    if (c.kind !== 'onlyInPacioli') continue;
+    const its = c.lines.filter((l) => !isMemo(l.code));
+    c.inOldBalance =
+      its.length > 0 &&
+      its.every((l) => {
+        const a = at.get(codeOf(l.code));
+        return a && !isNothing(a.rest) && isNothing(add(a.explained, a.rest));
+      });
+  }
+  // Only the day differs: last.
   const amount = (c: Cause) =>
-    c.lines
-      .map((l) => size(add(l.pacioli ?? NONE, l.old ?? NONE, -1n)))
-      .reduce((a, b) => (a > b ? a : b), ZERO);
+    c.kind === 'otherDay'
+      ? -1n
+      : c.lines
+          .map((l) => size(add(l.pacioli ?? NONE, l.old ?? NONE, -1n)))
+          .reduce((a, b) => (a > b ? a : b), ZERO);
+  const others = new Set(outside.map((v) => v.no.trim()));
   const by = new Map(causes.map((c) => [c, amount(c)]));
   causes.sort((a, b) =>
     by.get(a)! === by.get(b)! ? 0 : by.get(a)! > by.get(b)! ? -1 : 1
@@ -282,9 +377,7 @@ export function findCauses({
   return {
     causes,
     accounts,
-    gaps: gapsIn(vouchers.map((v) => v.no)).filter(
-      (no) => !otherNumbers.includes(no)
-    ),
+    gaps: gapsIn(vouchers.map((v) => v.no)).filter((no) => !others.has(no)),
     sameFigures,
   };
 }
@@ -302,7 +395,7 @@ export function gapsIn(numbers: string[]): string[] {
   const shapes = new Map<string, string[][]>();
   for (const p of parts) {
     const shape = p.map((x, i) => (i % 2 ? '#' : x)).join('');
-    shapes.set(shape, [...(shapes.get(shape) ?? []), p]);
+    addTo(shapes, shape, p);
   }
   const out: string[] = [];
   for (const its of shapes.values()) {
@@ -312,7 +405,7 @@ export function gapsIn(numbers: string[]): string[] {
       const series = new Map<string, string[][]>();
       for (const p of its) {
         const rest = p.map((x, i) => (i === at ? '#' : x)).join('\u0000');
-        series.set(rest, [...(series.get(rest) ?? []), p]);
+        addTo(series, rest, p);
       }
       if (!best || series.size < best.size) best = series;
     }

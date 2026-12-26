@@ -2383,27 +2383,41 @@ export default language({
     'oldBooks.cause.gone':
       'Bản nháp đã bị xóa trong Pacioli',
     'oldBooks.cause.notImported':
-      'Chưa được nhập vào Pacioli',
+      'Không được nhập từ nhật ký này; có thể đã được ghi bằng tay',
     'oldBooks.cause.otherPeriod':
       'Trong Pacioli ghi sổ ngày {day}, ngoài kỳ này',
+    'oldBooks.cause.fromOtherPeriod':
+      'Trong nhật ký cũ ghi ngày {day}, ngoài kỳ này',
+    'oldBooks.cause.otherDay':
+      'Trong Pacioli ghi sổ ngày {day}, cùng tài khoản và số tiền',
+    'oldBooks.inOldBalance':
+      'Có vẻ bảng cân đối cũ cũng có bút toán này: tệp nhật ký có thể chưa đủ.',
+    'oldBooks.opensApart':
+      'Số dư đầu kỳ đã khác nhau, và nguyên nhân nằm trước kỳ này. Hãy đối chiếu kỳ trước đó trước, hoặc số dư ban đầu nếu không có kỳ trước.',
     'oldBooks.cause.otherAccount':
       'Đã ghi vào {posted}; nhật ký cũ ghi {old}',
     'oldBooks.cause.otherAmount':
-      'Đã ghi sổ với số tiền khác',
+      'Đã ghi sổ với số tiền hoặc bên Nợ/Có khác',
     'oldBooks.cause.onlyInPacioli':
       'Có trong Pacioli, không được nhập từ nhật ký này',
     'oldBooks.cause.changeInOld':
       'Chỉ chuyển số dư sang tài khoản khác. Pacioli đã có số dư ở đó',
     'oldBooks.cause.changeInPacioli':
       'Chỉ chuyển số dư sang tài khoản khác. Sổ cũ đã có số dư ở đó',
+    'oldBooks.first':
+      'Chỉ xem {n} mục đầu',
+    'oldBooks.notKept':
+      'Ở đây chỉ giữ {kept} bút toán lớn nhất. Còn {n} bút toán khác nhau nữa. Để xem, hãy nhờ agent của bạn đối chiếu một kỳ ngắn hơn, ví dụ một tháng.',
+    'oldBooks.notThisFile':
+      'Không có chứng từ nào trong tệp này khớp với lần nhập trước. Nếu bạn đã nhập nhật ký, có lẽ đây không phải là tệp đó, và danh sách dưới đây không cho biết điều gì còn thiếu. Hãy đưa cho agent của bạn đúng tệp đã nhập.',
     'oldBooks.sameFigures':
-      'Chứng từ không được nhập từ nhật ký này nhưng đã có trong Pacioli với cùng ngày, tài khoản và số tiền, ví dụ hóa đơn: {n}. Các chứng từ này không được liệt kê.',
+      'Chứng từ không được nhập từ nhật ký này, nhưng số phát sinh trong ngày khớp với Pacioli theo từng tài khoản, ví dụ hóa đơn: {n}. Các chứng từ này không được liệt kê. Khách hàng và nhà cung cấp không được đối chiếu.',
     'oldBooks.rest':
       'Phát sinh chưa có bút toán giải thích',
     'oldBooks.restNone':
       'Không có. Nhật ký cũ và bảng cân đối cũ có cùng số phát sinh.',
     'oldBooks.restWhy':
-      'Ở đây nhật ký cũ và bảng cân đối cũ khác nhau, nên chưa biết nguyên nhân:',
+      'Ở đây nhật ký cũ và bảng cân đối cũ khác nhau, nên chưa biết nguyên nhân. Hãy xuất lại cả hai từ phần mềm cũ cho cùng kỳ này, rồi đối chiếu lại:',
     'oldBooks.restLess':
       '{code}, {side}: nhật ký ít hơn {amount}.',
     'oldBooks.restMore':

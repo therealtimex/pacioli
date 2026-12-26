@@ -141,9 +141,11 @@ const causesOut = (
   const isLeft = accounts.some(({ rest }) => rest.debit || rest.credit);
   return {
     vouchers: journal.vouchers.length,
+    /** With an import's record. None: not the file that was imported. */
+    recognised: journal.vouchers.filter((v) => v.document !== null).length,
     /** Vouchers of other days in the file: not compared. */
     ofOtherDays: journal.outside.length,
-    /** Not made by an import, but posted with the same day and figures. */
+    /** Not made by an import, but on days that come to the same here. */
     sameFigures,
     unreadableRows: journal.unreadable.slice(0, TOLD),
     found: causes.slice(0, TOLD).map((x) => ({
@@ -152,6 +154,7 @@ const causesOut = (
       certainty: 'shown' as const,
       voucher: x.voucher,
       entry: x.entry,
+      ...(x.inOldBalance ? { inOldBalance: true } : {}),
       lines: x.lines.map((l) => ({
         code: l.code,
         old: l.old && sidesOut(l.old),
@@ -401,7 +404,7 @@ export async function periodResult(
       elsewhere: old.elsewhere,
       old: c.turnover,
       codeOf: c.codeOf,
-      otherNumbers: old.outside,
+      outside: old.outside,
       changes: [
         ...c.together.map((g) => g.inOld),
         ...(c.yearResult === null

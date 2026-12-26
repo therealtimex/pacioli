@@ -59,6 +59,15 @@ const viewer = computed(() => session.role === 'viewer');
 const c = computed(() => view.data.value?.comparison ?? null);
 const all = computed(() => view.data.value?.comparisons ?? []);
 const showAll = ref(false);
+/** Long lists of the open one that are shown whole. */
+const whole = ref(new Set<string>());
+const rowsOf = <T,>(of: string, rows: readonly T[]) =>
+  whole.value.has(of) ? rows : rows.slice(0, SHOWN);
+function toggle(of: string) {
+  const next = new Set(whole.value);
+  if (!next.delete(of)) next.add(of);
+  whole.value = next;
+}
 const list = computed(() =>
   showAll.value
     ? all.value
@@ -78,6 +87,7 @@ const changed = (x: OldBooksHead) =>
 
 async function open(id: string) {
   chosen.value = id;
+  whole.value = new Set();
   await view.load({ keep: true });
 }
 
@@ -113,6 +123,12 @@ async function again(x: OldBooksHead) {
   }
 }
 
+/** Then the movements of these days can't be all of it. */
+const opensApart = computed(
+  () =>
+    c.value?.kind === 'period' &&
+    c.value.differences.some((l) => l.figures.opening)
+);
 const summary = computed(() => {
   const x = c.value;
   if (!x) return '';
@@ -122,7 +138,8 @@ const summary = computed(() => {
     compared: zonedDay(x.comparedAt),
   };
   if (x.kind === 'opening') return t(`oldBooks.summary.${x.outcome}`, words);
-  const isExplained = x.outcome === 'DOES_NOT_MATCH' && x.causes;
+  const isExplained =
+    x.outcome === 'DOES_NOT_MATCH' && x.causes && x.causes.found.length > 0;
   return t(`oldBooks.summaryPeriod.${isExplained ? 'WITH_JOURNAL' : x.outcome}`, {
     ...words,
     from: day(x.fromDate),
@@ -348,13 +365,25 @@ const shown = (m: Measure | null, n: string | null) =>
               <div v-if="c.fileProblems.length" class="space-y-1">
                 <h3 class="font-semibold">{{ t('oldBooks.problems') }}</h3>
                 <ul class="list-disc pl-5" data-test="old-books-problems">
-                  <li v-for="(p, i) in c.fileProblems.slice(0, SHOWN)" :key="i">
+                  <li
+                    v-for="(p, i) in rowsOf('problems', c.fileProblems)"
+                    :key="i"
+                  >
                     {{ problemWords(p, t, (n) => amt(n)) }}
                   </li>
                 </ul>
-                <p v-if="c.fileProblems.length > SHOWN">
-                  {{ t('oldBooks.more', { n: c.fileProblems.length - SHOWN }) }}
-                </p>
+                <Button
+                  v-if="c.fileProblems.length > SHOWN"
+                  variant="link"
+                  :aria-expanded="whole.has('problems')"
+                  data-test="old-books-more-problems"
+                  @click="toggle('problems')"
+                  >{{
+                    whole.has('problems')
+                      ? t('oldBooks.first', { n: SHOWN })
+                      : t('oldBooks.all', { n: c.fileProblems.length })
+                  }}</Button
+                >
               </div>
               <p v-if="drafts" data-test="old-books-drafts">{{ drafts }}</p>
               <p
@@ -408,7 +437,7 @@ const shown = (m: Measure | null, n: string | null) =>
                     </tr>
                   </thead>
                   <tbody
-                    v-for="l in lines.slice(0, SHOWN)"
+                    v-for="l in rowsOf(kind, lines)"
                     :key="l.code"
                     role="rowgroup"
                     class="tbl-group"
@@ -487,10 +516,26 @@ const shown = (m: Measure | null, n: string | null) =>
                     </tr>
                   </tbody>
                 </table>
-                <p v-if="lines.length > SHOWN">
-                  {{ t('oldBooks.more', { n: lines.length - SHOWN }) }}
-                </p>
+                <Button
+                  v-if="lines.length > SHOWN"
+                  variant="link"
+                  :aria-expanded="whole.has(kind)"
+                  :data-test="`old-books-more-${kind}`"
+                  @click="toggle(kind)"
+                  >{{
+                    whole.has(kind)
+                      ? t('oldBooks.first', { n: SHOWN })
+                      : t('oldBooks.all', { n: lines.length })
+                  }}</Button
+                >
               </div>
+              <p
+                v-if="opensApart"
+                class="font-medium"
+                data-test="old-books-opens-apart"
+              >
+                {{ t('oldBooks.opensApart') }}
+              </p>
               <OldBooksCauses
                 v-if="c.kind === 'period' && c.causes && c.journalFile"
                 :causes="c.causes"

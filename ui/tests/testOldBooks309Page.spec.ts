@@ -370,6 +370,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
   t.notOk(rest.includes('331,'), 'explained in full');
   t.ok(rest.includes('the cause isn’t known'));
   t.ok(page.text('old-books-same-figures').includes('such as invoices: 4.'));
+  t.notOk(page.one('old-books-not-this-file'), 'most are known');
   t.ok(page.text('old-books-skipped').includes('may be missing'));
   t.ok(page.text('old-books-skipped').includes('PC-015'));
   t.ok(page.text('old-books-journal-rows').includes('41'));
@@ -399,7 +400,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
     ],
     [
       { ...draft, voucher: { ...voucher, state: 'notImported' as const } },
-      'Not taken in by an import',
+      'Not imported from this journal',
     ],
     [
       {
@@ -409,7 +410,27 @@ test('309: the entries that differ, from the old journal', async (t) => {
       },
       'Posted on 2027-02-02 in Pacioli, outside',
     ],
-    [{ ...moved, kind: 'otherAmount' as const }, 'with other amounts'],
+    [{ ...moved, kind: 'otherAmount' as const }, 'with other amounts or sides'],
+    [
+      {
+        ...moved,
+        kind: 'fromOtherPeriod' as const,
+        voucher: { ...moved.voucher!, date: '2026-12-30' },
+      },
+      'PC-016, 2027-01-16 In the old journal on 2026-12-30, outside',
+    ],
+    [
+      {
+        ...moved,
+        kind: 'otherDay' as const,
+        entry: { ...moved.entry!, date: '2027-01-18' },
+      },
+      'PC-016, 2027-01-16 Posted on 2027-01-18 in Pacioli, with the same',
+    ],
+    [
+      { ...causes.found[2], inOldBalance: true },
+      'not made from this journal. The old trial balance seems to have it too',
+    ],
     [{ ...draft, kind: 'sameChange' as const }, 'Pacioli already has it'],
     [
       { ...causes.found[2], kind: 'sameChange' as const },
@@ -427,6 +448,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
         found: [],
         accounts: [causes.accounts[1]],
         ofOtherDays: 0,
+        recognised: 0,
         sameFigures: 0,
         unreadableRows: [],
         skippedNumbers: null,
@@ -435,11 +457,89 @@ test('309: the entries that differ, from the old journal', async (t) => {
   );
   t.ok(whole.text('old-books-causes').includes('nothing else'));
   t.ok(whole.text('old-books-rest').includes('None.'));
+  t.ok(whole.text('old-books-not-this-file').includes('not the same file'));
+  t.notOk(
+    whole.text('old-books-result').includes('that differ are below'),
+    'none is below'
+  );
   t.notOk(whole.one('old-books-found'));
   t.notOk(whole.one('old-books-same-figures'));
   t.notOk(whole.one('old-books-skipped'));
   t.notOk(whole.one('old-books-journal-rows'));
   whole.unmount();
+  t.end();
+});
+
+test('309: an opening that differs already', async (t) => {
+  const [first, ...others] = OLD_BOOKS_CAUSES.differences;
+  const of = async (opening: typeof first.figures.opening) => {
+    const page = await section(
+      oldBooksOf({
+        ...OLD_BOOKS_CAUSES,
+        differences: [
+          { ...first, figures: { ...first.figures, opening } },
+          ...others.map((l) => ({
+            ...l,
+            figures: { ...l.figures, opening: null },
+          })),
+        ],
+      })
+    );
+    const words = page.one('old-books-opens-apart')
+      ? page.text('old-books-opens-apart')
+      : '';
+    page.unmount();
+    return words;
+  };
+  t.equal(await of(null), '');
+  const figure = first.figures.closing ?? first.figures.debit!;
+  t.ok((await of(figure)).includes('Compare the earlier period first'));
+  t.end();
+});
+
+test('309: long lists can be opened', async (t) => {
+  const { causes } = OLD_BOOKS_CAUSES;
+  const times = <T>(n: number, x: T, of: (i: number) => Partial<T>): T[] =>
+    Array.from({ length: n }, (_, i) => ({ ...x, ...of(i) }));
+  const page = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_CAUSES,
+      fileProblems: times(
+        101,
+        { kind: 'twice' as const, code: '1', rows: [1, 2] },
+        (i) => ({ code: `7${i}` })
+      ),
+      differences: times(103, OLD_BOOKS_CAUSES.differences[0], (i) => ({
+        code: `9${i}`,
+      })),
+      causes: {
+        ...causes!,
+        found: times(150, causes!.found[0], () => ({})),
+        more: 40,
+        accounts: times(102, causes!.accounts[0], (i) => ({ code: `8${i}` })),
+      },
+    })
+  );
+  const count = (id: string, tag: string) =>
+    allNodes(page.one(id)!).filter((n) => n.tag === tag).length;
+  for (const [button, id, tag, n] of [
+    ['problems', 'old-books-problems', 'li', 101],
+    ['differences', 'old-books-differences', 'tbody', 103],
+    ['found', 'old-books-found', 'tbody', 150],
+    ['rests', 'old-books-rest', 'li', 102],
+  ] as [string, string, string, number][]) {
+    const more = `old-books-more-${button}`;
+    t.equal(count(id, tag), 100, `${button}: the first 100`);
+    t.ok(page.text(more).includes(String(n)), page.text(more));
+    await click(page.one(more)!);
+    t.equal(count(id, tag), n, 'and then all of them');
+    await click(page.one(more)!);
+    t.equal(count(id, tag), 100, 'or the first again');
+  }
+  const left = page.text('old-books-not-kept');
+  t.ok(left.includes('150 largest') && left.includes('40 more differ'), left);
+  t.ok(left.includes('a shorter period'), 'and how to see those');
+  page.unmount();
   t.end();
 });
 

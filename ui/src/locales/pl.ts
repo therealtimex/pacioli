@@ -2627,27 +2627,41 @@ export default language({
     'oldBooks.cause.gone':
       'Szkic usunięto w Pacioli',
     'oldBooks.cause.notImported':
-      'Nie wczytano go do Pacioli',
+      'Nie wczytano go z tego dziennika; mógł zostać wprowadzony ręcznie',
     'oldBooks.cause.otherPeriod':
       'W Pacioli zaksięgowany {day}, poza tym okresem',
+    'oldBooks.cause.fromOtherPeriod':
+      'W starym dzienniku pod datą {day}, poza tym okresem',
+    'oldBooks.cause.otherDay':
+      'W Pacioli zaksięgowany {day}, z tymi samymi kontami i kwotami',
+    'oldBooks.inOldBalance':
+      'Stare zestawienie chyba też go zawiera: plik dziennika może być niepełny.',
+    'oldBooks.opensApart':
+      'Salda otwarcia już się różnią, a przyczyna leży przed tym okresem. Najpierw porównaj wcześniejszy okres, a jeśli go nie ma, bilans otwarcia.',
     'oldBooks.cause.otherAccount':
       'Zaksięgowany na {posted}; stary dziennik ma {old}',
     'oldBooks.cause.otherAmount':
-      'Zaksięgowany z innymi kwotami',
+      'Zaksięgowany z innymi kwotami lub po innej stronie',
     'oldBooks.cause.onlyInPacioli':
       'Zaksięgowany w Pacioli, nie pochodzi z tego dziennika',
     'oldBooks.cause.changeInOld':
       'Tylko przenosi saldo na inne konto. W Pacioli już tam jest',
     'oldBooks.cause.changeInPacioli':
       'Tylko przenosi saldo na inne konto. W starych księgach już tam jest',
+    'oldBooks.first':
+      'Pokaż tylko pierwsze {n}',
+    'oldBooks.notKept':
+      'Tu są tylko największe zapisy: {kept}. Różni się jeszcze {n}. Aby je zobaczyć, poproś agenta o porównanie krótszego okresu, np. miesiąca.',
+    'oldBooks.notThisFile':
+      'Żaden dowód z tego pliku nie jest znany z importu. Jeśli dziennik był importowany, to zapewne nie jest ten sam plik i lista poniżej nie pokazuje, czego brakuje. Przekaż agentowi plik, który został zaimportowany.',
     'oldBooks.sameFigures':
-      'Dowody, których nie wczytano, ale które są w Pacioli z tą samą datą, kontami i kwotami, np. faktury: {n}. Nie ma ich na liście.',
+      'Dowody, których nie wczytano, ale których dzień daje w Pacioli te same konta i kwoty, np. faktury: {n}. Nie ma ich na liście. Klienci i dostawcy nie są porównywani.',
     'oldBooks.rest':
       'Obroty, których nie wyjaśnia żaden zapis',
     'oldBooks.restNone':
       'Brak. Stary dziennik i stare zestawienie mają te same obroty.',
     'oldBooks.restWhy':
-      'Tu stary dziennik i stare zestawienie różnią się między sobą, więc przyczyna nie jest znana:',
+      'Tu stary dziennik i stare zestawienie różnią się między sobą, więc przyczyna nie jest znana. Wyeksportuj oba ponownie ze starego programu za te same dni i porównaj jeszcze raz:',
     'oldBooks.restLess':
       '{code}, {side}: dziennik ma o {amount} mniej.',
     'oldBooks.restMore':

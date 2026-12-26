@@ -20,7 +20,7 @@ import {
   openingBooks,
   treeOf,
 } from './books';
-import type { PostedEntry } from './causes';
+import { PostedEntry, addTo } from './causes';
 import type { Rounded, Turnover } from './comparePeriod';
 
 export interface PeriodBooks
@@ -73,7 +73,7 @@ export async function periodBooks(
     debit.set(r.account, (debit.get(r.account) ?? ZERO) + units(r.debit));
     credit.set(r.account, (credit.get(r.account) ?? ZERO) + units(r.credit));
     const key = `${r.referenceType} ${r.referenceName}`;
-    byDocument.set(key, [...(byDocument.get(key) ?? []), r]);
+    addTo(byDocument, key, r);
   }
 
   const chart = await accountsOf(fyo);
@@ -227,7 +227,7 @@ async function writtenRounding(
   })) as Record<string, string>[]) {
     const code = chart.label(l.account) ?? '';
     const key = `${code}\u0000${units(l.debit) - units(l.credit)}`;
-    lines.set(l.parent, [...(lines.get(l.parent) ?? []), key]);
+    addTo(lines, l.parent, key);
   }
   for (const e of rounded) {
     const out = new Map<string, Rounded>();

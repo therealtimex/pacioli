@@ -231,6 +231,7 @@ export const OLD_BOOKS_CAUSES: OldBooksPeriod = {
   },
   causes: {
     vouchers: 38,
+    recognised: 34,
     ofOtherDays: 12,
     sameFigures: 4,
     unreadableRows: [{ row: 41, message: 'no account' }],

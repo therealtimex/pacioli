@@ -16,8 +16,8 @@ import type { Lines, OldVoucher, PostedEntry } from './causes';
 
 export interface OldJournal {
   vouchers: OldVoucher[];
-  /** Those of other days, by number: not compared. */
-  outside: string[];
+  /** Those of other days: not compared. */
+  outside: OldVoucher[];
   /** Rows with an amount that belong to no voucher. */
   unreadable: { row: number; message: string }[];
   elsewhere: Map<string, Omit<PostedEntry, 'lines' | 'rounding'>>;
@@ -47,11 +47,12 @@ export async function readOldJournal(
     ).map((r) => [String(r.name), r])
   );
 
-  const its = parsed.vouchers.filter(
-    (v) => v.voucherDate >= from && v.voucherDate <= to
-  );
+  const isInside = (v: { voucherDate: string }) =>
+    v.voucherDate >= from && v.voucherDate <= to;
   const elsewhere: OldJournal['elsewhere'] = new Map();
-  const vouchers = its.map((v): OldVoucher => {
+  const outside: OldVoucher[] = [];
+  const vouchers: OldVoucher[] = [];
+  for (const v of parsed.vouchers) {
     const lines: Lines = new Map();
     for (const { account, amount } of v.rows) {
       const was = lines.get(account) ?? { debit: ZERO, credit: ZERO };
@@ -74,12 +75,12 @@ export async function readOldJournal(
         : entry.submitted
         ? 'posted'
         : 'draft';
-    if (document !== null && entry && state === 'posted') {
+    if (isInside(v) && document !== null && entry && state === 'posted') {
       const date = dayOf(entry.date);
       if (date < from || date > to)
         elsewhere.set(document, { document, schema: JOURNAL_ENTRY, date });
     }
-    return {
+    (isInside(v) ? vouchers : outside).push({
       no: v.voucherNo,
       date: v.voucherDate,
       description: v.description,
@@ -88,16 +89,16 @@ export async function readOldJournal(
       refusal: v.refusal?.message ?? null,
       state,
       document,
-    };
-  });
+    });
+  }
   return {
     vouchers,
-    outside: parsed.vouchers
-      .filter((v) => !its.includes(v))
-      .map((v) => v.voucherNo.trim()),
-    unreadable: [...parsed.unassignedRows, ...parsed.badRows]
-      .filter((r, i, all) => all.findIndex((x) => x.row === r.row) === i)
-      .sort((a, b) => a.row - b.row),
+    outside,
+    unreadable: [
+      ...new Map(
+        [...parsed.badRows, ...parsed.unassignedRows].map((r) => [r.row, r])
+      ).values(),
+    ].sort((a, b) => a.row - b.row),
     elsewhere,
   };
 }

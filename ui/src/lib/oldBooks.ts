@@ -58,6 +58,8 @@ export interface OldBooksCause {
   kind:
     | 'notPosted'
     | 'otherPeriod'
+    | 'fromOtherPeriod'
+    | 'otherDay'
     | 'otherAccount'
     | 'otherAmount'
     | 'onlyInPacioli'
@@ -78,6 +80,8 @@ export interface OldBooksCause {
     old: OldBooksSides | null;
     pacioli: OldBooksSides | null;
   }[];
+  /** Only in Pacioli, but the old trial balance has it too. */
+  inOldBalance?: boolean;
 }
 export interface OldBooksAccountCauses {
   code: string;
@@ -87,6 +91,8 @@ export interface OldBooksAccountCauses {
 }
 export interface OldBooksCauses {
   vouchers: number;
+  /** Those that an import made an entry of. */
+  recognised: number;
   ofOtherDays: number;
   sameFigures: number;
   unreadableRows: { row: number; message: string }[];
@@ -272,7 +278,10 @@ export function causeWords(
     ? t(v.no ? 'oldBooks.cause.voucher' : 'oldBooks.cause.rows', {
         no: v.no,
         rows: v.rows.join(', '),
-        day: day(v.date),
+        // One of another period: as it is posted here.
+        day: day(
+          x.kind === 'fromOtherPeriod' && x.entry ? x.entry.date : v.date
+        ),
       })
     : t('oldBooks.cause.voucher', {
         no: x.entry!.document,
@@ -297,13 +306,15 @@ export function causeWords(
       })
       .map((l) => l.code)
       .join(', ');
+  const on = x.kind === 'fromOtherPeriod' ? v?.date : x.entry?.date;
+  const what = t(`oldBooks.cause.${x.kind}`, {
+    posted: has('pacioli'),
+    old: has('old'),
+    day: on ? day(on) : '',
+  });
   return {
     title,
-    what: t(`oldBooks.cause.${x.kind}`, {
-      posted: has('pacioli'),
-      old: has('old'),
-      day: x.entry ? day(x.entry.date) : '',
-    }),
+    what: x.inOldBalance ? `${what}. ${t('oldBooks.inOldBalance')}` : what,
   };
 }
 
