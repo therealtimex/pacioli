@@ -303,6 +303,8 @@ export interface BilledTwice {
     items: string[];
   }[];
   words: { en: string; vi: string; pl: string };
+  /** What the owner does if it is so; in a batch, for the whole batch. */
+  todo: { en: string; vi: string; pl: string };
   /** In a batch: the sale it is about. */
   schemaName?: string;
   name?: string;

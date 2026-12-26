@@ -17,9 +17,14 @@ const afterHand: BilledTwice = {
     },
   ],
   words: {
-    en: 'This may bill Khách Mẫu twice. It is the recurring sale for 2027-01-01, and SINV-1003 of 2027-01-05 has Thuê bàn too (already posted). If both are for the same delivery, reject this one and have your agent discard the draft. The recurring sale for 2027-01-01 then counts as done.',
-    vi: 'Có thể tính tiền Khách Mẫu hai lần. Đây là hóa đơn định kỳ của kỳ 2027-01-01, và SINV-1003 ngày 2027-01-05 cũng có Thuê bàn (đã ghi sổ). Nếu cả hai là cho cùng một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp. Khi đó kỳ 2027-01-01 của hóa đơn định kỳ được coi là đã xong.',
-    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. To sprzedaż cykliczna za 2027-01-01, a SINV-1003 z 2027-01-05 też zawiera Thuê bàn (już zaksięgowana). Jeśli obie dotyczą tej samej dostawy, odrzuć tę i poproś agenta o usunięcie szkicu. Sprzedaż cykliczna za 2027-01-01 liczy się wtedy jako wykonana.',
+    en: 'This may bill Khách Mẫu twice. It is the recurring sale for 2027-01-01, and SINV-1003 of 2027-01-05 (already posted) has Thuê bàn too.',
+    vi: 'Có thể bạn đang tính tiền Khách Mẫu hai lần. Đây là hóa đơn định kỳ của kỳ 2027-01-01, và SINV-1003 ngày 2027-01-05 (đã ghi sổ) cũng có Thuê bàn.',
+    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. To sprzedaż cykliczna za 2027-01-01, a SINV-1003 z 2027-01-05 (już zaksięgowana) też zawiera Thuê bàn.',
+  },
+  todo: {
+    en: 'If both are for the same delivery or service, reject this one and have your agent discard the draft. The recurring sale for 2027-01-01 then counts as done.',
+    vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp. Khi đó kỳ 2027-01-01 của hóa đơn định kỳ được coi là đã xong.',
+    pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, odrzuć tę sprzedaż i poproś agenta o usunięcie szkicu. Sprzedaż cykliczna za 2027-01-01 zostanie wtedy uznana za załatwioną.',
   },
 };
 const ofRun: BilledTwice = {
@@ -34,9 +39,14 @@ const ofRun: BilledTwice = {
     },
   ],
   words: {
-    en: 'This may bill Khách Mẫu twice. It is the recurring sale for 2027-01-01, and SINV-1005 of 2027-01-05 has Thuê bàn too (still a draft). If both are for the same delivery, approve only the right one. Reject the other and have your agent discard its draft.',
-    vi: 'Có thể tính tiền Khách Mẫu hai lần. Đây là hóa đơn định kỳ của kỳ 2027-01-01, và SINV-1005 ngày 2027-01-05 cũng có Thuê bàn (vẫn là bản nháp). Nếu cả hai là cho cùng một lần giao hàng hoặc cung cấp dịch vụ, chỉ duyệt hóa đơn đúng. Hãy từ chối hóa đơn còn lại rồi bảo agent của bạn bỏ bản nháp đó.',
-    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. To sprzedaż cykliczna za 2027-01-01, a SINV-1005 z 2027-01-05 też zawiera Thuê bàn (nadal szkic). Jeśli obie dotyczą tej samej dostawy, zatwierdź tylko właściwą. Drugą odrzuć i poproś agenta o usunięcie jej szkicu.',
+    en: 'This may bill Khách Mẫu twice. It is the recurring sale for 2027-01-01, and SINV-1005 of 2027-01-05 (still a draft) has Thuê bàn too. The right one has the VAT rate that applied when it was delivered.',
+    vi: 'Có thể bạn đang tính tiền Khách Mẫu hai lần. Đây là hóa đơn định kỳ của kỳ 2027-01-01, và SINV-1005 ngày 2027-01-05 (vẫn là bản nháp) cũng có Thuê bàn. Hóa đơn đúng là hóa đơn có thuế suất GTGT áp dụng tại thời điểm giao hàng hoặc cung cấp dịch vụ.',
+    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. To sprzedaż cykliczna za 2027-01-01, a SINV-1005 z 2027-01-05 (nadal szkic) też zawiera Thuê bàn. Właściwa jest ta ze stawką VAT z dnia dostawy lub wykonania usługi.',
+  },
+  todo: {
+    en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
+    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+    pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
   },
 };
 const ofHand: BilledTwice = {
@@ -51,9 +61,14 @@ const ofHand: BilledTwice = {
     },
   ],
   words: {
-    en: 'This may bill Khách Mẫu twice. SINV-1004, the recurring sale for 2027-01-01, has Thuê bàn too (still a draft). If both are for the same delivery, approve only the right one. Reject the other and have your agent discard its draft.',
-    vi: 'Có thể tính tiền Khách Mẫu hai lần. SINV-1004, hóa đơn định kỳ của kỳ 2027-01-01, cũng có Thuê bàn (vẫn là bản nháp). Nếu cả hai là cho cùng một lần giao hàng hoặc cung cấp dịch vụ, chỉ duyệt hóa đơn đúng. Hãy từ chối hóa đơn còn lại rồi bảo agent của bạn bỏ bản nháp đó.',
-    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. SINV-1004, sprzedaż cykliczna za 2027-01-01, też zawiera Thuê bàn (nadal szkic). Jeśli obie dotyczą tej samej dostawy, zatwierdź tylko właściwą. Drugą odrzuć i poproś agenta o usunięcie jej szkicu.',
+    en: 'This may bill Khách Mẫu twice. SINV-1004 (still a draft), the recurring sale for 2027-01-01, has Thuê bàn too. The right one has the VAT rate that applied when it was delivered.',
+    vi: 'Có thể bạn đang tính tiền Khách Mẫu hai lần. SINV-1004 (vẫn là bản nháp), hóa đơn định kỳ của kỳ 2027-01-01, cũng có Thuê bàn. Hóa đơn đúng là hóa đơn có thuế suất GTGT áp dụng tại thời điểm giao hàng hoặc cung cấp dịch vụ.',
+    pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. SINV-1004 (nadal szkic), sprzedaż cykliczna za 2027-01-01, też zawiera Thuê bàn. Właściwa jest ta ze stawką VAT z dnia dostawy lub wykonania usługi.',
+  },
+  todo: {
+    en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
+    vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+    pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
   },
 };
 const note = (notes: BilledTwice[], lang: 'en' | 'vi' | 'pl' = 'en') =>
@@ -76,11 +91,17 @@ export default defineEntry({
     {
       id: 'batch',
       kind: 'other',
-      label: 'A batch with both drafts',
+      label: 'A batch with both drafts, and one whose other sale is posted',
       render: () =>
         note([
           { ...ofRun, schemaName: 'SalesInvoice', name: 'SINV-1004' },
           { ...ofHand, schemaName: 'SalesInvoice', name: 'SINV-1005' },
+          {
+            ...afterHand,
+            todo: ofRun.todo,
+            schemaName: 'SalesInvoice',
+            name: 'SINV-1009',
+          },
         ]),
     },
     {

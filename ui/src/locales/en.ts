@@ -9626,8 +9626,6 @@ export default language({
     'controlFindings.by.billNumber': 'the same supplier’s bill number',
     'controlFindings.suppliers':
       'They are under different supplier records with the same tax ID ({suppliers}): the supplier may have been entered twice.',
-    'billedTwice.batch':
-      'Reject sends the whole batch back. Your agent can then ask again without that sale.',
     'controlFindings.afterBatch':
       'A warning only: it changes nothing you approve. If it is a duplicate, don’t post it twice: Reject sends the whole batch back, and the agent can ask again without this document; or cancel or return the one already posted.',
     'controlFindings.batch':
@@ -10434,6 +10432,9 @@ export default language({
       'The VAT here may not belong in your VAT return. Check it before you decide.',
     'contractorVat.aboveBatch':
       'Bills or debit notes to check: {count}. Their VAT may not belong in your VAT return.',
+    'billedTwice.title': 'A customer may be billed twice',
+    'billedTwice.above':
+      'Another sale has the same item for the same period. Compare the two before you decide.',
     'keptVat.above':
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
     'booksCheck.title': 'Changes outside Pacioli',

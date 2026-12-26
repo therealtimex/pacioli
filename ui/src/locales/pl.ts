@@ -10116,8 +10116,6 @@ export default language({
     'controlFindings.by.billNumber': 'ten sam numer faktury dostawcy',
     'controlFindings.suppliers':
       'Należą do różnych kontrahentów z tym samym NIP ({suppliers}): dostawca mógł zostać wprowadzony dwa razy.',
-    'billedTwice.batch':
-      'Odrzuć zwraca całą partię. Agent może potem poprosić ponownie bez tej sprzedaży.',
     'controlFindings.afterBatch':
       'To tylko ostrzeżenie: nie zmienia tego, co zatwierdzasz. Jeśli to duplikat, nie księguj go dwa razy: Odrzuć zwraca całą partię, a agent może poprosić ponownie bez tego dokumentu; albo anuluj lub zwróć dokument już zaksięgowany.',
     'controlFindings.batch':
@@ -10959,6 +10957,9 @@ export default language({
       'Ten VAT może nie należeć do deklaracji VAT. Sprawdź to przed podjęciem decyzji.',
     'contractorVat.aboveBatch':
       'Faktury lub korekty do sprawdzenia: {count}. VAT z nich może nie należeć do deklaracji VAT.',
+    'billedTwice.title': 'Klient może zapłacić dwa razy',
+    'billedTwice.above':
+      'Inna sprzedaż zawiera tę samą pozycję za ten sam okres. Porównaj obie, zanim podejmiesz decyzję.',
     'keptVat.above':
       'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
     'booksCheck.title': 'Zmiany poza Pacioli',

@@ -9428,8 +9428,6 @@ export default language({
     'controlFindings.by.billNumber': 'cùng số hóa đơn của nhà cung cấp',
     'controlFindings.suppliers':
       'Chúng thuộc các hồ sơ nhà cung cấp khác nhau có cùng mã số thuế ({suppliers}): nhà cung cấp có thể đã bị nhập hai lần.',
-    'billedTwice.batch':
-      'Từ chối sẽ trả lại cả lô. Sau đó agent của bạn có thể yêu cầu lại mà không có hóa đơn đó.',
     'controlFindings.afterBatch':
       'Đây chỉ là cảnh báo: không thay đổi nội dung bạn phê duyệt. Nếu bị trùng, đừng ghi sổ hai lần: Từ chối sẽ trả lại cả lô, và agent có thể yêu cầu lại mà không có chứng từ này; hoặc hủy hay trả lại chứng từ đã ghi sổ.',
     'controlFindings.batch':
@@ -10220,6 +10218,9 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
+    'billedTwice.title': 'Có thể tính tiền khách hàng hai lần',
+    'billedTwice.above':
+      'Một hóa đơn khác có cùng mặt hàng hoặc dịch vụ cho cùng kỳ. Hãy so sánh hai hóa đơn trước khi quyết định.',
     'keptVat.above':
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
     'booksCheck.title': 'Thay đổi ngoài Pacioli',

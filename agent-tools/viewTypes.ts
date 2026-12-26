@@ -1796,6 +1796,8 @@ export interface BilledTwiceView {
     items: string[];
   }[];
   words: { en: string; vi: string; pl: string };
+  /** What the owner does if it is so; in a batch, for the whole batch. */
+  todo: { en: string; vi: string; pl: string };
 }
 
 /** Issue 298: agent-tools/contractorVatNote.ts, on a contractor's bill. */

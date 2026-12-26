@@ -2110,6 +2110,18 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 :text="partsAbove(p, t)"
               />
             </template>
+            <!-- Issue 258: the notice is far from here on a phone. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.billedTwices?.length
+              "
+              :title="t('billedTwice.title')"
+              :text="t('billedTwice.above')"
+              target="billed-twice-heading"
+            />
             <!-- Issue 330: as issue 326's, when VAT can count twice. -->
             <NoticeAbove
               v-if="

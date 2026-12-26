@@ -688,7 +688,7 @@ export async function draftPeriod(
       await vatNotDeductedNote(drafted),
       // Issue 321: VAT on a sale of a company that pays it on revenue.
       // Issue 258: the period was billed by hand before.
-      twice && { message: twice.words.en },
+      twice && { message: `${twice.words.en} ${twice.todo.en}` },
       onSale && { message: [onSale.message, ...onSale.steps].join(' ') },
       inCost?.left.length || inCost?.earlierYear || inCost?.selfOwed
         ? inCost

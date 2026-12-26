@@ -1585,6 +1585,13 @@ const ratesAbove = computed(
               :text="ratesAbove.text"
               :target="ratesAbove.target"
             />
+            <!-- Issue 258: the notice is far from here on a phone. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.billedTwice"
+              :title="t('billedTwice.title')"
+              :text="t('billedTwice.above')"
+              target="billed-twice-heading"
+            />
             <!-- Issue 330: as issue 326's, when VAT can count twice. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.keptVat?.unknown"

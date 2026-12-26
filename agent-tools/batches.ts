@@ -2374,7 +2374,7 @@ export async function describeBatch(
       if (theirs) contractorVats.push({ schemaName, name, ...theirs });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
-      const twice = await billedTwiceNote(doc);
+      const twice = await billedTwiceNote(doc, true);
       if (twice) billedTwices.push({ schemaName, name, ...twice });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });

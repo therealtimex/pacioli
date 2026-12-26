@@ -9,14 +9,21 @@
  * Said on whichever of the two is still a draft, or on both. A sale counts as
  * the period's when it has an item of the recurring sale and is dated from the
  * period's day until the next one's, or says it was delivered since the
- * period before. It may be another sale all the same, so this only asks to
- * look. Read live, for display only: not in contentHash, the snapshot or the
+ * period before. In Vietnam, for the one period between whose days the 8 % rate
+ * ended, so does a sale at 8 % dated since the period before and up to the
+ * rate's last day: whoever delivered by then dates the sale then, too. It may
+ * be another sale all the same, so this only asks to look. Read live, for display only: not in contentHash, the snapshot or the
  * signature, and it refuses nothing.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { DateTime } from 'luxon';
-import { deliveredOnOf } from 'models/regionalModels/vn/vatCut';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import {
+  deliveredOnOf,
+  isVatCutTemplate,
+  vatCutOn,
+} from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
@@ -30,14 +37,14 @@ import {
 import type { BilledTwiceView } from './viewTypes';
 
 const RUN: HouseholdWords = {
-  en: 'This may bill {party} twice. It is the recurring sale for {period}, and {other} of {date} has {items} too ({state}).',
-  vi: 'Có thể tính tiền {party} hai lần. Đây là hóa đơn định kỳ của kỳ {period}, và {other} ngày {date} cũng có {items} ({state}).',
-  pl: 'Możliwe, że {party} zapłaci dwa razy. To sprzedaż cykliczna za {period}, a {other} z {date} też zawiera {items} ({state}).',
+  en: 'This may bill {party} twice. It is the recurring sale for {period}, and {other} of {date} ({state}) has {items} too.',
+  vi: 'Có thể bạn đang tính tiền {party} hai lần. Đây là hóa đơn định kỳ của kỳ {period}, và {other} ngày {date} ({state}) cũng có {items}.',
+  pl: 'Możliwe, że {party} zapłaci dwa razy. To sprzedaż cykliczna za {period}, a {other} z {date} ({state}) też zawiera {items}.',
 };
 const BY_HAND: HouseholdWords = {
-  en: 'This may bill {party} twice. {other}, the recurring sale for {period}, has {items} too ({state}).',
-  vi: 'Có thể tính tiền {party} hai lần. {other}, hóa đơn định kỳ của kỳ {period}, cũng có {items} ({state}).',
-  pl: 'Możliwe, że {party} zapłaci dwa razy. {other}, sprzedaż cykliczna za {period}, też zawiera {items} ({state}).',
+  en: 'This may bill {party} twice. {other} ({state}), the recurring sale for {period}, has {items} too.',
+  vi: 'Có thể bạn đang tính tiền {party} hai lần. {other} ({state}), hóa đơn định kỳ của kỳ {period}, cũng có {items}.',
+  pl: 'Możliwe, że {party} zapłaci dwa razy. {other} ({state}), sprzedaż cykliczna za {period}, też zawiera {items}.',
 };
 const POSTED: HouseholdWords = {
   en: 'already posted',
@@ -50,20 +57,32 @@ const DRAFT: HouseholdWords = {
   pl: 'nadal szkic',
 };
 const REJECT_THIS: HouseholdWords = {
-  en: 'If both are for the same delivery, reject this one and have your agent discard the draft.',
-  vi: 'Nếu cả hai là cho cùng một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp.',
-  pl: 'Jeśli obie dotyczą tej samej dostawy, odrzuć tę i poproś agenta o usunięcie szkicu.',
+  en: 'If both are for the same delivery or service, reject this one and have your agent discard the draft.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, odrzuć tę sprzedaż i poproś agenta o usunięcie szkicu.',
 };
 const REJECT_ONE: HouseholdWords = {
-  en: 'If both are for the same delivery, approve only the right one. Reject the other and have your agent discard its draft.',
-  vi: 'Nếu cả hai là cho cùng một lần giao hàng hoặc cung cấp dịch vụ, chỉ duyệt hóa đơn đúng. Hãy từ chối hóa đơn còn lại rồi bảo agent của bạn bỏ bản nháp đó.',
-  pl: 'Jeśli obie dotyczą tej samej dostawy, zatwierdź tylko właściwą. Drugą odrzuć i poproś agenta o usunięcie jej szkicu.',
+  en: 'If both are for the same delivery or service, approve only the right one. Reject the other and have your agent discard its draft.',
+  vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, chỉ duyệt hóa đơn đúng. Hãy từ chối hóa đơn còn lại rồi bảo agent của bạn bỏ bản nháp đó.',
+  pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, zatwierdź tylko właściwą. Drugą odrzuć i poproś agenta o usunięcie jej szkicu.',
+};
+/** Reject sends a whole batch back, so none of it can be approved alone. */
+const REJECT_BATCH: HouseholdWords = {
+  en: 'If the sales named here are for the same delivery or service, reject this batch. Then have your agent discard the draft that is too much and ask again with only the right one.',
+  vi: 'Nếu các hóa đơn nêu ở đây cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối lô này. Sau đó bảo agent của bạn bỏ bản nháp bị thừa và yêu cầu lại chỉ với hóa đơn đúng.',
+  pl: 'Jeśli wymienione tu sprzedaże dotyczą tej samej dostawy lub usługi, odrzuć tę partię. Potem poproś agenta o usunięcie zbędnego szkicu i ponowną prośbę tylko z właściwą sprzedażą.',
+};
+/** Two drafts at two VAT rates: which one is right. */
+const RIGHT_RATE: HouseholdWords = {
+  en: 'The right one has the VAT rate that applied when it was delivered.',
+  vi: 'Hóa đơn đúng là hóa đơn có thuế suất GTGT áp dụng tại thời điểm giao hàng hoặc cung cấp dịch vụ.',
+  pl: 'Właściwa jest ta ze stawką VAT z dnia dostawy lub wykonania usługi.',
 };
 /** Why the recurring one can go: discarding it closes its period. */
 const CLOSES: HouseholdWords = {
   en: 'The recurring sale for {period} then counts as done.',
   vi: 'Khi đó kỳ {period} của hóa đơn định kỳ được coi là đã xong.',
-  pl: 'Sprzedaż cykliczna za {period} liczy się wtedy jako wykonana.',
+  pl: 'Sprzedaż cykliczna za {period} zostanie wtedy uznana za załatwioną.',
 };
 
 type Row = Record<string, unknown>;
@@ -71,7 +90,8 @@ interface Sale {
   name: string;
   date: string;
   posted: boolean;
-  items: Set<string>;
+  /** Its items, each with the taxes its lines have. */
+  items: Map<string, Set<string>>;
   /** The days its lines say they were delivered on. */
   delivered: string[];
 }
@@ -80,6 +100,8 @@ interface Period {
   /** The scheduled day before it, and the one after. */
   before: string;
   next: string;
+  /** The last day of the 8 % rate, when it ended since the day before. */
+  cutEnd: string | null;
 }
 
 /** How far back and ahead a sale can be from its period: a year and more. */
@@ -112,13 +134,37 @@ async function periodOf(fyo: Fyo, run: Row): Promise<Period | null> {
   // one beside it, or a month when it is the only one.
   const next =
     nextAfter(s, at) ?? moved(at, before === null ? 31 : between(before, at));
-  return { day: at, before: before ?? moved(at, -between(at, next)), next };
+  const since = before ?? moved(at, -between(at, next));
+  const cut = isVietnamCompany(fyo) ? await vatCutOn(fyo, at) : null;
+  return {
+    day: at,
+    before: since,
+    next,
+    cutEnd: cut?.ended && cut.through >= since ? cut.through : null,
+  };
 }
 
-const isOfPeriod = (sale: Sale, p: Period) =>
-  sale.date >= p.day &&
-  (sale.date < p.next ||
-    sale.delivered.some((d) => d > p.before && d <= p.day));
+const itemsOf = (lines: { item?: unknown; tax?: unknown }[]) => {
+  const items = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const taxes = items.get(String(l.item)) ?? new Set();
+    items.set(String(l.item), taxes.add(String(l.tax ?? '')));
+  }
+  return items;
+};
+
+/** The items a sale by hand has of a recurring one, when it is its period's. */
+function sharedItems(run: Sale, hand: Sale, p: Period): string[] {
+  const both = [...run.items.keys()].filter((x) => hand.items.has(x));
+  if (hand.date >= p.day)
+    return hand.date < p.next ||
+      hand.delivered.some((d) => d > p.before && d <= p.day)
+      ? both
+      : [];
+  return p.cutEnd && hand.date > p.before && hand.date <= p.cutEnd
+    ? both.filter((x) => [...hand.items.get(x)!].some(isVatCutTemplate))
+    : [];
+}
 
 /** Live sales of the party, no returns, with their lines. */
 async function salesOf(
@@ -133,7 +179,7 @@ async function salesOf(
   ).filter((r) => !Number(r.cancelled) && !r.returnAgainst);
   if (!rows.length) return [];
   const lines = (await fyo.db.getAllRaw('SalesInvoiceItem', {
-    fields: ['parent', 'item', 'description'],
+    fields: ['parent', 'item', 'tax', 'description'],
     filters: { parent: ['in', rows.map((r) => String(r.name))] },
   })) as Row[];
   return rows
@@ -143,7 +189,7 @@ async function salesOf(
         name: String(r.name),
         date: day(r.date),
         posted: Boolean(Number(r.submitted)),
-        items: new Set(its.map((l) => String(l.item))),
+        items: itemsOf(its),
         delivered: its.flatMap((l) => deliveredOnOf(l.description) ?? []),
       };
     })
@@ -162,7 +208,8 @@ const runsOf = async (fyo: Fyo, filters: Record<string, unknown>) =>
   })) as Row[];
 
 export async function billedTwiceNote(
-  doc: Doc
+  doc: Doc,
+  inBatch = false
 ): Promise<BilledTwiceView | null> {
   if (
     doc.schemaName !== ModelNameEnum.SalesInvoice ||
@@ -179,31 +226,39 @@ export async function billedTwiceNote(
     name: doc.name,
     date: day(doc.date),
     posted: false,
-    items: new Set(lines.map((l) => String(l.item))),
+    items: itemsOf(lines.map(({ item, tax }) => ({ item, tax }))),
     delivered: lines.flatMap((l) => deliveredOnOf(l.description) ?? []),
   };
   const [own] = await runsOf(fyo, { document: doc.name });
-  const found: { sale: Sale; period: string }[] = [];
+  const found: { sale: Sale; period: string; items: string[] }[] = [];
   if (own) {
     const p = await periodOf(fyo, own);
     if (!p) return null;
     const sales = (
       await salesOf(fyo, {
         party,
-        date: ['>=', p.day, '<=', moved(p.day, REACH.days)],
+        date: ['>=', p.before, '<=', moved(p.day, REACH.days)],
       })
-    ).filter((x) => x.name !== doc.name && isOfPeriod(x, p));
+    ).flatMap((sale) => {
+      const items = sale.name === doc.name ? [] : sharedItems(mine, sale, p);
+      return items.length ? [{ sale, period: p.day, items }] : [];
+    });
     if (!sales.length) return null;
     // Another template's sale is a sale of its own.
     const runs = await runsOf(fyo, {
-      document: ['in', sales.map((x) => x.name)],
+      document: ['in', sales.map((x) => x.sale.name)],
     });
     const recurring = new Set(runs.map((r) => String(r.document)));
-    for (const sale of sales)
-      if (!recurring.has(sale.name)) found.push({ sale, period: p.day });
+    found.push(...sales.filter((x) => !recurring.has(x.sale.name)));
   } else {
     const runs = await runsOf(fyo, {
-      period: ['>=', moved(mine.date, -REACH.days), '<=', mine.date],
+      // The next period can be the one the 8 % rate ended before.
+      period: [
+        '>=',
+        moved(mine.date, -REACH.days),
+        '<=',
+        moved(mine.date, REACH.days),
+      ],
     });
     if (!runs.length) return null;
     const sales = await salesOf(fyo, {
@@ -213,44 +268,51 @@ export async function billedTwiceNote(
     for (const sale of sales) {
       const run = runs.find((r) => r.document === sale.name)!;
       const p = await periodOf(fyo, run);
-      if (p && isOfPeriod(mine, p)) found.push({ sale, period: p.day });
+      const items = p ? sharedItems(sale, mine, p) : [];
+      if (p && items.length) found.push({ sale, period: p.day, items });
     }
   }
-  const others = found.flatMap(({ sale, period }) => {
-    const items = [...mine.items].filter((i) => sale.items.has(i));
-    return items.length
-      ? [
-          {
-            name: sale.name,
-            date: sale.date,
-            posted: sale.posted,
-            period,
-            items,
-          },
-        ]
-      : [];
-  });
+  const others = found.map(({ sale, period, items }) => ({
+    name: sale.name,
+    date: sale.date,
+    posted: sale.posted,
+    period,
+    items,
+  }));
   if (!others.length) return null;
+  const taxes = (sale: Sale, item: string) =>
+    [...(sale.items.get(item) ?? [])].sort().join();
+  const isTwoRates = found.some(
+    ({ sale, items }) =>
+      !sale.posted && items.some((x) => taxes(sale, x) !== taxes(mine, x))
+  );
   return {
     recurring: Boolean(own),
     others,
-    words: joinWords(
-      others.flatMap((o) => {
-        const vars = {
+    words: joinWords([
+      ...others.map((o) =>
+        fillReturnWords(own ? RUN : BY_HAND, {
           other: o.name,
           date: o.date,
           period: o.period,
           items: o.items.join(', '),
           party,
           state: o.posted ? POSTED : DRAFT,
-        };
-        return [
-          fillReturnWords(own ? RUN : BY_HAND, vars),
-          o.posted ? REJECT_THIS : REJECT_ONE,
-          ...(own && o.posted ? [fillReturnWords(CLOSES, vars)] : []),
-        ];
-      })
-    ),
+        })
+      ),
+      // A batch says what to do once, for all of it: the rate goes here.
+      ...(inBatch && isTwoRates ? [RIGHT_RATE] : []),
+    ]),
+    todo: inBatch
+      ? REJECT_BATCH
+      : !others.every((o) => o.posted)
+      ? joinWords([REJECT_ONE, ...(isTwoRates ? [RIGHT_RATE] : [])])
+      : own
+      ? joinWords([
+          REJECT_THIS,
+          fillReturnWords(CLOSES, { period: others[0].period }),
+        ])
+      : REJECT_THIS,
   };
 }
 
