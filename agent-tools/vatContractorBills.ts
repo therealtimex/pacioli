@@ -375,21 +375,13 @@ async function contractorBillsIn(
 ) {
   const theirs = [...inUse.parties].filter((p) => !inUse.noVat.has(p));
   const dates = new Map<string, string>();
-  const about = new Map<string, { party: string; returnOf: string | null }>();
   if (theirs.length && toDate >= fromDate)
     for (const b of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-      fields: ['name', 'date', 'party', 'returnAgainst'],
+      fields: ['name', 'date'],
       filters: { party: ['in', theirs], submitted: true, cancelled: false },
-    })) as {
-      name: string;
-      date: unknown;
-      party: string;
-      returnAgainst?: string | null;
-    }[]) {
+    })) as { name: string; date: unknown }[]) {
       const on = ledgerDateToISO(b.date) ?? '';
-      if (on < fromDate || on > toDate) continue;
-      dates.set(b.name, on);
-      about.set(b.name, { party: b.party, returnOf: b.returnAgainst || null });
+      if (on >= fromDate && on <= toDate) dates.set(b.name, on);
     }
   const bills = contractorBills(
     dates.size
@@ -403,16 +395,7 @@ async function contractorBillsIn(
       : ({ rows: [] } as never),
     inUse
   );
-  return { dates, bills, about };
-}
-
-export interface BillLeftOut {
-  invoice: string;
-  party: string;
-  date: string;
-  /** Below zero on a debit note, `returnOf` its bill. */
-  vat: Units;
-  returnOf: string | null;
+  return { dates, bills };
 }
 
 /**
@@ -425,25 +408,20 @@ export async function billsLeftOut(
   setups: FctSetups,
   fromDate: string,
   toDate: string
-): Promise<BillLeftOut[]> {
-  const ans: BillLeftOut[] = [];
+): Promise<{ date: string; vat: Units }[]> {
+  const ans: { date: string; vat: Units }[] = [];
   for (let y = Number(fromDate.slice(0, 4)); y <= +toDate.slice(0, 4); y++) {
     const inUse = await savedContractorsInUse(setups, String(y));
     if (!inUse) continue;
     const [first, last] = [`${y}-01-01`, `${y}-12-31`];
-    const { dates, bills, about } = await contractorBillsIn(
+    const { dates, bills } = await contractorBillsIn(
       fyo,
       inUse,
       first > fromDate ? first : fromDate,
       last < toDate ? last : toDate
     );
     for (const { invoice, vat } of bills.left)
-      ans.push({
-        invoice,
-        ...about.get(invoice)!,
-        date: dates.get(invoice) ?? first,
-        vat,
-      });
+      ans.push({ date: dates.get(invoice) ?? first, vat });
   }
   return ans;
 }

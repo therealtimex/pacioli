@@ -105,8 +105,6 @@ interface TaxRef {
   basis: string;
   method: string | null;
   rule: string | null;
-  /** Asked of the owner, as the amount depends on it. */
-  ask?: string[];
 }
 
 interface Line {
@@ -579,15 +577,8 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   // Issue 235 (4.6): each dated, unpaid tax obligation is a payment in
   // the row holding its date; overdue ones go with the overdue payments,
   // later ones beyond the horizon.
-  const undatedTax: {
-    obligation: string;
-    label: string;
-    unpaid: string;
-    ask?: string[];
-  }[] = [];
-  // Issue 391: what the owner has to say about the amount goes with it.
-  const askOf = (o: { ask?: unknown }) =>
-    o.ask ? { ask: o.ask as string[] } : {};
+  const undatedTax: { obligation: string; label: string; unpaid: string }[] =
+    [];
   if (cal)
     for (const o of cal.obligations) {
       const unpaid = fyo.pesa(String(o.unpaid));
@@ -598,7 +589,6 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
           obligation: String(o.id),
           label: String(o.label),
           unpaid: String(o.unpaid),
-          ...askOf(o),
         });
         continue;
       }
@@ -617,7 +607,6 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
           basis: String(o.basis),
           method: (o.method as string | null) ?? null,
           rule: date.source ?? null,
-          ...askOf(o),
         },
       };
       if (date.used < asOf) {

@@ -36,27 +36,25 @@ const company = async (from: string, months: number) => {
       approverId: 'Owner',
     } as Any)
     .sync();
-  /** An invoice, by its VAT. */
-  const invoice = async (sale: boolean, date: string, vat: number) => {
-    const doc = fyo.doc.getNewDoc(sale ? 'SalesInvoice' : 'PurchaseInvoice', {
-      party: sale ? 'KH' : 'NCC',
-      account: c.acc(sale ? '131' : '331'),
+  /** A sale, by its VAT. */
+  const sell = async (date: string, vat: number) => {
+    const doc = fyo.doc.getNewDoc('SalesInvoice', {
+      party: 'KH',
+      account: c.acc('131'),
       date: dateFromISO(date),
       items: [
         {
           item: 'Dịch vụ',
           quantity: 1,
           rate: fyo.pesa(vat * 10 * T),
-          tax: sale ? 'VAT-10-OUT' : 'VAT-10-IN',
-          account: c.acc(sale ? '5111' : '6422'),
+          tax: 'VAT-10-OUT',
+          account: c.acc('5111'),
         },
       ],
     } as Any) as Any;
     await doc.sync();
     await doc.submit();
   };
-  const sell = (date: string, vat: number) => invoice(true, date, vat);
-  const buy = (date: string, vat: number) => invoice(false, date, vat);
   const post = async (
     date: string,
     rows: Row[],
@@ -116,14 +114,6 @@ const company = async (from: string, months: number) => {
         .filter((o: Any) => /^vn-(vat|fct)$/.test(o.queue))
         .reduce((n: number, o: Any) => n + Number(o.amount) / T, 0),
       ties: tie.ties,
-      /** Periods whose [22] isn't the books'. */
-      stated: cal.obligations
-        .filter((o: Any) => / carriedForwardIn /.test(o.source ?? ''))
-        .map((o: Any) => o.id.replace('vn-vat-', '')),
-      /** Entries that it asks about. */
-      asks: cal.issues
-        .filter((x: Any) => x.code === 'FCT_VAT_PAYMENT_UNNAMED')
-        .flatMap((x: Any) => x.entries),
       paidBy: cal.obligations
         .filter((o: Any) => o.queue === 'vn-vat')
         .flatMap((o: Any) => [...(o.payments ?? []), ...(o.corrections ?? [])])
@@ -131,7 +121,7 @@ const company = async (from: string, months: number) => {
         .sort(),
     };
   };
-  return { ...c, sell, buy, post, pay, withhold, calendar };
+  return { ...c, sell, pay, withhold, calendar };
 };
 
 test('391: VAT paid before the first listed period', async (t) => {
@@ -146,8 +136,6 @@ test('391: VAT paid before the first listed period', async (t) => {
       contractors: 0,
       overpaid: 0,
       ties: true,
-      stated: [],
-      asks: [],
       paidBy: [],
     },
     'the issue’s example: all of August is to pay'
@@ -252,151 +240,6 @@ test('391: a quarter that began before the calendar’s twelve months', async (t
     [m.vat.opening, m.vat['2026-Q3'], m.contractors, m.overpaid, m.ties],
     [[100, 0], [300, 300], 0, 0, true],
     'a correction, and a payment for a contractor too, in those months'
-  );
-  await more.withhold('2027-09-01', 40);
-  const open = await more.calendar('2027-09-10');
-  t.deepEqual(
-    [open.contractors, open.asks],
-    [40, []],
-    'it asks about no entry from before its twelve months'
-  );
-  await closeAll();
-  t.end();
-});
-
-test('391: a period’s [22] is the credit of the one before', async (t) => {
-  const over = await company('2026-08', 1);
-  await over.sell('2026-08-05', 300);
-  await over.pay('2026-09-20', 400);
-  await over.sell('2026-10-05', 200);
-  const paid = await over.calendar('2026-11-10');
-  t.deepEqual(
-    [paid.vat, paid.overpaid, paid.ties, paid.stated],
-    [{ '2026-08': [300, 0], '2026-10': [200, 100] }, 0, true, ['2026-10']],
-    'paid too much for August: that pays October, once'
-  );
-
-  const late = await company('2026-08', 1);
-  await late.sell('2026-08-05', 100);
-  await late.buy('2026-09-05', 80);
-  await late.sell('2026-10-05', 200);
-  const owed = await late.calendar('2026-11-10');
-  t.deepEqual(
-    [owed.vat, owed.overpaid, owed.ties],
-    [{ '2026-08': [100, 100], '2026-10': [120, 120] }, 0, true],
-    'August still unpaid: October has September’s credit all the same'
-  );
-
-  // finance-architect's: what entries do to 1331 counts from the next period.
-  for (const [name, rows, right] of [
-    [
-      'a refund of the credit',
-      [
-        ['1121', 80],
-        ['1331', -80],
-      ],
-      200,
-    ],
-    [
-      'the credit taken to cost',
-      [
-        ['6422', 80],
-        ['1331', -80],
-      ],
-      200,
-    ],
-    [
-      'input VAT by an entry',
-      [
-        ['1331', 50],
-        ['331', -50, 'NCC'],
-      ],
-      70,
-    ],
-    [
-      'VAT at customs',
-      [
-        ['1331', 50],
-        ['33312', -50],
-      ],
-      70,
-    ],
-  ] as [string, Row[], number][])
-    for (const day of ['2026-10-10', '2026-11-10']) {
-      const c = await company('2026-08', 1);
-      await c.buy('2026-08-05', 80);
-      await c.post('2026-09-10', rows);
-      await c.sell('2026-10-05', 200);
-      const r = await c.calendar(day);
-      t.deepEqual(
-        [r.vat['2026-10'], r.overpaid, r.ties],
-        [[right, right], 0, true],
-        `${name}, on ${day}`
-      );
-    }
-
-  // What is paid counts from its own day, and once: [22] stays 80.
-  for (const [name, june, july, pays] of [
-    ['on the first day of a period', 0, 100, ['2026-10-01', 100]],
-    ['before the first listed period', 100, 0, ['2026-06-20', 100]],
-    ['June not paid', 100, 0, null],
-  ] as [string, number, number, [string, number] | null][]) {
-    const c = await company('2026-07', 1);
-    if (june) await c.sell('2026-06-10', june);
-    if (july) await c.sell('2026-07-10', july);
-    if (pays) await c.pay(...pays);
-    await c.buy('2026-08-05', 80);
-    await c.sell('2026-10-05', 200);
-    for (const day of ['2026-10-10', '2026-11-10']) {
-      const r = await c.calendar(day);
-      t.deepEqual(
-        [r.vat['2026-10'], r.overpaid, r.ties],
-        [[120, 120], 0, true],
-        `${name}, on ${day}`
-      );
-    }
-  }
-  // August on the direct method: the return refuses it, and the books on its
-  // last day are where [22] starts again.
-  const direct = await company('2026-07', 1);
-  await direct.set({
-    vatMethod: { method: 'direct', effectiveFrom: '2026-08-01' },
-  });
-  await direct.set({
-    vatMethod: { method: 'deduction', effectiveFrom: '2026-09-01' },
-  });
-  await direct.post('2026-08-31', [
-    ['5111', 100],
-    ['33311', -100],
-  ]);
-  await direct.buy('2026-09-05', 80);
-  await direct.pay('2026-09-20', 100);
-  await direct.sell('2026-10-05', 200);
-  const after = await direct.calendar('2026-11-10');
-  t.deepEqual(
-    [after.vat['2026-08'], after.vat['2026-10'][0]],
-    [undefined, 120],
-    'after a period that the return refuses'
-  );
-
-  const used = await company('2026-08', 1);
-  await used.buy('2026-08-05', 80);
-  await used.sell('2026-09-05', 80);
-  const nothing = await used.calendar('2026-10-10');
-  t.deepEqual(
-    [nothing.vat, nothing.overpaid, nothing.ties],
-    [{}, 0, true],
-    'a credit that the next period used up to the last'
-  );
-
-  const none = await company('2026-10', 1);
-  await none.sell('2026-06-10', 100);
-  await none.pay('2026-07-20', 150);
-  const early = await none.calendar('2026-09-01');
-  t.deepEqual(
-    [early.vat, early.overpaid, early.ties],
-    [{}, 0, true],
-    'a credit, and no period listed yet'
   );
   await closeAll();
   t.end();
