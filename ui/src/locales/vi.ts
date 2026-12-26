@@ -7346,6 +7346,8 @@ export default language({
       'Ẩn các lần xem của chính ứng dụng',
     'credentials.revokeLapses.other':
       'Nếu thu hồi, {count} yêu cầu {name} đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: {ids}.',
+    'credentials.lapsedAlready':
+      'Những gì {name} đã duyệt bằng mã đăng nhập cũ không còn được ghi sổ. Các yêu cầu này cần phê duyệt mới: {ids}.',
     'credentials.revokeLapsesNone':
       'Không có yêu cầu nào {name} đã duyệt đang chờ ghi sổ: không có gì hết hiệu lực.',
     'credentials.revokeLapsesLookup':

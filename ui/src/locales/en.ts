@@ -7502,6 +7502,8 @@ export default language({
       'If you revoke it, {count} request {name} approved lapses before it posts: {ids}.',
     'credentials.revokeLapses.other':
       'If you revoke it, {count} requests {name} approved lapse before they post: {ids}.',
+    'credentials.lapsedAlready':
+      'What {name} approved with the old sign-in doesn’t post any more. These need a new approval: {ids}.',
     'credentials.revokeLapsesNone':
       'Nothing {name} approved is waiting to post: nothing lapses.',
     'credentials.revokeLapsesLookup':

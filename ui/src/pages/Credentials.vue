@@ -328,6 +328,14 @@ const lapsesText = computed(() => {
   const c = revoking.value;
   const l = revokeLapses.value;
   if (!c || !l) return '';
+  // Issue 365: with one that doesn't count they post nothing already.
+  if (c.doesNotCount)
+    return l.ids.length
+      ? t('credentials.lapsedAlready', {
+          name: c.fullName,
+          ids: l.ids.join(', '),
+        })
+      : '';
   return l.ids.length
     ? tn('credentials.revokeLapses', l.ids.length, {
         name: c.fullName,

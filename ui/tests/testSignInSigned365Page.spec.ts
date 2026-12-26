@@ -187,6 +187,13 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
       )
     );
     t.ok(asked.includes(m['credentials.renewRules']), 'the rules name the old');
+    t.equal(
+      page.text('credentials-revoke-lapses'),
+      m['credentials.lapsedAlready']
+        .replace('{name}', 'Sample Ann')
+        .replace('{ids}', 'APR-0007'),
+      'nothing lapses by it: that posts nothing already'
+    );
     t.ok(asked.includes('APR-0007'), 'what lapses');
     await page.click('credentials-revoke-send');
     t.deepEqual(calls, [], 'a reason first');

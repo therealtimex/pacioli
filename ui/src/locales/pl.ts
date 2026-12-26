@@ -7887,6 +7887,8 @@ export default language({
       'Jeśli cofniesz login, {count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
     'credentials.revokeLapses.other':
       'Jeśli cofniesz login, {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.lapsedAlready':
+      'Wnioski zatwierdzone przez {name} starym loginem już się nie zaksięgują. Nowego zatwierdzenia wymagają: {ids}.',
     'credentials.revokeLapsesNone':
       'Nic, co zatwierdził(a) {name}, nie czeka na zaksięgowanie: nic nie wygaśnie.',
     'credentials.revokeLapsesLookup':
