@@ -166,6 +166,25 @@ test('388: an amount nobody was given', async (t) => {
   await c.fyo.close();
 });
 
+test('388: one that gave back too much isn’t named, and the note says to compare', async (t) => {
+  const c = await company();
+  const invoice = await invoiceOf(c, 5000, { percent: 10 }, { percent: 10 });
+  const ret = await back(c, invoice, 1, 5000);
+  t.equal(-ret.grandTotal!.float, 85500, 'for goods charged at 81,000');
+  t.deepEqual(
+    (await named(c, invoice)).map(brief),
+    [['LEFTOVER_AMOUNT', '90000.00', [], undefined]],
+    'nothing is missing'
+  );
+  const { note, noteVi } = (
+    await invokeAgentTool(c.fyo, 'get_line_discount_audit', {})
+  ).result as Any;
+  t.match(note, /readsWrong false: .*compare each such return .*too much/);
+  t.match(noteVi, /readsWrong false: .*hãy so từng phiếu đó .*trả lại thừa/);
+  t.notOk(/Without returns, nothing/.test(note as string));
+  await c.fyo.close();
+});
+
 test('388: the tick came back on the invoice after the return', async (t) => {
   const c = await company();
   const invoice = await invoiceOf(c, 5000);
