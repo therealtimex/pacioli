@@ -17,6 +17,12 @@ import { parseUnits, ZERO } from '../decimal';
 import type { AssetBill } from '../vatCarBills';
 import { Any, closeAll, make } from './vatCompany287';
 
+const on25 = (amount: string) => ({
+  period: '2026-12',
+  line: '25' as const,
+  amount,
+  enteredIn: null,
+});
 const value = (more: Partial<CarLimitValue> = {}): CarLimitValue => ({
   bill: 'PINV-1001',
   cars: [{ line: 'a', price: '2000000000', left: null, answer: 'limited' }],
@@ -28,8 +34,8 @@ const value = (more: Partial<CarLimitValue> = {}): CarLimitValue => ({
     rate: null,
   },
   amount: '40000000',
-  countsIn: { place: 'bill', period: '2026-12' },
-  dealtWith: null,
+  counts: [on25('40000000')],
+  open: null,
   ...more,
 });
 
@@ -48,7 +54,7 @@ test('issue 381: an answer is kept, replaced and taken back', async (t) => {
       .sync();
   t.equal((await carLimitAnswers(c.fyo)).size, 0, 'none yet');
   await save(value());
-  await save(value({ bill: 'PINV-1002', amount: '1' }));
+  await save(value({ bill: 'PINV-1002', amount: '1', counts: [on25('1')] }));
   const inForce = async (bill: string) =>
     (await carLimitAnswers(c.fyo)).get(bill);
   const first = (await inForce('PINV-1001'))!;
@@ -56,7 +62,7 @@ test('issue 381: an answer is kept, replaced and taken back', async (t) => {
   t.equal(first.approverId, 'Chủ');
   t.equal(first.actionId, 'ACT-1');
   t.ok(first.savedAt);
-  await save(value({ amount: '10000000' }));
+  await save(value({ amount: '10000000', counts: [on25('10000000')] }));
   t.equal((await inForce('PINV-1001'))!.amount, '10000000', 'the latest');
   await save('{"bill":"PINV-1001"}');
   t.equal((await inForce('PINV-1001'))!.amount, '10000000', 'not readable');
@@ -85,14 +91,22 @@ test('issue 381: a stored answer that can’t be read', (t) => {
   const bad = (v: unknown) =>
     parseCarLimit(typeof v === 'string' ? v : JSON.stringify(v));
   t.deepEqual(bad(value()), value());
-  t.ok(bad(value({ countsIn: { place: 'split', period: null } })));
+  t.ok(bad(value({ counts: [], open: '40000000' })), 'for the accountant');
   t.ok(
     bad(
       value({
-        countsIn: { place: 'found', period: '2027-Q1' },
-        dealtWith: '2027-Q2',
+        counts: [
+          on25('30000000'),
+          {
+            period: '2027-Q1',
+            line: '37',
+            amount: '10000000',
+            enteredIn: '2027-Q2',
+          },
+        ],
       })
-    )
+    ),
+    'in two returns'
   );
   for (const [why, v] of [
     ['no JSON', 'x'],
@@ -103,12 +117,14 @@ test('issue 381: a stored answer that can’t be read', (t) => {
       { ...value(), cars: [{ ...value().cars![0], answer: 'other' }] },
     ],
     ['no basis', { ...value(), basis: null }],
-    ['no period', value({ countsIn: { place: 'bill', period: null } })],
+    ['no period', value({ counts: [{ ...on25('40000000'), period: '' }] })],
+    ['a part that is nowhere', value({ counts: [on25('30000000')] })],
+    ['counted twice', value({ open: '40000000' })],
+    ['below zero', value({ amount: '-1', counts: [on25('-1')] })],
     [
-      'a period with a split',
-      value({ countsIn: { place: 'split', period: '2026-12' } }),
+      'entered on some day',
+      value({ counts: [{ ...on25('40000000'), enteredIn: '2027-02-05' }] }),
     ],
-    ['dealt with some day', value({ dealtWith: '2027-02-05' })],
   ] as [string, unknown][])
     t.equal(bad(v), null, why);
   t.end();

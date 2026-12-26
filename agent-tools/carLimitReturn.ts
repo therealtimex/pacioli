@@ -7,6 +7,7 @@ import {
   AnsweredCar,
   basisOf,
   CarLimitAnswer,
+  CountedIn,
   sameBasis,
 } from './carLimitAnswers';
 import { overLimit } from './carLimit';
@@ -19,11 +20,11 @@ export interface CarLimitOnBill {
   bill: string;
   /** Over the limit, in đồng. */
   amount: string;
-  countsIn: Answered['countsIn'];
-  dealtWith: string | null;
+  counts: CountedIn[];
+  open: string | null;
   cars: AnsweredCar[];
-  /** Whether it is off this return's [25]. */
-  applied: boolean;
+  /** What is off this return's [25]. */
+  off25: string;
   /** The bill has changed since: it no longer counts, and is asked again. */
   askAgain: boolean;
   answeredBy: string;
@@ -36,6 +37,11 @@ export interface CarLimitRead {
   /** The answers about this return's bills. */
   bills: CarLimitOnBill[];
 }
+
+const on25 = (counts: CountedIn[]) =>
+  counts
+    .filter((c) => c.line === '25')
+    .reduce((n, c) => n + parseUnits(c.amount)!, ZERO);
 
 /** The amount by the answer, from the books as they are; null: can't tell. */
 export function overOf(
@@ -74,15 +80,15 @@ export function carLimitsOn(
       sameBasis(a.basis, basisOf(bill, documents, rateOf(bill))) &&
       over !== null &&
       over === parseUnits(a.amount);
-    const applied = same && a.countsIn.place === 'bill';
-    if (applied) out.off += over;
+    const off = same ? on25(a.counts) : ZERO;
+    out.off += off;
     out.bills.push({
       bill,
       amount: a.amount,
-      countsIn: a.countsIn,
-      dealtWith: a.dealtWith,
+      counts: a.counts,
+      open: a.open,
       cars: a.cars,
-      applied,
+      off25: formatUnits(off),
       askAgain: !same,
       answeredBy: a.approverId,
       answeredAt: a.savedAt,
@@ -99,9 +105,9 @@ export function carLimitIssues(
   money: (v: Units) => string = formatUnits
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
-  const inMoney = (b: CarLimitOnBill) => money(parseUnits(b.amount)!);
-  const limited = read.bills.filter((b) => parseUnits(b.amount)! > ZERO);
-  const applied = limited.filter((b) => b.applied);
+  const said = (x: string) => money(parseUnits(x)!);
+  const inForce = read.bills.filter((b) => !b.askAgain);
+  const applied = inForce.filter((b) => parseUnits(b.off25)! > ZERO);
   if (applied.length)
     issues.push({
       code: 'CAR_LIMIT_APPLIED',
@@ -110,33 +116,38 @@ export function carLimitIssues(
       message: `[25] is ${money(
         read.off
       )} lower than [24], by the owner's answer about the car on ${applied
-        .map((b) => `${b.bill} (${inMoney(b)})`)
+        .map((b) => `${b.bill} (${said(b.off25)})`)
         .join(
           ', '
         )}: only the VAT on the first 1.6 billion đồng of a passenger car with up to 9 seats can be deducted. Don't enter it in [37] too.`,
     });
-  for (const b of limited.filter((x) => !x.applied && !x.askAgain))
-    issues.push({
-      code: 'CAR_LIMIT_ELSEWHERE',
-      documents: [b.bill],
-      amount: inMoney(b),
-      countsIn: b.countsIn,
-      message: b.countsIn.period
-        ? `[25] holds ${inMoney(b)} for the car on ${
-            b.bill
-          } that can't be deducted. The owner said that this return is filed; only its credit was too high, so the amount belongs in the return for ${
-            b.countsIn.period
-          }, normally in [37]. This return stays as it was filed.`
-        : `[25] holds ${inMoney(b)} for the car on ${
-            b.bill
-          } that can't be deducted. The owner said that this return is filed, and its credit was smaller than that amount: a part belongs in this return and the rest in a later one. No figure is changed. Tell the owner to ask the accountant how to split it; don't suggest a split.`,
-    });
+  for (const b of inForce) {
+    for (const c of b.counts.filter((x) => x.line === '37'))
+      issues.push({
+        code: 'CAR_LIMIT_ELSEWHERE',
+        documents: [b.bill],
+        amount: said(c.amount),
+        period: c.period,
+        message: `[25] holds ${said(c.amount)} for the car on ${
+          b.bill
+        } that can't be deducted. The owner said that this return is filed; only its credit was too high, so the amount belongs in the return for ${
+          c.period
+        }, normally in [37]. This return stays as it was filed.`,
+      });
+    if (b.open !== null)
+      issues.push({
+        code: 'CAR_LIMIT_UNDECIDED',
+        documents: [b.bill],
+        amount: said(b.open),
+        message: `[25] holds ${said(b.open)} for the car on ${
+          b.bill
+        } that can't be deducted. The owner said that this return is filed, so the accountant has to say how much of it belongs in this return and how much in a later one. No figure is changed for it yet. Tell the owner to ask the accountant and to record the answer; don't suggest a split.`,
+      });
+  }
   const again = read.bills.filter((b) => b.askAgain);
   if (again.length) {
     // It never goes back to all of the VAT silently.
-    const was = again
-      .filter((b) => b.countsIn.place === 'bill')
-      .reduce((n, b) => n + parseUnits(b.amount)!, ZERO);
+    const was = again.reduce((n, b) => n + on25(b.counts), ZERO);
     const now = v24 - read.off;
     issues.push({
       code: 'CAR_LIMIT_ASK_AGAIN',

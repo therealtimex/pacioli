@@ -7,8 +7,8 @@
  */
 import type { Fyo } from 'fyo';
 import { FCT_RETURN_CHOICE } from 'models/regionalModels/vn/fctReturnChoices';
-import { CarAnswer, CAR_ANSWERS, CountsIn } from './carLimit';
-import { formatUnits } from './decimal';
+import { CarAnswer, CAR_ANSWERS } from './carLimit';
+import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { AssetBill } from './vatCarBills';
 
 export const CAR_LIMIT_CHOICE = 'carLimit';
@@ -32,6 +32,17 @@ export interface AnswerBasis {
   rate: { rate: string; source: string } | null;
 }
 
+/** A part of the amount, and the return where it counts. */
+export interface CountedIn {
+  /** YYYY-MM or YYYY-Qn. */
+  period: string;
+  /** `25`: off [25], in the bill's own period; `37`: the owner enters it. */
+  line: '25' | '37';
+  amount: string;
+  /** For `37`: the return that has it, once the owner said which. */
+  enteredIn: string | null;
+}
+
 export interface CarLimitValue {
   bill: string;
   /** Null: the owner took the answer back. */
@@ -39,14 +50,10 @@ export interface CarLimitValue {
   basis: AnswerBasis;
   /** Over the limit, in đồng, as it was worked out for the answer. */
   amount: string;
-  /** Set once, by the answer; a later look at the return doesn't move it. */
-  countsIn: {
-    place: CountsIn;
-    /** The return with the amount: YYYY-MM or YYYY-Qn; null for `split`. */
-    period: string | null;
-  };
-  /** The return whose [37] has the amount, once the owner said so. */
-  dealtWith: string | null;
+  /** Set by the answer; a later look at the return doesn't move it. */
+  counts: CountedIn[];
+  /** What the accountant has to place first; with `counts` it is `amount`. */
+  open: string | null;
 }
 
 export interface CarLimitAnswer extends CarLimitValue {
@@ -62,6 +69,9 @@ const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isPeriod = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-(\d{2}|Q[1-4])$/.test(v);
 
+const isAmount = (v: unknown): v is string =>
+  isText(v) && (parseUnits(v) ?? -1n) >= ZERO;
+
 /** A stored value; null when it can't be read, so that it is asked again. */
 export function parseCarLimit(stored: unknown): CarLimitValue | null {
   let v: unknown;
@@ -71,7 +81,7 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     return null;
   }
   if (!isObject(v) || !isText(v.bill) || !isText(v.amount)) return null;
-  const { cars, basis, countsIn, dealtWith } = v;
+  const { cars, basis, counts, open } = v;
   const known = (c: unknown) =>
     isObject(c) &&
     isText(c.line) &&
@@ -85,14 +95,22 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     !Array.isArray(basis.notes)
   )
     return null;
+  const placed = (c: unknown) =>
+    isObject(c) &&
+    isPeriod(c.period) &&
+    (c.line === '25' || c.line === '37') &&
+    isAmount(c.amount) &&
+    (c.enteredIn === null || isPeriod(c.enteredIn));
   if (
-    !isObject(countsIn) ||
-    !['bill', 'found', 'split'].includes(String(countsIn.place)) ||
-    (countsIn.place === 'split'
-      ? countsIn.period !== null
-      : !isPeriod(countsIn.period)) ||
-    (dealtWith !== null && !isPeriod(dealtWith))
+    !isAmount(v.amount) ||
+    !Array.isArray(counts) ||
+    !counts.every(placed) ||
+    (open !== null && !isAmount(open))
   )
+    return null;
+  // A part that is nowhere would be lost silently.
+  const all = [...(counts as CountedIn[]).map((c) => c.amount), open ?? '0'];
+  if (all.reduce((n, x) => n + parseUnits(x)!, ZERO) !== parseUnits(v.amount))
     return null;
   return v as unknown as CarLimitValue;
 }

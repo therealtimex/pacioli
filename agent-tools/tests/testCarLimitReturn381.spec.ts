@@ -16,7 +16,7 @@ import { Any, closeAll, make } from './vatCompany287';
 
 const M = 1_000_000;
 const DATES = { fromDate: '2026-08-01', toDate: '2026-08-31' };
-const BILL = { place: 'bill', period: '2026-08' } as const;
+type Where = 'bill' | 'later' | 'both' | 'open';
 
 const company = async () => {
   const c = await make(
@@ -59,7 +59,7 @@ const company = async () => {
   const answer = async (
     bill: Any,
     cars: (Partial<AnsweredCar> & { price: string })[] | null,
-    countsIn: CarLimitValue['countsIn'] = BILL,
+    where: Where = 'bill',
     basisRate: { rate?: string } = {}
   ) => {
     const list = await getVatInvoiceList(fyo, {
@@ -91,8 +91,7 @@ const company = async () => {
           : null
       ),
       amount: formatUnits(over),
-      countsIn,
-      dealtWith: null,
+      ...placed(over, where),
     };
     await fyo.doc
       .getNewDoc('FctReturnChoice', {
@@ -121,6 +120,28 @@ const company = async () => {
   };
   return { ...c, buy, giveBack, answer, read };
 };
+const placed = (
+  over: bigint,
+  where: Where
+): Pick<CarLimitValue, 'counts' | 'open'> => {
+  const part = (line: '25' | '37', period: string, amount: bigint) => ({
+    period,
+    line,
+    amount: formatUnits(amount),
+    enteredIn: null,
+  });
+  const here = (x: bigint) => part('25', '2026-08', x);
+  const later = (x: bigint) => part('37', '2026-10', x);
+  return {
+    counts: {
+      bill: [here(over)],
+      later: [later(over)],
+      both: [here(over / 4n), later(over - over / 4n)],
+      open: [],
+    }[where],
+    open: where === 'open' ? formatUnits(over) : null,
+  };
+};
 const price = (millions: number) => String(millions * M);
 const ALL = [2000, 200, 200, -200, 0, 200, 200];
 
@@ -140,7 +161,8 @@ test('issue 381: the amount comes off [25] in the bill’s period', async (t) =>
   t.deepEqual(now.issue('CAR_LIMIT_APPLIED').documents, [bill.name]);
   const [said] = now.ret.carLimit;
   t.equal(said.bill, bill.name);
-  t.ok(said.applied && !said.askAgain);
+  t.equal(Number(said.off25) / M, 40);
+  t.notOk(said.askAgain);
   t.equal(said.answeredBy, 'Chủ');
   t.deepEqual(
     now.ret.ledger.inputVat,
@@ -182,10 +204,7 @@ test('issue 381: which cars the limit takes something from', async (t) => {
 test('issue 381: a return that is filed stays as it was', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);
-  await c.answer(bill, [{ price: price(2000) }], {
-    place: 'found',
-    period: '2026-10',
-  });
+  await c.answer(bill, [{ price: price(2000) }], 'later');
   const found = await c.read();
   t.deepEqual(found.lines, ALL);
   t.deepEqual(found.codes, ['CAR_LIMIT_ELSEWHERE']);
@@ -193,13 +212,17 @@ test('issue 381: a return that is filed stays as it was', async (t) => {
     found.issue('CAR_LIMIT_ELSEWHERE').message,
     /return for 2026-10, normally in \[37\]/
   );
-  await c.answer(bill, [{ price: price(2000) }], {
-    place: 'split',
-    period: null,
-  });
-  const split = await c.read();
-  t.deepEqual(split.lines, ALL);
-  t.match(split.issue('CAR_LIMIT_ELSEWHERE').message, /ask the accountant/);
+  await c.answer(bill, [{ price: price(2000) }], 'open');
+  const open = await c.read();
+  t.deepEqual(open.lines, ALL);
+  t.deepEqual(open.codes, ['CAR_LIMIT_UNDECIDED']);
+  t.match(open.issue('CAR_LIMIT_UNDECIDED').message, /ask the accountant/);
+
+  await c.answer(bill, [{ price: price(2000) }], 'both');
+  const both = await c.read();
+  t.deepEqual(both.lines, [2000, 200, 190, -190, 0, 190, 190], 'a part of it');
+  t.deepEqual(both.codes, ['CAR_LIMIT_APPLIED', 'CAR_LIMIT_ELSEWHERE']);
+  t.equal(Number(both.issue('CAR_LIMIT_ELSEWHERE').amount) / M, 30);
 });
 
 test('issue 381: a debit note in the bill’s own period', async (t) => {
