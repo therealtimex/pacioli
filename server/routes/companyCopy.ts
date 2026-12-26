@@ -21,6 +21,7 @@ import {
   CopyState,
   copyView,
   keepAsCopy,
+  keysOfCopy,
   makeTheBooks,
   markCompanyCopy,
   shortId,
@@ -34,7 +35,6 @@ import {
 import { AgentToolError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
 import { anyPasskeyIn } from '../../agent-tools/passkeys';
-import { recordApproverAction } from '../../agent-tools/selfApproval';
 import { noteCompanyApproverKey } from '../approverKeys';
 import { CompanyError, mainCompany } from '../companies';
 import { replaceBothTokens } from '../companyFolders';
@@ -116,11 +116,8 @@ async function newKeys(ctx: RouteContext) {
     );
   const company = currentCompany() ?? mainCompany();
   const keys = replaceBothTokens(company.id);
-  await recordApproverAction(fyo, {
-    action: 'new_keys_company_copy',
-    ...by,
-    detail: { id: now.mark.id, name: now.mark.name },
-  });
+  const { id } = now.mark;
+  await serialized(() => keysOfCopy(fyo, id, keys, by));
   await noteCompanyApproverKey(company);
   return { ...(await shown(fyo, await companyCopy(fyo))), ...keys };
 }

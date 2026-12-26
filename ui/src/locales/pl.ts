@@ -12333,7 +12333,7 @@ export default language({
     'companies.refused.agentKeyInEnv':
       'Klucz agenta firmy głównej jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN, w środowisku, z którym uruchomiono Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Zmień go tam i uruchom Pacioli ponownie.',
     'companies.refused.keysInEnv':
-      'Klucze tej firmy ustawiono ręcznie, w środowisku, w którym uruchomiono Pacioli (PACIOLI_APPROVER_TOKEN lub PACIOLI_AGENT_TOOL_TOKEN), więc nie można ich tu wymienić. Zmień tam oba i uruchom Pacioli ponownie. Nic nie zmieniono.',
+      'Klucze tej firmy ustawiono ręcznie, w środowisku, w którym uruchomiono Pacioli (PACIOLI_APPROVER_TOKEN lub PACIOLI_AGENT_TOOL_TOKEN), więc Pacioli nie może ich wymienić, a ta kopia pozostaje tylko do odczytu. Uruchom Pacioli bez nich: wtedy samo przechowuje klucze i możesz tu utworzyć nowe. Nic nie zmieniono.',
     'companies.refused.ownerActNotRecorded':
       'Zostało to zrobione, ale Pacioli nie mógł zapisać tego w dzienniku właściciela. Odśwież Firmy, aby zobaczyć stan; jeśli klucz agenta wymieniono, Pokaż klucz agenta poda nowy.',
     'companies.refused.workspaceRequired':

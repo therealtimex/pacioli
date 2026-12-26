@@ -24,6 +24,7 @@ const state = (id: string, { sees, ...more }: More = {}): DeviceState => ({
   company: { id: `gallery-${id}`, name: 'Sample Co' },
   who: { approverCredential: 'owner', approverId: 'Sample Owner' },
   waiting: [],
+  passkeysInBooks: false,
   ...more,
   sees: { ...SEES, ...sees },
 });

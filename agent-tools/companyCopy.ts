@@ -41,8 +41,13 @@ export interface CopyMark {
   by: string;
   at: string;
   documents: CopyDocuments;
-  /** `keyIdFor` of the approver's and the agent's key when it was marked. */
+  /** `keyIdFor` of the keys when it was marked: whoever still has one is told. */
   cameWith: string[];
+  /**
+   * The same of the approver's and the agent's key that were made for this
+   * copy, in this file (`keysOfCopy`). None yet: empty.
+   */
+  ownKeys: string[];
 }
 
 /** What was at this place last. */
@@ -96,8 +101,9 @@ async function markIn(fyo: Fyo): Promise<CopyMark | 'unreadable' | null> {
         (v) => typeof v === 'string'
       ) &&
       (m.documents === 'try' || m.documents === 'read') &&
-      Array.isArray(m.cameWith) &&
-      m.cameWith.every((k) => typeof k === 'string');
+      [m.cameWith, m.ownKeys].every(
+        (l) => Array.isArray(l) && l.every((k) => typeof k === 'string')
+      );
     return whole ? (m as CopyMark) : 'unreadable';
   } catch {
     return 'unreadable';
@@ -120,9 +126,13 @@ const keysNow = (): string[] =>
     .filter((k): k is string => !!k)
     .map((k) => keyIdFor(k));
 
-/** The keys in use are the copy's own: neither is one it came with. */
-const ownKeys = (mark: CopyMark): boolean =>
-  !!approverToken() && !keysNow().some((k) => mark.cameWith.includes(k));
+/**
+ * Both keys in use were made for this copy. Any other may be the books', also
+ * one that the books got after this file was marked, so with it the copy is
+ * read only: an approval is signed with the approver's key.
+ */
+const hasOwnKeys = (mark: CopyMark): boolean =>
+  mark.ownKeys.length === 2 && keysNow().join() === mark.ownKeys.join();
 
 /** Of the request's company, `fyo` its open file. */
 export async function companyCopy(fyo: Fyo): Promise<CopyState> {
@@ -159,7 +169,7 @@ export async function companyCopy(fyo: Fyo): Promise<CopyState> {
       ? null
       : (await anyPasskeyIn(fyo))
       ? 'passkeys'
-      : ownKeys(mark)
+      : hasOwnKeys(mark)
       ? null
       : 'keys';
   return {
@@ -425,6 +435,7 @@ const newMark = (
   at: new Date().toISOString(),
   documents,
   cameWith: keysNow(),
+  ownKeys: [],
 });
 
 export async function markCompanyCopy(
@@ -479,8 +490,37 @@ export async function changeCompanyCopy(
 }
 
 /**
- * The owner's answer where a file isn't the one that was here: it is a copy.
- * An unmarked one is marked then, as the copy that was here is called.
+ * The keys that were just made for the copy `id`, noted in its mark. The keys
+ * are in their files already: a stop before this leaves it read only, and they
+ * can be made again.
+ */
+export async function keysOfCopy(
+  fyo: Fyo,
+  id: string,
+  keys: { approverToken: string; agentToken: string },
+  by: CopyAct
+): Promise<CopyState> {
+  const now = await companyCopy(fyo);
+  const mark = now.mark?.id === id ? now.mark : null;
+  if (!mark)
+    // Its mark was taken off in this moment. The keys are new all the same.
+    await recordApproverAction(fyo, {
+      action: 'new_keys_company_copy',
+      ...by,
+      detail: { id },
+    });
+  return mark
+    ? act(fyo, by, 'new_keys_company_copy', now, {
+        ...mark,
+        ownKeys: [keys.approverToken, keys.agentToken].map(keyIdFor),
+      })
+    : now;
+}
+
+/**
+ * The owner's answer where a file isn't the one that was here: it is a copy,
+ * and read only until the owner says otherwise. An unmarked one is marked
+ * then, as the copy that was here is called.
  */
 export async function keepAsCopy(fyo: Fyo, by: CopyAct): Promise<CopyState> {
   const now = await companyCopy(fyo);
@@ -493,7 +533,7 @@ export async function keepAsCopy(fyo: Fyo, by: CopyAct): Promise<CopyState> {
     by,
     'keep_company_copy',
     now,
-    now.mark ?? newMark(by, name, 'read')
+    now.mark ? { ...now.mark, documents: 'read' } : newMark(by, name, 'read')
   );
 }
 

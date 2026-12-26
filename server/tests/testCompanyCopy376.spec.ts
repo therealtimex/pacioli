@@ -224,7 +224,7 @@ test('376: marked, read only: what it refuses, and in which words', async (t) =>
   t.equal(marked.json.companyCopy.documents, 'read');
   t.equal(marked.json.mark.reason, act.reason);
   t.notOk(
-    JSON.stringify(marked.json).includes('cameWith'),
+    /cameWith|ownKeys/.test(JSON.stringify(marked.json)),
     'the ids of the keys stay in the file'
   );
   t.equal(
@@ -589,7 +589,8 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
       (await page()).companyCopy.waitsFor,
       await drafts(),
     ],
-    ['read', 'keys', 'COMPANY_COPY_READ_ONLY']
+    ['read', undefined, 'COMPANY_COPY_READ_ONLY'],
+    'kept: to be read, as the page says'
   );
   await stop();
   void id;
@@ -694,6 +695,84 @@ test('376: a marked file is closed to an older Pacioli', async (t) => {
   );
   t.equal((await copyAct('books')).status, 200);
   t.equal(await needed(), marked, 'and stays so');
+  await stop();
+});
+
+test('376: keys that the books got after it was marked are not its own', async (t) => {
+  const at = newDir();
+  await start(at);
+  const { json } = await write('create_draft_journal_entry', await entry());
+  const { name } = json.result;
+  await stop();
+  const whole = (from: string, to: string) => {
+    for (const f of [PLACE_FILE, 'approver.token', 'agent.token'])
+      if (fs.existsSync(path.join(from, f)))
+        fs.copyFileSync(path.join(from, f), path.join(to, f));
+    put(from, to);
+    return to;
+  };
+  const trial = whole(at, newDir());
+  await start(trial);
+  await copyAct('mark', { name: 'Trial', documents: 'try' });
+  await copyAct('new-keys');
+  await stop();
+  // One that was only to be read, marked before the books' keys changed.
+  const toRead = whole(at, newDir());
+  await start(toRead);
+  await copyAct('mark', { name: 'To read', documents: 'read' });
+  await stop();
+  // The books' keys are replaced by hand.
+  const fresh = newKeys();
+  fs.writeFileSync(path.join(at, 'approver.token'), `${fresh.approverToken}\n`);
+  fs.writeFileSync(path.join(at, 'agent.token'), `${fresh.agentToken}\n`);
+
+  const isRead = async (why: string) => {
+    const asked = await write('request_approval', {
+      schemaName: 'JournalEntry',
+      name,
+    });
+    t.equal(String(asked.json.code), 'COMPANY_COPY_READ_ONLY', why);
+  };
+  for (const copy of [trial, toRead])
+    for (const note of [true, false]) {
+      const place = whole(at, newDir());
+      if (!note)
+        fs.renameSync(path.join(place, PLACE_FILE), path.join(place, 'aside'));
+      put(copy, place);
+      await start(place);
+      const what = `${copy === trial ? 'to be tried' : 'to be read'}, ${
+        note ? 'the books’ note' : 'no note'
+      }`;
+      const now = await page();
+      t.equal(!!now.companyCopy.undecided, note, `${what}: asked`);
+      t.equal(now.companyCopy.documents, 'read', what);
+      await isRead(what);
+      if (note) {
+        t.equal((await copyAct('keep')).status, 200);
+        t.equal((await page()).mark.documents, 'read', 'kept: to be read');
+        await isRead(`${what}: kept`);
+      }
+      const tried = await copyAct('change', { documents: 'try' });
+      t.equal(tried.status, 200);
+      t.equal(tried.json.companyCopy.waitsFor, 'keys', `${what}: then to try`);
+      await isRead(`${what}: not with the books’ keys`);
+      const own = await copyAct('new-keys');
+      t.equal(own.json.companyCopy.documents, 'try', 'with new keys it is');
+      await stop();
+    }
+
+  // Its own approver key alone, or its own agent key alone, isn't enough.
+  const mine = keysIn(trial);
+  for (const k of ['approver.token', 'agent.token'] as const) {
+    const place = whole(trial, newDir());
+    fs.copyFileSync(path.join(at, k), path.join(place, k));
+    await start(place);
+    t.equal((await page()).companyCopy.waitsFor, 'keys', `the books’ ${k}`);
+    await stop();
+  }
+  await start(trial);
+  t.deepEqual(keysIn(trial), mine);
+  t.equal((await page()).companyCopy.documents, 'try', 'both its own: yes');
   await stop();
 });
 

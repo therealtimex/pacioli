@@ -11744,7 +11744,7 @@ export default language({
     'companies.refused.agentKeyInEnv':
       'Main’s agent key is set in PACIOLI_AGENT_TOOL_TOKEN, in the environment Pacioli was started with, not kept in its data folder, so it can’t be replaced here. Change it there, then restart Pacioli.',
     'companies.refused.keysInEnv':
-      'This company’s keys were set by hand, in the environment Pacioli was started with (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so they can’t be replaced here. Change both there, then restart Pacioli. Nothing was changed.',
+      'This company’s keys were set by hand, in the environment Pacioli was started with (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so Pacioli can’t replace them, and this copy stays read only. Start Pacioli without them: then it keeps the keys itself, and you can make new ones here. Nothing was changed.',
     'companies.refused.ownerActNotRecorded':
       'It was done, but Pacioli couldn’t record it in the owner’s log. Reload Companies to see where it stands; if the agent key was replaced, Show agent key gives the new one.',
     'companies.refused.workspaceRequired':

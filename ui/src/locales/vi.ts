@@ -11497,7 +11497,7 @@ export default language({
     'companies.refused.agentKeyInEnv':
       'Mã agent của công ty chính được đặt trong PACIOLI_AGENT_TOOL_TOKEN, trong môi trường dùng để khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy đổi ở đó rồi khởi động lại Pacioli.',
     'companies.refused.keysInEnv':
-      'Khóa của công ty này được đặt thủ công trong môi trường khởi động Pacioli (PACIOLI_APPROVER_TOKEN hoặc PACIOLI_AGENT_TOOL_TOKEN), nên không thể thay ở đây. Hãy đổi cả hai ở đó, rồi khởi động lại Pacioli. Chưa có gì thay đổi.',
+      'Khóa của công ty này được đặt thủ công trong môi trường khởi động Pacioli (PACIOLI_APPROVER_TOKEN hoặc PACIOLI_AGENT_TOOL_TOKEN), nên Pacioli không thể thay chúng, và bản sao này vẫn chỉ đọc. Hãy khởi động Pacioli mà không đặt các khóa đó: khi ấy Pacioli tự giữ khóa, và bạn có thể tạo khóa mới ở đây. Chưa có gì thay đổi.',
     'companies.refused.ownerActNotRecorded':
       'Việc này đã được thực hiện, nhưng Pacioli không ghi được vào nhật ký của chủ sở hữu. Hãy tải lại trang Công ty để xem tình trạng; nếu mã agent đã được thay, Xem mã agent sẽ cho bạn mã mới.',
     'companies.refused.workspaceRequired':

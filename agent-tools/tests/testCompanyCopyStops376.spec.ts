@@ -19,6 +19,7 @@ import {
   changeCompanyCopy,
   companyCopy,
   copyView,
+  keysOfCopy,
   makeTheBooks,
   markCompanyCopy,
   REVOKED_HERE_ONLY,
@@ -46,6 +47,7 @@ import { accountName, setupVnTestFyo } from './vnFixture';
 type Any = any;
 const OLD_KEY = 'test-approver-token-copy-stops-0000000001';
 const NEW_KEY = 'test-approver-token-copy-stops-0000000002';
+const NEW_AGENT_KEY = 'test-agent-token-copy-stops-00000000002';
 const saved = process.env.PACIOLI_APPROVER_TOKEN;
 const savedAgent = process.env.PACIOLI_AGENT_TOOL_TOKEN;
 const by = {
@@ -155,7 +157,20 @@ test('376: nothing goes out of a copy', async (t) => {
 
   const s = await markCompanyCopy(fyo, { name: 'Trial', documents: 'try' }, by);
   t.deepEqual([s.waitsFor, s.readOnly, s.sendsNothing], ['keys', true, true]);
+  const { id } = (await companyCopy(fyo)).mark!;
   process.env.PACIOLI_APPROVER_TOKEN = NEW_KEY;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = NEW_AGENT_KEY;
+  t.equal(
+    copyView(await companyCopy(fyo))?.waitsFor,
+    'keys',
+    'other keys aren’t its own'
+  );
+  await keysOfCopy(
+    fyo,
+    id,
+    { approverToken: NEW_KEY, agentToken: NEW_AGENT_KEY },
+    by
+  );
   t.equal(copyView(await companyCopy(fyo))?.documents, 'try', 'its own key');
 
   inCopy = await posted('2026-04-03');

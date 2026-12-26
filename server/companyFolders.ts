@@ -223,7 +223,7 @@ export function replaceBothTokens(id: string): {
     throw new CompanyError(
       409,
       'keys_in_env',
-      "This company's keys were set by hand (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so Pacioli can't replace them. Change both there and start Pacioli again (docs/getting-started.md). Nothing was changed."
+      "This company's keys were set by hand (PACIOLI_APPROVER_TOKEN or PACIOLI_AGENT_TOOL_TOKEN), so Pacioli can't replace them, and the copy stays read only. Start Pacioli without them (docs/several-companies.md): then it keeps the keys itself and can make new ones. Nothing was changed."
     );
   writeTokenOver(file!, approver);
   process.env.PACIOLI_APPROVER_TOKEN = approver;
