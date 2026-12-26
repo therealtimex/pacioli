@@ -340,6 +340,8 @@ const facts = computed(() => {
     amount: total ? money(total.amount, total.currency) : '',
     // Task ac1 (issue 245): with a write-off, the money that moved comes first.
     payment: a.overview?.payment ?? null,
+    // Issue 404: a return to a supplier that posts more than it credits.
+    supplierCredit: a.overview?.supplierCredit ?? false,
     currency: total?.currency ?? null,
   };
 });
@@ -1123,7 +1125,14 @@ const ratesAbove = computed(
                   v-if="facts.payment"
                   :payment="facts.payment"
                   :currency="facts.currency"
-                /><template v-else>{{ facts.amount }}</template></span
+                /><template v-else
+                  ><span
+                    v-if="facts.supplierCredit"
+                    class="font-normal text-text-muted"
+                    data-test="supplier-credit"
+                    >{{ t('summary.supplierCredit') }}{{ ' ' }}</span
+                  >{{ facts.amount }}</template
+                ></span
               >
               <Button
                 variant="link"

@@ -434,6 +434,8 @@ export interface Overview {
   total: { amount: string; currency: string } | null;
   /** Task ac1 (#245): what `total` is made of, in the same currency. */
   payment?: PaymentMoney;
+  /** Issue 404: one return to a supplier; it posts more than `total`. */
+  supplierCredit?: true;
   parties: { first: string | null; more: number };
   dateRange: { from: string | null; to: string | null };
   /**
@@ -456,6 +458,8 @@ export interface DocumentFacts {
   total: string | null;
   currency: string;
   payment?: PaymentMoney;
+  /** Issue 404: a return to a supplier that posts more than `total`. */
+  supplierCredit?: true;
 }
 
 /** An invoice a payment pays, read live (figures now). */

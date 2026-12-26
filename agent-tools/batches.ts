@@ -198,6 +198,7 @@ import {
 import {
   receiptDiscountParts,
   receiptOf,
+  receivedNotBilledAccount,
 } from 'models/inventory/receiptDiscount';
 import {
   CashOutBefore,
@@ -2649,6 +2650,7 @@ export async function describeBatch(
       })),
       {
         companyCurrency: companyCurrencyOf(fyo),
+        received: receivedNotBilledAccount(fyo),
         batch: true,
         till: tillSection,
       }
@@ -2763,7 +2765,8 @@ export async function describeBatch(
               ...documentFacts(
                 i.schemaName,
                 documentContentOf(i.snapshot ?? {}) ?? {},
-                companyCurrencyOf(fyo)
+                companyCurrencyOf(fyo),
+                receivedNotBilledAccount(fyo)
               ),
               ...(i.schemaName === 'Payment'
                 ? {

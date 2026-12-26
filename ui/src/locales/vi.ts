@@ -2325,6 +2325,7 @@ export default language({
       'Đã ghi sổ {posted}/{documents}. Agent ghi sổ phần còn lại ({tool}).',
     'summary.cancel': 'hủy',
     'summary.agentReason': 'Agent: {reason}',
+    'summary.supplierCredit': 'Nhà cung cấp ghi giảm',
     'summary.agentReasonHint':
       'Lý do agent đưa ra khi lập bút toán này. Lý do không thuộc nội dung bạn phê duyệt.',
     'tb.title': 'Bảng cân đối số phát sinh',

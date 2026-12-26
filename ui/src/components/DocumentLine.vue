@@ -72,7 +72,14 @@ const agentTitle = computed(() =>
       v-if="line.payment"
       :payment="line.payment"
       :currency="line.currency"
-    /><template v-else>{{ total }}</template></span
+    /><template v-else
+      ><span
+        v-if="line.supplierCredit"
+        class="font-normal text-text-muted"
+        data-test="supplier-credit"
+        >{{ t('summary.supplierCredit') }}{{ ' ' }}</span
+      >{{ total }}</template
+    ></span
   >
 </template>
 

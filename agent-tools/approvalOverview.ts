@@ -10,6 +10,7 @@
  */
 import { Fyo } from 'fyo';
 import { adjustingSummary } from './einvoiceApproval';
+import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { postingContent } from 'models/posting/postingContent';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { dateToISO } from './money';
@@ -54,10 +55,15 @@ const rowsOf = (v: unknown) =>
  * read as the value they post, below zero. Their grand total is the debit
  * note's, less a discount the return's own rows don't take (#221). Content
  * from before `posting` was signed keeps its grand total.
+ *
+ * Issue 404: with `received`, the account of goods received and not yet
+ * billed, that value is what it takes off there: what the supplier credits. A
+ * part of the goods' cost that the return posts to other accounts isn't.
  */
 export function documentTotal(
   schemaName: string,
-  content: Record<string, unknown>
+  content: Record<string, unknown>,
+  received?: string | null
 ): Units | null {
   if (schemaName === 'Payment') return units(content.amount);
   if (schemaName === 'JournalEntry') {
@@ -66,16 +72,40 @@ export function documentTotal(
     return rows.reduce((s, r) => s + (units(r.debit) ?? ZERO), ZERO);
   }
   if (schemaName === 'StockMovement') return units(content.amount);
+  const back = sentBack(schemaName, content, received);
+  return back ? -(back.credit ?? back.debits) : units(content.grandTotal);
+}
+
+/** A return to a supplier, as signed: its debits, and those on `received`. */
+function sentBack(
+  schemaName: string,
+  content: Record<string, unknown>,
+  received?: string | null
+): { debits: Units; credit: Units | null } | null {
+  const rows = rowsOf(content.posting);
   if (
-    schemaName === 'PurchaseReceipt' &&
-    content.isReturn === true &&
-    rowsOf(content.posting).length
+    schemaName !== 'PurchaseReceipt' ||
+    content.isReturn !== true ||
+    !rows.length
   )
-    return -rowsOf(content.posting).reduce(
-      (s, r) => s + (units(r.debit) ?? ZERO),
-      ZERO
-    );
-  return units(content.grandTotal);
+    return null;
+  const sum = (of: Record<string, unknown>[], k: 'debit' | 'credit') =>
+    of.reduce((s, r) => s + (units(r[k]) ?? ZERO), ZERO);
+  const its = received ? rows.filter((r) => r.account === received) : [];
+  const credit = sum(its, 'debit') - sum(its, 'credit');
+  return { debits: sum(rows, 'debit'), credit: credit > ZERO ? credit : null };
+}
+
+/** `supplierCredit` where a return's total isn't all that it posts; else {}. */
+function creditIn(
+  schemaName: string,
+  content: Record<string, unknown>,
+  received?: string | null
+): { supplierCredit?: true } {
+  const back = sentBack(schemaName, content, received);
+  return back && back.credit !== null && back.credit !== back.debits
+    ? { supplierCredit: true }
+    : {};
 }
 
 /**
@@ -146,6 +176,8 @@ export function overviewOf(
   entries: OverviewEntry[],
   options: {
     companyCurrency: string;
+    /** Issue 404: see documentTotal. */
+    received?: string | null;
     action?: string;
     batch?: boolean;
     till?: {
@@ -203,7 +235,7 @@ export function overviewOf(
       types.push(t);
     }
     t.count++;
-    const total = documentTotal(e.schemaName, c);
+    const total = documentTotal(e.schemaName, c, options.received);
     t.sum = t.sum === null || total === null ? null : t.sum + total;
     const off = writtenOffOf(e.schemaName, c);
     t.off = t.off === null || off === null ? null : t.off + off;
@@ -266,6 +298,9 @@ export function overviewOf(
     }),
     total,
     ...payment,
+    ...(entries.length === 1
+      ? creditIn(entries[0].schemaName, entries[0].content, options.received)
+      : {}),
     parties: {
       first: parties[0] ?? null,
       more: Math.max(0, parties.length - 1),
@@ -290,9 +325,10 @@ export function overviewOf(
 export function documentFacts(
   schemaName: string,
   content: Record<string, unknown>,
-  companyCurrency: string
+  companyCurrency: string,
+  received?: string | null
 ): DocumentFacts {
-  const total = documentTotal(schemaName, content);
+  const total = documentTotal(schemaName, content, received);
   return {
     isReturn: content.isReturn === true,
     date: text(content.date),
@@ -303,6 +339,7 @@ export function documentFacts(
         ? companyCurrency
         : text(content.currency) ?? companyCurrency,
     ...paymentMoneyIn(schemaName, content),
+    ...creditIn(schemaName, content, received),
   };
 }
 
@@ -468,7 +505,8 @@ export async function replacementFacts(
     ...documentFacts(
       ref.schemaName,
       postingContent(doc) as Record<string, unknown>,
-      companyCurrencyOf(fyo)
+      companyCurrencyOf(fyo),
+      receivedNotBilledAccount(fyo)
     ),
   };
 }

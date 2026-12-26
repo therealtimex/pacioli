@@ -59,6 +59,18 @@ test('issue 404: where the difference to the average cost goes', async (t) => {
   );
   const both = await said([more, { ...less, item: 'Synthetic rice' }]);
   t.match(both, /Synthetic tea at Shop .*Synthetic rice at Shop/, 'which');
+  const goods = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...more, item: `Tea ${i + 1}.` }));
+  const five = await said(goods(5));
+  t.match(five, /Tea 5\. at Shop/);
+  t.notOk(/Show/.test(five), 'five: all of them');
+  const seven = await said(goods(7));
+  t.match(
+    seven,
+    /Tea 5\. at Shop .*Show .*2/,
+    'seven: five, and how many more'
+  );
+  t.notOk(/Tea 6/.test(seven), 'the others on request');
   for (const lang of ['vi', 'pl'] as const)
     for (const rests of [[more], [less], [{ ...more, ask: true as const }]]) {
       const text = await said(rests, lang);

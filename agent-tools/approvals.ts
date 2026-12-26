@@ -234,6 +234,7 @@ import {
   paymentSettles,
   replacementFacts,
 } from './approvalOverview';
+import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { refundChecks } from './refunds';
 import {
   assertMeetsRules,
@@ -2334,7 +2335,8 @@ export async function describeApproval(
             ...documentFacts(
               a.schemaName,
               documentContentOf(a.snapshot ?? {}) ?? {},
-              companyCurrencyOf(fyo)
+              companyCurrencyOf(fyo),
+              receivedNotBilledAccount(fyo)
             ),
           },
           replacement: await replacementFacts(fyo, a.replacement),
@@ -2360,7 +2362,11 @@ export async function describeApproval(
           posted: Boolean(a.consumedAt),
         },
       ],
-      { companyCurrency: companyCurrencyOf(fyo), action: a.action }
+      {
+        companyCurrency: companyCurrencyOf(fyo),
+        received: receivedNotBilledAccount(fyo),
+        action: a.action,
+      }
     ),
   };
 }

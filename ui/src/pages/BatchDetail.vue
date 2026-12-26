@@ -576,6 +576,7 @@ function rowLine(item: {
   total?: string | null;
   currency?: string | null;
   payment?: PaymentMoney;
+  supplierCredit?: true;
 }) {
   const line = lines.value.get(item.position);
   if (!line) return null;
@@ -586,6 +587,8 @@ function rowLine(item: {
         currency: item.currency ?? line.currency,
         // Task ac1 (issue 245): a write-off: the money that moved comes first.
         ...(item.payment ? { payment: item.payment } : {}),
+        // Issue 404: a return to a supplier that posts more than it credits.
+        ...(item.supplierCredit ? { supplierCredit: true as const } : {}),
       }
     : line;
 }

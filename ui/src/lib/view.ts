@@ -506,6 +506,8 @@ export interface BatchItem {
   party?: string | null;
   total?: string | null;
   currency?: string | null;
+  /** Issue 404: more posts than `total`, what the supplier credits. */
+  supplierCredit?: true;
   isReturn?: boolean;
   /** #70 B: a payment's invoices, with what each owes now (read live). */
   settles?: PaymentSettle[];
@@ -3433,6 +3435,8 @@ export interface DocumentSummaryLine {
   currency: string | null;
   /** Task ac1 (issue 245): a payment with a write-off, the server's figures. */
   payment?: PaymentMoney;
+  /** Issue 404: `total` is what a supplier credits; more posts than that. */
+  supplierCredit?: true;
   /**
    * i18n key of a qualifier the document's name doesn't already say: a
    * cancellation. r24: a return, a payment's direction and a movement's

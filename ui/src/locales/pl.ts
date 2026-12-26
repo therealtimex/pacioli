@@ -2569,6 +2569,7 @@ export default language({
       'Zaksięgowano {posted} z {documents}. Agent zaksięguje resztę ({tool}).',
     'summary.cancel': 'anulowanie',
     'summary.agentReason': 'Agent: {reason}',
+    'summary.supplierCredit': 'Dostawca uznaje',
     'summary.agentReasonHint':
       'Uzasadnienie agenta podane przy tworzeniu tego zapisu. Nie jest częścią treści, którą zatwierdzasz.',
     'tb.title': 'Zestawienie obrotów i sald',

@@ -2397,6 +2397,7 @@ export default language({
       'Posted {posted} of {documents}. The agent posts the rest ({tool}).',
     'summary.cancel': 'cancellation',
     'summary.agentReason': 'Agent: {reason}',
+    'summary.supplierCredit': 'Supplier credit',
     'summary.agentReasonHint':
       'The agent’s reason when it created this entry. It is not part of the content you approve.',
     'tb.title': 'Trial balance',

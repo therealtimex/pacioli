@@ -325,6 +325,33 @@ test('the note in a batch, and beside a discount', async (t) => {
     ],
     'each document has its own'
   );
+  t.deepEqual(
+    [...view.items, { ...view.overview, ...view.overview.total }].map(
+      (i: Any) => [i.total?.amount ?? i.total, i.supplierCredit]
+    ),
+    [
+      ['-600000.00', undefined],
+      ['-480000.00', undefined],
+      ['-1080000.00', undefined],
+    ],
+    'cheaper in the books: what the supplier credits is all that posts'
+  );
+  const other = await c.g.item();
+  await c.came([[other, 10, 120]], '2026-11-01');
+  const low = await c.came([[other, 10, 100]], '2026-11-02');
+  await c.came([[other, 15, 200]], '2026-11-05', S);
+  const more = await c.back(low, [{ item: other, quantity: 5 }], {
+    date: '2026-11-10',
+  });
+  const { approval } = await c.g.write('request_approval', {
+    schemaName: P,
+    name: more.name,
+  });
+  t.deepEqual(
+    [approval.overview.total.amount, approval.overview.supplierCredit],
+    ['-500000.00', true],
+    'dearer in the books: what the supplier credits, not the 550,000 posted'
+  );
 
   const item = await c.g.item();
   await c.came([[item, 10, 120]], '2026-11-01');
@@ -392,7 +419,7 @@ test('month end and the household books read it as what it is', async (t) => {
       { [item]: {} }
     );
     t.ok(bill.name);
-    await c.came([[item, 15, 200]], '2026-11-05', S);
+    const sale = await c.came([[item, 15, 200]], '2026-11-05', S);
     const back = await c.send(receipts[to], [[item, 5]]);
     const its = await c.stock(item);
     t.deepEqual([its.units, its.value, its.rests.length], [0, 0, 1]);
@@ -413,6 +440,12 @@ test('month end and the household books read it as what it is', async (t) => {
       .flatMap((x: Any) => x.rows)
       .filter((r: Any) => r.reference?.referenceName === back.name);
     t.equal(lines.length, 1, 'once in the book of costs');
+    const isIn = (x: Any, name: string) =>
+      x.rows.some((r: Any) => r.reference?.referenceName === name);
+    t.ok(
+      costs.sections.some((x: Any) => isIn(x, back.name) && isIn(x, sale)),
+      'among the goods, beside what was sold'
+    );
     for (const x of [costs, await book('VN-S2d-HKD')])
       t.deepEqual(
         x.checks.filter((y: Any) => !y.ties),

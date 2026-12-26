@@ -49,9 +49,16 @@ export default defineEntry({
       label: 'Several goods, a long name',
       render: () => note([row, { ...row, item: LONG_WORD, ask: true }]),
     },
+    {
+      id: 'many',
+      kind: 'other',
+      label: 'Seven goods: the first five, then “Show all”',
+      render: () =>
+        note([1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...row, item: `Tea ${n}` }))),
+    },
   ],
   notApplicable: {
-    focus: 'A line of text: nothing in it takes focus.',
+    focus: 'Only “Show all” takes focus: see the first five of a long list.',
     disabled: 'Nothing to act on.',
     loading: 'Shown with the page’s data, never on its own.',
     error: 'It reads what the page already has; the page shows its errors.',
