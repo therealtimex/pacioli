@@ -1,5 +1,3 @@
 ### Fixed
 
 - **An assistant can return the last piece of a line whose discount didn't divide evenly** (Refs #386). With 10% off two at 33,333, the first credit note gave back 30,000 and the second was refused, though 29,999 is right: it takes what rounding left. It is now made at that amount, and you see it before you approve.
-  - **With the same item on two lines at one price, the next return proposes the right line.** After the last units of the line with a discount in percent had come back, a return in the app could propose a unit of that line again, at its discount, in place of the other line's. The refund was then too small or too large, and it could stay so after all the goods were back.
-  - **Returns already posted don't change.** To check an invoice with the same item on two lines, one of them with a discount in percent, open the Sales Invoices page in the app: once all its goods are back, the totals of its returns (each names the invoice under Return Against) should add up to the invoice's total. If they don't, ask your accountant how to correct it.
