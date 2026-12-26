@@ -190,7 +190,8 @@ function plan(files, n, times) {
     typeof times[f] === 'number' ? times[f] : DEFAULT_SECONDS;
   const shards = Array.from({ length: n }, () => ({ files: [], seconds: 0 }));
   const byWeight = [...files].sort(
-    (a, b) => weight(b) - weight(a) || a.localeCompare(b)
+    // Not localeCompare: the parts must not depend on a machine's language.
+    (a, b) => weight(b) - weight(a) || (a < b ? -1 : 1)
   );
   for (const f of byWeight) {
     const s = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a));

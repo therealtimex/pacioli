@@ -1,0 +1,35 @@
+name: Test on macOS (Asia/Ho_Chi_Minh)
+
+# Task ci2: one Mac job, in a run of its own. GitHub drops a job that has
+# waited 15 minutes or more for a Mac, and it can be started again only when
+# its whole run has ended: here, at once.
+# Started by each push to master and pull request, nightly, by a v* tag and
+# by hand.
+# .github/release-runs.json lists it among a release's runs.
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+    # Not applied to tags: GitHub reads path filters for branches only.
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+  schedule:
+    # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: macos-test-vietnam-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (macos-latest, Asia/Ho_Chi_Minh)
+    uses: ./.github/workflows/test-leg.yml
+    with:
+      os: macos-latest
+      tz: Asia/Ho_Chi_Minh
+      part: '1/1'

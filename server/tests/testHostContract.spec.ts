@@ -101,12 +101,10 @@ test('host contract: the manifest sets its own port, the host default is not Pac
 });
 
 test('host contract: CI runs the host’s Node', (t) => {
-  const ci = read('.github/workflows/test.yml');
+  const ci = read('.github/workflows/test-leg.yml');
   t.ok(
-    new RegExp(
-      `node: \\[[^\\]]*'${host.node.version.replace(/\./g, '\\.')}'`
-    ).test(ci),
-    `the test matrix has Node ${host.node.version}`
+    ci.includes(`node-version: '${host.node.version}'`),
+    `the test legs have Node ${host.node.version}`
   );
   t.end();
 });
