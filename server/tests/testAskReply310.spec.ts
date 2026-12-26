@@ -246,7 +246,8 @@ test('310 answers: neither words nor address in the call log', async (t) => {
   const log = JSON.stringify(
     await rows('AgentToolCall', { tool: 'record_question_reply' })
   );
-  t.ok(log.includes('image/png'), 'its row is there');
+  t.ok(log.includes(`textLength\\":${SAYS.length}`), 'its row is there');
+  t.ok(log.includes('filesLength\\":1'), 'and that a file came with it');
   for (const kept of [
     'hop-dong',
     'duyệt',

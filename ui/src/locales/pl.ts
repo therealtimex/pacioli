@@ -7805,7 +7805,7 @@ export default language({
     'answers.matchedByOwner':
       'Właściciel przypisał tę odpowiedź do wiadomości; adresat: {name}. Przyszła z innego adresu, więc mógł ją napisać ktoś inny.',
     'answers.newAddress':
-      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano pytanie. Właściciel zatwierdził ten adres (osoba: {name}).',
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano pytanie. Właściciel zatwierdził ten nowy adres (osoba: {name}).',
     'answers.recordedOther':
       'Agent zapisał tę odpowiedź. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź inną drogą; osoba: {name}. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
     'answers.filesOnly':
@@ -7861,7 +7861,7 @@ export default language({
     'asking.answers.youMatched':
       'To Ty przypisujesz ją do wiadomości; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
     'asking.answers.newAddress':
-      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano wiadomość. Ten adres masz zatwierdzony (osoba: {name}).',
+      'Odpowiedź przyszła z innego adresu niż ten, na który wysłano wiadomość. Ten nowy adres masz zatwierdzony (osoba: {name}).',
     'asking.answers.untie':
       'Nie należy tam',
     'asking.answers.untieWhat':
@@ -8041,7 +8041,7 @@ export default language({
     'asking.refused.notAsShown':
       'To już nie jest to, co Ci pokazano. Sprawdź ponownie. Nic nie zmieniono.',
     'asking.refused.fileInApproval':
-      'Zatwierdzenie, które czeka lub z którym jeszcze nic nie zaksięgowano, zawiera plik z tej odpowiedzi. Do tego czasu tekst i pliki zostają. Nic nie zmieniono.',
+      'Zatwierdzenie, które czeka lub z którym jeszcze nic nie zaksięgowano, zawiera plik z tej odpowiedzi. Tekst i pliki zostają, dopóki to zatwierdzenie nie zostanie wykorzystane lub nie straci ważności. Nic nie zmieniono.',
     'asking.refused.notEntered':
       'Tę osobę w międzyczasie zatwierdzono lub odrzucono albo wpisano ją ponad dzień temu. W razie potrzeby wpisz ją ponownie. Nic nie zmieniono.',
     'asking.refused.party':

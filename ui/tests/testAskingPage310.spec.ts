@@ -791,7 +791,10 @@ test('310 page: matched by the owner, from another address', async (t) => {
   t.notOk(tied.page.one('asking-answer-new-address'));
   tied.page.unmount();
   const later = await others([NEW_ADDRESS]);
-  t.match(later.whole(), /You approved that address for Lan \(sample\)/);
+  t.match(
+    later.whole(),
+    /You have approved this new address for Lan \(sample\)/
+  );
   t.notOk(later.page.one('asking-answer-from-other'));
   later.page.unmount();
   const aside = { ...PUT_ASIDE[0], shown: true };

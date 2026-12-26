@@ -7449,7 +7449,7 @@ export default language({
     'answers.matchedByOwner':
       'The owner matched this answer to {name}’s message. It came from another address, so {name} may not have written it.',
     'answers.newAddress':
-      'It came from another address than the question went to. The owner approved that address for {name}.',
+      'It came from another address than the question went to. The owner has approved this new address for {name}.',
     'answers.recordedOther':
       'Your agent recorded this; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with {name} another way. A message isn’t an invoice or a contract; tax may need one.',
     'answers.filesOnly':
@@ -7505,7 +7505,7 @@ export default language({
     'asking.answers.youMatched':
       'You matched it to {name}’s message. It came from another address, and whoever approves is told so.',
     'asking.answers.newAddress':
-      'It came from another address than the message went to. You approved that address for {name}.',
+      'It came from another address than the message went to. You have approved this new address for {name}.',
     'asking.answers.untie':
       'It doesn’t belong there',
     'asking.answers.untieWhat':
@@ -7685,7 +7685,7 @@ export default language({
     'asking.refused.notAsShown':
       'This isn’t what you were shown any more. Look at it again. Nothing was changed.',
     'asking.refused.fileInApproval':
-      'An approval that is waiting, or that nothing was posted with yet, has a file of this answer. Its text and files stay until then. Nothing was changed.',
+      'An approval that is waiting, or that nothing was posted with yet, has a file of this answer. The answer’s text and files stay until that approval is used or no longer counts. Nothing was changed.',
     'asking.refused.notEntered':
       'This person was approved or discarded meanwhile, or entered more than a day ago. Enter them again if you need to. Nothing was changed.',
     'asking.refused.party':

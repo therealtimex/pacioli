@@ -225,7 +225,7 @@ test('310 sentence: numbers that the message names', (t) => {
 });
 
 test('310 sentence: what may stand as a document’s number', (t) => {
-  const names = { own: ['Minh An'], others: ['Hòa Phát Mẫu'] };
+  const names = { own: ['Minh An'], others: ['Hòa Phát Mẫu', 'Hoa Sen'] };
   for (const s of [
     ...['1C26TAA 00001234', 'INV/2026/12-0007 (rev. 2)', 'HD#45_b', '104B'],
     ...['2026-06-0045', 'No. 123', 'số 12/2026', 'Minh An 12', '12345678'],
@@ -239,7 +239,7 @@ test('310 sentence: what may stand as a document’s number', (t) => {
     ...['12(34)56#78/90', '2026 1234 56789', 'HD1 5000 USD', 'HD1 5tr'],
     ...['HD1 owe', 'HD1 pay now', 'HD1PAYNOW', 'HD1-P-A-Y', 'HD1 tra no'],
     ...['HD1 trả nốt', 'HD13CHUYỂNTIỀN', 'HD1 password', '1 zaplac dzis'],
-    ...['HD 1 goi cho chi Lan', 'HD 1 Hòa Phát Mẫu'],
+    ...['HD 1 goi cho chi Lan', 'HD1 Hoa Sen'],
   ])
     t.notOk(looksLikeNumber(s, names), s);
   for (const s of ['1C26TAA', 'C26TMA', 'K26DAB']) t.ok(looksLikeSeries(s), s);

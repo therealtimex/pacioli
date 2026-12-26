@@ -68,6 +68,11 @@ interface WriteToolBase extends BaseTool {
    * errors must not return it either.
    */
   secretInputs?: string[];
+  /**
+   * Input fields of which the log keeps only the length (#310: what somebody
+   * wrote, which the owner can remove). By name, so also beside secretInputs.
+   */
+  notLogged?: string[];
 }
 
 export type AgentTool = ReadTool | WriteTool;

@@ -701,6 +701,8 @@ test('310 giving: a number that could be anything stays out', async (t) => {
   t.deepEqual(await said(inv), ['1C26TAA 1234', false]);
   const glued = { ...inv, invoiceSeries: 'HD13NHỜCHỊTRẢNỐT' };
   t.deepEqual(await said(glued), [null, true]);
+  const unlisted = { ...inv, invoiceSeries: 'HD13GOICHOANH' };
+  t.deepEqual(await said(unlisted), [null, true]);
   const none = { invoiceSeries: null, invoiceNumber: null };
   t.deepEqual(await said({ ...none, supplierReference: 'ABC-0012345' }), [
     'ABC-0012345',

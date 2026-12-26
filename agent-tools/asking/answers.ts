@@ -219,24 +219,6 @@ export async function recordReply(
   });
 }
 
-type FileInput = { mediaType?: unknown };
-/**
- * What the call log keeps: neither words nor files nor what a file is called,
- * so that the owner can remove them all. The address stays masked there (secretInputs).
- */
-export function logReply(
-  input: Record<string, unknown>
-): Record<string, unknown> {
-  const { text, files, ...rest } = input;
-  return {
-    ...rest,
-    textLength: typeof text === 'string' ? text.length : 0,
-    files: (Array.isArray(files) ? (files as FileInput[]) : []).map(
-      ({ mediaType }) => ({ mediaType })
-    ),
-  };
-}
-
 /** A named approver: not what the owner keeps, or hasn't looked at yet. */
 export async function mayReadFilesOf(
   fyo: Fyo,
