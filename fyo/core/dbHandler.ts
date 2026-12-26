@@ -405,6 +405,11 @@ export class DatabaseHandler extends DatabaseBase {
     }
   }
 
+  /** Issue 310: what writes free is overwritten in the file, until off again. */
+  async overwriteFreed(on: boolean): Promise<void> {
+    await this.#demux.callBespoke('overwriteFreed', on);
+  }
+
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
   async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
     return (await this.#demux.callBespoke('readWhatIfMarker')) as Record<

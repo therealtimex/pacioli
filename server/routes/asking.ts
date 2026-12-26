@@ -41,6 +41,8 @@ import { approverAct } from './cashiers';
 type Body = Record<string, unknown>;
 const bodyOf = (ctx: RouteContext): Body => (ctx.body ?? {}) as Body;
 
+// `serialized`: two acts of one company never run side by side. The acts'
+// transaction and the note written at its end rely on that.
 const owners =
   (run: (ctx: RouteContext) => Promise<object>) =>
   async (ctx: RouteContext) => {

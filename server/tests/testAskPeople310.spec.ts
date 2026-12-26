@@ -35,6 +35,8 @@ const DB = 'pacioli.books.db';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ask-'));
 const inDir = (name: string) => path.join(dir, name);
 const PHONE = '0900 111 4567';
+/** As it is kept, however it was typed. */
+const KEPT = '+849001114567';
 
 let running: RunningServer | null = null;
 let key = OWNER;
@@ -99,6 +101,14 @@ const codes = ({ status, json }: { status: number; json: Any }) => [
   json.code,
   json.details?.reason ?? json.details?.field,
 ];
+
+/** What a text editor finds in the company file, freed places too. */
+const inBytes = (text: string) =>
+  ['', '-wal', '-journal'].some(
+    (end) =>
+      fs.existsSync(inDir(DB + end)) &&
+      fs.readFileSync(inDir(DB + end)).includes(text)
+  );
 
 /** Every value of every table, as another program reads the file. */
 function everything(): string {
@@ -216,9 +226,9 @@ test('310 people: entered, read, approved', async (t) => {
   const { json } = await ask('enter', lan);
   t.deepEqual(
     [json.entered.state, json.entered.address, json.entered.addressEnd],
-    ['entered', PHONE, '4567']
+    ['entered', KEPT, '4567']
   );
-  t.match(json.example, /Xin chào Lan Mẫu,/);
+  t.match(json.example, /Kính gửi anh\/chị Lan Mẫu,/);
   t.match(json.example, /Cửa Hàng Mẫu/);
   t.match(json.example, /1\.250\.000 VND/);
   t.match(json.example, /không phải là yêu cầu thanh toán/);
@@ -232,7 +242,7 @@ test('310 people: entered, read, approved', async (t) => {
   await db().update('AskContact', { name: id, address: '0900 999 9999' });
   const moved = await ask('approve', { contact: id, mark: json.mark });
   t.deepEqual(codes(moved), [409, 'CONFLICT', 'NOT_AS_SHOWN']);
-  await db().update('AskContact', { name: id, address: PHONE });
+  await db().update('AskContact', { name: id, address: KEPT });
 
   const done = await ask('approve', { contact: id, mark: json.mark });
   t.equal(done.status, 200, JSON.stringify(done.json));
@@ -254,11 +264,7 @@ test('310 people: entered, read, approved', async (t) => {
     [detail.contact, detail.person, detail.party, detail.addressEnd],
     [id, lan.person, lan.party, '4567']
   );
-  t.deepEqual(
-    tablesWith(PHONE),
-    ['AskContact'],
-    'only the row has the address'
-  );
+  t.deepEqual(tablesWith(KEPT), ['AskContact'], 'only the row has the address');
 
   const twice = await ask('approve', { contact: id, mark: json.mark });
   t.deepEqual(codes(twice), [409, 'CONFLICT', 'NOT_ENTERED']);
@@ -278,6 +284,7 @@ test('310 people: what is no address of one person, and no bank account', async 
     ['address', { channel: 'whatsapp', address: '1203630251@g.us' }],
     ['address', { channel: 'telegram', address: '-1001234567890' }],
     ['address', { channel: 'zalo', address: '12345' }],
+    ['address', { channel: 'zalo', address: '+84 912 345' }],
     ['channel', { channel: 'fax' }],
     ['language', { language: 'de' }],
     ['person', { person: ' ' }],
@@ -407,7 +414,9 @@ test('310 people: a changed address is a new approval', async (t) => {
       .map((p: Any) => [p.id, p.addressEnd]),
     [[contact, '8888']]
   );
-  t.deepEqual(tablesWith(PHONE), [], 'the old address is nowhere any more');
+  t.deepEqual(tablesWith(KEPT), [], 'the old address is nowhere any more');
+  t.notOk(inBytes(KEPT), 'not in the bytes of the file either');
+  t.ok(inBytes('+849002228888'), 'where the new one is');
 });
 
 test('310 people: changed outside Pacioli is not approved', async (t) => {
@@ -452,7 +461,9 @@ test('310 people: changed outside Pacioli is not approved', async (t) => {
   await db().update('AskContact', { name: made, state: 'approved' });
   const [forged] = (await view()).people.filter((x: Any) => x.id === made);
   t.equal(forged.state, 'changed', 'nobody signed it');
+  t.ok(inBytes('+84933333333'));
   t.equal((await ask('remove', { contact: made })).status, 200);
+  t.notOk(inBytes('+84933333333'), 'nothing of it is left in the file');
 
   // Somebody removed, whose row alone is put back as it was signed.
   const gone = await approve(t, { ...lan, address: '0966 666 666' });
@@ -465,6 +476,7 @@ test('310 people: changed outside Pacioli is not approved', async (t) => {
   };
   const signed = await rowNow();
   t.equal((await ask('remove', { contact: gone })).status, 200);
+  t.notOk(inBytes('+84966666666'), 'an approved one leaves no bytes either');
   const emptied = await rowNow();
   await db().update('AskContact', { ...signed, name: gone });
   t.equal((await rowNow()).state, 'approved', 'the row is back');
@@ -695,7 +707,7 @@ test('310 people: a copy asks nobody', async (t) => {
   t.equal((await ask('stop')).status, 200, 'a stop works in it');
   t.equal((await ask('remove', { contact: id })).status, 200, 'a removal too');
   t.deepEqual(
-    tablesWith('0900 222 8888').concat(tablesWith(PHONE)),
+    tablesWith('+849002228888').concat(tablesWith(KEPT)),
     [],
     'no table has an address of whoever was removed'
   );

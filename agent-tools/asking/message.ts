@@ -115,16 +115,16 @@ const WORDS: Record<AskLanguage, Words> = {
     day: (y, m, d) => `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`,
   },
   vi: {
-    hello: (p) => `Xin chào ${p},`,
+    hello: (p) => `Kính gửi anh/chị ${p},`,
     from: (c) =>
       `Đây là trợ lý kế toán tự động của ${c}. Chúng tôi muốn hỏi về:`,
     kind: {
-      theirInvoice: 'Hóa đơn của bạn',
+      theirInvoice: 'Hóa đơn của bên anh/chị',
       ourInvoice: 'Hóa đơn của chúng tôi',
-      theirCreditNote: 'Chứng từ giảm trừ của bạn',
-      ourCreditNote: 'Chứng từ giảm trừ của chúng tôi',
-      theirPayment: 'Khoản bạn trả cho chúng tôi',
-      ourPayment: 'Khoản chúng tôi trả cho bạn',
+      theirCreditNote: 'Hóa đơn điều chỉnh giảm của bên anh/chị',
+      ourCreditNote: 'Hóa đơn điều chỉnh giảm của chúng tôi',
+      theirPayment: 'Khoản bên anh/chị trả cho chúng tôi',
+      ourPayment: 'Khoản chúng tôi trả cho bên anh/chị',
     },
     of: (d) => `ngày ${d}`,
     ours: (n) => `số của chúng tôi: ${n}`,
@@ -135,7 +135,7 @@ const WORDS: Record<AskLanguage, Words> = {
     account: (e) => `tài khoản của chúng tôi có số cuối ${e}`,
     answer: 'Vui lòng trả lời ngay trong cuộc trò chuyện này.',
     closing:
-      'Đây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của bạn không phải là phê duyệt.',
+      'Đây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của anh/chị không phải là phê duyệt.',
     number: (n) => `Tin nhắn số ${n}`,
     exampleSentence: 'Khoản này là gì?',
     group: '.',
@@ -158,7 +158,7 @@ const WORDS: Record<AskLanguage, Words> = {
     ours: (n) => `nasz numer ${n}`,
     line: {
       in: (a, d) => `wpływ ${a} z ${d}`,
-      out: (a, d) => `wypłata ${a} z ${d}`,
+      out: (a, d) => `wydatek ${a} z ${d}`,
     },
     account: (e) => `nasze konto o końcówce ${e}`,
     answer: 'Prosimy o odpowiedź w tej rozmowie.',
@@ -233,6 +233,8 @@ export function exampleMessage(
     personName: string;
     companyName: string;
     of: 'party' | 'company';
+    /** They buy from the company, so they know its own invoices. */
+    buys?: boolean;
     ends: string[];
     currency: string;
     /** YYYY-MM-DD. */
@@ -240,7 +242,12 @@ export function exampleMessage(
   }
 ): string {
   const { exampleSentence: sentence } = WORDS[lang];
-  const amount = { value: '1250000', currency: who.currency };
+  // An everyday sum: 1,250,000 đồng, but 1,250.00 dollars.
+  const cents = getCurrencyMinorUnit(who.currency)?.decimals ?? 0;
+  const amount = {
+    value: cents ? '1250' : '1250000',
+    currency: who.currency,
+  };
   return messageText(lang, {
     personName: who.personName,
     companyName: who.companyName,
@@ -249,9 +256,9 @@ export function exampleMessage(
       who.of === 'party'
         ? [
             {
-              documentKind: 'theirInvoice',
+              documentKind: who.buys ? 'ourInvoice' : 'theirInvoice',
               theirNumber: 'ABC-123',
-              ownNumber: 'PINV-0000',
+              ownNumber: who.buys ? 'SINV-0000' : 'PINV-0000',
               documentDate: who.day,
               amount,
               sentence,

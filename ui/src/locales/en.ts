@@ -7207,7 +7207,7 @@ export default language({
     'asking.title':
       'People your agent may ask',
     'asking.settingsHelp':
-      'Approve a person before your agent can ask about their transactions.',
+      'Approve a person before your agent can ask them about transactions.',
     'asking.intro':
       'Your agent may ask these people about single transactions, such as “What was this for?”. You approve each person and their address yourself. Their answers approve nothing.',
     'asking.on':
@@ -7239,7 +7239,7 @@ export default language({
     'asking.people':
       'People',
     'asking.none':
-      'Nobody yet. Approve a person before your agent can ask about their transactions.',
+      'Nobody yet. Approve a person before your agent can ask them about transactions.',
     'asking.ofCompany':
       'This company: {accounts}',
     'asking.add':
@@ -7315,13 +7315,13 @@ export default language({
     'asking.form.phone':
       'Telephone number, or @name on Telegram',
     'asking.form.addressHelp':
-      'Take it from something you know is theirs, never from your agent. Another address later is a new approval.',
+      'Take it from something you know is theirs, never from your agent. Another address later is a new approval. Tell them beforehand that your agent will write, so that they know the message is yours.',
     'asking.form.badEmail':
       'Enter one person’s e-mail address, not a list.',
     'asking.form.badPhone':
-      'Enter one person’s telephone number, 8 to 15 digits, not a group’s.',
+      'Enter one person’s telephone number, not a group’s. If it isn’t accepted, write + and the country code first, such as +65.',
     'asking.form.badTelegram':
-      'Enter one person’s telephone number or @name, not a group’s.',
+      'Enter one person’s telephone number or @name, not a group’s. If a number isn’t accepted, write + and the country code first, such as +65.',
     'asking.form.need.party':
       'Enter the customer or supplier.',
     'asking.form.need.accounts':
@@ -7354,6 +7354,8 @@ export default language({
       'Don’t approve this for a name that stands for many customers.',
     'asking.shown.company':
       'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
+    'asking.shown.pay':
+      'Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
     'asking.shown.example':
       'What a message can look like (made up)',
     'asking.shown.fields':
@@ -7387,7 +7389,7 @@ export default language({
     'asking.limits':
       'Limits',
     'asking.limits.now':
-      'At most {day} a day in all and {person} a day to one person, {weekdays}, {from} to {to} ({zone}).',
+      'Messages: at most {day} a day in all and {person} a day to one person, {weekdays}, {from} to {to} ({zone}).',
     'asking.limits.off':
       'Not on: {days}',
     'asking.limits.noneOff':
@@ -7429,7 +7431,7 @@ export default language({
     'asking.done.approvedOff':
       '{person} is approved. Questions are still off: turn them on below when you are ready.',
     'asking.done.removed':
-      'Your agent may no longer ask {person}. Their address is gone from this company file.',
+      'Your agent may no longer ask {person}. Their address is gone from this company file. Your backups still have it.',
     'asking.done.discarded':
       'Discarded. {person} wasn’t approved.',
     'asking.done.limits':

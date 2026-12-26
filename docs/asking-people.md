@@ -10,9 +10,10 @@ Settings, **People your agent may ask**. Only the owner can approve somebody, as
 
 - **Somebody at one customer or supplier** may be asked about the documents of that customer or supplier only. A till's customer can't be chosen, also not one that was a till's customer before, because that name stands for many people. Pacioli can't recognise other such names ("walk-in customers"), so the approval step warns you.
 - **Somebody at your company** may be asked about lines on the bank accounts you choose, if nobody has explained them yet.
+  - Lines that look like pay are left out, but Pacioli can't recognise all of them. Leave out an account from which pay goes out, if this person shouldn't see it.
   - Pacioli doesn't store the number of a bank account. If you type its last 4 digits, the message can name them. Otherwise it doesn't say which account is meant.
 
-Before you approve, you see the exact address and a made-up message with everything that a message to this person can name. Another address is a new approval.
+Before you approve, you see the exact address and a made-up message with everything that a message to this person can name. A telephone number is kept with its country code, such as +84912345678; type one from another country with + and its code. Another address is a new approval. Tell the person beforehand that your agent will write, so that they know the message is yours.
 
 **Remove** takes effect at once, and the address goes from the company file. Your backups still have it.
 
@@ -34,7 +35,7 @@ With passkeys, approving, turning on and every looser limit wait for yours. Remo
 
 ## What is stored
 
-The whole address is only in that person's own record in the company file. The action log, and what a passkey signs, have its last characters. If somebody you entered isn't approved within a day, the entry goes at your next change on this page.
+The whole address is only in that person's own record in the company file. The action log, and what a passkey signs, have its last characters, or the part of an e-mail address from the @ on. When you remove somebody, their address is overwritten in the file, so a text editor doesn't find it there either; their name stays in the log. If somebody you entered isn't approved within a day, the entry goes at your next change on this page.
 
 ## The owner's routes
 

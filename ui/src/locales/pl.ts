@@ -7563,7 +7563,7 @@ export default language({
     'asking.title':
       'Osoby, które agent może pytać',
     'asking.settingsHelp':
-      'Zatwierdź osobę, zanim agent będzie mógł zapytać o jej transakcje.',
+      'Zatwierdź osobę, zanim agent będzie mógł zapytać ją o transakcje.',
     'asking.intro':
       'Agent może pytać te osoby o pojedyncze transakcje, na przykład „Czego to dotyczyło?”. Każdą osobę i jej adres zatwierdzasz samodzielnie. Ich odpowiedzi niczego nie zatwierdzają.',
     'asking.on':
@@ -7595,7 +7595,7 @@ export default language({
     'asking.people':
       'Osoby',
     'asking.none':
-      'Jeszcze nikogo. Zatwierdź osobę, zanim agent będzie mógł zapytać o jej transakcje.',
+      'Jeszcze nikogo. Zatwierdź osobę, zanim agent będzie mógł zapytać ją o transakcje.',
     'asking.ofCompany':
       'Ta firma: {accounts}',
     'asking.add':
@@ -7671,13 +7671,13 @@ export default language({
     'asking.form.phone':
       'Numer telefonu albo @nazwa w Telegramie',
     'asking.form.addressHelp':
-      'Weź go ze źródła, o którym wiesz, że należy do tej osoby, nigdy od agenta. Inny adres później to nowe zatwierdzenie.',
+      'Weź go ze źródła, o którym wiesz, że należy do tej osoby, nigdy od agenta. Inny adres później to nowe zatwierdzenie. Uprzedź tę osobę, że napisze do niej agent, aby wiedziała, że wiadomość jest od Ciebie.',
     'asking.form.badEmail':
       'Podaj adres e-mail jednej osoby, a nie listę.',
     'asking.form.badPhone':
-      'Podaj numer telefonu jednej osoby, od 8 do 15 cyfr, a nie grupy.',
+      'Podaj numer telefonu jednej osoby, a nie grupy. Jeśli numer nie zostanie przyjęty, zacznij od + i numeru kierunkowego kraju, np. +65.',
     'asking.form.badTelegram':
-      'Podaj numer telefonu lub @nazwę jednej osoby, a nie grupy.',
+      'Podaj numer telefonu lub @nazwę jednej osoby, a nie grupy. Jeśli numer nie zostanie przyjęty, zacznij od + i numeru kierunkowego kraju, np. +65.',
     'asking.form.need.party':
       'Podaj klienta lub dostawcę.',
     'asking.form.need.accounts':
@@ -7710,6 +7710,8 @@ export default language({
       'Nie zatwierdzaj tego dla nazwy, która oznacza wielu klientów.',
     'asking.shown.company':
       'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
+    'asking.shown.pay':
+      'Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
     'asking.shown.example':
       'Jak może wyglądać wiadomość (przykład)',
     'asking.shown.fields':
@@ -7743,7 +7745,7 @@ export default language({
     'asking.limits':
       'Limity',
     'asking.limits.now':
-      'Najwyżej {day} dziennie łącznie i {person} dziennie do jednej osoby, {weekdays}, od {from} do {to} ({zone}).',
+      'Wiadomości: najwyżej {day} dziennie łącznie i {person} dziennie do jednej osoby, {weekdays}, od {from} do {to} ({zone}).',
     'asking.limits.off':
       'Nie w dni: {days}',
     'asking.limits.noneOff':
@@ -7785,7 +7787,7 @@ export default language({
     'asking.done.approvedOff':
       'Zatwierdzono: {person}. Pytania są nadal wyłączone: włącz je poniżej, gdy zechcesz.',
     'asking.done.removed':
-      'Agent nie może już pytać: {person}. Adres usunięto z pliku firmy.',
+      'Agent nie może już pytać: {person}. Adres usunięto z pliku firmy. Jest nadal w kopiach zapasowych.',
     'asking.done.discarded':
       'Odrzucono. Osoby {person} nie zatwierdzono.',
     'asking.done.limits':

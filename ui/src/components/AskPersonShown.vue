@@ -52,6 +52,7 @@ defineProps<{ person: EnteredPerson }>();
           {{ accountWords(a) }}
         </li>
       </ul>
+      <p class="text-sm" data-test="ask-pay">{{ t('asking.shown.pay') }}</p>
     </template>
     <div class="space-y-1">
       <p class="text-sm font-medium">{{ t('asking.shown.example') }}</p>

@@ -39,10 +39,16 @@ const memory: NoteMemory = {
     if (!file) return;
     const tmp = `${file}.tmp`;
     const at = new Date().toISOString();
-    fs.writeFileSync(tmp, `${JSON.stringify({ ...note, at })}\n`, {
-      mode: 0o600,
-    });
-    fs.chmodSync(tmp, 0o600);
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try {
+      fs.writeSync(fd, `${JSON.stringify({ ...note, at })}\n`);
+      fs.fchmodSync(fd, 0o600);
+      // On the disk before it takes the old one's place: after a crash an
+      // empty note would stop every question for nothing.
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmp, file);
   },
 };

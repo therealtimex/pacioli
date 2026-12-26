@@ -21,6 +21,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { companyTodaySync } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
+import { countryCodeOf } from '../companyProfile';
 import { AgentToolError, validationError } from '../errors';
 import { timeOfAct } from '../recordedAct';
 import {
@@ -155,6 +156,20 @@ async function accountsOf(fyo: Fyo, value: unknown) {
   return out.sort((x, y) => (x.account < y.account ? -1 : 1));
 }
 
+/**
+ * Every write here: together or not at all, and nothing it replaces stays in
+ * the file's bytes. An address is written again when it is approved, so
+ * clearing up only at its removal would leave the earlier place.
+ */
+async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
+  await fyo.db.overwriteFreed(true);
+  try {
+    return await withDbTransaction(fyo, fn);
+  } finally {
+    await fyo.db.overwriteFreed(false);
+  }
+}
+
 async function clearOldEntries(fyo: Fyo, now: Date): Promise<number> {
   const entered = (await rowsOf(fyo, PEOPLE)).filter(
     (r) => r.state === 'entered'
@@ -172,7 +187,7 @@ const deleteEntered = async (fyo: Fyo, id: string) =>
     await fyo.doc.getDoc(PEOPLE.table, id, { skipDocumentCache: true })
   ).delete();
 
-/** Keeps what was typed, for the owner to read before they approve it. */
+/** Kept for the owner to read before they approve it. */
 export async function enterPerson(
   fyo: Fyo,
   body: Body,
@@ -183,7 +198,7 @@ export async function enterPerson(
   await refuseInCopy(fyo);
   const name = personName(body.person, 'person');
   const channel = oneOf<AskChannel>(body.channel, CHANNELS, 'channel');
-  const address = addressOf(channel, body.address);
+  const address = addressOf(channel, body.address, countryCodeOf(fyo));
   const language = oneOf<AskLanguage>(body.language, LANGUAGES, 'language');
   const party = typeof body.party === 'string' ? body.party : '';
   if (!!party === (body.accounts !== undefined))
@@ -221,7 +236,7 @@ export async function enterPerson(
     );
 
   const id = `ASK-${randomBytes(4).toString('hex')}`;
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     if ((await clearOldEntries(fyo, now)) >= ENTERED_AT_MOST)
       throw conflict(
         `${ENTERED_AT_MOST} people are entered and not approved yet. Approve or discard those first.`,
@@ -272,6 +287,7 @@ export async function enteredPerson(
       personName: entered.person,
       companyName,
       of,
+      buys: Boolean(entered.party) && (await onlyBuys(fyo, entered.party!)),
       ends: entered.accounts.flatMap((a) => (a.end ? [a.end] : [])),
       currency,
       day: companyTodaySync(fyo),
@@ -280,6 +296,14 @@ export async function enteredPerson(
       (f) => f !== 'accountEnd' || entered.accounts.some((a) => a.end)
     ),
   };
+}
+
+async function onlyBuys(fyo: Fyo, party: string): Promise<boolean> {
+  const [row] = await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['role'],
+    filters: { name: party },
+  });
+  return row?.role === 'Customer';
 }
 
 async function companyWords(fyo: Fyo) {
@@ -321,7 +345,7 @@ export async function approvePerson(
   if (p.replaces && !old)
     throw conflict('That person was removed meanwhile.', 'PERSON_GONE');
 
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     const at = timeOfAct();
     if (old) await emptyRow(fyo, old.id, who, at);
     await writeSigned(fyo, PEOPLE, id, {
@@ -376,7 +400,7 @@ export async function removePerson(
   if (!p)
     throw conflict('There is no such person, or not any more.', 'PERSON_GONE');
   const s = await readSwitch(fyo);
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     if (p.state === 'entered') return deleteEntered(fyo, id);
     await emptyRow(fyo, id, who, timeOfAct());
     await act(fyo, s, who, REMOVED, { removed: id, ...named(p) });
@@ -403,7 +427,7 @@ export async function setLimits(
   const same = JSON.stringify(to) === JSON.stringify(s.limits);
   const isOn = s.on && !(isNote(s.note) && s.note.stopped);
   if (same && (!on || isOn)) return { changed: false };
-  await withDbTransaction(fyo, () =>
+  await inOneGo(fyo, () =>
     act(
       fyo,
       s,
@@ -423,9 +447,7 @@ export async function stopAsking(
   await assertOwnerThemselves(fyo, who);
   const s = await readSwitch(fyo);
   if (!s.on && !(isNote(s.note) && !s.note.stopped)) return { changed: false };
-  await withDbTransaction(fyo, () =>
-    act(fyo, s, who, 'stop_asking', {}, { on: false })
-  );
+  await inOneGo(fyo, () => act(fyo, s, who, 'stop_asking', {}, { on: false }));
   return { changed: true };
 }
 
@@ -458,7 +480,7 @@ export async function goOnAsking(
       'NOT_AS_SHOWN'
     );
   const on = s.on && isNote(s.note) && !s.note.stopped;
-  await withDbTransaction(fyo, () =>
+  await inOneGo(fyo, () =>
     act(
       fyo,
       s,

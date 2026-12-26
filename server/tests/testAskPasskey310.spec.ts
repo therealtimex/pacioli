@@ -141,6 +141,7 @@ test('310 passkey: approving a person', async (t) => {
   const beside = (await inCompany(() => withPerson(fyo, shown))) as Any;
   t.equal(beside.person.entered.address, ADDRESS, 'read on the device, whole');
   t.match(beside.person.example, /Lan Mẫu/);
+  t.match(beside.person.example, /SINV-0000/, 'a customer knows our invoices');
   t.notOk(
     JSON.stringify(shown.statement).includes(ADDRESS),
     'what is signed has no address'
@@ -196,6 +197,20 @@ test('310 passkey: what loosens waits, what refuses more does not', async (t) =>
   t.equal((await ask('stop')).status, 200, 'a stop never waits');
   t.equal((await view()).stopped, 'switchedOff');
   await confirmed(t, 'start', { limits: dayOff });
+});
+
+test('310 passkey: discarded while it waits', async (t) => {
+  const { json } = await ask('enter', { ...lan, address: 'c@client.example' });
+  const contact = json.entered.id as string;
+  const { change } = await waits(t, 'approve', { contact, mark: json.mark });
+  t.equal((await ask('remove', { contact })).status, 200);
+  const said = await start(change)
+    .then((shown) => inCompany(() => withPerson(fyo, shown)))
+    .then(
+      () => 'shown',
+      (e: Any) => e.details?.reason ?? String(e)
+    );
+  t.equal(said, 'NOT_ENTERED', 'the page has words for it: enter them again');
 });
 
 test('310 passkey: going on after an older file', async (t) => {

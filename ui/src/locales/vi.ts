@@ -7038,19 +7038,19 @@ export default language({
     'device.waiting.letIn':
       'Cho phép {name}',
     'copy.does.askPeople':
-      'Nếu trợ lý của bạn được hỏi người khác về giao dịch, sau đó hãy duyệt lại từng người trong Cài đặt, Những người trợ lý được hỏi.',
+      'Nếu trợ lý của bạn được phép hỏi người khác về giao dịch, sau đó hãy duyệt lại từng người trong Cài đặt, Những người trợ lý được phép hỏi.',
     'passkeys.what.askPerson':
-      'Một người trợ lý được hỏi',
+      'Một người mà trợ lý được phép hỏi',
     'passkeys.what.askLimits':
-      'Trợ lý được hỏi bao nhiêu lần và khi nào',
+      'Trợ lý được phép hỏi bao nhiêu lần và khi nào',
     'passkeys.what.askStart':
       'Bật việc hỏi người khác',
     'passkeys.what.askGoOn':
-      'Tiếp tục với những người trợ lý được hỏi',
+      'Tiếp tục với những người trợ lý được phép hỏi',
     'settings.log.action.approve_ask_person':
-      'Trợ lý được hỏi: {name}',
+      'Trợ lý được phép hỏi: {name}',
     'settings.log.action.remove_ask_person':
-      'Trợ lý không còn được hỏi: {name}',
+      'Trợ lý không còn được phép hỏi: {name}',
     'settings.log.action.set_ask_limits':
       'Đã đổi giới hạn hỏi người khác',
     'settings.log.action.start_asking':
@@ -7058,13 +7058,13 @@ export default language({
     'settings.log.action.stop_asking':
       'Đã dừng câu hỏi mới cho người khác',
     'settings.log.action.go_on_asking':
-      'Đã xem lại những người trợ lý được hỏi, sau một tệp cũ hơn',
+      'Đã xem lại những người trợ lý được phép hỏi, sau một tệp cũ hơn',
     'asking.title':
-      'Những người trợ lý được hỏi',
+      'Những người trợ lý được phép hỏi',
     'asking.settingsHelp':
-      'Hãy duyệt một người trước khi trợ lý có thể hỏi về giao dịch của họ.',
+      'Hãy duyệt một người trước khi trợ lý có thể hỏi họ về giao dịch.',
     'asking.intro':
-      'Trợ lý được hỏi những người này về từng giao dịch, ví dụ “Khoản này là gì?”. Bạn tự duyệt từng người và địa chỉ của họ. Câu trả lời của họ không phải là phê duyệt.',
+      'Trợ lý được phép hỏi những người này về từng giao dịch, ví dụ “Khoản này là gì?”. Bạn tự duyệt từng người và địa chỉ của họ. Câu trả lời của họ không phải là phê duyệt.',
     'asking.on':
       'Đang bật hỏi',
     'asking.off':
@@ -7094,7 +7094,7 @@ export default language({
     'asking.people':
       'Người được hỏi',
     'asking.none':
-      'Chưa có ai. Hãy duyệt một người trước khi trợ lý có thể hỏi về giao dịch của họ.',
+      'Chưa có ai. Hãy duyệt một người trước khi trợ lý có thể hỏi họ về giao dịch.',
     'asking.ofCompany':
       'Công ty này: {accounts}',
     'asking.add':
@@ -7170,13 +7170,13 @@ export default language({
     'asking.form.phone':
       'Số điện thoại, hoặc @tên trên Telegram',
     'asking.form.addressHelp':
-      'Hãy lấy từ nguồn bạn biết chắc là của họ, đừng lấy từ trợ lý. Đổi địa chỉ sau này cần duyệt lại.',
+      'Hãy lấy từ nguồn bạn biết chắc là của họ, đừng lấy từ trợ lý. Đổi địa chỉ sau này cần duyệt lại. Hãy báo trước cho họ rằng trợ lý sẽ nhắn tin, để họ biết tin nhắn là của bạn.',
     'asking.form.badEmail':
       'Hãy nhập địa chỉ e-mail của một người, không phải danh sách.',
     'asking.form.badPhone':
-      'Hãy nhập số điện thoại của một người, 8 đến 15 chữ số, không phải của nhóm.',
+      'Hãy nhập số điện thoại của một người, không phải của nhóm. Nếu số không được nhận, hãy ghi dấu + và mã nước ở đầu, ví dụ +65.',
     'asking.form.badTelegram':
-      'Hãy nhập số điện thoại hoặc @tên của một người, không phải của nhóm.',
+      'Hãy nhập số điện thoại hoặc @tên của một người, không phải của nhóm. Nếu số không được nhận, hãy ghi dấu + và mã nước ở đầu, ví dụ +65.',
     'asking.form.need.party':
       'Hãy nhập khách hàng hoặc nhà cung cấp.',
     'asking.form.need.accounts':
@@ -7194,7 +7194,7 @@ export default language({
     'asking.approve.replaces':
       'Khi bạn duyệt, lần duyệt trước của người này hết hiệu lực.',
     'asking.approve.staysOff':
-      'Duyệt không bật việc hỏi. Bạn bật ở bên dưới.',
+      'Việc duyệt không tự bật việc hỏi. Bạn bật ở bên dưới.',
     'asking.approve.send':
       'Duyệt {person}',
     'asking.approve.back':
@@ -7204,11 +7204,13 @@ export default language({
     'asking.shown.language':
       'Ngôn ngữ của tin nhắn: {language}',
     'asking.shown.party':
-      'Khi đó trợ lý được hỏi {person} về mọi chứng từ của {party}.',
+      'Khi đó trợ lý được phép hỏi {person} về mọi chứng từ của {party}.',
     'asking.shown.many':
       'Đừng duyệt nếu tên này đại diện cho nhiều khách hàng.',
     'asking.shown.company':
-      'Khi đó trợ lý được hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
+      'Khi đó trợ lý được phép hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
+    'asking.shown.pay':
+      'Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
     'asking.shown.example':
       'Một tin nhắn có thể trông như sau (ví dụ)',
     'asking.shown.fields':
@@ -7280,11 +7282,11 @@ export default language({
     'asking.limits.need.hours':
       'Hãy nhập hai giờ, ví dụ 09:00 và 17:00, giờ sau muộn hơn.',
     'asking.done.approved':
-      'Bây giờ trợ lý được hỏi {person}.',
+      'Bây giờ trợ lý được phép hỏi {person}.',
     'asking.done.approvedOff':
       'Đã duyệt {person}. Việc hỏi vẫn đang tắt: hãy bật ở bên dưới khi bạn sẵn sàng.',
     'asking.done.removed':
-      'Trợ lý không còn được hỏi {person}. Địa chỉ của người này đã bị xóa khỏi tệp công ty.',
+      'Trợ lý không còn được phép hỏi {person}. Địa chỉ của người này đã bị xóa khỏi tệp công ty. Các bản sao lưu vẫn còn địa chỉ này.',
     'asking.done.discarded':
       'Đã bỏ. {person} chưa được duyệt.',
     'asking.done.limits':
@@ -7296,15 +7298,15 @@ export default language({
     'asking.done.goOn':
       'Đã xác nhận những người và giới hạn này.',
     'asking.reason.enter':
-      'Nhập trong Những người trợ lý được hỏi',
+      'Nhập trong Những người trợ lý được phép hỏi',
     'asking.reason.discard':
       'Không duyệt',
     'asking.reason.approve':
-      'Duyệt trong Những người trợ lý được hỏi',
+      'Duyệt trong Những người trợ lý được phép hỏi',
     'asking.reason.remove':
-      'Gỡ trong Những người trợ lý được hỏi',
+      'Gỡ trong Những người trợ lý được phép hỏi',
     'asking.reason.limits':
-      'Đổi giới hạn trong Những người trợ lý được hỏi',
+      'Đổi giới hạn trong Những người trợ lý được phép hỏi',
     'asking.reason.start':
       'Chủ sở hữu bật',
     'asking.reason.stop':

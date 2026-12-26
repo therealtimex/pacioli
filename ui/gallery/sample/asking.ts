@@ -11,7 +11,7 @@ const person = (more: Partial<AskPerson>): AskPerson => ({
   party: 'Sample Supplies',
   accounts: [],
   channel: 'zalo',
-  address: '0900 000 001',
+  address: '+84900000001',
   addressEnd: '0001',
   language: 'vi',
   state: 'approved',
@@ -31,7 +31,7 @@ export const COMPANY_PERSON = person({
   ],
   channel: 'email',
   address: 'hung@example.test',
-  addressEnd: 'test',
+  addressEnd: '@example.test',
   language: 'en',
 });
 export const ASKING: AskingView = {
@@ -53,7 +53,7 @@ export const ENTERED: EnteredPerson = {
   entered: { ...PARTY_PERSON, state: 'entered', approvedAt: null },
   mark: 'sample',
   example:
-    'Xin chào Lan (sample),\n\nĐây là trợ lý kế toán tự động của Sample Company. Chúng tôi muốn hỏi về:\n\nHóa đơn của bạn ABC-123 ngày 12/12/2026, 1.250.000 VND, số của chúng tôi: PINV-0000\nKhoản này là gì?\n\nVui lòng trả lời ngay trong cuộc trò chuyện này.\n\nĐây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của bạn không phải là phê duyệt.\n\nTin nhắn số 1',
+    'Kính gửi anh/chị Lan (sample),\n\nĐây là trợ lý kế toán tự động của Sample Company. Chúng tôi muốn hỏi về:\n\nHóa đơn của bên anh/chị ABC-123 ngày 12/12/2026, 1.250.000 VND, số của chúng tôi: PINV-0000\nKhoản này là gì?\n\nVui lòng trả lời ngay trong cuộc trò chuyện này.\n\nĐây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của anh/chị không phải là phê duyệt.\n\nTin nhắn số 1',
   fields: [
     'personName',
     'companyName',

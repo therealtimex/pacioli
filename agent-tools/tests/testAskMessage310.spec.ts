@@ -3,6 +3,7 @@
  * the list the owner was shown when they approved the person, field by field.
  */
 import test from 'tape';
+import { endOf, phoneOf } from '../asking/address';
 import { tightens } from '../asking/limits';
 import {
   AboutDocument,
@@ -63,10 +64,13 @@ test('310 message: the text, word for word', (t) => {
     ].join('\n\n')
   );
   const vi = messageText('vi', { ...to, about: [bill] });
-  t.match(vi, /Hóa đơn của bạn HD-77 ngày 03\/12\/2026, 5\.000\.000 VND/);
+  t.match(
+    vi,
+    /Hóa đơn của bên anh\/chị HD-77 ngày 03\/12\/2026, 5\.000\.000 VND/
+  );
   t.match(vi, /không xác nhận công nợ của bên nào/);
   const pl = messageText('pl', { ...to, about: [line] });
-  t.match(pl, /wypłata 1\u00a0234,50 USD z 04\.12\.2026/);
+  t.match(pl, /wydatek 1\u00a0234,50 USD z 04\.12\.2026/);
   t.end();
 });
 
@@ -95,6 +99,13 @@ test('310 message: the example has everything that can go out', (t) => {
         day: '2026-12-26',
       });
     t.match(say('party', []), /ABC-123.*PINV-0000/s, lang);
+    const sold = exampleMessage(lang, {
+      ...{ ...to, of: 'party', ends: [], buys: true },
+      ...{ currency: 'USD', day: '2026-12-26' },
+    });
+    t.match(sold, /ABC-123.*SINV-0000/s, `${lang}: to a customer, our invoice`);
+    t.notOk(/PINV/.test(sold), lang);
+    t.match(sold, /1\D?250[.,]00 USD/, `${lang}: an everyday sum`);
     t.match(say('company', ['1111', '2222']), /1111.*2222/s, lang);
     t.notOk(/null|undefined/.test(say('company', [])), lang);
   }
@@ -118,5 +129,42 @@ test('310 limits: what only refuses more, each limit by itself', (t) => {
   t.ok(tightens(now, tighter), 'all of them');
   for (const [k, v] of Object.entries(looser))
     t.notOk(tightens(now, { ...tighter, [k]: v }), `${k} is looser`);
+  t.end();
+});
+
+test('310 address: one telephone number, one way to write it', (t) => {
+  const same: [string, string, string[]][] = [
+    ['vn', '+84912345678', ['0912 345 678', '84912345678', '0084912345678']],
+    ['vn', '+84912345678', ['+84 (0)912-345-678', '912345678']],
+    ['vn', '+842438251234', ['024 3825 1234', '+84 24 3825 1234']],
+    ['pl', '+48600100200', ['600 100 200', '+48 600-100-200', '48600100200']],
+    ['sg', '+6591234567', ['9123 4567', '+65 9123 4567', '6591234567']],
+    ['us', '+12125551234', ['(212) 555-1234', '1 212 555 1234']],
+    ['us', '+12125551234', ['+1 212.555.1234']],
+    ['in', '+919876543210', ['98765 43210', '098765 43210', '919876543210']],
+    ['ch', '+41791234567', ['+41 79 123 45 67', '0041 79 123 45 67']],
+  ];
+  for (const [country, kept, typed] of same)
+    for (const v of typed)
+      t.equal(phoneOf(v, country), kept, `${country} ${v}`);
+  t.notEqual(
+    phoneOf('212 555 1234', 'us'),
+    phoneOf('312 555 1234', 'us'),
+    'another area code is another person'
+  );
+  for (const [country, v] of [
+    ['ch', '079 123 45 67'],
+    ['', '0912 345 678'],
+    ['vn', '0912 345 67'],
+    ['sg', '+65 9123 456'],
+    ['vn', '1203630251@g.us'],
+    ['vn', '-1001234567890'],
+  ])
+    t.equal(phoneOf(v, country), null, `${country} ${v}: refused`);
+  t.deepEqual(
+    ['+84912345678', 'lan@minhan.example', '@lanmau'].map(endOf),
+    ['5678', '@minhan.example', 'au'],
+    'what a list shows'
+  );
   t.end();
 });
