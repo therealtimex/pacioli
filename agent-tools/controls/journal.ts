@@ -235,7 +235,8 @@ function storedFile(fyo: Fyo, sha: string): boolean {
 /**
  * The calls whose answer lists what they drafted. For one entry, only those
  * with its name in the answer's text: LIKE can find too many, never too few,
- * and the parsed answer decides (`listed`).
+ * as answers are stored by JSON.stringify (keep it so), and the parsed answer
+ * decides (`listed`).
  */
 async function listingCalls(
   fyo: Fyo,
@@ -828,6 +829,10 @@ async function manualByFor(fyo: Fyo, drafter: string | undefined, d: string) {
     : (await manualEntries(fyo, d, d)).manualBy;
 }
 
+/**
+ * For one entry `ctx` has the ledger of its own accounts only (`booksFor`): a
+ * rule that asks about another account needs all of them.
+ */
 function judge(
   fyo: Fyo,
   ctx: Context,

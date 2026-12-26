@@ -13,7 +13,11 @@ import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
 // First: the two files import each other.
 import '../controls/findings';
-import { journalScope, openJournalFindingsFor } from '../controls/journal';
+import {
+  journalScope,
+  openJournalFindingsFor,
+  originsOf,
+} from '../controls/journal';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -230,6 +234,23 @@ test('names inside other names, and a name with signs of a pattern', async (t) =
       completedAt: new Date('2026-01-01T00:00:00Z'),
     });
   t.ok((await same(t, short, 'near names')).length, 'still Eli’s own entry');
+  // Names a company can give by its own number series.
+  const odd = ['JV%1', 'JV_1', 'JV"1', 'JV\\1', "JV'1", 'BÚT-ĐỎ-1', 'jv-é/1'];
+  for (const [i, name] of odd.entries())
+    await row('AgentToolCall', {
+      name: `t237one-odd-${i}`,
+      tool: 'draft_accruals',
+      agentId: `odd-${i}`,
+      status: 'completed',
+      response: JSON.stringify({ drafts: [{ name }] }),
+      completedAt: new Date('2026-01-01T00:00:00Z'),
+    });
+  const all = await originsOf(fyo, odd.map((name) => ({ name })) as Any);
+  for (const [i, name] of odd.entries()) {
+    const alone = (await originsOf(fyo, [{ name }] as Any)).get(name);
+    t.equal(alone?.drafter, `odd-${i}`, `${name} is found by itself`);
+    t.deepEqual(alone, all.get(name));
+  }
 });
 
 test('accounts and pairs: only its own ledger rows', async (t) => {
