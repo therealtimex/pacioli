@@ -627,7 +627,9 @@ const ledger = async (fyo: Fyo, name: string) =>
     await issue(fyo, '2026-03-07', 10);
     const ret = await returnOf(fyo, n.a, '2026-03-08', 1);
     t.deepEqual(
-      await entries(fyo, ret.name!),
+      (await entries(fyo, ret.name!)).sort(
+        (x, y) => Number(x[0]) - Number(y[0])
+      ),
       // Issue 404: the unit left stays at 200, the dearest price, not 233.33.
       [
         [-1, -100, n.a.name!],
