@@ -22,6 +22,7 @@ import {
   hasWriteQueue,
   isQueueHeld,
 } from '../agent-tools/writeQueue';
+import { noteEnd } from '../agent-tools/ledgerEnd';
 import { keepLastRead, readAgain } from '../agent-tools/lastRead';
 import { giveMoments, inOnePiece, moment } from '../agent-tools/moments';
 import { companies } from './companies';
@@ -69,7 +70,14 @@ export function watchWrites(): void {
   keepLastRead();
   atStartOfActs((company) => inOnePiece(() => readRefused(company)));
   // Its answer has gone out by then: whoever got it finds the queue free.
-  atEndOfActs((company) => inOnePiece(() => readAgain(company)));
+  atEndOfActs((company) =>
+    inOnePiece(async () => {
+      await readAgain(company);
+      // Issue 361: what it wrote into the record is saved by now.
+      const fyo = company.fyo();
+      if (fyo) await noteEnd(fyo);
+    })
+  );
   DatabaseHandler.touching = refuseOutside;
   DatabaseHandler.pausing = () => (hasAnyWriteQueue() ? moment() : undefined);
 }

@@ -123,6 +123,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'asking/start': 'askStart',
   'asking/go-on': 'askGoOn',
   'asking/settle': 'askSettle',
+  'books-check/accept': 'companyFile',
 };
 
 /** An action without its values: "Related party set". */

@@ -22,6 +22,7 @@ const NEVER: BooksCheckPage = {
   months: [],
   undated: false,
   other: [],
+  end: { since: null, findings: [] },
   interrupted: false,
   seen: '0123456789abcdef',
   needs: '0.4.67',
@@ -123,6 +124,22 @@ const OFF: BooksCheckPage = {
     ...CLEAN.acts,
   ],
 };
+const missing: BooksCheckPage['end']['findings'][number] = {
+  kind: 'lastMissing',
+  from: '2026-01-03T16:40:00.000Z',
+  until: '2026-03-09T17:25:00.000Z',
+  seen: '2026-03-10T08:05:00.000Z',
+};
+/** The file isn't the one that Pacioli wrote last. */
+const ended = (
+  of: BooksCheckPage,
+  ...findings: BooksCheckPage['end']['findings']
+): BooksCheckPage => ({
+  ...of,
+  foundAt: missing.seen,
+  other: findings.map((f) => f.kind),
+  end: { since: '2026-01-05T07:30:00.000Z', findings },
+});
 const page = (v: BooksCheckPage) => ({ booksCheck: v });
 const panel = (
   answers: Answers,
@@ -240,6 +257,62 @@ export default defineEntry({
             other: ['recordGone'],
           },
           'pl'
+        ),
+    },
+    {
+      id: 'older',
+      kind: 'other',
+      label: 'An older company file in its place: the steps, accepting last',
+      render: () => shows(ended(CLEAN, missing)),
+    },
+    {
+      id: 'other-way',
+      kind: 'other',
+      label: 'Perhaps an older file, perhaps changed rows, in Vietnamese',
+      render: () => shows(ended(CLEAN, { ...missing, kind: 'otherWay' }), 'vi'),
+    },
+    {
+      id: 'before-record',
+      kind: 'other',
+      label: 'A file from before the record was on, in Polish',
+      render: () =>
+        shows(
+          ended(NEVER, { ...missing, kind: 'beforeRecord', from: null }),
+          'pl'
+        ),
+    },
+    {
+      id: 'accept-file',
+      kind: 'other',
+      label: 'Accepting such a file while the record is off',
+      alone: true,
+      render: () =>
+        panel(
+          {
+            booksCheck: page(
+              ended(NEVER, { ...missing, kind: 'beforeRecord', from: null })
+            ),
+          },
+          undefined,
+          [test('books-check-accept')]
+        ),
+    },
+    {
+      id: 'back',
+      kind: 'other',
+      label: 'The newer file is there again, and a note that can’t be read',
+      render: () =>
+        shows(
+          ended(
+            CLEAN,
+            { ...missing, back: '2026-03-10T10:15:00.000Z' },
+            {
+              kind: 'noteUnreadable',
+              from: null,
+              until: null,
+              seen: missing.seen,
+            }
+          )
         ),
     },
     {

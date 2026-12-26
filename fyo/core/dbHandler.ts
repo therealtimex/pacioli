@@ -1,4 +1,5 @@
 import type { LedgerChecked } from 'backend/database/ledgerCheck';
+import type { Asked, LedgerEnd } from 'backend/database/ledgerEnd';
 import type { LedgerHistory, OwnerAct } from 'backend/database/ledgerRecord';
 import { SingleValue } from 'backend/database/types';
 import { Fyo } from 'fyo';
@@ -452,6 +453,15 @@ export class DatabaseHandler extends DatabaseBase {
   }
   async hasLedgerRecord(): Promise<boolean> {
     return (await this.#askBespoke('hasLedgerRecord')) as boolean;
+  }
+  async ledgerSays(what: string): Promise<void> {
+    await this.#askBespoke('ledgerSays', what);
+  }
+  async ledgerEnd(asked: Asked[]): Promise<LedgerEnd | null> {
+    return (await this.#askBespoke('ledgerEnd', asked)) as LedgerEnd | null;
+  }
+  async lastLedgerLink(): Promise<number | null> {
+    return (await this.#askBespoke('lastLedgerLink')) as number | null;
   }
   async quickCheck(table: string): Promise<string | null> {
     return (await this.#askBespoke('quickCheck', table)) as string | null;

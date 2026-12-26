@@ -47,6 +47,7 @@ const FOUND: BooksCheckView = {
   months: ['2026-01', '2026-02'],
   undated: false,
   other: [],
+  end: { since: null, findings: [] },
   interrupted: false,
   seen: '0123456789abcdef',
 };
@@ -121,6 +122,33 @@ export default defineEntry({
             other: ['recordGone'],
           },
           { home: true }
+        ),
+    },
+    {
+      id: 'older',
+      kind: 'other',
+      label: 'An older company file in its place: on every return',
+      render: () =>
+        notice(
+          {
+            ...FOUND,
+            count: 0,
+            documents: [],
+            months: [],
+            other: ['lastMissing'],
+            end: {
+              since: '2026-01-05T07:30:00.000Z',
+              findings: [
+                {
+                  kind: 'lastMissing',
+                  from: '2026-01-03T16:40:00.000Z',
+                  until: '2026-03-09T17:25:00.000Z',
+                  seen: '2026-03-10T08:05:00.000Z',
+                },
+              ],
+            },
+          },
+          { upTo: '2025-12-31' }
         ),
     },
     {

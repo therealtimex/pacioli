@@ -606,6 +606,7 @@ async function act(
   await withDbTransaction(fyo, async () => {
     if (mark) await needVersion(fyo, COPY_NEED);
     const did = (await more.write?.()) ?? {};
+    if (!mark) await fyo.db.ledgerSays('made the books');
     await store(fyo, mark);
     const said = (m: CopyMark | null) =>
       m && { id: m.id, name: m.name, documents: m.documents };

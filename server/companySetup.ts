@@ -356,7 +356,7 @@ export async function createCompanyFromSetup(
     // main's file, as at a start with a company (server/app.ts), so the
     // owner can make one without a restart.
     if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
-    setAsideKeptRules(mainCompany().id);
+    setAsideKeptRules(mainCompany().id, dbPath);
     newCompanyHere(mainCompany().id);
     // Milestone v0.4.4 note 2 (agent r173): the new company's key id stored
     // when it is made, as each start does (server/app.ts).

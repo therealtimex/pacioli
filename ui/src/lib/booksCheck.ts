@@ -7,9 +7,10 @@ import type {
   BooksCheckView,
   ChangedAtClosing,
   ChangedOutside,
+  EndFinding,
 } from '../../../agent-tools/viewTypes';
 
-import { day, num } from './format';
+import { day, num, when } from './format';
 import { t, tn } from './session';
 
 export type {
@@ -17,8 +18,9 @@ export type {
   BooksCheckView,
   ChangedAtClosing,
   ChangedOutside,
+  EndFinding,
 };
-export type RecordAct = 'on' | 'off' | 'again';
+export type RecordAct = 'on' | 'off' | 'again' | 'accept';
 
 /** Open, and of a day by `upTo` or before; all that is open without it. */
 export function openUpTo(
@@ -59,6 +61,21 @@ export function foundWords(count: number, unnamed: boolean): string {
     count: num(count),
   });
 }
+/** What was found beside the note of where the record ended (`v.end`). */
+export const elseOf = (v: Pick<BooksCheckView, 'other' | 'end'>) =>
+  v.other.filter((o) => !v.end.findings.some((e) => e.kind === o));
+/** Nothing but that: the file may not be the one that Pacioli wrote last. */
+export const isOnlyEnd = (
+  v: Pick<BooksCheckView, 'count' | 'other' | 'end'>
+): boolean => !v.count && !elseOf(v).length && v.end.findings.length > 0;
+/** One in words, with both ends of the time that is concerned. */
+export const endWords = (e: EndFinding): string =>
+  e.back
+    ? t('booksCheck.end.back', { seen: when(e.seen), at: when(e.back) })
+    : t(`booksCheck.end.${e.kind}`, {
+        from: e.from ? when(e.from) : '?',
+        until: e.until ? when(e.until) : '?',
+      });
 export const whatWords = (d: ChangedOutside): string =>
   `${d.what.map((w) => t(`booksCheck.what.${w}`)).join(', ')} (${d.rows
     .map((r) => t(`booksCheck.rows.${r}`))

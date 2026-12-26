@@ -5,6 +5,9 @@
  * /api/books-check). In this order: the result, with what it doesn't show
  * beside it; the documents; what to do; the acts; what isn't noticed at all.
  *
+ * - That the company file may not be the one Pacioli wrote last has steps of
+ *   its own, and accepting comes last there: until then Home and the returns
+ *   say that figures may be missing.
  * - "Not finished" and "not known" are never said as "nothing found".
  * - Accepting names every document again, puts nothing back, and is refused
  *   when something else was found meanwhile: then the new list stands here.
@@ -12,7 +15,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   dateWords,
+  elseOf,
+  endWords,
   foundWords,
+  isOnlyEnd,
   RECORD_REFUSALS,
   reasonOf,
   resultOf,
@@ -43,7 +49,9 @@ import StateBlock from './ui/StateBlock.vue';
 import Textarea from './ui/Textarea.vue';
 
 const STEPS = [1, 2, 3, 4, 5, 6, 7];
-const LIMITS = ['documents', 'masters', 'settings', 'file', 'last', 'agent'];
+const OLDER_STEPS = [1, 2, 3, 4, 5, 6, 7, 8];
+const LIMITS =
+  'documents masters settings folder computer writes knows agent'.split(' ');
 /** Of the names in the question before accepting. */
 const NAMED = 20;
 
@@ -62,6 +70,22 @@ onBeforeUnmount(() => clearTimeout(timer));
 const result = computed(() => (view.value ? resultOf(view.value) : null));
 const isOpen = computed(
   () => !!view.value && (view.value.count > 0 || view.value.other.length > 0)
+);
+const onlyEnd = computed(() => !!view.value && isOnlyEnd(view.value));
+/** Those that an older file may explain, and that aren't settled by now. */
+const older = computed(() =>
+  (view.value?.end.findings ?? []).filter(
+    (e) => !e.back && e.kind !== 'noteUnreadable'
+  )
+);
+const perhapsChanged = computed(() =>
+  older.value.some((e) => e.kind === 'otherWay')
+);
+/** By itself: what else was found stays open. */
+const acceptsFile = computed(
+  () =>
+    !!view.value?.end.findings.length &&
+    (view.value.state !== 'on' || !!view.value.readOnlyCopy)
 );
 const offAct = computed(() =>
   view.value?.state === 'off' ? view.value.acts[0] ?? null : null
@@ -165,6 +189,7 @@ const does = computed<string[]>(() => {
               { count: num(v.count) }
             )
           : t('booksCheck.does.againElse'),
+        ...(v.end.findings.length ? [t('booksCheck.does.endOpen')] : []),
         ...(v.count
           ? [
               t('booksCheck.does.names', {
@@ -203,6 +228,8 @@ const does = computed<string[]>(() => {
         t('booksCheck.does.offHome'),
         ...(isOpen.value ? [t('booksCheck.does.offOpen')] : []),
       ];
+    case 'accept':
+      return [t('booksCheck.does.againElse'), t('booksCheck.does.endOpen')];
     default:
       return accepted;
   }
@@ -236,10 +263,21 @@ const does = computed<string[]>(() => {
       >
         <template v-if="result === 'open'">
           <h2 class="font-semibold text-lg">
-            {{ foundWords(view.count, view.unnamed) }}
+            {{
+              onlyEnd
+                ? t('booksCheck.foundEnd')
+                : foundWords(view.count, view.unnamed)
+            }}
           </h2>
-          <p>{{ t('booksCheck.who') }}</p>
-          <p v-if="view.foundAt" data-test="books-check-between">
+          <p
+            v-for="(e, i) in view.end.findings"
+            :key="i"
+            data-test="books-check-end"
+          >
+            {{ endWords(e) }}
+          </p>
+          <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
+          <p v-if="view.foundAt && !onlyEnd" data-test="books-check-between">
             {{
               view.lastClean
                 ? t('booksCheck.between', {
@@ -249,7 +287,7 @@ const does = computed<string[]>(() => {
                 : t('booksCheck.foundAt', { found: when(view.foundAt) })
             }}
           </p>
-          <p v-for="o in view.other" :key="o" data-test="books-check-other">
+          <p v-for="o in elseOf(view)" :key="o" data-test="books-check-other">
             {{ t(`booksCheck.else.${o}`) }}
           </p>
           <p v-if="view.account" data-test="books-check-account">
@@ -287,6 +325,13 @@ const does = computed<string[]>(() => {
         </template>
         <p v-if="view.checkedAt" class="text-sm text-text-muted">
           {{ t('booksCheck.checkedAt', { at: when(view.checkedAt) }) }}
+        </p>
+        <p
+          v-if="view.state === 'on' && view.end.since"
+          class="text-sm text-text-muted"
+          data-test="books-check-end-since"
+        >
+          {{ t('booksCheck.end.since', { at: when(view.end.since) }) }}
         </p>
         <p v-if="view.running" role="status" class="text-sm">
           {{ t('booksCheck.running') }}
@@ -368,7 +413,25 @@ const does = computed<string[]>(() => {
       </p>
 
       <Card
-        v-if="result === 'open'"
+        v-if="older.length"
+        class="space-y-2 p-4 sm:p-6"
+        data-test="books-check-older"
+      >
+        <h2 class="font-semibold text-lg">{{ t('booksCheck.older') }}</h2>
+        <p v-if="perhapsChanged">{{ t('booksCheck.older.changed') }}</p>
+        <ol class="list-decimal space-y-2 pl-5">
+          <li v-for="n in OLDER_STEPS" :key="n">
+            <strong>{{ t(`booksCheck.older.${n}.head`) }}</strong
+            >&#32;{{ t(`booksCheck.older.${n}.text`) }}
+          </li>
+        </ol>
+        <p v-if="older.some((e) => e.kind === 'beforeRecord')">
+          {{ t('booksCheck.older.last') }}
+        </p>
+      </Card>
+
+      <Card
+        v-if="result === 'open' && (!onlyEnd || perhapsChanged)"
         class="space-y-2 p-4 sm:p-6"
         data-test="books-check-todo"
       >
@@ -377,14 +440,21 @@ const does = computed<string[]>(() => {
           <li v-for="n in STEPS" :key="n">{{ t(`booksCheck.todo.${n}`) }}</li>
         </ol>
         <p>{{ t('booksCheck.noRepair') }}</p>
-        <Button
-          v-if="view.state === 'on'"
-          variant="outline"
-          data-test="books-check-again"
-          @click="ask('again')"
-          >{{ t('booksCheck.act.again') }}</Button
-        >
       </Card>
+      <Button
+        v-if="isOpen && view.state === 'on' && !acceptsFile"
+        variant="outline"
+        data-test="books-check-again"
+        @click="ask('again')"
+        >{{ t('booksCheck.act.again') }}</Button
+      >
+      <Button
+        v-else-if="acceptsFile"
+        variant="outline"
+        data-test="books-check-accept"
+        @click="ask('accept')"
+        >{{ t('booksCheck.act.accept') }}</Button
+      >
 
       <SettingsGroup
         id-base="books-check-limits"

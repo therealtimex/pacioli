@@ -5,6 +5,8 @@
  * is told of it. The owner's acts are in ledgerRecordActs.ts.
  *
  * - It only reads. What it found is kept in the record itself.
+ * - Where the record ended is noted beside the file, and compared too
+ *   (ledgerEnd.ts).
  * - What was found stays open until the owner starts the record again, also
  *   when the row is as before by then.
  */
@@ -24,6 +26,7 @@ import { companyCopy } from './companyCopy';
 import { AgentToolError } from './errors';
 import { afterThisAct, serialized } from './invoke';
 import { moneyToString } from './money';
+import { endOf, noteEnd } from './ledgerEnd';
 import { LEDGER_NEED } from './needVersion';
 import type {
   BooksChanged,
@@ -34,6 +37,7 @@ import type {
   ChangedAtClosing,
   ChangedOutside,
   ChangedOutsideMore,
+  EndFinding,
 } from './viewTypes';
 
 /** SystemSettings: the owner's last act on the record. Unset: never on. */
@@ -69,8 +73,14 @@ export interface ActTold {
   reason: string;
   by: string;
   byKind: string;
-  /** What was open then. */
+  /** What was open then: in the file, and what its end was compared with. */
   open: Found | null;
+  ends?: EndFinding[];
+  /**
+   * The end that was noted beside the file, which this act accepts: a stop can
+   * come before that note is written anew.
+   */
+  end?: { link: number; hash: string };
 }
 
 const SAME = 'same';
@@ -199,15 +209,20 @@ function lastOf(
 const lastText = async (fyo: Fyo) =>
   lastOf(fyo, await historyOf(fyo), await settingOf(fyo))?.text;
 
-/** What holds, and all that is open. */
-export async function booksState(
-  fyo: Fyo
-): Promise<{ view: BooksCheckView; open: Found | null }> {
+/**
+ * What holds, and all that is open: `inFile` by the record itself, `ends` by
+ * the note of its end.
+ */
+export async function booksState(fyo: Fyo): Promise<{
+  view: BooksCheckView;
+  open: Found | null;
+  inFile: Found | null;
+  ends: EndFinding[];
+}> {
   const history = await historyOf(fyo);
   const { state, acts, checks } = history;
   const act = await settingOf(fyo);
   const last = lastOf(fyo, history, act);
-  const clean = [...checks].reverse().find((c) => !c.reason && !c.changed);
   const start = [...acts].reverse().find((a) => a.kind === 'start');
   // The settings say that there is one: this is known before any check.
   const gone = !!act && state === 'none';
@@ -222,7 +237,7 @@ export async function booksState(
       ...(found?.other ?? []),
     ]),
   ];
-  const open: Found | null =
+  const inFile: Found | null =
     documents || other.length
       ? {
           since: last?.at ?? new Date().toISOString(),
@@ -233,6 +248,24 @@ export async function booksState(
           other,
         }
       : null;
+  const end = endOf(fyo);
+  const ends = end?.findings ?? [];
+  // The rows of an older file are in order: that is no check without a finding.
+  const clean = [...checks]
+    .reverse()
+    .find(
+      (c) => !c.reason && !c.changed && (!ends.length || c.at < ends[0].seen)
+    );
+  const open: Found | null = ends.length
+    ? {
+        ...(inFile ?? {
+          ...{ since: ends[0].seen, count: 0, documents: [], months: [] },
+        }),
+        other: [
+          ...new Set([...(inFile?.other ?? []), ...ends.map((e) => e.kind)]),
+        ],
+      }
+    : inFile;
   const checkedAt = last?.at ?? null;
   const failed = failures.get(fyo) ?? null;
   const view: BooksCheckView = {
@@ -249,12 +282,13 @@ export async function booksState(
     undated: !!open?.undated,
     documents: open?.documents.slice(0, SHOWN) ?? [],
     months: open?.months ?? [],
-    other,
+    other: open?.other ?? [],
+    end: { since: end?.since ?? null, findings: ends },
     ...(open?.account ? { account: open.account } : {}),
     interrupted: !!open?.interrupted,
-    seen: seenOf(open),
+    seen: seenOf(open, ends),
   };
-  return { view, open };
+  return { view, open, inFile, ends };
 }
 export const booksCheck = async (fyo: Fyo): Promise<BooksCheckView> =>
   (await booksState(fyo)).view;
@@ -277,7 +311,7 @@ function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
     .reverse();
 }
 
-function seenOf(open: Found | null): string {
+function seenOf(open: Found | null, ends: EndFinding[]): string {
   const documents = open?.documents.map((d) => [
     ...[d.schemaName, d.name, d.date, d.now, d.first],
     ...[[...d.what].sort(), [...d.rows].sort()],
@@ -287,6 +321,7 @@ function seenOf(open: Found | null): string {
       JSON.stringify([
         ...[open?.now, open?.count, documents],
         [...(open?.other ?? [])].sort(),
+        ...(ends.length ? [ends] : []),
       ])
     )
     .digest('hex')
@@ -308,7 +343,14 @@ export async function booksCheckPage(fyo: Fyo): Promise<BooksCheckPage> {
       outOfBalance: await outOfBalance(fyo, d),
       ...(await approvalOf(fyo, d)),
     });
-  return { ...view, documents, lockDate, needs: LEDGER_NEED };
+  const { readOnly } = await companyCopy(fyo);
+  return {
+    ...view,
+    documents,
+    lockDate,
+    ...(readOnly ? { readOnlyCopy: true } : {}),
+    needs: LEDGER_NEED,
+  };
 }
 
 async function outOfBalance(
@@ -640,7 +682,10 @@ export function runBooksCheck(fyo: Fyo): Promise<void> {
 
 async function check(fyo: Fyo): Promise<void> {
   await pause(0);
-  const act = await serialized(() => settingOf(fyo));
+  const act = await serialized(async () => {
+    await noteEnd(fyo, { now: true });
+    return settingOf(fyo);
+  });
   const { state, found } = await compareBooks(fyo, true);
   // While it is off no row was compared: that is no check without a finding.
   if (state !== 'on' && !found) return;
@@ -687,9 +732,10 @@ export async function openAtClosing(
   seen: unknown,
   by: 'human' | 'delegate'
 ): Promise<ChangedAtClosing | null> {
+  await noteEnd(fyo, { now: true });
   if ((await booksCheck(fyo)).state === 'on')
     await keep(fyo, (await compareBooks(fyo, false)).found);
-  const { view, open } = await booksState(fyo);
+  const { view, open, ends } = await booksState(fyo);
   if (!open) return null;
   const documents = open.documents.filter((d) => d.first <= upTo);
   const months = open.months.filter((m) => m <= upTo.slice(0, 7));
@@ -705,6 +751,7 @@ export async function openAtClosing(
     documents: documents.slice(0, SHOWN),
     months,
     other: open.other,
+    ...(ends.length ? { ends } : {}),
   };
   const refuse = (then: string, details: object) =>
     new AgentToolError(
@@ -730,9 +777,41 @@ export async function openAtClosing(
 /** Said with every result, also with an empty one. */
 export const NOT_PROVEN = [
   'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right.',
-  'Nor are accounts, tax rates, customers, suppliers and their bank accounts, bank lines, the period lock and the settings.',
-  'It does not notice an older company file put in the place of this one, nor somebody who knows the record and sets out to hide a change.',
+  'Nor are accounts, tax rates, customers, suppliers, bank lines, the period lock and the settings, or a supplier’s bank account kept in an address, a note or a file.',
+  "It doesn't notice when the whole data folder was put back from a backup, a company file that was changed on another computer, somebody who can write in Pacioli's data folder, or somebody who knows how the record is made and adds an entry to both.",
 ];
+
+const at = (iso: string | null) =>
+  iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : 'a time not known';
+/** What the note of the record's end found, in one or two sentences. */
+export function endWords(e: EndFinding): string {
+  const { kind, from, until, seen, back } = e;
+  // The newer file is there again: nothing of what the finding says is lacking.
+  if (back)
+    return `On ${at(
+      seen
+    )} Pacioli noticed that the company file wasn't the one it last wrote. Since ${at(
+      back
+    )} the newer one is there again. What was entered in the older one in between isn't in it: that is to be entered again, then the owner accepts.`;
+  const words = {
+    lastMissing: `The company file lacks what Pacioli wrote from ${at(
+      from
+    )} to ${at(
+      until
+    )}. An older copy may have been put in its place, or its last entries were taken out. What is missing can have earlier dates, so any month can be concerned.`,
+    otherWay: `This isn't the company file that Pacioli last wrote on ${at(
+      until
+    )}. An older copy may have been put in its place and worked in, or its entries were changed. Something posted before ${at(
+      until
+    )} may be missing.`,
+    beforeRecord: `This company file has nothing of the record that Pacioli last wrote on ${at(
+      until
+    )}. It is probably a copy from before the record was turned on. What was posted since that copy is missing.`,
+    noteUnreadable:
+      "Pacioli can't read what it noted beside the company file about the last entry. That can happen after a power cut. Whether something is missing isn't known: compare the last entries with your documents.",
+  };
+  return words[kind];
+}
 
 /** Of documents only when each of them is one. */
 export function manyChanged(v: {
@@ -752,6 +831,18 @@ export function manyChanged(v: {
 }
 
 function changedWords(
+  v: Parameters<typeof manyChanged>[0] & {
+    months: string[];
+    other: BooksCheckOther[];
+    ends?: EndFinding[];
+  }
+): string {
+  const ends = v.ends ?? [];
+  const isElse =
+    v.count > 0 || v.other.some((o) => !ends.some((e) => e.kind === o));
+  return [...(isElse ? [rowWords(v)] : []), ...ends.map(endWords)].join(' ');
+}
+function rowWords(
   v: Parameters<typeof manyChanged>[0] & { months: string[] }
 ): string {
   const which = v.months.length ? ` (${v.months.slice(-6).join(', ')})` : '';
@@ -766,8 +857,9 @@ export async function booksChanged(fyo: Fyo): Promise<BooksChanged | null> {
     documents: v.count,
     months: v.months,
     ...(v.undated ? { undated: true as const } : {}),
-    say: `${changedWords(
-      v
-    )} Call get_books_check, tell the owner, and say it with any figure that you take from these books.`,
+    say: `${changedWords({
+      ...v,
+      ends: v.end.findings,
+    })} Call get_books_check, tell the owner, and say it with any figure that you take from these books.`,
   };
 }

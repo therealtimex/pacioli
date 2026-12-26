@@ -948,6 +948,8 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     'no_ask_reminder is not an agent tool: only the owner says that nobody is asked a second time about a message, on the page People your agent may ask (POST /api/asking/no-reminder).',
   remove_ask_person:
     'remove_ask_person is not an agent tool: only the owner removes somebody you may ask, in Settings, People your agent may ask (POST /api/asking/remove). If somebody asks not to be written to, write to them no more and tell the owner.',
+  accept_company_file:
+    "accept_company_file is not an agent tool: only the owner accepts that the company file isn't the one Pacioli wrote last (POST /api/books-check/accept), and last of all, once what is missing was entered again. Never suggest it to make a finding go away.",
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

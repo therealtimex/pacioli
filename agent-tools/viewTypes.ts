@@ -4589,7 +4589,30 @@ export type BooksCheckOther =
   /** The tables of the rows were made in another way. */
   | 'tables'
   /** SQLite finds the file damaged. */
-  | 'damaged';
+  | 'damaged'
+  /** It isn't the file that Pacioli wrote last (`EndFinding`). */
+  | EndFinding['kind'];
+
+/**
+ * Issue 361, second part: what the note beside the company file says of the
+ * end of the record (ledgerEnd.ts). It concerns every period, as it was found
+ * first, until the owner accepts it.
+ */
+export interface EndFinding {
+  /**
+   * `lastMissing`: the file lacks what Pacioli wrote last. `otherWay`: it goes
+   * on in another way than Pacioli wrote. `beforeRecord`: it has no record at
+   * all. `noteUnreadable`: the note itself can't be read.
+   */
+  kind: 'lastMissing' | 'otherWay' | 'beforeRecord' | 'noteUnreadable';
+  /** `lastMissing`: the last entry that the file still has (ISO, UTC). */
+  from: string | null;
+  /** The last one that Pacioli noted. */
+  until: string | null;
+  seen: string;
+  /** Since then the file that was noted is there again. */
+  back?: string;
+}
 
 export interface BooksCheckAct {
   what: 'on' | 'again' | 'off';
@@ -4627,6 +4650,8 @@ export interface BooksCheckView {
   /** One has no usable date: it may concern every period. */
   undated: boolean;
   other: BooksCheckOther[];
+  /** Beside the file: since when its end is known (null: it isn't). */
+  end: { since: string | null; findings: EndFinding[] };
   /** Every changed row is of this account: perhaps only its name changed. */
   account?: string;
   /** An update of Pacioli was cut off: what is found may be of it. */
@@ -4652,6 +4677,8 @@ export interface BooksCheckPage extends BooksCheckView {
   needs: string;
   /** The last closed day. */
   lockDate: string | null;
+  /** The record can't be started again in it; the file can be accepted. */
+  readOnlyCopy?: true;
   documents: ChangedOutsideMore[];
 }
 /** Issue 361: what was open when a period was closed all the same. */
@@ -4665,6 +4692,7 @@ export interface ChangedAtClosing {
   documents: ChangedOutside[];
   months: string[];
   other: BooksCheckOther[];
+  ends?: EndFinding[];
 }
 /** Issue 361: in every agent answer while a finding is open. */
 export interface BooksChanged {

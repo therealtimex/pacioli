@@ -121,7 +121,7 @@ test('every method that writes is counted', (t) => {
     'getPOSTransactedAmount getLedgerStamp',
     // Issue 361: their own table alone, which no document reads.
     'beforeLedgerAct ledgerAct ledgerChecked ledgerSteps ledgerHistory hasLedgerRecord',
-    'quickCheck tablesOfFile',
+    'ledgerSays ledgerEnd lastLedgerLink quickCheck tablesOfFile',
   ].join(' ');
   t.deepEqual(
     Object.getOwnPropertyNames(DatabaseHandler.prototype).sort(),

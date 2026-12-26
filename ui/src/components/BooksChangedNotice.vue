@@ -10,7 +10,7 @@
  * A read of its own, of what the last check found: the page doesn't wait.
  */
 import { computed, onMounted, watch } from 'vue';
-import { foundWords, openUpTo } from '../lib/booksCheck';
+import { endWords, foundWords, isOnlyEnd, openUpTo } from '../lib/booksCheck';
 import { daysAgo, when } from '../lib/format';
 import { isOwnerSignIn, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -35,6 +35,8 @@ const open = computed(() => openUpTo(view.value, props.upTo));
 watch(open, (o) => emit('seen', o ? view.value!.seen : null), {
   immediate: true,
 });
+/** Only that the company file may not be the one that Pacioli wrote last. */
+const onlyEnd = computed(() => !!view.value && isOnlyEnd(view.value));
 const off = computed(() =>
   props.home && view.value?.state === 'off' ? view.value.acts[0] ?? null : null
 );
@@ -44,10 +46,19 @@ const off = computed(() =>
   <Notice
     v-if="view && open"
     level="attention"
-    :title="foundWords(open.count, open.unnamed)"
+    :title="
+      onlyEnd ? t('booksCheck.foundEnd') : foundWords(open.count, open.unnamed)
+    "
     data-test="books-changed"
   >
-    <p>{{ t('booksCheck.who') }}</p>
+    <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
+    <p
+      v-for="(e, i) in view.end.findings"
+      :key="i"
+      data-test="books-changed-end"
+    >
+      {{ endWords(e) }}
+    </p>
     <p v-if="open.months.length" data-test="books-changed-months">
       {{
         t('booksCheck.notice.until', {
@@ -74,7 +85,9 @@ const off = computed(() =>
         :to="{ name: 'books-check' }"
         class="link"
         data-test="books-changed-open"
-        >{{ t('booksCheck.notice.open') }}</router-link
+        >{{
+          t(onlyEnd ? 'booksCheck.todo' : 'booksCheck.notice.open')
+        }}</router-link
       >
     </template>
   </Notice>

@@ -20,10 +20,12 @@
  *   - getCoreInfo()      dbPath, company, country, currency, versions
  *   - closeCore()        close the database
  */
+import { judgeBeforeOpening } from 'agent-tools/ledgerEnd';
 import { countMoneyOnce } from 'agent-tools/ruleMoneyOnce';
 import { countRatesOnce } from 'agent-tools/ruleRatesOnce';
 import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
 import { DatabaseManager } from 'backend/database/manager';
+import { refuseNewerFile } from 'backend/database/neededVersion';
 import {
   ensureChartInventoryDefaults,
   ensureStockAdjustmentDefaults,
@@ -314,6 +316,10 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // folder (PACIOLI_DB, the folder scan, unarchive). Read before connecting:
   // connecting migrates the file and may back it up.
   refuseWhatIfFile(dbPath);
+  // Issue 361: before Pacioli writes anything into it, whether it is the file
+  // that it wrote last. One for a later Pacioli isn't judged by this one.
+  refuseNewerFile(dbPath);
+  judgeBeforeOpening(fyo, dbPath);
   const countryCode = await fyo.db.connectToDatabase(dbPath);
   const setupComplete = await fyo.getValue(
     ModelNameEnum.AccountingSettings,

@@ -17,6 +17,7 @@ import { NewerFileError } from '../backend/database/neededVersion';
 import { noteApproverKeys } from './approverKeys';
 import { expireWhatIfCopies } from './whatifOnOpen';
 import { keepAgentKeyMemory } from './agentKeyMemory';
+import { keepEndMemory, noteEndsAtStop } from './ledgerEndMemory';
 import { keepRulesMemory, setAsideKeptRules } from './rulesMemory';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
@@ -137,6 +138,8 @@ export async function startServer(
   keepAgentKeyMemory();
   // Issue 359: and the approval rules it last ran with.
   keepRulesMemory();
+  // Issue 361: and where the record of the ledger rows ended.
+  keepEndMemory();
   // Issue 376: and whether the books or a copy were here.
   keepPlaceMemory();
   // Issue 310: and what the owner said last about asking people.
@@ -182,7 +185,7 @@ export async function startServer(
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
         if (!mainRefusal() && getCoreInfo().created) {
-          setAsideKeptRules(MAIN_COMPANY);
+          setAsideKeptRules(MAIN_COMPANY, config.dbPath);
           newCompanyHere(MAIN_COMPANY);
         }
         // #87 3c (lead r170): a replaced approver key, in each company's log.
@@ -252,6 +255,7 @@ export async function startServer(
       await cut();
       // #68: what's pending is written, before the data folder is forgotten.
       resetAgentRefusals();
+      await noteEndsAtStop();
       await closeCompanyFolders();
       await closeCore();
       resetCompanySetup();
