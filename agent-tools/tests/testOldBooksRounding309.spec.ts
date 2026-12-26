@@ -353,5 +353,6 @@ test('309 rounding: beside another cause, only its own part', async (t) => {
     [['notPosted', 'PC-003']]
   );
   await fyo.close();
+  setSourcesDir(null);
   fs.rmSync(root, { recursive: true, force: true });
 });

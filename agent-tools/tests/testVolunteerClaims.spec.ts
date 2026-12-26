@@ -1310,4 +1310,9 @@ test('agent r189 (verifier r132 note 1): paidClaimsHidden counts paid claims onl
   );
 });
 
+test('the source folder is set back', (t) => {
+  setSourcesDir(null);
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

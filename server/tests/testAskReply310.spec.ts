@@ -17,6 +17,7 @@ import { decidedWith } from '../../agent-tools/asking/beside';
 import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
 import { ASKING_FILE } from '../askingNote';
 import { storedKey } from '../../agent-tools/secretInputs';
+import { setSourcesDir } from '../../agent-tools/sources/store';
 import { companyFyo } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,6 +129,8 @@ const file = (fileName: string) => ({
 });
 
 test('310 answers: a company, two people, three messages', async (t) => {
+  // Beside the company file, whatever a spec before this one had set.
+  setSourcesDir(null);
   process.env.PACIOLI_APPROVER_TOKEN = OWNER;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   running = await startServer({

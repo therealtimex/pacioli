@@ -13,6 +13,7 @@ import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { withAnswersBeside } from '../../agent-tools/asking/besideView';
 import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
+import { setSourcesDir } from '../../agent-tools/sources/store';
 import { companyFyo } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -173,6 +174,8 @@ const onPage = async (n: number) =>
   (await view()).answers.find((a: Any) => a.number === n);
 
 test('310 linked: a company and two people', async (t) => {
+  // Beside the company file, whatever a spec before this one had set.
+  setSourcesDir(null);
   process.env.PACIOLI_APPROVER_TOKEN = OWNER;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   running = await startServer({
