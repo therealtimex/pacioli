@@ -2352,9 +2352,9 @@ export default language({
     'oldBooks.note.movedByOldBooks':
       'In this period the old books moved {amount} from {from} to {to} themselves. That isn’t counted as a difference.',
     'oldBooks.notProven.oldBooksPeriod':
-      'Whether the old books were right, or the file is their last state: export it after the last entry of the period',
+      'That the old books were right, or that the file is their last state: export it after the last entry of the period',
     'oldBooks.notProven.twoMistakes':
-      'Whether each entry is right: two mistakes on the same account can cancel out',
+      'That each entry is right: two mistakes on the same account can cancel out',
     'oldBooks.note.balancesAgree':
       'All opening and closing balances agree. Only debit and credit differ. An entry corrected by an opposite one can do that, or accounts that one of the books closes to 911 more often.',
     'oldBooks.note.draftDocuments':

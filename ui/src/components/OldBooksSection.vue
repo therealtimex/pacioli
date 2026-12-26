@@ -395,11 +395,17 @@ const shown = (m: Measure | null, n: string | null) =>
                         class="align-top"
                         :rowspan="l.figures.length"
                       >
-                        {{
-                          l.name.startsWith(l.code)
-                            ? l.name
-                            : `${l.code} ${l.name}`
-                        }}
+                        <span
+                          :class="
+                            c.kind === 'period' &&
+                            'font-semibold sm:font-normal'
+                          "
+                          >{{
+                            l.name.startsWith(l.code)
+                              ? l.name
+                              : `${l.code} ${l.name}`
+                          }}</span
+                        >
                         <span
                           v-if="l.comparedWith.length"
                           class="block text-sm text-text-muted"
