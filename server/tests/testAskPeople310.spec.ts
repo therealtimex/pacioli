@@ -586,7 +586,12 @@ test('310 people: limits and the switch', async (t) => {
   t.equal((await ask('stop')).json.changed, false);
   t.equal((await ask('start', await limits())).status, 200);
   const menu = await send('GET', '/api/asking/switch', key);
-  t.deepEqual(menu.json, { success: true, stopped: null, unsettled: 0 });
+  t.deepEqual(menu.json, {
+    success: true,
+    stopped: null,
+    unsettled: 0,
+    answers: 0,
+  });
 
   // The switch and the limits in the file, changed by another program.
   for (const change of [{ perDay: 50 }, { asking: 1, acts: 999 }]) {

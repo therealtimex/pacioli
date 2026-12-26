@@ -503,6 +503,7 @@ test('310 page: what waits for the owner, and where an answer belongs', async (t
   t.match(s.whole(), /Answers that wait for you/);
   t.match(s.whole(), /It didn’t come from the address you approved/);
   t.match(s.whole(), /0900 000 777/, 'whole, so that the owner can judge');
+  t.equal(s.page.byTest('asking-answer-careful').length, 1);
   t.match(s.whole(), /From an address you haven’t approved/);
   t.match(s.whole(), /It came after the document was posted/);
   t.notOk(s.page.one('asking-answer-remove'), 'first it is put aside');

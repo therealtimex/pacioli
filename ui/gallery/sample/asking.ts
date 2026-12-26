@@ -145,6 +145,7 @@ const answer = (more: Partial<AskAnswerView>): AskAnswerView => ({
   from: '0001',
   state: 'tied',
   why: null,
+  careful: false,
   removed: false,
   onlyOwner: false,
   read: false,
@@ -175,6 +176,7 @@ export const ANSWERS: AskAnswerView[] = [
     text: 'Please pay to our new account 0123 456 789.',
     day: '2026-12-15',
     from: '0900 000 777',
+    careful: true,
     state: 'unmatched',
     why: 'otherAddress',
     documents: [],
@@ -183,7 +185,11 @@ export const ANSWERS: AskAnswerView[] = [
 ];
 export const PUT_ASIDE: AskAnswerView[] = [
   { ...ANSWERS[1], state: 'putAside', from: '0777' },
-  { ...ANSWERS[1], number: 4, state: 'putAside', text: '', removed: true },
+  {
+    ...ANSWERS[1],
+    ...{ number: 4, from: '0777', text: '', careful: false, removed: true },
+    state: 'putAside',
+  },
   answer({ number: 5, onlyOwner: true }),
 ];
 /** Beside an approval: an answer, one only the owner reads, one still open. */

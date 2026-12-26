@@ -123,6 +123,8 @@ export interface AskAnswerView {
   /** What it stands beside; of these, posted before it came. */
   documents: { schemaName: string; name: string }[];
   afterPosting: boolean;
+  /** A link or an account number may be in it. */
+  careful: boolean;
   changedInFile: boolean;
 }
 

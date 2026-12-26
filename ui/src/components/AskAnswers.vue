@@ -114,6 +114,12 @@ const removing = ref<number | null>(null);
             {{ a.text || t('answers.filesOnly') }}
           </p>
           <AnswerFiles :files="a.files" />
+          <Notice
+            v-if="a.careful"
+            level="attention"
+            data-test="asking-answer-careful"
+            >{{ t('answers.careful') }}</Notice
+          >
         </template>
         <Notice v-if="a.changedInFile" level="attention">{{
           t('answers.changedInFile')

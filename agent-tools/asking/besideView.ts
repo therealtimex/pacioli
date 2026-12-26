@@ -290,6 +290,7 @@ export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
         afterPosting: documents.some((d) =>
           cameAfterPosting(r, rows.get(keyOf(d)))
         ),
+        careful: needsCare(r.replyText),
         changedInFile: Boolean(r.unfit),
       };
     })

@@ -810,6 +810,13 @@ test('310 answers: the owner’s page has them all', async (t) => {
   ]);
   t.ok(of(1).afterPosting, 'its invoice was posted before');
   t.ok(of(1).read);
+  t.ok(of(1).careful, 'it has an account number');
+  const plain = answers.find((a: Any) => a.text === 'Đừng ghi vội.');
+  t.equal(plain.careful, false);
+  t.ok(
+    answers.some((a: Any) => a.careful && a.text.includes('0123 456 789')),
+    'an account number is pointed out to the owner too'
+  );
   t.equal(of(4).from, '0900 111 222', 'whole, while nobody has looked');
   t.equal(messages.find((m: Any) => m.number === 1).settledBy, 1);
   t.ok(messages.find((m: Any) => m.number === 1).noReminder);
