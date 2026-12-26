@@ -1109,7 +1109,29 @@ export default language({
     'vatReturn.cutWhy':
       'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
     'vatReturn.cutKept':
-      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy.',
+      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji.',
+    'vatReturn.invoicedLater':
+      'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} po odjęciu faktur korygujących ({names}). Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
+    'vatReturn.deliveredEarlier':
+      'Zafakturowane w tym okresie, a dostarczone lub wykonane przed nim: {count}, z VAT {vat} po odjęciu faktur korygujących ({names}). Ta deklaracja liczy je według daty faktury. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji: jeśli do wcześniejszej, trzeba go odjąć z tej.',
+    'vatReturn.notInvoiced':
+      'Dostarczone w tym okresie, a Pacioli nie znajduje faktury na część lub całość: {names}. Jeśli faktura na te towary jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
+    'vatReturn.invoicedLaterMany':
+      'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} po odjęciu faktur korygujących. Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
+    'vatReturn.deliveredEarlierMany':
+      'Zafakturowane w tym okresie, a dostarczone lub wykonane przed nim: {count}, z VAT {vat} po odjęciu faktur korygujących. Ta deklaracja liczy je według daty faktury. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji: jeśli do wcześniejszej, trzeba go odjąć z tej.',
+    'vatReturn.notInvoicedMany':
+      'Dostarczone w tym okresie (liczba wydań: {count}), a Pacioli nie znajduje faktury na część lub całość. Jeśli faktura na te towary jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
+    'vatReturn.acrossMore':
+      'i jeszcze {count}',
+    'vatReturn.acrossInvoiced':
+      'faktura {date}',
+    'vatReturn.acrossDelivered':
+      'dostawa {date}',
+    'vatReturn.acrossShow':
+      'Pokaż dokumenty ({count})',
+    'vatReturn.acrossHide':
+      'Ukryj dokumenty',
     'vatCutRow.showAll':
       'Pokaż wszystkie ({n})',
     'vatCutRow.fewer':
@@ -11444,6 +11466,8 @@ export default language({
       'Dokument {name} pominięto z powodu odrzucenia. Zapisy księgowe w pakiecie mogą należeć do siebie, więc nic z tego pakietu nie zostało zaksięgowane. Agent musi poprosić o pozostałe w nowym pakiecie.',
     'rejectedBefore.part.date':
       'data',
+    'rejectedBefore.part.invoiceDate':
+      'data na fakturze',
     'rejectedBefore.part.party':
       'klient lub dostawca',
     'rejectedBefore.part.items':
@@ -11452,6 +11476,8 @@ export default language({
       'kwoty na kontach',
     'rejectedBefore.label.date':
       'Data',
+    'rejectedBefore.label.invoiceDate':
+      'Data na fakturze',
     'rejectedBefore.label.party':
       'Klient lub dostawca',
     'rejectedBefore.label.items':
@@ -11460,6 +11486,8 @@ export default language({
       'Kwoty na kontach',
     'rejectedBefore.changed':
       'Zmieniono od tego czasu: {what}.',
+    'rejectedBefore.dateNew':
+      'Odrzucony wniosek nie podawał daty na fakturze, a ten podaje {date}.',
     'rejectedBefore.changedNot':
       'Od tego czasu data, klient lub dostawca, pozycje i kwoty się nie zmieniły.',
     'rejectedBefore.changedUnknown':

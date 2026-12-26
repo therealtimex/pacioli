@@ -970,7 +970,29 @@ export default language({
     'vatReturn.cutWhy':
       'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
     'vatReturn.cutKept':
-      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không.',
+      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai.',
+    'vatReturn.invoicedLater':
+      'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm ({names}). Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
+    'vatReturn.deliveredEarlier':
+      'Lập hóa đơn trong kỳ này nhưng đã giao hàng hoặc hoàn thành dịch vụ trước kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm ({names}). Tờ khai này tính theo ngày hóa đơn. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai: nếu khai ở tờ khai trước thì phải trừ khỏi tờ khai này.',
+    'vatReturn.notInvoiced':
+      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn cho một phần hoặc toàn bộ số hàng: {names}. Nếu đã lập hóa đơn cho phần hàng đó thì hóa đơn chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
+    'vatReturn.invoicedLaterMany':
+      'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm. Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
+    'vatReturn.deliveredEarlierMany':
+      'Lập hóa đơn trong kỳ này nhưng đã giao hàng hoặc hoàn thành dịch vụ trước kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm. Tờ khai này tính theo ngày hóa đơn. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai: nếu khai ở tờ khai trước thì phải trừ khỏi tờ khai này.',
+    'vatReturn.notInvoicedMany':
+      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn cho một phần hoặc toàn bộ số hàng: {count} phiếu xuất kho. Nếu đã lập hóa đơn cho phần hàng đó thì hóa đơn chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
+    'vatReturn.acrossMore':
+      'và {count} chứng từ khác',
+    'vatReturn.acrossInvoiced':
+      'lập hóa đơn {date}',
+    'vatReturn.acrossDelivered':
+      'giao hàng {date}',
+    'vatReturn.acrossShow':
+      'Xem chứng từ ({count})',
+    'vatReturn.acrossHide':
+      'Ẩn chứng từ',
     'vatCutRow.showAll':
       'Xem tất cả {n}',
     'vatCutRow.fewer':
@@ -10735,6 +10757,8 @@ export default language({
       '{name} bị để lại vì một lần từ chối. Các bút toán trong một lô có thể đi cùng nhau, nên không có gì của lô này được ghi sổ. Agent của bạn phải xin duyệt các chứng từ còn lại trong một lô mới.',
     'rejectedBefore.part.date':
       'ngày',
+    'rejectedBefore.part.invoiceDate':
+      'ngày lập hóa đơn',
     'rejectedBefore.part.party':
       'khách hàng hoặc nhà cung cấp',
     'rejectedBefore.part.items':
@@ -10743,6 +10767,8 @@ export default language({
       'số tiền trên tài khoản',
     'rejectedBefore.label.date':
       'Ngày',
+    'rejectedBefore.label.invoiceDate':
+      'Ngày lập hóa đơn',
     'rejectedBefore.label.party':
       'Khách hàng hoặc nhà cung cấp',
     'rejectedBefore.label.items':
@@ -10751,6 +10777,8 @@ export default language({
       'Số tiền trên tài khoản',
     'rejectedBefore.changed':
       'Đã thay đổi từ lần đó: {what}.',
+    'rejectedBefore.dateNew':
+      'Yêu cầu bị từ chối không ghi ngày lập hóa đơn; yêu cầu này ghi {date}.',
     'rejectedBefore.changedNot':
       'Từ lần đó, ngày, khách hàng hoặc nhà cung cấp, các dòng và số tiền vẫn như cũ.',
     'rejectedBefore.changedUnknown':

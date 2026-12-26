@@ -1008,7 +1008,29 @@ export default language({
     'vatReturn.cutWhy':
       'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
     'vatReturn.cutKept':
-      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery.',
+      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only.',
+    'vatReturn.invoicedLater':
+      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
+    'vatReturn.deliveredEarlier':
+      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT after credit notes ({names}). This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
+    'vatReturn.notInvoiced':
+      'Delivered in this period, and Pacioli finds no invoice for some or all of it: {names}. If there is one for those goods, it isn’t linked to the shipment, and its VAT is on the return for the invoice’s date. If there is none, their VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
+    'vatReturn.invoicedLaterMany':
+      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes. This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
+    'vatReturn.deliveredEarlierMany':
+      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT after credit notes. This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
+    'vatReturn.notInvoicedMany':
+      'Delivered in this period, and Pacioli finds no invoice for some or all of it: {count} shipments. If there is one for those goods, it isn’t linked to the shipment, and its VAT is on the return for the invoice’s date. If there is none, their VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
+    'vatReturn.acrossMore':
+      'and {count} more',
+    'vatReturn.acrossInvoiced':
+      'invoiced {date}',
+    'vatReturn.acrossDelivered':
+      'delivered {date}',
+    'vatReturn.acrossShow':
+      'Show documents ({count})',
+    'vatReturn.acrossHide':
+      'Hide documents',
     'vatCutRow.showAll':
       'Show all {n}',
     'vatCutRow.fewer':
@@ -10939,6 +10961,8 @@ export default language({
       '{name} is left out because of a rejection. The journal entries of a batch can belong together, so nothing of this batch was posted. Your agent must ask for the others in a new batch.',
     'rejectedBefore.part.date':
       'date',
+    'rejectedBefore.part.invoiceDate':
+      'date on the invoice',
     'rejectedBefore.part.party':
       'customer or supplier',
     'rejectedBefore.part.items':
@@ -10947,6 +10971,8 @@ export default language({
       'amounts on accounts',
     'rejectedBefore.label.date':
       'Date',
+    'rejectedBefore.label.invoiceDate':
+      'Date on the invoice',
     'rejectedBefore.label.party':
       'Customer or supplier',
     'rejectedBefore.label.items':
@@ -10955,6 +10981,8 @@ export default language({
       'Amounts on accounts',
     'rejectedBefore.changed':
       'Changed since then: {what}.',
+    'rejectedBefore.dateNew':
+      'The rejected request showed no date on the invoice; this one shows {date}.',
     'rejectedBefore.changedNot':
       'Since then, the date, customer or supplier, lines and amounts have stayed the same.',
     'rejectedBefore.changedUnknown':

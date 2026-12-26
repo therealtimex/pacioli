@@ -212,6 +212,36 @@ export interface VatReturnContractorChanges {
   message: string;
 }
 
+/** Issue 258: a sale delivered in one VAT period and invoiced in another. */
+export interface SaleAcross {
+  name: string;
+  party: string;
+  invoiceDate: string;
+  /** The last day some of it was delivered: in the period, or before it. */
+  delivered: string;
+  vat: string;
+}
+export interface SalesAcross {
+  count: number;
+  vat: string;
+  currency: string;
+  /** At most 50. */
+  sales: SaleAcross[];
+}
+export interface GoodsNotInvoiced {
+  count: number;
+  /** At most 50. */
+  shipments: { name: string; party: string; date: string }[];
+}
+/** What a VAT return asks about them; in none of its figures. */
+export interface SalesAcrossPeriods {
+  invoicedLater?: SalesAcross;
+  deliveredEarlier?: SalesAcross;
+  notInvoiced?: GoodsNotInvoiced;
+  /** For the agent, in English. */
+  message: string;
+}
+
 export interface VatReturn extends VatFctPart {
   /** Issues 289, 291: only when the period differs from earlier versions. */
   changes?: VatReturnChanges;
@@ -269,6 +299,8 @@ export interface VatReturn extends VatFctPart {
       ended: boolean;
     }[];
   };
+  /** Issue 258: sales of two periods, and goods without an invoice. */
+  salesAcross?: SalesAcrossPeriods;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
   notFilled: { ids: string[]; why: string }[];
   ledger: VatReturnLedgerTie;

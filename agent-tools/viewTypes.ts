@@ -860,6 +860,11 @@ export interface ChangedPostingView {
  */
 export interface ChangedSinceView {
   date?: { was: string; now: string };
+  /**
+   * Issue 258: the date printed on the invoice. `was` null: the rejected
+   * request showed none (there was none, or it was before v0.4.69).
+   */
+  invoiceDate?: { was: string | null; now: string | null };
   party?: { was: string | null; now: string | null };
   items?: { was: ChangedLineView[]; now: ChangedLineView[] };
   posting?: { was: ChangedPostingView[]; now: ChangedPostingView[] };
@@ -4857,4 +4862,33 @@ export interface BudgetApprovalFacts {
   officialBeside: string[];
   /** Its base was superseded since (the decide refuses an approve). */
   baseSuperseded: { base: string; by: string | null } | null;
+}
+
+/** Issue 258: a sale delivered in one VAT period and invoiced in another. */
+export interface SaleAcross {
+  name: string;
+  party: string;
+  invoiceDate: string;
+  /** The last day some of it was delivered: in the period, or before it. */
+  delivered: string;
+  vat: string;
+}
+export interface SalesAcross {
+  count: number;
+  vat: string;
+  currency: string;
+  /** At most 50. */
+  sales: SaleAcross[];
+}
+export interface GoodsNotInvoiced {
+  count: number;
+  /** At most 50. */
+  shipments: { name: string; party: string; date: string }[];
+}
+/** What a VAT return asks about them; in none of its figures. */
+export interface SalesAcrossPeriods {
+  invoicedLater?: SalesAcross;
+  deliveredEarlier?: SalesAcross;
+  notInvoiced?: GoodsNotInvoiced;
+  message: string;
 }

@@ -101,17 +101,31 @@ export function rejectedBeforeAbove(
 /* ---- issue 383: what changed since ---- */
 
 type Changed = Rejected['changed'];
-const PARTS = ['date', 'party', 'items', 'posting'] as const;
+const PARTS = ['date', 'invoiceDate', 'party', 'items', 'posting'] as const;
+
+/**
+ * Issue 258: the rejected request showed no date on the invoice. A request
+ * from before v0.4.69 never did, so whether the date changed isn't known.
+ */
+const isDateNew = (c: NonNullable<Changed>) =>
+  !!c.invoiceDate && !c.invoiceDate.was;
 
 /** "Changed since then: date, lines." */
 export function changedShort(c: Changed, t: Words['t']): string {
   if (!c) return t('rejectedBefore.changedUnknown');
-  const what = PARTS.filter((p) => c[p]).map((p) =>
-    t(`rejectedBefore.part.${p}`)
-  );
-  return what.length
-    ? t('rejectedBefore.changed', { what: what.join(', ') })
-    : t('rejectedBefore.changedNot');
+  const dateNew = isDateNew(c)
+    ? [t('rejectedBefore.dateNew', { date: day(c.invoiceDate?.now ?? '') })]
+    : [];
+  const what = PARTS.filter(
+    (p) => c[p] && !(p === 'invoiceDate' && dateNew.length)
+  ).map((p) => t(`rejectedBefore.part.${p}`));
+  if (!what.length && !dateNew.length) return t('rejectedBefore.changedNot');
+  return [
+    ...(what.length
+      ? [t('rejectedBefore.changed', { what: what.join(', ') })]
+      : []),
+    ...dateNew,
+  ].join(' ');
 }
 
 /** So many rows of each, before and now; the document itself has them all. */
@@ -138,6 +152,11 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
   const parts = (...all: (string | null)[]) => all.filter(Boolean).join(', ');
   const said = {
     date: c.date && { was: [day(c.date.was)], now: [day(c.date.now)] },
+    invoiceDate: c.invoiceDate &&
+      !isDateNew(c) && {
+        was: [day(c.invoiceDate.was ?? '')],
+        now: [c.invoiceDate.now ? day(c.invoiceDate.now) : none],
+      },
     party: c.party && {
       was: [c.party.was ?? none],
       now: [c.party.now ?? none],
