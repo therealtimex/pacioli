@@ -24,6 +24,7 @@
  * for that VAT all the same.
  */
 import type { Fyo } from 'fyo';
+import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { ModelNameEnum } from 'models/types';
 import { carLimitHistory } from './carLimitAnswers';
 import { carEntryNames, carLimitEntries } from './carLimitEntries';

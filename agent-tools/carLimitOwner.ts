@@ -441,7 +441,6 @@ export async function setCarLimit(
       cars,
       basis: basisOf(bill, documents, rate),
       amount: formatUnits(over),
-      filed: !!filed,
       ...placedIn(
         over,
         before?.counts ?? [],
@@ -449,6 +448,7 @@ export async function setCarLimit(
         input.period,
         await periodOf(fyo, today, p.kind)
       ),
+      filed: !!filed,
     };
   }
   if (JSON.stringify(before) === JSON.stringify(after))

@@ -59,7 +59,8 @@ test('issue 381: the calendar with tax to pay', async (t) => {
   const want = [-140, 50, 50, 50];
   let now = await credits(c);
   t.deepEqual(now.ofCalendar, want);
-  t.deepEqual(now.ofReturn, want, 'the return while it is unpaid');
+  // [22] from the books is lower by all VAT that is still unpaid.
+  t.deepEqual(now.ofReturn, [-140, 50, 0, 0]);
   t.ok(now.ties);
   await c.entry('2026-09-18', [
     ['33311', 100],
@@ -175,7 +176,10 @@ test('issue 381: the entry ready to be drafted', async (t) => {
   t.notOk(drafted.vatNotOnReturn, 'no note about a missing bill');
   t.notOk(drafted.vatNotDeducted);
   t.ok((await c.read('2026-08')).ret.carLimit[0].carLimitEntry, 'a draft yet');
-  await c.post('JournalEntry', drafted.document?.name ?? drafted.name);
+  const [{ name }] = (await c.fyo.db.getAllRaw('JournalEntry', {
+    fields: ['name'],
+  })) as { name: string }[];
+  await ((await c.fyo.doc.getDoc('JournalEntry', name)) as Any).submit();
   const { ret } = await c.read('2026-08');
   t.notOk(ret.carLimit[0].carLimitEntry, 'posted: none any more');
   t.equal(Number(ret.carLimit[0].toMove), 0);

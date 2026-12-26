@@ -140,6 +140,8 @@ test('issue 381: when the bill is no longer the one answered about', (t) => {
     lines: ['a', 'b'].map((line) => ({
       line,
       item: 'Ô tô',
+      account: '2111',
+      vatAccount: '1332',
       quantity: 1,
       tax: 'VAT-10-IN-TSCD',
       net: parseUnits('2000000000')!,

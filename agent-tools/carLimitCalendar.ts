@@ -26,7 +26,7 @@ import { answerHolds, PeriodCars, returnOf } from './carLimitReturn';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { AgentToolError } from './errors';
 import { ledgerDateToISO } from './money';
-import type { ToolContext } from './tool';
+import type { ToolContext } from './types';
 import { vatPeriod } from './tools/taxPeriod';
 import { getVatReturnTool } from './tools/vatReturn';
 
