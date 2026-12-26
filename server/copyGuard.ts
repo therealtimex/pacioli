@@ -22,6 +22,8 @@ const COPY = 'The mark itself.';
 const KEYS = 'Keys of this copy: they only set it apart.';
 const COMPANIES = 'Another company, or the list of them.';
 const ITSELF = 'It refuses by itself what a copy must not do.';
+const COMPARES =
+  'It keeps a comparison with the file, as compare_old_trial_balance does: that belongs in the books.';
 
 export interface InCopy {
   works: boolean;
@@ -68,6 +70,7 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/approvals/property-units': refused(FIGURES),
   'POST /api/approvals/purchase-payment-answer': refused(FIGURES),
   'POST /api/approvals/put-lines-back': refused(FIGURES),
+  'POST /api/approvals/old-books-again': refused(COMPARES),
   'POST /api/card-clearing/payout': refused(FIGURES),
   'POST /api/till/sessions': refused(FIGURES),
   'POST /api/till/sessions/:name/:what': refused(FIGURES),
