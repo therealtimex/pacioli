@@ -12,6 +12,7 @@ import {
   CAR_ANSWERED,
   CAR_ASKED,
   CAR_ENDED,
+  CAR_LATE,
   CAR_NOTE,
   CAR_NO_LIMIT,
   CAR_OWED,
@@ -230,6 +231,9 @@ test('issue 381 ui: after the answer', async (t) => {
     { bill: 'PINV-1031', period: '2026-08', cars: null },
     'taken back'
   );
+  t.notOk(/supplementary/.test(words(root)), 'its return is still to be filed');
+  ({ root } = await show(CAR_LATE));
+  t.match(words(root), /supplementary return/, 'filed: corrected');
   ({ root } = await show(CAR_NO_LIMIT));
   t.match(words(root), /All of the VAT/, 'no limit');
   ({ root } = await show(CAR_AGAIN));

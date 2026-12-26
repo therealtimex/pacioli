@@ -126,6 +126,8 @@ export interface VatReturnIssue {
   parties?: string[];
   inReturn?: string;
   on1331?: string;
+  /** Issue 381: this return was filed with the VAT that is off [25] now. */
+  filed?: true;
   /** Issue 381: the return an amount belongs in, and what [25] was. */
   period?: string;
   lines?: { id: string; before: string; now: string }[];

@@ -78,6 +78,9 @@ function words(b: CarLimitBill): string[] {
             period: name(c.enteredIn ?? c.period),
           })
     ),
+    ...(car.filed && car.counts.some((c) => c.line === '25')
+      ? [t('vatReturn.issue.carFiled')]
+      : []),
     ...(car.open !== null
       ? [
           t('carLimit.undecided', {

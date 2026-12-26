@@ -336,18 +336,29 @@ export function carLimitIssues(
   const said = (x: string) => money(parseUnits(x)!);
   const holding = read.bills.filter((b) => !b.askAgain && !b.ended);
   const applied = holding.filter((b) => parseUnits(b.off25)! > ZERO);
+  // Filed with the VAT, and its credit didn't cover it.
+  const late = applied.filter((b) => b.filed);
   if (applied.length)
     issues.push({
       code: 'CAR_LIMIT_APPLIED',
       documents: applied.map((b) => b.bill),
       amount: money(sumOf(applied.map((b) => b.off25))),
+      ...(late.length ? { filed: true } : {}),
       message: `[25] is ${money(
         sumOf(applied.map((b) => b.off25))
       )} lower than [24], by the owner's answer about the car on ${applied
         .map((b) => `${b.bill} (${said(b.off25)})`)
         .join(
           ', '
-        )}: only the VAT on the first 1.6 billion đồng of a passenger car with up to 9 seats can be deducted. Don't enter it in [37] too.`,
+        )}: only the VAT on the first 1.6 billion đồng of a passenger car with up to 9 seats can be deducted. Don't enter it in [37] too.${
+        late.length
+          ? ` The owner said that this return was filed with that VAT (${late
+              .map((b) => b.bill)
+              .join(
+                ', '
+              )}), so it needs a supplementary return: they ask their accountant, as more tax, or a smaller refund, comes out of it. Don't suggest one yourself.`
+          : ''
+      }`,
     });
   for (const b of holding) {
     for (const c of b.counts.filter((x) => x.line === '37')) {

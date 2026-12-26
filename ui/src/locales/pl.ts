@@ -3632,6 +3632,8 @@ export default language({
       'Deklarację za {period} złożono z {amount} VAT od samochodu, którego nie można odliczyć. Zapytaj księgowego, ile z tego należy do tamtej deklaracji, a ile do późniejszej, i wpisz to na tej stronie. Do tego czasu żadna kwota się nie zmienia.',
     'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
       'Faktura z samochodem, jej noty debetowe lub kurs w đồng zmieniły się po odpowiedzi właściciela, więc ta odpowiedź już się nie liczy. Przed złożeniem deklaracji właściciel odpowiada ponownie na tej stronie.',
+    'vatReturn.issue.carFiled':
+      'Według Twojej odpowiedzi ta deklaracja jest złożona, więc wymaga korekty. Zapytaj księgowego: wychodzi z niej wyższy podatek albo niższy zwrot.',
     'vatReturn.issue.was25':
       '[25] wynosiło {before} z tą odpowiedzią, a teraz wynosi {now}.',
     'vatReturn.issue.CAR_LIMIT_NOTE_ASK':

@@ -44,6 +44,23 @@ const abs = (x: Units) => (x < ZERO ? -x : x);
 const CENT = parseUnits('0.01')!;
 const ONE = parseUnits('1')!;
 
+/**
+ * Of books in another currency: the đồng for one of theirs, by this bill. Its
+ * rate in đồng is for its own currency, which can be đồng itself.
+ */
+export async function dongPerBook(
+  fyo: Fyo,
+  bill: string,
+  rate: string | undefined
+): Promise<Units> {
+  const [doc] = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['exchangeRate'],
+    filters: { name: bill },
+  })) as { exchangeRate: unknown }[];
+  const inBooks = u(doc?.exchangeRate ?? 1);
+  return inBooks > ZERO ? (u(rate ?? 1) * ONE) / inBooks : ZERO;
+}
+
 /** The entries of each bill that was ever answered about, by the bill. */
 export async function carLimitEntries(
   fyo: Fyo,
@@ -63,7 +80,8 @@ export async function carLimitEntries(
     if (!amounts.length) continue;
     const at = answered.get(a.bill) ?? { amounts: new Set(), rate: ONE };
     for (const x of amounts) at.amounts.add(x);
-    if (foreignBooks && a.basis.rate) at.rate = u(a.basis.rate.rate);
+    if (foreignBooks)
+      at.rate = await dongPerBook(fyo, a.bill, a.basis.rate?.rate);
     answered.set(a.bill, at);
   }
   if (!answered.size) return out;

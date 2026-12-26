@@ -10,6 +10,7 @@ import {
   CAR_ASKED,
   CAR_ENDED,
   CAR_IN_37,
+  CAR_LATE,
   CAR_NO_LIMIT,
   CAR_NOTE,
   CAR_OWED,
@@ -89,6 +90,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Answered: off [25]',
       render: section(CAR_ANSWERED),
+    },
+    {
+      id: 'late',
+      kind: 'other',
+      label: 'Filed, and more tax comes out of it: a supplementary return',
+      render: section(CAR_LATE),
     },
     {
       id: 'no-limit',

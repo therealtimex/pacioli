@@ -7,6 +7,7 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
+import { dongPerBook } from './carLimitEntries';
 import type { CarLimitOnBill, PeriodCars, Span } from './carLimitReturn';
 import { oversOf } from './carLimitReturn';
 import { formatUnits, parseUnits, Units, WHOLE, ZERO } from './decimal';
@@ -63,7 +64,9 @@ async function entryFor(
   const own = vatPeriod(b.period);
   const { documents, rateOf } = await read(own);
   const bill = documents.find((d) => d.document === b.bill && !d.isReturn);
-  const rate = foreignBooks ? u(rateOf(b.bill)?.rate) : null;
+  const rate = foreignBooks
+    ? await dongPerBook(fyo, b.bill, rateOf(b.bill)?.rate)
+    : null;
   if (rate !== null) {
     if (rate <= ZERO) return null;
     rest = (((rest * WHOLE) / rate + CENT / 2n) / CENT) * CENT;

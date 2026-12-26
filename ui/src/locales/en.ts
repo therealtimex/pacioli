@@ -3449,6 +3449,8 @@ export default language({
       'The return for {period} is filed with {amount} of VAT on a car that can’t be deducted. Ask your accountant how much of it belongs in that return and how much in a later one, and enter it on this page. No figure changes until then.',
     'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
       'A bill with a car, its debit notes or its rate in đồng changed after the owner’s answer, so the answer no longer counts. The owner answers again on this page before the return is filed.',
+    'vatReturn.issue.carFiled':
+      'You said that this return is filed, so it needs a supplementary return. Ask your accountant: more tax, or a smaller refund, comes out of it.',
     'vatReturn.issue.was25':
       '[25] was {before} with the answer and is {now} now.',
     'vatReturn.issue.CAR_LIMIT_NOTE_ASK':

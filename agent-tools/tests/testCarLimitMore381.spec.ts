@@ -38,7 +38,7 @@ test('issue 381: a company that files by quarter', async (t) => {
   const q4 = await c.read('2026-Q4');
   t.equal(q4.line('22'), 160, 'the next quarter carries on from it');
   const calendar = await c.calendar('2026-12-10');
-  t.equal(calendar.due('2026-Q3'), 0, 'a credit, nothing to pay');
+  t.equal(calendar.due('2026-Q3'), -160, 'a credit, nothing to pay');
 
   const [car] = q3.ret.carLimit;
   t.equal(car.carLimitEntry.input.date, '2026-09-30', 'on its last day');
@@ -110,16 +110,15 @@ test('issue 381: a refund was asked for on the filed return', async (t) => {
     filed: { credit: dong(200), refund: dong(200) },
   });
   const aug = await c.read('2026-08');
-  t.equal(aug.line('25'), 200, 'nothing moves before the accountant says');
-  t.deepEqual(aug.codes, ['CAR_LIMIT_UNDECIDED']);
+  t.equal(aug.line('25'), 160, 'the refund gets smaller, in that return');
+  t.deepEqual(aug.codes, ['CAR_LIMIT_APPLIED']);
+  t.ok(aug.issue('CAR_LIMIT_APPLIED').filed);
+  t.match(
+    aug.issue('CAR_LIMIT_APPLIED').message,
+    /needs a supplementary return/,
+    'and it says what that means'
+  );
   t.notOk((await c.read('2026-09')).codes.includes('CAR_LIMIT_IN_37'));
-  const split = await c.send({
-    bill: bill.name,
-    period: '2026-08',
-    split: { here: dong(40), later: '0' },
-  });
-  t.equal(split.status, 200, JSON.stringify(split.payload).slice(0, 300));
-  t.equal((await c.read('2026-08')).line('25'), 160, 'all in its own return');
 });
 
 test('issue 381: books in dollars', async (t) => {

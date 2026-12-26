@@ -44,6 +44,8 @@ export interface CarOnBill {
   }[];
   askAgain: boolean;
   ended: 'billGone' | 'takenBack' | null;
+  /** The bill's own return was filed when the owner answered. */
+  filed: boolean;
   notes: {
     documents: { note: string; net: string; vat: string }[];
     left: string[] | null;

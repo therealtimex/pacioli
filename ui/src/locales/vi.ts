@@ -3372,6 +3372,8 @@ export default language({
       'Tờ khai {period} đã nộp với {amount} thuế GTGT của ô tô không được khấu trừ. Hãy hỏi kế toán bao nhiêu thuộc tờ khai đó và bao nhiêu thuộc tờ khai sau, rồi nhập trên trang này. Trước khi có câu trả lời, không số nào thay đổi.',
     'vatReturn.issue.CAR_LIMIT_ASK_AGAIN':
       'Hóa đơn có ô tô, giấy báo nợ hoặc tỷ giá ra đồng của hóa đơn đã thay đổi sau câu trả lời của chủ doanh nghiệp, nên câu trả lời đó không còn được tính. Chủ doanh nghiệp cần trả lời lại trên trang này trước khi nộp tờ khai.',
+    'vatReturn.issue.carFiled':
+      'Bạn đã trả lời là tờ khai này đã nộp, nên cần khai bổ sung. Hãy hỏi kế toán: số thuế phải nộp tăng hoặc số thuế đề nghị hoàn giảm.',
     'vatReturn.issue.was25':
       '[25] là {before} khi có câu trả lời, nay là {now}.',
     'vatReturn.issue.CAR_LIMIT_NOTE_ASK':

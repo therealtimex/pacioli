@@ -51,6 +51,7 @@ const answered: CarOnBill = {
   ],
   askAgain: false,
   ended: null,
+  filed: false,
   notes: null,
   answeredBy: 'Sample Owner',
   answeredAt: '2026-09-02T03:00:00.000Z',
@@ -83,6 +84,12 @@ export const CAR_SEVERAL = page({
 });
 export const CAR_ENDED = page({ ...bill, ended: true, later: LATER });
 export const CAR_ANSWERED = page({ ...bill, car: answered });
+/** Filed with VAT to pay: more is due for its own month. */
+export const CAR_LATE = page({
+  ...bill,
+  ended: true,
+  car: { ...answered, filed: true },
+});
 export const CAR_NO_LIMIT = page({
   ...bill,
   car: {

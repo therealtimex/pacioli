@@ -218,6 +218,8 @@ function issueWords(i: VatReturnIssue) {
           })
         )
         .join(' ')}`;
+    if (i.code === 'CAR_LIMIT_APPLIED' && i.filed)
+      return `${words} ${t('vatReturn.issue.carFiled')}`;
     if (i.code === 'CAR_LIMIT_ASK_AGAIN' && i.lines?.length)
       return `${words} ${t('vatReturn.issue.was25', {
         before: amt(i.lines[0].before, props.ret.currency),
