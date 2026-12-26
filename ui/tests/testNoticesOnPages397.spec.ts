@@ -145,6 +145,7 @@ const VAT_RETURN: Record<string, Said> = {
   reducedRate: [SHEET, "t('vatReturn.secondaryWhy'"],
   'reducedRate.note': [SHEET, "t('vatReturn.secondaryWhy'"],
   vatCut: [SHEET, '<VatCutInvoices'],
+  salesAcross: [SHEET, '<SalesAcrossPeriods'],
   'vatCut.note': [SHEET, '<VatCutInvoices'],
   ownTemplates: 'sales that are counted; the lists name each template',
   changes: [SHEET, '<VatReturnChanges'],
@@ -375,6 +376,24 @@ const mocks = (answers: Record<string, unknown>) => ({
 const sheet = (ret: VatReturn) =>
   mountPage(path.join(ROOT, SHEET), { props: { ret }, mocks: mocks({}) });
 
+/** Issue 258: of two periods. Made up. */
+const SOLD = {
+  count: 22,
+  vat: '900000.00',
+  currency: 'VND',
+  sales: Array.from({ length: 21 }, (_, i) => ({
+    name: `SINV-${i + 1}`,
+    party: 'Sample party',
+    invoiceDate: '2027-01-05',
+    delivered: '2026-12-30',
+    vat: '40000.00',
+  })),
+};
+const LEFT = {
+  count: 1,
+  shipments: [{ name: 'SHPM-7', party: 'Sample party', date: '2026-12-31' }],
+};
+
 /** Of [24]'s 5,000,000 in the sample. */
 const PAID = '2000000.00';
 const CUT = {
@@ -453,6 +472,9 @@ test('397: the paper and the file say how many notices the page has', async (t) 
   const more: [string, Partial<VatReturn>][] = [
     ['fctInput', { indicators: VAT_RETURN_CONTRACTORS_PAID.indicators }],
     ['vatCut', { vatCut: CUT }],
+    ['invoicedLater', { salesAcross: { invoicedLater: SOLD } as Any }],
+    ['deliveredEarlier', { salesAcross: { deliveredEarlier: SOLD } as Any }],
+    ['notInvoiced', { salesAcross: { notInvoiced: LEFT } as Any }],
     ['changes', { changes: {} as Any }],
     ['contractorChanges', { contractorChanges: {} as Any }],
     [
@@ -484,9 +506,17 @@ test('397: the paper and the file say how many notices the page has', async (t) 
   );
   const all: VatReturn = Object.assign(
     { ...none },
-    ...more.map(([, part]) => part)
+    ...more.map(([, part]) => part),
+    {
+      salesAcross: {
+        invoicedLater: SOLD,
+        deliveredEarlier: SOLD,
+        notInvoiced: LEFT,
+        message: '',
+      },
+    }
   );
-  const count = said('en', 'vatReturn.noticeCount', { count: '8' });
+  const count = said('en', 'vatReturn.noticeCount', { count: '11' });
   t.deepEqual(
     n.fileNotices(all, words, amt),
     [count, said('en', 'vatReturn.fctPaid', { amount: amt(PAID, 'VND') })],
@@ -522,6 +552,78 @@ test('397: the paper and the file say how many notices the page has', async (t) 
   const bare = await sheet(none);
   t.equal(bare.one('vat-return-notice-count'), null, 'none: no line');
   bare.unmount();
+  t.end();
+});
+
+test('258: sales of two periods are named on the return, printed too', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signIn(lang);
+    const { amt, day } = await import('../src/lib/format');
+    const names = (rows: { name: string; date: string }[]) =>
+      rows.map((r) => `${r.name} (${day(r.date)})`).join(', ');
+    const sold = {
+      count: '22',
+      vat: amt(SOLD.vat, 'VND'),
+      names: `${names(
+        SOLD.sales
+          .slice(0, 20)
+          .map((s) => ({ name: s.name, date: s.invoiceDate }))
+      )} ${said(lang, 'vatReturn.acrossMore', { count: '2' })}`,
+    };
+    const p = await sheet({
+      ...VAT_RETURN_OCTOBER,
+      vatCut: undefined,
+      salesAcross: {
+        invoicedLater: SOLD,
+        deliveredEarlier: SOLD,
+        notInvoiced: LEFT,
+        message: 'for the agent',
+      },
+    });
+    for (const [key, vars] of [
+      ['invoicedLater', sold],
+      ['deliveredEarlier', sold],
+      ['notInvoiced', { names: names(LEFT.shipments) }],
+    ] as const) {
+      const notice = p.one(`vat-return-${key}`);
+      t.ok(
+        flat(notice).includes(
+          said(lang, `vatReturn.${key}`, vars).replace(/\s+/g, ' ')
+        ),
+        `${lang}: ${key}: ${flat(notice).slice(0, 90)}`
+      );
+      t.notOk(
+        allNodes(p.root).some(
+          (n) =>
+            String(n.props.class ?? '').includes('vat-return-no-print') &&
+            allNodes(n).includes(notice!)
+        ),
+        `${lang}: ${key}: printed too`
+      );
+    }
+    t.notOk(flat(p.root).includes('for the agent'), `${lang}: its own words`);
+    p.unmount();
+  }
+  signIn();
+  const kept = (name: string) => ({
+    ...CUT.invoices[0],
+    schemaName: 'SalesInvoice',
+    name,
+    ended: false,
+  });
+  const p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    salesAcross: { deliveredEarlier: SOLD, message: '' },
+    vatCut: { invoices: [...CUT.invoices, kept('SINV-1'), kept('SINV-99')] },
+  });
+  t.match(flat(p.one('vat-return-cut-ended')), /PINV-1/);
+  t.match(flat(p.one('vat-return-cut-kept')), /SINV-99/);
+  t.doesNotMatch(
+    flat(p.one('vat-return-cut-kept')),
+    /SINV-1,/,
+    'a sale the notice names isn’t asked about twice'
+  );
+  p.unmount();
   t.end();
 });
 

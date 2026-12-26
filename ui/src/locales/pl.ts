@@ -1104,7 +1104,15 @@ export default language({
     'vatReturn.cutWhy':
       'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
     'vatReturn.cutKept':
-      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy.',
+      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji.',
+    'vatReturn.invoicedLater':
+      'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} ({names}). Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
+    'vatReturn.deliveredEarlier':
+      'Zafakturowane w tym okresie, a dostarczone lub wykonane przed nim: {count}, z VAT {vat} ({names}). Ta deklaracja liczy je według daty faktury. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji: jeśli do wcześniejszej, trzeba go odjąć z tej.',
+    'vatReturn.notInvoiced':
+      'Dostarczone w tym okresie i jeszcze niezafakturowane: {names}. Ich VAT nie jest w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim je zafakturujesz i zanim złożysz deklarację.',
+    'vatReturn.acrossMore':
+      'i jeszcze {count}',
     'vatCutRow.showAll':
       'Pokaż wszystkie ({n})',
     'vatCutRow.fewer':

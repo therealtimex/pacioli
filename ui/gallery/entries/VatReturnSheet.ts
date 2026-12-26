@@ -41,6 +41,15 @@ const LONG_RETURN: VatReturn = {
   ],
 };
 
+const across = (name: string, invoiceDate: string, vat: string) => ({
+  count: 1,
+  vat,
+  currency: 'VND',
+  sales: [
+    { name, party: 'Khách Mẫu B', invoiceDate, delivered: '2026-10-30', vat },
+  ],
+});
+
 export default defineEntry({
   id: 'vat-return-sheet',
   title: 'VAT return 01/GTGT',
@@ -293,6 +302,27 @@ export default defineEntry({
                 ended: false,
               },
             ],
+          },
+        }),
+    },
+    {
+      id: 'across-periods',
+      kind: 'other',
+      label:
+        'Sales delivered in one period and invoiced in another, and goods without an invoice (issue 258)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          salesAcross: {
+            invoicedLater: across('SINV-1071', '2026-11-03', '1250000.00'),
+            deliveredEarlier: across('SINV-1044', '2026-10-02', '400000.00'),
+            notInvoiced: {
+              count: 1,
+              shipments: [
+                { name: 'SHPM-1019', party: 'Khách Mẫu B', date: '2026-10-30' },
+              ],
+            },
+            message: '',
           },
         }),
     },

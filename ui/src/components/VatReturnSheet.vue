@@ -30,11 +30,16 @@ import {
 } from '../lib/vatReturn';
 import { periodName } from '../lib/carLimit';
 import { vatFctShown } from '../lib/fctChoices';
-import { contractorsVat, noticeCountWords } from '../lib/vatReturnNotices';
+import {
+  contractorsVat,
+  noticeCountWords,
+  vatCutLeft,
+} from '../lib/vatReturnNotices';
 import { monthOf } from '../lib/foundation';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
+import SalesAcrossPeriods from './SalesAcrossPeriods.vue';
 import TaxDueLine from './TaxDueLine.vue';
 import Notice from './ui/Notice.vue';
 import VatCutInvoices from './VatCutInvoices.vue';
@@ -342,6 +347,9 @@ onBeforeUnmount(() => {
       class="vat-return-no-print"
     />
 
+    <!-- Issue 258: asked before the figures, which it doesn't change. -->
+    <SalesAcrossPeriods v-if="ret.salesAcross" :across="ret.salesAcross" />
+
     <!-- Issue 397: printed too, as it is about a figure on the form. -->
     <Notice v-if="fctVat" level="attention" data-test="vat-return-fct-paid">{{
       t('vatReturn.fctPaid', { amount: amt(fctVat, ret.currency) })
@@ -439,7 +447,7 @@ onBeforeUnmount(() => {
       </p>
     </section>
 
-    <VatCutInvoices v-if="ret.vatCut" :invoices="ret.vatCut.invoices" />
+    <VatCutInvoices v-if="ret.vatCut" :invoices="vatCutLeft(ret)" />
 
     <section
       v-if="ret.notFilled.length"

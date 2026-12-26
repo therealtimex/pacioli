@@ -1003,7 +1003,15 @@ export default language({
     'vatReturn.cutWhy':
       'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
     'vatReturn.cutKept':
-      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery.',
+      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only.',
+    'vatReturn.invoicedLater':
+      'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
+    'vatReturn.deliveredEarlier':
+      'Invoiced in this period and delivered or completed before it: {count}, with {vat} of VAT ({names}). This return counts them by their invoice date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only: if it goes on the earlier one, it has to come off this one.',
+    'vatReturn.notInvoiced':
+      'Delivered in this period and not invoiced yet: {names}. Their VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
+    'vatReturn.acrossMore':
+      'and {count} more',
     'vatCutRow.showAll':
       'Show all {n}',
     'vatCutRow.fewer':

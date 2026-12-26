@@ -19,6 +19,19 @@ export function contractorsVat(r: VatReturn): string | null {
 }
 
 /**
+ * The 8 % invoices to check, without the sales kept at 8 % that the notice on
+ * sales delivered in an earlier period names already.
+ */
+export function vatCutLeft(r: VatReturn) {
+  const named = new Set(
+    (r.salesAcross?.deliveredEarlier?.sales ?? []).map((s) => s.name)
+  );
+  return (r.vatCut?.invoices ?? []).filter(
+    (i) => i.ended || i.schemaName !== 'SalesInvoice' || !named.has(i.name)
+  );
+}
+
+/**
  * What the page asks the reader to look at, by its part of the answer. Not
  * counted: the preview sentence and what the books don't tell (every return
  * has them), and the lines from a secondary source, which the file marks.
@@ -29,7 +42,10 @@ export function vatReturnNotices(r: VatReturn): string[] {
   return [
     ...r.issues.map((i) => i.code),
     ...(contractorsVat(r) ? ['fctInput'] : []),
-    ...(r.vatCut?.invoices.length ? ['vatCut'] : []),
+    ...(vatCutLeft(r).length ? ['vatCut'] : []),
+    ...(r.salesAcross?.invoicedLater ? ['invoicedLater'] : []),
+    ...(r.salesAcross?.deliveredEarlier ? ['deliveredEarlier'] : []),
+    ...(r.salesAcross?.notInvoiced ? ['notInvoiced'] : []),
     ...(r.changes ? ['changes'] : []),
     ...(r.contractorChanges ? ['contractorChanges'] : []),
     ...(hasNotByBank(r.notByBank) ? ['notByBank'] : []),

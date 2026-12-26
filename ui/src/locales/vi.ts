@@ -965,7 +965,15 @@ export default language({
     'vatReturn.cutWhy':
       'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
     'vatReturn.cutKept':
-      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không.',
+      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai.',
+    'vatReturn.invoicedLater':
+      'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} ({names}). Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
+    'vatReturn.deliveredEarlier':
+      'Lập hóa đơn trong kỳ này nhưng đã giao hàng hoặc hoàn thành dịch vụ trước kỳ: {count} hóa đơn, thuế GTGT {vat} ({names}). Tờ khai này tính theo ngày hóa đơn. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai: nếu khai ở tờ khai trước thì phải trừ khỏi tờ khai này.',
+    'vatReturn.notInvoiced':
+      'Đã giao hàng trong kỳ này nhưng chưa lập hóa đơn: {names}. Chưa có tờ khai nào có thuế GTGT của số hàng này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
+    'vatReturn.acrossMore':
+      'và {count} chứng từ khác',
     'vatCutRow.showAll':
       'Xem tất cả {n}',
     'vatCutRow.fewer':
