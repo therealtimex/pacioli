@@ -213,10 +213,15 @@ export async function receiptEvents(
         });
 
   const least = 10 ** -decimalsOf(fyo);
-  /** Issue 404: what a return's own entry moved to goods gone, still to tell. */
-  const rests = new Map<string, { value: number; from: string }>();
+  /** Issue 404: returns with a stock entry of their own, by goods and place. */
+  const rests = new Map<
+    string,
+    { value: number; from: string; lines: number; part: number; units: number }
+  >();
   const restKey = (e: ValuedEntry) =>
-    [e.referenceName, e.item, e.location, e.batch].join('\u0000');
+    [e.referenceType, e.referenceName, e.item, e.location, e.batch].join(
+      '\u0000'
+    );
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
   for (const e of all) {
     const mark = isAverageRest(e.lots) ? e.lots![0].average : undefined;
@@ -229,21 +234,25 @@ export async function receiptEvents(
             costCenter: mark.costCenter ?? null,
             project: mark.project ?? null,
           });
-    rests.set(restKey(e), { value: e.value.float, from });
+    const lines = entries.filter((x) => restKey(x) === restKey(e)).length;
+    const none = { part: 0, units: 0 };
+    rests.set(restKey(e), { value: e.value.float, from, lines, ...none });
   }
-  /** Of `noted` units that `e` sends back: whose part that entry has. */
-  const restOf = (e: ValuedEntry, noted: number, billed: number) => {
+  /** At the return's last line: what its own entry settles (billParts.ts). */
+  const settledAt = (e: ValuedEntry, noted: number, billed: number) => {
     const its = rests.get(restKey(e));
+    if (!its) return undefined;
     const prices = came.get(`${e.item}\u0000${e.batch}`) ?? [];
-    if (!its || !(noted > 0) || prices.length !== 1) return undefined;
-    // Each went back at its price and a whole unit's part of the bill.
-    const part =
-      (-e.value.float + prices[0].price * e.quantity) / (noted + billed);
-    const units = Math.abs(part) < least ? 0 : round(its.value / part);
-    if (!(units > 0)) return undefined;
-    const taken = Math.min(units, noted);
-    its.value -= taken * part;
-    return { units: taken, from: its.from };
+    // They went back at their price, these with a whole unit's part of a bill.
+    if (prices.length === 1)
+      its.part += -e.value.float + prices[0].price * e.quantity;
+    its.units += noted + billed;
+    if (--its.lines) return undefined;
+    const each = its.units > 0 ? its.part / its.units : 0;
+    // The other way round it is for the price: how much is a bill's isn't told.
+    const units =
+      Math.abs(each) < least ? 0 : Math.max(0, round(its.value / each));
+    return { units, from: its.from };
   };
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();
@@ -517,14 +526,14 @@ export async function receiptEvents(
         };
         const old = !marked;
         const of = e.referenceName;
-        const rest = price === undefined ? restOf(e, noted, billed) : undefined;
+        const settled =
+          price === undefined ? settledAt(e, noted, billed) : undefined;
         tell(key, {
           kind: 'billedBack',
           units: noted,
           noted: true,
           ...(price === undefined ? {} : { byLine: true, linePrice: price }),
           ...(its ? { at: its } : {}),
-          ...(rest ? { rest } : {}),
           ...from,
         });
         tell(key, {
@@ -548,6 +557,7 @@ export async function receiptEvents(
             ? { at: withoutThose(ofBilled, [...(its ?? []), ...ofNever]) }
             : {}),
           ...from,
+          ...(settled ? { settled } : {}),
         });
         add(held, id(own), e.quantity);
         add(open, key, -never);

@@ -14,6 +14,8 @@ import { day, goods, VAT } from './vatGoods287';
 
 interface Case {
   billed: number;
+  /** Of them, those that the debit note takes off; else all. */
+  noted?: number;
   sold?: number;
   issued?: number;
   /** Brought back by the customer. */
@@ -21,6 +23,10 @@ interface Case {
   returned: number;
   /** Units of another delivery, never billed, in before the return. */
   others?: number;
+  /** The same before the first: units, price, and how many are sold first. */
+  first?: [units: number, price: number, sold?: number];
+  /** The return in lines, of these units. */
+  lines?: number[];
   /** The return as 0.4.67 posted it: without an entry of its own. */
   old?: true;
   /** 1561, 3389, and the goods sold and issued, with VAT. */
@@ -48,6 +54,56 @@ const CASES: Record<string, Case> = {
     ...{ billed: 1, sold: 12, back: 1, returned: 1, others: 20 },
     want: [2000000, -2000000, 1210000, 0],
   },
+  // The row takes 40,417 out of the stock: 50,000 of price less 9,583 of VAT.
+  'beside dearer goods, all gone': {
+    ...{ first: [12, 200000], billed: 1, sold: 23, returned: 1 },
+    want: [0, -2400000, 3610000, 0],
+  },
+  'back in two lines': {
+    ...{ billed: 6, sold: 8, back: 1, returned: 5, lines: [2, 3] },
+    want: [0, 0, 770000, 0],
+    less: [0, 0, 630000, 0],
+  },
+  // 2 stay, at the cheapest price: the entry has a part of what was short.
+  'some stay': {
+    ...{ billed: 2, sold: 8, returned: 2 },
+    want: [220000, 0, 880000, 0],
+    less: [180000, 0, 720000, 0],
+  },
+  'some stay, back in two lines': {
+    ...{ billed: 2, sold: 8, returned: 2, lines: [1, 1] },
+    want: [220000, 0, 880000, 0],
+    less: [180000, 0, 720000, 0],
+  },
+  'some sold, some issued': {
+    ...{ billed: 6, sold: 4, issued: 4, returned: 4 },
+    want: [0, 0, 440000, 440000],
+    less: [0, 0, 360000, 360000],
+  },
+  'some sold, some issued, with a part of the bill left': {
+    ...{ billed: 6, noted: 4, sold: 4, issued: 4, returned: 4 },
+    want: [0, 0, 440000, 440000],
+  },
+  // The sold ones had less of the VAT than the stock was short of.
+  'some sold, some issued, all of the bill off': {
+    ...{ billed: 4, sold: 4, issued: 4, returned: 4 },
+    want: [0, 0, 426666, 453334],
+  },
+  // The entry is for the price as well: 16,667, of which 13,333 are VAT.
+  'some stay, beside cheaper goods': {
+    ...{ first: [12, 50000], billed: 2, sold: 20, returned: 2 },
+    want: [120000, -600000, 1580000, 0],
+  },
+  // It has 4,000 of the 13,333 that are short, for both lines together.
+  'some stay, a small entry, two lines': {
+    ...{ first: [8, 70000], billed: 2, sold: 16, returned: 2, lines: [1, 1] },
+    want: [169333, -560000, 1490667, 0],
+  },
+  // Its own goods were only issued; the cost of goods sold is the others'.
+  'issued, others sold': {
+    ...{ first: [5, 100000, 5], billed: 6, issued: 8, returned: 4 },
+    want: [0, -500000, 491765, 888235],
+  },
   'beside other goods, posted before': {
     ...{ billed: 1, sold: 12, back: 1, returned: 1, others: 20, old: true },
     want: [1990833, -1990833, 1210000, 0],
@@ -62,6 +118,11 @@ for (const [what, x] of Object.entries(CASES))
       const g = (await goods('MovingAverage', kind)) as Any;
       const a = await g.item();
       const more = kind === 'tt133' ? { itemDiscountPercent: 10 } : {};
+      if (x.first)
+        await g.receive(
+          [{ item: a, quantity: x.first[0], rate: x.first[1] }],
+          '2026-11-30'
+        );
       const receipt = await g.receive(
         [{ item: a, quantity: 12, rate: 100000 }],
         '2026-12-01'
@@ -83,6 +144,7 @@ for (const [what, x] of Object.entries(CASES))
           ]
         );
       const first = await bill(x.billed, '2026-12-02');
+      if (x.first?.[2]) await g.ship(a, '2026-12-02', x.first[2]);
       if (x.sold) {
         const sale = await g.ship(a, '2026-12-03', x.sold);
         if (x.back)
@@ -98,7 +160,7 @@ for (const [what, x] of Object.entries(CASES))
           );
       }
       if (x.issued) await g.issue(a, '2026-12-03', x.issued);
-      await g.noteOf(first, '2026-12-05', { [a]: x.billed });
+      await g.noteOf(first, '2026-12-05', { [a]: x.noted ?? x.billed });
       if (x.others)
         await g.receive(
           [{ item: a, quantity: x.others, rate: 100000 }],
@@ -107,11 +169,27 @@ for (const [what, x] of Object.entries(CASES))
       const { of } = AverageRests;
       if (x.old) AverageRests.of = () => Promise.resolve(null);
       try {
-        await g.sendBack(receipt, a, '2026-12-06', x.returned);
+        if (x.lines)
+          await g.post(
+            'PurchaseReceipt',
+            {
+              party: 'NCC',
+              date: day('2026-12-06'),
+              returnAgainst: receipt.name,
+            },
+            x.lines.map((n) => ({
+              ...{ item: a, location: g.location, rate: 100000 },
+              quantity: -n,
+            }))
+          );
+        else await g.sendBack(receipt, a, '2026-12-06', x.returned);
       } finally {
         AverageRests.of = of;
       }
-      await bill(12 - x.returned, '2026-12-08');
+      await bill(
+        12 - x.returned - x.billed + (x.noted ?? x.billed),
+        '2026-12-08'
+      );
       const names = ['1561', '3389', '632', '6422'];
       const has = await g.balances(...names);
       t.deepEqual(
