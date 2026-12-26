@@ -1,0 +1,68 @@
+/**
+ * Issue 381: the account a purchase line posts to, on "New purchase invoice"
+ * of a company in Vietnam: its item's, or a fixed asset account. The server
+ * holds the rule (agent-tools/lineAccount.ts); this offers what it takes.
+ */
+import { isVietnam } from './vatReturn';
+
+const FIXED_ASSETS = ['211', '212', '213', '217', '241'];
+
+export interface AccountRow {
+  name: string;
+  rootType: string;
+  parentAccount: string | null;
+}
+
+/** Whether an account is numbered with one of `codes`, or under one. */
+export function isUnder(
+  accounts: readonly AccountRow[],
+  name: string,
+  codes: readonly string[]
+): boolean {
+  const seen = new Set<string>();
+  let at = accounts.find((a) => a.name === name);
+  while (at && !seen.has(at.name)) {
+    const { name: own, parentAccount } = at;
+    if (codes.some((c) => own.startsWith(c))) return true;
+    seen.add(own);
+    at = accounts.find((a) => a.name === parentAccount);
+  }
+  return false;
+}
+
+/** The fixed asset accounts a line can post to, by number; none elsewhere. */
+export function fixedAssetChoices(
+  accounts: readonly AccountRow[],
+  country: string | null | undefined
+): string[] {
+  if (!isVietnam(country)) return [];
+  const groups = new Set(accounts.map((a) => a.parentAccount));
+  return accounts
+    .filter(
+      (a) =>
+        a.rootType === 'Asset' &&
+        !groups.has(a.name) &&
+        isUnder(accounts, a.name, FIXED_ASSETS)
+    )
+    .map((a) => a.name)
+    .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+}
+
+/** What to say under a line on a fixed asset account: keys and params. */
+export function fixedAssetHints(
+  accounts: readonly AccountRow[],
+  line: { account?: string; tax: string },
+  taxes: readonly string[]
+): { key: string; params?: Record<string, string> }[] {
+  if (!line.account) return [];
+  const onAssets = `${line.tax}-TSCD`;
+  return [
+    { key: 'draft.lineAccount.asset' },
+    ...(isUnder(accounts, line.account, ['212', '2112'])
+      ? [{ key: 'draft.lineAccount.leased' }]
+      : []),
+    ...(line.tax && taxes.includes(onAssets)
+      ? [{ key: 'draft.lineAccount.tax', params: { tax: onAssets } }]
+      : []),
+  ];
+}

@@ -63,6 +63,7 @@ import {
   restrictionOptions,
 } from '../lib/restrictions';
 import { isVietnam, taxesForSide } from '../lib/vatReturn';
+import { fixedAssetChoices, fixedAssetHints } from '../lib/lineAccount';
 import { isSingapore, sgGstLabel } from '../lib/sgGst';
 
 const props = defineProps<{ side: InvoiceSide }>();
@@ -111,6 +112,17 @@ const taxes = computed(() =>
 const taxLabel = (name: string) =>
   isSingapore(session.companyView?.country) ? sgGstLabel(name, t) : name;
 const subtotal = computed(() => invoiceSubtotal(form.value));
+/** Issue 381: what a bill's line can post to instead of its item's account. */
+const accounts = computed(() => session.companyView?.accounts ?? []);
+const assetAccounts = computed(() =>
+  props.side === 'purchase'
+    ? fixedAssetChoices(accounts.value, session.companyView?.country)
+    : []
+);
+const hintsOf = (l: { account?: string; tax: string }) =>
+  fixedAssetHints(accounts.value, l, taxes.value)
+    .map((h) => t(h.key, h.params))
+    .join(' ');
 // Issue 238 (lead Q3): the supplier's bill number on a bill, not in Vietnam
 // (shown once the company's country is known).
 const billNumberShown = computed(() =>
@@ -184,6 +196,7 @@ const LINE_FIELDS = [
   'rate',
   'tax',
   'description',
+  'account',
   'costCenter',
   'project',
   'donorRestriction',
@@ -639,6 +652,40 @@ const { back } = useBackLink(() => ({
                 maxlength="2000"
                 data-test="inv-desc"
               />
+            </div>
+            <!-- Issue 381: a fixed asset's bill, in Vietnam. -->
+            <div
+              v-if="assetAccounts.length"
+              class="space-y-1 draft-line-span"
+              :data-field="`items[${i}].account`"
+            >
+              <Label :for="`inv-line-account-${i}`">{{
+                t('draft.lineAccount')
+              }}</Label>
+              <Select
+                :id="`inv-line-account-${i}`"
+                :model-value="l.account ?? ''"
+                class="w-full"
+                :aria-invalid="Boolean(issueAt(`items[${i}].account`))"
+                :aria-describedby="`inv-line-account-${i}-help`"
+                data-test="inv-line-account"
+                @update:model-value="l.account = $event"
+              >
+                <option value="">{{ t('draft.lineAccount.item') }}</option>
+                <option v-for="a in assetAccounts" :key="a" :value="a">
+                  {{ a }}
+                </option>
+              </Select>
+              <FieldError
+                v-if="issueAt(`items[${i}].account`)"
+                :field="`items[${i}].account`"
+                >{{ issueText(issueAt(`items[${i}].account`)) }}</FieldError
+              >
+              <HelpText
+                :id="`inv-line-account-${i}-help`"
+                data-test="inv-line-account-help"
+                >{{ hintsOf(l) || t('draft.lineAccount.help') }}</HelpText
+              >
             </div>
             <LineDimensionPicker
               v-model:cost-center="l.costCenter"

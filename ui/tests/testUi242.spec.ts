@@ -207,6 +207,62 @@ test('issue 242 1: the lib: both or neither; sent trimmed, on a purchase only, w
   t.end();
 });
 
+test('issue 381: a purchase line posts to its item’s account or a fixed asset’s, in Vietnam', async (t) => {
+  const account = (name: string, parentAccount: string | null) => ({
+    name,
+    parentAccount,
+    rootType: 'Asset',
+    accountType: null,
+  });
+  const car = '2111 - TSCĐ hữu hình';
+  for (const [country, side, shown] of [
+    ['Vietnam', 'purchase', 1],
+    ['Vietnam', 'sales', 0],
+    ['Singapore', 'purchase', 0],
+  ] as const) {
+    asOwner('en', country);
+    Object.assign(ses().session.companyView as Any, {
+      accounts: [account('211 - TSCĐ', null), account(car, '211 - TSCĐ')],
+      taxTemplates: [{ name: 'VAT-10-IN' }, { name: 'VAT-10-IN-TSCD' }],
+    });
+    const p = await page(side);
+    try {
+      await settle(6);
+      t.equal(p.byTest('inv-line-account').length, shown, `${country} ${side}`);
+      if (!shown) continue;
+      const help = () => textOf(p.byTest('inv-line-account-help')[0]);
+      t.ok(/choose its account/.test(help()), 'says what it is for');
+      await setValue(p.byTest('inv-line-account')[0], car);
+      await setValue(p.byTest('inv-tax')[0], 'VAT-10-IN');
+      t.ok(
+        /not a cost of this year/.test(help()) && /VAT-10-IN-TSCD/.test(help()),
+        'and what choosing one means'
+      );
+      sent.length = 0;
+      refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'refused', {
+        issues: [
+          {
+            field: 'items[0].account',
+            code: 'LINE_ACCOUNT_STOCK_ITEM',
+            message: 'for the agent',
+          },
+        ],
+      });
+      await fillAndSave(p, '', '');
+      t.equal(sent[0].items[0].account, car, 'sent');
+      t.ok(
+        /kept in stock/.test(textOf(p.root)) &&
+          !/for the agent/.test(textOf(p.root)),
+        'a refusal at the line, in words'
+      );
+    } finally {
+      refuseWith = null;
+      p.unmount();
+    }
+  }
+  t.end();
+});
+
 test('issue 242 2: the page: a Vietnamese purchase only, after the supplier and the date, before the account', async (t) => {
   for (const [country, side, shown] of [
     ['Vietnam', 'purchase', true],

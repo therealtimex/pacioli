@@ -6533,6 +6533,17 @@ export default language({
     'draft.col.quantity': 'Ilość',
     'draft.col.tax': 'Podatek',
     'draft.col.description': 'Opis (opcjonalnie)',
+    'draft.lineAccount': 'Księguj na koncie',
+    'draft.lineAccount.item': 'Konto towaru lub usługi',
+    'draft.lineAccount.help':
+      'Dla samochodu, maszyny lub innego środka trwałego wybierz jego konto.',
+    'draft.lineAccount.asset':
+      'To środek trwały, a nie koszt tego roku. W razie wątpliwości zapytaj księgowego.',
+    'draft.lineAccount.leased':
+      'Nie dla faktur firmy leasingowej: zapytaj księgowego, jak je ująć.',
+    'draft.lineAccount.tax': 'Dla środka trwałego wybierz podatek {tax}.',
+    'draft.issue.lineAccountStock':
+      'Ta pozycja jest prowadzona w magazynie, więc nie można jej zaksięgować jako środka trwałego. Wybierz konto towaru albo inną pozycję.',
     'draft.noTax': 'Bez podatku',
     'draft.subtotal': 'Ilość × cena, przed podatkiem: {amount}',
     'draft.taxByCore':

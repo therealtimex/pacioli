@@ -6206,6 +6206,17 @@ export default language({
     'draft.col.quantity': 'Quantity',
     'draft.col.tax': 'Tax',
     'draft.col.description': 'Description (optional)',
+    'draft.lineAccount': 'Posts to',
+    'draft.lineAccount.item': 'The item’s account',
+    'draft.lineAccount.help':
+      'For a car, a machine or another fixed asset, choose its account.',
+    'draft.lineAccount.asset':
+      'This is a fixed asset, not a cost of this year. If you aren’t sure, ask your accountant.',
+    'draft.lineAccount.leased':
+      'Not for the leasing company’s invoices: ask your accountant how to enter those.',
+    'draft.lineAccount.tax': 'For a fixed asset, choose the tax {tax}.',
+    'draft.issue.lineAccountStock':
+      'This item is kept in stock, so it can’t be posted as a fixed asset. Choose the item’s account, or another item.',
     'draft.noTax': 'No tax',
     'draft.subtotal': 'Quantity × price, before tax: {amount}',
     'draft.taxByCore':

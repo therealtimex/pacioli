@@ -6072,6 +6072,17 @@ export default language({
     'draft.col.quantity': 'Số lượng',
     'draft.col.tax': 'Thuế',
     'draft.col.description': 'Mô tả (không bắt buộc)',
+    'draft.lineAccount': 'Ghi vào tài khoản',
+    'draft.lineAccount.item': 'Tài khoản của mặt hàng',
+    'draft.lineAccount.help':
+      'Với ô tô, máy móc hoặc tài sản cố định khác, hãy chọn tài khoản của tài sản đó.',
+    'draft.lineAccount.asset':
+      'Đây là tài sản cố định, không phải chi phí của năm nay. Nếu chưa chắc, hãy hỏi kế toán.',
+    'draft.lineAccount.leased':
+      'Không dùng cho hóa đơn của công ty cho thuê tài chính: hãy hỏi kế toán cách ghi các hóa đơn đó.',
+    'draft.lineAccount.tax': 'Với tài sản cố định, hãy chọn thuế {tax}.',
+    'draft.issue.lineAccountStock':
+      'Mặt hàng này được theo dõi tồn kho nên không ghi được là tài sản cố định. Hãy chọn tài khoản của mặt hàng, hoặc mặt hàng khác.',
     'draft.noTax': 'Không thuế',
     'draft.subtotal': 'Số lượng × đơn giá, chưa thuế: {amount}',
     'draft.taxByCore':

@@ -277,6 +277,10 @@ export function serverIssues(
   }
   return issues.map((x) => ({
     field: map(String(x.field ?? '')) || 'form',
+    // Issue 381: the one refusal of a line's account the page can meet.
+    ...(x.code === 'LINE_ACCOUNT_STOCK_ITEM'
+      ? { key: 'draft.issue.lineAccountStock' }
+      : {}),
     message: String(x.message ?? ''),
     ...(typeof x.code === 'string' && x.code ? { code: x.code } : {}),
     ...(x.params && typeof x.params === 'object'
@@ -307,6 +311,8 @@ export interface InvoiceLineForm {
    * nonprofit pack; '' or missing for none (Without donor restrictions).
    */
   donorRestriction?: string;
+  /** Issue 381: a purchase line's fixed asset account; '' for its item's. */
+  account?: string;
 }
 
 export interface InvoiceForm {
@@ -346,6 +352,7 @@ export function emptyInvoiceLine(): InvoiceLineForm {
     rate: '',
     tax: '',
     description: '',
+    account: '',
     costCenter: '',
     project: '',
   };
@@ -479,6 +486,8 @@ export function invoiceBody(
       ...(side === 'sales' && l.donorRestriction?.trim()
         ? { donorRestriction: l.donorRestriction.trim() }
         : {}),
+      // Issue 381: a purchase line's own account, only when chosen.
+      ...(side === 'purchase' && l.account ? { account: l.account } : {}),
     })),
     ...(form.account.trim()
       ? { [accountField(side)]: form.account.trim() }
