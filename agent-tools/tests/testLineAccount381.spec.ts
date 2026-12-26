@@ -317,6 +317,29 @@ test('381: 1332 for a bill by hand and for an import, each to its end', async (t
   );
 });
 
+test('381: a bill in dollars', async (t) => {
+  const c = await make('tt133', DEDUCTS);
+  await addTscd(c);
+  await c.write('create_party', {
+    name: 'Seller',
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  const d = await c.bill({
+    party: 'Seller',
+    exchangeRate: '25000',
+    items: [line({ account: '2111', rate: '1000', tax: TSCD })],
+  });
+  await c.post(PI, d.name);
+  t.deepEqual(
+    await c.balances('2111', '1332', '331'),
+    { 2111: 25000000, 1332: 2500000, 331: -27500000 },
+    'at its rate'
+  );
+  const name = d.name as string;
+  t.deepEqual(await linesOf(c, name), [c.acc('2111')]);
+});
+
 test('381: a debit note and a recurring bill have the line’s account', async (t) => {
   const c = await make('tt133', DEDUCTS);
   const d = await c.bill({ items: [line({ account: '2111' })] });
