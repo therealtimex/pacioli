@@ -171,7 +171,8 @@ const PAYS_VI = `
   chuyển, chuyển tiền, trả !lời|hàng|lại hàng, thanh toán, gửi tiền,
   gửi lại tiền, nộp, đóng tiền, hoàn tiền, tất toán, tiền này, tiền về,
   về tiền, nhận tiền, nhận được tiền, bắn tiền, khoản tiền, mượn tiền,
-  momo, zalopay, viettelpay, đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của,
+  momo, zalopay, viettelpay,
+  đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của,
   bank qua,
   ck`;
 /** "Per cent" and "freight" have a word of these lists in them. */

@@ -270,12 +270,18 @@ export async function people(fyo: Fyo, id?: string): Promise<AskPerson[]> {
  * owner changed.
  */
 export async function onePerson(fyo: Fyo, id: string): Promise<Set<string>> {
+  return idsBefore(await replaced(fyo), id);
+}
+
+/** By id, the one it was entered in the place of; '': none. */
+async function replaced(fyo: Fyo): Promise<Map<string, string>> {
   const rows = await fyo.db.getAllRaw(PEOPLE.table, {
     fields: ['name', 'replaces'],
   });
-  const before = new Map(
-    rows.map((r) => [String(r.name), String(r.replaces ?? '')])
-  );
+  return new Map(rows.map((r) => [String(r.name), String(r.replaces ?? '')]));
+}
+
+function idsBefore(before: Map<string, string>, id: string): Set<string> {
   const ids = new Set<string>();
   for (let next = id; next && !ids.has(next); next = before.get(next) ?? '')
     ids.add(next);
@@ -284,14 +290,9 @@ export async function onePerson(fyo: Fyo, id: string): Promise<Set<string>> {
 
 /** One person, whichever of their addresses: the ids go back to one entry. */
 export async function personsSame(fyo: Fyo): Promise<SamePerson> {
-  const rows = await fyo.db.getAllRaw(PEOPLE.table, { fields: ['name'] });
-  const first = new Map<string, string>();
-  for (const { name } of rows)
-    first.set(
-      String(name),
-      [...(await onePerson(fyo, String(name)))].pop() ?? String(name)
-    );
-  return (a, b) => !!a && !!b && (first.get(a) ?? a) === (first.get(b) ?? b);
+  const before = await replaced(fyo);
+  const first = (id: string) => [...idsBefore(before, id)].pop();
+  return (a, b) => !!a && !!b && first(a) === first(b);
 }
 
 const MESSAGES_SHOWN = 100;

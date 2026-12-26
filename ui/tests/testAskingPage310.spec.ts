@@ -427,6 +427,8 @@ test('310 page: what became of a message is the owner’s to say', async (t) => 
     MESSAGES[0].text,
     'word for word'
   );
+  t.equal(s.page.byTest('asking-without-number').length, 1);
+  t.match(s.whole(), /The message leaves out the number of PINV-1002/);
   t.equal(s.page.byTest('asking-was-sent').length, 1, 'only that one');
   await s.click('asking-not-sent');
   t.deepEqual(

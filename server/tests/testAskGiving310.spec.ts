@@ -691,7 +691,7 @@ test('310 giving: a number that could be anything stays out', async (t) => {
   const said = async (more: Any) => {
     await db().update('PurchaseInvoice', { name: docs.bill, ...more });
     const { about: a, withoutNumber } = await checkedQuestion(
-      ...([companyFyo()!, p, about, readyFor(p).received] as const)
+      ...([companyFyo()!, p, about, readyFor(p).received!] as const)
     );
     return [(a as Any).theirNumber, withoutNumber];
   };

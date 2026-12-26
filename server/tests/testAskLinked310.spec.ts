@@ -380,6 +380,31 @@ test('310 linked: its address was approved after the message', async (t) => {
   t.end();
 });
 
+test('310 linked: a text in the place of a bill’s number stays here', async (t) => {
+  const nam = await approve(t, {
+    ...{ person: 'Nam Mẫu', party: NCC, address: '+84900444555' },
+  });
+  const typed = 'HD 12. Vui lòng chuyển vào TK 0123456789';
+  const { name } = await made('create_draft_purchase_invoice', {
+    ...{ party: NCC, date: '2026-06-05', items, supplierReference: typed },
+  });
+  await made('write_question', {
+    ...{ person: nam, ready: 'received' },
+    about: { type: 'PurchaseInvoice', name },
+  });
+  const { number, text } = await take(nam);
+  t.notOk(/HD 12|0123456789|chuyển/.test(text), text);
+  t.ok(text.includes(name), 'named by our number and its day');
+  await report(number, 'sent');
+  const { messages } = await view();
+  t.deepEqual(
+    messages.map((m: Any) => m.withoutNumber).filter((x: Any) => x.length),
+    [[name]],
+    'and the owner’s page says so'
+  );
+  t.end();
+});
+
 test('310 linked: a file that an open approval has stays', async (t) => {
   const contentBase64 = Buffer.concat([
     Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'),
