@@ -1,8 +1,10 @@
 # Known limits of Pacioli v0.4.65
 
-This page belongs to Pacioli v0.4.65: it lists every limit still open in that version, with what to do. **An older version can have limits that aren't on this page:** read the page of your own version (each release links to it), or the release notes of that version.
+This page belongs to Pacioli v0.4.65: it lists every limit still open in that version, with what to do. **An older version can have limits that aren't on this page:** from v0.4.66 on, each release links to its page. For an older version, read its release notes.
 
 All of this is a preview. Pacioli never files or submits a return.
+
+Read the groups that aren't about one country, then your country's.
 
 - [Everybody: approvals, sign-ins, passkeys, copies and the company file](#everybody-approvals-sign-ins-passkeys-copies-and-the-company-file)
 - [The till](#the-till)
@@ -19,7 +21,7 @@ All of this is a preview. Pacioli never files or submits a return.
 - [Vietnam: households, landlords and cooperatives](#vietnam-households-landlords-and-cooperatives)
 - [Singapore](#singapore)
 - [United States](#united-states)
-- [Everything else](#everything-else)
+- [Tax due dates, printing](#tax-due-dates-printing)
 
 ## Everybody: approvals, sign-ins, passkeys, copies and the company file
 
@@ -246,8 +248,8 @@ All of this is a preview. Pacioli never files or submits a return.
 - The US Schedule C answers, the 1099 forms received and the Schedule SE preview are previews until a US preparer reviews them, with questions open on cash or accrual (US-Q1), the small-business inventory treatment (US-Q2) and how a 1099-K is matched to line 1 (US-Q6).
 - The Schedule SE preview covers this business alone, for 2026: not wages from a job, other businesses or a spouse's business. It gives no income tax and no amount to pay.
 
-## Everything else
+## Tax due dates, printing
 
-- A household's book printed with a very long voucher number can run past the edge of the page; ordinary books print whole (#169).
 - The tax calendar moves a due date for a weekend where the law says so, but not yet for a public holiday. Whether Vietnam's insurance due on a weekend moves, and whether wage PIT can still be filed monthly, wait for our accountant (VN-Q16, VN-Q17). US payroll years without Pacioli's rates (2027 for now) are listed without a due date, and Singapore's income tax is read as one balance across years. Until you save how often you file VAT (Vietnam) or your GST accounting period (Singapore), that tax is listed without an amount or a due date and your agent asks you; months before the first period you save are listed together, undated (#235). Part of it may be overdue: ask your accountant.
+- A household's book printed with a very long voucher number can run past the edge of the page; ordinary books print whole (#169).
 - The packs print in English or Vietnamese: a company in another language, such as Polish, prints them in English. Account names and a line's name from a setting print as your books have them (#241).
