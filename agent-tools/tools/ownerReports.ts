@@ -44,12 +44,15 @@ type Read =
   | { is: 'failed'; tell: TellOwner; error: unknown }
   | { is: 'read'; tell: TellOwner; found: Told[] };
 
+/** What the owner wants to hear of; null: nothing, or this is a copy. */
+async function wanted(fyo: Fyo): Promise<TellOwner | null> {
+  const copy = await companyCopy(fyo);
+  return copy.mark || copy.undecided ? null : await tellOwner(fyo);
+}
+
 /** Before the write's turn, so that the queue isn't held for all of it. */
 async function readFirst(fyo: Fyo): Promise<Read> {
-  const tell = await serialized(async () => {
-    const copy = await companyCopy(fyo);
-    return copy.mark || copy.undecided ? null : await tellOwner(fyo);
-  });
+  const tell = await serialized(() => wanted(fyo));
   if (!tell) return { is: 'off' };
   try {
     return { is: 'read', tell, found: await readFindings(fyo, tell.what) };
@@ -143,14 +146,17 @@ export const takeNewFindingsTool: WriteTool = {
   name: 'take_new_findings',
   kind: 'write',
   description:
-    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day. For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new, or today’s report was given already and confirmed; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual.',
+    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day. For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new, or today’s report was given already and confirmed; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual. After the owner’s answer to a question, do only what they then ask for, each step approved as usual. Money that went out twice is with the supplier: ask the owner how they want it back, and never cancel a payment on your own reading.',
   input: s.object({ ...writeFields }),
   readFirst: ({ fyo }) => readFirst(fyo),
   async run({ fyo }, input: { agentId: string }, _call, before) {
     const read = before as Read;
     const now = new Date();
-    if (read.is === 'off') return { result: { status: 'off' } };
-    const { language } = read.tell;
+    // Asked again: it can have been turned off, or changed, since the read.
+    const tell = await wanted(fyo);
+    if (read.is === 'off' || tell?.what !== read.tell.what)
+      return { result: { status: 'off' } };
+    const { language } = tell;
     const notices = await noticesOf(fyo, KIND);
     const last = lastReport(fyo, notices.values());
     if (isGivenToday(fyo, last, now))
@@ -233,7 +239,7 @@ export const confirmOwnerToldTool: WriteTool = {
   name: 'confirm_owner_told',
   kind: 'write',
   description:
-    'Issue 308: the owner is given this report (take_new_findings), so its findings aren’t told again. "Told" means handed to the owner: in a scheduled run, just before the message is your answer; while you work with the owner, after you showed it to them. Never confirm a report that you won’t give them, word for word, in this answer. `confirmed`: how many findings that settled; 0 for a report that is confirmed already or isn’t the last one, which changes nothing.',
+    'Issue 308: the owner is given this report (take_new_findings), so its findings aren’t told again. "Told" means handed to the owner: in a scheduled run, just before the message is your answer; while you work with the owner, after you showed it to them. Never confirm a report that you won’t give them, word for word, in this answer. `confirmed`: how many findings that settled; 0 changes nothing, and `why` says it: `confirmedAlready`, or `notTheLast` (`last`: the number of the one that counts, or null).',
   input: confirmInput,
   async run({ fyo }, input: InferShape<typeof confirmInput.shape>) {
     return { result: await confirmTold(fyo, input.report, new Date()) };

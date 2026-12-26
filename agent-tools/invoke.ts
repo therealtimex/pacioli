@@ -113,6 +113,9 @@ async function invokeKnownTool(
   if (!input || issues.length) {
     throw validationError(issues);
   }
+  // It would read the books, and the tool then writes in the copy.
+  if (tool.scope === 'whatif' && tool.kind === 'write' && tool.readFirst)
+    throw new Error(`${tool.name}: a what-if tool can't have readFirst`);
   const before =
     tool.kind === 'write' && tool.readFirst
       ? await tool.readFirst(contextFor(fyo), input)

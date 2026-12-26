@@ -34,7 +34,8 @@ export interface WriteTool extends BaseTool {
    * Issue 308: a long read for this write. It runs before the write has its
    * turn of the company's queue and takes its own turns (`serialized`), so that
    * others get theirs in between. What it gives can be old by then: `run` gets
-   * it as `before`, and asks again what it relies on.
+   * it as `before`, and asks again what it relies on. It never writes: a repeated
+   * call reads again before the log answers it. Not for a what-if tool.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readFirst?(ctx: ToolContext, input: any): Promise<unknown>;

@@ -227,7 +227,7 @@ test('a bill entered twice, one a draft: one message with the proposal to discar
   t.deepEqual(await told(r.report), { report: r.report, confirmed: 1 });
   t.deepEqual(
     await told(r.report),
-    { report: r.report, confirmed: 0 },
+    { report: r.report, confirmed: 0, why: 'confirmedAlready' },
     'again'
   );
   t.deepEqual(await take(), { status: 'nothing' }, 'the same day');
@@ -291,7 +291,7 @@ test('a report that nobody confirmed comes again the next morning, and says so',
   t.match(again.message, /You may have had part of this on 7 Dec 2026\./);
   t.deepEqual(
     await told(r.report),
-    { report: r.report, confirmed: 0 },
+    { report: r.report, confirmed: 0, why: 'notTheLast', last: again.report },
     'the older report'
   );
   t.equal((await told(again.report)).confirmed, 1);
@@ -538,6 +538,24 @@ test('dismissed in the meantime, or no longer open: not told', async (t) => {
     { status: 'nothing' },
     'it is gone when the report is written'
   );
+});
+
+test('turned off between the read and the write: off', async (t) => {
+  morning(27);
+  const real = fyo.db.getAllRaw.bind(fyo.db);
+  const isRead = new Promise<void>((done) => {
+    (fyo.db as Any).getAllRaw = async (schemaName: string, options: Any) => {
+      if (schemaName === 'ControlFindingAnswer') done();
+      return await real(schemaName, options);
+    };
+  });
+  const running = take();
+  await isRead;
+  (fyo.db as Any).getAllRaw = real;
+  const off = serialized(async () => await store(''));
+  t.deepEqual(await running, { status: 'off' });
+  await off;
+  await choose('paidTwice');
 });
 
 test('others get their turn while the books are read', async (t) => {

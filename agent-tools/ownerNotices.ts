@@ -210,13 +210,18 @@ export async function confirmTold(
   fyo: Fyo,
   report: string,
   now: Date
-): Promise<{ report: string; confirmed: number }> {
+): Promise<{
+  report: string;
+  confirmed: number;
+  why?: 'confirmedAlready' | 'notTheLast';
+  last?: string | null;
+}> {
   const kind = NOTICE_KINDS.find((k) => report.startsWith(`${k}-`));
   const notices = kind ? [...(await noticesOf(fyo, kind)).values()] : [];
-  const its =
-    lastReport(fyo, notices)?.report === report
-      ? notices.filter((n) => n.report === report && n.state === 'given')
-      : [];
+  const last = lastReport(fyo, notices)?.report ?? null;
+  if (last !== report) return { report, confirmed: 0, why: 'notTheLast', last };
+  const its = notices.filter((n) => n.report === report && n.state === 'given');
+  if (!its.length) return { report, confirmed: 0, why: 'confirmedAlready' };
   await withDbTransaction(fyo, async () => {
     for (const { name } of its)
       await fyo.db.update(OWNER_NOTICE, {
