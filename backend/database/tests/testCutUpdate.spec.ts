@@ -18,6 +18,8 @@ import test from 'tape';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-cut-update-'));
 const base = path.join(dir, 'base.db');
 const ROWS = 5;
+const ALE = 'AccountingLedgerEntry';
+type Row = { name: string };
 const parts = ['', '-wal', '-journal'];
 function copy(from: string, to: string) {
   for (const p of parts)
@@ -72,12 +74,14 @@ function put(db: Database, table: string, row: Record<string, unknown>) {
   }[];
   for (const c of columns)
     if (c.notnull && c.dflt_value === null && !(c.name in row)) row[c.name] = 0;
-  const names = Object.keys(row);
+  const names = Object.keys(row).filter((n) =>
+    columns.some((c) => c.name === n)
+  );
   db.prepare(
     `insert into ${table} (${names.join()}) values (${names
       .map(() => '?')
       .join()})`
-  ).run(Object.values(row));
+  ).run(names.map((n) => row[n]));
 }
 
 test('cut update: setup', async (t) => {
@@ -85,9 +89,10 @@ test('cut update: setup', async (t) => {
   on(base, (db) => {
     for (let i = 1; i <= ROWS; i++) {
       const name = `SINV-${1000 + i}`;
-      put(db, 'SalesInvoice', { name, party: 'Example Customer' });
+      const created = `2026-03-02T08:00:0${i}.000Z`;
+      put(db, 'SalesInvoice', { name, created, party: 'Example Customer' });
       put(db, 'SalesInvoiceItem', { name: `L${i}`, idx: 0, parent: name });
-      put(db, 'AccountingLedgerEntry', { name: `${i}`, referenceName: name });
+      put(db, ALE, { name: `${i}`, created, referenceName: name });
     }
   });
   t.equal(all(base, 'SalesInvoice').length, ROWS);
@@ -152,7 +157,7 @@ async function statesOf(file: string, fn: () => Promise<unknown>) {
 
 const CASES = [
   ['SalesInvoice', 'quote'],
-  ['AccountingLedgerEntry', 'party'],
+  [ALE, 'party'],
 ] as const;
 for (const mode of ['delete', 'wal'])
   for (const [table, link] of CASES)
@@ -231,6 +236,40 @@ test('cut update: what an older version left, and nothing is lost', async (t) =>
   }
 });
 
+test('cut update: the owner went back to the older version for a week', async (t) => {
+  const items = 'SalesInvoiceItem';
+  for (const [table, link] of [...CASES, [items, 'item'] as const])
+    for (const isBuilt of [true, false]) {
+      const file = another();
+      const id = on(
+        file,
+        (db) =>
+          db
+            .prepare(`select name from ${table} order by name`)
+            .pluck()
+            .all() as string[]
+      );
+      on(file, (db) => leftover(db, table));
+      // This version has something to change in the table, or not.
+      if (isBuilt) withoutKey(file, table, link);
+      on(file, (db) => {
+        db.exec(`delete from ${table} where name in ('${id[0]}', '${id[4]}')`);
+        db.exec(`update ${table} set name = 'moved' where name = '${id[1]}'`);
+        const column = table === ALE ? 'debit' : 'amount';
+        const value = table === 'SalesInvoice' ? 'terms' : column;
+        db.exec(`update ${table} set ${value} = '7'`);
+        put(db, table, { name: 'ZZZ', parent: 'SINV-1003' });
+      });
+      const names = () => all(file, table).map((r) => (r as Row).name);
+      const week = names();
+      await opened(file);
+      t.deepEqual(names(), week, `${table}: as it was a moment ago`);
+      t.deepEqual(tables(file), isBuilt ? [] : [`__${table}`]);
+      await opened(file);
+      t.deepEqual(names(), week, 'and once more');
+    }
+});
+
 test('cut update: a table that only one country has', async (t) => {
   const table = 'AnnualFiling';
   const vietnam = path.join(dir, 'vn.db');
@@ -264,16 +303,11 @@ test('cut update: rows that only the leftover has', async (t) => {
       1,
       ROWS,
     ],
-    'one is gone': [
-      (db) => db.exec(`delete from ${table} where name = 'SINV-1002'`),
-      ROWS - 1,
-      1,
-    ],
-    'one was changed': [
+    'all numbers were given again': [
       (db) =>
-        db.exec(`update ${table} set party = 'X' where name = 'SINV-1002'`),
+        db.exec(`update ${table} set created = '2026-04-01', party = 'X'`),
       ROWS,
-      1,
+      ROWS,
     ],
   };
   const backups = path.join(dir, 'backups');

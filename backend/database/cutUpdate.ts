@@ -13,9 +13,12 @@
  *   dropped. It gets the name.
  * - Both are there, and the leftover has nothing that the table lacks: it was
  *   cut off before the drop. The next update may delete it, as ever.
- * - Both are there, and the leftover has a row, or a value of one, that the
- *   table lacks: the file was opened after the loss. Nobody but the owner
- *   knows what was entered since, so the file isn't opened.
+ * - The same, but the owner went back to an older version, which left it there
+ *   and changed or deleted rows. The table has a row that was made at the same
+ *   moment as the leftover's of that name: one that was made empty has none.
+ * - Both are there, no such row, and the leftover has something that the table
+ *   lacks: the file was opened after the loss. Nobody but the owner knows what
+ *   was entered since, so the file isn't opened.
  */
 import BetterSQLite3, { Database } from 'better-sqlite3';
 import fs from 'fs-extra';
@@ -89,16 +92,32 @@ function leftIn(db: Database): { table: string; isThere: boolean }[] {
     .map((table) => ({ table, isThere: tables.has(table) }));
 }
 
-/** How many of the leftover's rows the table doesn't have just so. */
+/**
+ * How many of the leftover's rows the table doesn't have just so; none where
+ * the table is the one that the leftover was filled from.
+ */
 function onlyLeft(db: Database, table: string): number {
   const columns = (name: string) =>
     (db.pragma(`table_info(${quoted(name)})`) as { name: string }[]).map((c) =>
       quoted(c.name)
     );
   const has = new Set(columns(table));
-  const both = columns(`__${table}`)
-    .filter((c) => has.has(c))
-    .join(', ');
+  const shared = columns(`__${table}`).filter((c) => has.has(c));
+  // A line has no time, but a name at random, and its document.
+  const same = ['name', 'created', 'parent']
+    .map(quoted)
+    .filter((c) => shared.includes(c));
+  const goesOn =
+    same.length > 1 &&
+    db
+      .prepare(
+        `select 1 from ${quoted(`__${table}`)} l join ${quoted(
+          table
+        )} t on ${same.map((c) => `l.${c} = t.${c}`).join(' and ')} limit 1`
+      )
+      .get();
+  if (goesOn) return 0;
+  const both = shared.join(', ');
   return db
     .prepare(
       `select count(*) from (select ${both} from ${quoted(
