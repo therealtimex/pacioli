@@ -28,6 +28,7 @@ import { decideApproval, keyIdFor, requestApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { makeCredential } from '../../server/credentials';
 import { approvedEarlier } from './approvedEarlier';
 import { runAsApprover } from '../selfApproval';
 import { lapseOf } from '../approvalEvents';
@@ -113,17 +114,20 @@ for (const c of COUNTRIES) {
         )
       )
     );
+  /** Issue 365: a named approver's sign-in, while they are the one deciding. */
+  let named: { id: string; fullName: string } | null = null;
   const decide = (batch: string) =>
     decideBatch(
       fyo,
       batch,
       {
         decision: 'approve',
-        approverId: 'human-1',
+        approverId: named?.fullName ?? 'human-1',
         approverKind: 'human',
         reason: 'checked',
       },
-      TOKEN
+      TOKEN,
+      named?.id
     );
   const refusal = async (call: () => Promise<unknown>) => {
     try {
@@ -1286,6 +1290,51 @@ for (const c of COUNTRIES) {
       },
       String(process.env.PACIOLI_APPROVER_TOKEN)
     );
+
+  test(`${c.country}: approved by a named approver, then the key replaced (issue 365)`, async (t) => {
+    const made = await makeCredential(
+      fyo,
+      { kind: 'approver', fullName: 'Ann Synthetic' },
+      { approverId: 'Owner', approverKind: 'human', reason: 'synthetic' }
+    );
+    named = { id: made.credential.id, fullName: 'Ann Synthetic' };
+    try {
+      await underNewKey(async ({ session, sale, ret, old }) => {
+        named = null;
+        t.notOk(await lapseOf(fyo, old), 'nobody wrote it down yet');
+        const way = (await view(session)).heldPointsReturns[0];
+        t.deepEqual([way.step, way.canDiscard], ['discard', true]);
+        t.equal(await discard(session, ret.name), null, 'discarded');
+        t.equal(
+          (await lapseOf(fyo, old))?.code,
+          'APPROVER_SIGN_IN_UNVERIFIED',
+          'now it is written down'
+        );
+        process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+        const r = await refusal(() => postUiBatch(fyo, old, 'Dee'));
+        t.match(String(r?.message), /lapsed/, 'the old key back: no posting');
+        process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+        // What the return paid out is missing in the drawer now.
+        const short = (-ret.paid * c.k).toFixed(2);
+        const { batch } = (await closeSession(
+          fyo,
+          session,
+          body(short)
+        )) as Any;
+        const next = batch.id as string;
+        t.notEqual(next, old, 'the session is asked for again');
+        await decideNow(next);
+        await postUiBatch(fyo, next, 'Dee');
+        const [{ submitted }] = await raw(SI, {
+          fields: ['submitted'],
+          filters: { name: sale },
+        });
+        t.ok(submitted, 'and the sale posts');
+      });
+    } finally {
+      named = null;
+    }
+  });
 
   test(`${c.country}: the approver key replaced: the return ends that approval`, async (t) => {
     await underNewKey(async ({ session, sale, ret, old }) => {

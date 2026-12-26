@@ -259,7 +259,9 @@ test('365 http: one from before they were signed', async (t) => {
   ] as [string, Any][])
     t.equal(codeOf(await replace(more)), '400 VALIDATION_ERROR', what);
   // The made-up row of that name holds it, until it is revoked.
-  t.equal(codeOf(await replace({})), '400 VALIDATION_ERROR', 'a second Ann');
+  const held = await replace({});
+  t.equal(codeOf(held), '400 VALIDATION_ERROR', 'a second Ann');
+  t.match(JSON.stringify(held.json), /APC-0800, a sign-in of Ann/, 'says which');
   t.equal(JSON.stringify([rowOf(ann.id), rowOf(vera.id)]), before);
   await call('POST', '/api/approvals/credentials/APC-0800/revoke', owner, act);
 
@@ -283,6 +285,12 @@ test('365 http: one from before they were signed', async (t) => {
   ann = { id: done.json.credential.id, token: done.json.token };
   t.deepEqual(await tries(ann.token), IN, 'the new one counts');
   t.equal((await listed(ann.id)).doesNotCount, undefined);
+  const twice = await call('POST', '/api/approvals/credentials', owner, {
+    ...act,
+    kind: 'approver',
+    fullName: 'Ann Synthetic',
+  });
+  t.match(JSON.stringify(twice.json), /a live approver sign-in/, 'hers counts');
   t.deepEqual(
     (await tries(old)).map((x) => x.toLowerCase()),
     ['401 approver_token_invalid', '401 approver_token_invalid'],

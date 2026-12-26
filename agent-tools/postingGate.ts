@@ -365,6 +365,30 @@ export const approvalsPostingGate: PostingGate = {
           postsDifferentlyError(request, batch.postsDifferently)
         );
       }
+      // Issue 365: approved with a sign-in the owner's key didn't sign. The
+      // owner acts first, then the session is asked for again.
+      const [unverified] = batch?.unverified ?? [];
+      if (batch && unverified) {
+        return deny(
+          request,
+          new AgentToolError(
+            'APPROVAL_REQUIRED',
+            `${request.schemaName} ${
+              request.name
+            } (till session ${session}) is in batch ${unverified.id}. ${String(
+              unverified.words
+            )} For a till session, the cashier then requests its batch again (closing).`,
+            {
+              field: 'name',
+              schemaName: request.schemaName,
+              documentName: request.name,
+              batchIds: batch.lapsed,
+              lapsed: true,
+              lapseCode: APPROVER_SIGN_IN_UNVERIFIED,
+            }
+          )
+        );
+      }
       // Lead's discard rule (agent-dev): a lapsed session batch posts
       // nothing; for a till the cashier requests it again.
       if (batch?.lapsed.length) {

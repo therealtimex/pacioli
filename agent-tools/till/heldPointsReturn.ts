@@ -20,7 +20,7 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { wrongSideOf } from 'models/baseModels/Tax/wrongSide';
 import { taxSideOf } from 'models/baseModels/Tax/taxSide';
-import { lapseOf, refusalOf } from '../approvalEvents';
+import { refusalOf } from '../approvalEvents';
 import { approverToken } from '../approvals';
 import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
@@ -29,6 +29,7 @@ import { dateToISO, moneyToString } from '../money';
 import { overReturnOf, staleReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
+import { lapseNow } from '../signInEnd';
 
 /**
  * What the session's payments put against one of its documents; with `only`,
@@ -269,7 +270,10 @@ export async function lapsingBatch(
     );
     if (!refusal?.message?.includes(taxSide)) return null;
   }
-  return lapsing.length || (await lapseOf(fyo, batch)) ? lapsing : null;
+  if (lapsing.length) return lapsing;
+  // Issue 365: also by its approver's sign-in, which nobody wrote down yet.
+  const approved = await getBatch(fyo, batch);
+  return approved && (await lapseNow(fyo, approved)) ? [] : null;
 }
 
 /**

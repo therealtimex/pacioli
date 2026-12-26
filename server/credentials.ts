@@ -31,6 +31,7 @@ import {
   VIEWER_TOKEN_PREFIX,
   companyHasLivePersons,
   livePersonNames,
+  livePersons,
   loadedSignInOf,
   loadPersonCredentials,
   notePersonCredential,
@@ -193,6 +194,25 @@ async function nextId(fyo: Fyo): Promise<string> {
 }
 
 /**
+ * Issue 365: the sign-in that has this name, when none of those that have it
+ * counts: whoever is to get the name has no way in yet.
+ */
+async function heldByOneThatEnded(
+  fyo: Fyo,
+  fullName: string,
+  without?: string
+): Promise<string | null> {
+  const owner = await ownerApproverName(fyo);
+  if (owner && samePrincipal(owner, fullName)) return null;
+  const holders = livePersons(fyo, 'approver', without).filter((p) =>
+    samePrincipal(p.fullName, fullName)
+  );
+  for (const { id } of holders)
+    if (!(await signInEndOf(fyo, id))) return null;
+  return holders[0]?.id ?? null;
+}
+
+/**
  * A new named approver or viewer: the row, its audit, and the token
  * (answered once). An approver's name is one person's: not the owner's
  * recorded name, nor another live approver's.
@@ -227,6 +247,13 @@ export async function makeCredential(
       (owner && samePrincipal(owner, fullName)) ||
       livePersonNames(fyo, 'approver', old?.id).some((n) =>
         samePrincipal(n, fullName)
+      );
+    const held = taken && (await heldByOneThatEnded(fyo, fullName, old?.id));
+    if (held)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `fullName: ${held}, a sign-in of ${fullName} that doesn't count any more, still has this name. Make a new one in its place (Sign-ins, "Make a new one"), or revoke it first.`,
+        { field: 'fullName', credential: held }
       );
     if (taken)
       throw new AgentToolError(

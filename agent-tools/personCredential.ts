@@ -20,6 +20,8 @@
  * Issue 365: the company file can be changed past Pacioli. So a row counts
  * only if the company's own approver key signed it as it is (signInRow.ts),
  * asked at every lookup: with another key, nobody gets in with an old one.
+ * A row changed in the file while it is open isn't seen here before the file
+ * is opened again; deciding and posting read it from the file (signInEnd.ts).
  */
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
@@ -182,9 +184,18 @@ export function livePersonNames(
   /** Issue 365: not this one, which ends as a new one is made. */
   without?: string
 ): string[] {
-  return (loaded.get(fyo) ?? [])
-    .filter((e) => !e.revoked && e.kind === kind && e.id !== without)
-    .map((e) => e.fullName);
+  return livePersons(fyo, kind, without).map((p) => p.fullName);
+}
+
+/** The same, each with its id. */
+export function livePersons(
+  fyo: Fyo,
+  kind: PersonKind,
+  without?: string
+): { id: string; fullName: string }[] {
+  return (loaded.get(fyo) ?? []).filter(
+    (e) => !e.revoked && e.kind === kind && e.id !== without
+  );
 }
 
 /**

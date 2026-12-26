@@ -9,13 +9,16 @@ import { createHash } from 'crypto';
 import test from 'tape';
 import { makeCredential, revokeCredential } from '../../server/credentials';
 import { authorizeCredential } from '../approverHttp';
+import { postUiBatch } from '../approverPost';
 import { describeBatch, getBatch } from '../batches';
 import { runInCompany } from '../companyContext';
+import { refusalFor } from '../postingGate';
 import { stillSignsIn } from '../passkeyCeremonies';
 import { loadPersonCredentials, signInOf } from '../personCredential';
-import { setAgentDraftsFor } from '../selfApproval';
+import { runAsApprover, setAgentDraftsFor } from '../selfApproval';
 import { lapseNow, signInEndOf } from '../signInEnd';
 import { signInRows, signInVerifies } from '../signInRow';
+import { closeSession, openSession, recordSale } from '../till/tillWrites';
 import {
   Company,
   OWNER,
@@ -296,6 +299,75 @@ withCompany('365: a batch', async (t, c) => {
   t.notEqual((await c.askAll(...names)).id, batch.id, 'asked for again');
 });
 
+withCompany('365: a till session', async (t, c) => {
+  const { fyo, lan } = c;
+  const item = await fyo.doc.getDoc('Item', 'Service');
+  await item.setAndSync('rate', fyo.pesa(100));
+  const [{ name: location }] = (await fyo.db.getAllRaw('Location', {
+    fields: ['name'],
+  })) as { name: string }[];
+  await c.tool('set_till_settings', {
+    till: 'Main till',
+    customer: 'Buyer',
+    location,
+  });
+  let seq = 0;
+  const key = () => ({ idempotencyKey: `till-signed-365-${++seq}-abcdefgh` });
+  const { session } = (await openSession(fyo, {
+    ...key(),
+    till: 'Main till',
+    openedBy: 'Dee',
+    openingCount: [{ denomination: '100', count: 1 }],
+  })) as Any;
+  const id = String(session.name ?? session.id ?? session);
+  const { sale } = (await recordSale(fyo, id, {
+    ...key(),
+    draftedBy: 'Dee',
+    customer: 'Buyer',
+    lines: [{ item: 'Service', quantity: 2 }],
+    payments: [{ method: 'Cash', amount: '200' }],
+  })) as Any;
+  const close = async () => {
+    const closed = (await closeSession(fyo, id, {
+      ...key(),
+      closingCount: [{ denomination: '100', count: 3 }],
+      cashOut: null,
+      closedBy: 'Dee',
+      expectedDifference: '0',
+    })) as Any;
+    return closed.batch.id as string;
+  };
+  const first = await close();
+  await c.decideAll(first, lan);
+  t.equal(await told(close), 'CONFLICT TILL_BATCH_APPROVED', 'it can post');
+  await unsign(c, lan);
+  // submit_document takes no till document; the gate refuses it as well.
+  const doc = await fyo.doc.getDoc('SalesInvoice', sale.invoice);
+  const one = await refusal(async () => {
+    try {
+      await runAsApprover(() => doc.submit());
+    } catch (error) {
+      throw refusalFor(doc, error);
+    }
+  });
+  t.equal(one.code, 'APPROVAL_REQUIRED', 'one sale of it');
+  t.equal(one.details.lapseCode, UNVERIFIED);
+  t.deepEqual(one.details.batchIds, [first]);
+  t.match(one.message, /Lan's sign-in.*make them a new sign-in/);
+  t.match(one.message, /then requests its batch again/);
+  t.doesNotMatch(one.message, /discarded/, 'nothing was');
+  const whole = await refusal(() => postUiBatch(fyo, first, 'Dee'));
+  t.equal(whole.code, 'APPROVAL_REQUIRED', 'the whole session');
+  t.doesNotMatch(whole.message, /discarded/);
+  t.notOk(await c.posted(sale.invoice));
+  // It has a way out: asked for again, and approved by somebody else.
+  const second = await close();
+  t.notEqual(second, first, 'a new batch');
+  await c.decideAll(second);
+  const { result } = (await postUiBatch(fyo, second, 'Dee')) as Any;
+  t.ok(result.complete, 'and it posts');
+});
+
 withCompany('365: it holds no draft', async (t, c) => {
   const { fyo, lan } = c;
   const [one, two] = [await c.sale(100), await c.sale(200)];
@@ -311,6 +383,23 @@ withCompany('365: it holds no draft', async (t, c) => {
     await discard(name);
     t.notOk(await fyo.db.exists('SalesInvoice', name), 'discarded');
   }
+});
+
+withCompany('365: a discard ends such an approval for good', async (t, c) => {
+  const { fyo, lan } = c;
+  const [good] = await row(c, lan);
+  const [two, three] = [await c.sale(200), await c.sale(300)];
+  const batch = await c.askAll(two, three);
+  await c.decideAll(batch.id, lan);
+  await unsign(c, lan);
+  await c.tool('discard_draft', { schemaName: 'SalesInvoice', name: two });
+  // As when the owner's old key is put back.
+  await row(c, lan).update(good);
+  t.equal(await signInEndOf(fyo, lan), null, 'the sign-in counts again');
+  t.match(await told(() => c.post(three)), /^APPROVAL_REQUIRED/);
+  const whole = () => c.tool('submit_batch', { batchId: batch.id });
+  t.match(await told(whole), /^APPROVAL_REQUIRED/);
+  t.notOk(await c.posted(three), 'the approval does not');
 });
 
 withCompany('365: no passkey and no drafts for it', async (t, c) => {
@@ -329,6 +418,26 @@ withCompany('365: no passkey and no drafts for it', async (t, c) => {
   );
   t.equal(await told(() => set(lan)), `VALIDATION_ERROR ${UNVERIFIED}`);
   t.equal((await set(minh)).value, minh, 'one that counts: as before');
+});
+
+withCompany('365: without an approver key nothing posts', async (t, c) => {
+  const { fyo, lan } = c;
+  const [one, two] = [await c.sale(100), await c.sale(200)];
+  await c.decide(await c.ask(one), lan);
+  const batch = await c.askAll(two);
+  await c.decideAll(batch.id, lan);
+  await unsign(c, lan);
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  try {
+    t.equal(await signInEndOf(fyo, lan), null, 'nothing can be told');
+    for (const post of [() => c.post(one), () => c.post(two)])
+      t.equal(await told(post), 'APPROVER_SURFACE_DISABLED');
+    const whole = () => c.tool('submit_batch', { batchId: batch.id });
+    t.match(await told(whole), /^APPROVAL_INVALID/, 'its signature is asked');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  }
+  for (const name of [one, two]) t.notOk(await c.posted(name), name);
 });
 
 test('365: the approver key is put back', (t) => {

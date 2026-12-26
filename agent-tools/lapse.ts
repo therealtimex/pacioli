@@ -491,4 +491,7 @@ export async function recordLapses(
       callKey: by.key ?? null,
     });
   }
+  // Issue 365: what lapsed by its approver's sign-in stays so without this
+  // draft, also when the sign-in counts again (the old key put back).
+  await keepUnverified(fyo, draft.schemaName, draft.name);
 }
