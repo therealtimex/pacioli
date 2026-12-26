@@ -23,6 +23,7 @@ import { kindYears, type RevenueTaxView } from '../lib/revenueTax';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import Label from '../components/ui/Label.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -123,6 +124,7 @@ function onQuarter(quarter: string) {
       :back="reportsBack()"
       :intro="t('revenueTax.intro')"
     />
+    <BooksChangedNotice v-if="v" :up-to="v.toDate" />
     <div v-if="v" class="space-y-1">
       <Label for="revenue-tax-quarter">{{ t('revenueTax.quarter') }}</Label>
       <Select

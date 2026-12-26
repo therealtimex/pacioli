@@ -13,6 +13,7 @@ import { guard } from './lib/routeGuard';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import ApprovalRules from './pages/ApprovalRules.vue';
+import BooksCheck from './pages/BooksCheck.vue';
 import Passkeys from './pages/Passkeys.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
@@ -442,6 +443,12 @@ export const router = createRouter({
       path: '/settings/approval-rules',
       name: 'approval-rules',
       component: ApprovalRules,
+    },
+    // Issue 361: what another program changed (the owner only), as well.
+    {
+      path: '/settings/changes-outside',
+      name: 'books-check',
+      component: BooksCheck,
     },
     // Issue 360: the passkeys (the owner only), from Settings.
     { path: '/settings/passkeys', name: 'passkeys', component: Passkeys },

@@ -58,6 +58,7 @@ import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
@@ -258,6 +259,7 @@ onBeforeUnmount(donePrinting);
         >
       </template>
     </PageHeader>
+    <BooksChangedNotice v-if="ret || year" :up-to="(ret ?? year)?.toDate" />
 
     <div
       class="flex flex-wrap items-start gap-x-4 gap-y-3"

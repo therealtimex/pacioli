@@ -50,6 +50,7 @@ import Button from '../components/ui/Button.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -296,6 +297,10 @@ onBeforeUnmount(donePrinting);
         >
       </template>
     </PageHeader>
+    <BooksChangedNotice
+      v-if="shown"
+      :up-to="part === 'year' ? yearData?.form940.to : taxes?.liabilities.to"
+    />
     <Notice level="attention" data-test="payroll-taxes-preview">{{
       t(part === 'year' ? 'payrollTaxes.previewYear' : 'payrollTaxes.preview')
     }}</Notice>

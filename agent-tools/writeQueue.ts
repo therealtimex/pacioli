@@ -106,6 +106,12 @@ export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * Issue 361: what goes on after the act that starts it. Its own places in the
+ * queue come behind that act, not within it.
+ */
+export const afterThisAct = <T>(run: () => T): T => held.exit(run);
+
 export function serialized<T>(work: () => Promise<T>): Promise<T> {
   assertCompanyKnown('A queued write');
   return queued(work);

@@ -311,6 +311,7 @@ import {
 } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withBeforeItsBill } from './beforeItsBill';
+import { openAtClosing } from './booksCheck';
 import { withCostsNothing } from './costsNothing';
 import { withKeepsCost } from './keepsCost';
 import { withDiscountGoes } from './discountGoes';
@@ -408,6 +409,9 @@ const periodLockSpec = s.object({
   approverId: s.string({ max: 200, description: 'Who closes or reopens (a person, or a Delegate id).' }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; recorded in the audit log. At least 10 characters to reopen.' }),
+  booksSeen: s.optional(
+    s.string({ max: 64, description: 'Issue 361: `seen` of GET /api/view/books-check, to close while a change made outside Pacioli is open. It is kept with the closing. A Delegate is refused then.' })
+  ),
 });
 
 async function handlePeriodLock(
@@ -426,7 +430,17 @@ async function handlePeriodLock(
   }
   const input = parse<InferShape<typeof periodLockSpec.shape>>(periodLockSpec, request.body);
   const out = await serialized(async () => {
+    const changedOutside =
+      input.lockDate && !input.reopen
+        ? await openAtClosing(
+            fyo,
+            input.lockDate,
+            input.booksSeen,
+            input.approverKind
+          )
+        : null;
     const result = await setPeriodLock(fyo, {
+      changedOutside,
       lockDate: input.lockDate,
       reopen: input.reopen,
       approverId: input.approverId,
@@ -435,7 +449,11 @@ async function handlePeriodLock(
     });
     // Issue 360: its audit record is the model's own, so it is said here.
     if (result.changed)
-      noteAct('period_lock', { from: result.before, to: result.after });
+      noteAct('period_lock', {
+        from: result.before,
+        to: result.after,
+        ...(changedOutside ? { changedOutside: changedOutside.count } : {}),
+      });
     return { result, lock: await getPeriodLock(fyo) };
   });
   return {
@@ -2860,6 +2878,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // Issue 237 round 3 (Product/UX 237 r3 S3-4): the findings page, read only;
   // dismissing and signing off stay the owner's and named approvers'.
   'control-findings',
+  // Issue 361: what stands above these figures while it is open, for the
+  // accountant who only looks. Comparing and accepting are the owner's.
+  'books-check',
   // Supporting
   'accounts',
   'dimensions',

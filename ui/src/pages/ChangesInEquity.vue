@@ -41,6 +41,7 @@ import {
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -157,6 +158,7 @@ watch([period, compare], () => void ce.load());
         />
       </template>
     </PageHeader>
+    <BooksChangedNotice :up-to="period.to" />
     <StatementBar
       id-base="ce"
       :from="period.from"

@@ -421,6 +421,7 @@ import {
   setCustomerLoyaltyProgramTool,
   updateLoyaltyProgramTool,
 } from './tools/loyalty';
+import { getBooksCheckTool } from './tools/booksCheck';
 import { listChangedInvoicesTool } from './tools/changedInvoices';
 import { AgentTool } from './types';
 
@@ -634,6 +635,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCustomerLoyaltyTool,
     listForeignSalePointsTool,
     listChangedInvoicesTool,
+    getBooksCheckTool,
     createUnitTool,
     listUnitsTool,
     setItemUnitsTool,
@@ -904,6 +906,13 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     "change_company_copy is not an agent tool: only the owner says whether documents may be tried in a copy, in Settings (POST /api/company-copy/change). Don't ask for it unless the Human says so.",
   unmark_company_copy:
     "unmark_company_copy is not an agent tool: only the owner says that a file is the books, in Settings (POST /api/company-copy/books). Tell the owner both choices and don't recommend one.",
+  // Issue 361: what is accepted as changed outside Pacioli is the owner's.
+  turn_ledger_record_on:
+    "turn_ledger_record_on is not an agent tool: only the owner turns the record of ledger and stock rows on, on the page Changes outside Pacioli (POST /api/books-check/on). An older Pacioli can't open the company afterwards: never suggest one.",
+  turn_ledger_record_off:
+    'turn_ledger_record_off is not an agent tool: only the owner turns the record of ledger and stock rows off (POST /api/books-check/off). Never ask for it.',
+  start_ledger_record_again:
+    'start_ledger_record_again is not an agent tool: only the owner accepts what was changed outside Pacioli, once it is explained (POST /api/books-check/again). Never suggest it to make a finding go away.',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

@@ -58,6 +58,7 @@ import {
 import Card from '../components/ui/Card.vue';
 import Icon from '../components/ui/Icon.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -270,6 +271,7 @@ watch(
         />
       </template>
     </PageHeader>
+    <BooksChangedNotice :up-to="period.to" />
     <!-- #72 R1: the tie-out, in figures: the whole range's opening, net
          change and closing, as the view gives them; #85: and the opening
          balances brought in. Task ga3: one that doesn't tie is the page's

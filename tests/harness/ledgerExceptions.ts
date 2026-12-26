@@ -10,6 +10,10 @@ export const ledgerExceptions: Record<
   string,
   { what: LedgerFinding['what'][]; why: string }
 > = {
+  'server/tests/testBooksCheck361.spec.ts': {
+    what: ['changed', 'missing', 'added', 'link', 'emptied', 'triggers'],
+    why: 'its matter is what the owner and the agent are told after another program changed the file',
+  },
   'server/tests/testWhatIfParity234.spec.ts': {
     what: ['added'],
     why: 'opens one what-if copy twice at the same time, and each connection has a record of its own here; in the file they share one (testLedgerRecord361, two Paciolis)',

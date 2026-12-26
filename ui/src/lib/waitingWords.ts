@@ -115,6 +115,9 @@ export const OTHER_ROUTES: Record<string, string> = {
   'agent-access/always': 'agentKey',
   'company-copy/change': 'companyCopy',
   'company-copy/books': 'companyBooks',
+  'books-check/on': 'recordOn',
+  'books-check/off': 'recordOff',
+  'books-check/again': 'recordAgain',
 };
 
 /** An action without its values: "Related party set". */

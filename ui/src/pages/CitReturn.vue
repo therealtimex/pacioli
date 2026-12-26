@@ -74,6 +74,7 @@ import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
 import VatMethodNote from '../components/VatMethodNote.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
@@ -663,6 +664,8 @@ onBeforeUnmount(donePrinting);
         <VatMethodNote about="cit" :before="ret.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
+    <!-- Issue 361: changed outside Pacioli, dated by then. -->
+    <BooksChangedNotice v-if="ret" :up-to="ret.period.to" />
     <Notice v-if="!hidden" level="attention" data-test="cit-return-preview">{{
       t('vatReturn.preview')
     }}</Notice>

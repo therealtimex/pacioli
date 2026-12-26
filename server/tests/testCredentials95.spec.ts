@@ -365,6 +365,7 @@ const VIEWER_ALLOWED = new Set([
     'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
     'control-findings', // issue 237 r3: the findings page, read only
+    'books-check', // issue 361: the notice above the returns and statements
     'old-books', // issue 309: under the trial balance, whose figures it has
     'accounts',
     'dimensions',
@@ -1313,15 +1314,17 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
     '/api/approvals/whoami',
     '/api/approvals?limit=20&offset=0',
     '/api/view/company',
+    '/api/view/books-check',
   ])
     t.equal((await call('GET', p, v.token)).status, 200, `read ${p}`);
 
-  const all = (await call('GET', `${base}?limit=7`, ownerKey)).json;
-  t.equal(all.total - before, 7, 'all seven recorded; total counts them');
+  const all = (await call('GET', `${base}?limit=8`, ownerKey)).json;
+  t.equal(all.total - before, 8, 'all eight recorded; total counts them');
   t.equal(all.hidden, 0, 'hidden: 0 when shown');
   t.deepEqual(
     all.reads.map((r: Any) => r.kind),
     [
+      { view: 'books-check', params: {}, background: true },
       { view: 'company', params: {}, background: true },
       { view: 'approvals', params: {}, background: false },
       { view: 'whoami', params: {}, background: true },

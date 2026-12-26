@@ -8,6 +8,7 @@ import {
 } from 'utils/db/types';
 import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
+import { LedgerHistory, LedgerRecord, OwnerAct } from './ledgerRecord';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
 import { addDays } from 'models/ownership/dayShares';
@@ -47,7 +48,70 @@ export class BespokeQueries {
     db: DatabaseCore,
     name: string
   ): Promise<void> {
-    await db.transaction!.rollbackTo(savepointName(name));
+    try {
+      await db.transaction!.rollbackTo(savepointName(name));
+    } finally {
+      db.ledgerUndone();
+    }
+  }
+
+  /** Issue 361: before the transaction of `ledgerAct`. */
+  static async beforeLedgerAct(db: DatabaseCore): Promise<void> {
+    return Promise.resolve(db.beforeLedgerAct());
+  }
+
+  /** Issue 361: the owner turns the record of the rows on, off, or again. */
+  static async ledgerAct(
+    db: DatabaseCore,
+    act: OwnerAct,
+    reason: string
+  ): Promise<string> {
+    return Promise.resolve(db.ledgerAct(act, reason));
+  }
+
+  /** The check of the rows against it, a step at a time. */
+  static async ledgerSteps(
+    db: DatabaseCore,
+    wait: boolean
+  ): Promise<ReturnType<DatabaseCore['ledgerSteps']>> {
+    return Promise.resolve(db.ledgerSteps(wait));
+  }
+
+  /** The owner's acts, and what the checks found. */
+  static async ledgerHistory(db: DatabaseCore): Promise<LedgerHistory> {
+    return Promise.resolve(LedgerRecord.history(db.connection!));
+  }
+
+  static async hasLedgerRecord(db: DatabaseCore): Promise<boolean> {
+    return Promise.resolve(LedgerRecord.any(db.connection!));
+  }
+
+  /** SQLite's own look at one table: null, or what it says is wrong. */
+  static async quickCheck(
+    db: DatabaseCore,
+    table: string
+  ): Promise<string | null> {
+    const said = db
+      .connection!.prepare('select * from pragma_quick_check(?)')
+      .pluck()
+      .get(table) as string;
+    return Promise.resolve(said === 'ok' ? null : said);
+  }
+  static async tablesOfFile(db: DatabaseCore): Promise<string[]> {
+    return Promise.resolve(
+      db
+        .connection!.prepare(
+          "select name from main.sqlite_master where type = 'table' order by name"
+        )
+        .pluck()
+        .all() as string[]
+    );
+  }
+
+  /** What that check found is kept in the record, if there is one. */
+  static async ledgerChecked(db: DatabaseCore, result: string): Promise<void> {
+    if (db.ledgerRecord?.where === 'main') db.ledgerRecord.checked(result);
+    return Promise.resolve();
   }
 
   /**

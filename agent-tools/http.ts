@@ -23,6 +23,7 @@ import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { agentKeyAlways } from './agentKeyAlways';
+import { booksChanged } from './booksCheck';
 import { companyCopy, copyView } from './companyCopy';
 import { agentToken, approverToken, keyIdFor, tokensEqual } from './approvals';
 import {
@@ -38,7 +39,7 @@ import {
 import { invokeAgentTool, serialized } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
-import type { CompanyCopyView } from './viewTypes';
+import type { BooksChanged, CompanyCopyView } from './viewTypes';
 
 export const AGENT_TOOLS_PREFIX = '/api/agent-tools';
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -239,7 +240,7 @@ export async function handleAgentToolsRequest(
 ): Promise<AgentToolsResponse> {
   let toolName: string | undefined;
   /** Issue 376: once the caller was let in, and before anything is done. */
-  let copy: { companyCopy?: CompanyCopyView } = {};
+  let copy: { companyCopy?: CompanyCopyView; booksChanged?: BooksChanged } = {};
   try {
     // #46: the request's company's agent token, as agentToken() reads it
     // (main's is the env one), like the approver token above. Read inside
@@ -309,6 +310,8 @@ export async function handleAgentToolsRequest(
 
     assertAgentKey(input);
     copy = await copyIn(fyo);
+    const changed = await changedIn(fyo);
+    if (changed) copy.booksChanged = changed;
     const out = await invokeAgentTool(fyo, toolName, input);
     return { status: 200, payload: { success: true, ...copy, ...out } };
   } catch (err) {
@@ -351,6 +354,22 @@ async function keyReplaced(
 async function copyIn(fyo: Fyo): Promise<{ companyCopy?: CompanyCopyView }> {
   const view = copyView(await serialized(() => companyCopy(fyo)));
   return view ? { companyCopy: view } : {};
+}
+
+/** Issue 361: in every answer while a change made outside Pacioli is open. */
+async function changedIn(fyo: Fyo): Promise<BooksChanged | null> {
+  try {
+    return await serialized(() => booksChanged(fyo));
+  } catch (error) {
+    // No reason to refuse every call; but it isn't "nothing" either.
+    // eslint-disable-next-line no-console
+    console.error('[pacioli] what the last check found was not read:', error);
+    return {
+      documents: 0,
+      months: [],
+      say: "Whether something was changed outside Pacioli can't be read. Tell the owner to open the page Changes outside Pacioli.",
+    };
+  }
 }
 
 /**

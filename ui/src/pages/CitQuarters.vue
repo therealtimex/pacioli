@@ -54,6 +54,7 @@ import {
   citYearRefusedKey,
   CIT_YEAR_TRY_NEXT,
 } from '../lib/citReturn';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import { amt } from '../lib/format';
 import { errorWords } from '../lib/pageState';
@@ -388,6 +389,10 @@ const fields = [
         <VatMethodNote about="cit" :before="cit.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
+    <BooksChangedNotice
+      v-if="cit"
+      :up-to="cit.quarters[cit.quarters.length - 1]?.toDate"
+    />
     <Notice v-if="!hidden" level="attention" data-test="cit-quarters-preview">{{
       t('vatReturn.preview')
     }}</Notice>

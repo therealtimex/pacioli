@@ -1,3 +1,5 @@
+import type { LedgerChecked } from 'backend/database/ledgerCheck';
+import type { LedgerHistory, OwnerAct } from 'backend/database/ledgerRecord';
 import { SingleValue } from 'backend/database/types';
 import { Fyo } from 'fyo';
 import { DatabaseDemux } from 'fyo/demux/db';
@@ -175,10 +177,7 @@ export class DatabaseHandler extends DatabaseBase {
     return this.#entered(args[0], () => this.#demux.callBespoke(...args));
   }
 
-  async #entered(
-    what: string,
-    call: () => Promise<unknown>
-  ): Promise<unknown> {
+  async #entered(what: string, call: () => Promise<unknown>): Promise<unknown> {
     DatabaseHandler.touching?.(this.#fyo, what);
     const wait = DatabaseHandler.pausing?.();
     if (wait) {
@@ -384,11 +383,7 @@ export class DatabaseHandler extends DatabaseBase {
 
   // Other
   async exists(schemaName: string, name?: string): Promise<boolean> {
-    const doesExist = (await this.#ask(
-      'exists',
-      schemaName,
-      name
-    )) as boolean;
+    const doesExist = (await this.#ask('exists', schemaName, name)) as boolean;
 
     this.observer.trigger(`exists:${schemaName}`, name);
     return doesExist;
@@ -436,6 +431,38 @@ export class DatabaseHandler extends DatabaseBase {
     }
   }
 
+  /**
+   * Issue 361: the owner's act on the record of the ledger and stock rows
+   * (agent-tools/ledgerRecordActs.ts), the check against it, and what it found.
+   */
+  async beforeLedgerAct(): Promise<void> {
+    await this.#askBespoke('beforeLedgerAct');
+  }
+  async ledgerAct(act: OwnerAct, reason: string): Promise<string> {
+    return (await this.#askBespoke('ledgerAct', act, reason)) as string;
+  }
+  async ledgerSteps(wait = true): Promise<Generator<boolean, LedgerChecked>> {
+    return (await this.#askBespoke('ledgerSteps', wait)) as Generator<
+      boolean,
+      LedgerChecked
+    >;
+  }
+  async ledgerHistory(): Promise<LedgerHistory> {
+    return (await this.#askBespoke('ledgerHistory')) as LedgerHistory;
+  }
+  async hasLedgerRecord(): Promise<boolean> {
+    return (await this.#askBespoke('hasLedgerRecord')) as boolean;
+  }
+  async quickCheck(table: string): Promise<string | null> {
+    return (await this.#askBespoke('quickCheck', table)) as string | null;
+  }
+  async tablesOfFile(): Promise<string[]> {
+    return (await this.#askBespoke('tablesOfFile')) as string[];
+  }
+  async ledgerChecked(result: string): Promise<void> {
+    await this.#askBespoke('ledgerChecked', result);
+  }
+
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
   async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
     return (await this.#askBespoke('readWhatIfMarker')) as Record<
@@ -451,10 +478,7 @@ export class DatabaseHandler extends DatabaseBase {
       );
     }
 
-    return (await this.#askBespoke(
-      'getLastInserted',
-      schemaName
-    )) as number;
+    return (await this.#askBespoke('getLastInserted', schemaName)) as number;
   }
 
   async getTopExpenses(fromDate: string, toDate: string): Promise<TopExpenses> {
@@ -498,10 +522,7 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   async getLedgerStamp(toDate: string): Promise<LedgerStampRow> {
-    return (await this.#askBespoke(
-      'getLedgerStamp',
-      toDate
-    )) as LedgerStampRow;
+    return (await this.#askBespoke('getLedgerStamp', toDate)) as LedgerStampRow;
   }
 
   async getTotalCreditAndDebit(): Promise<TotalCreditAndDebit[]> {
@@ -560,11 +581,7 @@ export class DatabaseHandler extends DatabaseBase {
     schemaName: string,
     options: GetAllOptions = {}
   ): Promise<RawValueMap[]> {
-    return (await this.#ask(
-      'getAll',
-      schemaName,
-      options
-    )) as RawValueMap[];
+    return (await this.#ask('getAll', schemaName, options)) as RawValueMap[];
   }
 
   #setFieldMap() {

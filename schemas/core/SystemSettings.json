@@ -151,6 +151,14 @@
       "hidden": true
     },
     {
+      "fieldname": "ledgerRecord",
+      "label": "Ledger Record",
+      "fieldtype": "Data",
+      "description": "The number and hash of the owner's last act on the record of the ledger and stock rows (issue 361, table LedgerLink): turned on, started again, or turned off. Unset: never on. Only that act writes it.",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "minAppVersion",
       "label": "Oldest Pacioli",
       "fieldtype": "Data",

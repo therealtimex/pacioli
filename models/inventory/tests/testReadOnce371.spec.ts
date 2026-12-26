@@ -117,6 +117,9 @@ test('every method that writes is counted', (t) => {
     'getTopExpenses getTotalOutstanding getCashflow getIncomeAndExpenses',
     'getTotalCreditAndDebit getStockQuantity getReturnBalanceItemsQty',
     'getPOSTransactedAmount getLedgerStamp',
+    // Issue 361: their own table alone, which no document reads.
+    'beforeLedgerAct ledgerAct ledgerChecked ledgerSteps ledgerHistory hasLedgerRecord',
+    'quickCheck tablesOfFile',
   ].join(' ');
   t.deepEqual(
     Object.getOwnPropertyNames(DatabaseHandler.prototype).sort(),

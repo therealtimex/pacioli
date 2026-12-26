@@ -59,6 +59,7 @@ import {
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
 import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
@@ -195,6 +196,8 @@ watch(
         />
       </template>
     </PageHeader>
+    <!-- Issue 361: changed outside Pacioli, dated by then. -->
+    <BooksChangedNotice :up-to="asAt" />
     <!-- The page's one stop: it doesn't balance (as plainly as an
          unbalanced batch), the comparison's too, or a fund's. -->
     <Notice

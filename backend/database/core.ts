@@ -18,7 +18,14 @@ import {
 import { DatabaseBase, GetAllOptions, QueryFilter } from '../../utils/db/types';
 import { getDefaultMetaFieldValueMap, sqliteTypeMap, SYSTEM } from '../helpers';
 import { createPrivateDbFile, restrictDbFiles } from './fileMode';
-import { isLedgerTable, LedgerRecord, LEDGER_LINK } from './ledgerRecord';
+import { checkLedger, LedgerChecked } from './ledgerCheck';
+import {
+  actInSettings,
+  isLedgerTable,
+  LedgerRecord,
+  LEDGER_LINK,
+  OwnerAct,
+} from './ledgerRecord';
 import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
@@ -62,6 +69,9 @@ export function recordInTests(db: DatabaseCore, when: 'opened' | 'closing') {
   hook?.(db, when);
 }
 
+/** So that no two have one name. */
+let links = 0;
+
 function recordOf(connection: Database): LedgerRecord | null {
   try {
     return LedgerRecord.of(connection);
@@ -80,6 +90,8 @@ export default class DatabaseCore extends DatabaseBase {
   connectionParams: Knex.Config;
   /** Issue 361: of the rows written; null where the file keeps none. */
   ledgerRecord: LedgerRecord | null = null;
+  /** Of the owner's acts in a transaction, which may be undone: each state. */
+  #ledgerActs: { act: string | null; record: LedgerRecord | null }[] = [];
   /** The connection itself. knex's pool for SQLite holds one. */
   connection?: Database;
   /** The savepoints for models/dbTransaction.ts. */
@@ -112,6 +124,7 @@ export default class DatabaseCore extends DatabaseBase {
             this.connection = connection;
             // First: the other may begin a transaction that is undone.
             this.ledgerRecord = recordOf(connection);
+            this.#ledgerActs = [];
             this.transaction?.connected();
             done(null, connection);
           } catch (error) {
@@ -206,6 +219,57 @@ export default class DatabaseCore extends DatabaseBase {
     await this.knex!.destroy();
   }
 
+  /** Issue 361: before the transaction of such an act. */
+  beforeLedgerAct() {
+    LedgerRecord.reportsInMemory(this.connection!);
+  }
+
+  /**
+   * Issue 361: an act of the owner on the record (LedgerRecord.act). Gives
+   * what the settings have to keep of it, in the same transaction.
+   */
+  ledgerAct(act: OwnerAct, reason: string): string {
+    const connection = this.connection!;
+    const { ledgerRecord } = this;
+    if (!connection.inTransaction) this.#ledgerActs = [];
+    if (!this.#ledgerActs.length)
+      this.#ledgerActs.push({
+        act: LedgerRecord.lastAct(connection),
+        record: ledgerRecord,
+      });
+    // One of the tests' own is no record of this file.
+    const own = ledgerRecord?.where === 'main' ? ledgerRecord : null;
+    const record = LedgerRecord.act(connection, own, act, reason);
+    const done = LedgerRecord.lastAct(connection)!;
+    this.ledgerRecord = record;
+    this.#ledgerActs.push({ act: done, record });
+    return done;
+  }
+
+  /** After a savepoint was undone: the record is as it was before it. */
+  ledgerUndone() {
+    const acts = this.#ledgerActs;
+    if (!acts.length) return;
+    const now = LedgerRecord.lastAct(this.connection!);
+    while (acts.length > 1 && acts[acts.length - 1].act !== now) acts.pop();
+    this.ledgerRecord = acts[acts.length - 1].record;
+  }
+
+  /**
+   * The check, a step at a time (ledgerCheck.ts). Not `wait`: for an act that
+   * holds the write queue from its first step to its last. Only for a caller in
+   * this process: a generator can't be sent to another.
+   */
+  ledgerSteps(wait: boolean): Generator<boolean, LedgerChecked> {
+    const connection = this.connection!;
+    if (!wait && this.ledgerRecord?.where === 'main')
+      this.ledgerRecord.settle();
+    return checkLedger(connection, 'main', {
+      wait,
+      act: () => actInSettings(connection),
+    });
+  }
+
   /**
    * A write of ledger rows outside a transaction gets one of its own, with
    * its link. No other write does.
@@ -224,7 +288,7 @@ export default class DatabaseCore extends DatabaseBase {
       this.connection!.inTransaction
     )
       return await write();
-    const name = 'pacioli_ledger_link';
+    const name = `pacioli_ledger_link_${++links}`;
     await this.transaction!.savepoint(name);
     try {
       const out = await write();

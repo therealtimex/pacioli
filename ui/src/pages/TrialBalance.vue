@@ -13,6 +13,7 @@
  *
  * Issue 309: under it, comparisons with the old books (OldBooksSection).
  */
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -79,6 +80,7 @@ watch([period, format], () => void tb.load());
       :title="t('tb.unbalanced')"
       data-test="tb-unbalanced"
     />
+    <BooksChangedNotice v-if="view" :up-to="period.to" />
     <StatementBar
       id-base="tb"
       :from="period.from"

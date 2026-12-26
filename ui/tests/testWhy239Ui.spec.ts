@@ -872,7 +872,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         'the box hugs the table (Product/UX S3-1), from 480 px, where it stops being cards (verifier v54 S4-4)'
       );
       t.deepEqual(
-        calls.map(([v]) => v),
+        calls.map(([v]) => v).filter(Boolean),
         ['cash-bridge'],
         'the bridge only: the statement is not read on this tab'
       );

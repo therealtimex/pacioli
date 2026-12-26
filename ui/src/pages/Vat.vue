@@ -23,6 +23,7 @@
  * never cut inside its box, beside the sidebar too; its box hugs it from
  * there (`box-hug-content`). A new period's page 1 is PeriodPicker's.
  */
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -114,6 +115,7 @@ watch([kind, period], () => void vat.load());
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="vat">
     <PageHeader :title="t('vat.title')" :back="reportsBack()" />
+    <BooksChangedNotice :up-to="period.to" />
     <StatementBar
       id-base="vat"
       :from="period.from"

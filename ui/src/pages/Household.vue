@@ -63,6 +63,7 @@ import Alert from '../components/ui/Alert.vue';
 import CopyTag from '../components/CopyTag.vue';
 import Button from '../components/ui/Button.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import WholeText from '../components/WholeText.vue';
@@ -318,6 +319,7 @@ async function savePdf(part: HouseholdPart) {
     <Notice level="attention" data-test="household-preview">{{
       t('household.preview')
     }}</Notice>
+    <BooksChangedNotice v-if="h" :up-to="h.to" />
 
     <StateBlock
       :state="pageState"

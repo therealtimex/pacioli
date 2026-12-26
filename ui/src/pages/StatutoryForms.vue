@@ -98,6 +98,7 @@ import Dialog from '../components/ui/Dialog.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -1267,6 +1268,8 @@ watch(
         >
       </template>
     </PageHeader>
+    <!-- Issue 361: changed outside Pacioli, dated by then. -->
+    <BooksChangedNotice v-if="form.data.value" :up-to="period.to" />
     <!-- task 112b: a hidden-chart type's books, not these forms. -->
     <Notice v-if="hidden" level="note" data-test="forms-hidden-chart">
       <!-- tools r144b: each sentence after a space (the template's own

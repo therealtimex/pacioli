@@ -44,6 +44,8 @@ const HOOK = Symbol.for('pacioli.test.ledgerRecord');
   if (!connection) return;
   if (when === 'closing') {
     if (!open.delete(db)) return;
+    // Stopped in the middle of an act: its rows go with the connection.
+    if (connection.inTransaction) return;
     const findings = compare(db);
     if (findings.length) found.push({ company: db.dbPath, findings });
     return;

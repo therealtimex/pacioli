@@ -87,6 +87,7 @@ import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PostedAsCopyNotice from '../components/PostedAsCopyNotice.vue';
 import CashiersNotice from '../components/CashiersNotice.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -1078,6 +1079,8 @@ onMounted(() => {
     <ApprovalRulesNotice v-if="isOwnerSignIn()" />
     <!-- Issue 360: the passkeys, what the owner should know of them. -->
     <PasskeysNotice v-if="isOwnerSignIn()" />
+    <!-- Issue 361: until the owner has explained it; and the record off. -->
+    <BooksChangedNotice home />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
     <!-- Issue 376: these books were a copy until lately. -->

@@ -9,8 +9,8 @@
  * themselves. A row that differs from the links was changed outside
  * (`ledgerCheck.ts`).
  *
- * **Off, unless the file has the table.** Nothing turns it on yet: only the
- * tests do, for every company they make (tests/harness/ledgerRecords.ts).
+ * **Off, unless the owner turned it on** (agent-tools/ledgerRecord.ts). The
+ * tests keep one for every company they make (tests/harness/ledgerRecords.ts).
  */
 import type { Database, Statement } from 'better-sqlite3';
 import { createHash } from 'crypto';
@@ -27,8 +27,31 @@ export const isLedgerTable = (name: string): name is LedgerTable =>
 
 /** `main`: the company file. `temp`: this connection's own, for the tests. */
 export type Where = 'main' | 'temp';
-/** `updating` is followed by `update`, unless the update was cut off. */
-export type LinkKind = 'start' | 'written' | 'updating' | 'update' | 'off';
+/**
+ * `updating` is followed by `update`, unless the update was cut off.
+ * `accepted` and `off` are the owner's acts, each followed by `start` when the
+ * record goes on; what was found before that is told, and not open any more.
+ * `checked` keeps what a check found, or that it found nothing.
+ */
+export type LinkKind =
+  | 'start'
+  | 'written'
+  | 'updating'
+  | 'update'
+  | 'accepted'
+  | 'off'
+  | 'checked';
+/** What the owner does with the record (LedgerRecord.act). */
+export type OwnerAct = 'start' | 'again' | 'off';
+const ACTS: readonly LinkKind[] = ['start', 'accepted', 'off'];
+const LIST_OF_ACTS = ACTS.map((k) => `'${k}'`).join();
+/**
+ * The last of them, by its number and hash. The settings of the company file
+ * keep it too (SystemSettings.ledgerRecord): a record that somebody took out,
+ * or acts that the owner didn't do, don't fit it.
+ */
+export const actOf = (l: Pick<LedgerLink, 'kind' | 'name' | 'hash'>) =>
+  ACTS.includes(l.kind) ? `${l.name}:${l.hash}` : null;
 
 /** A row before and after: null where there is none. Hashes. */
 export type RowChange = [
@@ -58,6 +81,23 @@ export interface LedgerLink {
   hash: string;
 }
 
+export interface LedgerTold {
+  link: number;
+  at: string;
+  /** As it was written there: the owner's words, or what a check found. */
+  reason: string | null;
+}
+export interface LedgerAct extends LedgerTold {
+  kind: 'start' | 'accepted' | 'off';
+}
+export interface LedgerHistory {
+  /** By the links alone: `none` also where another program took them out. */
+  state: 'on' | 'off' | 'none';
+  /** The owner's acts, and what checks found since the last; oldest first. */
+  acts: LedgerAct[];
+  checks: LedgerTold[];
+}
+
 const COLUMNS =
   'name, kind, "rows", "count", at, appVersion, shape, reason, prevHash, hash';
 export const linksIn = (where: Where) =>
@@ -68,12 +108,12 @@ const PER_LINK = 1000;
 /** Written by whoever wrote the row last: it says nothing of the figures. */
 const NOT_HASHED = new Set(['modified', 'createdBy', 'modifiedBy']);
 
-const sha = (text: string) =>
+export const shaOf = (text: string) =>
   createHash('sha256').update(text).digest('base64');
 
 /** What the chain holds of a link: all of it, and the link before. */
 export const linkHash = (l: Omit<LedgerLink, 'hash'>) =>
-  sha(
+  shaOf(
     JSON.stringify([
       l.prevHash,
       l.name,
@@ -86,6 +126,20 @@ export const linkHash = (l: Omit<LedgerLink, 'hash'>) =>
       l.reason,
     ])
   );
+
+/** The owner's last act as the settings of this file keep it (`actOf`). */
+export function actInSettings(db: Database): string | null {
+  const kept = db
+    .prepare(
+      `select value from main.SingleValue where parent = 'SystemSettings' and fieldname = 'ledgerRecord'`
+    )
+    .pluck()
+    .get();
+  return kept ? String(kept) : null;
+}
+
+const tableIn = (where: Where) =>
+  `create table if not exists ${where}.${LEDGER_LINK} (name integer primary key, kind text not null, "rows" text not null, "count" integer not null, at text not null, appVersion text not null, shape text not null, reason text, prevHash text not null, hash text not null, keyId text, signature text)`;
 
 /** The columns that the table has in the file, whatever this version knows. */
 export const columnsOf = (db: Database, table: LedgerTable): string[] =>
@@ -101,26 +155,27 @@ export function rowHash(columns: string[], values: unknown[]): string {
   const held = columns.flatMap((c, i) =>
     values[i] === null || values[i] === undefined ? [] : [c, values[i]]
   );
-  return sha(JSON.stringify(held)).slice(0, 22);
+  return shaOf(JSON.stringify(held)).slice(0, 22);
 }
 
 /**
  * A row by its `name`, in words. Another program can store what Pacioli never
  * does: nothing, or bytes, also beside the text with the same letters.
  */
-const labelOf = (name: unknown): string =>
+export const labelOf = (name: unknown): string =>
   name === null || name === undefined
     ? '(none)'
     : Buffer.isBuffer(name)
     ? `x'${name.toString('hex')}'`
-    : String(name);
+    : // The same letters as text.
+      String(name).replace(/^(?=\\|x'|\(none\))/, '\\');
 /** The `name` in the file that `labelOf` said so. */
 export const nameOf = (label: string): string | Buffer | null =>
   label === '(none)'
     ? null
     : /^x'[0-9a-f]*'$/.test(label)
     ? Buffer.from(label.slice(2, -1), 'hex')
-    : label;
+    : label.replace(/^\\/, '');
 
 export interface RowRead {
   row: string;
@@ -180,10 +235,13 @@ export function shapeOf(db: Database) {
       ).join()}) order by type, name`
     )
     .all() as { type: string; name: string; sql: string }[];
+  const triggers = all.filter((x) => x.type === 'trigger');
   const tables = all.filter((x) => x.type !== 'trigger');
   return {
-    triggers: all.filter((x) => x.type === 'trigger').map((x) => x.name),
-    shape: sha(JSON.stringify(tables)).slice(0, 22),
+    triggers: triggers.map((x) => x.name),
+    /** What they do. */
+    made: shaOf(JSON.stringify(triggers)),
+    shape: shaOf(JSON.stringify(tables)).slice(0, 22),
     noTable: LEDGER_TABLES.filter(
       (t) =>
         !tables.some((x) => x.name === t && x.type === 'table') ||
@@ -269,9 +327,17 @@ export class LedgerRecord {
   #reports: Record<'live' | 'read' | 'clear', Statement> | null = null;
 
   private constructor(readonly db: Database, readonly where: Where) {
-    // Of the reports. SQLite would use a file in the temporary folder, and a
-    // full disk there would make a posting fail.
-    db.pragma('temp_store = MEMORY');
+    LedgerRecord.reportsInMemory(db);
+  }
+
+  /**
+   * SQLite would keep the reports in a file in the temporary folder, and a
+   * full disk there would make a posting fail. It refuses the change within a
+   * transaction once the connection has used that file: so the owner's act
+   * asks for it before its own begins (`DatabaseCore.beforeLedgerAct`).
+   */
+  static reportsInMemory(db: Database): void {
+    if (!db.inTransaction) db.pragma('temp_store = MEMORY');
   }
 
   /**
@@ -297,13 +363,95 @@ export class LedgerRecord {
     return record;
   }
 
-  /** Starts one, with the rows as they are now. */
+  /**
+   * An act of the owner: `start` it, `again` with the rows as they are now
+   * (`reason` says what was accepted; nothing is put back), or `off`: the
+   * table stays, so its links can be read. `record` is the connection's own:
+   * null where there is none, as it was off or its table was damaged.
+   */
+  static act(
+    db: Database,
+    record: LedgerRecord | null,
+    act: OwnerAct,
+    reason: string
+  ): LedgerRecord | null {
+    // Within Pacioli's transaction this is a savepoint that its list of them
+    // (transactionEnd.ts) doesn't know: so nothing in here may wait.
+    return db.transaction(() => {
+      record?.settle();
+      // Another program changed its columns: nothing can be written in it.
+      if (!hasLinks(db, 'main'))
+        db.exec(`drop table if exists main.${LEDGER_LINK}`);
+      if (act === 'start') return LedgerRecord.start(db, 'main', reason);
+      db.exec(tableIn('main'));
+      const own = record ?? new LedgerRecord(db, 'main');
+      own.#link(act === 'off' ? 'off' : 'accepted', [], reason);
+      if (record) record.#detach();
+      return act === 'off' ? null : LedgerRecord.start(db, 'main');
+    })();
+  }
+
+  /** What a check found. Not while anything else is written. */
+  checked(result: string) {
+    this.db.transaction(() => {
+      this.settle();
+      this.#link('checked', [], result);
+    })();
+  }
+
+  /** The owner's last act (`actOf`): null for a file that has none. */
+  static lastAct(db: Database): string | null {
+    if (!hasLinks(db, 'main')) return null;
+    const last = db
+      .prepare(
+        `${linksIn(
+          'main'
+        )} where kind in (${LIST_OF_ACTS}) order by name desc limit 1`
+      )
+      .get() as LedgerLink | undefined;
+    return last ? actOf(last) : null;
+  }
+
+  /** Its history, without comparing anything. */
+  /** Whether there is any link: read at each look, a record can be taken out. */
+  static any(db: Database): boolean {
+    return (
+      hasLinks(db, 'main') &&
+      !!db.prepare(`select 1 from main.${LEDGER_LINK} limit 1`).get()
+    );
+  }
+
+  static history(db: Database): LedgerHistory {
+    const out: LedgerHistory = { state: 'none', acts: [], checks: [] };
+    if (!hasLinks(db, 'main')) return out;
+    const all = db
+      .prepare(
+        `select name as link, kind, at, reason from main.${LEDGER_LINK} where kind in (${LIST_OF_ACTS}, 'checked') order by name`
+      )
+      .iterate() as Iterable<LedgerTold & { kind: LinkKind }>;
+    let before = '';
+    for (const { kind, ...l } of all) {
+      const told = { ...l, reason: reasonOf(l.reason).reason };
+      if (kind === 'checked') out.checks.push(told);
+      // A large ledger's start is many links.
+      else if (kind !== 'start' || before !== 'start') {
+        out.checks = [];
+        out.acts.push({ kind: kind as LedgerAct['kind'], ...told });
+        out.state = kind === 'off' ? 'off' : 'on';
+      }
+      before = kind;
+    }
+    return out;
+  }
+
+  /** Starts one, with the rows as they are now. Also after it was off. */
   static start(db: Database, where: Where, reason: string | null = null) {
     const record = new LedgerRecord(db, where);
     db.transaction(() => {
-      db.exec(
-        `create table if not exists ${where}.${LEDGER_LINK} (name integer primary key, kind text not null, "rows" text not null, "count" integer not null, at text not null, appVersion text not null, shape text not null, reason text, prevHash text not null, hash text not null, keyId text, signature text)`
-      );
+      db.exec(tableIn(where));
+      const last = record.#last()?.kind;
+      if (last && last !== 'off' && last !== 'accepted')
+        throw new Error('The ledger record is on already.');
       let any = false;
       for (const table of LEDGER_TABLES)
         for (const rows of piecesOf(db, table)) {

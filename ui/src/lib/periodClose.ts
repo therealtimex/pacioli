@@ -22,6 +22,8 @@ export interface PeriodLockChange {
   approverKind: 'human' | 'delegate';
   reason: string;
   at: string;
+  /** Issue 361: open when it was closed all the same. */
+  changedOutside?: import('../../../agent-tools/viewTypes').ChangedAtClosing;
 }
 
 export interface PeriodLock {

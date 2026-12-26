@@ -50,6 +50,7 @@ import { PAGE_SIZE } from '../lib/paging';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -171,6 +172,7 @@ watch([kind, period, india], () => void reg.load());
         />
       </template>
     </PageHeader>
+    <BooksChangedNotice :up-to="period.to" />
     <Notice v-if="!india" level="note" data-test="gst-not-india">{{
       t('gst.notIndia')
     }}</Notice>

@@ -212,6 +212,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'customer-loyalty': '/api/view/customer-loyalty/:party',
   'foreign-sale-points': '/api/view/foreign-sale-points',
   'changed-invoices': '/api/view/changed-invoices',
+  'books-check': '/api/view/books-check',
 };
 
 export function register(router: Router) {

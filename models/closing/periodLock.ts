@@ -60,6 +60,8 @@ export interface PeriodLockChange {
   approverKind: string;
   reason: string;
   at: string;
+  /** Issue 361: what was changed outside Pacioli and open then. */
+  changedOutside?: unknown;
 }
 
 const permitted = new WeakSet<Fyo>();
@@ -86,7 +88,12 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
     const after = JSON.parse(String(row.after ?? '{}')) as {
       lockDate?: string | null;
     };
-    const note = JSON.parse(String(row.note ?? '{}')) as Record<string, string>;
+    const note = JSON.parse(String(row.note ?? '{}')) as Record<
+      string,
+      string
+    > & {
+      changedOutside?: unknown;
+    };
     return {
       auditRecord: String(row.name),
       action: note.action === 'reopen' ? 'reopen' : 'lock',
@@ -96,6 +103,7 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
       approverKind: note.approverKind ?? '',
       reason: note.reason ?? '',
       at: note.at ?? String(row.created ?? ''),
+      ...(note.changedOutside ? { changedOutside: note.changedOutside } : {}),
     };
   } catch {
     return null;
@@ -154,6 +162,8 @@ export interface SetPeriodLockInput {
   approverId: string;
   approverKind: string;
   reason: string;
+  /** Kept with the change (issue 361). */
+  changedOutside?: object | null;
 }
 
 export interface SetPeriodLockResult {
@@ -274,6 +284,9 @@ export async function setPeriodLock(
           approverKind: input.approverKind.trim(),
           reason,
           at,
+          ...(input.changedOutside
+            ? { changedOutside: input.changedOutside }
+            : {}),
         }),
       })
       .sync();

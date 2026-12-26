@@ -1,0 +1,718 @@
+/**
+ * Issue 361: whether another program changed ledger or stock rows in the
+ * company file: the check against Pacioli's own record of them
+ * (backend/database/ledgerRecord.ts), run beside the other requests, and what
+ * is told of it. The owner's acts are in ledgerRecordActs.ts.
+ *
+ * - It only reads. What it found is kept in the record itself.
+ * - What was found stays open until the owner starts the record again, also
+ *   when the row is as before by then.
+ */
+import { createHash } from 'crypto';
+import type {
+  LedgerChecked,
+  LedgerFinding,
+} from 'backend/database/ledgerCheck';
+import type { LedgerHistory } from 'backend/database/ledgerRecord';
+import type { Fyo } from 'fyo';
+import { getPeriodLock } from 'models/closing/periodLock';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import { AGENT_APPROVAL } from './approvals';
+import { AGENT_APPROVAL_BATCH_ITEM } from './batches';
+import { companyCopy } from './companyCopy';
+import { AgentToolError } from './errors';
+import { afterThisAct, serialized } from './invoke';
+import { moneyToString } from './money';
+import { LEDGER_NEED } from './needVersion';
+import type {
+  BooksChanged,
+  BooksCheckAct,
+  BooksCheckOther,
+  BooksCheckPage,
+  BooksCheckView,
+  ChangedAtClosing,
+  ChangedOutside,
+  ChangedOutsideMore,
+} from './viewTypes';
+
+/** SystemSettings: the owner's last act on the record. Unset: never on. */
+export const LEDGER_RECORD = 'ledgerRecord';
+/** Of the documents that are shown; the number is of all. */
+const SHOWN = 50;
+/** And that a check keeps, to know them again when they are as before. */
+const KEPT = 1000;
+/** So long at a time, then other requests go first. */
+const AT_A_TIME_MS = 20;
+
+/**
+ * What a check found, as its link keeps it; a clean one is empty there, and
+ * one that found the same as the last says only that (`SAME`).
+ */
+export interface Found {
+  /** The first check that found any of it. */
+  since: string;
+  /** Of all, also those beyond the first `KEPT`. */
+  count: number;
+  documents: ChangedOutside[];
+  /** A hash of all of it as the file has it now (ledgerCheck.ts). */
+  now?: string;
+  months: string[];
+  unnamed?: true;
+  undated?: true;
+  other: BooksCheckOther[];
+  account?: string;
+  interrupted?: true;
+}
+/** Why an act was done, as its link keeps it. */
+export interface ActTold {
+  reason: string;
+  by: string;
+  byKind: string;
+  /** What was open then. */
+  open: Found | null;
+}
+
+const SAME = 'same';
+
+interface Last {
+  at: string;
+  found: Found | null;
+}
+/** The last check, for a file whose record can't keep it, and under which act. */
+const lastChecks = new WeakMap<Fyo, Last & { act: string | null }>();
+/** The last one that didn't get to its end. */
+const failures = new WeakMap<Fyo, string>();
+const histories = new WeakMap<Fyo, { stamp: number; history: LedgerHistory }>();
+const running = new WeakMap<Fyo, Promise<void>>();
+
+/** From the file: the open settings may hold what was undone since. */
+async function settingOf(fyo: Fyo): Promise<string | null> {
+  const [row] = await fyo.db.getSingleValues({
+    fieldname: LEDGER_RECORD,
+    parent: ModelNameEnum.SystemSettings,
+  });
+  return row?.value ? String(row.value) : null;
+}
+
+/**
+ * Read again after an act (it writes there), a check, or a rollback; and when
+ * another program took the record out.
+ */
+async function historyOf(fyo: Fyo): Promise<LedgerHistory> {
+  const stamp = fyo.db.writesTo(ModelNameEnum.SystemSettings);
+  const known = histories.get(fyo);
+  if (
+    known?.stamp === stamp &&
+    (known.history.state === 'none' || (await fyo.db.hasLedgerRecord()))
+  )
+    return known.history;
+  const history = await fyo.db.ledgerHistory();
+  histories.set(fyo, { stamp, history });
+  return history;
+}
+
+function parsed<T>(text: string | null): T | null {
+  try {
+    return text ? (JSON.parse(text) as T) : null;
+  } catch {
+    // Changed by another program: its link's hash says so.
+    return null;
+  }
+}
+const toldOf = (reason: string | null): Partial<ActTold> =>
+  parsed<ActTold>(reason) ?? {};
+
+/* ---- what holds ---- */
+
+/** The last check since the owner's last act; null before the first. */
+function lastOf(
+  fyo: Fyo,
+  { checks }: LedgerHistory,
+  act: string | null
+): Last | null {
+  const kept = lastChecks.get(fyo);
+  const beside = kept?.act === act ? kept : null;
+  const stored = checks[checks.length - 1];
+  if (!stored || (beside && beside.at > stored.at)) return beside ?? null;
+  const told = [...checks].reverse().find((c) => c.reason !== SAME);
+  return { at: stored.at, found: parsed<Found>(told?.reason ?? null) };
+}
+
+const lastFound = async (fyo: Fyo): Promise<Found | null> =>
+  lastOf(fyo, await historyOf(fyo), await settingOf(fyo))?.found ?? null;
+
+/** What holds, and all that is open. */
+export async function booksState(
+  fyo: Fyo
+): Promise<{ view: BooksCheckView; open: Found | null }> {
+  const history = await historyOf(fyo);
+  const { state, acts, checks } = history;
+  const act = await settingOf(fyo);
+  const last = lastOf(fyo, history, act);
+  const clean = [...checks].reverse().find((c) => !c.reason);
+  const start = [...acts].reverse().find((a) => a.kind === 'start');
+  // The settings say that there is one: this is known before any check.
+  const gone = !!act && state === 'none';
+  const found = last?.found ?? null;
+  // While it is off no row is compared: what was open then still is.
+  const offWith =
+    state === 'off' ? toldOf(acts[acts.length - 1].reason).open : null;
+  const documents = offWith ?? found;
+  const other = [
+    ...new Set([
+      ...(gone ? (['recordGone'] as const) : []),
+      ...(offWith?.other ?? []),
+      ...(found?.other ?? []),
+    ]),
+  ];
+  const open: Found | null =
+    documents || other.length
+      ? {
+          since: last?.at ?? new Date().toISOString(),
+          count: 0,
+          documents: [],
+          months: [],
+          ...documents,
+          other,
+        }
+      : null;
+  const checkedAt = last?.at ?? null;
+  const failed = failures.get(fyo) ?? null;
+  const view: BooksCheckView = {
+    state: act || state !== 'none' ? (state === 'off' ? 'off' : 'on') : 'never',
+    since: state === 'on' ? start?.at ?? null : null,
+    acts: actsOf(acts),
+    running: running.has(fyo),
+    checkedAt,
+    failedAt: failed && failed > (checkedAt ?? '') ? failed : null,
+    lastClean: clean?.at ?? null,
+    foundAt: open?.since ?? null,
+    count: open?.count ?? 0,
+    unnamed: !!open?.unnamed,
+    undated: !!open?.undated,
+    documents: open?.documents.slice(0, SHOWN) ?? [],
+    months: open?.months ?? [],
+    other,
+    ...(open?.account ? { account: open.account } : {}),
+    interrupted: !!open?.interrupted,
+    seen: seenOf(open),
+  };
+  return { view, open };
+}
+export const booksCheck = async (fyo: Fyo): Promise<BooksCheckView> =>
+  (await booksState(fyo)).view;
+
+/** One entry for each act: accepting is followed by a start. */
+function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
+  return acts
+    .filter((a, i) => a.kind !== 'start' || acts[i - 1]?.kind !== 'accepted')
+    .map((a) => {
+      const { by = null, reason = null, open } = toldOf(a.reason);
+      return {
+        what: a.kind === 'off' ? 'off' : a.kind === 'accepted' ? 'again' : 'on',
+        at: a.at,
+        by,
+        reason,
+        documents: open?.count ?? 0,
+        named: open?.documents.slice(0, SHOWN) ?? [],
+      } as BooksCheckAct;
+    })
+    .reverse();
+}
+
+function seenOf(open: Found | null): string {
+  const documents = open?.documents.map((d) => [
+    ...[d.schemaName, d.name, d.date, d.now, d.first],
+    ...[[...d.what].sort(), [...d.rows].sort()],
+  ]);
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        ...[open?.now, open?.count, documents],
+        [...(open?.other ?? [])].sort(),
+      ])
+    )
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export const isOpen = (v: Pick<BooksCheckView, 'count' | 'other'>): boolean =>
+  v.count > 0 || v.other.length > 0;
+
+/** Closed, out of balance, and where its approved rows are. */
+export async function booksCheckPage(fyo: Fyo): Promise<BooksCheckPage> {
+  const view = await booksCheck(fyo);
+  const { lockDate } = await getPeriodLock(fyo);
+  const documents: ChangedOutsideMore[] = [];
+  for (const d of view.documents)
+    documents.push({
+      ...d,
+      closed: !!lockDate && d.first <= lockDate,
+      outOfBalance: await outOfBalance(fyo, d),
+      ...(await approvalOf(fyo, d)),
+    });
+  return { ...view, documents, lockDate, needs: LEDGER_NEED };
+}
+
+async function outOfBalance(
+  fyo: Fyo,
+  d: ChangedOutside
+): Promise<string | null> {
+  if (!d.name) return null;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit'],
+    filters: { referenceType: d.schemaName, referenceName: d.name },
+  })) as { debit: unknown; credit: unknown }[];
+  try {
+    const sum = rows.reduce(
+      (all, r) =>
+        all
+          .add(fyo.pesa(String(r.debit ?? 0)))
+          .sub(fyo.pesa(String(r.credit ?? 0))),
+      fyo.pesa(0)
+    );
+    return sum.isZero() ? null : moneyToString(sum);
+  } catch {
+    // Another program can store what is no amount.
+    return 'unreadable';
+  }
+}
+
+async function approvalOf(
+  fyo: Fyo,
+  d: ChangedOutside
+): Promise<{ approval: string | null; batch: string | null }> {
+  const none = { approval: null, batch: null };
+  if (!d.name) return none;
+  const of = { referenceType: d.schemaName, referenceName: d.name };
+  const newest = { orderBy: 'created', order: 'desc', limit: 1 } as const;
+  const [one] = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name'],
+    filters: { ...of, status: 'approved', action: 'submit' },
+    ...newest,
+  })) as { name: string }[];
+  if (one) return { ...none, approval: one.name };
+  const [item] = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['batch'],
+    filters: of,
+    ...newest,
+  })) as { batch: string }[];
+  return item ? { ...none, batch: item.batch } : none;
+}
+
+/* ---- the check ---- */
+
+const pause = (ms: number) =>
+  new Promise<void>((done) => (ms ? setTimeout(done, ms) : setImmediate(done)));
+
+/** Raised when the server stops: a check that runs beside it ends there. */
+let stops = 0;
+export function stopBooksCheck(): void {
+  stops++;
+}
+class Stopped extends Error {}
+
+/**
+ * `wait`: beside the other requests, in the company's queue for one piece
+ * after the other, so that no act runs meanwhile and none waits long. Without
+ * it: for an act that has the queue until it ends.
+ */
+export async function compareBooks(
+  fyo: Fyo,
+  wait: boolean
+): Promise<{ state: LedgerChecked['state']; found: Found | null }> {
+  const now = stops;
+  const piece = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (!wait) return await work();
+    if (now !== stops) throw new Stopped();
+    return await serialized(work);
+  };
+  const steps = await piece(() => fyo.db.ledgerSteps(wait));
+  let end: LedgerChecked | null = null;
+  while (!end) {
+    let halfDone = false;
+    // eslint-disable-next-line @typescript-eslint/require-await
+    end = await piece(async () => {
+      const from = Date.now();
+      while (!halfDone && Date.now() - from < AT_A_TIME_MS) {
+        const step = steps.next();
+        if (step.done) return step.value;
+        halfDone = step.value;
+      }
+      return null;
+    });
+    if (!end) await pause(halfDone ? 50 : 0);
+  }
+  let damaged = false;
+  if (end.state !== 'none')
+    for (const table of await piece(() => fyo.db.tablesOfFile())) {
+      damaged ||= !!(await piece(() => fyo.db.quickCheck(table)));
+      await pause(0);
+    }
+  const checked = end;
+  const gathered = await gather(checked.findings);
+  const found = await piece(() => whatIsOpen(fyo, checked, gathered, damaged));
+  return { state: checked.state, found };
+}
+
+async function whatIsOpen(
+  fyo: Fyo,
+  { interrupted, now }: LedgerChecked,
+  gathered: Gathered,
+  damaged: boolean
+): Promise<Found | null> {
+  const at = new Date().toISOString();
+  const last = lastOf(fyo, await historyOf(fyo), await settingOf(fyo));
+  const found = foundOf(gathered, last, at, damaged);
+  if (!found) return null;
+  const account = await oneAccount(fyo, gathered.perhapsOneAccount);
+  return {
+    ...found,
+    now,
+    ...(account ? { account } : {}),
+    ...(interrupted ? { interrupted: true as const } : {}),
+  };
+}
+
+const OTHER = {
+  emptied: 'recordGone',
+  link: 'recordChanged',
+  act: 'notByOwner',
+  triggers: 'triggers',
+  tables: 'tables',
+} as const;
+
+/** A day that a period can be compared with; else empty. */
+const dayOf = (date: string): string => {
+  const [day] = /^\d{4}-\d{2}-\d{2}$/.exec(date) ?? [''];
+  const at = new Date(`${day}T00:00:00Z`);
+  return !isNaN(+at) && at.toISOString().startsWith(day) ? day : '';
+};
+/** Empty is before every day. */
+const earliest = (days: string[]): string => [...days].sort()[0];
+
+const nameOf = (d: Pick<ChangedOutside, 'schemaName' | 'name'>) =>
+  JSON.stringify([d.schemaName, d.name]);
+
+type RowFound = Extract<LedgerFinding, { row: string }>;
+/** One document's rows, or those that name none. */
+interface FoundOfOne {
+  name: string | null;
+  /** The day that Pacioli wrote; of rows only another program wrote, theirs. */
+  date: string;
+  rows: RowFound[];
+}
+interface Gathered {
+  of: Map<string, FoundOfOne>;
+  /** The latest first. */
+  sorted: FoundOfOne[];
+  other: Set<BooksCheckOther>;
+  days: Set<string>;
+  /** Some of the ledger rows, where one renamed account may explain all. */
+  perhapsOneAccount: string[] | null;
+}
+
+const less = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+const latestFirst = (
+  a: { date: string; name: string | null },
+  b: { date: string; name: string | null }
+) => less(b.date, a.date) || less(a.name ?? '', b.name ?? '');
+/** What Pacioli wrote; of rows that only another program wrote, what they say. */
+const daysOf = (rows: RowFound[]) => {
+  const written = rows.filter((f) => f.what !== 'added');
+  return (written.length ? written : rows).map((f) => dayOf(f.date));
+};
+
+/** So many documents, and one account: it was perhaps only renamed. */
+const MANY = 5;
+
+/**
+ * By document. Another program can have changed every row there is, so this
+ * lets the others go first too; it reads nothing.
+ */
+async function gather(findings: LedgerFinding[]): Promise<Gathered> {
+  let from = Date.now();
+  const breathe = async () => {
+    if (Date.now() - from < AT_A_TIME_MS) return;
+    await pause(0);
+    from = Date.now();
+  };
+  const of: Gathered['of'] = new Map();
+  const other: Gathered['other'] = new Set();
+  const days: Gathered['days'] = new Set();
+  const changed: string[] = [];
+  let onlyChanged = true;
+  for (const f of findings) {
+    await breathe();
+    if (!('row' in f)) {
+      other.add(OTHER[f.what]);
+      continue;
+    }
+    const key = nameOf(f);
+    const one = of.get(key) ?? { name: f.name, date: '', rows: [] };
+    one.rows.push(f);
+    of.set(key, one);
+    days.add(dayOf(f.date)).add(dayOf(f.now ?? f.date));
+    onlyChanged &&= f.what === 'changed' && f.table === 'AccountingLedgerEntry';
+    if (onlyChanged) changed.push(f.row);
+  }
+  for (const one of of.values()) {
+    await breathe();
+    one.date = earliest(daysOf(one.rows));
+  }
+  const nth = Math.ceil(changed.length / 500);
+  return {
+    ...{ of, other, days },
+    sorted: [...of.values()].sort(latestFirst),
+    perhapsOneAccount:
+      onlyChanged && of.size >= MANY
+        ? changed.filter((_, i) => i % nth === 0)
+        : null,
+  };
+}
+
+/** One document of all its rows that were found. */
+function documentOf(
+  { rows, date }: FoundOfOne,
+  at: string,
+  last: Last | null,
+  known: ChangedOutside | undefined
+): ChangedOutside {
+  const [{ schemaName, name }] = rows;
+  const was = daysOf(rows);
+  const is = rows
+    .map((f) => dayOf(f.now ?? f.date))
+    .filter((d) => !was.includes(d));
+  return {
+    ...{ schemaName, name, date },
+    ...(is.length ? { now: earliest(is) } : {}),
+    // Also a day that an earlier check found it on: it isn't explained yet.
+    first: earliest([...was, ...is, ...(known ? [known.first] : [])]),
+    what: [...new Set(rows.map((f) => f.what))],
+    rows: [
+      ...new Set(
+        rows.map((f) =>
+          f.table === 'StockLedgerEntry' ? ('stock' as const) : 'ledger'
+        )
+      ),
+    ],
+    since: known?.since ?? at,
+    ...(known
+      ? known.without && { without: known.without }
+      : last && { without: last.at }),
+  };
+}
+
+function foundOf(
+  { of, sorted, other: found, days }: Gathered,
+  last: Last | null,
+  at: string,
+  damaged: boolean
+): Found | null {
+  const before = last?.found ?? null;
+  const other = new Set<BooksCheckOther>([...(before?.other ?? []), ...found]);
+  if (damaged) other.add('damaged');
+  const known = new Map(before?.documents.map((d) => [nameOf(d), d]));
+  // Open until the owner explains it, also when it is as before by now.
+  const back = [...known.entries()]
+    .filter(([key]) => !of.has(key))
+    .map(([, d]): ChangedOutside => {
+      // The day that it stood on for a time stays in `first`.
+      const { now: _, ...asWritten } = d;
+      return { ...asWritten, what: ['backAgain'] };
+    });
+  const count = sorted.length + back.length;
+  if (!count && !other.size) return null;
+  const documents = [...sorted.slice(0, KEPT), ...back]
+    .sort(latestFirst)
+    .slice(0, KEPT)
+    .map((d) =>
+      'since' in d ? d : documentOf(d, at, last, known.get(nameOf(d.rows[0])))
+    );
+  const months = [...days].filter(Boolean).map((d) => d.slice(0, 7));
+  return {
+    since: before?.since ?? at,
+    // Those beyond the first can't be told from new ones: never fewer.
+    count: Math.max(count, before?.count ?? 0),
+    documents,
+    months: [...new Set([...months, ...(before?.months ?? [])])].sort(),
+    ...(before?.unnamed || [...of.values(), ...back].some((d) => !d.name)
+      ? { unnamed: true as const }
+      : {}),
+    ...(before?.undated || days.has('') ? { undated: true as const } : {}),
+    other: [...other],
+  };
+}
+
+async function oneAccount(
+  fyo: Fyo,
+  rows: string[] | null
+): Promise<string | null> {
+  if (!rows) return null;
+  const now = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account'],
+    filters: { name: ['in', rows] },
+  })) as { account: string | null }[];
+  const accounts = new Set(now.map((r) => r.account));
+  return accounts.size === 1 ? [...accounts][0] : null;
+}
+
+/**
+ * Of the request's company. One at a time; who asks meanwhile gets the one
+ * that runs. Never await it in a request: it takes its places in the queue
+ * after that request, not within it.
+ */
+export function runBooksCheck(fyo: Fyo): Promise<void> {
+  const now = running.get(fyo);
+  if (now) return now;
+  const run = afterThisAct(() => check(fyo))
+    .catch(async (error: Error) => {
+      if (error instanceof Stopped) return;
+      // The company was closed in the middle of it.
+      await pause(50);
+      if (!fyo.db.isConnected) return;
+      // Said on the page too: it isn't the same as nothing found.
+      failures.set(fyo, new Date().toISOString());
+      // eslint-disable-next-line no-console
+      console.error('[pacioli] the check of the ledger did not end:', error);
+    })
+    .finally(() => running.delete(fyo));
+  running.set(fyo, run);
+  return run;
+}
+
+async function check(fyo: Fyo): Promise<void> {
+  await pause(0);
+  const act = await serialized(() => settingOf(fyo));
+  const { state, found } = await compareBooks(fyo, true);
+  // While it is off no row was compared: that is no check without a finding.
+  if (state !== 'on' && !found) return;
+  await serialized(async () => {
+    // The owner turned it off or started it again meanwhile.
+    if ((await settingOf(fyo)) !== act) return;
+    await keep(fyo, found);
+  });
+}
+
+/** In the write queue. */
+export async function keep(fyo: Fyo, found: Found | null): Promise<void> {
+  const before = await lastFound(fyo);
+  const text = found ? JSON.stringify(found) : '';
+  const same = found && before && JSON.stringify(before) === text;
+  try {
+    // Nothing is written into a copy that is only read, and no link into a
+    // record that is gone.
+    const { state } = await historyOf(fyo);
+    if (state === 'on' && !(await companyCopy(fyo)).readOnly) {
+      await withDbTransaction(fyo, () =>
+        fyo.db.ledgerChecked(same ? SAME : text)
+      );
+      lastChecks.delete(fyo);
+      histories.delete(fyo);
+      return;
+    }
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('[pacioli] the check was not kept in the file:', error);
+  }
+  const at = new Date().toISOString();
+  lastChecks.set(fyo, { act: await settingOf(fyo), at, found });
+  histories.delete(fyo);
+}
+
+/**
+ * Before the books are closed up to a day, in the write queue: compares once
+ * more, and gives what is open up to that day, to be kept with the closing.
+ * `seen`: what whoever closes was shown. The owner decides; but not unseen.
+ */
+export async function openAtClosing(
+  fyo: Fyo,
+  upTo: string,
+  seen: unknown,
+  by: 'human' | 'delegate'
+): Promise<ChangedAtClosing | null> {
+  if ((await booksCheck(fyo)).state === 'on')
+    await keep(fyo, (await compareBooks(fyo, false)).found);
+  const { view, open } = await booksState(fyo);
+  if (!open) return null;
+  const documents = open.documents.filter((d) => d.first <= upTo);
+  const months = open.months.filter((m) => m <= upTo.slice(0, 7));
+  const more = open.count > open.documents.length;
+  // Beyond those that are kept by name, only the months are known.
+  const beyond = more && !!(months.length || open.undated);
+  if (!documents.length && !beyond && !open.other.length) return null;
+  const kept: ChangedAtClosing = {
+    // One in these months, and not among those that are kept by name.
+    count: documents.length || Number(beyond),
+    ...(more ? { atLeast: true as const } : {}),
+    unnamed: documents.some((d) => !d.name),
+    documents: documents.slice(0, SHOWN),
+    months,
+    other: open.other,
+  };
+  const refuse = (then: string, details: object) =>
+    new AgentToolError(
+      'CONFLICT',
+      `${changedWords(kept)} ${then} Nothing was changed.`,
+      { ...details, count: kept.count, months }
+    );
+  if (by !== 'human')
+    throw refuse(
+      'Only the owner closes a period while that is open: they look at the page Changes outside Pacioli first.',
+      { reason: 'OWNER_CLOSES' }
+    );
+  if (seen !== view.seen)
+    throw refuse(
+      "The period isn't closed: look at the page Changes outside Pacioli first, then decide.",
+      { reason: 'BOOKS_CHANGED', seen: view.seen }
+    );
+  return kept;
+}
+
+/* ---- what the agent is told ---- */
+
+/** Said with every result, also with an empty one. */
+export const NOT_PROVEN = [
+  'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right.',
+  'Nor are accounts, tax rates, customers, suppliers and their bank accounts, bank lines, the period lock and the settings.',
+  'It does not notice an older company file put in the place of this one, nor somebody who knows the record and sets out to hide a change.',
+];
+
+/** Of documents only when each of them is one. */
+export function manyChanged(v: {
+  count: number;
+  unnamed: boolean;
+  atLeast?: true;
+}): string {
+  const one = v.count === 1;
+  const what = v.unnamed
+    ? one
+      ? 'finding: a row was'
+      : 'findings: rows were'
+    : one
+    ? 'document was'
+    : 'documents were';
+  return `${v.atLeast ? 'At least ' : ''}${v.count} ${what} changed`;
+}
+
+function changedWords(
+  v: Parameters<typeof manyChanged>[0] & { months: string[] }
+): string {
+  const which = v.months.length ? ` (${v.months.slice(-6).join(', ')})` : '';
+  const what = v.count ? manyChanged(v) : 'Something was changed';
+  return `${what} in the company file outside Pacioli${which}.`;
+}
+
+export async function booksChanged(fyo: Fyo): Promise<BooksChanged | null> {
+  const v = await booksCheck(fyo);
+  if (!isOpen(v)) return null;
+  return {
+    documents: v.count,
+    months: v.months,
+    ...(v.undated ? { undated: true as const } : {}),
+    say: `${changedWords(
+      v
+    )} Call get_books_check, tell the owner, and say it with any figure that you take from these books.`,
+  };
+}

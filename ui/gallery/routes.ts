@@ -108,6 +108,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/till/cashiers', 'till-cashiers'],
   ['/settings/sign-ins', 'credentials'],
   ['/settings/approval-rules', 'approval-rules'],
+  ['/settings/changes-outside', 'books-check'],
   ['/settings/passkeys', 'passkeys'],
   ['/csv-imports', 'csv-imports'],
   ['/budgets', 'budgets'],

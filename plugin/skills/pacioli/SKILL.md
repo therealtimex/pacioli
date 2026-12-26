@@ -79,6 +79,13 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
 - `undecided`: another file was in this place before, and only the owner decides, in Settings. Tell them both choices (keep it as a copy, or make this file the books) and don't recommend one.
 - `wasCopy` in `get_company_context`: this file was a copy until the owner made it the books. What was posted meanwhile may only have been tried: tell the owner before you rely on the figures.
 
+**The company file is Pacioli's.** Never open or change it, or anything in its folder, with anything but Pacioli's tools: no SQLite, no editor, no script, not even to read a figure or to correct a mistake. If a tool can't do what is needed, tell the Human.
+
+**Changed outside Pacioli.** The owner can have Pacioli keep a record of its ledger and stock rows and compare them with it. While a change that Pacioli didn't make is open, every answer has `booksChanged` beside the result: how many documents or findings, their months (`undated`: one has no usable date and may concern any period), and what to do. No `booksChanged` doesn't mean that nothing was changed: `get_books_check` says whether the record is on, since when, and in `notProven` what no check shows.
+- **Tell the owner first,** in Pacioli's words, and with every figure that you take from these books, above all for a tax return, a closing or a report. Say "changed outside Pacioli". Never say fraud, tampering or theft, and never guess who did it: a program or a repair does this too.
+- **Leave the named documents alone** until the owner has decided: don't post, cancel or correct one, and put no backup in place. Draft a correction only when the owner asks for that one. If a return for that month may be filed, they ask their accountant first.
+- **Never suggest accepting the change** (starting the record again) to make the notice go away, and never ask for the record to be turned off. Both are the owner's, once the change is explained.
+
 **In a RealTimeX workspace for one company** (its `BOOKS.md` names the company's id and the workspace's slug; read `BOOKS.md` first if the workspace has one):
 - **A workspace keeps one company's books, and a company is kept by one workspace.** Never work in another company's books from here, and never hold a second company's key.
 - **Your key is in the workspace's secrets,** in the item the Human named (for example `pacioli-agent-<company id>`). Use it only through the helper, so that it is never in a command line, a file or the chat:

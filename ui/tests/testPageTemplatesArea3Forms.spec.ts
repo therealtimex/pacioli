@@ -465,7 +465,10 @@ test('task ga4: Vat: the statement’s bar, its Tabs, both tables; a period with
     t.ok(m.one('statement-bar'), 'StatementBar');
     t.ok(m.before('statement-bar', 'vat-rates'), 'the bar above the tables');
     t.deepEqual(
-      calls.map((c) => [c[1], c[2].kind, c[2].from, c[2].to]),
+      // Issue 361: the notice's own read isn't one of a view.
+      calls
+        .filter((c) => c[1])
+        .map((c) => [c[1], c[2].kind, c[2].from, c[2].to]),
       [['vat-invoices', 'sales', '2026-10-01', '2026-10-31']],
       'one read, of the period and kind'
     );
@@ -568,7 +571,11 @@ test('task ga4: StatutoryForms: the form chosen outside the bar; As at on change
         t.equal(reads(), before, 'half a date: no read');
         await type(date, '2026-10-31');
         t.deepEqual(
-          [m.route().query.to, reads(), calls[calls.length - 1][2].asOf],
+          [
+            m.route().query.to,
+            reads(),
+            calls.filter((c) => c[1] === 'statutory-form').pop()![2].asOf,
+          ],
           ['2026-10-31', before + 1, '2026-10-31'],
           'a whole date: into the address, one read as at that day'
         );

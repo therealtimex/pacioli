@@ -2309,6 +2309,16 @@ function zoneChange(a: ApproverAction): string {
             :to="{ name: 'passkeys' }"
             data-row="passkeys"
           />
+          <!-- Issue 361: rows that another program changed. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn()"
+            kind="open"
+            id-base="books-check"
+            :label="t('booksCheck.title')"
+            :value="t('booksCheck.settingsValue')"
+            :to="{ name: 'books-check' }"
+            data-row="books-check"
+          />
           <SettingsRow
             kind="change"
             id-base="second-approver"

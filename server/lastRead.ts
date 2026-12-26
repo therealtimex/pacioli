@@ -7,6 +7,7 @@ import type { Fyo } from 'fyo';
 import { companyTimeZone } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { agentKeyNeed } from '../agent-tools/agentKeyAlways';
+import { booksCheck } from '../agent-tools/booksCheck';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { companyCopy } from '../agent-tools/companyCopy';
 import { lastRead } from '../agent-tools/lastRead';
@@ -34,6 +35,18 @@ export const companyCard = (fyo: Fyo) =>
 export const passkeysId = (fyo: Fyo) =>
   lastRead(fyo, 'passkeys', async () => (await readPasskeys(fyo)).id);
 
+/** Issue 361: whether there is a record of its ledger to compare with. */
+export const recordKept = (fyo: Fyo) =>
+  lastRead(
+    fyo,
+    'ledgerRecord',
+    async () => (await booksCheck(fyo)).state !== 'never',
+    [ModelNameEnum.SystemSettings]
+  );
+
+/** Read when a company is opened. */
+const ALL = [companyCard, passkeysId, companyCopy, agentKeyNeed, recordKept];
+
 /**
  * All of it once, when a company was opened: asked for the first time during a
  * large batch, it would wait. One that can't be read says so when it is asked
@@ -43,7 +56,7 @@ export async function readAtOpening(company: CompanyContext): Promise<void> {
   const fyo = company.fyo();
   if (!fyo) return;
   await runInCompany(company, async () => {
-    for (const read of [companyCard, passkeysId, companyCopy, agentKeyNeed])
+    for (const read of ALL)
       try {
         await read(fyo);
       } catch (error) {

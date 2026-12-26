@@ -14,6 +14,9 @@ import {
   LedgerRecord,
   LEDGER_LINK,
   linkHash,
+  OwnerAct,
+  labelOf,
+  nameOf,
 } from 'backend/database/ledgerRecord';
 import { DatabaseManager } from 'backend/database/manager';
 import BetterSQLite3 from 'better-sqlite3';
@@ -151,6 +154,10 @@ async function company(where: 'main' | 'temp' | null = 'main') {
 }
 type Company = Awaited<ReturnType<typeof company>>;
 
+const ledgerName = (name: string | Buffer | null) => {
+  const label = labelOf(name);
+  return { label, back: nameOf(label) };
+};
 const inWords = (f: LedgerFinding) =>
   'row' in f
     ? `${f.what} ${f.table === ALE ? 'A' : 'S'}${f.row} ${f.name!}${
@@ -437,6 +444,36 @@ on('a connection that knex makes again', async (t, c) => {
   t.deepEqual(c.says(), []);
 });
 
+on('a connection lost in the middle of an update', async (t, c) => {
+  const { db } = c.dm;
+  db!.ledgerRecord!.updateBegins('spec');
+  await c.dm.callBespoke('savepoint', 'lost');
+  await c.post('SINV-3');
+  await db!.knex!.destroy();
+  db!.knex!.initialize();
+  // Its first statement is refused, and what the new one wrote stays.
+  await c.post('SINV-3').catch(() => undefined);
+  await c.dm.callBespoke('rollbackToSavepoint', 'lost').catch(() => undefined);
+  t.deepEqual(c.links().slice(-2), [
+    ['updating', 0, 'spec'],
+    ['update', 0, 'interrupted'],
+  ]);
+  t.deepEqual(c.says(), []);
+});
+
+on('a write of its own that is refused', async (t, c) => {
+  const row = { ...meta, account: 'Cash', debit: '1', credit: '0' };
+  let said = '';
+  await c.dm
+    .call('insert', ALE, { ...row, name: '1' })
+    .catch((e: Error) => (said = e.message));
+  t.match(said, /UNIQUE/);
+  t.equal(c.dm.db!.connection!.inTransaction, false, 'undone, and ended');
+  await c.dm.call('update', ALE, { name: '1', reverted: true });
+  t.deepEqual(c.links().slice(2), [['written', 1, null]]);
+  t.deepEqual(c.says(), []);
+});
+
 on('two Paciolis with one file', async (t, c) => {
   const other = new DatabaseManager();
   await other.connectToDatabase(c.file, 'us');
@@ -476,6 +513,224 @@ on('turned off', async (t, c) => {
   t.equal(c.dm.db!.ledgerRecord, null);
   await c.inOne(() => c.post('SINV-3'));
   t.equal(c.links().length, 2);
+});
+
+/** The owner's act, in one transaction with the mark in the settings. */
+const act = async (c: Company, what: OwnerAct, reason: string) => {
+  const { dm } = c;
+  await c.inOne(async () => {
+    const ledgerRecord = await dm.callBespoke('ledgerAct', what, reason);
+    await dm.call('update', 'SystemSettings', { ledgerRecord });
+  });
+};
+/** The check as it is made in use: with the mark that the settings keep. */
+const whole = (c: Company) => {
+  const steps = c.dm.db!.ledgerSteps(true);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done)
+      return {
+        state: value!.state,
+        findings: value!.findings.map(inWords),
+      };
+  }
+};
+const history = (c: Company) => LedgerRecord.history(c.dm.db!.connection!);
+const actsOf = (c: Company) =>
+  history(c).acts.map((a) => `${a.kind} ${a.link} ${a.reason ?? ''}`);
+const stateOf = (c: Company) => {
+  const { state, findings } = whole(c);
+  return [state, ...findings];
+};
+
+on(
+  'on, off, and on again',
+  async (t, c) => {
+    t.deepEqual(stateOf(c), ['none']);
+    await act(c, 'start', 'From now on');
+    t.deepEqual(stateOf(c), ['on']);
+    t.equal(
+      await act(c, 'start', 'Twice').catch((e: Error) => e.message),
+      'The ledger record is on already.'
+    );
+    t.deepEqual(stateOf(c), ['on']);
+    c.outside(`update ${ALE} set debit = '7' where name = '1'`);
+    await act(c, 'off', 'An audit');
+    t.equal(c.dm.db!.ledgerRecord, null);
+    t.deepEqual(
+      c.dm.db!.connection!.prepare('select name from temp.sqlite_master').all(),
+      [],
+      'nothing is reported any more'
+    );
+    await c.again();
+    await c.inOne(() => c.post('SINV-3'));
+    t.equal(c.links().length, 3, 'nothing is written while it is off');
+    t.deepEqual(stateOf(c), ['off'], 'nor compared');
+    await act(c, 'start', 'The audit is over');
+    c.outside(`delete from ${SLE} where name = '6'`);
+    t.deepEqual(stateOf(c), ['on', 'missing S6 SHP-SINV-3']);
+    t.deepEqual(actsOf(c), [
+      'start 1 From now on',
+      'off 3 An audit',
+      'start 4 The audit is over',
+    ]);
+  },
+  null
+);
+
+on('the owner’s act undone', async (t, c) => {
+  await act(c, 'again', 'So that the settings know it');
+  const { db } = c.dm;
+  for (const what of ['off', 'again'] as const) {
+    await c
+      .inOne(async () => {
+        await c.post('SINV-O');
+        const inner = act(c, what, 'x').then(() => {
+          throw new Error('no');
+        });
+        await inner.catch(() => undefined);
+        await c.dm.callBespoke('savepoint', 'undone');
+        await c.dm.callBespoke('ledgerAct', what, 'x');
+        await c.dm.callBespoke('rollbackToSavepoint', 'undone');
+        // A later one that is undone leaves the act.
+        await c.dm.callBespoke('savepoint', 'undone');
+        await c.dm.callBespoke('rollbackToSavepoint', 'undone');
+        throw new Error('all of it');
+      })
+      .catch(() => undefined);
+    t.deepEqual(stateOf(c), ['on'], what);
+    await c.inOne(async () => {
+      await c.post(`SINV-${what}`);
+      await c.dm.callBespoke('savepoint', 'undone');
+      await c.dm.callBespoke('ledgerAct', what, 'x');
+      await c.dm.callBespoke('rollbackToSavepoint', 'undone');
+      await c.post(`SINV-2-${what}`);
+    });
+    t.ok(db!.ledgerRecord, 'it goes on');
+    t.deepEqual(stateOf(c), ['on'], `${what}, and nothing written is lost`);
+  }
+});
+
+on('the mark in the settings', async (t, c) => {
+  t.deepEqual(stateOf(c), ['on', 'act'], 'links that no act of the owner made');
+  await act(c, 'again', 'It was a test');
+  t.deepEqual(stateOf(c), ['on']);
+  // Another program writes the end of the record, as the owner’s act would.
+  const { db } = c.dm;
+  const [last] = db!
+    .connection!.prepare(`select * from ${LEDGER_LINK} order by name desc`)
+    .all() as LedgerLink[];
+  const off = {
+    ...last,
+    name: last.name + 1,
+    kind: 'off' as const,
+    rows: '[]',
+    count: 0,
+    reason: 'Not the owner',
+    prevHash: last.hash,
+  };
+  const put = new BetterSQLite3(c.file);
+  put
+    .prepare(
+      `insert into ${LEDGER_LINK} (name, kind, "rows", "count", at, appVersion, shape, reason, prevHash, hash) values (@name, @kind, @rows, @count, @at, @appVersion, @shape, @reason, @prevHash, @hash)`
+    )
+    .run({ ...off, hash: linkHash(off) });
+  put.close();
+  await c.again();
+  t.deepEqual(stateOf(c), ['off', 'act']);
+  for (const sql of [
+    `delete from ${LEDGER_LINK}`,
+    `alter table ${LEDGER_LINK} rename column shape to form`,
+    `drop table ${LEDGER_LINK}`,
+  ]) {
+    c.outside(sql);
+    await c.again();
+    t.deepEqual(stateOf(c), ['on', 'emptied'], sql);
+    await act(c, 'again', 'Our accountant knows');
+    t.deepEqual(stateOf(c), ['on']);
+  }
+  c.outside(`drop table ${LEDGER_LINK}`);
+  await c.again();
+  await act(c, 'off', 'It was taken out');
+  t.deepEqual(stateOf(c), ['off'], 'the owner can turn that off');
+  c.outside(`drop table ${LEDGER_LINK}`);
+  await c.again();
+  await act(c, 'again', 'From here');
+  t.deepEqual(stateOf(c), ['on'], 'or start again');
+});
+
+on('started again', async (t, c) => {
+  c.outside(`delete from ${ALE} where name = '1';
+    create trigger tidy after insert on Account begin select 1; end;
+    update ${LEDGER_LINK} set at = 'x' where name = 2`);
+  t.deepEqual(c.says(), ['link 2', 'missing A1 SINV-1', 'triggers tidy']);
+  await act(c, 'again', 'Our accountant did it');
+  t.deepEqual(c.links()[2], [
+    'accepted',
+    0,
+    '{"triggers":["tidy"],"reason":"Our accountant did it"}',
+  ]);
+  t.deepEqual(c.says(), ['triggers 4 tidy', 'triggers tidy'], 'it still acts');
+  c.outside('drop trigger tidy');
+  await act(c, 'again', 'It is gone');
+  t.deepEqual(stateOf(c), ['on']);
+  t.deepEqual(actsOf(c), [
+    'start 1 ',
+    'accepted 3 Our accountant did it',
+    'start 4 ',
+    'accepted 6 It is gone',
+    'start 7 ',
+  ]);
+  await c.inOne(() => c.post('SINV-3'));
+  await c.dm.call('update', ALE, { name: '3', reverted: true });
+  t.deepEqual(c.says(), []);
+  c.outside(`update ${ALE} set debit = '7' where name = '4'`);
+  t.deepEqual(c.says(), ['changed A4 SINV-2'], 'and it goes on');
+});
+
+on('what a check found is kept', async (t, c) => {
+  const said = () => history(c).checks.map((x) => [x.link, x.reason]);
+  t.deepEqual(said(), []);
+  await c.dm.callBespoke('ledgerChecked', '');
+  await c.dm.callBespoke('ledgerChecked', '{"found":1}');
+  t.deepEqual(said(), [
+    [3, ''],
+    [4, '{"found":1}'],
+  ]);
+  t.deepEqual(c.says(), []);
+  await act(c, 'again', 'x');
+  t.deepEqual(said(), [], 'since the start');
+});
+
+on('names that look like the words for others', async (t, c) => {
+  for (const name of ["x'31'", '(none)', '\\x', '']) {
+    const own = ledgerName(name);
+    t.equal(own.back, name, own.label);
+    t.notEqual(own.label, ledgerName(Buffer.from('1')).label);
+    t.notEqual(own.label, ledgerName(null).label);
+  }
+  t.deepEqual(ledgerName(Buffer.from('1')).back, Buffer.from('1'));
+  t.equal(ledgerName(null).back, null);
+  c.outside(
+    `update ${ALE} set name = x'31' where name = '1'; update ${ALE} set name = 'x''31''' where name = '2'`
+  );
+  t.deepEqual(
+    c.says().sort(),
+    [
+      "added A\\x'31' SINV-1",
+      "added Ax'31' SINV-1",
+      'missing A1 SINV-1',
+      'missing A2 SINV-1',
+    ].sort()
+  );
+});
+
+on('a check at once doesn’t wait', async (t, c) => {
+  await c.dm.callBespoke('savepoint', 'half');
+  await c.dm.call('update', ALE, { name: '1', reverted: true });
+  t.deepEqual(c.says(), ['changed A1 SINV-1']);
+  await c.dm.callBespoke('rollbackToSavepoint', 'half');
+  t.deepEqual(c.says(), []);
 });
 
 /* An update of Pacioli. */
@@ -592,7 +847,8 @@ on('an update that was cut off', async (t, c) => {
     ['update', 0, 'interrupted'],
   ]);
   await c.inOne(() => c.post('SINV-3'));
-  t.deepEqual(c.check(), { findings: [], interrupted: true, links: 6 });
+  const { findings, interrupted, links } = c.check();
+  t.deepEqual([findings, interrupted, links], [[], true, 6]);
 });
 
 on('another Pacioli opens it during an update', async (t, c) => {
@@ -760,6 +1016,74 @@ on('a check in steps, while Pacioli goes on', async (t, c) => {
   t.deepEqual(found, ['changed A2 SINV-1']);
 });
 
+on(
+  'turned on after the temporary storage was used',
+  async (t, c) => {
+    const { connection } = c.dm.db!;
+    connection!.pragma('temp_store = DEFAULT'); // as before any record
+    connection!.exec('create temp table used (a)');
+    await act(c, 'start', 'From now on');
+    await c.inOne(() => c.post('SINV-3'));
+    t.deepEqual(c.says(), []);
+  },
+  null
+);
+
+test('361: rows that another program changed, and Pacioli meanwhile', async (t) => {
+  // At whichever step: what is found is what a check after it finds.
+  const acts: Record<string, (c: Company) => Promise<unknown>> = {
+    deletes: (c) => c.inOne(() => c.dm.call('delete', ALE, '1')),
+    changes: (c) =>
+      c.inOne(() => c.dm.call('update', ALE, { name: '2', reverted: true })),
+    posts: (c) => c.inOne(() => c.post('SINV-3')),
+    accepts: (c) => act(c, 'again', 'It was a test'),
+  };
+  for (const [what, run] of Object.entries(acts))
+    for (let at = 0, all = 1; at < all; at++) {
+      const c = await company();
+      await act(c, 'again', 'So that the settings know it');
+      c.outside(`update ${ALE} set debit = '3' where name in ('1', '2');
+        delete from ${ALE} where name = '4'`);
+      const { connection } = c.dm.db!;
+      if (!at) for (const _ of checkLedger(connection!)) all++;
+      const steps = checkLedger(connection!);
+      let step = steps.next();
+      for (let i = 0; i < at && !step.done; i++) step = steps.next();
+      if (!step.done) await run(c);
+      while (!step.done) step = steps.next();
+      const { findings, now } = step.value;
+      const after = c.check();
+      const said = `it ${what} at step ${at}`;
+      if (at < all - 1) {
+        t.deepEqual(
+          [findings.map(inWords).sort(), now],
+          [after.findings.map(inWords).sort(), after.now],
+          said
+        );
+        t.equal(findings.length, what === 'accepts' ? 0 : 3, said);
+      }
+      await c.dm.call('close');
+    }
+});
+
+on('a check waits at any of its steps', async (t, c) => {
+  let all = 0;
+  for (const _ of checkLedger(c.dm.db!.connection!)) all++;
+  for (let at = 0; at < all; at++) {
+    const steps = checkLedger(c.dm.db!.connection!);
+    for (let i = 0; i < at; i++) steps.next();
+    await c.dm.callBespoke('savepoint', 'half');
+    await c.dm.call('update', ALE, { name: '1', reverted: true });
+    for (let i = 0; i < 20; i++)
+      if (steps.next().done)
+        t.fail(`it ended while half done, from step ${at}`);
+    await c.dm.callBespoke('rollbackToSavepoint', 'half');
+    let last = steps.next();
+    while (!last.done) last = steps.next();
+    t.deepEqual(last.value.findings, [], `step ${at}`);
+  }
+});
+
 on('a check whose last step meets a posting', async (t, c) => {
   const { dm } = c;
   /** Goes on to the last step, and does `act` there. */
@@ -775,11 +1099,15 @@ on('a check whose last step meets a posting', async (t, c) => {
     const { done, value } = steps.next();
     return done ? value!.findings.map(inWords) : 'waits';
   };
-  const whole = await atTheEnd(() => c.inOne(() => c.post('SINV-3')));
-  let said = end(whole);
-  // The new rows are one more piece to read.
-  while (said === 'waits') said = end(whole);
-  t.deepEqual(said, [], 'a posting right before it');
+  /** The new rows are one more piece to read. */
+  const toTheEnd = (steps: ReturnType<typeof checkLedger>) => {
+    for (;;) {
+      const said = end(steps);
+      if (said !== 'waits') return said;
+    }
+  };
+  const before = await atTheEnd(() => c.inOne(() => c.post('SINV-3')));
+  t.deepEqual(toTheEnd(before), [], 'a posting right before it');
 
   const half = await atTheEnd(async () => {
     await dm.callBespoke('savepoint', 'half');
@@ -787,7 +1115,7 @@ on('a check whose last step meets a posting', async (t, c) => {
   });
   t.deepEqual([end(half), end(half)], ['waits', 'waits']);
   await dm.callBespoke('releaseSavepoint', 'half');
-  t.deepEqual(end(half), [], 'a posting half done');
+  t.deepEqual(toTheEnd(half), [], 'a posting half done');
 
   const undone = await atTheEnd(async () => {
     await dm.callBespoke('savepoint', 'half');
@@ -795,7 +1123,7 @@ on('a check whose last step meets a posting', async (t, c) => {
   });
   t.equal(end(undone), 'waits');
   await dm.callBespoke('rollbackToSavepoint', 'half');
-  t.deepEqual(end(undone), [], 'a cancel undone');
+  t.deepEqual(toTheEnd(undone), [], 'a cancel undone');
 });
 
 test('361: the harness sees what isn’t reported', async (t) => {
@@ -811,7 +1139,7 @@ test('361: the harness sees what isn’t reported', async (t) => {
   await c.dm.call('update', ALE, { name: '3', reverted: true });
   t.deepEqual(compare(db).map(inWords), ['changed A3 SINV-2']);
   await c.dm.call('close');
-  t.equal(Object.keys(ledgerExceptions).length, 1, 'specs that may do it');
+  t.equal(Object.keys(ledgerExceptions).length, 2, 'specs that may do it');
   for (const [file, { why, what }] of Object.entries(ledgerExceptions)) {
     t.ok(fs.existsSync(file) && fs.statSync(file).isFile(), file);
     t.ok(why.length > 10 && what.length, 'says why, and what');

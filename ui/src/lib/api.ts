@@ -876,6 +876,38 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'GET',
         'api/agent-access'
       ),
+    /** Issue 361: what the last check found, for every sign-in's notice. */
+    booksChanged: (token: string) =>
+      call<{ booksCheck: import('./booksCheck').BooksCheckView }>(
+        token,
+        'GET',
+        'api/view/books-check'
+      ),
+    /** The owner's page of it, and the record of the ledger rows. */
+    booksCheck: (token: string) =>
+      call<{ booksCheck: import('./booksCheck').BooksCheckPage }>(
+        token,
+        'GET',
+        'api/books-check'
+      ),
+    runBooksCheck: (token: string) =>
+      call<{ booksCheck: import('./booksCheck').BooksCheckPage }>(
+        token,
+        'POST',
+        'api/books-check/run',
+        {}
+      ),
+    booksCheckAct: (
+      token: string,
+      act: import('./booksCheck').RecordAct,
+      body: OwnerActBody & { seen?: string }
+    ) =>
+      call<{ booksCheck: import('./booksCheck').BooksCheckPage }>(
+        token,
+        'POST',
+        `api/books-check/${act}`,
+        body
+      ),
     /** Issue 376: this company file is a copy, or the books. */
     companyFile: (token: string) =>
       call<import('./companyCopy').CompanyFileView>(
@@ -2011,6 +2043,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         approverId: string;
         approverKind: 'human' | 'delegate';
         reason: string;
+        /** Issue 361: `seen` of what is open and was changed outside. */
+        booksSeen?: string;
       }
     ) =>
       call<{

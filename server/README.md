@@ -377,6 +377,7 @@ Pacioli stops with Ctrl+C in its window. Then delete the folder.
 - `GET /health` → `{ ok, dbPath, companyName, countryCode, currency, pacioliVersion, appVersion, dbVersion, created }` (the versions: `docs/versioning.md`)
 - `GET /` and `GET /assets/<file>` → the approval UI (static files from `PACIOLI_UI_DIR`; see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` → a JSON index, `GET /api/health` → the Local App health check (`local-app/README.md`).
 - Several companies, the agent's refused calls (`GET /api/agent-access`) and showing an agent token (`POST /api/agent-token`): `docs/several-companies.md`.
+- What another program changed in the ledger (`/api/books-check`, the owner's): `docs/changes-outside.md`.
 - Errors: `{ "error": { "code", "message" } }` with status from `HttpError` or the fyo error's `statusCode` (e.g. `ValidationError` → 417, `NotFoundError` → 404).
 
 ## Adding routes (stable module boundaries)

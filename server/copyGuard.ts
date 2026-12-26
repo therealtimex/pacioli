@@ -24,6 +24,8 @@ const COMPANIES = 'Another company, or the list of them.';
 const ITSELF = 'It refuses by itself what a copy must not do.';
 const COMPARES =
   'It keeps a comparison with the file, as compare_old_trial_balance does: that belongs in the books.';
+const RECORD =
+  'The record of the ledger rows goes on in the books, not in a copy.';
 
 export interface InCopy {
   works: boolean;
@@ -38,6 +40,11 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/company-copy/keep': works(COPY),
   'POST /api/company-copy/books': works(COPY),
   'POST /api/company-copy/new-keys': works(KEYS),
+
+  'POST /api/books-check/run': works('It only compares.'),
+  'POST /api/books-check/on': refused(RECORD),
+  'POST /api/books-check/off': refused(RECORD),
+  'POST /api/books-check/again': refused(RECORD),
 
   /* Decisions, and what is signed. */
   'POST /api/approvals/:id/decide': refused(FIGURES),

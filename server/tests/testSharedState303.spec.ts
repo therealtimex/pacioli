@@ -33,9 +33,11 @@ const LISTED: [why: string, names: string[]][] = [
     ['models/posting/ledgerGuard.ts issued writing'],
   ],
   [
-    'it only counts up, for names that are used once',
+    'it only counts up, for names that are used once, or to see a stop',
     [
+      'agent-tools/booksCheck.ts stops',
       'agent-tools/credentialReads.ts readSeq',
+      'backend/database/core.ts links',
       'models/auditRun.ts counter',
       'models/dbTransaction.ts counter',
       'models/posting/ledgerGuard.ts counter',
@@ -66,6 +68,7 @@ const LISTED: [why: string, names: string[]][] = [
     'the process’s own: its moments, its main company, its listeners, its stop',
     [
       'agent-tools/moments.ts every last next without meanwhile',
+      'server/booksChecks.ts timer tried looking',
       'server/companies.ts mainRefused opening',
       'server/companySetup.ts pending',
       'server/core.ts fyoInstance coreInfo initPromise mainProcessErrorListener',

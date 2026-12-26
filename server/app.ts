@@ -40,6 +40,11 @@ import {
   noteCompanyPlaces,
 } from './companyCopyPlace';
 import { refuseInCopy } from './copyGuard';
+import {
+  lookForDueChecks,
+  startBooksChecks,
+  stopBooksChecks,
+} from './booksChecks';
 import { startEInvoices, stopEInvoices } from './einvoice';
 import { readAtOpening } from './lastRead';
 import { watchWrites } from './oneQueue';
@@ -125,6 +130,8 @@ export async function startServer(
   // #114: each open company with e-invoicing on is swept on a timer (it
   // skips a company that isn't open yet).
   startEInvoices(router);
+  // Issue 361: and its ledger is compared with the record of it.
+  startBooksChecks();
 
   // Issue 363: what the owner chose about the agent key, beside each file.
   keepAgentKeyMemory();
@@ -191,6 +198,7 @@ export async function startServer(
         for (const company of companies()) await readAtOpening(company);
       });
     } catch (error) {
+      stopBooksChecks();
       await stopEInvoices();
       await closeHttp(server)();
       resetAgentRefusals();
@@ -200,6 +208,8 @@ export async function startServer(
       throw startupSetupError(error);
     }
   }
+
+  void lookForDueChecks();
 
   const { port } = server.address() as AddressInfo;
   // Issue 360: where people approve on their own device; off unless set up.
@@ -230,6 +240,7 @@ export async function startServer(
       }
 
       closed = true;
+      stopBooksChecks();
       // Issue 303: a stop used to wait for the act that ran, since nothing came
       // in between. Now it could cut any act, so it waits for them a while.
       const cut = closeHttp(server);

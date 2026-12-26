@@ -50,6 +50,7 @@ import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import VatMethodNote from '../components/VatMethodNote.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import WholeText from '../components/WholeText.vue';
@@ -303,6 +304,8 @@ watch(period, () => {
         <VatMethodNote about="vat" :before="ret.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
+    <!-- Issue 361: changed outside Pacioli, dated by then. -->
+    <BooksChangedNotice v-if="ret" :up-to="ret.toDate" />
 
     <div
       class="vat-return-controls flex flex-wrap items-start gap-x-4 gap-y-3"

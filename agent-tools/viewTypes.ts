@@ -4456,6 +4456,127 @@ export interface CompanyCopyView {
   waitsFor?: 'keys' | 'passkeys';
 }
 
+/** Issue 361: a document whose ledger or stock rows changed outside Pacioli. */
+export interface ChangedOutside {
+  /** Null: rows that name no document. */
+  schemaName: string | null;
+  name: string | null;
+  /** Its date as Pacioli wrote it; of several rows, the earliest. */
+  date: string;
+  /** A date that a changed row has now instead; empty when it is no date. */
+  now?: string;
+  /**
+   * The earliest day whose figures it may have changed: a return or a closing
+   * up to that day or later is concerned. Empty: every one is.
+   */
+  first: string;
+  /** `backAgain`: found by an earlier check, and as before now. */
+  what: ('changed' | 'missing' | 'added' | 'backAgain')[];
+  rows: ('ledger' | 'stock')[];
+  /** When a check first found it (ISO, UTC). */
+  since: string;
+  /** The check before that one, which didn't find it. */
+  without?: string;
+}
+/** What else a check can find, beside the rows of documents. */
+export type BooksCheckOther =
+  /** The record of the rows is gone, or was emptied. */
+  | 'recordGone'
+  /** Its own links were changed. */
+  | 'recordChanged'
+  /** It was turned on, off or started again, and not by the owner. */
+  | 'notByOwner'
+  /** Something in the file that changes rows by itself. */
+  | 'triggers'
+  /** The tables of the rows were made in another way. */
+  | 'tables'
+  /** SQLite finds the file damaged. */
+  | 'damaged';
+
+export interface BooksCheckAct {
+  what: 'on' | 'again' | 'off';
+  at: string;
+  by: string | null;
+  reason: string | null;
+  /** How many were open then; `again`: accepted as they were. */
+  documents: number;
+  /** The first 50 of them. */
+  named: ChangedOutside[];
+}
+
+/** Issue 361: whether rows were changed outside Pacioli, by the last check. */
+export interface BooksCheckView {
+  state: 'never' | 'on' | 'off';
+  /** On: the rows count as they were then. */
+  since: string | null;
+  /** All of the owner's acts, the latest first. */
+  acts: BooksCheckAct[];
+  running: boolean;
+  /** Of the last check; null before the first one ended. */
+  checkedAt: string | null;
+  /** A later one that didn't get to its end: nothing is known by it. */
+  failedAt: string | null;
+  lastClean: string | null;
+  /** The first check that found what is open. */
+  foundAt: string | null;
+  /** How many documents; `documents` has the first 50. */
+  count: number;
+  /** One of them is rows that name no document. */
+  unnamed: boolean;
+  documents: ChangedOutside[];
+  /** The months of all of them, YYYY-MM: as written, and as they are now. */
+  months: string[];
+  /** One has no usable date: it may concern every period. */
+  undated: boolean;
+  other: BooksCheckOther[];
+  /** Every changed row is of this account: perhaps only its name changed. */
+  account?: string;
+  /** An update of Pacioli was cut off: what is found may be of it. */
+  interrupted: boolean;
+  /** What starting again accepts: it is refused if that is another by then. */
+  seen: string;
+}
+/** Issue 361: more of each document, for the owner's page and the agent. */
+export interface ChangedOutsideMore extends ChangedOutside {
+  /** Its month is closed. */
+  closed: boolean;
+  /**
+   * Debit less credit now; null when they match or it has no rows, and
+   * `unreadable` where another program stored what is no amount.
+   */
+  outOfBalance: string | null;
+  /** The approval that has its rows as they were approved. */
+  approval: string | null;
+  batch: string | null;
+}
+export interface BooksCheckPage extends BooksCheckView {
+  /** The oldest Pacioli that opens the company once the record was on. */
+  needs: string;
+  /** The last closed day. */
+  lockDate: string | null;
+  documents: ChangedOutsideMore[];
+}
+/** Issue 361: what was open when a period was closed all the same. */
+export interface ChangedAtClosing {
+  /** Of those that concern the closed days. */
+  count: number;
+  /** More were open than the record keeps by name. */
+  atLeast?: true;
+  unnamed: boolean;
+  /** The first 50 of them. */
+  documents: ChangedOutside[];
+  months: string[];
+  other: BooksCheckOther[];
+}
+/** Issue 361: in every agent answer while a finding is open. */
+export interface BooksChanged {
+  documents: number;
+  months: string[];
+  /** One has no usable date: it may concern any period. */
+  undated?: true;
+  say: string;
+}
+
 /** Issue 376: what these books have from a time when the file was a copy. */
 export interface PostedAsCopyView {
   /** When the owner last made a copy with postings the books (ISO, UTC). */

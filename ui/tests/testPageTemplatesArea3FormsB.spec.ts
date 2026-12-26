@@ -244,7 +244,7 @@ test('task ga4 B: every row that applies on change stays mounted through its rea
     // Issue 177: the Schedule C page's self-employment tax section has its
     // own read; only the form's own reads are counted here.
     const { api } = stubApi((v) =>
-      v === 'schedule-se-preview' || ++reads > 1 ? HOLD() : p.answer()
+      !v || v === 'schedule-se-preview' || ++reads > 1 ? HOLD() : p.answer()
     );
     const m = await mountPage(path.join(pages, p.file), {
       route: p.route,
@@ -317,8 +317,8 @@ test('task ga4 B: every row that applies on change stays mounted through its rea
   signIn('India');
   {
     let reads = 0;
-    const { api } = stubApi(() =>
-      ++reads === 1 ? fixture('ga4-gst-sales.json') : HOLD()
+    const { api } = stubApi((v) =>
+      v && ++reads === 1 ? fixture('ga4-gst-sales.json') : HOLD()
     );
     const m = await mountPage(path.join(pages, 'GstRegister.vue'), {
       route: '/gst?from=2026-10-01&to=2026-11-30',

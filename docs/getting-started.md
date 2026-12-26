@@ -250,5 +250,6 @@ Then register `~/.pacioli/app/current` with RealTimeX, with the home URL `http:/
 - A sample month over HTTP: `yarn agent:scenario --month 2026-10` against a running server. Then check the books with `node tests/invariants/check-invariants.mjs` (see `tests/invariants/README.md`).
 - Vietnam (TT133, VAT lists, e-invoice XML, Vietcombank statements): [`docs/vietnam-pack.md`](vietnam-pack.md).
 - Keeping real books in parallel: [`docs/runbook-parallel-books.md`](runbook-parallel-books.md).
+- Noticing what another program changed in the company file: [`docs/changes-outside.md`](changes-outside.md).
 - Running the tests: `yarn test`.
 - What's in this release and its known limits: [`CHANGELOG.md`](../CHANGELOG.md).

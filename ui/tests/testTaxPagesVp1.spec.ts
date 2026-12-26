@@ -80,7 +80,8 @@ function stubApi(
         return (...args: unknown[]) => {
           const view = String(args[1] ?? '');
           const q = (args[2] ?? {}) as Record<string, unknown>;
-          calls.push([view, q]);
+          // Issue 361: the notice's own read names no view.
+          if (view) calls.push([view, q]);
           try {
             return Promise.resolve(answer(view, q));
           } catch (e) {

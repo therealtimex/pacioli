@@ -53,6 +53,7 @@ import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -231,6 +232,7 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
         >
       </template>
     </PageHeader>
+    <BooksChangedNotice v-if="r" :up-to="`${r.year}-12-31`" />
 
     <div
       class="flex flex-wrap items-start gap-x-4 gap-y-3"

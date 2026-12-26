@@ -20,6 +20,8 @@
  * counts, at most 500 each). The history: Pager 25 with a count
  * (Product/UX ga7 Q6), instead of Show more.
  */
+import BooksChangedList from '../components/BooksChangedList.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
@@ -31,6 +33,7 @@ import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import type { ChangedAtClosing } from '../lib/booksCheck';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   checkItems,
@@ -47,6 +50,7 @@ import {
   warningAccount,
   type StatementWarning,
 } from '../lib/periodClose';
+import { reasonOf } from '../lib/booksCheck';
 import { isCooperative } from '../lib/cooperative';
 import {
   approvalStaleWords,
@@ -63,6 +67,7 @@ import { documentTypeName } from '../lib/docTypes';
 import {
   amt,
   day,
+  num,
   today,
   when,
 } from '../lib/format';
@@ -360,7 +365,7 @@ const reasonBox = ref<{ focus(): void } | null>(null);
 
 /** Issue 312 (Product/UX): no all clear above goods with a wrong amount. */
 const readyKey = computed(() =>
-  check.data.value && readFirst(check.data.value)
+  check.data.value && (readFirst(check.data.value) || booksSeen.value)
     ? 'close.readyReview'
     : 'close.ready'
 );
@@ -377,10 +382,26 @@ const alreadyClosed = computed(
     !!current.value && !!period.value && period.value.to <= current.value
 );
 
+/** Issue 361: what is open and changed outside Pacioli, as shown above. */
+/** Issue 361: what a period was closed over. */
+const closedOver = ({ count, atLeast }: ChangedAtClosing) =>
+  count
+    ? t(atLeast ? 'booksCheck.close.wasMany' : 'booksCheck.close.was', {
+        count: num(count),
+      })
+    : t('booksCheck.close.wasElse');
+const booksNotice = ref<{
+  load: () => Promise<void>;
+  recordOn: () => boolean;
+} | null>(null);
+const booksSeen = ref<string | null>(null);
+const booksRefused = ref(false);
+
 async function ask(m: Mode) {
   mode.value = m;
   sendError.value = '';
   notice.value = '';
+  booksRefused.value = false;
   if (m === 'reopen' && !removeLock.value && !ISO.test(reopenTo.value)) {
     issue.value = 'close.issue.reopenDate';
   } else if (m === 'reopen' && kind.value !== 'reopen') {
@@ -402,7 +423,12 @@ async function send() {
   try {
     const out = await api.setPeriodLock(
       token(),
-      lockBody(current.value, target.value, session.name, reason.value)
+      {
+        ...lockBody(current.value, target.value, session.name, reason.value),
+        ...(kind.value === 'close' && booksSeen.value
+          ? { booksSeen: booksSeen.value }
+          : {}),
+      }
     );
     // The answer carries the lock without its history: read both again.
     await loadLock();
@@ -422,6 +448,13 @@ async function send() {
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=close-notice]')?.focus();
   } catch (err) {
+    // Issue 361: said on the page, beside what it is about, not over it.
+    if (reasonOf(err) === 'BOOKS_CHANGED') {
+      await booksNotice.value?.load();
+      booksRefused.value = true;
+      confirming.value = false;
+      return void focusAfter('#close-books-refused');
+    }
     sendError.value =
       err instanceof ApiError && !isTokenRefusal(err)
         ? refusalText(err, 'close.refused', t)
@@ -465,6 +498,14 @@ const owner = computed(hasOwnerMenu);
         >
       </template>
     </PageHeader>
+    <Alert
+      v-if="booksRefused"
+      id="close-books-refused"
+      tone="warn"
+      tabindex="-1"
+      data-test="close-books-refused"
+      >{{ t('booksCheck.close.refused') }}</Alert
+    >
     <Alert v-if="notice" tone="ok" tabindex="-1" data-test="close-notice">{{
       notice
     }}</Alert>
@@ -684,6 +725,14 @@ const owner = computed(hasOwnerMenu);
                 :bills="check.data.value.lateBills.bills"
                 :count="check.data.value.lateBills.count"
               />
+              <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
+              <BooksChangedNotice
+                ref="booksNotice"
+                :up-to="check.data.value.toDate"
+                @seen="booksSeen = $event"
+              >
+                <p v-if="!alreadyClosed">{{ t('booksCheck.close.kept') }}</p>
+              </BooksChangedNotice>
               <!-- Issue 384: a changed tax also stands in the VAT list. -->
               <ChangedInvoicesNotice />
               <WrongAmountsNotice
@@ -1263,6 +1312,18 @@ const owner = computed(hasOwnerMenu);
                     :data-label="t('settings.log.reason')"
                   >
                     {{ h.reason }}
+                    <div
+                      v-if="h.changedOutside"
+                      class="text-text-muted"
+                      data-test="lock-changed-outside"
+                    >
+                      {{ closedOver(h.changedOutside) }}
+                      <BooksChangedList
+                        v-if="h.changedOutside.documents.length"
+                        :documents="h.changedOutside.documents"
+                        :count="h.changedOutside.count"
+                      />
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -1341,6 +1402,13 @@ const owner = computed(hasOwnerMenu);
         </p>
         <p class="whitespace-pre-wrap break-words">
           {{ t('decide.confirmReason', { reason: reason.trim() }) }}
+        </p>
+        <p
+          v-if="sending && kind === 'close' && booksNotice?.recordOn()"
+          role="status"
+          data-test="close-comparing"
+        >
+          {{ t('booksCheck.comparing') }}
         </p>
         <Alert
           v-if="sendError"

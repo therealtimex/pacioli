@@ -22,6 +22,7 @@ import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -356,6 +357,7 @@ function onQuarter(quarter: string) {
       :back="reportsBack()"
       :intro="t('coopRevenue.intro')"
     />
+    <BooksChangedNotice v-if="v" :up-to="v.to" />
     <StateBlock
       :state="state"
       :rows="6"

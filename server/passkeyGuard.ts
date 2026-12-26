@@ -98,7 +98,7 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/period-lock': {
     why: 'Only a later date: it closes more.',
     when: async (ctx) => {
-      const { lockDate, ...rest } = bodyOf(ctx);
+      const { lockDate, booksSeen: _, ...rest } = bodyOf(ctx);
       if (typeof lockDate !== 'string') return false;
       if (Object.keys(rest).some((k) => !WHO.includes(k))) return false;
       const now = (await serialized(() => getPeriodLock(ctx.fyo))).lockDate;
@@ -134,6 +134,9 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/household-owner-answer': { why: ANSWER },
   'POST /api/approvals/purchase-payment-answer': { why: ANSWER },
   'POST /api/approvals/fixed-asset-match': { why: ANSWER },
+  'POST /api/books-check/run': {
+    why: 'It compares the rows with the record, and keeps what it found.',
+  },
   'POST /api/approvals/old-books-again': {
     why: 'It compares a file that is there with the books, and keeps the result.',
   },

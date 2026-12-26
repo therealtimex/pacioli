@@ -146,6 +146,7 @@
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
  *   GET /api/view/foreign-sale-points       list_foreign_sale_points (issue 290)
  *   GET /api/view/changed-invoices          list_changed_invoices (issue 384)
+ *   GET /api/view/books-check               what the last check found (issue 361)
  *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
@@ -366,6 +367,7 @@ import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxChosen } from './taxChosen';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withLinesChanged } from './linesPutBack';
+import { booksCheck } from './booksCheck';
 import { withInCopy } from './companyCopy';
 import { withReturnNote } from './returnNote';
 import { withVatCutLeft } from './vatCutLeft';
@@ -640,6 +642,7 @@ export const VIEW_ROUTES = [
   'customer-loyalty',
   'foreign-sale-points',
   'changed-invoices',
+  'books-check',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -2564,6 +2567,10 @@ const ROUTES: Record<
     return {
       foreignSalePoints: await read(fyo, 'list_foreign_sale_points', {}),
     };
+  },
+
+  async 'books-check'(fyo) {
+    return { booksCheck: await booksCheck(fyo) };
   },
 
   async 'changed-invoices'(fyo) {

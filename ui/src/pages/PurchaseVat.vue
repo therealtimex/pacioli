@@ -16,6 +16,7 @@ import { t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import type { PurchaseVatView, SalesVatView } from '../lib/views';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import CsvButton from '../components/CsvButton.vue';
 import PurchaseVatTable from '../components/PurchaseVatTable.vue';
 import SalesVatSection from '../components/SalesVatSection.vue';
@@ -89,6 +90,7 @@ const earlier = computed(() => view.data.value?.earlierVatBefore);
         <CsvButton :fetch-csv="csv" file-name="vat-to-check.csv" />
       </template>
     </PageHeader>
+    <BooksChangedNotice />
     <StateBlock
       :state="block"
       :rows="4"

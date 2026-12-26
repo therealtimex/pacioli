@@ -87,6 +87,7 @@ import {
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -381,6 +382,8 @@ watch(period, () => void view.load());
         <CsvButton :fetch-csv="csv" :file-name="gstF5FileName(ret)" />
       </template>
     </PageHeader>
+    <!-- Issue 361: changed outside Pacioli, dated by then. -->
+    <BooksChangedNotice v-if="ret" :up-to="period.to" />
 
     <div class="flex flex-wrap items-end gap-4" data-test="gst-f5-controls">
       <div v-if="choice !== OTHER" class="space-y-1">
