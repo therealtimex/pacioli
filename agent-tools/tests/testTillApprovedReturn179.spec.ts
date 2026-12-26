@@ -1303,11 +1303,15 @@ for (const c of COUNTRIES) {
         named = null;
         t.notOk(await lapseOf(fyo, old), 'nobody wrote it down yet');
         const way = (await view(session)).heldPointsReturns[0];
-        t.deepEqual([way.step, way.canDiscard], ['discard', true]);
+        t.deepEqual(
+          [way.step, way.canDiscard, way.endsApproval, way.keyReplaced],
+          ['discard', true, true, true],
+          "as when the owner's key approved it"
+        );
         t.equal(await discard(session, ret.name), null, 'discarded');
         t.equal(
           (await lapseOf(fyo, old))?.code,
-          'APPROVER_SIGN_IN_UNVERIFIED',
+          'APPROVER_KEY_REPLACED',
           'now it is written down'
         );
         process.env.PACIOLI_APPROVER_TOKEN = TOKEN;

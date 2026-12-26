@@ -14,6 +14,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
+import { makeCredential, revokeCredential } from '../../server/credentials';
 import { decideApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -906,6 +907,52 @@ test('a wrong return, approved with a key replaced since: no way out, and it say
     200,
     'with the old key back: the way out'
   );
+  t.equal((await closeOnly(session)).status, 200, 'and the session closes');
+});
+
+test('365: the same where a named approver approved it; once revoked, it can go', async (t) => {
+  const who = { approverId: 'Mai', approverKind: 'human', reason: 'made up' };
+  const sale = await sell(4);
+  const session = await open();
+  const wrong = await asBefore(() => giveBack(session, sale.name));
+  const made = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Ann Synthetic' },
+    who as Any
+  );
+  await asBefore(async () => {
+    const { id } = (await closeOnly(session)).payload.batch;
+    await decideBatch(
+      fyo,
+      id,
+      { ...who, decision: 'approve', approverId: 'Ann Synthetic' } as Any,
+      APPROVER_TOKEN,
+      made.credential.id
+    );
+  });
+  const step = async () =>
+    (await held(session)).map((h: Any) => h.slice(0, 3))[0];
+  const newKey = `${APPROVER_TOKEN}-replaced`;
+  process.env.PACIOLI_APPROVER_TOKEN = newKey;
+  try {
+    t.deepEqual(await step(), [wrong.note, 'keyReplaced', false], 'locked');
+    const no = (await handleTillRequest(
+      {
+        method: 'POST',
+        parts: [session, 'sales', wrong.note, 'discard'],
+        body: { idempotencyKey: key(), discardedBy: 'Mai', reason: 'wrong' },
+        headers: { authorization: `Bearer ${newKey}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any;
+    t.equal(no.status, 409, 'it stays locked');
+    t.match(no.payload.error, /can't be finished yet/, 'and says so');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+  await revokeCredential(fyo, made.credential.id, who as Any);
+  t.deepEqual(await step(), [wrong.note, 'discard', true], 'revoked: as ever');
+  t.equal((await discard(session, wrong.note)).status, 200);
   t.equal((await closeOnly(session)).status, 200, 'and the session closes');
 });
 

@@ -19,6 +19,7 @@ import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate, storedCalendarDate } from 'utils/dates';
+import { makeCredential, revokeCredential } from '../../server/credentials';
 import { lapseOf } from '../approvalEvents';
 import { postUiBatch } from '../approverPost';
 import { decideApproval } from '../approvals';
@@ -71,17 +72,20 @@ const tool = async (name: string, input: Record<string, unknown>) =>
   ).result as Any;
 const tool0 = async (name: string, input: Any) =>
   (await invokeAgentTool(fyo, name, input)).result as Any;
+/** Issue 365: a named approver's sign-in, while they are the one deciding. */
+let named: string | undefined;
 const decide = (batch: string, decision = 'approve') =>
   decideBatch(
     fyo,
     batch,
     {
       decision,
-      approverId: 'human-1',
+      approverId: named ? 'Ann Synthetic' : 'human-1',
       approverKind: 'human',
       reason: 'checked',
     } as Any,
-    String(process.env.PACIOLI_APPROVER_TOKEN)
+    String(process.env.PACIOLI_APPROVER_TOKEN),
+    named
   );
 const refusal = async (call: () => Promise<unknown>) => {
   try {
@@ -552,6 +556,60 @@ test('261 till: approved with a key replaced since: locked, as for other drafts'
   await post(batch);
   t.equal(await discard(session, bad), null, 'with the key back, the way out');
   await finish(t, session, '220000.00', 'and it ends');
+  await nextSession(t, 220000);
+});
+
+test('365 till: approved by a named approver: a replaced key locks it, a revoke does not', async (t) => {
+  const who: Any = {
+    approverId: 'Owner',
+    approverKind: 'human',
+    reason: 'made up',
+  };
+  const ann = async () =>
+    (
+      await makeCredential(
+        fyo,
+        { kind: 'approver', fullName: 'Ann Synthetic' },
+        who
+      )
+    ).credential.id;
+  const held = async (session: string) =>
+    (await view(session)).heldTaxSales[0] as Any;
+  // Approved, then the owner's key replaced: as when the owner approved it.
+  named = await ann();
+  const session = await open();
+  const bad = await old(session, { cash: 220000 });
+  cash += 220000;
+  const batch = await approvedBefore(session);
+  process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+  const locked = async (what: string) => {
+    const { step, canDiscard } = await held(session);
+    t.deepEqual([step, canDiscard], ['keyReplaced', false], what);
+    const r = await discard(session, bad);
+    t.equal(r?.code, 'SESSION_LOCKED', `${what}: not discarded`);
+    t.match(String(r?.message), /can't be finished yet/, 'the words say so');
+    const c = await refusal(() => close(session));
+    t.match(String(c?.message), /can't be finished yet/, 'the close too');
+  };
+  await locked('the key replaced');
+  t.match(
+    String((await refusal(() => postUiBatch(fyo, batch, 'Dee')))?.message),
+    /which the owner's key hasn't signed/,
+    'it posts nothing'
+  );
+  await locked('and once that is written down');
+
+  // Revoked: the approval ends with the sign-in, as before.
+  await revokeCredential(fyo, named, who);
+  t.deepEqual(
+    [(await held(session)).step, (await held(session)).canDiscard],
+    ['discard', true],
+    'the page says what to do'
+  );
+  t.equal(await discard(session, bad), null, 'discarded');
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  named = undefined;
+  await finish(t, session, '220000.00', 'asked for again, it ends');
   await nextSession(t, 220000);
 });
 

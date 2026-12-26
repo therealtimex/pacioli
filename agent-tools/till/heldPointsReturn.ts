@@ -20,8 +20,9 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { wrongSideOf } from 'models/baseModels/Tax/wrongSide';
 import { taxSideOf } from 'models/baseModels/Tax/taxSide';
-import { refusalOf } from '../approvalEvents';
-import { approverToken } from '../approvals';
+import { eventsOf, refusalOf } from '../approvalEvents';
+import { approverToken, uncheckable } from '../approvals';
+import type { SignatureCheck } from '../approvals';
 import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
@@ -29,7 +30,12 @@ import { dateToISO, moneyToString } from '../money';
 import { overReturnOf, staleReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
-import { lapseNow } from '../signInEnd';
+import {
+  APPROVER_REVOKED,
+  APPROVER_SIGN_IN_UNVERIFIED,
+  lapseNow,
+  signInEndOf,
+} from '../signInEnd';
 
 /**
  * What the session's payments put against one of its documents; with `only`,
@@ -258,6 +264,12 @@ export async function lapsingBatch(
     return overSale || taxSide
       ? null
       : await replacedKeyLapse(fyo, batch, invoice);
+  // Issue 365: nor for a named approver's, which has lapsed with their sign-in.
+  const check = await uncheckedLapse(fyo, batch);
+  if (check)
+    return check === 'earlierKey' && !overSale && !taxSide
+      ? [KEY_REPLACED_LAPSE(batch)]
+      : null;
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
@@ -304,9 +316,40 @@ async function replacedKeyLapse(
   // Intact and as it was approved, apart from the key.
   const shown = await describeBatch(fyo, batch, { checkCurrent: true });
   if (shown.effectiveStatus !== 'unverifiable') return null;
-  return [
-    { id, kind: 'batch', code: 'APPROVER_KEY_REPLACED', earlierKey: true },
-  ];
+  return [KEY_REPLACED_LAPSE(id)];
+}
+
+const KEY_REPLACED_LAPSE = (id: string) => ({
+  id,
+  kind: 'batch' as const,
+  code: 'APPROVER_KEY_REPLACED',
+  earlierKey: true as const,
+});
+
+/**
+ * Issue 365: another approver key ends the named approvers' sign-ins too, so
+ * a session's batch that one of them approved has lapsed, where the owner's
+ * reads unverifiable. The Human's decision above holds for both alike: a
+ * draft stays locked by it, but for a return of a points sale. Answers why
+ * today's key can't check the batch. Null when it can, or when the batch
+ * ended by something else: its approver was revoked, or a draft discarded.
+ */
+async function uncheckedLapse(
+  fyo: Fyo,
+  id: string
+): Promise<SignatureCheck | null> {
+  const batch = await getBatch(fyo, id);
+  if (batch?.status !== 'approved') return null;
+  const lapse = await lapseNow(fyo, batch);
+  if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return null;
+  const ended = (await eventsOf(fyo, id)).some(
+    (e) => e.kind === 'lapsed' && e.code !== APPROVER_SIGN_IN_UNVERIFIED
+  );
+  const by = await signInEndOf(fyo, batch.approverCredential);
+  const token = approverToken();
+  if (ended || by?.code === APPROVER_REVOKED || !token) return null;
+  const check = batchSignatureCheck(token, batch);
+  return uncheckable(check) ? check : null;
 }
 
 /**
@@ -349,7 +392,11 @@ export async function heldWayOut(
     };
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;
-  if (shown?.effectiveStatus === 'unverifiable') return { step: 'keyReplaced' };
+  if (
+    shown?.effectiveStatus === 'unverifiable' ||
+    (await uncheckedLapse(fyo, s.batch))
+  )
+    return { step: 'keyReplaced' };
   return held[0].invoice === invoice
     ? { step: 'post' }
     : { step: 'after', first: held[0].invoice };

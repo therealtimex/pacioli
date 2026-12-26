@@ -347,6 +347,7 @@ withCompany('365: a till session', async (t, c) => {
   const first = await close();
   await c.decideAll(first, lan);
   t.equal(await told(close), 'CONFLICT TILL_BATCH_APPROVED', 'it can post');
+  const [good] = await row(c, lan);
   await unsign(c, lan);
   // submit_document takes no till document; the gate refuses it as well.
   const doc = await fyo.doc.getDoc('SalesInvoice', sale.invoice);
@@ -373,6 +374,10 @@ withCompany('365: a till session', async (t, c) => {
   await c.decideAll(second);
   const { result } = (await postUiBatch(fyo, second, 'Dee')) as Any;
   t.ok(result.complete, 'and it posts');
+  // core-dev: the old key put back doesn't bring the first batch back.
+  await row(c, lan).update(good);
+  t.equal(await signInEndOf(fyo, lan), null, 'the sign-in counts again');
+  t.ok(await refusal(() => postUiBatch(fyo, first, 'Dee')), 'never the old one');
 
   // The same for an approver who was revoked: v0.4.62 left it stuck.
   const next = await open(3);
