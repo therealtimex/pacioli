@@ -231,11 +231,27 @@ function storedFile(fyo: Fyo, sha: string): boolean {
   }
 }
 
+/**
+ * The calls whose answer lists what they drafted. For one entry, only those
+ * with its name in the answer's text: LIKE can find too many, never too few,
+ * and the parsed answer decides (`listed`).
+ */
 async function listingCalls(
   fyo: Fyo,
-  fields: string[]
+  fields: string[],
+  names: string[]
 ): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
+  if (names.length === 1) {
+    const text = JSON.stringify(names[0]).slice(1, -1);
+    const calls = (await fyo.db.getAllRaw('AgentToolCall', {
+      fields,
+      filters: { status: 'completed', response: ['like', `%${text}%`] },
+    } as never)) as Record<string, unknown>[];
+    for (const key of ['"drafts"', '"documents"'])
+      out.push(...calls.filter((c) => str(c.response).includes(key)));
+    return out;
+  }
   for (const key of ['"drafts"', '"documents"'])
     out.push(
       ...((await fyo.db.getAllRaw('AgentToolCall', {
@@ -321,7 +337,7 @@ export async function originsOf(
     })),
     // Calls that list what they drafted (a batch drafter's `drafts` or
     // `documents`): only those, not every call.
-    ...(await listingCalls(fyo, callFields)),
+    ...(await listingCalls(fyo, callFields, names)),
   ];
   const wanted = new Set(names);
   const creating = new Map<string, Record<string, unknown>>();
@@ -689,16 +705,12 @@ interface Context {
   manualBy: Map<string, string[]>;
 }
 
-async function contextFor(
+/** What the ledger and the chart say; who drafted what comes beside it. */
+async function booksFor(
   fyo: Fyo,
   from: string,
   to: string
-): Promise<{
-  ctx: Context;
-  rows: Row[];
-  lookback: Entry[];
-  origins: Map<string, Origin>;
-}> {
+): Promise<{ books: Omit<Context, 'manualBy'>; rows: Row[] }> {
   const lookFrom = addDays(from, -JE_SETTINGS.lookbackDays);
   const rows = await ledgerRows(fyo, lookFrom, to);
   const history = historyOf(rows, await firstLedgerDate(fyo));
@@ -709,32 +721,105 @@ async function contextFor(
     rootType.set(name, a.rootType);
     if (a.cashFlow?.section === 'cash') cash.add(name);
   }
-  // Manual entries in the lookback and the period, for UNUSUAL_PREPARER.
-  const lookback = await loadEntries(fyo, {
-    date: ['>=', lookFrom],
-    submitted: true,
-  });
-  const inRange = lookback.filter((e) => e.date <= to);
-  const origins = await originsOf(fyo, inRange);
+  return {
+    books: {
+      history,
+      cash,
+      rootType,
+      currency: str(fyo.singles.SystemSettings?.currency),
+    },
+    rows,
+  };
+}
+
+async function contextFor(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<{
+  ctx: Context;
+  rows: Row[];
+  lookback: Entry[];
+  origins: Map<string, Origin>;
+}> {
+  const { books, rows } = await booksFor(fyo, from, to);
+  const { lookback, origins, manualBy } = await manualEntries(fyo, from, to);
+  return { ctx: { ...books, manualBy }, rows, lookback, origins };
+}
+
+/** Manual entries in the lookback and the period, for UNUSUAL_PREPARER. */
+async function manualEntries(fyo: Fyo, from: string, to: string) {
+  const lookback = (
+    await loadEntries(fyo, {
+      date: ['>=', addDays(from, -JE_SETTINGS.lookbackDays)],
+      submitted: true,
+    })
+  ).filter((e) => e.date <= to);
+  const origins = await originsOf(fyo, lookback);
   const manualBy = new Map<string, string[]>();
-  for (const e of inRange) {
+  for (const e of lookback) {
     const o = origins.get(e.name);
     if (e.cancelled || o?.class !== 'manual' || !o.drafter) continue;
     addTo(manualBy, o.drafter, e.date);
   }
   for (const v of manualBy.values()) v.sort();
-  return {
-    ctx: {
-      history,
-      cash,
-      rootType,
-      currency: str(fyo.singles.SystemSettings?.currency),
-      manualBy,
-    },
-    rows,
-    lookback: inRange,
-    origins,
-  };
+  return { lookback, origins, manualBy };
+}
+
+/** How many of a drafter's newest entries are looked at, and checked. */
+const NEWEST = { read: 200, checked: 5 } as const;
+
+/**
+ * UNUSUAL_PREPARER for one entry only asks whether its drafter posted a manual
+ * entry in the year before. So the drafter's newest ones are checked first, one
+ * by one and by all the rules of `originsOf`; the first that is one answers it.
+ * Anything else is left to the read of the whole year: a yes is always checked
+ * in full, a no never comes from here, and the order of rows changes neither.
+ */
+async function earlierManual(
+  fyo: Fyo,
+  drafter: string,
+  d: string
+): Promise<string | null> {
+  const person = drafter.startsWith('human:');
+  const newest = (await fyo.db.getAllRaw(
+    person ? 'AgentApproval' : 'AgentToolCall',
+    {
+      fields: ['referenceName'],
+      filters: {
+        referenceType: JE,
+        ...(person
+          ? { draftedBy: drafter.slice('human:'.length), action: 'submit' }
+          : { agentId: drafter, tool: MANUAL_TOOL, status: 'completed' }),
+      },
+      orderBy: 'created',
+      order: 'desc',
+      limit: NEWEST.read,
+    } as never
+  )) as Record<string, unknown>[];
+  const names = [...new Set(newest.map((r) => str(r.referenceName)))];
+  if (!names.length) return null;
+  const lo = addDays(d, -JE_SETTINGS.lookbackDays);
+  const at = new Map(names.map((n, i) => [n, i]));
+  const entries = (
+    await loadEntries(fyo, { name: ['in', names], submitted: true })
+  )
+    .filter((e) => !e.cancelled && e.date >= lo && e.date < d)
+    .sort((a, b) => at.get(a.name)! - at.get(b.name)!);
+  for (const e of entries.slice(0, NEWEST.checked)) {
+    const o = (await originsOf(fyo, [e])).get(e.name)!;
+    if (o.class === 'manual' && o.drafter === drafter) return e.date;
+  }
+  return null;
+}
+
+/** For one entry: whether its drafter had one before is all that's asked. */
+async function manualByFor(fyo: Fyo, drafter: string | undefined, d: string) {
+  if (!drafter) return new Map<string, string[]>();
+  const found = await earlierManual(fyo, drafter, d);
+  return found
+    ? new Map([[drafter, [found]]])
+    : (await manualEntries(fyo, d, d)).manualBy;
 }
 
 function judge(
@@ -1062,49 +1147,60 @@ export async function openJournalFindingsFor(
     scope && range && entry.date >= range.from && entry.date <= range.to
       ? { scope, ...range }
       : null;
-  if (entry.submitted)
-    return (
-      await (shared
-        ? (shared.scope.period ??= journalForPeriod(
-            fyo,
-            shared.from,
-            shared.to
-          ))
-        : journalForPeriod(fyo, entry.date, entry.date))
-    ).findings.filter(
+  if (entry.submitted && shared) {
+    shared.scope.period ??= journalForPeriod(fyo, shared.from, shared.to);
+    return (await shared.scope.period).findings.filter(
       (f) => f.status === 'open' && f.subject.some((s) => s.name === name)
     );
-  const { ctx } = await (shared
-    ? (shared.scope.context ??= contextFor(fyo, shared.from, shared.to))
-    : contextFor(fyo, entry.date, entry.date));
-  const origin: Origin = drafting
-    ? {
-        class: 'manual',
-        drafter: drafting.agentId,
-        drafterKind: drafting.agentId.startsWith('human:') ? 'person' : 'agent',
-      }
-    : (await originsOf(fyo, [entry])).get(name)!;
+  }
+  const origin: Origin =
+    drafting && !entry.submitted
+      ? {
+          class: 'manual',
+          drafter: drafting.agentId,
+          drafterKind: drafting.agentId.startsWith('human:')
+            ? 'person'
+            : 'agent',
+        }
+      : (await originsOf(fyo, [entry])).get(name)!;
   if (!['manual', 'unknown'].includes(origin.class)) return [];
-  const draftLines = (await fyo.db.getAllRaw(
-    ModelNameEnum.JournalEntryAccount,
-    {
-      fields: ['account', 'debit', 'credit'],
-      filters: { parent: name } as never,
-    }
-  )) as Record<string, unknown>[];
-  const rows: Row[] = draftLines.map((l) => ({
+  let rows: Row[];
+  let ctx: Context;
+  if (shared) {
+    rows = await draftRows(fyo, entry);
+    shared.scope.context ??= contextFor(fyo, shared.from, shared.to);
+    ({ ctx } = await shared.scope.context);
+  } else {
+    const read = await booksFor(fyo, entry.date, entry.date);
+    rows = entry.submitted
+      ? read.rows.filter((r) => !r.reverts && r.doc === `${JE}\u0000${name}`)
+      : await draftRows(fyo, entry);
+    ctx = {
+      ...read.books,
+      manualBy: await manualByFor(fyo, origin.drafter, entry.date),
+    };
+  }
+  const support = (await supportOf(fyo, [entry])).get(name)!;
+  return findingsOf(
+    judge(fyo, ctx, entry, origin, linesOf(rows), support, !entry.submitted),
+    ctx.currency,
+    undefined
+  );
+}
+
+/** A draft's lines, as the ledger would have them. */
+async function draftRows(fyo: Fyo, { name, date }: Entry): Promise<Row[]> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['account', 'debit', 'credit'],
+    filters: { parent: name } as never,
+  })) as Record<string, unknown>[];
+  return lines.map((l) => ({
     doc: name,
     account: str(l.account),
     debit: units(l.debit),
     credit: units(l.credit),
-    date: entry.date,
+    date,
     reverted: false,
     reverts: false,
   }));
-  const support = (await supportOf(fyo, [entry])).get(name)!;
-  return findingsOf(
-    judge(fyo, ctx, entry, origin, linesOf(rows), support, true),
-    ctx.currency,
-    undefined
-  );
 }
