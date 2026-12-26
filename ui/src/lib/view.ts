@@ -231,6 +231,8 @@ export interface ReceiptDiscount {
   vat?: true;
   /** Issue 346: what a return puts on the cost of goods sold or used. */
   carried?: string;
+  /** Issue 379: it goes the other way: VAT off the cost, a discount onto it. */
+  carriedByNote?: true;
   /** Issue 337: other goods went back than a note names: what the rest change by. */
   otherLine?: string;
   rows: {

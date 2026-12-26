@@ -567,14 +567,13 @@ export async function receiptEvents(
         // Issue 404: it says more than were open: a note took those off their
         // bill after they had gone (NeverBilled.offTheirBill).
         const says = (e.lots ?? []).reduce((a, l) => a + (l.never ?? 0), 0);
-        const off =
-          isAverage && !itsPart
-            ? Math.min(
-                Math.max(0, round(says - never)),
-                reopened.get(key) ?? 0,
-                round(others - never)
-              )
-            : 0;
+        const off = !itsPart
+          ? Math.min(
+              Math.max(0, round(says - never)),
+              reopened.get(key) ?? 0,
+              round(others - never)
+            )
+          : 0;
         const billed = round(-e.quantity - noted - never - off);
         const marked = e.lots?.some((l) => l.never !== undefined);
         // Issue 358: at its own line's price, with the units it names.
@@ -605,7 +604,8 @@ export async function receiptEvents(
         });
         tell(key, {
           kind: 'returned',
-          units: never,
+          // Issue 379: together (NeverBilled.eventsOf).
+          units: isAverage ? never : round(never + off),
           old,
           of,
           ...(isNamed
@@ -627,10 +627,9 @@ export async function receiptEvents(
           ...from,
           ...(settled ? { settled } : {}),
         });
-        if (off) {
+        if (off && isAverage)
           tell(key, { kind: 'returned', units: off, old, of, ...from });
-          add(reopened, key, -off);
-        }
+        add(reopened, key, -off);
         add(held, id(own), e.quantity);
         add(open, key, -never);
         return;

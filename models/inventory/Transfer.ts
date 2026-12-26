@@ -1,4 +1,8 @@
-import { needVersion, STOCK_REST_NEED } from 'models/needVersion';
+import {
+  needVersion,
+  OFF_BILL_NEED,
+  STOCK_REST_NEED,
+} from 'models/needVersion';
 import { ModelNameEnum } from 'models/types';
 import { Transactional } from 'models/Transactional/Transactional';
 import { StockManager } from './StockManager';
@@ -53,6 +57,8 @@ export abstract class Transfer extends Transactional {
     // Issue 346: what goods sent back carried of a bill.
     const carried = values.flatMap((v) => v.carried ?? []);
     if (carried.length) await writeDiscountStock(this, carried);
+    if (values.some((v) => v.needsNewer))
+      await needVersion(this.fyo, OFF_BILL_NEED);
     // Issue 337: what changes for others, a debit note having named those.
     const swaps = values.flatMap((v) => v.swaps ?? []);
     if (swaps.length) await writeSwaps(this, swaps);

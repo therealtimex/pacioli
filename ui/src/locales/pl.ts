@@ -10529,14 +10529,22 @@ export default language({
       '{cleared} jest już w koszcie tych towarów: faktura korygująca zakupu to tam zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
     'receiptDiscount.cleared':
       '{cleared} rabatu jest już odjęte od kosztu tych towarów: faktura korygująca zakupu tak to zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
+    'receiptDiscount.vatCarriedByNote':
+      'Ten zwrot obniża o {amount} koszt towarów sprzedanych lub zużytych: faktura korygująca zakupu odjęła ten VAT od zwracanego towaru zamiast od nich.',
+    'receiptDiscount.vatCarriedByNotePosted':
+      'Ten zwrot obniżył o {amount} koszt towarów sprzedanych lub zużytych: faktura korygująca zakupu odjęła ten VAT od zwróconego towaru zamiast od nich.',
+    'receiptDiscount.carriedByNote':
+      'Ten zwrot podnosi o {amount} koszt towarów sprzedanych lub zużytych: faktura korygująca zakupu dodała tę kwotę do zwracanego towaru zamiast do nich.',
+    'receiptDiscount.carriedByNotePosted':
+      'Ten zwrot podniósł o {amount} koszt towarów sprzedanych lub zużytych: faktura korygująca zakupu dodała tę kwotę do zwróconego towaru zamiast do nich.',
     'receiptDiscount.vatCarried':
-      'Z tego {amount} trafia do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które zostają, a który był ujęty w zwracanym towarze.',
+      'Z tego {amount} trafia do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które nie wracają do dostawcy, a który był ujęty w zwracanym towarze.',
     'receiptDiscount.vatCarriedPosted':
-      'Z tego {amount} trafiło do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które zostały, a który był ujęty w zwróconym towarze.',
+      'Z tego {amount} trafiło do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które nie wróciły do dostawcy, a który był ujęty w zwróconym towarze.',
     'receiptDiscount.carried':
-      'Ten zwrot obniża o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które zostają, a który był ujęty w zwracanym towarze.',
+      'Ten zwrot obniża o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które nie wracają do dostawcy, a który był ujęty w zwracanym towarze.',
     'receiptDiscount.carriedPosted':
-      'Ten zwrot obniżył o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które zostały, a który był ujęty w zwróconym towarze.',
+      'Ten zwrot obniżył o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które nie wróciły do dostawcy, a który był ujęty w zwróconym towarze.',
     'receiptDiscount.vatReturn':
       'Ten zwrot odsyła towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
     'receiptDiscount.vatReturnPosted':

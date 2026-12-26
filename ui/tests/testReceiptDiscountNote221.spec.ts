@@ -375,11 +375,22 @@ test('issue 346: what a return puts on goods sold or used', async (t) => {
   );
   const off = await said({ ...back, posted: true });
   t.ok(/This took .*20,000.* off the cost of the goods sold/.test(off), off);
+  // Issue 379: a debit note had counted it on the goods that go back.
+  const byNote = { ...back, carriedByNote: true as const };
+  const less = await said({ ...byNote, vat: true });
+  t.ok(/takes .*20,000.* off the cost of the goods sold/.test(less), less);
+  const more = await said({ ...byNote, posted: true });
+  t.ok(/added .*20,000.* to the cost of the goods sold/.test(more), more);
   const without = await said({ ...back, carried: undefined });
   t.notOk(without.includes('sold or used'), without);
   for (const lang of ['vi', 'pl'] as const)
     for (const posted of [false, true])
-      for (const more of [{}, { vat: true as const }]) {
+      for (const more of [
+        {},
+        { vat: true as const },
+        { carriedByNote: true as const },
+        { vat: true as const, carriedByNote: true as const },
+      ]) {
         const other = await said({ ...back, ...more, posted }, lang);
         t.ok(
           other.includes('20') &&

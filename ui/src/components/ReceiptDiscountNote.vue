@@ -265,7 +265,7 @@ const lead = computed(() => {
           t(
             `receiptDiscount.${
               discount.vat ? 'vatCarried' : 'carried'
-            }${posted()}`,
+            }${discount.carriedByNote ? 'ByNote' : ''}${posted()}`,
             { amount: amt(discount.carried, currency) }
           )
         }}

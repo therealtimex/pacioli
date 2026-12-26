@@ -923,7 +923,24 @@ export class Valuer {
     return this.round(its.reduce((a, l) => a.add(l.value), this.fyo.pesa(0)));
   }
 
-  /** A copy of `key`'s state (its layers copied too). */
+  /** Issue 379: of `lot`, what is there without `units` worth `value`. */
+  staysOf(
+    key: string,
+    lot: string,
+    units: number,
+    value: Money,
+    { rate }: { rate: Money }
+  ): { units: number; value: Money; rate: Money } {
+    const its = this.state(key).layers.filter((l) => l.source === lot);
+    const all = its.reduce((a, l) => a + l.quantity, 0);
+    const worth = its.reduce((a, l) => a.add(l.value), this.fyo.pesa(0));
+    return {
+      units: Math.round((all - units) * 1e6) / 1e6,
+      value: worth.sub(value),
+      rate,
+    };
+  }
+
   copyOf(key: string, entered?: number): KeyState {
     const s = this.state(key, entered);
     return {
@@ -1846,6 +1863,12 @@ export interface LineValues {
    * of a bill on them goes (neverBilledBack.ts), signed as a credit.
    */
   carried?: ReceiptDiscountPart[];
+  /**
+   * Issue 379, first in, first out: an older Pacioli would read this return
+   * wrongly. A debit note had taken units off their bill before they went
+   * back, or a part went to goods sold that it would look for in stock.
+   */
+  needsNewer?: true;
   /** Issue 337: what it moves between the lines' goods (noteSwaps.ts). */
   swaps?: NoteSwap[];
   /** Issue 404: on its goods' last line, the difference to the average. */
@@ -2277,12 +2300,10 @@ export async function documentLineValues(
           const fifo = v.method === ValuationMethod.FIFO;
           const open = await story.of(rateKey, rest);
           // Issue 404: and those whose bill a debit note took off.
-          const off = fifo
-            ? 0
-            : Math.min(
-                Math.round((rest - open) * 1e6) / 1e6,
-                await story.offTheirBill(rateKey)
-              );
+          const off = Math.min(
+            Math.round((rest - open) * 1e6) / 1e6,
+            await story.offTheirBill(rateKey)
+          );
           const never = Math.round((open + off) * 1e6) / 1e6;
           const billed = Math.round((rest - never) * 1e6) / 1e6;
           const inOrder = fifo && (await story.isByLine(rateKey));
@@ -2357,6 +2378,9 @@ export async function documentLineValues(
                 off,
                 billed,
                 carried: inOrder ? ofNever() : fifo ? own.sub(atPrice) : null,
+                ...(fifo
+                  ? { stays: v.staysOf(key, lot, all, cost, rate) }
+                  : {}),
               })
             : null;
           if (!sent) story.forget(rateKey);
@@ -2369,6 +2393,7 @@ export async function documentLineValues(
             return {
               cost,
               ...counts,
+              needsNewer: off > 0 || Boolean(sent.isMoved),
               parts: sent.parts,
               at,
               others,
@@ -2552,6 +2577,9 @@ export async function documentLineValues(
                     at: apart?.at ?? null,
                     others: apart?.others ?? null,
                     inOrder: apart?.inOrder ?? false,
+                    needsNewer: Boolean(
+                      apart && 'needsNewer' in apart && apart.needsNewer
+                    ),
                     swaps: [...(apart?.swaps ?? []), ...(its?.swaps ?? [])],
                     own: byLine?.own ?? its?.own,
                   }
@@ -2659,6 +2687,8 @@ export async function documentLineValues(
           }
           value.lots = lots;
           if (apart.parts.length) value.carried = apart.parts;
+          if ('needsNewer' in apart && apart.needsNewer)
+            value.needsNewer = true;
           if (apart.swaps.length) value.swaps = apart.swaps;
         }
         if (its && noted) {

@@ -9835,14 +9835,22 @@ export default language({
       '{cleared} đã nằm trong giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
     'receiptDiscount.cleared':
       '{cleared} của khoản chiết khấu đã được trừ vào giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
+    'receiptDiscount.vatCarriedByNote':
+      'Phiếu này làm giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: chứng từ trả lại hàng mua đã trừ khoản thuế GTGT này ở số hàng trả lại, đúng ra phải trừ ở số hàng đã bán hoặc đã dùng.',
+    'receiptDiscount.vatCarriedByNotePosted':
+      'Phiếu này đã làm giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: chứng từ trả lại hàng mua đã trừ khoản thuế GTGT này ở số hàng trả lại, đúng ra phải trừ ở số hàng đã bán hoặc đã dùng.',
+    'receiptDiscount.carriedByNote':
+      'Phiếu này làm tăng {amount} giá vốn của hàng đã bán hoặc đã dùng: chứng từ trả lại hàng mua đã cộng khoản này vào số hàng trả lại, đúng ra phải cộng vào số hàng đã bán hoặc đã dùng.',
+    'receiptDiscount.carriedByNotePosted':
+      'Phiếu này đã làm tăng {amount} giá vốn của hàng đã bán hoặc đã dùng: chứng từ trả lại hàng mua đã cộng khoản này vào số hàng trả lại, đúng ra phải cộng vào số hàng đã bán hoặc đã dùng.',
     'receiptDiscount.vatCarried':
-      'Trong đó {amount} được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
+      'Trong đó {amount} được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng không trả lại, trước đó nằm ở số hàng trả lại.',
     'receiptDiscount.vatCarriedPosted':
-      'Trong đó {amount} đã được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
+      'Trong đó {amount} đã được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng không trả lại, trước đó nằm ở số hàng trả lại.',
     'receiptDiscount.carried':
-      'Phiếu này giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
+      'Phiếu này giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng không trả lại, trước đó nằm ở số hàng trả lại.',
     'receiptDiscount.carriedPosted':
-      'Phiếu này đã giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
+      'Phiếu này đã giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng không trả lại, trước đó nằm ở số hàng trả lại.',
     'receiptDiscount.vatReturn':
       'Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
     'receiptDiscount.vatReturnPosted':
