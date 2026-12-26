@@ -83,6 +83,27 @@ export interface IssueRequest {
   adjustment?: 'decrease';
 }
 
+/**
+ * What the provider holds under a clientRef, so that Pacioli can tell another
+ * sale's e-invoice from this one's (sameInvoice.ts). Only what the provider
+ * tells: a field left out isn't compared, `null` says that it has none. Never
+ * filled from the request.
+ */
+export interface HeldInvoice {
+  buyerName?: string | null;
+  /** The whole code, a branch's part too. */
+  buyerTaxId?: string | null;
+  /** The invoice's date (ngày lập), YYYY-MM-DD in Vietnam: not the signing. */
+  issueDate?: string;
+  currency?: string;
+  /** Negative on a decrease, as sent. */
+  total?: string;
+  vat?: string;
+  lines?: { name: string; quantity: number; amount: string }[];
+  /** The e-invoice that an adjusting one names. */
+  adjusts?: { series: string; number: string } | null;
+}
+
 export type IssueOutcome =
   | {
       status: 'issued';
@@ -92,6 +113,7 @@ export type IssueOutcome =
       lookupCode: string | null;
       authorityCode: string | null;
       providerRef: string | null;
+      holds?: HeldInvoice;
     }
   | {
       status: 'awaiting-code';
@@ -100,6 +122,7 @@ export type IssueOutcome =
       issuedAt: string;
       lookupCode: string | null;
       providerRef: string | null;
+      holds?: HeldInvoice;
     }
   | { status: 'refused'; code: string; message: string }
   /** The provider already has this clientRef: look it up, never send again. */
@@ -125,7 +148,10 @@ export interface EInvoiceProvider {
   name?: string;
   /** Sends the request; a thrown error or a timeout is `unknown`. */
   issue(req: IssueRequest, ctx: ProviderContext): Promise<IssueOutcome>;
-  /** By Pacioli's clientRef: whether the provider has it, and what it is. */
+  /**
+   * By Pacioli's clientRef: whether the provider has it, and what it `holds`.
+   * Asked before every send.
+   */
   lookup(clientRef: string, ctx: ProviderContext): Promise<LookupOutcome>;
   /** For an invoice awaiting the tax authority's code. */
   authorityCode?(

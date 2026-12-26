@@ -30,6 +30,7 @@
  *   touches a live sandbox).
  */
 import { clientRefOf } from './provider';
+import { compareHeld } from './sameInvoice';
 import type {
   EInvoiceProvider,
   IssueOutcome,
@@ -78,7 +79,7 @@ export interface Scenario {
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'ok',
-    what: 'issued: series, number, the lookup and authority codes; a lookup finds it',
+    what: 'issued: series, number, the lookup and authority codes; a lookup finds it and tells what it holds',
     required: true,
   },
   {
@@ -336,6 +337,24 @@ async function runScenario(
     a.series === b.series &&
     a.number === b.number;
 
+  // After an older company file was put back, the worker has nothing else to
+  // tell another sale's e-invoice by.
+  const told = (l: IssueOutcome | LookupOutcome, req: IssueRequest) => {
+    if (!isInvoice(l)) return;
+    const c = compareHeld(req, l.holds);
+    for (const r of c.rows)
+      want(
+        r.same,
+        `lookup: holds.${r.what} is ${r.provider ?? 'none'}, sent was ${
+          r.books ?? 'none'
+        }`
+      );
+    want(
+      c.enough,
+      "lookup: `holds` tells too little to know the invoice by (date, currency, total; the buyer's tax code, or name with VAT or lines; what it adjusts)"
+    );
+  };
+
   const original = conformanceRequest('original');
   switch (s.id) {
     case 'ok': {
@@ -349,6 +368,7 @@ async function runScenario(
       }
       const l = await lookup(original.clientRef);
       want(same(l, o), `lookup: expected the same invoice, got ${l.status}`);
+      told(l, original);
       want((await issuedNow()) === 1, 'the provider should hold 1 invoice');
       break;
     }
@@ -491,6 +511,7 @@ async function runScenario(
           !isInvoice(a) || !same(a, o),
           'the adjusting invoice came back as the original'
         );
+        told(await lookup(adj.clientRef), adj);
       }
       want((await issuedNow()) === 2, 'the provider should hold 2 invoices');
       break;

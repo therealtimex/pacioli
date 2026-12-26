@@ -46,6 +46,8 @@ export const PACIOLI_CODES = [
   // core r118 (issue 114, option B): queued before the hold, its signed series
   // refused by today's checks.
   'PACIOLI_SERIES_REFUSED',
+  // The provider holds another sale's under its number (`otherInvoice`).
+  'PACIOLI_OTHER_INVOICE',
 ] as const;
 
 /** The record's events (issues.ts `update`), each with words. */
@@ -64,6 +66,7 @@ export const EINVOICE_EVENTS = [
   'retry',
   'held',
   'released',
+  'other-invoice',
 ] as const;
 
 export interface EInvoiceEvent {
@@ -88,6 +91,52 @@ export interface EInvoiceIssue {
   errorCode: string | null;
   errorMessage: string | null;
   events: EInvoiceEvent[];
+}
+
+/** One thing compared: the books' side and the provider's (null: none). */
+export interface ComparedRow {
+  what: string;
+  books: string | null;
+  provider: string | null;
+  same: boolean;
+}
+
+/**
+ * The provider holds an e-invoice under this invoice's number that isn't, or
+ * may not be, this sale's: an older company file was put back.
+ */
+export interface OtherInvoice {
+  series: string;
+  number: string;
+  rows: ComparedRow[];
+  tooLittle: boolean;
+}
+
+const COMPARED: Record<string, string> = {
+  buyerTaxId: 'einv.other.taxId',
+  buyerName: 'einv.col.customer',
+  date: 'einv.col.date',
+  currency: 'einv.other.currency',
+  total: 'einv.col.total',
+  vat: 'einv.other.vat',
+  lines: 'einv.other.lines',
+  adjusts: 'einv.other.adjusts',
+};
+export const comparedKey = (what: string) => COMPARED[what] ?? null;
+
+/** One side as people read it; `money` and `date` are the page's formats. */
+export function comparedWords(
+  { what }: ComparedRow,
+  said: string | null,
+  money: (v: string) => string,
+  date: (v: string) => string
+): string {
+  if (!said) return '—';
+  if (what === 'date') return date(said);
+  if (what === 'total' || what === 'vat') return money(said);
+  if (what === 'lines')
+    return said.replace(/: (-?\d[\d.]*)$/gm, (_, v: string) => `: ${money(v)}`);
+  return said;
 }
 
 export type EInvoicing =
@@ -172,14 +221,25 @@ export interface EInvoiceEntry {
   heldSymbol?: string | null;
   nextSymbol?: string | null;
   issue: EInvoiceIssue | null;
+  /** Absent from older servers. */
+  otherInvoice?: OtherInvoice | null;
 }
 
 /** `?invoice=`: one invoice. */
-export type EInvoiceOne = { einvoicing: EInvoicing } & EInvoiceEntry;
+export type EInvoiceOne = {
+  einvoicing: EInvoicing;
+  stopped?: Stopped | null;
+} & EInvoiceEntry;
+
+/** Nothing more is sent from this company file, because of these invoices. */
+export interface Stopped {
+  invoices: string[];
+}
 
 /** The list. */
 export interface EInvoiceList {
   einvoicing: EInvoicing;
+  stopped?: Stopped | null;
   counts?: Record<string, number>;
   total?: number;
   truncated?: boolean;

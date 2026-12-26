@@ -40,6 +40,7 @@ const linkParts = computed(() =>
  */
 const line = computed(() => {
   const gone = e.value.invoiceCancelled === true;
+  if (e.value.otherInvoice) return 'einv.card.otherInvoice';
   if (e.value.state === 'refused')
     return gone ? 'einv.card.refusedCancelled' : 'einv.card.refused';
   if (e.value.state === 'unknown')

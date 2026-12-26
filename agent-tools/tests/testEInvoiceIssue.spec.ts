@@ -352,7 +352,15 @@ test('ok: issued, with series, number, lookup code and the authority code', asyn
       rec.events.map((e) => e.event),
     ],
     // core r113: issued under the series with the invoice's year.
-    ['issued', 1, true, 'C26TAA', 1, 1, ['queued', 'sending', 'issued']],
+    [
+      'issued',
+      1,
+      true,
+      'C26TAA',
+      1,
+      1,
+      ['queued', 'looking-up', 'sending', 'issued'],
+    ],
     'issued once, its values on the record'
   );
   t.deepEqual(fake.presented.at(-1), CREDS, 'the account reached the provider');
@@ -416,6 +424,7 @@ test('refused: approved, not issued, with the reason; retried only by the owner'
     b.events.map((e) => e.event),
     [
       'queued',
+      'looking-up',
       'sending',
       'refused',
       'retry',
@@ -521,8 +530,9 @@ test('duplicate: the provider already has the clientRef: looked up, never a seco
   const rec = (await issueOf(fyo, name))!;
   const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
   // A provider that answers duplicate; issued already under this clientRef
-  // (e.g. by a copy of this file).
+  // (e.g. by a copy of this file), which its lookup doesn't know yet.
   fake.dedupe = true;
+  fake.scriptLookup('none');
   try {
     await fake.issue(JSON.parse(row.request), {
       credentials: CREDS,
@@ -779,7 +789,12 @@ test('r133 S3-3: a cancelled invoice is never retried; one queued, then cancelle
       a.status,
       a.events.map((e) => e.event),
     ],
-    ['CONFLICT', true, 'refused', ['queued', 'sending', 'refused']],
+    [
+      'CONFLICT',
+      true,
+      'refused',
+      ['queued', 'looking-up', 'sending', 'refused'],
+    ],
     'cancelled in the books: the retry is refused in words; nothing queued'
   );
   // The core refuses to cancel a queued one (EINVOICE_PENDING); written

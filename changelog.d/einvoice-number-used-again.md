@@ -1,0 +1,3 @@
+### Fixed
+
+- **Pacioli never shows another sale's e-invoice as this one's** (Refs #114). After an older company file was put back, invoice numbers are used a second time, and the provider may hold another customer's e-invoice under such a number. Pacioli now asks the provider before each send, compares buyer, date, amounts and lines, and on a difference shows both sides and sends nothing more from that company file. An e-invoice whose answer was lost is also no longer called refused because the provider's account was wrong at the next try. Nobody can have met this yet: no e-invoice provider is installed.

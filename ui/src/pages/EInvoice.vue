@@ -152,6 +152,7 @@ watch(
         :retrying="retrying"
         :retry-error="retryError"
         :retried-state="retriedState"
+        :stopped-by="one.stopped?.invoices"
         @retry="retry"
       />
     </StateBlock>

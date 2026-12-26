@@ -15,7 +15,7 @@
  * A clientRef it already has answers `duplicate` whatever the script, and
  * `lookup` finds it. With `dedupe = false` (verifier-2 r95: as Viettel says
  * it behaves) it issues again instead: a second invoice under the same
- * clientRef, so a blind resend shows as two in `issued` (scripts for lookup: ok, down). It checks the
+ * clientRef, so a blind resend shows as two in `issued` (scripts for lookup: ok, down, none). It checks the
  * credentials it was made with (refused AUTH otherwise), so a test sees
  * them arrive, and counts what it received (`sends`) and what it issued
  * (`issued`).
@@ -29,6 +29,7 @@
  */
 import type {
   EInvoiceProvider,
+  HeldInvoice,
   IssueOutcome,
   IssueRequest,
   LookupOutcome,
@@ -43,7 +44,8 @@ export type FakeScript =
   | 'timeout-before'
   | 'timeout-after'
   | 'down';
-export type FakeLookupScript = 'ok' | 'down';
+/** `none`: it has the invoice, and its lookup doesn't know it yet. */
+export type FakeLookupScript = 'ok' | 'down' | 'none';
 
 interface FakeInvoice {
   clientRef: string;
@@ -68,6 +70,23 @@ function hang(): Promise<never> {
   return new Promise<never>(() => undefined);
 }
 
+const heldOf = ({ request: r }: FakeInvoice): HeldInvoice => ({
+  buyerName: r.buyer.name,
+  buyerTaxId: r.buyer.taxId,
+  issueDate: r.issueDate,
+  currency: r.currency,
+  total: r.totals.total,
+  vat: r.totals.vat,
+  lines: r.lines.map(({ name, quantity, amount }) => ({
+    name,
+    quantity,
+    amount,
+  })),
+  adjusts: r.original
+    ? { series: r.original.series, number: r.original.number }
+    : null,
+});
+
 export class FakeEInvoiceProvider implements EInvoiceProvider {
   id = 'fake';
   /** Every issue() call received, in order (clientRefs). */
@@ -79,6 +98,8 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
   private readonly all: FakeInvoice[] = [];
   /** false: a clientRef it has is issued again (no duplicate answer). */
   dedupe = true;
+  /** What a lookup tells of an invoice (another provider tells less). */
+  tells: (held: HeldInvoice) => HeldInvoice | undefined = (held) => held;
   /** Its clock (tools r155: the conformance recordings fix it). */
   now: () => Date = () => new Date();
   private issueScripts: FakeScript[] = [];
@@ -195,7 +216,9 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
         message: 'The provider refused the account.',
       };
     const inv = this.invoices.get(clientRef);
-    return inv ? this.outcomeOf(inv) : { status: 'not-found' };
+    if (!inv || script === 'none') return { status: 'not-found' };
+    const holds = this.tells(heldOf(inv));
+    return { ...this.outcomeOf(inv), ...(holds ? { holds } : {}) };
   }
 
   /** The adjusting e-invoices it issued, with the original each names. */

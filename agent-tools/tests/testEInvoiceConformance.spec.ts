@@ -475,7 +475,7 @@ test('on replay, a request that differs from the recording only in its body fail
   const r = await runConformance(replayHarness(forgetsOriginal));
   t.match(
     problemsOf(r, 'adjusting').join('; '),
-    /the adjusting invoice: expected issued, got unknown; .*sent 1 request\(s\) the recording doesn't hold; .*left 1 recorded request\(s\) unsent/,
+    /the adjusting invoice: expected issued, got unknown; .*sent 2 request\(s\) the recording doesn't hold; .*left 2 recorded request\(s\) unsent/,
     'adjusting fails on replay: same method and path, another body'
   );
   t.deepEqual(

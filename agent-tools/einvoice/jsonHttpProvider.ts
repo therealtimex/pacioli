@@ -15,8 +15,8 @@
  * | authority code | `POST /invoices/by-provider-ref/<ref>/authority-code` | 200 the invoice; 404 none |
  *
  * The invoice: `{ status: 'issued' | 'awaiting-code', series, number,
- * issuedAt, lookupCode, authorityCode, providerRef }`. A refusal:
- * `{ code, message }`. The account goes as HTTP Basic.
+ * issuedAt, lookupCode, authorityCode, providerRef }`; a lookup's also
+ * `holds` (`HeldInvoice`). A refusal: `{ code, message }`. The account goes as HTTP Basic.
  *
  * The mapping rules (plan-114 §1), which every adapter keeps:
  * - Only an answer that says "no, nothing was issued" is `refused`: here 401,
@@ -30,6 +30,7 @@
  */
 import type {
   EInvoiceProvider,
+  HeldInvoice,
   IssueOutcome,
   IssueRequest,
   LookupOutcome,
@@ -56,6 +57,30 @@ function parse(body: string): Record<string, unknown> | null {
 const text = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v : null;
 
+/** What the provider tells of its invoice; what can't be read is left out. */
+function holdsOf(v: unknown): HeldInvoice {
+  const h = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const out: HeldInvoice = {};
+  for (const k of ['buyerName', 'buyerTaxId'] as const)
+    if (h[k] === null || typeof h[k] === 'string')
+      out[k] = h[k] as string | null;
+  for (const k of ['issueDate', 'currency', 'total', 'vat'] as const) {
+    const said = text(h[k]);
+    if (said) out[k] = said;
+  }
+  if (Array.isArray(h.lines))
+    out.lines = (h.lines as Record<string, unknown>[]).map((l) => ({
+      name: String(l?.name ?? ''),
+      quantity: Number(l?.quantity),
+      amount: String(l?.amount ?? ''),
+    }));
+  const a = h.adjusts as Record<string, unknown> | null | undefined;
+  if (a === null) out.adjusts = null;
+  else if (a && text(a.series) && text(a.number))
+    out.adjusts = { series: String(a.series), number: String(a.number) };
+  return out;
+}
+
 /** A 200's invoice, or `unknown` when it can't be read. */
 function invoiceOf(reply: HttpReply): IssueOutcome {
   const b = parse(reply.body);
@@ -73,6 +98,7 @@ function invoiceOf(reply: HttpReply): IssueOutcome {
     issuedAt,
     lookupCode: text(b.lookupCode),
     providerRef: text(b.providerRef),
+    ...(b.holds ? { holds: holdsOf(b.holds) } : {}),
   };
   if (b.status === 'issued' && text(b.authorityCode))
     return {

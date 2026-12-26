@@ -402,7 +402,7 @@ test('after the worker: issued and refused; the list filtered, counted and limit
       'issued',
       [rec.series, rec.number, rec.lookupCode],
       true,
-      ['queued', 'sending', 'issued'],
+      ['queued', 'looking-up', 'sending', 'issued'],
     ],
     'issued: series, number, lookup code, the authority code, the events'
   );

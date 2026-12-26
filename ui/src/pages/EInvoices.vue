@@ -86,6 +86,9 @@ const view = useLoad<List>(async () => {
 });
 const list = computed(() => view.data.value);
 const on = computed(() => list.value?.einvoicing.on === true);
+const stopped = computed(() =>
+  on.value ? list.value?.stopped?.invoices ?? [] : []
+);
 const settings = computed(() =>
   list.value && list.value.einvoicing.on ? list.value.einvoicing : null
 );
@@ -197,6 +200,20 @@ watch(
       data-test="einvoices-no-provider"
       >{{ t('einv.code.PACIOLI_NO_PROVIDER') }}</Notice
     >
+
+    <Notice v-if="stopped.length" level="stop" data-test="einvoices-stopped">
+      {{ t('einv.other.waits') }}
+      <ul class="list-disc pl-5">
+        <li v-for="name in stopped" :key="name">
+          <RouterLink
+            :to="{ name: 'einvoice', params: { invoice: name } }"
+            class="underline"
+            data-test="einvoices-stopped-link"
+            >{{ name }}</RouterLink
+          >
+        </li>
+      </ul>
+    </Notice>
 
     <StateBlock
       :state="block"

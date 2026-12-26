@@ -42,6 +42,24 @@
         },
         "body": "{\"status\":\"issued\",\"series\":\"C26TMK\",\"number\":\"0000002\",\"issuedAt\":\"2026-07-15T03:00:00.000Z\",\"lookupCode\":\"FAKE0000002\",\"authorityCode\":\"M1-26-FAKE-0000002\",\"providerRef\":\"fake-0000002\"}"
       }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/invoices/3e93448a-1958-5c1b-abf5-dd96079b85f1",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "<redacted>"
+        },
+        "body": null
+      },
+      "reply": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"status\":\"issued\",\"series\":\"C26TMK\",\"number\":\"0000002\",\"issuedAt\":\"2026-07-15T03:00:00.000Z\",\"lookupCode\":\"FAKE0000002\",\"authorityCode\":\"M1-26-FAKE-0000002\",\"providerRef\":\"fake-0000002\",\"holds\":{\"buyerName\":\"Công ty Cổ phần Khách Mẫu (synthetic)\",\"buyerTaxId\":\"0100000002\",\"issueDate\":\"2026-07-20\",\"currency\":\"VND\",\"total\":\"-330000.00\",\"vat\":\"-30000.00\",\"lines\":[{\"name\":\"Dịch vụ tư vấn mẫu (synthetic)\",\"quantity\":1,\"amount\":\"-300000.00\"}],\"adjusts\":{\"series\":\"C26TMK\",\"number\":\"0000001\"}}}"
+      }
     }
   ]
 }

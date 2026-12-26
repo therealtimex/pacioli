@@ -29,6 +29,8 @@ import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import {
   codeKey,
+  comparedKey,
+  comparedWords,
   credentialNames,
   einvoiceTone,
   entryStateKey,
@@ -41,6 +43,7 @@ import {
   retryable,
   stateHelpKey,
   unknownCauseKey,
+  type ComparedRow,
   type EInvoiceEntry,
 } from '../lib/einvoices';
 import Alert from './ui/Alert.vue';
@@ -65,6 +68,8 @@ const props = withDefaults(
     retryError?: string;
     /** After a retry: the state read back (null: none sent). */
     retriedState?: string | null;
+    /** The invoices because of which nothing more is sent. */
+    stoppedBy?: string[];
   }>(),
   {
     canRetry: false,
@@ -72,6 +77,7 @@ const props = withDefaults(
     retrying: false,
     retryError: '',
     retriedState: null,
+    stoppedBy: () => [],
   }
 );
 const emit = defineEmits<{ (e: 'retry', reason: string): void }>();
@@ -108,7 +114,16 @@ const adjustmentState = (s: string) => {
 };
 const numberOf = (series: string | null, n: string | null) =>
   [series, n].filter(Boolean).join(' ');
+/** The provider's e-invoice under this number isn't, or may not be, its own. */
+const other = computed(() => e.value.otherInvoice ?? null);
+const waits = computed(() => {
+  const waiting = ['queued', 'not-queued-yet'].includes(e.value.state);
+  return waiting && !other.value ? props.stoppedBy : [];
+});
+const said = (row: ComparedRow, side: 'books' | 'provider') =>
+  comparedWords(row, row[side], (v) => amt(v, e.value.currency), day);
 const help = computed(() => {
+  if (other.value || waits.value.length) return null;
   if (cancelledHere.value || isDraft.value) return null;
   // Queued behind its original: not "within a minute" (r146, Product/UX S3-2).
   if (e.value.waitingFor) return null;
@@ -136,7 +151,11 @@ const unknownCause = computed(() =>
   unknownCauseKey(issue.value?.errorMessage)
 );
 const showRetry = computed(
-  () => props.canRetry && canBeRetried.value && !isCancelled.value
+  () =>
+    props.canRetry &&
+    canBeRetried.value &&
+    !isCancelled.value &&
+    !other.value
 );
 
 const reason = ref('');
@@ -279,8 +298,71 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         </template>
       </Alert>
 
+      <Alert v-if="other" tone="warn" data-test="einvoice-other">
+        <h3 class="font-semibold">
+          {{
+            t(other.tooLittle ? 'einv.other.maybe' : 'einv.other.title', {
+              number: numberOf(other.series, other.number),
+            })
+          }}
+        </h3>
+        <table
+          v-if="other.rows.length"
+          class="einv-other my-3 w-full"
+          role="table"
+          data-test="einvoice-other-rows"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <td role="cell"></td>
+              <th scope="col" role="columnheader">
+                {{ t('einv.other.books') }}
+              </th>
+              <th scope="col" role="columnheader">
+                {{ t('einv.other.provider') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              role="row"
+              v-for="row in other.rows"
+              :key="row.what"
+              :class="{ 'font-semibold': !row.same }"
+              :data-same="row.same"
+              data-test="einvoice-other-row"
+            >
+              <th scope="row" role="rowheader">
+                {{ words(comparedKey(row.what), row.what) }}
+                <span v-if="!row.same" class="block text-sm font-normal">{{
+                  t('einv.other.differs')
+                }}</span>
+              </th>
+              <td role="cell">{{ said(row, 'books') }}</td>
+              <td role="cell">{{ said(row, 'provider') }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mt-2">{{ t('einv.other.why') }}</p>
+        <p class="mt-2">{{ t('einv.other.stop') }}</p>
+        <p class="mt-2">{{ t('einv.other.todo') }}</p>
+      </Alert>
+      <Alert v-if="waits.length" tone="warn" data-test="einvoice-waits">
+        {{ t('einv.other.waits') }}
+        <ul class="list-disc pl-5">
+          <li v-for="name in waits" :key="name">
+            <RouterLink
+              :to="{ name: 'einvoice', params: { invoice: name } }"
+              class="link font-medium break-all"
+              data-test="einvoice-waits-link"
+              >{{ name }}</RouterLink
+            >
+          </li>
+        </ul>
+      </Alert>
+
       <Alert
-        v-if="e.state === 'unknown' && issue"
+        v-if="e.state === 'unknown' && issue && !other"
         :tone="cancelledHere ? 'info' : 'warn'"
         data-test="einvoice-unknown"
       >
@@ -423,6 +505,23 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
 </template>
 
 <style scoped>
+.einv-other th,
+.einv-other td {
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-line;
+}
+.einv-other tr > :last-child {
+  padding-right: 0;
+}
+/* A long name breaks; a row's label keeps its words whole. */
+.einv-other td {
+  overflow-wrap: anywhere;
+}
+.einv-other tbody th {
+  font-weight: inherit;
+}
 .einv-facts {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
@@ -436,6 +535,21 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
   outline-offset: 2px;
 }
 @media (max-width: 479px) {
+  /* The row's label above its two sides; the roles keep it a table. */
+  .einv-other tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .einv-other tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .einv-other tbody th span {
+    display: inline;
+  }
+  .einv-other thead td {
+    display: none;
+  }
   .einv-facts {
     grid-template-columns: minmax(0, 1fr);
   }

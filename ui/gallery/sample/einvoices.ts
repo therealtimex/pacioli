@@ -171,6 +171,58 @@ export const EINV_UNKNOWN = entry('SINV-1007', '2026-10-09', {
     ],
   }),
 });
+/** After an older company file was put back: another sale had the number. */
+export const EINV_OTHER = entry('SINV-1007', '2026-10-09', {
+  party: 'Sample Builders JSC (sample)',
+  grandTotal: '4400000',
+  state: 'unknown',
+  issue: issue({
+    ...ref('SINV-1007'),
+    status: 'unknown',
+    errorCode: 'PACIOLI_OTHER_INVOICE',
+    errorMessage:
+      "The provider already has e-invoice C26TAA 0000007 under SINV-1007's id, and it isn't the same.",
+    events: [
+      { at: '2026-10-09T01:00:00.000Z', event: 'queued' },
+      { at: '2026-10-09T01:00:30.000Z', event: 'looking-up' },
+      { at: '2026-10-09T01:00:31.000Z', event: 'other-invoice' },
+    ],
+  }),
+  otherInvoice: {
+    series: 'C26TAA',
+    number: '0000007',
+    tooLittle: false,
+    rows: [
+      {
+        what: 'buyerTaxId',
+        books: '0100000009',
+        provider: '0100000008-001',
+        same: false,
+      },
+      {
+        what: 'buyerName',
+        books: 'Sample Builders JSC (sample)',
+        provider: 'Sample Trading Ltd (sample)',
+        same: false,
+      },
+      {
+        what: 'date',
+        books: '2026-10-09',
+        provider: '2026-10-07',
+        same: false,
+      },
+      { what: 'currency', books: 'VND', provider: 'VND', same: true },
+      { what: 'total', books: '4400000', provider: '11000000', same: false },
+      { what: 'vat', books: '400000', provider: '1000000', same: false },
+      {
+        what: 'lines',
+        books: 'Sample advice × 2: 4000000',
+        provider: 'Sample advice × 1: 4000000\nSample goods × 3: 6000000',
+        same: false,
+      },
+    ],
+  },
+});
 export const EINV_NEXT = entry('SINV-1008', '2026-10-10', {
   state: 'not-queued-yet',
 });

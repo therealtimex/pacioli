@@ -517,7 +517,14 @@ test('2c. r133: a refusal’s words masked for a viewer; its invoice cancelled, 
       rec.events.map((e) => e.event),
       fake.sends.length - sendsBefore,
     ],
-    [409, 'CONFLICT', true, 'refused', ['queued', 'sending', 'refused'], 0],
+    [
+      409,
+      'CONFLICT',
+      true,
+      'refused',
+      ['queued', 'looking-up', 'sending', 'refused'],
+      0,
+    ],
     'cancelled in the books: the owner’s retry 409 in words; nothing queued or sent'
   );
 });

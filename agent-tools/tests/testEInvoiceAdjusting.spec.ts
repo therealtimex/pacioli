@@ -501,7 +501,15 @@ test('the fake’s scripts for an adjusting one: refused; timeout found on the r
       ['refused', 'ADJ_TEST'],
       ['unknown', 'queued', 'issued'],
       [1, 1],
-      ['queued', 'sending', 'unknown', 'retry', 'looking-up', 'issued'],
+      [
+        'queued',
+        'looking-up',
+        'sending',
+        'unknown',
+        'retry',
+        'looking-up',
+        'issued',
+      ],
     ],
     'refused: the provider’s code; the lost reply: looked up on the retry, found, one send, one e-invoice'
   );

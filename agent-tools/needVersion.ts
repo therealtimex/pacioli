@@ -33,6 +33,13 @@ export const COPY_NEED = '0.4.63';
  */
 export const LEDGER_NEED = '0.4.67';
 
+/**
+ * The release that asks when a provider holds another sale's e-invoice under
+ * an invoice's id. An older one would take it as issued on "Try again". A test
+ * asks the changelog (testEInvoiceOtherSale).
+ */
+export const OTHER_EINVOICE_NEED = '0.4.68';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

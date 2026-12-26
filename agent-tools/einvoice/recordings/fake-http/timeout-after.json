@@ -33,7 +33,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"status\":\"issued\",\"series\":\"C26TMK\",\"number\":\"0000001\",\"issuedAt\":\"2026-07-15T03:00:00.000Z\",\"lookupCode\":\"FAKE0000001\",\"authorityCode\":\"M1-26-FAKE-0000001\",\"providerRef\":\"fake-0000001\"}"
+        "body": "{\"status\":\"issued\",\"series\":\"C26TMK\",\"number\":\"0000001\",\"issuedAt\":\"2026-07-15T03:00:00.000Z\",\"lookupCode\":\"FAKE0000001\",\"authorityCode\":\"M1-26-FAKE-0000001\",\"providerRef\":\"fake-0000001\",\"holds\":{\"buyerName\":\"Công ty Cổ phần Khách Mẫu (synthetic)\",\"buyerTaxId\":\"0100000002\",\"issueDate\":\"2026-07-15\",\"currency\":\"VND\",\"total\":\"3300000.00\",\"vat\":\"300000.00\",\"lines\":[{\"name\":\"Dịch vụ tư vấn mẫu (synthetic)\",\"quantity\":2,\"amount\":\"3000000.00\"}],\"adjusts\":null}}"
       }
     }
   ]

@@ -20,8 +20,15 @@
  *   two concurrent sends with one id make two invoices.
  * - **Never two invoices:** an `unknown` outcome (a timeout, a dropped
  *   connection) or a `duplicate` is looked up by its clientRef before
- *   anything else, and every send after the first looks up first. Only
- *   `not-found` sends again, with the same clientRef.
+ *   anything else, and every send looks up first, the first one too: after
+ *   an older company file was put back, the provider can hold one that this
+ *   file doesn't know. Only `not-found` sends, with the same clientRef.
+ * - **Never another sale's e-invoice:** what a lookup finds is compared with
+ *   the request (sameInvoice.ts). A difference, or too little told of one
+ *   this file never sent, isn't issued: the record stays `unknown`
+ *   (PACIOLI_OTHER_INVOICE, event `other-invoice`), and nothing more is sent
+ *   from this company file. A sale may have its e-invoice under another
+ *   number, so sending the others could give one a second e-invoice.
  * - **Retried only on the owner's action** (`retryIssue`): a refused or
  *   unknown record waits. Only the first send and the authority-code check
  *   of an issued invoice run on their own. Never for an invoice cancelled in
@@ -49,7 +56,9 @@ import {
   einvoiceSymbolOf,
   SymbolIssue,
 } from 'models/einvoice/symbol';
+import { withDbTransaction } from 'models/dbTransaction';
 import { companyCopy, refuseToSend } from '../companyCopy';
+import { needVersion, OTHER_EINVOICE_NEED } from '../needVersion';
 import { signedAdjustingOf, signedKindOf, signedPairOf } from './adjusting';
 import {
   adjustingRequest,
@@ -57,6 +66,7 @@ import {
   EInvoiceSettings,
   originalRequest,
 } from './request';
+import { ComparedRow, compareHeld } from './sameInvoice';
 import type {
   EInvoiceProvider,
   IssueOutcome,
@@ -190,6 +200,48 @@ export async function issueOf(
   invoice: string
 ): Promise<IssueRecord | null> {
   return (await listIssues(fyo, { invoice }))[0] ?? null;
+}
+
+/** The provider holds an e-invoice under this record's id that isn't its own. */
+export interface OtherInvoice {
+  series: string;
+  number: string;
+  /** Both sides, as far as the provider told. */
+  rows: ComparedRow[];
+  /** Nothing differs, but the provider tells too little to say it is this one. */
+  tooLittle: boolean;
+}
+
+const OTHER_INVOICE = 'PACIOLI_OTHER_INVOICE';
+const OTHER_EVENT = 'other-invoice';
+
+/**
+ * Read from the events: a timeout, a stop or a copy's hold writes over the
+ * record's code.
+ */
+export function otherInvoiceOf(rec: IssueRecord): OtherInvoice | null {
+  if (rec.status === 'issued' || rec.status === 'awaiting-code') return null;
+  const found = rec.events.filter((e) => e.event === OTHER_EVENT).at(-1);
+  return found ? (found.detail as unknown as OtherInvoice) : null;
+}
+
+/** The invoices whose question stops all sending from this company file. */
+export async function stoppedBy(fyo: Fyo): Promise<string[]> {
+  const rows = await listIssues(fyo, {
+    events: ['like', `%"event":"${OTHER_EVENT}"%`],
+  });
+  return rows.filter(otherInvoiceOf).map((r) => r.invoice);
+}
+
+/** Sent from this file, and no answer since says that it wasn't issued. */
+function mayBeIssued(rec: IssueRecord): boolean {
+  let may = false;
+  for (const { event, detail } of rec.events) {
+    if (event === 'sending') may = true;
+    if (event === 'refused' && detail?.sent) may = false;
+    if (event === 'not-sent' && detail?.afterLookup) may = false;
+  }
+  return may;
 }
 
 async function update(
@@ -728,6 +780,9 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
  */
 async function nextQueued(fyo: Fyo): Promise<IssueRecord | null> {
   const queued = await listIssues(fyo, { status: 'queued' });
+  // Those with the question are only asked about; the others wait.
+  if (queued.length && (await stoppedBy(fyo)).length)
+    return queued.find(otherInvoiceOf) ?? null;
   const original = queued.find((r) => r.kind !== 'adjusting');
   if (original) return original;
   for (const r of queued) {
@@ -771,12 +826,19 @@ async function refusedHere(
     update(
       fyo,
       rec,
-      { status: 'refused', errorCode: code, errorMessage: message },
+      { status: notIssued(rec), errorCode: code, errorMessage: message },
       'not-sent',
       { code }
     )
   );
 }
+
+/**
+ * The status when nothing was sent now. `refused` says that there is no
+ * e-invoice, and lets the invoice be cancelled: not while there may be one.
+ */
+const notIssued = (rec: IssueRecord): IssueStatus =>
+  mayBeIssued(rec) || otherInvoiceOf(rec) ? 'unknown' : 'refused';
 
 async function contextFor(
   fyo: Fyo,
@@ -825,13 +887,13 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   const c = await contextFor(fyo, queued, deps);
   if (!c) return;
   const { provider, ctx } = c;
-  // Every send after the first looks up first; so does a duplicate.
+  // Every send looks up first; so does a duplicate.
   // verifier-2 r95 S2: `attempts` counts sends **started**, written before
-  // the provider is called, so a send cut off by a stop (or never answered)
-  // still counts, and the next one looks up first.
+  // the provider is asked to issue, so a send cut off by a stop (or never
+  // answered) still counts.
   // Issue 376: released from a copy: the books may have sent it meanwhile,
   // under the same clientRef.
-  const lookupFirst =
+  const again =
     queued.attempts > 0 || queued.events.some((e) => e.event === 'held');
   const started = await deps.enqueue(async () => {
     // Marked since it was taken up.
@@ -854,9 +916,9 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     }
     // core r118 (#114 option B): a record queued before the hold, never
     // sent, under a signed symbol today's checks refuse: refused here. One
-    // sent before (`lookupFirst`) is looked up first, as ever, and refused
-    // only if the provider has none (below).
-    const refusedSymbol = lookupFirst
+    // sent before (`again`) is looked up first, as ever, and refused only if
+    // the provider has none (below).
+    const refusedSymbol = again
       ? null
       : await refusedSignedSymbol(fyo, queued.invoice);
     if (refusedSymbol) {
@@ -874,32 +936,34 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
       return null;
     }
     const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
-    const rec = await update(
-      fyo,
-      queued,
-      lookupFirst
-        ? { status: 'sending' }
-        : { status: 'sending', attempts: queued.attempts + 1 },
-      lookupFirst ? 'looking-up' : 'sending'
-    );
+    const rec = await update(fyo, queued, { status: 'sending' }, 'looking-up');
     return { rec, request: JSON.parse(raw.request) as IssueRequest };
   });
   if (!started) return;
   const { request } = started;
   let { rec } = started;
 
-  let outcome: IssueOutcome | { status: 'not-found' } = { status: 'not-found' };
-  if (lookupFirst)
-    outcome = await call(
+  let other: OtherInvoice | null = null;
+  const lookup = async () => {
+    const o = await call(
       () => provider.lookup(rec.clientRef, ctx),
       deps,
       ctx.credentials
     );
+    other = anotherSale(o, request, mayBeIssued(queued), ctx.credentials);
+    return o;
+  };
+  let outcome: IssueOutcome | { status: 'not-found' } = await lookup();
   let sent = false;
+  if (outcome.status === 'not-found' && otherInvoiceOf(queued))
+    outcome = {
+      status: 'unknown',
+      why: 'the provider had another e-invoice under this id and now finds none: nothing was sent',
+    };
   if (outcome.status === 'not-found') {
     // core r118: sent before, found nowhere at the provider: never sent
     // again under a signed symbol today's checks refuse.
-    const refusedAfterLookup = lookupFirst
+    const refusedAfterLookup = again
       ? await deps.enqueue(() => refusedSignedSymbol(fyo, rec.invoice))
       : null;
     if (refusedAfterLookup) {
@@ -920,25 +984,19 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
       return;
     }
     sent = true;
-    if (lookupFirst) {
-      const looked = rec;
-      rec = await deps.enqueue(() =>
-        update(fyo, looked, { attempts: looked.attempts + 1 }, 'sending', {
-          afterLookup: 'not-found',
-        })
-      );
-    }
+    const looked = rec;
+    rec = await deps.enqueue(() =>
+      update(fyo, looked, { attempts: looked.attempts + 1 }, 'sending', {
+        afterLookup: 'not-found',
+      })
+    );
     outcome = await call(
       () => provider.issue(request, ctx),
       deps,
       ctx.credentials
     );
     if (outcome.status === 'duplicate') {
-      outcome = await call(
-        () => provider.lookup(rec.clientRef, ctx),
-        deps,
-        ctx.credentials
-      );
+      outcome = await lookup();
       if (outcome.status === 'not-found')
         outcome = {
           status: 'unknown',
@@ -948,16 +1006,67 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   }
   const final = outcome;
   const done = rec;
+  const found = other as OtherInvoice | null;
+  if (found) {
+    await deps.enqueue(() => askWhose(fyo, done, found));
+    return;
+  }
+  const values = valuesOf(final, ctx.credentials);
+  // The lookup was refused (the account, say): that isn't the invoice's answer.
+  if (values.status === 'refused' && !sent) values.status = notIssued(done);
   await deps.enqueue(() =>
-    update(
-      fyo,
-      done,
-      valuesOf(final, ctx.credentials),
-      final.status === 'unknown' ? 'unknown' : final.status,
-      { sent, ...(lookupFirst ? { lookedUp: true } : {}) }
-    )
+    update(fyo, done, values, final.status, {
+      sent,
+      ...(again ? { lookedUp: true } : {}),
+    })
   );
 }
+
+/** What a lookup found, when it isn't, or may not be, `request`'s own. */
+function anotherSale(
+  o: LookupOutcome,
+  request: IssueRequest,
+  sentBefore: boolean,
+  creds: ProviderCredentials
+): OtherInvoice | null {
+  if (o.status !== 'issued' && o.status !== 'awaiting-code') return null;
+  const { rows, differs, enough } = compareHeld(request, o.holds);
+  if (!differs && (enough || sentBefore)) return null;
+  const said = (v: string) => maskProviderText(v, creds);
+  return {
+    series: said(o.series),
+    number: said(o.number),
+    rows: rows.map((r) => ({
+      ...r,
+      provider:
+        r.provider && r.provider.split('\n').slice(0, 50).map(said).join('\n'),
+    })),
+    tooLittle: !differs,
+  };
+}
+
+/** Kept as a question, with both sides; from here on nothing more is sent. */
+const askWhose = (fyo: Fyo, rec: IssueRecord, other: OtherInvoice) =>
+  withDbTransaction(fyo, async () => {
+    await needVersion(fyo, OTHER_EINVOICE_NEED);
+    await update(
+      fyo,
+      rec,
+      {
+        status: 'unknown',
+        errorCode: OTHER_INVOICE,
+        errorMessage: `The provider already has e-invoice ${other.series} ${
+          other.number
+        } under ${rec.invoice}'s id, and ${
+          other.tooLittle
+            ? "doesn't tell enough to say that it is this sale's"
+            : "it isn't the same"
+        }. Pacioli sends no e-invoices from this company file until that is settled.`,
+      },
+      OTHER_EVENT,
+      { ...other }
+    );
+  });
 
 async function checkCode(fyo: Fyo, rec: IssueRecord, deps: WorkerDeps) {
   const provider = deps.provider(rec.provider);
@@ -991,6 +1100,7 @@ export class RetryRefused extends Error {
  * The owner's retry (#114): a refused or unknown record is queued again.
  * Its next send looks the invoice up with the provider first, so an
  * invoice issued but not heard back about is found, never issued twice.
+ * Where the provider holds another sale's, it is only asked again.
  */
 export async function retryIssue(
   fyo: Fyo,

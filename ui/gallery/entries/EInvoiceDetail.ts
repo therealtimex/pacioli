@@ -10,6 +10,7 @@ import {
   EINV_ISSUED,
   EINV_NEXT,
   EINV_NO_CREDENTIALS,
+  EINV_OTHER,
   EINV_QUEUED,
   EINV_REFUSED,
   EINV_SENDING,
@@ -123,6 +124,36 @@ export default defineEntry({
       kind: 'other',
       label: 'Not known (no answer), the owner’s sign-in',
       render: () => detail(EINV_UNKNOWN, owner),
+    },
+    {
+      id: 'other-invoice',
+      kind: 'other',
+      label:
+        'After an older company file was put back: the provider has another sale’s e-invoice under this number',
+      render: () => detail(EINV_OTHER, owner),
+    },
+    {
+      id: 'other-too-little',
+      kind: 'other',
+      label: 'The same, and the provider tells nothing of it',
+      render: () =>
+        detail(
+          {
+            ...EINV_OTHER,
+            otherInvoice: {
+              ...EINV_OTHER.otherInvoice!,
+              rows: [],
+              tooLittle: true,
+            },
+          },
+          owner
+        ),
+    },
+    {
+      id: 'waits',
+      kind: 'other',
+      label: 'Queued, and nothing is sent because of another invoice',
+      render: () => detail(EINV_QUEUED, { ...owner, stoppedBy: ['SINV-1007'] }),
     },
     {
       id: 'loading',

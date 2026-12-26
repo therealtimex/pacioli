@@ -56,6 +56,7 @@ function replyOf(o: IssueOutcome | LookupOutcome): HttpReply {
         lookupCode: o.lookupCode,
         authorityCode: o.status === 'issued' ? o.authorityCode : null,
         providerRef: o.providerRef,
+        ...(o.holds ? { holds: o.holds } : {}),
       });
     case 'duplicate':
       return json(409, {

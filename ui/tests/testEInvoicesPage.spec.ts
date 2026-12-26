@@ -32,6 +32,7 @@ import {
   EINV_LIST,
   EINV_LIST_OFF,
   EINV_NO_CREDENTIALS,
+  EINV_OTHER,
   EINV_QUEUED,
   EINV_REFUSED,
   EINV_UNKNOWN,
@@ -1402,6 +1403,98 @@ test('ui r165 (Product/UX r164 S3): a held invoice whose words carry a way out h
     `held with a way out: the reason alone; plain no-symbol and ${other}: the help as before`
   );
   t.end();
+});
+
+test('another sale’s e-invoice under the number: both sides, no "Try again", and the others say what they wait for', async (t) => {
+  const open = async (entry: Any, stopped: Any, lang: Lang = 'en') => {
+    as('owner', lang);
+    reset();
+    return mountPage(ONE_PAGE, {
+      route: `/einvoices/${entry.invoice}`,
+      props: { invoice: entry.invoice },
+      mocks: mocks(() => ({ einvoices: { ...one(entry), stopped } })),
+    });
+  };
+  const stopped = { invoices: ['SINV-1007'] };
+  const page = await open(EINV_OTHER, stopped);
+  const text = page.text('einvoice-other');
+  for (const k of ['why', 'stop', 'todo'])
+    t.ok(text.includes(en()[`einv.other.${k}`]), k);
+  t.ok(text.includes('C26TAA 0000007'));
+  t.deepEqual(
+    page.byTest('einvoice-other-row').map((row) =>
+      allNodes(row)
+        .filter((n) => n.tag === 'th' || n.tag === 'td')
+        .map(flat)
+    ),
+    [
+      ["Buyer's tax code Differs", '0100000009', '0100000008-001'],
+      [
+        'Customer Differs',
+        'Sample Builders JSC (sample)',
+        'Sample Trading Ltd (sample)',
+      ],
+      ['Date Differs', '2026-10-09', '2026-10-07'],
+      ['Currency', 'VND', 'VND'],
+      ['Total Differs', '4,400,000', '11,000,000'],
+      ['VAT Differs', '400,000', '1,000,000'],
+      [
+        'Lines Differs',
+        'Sample advice × 2: 4,000,000',
+        'Sample advice × 1: 4,000,000 Sample goods × 3: 6,000,000',
+      ],
+    ]
+  );
+  for (const gone of ['einvoice-retry', 'einvoice-unknown', 'einvoice-help'])
+    t.notOk(page.one(gone), `${gone} would say something else`);
+  t.notOk(page.one('einvoice-waits'));
+  page.unmount();
+
+  const little = await open(
+    {
+      ...EINV_OTHER,
+      otherInvoice: { ...EINV_OTHER.otherInvoice!, rows: [], tooLittle: true },
+    },
+    stopped
+  );
+  t.ok(little.text('einvoice-other').includes('It tells too little'));
+  t.notOk(little.one('einvoice-other-rows'));
+  little.unmount();
+
+  const waits = await open(EINV_QUEUED, stopped);
+  t.ok(waits.text('einvoice-waits').startsWith(en()['einv.other.waits']));
+  t.equal(waits.one('einvoice-waits-link')?.props.href, '/einvoices/SINV-1007');
+  t.notOk(waits.one('einvoice-help'), 'not "within a minute"');
+  waits.unmount();
+  const free = await open(EINV_QUEUED, null);
+  t.notOk(free.one('einvoice-waits'));
+  free.unmount();
+
+  as('viewer');
+  reset();
+  const list = await mountPage(LIST_PAGE, {
+    route: '/einvoices',
+    mocks: mocks(() => ({ einvoices: { ...EINV_LIST, stopped } })),
+  });
+  t.equal(
+    list.one('einvoices-stopped-link')?.props.href,
+    '/einvoices/SINV-1007'
+  );
+  list.unmount();
+
+  as('owner');
+  reset();
+  const doc = await mountPage(DOC_PAGE, {
+    route: '/doc/SalesInvoice/SINV-1007',
+    props: { schemaName: 'SalesInvoice', name: 'SINV-1007' },
+    mocks: mocks((view) =>
+      view === 'einvoices'
+        ? { einvoices: one(EINV_OTHER) }
+        : docView('SINV-1007', 'Unpaid', 'SalesInvoice')
+    ),
+  });
+  t.equal(doc.text('doc-einvoice-line'), en()['einv.card.otherInvoice']);
+  doc.unmount();
 });
 
 test('114p: leave the session as found (a later spec reads the country)', (t) => {
