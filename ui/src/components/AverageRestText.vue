@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Issue 404: one of the goods in AverageRestNote, with its name if `named`. */
 import { computed } from 'vue';
-import { amt } from '../lib/format';
+import { amt, num } from '../lib/format';
 import { t } from '../lib/session';
 import type { AverageRestView } from '../lib/view';
 
@@ -29,7 +29,7 @@ const isLess = computed(() => props.rest.diff.startsWith('-'));
       }}
       <template v-if="rest.left && rest.each">{{
         t('averageRest.left', {
-          units: rest.left,
+          units: num(rest.left),
           price: amt(rest.each, currency),
         })
       }}</template>

@@ -978,6 +978,8 @@ export class Valuer {
     } = {}
   ): LotPart[] {
     // A year's pair (issue 301) names units by their place on its own day.
+    // Issue 404's needs no others held back: at average cost only the sum
+    // counts, so `!isRest` in `holds` says it and changes no figure.
     const isRest = !quantity && isAverageRest(opts.lots);
     const holds =
       !quantity &&
@@ -2687,7 +2689,7 @@ export async function documentLineValues(
             value.rest = rest;
             const lots = averageLots(doc, rest);
             v.apply(key, 0, rest.amount.neg(), { lots });
-          } else if (rest?.why === 'asset' || refusal)
+          } else if (rest?.why === 'asset' || rest?.why === 'before' || refusal)
             throw await noRestError(rest, goods, refusal);
         }
       } else if (qty < 0) {

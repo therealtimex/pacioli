@@ -188,6 +188,123 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   t.end();
 });
 
+/** Of the first receipt, all 8 sold; others at 120, sold since; sent back. */
+const WRONG: [number, number, number, number, number][] = [
+  // price, others, sold since, back, what the right return leaves
+  [100, 5, 0, 5, 0],
+  [100, 11, 0, 6, 5],
+  [200, 11, 0, 6, 5],
+  [200, 11, 1, 6, 4],
+  [100, 6, 1, 5, 0],
+];
+
+test('against a delivery whose goods had all left', async (t) => {
+  const c = await shop();
+  for (const [price, others, sold, units, left] of WRONG) {
+    const what = `8 at ${price} gone, ${others} at 120, ${sold} sold, ${units} back`;
+    const item = await c.g.item();
+    const gone = await c.came([[item, 8, price]], '2026-11-01');
+    await c.came([[item, 8, 300]], '2026-11-02', S);
+    const here = await c.came([[item, others, 120]], '2026-11-03');
+    if (sold) await c.came([[item, sold, 300]], '2026-11-04', S);
+    const before = await c.stock(item);
+    const no = await c.no(() => c.send(gone, [[item, units]]));
+    t.match(
+      no,
+      /Nothing was posted\. No .* came in, on 2026-11-03, so none of them came with that receipt\. Return them against the receipt that they came with\./,
+      `${what}: refused, with the way on`
+    );
+    t.deepEqual(await c.stock(item), before, `${what}: nothing was posted`);
+    const back = await c.send(here, [[item, units]]);
+    t.deepEqual(
+      await c.posted(back.name),
+      { received: 120 * units, stock: -120 * units },
+      `${what}: the way on posts, and no cost of what is gone`
+    );
+    const its = await c.stock(item);
+    t.deepEqual([its.units, its.value], [left, 120 * left], what);
+  }
+
+  // That delivery's goods are in another warehouse, and others came in here.
+  const both = await c.g.item();
+  const off = await c.came([[both, 8, 200]], '2026-11-01');
+  await c.g.move(both, '2026-11-02', 8);
+  await c.came([[both, 11, 120]], '2026-11-03');
+  const here = await c.no(() => c.send(off, [[both, 6]]));
+  t.match(here, /came in, on 2026-11-03, so none/, 'its goods are elsewhere');
+  await c.send(off, [[both, 6]], '2026-11-10', 'Kho 2');
+  const [main, second] = [
+    await c.stock(both, c.g.location),
+    await c.stock(both, 'Kho 2'),
+  ];
+  t.deepEqual([main.units, main.value], [11, 1320], 'nothing moved here');
+  t.deepEqual(
+    [second.units, second.value],
+    [2, 400],
+    'they go back from there'
+  );
+
+  // One price: no difference, so it posts as before.
+  const same = await c.g.item();
+  const first = await c.came([[same, 8, 120]], '2026-11-01');
+  await c.came([[same, 8, 300]], '2026-11-02', S);
+  await c.came([[same, 5, 120]], '2026-11-03');
+  await c.send(first, [[same, 5]]);
+  t.deepEqual((await c.stock(same)).rests, [], 'no difference: it posts');
+
+  // A customer brings some of that delivery back: these can be its goods.
+  const item = await c.g.item();
+  const old = await c.came([[item, 8, 200]], '2026-11-01');
+  const sale = (await c.g.ship(item, '2026-11-02', 8)) as Any;
+  await c.came([[item, 11, 120]], '2026-11-03');
+  await c.g.post(
+    'Shipment',
+    {
+      party: 'KH',
+      date: new Date('2026-11-04T00:00:00'),
+      returnAgainst: sale.name,
+    },
+    [{ item, location: c.g.location, quantity: -3, rate: 300000 }]
+  );
+  await c.came([[item, 10, 300]], '2026-11-05', S);
+  const sent = await c.send(old, [[item, 3]]);
+  const its = await c.stock(item);
+  t.deepEqual([its.units, its.value], [1, 120], 'the last stays at 120');
+  const { cost, received } = await c.posted(sent.name);
+  t.equal(received, 600);
+  t.equal(Math.round(cost * 1000) / 1000, -171.429, 'the rest off the cost');
+
+  // The same, moved to another warehouse before the sale.
+  const far = await c.g.item();
+  const its200 = await c.came([[far, 8, 200]], '2026-11-01');
+  await c.g.move(far, '2026-11-01', 8);
+  const sold2 = (await c.g.ship(far, '2026-11-02', 8, 'Kho 2')) as Any;
+  await c.g.post(
+    'PurchaseReceipt',
+    { party: 'NCC', date: new Date('2026-11-03T00:00:00') },
+    [{ item: far, location: 'Kho 2', quantity: 11, rate: 120000 }]
+  );
+  await c.g.post(
+    'Shipment',
+    {
+      party: 'KH',
+      date: new Date('2026-11-04T00:00:00'),
+      returnAgainst: sold2.name,
+    },
+    [{ item: far, location: 'Kho 2', quantity: -3, rate: 300000 }]
+  );
+  await c.g.ship(far, '2026-11-05', 10, 'Kho 2');
+  t.equal(
+    await c.no(() => c.send(its200, [[far, 3]], '2026-11-10', 'Kho 2')),
+    '',
+    'moved before the sale: they can be its goods too'
+  );
+  const there = await c.stock(far, 'Kho 2');
+  t.deepEqual([there.units, there.value], [1, 120], 'the last stays at 120');
+  t.equal(await c.ties(), 0);
+  t.end();
+});
+
 test('which prices count, since the stock was last at 0', async (t) => {
   const c = await shop();
   const { g } = c;

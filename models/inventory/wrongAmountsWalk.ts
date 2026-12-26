@@ -4,6 +4,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { SHORT } from './quantities';
 import { allBilled, billedFrom } from './returnedShare';
 import type { BilledTimes } from './returnedShare';
 import { MovementTypeEnum } from './types';
@@ -240,7 +241,13 @@ export async function walk(
     rests = [];
   };
   for (const e of rows) {
-    if (rests.some((x) => x.referenceName !== e.referenceName))
+    if (
+      rests.some(
+        (x) =>
+          x.referenceName !== e.referenceName ||
+          x.referenceType !== e.referenceType
+      )
+    )
       await endRests();
     if (!e.quantity && isAverageRest(e.lots)) {
       rests.push(e);
@@ -898,7 +905,7 @@ export async function walk(
     const r = leadOf(goods);
     if (!r) return;
     const pool = poolAt(placeOf(e));
-    const all = !pool.units;
+    const all = !(pool.units > SHORT);
     const out = -e.value.float;
     const base = all ? pool.base : out;
     const up = all ? pool.up : 0;

@@ -59,6 +59,10 @@ interface Place {
   since: number;
   /** Some of the goods were moved to or from another place. */
   moved: boolean;
+  /** The receipts whose goods came in, from a customer too. */
+  from: Set<string>;
+  /** Others came in that can be of any receipt, such as moved ones. */
+  others: boolean;
 }
 
 type Movements = Awaited<ReturnType<typeof movementsOf>>;
@@ -75,6 +79,8 @@ function placesOf(entries: ValuedEntry[], movements: Movements) {
         left: new Map(),
         since: 0,
         moved: false,
+        from: new Set(),
+        others: false,
       });
     return places.get(location)!;
   };
@@ -89,6 +95,19 @@ function placesOf(entries: ValuedEntry[], movements: Movements) {
         p.left = new Map();
         p.since = i;
         p.moved = false;
+        p.from = new Set();
+        p.others = false;
+      }
+      if (e.referenceType === ModelNameEnum.PurchaseReceipt) p.from.add(source);
+      else {
+        // What a customer brings back names its receipt; if it had been moved
+        // before the sale, it names the move.
+        const its = isBack ? (e.lots ?? []).map((l) => l.source) : [];
+        for (const s of its) p.from.add(s);
+        const receipts = its.filter((s) =>
+          s.startsWith(`${ModelNameEnum.PurchaseReceipt}:`)
+        );
+        if (!its.length || receipts.length < its.length) p.others = true;
       }
       const its = isBack ? [] : [...(from.get(source) ?? [])];
       if (its.length) {
@@ -253,18 +272,17 @@ async function averageRest(
   }
   const amount = after.value.sub(worth);
   if (amount.isZero()) return null;
+  // All of the receipt's goods had left when these came in, so these aren't
+  // its goods, and the difference is no cost of what is gone.
+  const its = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);
+  if (!place.others && !place.from.has(its))
+    return { why: 'before', date: before[place.since].date };
   // Goods of it elsewhere: the difference is first of all theirs.
   for (const [location, p] of places)
     if (location !== goods.location && p.units.value > SHORT)
       return { why: 'elsewhere', location };
   const gone = goneOf(before, place, goods.location, movements);
-  if (!gone.any) {
-    // All of the receipt's goods had left when these came in.
-    const its = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);
-    return isBelow && !place.moved && !place.prices.has(its)
-      ? { why: 'before', date: before[place.since].date }
-      : null;
-  }
+  if (!gone.any) return null;
   const later = mine.filter((e) => e.date > date);
   if (later.length) return { why: 'later', date: later.at(-1)!.date };
   const cost = {
