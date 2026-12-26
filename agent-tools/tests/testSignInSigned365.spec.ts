@@ -17,7 +17,7 @@ import { stillSignsIn } from '../passkeyCeremonies';
 import { loadPersonCredentials, signInOf } from '../personCredential';
 import { runAsApprover, setAgentDraftsFor } from '../selfApproval';
 import { lapseNow, signInEndOf } from '../signInEnd';
-import { signInRows, signInVerifies } from '../signInRow';
+import { signInRows, signInVerifies, signatureOf } from '../signInRow';
 import { closeSession, openSession, recordSale } from '../till/tillWrites';
 import {
   Company,
@@ -59,6 +59,8 @@ withCompany('365: what a changed row is worth', async (t, c) => {
     ['another maker', { madeBy: 'somebody' }],
     ['another day', { madeAt: '2020-01-01T00:00:00.000Z' }],
     ['a damaged column', { tokenDigest: '' }],
+    ['another key named', { keyId: 'another' }],
+    ['somebody who revoked it', { revokedBy: 'somebody' }],
   ];
   for (const [what, change] of changes) {
     await row(c, lan).update(change);
@@ -102,6 +104,24 @@ withCompany('365: a revoke stands, whatever the row says', async (t, c) => {
   t.ok(end?.revokedAt, 'and when');
   const id = await c.ask(await c.sale(100));
   t.equal(await told(() => c.decide(id, lan)), 'APPROVER_TOKEN_INVALID');
+
+  // A signed row that came into the file while it is open, so that no list in
+  // memory has it: the record of its revoke is read all the same.
+  const late = { ...before, name: 'APC-0901' };
+  await knex('ApproverCredential').insert({
+    ...late,
+    signature: signatureOf(TOKEN, late),
+  });
+  t.equal(await signInEndOf(fyo, late.name), null, 'no record: it counts');
+  const [act] = await knex('ApproverAction').where({
+    action: 'credential_revoke',
+  });
+  await knex('ApproverAction').insert({
+    ...act,
+    name: 'late-revoke-365',
+    detail: JSON.stringify({ credential: late.name }),
+  });
+  t.equal((await signInEndOf(fyo, late.name))?.code, 'APPROVER_REVOKED');
 
   // The other way round: the row says so, and the record is gone.
   await revokeCredential(fyo, c.minh, c.who);

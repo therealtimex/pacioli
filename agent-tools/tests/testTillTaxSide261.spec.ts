@@ -613,6 +613,48 @@ test('365 till: approved by a named approver: a replaced key locks it, a revoke 
   await nextSession(t, 220000);
 });
 
+test('365 till: approved by a sign-in not signed: discarded, and nothing is left', async (t) => {
+  const who: Any = {
+    approverId: 'Owner',
+    approverKind: 'human',
+    reason: 'made up',
+  };
+  const made = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Ann Synthetic' },
+    who
+  );
+  named = made.credential.id;
+  const session = await open();
+  const bad = await old(session, { bank: 220000 });
+  const batch = await approvedBefore(session);
+  await fyo.db.update('ApproverCredential', {
+    name: named,
+    keyId: null,
+    signature: null,
+  } as Any);
+  named = undefined;
+  const [held] = (await view(session)).heldTaxSales as Any[];
+  t.deepEqual(
+    [held.step, held.canDiscard],
+    ['discard', true],
+    'the page says what to do'
+  );
+  t.equal(await discard(session, bad), null, 'discarded');
+  t.ok(await lapseOf(fyo, batch), 'which writes the lapse down');
+  // Without that record it reads the same, from the sign-in itself.
+  for (const { name } of await raw('AgentApprovalEvent', {
+    fields: ['name'],
+    filters: { approval: batch, kind: 'lapsed' },
+  }))
+    await fyo.db.delete('AgentApprovalEvent', name);
+  t.notOk(await lapseOf(fyo, batch), 'the record is gone');
+  t.ok((await view(session)).nothingLeft, 'the page: nothing left to post');
+  const end = await close(session);
+  t.notOk(end.batch, 'no approval is asked for');
+  t.ok(end.closed, 'it just ends');
+});
+
 test('261 till: counted: its own day and rate, and what the two counts post', async (t) => {
   const DAY = '2026-11-30';
   const soldAt = `${DAY}T21:40`;
