@@ -9,7 +9,7 @@ Sometimes only a customer, a supplier or somebody in your company knows what a t
 Settings, **People your agent may ask**. Only the owner can approve somebody, as a Human. An agent, a Delegate and other approvers can't.
 
 - **Somebody at one customer or supplier** may be asked about the documents of that customer or supplier only. A till's customer can't be chosen, also not one that was a till's customer before, because that name stands for many people. Pacioli can't recognise other such names ("walk-in customers"), so the approval step warns you.
-- **Somebody at your company** may be asked about lines on the bank accounts you choose, if nobody has explained them yet.
+- **Somebody at your company** may be asked about lines on the bank accounts you choose, if nobody has explained them yet. They can learn the day and amount of any such line, also of loans, tax and money to or from the owners.
   - Lines that look like pay are left out, but Pacioli can't recognise all of them. Leave out an account from which pay goes out, if this person shouldn't see it.
   - Pacioli doesn't store the number of a bank account. If you type its last 4 digits, the message can name them. Otherwise it doesn't say which account is meant.
 
@@ -19,12 +19,12 @@ Before you approve, you see the exact address, a made-up message with everything
 
 ## What it asks
 
-Pacioli writes the message: a greeting, which document or bank line it is about, the question, and that this is no request to pay. One message has at most five questions. Each document or bank line is asked about once.
+Pacioli writes the message: a greeting, which document or bank line it is about, the question, and that this is no request to pay. One message has at most five questions. Each person is asked about a document or bank line once. If you approve two people for the same customer, both can be asked.
 
-- **Somebody at a customer or supplier** gets only questions from a fixed list, in their language, such as "Which invoices is this payment for?" Your agent chooses one and can't add a word. If none fits, it tells you, and you ask them yourself.
-- **Somebody at your company** can also get a question in your agent's own words, one sentence. Pacioli refuses it if it has a link, an amount, somebody else's name, the bank's own text, or words about paying, debts or passwords. **It can't recognise everything:** a hint ("is your director in this week?"), a nickname, or an amount said in another way can go out.
+- **Somebody at a customer or supplier** gets only questions from a fixed list, in their language, such as "Which invoices is this payment for?" Your agent chooses one that fits the document and can't add a word. If none fits, it tells you, and you ask them yourself.
+- **Somebody at your company** can also get a question in your agent's own words, one sentence. Pacioli refuses it if it has a link, an amount, the name of another customer, supplier or person on this page, the bank's own text, or words about paying, debts or passwords. **It can't recognise everything:** a hint ("is your director in this week?"), a nickname, an employee's name, or an amount said in another way can go out. It also can't tell whether the question gives away something from your books.
 
-A document has to be posted and not cancelled. The one exception is a supplier's bill that isn't posted yet but has the supplier's number on it; the message then leaves out the amount. A bank line has to be unexplained: not matched, without a draft, and with nothing in the books that fits it.
+A document has to be posted and not cancelled. The one exception is a supplier's bill that isn't posted yet but has the supplier's number on it; the message then leaves out the amount. It also does for a payment of an invoice in another currency. A payment is named as it is in your books, also if the bank hasn't carried it out yet. A bank line has to be unexplained: not matched, without a draft, and with nothing in the books that fits it. Fees, transfers and lines with a customer or supplier in your books aren't asked about.
 
 ## Sending, and what became of it
 
@@ -70,13 +70,14 @@ The instructions of an agent set up before this version still forbid it to send 
 
 - **In a copy** of the books ([several companies](several-companies.md)).
 - **After an older company file was put back.** It would bring back people you removed and limits you lowered. Pacioli keeps a small file beside the company file, `asking.json`, which counts what you changed here and the messages. If the company file is behind it, or it can't be read, or a message is missing or was changed in the company file, nobody is asked until you have looked through the people and the limits and said to go on. If the whole folder is put back, with that file, Pacioli can't tell.
+- **After a message was handed out while this computer's clock was wrong.** If the clock is right again, you say to go on here too.
 - **After the owner's key was replaced.** Every person has to be approved again.
 - **After somebody changed a person or a limit in the file itself**, outside Pacioli. Then it no longer counts as yours.
 - If the customer, supplier or bank account isn't the same record any more.
 
 ## What is stored
 
-The whole address is only in that person's own record in the company file. The action log, and what a passkey signs, have its last characters, or the part of an e-mail address from the @ on. When you remove somebody, their address is overwritten in the file, so a text editor doesn't find it there either; their name stays in the log, and the messages to them stay with the last characters of the address. If somebody you entered isn't approved within a day, the entry goes at your next change on this page.
+The whole address is only in that person's own record in the company file. The action log, and what a passkey signs, have its last characters, or the part of an e-mail address from the @ on. When you remove somebody, their address is overwritten in the file, so a text editor doesn't find it there either; their name stays in the log, and the messages to them stay with the last characters of the address. The file also has a mark of the address with each message, to count how many one person gets in a day. Somebody with the file could find a telephone number from it by trying. For a person you removed, it goes with the next message or change here after that day, once it is known whether their message was sent. If somebody you entered isn't approved within a day, the entry goes at your next change on this page.
 
 ## The owner's routes
 

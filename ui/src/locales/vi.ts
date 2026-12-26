@@ -7091,6 +7091,8 @@ export default language({
       'Đây là bản sao sổ kế toán của bạn, nên không ai được hỏi từ đây.',
     'asking.stopped.restored':
       'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất ở đây, hoặc thiếu tin nhắn, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
+    'asking.stopped.clock':
+      'Tin nhắn gần nhất được giao vào lúc muộn hơn giờ hiện tại của máy tính này, nên không ai được hỏi. Hãy kiểm tra ngày giờ của máy tính. Nếu bây giờ đã đúng, hãy xem lại những người và các giới hạn. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.noteUnreadable':
       'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
     'asking.stopped.earlierKey':
@@ -7216,11 +7218,11 @@ export default language({
     'asking.shown.company':
       'Khi đó trợ lý được phép hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
     'asking.shown.ready':
-      'Về mỗi chứng từ, tin nhắn chỉ hỏi một trong những câu sau, không hỏi gì khác:',
+      'Về mỗi chứng từ, tin nhắn chỉ hỏi một trong những câu sau phù hợp với chứng từ đó, không hỏi gì khác:',
     'asking.shown.own':
-      'Trợ lý có thể tự viết câu hỏi. Pacioli từ chối liên kết, số tiền, tên người khác và những từ về thanh toán hay công nợ, nhưng không nhận ra được mọi lời ám chỉ.',
+      'Trợ lý có thể tự viết câu hỏi. Pacioli từ chối câu hỏi có liên kết, số tiền, tên người khác hoặc từ về thanh toán hay công nợ, nhưng không nhận ra được mọi lời ám chỉ, cũng không biết câu hỏi có để lộ điều người này không nên biết hay không.',
     'asking.shown.pay':
-      'Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
+      'Người này có thể biết ngày và số tiền của mọi dòng chưa ai giải thích trên các tài khoản này, kể cả khoản vay, thuế và tiền của chủ sở hữu. Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
     'asking.shown.example':
       'Một tin nhắn có thể trông như sau (ví dụ)',
     'asking.shown.fields':
@@ -7270,7 +7272,7 @@ export default language({
     'asking.messages.sent':
       'Đã gửi',
     'asking.messages.failed':
-      'Không gửi được',
+      'Chưa gửi',
     'asking.messages.text':
       'Nội dung tin nhắn',
     'asking.messages.mayStillGo':
@@ -7278,9 +7280,11 @@ export default language({
     'asking.done.wasSent':
       'Đã ghi nhận: tin nhắn cho {person} đã được gửi.',
     'asking.done.notSent':
-      'Đã ghi nhận: tin nhắn cho {person} chưa được gửi. Trợ lý có thể xin tin nhắn mới, trong giới hạn.',
+      'Đã ghi nhận: tin nhắn cho {person} chưa được gửi. Trợ lý có thể lấy tin nhắn mới, trong giới hạn.',
     'asking.reason.settle':
       'Chủ sở hữu đã xem trong kênh nhắn tin',
+    'asking.refused.madeUpNumber':
+      'Tệp công ty có một tin nhắn mang số mà Pacioli không bao giờ cấp. Không thể tiếp tục với tệp này. Hãy khôi phục một bản sao lưu từ trước đó.',
     'asking.refused.reported':
       'Kết quả của tin nhắn này đã được xác nhận trước đó. Chưa thay đổi gì.',
     'asking.limits':

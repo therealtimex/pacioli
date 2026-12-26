@@ -114,7 +114,10 @@ async function aboutDocument(
     documentDate:
       (ref.type === 'PurchaseInvoice' && dayOf(row.invoiceDate)) ||
       dayOf(row.date),
-    amount: row.submitted ? amountOf(fyo, ref, row) : null,
+    amount:
+      row.submitted && !(await paidInAnotherCurrency(fyo, ref))
+        ? amountOf(fyo, ref, row)
+        : null,
   };
 }
 
@@ -144,6 +147,29 @@ function amountOf(fyo: Fyo, ref: AboutRef, row: Row) {
         value: money(row.grandTotal).store,
         currency: String(row.currency || own),
       };
+}
+
+/** Its amount is in the books' currency: they don't know it so. */
+async function paidInAnotherCurrency(
+  fyo: Fyo,
+  ref: AboutRef
+): Promise<boolean> {
+  if (ref.type !== 'Payment') return false;
+  const own = String(fyo.singles.SystemSettings?.currency ?? '');
+  const of = await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['referenceType', 'referenceName'],
+    filters: { parent: ref.name },
+  });
+  for (const { referenceType, referenceName } of of) {
+    const type = String(referenceType);
+    if (type !== 'SalesInvoice' && type !== 'PurchaseInvoice') continue;
+    const [invoice] = await fyo.db.getAllRaw(type, {
+      fields: ['currency'],
+      filters: { name: String(referenceName) },
+    });
+    if (invoice?.currency && invoice.currency !== own) return true;
+  }
+  return false;
 }
 
 /** On a payment there is none: what the bank wrote isn't theirs to know. */
@@ -243,6 +269,13 @@ async function lineOf(fyo: Fyo, ref: AboutRef): Promise<BankLine> {
 /** "Số lượng", "chất lượng" and others have the same letters as "lương". */
 const PAY =
   /(?<!\b(?:chat|so|khoi|nang|dung|trong|san|luu) ?)luong|thuong (?:tet|thang|quy|nam|nv|nhan vien)|\b(?:salar(?:y|ies)|payroll|wages?|paycheck|payslip|bonus(?:es)?)\b|wynagrodz|\bpensj|\bplac[ae]\b|\bpremi[aei]\b/;
+/** finance-architect's: under other names, to the owners, or to be estimated from. */
+const PAY_TOO = [
+  /\btien thuong\b|\bthuong (?:cuoi nam|kpi)\b/,
+  /\b(?:phu cap|tro cap|thu lao|hoa hong|bhxh|bhyt|bhtn|tncn|co tuc|chia loi nhuan)\b/,
+  /\b(?:commissions?|severance|pensions?|dividends?|cpf|director'?s? fees?)\b/,
+  /\b(?:zus|pit ?-?4r?|dywidend\p{L}*|umow[aey] (?:zlecen\p{L}*|o dzielo)|wyplat[ay] za)\b/u,
+];
 /** Whoever is paid on the 5th may have it in the bank before the run is in. */
 const RUNS_BEFORE = 62;
 const RUNS_AFTER = 31;
@@ -259,7 +292,8 @@ const moveDays = (day: string, by: number) => {
  * Pay under other words, without a run in Pacioli, isn't recognised.
  */
 async function looksLikePay(fyo: Fyo, line: BankLine): Promise<boolean> {
-  if (PAY.test(fold(`${line.description} ${line.reference}`))) return true;
+  const text = fold(`${line.description} ${line.reference}`);
+  if ([PAY, ...PAY_TOO].some((words) => words.test(text))) return true;
   // Runs are in the company's currency.
   if (line.currency) return false;
   const paid: Money = line.amount.abs();

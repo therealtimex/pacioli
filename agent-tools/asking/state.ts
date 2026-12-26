@@ -60,6 +60,8 @@ export interface Switch {
   note: NoteRead;
   /** The file may be older than what the owner did last. */
   behind: boolean;
+  /** The last message is from well after now: a clock was or is wrong. */
+  clockAhead: boolean;
 }
 
 const list = <T>(text: unknown): T[] => {
@@ -68,7 +70,10 @@ const list = <T>(text: unknown): T[] => {
   return v as T[];
 };
 
-export async function readSwitch(fyo: Fyo): Promise<Switch> {
+/** A clock set right again by minutes: only waited for (giving.ts). */
+const CLOCK_MS = 3_600_000;
+
+export async function readSwitch(fyo: Fyo, now = new Date()): Promise<Switch> {
   const [row] = await rowsOf(fyo, LIMITS, LIMITS_ROW);
   const signing = row ? signingOf(fyo, LIMITS, row) : 'none';
   const acts = Number(row?.acts ?? 0);
@@ -99,6 +104,12 @@ export async function readSwitch(fyo: Fyo): Promise<Switch> {
     numbersFrom,
     messages,
     note,
+    // Not those before the owner's last "go on".
+    clockAhead: messages.all.some(
+      (m) =>
+        m.messageNumber >= numbersFrom &&
+        Date.parse(m.givenOutAt) > now.getTime() + CLOCK_MS
+    ),
     behind:
       !messages.whole ||
       (note !== 'nowhere' &&
@@ -114,6 +125,7 @@ export async function readSwitch(fyo: Fyo): Promise<Switch> {
 export function whyStopped(s: Switch, isCopy: boolean): AskingStopped | null {
   if (isCopy) return 'copy';
   if (s.behind) return s.note === 'unreadable' ? 'noteUnreadable' : 'restored';
+  if (s.clockAhead) return 'clock';
   if (s.signing === 'earlierKey' || s.signing === 'changed') return s.signing;
   // The file or the note: either is enough.
   return !s.on || (isNote(s.note) && s.note.stopped) ? 'switchedOff' : null;
@@ -238,6 +250,23 @@ export async function people(fyo: Fyo, id?: string): Promise<AskPerson[]> {
     )
     .map((r) => personOf(fyo, r, b))
     .sort((x, y) => x.person.localeCompare(y.person));
+}
+
+/**
+ * This contact and those whose place it took: one person, whose address the
+ * owner changed.
+ */
+export async function onePerson(fyo: Fyo, id: string): Promise<Set<string>> {
+  const rows = await fyo.db.getAllRaw(PEOPLE.table, {
+    fields: ['name', 'replaces'],
+  });
+  const before = new Map(
+    rows.map((r) => [String(r.name), String(r.replaces ?? '')])
+  );
+  const ids = new Set<string>();
+  for (let next = id; next && !ids.has(next); next = before.get(next) ?? '')
+    ids.add(next);
+  return ids;
 }
 
 const MESSAGES_SHOWN = 100;

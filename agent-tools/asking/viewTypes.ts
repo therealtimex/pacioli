@@ -63,6 +63,8 @@ export type AskingStopped =
   | 'copy'
   | 'restored'
   | 'noteUnreadable'
+  /** The last message is from later than now. */
+  | 'clock'
   | 'earlierKey'
   | 'changed'
   | 'switchedOff';

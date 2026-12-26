@@ -46,6 +46,7 @@ export const ASKING_REFUSALS: Record<string, string> = {
   OUTCOME_REPORTED: 'reported',
   'CONFLICT ACCOUNT': 'account',
   'CONFLICT ALREADY_APPROVED': 'already',
+  'CONFLICT MADE_UP_NUMBER': 'madeUpNumber',
   'CONFLICT NOBODY': 'nobody',
   'CONFLICT NOT_AS_SHOWN': 'notAsShown',
   'CONFLICT NOT_ENTERED': 'notEntered',

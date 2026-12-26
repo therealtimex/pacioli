@@ -18,7 +18,12 @@ import { AgentToolError, validationError } from '../errors';
 import { recordApproverAction } from '../selfApproval';
 import { ensureRedactionKey, storedKey } from '../secretInputs';
 import type { CallHandle } from '../store';
-import { assertOwnerThemselves, OwnerAct } from './acts';
+import {
+  assertOwnerThemselves,
+  forgetTheRemoved,
+  inOneGo,
+  OwnerAct,
+} from './acts';
 import { AboutDocument, AboutLine, messageText } from './message';
 import {
   addressMark,
@@ -39,7 +44,7 @@ import {
   readQuestions,
 } from './questions';
 import { PEOPLE } from './signedRow';
-import { people, readSwitch, Switch, unsettled } from './state';
+import { onePerson, people, readSwitch, Switch, unsettled } from './state';
 import type { AskChannel, AskLimitValues, AskPerson } from './viewTypes';
 
 const GOOD_MS = 10 * 60_000;
@@ -97,8 +102,17 @@ function insideHours(limits: AskLimitValues, now: Date, zone: string): Date {
   return new Date(now.getTime() + Math.min(GOOD_MS, left));
 }
 
+/**
+ * The newest message. After askingNow: one whose seal doesn't fit has stopped
+ * everything there, so the newest with a seal is the newest of all. One from
+ * before the owner's last "go on" counts no more.
+ */
+const newest = (s: Switch): AskMessage | undefined =>
+  s.messages.all.find((m) => m.messageNumber >= s.numbersFrom);
+
 function refuseEarlierClock(last: AskMessage | undefined, now: Date): void {
   if (!last || now.getTime() >= Date.parse(last.givenOutAt)) return;
+  // By hours, it is askingNow's: then the owner has to say to go on.
   throw new AgentToolError(
     'ASKING_STOPPED',
     `The last message was given out at ${last.givenOutAt}, and this computer's clock says that it is earlier now. Nobody is asked until the clock is right.`,
@@ -109,7 +123,7 @@ function refuseEarlierClock(last: AskMessage | undefined, now: Date): void {
 function refuseOverLimit(
   s: Switch,
   p: AskPerson,
-  mark: string,
+  isTheirs: (m: AskMessage) => boolean,
   now: Date,
   zone: string
 ): void {
@@ -126,8 +140,7 @@ function refuseOverLimit(
     );
   };
   const { perDay, perPerson } = s.limits;
-  // The same address under another name is the same person.
-  const theirs = today.filter((m) => m.addressMark === mark);
+  const theirs = today.filter(isTheirs);
   over(theirs.length, perPerson, 'person', `to ${p.person} `);
   over(today.length, perDay, 'day', '');
 }
@@ -218,15 +231,21 @@ export async function giveOut(
     return giveAgain(fyo, messageName(input.number), input, now);
   const key = await ensureRedactionKey(fyo);
   const zone = companyTimeZoneSync(fyo).timeZone;
-  const done = await withDbTransaction(fyo, async () => {
-    const s = await askingNow(fyo);
+  const done = await inOneGo(fyo, async () => {
+    const s = await askingNow(fyo, now);
     const p = await approvedPerson(fyo, input.person);
     refuseOtherChannel(p, input.channel);
-    refuseEarlierClock(s.messages.all[0], now);
+    refuseEarlierClock(newest(s), now);
     const until = insideHours(s.limits, now, zone);
     const mark = addressMark(key, p.address);
-    refuseUnsettled(s, p, mark);
-    refuseOverLimit(s, p, mark, now, zone);
+    // The same address under another name, or a new address in the place of
+    // an earlier one: one person.
+    const ids = await onePerson(fyo, p.id);
+    const isTheirs = (m: AskMessage) =>
+      m.addressMark === mark || ids.has(m.person);
+    refuseUnsettled(s, p, isTheirs);
+    refuseOverLimit(s, p, isTheirs, now, zone);
+    await forgetTheRemoved(fyo, s, now);
 
     const { fits, closedNow } = await stillToAsk(fyo, p, now);
     if (!fits.length) return { p, closedNow, message: null };
@@ -273,10 +292,12 @@ export async function giveOut(
 }
 
 /** As long as one may be on its way, no second one follows it. */
-function refuseUnsettled(s: Switch, p: AskPerson, mark: string): void {
-  const m = s.messages.all.find(
-    (x) => (x.addressMark === mark || x.person === p.id) && unsettled(x)
-  );
+function refuseUnsettled(
+  s: Switch,
+  p: AskPerson,
+  isTheirs: (m: AskMessage) => boolean
+): void {
+  const m = s.messages.all.find((x) => isTheirs(x) && unsettled(x));
   if (!m) return;
   throw new AgentToolError(
     'OUTCOME_UNKNOWN',
@@ -317,7 +338,8 @@ function whyNotAny(err: AgentToolError): string | null {
 
 /**
  * The same number once more, within its time: the same text, or none. Writes
- * nothing. Everything but the day's count is checked as for a new one.
+ * nothing, so its reads need no transaction: the company's calls and acts run
+ * one at a time. Everything but the day's count is checked as for a new one.
  */
 export async function giveAgain(
   fyo: Fyo,
@@ -325,7 +347,7 @@ export async function giveAgain(
   input: TakeMessage,
   now = new Date()
 ): Promise<GivenOut> {
-  const s = await askingNow(fyo);
+  const s = await askingNow(fyo, now);
   const m = s.messages.all.find((x) => x.name === name);
   if (!m || m.person !== input.person)
     throw new AgentToolError(
@@ -343,7 +365,8 @@ export async function giveAgain(
       { number, outcome: m.outcome }
     );
   const zone = companyTimeZoneSync(fyo).timeZone;
-  refuseEarlierClock(s.messages.all[0], now);
+  refuseEarlierClock(newest(s), now);
+  refuseEarlierClock(m, now);
   const expired = (why: string, words: string) =>
     new AgentToolError(
       'MESSAGE_EXPIRED',
@@ -454,7 +477,7 @@ export async function ownerSettles(
   const number = Number(body.number);
   if (outcome !== 'sent' && outcome !== 'failed')
     throw validationError([{ field: 'outcome', message: 'sent or failed' }]);
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     const m = await settle(
       fyo,
       number,
@@ -477,6 +500,7 @@ export async function ownerSettles(
         person: String(row?.personName ?? m.person),
       },
     });
+    await forgetTheRemoved(fyo, await readSwitch(fyo), now);
   });
   return { number, outcome };
 }

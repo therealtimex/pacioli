@@ -245,7 +245,8 @@ export function exampleMessage(
     day: string;
   }
 ): string {
-  const sentence = READY.whatFor[lang];
+  // About their own invoice nobody is asked what it was for.
+  const sentence = READY[who.buys ? 'anythingWrong' : 'whatFor'][lang];
   // An everyday sum: 1,250,000 đồng, but 1,250.00 dollars.
   const cents = getCurrencyMinorUnit(who.currency)?.decimals ?? 0;
   const amount = {

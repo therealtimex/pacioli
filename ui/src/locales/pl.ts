@@ -7592,6 +7592,8 @@ export default language({
       'To jest kopia Twoich ksiąg, więc nikt nie jest stąd pytany.',
     'asking.stopped.restored':
       'Ten plik firmy może być starszy niż to, co ostatnio tu zrobiono, albo brakuje w nim wiadomości, więc nikt nie jest pytany. Na liście może znów być ktoś, kogo usunięto, albo limit może być znów wyższy. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
+    'asking.stopped.clock':
+      'Ostatnią wiadomość przekazano później, niż wskazuje teraz zegar tego komputera, więc nikt nie jest pytany. Sprawdź datę i godzinę komputera. Jeśli są teraz prawidłowe, przejrzyj osoby i limity. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.noteUnreadable':
       'Pacioli nie może odczytać tego, co przechowuje obok pliku firmy o Twoich ostatnich zmianach tutaj, więc nikt nie jest pytany. Przejrzyj osoby i limity i usuń każdego, kto nie powinien być pytany. Potem wybierz kontynuację na końcu tej strony.',
     'asking.stopped.earlierKey':
@@ -7717,11 +7719,11 @@ export default language({
     'asking.shown.company':
       'Agent może wtedy pytać: {person}, o niewyjaśnione jeszcze pozycje na tych kontach bankowych:',
     'asking.shown.ready':
-      'O każdy dokument wiadomość zadaje jedno z tych pytań i żadnego innego:',
+      'O każdy dokument wiadomość zadaje jedno z tych pytań, które do niego pasuje, i żadnego innego:',
     'asking.shown.own':
-      'Agent może zadać pytanie własnymi słowami. Pacioli odrzuca linki, kwoty, nazwy innych osób oraz słowa o płaceniu i długach, ale nie rozpozna każdej aluzji.',
+      'Agent może zadać pytanie własnymi słowami. Pacioli odrzuca linki, kwoty, nazwy innych osób oraz słowa o płaceniu i długach, ale nie rozpozna każdej aluzji ani tego, czy pytanie zdradza tej osobie coś, czego nie powinna wiedzieć.',
     'asking.shown.pay':
-      'Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
+      'Ta osoba może poznać dzień i kwotę każdej niewyjaśnionej pozycji na tych kontach, także pożyczek, podatków oraz wpłat i wypłat właścicieli. Pozycje wyglądające na wynagrodzenia są pomijane, ale Pacioli nie rozpozna wszystkich. Jeśli ta osoba nie powinna ich widzieć, pomiń konto, z którego są wypłacane.',
     'asking.shown.example':
       'Jak może wyglądać wiadomość (przykład)',
     'asking.shown.fields':
@@ -7782,6 +7784,8 @@ export default language({
       'Zapisano: wiadomość nie została wysłana ({person}). Agent może poprosić o nową, w ramach limitów.',
     'asking.reason.settle':
       'Właściciel sprawdził kanał',
+    'asking.refused.madeUpNumber':
+      'W pliku firmy jest wiadomość z numerem, którego Pacioli nigdy nie nadaje. Z tym plikiem nie można kontynuować. Przywróć wcześniejszą kopię zapasową.',
     'asking.refused.reported':
       'Ustalono już, co się stało z tą wiadomością. Nic nie zmieniono.',
     'asking.limits':

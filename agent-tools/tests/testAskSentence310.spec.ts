@@ -6,6 +6,7 @@ import test from 'tape';
 import {
   FAULT_WORDS,
   READY,
+  READY_ABOUT,
   readyFor,
   SENTENCE_AT_MOST,
   SentenceContext,
@@ -255,6 +256,19 @@ test('310 sentence: whom each ready question is for', (t) => {
     'whichInvoices',
     'whichMonth',
   ]);
+  t.deepEqual(
+    [...new Set(Object.values(READY_ABOUT).flat())].sort(),
+    outside,
+    'each of them fits something'
+  );
+  for (const [kind, ids] of Object.entries(READY_ABOUT))
+    t.equal(
+      ids.some((id) => ['whichInvoices', 'depositOrInvoice'].includes(id)),
+      /Payment$/.test(kind),
+      `${kind}: only of a payment is it said that somebody paid`
+    );
+  for (const kind of ['ourInvoice', 'ourCreditNote'] as const)
+    t.notOk(READY_ABOUT[kind].includes('whatFor'), `${kind}: we know that`);
   const own = readyFor({ language: 'pl', party: null });
   t.equal(Object.keys(own).length, 12);
   t.equal(own.whoPaid, 'Kto to zapłacił?');

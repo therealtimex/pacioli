@@ -126,6 +126,27 @@ export async function readMessages(fyo: Fyo, from: number): Promise<Messages> {
   return { all, highest: Number(rows[0]?.messageNumber ?? 0), whole };
 }
 
+/**
+ * With the company's key, which is in the same file, a telephone number can be
+ * found from its mark by trying all of them. So the marks of people who were
+ * removed go as soon as nothing is counted by them: the day is over, and what
+ * became of the message is known.
+ */
+export async function forgetMarks(
+  fyo: Fyo,
+  messages: AskMessage[],
+  stays: (person: string) => boolean,
+  isOver: (m: AskMessage) => boolean
+): Promise<void> {
+  const old = messages.filter(
+    (m) => m.addressMark && !stays(m.person) && isOver(m)
+  );
+  const key = old.length ? await storedKey(fyo) : null;
+  if (key)
+    for (const m of old)
+      await writeMessage(fyo, key, { ...m, addressMark: '' });
+}
+
 /** Writes it and seals it as it is stored then. */
 export async function writeMessage(
   fyo: Fyo,

@@ -5,6 +5,7 @@
  * (no data folder) nothing is kept.
  */
 import fs from 'fs';
+import path from 'path';
 import { NoteMemory, setAskingNote } from '../agent-tools/asking/note';
 import { besideCompanyFile } from './agentKeyMemory';
 
@@ -50,6 +51,14 @@ const memory: NoteMemory = {
       fs.closeSync(fd);
     }
     fs.renameSync(tmp, file);
+    // So that a loss of power doesn't bring the old one back. Windows can't.
+    if (process.platform === 'win32') return;
+    const folder = fs.openSync(path.dirname(file), 'r');
+    try {
+      fs.fsyncSync(folder);
+    } finally {
+      fs.closeSync(folder);
+    }
   },
 };
 

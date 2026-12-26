@@ -269,7 +269,9 @@ const write = (person: string, type: string, name: string, more: Any = {}) =>
   tool('write_question', {
     person,
     about: { type, name },
-    ...('sentence' in more ? {} : { ready: 'whatFor' }),
+    ...('sentence' in more
+      ? {}
+      : { ready: type === 'SalesInvoice' ? 'anythingWrong' : 'whatFor' }),
     ...more,
   });
 
@@ -307,6 +309,15 @@ test('310 giving: customers and suppliers get only the ready questions', async (
     ready: 'whoPaid',
   });
   t.deepEqual(codeOf(inside), ['VALIDATION_ERROR', 'ready']);
+  const paid = await write(ids.lan, 'SalesInvoice', docs.sale, {
+    ready: 'whichInvoices',
+  });
+  t.deepEqual(codeOf(paid), ['QUESTION_HAS_FORBIDDEN', 'notForThis']);
+  t.deepEqual(
+    Object.keys(paid.json.details.ready),
+    ['whichContract', 'whichMonth', 'received', 'anythingWrong'],
+    'our invoice: nothing that says it was paid'
+  );
   const both = { ready: 'whatFor', ...own };
   t.equal(
     (await write(ids.hung, 'BankStatementLine', lines.plain, both)).json.code,
@@ -347,7 +358,7 @@ test('310 giving: written once, and nothing goes out', async (t) => {
     })
   );
   const again = await write(ids.lan, 'SalesInvoice', docs.sale, {
-    ready: 'anyInvoice',
+    ready: 'received',
   });
   t.deepEqual(codeOf(again), ['CONFLICT', 'about'], 'one about one document');
   const twin = await write(ids.hung, 'BankStatementLine', lines.twin);
@@ -401,7 +412,7 @@ test('310 giving: the message, and where its address is', async (t) => {
     [
       'Kính gửi anh/chị Lan Mẫu,',
       'Đây là trợ lý kế toán tự động của Cửa Hàng Mẫu. Chúng tôi muốn hỏi về:',
-      `1. Hóa đơn của chúng tôi ${docs.sale} ngày 05/06/2026, 1.250.000 VND\nKhoản này là gì?`,
+      `1. Hóa đơn của chúng tôi ${docs.sale} ngày 05/06/2026, 1.250.000 VND\nThông tin ở đây có gì sai hoặc chưa đủ không?`,
       `2. Hóa đơn của chúng tôi ${docs.sale2} ngày 05/06/2026, 1.250.000 VND\nKhoản này là của tháng nào hoặc kỳ nào?`,
       'Vui lòng trả lời ngay trong cuộc trò chuyện này.',
       'Đây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của anh/chị không phải là phê duyệt.',
@@ -555,6 +566,37 @@ test('310 giving: each message counts, whatever became of it', async (t) => {
   t.end();
 });
 
+test('310 giving: another address in the place of an earlier one', async (t) => {
+  ids.nam = await approve(t, {
+    person: 'Nam Mẫu',
+    party: NCC,
+    address: '+84900333445',
+    language: 'en',
+    replaces: ids.nam,
+  });
+  const about = { party: NCC, date: '2026-06-05', supplierReference: 'ABC-6' };
+  docs.next = (
+    await made('create_draft_purchase_invoice', {
+      ...about,
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '1250000', tax: null }],
+    })
+  ).name as string;
+  const q = await write(ids.nam, 'PurchaseInvoice', docs.next);
+  t.equal(q.status, 200, JSON.stringify(q.json).slice(0, 200));
+  t.deepEqual(
+    await refusal(take(ids.nam, at('13:00'))),
+    ['DAY_LIMIT', 'person'],
+    'a new address is no second person'
+  );
+  t.deepEqual(
+    codeOf(await write(ids.nam, 'PurchaseInvoice', docs.bill)),
+    ['CONFLICT', 'about'],
+    'nor asked again about the same bill'
+  );
+  await tool('withdraw_question', { question: q.json.result.id });
+  t.end();
+});
+
 test('310 giving: only the owner settles what nobody knows', async (t) => {
   const { unsettled } = (await send('GET', '/api/asking/switch', OWNER)).json;
   t.equal(unsettled, 1);
@@ -621,6 +663,13 @@ test('310 giving: a message moved, deleted or made up stops everything', async (
   const seen = people
     .filter((p: Any) => p.state === 'approved')
     .map((p: Any) => p.id);
+  const [other] = await rows('AskMessage', { name: 'message-1' });
+  await db().insert('AskMessage', {
+    ...{ ...other, name: 'message-x', messageNumber: 2e9 },
+  });
+  const stuck = await ask('go-on', { people: seen });
+  t.equal(stuck.json.details?.reason, 'MADE_UP_NUMBER', 'said why');
+  await db().delete('AskMessage', 'message-x');
   t.equal((await ask('go-on', { people: seen })).status, 200);
   t.notEqual(fs.readFileSync(noteFile, 'utf8'), noteNow, 'an act of the owner');
   await db().delete('AskMessage', 'message-1');
@@ -747,9 +796,20 @@ test('310 giving: what the message says of each kind', async (t) => {
     [p.documentKind, p.theirNumber, Number(p.amount.value)],
     ['theirPayment', null, 1250000]
   );
+  await db().update('SalesInvoice', { name: docs.sale2, currency: 'USD' });
+  t.equal(
+    (await facts(ids.lan, 'Payment', paid)).amount,
+    null,
+    'paid in another currency: they don’t know the books’ amount'
+  );
+  await db().update('SalesInvoice', { name: docs.sale2, currency: 'VND' });
   const line = async (amount: string, text: string) =>
     facts(ids.hung, 'BankStatementLine', await bankLine(bank, amount, text));
   t.equal(await line('1250000', 'NHAN TIEN'), 'candidate');
+  for (const text of ['NOP BHXH T5', 'CO TUC 2025', 'ZUS 05', 'HOA HONG'])
+    t.equal(await line('-81000', text), 'pay', text);
+  for (const text of ['BOI THUONG HOP DONG', 'NH TMCP NGOAI THUONG'])
+    t.equal((await line('-82000', text)).direction, 'out', text);
   const matched = await bankLine(bank, '-88000', 'CHI MAU');
   await db().update('BankStatementLine', {
     name: matched,
@@ -830,6 +890,7 @@ test('310 giving: a person removed while a message is on its way', async (t) => 
     undefined,
   ]);
   await report(g.number, 'failed', at('10:03', day));
+  ids.gone = `message-${g.number}`;
   const [after] = await rows('AskQuestion', { name: q.json.result.id });
   t.deepEqual(
     [after.state, after.closedWhy],
@@ -847,6 +908,13 @@ test('310 giving: through the tools, and what the log keeps', async (t) => {
     daysOff: [],
     perDay: 20,
   });
+  const [gone] = await rows('AskMessage', { name: ids.gone });
+  t.equal(gone.addressMark, '', 'the mark of a removed person is forgotten');
+  t.ok(
+    (await rows('AskMessage', { person: ids.lan })).every((m) => m.addressMark),
+    'nobody else’s'
+  );
+  t.equal((await view()).stopped, null, 'and it is sealed again');
   const other = (await list()).people.find(
     (p: Any) => p.party === 'Khách Khác Mẫu'
   );
@@ -887,6 +955,29 @@ test('310 giving: through the tools, and what the log keeps', async (t) => {
   await setLimits(t, {}, 'start');
   const four = await tool('take_question_message', input, key);
   t.equal(four.json.code, 'OUTCOME_REPORTED', 'the same key after the report');
+  t.end();
+});
+
+test('310 giving: a clock that was years ahead', async (t) => {
+  const then = '2041-06-18T10:00:00+07:00';
+  const now = new Date().toISOString();
+  const q = await write(ids.nam, 'PurchaseInvoice', docs.next);
+  t.equal(q.status, 200, JSON.stringify(q.json).slice(0, 200));
+  const g = await take(ids.nam, then);
+  t.deepEqual(await refusal(take(ids.lan, now)), ['ASKING_STOPPED', 'clock']);
+  const { stopped, people } = await view();
+  t.equal(stopped, 'clock', 'the page says it');
+  const seen = people
+    .filter((p: Any) => p.state === 'approved')
+    .map((p: Any) => p.id);
+  t.equal((await ask('go-on', { people: seen })).status, 200);
+  t.equal((await view()).stopped, null, 'the owner’s word ends it');
+  t.deepEqual(
+    await refusal(take(ids.nam, now, { number: g.number })),
+    ['ASKING_STOPPED', 'clock'],
+    'that message isn’t good for years'
+  );
+  t.deepEqual(await refusal(take(ids.hung, now)), ['NOT_FOUND', undefined]);
   t.end();
 });
 

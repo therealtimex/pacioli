@@ -7236,6 +7236,8 @@ export default language({
       'This is a copy of your books, so nobody is asked from here.',
     'asking.stopped.restored':
       'This company file may be older than what was last done here, or messages are missing in it, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
+    'asking.stopped.clock':
+      'The last message was handed out later than this computer’s clock says it is now, so nobody is asked. Check the date and time of the computer. If they are right now, look through the people and the limits. Then go on at the end of this page.',
     'asking.stopped.noteUnreadable':
       'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
     'asking.stopped.earlierKey':
@@ -7361,11 +7363,11 @@ export default language({
     'asking.shown.company':
       'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
     'asking.shown.ready':
-      'About each document it asks one of these questions, and nothing else:',
+      'About each document it asks one of these questions that fits it, and nothing else:',
     'asking.shown.own':
-      'Your agent may put the question in its own words. Pacioli refuses links, amounts, other people’s names and words about paying or debts, but it can’t recognise every hint.',
+      'Your agent may put the question in its own words. Pacioli refuses links, amounts, other people’s names and words about paying or debts, but it can’t recognise every hint, nor whether the question tells this person something they shouldn’t know.',
     'asking.shown.pay':
-      'Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
+      'They can learn the day and amount of any unexplained line on these accounts, also of loans, tax and money to or from the owners. Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
     'asking.shown.example':
       'What a message can look like (made up)',
     'asking.shown.fields':
@@ -7426,6 +7428,8 @@ export default language({
       'Noted: the message to {person} wasn’t sent. Your agent can ask for a new one, within the limits.',
     'asking.reason.settle':
       'The owner looked in the channel',
+    'asking.refused.madeUpNumber':
+      'The company file has a message with a number that Pacioli never gives. You can’t go on with this file. Put back a backup from before.',
     'asking.refused.reported':
       'What became of this message was settled already. Nothing was changed.',
     'asking.limits':

@@ -46,7 +46,7 @@ const blockState = computed(() =>
 const stopped = computed(() => view.value?.stopped ?? null);
 /** An older file: it is looked through before anything else is allowed. */
 const older = computed(() =>
-  ['restored', 'noteUnreadable'].includes(stopped.value ?? '')
+  ['restored', 'noteUnreadable', 'clock'].includes(stopped.value ?? '')
 );
 const isCopy = computed(() => stopped.value === 'copy');
 const approved = computed(() =>

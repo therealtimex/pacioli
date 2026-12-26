@@ -11,6 +11,7 @@
  *
  * Pure: what the message names, and whose names are in the books, are given.
  */
+import type { DocumentKind } from './message';
 import type { AskLanguage } from './viewTypes';
 
 export const SENTENCE_AT_MOST = 200;
@@ -169,7 +170,8 @@ const PAYS_VI = `
   chuyển, chuyển tiền, trả !lời|hàng|lại hàng, thanh toán, gửi tiền,
   gửi lại tiền, nộp, đóng tiền, hoàn tiền, tất toán, tiền này, tiền về,
   về tiền, nhận tiền, nhận được tiền, bắn tiền, khoản tiền, mượn tiền,
-  đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của, bank,
+  đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của,
+  bank qua,
   ck`;
 /** "Per cent" and "freight" have a word of these lists in them. */
 const HARMLESS = /phần trăm|vận chuyển/giu;
@@ -420,6 +422,39 @@ export const readyFor = (p: { language: AskLanguage; party: string | null }) =>
       .filter((id) => p.party === null || !OWN_PEOPLE_ONLY.includes(id))
       .map((id) => [id, READY[id][p.language]])
   ) as Partial<Record<ReadyQuestion, string>>;
+
+/**
+ * To a customer or supplier, by what the message is about. "Which invoices is
+ * this payment for?" about an invoice that nobody paid says that it was paid.
+ */
+export const READY_ABOUT: Record<DocumentKind, ReadyQuestion[]> = {
+  theirPayment: [
+    'whatFor',
+    'whichInvoices',
+    'depositOrInvoice',
+    'whichContract',
+    'whichMonth',
+  ],
+  ourPayment: [
+    'whatFor',
+    'whichInvoices',
+    'depositOrInvoice',
+    'whichContract',
+    'whichMonth',
+    'anyInvoice',
+    'received',
+  ],
+  theirInvoice: [
+    'whatFor',
+    'whichContract',
+    'whichMonth',
+    'received',
+    'anythingWrong',
+  ],
+  theirCreditNote: ['whatFor', 'whichContract', 'whichMonth', 'anythingWrong'],
+  ourInvoice: ['whichContract', 'whichMonth', 'received', 'anythingWrong'],
+  ourCreditNote: ['whichContract', 'anythingWrong'],
+};
 
 /** The agent takes one of these if it fits. */
 export const READY: Record<ReadyQuestion, Record<AskLanguage, string>> = {

@@ -15,13 +15,14 @@ import { About, aboutFor, AboutRef, AboutType } from './about';
 import { AboutDocument, AboutLine, amountText } from './message';
 import {
   FAULT_WORDS,
+  READY_ABOUT,
   readyFor,
   ReadyQuestion,
   sentenceRefusal,
   written,
 } from './sentence';
 import { PEOPLE } from './signedRow';
-import { people, readSwitch, Switch, whyStopped } from './state';
+import { onePerson, people, readSwitch, Switch, whyStopped } from './state';
 import type { AskPerson } from './viewTypes';
 
 export const QUESTION = 'AskQuestion';
@@ -107,13 +108,15 @@ const STOPPED: Record<string, string> = {
     "The owner hasn't turned questions on, or has stopped them. Only the owner can turn them on, in Settings, “People your agent may ask”.",
   earlierKey:
     "The limits were set under an earlier owner's key. The owner looks through them and turns questions on again.",
+  clock:
+    "The last message was given out later than this computer's clock says it is now. The owner checks the clock. If it is right now, they look through the people and say to go on, in Settings, “People your agent may ask”.",
   changed:
     'The limits in the company file were changed outside Pacioli, so they count for nothing. The owner sets them again.',
 };
 
 /** Read now, from the file and the note; throws unless questions are on. */
-export async function askingNow(fyo: Fyo): Promise<Switch> {
-  const s = await readSwitch(fyo);
+export async function askingNow(fyo: Fyo, now = new Date()): Promise<Switch> {
+  const s = await readSwitch(fyo, now);
   const why = whyStopped(s, (await companyCopy(fyo)).sendsNothing);
   if (!why) return s;
   if (why === 'copy')
@@ -192,6 +195,21 @@ export async function checkedQuestion(
       `sentence: ${p.person} is not of the owner's own company, so they are asked only the ready questions: give the key of one as ready. If none fits, tell the owner, who asks ${p.person} themself.`,
       { field: 'sentence', fault: 'readyOnly', ready }
     );
+  if (p.party && !isLine(facts)) {
+    const fits = Object.fromEntries(
+      READY_ABOUT[facts.documentKind].map((id) => [id, ready[id]])
+    );
+    if (!Object.values(fits).includes(sentence))
+      throw new AgentToolError(
+        'QUESTION_HAS_FORBIDDEN',
+        `ready: this question doesn't fit ${ref.type} ${
+          ref.name
+        } and could tell them something wrong about it. Those that fit: ${Object.keys(
+          fits
+        ).join(', ')}.`,
+        { field: 'ready', fault: 'notForThis', ready: fits }
+      );
+  }
   const amount = isLine(facts) ? facts.lineAmount : facts.amount;
   const refused = sentenceRefusal(sentence, {
     language: p.language,
@@ -299,7 +317,8 @@ async function refuseTwice(
       'CONFLICT',
       `${OPEN_AT_MOST} questions are open already. Withdraw those that nobody needs any more. Nothing was written.`
     );
-  const theirs = now.filter((q) => q.person === p.id);
+  const ids = await onePerson(fyo, p.id);
+  const theirs = now.filter((q) => ids.has(q.person));
   for (const q of theirs)
     if (q.about.type === ref.type && q.about.name === ref.name)
       throw twice(

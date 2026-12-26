@@ -18,7 +18,11 @@
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
 import { inDbTransaction, withDbTransaction } from 'models/dbTransaction';
-import { companyTodaySync } from 'models/companyTimeZone';
+import {
+  companyTimeZoneSync,
+  companyTodaySync,
+  dateIn,
+} from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
 import { countryCodeOf } from '../companyProfile';
@@ -34,6 +38,7 @@ import { ownerKey } from '../signInSignature';
 import { addressOf, CHANNELS, endOf, sameAddress } from './address';
 import { limitsOf, tightens } from './limits';
 import { exampleMessage, FIELDS_OF } from './message';
+import { forgetMarks } from './messages';
 import { isNote, writeNoteWith } from './note';
 import { closeQuestionsOf } from './questions';
 import { readyFor } from './sentence';
@@ -48,6 +53,7 @@ import {
   readSwitch,
   REMOVED,
   Switch,
+  unsettled,
 } from './state';
 import { tillCustomers } from './standsForMany';
 import type {
@@ -162,7 +168,7 @@ async function accountsOf(fyo: Fyo, value: unknown) {
  * the file's bytes. An address is written again when it is approved, so
  * clearing up only at its removal would leave the earlier place.
  */
-async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
+export async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
   await fyo.db.overwriteFreed(true);
   try {
     return await withDbTransaction(fyo, fn);
@@ -475,7 +481,12 @@ export async function goOnAsking(
   await assertOwnerThemselves(fyo, who);
   await refuseInCopy(fyo);
   const s = await readSwitch(fyo);
-  if (!s.behind) return { changed: false };
+  if (!s.behind && !s.clockAhead) return { changed: false };
+  if (s.messages.highest >= LAST_SANE)
+    throw conflict(
+      `The company file has a message numbered ${s.messages.highest}, which Pacioli never gives. Going on can't get past it: put back a backup from before it was there.`,
+      'MADE_UP_NUMBER'
+    );
   const now = (await people(fyo)).filter((p) => p.state === 'approved');
   const seen = Array.isArray(body.people) ? body.people.map(String) : [];
   if (
@@ -555,4 +566,22 @@ async function act(
     stopped: !on || (stays && (note?.stopped ?? true)),
   });
   await clearOldEntries(fyo, new Date());
+  await forgetTheRemoved(fyo, s, new Date());
+}
+
+/** The address marks of people who aren't in the list any more (messages.ts). */
+export async function forgetTheRemoved(
+  fyo: Fyo,
+  s: Switch,
+  now: Date
+): Promise<void> {
+  const zone = companyTimeZoneSync(fyo).timeZone;
+  const today = dateIn(now, zone);
+  const listed = new Set((await people(fyo)).map((p) => p.id));
+  await forgetMarks(
+    fyo,
+    s.messages.all,
+    (person) => listed.has(person),
+    (m) => !unsettled(m) && dateIn(new Date(m.givenOutAt), zone) < today
+  );
 }

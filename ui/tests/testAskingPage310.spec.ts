@@ -305,6 +305,12 @@ test('310 page: an older file is looked through first; a copy asks nobody', asyn
   await s.click('asking-go-on');
   t.deepEqual(s.of('goOnAsking')[0][1].people, ['ASK-1'], 'whom they saw');
 
+  const clock = await open(PAGE, {
+    asking: view({ stopped: 'clock', people: [lan] }),
+  });
+  t.match(clock.whole(), /computer’s clock/);
+  t.ok(clock.page.one('asking-go-on'), 'the owner can go on there too');
+
   const copy = await open(PAGE, {
     asking: view({ stopped: 'copy', people: [lan] }),
   });
@@ -451,9 +457,11 @@ test('310 words: every state, refusal and field, in three languages', (t) => {
       ...['entered', 'earlierKey', 'changed', 'partyChanged'],
       ...['standsForMany', 'accountChanged'],
     ].map((s) => `asking.state.${s}`),
-    ...['copy', 'restored', 'noteUnreadable', 'earlierKey', 'changed'].map(
-      (s) => `asking.stopped.${s}`
-    ),
+    ...[
+      ...['copy', 'restored', 'noteUnreadable', 'clock'],
+      ...['earlierKey', 'changed'],
+    ].map((s) => `asking.stopped.${s}`),
+    'asking.refused.madeUpNumber',
   ];
   for (const lang of ['en', 'vi', 'pl'] as const) {
     const { messages } = pack(lang);
