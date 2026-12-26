@@ -387,6 +387,14 @@ watch(
     </template>
 
     <template v-else-if="tax">
+      <!-- Issue 388 (Product/UX): before the first figure of the tax. -->
+      <LeftoverInvoices
+        v-if="leftover"
+        :words="w(leftover.words)"
+        schema-name="SalesInvoice"
+        :invoices="leftover.invoices ?? []"
+      />
+
       <p
         v-if="nothingYet"
         class="hh-tax-summary"
@@ -478,13 +486,6 @@ watch(
         data-test="household-tax-reduction-lost"
         ><WholeText :text="w(reductionLost.words)"
       /></Notice>
-
-      <LeftoverInvoices
-        v-if="leftover"
-        :words="w(leftover.words)"
-        schema-name="SalesInvoice"
-        :invoices="leftover.invoices ?? []"
-      />
 
       <Notice
         v-if="cutDropped"

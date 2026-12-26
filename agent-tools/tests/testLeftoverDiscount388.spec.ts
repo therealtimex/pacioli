@@ -362,6 +362,14 @@ test('issue 388: the tax reports name it, and no figure changes', async (t) => {
     [],
     'not for the time before it'
   );
+  // Under 1 billion: the year's notice has no tax, but the same split.
+  const year = await read({ fyo }, 'get_household_return', { year: 2026 });
+  t.equal(year.form, '01/TKN-CNKD');
+  const [its, ...more] = keyed(year);
+  t.deepEqual([its?.invoices, more], [[sale.name], []], 'the year’s notice');
+  t.match(its.words.en, /so is the total revenue here/);
+  t.doesNotMatch(its.words.en, /the tax here/, 'it has no tax');
+  for (const l of ['en', 'vi', 'pl']) t.ok(its.words[l], l);
   await fyo.close();
   t.end();
 });

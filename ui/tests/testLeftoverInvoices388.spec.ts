@@ -9,9 +9,13 @@ import test from 'tape';
 import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { RETURNS_NEXT } from '../gallery/sample/householdReturns';
+import {
+  RETURNS_NEXT,
+  RETURNS_UNDER,
+} from '../gallery/sample/householdReturns';
 import {
   LEFTOVER_SALES,
+  LEFTOVER_YEAR,
   TAX_CARD_LEFTOVER,
 } from '../gallery/sample/householdTax';
 import { allNodes, mountPage, textOf } from './sfc';
@@ -95,8 +99,13 @@ test('issue 388: a household\u2019s tax and return name the sales, with links', 
     t.deepEqual(said(card).links, linked('SalesInvoice'), 'each a link');
     t.ok(
       order(card.root, 'leftover-invoices') <
-        order(card.root, 'household-tax-table'),
-      'before the figures'
+        order(card.root, 'household-tax-summary'),
+      'before the first figure'
+    );
+    t.ok(
+      order(card.root, 'household-tax-quarter') <
+        order(card.root, 'leftover-invoices'),
+      'after the choice of the quarter'
     );
     t.equal(flat(card.root).split(its).length, 2, 'once on the card');
     card.unmount();
@@ -125,6 +134,32 @@ test('issue 388: a household\u2019s tax and return name the sales, with links', 
     );
     t.equal(flat(ret.root).split(its).length, 2, 'once on the return');
     ret.unmount();
+
+    const under = RETURNS_UNDER.opened!;
+    const year = await mountPage(
+      path.join(src, 'components/HouseholdReturnsCard.vue'),
+      {
+        route: '/household',
+        props: {
+          card: {
+            ...RETURNS_UNDER,
+            opened: { ...under, notes: [LEFTOVER_YEAR, ...under.notes] },
+          },
+          canEdit: true,
+        },
+        mocks: mocks(),
+      }
+    );
+    const own = LEFTOVER_YEAR.words[lang as 'en'];
+    t.ok(said(year).text.startsWith(own), `${lang}: so does the notice`);
+    t.deepEqual(said(year).links, linked('SalesInvoice'));
+    t.ok(
+      order(year.root, 'leftover-invoices') <
+        order(year.root, 'household-returns-tkn'),
+      'before its table'
+    );
+    t.equal(flat(year.root).split(own).length, 2, 'once on the notice');
+    year.unmount();
   }
   t.end();
 });

@@ -67,6 +67,7 @@ import {
 } from './householdTax';
 import { moneyToString } from './money';
 import { maskSecret } from './secretInputs';
+import { LEFTOVER_YEAR_WORDS } from './leftoverDiscounts';
 
 export const HOUSEHOLD_PAYMENT_ACCOUNT = 'HouseholdPaymentAccount';
 
@@ -345,6 +346,14 @@ export async function householdReturn(
         notes,
       };
     }
+    // Issue 388: its revenue by line of business has the same fault.
+    const leftover = yearTax.notes.find((n) => n.key === 'leftoverDiscounts');
+    if (leftover)
+      notes.push({
+        key: 'leftoverDiscounts',
+        words: LEFTOVER_YEAR_WORDS,
+        invoices: leftover.invoices,
+      });
     return {
       ...base,
       form: '01/TKN-CNKD' as HouseholdReturnForm,

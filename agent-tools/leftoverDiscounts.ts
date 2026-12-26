@@ -89,6 +89,13 @@ export const LEFTOVER_HOUSEHOLD_WORDS = {
   pl: 'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury jest prawidłowa, ale jej podział na rodzaje działalności już nie, więc podatek może tu być błędny. Pokaż to księgowemu przed złożeniem deklaracji, a także jeśli jest już złożona.',
 };
 
+/** The same for the year's revenue notice (01/TKN-CNKD): it has no tax. */
+export const LEFTOVER_YEAR_WORDS = {
+  en: "On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice's total is right, and so is the total revenue here. But how it is split between your lines of business can be wrong. Show this to your accountant before you file, and also if you have filed already.",
+  vi: 'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn và tổng doanh thu ở đây vẫn đúng, nhưng doanh thu của từng ngành nghề có thể sai. Hãy cho kế toán xem trước khi nộp thông báo, và cả khi đã nộp rồi.',
+  pl: 'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury i łączny przychód są tu prawidłowe, ale podział przychodu na rodzaje działalności może być błędny. Pokaż to księgowemu przed złożeniem zawiadomienia, a także jeśli jest już złożone.',
+};
+
 export const LEFTOVER_NOTE =
   "On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice's total is right, but its sums at each VAT rate are not. No figure is changed here. Show them to the accountant before the return is filed, and also if it is filed already; get_line_discount_audit says what was charged.";
 

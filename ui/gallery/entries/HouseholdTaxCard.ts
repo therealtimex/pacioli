@@ -3,6 +3,7 @@ import HouseholdTaxCard from '../../src/components/HouseholdTaxCard.vue';
 import type { HouseholdTaxStatusValue } from '../../src/lib/household';
 import type { HouseholdTaxCard as Card } from '../../src/lib/householdTax';
 import { LONG_WORD } from '../demo';
+import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 import {
   TAX_CARD_10BN,
@@ -219,6 +220,13 @@ export default defineEntry({
       label:
         'Issue 388: sales from Frappe Books whose shares of the lines of business are wrong',
       render: () => card(TAX_CARD_LEFTOVER),
+    },
+    {
+      id: 'leftover-vi',
+      kind: 'other',
+      label: 'Issue 388, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => card(TAX_CARD_LEFTOVER)),
     },
     {
       id: 'must-switch',

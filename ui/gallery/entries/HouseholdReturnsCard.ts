@@ -6,6 +6,7 @@ import type {
   HouseholdReturnsCard as Card,
 } from '../../src/lib/householdReturns';
 import { LONG_WORD } from '../demo';
+import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 import {
   RETURNS_AFTER_TABLE,
@@ -23,6 +24,7 @@ import {
   RETURNS_UNDER,
   RETURNS_UNDER_QUARTER,
 } from '../sample/householdReturns';
+import { LEFTOVER_YEAR } from '../sample/householdTax';
 import {
   QTT_EXEMPT,
   QTT_SMALL_20,
@@ -39,6 +41,12 @@ const card = (c: Card, more: { canEdit?: boolean; busy?: boolean } = {}) =>
   });
 
 const crossing = RETURNS_CROSSING.opened as CnkdReturn;
+/** Issue 388: the year's notice splits the revenue wrongly. */
+const under = RETURNS_UNDER.opened!;
+const UNDER_LEFTOVER: Card = {
+  ...RETURNS_UNDER,
+  opened: { ...under, notes: [LEFTOVER_YEAR, ...under.notes] },
+};
 
 /** The figures don't tie to the books (a state to design in, S3-6). */
 const NO_TIE: Card = {
@@ -249,6 +257,19 @@ export default defineEntry({
       label:
         'At 1 billion or less: the yearly notice, revenue only, agents on [10]',
       render: () => card(RETURNS_UNDER),
+    },
+    {
+      id: 'under-leftover',
+      kind: 'other',
+      label: 'Issue 388: the yearly notice, with sales whose split is wrong',
+      render: () => card(UNDER_LEFTOVER),
+    },
+    {
+      id: 'under-leftover-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => card(UNDER_LEFTOVER)),
     },
     {
       id: 'under-quarter',
