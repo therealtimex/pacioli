@@ -2430,6 +2430,64 @@ export default language({
       'The import had already put {amount} of {from} on {to}. In this period the same entry stands in both books, so Pacioli has it twice.',
     'oldBooks.note.apartAtEnd':
       'At the end, {amount} is on {to} in Pacioli and on {from} in the old books. Check that this belongs to the amount moved at the start.',
+    'oldBooks.summaryPeriod.WITH_JOURNAL':
+      'The accounts don’t match the file {file} from {from} to {day} yet, compared on {compared}. The entries that differ are below; look at each one with your accountant.',
+    'oldBooks.giveJournal':
+      'To see which entries differ, give your agent the old journal of these days too.',
+    'oldBooks.causes':
+      'Entries that differ',
+    'oldBooks.causesOf':
+      'Vouchers of the old journal {file} in this period: {n}. Each was compared with Pacioli. This shows what each book has, not which one is right.',
+    'oldBooks.causesNone':
+      'Vouchers of the old journal {file} in this period: {n}. Pacioli has each of them the same way, and nothing else.',
+    'oldBooks.col.entry':
+      'Entry',
+    'oldBooks.col.journal':
+      'Old journal',
+    'oldBooks.cause.voucher':
+      '{no}, {day}',
+    'oldBooks.cause.rows':
+      'Rows {rows}, {day}',
+    'oldBooks.cause.draft':
+      'Still a draft in Pacioli',
+    'oldBooks.cause.cancelled':
+      'Cancelled in Pacioli',
+    'oldBooks.cause.gone':
+      'Its draft was deleted in Pacioli',
+    'oldBooks.cause.notImported':
+      'Not taken in by an import',
+    'oldBooks.cause.otherPeriod':
+      'Posted on {day} in Pacioli, outside this period',
+    'oldBooks.cause.otherAccount':
+      'Posted on {posted}; the old journal has {old}',
+    'oldBooks.cause.otherAmount':
+      'Posted with other amounts',
+    'oldBooks.cause.onlyInPacioli':
+      'Posted in Pacioli, not made from this journal',
+    'oldBooks.cause.changeInOld':
+      'Only moves a balance to another account. Pacioli already has it there',
+    'oldBooks.cause.changeInPacioli':
+      'Only moves a balance to another account. The old books already have it there',
+    'oldBooks.sameFigures':
+      'Vouchers that weren’t imported, but are in Pacioli with the same day, accounts and amounts, such as invoices: {n}. They aren’t listed.',
+    'oldBooks.rest':
+      'Movements that no entry explains',
+    'oldBooks.restNone':
+      'None. The old journal and the old trial balance have the same movements.',
+    'oldBooks.restWhy':
+      'Here the old journal and the old trial balance differ from each other, so the cause isn’t known:',
+    'oldBooks.restLess':
+      '{code}, {side}: the journal has {amount} less.',
+    'oldBooks.restMore':
+      '{code}, {side}: the journal has {amount} more.',
+    'oldBooks.skipped':
+      'The journal skips these numbers, so a voucher may be missing in the file: {numbers}',
+    'oldBooks.journalRows':
+      'Rows of the journal that couldn’t be read: {rows}',
+    'oldBooks.otherDays':
+      'Vouchers of other days in the journal, not compared: {n}',
+    'oldBooks.journalFile':
+      'Old journal: {file}. Fingerprint (SHA-256): {sha}',
     'oldBooks.notProven.oldBooksPeriod':
       'That the old books were right, or that the file is their last state: export it after the last entry of the period',
     'oldBooks.notProven.twoMistakes':

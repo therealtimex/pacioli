@@ -20,6 +20,7 @@ import {
   openingBooks,
   treeOf,
 } from './books';
+import type { PostedEntry } from './causes';
 import type { Rounded, Turnover } from './comparePeriod';
 
 export interface PeriodBooks
@@ -30,6 +31,8 @@ export interface PeriodBooks
   isStart: boolean;
   /** Documents of these days that aren't posted; the first names. */
   drafts: { count: number; names: string[] };
+  /** What is posted in these days, but the opening, by document. */
+  posted: PostedEntry[];
 }
 
 interface Entry {
@@ -47,6 +50,7 @@ export async function periodBooks(
   const opens = new Set(start.entries.map((e) => e.name));
   const debit = new Map<string, Units>();
   const credit = new Map<string, Units>();
+  const byDocument = new Map<string, Record<string, string>[]>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
       'account',
@@ -68,6 +72,8 @@ export async function periodBooks(
       continue;
     debit.set(r.account, (debit.get(r.account) ?? ZERO) + units(r.debit));
     credit.set(r.account, (credit.get(r.account) ?? ZERO) + units(r.credit));
+    const key = `${r.referenceType} ${r.referenceName}`;
+    byDocument.set(key, [...(byDocument.get(key) ?? []), r]);
   }
 
   const chart = await accountsOf(fyo);
@@ -80,6 +86,8 @@ export async function periodBooks(
     [...opening, ...debits, ...credits].map(([code, b]) => [code, b])
   );
   const entries = await postedEntries(fyo, to);
+  const rounding = await writtenRounding(fyo, entries, from);
+  const tree = treeOf(chart, new Map([...debit, ...credit]));
   return {
     entries: start.entries,
     before: start.before,
@@ -98,9 +106,30 @@ export async function periodBooks(
       debit: debits.get(code)?.net ?? ZERO,
       credit: credits.get(code)?.net ?? ZERO,
     })),
-    rounding: await writtenRounding(fyo, entries, from),
+    rounding: sumOf(rounding),
     isStart: start.entries.some((e) => e.isPosted) && !start.before,
     drafts: await draftsOf(fyo, from, to),
+    posted: [...byDocument.values()].map(([first, ...more]): PostedEntry => {
+      const lines: PostedEntry['lines'] = new Map();
+      for (const r of [first, ...more]) {
+        const code = tree.label(r.account) ?? '';
+        const was = lines.get(code) ?? { debit: ZERO, credit: ZERO };
+        lines.set(code, {
+          debit: was.debit + units(r.debit),
+          credit: was.credit + units(r.credit),
+        });
+      }
+      return {
+        document: first.referenceName,
+        schema: first.referenceType,
+        date: dayOf(first.date),
+        lines,
+        rounding:
+          first.referenceType === JOURNAL_ENTRY
+            ? rounding.get(first.referenceName) ?? new Map<string, Rounded>()
+            : new Map<string, Rounded>(),
+      };
+    }),
   };
 }
 
@@ -160,11 +189,15 @@ const isJournal = (
   r.length > 0 && 'changes' in r[0];
 
 /**
- * The lines that imports rounded, from what they answered at the time: only
+ * The lines that imports rounded, by entry, from what they answered then: only
  * of entries that are posted, and only where the entry still has that line.
  * A draft can be changed before it is approved.
  */
-async function writtenRounding(fyo: Fyo, entries: Entry[], from: string) {
+async function writtenRounding(
+  fyo: Fyo,
+  entries: Entry[],
+  from: string
+): Promise<Map<string, Map<string, Rounded>>> {
   const byEntry = new Map<string, Change[]>();
   const calls = (
     (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
@@ -183,9 +216,9 @@ async function writtenRounding(fyo: Fyo, entries: Entry[], from: string) {
     } else if (call.referenceName) byEntry.set(call.referenceName, all);
   }
 
-  const out = new Map<string, Rounded>();
+  const all = new Map<string, Map<string, Rounded>>();
   const rounded = entries.filter((e) => byEntry.has(e.name));
-  if (!rounded.length) return out;
+  if (!rounded.length) return all;
   const lines = new Map<string, string[]>();
   const chart = treeOf(await accountsOf(fyo), new Map());
   for (const l of (await fyo.db.getAllRaw('JournalEntryAccount', {
@@ -196,7 +229,9 @@ async function writtenRounding(fyo: Fyo, entries: Entry[], from: string) {
     const key = `${code}\u0000${units(l.debit) - units(l.credit)}`;
     lines.set(l.parent, [...(lines.get(l.parent) ?? []), key]);
   }
-  for (const e of rounded)
+  for (const e of rounded) {
+    const out = new Map<string, Rounded>();
+    all.set(e.name, out);
     for (const c of byEntry.get(e.name)!) {
       const code = c.account ?? c.code ?? '';
       const [was, now] = [units(c.before), units(c.after)];
@@ -211,6 +246,21 @@ async function writtenRounding(fyo: Fyo, entries: Entry[], from: string) {
       else if (was > ZERO) r.debit += now - was;
       else r.credit += abs(now) - abs(was);
       out.set(code, r);
+    }
+  }
+  return all;
+}
+
+function sumOf(by: Map<string, Map<string, Rounded>>) {
+  const out = new Map<string, Rounded>();
+  for (const its of by.values())
+    for (const [code, r] of its) {
+      const was = out.get(code) ?? { opening: ZERO, debit: ZERO, credit: ZERO };
+      out.set(code, {
+        opening: was.opening + r.opening,
+        debit: was.debit + r.debit,
+        credit: was.credit + r.credit,
+      });
     }
   return out;
 }

@@ -4,6 +4,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import {
   OLD_BOOKS_DIFFERS,
   OLD_BOOKS_MATCHES,
+  OLD_BOOKS_CAUSES,
   OLD_BOOKS_PERIOD,
   OLD_BOOKS_ROUNDED,
   oldBooksOf,
@@ -94,6 +95,14 @@ export default defineEntry({
       label: 'A month: a row for each figure that differs, drafts named',
       render: section({
         oldBooks: oldBooksOf(OLD_BOOKS_PERIOD, OLD_BOOKS_MATCHES),
+      }),
+    },
+    {
+      id: 'causes',
+      kind: 'other',
+      label: 'The month with its old journal: the entries that differ',
+      render: section({
+        oldBooks: oldBooksOf(OLD_BOOKS_CAUSES, OLD_BOOKS_MATCHES),
       }),
     },
     {

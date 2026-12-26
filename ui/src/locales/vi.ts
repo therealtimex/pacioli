@@ -2358,6 +2358,64 @@ export default language({
       'Lúc chuyển dữ liệu, {amount} của {from} đã được đưa vào {to}. Trong kỳ này, bút toán đó lại có ở cả hai sổ, nên Pacioli ghi nhận hai lần.',
     'oldBooks.note.apartAtEnd':
       'Cuối kỳ, {amount} nằm ở {to} trong Pacioli nhưng ở {from} trong sổ cũ. Hãy kiểm tra xem khoản này có thuộc số đã chuyển lúc bắt đầu không.',
+    'oldBooks.summaryPeriod.WITH_JOURNAL':
+      'Các tài khoản chưa khớp với tệp {file} từ {from} đến {day}, đối chiếu ngày {compared}. Các bút toán khác nhau nằm bên dưới; hãy xem từng bút toán cùng kế toán.',
+    'oldBooks.giveJournal':
+      'Để biết bút toán nào khác nhau, hãy đưa cho agent của bạn cả sổ nhật ký chung cũ của kỳ này.',
+    'oldBooks.causes':
+      'Bút toán khác nhau',
+    'oldBooks.causesOf':
+      'Số chứng từ trong sổ nhật ký chung cũ {file} của kỳ này: {n}. Từng chứng từ đã được đối chiếu với Pacioli. Kết quả cho thấy mỗi sổ ghi gì, không cho biết sổ nào đúng.',
+    'oldBooks.causesNone':
+      'Số chứng từ trong sổ nhật ký chung cũ {file} của kỳ này: {n}. Pacioli có đủ các chứng từ này, ghi giống hệt, và không có bút toán nào khác.',
+    'oldBooks.col.entry':
+      'Bút toán',
+    'oldBooks.col.journal':
+      'Nhật ký cũ',
+    'oldBooks.cause.voucher':
+      '{no}, {day}',
+    'oldBooks.cause.rows':
+      'Dòng {rows}, {day}',
+    'oldBooks.cause.draft':
+      'Trong Pacioli vẫn là bản nháp',
+    'oldBooks.cause.cancelled':
+      'Đã bị hủy trong Pacioli',
+    'oldBooks.cause.gone':
+      'Bản nháp đã bị xóa trong Pacioli',
+    'oldBooks.cause.notImported':
+      'Chưa được nhập vào Pacioli',
+    'oldBooks.cause.otherPeriod':
+      'Trong Pacioli ghi sổ ngày {day}, ngoài kỳ này',
+    'oldBooks.cause.otherAccount':
+      'Đã ghi vào {posted}; nhật ký cũ ghi {old}',
+    'oldBooks.cause.otherAmount':
+      'Đã ghi sổ với số tiền khác',
+    'oldBooks.cause.onlyInPacioli':
+      'Có trong Pacioli, không được nhập từ nhật ký này',
+    'oldBooks.cause.changeInOld':
+      'Chỉ chuyển số dư sang tài khoản khác. Pacioli đã có số dư ở đó',
+    'oldBooks.cause.changeInPacioli':
+      'Chỉ chuyển số dư sang tài khoản khác. Sổ cũ đã có số dư ở đó',
+    'oldBooks.sameFigures':
+      'Chứng từ không được nhập từ nhật ký này nhưng đã có trong Pacioli với cùng ngày, tài khoản và số tiền, ví dụ hóa đơn: {n}. Các chứng từ này không được liệt kê.',
+    'oldBooks.rest':
+      'Phát sinh chưa có bút toán giải thích',
+    'oldBooks.restNone':
+      'Không có. Nhật ký cũ và bảng cân đối cũ có cùng số phát sinh.',
+    'oldBooks.restWhy':
+      'Ở đây nhật ký cũ và bảng cân đối cũ khác nhau, nên chưa biết nguyên nhân:',
+    'oldBooks.restLess':
+      '{code}, {side}: nhật ký ít hơn {amount}.',
+    'oldBooks.restMore':
+      '{code}, {side}: nhật ký nhiều hơn {amount}.',
+    'oldBooks.skipped':
+      'Nhật ký bỏ qua các số sau, nên tệp có thể thiếu chứng từ: {numbers}',
+    'oldBooks.journalRows':
+      'Dòng của nhật ký không đọc được: {rows}',
+    'oldBooks.otherDays':
+      'Chứng từ của ngày khác trong nhật ký, không đối chiếu: {n}',
+    'oldBooks.journalFile':
+      'Nhật ký cũ: {file}. Mã băm (SHA-256): {sha}',
     'oldBooks.notProven.oldBooksPeriod':
       'Sổ cũ có đúng không, và tệp này có phải là số liệu cuối cùng của sổ cũ không: hãy xuất tệp sau bút toán cuối cùng của kỳ',
     'oldBooks.notProven.twoMistakes':

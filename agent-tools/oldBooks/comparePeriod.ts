@@ -75,6 +75,10 @@ export interface Period {
   isClosedOnlyInOld: boolean;
   /** Moved by an import, and again by an entry that both books have. */
   movedTwice: Move[];
+  /** The compared account on which a code counts. */
+  codeOf: (code: string) => string;
+  /** The old books' movements, by such an account. */
+  turnover: { debit: Map<string, Units>; credit: Map<string, Units> };
 }
 export interface Together extends MoveGroup {
   /** The old books made these moves themselves in the period: left out. */
@@ -144,7 +148,7 @@ export function comparePeriod({
     base,
     changed.flatMap((g) => g.moves)
   );
-  const { sides, old, codes } = figures;
+  const { sides, old, codes, inOld } = figures;
   const joined = changed
     .filter((g) => !isRight(figures, g))
     .map(
@@ -161,6 +165,17 @@ export function comparePeriod({
         g.moves.some((m) => m.amount !== null || isUsed(here.get(m.from)))
     );
   const inJoined = new Set(joined.flatMap((g) => g.codes));
+
+  const codeOf = (code: string) => {
+    const at = inOld(code);
+    return joined.find((g) => g.codes.includes(at))?.codes[0] ?? at;
+  };
+  const byCode = (of: Map<string, Units>) => {
+    const out = new Map<string, Units>();
+    for (const [code, n] of of)
+      out.set(codeOf(code), sum(out.get(codeOf(code)), n));
+    return out;
+  };
 
   const lineOf = (
     code: string,
@@ -277,6 +292,8 @@ export function comparePeriod({
     movedTwice: twice
       .filter(isWholeOrResult)
       .map((m) => ({ ...m, amount: stillToMove(m, asFiled) })),
+    codeOf,
+    turnover: { debit: byCode(old.debit), credit: byCode(old.credit) },
     isClosedOnlyInOld:
       leaves.some(
         (r) => r.code.startsWith(RESULT) && Boolean(r.periodDr || r.periodCr)
@@ -293,6 +310,8 @@ interface Figures {
   old: Record<Measure, Map<string, Units>>;
   codes: Set<string>;
   sides: Record<Measure, ReturnType<typeof beside>>;
+  /** The old books' account on which a code counts. */
+  inOld: (code: string) => string;
 }
 
 /** Both books, account by account, with `moves` made in the old ones too. */
@@ -331,14 +350,17 @@ function figuresOf(
     closing: new Map(),
   };
   // A code that an import changed altogether, unless Pacioli used it since.
+  const changed = new Map<string, string>();
   for (const { from, to, amount } of moves)
-    if (amount === null && !hasTurnover(here.get(from)))
+    if (amount === null && !hasTurnover(here.get(from))) {
+      changed.set(from, to);
       for (const m of ['debit', 'credit'] as const) {
         const n = old[m].get(from);
         if (!n) continue;
         old[m].set(from, ZERO);
         old[m].set(to, sum(old[m].get(to), n));
       }
+    }
   const codes = new Set([
     ...(['opening', 'debit', 'credit'] as const).flatMap((m) => [
       ...old[m].keys(),
@@ -364,7 +386,7 @@ function figuresOf(
   const inOld = (code: string) => {
     const seen = new Set<string>();
     for (let c: string | null = code; c && !seen.has(c); c = parentOf(c)) {
-      if (codes.has(c)) return c;
+      if (codes.has(c)) return changed.get(c) ?? c;
       seen.add(c);
     }
     return code;
@@ -413,7 +435,7 @@ function figuresOf(
       }),
     ])
   ) as Record<Measure, ReturnType<typeof beside>>;
-  return { old, codes, sides };
+  return { old, codes, sides, inOld };
 }
 
 /**

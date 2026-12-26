@@ -8,6 +8,7 @@ import test from 'tape';
 import {
   OLD_BOOKS_DIFFERS,
   OLD_BOOKS_MATCHES,
+  OLD_BOOKS_CAUSES,
   OLD_BOOKS_PERIOD,
   OLD_BOOKS_ROUNDED,
   oldBooksOf,
@@ -322,6 +323,123 @@ test('309: a period, a row for each figure that differs', async (t) => {
   t.notOk(match.one('old-books-closed-there'));
   t.notOk(match.one('old-books-moved-twice'));
   match.unmount();
+  t.end();
+});
+
+test('309: the entries that differ, from the old journal', async (t) => {
+  const plain = await section(oldBooksOf(OLD_BOOKS_PERIOD));
+  t.ok(plain.text('old-books-give-journal').includes('the old journal'));
+  t.notOk(plain.one('old-books-causes'));
+  plain.unmount();
+  const page = await section(oldBooksOf(OLD_BOOKS_CAUSES));
+  t.notOk(page.one('old-books-give-journal'));
+  t.notOk(
+    page.text('old-books-result').includes('doesn’t know the cause'),
+    'the entries are below'
+  );
+  t.deepEqual(
+    cells(page.one('old-books-found')!),
+    [
+      [
+        'PC-014, 2027-01-14 Still a draft in Pacioli Tiền thuê văn phòng tháng 1',
+        '1111',
+        '9,000,000 Cr',
+        'not there',
+      ],
+      ['6422', '9,000,000 Dr', 'not there'],
+      [
+        'PC-016, 2027-01-16 Posted on 1121; the old journal has 1111 Văn phòng phẩm',
+        '1111',
+        '700,000 Cr',
+        'not there',
+      ],
+      ['1121', 'not there', '700,000 Cr'],
+      ['6422', '700,000 Dr', '700,000 Dr'],
+      [
+        'PINV-1003, 2027-01-20 Posted in Pacioli, not made from this journal',
+        '331',
+        'not there',
+        '550,000 Cr',
+      ],
+      ['6422', 'not there', '550,000 Dr'],
+    ],
+    'what each book has'
+  );
+  const rest = page.text('old-books-rest');
+  t.ok(rest.includes('1111, Credit: the journal has 2,300,000 less.'), rest);
+  t.notOk(rest.includes('331,'), 'explained in full');
+  t.ok(rest.includes('the cause isn’t known'));
+  t.ok(page.text('old-books-same-figures').includes('such as invoices: 4.'));
+  t.ok(page.text('old-books-skipped').includes('may be missing'));
+  t.ok(page.text('old-books-skipped').includes('PC-015'));
+  t.ok(page.text('old-books-journal-rows').includes('41'));
+  t.ok(page.text('old-books-journal-file').includes('NKC 01-2027.csv'));
+  page.unmount();
+
+  const causes = OLD_BOOKS_CAUSES.causes!;
+  const [draft, moved] = causes.found;
+  const say = async (x: typeof draft) => {
+    const p = await section(
+      oldBooksOf({ ...OLD_BOOKS_CAUSES, causes: { ...causes, found: [x] } })
+    );
+    const words = p.text('old-books-found');
+    p.unmount();
+    return words;
+  };
+  const voucher = { ...draft.voucher!, no: '' };
+  for (const [x, words] of [
+    [{ ...draft, voucher }, 'Rows 27, 28, 2027-01-14'],
+    [
+      { ...draft, voucher: { ...voucher, state: 'cancelled' as const } },
+      'Cancelled in Pacioli',
+    ],
+    [
+      { ...draft, voucher: { ...voucher, state: 'gone' as const } },
+      'draft was deleted',
+    ],
+    [
+      { ...draft, voucher: { ...voucher, state: 'notImported' as const } },
+      'Not taken in by an import',
+    ],
+    [
+      {
+        ...moved,
+        kind: 'otherPeriod' as const,
+        entry: { ...moved.entry!, date: '2027-02-02' },
+      },
+      'Posted on 2027-02-02 in Pacioli, outside',
+    ],
+    [{ ...moved, kind: 'otherAmount' as const }, 'with other amounts'],
+    [{ ...draft, kind: 'sameChange' as const }, 'Pacioli already has it'],
+    [
+      { ...causes.found[2], kind: 'sameChange' as const },
+      'old books already have it',
+    ],
+  ] as [typeof draft, string][]) {
+    const said = await say(x);
+    t.ok(said.includes(words), said);
+  }
+  const whole = await section(
+    oldBooksOf({
+      ...OLD_BOOKS_CAUSES,
+      causes: {
+        ...causes,
+        found: [],
+        accounts: [causes.accounts[1]],
+        ofOtherDays: 0,
+        sameFigures: 0,
+        unreadableRows: [],
+        skippedNumbers: null,
+      },
+    })
+  );
+  t.ok(whole.text('old-books-causes').includes('nothing else'));
+  t.ok(whole.text('old-books-rest').includes('None.'));
+  t.notOk(whole.one('old-books-found'));
+  t.notOk(whole.one('old-books-same-figures'));
+  t.notOk(whole.one('old-books-skipped'));
+  t.notOk(whole.one('old-books-journal-rows'));
+  whole.unmount();
   t.end();
 });
 

@@ -1,0 +1,620 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 309, third step: what makes a period differ, voucher by voucher, from
+ * the old journal. Made-up vouchers and companies (shared rule 9).
+ */
+import fs from 'fs';
+import type { Fyo } from 'fyo';
+import os from 'os';
+import path from 'path';
+import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { ZERO, formatUnits, parseUnits } from '../decimal';
+import { invokeAgentTool } from '../invoke';
+import {
+  Lines,
+  OldVoucher,
+  PostedEntry,
+  findCauses,
+  gapsIn,
+} from '../oldBooks/causes';
+import { compareAgain } from '../oldBooks/comparisons';
+import { setSourcesDir } from '../sources/store';
+
+const u = (n: number | string) => parseUnits(String(n))!;
+/** "6422 +5 1111 -5": debit positive. */
+const lines = (text: string): Lines => {
+  const out: Lines = new Map();
+  const parts = text.split(' ').filter(Boolean);
+  for (let i = 0; i < parts.length; i += 2) {
+    const n = u(parts[i + 1].replace('+', ''));
+    out.set(parts[i], {
+      debit: n > ZERO ? n : ZERO,
+      credit: n < ZERO ? -n : ZERO,
+    });
+  }
+  return out;
+};
+const voucher = (
+  no: string,
+  of: string,
+  document: string | null,
+  state: OldVoucher['state'] = 'posted'
+): OldVoucher => ({
+  no,
+  date: '2027-01-05',
+  description: no,
+  rows: [1, 2],
+  lines: lines(of),
+  refusal: null,
+  state,
+  document,
+});
+const entry = (document: string, of: string): PostedEntry => ({
+  document,
+  schema: 'JournalEntry',
+  date: '2027-01-05',
+  lines: lines(of),
+  rounding: new Map(),
+});
+const sides = (of: string) => {
+  const all = lines(of);
+  return {
+    debit: new Map([...all].map(([c, s]) => [c, s.debit])),
+    credit: new Map([...all].map(([c, s]) => [c, s.credit])),
+  };
+};
+const find = (
+  vouchers: OldVoucher[],
+  entries: PostedEntry[],
+  old: string,
+  more: Partial<Parameters<typeof findCauses>[0]> = {}
+) =>
+  findCauses({
+    vouchers,
+    entries,
+    elsewhere: new Map(),
+    old: sides(old),
+    codeOf: (c) => c,
+    ...more,
+  });
+const said = (r: ReturnType<typeof find>) => [
+  r.causes.map((c) => `${c.kind} ${c.voucher?.no ?? c.entry?.document ?? ''}`),
+  r.accounts.map((a) =>
+    [
+      a.code,
+      ...[a.explained.debit, a.explained.credit].map((n) => formatUnits(n, 1)),
+      '|',
+      ...[a.rest.debit, a.rest.credit].map((n) => formatUnits(n, 1)),
+    ].join(' ')
+  ),
+];
+
+test('309 causes: each kind, and what the old files leave', (t) => {
+  const PC = '6422 +5 1111 -5';
+  t.deepEqual(said(find([voucher('PC-1', PC, 'A')], [entry('A', PC)], PC)), [
+    [],
+    [],
+  ]);
+  t.deepEqual(
+    said(find([voucher('PC-1', PC, 'A', 'draft')], [], PC)),
+    [
+      ['notPosted PC-1'],
+      ['1111 0.0 -5.0 | 0.0 0.0', '6422 -5.0 0.0 | 0.0 0.0'],
+    ],
+    'a draft'
+  );
+  t.deepEqual(
+    said(find([], [entry('A', PC)], '')),
+    [['onlyInPacioli A'], ['1111 0.0 5.0 | 0.0 0.0', '6422 5.0 0.0 | 0.0 0.0']],
+    'entered twice, or not in the old books'
+  );
+  t.deepEqual(
+    said(find([voucher('PC-1', PC, 'A')], [entry('A', '6422 +5 1112 -5')], PC)),
+    [
+      ['otherAccount PC-1'],
+      ['1111 0.0 -5.0 | 0.0 0.0', '1112 0.0 5.0 | 0.0 0.0'],
+    ],
+    'the same amounts on another account'
+  );
+  t.deepEqual(
+    said(
+      find([voucher('PC-1', PC, 'A')], [entry('A', '6422 +7 1111 -7')], PC)
+    )[0],
+    ['otherAmount PC-1']
+  );
+  const later = find([voucher('PC-1', PC, 'A')], [], PC, {
+    elsewhere: new Map([
+      ['A', { document: 'A', schema: 'JournalEntry', date: '2027-02-01' }],
+    ]),
+  });
+  t.equal(later.causes[0].kind, 'otherPeriod');
+  t.equal(later.causes[0].entry?.date, '2027-02-01', 'and when');
+  t.deepEqual(
+    said(find([voucher('PC-1', PC, 'A')], [entry('A', PC)], '6422 +7 1111 -7')),
+    [[], ['1111 0.0 0.0 | 0.0 -2.0', '6422 0.0 0.0 | -2.0 0.0']],
+    'the old journal lacks 2 itself'
+  );
+  const both = find(
+    [voucher('PC-1', PC, null, 'notImported')],
+    [],
+    '6422 +7 1111 -7'
+  );
+  t.deepEqual(said(both)[1], [
+    '1111 0.0 -5.0 | 0.0 -2.0',
+    '6422 -5.0 0.0 | -2.0 0.0',
+  ]);
+  t.end();
+});
+
+test('309 causes: rounding, 0xx, another tree, and the order', (t) => {
+  const PC = '6422 +5.4 1111 -5.4';
+  t.deepEqual(
+    said(
+      find(
+        [voucher('PC-1', PC, 'A')],
+        [
+          {
+            ...entry('A', '6422 +5 1111 -5'),
+            rounding: new Map([['6422', { debit: u('-0.4'), credit: ZERO }]]),
+          },
+        ],
+        PC
+      )
+    ),
+    [['otherAmount PC-1'], ['1111 0.0 -0.4 | 0.0 0.0']],
+    'only what an import wrote down is rounding, on its own side'
+  );
+  const rounding: Lines = new Map([
+    ['6422', { debit: u('-0.4'), credit: ZERO }],
+    ['1111', { debit: ZERO, credit: u('-0.4') }],
+  ]);
+  t.deepEqual(
+    said(
+      find(
+        [voucher('PC-1', PC, 'A')],
+        [{ ...entry('A', '6422 +5 1111 -5'), rounding }],
+        PC
+      )
+    ),
+    [[], []],
+    'both lines of it'
+  );
+  t.deepEqual(
+    said(find([voucher('X', '007 +5', null, 'notImported')], [], ''))[1],
+    [],
+    '0xx isn’t compared'
+  );
+  t.deepEqual(
+    said(
+      find([], [entry('A', '64221 +5 64222 +3 1111 -8')], '', {
+        codeOf: (c) => c.slice(0, 4),
+      })
+    )[1],
+    ['1111 0.0 8.0 | 0.0 0.0', '6422 8.0 0.0 | 0.0 0.0'],
+    'on the account that is compared'
+  );
+  t.deepEqual(
+    said(
+      find(
+        [],
+        [entry('A', '6422 +5 1111 -5'), entry('B', '6422 +9 1111 -9')],
+        ''
+      )
+    )[0],
+    ['onlyInPacioli B', 'onlyInPacioli A'],
+    'the largest first'
+  );
+  t.end();
+});
+
+test('309 causes: an invoice that the old journal has too', (t) => {
+  const HD = '131 +11 5111 -10 33311 -1';
+  const v = voucher('HD-1', HD, null, 'notImported');
+  const invoice = { ...entry('SINV-1', HD), schema: 'SalesInvoice' };
+  const one = find([v], [invoice], HD);
+  t.deepEqual(said(one), [[], []], 'nothing differs');
+  t.equal(one.sameFigures, 1);
+  const twice = find([v], [invoice, { ...invoice, document: 'SINV-2' }], HD);
+  t.equal(twice.causes.length, 1, 'entered twice: one of them is too many');
+  t.equal(twice.causes[0].kind, 'onlyInPacioli');
+  const missing = find([v, { ...v, no: 'HD-2' }], [invoice], '131 +22');
+  t.deepEqual(
+    [said(missing)[0], missing.sameFigures],
+    [['notPosted HD-2'], 1],
+    'one entry stands for one of them'
+  );
+  const other = find([v], [{ ...invoice, date: '2027-01-06' }], HD);
+  t.deepEqual(
+    said(other),
+    [['notPosted HD-1', 'onlyInPacioli SINV-1'], []],
+    'on another day both are named'
+  );
+  t.equal(other.sameFigures, 0);
+  const mine = find(
+    [voucher('PC-1', HD, 'A'), voucher('PC-2', HD, null, 'notImported')],
+    [entry('A', HD)],
+    HD
+  );
+  t.deepEqual(said(mine)[0], ['notPosted PC-2'], 'not another voucher’s entry');
+  t.equal(
+    find([voucher('PC-1', HD, 'A', 'cancelled')], [invoice], HD).sameFigures,
+    1,
+    'cancelled, and entered again by hand'
+  );
+  t.end();
+});
+
+test('309 causes: an entry that only changes a code', (t) => {
+  const changes = [
+    [
+      { from: '441', to: '4118', amount: u(-5) },
+      { from: '466', to: '4118', amount: u(-3) },
+    ],
+  ];
+  const kinds = (of: string) =>
+    find([voucher('NK-1', of, null, 'notImported')], [], of, {
+      changes,
+    }).causes.map((c) => c.kind);
+  t.deepEqual(kinds('441 +5 4118 -5'), ['sameChange'], 'one of them');
+  t.deepEqual(kinds('441 +5 466 +3 4118 -8'), ['sameChange'], 'or all');
+  t.deepEqual(kinds('441 +4 4118 -4'), ['notPosted'], 'another amount');
+  t.deepEqual(kinds('4118 +5 441 -5'), ['notPosted'], 'the other way round');
+  t.deepEqual(kinds('441 +5 1111 -5'), ['notPosted'], 'to another account');
+  const year = [[{ from: '4212', to: '4211', amount: u(9) }]];
+  t.deepEqual(
+    find([], [entry('A', '4211 +9 4212 -9')], '', { changes: year }).causes.map(
+      (c) => c.kind
+    ),
+    ['sameChange'],
+    'a loss, by an entry in Pacioli'
+  );
+  t.end();
+});
+
+test('309 causes: numbers that a series skips', (t) => {
+  for (const [given, gaps, why] of [
+    ['PC-014 PC-016 PC-017', ['PC-015'], 'one'],
+    ['PC-9 PC-10 PC-12 PC-13', ['PC-11'], 'without zeros in front'],
+    ['PC-014 PC-016', [], 'two aren’t a series'],
+    ['PC-001 PC-002 PC-900', [], 'more missing than there'],
+    ['PC-1 PC-2 PC-4 PT-1 PT-2 PT-3', ['PC-3'], 'each series by itself'],
+    ['PC001/01 PC002/01 PC004/01', ['PC003/01'], 'the month behind it'],
+    ['01/PC-1 01/PC-2 01/PC-4', ['01/PC-3'], 'or in front'],
+    ['PC-1 PC-1 PC-2 PC-3', [], 'a number twice'],
+    ['', [], 'without numbers'],
+  ] as [string, string[], string][])
+    t.deepEqual(gapsIn(given.split(' ')), gaps, why);
+  t.end();
+});
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-causes-'));
+let books: Fyo | null = null;
+const opened: Fyo[] = [];
+let seq = 0;
+const DAY = '2027-01-01';
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(books!, tool, {
+      idempotencyKey: `old-causes-${++seq}`,
+      agentId: 'old-causes',
+      reason: 'test',
+      ...input,
+    })
+  ).result as any;
+const entryOf = async (name: string) =>
+  (await books!.doc.getDoc('JournalEntry', name)) as any;
+
+/** Each line twice, once from each side, as the old software prints it. */
+const journal = (vouchers: string[][]) =>
+  vouchers
+    .flatMap(([day, no, debit, credit, amount]) => {
+      const head = [day, no, day, '', `Chứng từ ${no}`, 'v', '', ''];
+      return [
+        [...head, debit, credit, amount, ''].join(','),
+        [...head, credit, debit, '', amount].join(','),
+      ];
+    })
+    .join('\n');
+const VOUCHERS = [
+  ['05/01/2027', 'PC-013', '6422', '1111', '100.4'],
+  ['06/01/2027', 'PC-014', '6422', '1111', '500'],
+  ['08/01/2027', 'PC-016', '6422', '1111', '70'],
+  ['09/01/2027', 'PC-017', '6422', '1111', '80'],
+  ['10/01/2027', 'PC-018', '6422', '1111', '90'],
+  ['11/01/2027', 'PC-019', '6422', '1111', '60'],
+  ['12/01/2027', 'PC-020', '6422', '1111', '40'],
+  ['13/01/2027', 'PC-023', '6422', '9999', '30'],
+  ['03/02/2027', 'PC-022', '6422', '1111', '50'],
+];
+/** With PC-015, 200, that the old journal doesn't have. */
+const SHEET = [
+  '1111,Tiền mặt,5000,,,1140.4,3859.6,',
+  '4111,Vốn góp,,5000,,,,5000',
+  '6422,Chi phí QLDN,,,1170.4,,1170.4,',
+  '9999,Tài khoản lạ,,,,30,,30',
+].join('\n');
+
+async function company(regime = 'tt133') {
+  const fyo = getTestFyo();
+  books = fyo;
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: 'Nguyên Nhân Mẫu (synthetic)',
+    country: 'Vietnam',
+    organizationType: regime,
+    fiscalYearStart: DAY,
+    fiscalYearEnd: '2027-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  setSourcesDir(path.join(root, `c${opened.length}`, 'sources'));
+  return fyo;
+}
+
+test('309 causes: a month with every kind, from the tool', async (t) => {
+  const fyo = await company();
+
+  const { drafts } = await write('import_opening_balances', {
+    content: '1111,Tiền mặt,,,,,5000,\n4111,Vốn góp,,,,,,5000',
+    date: DAY,
+  });
+  const old = journal(VOUCHERS);
+  const { documents } = await write('import_journal', {
+    layout: 'nkc',
+    content: old,
+  });
+  const [ok, draft, account, amount, day, back, gone, february] = documents.map(
+    (d: any) => d.name as string
+  );
+  t.equal(documents.length, 8, 'PC-023 isn’t taken: 9999 doesn’t exist');
+  for (const name of [drafts[0].name, ok, back, february])
+    await (await entryOf(name)).submit();
+  const named = async (accountNumber: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountNumber },
+      })) as { name: string }[]
+    )[0].name;
+  const onAccount = await entryOf(account);
+  for (const l of onAccount.accounts)
+    if (l.debit.isZero()) await l.set('account', await named('1121'));
+  await onAccount.submit();
+  const onAmount = await entryOf(amount);
+  for (const l of onAmount.accounts)
+    await l.set(l.debit.isZero() ? 'credit' : 'debit', fyo.pesa(800));
+  await onAmount.submit();
+  const onDay = await entryOf(day);
+  await onDay.set('date', new Date('2027-02-10T00:00:00.000Z'));
+  await onDay.submit();
+  await (await entryOf(back)).cancel();
+  await (await entryOf(gone)).delete();
+  const twice = await write('create_draft_journal_entry', {
+    date: '2027-01-20',
+    lines: [
+      { account: '6422', debit: '15' },
+      { account: '1111', credit: '15' },
+    ],
+  });
+  await (await entryOf(twice.name)).submit();
+
+  const given = {
+    trialBalance: SHEET,
+    fileName: 'CDSPS 01-2027.csv',
+    fromDate: DAY,
+    toDate: '2027-01-31',
+  };
+  const plain = await write('compare_old_trial_balance', given);
+  t.equal(plain.causes, null, 'without the journal no cause is named');
+  t.equal(plain.journalFile, null);
+  const c = await write('compare_old_trial_balance', {
+    ...given,
+    journal: old,
+    journalFileName: 'NKC 2027.csv',
+  });
+  t.deepEqual(c.differences, plain.differences, 'the comparison is the same');
+  t.equal(c.journalFile.name, 'NKC 2027.csv');
+  t.ok(c.journalFile.isKept);
+  t.deepEqual(
+    c.causes.found.map((x: any) => [
+      x.kind,
+      x.voucher?.no ?? null,
+      x.voucher?.state ?? null,
+      x.entry?.document ?? null,
+    ]),
+    [
+      ['otherAmount', 'PC-017', 'posted', amount],
+      ['notPosted', 'PC-014', 'draft', null],
+      ['otherPeriod', 'PC-018', 'posted', day],
+      ['otherAccount', 'PC-016', 'posted', account],
+      ['notPosted', 'PC-019', 'cancelled', null],
+      ['notPosted', 'PC-020', 'gone', null],
+      ['notPosted', 'PC-023', 'notImported', null],
+      ['onlyInPacioli', null, null, twice.name],
+    ]
+  );
+  t.deepEqual(
+    [c.causes.vouchers, c.causes.ofOtherDays, c.causes.more],
+    [8, 1, 0]
+  );
+  t.deepEqual(
+    c.causes.found[3].lines.map((l: any) => [
+      l.code,
+      l.old?.credit ?? null,
+      l.pacioli?.credit ?? null,
+    ]),
+    [
+      ['1111', '70.00', null],
+      ['1121', null, '70.00'],
+      ['6422', '0.00', '0.00'],
+    ],
+    'the facts of both sides'
+  );
+  t.deepEqual(c.causes.skippedNumbers, {
+    certainty: 'possible',
+    // PC-022 is a voucher of February, in the same file.
+    numbers: ['PC-015', 'PC-021'],
+    more: 0,
+  });
+  const of = new Map(c.causes.accounts.map((a: any) => [a.code, a]));
+  t.deepEqual((of.get('1111') as any).rest, {
+    debit: '0.00',
+    credit: '-200.00',
+  });
+  t.deepEqual((of.get('6422') as any).rest, {
+    debit: '-200.00',
+    credit: '0.00',
+  });
+  for (const l of c.differences)
+    for (const side of ['debit', 'credit'] as const) {
+      const a = of.get(l.code) as any;
+      t.equal(
+        u(a?.explained[side] ?? 0) + u(a?.rest[side] ?? 0),
+        u(l.figures[side]?.unexplained ?? 0),
+        `${l.code as string} ${side}: explained and left are the difference`
+      );
+    }
+
+  const id = await compareAgain(fyo, {
+    comparison: c.comparison,
+    by: 'Chủ DN Mẫu',
+    callKey: 'causes-again',
+  });
+  const read = (await invokeAgentTool(fyo, 'get_old_trial_balance_comparison', {
+    comparison: id,
+  })) as any;
+  const again = (read.result ?? read).comparison;
+  t.deepEqual(again.causes, c.causes, 'compared again with both files');
+  t.equal(
+    await fyo.db.count('SourceFileLink', {
+      filters: { parent: id },
+    }),
+    2,
+    'both are kept with it'
+  );
+
+  const refusal = async (more: object) => {
+    try {
+      await write('compare_old_trial_balance', { ...given, ...more });
+      return 'none';
+    } catch (err) {
+      const { details } = err as any;
+      return details?.reason ?? details?.field;
+    }
+  };
+  t.equal(await refusal({ journal: old }), 'journalFileName');
+  t.equal(await refusal({ journalFileName: 'x.csv' }), 'journalFileName');
+  t.equal(
+    await refusal({
+      journal: old,
+      journalFileName: 'x.csv',
+      fromDate: undefined,
+      toDate: undefined,
+      openingDay: DAY,
+    }),
+    'journal'
+  );
+  t.equal(
+    await refusal({
+      journal: journal(VOUCHERS.slice(-1)),
+      journalFileName: 'x.csv',
+    }),
+    'NO_VOUCHERS'
+  );
+  const calls = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['request'],
+    filters: { tool: 'compare_old_trial_balance' },
+  })) as { request: string }[];
+  t.notOk(
+    calls.some((x) => x.request.includes('Chứng từ PC')),
+    'the call log keeps the journal’s hash only'
+  );
+  t.end();
+});
+
+test('309 causes: a match whose old journal also changes codes', async (t) => {
+  const PC = ['PC-1', 'PC-2', 'PC-4'].map((no) => [
+    '05/01/2027',
+    no,
+    '6422',
+    '1111',
+    '10',
+  ]);
+  const kinds = async (sheet: string[], changes: string[][]) => {
+    const old = journal([...PC, ...changes]);
+    const { documents } = await write('import_journal', {
+      layout: 'nkc',
+      content: journal(PC),
+    });
+    for (const d of documents) await (await entryOf(d.name)).submit();
+    const c = await write('compare_old_trial_balance', {
+      trialBalance: sheet.join('\n'),
+      fileName: 'CDSPS 01-2027.csv',
+      fromDate: DAY,
+      toDate: '2027-01-31',
+      journal: old,
+      journalFileName: 'NKC 2027.csv',
+    });
+    t.equal(c.outcome, 'MATCHES');
+    t.equal(c.causes.skippedNumbers, null, 'PC-3: nothing is left for it');
+    return [c.lastYearsResultMoved, c.causes.found.map((x: any) => x.kind)];
+  };
+
+  await company('tt99');
+  const out = await write('create_draft_opening_from_tt200', {
+    date: DAY,
+    balances: [
+      { account: '1111', debit: '400' },
+      { account: '441', credit: '300' },
+      { account: '4212', credit: '100' },
+    ],
+  });
+  await (await entryOf(out.document)).submit();
+  t.deepEqual(
+    await kinds(
+      [
+        '1111,Tiền mặt,400,,,30,370,',
+        '4118,Vốn khác,,,,300,,300',
+        '4211,LNST năm trước,,,,100,,100',
+        '4212,LNST năm nay,,100,100,,,',
+        '441,Nguồn vốn ĐTXDCB,,300,300,,,',
+        '6422,Chi phí QLDN,,,30,,30,',
+      ],
+      [
+        ['01/01/2027', 'NK-1', '441', '4118', '300'],
+        ['01/01/2027', 'NK-2', '4212', '4211', '100'],
+      ]
+    ),
+    [null, ['sameChange', 'sameChange']],
+    'the import had changed them already'
+  );
+
+  await company();
+  const { drafts } = await write('import_opening_balances', {
+    content: '1111,Tiền mặt,,,,,500,\n4211,LNST năm trước,,,,,,500',
+    date: DAY,
+  });
+  await (await entryOf(drafts[0].name)).submit();
+  t.deepEqual(
+    await kinds(
+      [
+        '1111,Tiền mặt,500,,,30,470,',
+        '4211,LNST năm trước,,,,500,,500',
+        '4212,LNST năm nay,,500,500,,,',
+        '6422,Chi phí QLDN,,,30,,30,',
+      ],
+      [['01/01/2027', 'NK-1', '4212', '4211', '500']]
+    ),
+    ['-500.00', ['sameChange']],
+    'last year’s result, on 4211 here from the start'
+  );
+  t.end();
+});
+
+test('309 causes: close', async () => {
+  setSourcesDir(null);
+  for (const fyo of opened) await fyo.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});

@@ -49,6 +49,56 @@ interface MovedCode {
   to: string;
   amount: string | null;
 }
+export interface OldBooksSides {
+  debit: string;
+  credit: string;
+}
+/** A voucher of the old journal, or an entry, that makes the two differ. */
+export interface OldBooksCause {
+  kind:
+    | 'notPosted'
+    | 'otherPeriod'
+    | 'otherAccount'
+    | 'otherAmount'
+    | 'onlyInPacioli'
+    | 'sameChange';
+  certainty: 'shown';
+  voucher: {
+    no: string;
+    date: string;
+    description: string;
+    rows: number[];
+    refusal: string | null;
+    state: 'posted' | 'draft' | 'cancelled' | 'gone' | 'notImported';
+    document: string | null;
+  } | null;
+  entry: { document: string; schema: string; date: string } | null;
+  lines: {
+    code: string;
+    old: OldBooksSides | null;
+    pacioli: OldBooksSides | null;
+  }[];
+}
+export interface OldBooksAccountCauses {
+  code: string;
+  explained: OldBooksSides;
+  /** What the old journal has more than the old trial balance. */
+  rest: OldBooksSides;
+}
+export interface OldBooksCauses {
+  vouchers: number;
+  ofOtherDays: number;
+  sameFigures: number;
+  unreadableRows: { row: number; message: string }[];
+  found: OldBooksCause[];
+  more: number;
+  accounts: OldBooksAccountCauses[];
+  skippedNumbers: {
+    certainty: 'possible';
+    numbers: string[];
+    more: number;
+  } | null;
+}
 type Part = 'opening' | 'period' | 'closing';
 export type OldFileProblem =
   | { kind: 'unreadable'; row: number; code: string }
@@ -96,6 +146,9 @@ export interface OldBooksOpening extends OldBooksCommon {
 export interface OldBooksPeriod extends OldBooksCommon {
   kind: 'period';
   fromDate: string;
+  /** The old journal given with it; null: none was. */
+  journalFile: { name: string; sha256: string; isKept: boolean } | null;
+  causes: OldBooksCauses | null;
   differences: OldBooksPeriodLine[];
   rounded: OldBooksPeriodLine[];
   balancesAgree: boolean;
@@ -206,6 +259,88 @@ export function problemWords(
       : 'oldBooks.problem.moreDebit',
     { part, amount: by }
   );
+}
+
+/** Of an entry: what it is, and what differs, as facts of both books. */
+export function causeWords(
+  x: OldBooksCause,
+  t: Words,
+  day: (iso: string) => string
+): { title: string; what: string } {
+  const v = x.voucher;
+  const title = v
+    ? t(v.no ? 'oldBooks.cause.voucher' : 'oldBooks.cause.rows', {
+        no: v.no,
+        rows: v.rows.join(', '),
+        day: day(v.date),
+      })
+    : t('oldBooks.cause.voucher', {
+        no: x.entry!.document,
+        day: day(x.entry!.date),
+      });
+  if (x.kind === 'notPosted' && v)
+    return { title, what: t(`oldBooks.cause.${v.state}`) };
+  if (x.kind === 'sameChange')
+    return {
+      title,
+      what: t(
+        v ? 'oldBooks.cause.changeInOld' : 'oldBooks.cause.changeInPacioli'
+      ),
+    };
+  const has = (side: 'old' | 'pacioli') =>
+    x.lines
+      .filter((l) => {
+        const [a, b] = [l.old, l.pacioli];
+        return (
+          l[side] && !(a && b && a.debit === b.debit && a.credit === b.credit)
+        );
+      })
+      .map((l) => l.code)
+      .join(', ');
+  return {
+    title,
+    what: t(`oldBooks.cause.${x.kind}`, {
+      posted: has('pacioli'),
+      old: has('old'),
+      day: x.entry ? day(x.entry.date) : '',
+    }),
+  };
+}
+
+const isZero = (n: string) => !/[1-9]/.test(n);
+/** "70 Dr", "70 Dr, 20 Cr"; an account that isn't in it: so. */
+export function sidesWords(
+  s: OldBooksSides | null,
+  t: Words,
+  amount: (n: string) => string
+): string {
+  if (!s) return t('oldBooks.notThere');
+  const out = [
+    ...(isZero(s.debit) ? [] : [`${amount(s.debit)} ${t('side.dr')}`]),
+    ...(isZero(s.credit) ? [] : [`${amount(s.credit)} ${t('side.cr')}`]),
+  ];
+  return out.join(', ') || amount('0');
+}
+
+/** How the old journal and the old trial balance differ on one account. */
+export function restWords(
+  { code, rest }: OldBooksAccountCauses,
+  t: Words,
+  amount: (n: string) => string
+): string {
+  return (['debit', 'credit'] as const)
+    .filter((side) => !isZero(rest[side]))
+    .map((side) =>
+      t(
+        rest[side].startsWith('-') ? 'oldBooks.restLess' : 'oldBooks.restMore',
+        {
+          code,
+          side: t(`oldBooks.figure.${side}`),
+          amount: amount(absolute(rest[side])),
+        }
+      )
+    )
+    .join(' ');
 }
 
 const REFUSED = [

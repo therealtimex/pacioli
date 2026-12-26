@@ -9,9 +9,11 @@ import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { companyDecimals } from '../tools/imports';
 import { OpeningBooks, chartOf, openingBooks } from './books';
+import { Causes, Sides, findCauses } from './causes';
 import { Line, Move, compareOpening } from './compareOpening';
 import { MEASURES, PeriodLine, Together, comparePeriod } from './comparePeriod';
 import { FileProblem, OldFile, readOldFile } from './file';
+import { OldJournal, readOldJournal } from './journal';
 import { PeriodBooks, periodBooks } from './periodBooks';
 
 export interface ForeignGiven {
@@ -27,6 +29,8 @@ export interface Given {
   headingConfirmed: boolean;
   /** A period's first day; without it, the balances with which books open. */
   from?: string;
+  /** The old journal that came with it, kept as its own file. */
+  journal?: { fileName: string; sha256: string };
   /** Who gave the file, and the comparison with which it came. */
   by: string;
   first: string;
@@ -124,6 +128,53 @@ const lineOut = (l: Line) => ({
   /** The nearest account above it that agrees as a whole. */
   agreesWithin: l.within,
 });
+const sidesOut = (x: Sides) => ({
+  debit: money(x.debit),
+  credit: money(x.credit),
+});
+/** Of a long list, the largest: the rest is counted. */
+const TOLD = 200;
+const causesOut = (
+  journal: OldJournal,
+  { causes, accounts, gaps, sameFigures }: Causes
+) => {
+  const isLeft = accounts.some(({ rest }) => rest.debit || rest.credit);
+  return {
+    vouchers: journal.vouchers.length,
+    /** Vouchers of other days in the file: not compared. */
+    ofOtherDays: journal.outside.length,
+    /** Not made by an import, but posted with the same day and figures. */
+    sameFigures,
+    unreadableRows: journal.unreadable.slice(0, TOLD),
+    found: causes.slice(0, TOLD).map((x) => ({
+      kind: x.kind,
+      /** A fact about the entry; it doesn't say which book is right. */
+      certainty: 'shown' as const,
+      voucher: x.voucher,
+      entry: x.entry,
+      lines: x.lines.map((l) => ({
+        code: l.code,
+        old: l.old && sidesOut(l.old),
+        pacioli: l.pacioli && sidesOut(l.pacioli),
+      })),
+    })),
+    more: Math.max(causes.length - TOLD, 0),
+    /** By account: what `found` explains, and what the two old files leave. */
+    accounts: accounts.map((a) => ({
+      code: a.code,
+      explained: sidesOut(a.explained),
+      rest: sidesOut(a.rest),
+    })),
+    /** Only while something is left: a voucher may be missing in the journal. */
+    skippedNumbers: isLeft
+      ? {
+          certainty: 'possible' as const,
+          numbers: gaps.slice(0, TOLD),
+          more: Math.max(gaps.length - TOLD, 0),
+        }
+      : null,
+  };
+};
 const periodLineOut = (l: PeriodLine) => ({
   code: l.code,
   name: l.name,
@@ -315,7 +366,9 @@ export async function periodResult(
   from: string,
   to: string,
   content: string,
-  given: Given
+  given: Given,
+  /** The old journal: what differs is then told voucher by voucher. */
+  journal?: string
 ) {
   const file = readOldFile(content, await chartOf(fyo), given.delimiter);
   checkFile(file, [from, to], given);
@@ -329,6 +382,33 @@ export async function periodResult(
     isStart: books.isStart,
     decimals: companyDecimals(fyo),
   });
+  const old =
+    journal === undefined
+      ? null
+      : await readOldJournal(fyo, journal, given.delimiter, from, to);
+  if (old && !old.vouchers.length)
+    throw refuse(
+      'NO_VOUCHERS',
+      `The journal has no voucher from ${from} to ${to}${
+        old.outside.length ? `, but ${old.outside.length} of other days` : ''
+      }. Give the journal of this period, in the layout that import_journal reads.`
+    );
+  const causes =
+    old &&
+    findCauses({
+      vouchers: old.vouchers,
+      entries: books.posted,
+      elsewhere: old.elsewhere,
+      old: c.turnover,
+      codeOf: c.codeOf,
+      otherNumbers: old.outside,
+      changes: [
+        ...c.together.map((g) => g.inOld),
+        ...(c.yearResult === null
+          ? []
+          : [[{ from: '4212', to: '4211', amount: c.yearResult }]]),
+      ],
+    });
   // The balances at its end, as those with which the next day opens.
   const foreign = foreignOf(
     await openingBooks(fyo, dayAt(to, 1)),
@@ -360,6 +440,7 @@ export async function periodResult(
       ...entriesOut(books),
       /** Documents of these days that aren't posted: not compared. */
       draftDocuments: books.drafts,
+      causes: old && causes && causesOut(old, causes),
       foreign,
     },
   };

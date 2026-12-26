@@ -210,9 +210,104 @@ export const OLD_BOOKS_PERIOD: OldBooksPeriod = {
   openingDrafts: [],
   postedBefore: null,
   comparedTogether: [],
+  journalFile: null,
+  causes: null,
   lastYearsResultMoved: null,
   closedOnlyInOldBooks: false,
   movedTwice: [],
   draftDocuments: { count: 2, names: ['JV-1004', 'JV-1009'] },
   foreign: { compared: [], notCompared: [] },
+};
+
+const sides = (debit: string, credit: string) => ({ debit, credit });
+/** The same month with the old journal: a cause of each kind, and a rest. */
+export const OLD_BOOKS_CAUSES: OldBooksPeriod = {
+  ...OLD_BOOKS_PERIOD,
+  comparison: 'OBC-a4c4d5e6f708192a3b4d',
+  journalFile: {
+    name: 'NKC 01-2027.csv',
+    sha256: 'made-up-hash-of-the-old-journal',
+    isKept: true,
+  },
+  causes: {
+    vouchers: 38,
+    ofOtherDays: 12,
+    sameFigures: 4,
+    unreadableRows: [{ row: 41, message: 'no account' }],
+    found: [
+      {
+        kind: 'notPosted',
+        certainty: 'shown',
+        voucher: {
+          no: 'PC-014',
+          date: '2027-01-14',
+          description: 'Tiền thuê văn phòng tháng 1',
+          rows: [27, 28],
+          refusal: null,
+          state: 'draft',
+          document: 'JV-1004',
+        },
+        entry: null,
+        lines: [
+          { code: '1111', old: sides('0.00', '9000000.00'), pacioli: null },
+          { code: '6422', old: sides('9000000.00', '0.00'), pacioli: null },
+        ],
+      },
+      {
+        kind: 'otherAccount',
+        certainty: 'shown',
+        voucher: {
+          no: 'PC-016',
+          date: '2027-01-16',
+          description: 'Văn phòng phẩm',
+          rows: [31, 32],
+          refusal: null,
+          state: 'posted',
+          document: 'JV-1006',
+        },
+        entry: {
+          document: 'JV-1006',
+          schema: 'JournalEntry',
+          date: '2027-01-16',
+        },
+        lines: [
+          { code: '1111', old: sides('0.00', '700000.00'), pacioli: null },
+          { code: '1121', old: null, pacioli: sides('0.00', '700000.00') },
+          {
+            code: '6422',
+            old: sides('700000.00', '0.00'),
+            pacioli: sides('700000.00', '0.00'),
+          },
+        ],
+      },
+      {
+        kind: 'onlyInPacioli',
+        certainty: 'shown',
+        voucher: null,
+        entry: {
+          document: 'PINV-1003',
+          schema: 'PurchaseInvoice',
+          date: '2027-01-20',
+        },
+        lines: [
+          { code: '331', old: null, pacioli: sides('0.00', '550000.00') },
+          { code: '6422', old: null, pacioli: sides('550000.00', '0.00') },
+        ],
+      },
+    ],
+    more: 0,
+    accounts: [
+      {
+        code: '1111',
+        explained: sides('0.00', '-9700000.00'),
+        rest: sides('0.00', '-2300000.00'),
+      },
+      {
+        code: '331',
+        explained: sides('0.00', '550000.00'),
+        rest: sides('0.00', '0.00'),
+      },
+    ],
+    skippedNumbers: { certainty: 'possible', numbers: ['PC-015'], more: 0 },
+  },
 };

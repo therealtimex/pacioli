@@ -28,6 +28,7 @@ import { reportState } from '../lib/reportPage';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import OldBooksCauses from './OldBooksCauses.vue';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
@@ -121,7 +122,8 @@ const summary = computed(() => {
     compared: zonedDay(x.comparedAt),
   };
   if (x.kind === 'opening') return t(`oldBooks.summary.${x.outcome}`, words);
-  return t(`oldBooks.summaryPeriod.${x.outcome}`, {
+  const isExplained = x.outcome === 'DOES_NOT_MATCH' && x.causes;
+  return t(`oldBooks.summaryPeriod.${isExplained ? 'WITH_JOURNAL' : x.outcome}`, {
     ...words,
     from: day(x.fromDate),
   });
@@ -489,6 +491,19 @@ const shown = (m: Measure | null, n: string | null) =>
                   {{ t('oldBooks.more', { n: lines.length - SHOWN }) }}
                 </p>
               </div>
+              <OldBooksCauses
+                v-if="c.kind === 'period' && c.causes && c.journalFile"
+                :causes="c.causes"
+                :file="c.journalFile.name"
+              />
+              <p
+                v-else-if="
+                  c.kind === 'period' && c.outcome === 'DOES_NOT_MATCH'
+                "
+                data-test="old-books-give-journal"
+              >
+                {{ t('oldBooks.giveJournal') }}
+              </p>
               <ul
                 v-if="notes.length"
                 class="list-disc pl-5"
@@ -530,6 +545,31 @@ const shown = (m: Measure | null, n: string | null) =>
                 <p>{{ t('oldBooks.givenBy', { who: c.file.givenBy }) }}</p>
                 <p class="break-all">
                   {{ t('oldBooks.fingerprint', { sha: c.file.sha256 }) }}
+                </p>
+                <p
+                  v-if="c.kind === 'period' && c.journalFile"
+                  class="break-all"
+                  data-test="old-books-journal-file"
+                >
+                  {{
+                    t('oldBooks.journalFile', {
+                      file: c.journalFile.name,
+                      sha: c.journalFile.sha256,
+                    })
+                  }}
+                </p>
+                <p
+                  v-if="
+                    c.kind === 'period' &&
+                    c.journalFile &&
+                    !c.journalFile.isKept
+                  "
+                >
+                  {{
+                    t('oldBooks.refused.FILE_MISSING', {
+                      file: c.journalFile.name,
+                    })
+                  }}
                 </p>
                 <p v-if="!c.file.isKept">
                   {{

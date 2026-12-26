@@ -2602,6 +2602,64 @@ export default language({
       'Import przeniósł już {amount} z {from} na {to}. W tym okresie ten sam zapis jest w obu księgach, więc Pacioli ma go dwa razy.',
     'oldBooks.note.apartAtEnd':
       'Na końcu {amount} jest w Pacioli na {to}, a w starych księgach na {from}. Sprawdź, czy należy to do kwoty przeniesionej na początku.',
+    'oldBooks.summaryPeriod.WITH_JOURNAL':
+      'Konta nie zgadzają się jeszcze z plikiem {file} za okres od {from} do {day}, porównanie z {compared}. Zapisy, które się różnią, są poniżej; omów każdy z księgowym.',
+    'oldBooks.giveJournal':
+      'Aby zobaczyć, które zapisy się różnią, przekaż agentowi także stary dziennik z tych dni.',
+    'oldBooks.causes':
+      'Zapisy, które się różnią',
+    'oldBooks.causesOf':
+      'Dowody w starym dzienniku {file} w tym okresie: {n}. Każdy porównano z Pacioli. Widać, co jest w której księdze, a nie która ma rację.',
+    'oldBooks.causesNone':
+      'Dowody w starym dzienniku {file} w tym okresie: {n}. Pacioli ma każdy z nich tak samo i nic poza nimi.',
+    'oldBooks.col.entry':
+      'Zapis',
+    'oldBooks.col.journal':
+      'Stary dziennik',
+    'oldBooks.cause.voucher':
+      '{no}, {day}',
+    'oldBooks.cause.rows':
+      'Wiersze {rows}, {day}',
+    'oldBooks.cause.draft':
+      'W Pacioli to nadal szkic',
+    'oldBooks.cause.cancelled':
+      'Anulowany w Pacioli',
+    'oldBooks.cause.gone':
+      'Szkic usunięto w Pacioli',
+    'oldBooks.cause.notImported':
+      'Nie wczytano go do Pacioli',
+    'oldBooks.cause.otherPeriod':
+      'W Pacioli zaksięgowany {day}, poza tym okresem',
+    'oldBooks.cause.otherAccount':
+      'Zaksięgowany na {posted}; stary dziennik ma {old}',
+    'oldBooks.cause.otherAmount':
+      'Zaksięgowany z innymi kwotami',
+    'oldBooks.cause.onlyInPacioli':
+      'Zaksięgowany w Pacioli, nie pochodzi z tego dziennika',
+    'oldBooks.cause.changeInOld':
+      'Tylko przenosi saldo na inne konto. W Pacioli już tam jest',
+    'oldBooks.cause.changeInPacioli':
+      'Tylko przenosi saldo na inne konto. W starych księgach już tam jest',
+    'oldBooks.sameFigures':
+      'Dowody, których nie wczytano, ale które są w Pacioli z tą samą datą, kontami i kwotami, np. faktury: {n}. Nie ma ich na liście.',
+    'oldBooks.rest':
+      'Obroty, których nie wyjaśnia żaden zapis',
+    'oldBooks.restNone':
+      'Brak. Stary dziennik i stare zestawienie mają te same obroty.',
+    'oldBooks.restWhy':
+      'Tu stary dziennik i stare zestawienie różnią się między sobą, więc przyczyna nie jest znana:',
+    'oldBooks.restLess':
+      '{code}, {side}: dziennik ma o {amount} mniej.',
+    'oldBooks.restMore':
+      '{code}, {side}: dziennik ma o {amount} więcej.',
+    'oldBooks.skipped':
+      'Dziennik pomija te numery, więc w pliku może brakować dowodu: {numbers}',
+    'oldBooks.journalRows':
+      'Wiersze dziennika, których nie dało się odczytać: {rows}',
+    'oldBooks.otherDays':
+      'Dowody z innych dni w dzienniku, nieporównane: {n}',
+    'oldBooks.journalFile':
+      'Stary dziennik: {file}. Odcisk (SHA-256): {sha}',
     'oldBooks.notProven.oldBooksPeriod':
       'Czy stare księgi były poprawne i czy plik to ich ostatni stan: eksportuj go po ostatnim zapisie okresu',
     'oldBooks.notProven.twoMistakes':

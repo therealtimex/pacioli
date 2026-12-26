@@ -38,6 +38,7 @@ export async function keepComparison(
     day,
     fileName,
     content,
+    journal,
     given,
     by,
     callKey,
@@ -45,7 +46,9 @@ export async function keepComparison(
     day: string;
     fileName: string;
     content: string;
-    given: Omit<Given, 'by' | 'first'> & Partial<Given>;
+    /** The old journal of a period, for the causes. */
+    journal?: { fileName: string; content: string };
+    given: Omit<Given, 'by' | 'first' | 'journal'> & Partial<Given>;
     by: string;
     callKey: string;
   }
@@ -57,14 +60,26 @@ export async function keepComparison(
   // A call that was cut short after this was kept.
   if (await fyo.db.exists(OLD_BOOKS_COMPARISON, id)) return id;
   const name = checkFileName(fileName);
+  const journalName = journal && checkFileName(journal.fileName);
+  const journalBytes = journal && Buffer.from(journal.content, 'utf8');
   const all: Given = { by, first: id, ...given };
   const { outcome, result } =
     all.from === undefined
       ? await openingResult(fyo, day, content, all)
-      : await periodResult(fyo, all.from, day, content, all);
+      : await periodResult(fyo, all.from, day, content, all, journal?.content);
   const stamp = await stampOf(fyo, day);
   const bytes = Buffer.from(content, 'utf8');
   const sha256 = storeBytes(fyo, bytes);
+  const files = [{ fileName: name, bytes: bytes.length, sha256 }];
+  if (journalName && journalBytes) {
+    const itsSha = storeBytes(fyo, journalBytes);
+    all.journal = { fileName: journalName, sha256: itsSha };
+    files.push({
+      fileName: journalName,
+      bytes: journalBytes.length,
+      sha256: itsSha,
+    });
+  }
   await withDbTransaction(fyo, async () => {
     const doc = fyo.doc.getNewDoc(
       OLD_BOOKS_COMPARISON,
@@ -83,12 +98,8 @@ export async function keepComparison(
       } as DocValueMap,
       false
     );
-    await doc.append(SOURCE_TABLE, {
-      fileName: name,
-      mediaType: 'text/csv',
-      bytes: bytes.length,
-      sha256,
-    });
+    for (const f of files)
+      await doc.append(SOURCE_TABLE, { ...f, mediaType: 'text/csv' });
     await doc.sync();
   });
   return id;
@@ -118,17 +129,29 @@ export async function compareAgain(
   }: { comparison: string; by: string; callKey: string }
 ): Promise<string> {
   const row = await rowOf(fyo, comparison);
-  const bytes = readBytes(fyo, row.fingerprint);
-  if (!bytes)
-    throw refuse(
-      'FILE_MISSING',
-      `The file ${row.fileName} isn’t in the company’s folder any more, or was changed there. Give it again.`
-    );
+  const given = JSON.parse(row.given) as Given;
+  const read = (fileName: string, sha256: string) => {
+    const bytes = readBytes(fyo, sha256);
+    if (!bytes)
+      throw refuse(
+        'FILE_MISSING',
+        `The file ${fileName} isn’t in the company’s folder any more, or was changed there. Give it again.`
+      );
+    return bytes.toString('utf8');
+  };
   return await keepComparison(fyo, {
     day: row.day.slice(0, 10),
     fileName: row.fileName,
-    content: bytes.toString('utf8'),
-    given: JSON.parse(row.given) as Given,
+    content: read(row.fileName, row.fingerprint),
+    ...(given.journal
+      ? {
+          journal: {
+            fileName: given.journal.fileName,
+            content: read(given.journal.fileName, given.journal.sha256),
+          },
+        }
+      : {}),
+    given,
     by,
     callKey,
   });
@@ -196,6 +219,14 @@ export async function getComparison(fyo: Fyo, name: string) {
       headingConfirmed: given.headingConfirmed,
       isKept: isStored(fyo, row.fingerprint),
     },
+    /** The old journal given with it, for `causes`. */
+    journalFile: given.journal
+      ? {
+          name: given.journal.fileName,
+          sha256: given.journal.sha256,
+          isKept: isStored(fyo, given.journal.sha256),
+        }
+      : null,
     notProven: notProvenOf(kind),
   };
   return kind === 'opening'
