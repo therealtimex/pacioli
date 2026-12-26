@@ -292,6 +292,14 @@ test('the approval says where the difference goes', async (t) => {
   const [row] = ledger.entries.filter((e: Any) => e.quantity === 0);
   t.equal(row.what, 'averageInStock', 'the stock ledger names its entry');
   t.equal(ledger.entries.at(-1).balanceValue, '100000.00');
+  t.deepEqual(
+    ledger.entries.slice(-2).map((e: Any) => [e.quantity, e.balanceValue]),
+    [
+      [0, '580000.00'],
+      [-4, '100000.00'],
+    ],
+    'what it adds comes before the units go, so the value never falls below 0'
+  );
   t.end();
 });
 
@@ -336,6 +344,31 @@ test('the note in a batch, and beside a discount', async (t) => {
     ],
     'cheaper in the books: what the supplier credits is all that posts'
   );
+  // The second starts from what the first leaves: 1 at 100, not at 70.
+  const twice = await c.g.item();
+  const from = await c.came([[twice, 10, 120]], '2026-11-01');
+  await c.came([[twice, 10, 100]], '2026-11-02');
+  await c.came([[twice, 15, 200]], '2026-11-05', S);
+  const parts = [];
+  for (const quantity of [4, 1])
+    parts.push(
+      (await c.back(from, [{ item: twice, quantity }], { date: '2026-11-10' }))
+        .name
+    );
+  const { batch: both } = await c.g.write('request_batch_approval', {
+    documents: parts.map((name) => ({ schemaName: P, name })),
+  });
+  const seen = (await describeBatch(c.fyo, (await getBatch(c.fyo, both.id))!, {
+    items: true,
+    checkCurrent: true,
+    costsNothing: true,
+  })) as Any;
+  t.deepEqual(
+    seen.items.map((i: Any) => i.averageRest?.map((r: Any) => r.diff)),
+    [['-30000.00'], ['-20000.00']],
+    'two returns of the same goods in a batch, one after the other'
+  );
+
   const other = await c.g.item();
   await c.came([[other, 10, 120]], '2026-11-01');
   const low = await c.came([[other, 10, 100]], '2026-11-02');
