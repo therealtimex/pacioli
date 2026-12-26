@@ -497,7 +497,7 @@ test('310 people: limits and the switch', async (t) => {
   t.equal((await view()).stopped, 'switchedOff', 'the note is enough');
   t.equal((await ask('limits', await limits({ perDay: 4 }))).status, 200);
   t.equal((await view()).stopped, 'switchedOff', 'still so after new limits');
-  t.equal((await ask('start', await limits())).status, 200);
+  t.equal((await ask('start', await limits({ perDay: 5 }))).status, 200);
   t.equal((await view()).stopped, null, 'only the owner’s start ends it');
 });
 

@@ -1,4 +1,5 @@
 /** Issue 310: made-up people the agent may ask, for the gallery. */
+import { FIELDS_OF } from '../../../agent-tools/asking/message';
 import type {
   AskingView,
   AskPerson,
@@ -53,12 +54,12 @@ export const ENTERED: EnteredPerson = {
   mark: 'sample',
   example:
     'Xin chào Lan (sample),\n\nĐây là trợ lý kế toán tự động của Sample Company. Chúng tôi muốn hỏi về:\n\nHóa đơn của bạn ABC-123 ngày 12/12/2026, 1.250.000 VND, số của chúng tôi: PINV-0000\nKhoản này là gì?\n\nVui lòng trả lời ngay trong cuộc trò chuyện này.\n\nTin nhắn số 1',
-  fields: ['personName', 'companyName', 'amount', 'sentence', 'messageNumber'],
+  fields: FIELDS_OF.party,
 };
 export const ENTERED_COMPANY: EnteredPerson = {
   entered: { ...COMPANY_PERSON, state: 'entered', approvedAt: null },
   mark: 'sample',
   example:
     'Hello Hung (sample),\n\nThis is the automated bookkeeping assistant of Sample Company. We have a question about:\n\n1,250,000 VND paid out on 12 December 2026, our account ending in 1234\nWhat was this for?\n\nPlease answer in this conversation.\n\nMessage 1',
-  fields: ['personName', 'lineDate', 'lineAmount', 'direction', 'accountEnd'],
+  fields: FIELDS_OF.company,
 };

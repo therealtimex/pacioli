@@ -397,7 +397,7 @@ const goOn = () =>
                 {{
                   view.limits.daysOff.length
                     ? t('asking.limits.off', {
-                        days: view.limits.daysOff.map(day).join(', '),
+                        days: view.limits.daysOff.map((d) => day(d)).join(', '),
                       })
                     : t('asking.limits.noneOff')
                 }}
