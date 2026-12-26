@@ -37,7 +37,7 @@ interface AccountRow {
   accountNumber: string | null;
   parentAccount: string | null;
 }
-const accountsOf = async (fyo: Fyo) =>
+export const accountsOf = async (fyo: Fyo) =>
   (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountNumber', 'parentAccount'],
   })) as unknown as AccountRow[];
@@ -59,7 +59,55 @@ export async function chartOf(fyo: Fyo): Promise<Map<string, string | null>> {
   );
 }
 
-const dayOf = (date: unknown) => String(date).slice(0, 10);
+export const dayOf = (date: unknown) => String(date).slice(0, 10);
+
+/** Amounts by account's name, in the chart: each with all below it. */
+export function treeOf(accounts: AccountRow[], own: Map<string, Units>) {
+  const byName = new Map(accounts.map((a) => [a.name, a]));
+  // The chart's roots have neither a number nor rows: they aren't accounts.
+  const labelOf = (a: AccountRow) =>
+    codeOf(a) ?? (own.has(a.name) ? a.name : null);
+  const up = (a: AccountRow): AccountRow | null => {
+    const seen = new Set([a.name]);
+    for (
+      let p = byName.get(a.parentAccount ?? '');
+      p && !seen.has(p.name);
+      p = byName.get(p.parentAccount ?? '')
+    ) {
+      if (labelOf(p)) return p;
+      seen.add(p.name);
+    }
+    return null;
+  };
+  const balances = new Map<string, Balance>();
+  for (const a of accounts) {
+    const code = labelOf(a);
+    if (!code || balances.has(code)) continue;
+    const parent = up(a);
+    balances.set(code, {
+      code,
+      name: a.name,
+      parent: parent && labelOf(parent),
+      net: ZERO,
+    });
+  }
+  for (const [name, n] of own) {
+    const met = new Set<string>();
+    for (
+      let a: AccountRow | null = byName.get(name) ?? null;
+      a && !met.has(a.name);
+      a = up(a)
+    ) {
+      met.add(a.name);
+      balances.get(labelOf(a)!)!.net += n;
+    }
+  }
+  const label = (name: string) => {
+    const a = byName.get(name);
+    return a ? labelOf(a) : null;
+  };
+  return { balances: [...balances.values()], label };
+}
 
 /**
  * The balances with which the books open on `day`: all that is dated before
@@ -113,56 +161,17 @@ export async function openingBooks(
     inForeign.set(r.account, (inForeign.get(r.account) ?? ZERO) + f);
   }
 
-  const accounts = await accountsOf(fyo);
-  const byName = new Map(accounts.map((a) => [a.name, a]));
-  // The chart's roots have neither a number nor rows: they aren't accounts.
-  const label = (a: AccountRow) =>
-    codeOf(a) ?? (own.has(a.name) ? a.name : null);
-  const up = (a: AccountRow): AccountRow | null => {
-    const seen = new Set([a.name]);
-    for (
-      let p = byName.get(a.parentAccount ?? '');
-      p && !seen.has(p.name);
-      p = byName.get(p.parentAccount ?? '')
-    ) {
-      if (label(p)) return p;
-      seen.add(p.name);
-    }
-    return null;
-  };
-  const balances = new Map<string, Balance>();
-  for (const a of accounts) {
-    const code = label(a);
-    if (!code || balances.has(code)) continue;
-    const parent = up(a);
-    balances.set(code, {
-      code,
-      name: a.name,
-      parent: parent && label(parent),
-      net: ZERO,
-    });
-  }
-  for (const [name, n] of own) {
-    const met = new Set<string>();
-    for (
-      let a: AccountRow | null = byName.get(name) ?? null;
-      a && !met.has(a.name);
-      a = up(a)
-    ) {
-      met.add(a.name);
-      balances.get(label(a)!)!.net += n;
-    }
-  }
+  const { balances, label } = treeOf(await accountsOf(fyo), own);
   const foreign: ForeignBalance[] = [];
   for (const [name, currency] of await loadForeignAccounts(fyo)) {
     const n = inForeign.get(name) ?? ZERO;
     if (n !== ZERO || (own.get(name) ?? ZERO) !== ZERO)
-      foreign.push({ code: label(byName.get(name)!)!, currency, foreign: n });
+      foreign.push({ code: label(name)!, currency, foreign: n });
   }
   return {
     entries,
     foreign,
-    balances: [...balances.values()],
+    balances,
     ...(await movesOf(fyo, opens)),
     before: before.rows ? before : null,
   };
@@ -190,7 +199,7 @@ interface Tt132Answer {
 }
 
 /** What the imports of these entries put under another code, as they said. */
-async function movesOf(fyo: Fyo, entries: Set<string>) {
+export async function movesOf(fyo: Fyo, entries: Set<string>) {
   const signed = (amount: string, side: string) =>
     (side === 'debit' ? 1n : -1n) * (parseUnits(amount) ?? ZERO);
   const moves: Move[] = [];

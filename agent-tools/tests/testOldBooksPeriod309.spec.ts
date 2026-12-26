@@ -1,9 +1,17 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
 /**
  * Issue 309, second step: a period of the old books beside the same days in
- * Pacioli, from figures alone. Made-up amounts (shared rule 9).
+ * Pacioli, from figures alone and from imported books. Made-up amounts and
+ * companies (shared rule 9).
  */
+import type { Fyo } from 'fyo';
+import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
 import { ZERO, formatUnits, parseUnits } from '../decimal';
+import { invokeAgentTool } from '../invoke';
+import { chartOf } from '../oldBooks/books';
 import type { Move } from '../oldBooks/compareOpening';
 import {
   MEASURES,
@@ -13,6 +21,7 @@ import {
   comparePeriod,
 } from '../oldBooks/comparePeriod';
 import { readOldFile } from '../oldBooks/file';
+import { periodBooks } from '../oldBooks/periodBooks';
 
 const u = (n: number | string) => parseUnits(String(n))!;
 const PARENTS: Record<string, string> = {
@@ -301,5 +310,209 @@ test('309 period: both sides on one account, 0xx, and swapped columns', (t) => {
   ) as Sheet;
   t.ok(compare(EVEN, swapped).isReversed);
   t.notOk(compare(EVEN, { ...swapped, 1121: [0, 1, 0] }).isReversed);
+  t.end();
+});
+
+/* ---------------------------------------------- from imported books */
+
+const DAY = '2027-01-01';
+const opened: Fyo[] = [];
+let seq = 0;
+
+async function company() {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: 'Kỳ Cũ Mẫu (synthetic)',
+    country: 'Vietnam',
+    organizationType: 'tt133',
+    fiscalYearStart: DAY,
+    fiscalYearEnd: '2027-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  return fyo;
+}
+const write = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: `old-period-${++seq}`,
+      agentId: 'old-period',
+      reason: 'test',
+      ...input,
+    })
+  ).result as any;
+const entryOf = async (fyo: Fyo, name: string) =>
+  await fyo.doc.getDoc('JournalEntry', name);
+const post = async (fyo: Fyo, name: string) =>
+  await (await entryOf(fyo, name)).submit();
+
+/** Each line twice, once from each side, as the old software prints it. */
+const journal = (vouchers: [string, string, string, string, string][]) =>
+  vouchers
+    .flatMap(([day, no, debit, credit, amount]) => {
+      const head = [day, no, day, '', `Chứng từ ${no}`, 'v', '', ''];
+      return [
+        [...head, debit, credit, amount, ''].join(','),
+        [...head, credit, debit, '', amount].join(','),
+      ];
+    })
+    .join('\n');
+const CLOSED = content({
+  1111: ['900.4', 0, 0],
+  4111: ['-900.4', 0, 0],
+});
+const VOUCHERS: Parameters<typeof journal>[0] = [
+  ['05/01/2027', 'PC-001', '6422', '1111', '100.4'],
+  ['20/01/2027', 'PT-001', '1111', '5111', '300'],
+  ['03/02/2027', 'PC-002', '6422', '1111', '50.3'],
+];
+const JANUARY = content({
+  1111: ['900.4', 300, '100.4'],
+  4111: ['-900.4', 0, 0],
+  5111: [0, 0, 300],
+  6422: [0, '100.4', 0],
+});
+const FEBRUARY = content({
+  1111: ['1100', 0, '50.3'],
+  4111: ['-900.4', 0, 0],
+  5111: [-300, 0, 0],
+  6422: ['100.4', '50.3', 0],
+});
+const imported = async (fyo: Fyo) => {
+  const opening = async () =>
+    await write(fyo, 'import_opening_balances', {
+      content: CLOSED,
+      date: DAY,
+    });
+  const { drafts } = await opening();
+  await opening();
+  const file = {
+    layout: 'nkc',
+    content: journal(VOUCHERS),
+  };
+  const { documents } = await write(fyo, 'import_journal', file);
+  await write(fyo, 'import_journal', file);
+  return {
+    opening: drafts[0].name as string,
+    vouchers: (documents as { name: string }[]).map((d) => d.name),
+  };
+};
+const compareBooks = async (
+  fyo: Fyo,
+  old: string,
+  from: string,
+  to: string
+) => {
+  const books = await periodBooks(fyo, from, to);
+  return comparePeriod({
+    file: readOldFile(old, await chartOf(fyo)),
+    pacioli: books.accounts,
+    moves: books.moves,
+    rounding: books.rounding,
+    isStart: books.isStart,
+    decimals: 0,
+  });
+};
+const JAN = [DAY, '2027-01-31'] as const;
+const FEB = ['2027-02-01', '2027-02-28'] as const;
+
+test('309 period: imported books, month by month', async (t) => {
+  const fyo = await company();
+  const { opening, vouchers } = await imported(fyo);
+  await post(fyo, opening);
+  await post(fyo, vouchers[1]);
+  const early = await compareBooks(fyo, JANUARY, ...JAN);
+  t.deepEqual(
+    rests(early.differences),
+    ['1111 credit -100.4 closing 100.4', '6422 debit -100.4 closing -100.4'],
+    'PC-001 isn’t posted: a draft’s rounding isn’t counted'
+  );
+  await post(fyo, vouchers[0]);
+  const jan = await compareBooks(fyo, JANUARY, ...JAN);
+  t.deepEqual(rests(jan.differences), []);
+  t.equal(jan.outcome, 'MATCHES_APART_FROM_ROUNDING');
+  t.deepEqual(
+    jan.rounded.map((l) => [
+      l.code,
+      formatUnits(l.figures.closing?.rounding ?? ZERO, 0),
+    ]),
+    [
+      ['1111', '0'],
+      ['4111', '0.4'],
+      ['6422', '-0.4'],
+    ],
+    'each once, though both files were imported twice'
+  );
+  await post(fyo, vouchers[2]);
+  t.equal(
+    (await compareBooks(fyo, JANUARY, ...JAN)).outcome,
+    'MATCHES_APART_FROM_ROUNDING',
+    'a voucher of February isn’t in January'
+  );
+  const feb = await compareBooks(fyo, FEBRUARY, ...FEB);
+  t.deepEqual(
+    rests(feb.differences),
+    [],
+    'January’s rounding is in its opening'
+  );
+  t.equal(feb.outcome, 'MATCHES_APART_FROM_ROUNDING');
+  const year = await periodBooks(fyo, DAY, '2027-12-31');
+  t.equal(
+    year.accounts.find((a) => a.code === '111')!.credit,
+    u(150),
+    'an account with all below it'
+  );
+  await (await entryOf(fyo, vouchers[1])).cancel();
+  t.deepEqual(
+    rests((await compareBooks(fyo, JANUARY, ...JAN)).differences),
+    ['1111 debit -300 closing -300', '5111 credit -300 closing 300'],
+    'cancelled: neither the entry nor what cancels it'
+  );
+  t.end();
+});
+
+test('309 period: a draft that was changed has no import’s rounding', async (t) => {
+  const fyo = await company();
+  const { opening, vouchers } = await imported(fyo);
+  await post(fyo, opening);
+  await post(fyo, vouchers[1]);
+  const doc = (await entryOf(fyo, vouchers[0])) as any;
+  for (const l of doc.accounts)
+    await l.set(l.debit.isZero() ? 'credit' : 'debit', fyo.pesa(99));
+  await doc.sync();
+  await post(fyo, vouchers[0]);
+  t.deepEqual(rests((await compareBooks(fyo, JANUARY, ...JAN)).differences), [
+    '1111 credit -1.4 closing 1.4',
+    '6422 debit -1.4 closing -1.4',
+  ]);
+  t.end();
+});
+
+test('309 period: an entry before the first day leaves the opening alone', async (t) => {
+  const fyo = await company();
+  const { opening, vouchers } = await imported(fyo);
+  await post(fyo, opening);
+  await post(fyo, vouchers[0]);
+  await post(fyo, vouchers[1]);
+  const { name } = await write(fyo, 'create_draft_journal_entry', {
+    date: '2026-12-30',
+    lines: [
+      { account: '1111', debit: '7' },
+      { account: '4111', credit: '7' },
+    ],
+  });
+  await post(fyo, name);
+  const books = await periodBooks(fyo, ...JAN);
+  t.equal(books.before?.rows, 2);
+  t.notOk(books.isStart);
+  t.deepEqual(rests((await compareBooks(fyo, JANUARY, ...JAN)).differences), [
+    '1111 opening 7 closing 7',
+    '4111 opening -7 closing -7',
+  ]);
+  t.end();
+});
+
+test('309 period: close', async (t) => {
+  for (const fyo of opened) await fyo.close();
   t.end();
 });
