@@ -3669,6 +3669,7 @@ export default language({
     'carLimit.change': 'Zmień odpowiedź',
     'carLimit.takeBack': 'Wycofaj odpowiedź',
     'carLimit.notEntered': 'Tej kwoty nie ma w tamtej deklaracji',
+    'carLimit.notEnteredOf': 'Tej kwoty nie ma w deklaracji za {period}',
     'carLimit.ownReturn': 'Przejdź do deklaracji za {period}',
     'carLimit.saved': 'Zapisano.',
     'carLimit.save': 'Zapisz',

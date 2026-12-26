@@ -2,7 +2,12 @@ import { h } from 'vue';
 import CarLimitStays from '../../src/components/CarLimitStays.vue';
 import type { CarLimitPage } from '../../src/lib/carLimit';
 import { as, SIGNED_IN, steps } from '../as';
-import { CAR_37_ENTERED, CAR_37_UNSAID, CAR_OVER } from '../sample/carLimit';
+import {
+  CAR_37_ENTERED,
+  CAR_37_TWICE,
+  CAR_37_UNSAID,
+  CAR_OVER,
+} from '../sample/carLimit';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
@@ -50,6 +55,12 @@ export default defineEntry({
       kind: 'other',
       label: 'In [37] of a filed return',
       render: stays(CAR_37_ENTERED),
+    },
+    {
+      id: 'twice',
+      kind: 'other',
+      label: 'In [37] of two returns: the latest first',
+      render: stays(CAR_37_TWICE),
     },
     {
       id: 'said',

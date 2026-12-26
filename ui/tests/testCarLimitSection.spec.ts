@@ -8,6 +8,7 @@ import test from 'tape';
 import {
   CAR_37_BEFORE,
   CAR_37_ENTERED,
+  CAR_37_TWICE,
   CAR_37_UNSAID,
   CAR_AGAIN,
   CAR_ANSWERED,
@@ -418,6 +419,14 @@ test('issue 381 ui: an amount for [37] that a filed return has', async (t) => {
   t.equal(sent.length, 0);
   await click(root, 'car-limit-unmark');
   t.deepEqual(sent[0].vatCarLimit, { ...own, enteredIn: null });
+  // In two returns: the button names the one it is about.
+  ({ root } = await show(CAR_37_TWICE));
+  t.match(
+    flat(all(root, 'car-limit-not-entered')[0]),
+    /isn’t in the return for November 2026/
+  );
+  await click(root, 'car-limit-take-back');
+  t.match(flat(all(root, 'car-limit-unmark')[0]), /November 2026/);
   ({ root } = await show(CAR_37_ENTERED));
   await click(root, 'car-limit-change');
   await type(root, 'car-limit-price', '1800000000');

@@ -158,9 +158,9 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
     1_000_000;
   // The car in the month with the credit, 50 of which 40 can't be deducted.
   const c = await company(MONTHLY);
-  await c.sell(1000, '2026-08-10');
+  await c.sell(100, '2026-08-10');
   const bill = await c.buy([[2000]], '2026-09-05');
-  await c.sell(1500, '2026-09-10');
+  await c.sell(150, '2026-09-10');
   t.equal(await tooLow(c), 50);
   const said = await c.answer(bill, [2000], { period: '2026-09', filed: null });
   t.equal(said.status, 200);
@@ -179,7 +179,7 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
   // The car in the month that owes: the credit after it is whole.
   const d = await company(MONTHLY);
   const other = await d.buy([[2000]]);
-  await d.sell(3000, '2026-08-10');
+  await d.sell(300, '2026-08-10');
   await d.buy([[500, 1, '6422']], '2026-09-03');
   t.equal(await tooLow(d), 50);
   await d.answer(other, [2000], { filed: null });

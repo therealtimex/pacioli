@@ -5,7 +5,12 @@
  * here: it isn't in that return after all, or it is and that is saved.
  */
 import { ref } from 'vue';
-import { inFiled, type CarIn37, type CarLimitBill } from '../lib/carLimit';
+import {
+  markedIn,
+  periodName,
+  type CarIn37,
+  type CarLimitBill,
+} from '../lib/carLimit';
 import { ownerAct } from '../lib/companies';
 import { amt } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -22,7 +27,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
 
-const marked = inFiled(props.bill).entered > 0n;
+const marked = markedIn(props.bill);
 const saving = ref(false);
 const error = ref('');
 
@@ -66,13 +71,19 @@ async function mark(enteredIn: string | null) {
         >{{ t('carLimit.markIn37') }}</Button
       >
       <Button
-        v-else-if="marked"
+        v-else-if="marked.length"
         type="button"
         variant="outline"
         :loading="saving"
         data-test="car-limit-unmark"
         @click="mark(null)"
-        >{{ t('carLimit.notEntered') }}</Button
+        >{{
+          marked.length > 1
+            ? t('carLimit.notEnteredOf', {
+                period: periodName(marked[0], session.lang, t),
+              })
+            : t('carLimit.notEntered')
+        }}</Button
       >
       <!-- The form's own way back. -->
       <slot />

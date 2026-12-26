@@ -144,6 +144,25 @@ export const CAR_37_ENTERED = page({
   later: LATER,
   car: with37('2026-10'),
 });
+/** Two amounts, in [37] of two returns. */
+export const CAR_37_TWICE = page({
+  ...bill,
+  ended: true,
+  later: LATER,
+  car: {
+    ...with37('2026-10'),
+    amount: '60000000.00',
+    counts: [
+      ...with37('2026-10').counts,
+      {
+        period: '2026-11',
+        line: '37',
+        amount: '20000000.00',
+        enteredIn: '2026-11',
+      },
+    ],
+  },
+});
 export const CAR_SPLIT = page({
   ...bill,
   ended: true,

@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
+  markedIn,
   periodName,
   stepOf,
   type CarLimitBill,
@@ -103,8 +104,13 @@ function words(b: CarLimitBill): string[] {
   ];
 }
 /** [37] has been filed in no return: it can be put right again. */
-const wrongReturn = (b: CarLimitBill) =>
-  !b.car?.ended && !!b.car?.counts.some((c) => c.enteredIn);
+const wrongReturn = (b: CarLimitBill) => {
+  const [last, ...others] = markedIn(b);
+  if (!last) return '';
+  return others.length
+    ? t('carLimit.notEnteredOf', { period: name(last) })
+    : t('carLimit.notEntered');
+};
 
 async function done() {
   await props.reload();
@@ -245,7 +251,7 @@ function show(bill: string, takeBack = false) {
               :loading="sending"
               data-test="car-limit-not-entered"
               @click="notEntered(b)"
-              >{{ t('carLimit.notEntered') }}</Button
+              >{{ wrongReturn(b) }}</Button
             >
           </div>
         </template>

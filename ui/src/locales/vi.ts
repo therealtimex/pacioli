@@ -3409,6 +3409,7 @@ export default language({
     'carLimit.change': 'Sửa câu trả lời',
     'carLimit.takeBack': 'Rút câu trả lời',
     'carLimit.notEntered': 'Số này không nằm trong tờ khai đó',
+    'carLimit.notEnteredOf': 'Số này không nằm trong tờ khai {period}',
     'carLimit.ownReturn': 'Đến tờ khai {period}',
     'carLimit.saved': 'Đã lưu.',
     'carLimit.save': 'Lưu',

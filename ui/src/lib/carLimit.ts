@@ -168,6 +168,23 @@ export function inFiled(b: CarLimitBill): {
   };
 }
 
+const lastMonth = (p: string) => {
+  const q = /^(\d{4})-Q([1-4])$/.exec(p);
+  return q ? `${q[1]}-${String(Number(q[2]) * 3).padStart(2, '0')}` : p;
+};
+/**
+ * The returns with a part in their [37], the latest one first: that is the one
+ * that "It isn't in that return" is about.
+ */
+export const markedIn = (b: CarLimitBill): string[] =>
+  [
+    ...new Set(
+      (b.car && !b.car.ended ? b.car.counts : []).flatMap((c) =>
+        c.enteredIn ? [c.enteredIn] : []
+      )
+    ),
+  ].sort((x, y) => lastMonth(y).localeCompare(lastMonth(x)));
+
 /** What the bill asks the owner for next; null: nothing. */
 export type CarStep = 'answer' | 'again' | 'split' | 'entered' | 'note' | null;
 

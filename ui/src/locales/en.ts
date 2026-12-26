@@ -3486,6 +3486,7 @@ export default language({
     'carLimit.change': 'Change the answer',
     'carLimit.takeBack': 'Take the answer back',
     'carLimit.notEntered': 'It isn’t in that return',
+    'carLimit.notEnteredOf': 'It isn’t in the return for {period}',
     'carLimit.ownReturn': 'Go to the return for {period}',
     'carLimit.saved': 'Saved.',
     'carLimit.save': 'Save',

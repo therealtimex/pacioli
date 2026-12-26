@@ -241,6 +241,46 @@ test('issue 381: an amount in [37] of a filed return, never marked', async (t) =
   t.equal((await third.back({ in37: null })).status, 200);
 });
 
+test('issue 381: two amounts, each in [37] of its own return', async (t) => {
+  const c = await company();
+  const bill = await c.buy([[2200]]);
+  const month = c.today.slice(0, 7);
+  const send = (more: Any) =>
+    c.send({ bill: bill.name, period: '2026-08', ...more });
+  const marks = (r: Any) =>
+    r.payload.vatCarLimitRequest.after.counts.map((x: Any) => [
+      Number(x.amount) / 1_000_000,
+      x.enteredIn,
+    ]);
+  const filed = { filed: { credit: dong(220), refund: '0' } };
+  await c.answer(bill, [2000], { filed: { credit: dong(20), refund: '0' } });
+  await send({
+    split: { here: '0', later: dong(40), laterPeriod: '2026-09' },
+  });
+  await send({ enteredIn: '2026-09' });
+  const more = await c.answer(bill, [2200], filed);
+  t.deepEqual(marks(more), [
+    [40, '2026-09'],
+    [20, null],
+  ]);
+  const october = async () => (await c.read('2026-10')).line('22');
+  const before = await october();
+  const both = await send({ enteredIn: month });
+  t.deepEqual(
+    marks(both),
+    [
+      [40, '2026-09'],
+      [20, month],
+    ],
+    'the first stays in its return'
+  );
+  t.equal(await october(), before, 'and October’s [22] with it');
+  t.deepEqual(marks(await send({ enteredIn: null })), [
+    [40, '2026-09'],
+    [20, null],
+  ]);
+});
+
 test('issue 381: what the owner can’t save', async (t) => {
   const c = await company();
   const bill = await c.buy([[2000]]);

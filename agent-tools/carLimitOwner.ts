@@ -439,6 +439,10 @@ function splitOf(
   return { ...before, counts, open: null };
 }
 
+/**
+ * Marks what has no return yet; what is marked stays where it is. If all is
+ * marked, another return, or none, is about the latest one.
+ */
 function enteredOf(
   before: CarLimitValue,
   enteredIn: string | null,
@@ -450,10 +454,17 @@ function enteredOf(
       `Nothing of ${before.bill} belongs in [37]. ${NOTHING}`
     );
   if (enteredIn) laterReturn('enteredIn', enteredIn, before.period, today);
+  const in37 = before.counts.filter((c) => c.line === '37');
+  const end = (c: CountedIn) => (c.enteredIn ? vatEnd(c.enteredIn) : '');
+  const latest = in37.map(end).sort().pop()!;
+  const isMeant = (c: CountedIn) =>
+    enteredIn && in37.some((x) => x.enteredIn === null)
+      ? c.enteredIn === null
+      : end(c) === latest;
   return {
     ...before,
     counts: before.counts.map((c) =>
-      c.line === '37' ? { ...c, enteredIn } : c
+      c.line === '37' && isMeant(c) ? { ...c, enteredIn } : c
     ),
   };
 }
