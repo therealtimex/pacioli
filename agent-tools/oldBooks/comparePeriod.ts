@@ -77,6 +77,8 @@ export interface Period {
 export interface Together extends MoveGroup {
   /** The old books made these moves themselves in the period: left out. */
   inOld: { from: string; to: string; amount: Units }[];
+  /** At the end it is on `to` here and still on `from` in the old books. */
+  atEnd: { from: string; to: string; amount: Units }[];
 }
 
 const sum = (a: Units | undefined, b: Units) => (a ?? ZERO) + b;
@@ -115,13 +117,21 @@ export function comparePeriod({
   };
   // An import's change of codes was right on its day. Later the old books may
   // have made it too, or the amount may be gone: so each group first as the
-  // file has it, then as the import moved it, and otherwise together.
+  // file has it. Only while the old books have something on an old code that
+  // Pacioli hasn't: as the import moved it, and otherwise together.
   const asFiled = figuresOf(base, []);
   const isRight = (f: Figures, g: MoveGroup) =>
     g.codes.every((c) =>
       MEASURES.every((m) => f.sides[m].line(c).rest === ZERO)
     );
-  const changed = groups.filter((g) => !isRight(asFiled, g));
+  const isStillOld = (m: Move) =>
+    stillToMove(m, asFiled) !== ZERO ||
+    (m.amount === null &&
+      !isUsed(here.get(m.from)) &&
+      Boolean(asFiled.old.debit.get(m.from) || asFiled.old.credit.get(m.from)));
+  const changed = groups.filter(
+    (g) => !isRight(asFiled, g) && g.moves.some(isStillOld)
+  );
   const figures = figuresOf(
     base,
     changed.flatMap((g) => g.moves)
@@ -129,7 +139,13 @@ export function comparePeriod({
   const { sides, old, codes } = figures;
   const joined = changed
     .filter((g) => !isRight(figures, g))
-    .map((g): Together => ({ ...g, inOld: movedInOld(g, asFiled) }))
+    .map(
+      (g): Together => ({
+        ...g,
+        inOld: movedInOld(g, asFiled),
+        atEnd: apartAtEnd(g, asFiled),
+      })
+    )
     // A whole code that Pacioli never used: its figures are on the new one.
     .filter(
       (g) =>
@@ -389,6 +405,37 @@ function figuresOf(
   return { old, codes, sides };
 }
 
+/**
+ * What the old books still have on the old code at the start of the period and
+ * Pacioli doesn't, up to what the import moved (finance-architect). Without it
+ * a missing entry between the two codes would pass for the import's change.
+ */
+function stillToMove({ from, amount: part }: Move, f: Figures): Units {
+  const amount = part ?? f.old.opening.get(from) ?? ZERO;
+  return commonOf(amount, -f.sides.opening.line(from).rest);
+}
+/** The smaller of two amounts on the same side; on different ones nothing. */
+const commonOf = (a: Units, b: Units): Units =>
+  a === ZERO || b === ZERO || a < ZERO !== b < ZERO
+    ? ZERO
+    : abs(a) < abs(b)
+    ? a
+    : b;
+
+/** What stands on two codes at the end: together, a match doesn't show it. */
+function apartAtEnd(g: MoveGroup, { sides }: Figures): Together['atEnd'] {
+  const left = new Map(
+    g.codes.map((c) => [c, sides.closing.line(c).rest] as const)
+  );
+  return g.moves.flatMap(({ from, to }) => {
+    const amount = commonOf(left.get(to)!, -left.get(from)!);
+    if (amount === ZERO) return [];
+    left.set(to, left.get(to)! - amount);
+    left.set(from, left.get(from)! + amount);
+    return [{ from, to, amount }];
+  });
+}
+
 /** The figures of a group as one account, without what only moved inside it. */
 function sumOf(g: Together, m: Measure, { sides }: Figures): Line {
   const its = g.codes.map((c) => sides[m].line(c));
@@ -409,16 +456,18 @@ function sumOf(g: Together, m: Measure, { sides }: Figures): Line {
 
 /**
  * An import's moves that the old books entered in these days themselves: they
- * have the amount on the right side of both codes, and without it debit and
- * credit are nearer to Pacioli's. A balance that differs stays as it is.
+ * had the amount on the old code, have it on the right side of both codes, and
+ * without it debit and credit are nearer to Pacioli's.
  */
-function movedInOld(g: MoveGroup, { old, sides }: Figures): Together['inOld'] {
+function movedInOld(g: MoveGroup, figures: Figures): Together['inOld'] {
+  const { old, sides } = figures;
   const rest = (m: 'debit' | 'credit') =>
     g.codes.reduce((n, c) => n + sides[m].line(c).rest, ZERO);
   let [debit, credit] = [rest('debit'), rest('credit')];
   const out: Together['inOld'] = [];
-  for (const { from, to, amount: part } of g.moves) {
-    const amount = part ?? old.opening.get(from) ?? ZERO;
+  for (const move of g.moves) {
+    const { from, to } = move;
+    const amount = stillToMove(move, figures);
     const n = abs(amount);
     if (n === ZERO) continue;
     // A credit balance leaves by a debit, and comes to the other as a credit.

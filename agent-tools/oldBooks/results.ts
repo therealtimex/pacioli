@@ -232,6 +232,8 @@ const togetherOut = (g: Together) => ({
   codes: g.codes,
   movedByImport: movesOut(g.moves),
   movedByOldBooks: movesOut(g.inOld),
+  /** On `to` in Pacioli and on `from` in the old books: a match hides it. */
+  apartAtEnd: movesOut(g.atEnd),
 });
 const entriesOut = (books: Pick<OpeningBooks, 'entries' | 'before'>) => ({
   openingEntries: books.entries.filter((e) => e.isPosted).map((e) => e.name),

@@ -110,6 +110,7 @@ export interface OldBooksPeriod extends OldBooksCommon {
     codes: string[];
     movedByImport: MovedCode[];
     movedByOldBooks: MovedCode[];
+    apartAtEnd: MovedCode[];
   }[];
   closedOnlyInOldBooks: boolean;
   /** Documents of these days that weren't posted. */

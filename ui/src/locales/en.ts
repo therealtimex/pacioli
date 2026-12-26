@@ -2351,6 +2351,8 @@ export default language({
       '{from} and {to} are compared together: at the start, {from} was changed to {to}.',
     'oldBooks.note.movedByOldBooks':
       'In this period the old books moved {amount} from {from} to {to} themselves. That isn’t counted as a difference.',
+    'oldBooks.note.apartAtEnd':
+      'At the end, {amount} is on {to} in Pacioli and on {from} in the old books. Check that this belongs to the amount moved at the start.',
     'oldBooks.notProven.oldBooksPeriod':
       'That the old books were right, or that the file is their last state: export it after the last entry of the period',
     'oldBooks.notProven.twoMistakes':

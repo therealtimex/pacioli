@@ -200,6 +200,14 @@ const notes = computed(() => {
           amount: amt((m.amount ?? '0').replace('-', '')),
         })
       );
+    for (const m of g.apartAtEnd)
+      out.push(
+        t('oldBooks.note.apartAtEnd', {
+          from: m.from,
+          to: m.to,
+          amount: drcr(m.amount ?? '0'),
+        })
+      );
   }
   for (const b of x.bothSides)
     out.push(
@@ -405,7 +413,7 @@ const shown = (m: Measure | null, n: string | null) =>
                               ? l.name
                               : `${l.code} ${l.name}`
                           }}</span
-                        >
+                        >{{ ' ' }}
                         <span
                           v-if="l.comparedWith.length"
                           class="block text-sm text-text-muted"

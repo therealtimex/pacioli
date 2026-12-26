@@ -268,11 +268,13 @@ test('309: a period, a row for each figure that differs', async (t) => {
           codes: ['4211', '4212'],
           movedByImport: [{ from: '4212', to: '4211', amount: '-500.00' }],
           movedByOldBooks: [{ from: '4212', to: '4211', amount: '-500.00' }],
+          apartAtEnd: [{ from: '4212', to: '4211', amount: '-90.00' }],
         },
         {
           codes: ['4118', '441'],
           movedByImport: [{ from: '441', to: '4118', amount: null }],
           movedByOldBooks: [],
+          apartAtEnd: [],
         },
       ],
       differences: [
@@ -291,6 +293,7 @@ test('309: a period, a row for each figure that differs', async (t) => {
     'the old books moved 500 from 4212 to 4211 themselves',
     '441 and 4118 are compared together: at the start, 441 was changed to 4118.',
     'Last year’s result, 500 Cr, was moved',
+    'At the end, 90 Cr is on 4211 in Pacioli and on 4212 in the old books.',
   ])
     t.ok(why.includes(words), words);
   t.equal(joined.text('old-books-with'), 'Together with 4212');

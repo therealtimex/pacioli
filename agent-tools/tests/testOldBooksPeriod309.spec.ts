@@ -417,6 +417,7 @@ test('309 period: codes that an import joined, compared together', (t) => {
       codes: ['4211', '4212'],
       moves,
       inOld: [{ from: '4212', to: '4211', amount: u(-500) }],
+      atEnd: [],
     },
   ]);
   t.deepEqual(own.moves, [], 'said once');
@@ -507,6 +508,129 @@ test('309 period: codes that an import joined, compared together', (t) => {
   );
   t.deepEqual(rests(three.differences), ['4118 debit -20 credit -20']);
   t.deepEqual(three.differences[0].comparedWith.sort(), ['441', '466']);
+  t.end();
+});
+
+test('309 period: an entry that is missing between two joined codes', (t) => {
+  // By March both books have the same codes: nothing of the move is left.
+  const both: [string, Sheet, Sheet, Move[], string[]][] = [
+    [
+      '100 of 138 settled against 141 in the old books only',
+      {
+        1111: [1000, 0, 0],
+        138: [300, 0, 100],
+        141: [50, 100, 0],
+        4111: [-1350, 0, 0],
+      },
+      {
+        1111: [1000, 0, 0],
+        138: [300, 0, 0],
+        141: [50, 0, 0],
+        4111: [-1350, 0, 0],
+      },
+      [{ from: '138', to: '141', amount: u(100) }],
+      ['138 credit -100 closing 100', '141 debit -100 closing -100'],
+    ],
+    [
+      '60 collected and 60 advanced',
+      {
+        1111: [1000, 150, 120],
+        138: [300, 0, 150],
+        141: [0, 120, 0],
+        4111: [-1300, 0, 0],
+      },
+      {
+        1111: [1000, 90, 60],
+        138: [300, 0, 90],
+        141: [0, 60, 0],
+        4111: [-1300, 0, 0],
+      },
+      [{ from: '138', to: '141', amount: u(100) }],
+      [
+        '1111 debit -60 credit -60',
+        '138 credit -60 closing 60',
+        '141 debit -60 closing -60',
+      ],
+    ],
+    [
+      '90 of this year on 4211 here, on 4212 there',
+      { 1111: [500, 90, 0], 4211: [-500, 0, 0], 4212: [0, 0, 90] },
+      { 1111: [500, 90, 0], 4211: [-500, 0, 90], 4212: [0, 0, 0] },
+      RESULT_MOVED,
+      ['4211 credit 90 closing -90', '4212 credit -90 closing 90'],
+    ],
+  ];
+  for (const [what, old, posted, moves, differences] of both) {
+    const r = compare(old, posted, { moves, isStart: false });
+    t.deepEqual(rests(r.differences), differences, what);
+    t.equal(r.outcome, 'DOES_NOT_MATCH');
+    t.deepEqual(r.together, [], 'never together then');
+  }
+  t.end();
+});
+
+test('309 period: what is left of a move', (t) => {
+  const moves = RESULT_MOVED;
+  const part = compare(
+    { 1111: [300, 0, 0], 4211: [0, 0, 300], 4212: [-300, 300, 0] },
+    { 1111: [300, 0, 0], 4211: [-300, 0, 0], 4212: [0, 0, 0] },
+    { moves, isStart: false }
+  );
+  t.equal(part.outcome, 'MATCHES', '200 were used before the rest was moved');
+  t.equal(part.together[0].inOld[0].amount, u(-300));
+
+  // At the next year's turn the import has nothing to do with it any more.
+  const cash: Of = [590, 0, 0];
+  const there: Sheet = { 1111: cash, 4211: [-590, 0, 0], 4212: [0, 0, 0] };
+  const byEntry: Sheet = {
+    1111: cash,
+    4211: [-500, 0, 90],
+    4212: [-90, 90, 0],
+  };
+  const turn = compare(there, byEntry, { moves, isStart: false });
+  t.deepEqual([turn.outcome, turn.yearResult], ['MATCHES', u(-90)]);
+  t.deepEqual(turn.together, []);
+  const other = compare(byEntry, there, { moves, isStart: false });
+  t.equal(other.outcome, 'MATCHES', 'or the old books’ entry');
+
+  // Together, it can still be another amount: that is said.
+  const mistake = compare(
+    { 1111: cash, 4211: [-500, 0, 0], 4212: [-90, 0, 0] },
+    { 1111: cash, 4211: [-590, 0, 0], 4212: [0, 0, 0] },
+    { moves, isStart: false }
+  );
+  t.equal(mistake.outcome, 'MATCHES');
+  t.deepEqual(mistake.together[0].atEnd, [
+    { from: '4212', to: '4211', amount: u(-90) },
+  ]);
+  const two = compare(
+    { 1111: CASH, 441: [-300, 0, 7], 466: [-200, 7, 0], 4118: [0, 0, 0] },
+    { 1111: CASH, 4118: [-500, 7, 7], 441: [0, 0, 0], 466: [0, 0, 0] },
+    {
+      moves: [
+        { from: '441', to: '4118', amount: u(-300) },
+        { from: '466', to: '4118', amount: u(-200) },
+      ],
+      isStart: false,
+    }
+  );
+  t.equal(two.outcome, 'MATCHES');
+  t.deepEqual(
+    two.together[0].atEnd.map((x) => [x.from, x.amount]),
+    [
+      ['441', u(-307)],
+      ['466', u(-193)],
+    ],
+    'each code’s own part'
+  );
+  // A whole code that Pacioli never used, empty at the start of the period.
+  const empty = compare(
+    { 1111: CASH, 441: [0, 30, 30], 4111: [-500, 0, 0] },
+    { 1111: CASH, 4118: [0, 30, 30], 4111: [-500, 0, 0] },
+    { moves: [{ from: '441', to: '4118', amount: null }], isStart: false }
+  );
+  t.equal(empty.outcome, 'MATCHES');
+  t.equal(empty.moves.length, 1, 'its movements are on the new code');
   t.end();
 });
 

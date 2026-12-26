@@ -2523,6 +2523,8 @@ export default language({
       '{from} i {to} porównano razem: na początku {from} zmieniono na {to}.',
     'oldBooks.note.movedByOldBooks':
       'W tym okresie stare księgi same przeniosły {amount} z {from} na {to}. Nie liczy się to jako różnica.',
+    'oldBooks.note.apartAtEnd':
+      'Na końcu {amount} jest w Pacioli na {to}, a w starych księgach na {from}. Sprawdź, czy należy to do kwoty przeniesionej na początku.',
     'oldBooks.notProven.oldBooksPeriod':
       'Czy stare księgi były poprawne i czy plik to ich ostatni stan: eksportuj go po ostatnim zapisie okresu',
     'oldBooks.notProven.twoMistakes':

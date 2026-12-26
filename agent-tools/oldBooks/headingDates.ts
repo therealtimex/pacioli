@@ -50,6 +50,17 @@ const FORMS: [
     ),
     ([, m, y]) => months(Number(y), Number(m), Number(m)),
   ],
+  // "6 tháng đầu năm 2027", "9 tháng năm 2027": its first or last months.
+  [
+    new RegExp(
+      `(?<!\\d)(\\d{1,2})\\s*tháng\\s*(đầu|cuối)?\\s*(?:của\\s*)?năm\\s*${YEAR}`,
+      'g'
+    ),
+    ([, n, end, y]) =>
+      end === 'cuối'
+        ? months(Number(y), 13 - Number(n), 12)
+        : months(Number(y), 1, Number(n)),
+  ],
   [
     new RegExp(`năm(?:\\s*tài\\s*chính)?\\s*:?\\s*${YEAR}`, 'g'),
     ([, y]) => months(Number(y), 1, 12),
