@@ -395,7 +395,18 @@ test('376 Settings: the books are marked as a copy, with a name and a reason', a
   t.ok(g.page.one('company-file-is-books'));
   await g.click('company-file-mark');
   const does = said(g.page, 'company-file-does')!;
-  t.ok(does.includes('v0.4.62'), `which Pacioli opens it: ${does}`);
+  const need = /COPY_NEED = '([\d.]+)'/.exec(
+    fs.readFileSync(
+      path.resolve(__dirname, '../../agent-tools/needVersion.ts'),
+      'utf8'
+    )
+  )![1];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.ok(
+      words(lang)['copy.does.version'].includes(`v${need} `),
+      `${lang}: which Pacioli opens it`
+    );
+  t.ok(does.includes(`v${need} `), does);
   await g.click('company-file-send');
   t.deepEqual(g.calls, [], 'nothing is sent without a name');
   t.deepEqual(g.focus, ['#company-file-name'], 'the focus goes there');
@@ -477,6 +488,10 @@ test('376 Settings: with passkeys a copy can only be read', async (t) => {
     'and why'
   );
   g.page.unmount();
+  const marked = await group({ ...MARKED, passkeys: true });
+  t.ok(marked.page.one('company-file-books'));
+  t.notOk(marked.page.one('company-file-new-keys'), 'nor new keys');
+  marked.page.unmount();
 });
 
 test('376 Settings: taking the mark off says first what is left', async (t) => {

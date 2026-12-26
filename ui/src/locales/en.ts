@@ -1880,7 +1880,7 @@ export default language({
     'copy.confirm.new-keys': 'Make new keys for this copy?',
     'copy.does.shown': 'Every page and every paper says that it is a copy.',
     'copy.does.sendsNothing': 'No e-invoice goes out from it.',
-    'copy.does.version': 'Pacioli before v0.4.62 can’t open this file any more, also after you take the mark off.',
+    'copy.does.version': 'Pacioli before v0.4.63 can’t open this file any more, also after you take the mark off.',
     'copy.does.keep': 'It is read only. You can change that afterwards.',
     'copy.does.oldKeys': 'The keys used until now stop working in this file at once, yours and your agent’s. Your books keep theirs.',
     'copy.does.once': 'You see the new keys once, on this page. Keep them before you leave it.',
@@ -1896,7 +1896,7 @@ export default language({
     'copy.refused.changed':
       'This company file was marked, or its mark was changed, meanwhile. Nothing was changed now. Close this and look at it again.',
     'copy.form.name': 'Name of the copy',
-    'copy.form.nameHelp': 'Short: it stands on every page and paper. Test copy, for example.',
+    'copy.form.nameHelp': 'Short: it stands on every page and paper, and can be read without signing in. Test copy, for example.',
     'copy.form.nameRequired': 'Give the copy a name.',
     'copy.form.documents': 'What can be done in it',
     'copy.form.tryHelp': 'To try documents, the copy needs new keys of its own. That is the next step.',

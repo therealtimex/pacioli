@@ -1828,7 +1828,7 @@ export default language({
     'copy.confirm.new-keys': 'Tạo khóa mới cho bản sao này?',
     'copy.does.shown': 'Mọi trang và mọi bản in đều nói rằng đây là bản sao.',
     'copy.does.sendsNothing': 'Không hóa đơn điện tử nào được gửi đi từ nó.',
-    'copy.does.version': 'Pacioli trước v0.4.62 không mở được tệp này nữa, kể cả sau khi bạn bỏ đánh dấu.',
+    'copy.does.version': 'Pacioli trước v0.4.63 không mở được tệp này nữa, kể cả sau khi bạn bỏ đánh dấu.',
     'copy.does.keep': 'Nó chỉ đọc. Bạn có thể đổi điều đó sau.',
     'copy.does.oldKeys': 'Các khóa dùng đến nay ngừng hoạt động ngay trong tệp này, của bạn và của agent. Sổ kế toán của bạn giữ nguyên khóa.',
     'copy.does.once': 'Bạn thấy các khóa mới một lần, trên trang này. Hãy cất chúng trước khi rời trang.',
@@ -1844,7 +1844,7 @@ export default language({
     'copy.refused.changed':
       'Trong lúc đó tệp công ty này đã được đánh dấu, hoặc dấu của nó đã thay đổi. Lần này chưa có gì thay đổi. Hãy đóng lại và xem lại.',
     'copy.form.name': 'Tên bản sao',
-    'copy.form.nameHelp': 'Ngắn gọn: tên này có trên mọi trang và bản in. Ví dụ: Bản thử.',
+    'copy.form.nameHelp': 'Ngắn gọn: tên này có trên mọi trang và bản in, và có thể đọc được khi chưa đăng nhập. Ví dụ: Bản thử.',
     'copy.form.nameRequired': 'Hãy đặt tên cho bản sao.',
     'copy.form.documents': 'Có thể làm gì trong đó',
     'copy.form.tryHelp': 'Để thử chứng từ, bản sao cần các khóa mới của riêng nó. Đó là bước tiếp theo.',

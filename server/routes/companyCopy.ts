@@ -91,16 +91,28 @@ const owners =
     }
   };
 
-/** Both keys anew; the owner reads them here, this once. */
+/**
+ * Both keys anew; the owner reads them here, this once. Not in a company with
+ * passkeys: marking asks for none, so whoever got hold of the owner's key
+ * could mark the books, change the keys and shut the owner out. Its copy can
+ * only be read, so new keys would bring it nothing.
+ */
 async function newKeys(ctx: RouteContext) {
   const { fyo } = ctx;
   const by = approverAct(bodyOf(ctx));
+  const passkeys = await anyPasskeyIn(fyo);
   const now = await companyCopy(fyo);
   if (!now.mark || now.undecided)
     throw new AgentToolError(
       'CONFLICT',
       "This company file isn't marked as a copy, or it is still to be decided. Nothing was changed.",
       { reason: now.undecided ? 'UNDECIDED' : 'NOT_MARKED' }
+    );
+  if (passkeys)
+    throw new AgentToolError(
+      'CONFLICT',
+      'This company has passkeys, so its copy can only be read and keeps the keys it came with. Nothing was changed.',
+      { reason: 'PASSKEYS' }
     );
   const company = currentCompany() ?? mainCompany();
   const keys = replaceBothTokens(company.id);

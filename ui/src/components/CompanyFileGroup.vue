@@ -354,7 +354,7 @@ const does = computed<string[]>(() => {
             >{{ t('copy.act.change') }}</Button
           >
           <Button
-            v-if="copy?.waitsFor !== 'keys' && !keys"
+            v-if="copy?.waitsFor !== 'keys' && !keys && !view?.passkeys"
             variant="outline"
             data-test="company-file-new-keys"
             @click="ask('new-keys')"

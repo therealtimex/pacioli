@@ -24,7 +24,7 @@ export const RATES_NEED = '0.4.61';
  * Issue 376: the release that knows a company file marked as a copy. An older
  * one would send its e-invoices. A test asks the changelog (testCompanyCopy376).
  */
-export const COPY_NEED = '0.4.62';
+export const COPY_NEED = '0.4.63';
 
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {

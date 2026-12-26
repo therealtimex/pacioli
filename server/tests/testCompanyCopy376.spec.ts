@@ -118,11 +118,12 @@ const copyAct = (name: string, body: Any = {}) =>
   });
 const page = async () =>
   (await send('GET', '/api/company-copy', keys.approverToken)).json;
-const decide = (id: string) =>
-  send('POST', `/api/approvals/${id}/decide`, keys.approverToken, {
+const decide = (id: string, who: Any = {}, token = keys.approverToken) =>
+  send('POST', `/api/approvals/${id}/decide`, token, {
     ...act,
     approverKind: 'human',
     decision: 'approve',
+    ...who,
   });
 const leaf = async (rootType: string) =>
   (
@@ -470,7 +471,7 @@ test('376: a note that can’t be read, and a folder copied whole', async (t) =>
 });
 
 /** Approves a new draft; the approval and the draft, by their names. */
-async function approved(t: Test) {
+async function approved(t: Test, who: Any = {}, token = keys.approverToken) {
   const drafted = await write('create_draft_journal_entry', await entry());
   t.equal(drafted.status, 200, JSON.stringify(drafted.json).slice(0, 300));
   const { name } = drafted.json.result;
@@ -480,7 +481,7 @@ async function approved(t: Test) {
   });
   t.equal(asked.status, 200, JSON.stringify(asked.json).slice(0, 300));
   const { id } = asked.json.result.approval;
-  const yes = await decide(id);
+  const yes = await decide(id, who, token);
   t.equal(yes.status, 200, JSON.stringify(yes.json).slice(0, 300));
   return { id, name } as { id: string; name: string };
 }
@@ -491,6 +492,14 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
     fs.copyFileSync(path.join(books, f), path.join(place, f));
   await start(place);
   const old = { ...keys };
+  // A person with a sign-in of their own, which comes with every copy.
+  const person = await send(
+    'POST',
+    '/api/approvals/credentials',
+    keys.approverToken,
+    { ...act, kind: 'approver', fullName: 'Rae Reviewer' }
+  );
+  t.equal(person.status, 201, JSON.stringify(person.json).slice(0, 200));
   const tried = await copyAct('mark', { name: 'Trial', documents: 'try' });
   t.equal(tried.status, 200);
   t.deepEqual(
@@ -520,7 +529,18 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
   t.equal(posted.status, 200, JSON.stringify(posted.json).slice(0, 300));
   const { leaves } = await page();
   t.deepEqual([leaves.posted, leaves.lastDate], [1, '2026-03-02']);
-  const second = await approved(t);
+  const unused = {
+    owner: await approved(t),
+    delegate: await approved(t, {
+      approverId: 'Sample Delegate',
+      approverKind: 'delegate',
+    }),
+    person: await approved(
+      t,
+      { approverId: 'Rae Reviewer' },
+      person.json.token
+    ),
+  };
   await stop();
   await start(place);
   t.equal((await page()).companyCopy.documents, 'try', 'after a restart too');
@@ -549,12 +569,14 @@ test('376: what is approved in a copy is worth nothing in the books', async (t) 
     [null, null],
     'nothing says that it is a copy'
   );
-  const no = await write('submit_document', {
-    schemaName: 'JournalEntry',
-    name: second.name,
-  });
-  t.notEqual(no.status, 200, `refused: ${String(no.json.code)}`);
-  t.match(String(no.json.code), /^APPROVAL_/);
+  for (const [who, { name: draft }] of Object.entries(unused)) {
+    const no = await write('submit_document', {
+      schemaName: 'JournalEntry',
+      name: draft,
+    });
+    t.notEqual(no.status, 200, `${who}: refused ${String(no.json.code)}`);
+    t.match(String(no.json.code), /^APPROVAL_/, who);
+  }
   await stop();
 
   // A copy to be tried, put where the books' keys are: read only by itself.

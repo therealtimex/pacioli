@@ -177,7 +177,7 @@ An owner can mark a company file as a copy, so that nobody takes it for the book
 
 **When you move your books to another computer, mark the old file as a copy there first.** Then nobody goes on working in it.
 
-The owner's routes, each with `{"approverId","approverKind?","reason"}` and recorded: `GET /api/company-copy`; `POST /api/company-copy/mark` `{"name","documents":"read"|"try"}`, `/change` `{"name?","documents?"}`, `/keep`, `/books`, and `/new-keys`, which shows both new keys once. With passkeys, `/books` waits for one.
+The owner's routes, each with `{"approverId","approverKind?","reason"}` and recorded: `GET /api/company-copy`; `POST /api/company-copy/mark` `{"name","documents":"read"|"try"}`, `/change` `{"name?","documents?"}`, `/keep`, `/books`, and `/new-keys`, which shows both new keys once. In a company with passkeys, `/books` waits for one, and `/new-keys` is refused.
 
 Every answer to an agent has `companyCopy` while the file is marked or undecided; not there means the books. Refusals: `COMPANY_COPY_READ_ONLY`, `COMPANY_COPY_SENDS_NOTHING` and `COMPANY_COPY_PASSKEYS_IN_BOOKS` (409).
 

@@ -116,7 +116,7 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/company-copy/mark': { why: 'A marked file only refuses more.' },
   'POST /api/company-copy/keep': { why: 'It stays a copy.' },
   'POST /api/company-copy/new-keys': {
-    why: 'Only in a marked file: its keys are then no longer the books’.',
+    why: 'It is refused in a company with passkeys (routes/companyCopy.ts).',
   },
   'POST /api/company-copy/change': {
     why: 'Read only refuses more; a name refuses nothing.',

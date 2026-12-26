@@ -22,7 +22,9 @@ import { performer } from '../passkeyGuard';
 type Any = any;
 const OWNER = 'main-approver-token-for-copy-passkeys-0123456789';
 const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
-const saved = VARS.map((k) => [k, process.env[k]] as const);
+const saved = [...VARS, 'PACIOLI_APPROVER_TOKEN_FILE'].map(
+  (k) => [k, process.env[k]] as const
+);
 const ME: ApproverWho = { kind: 'owner' };
 const act = {
   approverId: 'Sample Owner',
@@ -48,6 +50,16 @@ test('376: passkeys and the mark', async (t) => {
   process.env.PACIOLI_AGENT_TOOL_TOKEN =
     'main-agent-token-for-copy-passkeys-0123456789ab';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-copy-pk-'));
+  // As the launcher keeps them, so that they could be replaced.
+  const files = ['approver.token', 'agent.token'].map((f) => path.join(dir, f));
+  fs.writeFileSync(files[0], `${OWNER}\n`);
+  fs.writeFileSync(files[1], `${process.env.PACIOLI_AGENT_TOOL_TOKEN}\n`);
+  process.env.PACIOLI_APPROVER_TOKEN_FILE = files[0];
+  const keysNow = () => [
+    ...files.map((f) => fs.readFileSync(f, 'utf8').trim()),
+    ...VARS.map((k) => process.env[k]),
+  ];
+  const keys = keysNow();
   running = await startServer({
     port: 0,
     dbPath: path.join(dir, 'pacioli.books.db'),
@@ -107,6 +119,16 @@ test('376: passkeys and the mark', async (t) => {
     'a name refuses nothing'
   );
 
+  // Whoever has the owner's key can mark the books, but not shut the owner out.
+  const anew = await post('/api/company-copy/new-keys', {});
+  t.deepEqual(
+    [anew.status, anew.json.details?.reason],
+    [409, 'PASSKEYS'],
+    'the keys are not replaced'
+  );
+  t.notOk(anew.json.approverToken ?? anew.json.agentToken, 'none is shown');
+  t.deepEqual(keysNow(), keys, 'both are as they were, in the files too');
+
   const books = await post('/api/company-copy/books', {});
   t.equal(books.status, 202, 'taking the mark off waits');
   t.ok((await state()).mark, 'and is still on');
@@ -115,7 +137,7 @@ test('376: passkeys and the mark', async (t) => {
   t.equal(
     (await post('/api/approvals/settings', zone)).status,
     202,
-    'the books: as before'
+    'the books: as before, with the same key'
   );
 });
 

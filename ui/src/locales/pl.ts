@@ -2001,7 +2001,7 @@ export default language({
     'copy.confirm.new-keys': 'Utworzyć nowe klucze dla tej kopii?',
     'copy.does.shown': 'Każda strona i każdy wydruk mówią, że to kopia.',
     'copy.does.sendsNothing': 'Żadna e-faktura z niego nie wychodzi.',
-    'copy.does.version': 'Pacioli starsze niż v0.4.62 już nie otworzy tego pliku, także po zdjęciu oznaczenia.',
+    'copy.does.version': 'Pacioli starsze niż v0.4.63 już nie otworzy tego pliku, także po zdjęciu oznaczenia.',
     'copy.does.keep': 'Jest tylko do odczytu. Możesz to później zmienić.',
     'copy.does.oldKeys': 'Dotychczasowe klucze, Twój i agenta, od razu przestają działać w tym pliku. Twoje księgi zachowują swoje.',
     'copy.does.once': 'Nowe klucze zobaczysz raz, na tej stronie. Zapisz je, zanim ją opuścisz.',
@@ -2017,7 +2017,7 @@ export default language({
     'copy.refused.changed':
       'W międzyczasie ten plik firmy został oznaczony albo jego oznaczenie zmieniono. Teraz nic nie zmieniono. Zamknij to i sprawdź ponownie.',
     'copy.form.name': 'Nazwa kopii',
-    'copy.form.nameHelp': 'Krótka: jest na każdej stronie i wydruku. Na przykład: Kopia próbna.',
+    'copy.form.nameHelp': 'Krótka: jest na każdej stronie i wydruku i można ją przeczytać bez logowania. Na przykład: Kopia próbna.',
     'copy.form.nameRequired': 'Podaj nazwę kopii.',
     'copy.form.documents': 'Co można w niej robić',
     'copy.form.tryHelp': 'Żeby próbować dokumentów, kopia potrzebuje własnych nowych kluczy. To następny krok.',
