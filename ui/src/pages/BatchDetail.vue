@@ -2159,6 +2159,21 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :text="ratesAbove.text"
               :target="ratesAbove.target"
             />
+            <!-- Issue 398 (Product/UX): the notice is far from here. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.openedWith &&
+                !isUsualSignIn(batch.openedWith)
+              "
+              :title="t('openedWith.title')"
+              :text="`${openedWithWords(batch.openedWith, t)} ${t(
+                'openedWith.above'
+              )}`"
+              target="opened-with-heading"
+            />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice
               v-if="
@@ -2174,21 +2189,6 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :view="batch"
               :decided="!!batch.decision"
               :said-above="heldAbove"
-            />
-            <!-- Issue 398 (Product/UX): the notice is far from here. -->
-            <NoticeAbove
-              v-if="
-                !batch.decision &&
-                !reader &&
-                !superseded &&
-                batch.openedWith &&
-                !isUsualSignIn(batch.openedWith)
-              "
-              :title="t('openedWith.title')"
-              :text="`${openedWithWords(batch.openedWith, t)} ${t(
-                'openedWith.above'
-              )}`"
-              target="opened-with-heading"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
