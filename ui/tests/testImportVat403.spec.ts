@@ -57,7 +57,9 @@ test('403: the return’s sheet says it in the reader’s language', async (t) =
       [
         '3,000,000 of VAT paid at customs (33312) is in the books and not on this return',
         'have your accountant add it to [24] and [24a], what of it can be deducted to [25]',
-        '[22] has 1,200,000 of the 3,300,000 of VAT paid at customs',
+        '[22] has 1,200,000 of VAT paid at customs',
+        'Give your agent [43] of the last return you filed',
+        '3,300,000 at most, in [38]',
         'PINV-1031 has 30,000,000 of VAT on imports (33312) in what you owe the supplier',
         'debit 1331, credit 33312',
       ],

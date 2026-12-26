@@ -325,18 +325,24 @@ test('403: [22] of a later return', async (t) => {
     c.entry(day, ['33312', 33], ['1121', -33]);
   let [codes, words] = await of(book, pay('2026-08-12'));
   t.deepEqual(codes, [['IMPORT_VAT_IN_22', 33, 0, 33]], 'nothing sold: all');
-  t.ok(/give \[43\] as it was filed/.test(words!), words);
+  t.ok(
+    /Give your agent \[43\] of the last return you filed/.test(words!),
+    words
+  );
   [codes, words] = await of(
     (c) => c.sale('2026-08-05', 20),
     book,
     pay('2026-08-12')
   );
   t.deepEqual(codes, [['IMPORT_VAT_IN_22', 33, 0, 13]], 'a part of it');
-  t.ok(/13000000.00 of the 33000000.00/.test(words!), words);
+  t.ok(
+    /has 13000000.00 of VAT.*33000000.00 at most, in \[38\]/.test(words!),
+    words
+  );
   [codes, words] = await of(book);
   t.deepEqual(codes, [['IMPORT_VAT_IN_22', 33, 0, 33]], 'customs never paid');
   t.ok(/can’t be deducted yet/.test(words!), words);
-  t.notOk(/this return|to them/.test(words!), 'so not to be added here');
+  t.notOk(/\[38\]/.test(words!), 'so not to be added here');
   [codes] = await of(book, pay('2026-09-03'));
   t.deepEqual(
     codes.map((x: Any) => x[0]),
@@ -351,7 +357,7 @@ test('403: [22] of a later return', async (t) => {
     c.entry('2026-09-03', ['33312', m], ['1331', -m]);
   [codes, words] = await of(book, back(10));
   t.deepEqual(codes, [['IMPORT_VAT_IN_22', 23, 0, 23]], 'a part of it');
-  t.notOk(/ of the /.test(words!), 'the rest is all of it');
+  t.notOk(/\[38\]/.test(words!), 'customs isn’t paid for the rest');
   [codes] = await of(
     (c) => c.sale('2026-07-05', 50),
     (c) => c.entry('2026-07-10', ['1331', 33], ['33312', -33]),
@@ -520,6 +526,22 @@ test('403: a template that puts import VAT on the supplier', async (t) => {
     const again = (await c.fyo.doc.getDoc('Tax', 'T duty')) as Any;
     t.equal(again.details[0].account, c.acc('3333'), 'and no trace either');
   }
+  await close();
+  t.end();
+});
+
+test('403: such a bill pays customs nothing', async (t) => {
+  const c = await shop();
+  await c.entry('2026-08-08', ['1331', 30], ['33312', -30]);
+  await c.asBefore(() => c.template('Old', ['33312', 10]));
+  await c.asBefore(() => c.bill('Old'));
+  t.deepEqual(
+    (await c.said('2026-08')).find(
+      (x: Any) => x[0] === 'IMPORT_VAT_NOT_ON_RETURN'
+    ),
+    ['IMPORT_VAT_NOT_ON_RETURN', 0, 30, 0],
+    'its 30 on 33312 is owed to the supplier'
+  );
   await close();
   t.end();
 });

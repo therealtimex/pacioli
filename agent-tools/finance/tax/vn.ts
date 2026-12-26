@@ -82,7 +82,11 @@ import {
   getCitReturnTool,
 } from '../../tools/citReturn';
 import { ImportVatPart, importVatOf } from '../../vat/importVat';
-import { dongOf } from '../../vat/importVatReturn';
+import {
+  creditAfter,
+  takenBackIn as importsTakenBack,
+} from '../../vat/importVatBefore';
+import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { payrollCreditOf } from '../../tools/pitReturn';
 import { inDayOrder, TaxDoc } from '../../tools/taxLedger';
@@ -92,6 +96,7 @@ import {
   inputVatAccounts,
   inputVatBefore,
   ledgerTie,
+  oneReading,
   VAT_RETURN_FORM_FROM,
   withheldIsDeducted,
 } from '../../tools/vatReturn';
@@ -140,6 +145,7 @@ import {
   settlingOf,
 } from './dong';
 import { DONG, importVatAsk, ImportVatMonths } from './importVatMonths';
+import { heldTaxLines, vatEntriesOf } from './vatEntries';
 
 /** What contractorVatOff1331 can't tell (issue 391). */
 const UNLESS_TAKEN_OFF =
@@ -382,10 +388,6 @@ function ruleDate(
 
 const above = (v: Units) => (v > ZERO ? v : ZERO);
 /** Of what an entry pays and corrects, this much: from the payment first. */
-const split = (p: { pay: Units; correction: Units }, part: Units) => {
-  const pay = part < p.pay ? part : p.pay;
-  return { pay, correction: part - pay };
-};
 const dayAfter = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
     .toISOString()
@@ -396,11 +398,13 @@ export const windowStart = (asOf: string) =>
   `${addMonths(monthOf(asOf), -12)}-01`;
 
 export async function vietnam(
-  ctx: ToolContext,
+  caller: ToolContext,
   asOf: string,
   facts: VnFacts,
   cash: CashSets
 ): Promise<CountryAnswer> {
+  // Each period's return is worked out once for all of them.
+  const ctx = oneReading(caller);
   const { fyo } = ctx;
   const ans: CountryAnswer = {
     obligations: [],
@@ -532,8 +536,6 @@ export async function vietnam(
       (day) => billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, day)
     );
     countedAsTheirs = theirVat.parts.theirs.filter((x) => x.date >= win);
-    const partOf = (parts: TaxPart[], doc: LedgerDoc) =>
-      parts.find((x) => x.name === doc.name)?.amount ?? ZERO;
     const before = await ledgerDocs(fyo, [out], '0000-01-01', dayBefore(win));
     for (const doc of before)
       if (await isFct(doc)) fctOpening += netCredit(doc, out);
@@ -556,82 +558,46 @@ export async function vietnam(
     /** Of a document, all that isn't a payment, whosever VAT it is. */
     const corrected = new Map<string, Units>();
     const declares = await savedDeclareByMonth(fyo);
-    for (const doc of vatDocs) {
-      const net = netCredit(doc, out);
+    const vatEntries = await vatEntriesOf(vatDocs, {
+      out,
+      inputs,
+      parts: theirVat.parts,
+      isFct,
+      isHeld: async (doc) =>
+        doc.schemaName === 'JournalEntry' &&
+        !!(await heldTaxLines(fyo, doc.name, out)),
+      payPart,
+    });
+    for (const { doc, fct, net, own, theirs, offset, ...e } of vatEntries) {
       const listed = doc.date >= win;
-      if (await isFct(doc)) {
-        if (net > ZERO) {
-          if (!listed) continue;
-          // A withholding: one FCT obligation, VAT and CIT together.
-          const citPart = cit ? netCredit(doc, cit) : ZERO;
-          fctItems.push(
-            fctObligation(doc, net, citPart > ZERO ? citPart : ZERO)
-          );
-        } else if (net < ZERO) {
-          const p = payPart(doc, [out], null);
-          const own = split(p, partOf(theirVat.parts.own, doc));
-          corrected.set(`${doc.schemaName}\u0000${doc.name}`, p.correction);
-          const why = `debited against ${
-            p.mixed.join(', ') || 'other accounts'
-          }`;
-          if (listed && p.pay > own.pay) {
-            fctPayments.push({ ...ref(doc), amount: p.pay - own.pay });
-            fctVatPaid += p.pay - own.pay;
-          }
-          if (listed && p.correction > own.correction) {
-            const amount = p.correction - own.correction;
-            fctCorrections.push({ ...ref(doc), amount, why });
-            fctVatCorrected += amount;
-          }
-          if (own.pay > ZERO)
-            ownPayments.push({ ...ref(doc), amount: own.pay });
-          if (own.correction > ZERO)
-            ownCorrections.push({ ...ref(doc), amount: own.correction, why });
-        }
+      if (net > ZERO) {
+        if (!listed) continue;
+        // A withholding: one FCT obligation, VAT and CIT together.
+        const citPart = cit ? netCredit(doc, cit) : ZERO;
+        fctItems.push(fctObligation(doc, net, citPart > ZERO ? citPart : ZERO));
         continue;
       }
-      if (net >= ZERO) continue;
-      // Inside a return, or held tax: never a payment (§4.4).
-      if (
-        doc.schemaName === 'SalesInvoice' ||
-        doc.schemaName === 'PurchaseInvoice' ||
-        doc.schemaName === 'Payment'
-      )
-        continue;
-      if (
-        doc.schemaName === 'JournalEntry' &&
-        (await heldTaxLines(fyo, doc.name, out))
-      )
-        continue;
-      const p = payPart(doc, [out], inputs);
-      if (p.pay === ZERO && p.correction === ZERO) continue; // an offset alone: inside [40]
-      const theirs = split(p, partOf(theirVat.parts.theirs, doc));
-      corrected.set(`${doc.schemaName}\u0000${doc.name}`, p.correction);
-      const why = `debited against ${p.mixed.join(', ') || 'other accounts'}`;
+      corrected.set(`${doc.schemaName}\u0000${doc.name}`, e.correction);
+      const { why } = e;
       if (listed && theirs.pay > ZERO) {
         fctPayments.push({ ...ref(doc), amount: theirs.pay });
         fctVatPaid += theirs.pay;
       }
       if (listed && theirs.correction > ZERO) {
-        const amount = theirs.correction;
-        fctCorrections.push({ ...ref(doc), amount, why });
-        fctVatCorrected += amount;
+        fctCorrections.push({ ...ref(doc), amount: theirs.correction, why });
+        fctVatCorrected += theirs.correction;
       }
-      if (p.pay > theirs.pay) {
+      if (own.pay > ZERO) {
         ownPayments.push({
           ...ref(doc),
-          amount: p.pay - theirs.pay,
-          ...(p.offset > ZERO ? { offset: p.offset } : {}),
+          amount: own.pay,
+          ...(offset > ZERO ? { offset } : {}),
         });
-        if (listed && doc.schemaName === 'JournalEntry')
+        if (!fct && listed && doc.schemaName === 'JournalEntry')
           ownVatPaysUnnamed.push(doc.name);
       }
-      if (p.correction > theirs.correction)
-        ownCorrections.push({
-          ...ref(doc),
-          amount: p.correction - theirs.correction,
-          why,
-        });
+      if (own.correction > ZERO)
+        ownCorrections.push({ ...ref(doc), amount: own.correction, why });
     }
 
     function fctObligation(
@@ -892,6 +858,9 @@ export async function vietnam(
         parts: ImportVatPart[] | undefined,
         p: { from: string; to: string }
       ) => (parts ?? []).filter((x) => x.date >= p.from && x.date <= p.to);
+      const inOpening = !!imports && (await openingHasInputVat(fyo, inputs));
+      const importsBackIn = (from: string, to: string) =>
+        importsTakenBack(imports?.booked ?? [], from, to, inOpening);
       /**
        * A [22] without the VAT on imports that the period's entries take back:
        * as the return, all of it up to the credit, also what an earlier return
@@ -902,16 +871,14 @@ export async function vietnam(
         to: string,
         imported: Units,
         credit: Units
-      ) => {
-        const back = -sum(
-          inPeriod(imports?.booked, { from: p.from, to }).map((x) =>
-            least(x.amount, ZERO)
-          )
+      ) =>
+        // Of the rest that is in no figure, a month open at the highest amount
+        // can have used up some: so that counts as on an earlier return.
+        creditAfter(
+          importsBackIn(p.from, to),
+          { imported, left: imported },
+          credit
         );
-        const off = least(back, above(credit));
-        const ofNew = least(off, imported);
-        return { off, imported: imported - ofNew, lowered: off - ofNew };
-      };
       const paidDong = foreign
         ? await dongFigures(fyo, imports ? ownPayments : [])
         : null;
@@ -927,7 +894,8 @@ export async function vietnam(
           });
       }
       const months = new ImportVatMonths(
-        exact.sort((a, b) => a.date.localeCompare(b.date))
+        exact.sort((a, b) => a.date.localeCompare(b.date)),
+        'highest'
       );
       /** Nothing by the return, and still a tax by another figure. */
       const toSay = (m: {
@@ -958,11 +926,7 @@ export async function vietnam(
           unpaidBefore: importsInDong.sum(
             imports.unpaidOn(p.to).filter((x) => x.date < p.from)
           ),
-          back: importsInDong.sum(
-            inPeriod(imports.booked, p)
-              .filter((x) => x.amount < ZERO)
-              .map((x) => ({ ...x, amount: -x.amount }))
-          ),
+          back: importsBackIn(p.from, p.to),
           careful: {
             deductible: importsInDong.sum(
               inPeriod(imports.careful.deductible, p)
@@ -2961,13 +2925,4 @@ async function unclearSales(
     )
       unclear.add(parent);
   return [...unclear].sort();
-}
-
-/** A journal entry's held-tax lines on `account` (issue 229): not payments. */
-async function heldTaxLines(fyo: Fyo, name: string, account: string) {
-  const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
-    fields: ['account', 'heldTaxOf'],
-    filters: { parent: name },
-  })) as { account: string; heldTaxOf?: string | null }[];
-  return rows.some((r) => r.account === account && !!r.heldTaxOf);
 }

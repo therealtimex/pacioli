@@ -716,11 +716,24 @@ export const VAT_RETURN_IMPORTS: VatReturn = {
       say: [
         customs(
           {
-            en: '[22] has {in22} of the {all} of VAT paid at customs (33312) that Pacioli’s earlier returns left out. If your accountant didn’t add it to them, give [43] as it was filed, and have the accountant add all {all} to this return.',
-            vi: 'Chỉ tiêu [22] có {in22} trong số {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có. Nếu kế toán chưa cộng số này vào các tờ khai đó, hãy cho agent biết [43] trên tờ khai đã nộp, và nhờ kế toán cộng toàn bộ {all} vào tờ khai này.',
-            pl: 'Pole [22] zawiera {in22} z {all} VAT zapłaconego przy imporcie (33312), którego nie było we wcześniejszych deklaracjach z Pacioli. Jeśli księgowy go tam nie dodał, podaj [43] ze złożonej deklaracji i poproś księgowego o dodanie całej kwoty {all} do tej deklaracji.',
+            en: '[22] has {in22} of VAT paid at customs (33312) that Pacioli’s earlier returns don’t have in [24].',
+            vi: 'Chỉ tiêu [22] có {in22} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà các tờ khai trước của Pacioli không có ở chỉ tiêu [24].',
+            pl: 'Pole [22] zawiera {in22} VAT zapłaconego przy imporcie (33312), którego wcześniejsze deklaracje z Pacioli nie mają w polu [24].',
           },
-          { in22: '1200000.00', all: '3300000.00' }
+          { in22: '1200000.00' }
+        ),
+        customs({
+          en: 'Give your agent [43] of the last return you filed: that is the right [22].',
+          vi: 'Hãy cho agent biết chỉ tiêu [43] trên tờ khai đã nộp gần nhất: đó là số đúng cho chỉ tiêu [22].',
+          pl: 'Podaj agentowi pole [43] z ostatniej złożonej deklaracji: to jest właściwe [22].',
+        }),
+        customs(
+          {
+            en: 'If no return you filed has this VAT, neither in [24] nor in [22], ask your accountant to put what of it can be deducted, {all} at most, in [38] of the return for the month or quarter in which you found that out.',
+            vi: 'Nếu không có tờ khai nào đã nộp ghi số thuế này, ở chỉ tiêu [24] hay [22], hãy nhờ kế toán ghi phần được khấu trừ, nhiều nhất là {all}, vào chỉ tiêu [38] của tờ khai cho kỳ phát hiện ra việc này.',
+            pl: 'Jeśli żadna złożona deklaracja nie ma tego VAT ani w polu [24], ani w polu [22], poproś księgowego o wpisanie części podlegającej odliczeniu, najwyżej {all}, w polu [38] deklaracji za okres, w którym to wykryto.',
+          },
+          { all: '3300000.00' }
         ),
       ],
     },

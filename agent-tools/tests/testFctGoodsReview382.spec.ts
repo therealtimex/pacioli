@@ -439,6 +439,26 @@ test('382: a draft for goods alone, also in dollars', async (t) => {
   await closeAll();
 });
 
+test('403: a yes, and no line marked as imported goods', async (t) => {
+  const c = await returns();
+  await c.answer(YES);
+  const pay = drafting(c);
+  const words = /no line of this bill is marked as imported goods/;
+  const none = await c.bill([[null, 4_000_000]]);
+  t.match(
+    JSON.stringify(await pay(none, '2026-08-20', 4_000_000)),
+    words,
+    'the draft says that all of it is taxed as services'
+  );
+  const some = await c.bill([['Import', 4_000_000]]);
+  t.doesNotMatch(
+    JSON.stringify(await pay(some, '2026-08-20', 4_000_000)),
+    words,
+    'not where one is'
+  );
+  await closeAll();
+});
+
 test('382: an answer after the VAT return was due', async (t) => {
   const c = await returns();
   const bill = await c.bill(MIXED);

@@ -172,6 +172,7 @@ The supplier abroad charges no Vietnamese VAT: customs does. **Enter the supplie
 
 - **Example:** goods 300,000,000, import duty 30,000,000, VAT 10% of 330,000,000: debit `1331` 33,000,000, credit `33312` 33,000,000.
 - **The VAT return leaves it out.** `get_vat_return` names the amount in the month in which it can be deducted, the later of the two dates (`IMPORT_VAT_NOT_ON_RETURN`). Tell the Human that the accountant adds it by hand to [24], [24a] and, what of it can be deducted, [25], and the value on the customs declaration to [23] and [23a]. They need the slip that shows it was paid.
+- **A later month's [22]** can have that VAT from the books though no return did (`IMPORT_VAT_IN_22`): ask the Human for [43] of the last return filed and pass it as `carriedForwardIn`. The message still names what no return has: only the accountant decides what of it goes in [38] (`adjustmentUp`).
 - **The tax calendar** gives the return's amount and, in `ask`, the amount with that VAT added: say both before anyone pays.
 - **A company that can't deduct VAT** (direct method, tax groups 1 and 2) debits what the goods or the cost are booked on instead of `1331`. For goods in stock, ask the accountant first.
 - **Import duty** is a cost, credit `3333`. For goods kept in stock by item, ask the accountant first: an entry on the stock account makes the books differ from the stock.

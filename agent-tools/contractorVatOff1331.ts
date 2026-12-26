@@ -32,6 +32,7 @@ import { ownVatEntries } from './contractorTax';
 import { above, least } from './contractorTaxPaid';
 import { parseUnits, Units, ZERO } from './decimal';
 import { ledgerDateToISO } from './money';
+import { importVatAccounts } from './vat/importVat';
 import type { BillLeftOut } from './vatContractorBills';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
@@ -526,7 +527,9 @@ export async function contractorVatOff1331(
  * The refunds of the company's own input VAT: what entries take off 1331 into
  * cash, a bank, a receivable or another tax. Not what is set off against 33311
  * in the entry, nor an entry about a contractor. One the other way round, with
- * the same amount and account, takes an earlier one back: below zero.
+ * the same amount and account, takes an earlier one back: below zero. But not
+ * one that books VAT on imports (issue 403): that is new VAT, also when the
+ * amount is that of an earlier import that was taken back.
  */
 export async function vatRefunds(
   fyo: Fyo,
@@ -549,6 +552,7 @@ export async function vatRefunds(
     await ownBillsVat(fyo, inputs, theirs),
     contractors
   );
+  const imports = await importVatAccounts(fyo);
   const ans: { name: string; date: string; amount: Units }[] = [];
   const open: { amount: Units; money: Set<string> }[] = [];
   for (const e of entries) {
@@ -561,6 +565,7 @@ export async function vatRefunds(
       open.push({ amount, money: e.money });
       continue;
     }
+    if ([...e.money].some((a) => imports.has(a))) continue;
     const back = open.findIndex(
       (x) => x.amount === -e.off && [...e.money].some((a) => x.money.has(a))
     );

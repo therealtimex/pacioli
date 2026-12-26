@@ -44,8 +44,8 @@ export interface MonthIn {
   unpaid: Units;
   /** Of that, what was booked before the month: [22] can have it too soon. */
   unpaidBefore: Units;
-  /** Of `booked`, what was taken back, above zero. */
-  back: Units;
+  /** Of `booked`, what was taken back, above zero: only for `goesBy`. */
+  back?: Units;
   /** `deductible` and `unpaid` by the careful reading (vat/importVat.ts). */
   careful: { deductible: Units; unpaid: Units };
 }
@@ -73,7 +73,15 @@ export class ImportVatMonths {
   readonly months: Month[] = [];
   private used = new Set<Paid>();
 
-  constructor(private payments: Paid[]) {}
+  constructor(
+    private payments: Paid[],
+    /**
+     * What a month counts as that no payment decides: for the tax that is due
+     * the highest figure, for what can still be deducted the return's own.
+     * Each time what is found can't make too little tax.
+     */
+    private open: 'highest' | 'shown'
+  ) {}
 
   /**
    * On 1331 and in no figure so far; and what can still be added next, by
@@ -140,7 +148,12 @@ export class ImportVatMonths {
       missing: shown - added,
       // Rather too much than too little, until a payment decides. A credit is
       // the return's own: nothing is to pay by any figure.
-      figure: m.shown === null ? null : high > ZERO ? high : shown,
+      figure:
+        m.shown === null
+          ? null
+          : high > ZERO && this.open === 'highest'
+          ? high
+          : shown,
       filed: null,
       by: null,
     };
@@ -194,7 +207,7 @@ export class ImportVatMonths {
     if (m.filed || (m.figure ?? ZERO) <= ZERO) return [];
     const to = this.months.indexOf(m);
     const upTo = this.months.slice(0, to + 1);
-    if (m.in22 <= ZERO && !upTo.some((x) => x.back > ZERO)) return [];
+    if (m.in22 <= ZERO && !upTo.some((x) => (x.back ?? ZERO) > ZERO)) return [];
     return upTo
       .slice(0, to)
       .filter(

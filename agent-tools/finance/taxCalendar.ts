@@ -32,6 +32,7 @@ import {
   unpaidOf,
 } from './tax/common';
 import { CountryAnswer, vietnam, VatFrequency, windowStart } from './tax/vn';
+import { cashSetsOf } from './tax/cashSets';
 import {
   SalesTaxFrequency,
   SalesTaxStatement,
@@ -117,15 +118,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
 
   // The cash forecast's cash accounts, so payments and cash agree (§4.4).
   const cash = await cashFlowData(fyo, [{ fromDate: asOf, toDate: asOf }]);
-  const bankOrCash = new Set(
-    (
-      (await fyo.db.getAllRaw('Account', {
-        fields: ['name'],
-        filters: { accountType: ['in', ['Bank', 'Cash']] } as never,
-      })) as { name: string }[]
-    ).map((a) => a.name)
-  );
-  const cashSets = { cash: new Set(cash.cashAccounts), bankOrCash };
+  const cashSets = await cashSetsOf(fyo, asOf, cash);
 
   const country = String(fyo.singles.SystemSettings?.countryCode ?? '');
   let ans: CountryAnswer;

@@ -6,6 +6,7 @@
  * đồng. Synthetic (shared rule 9).
  */
 import test from 'tape';
+import { invokeAgentTool } from '../invoke';
 import { parseUnits } from '../decimal';
 import { DONG, ImportVatMonths } from '../finance/tax/importVatMonths';
 import { followImportVat } from '../vat/importVat';
@@ -283,6 +284,53 @@ test('403: VAT that is taken back against 33312', async (t) => {
   t.end();
 });
 
+test('403: taken back beside a new import: counted in full', async (t) => {
+  const byReturn = (r: Any) => {
+    const i = r.of('vn-vat-2026-09').importVat;
+    return i ? (n(i.byTheReturn) as number) / M : null;
+  };
+  // By what August's 20 was paid with: nothing, or 5 too much. Then the
+  // calendar's [22] isn't the books' own, and the return gets it from here.
+  for (const [label, back, more, unpaid, overpaid] of [
+    ['a new import', 33, 40, 60, 60],
+    ['a smaller one', 33, 12, 60, 60],
+    ['a part of it back', 10, 40, 57, 37],
+  ] as [string, number, number, number, number][])
+    for (const [paid, want] of [
+      [0, unpaid],
+      [25, overpaid],
+    ]) {
+      const c = await company('VND');
+      const b = books(c, 'VND');
+      await b.sale('2026-08-05', 20);
+      await b.customs('2026-08-10', 33);
+      if (paid) await b.tax('2026-08-31', paid);
+      await b.sale('2026-09-05', 60);
+      await b.customs('2026-09-10', more);
+      await b.entry('2026-09-20', ['33312', back], ['1331', -back]);
+      // While September runs, and after it.
+      for (const asOf of ['2026-09-28', '2026-10-31']) {
+        const { r, months, vat } = await read(c, asOf);
+        // Without what is left of August's 33, the most that can be due.
+        t.equal(months['09'][0], 60, `${label}, ${paid} paid, on ${asOf}`);
+        t.equal(
+          byReturn(r) ?? 60,
+          want,
+          `${label}, ${paid} paid, on ${asOf}: by the return`
+        );
+        t.ok(vat.ties, JSON.stringify(vat));
+      }
+      if (paid) continue;
+      const { indicators } = (
+        await invokeAgentTool(c.fyo, 'get_vat_return', { period: '2026-09' })
+      ).result as Any;
+      const i40 = indicators.find((i: Any) => i.id === '40').value;
+      t.equal(Number(i40) / M, want, 'as the return');
+    }
+  await closeAll();
+  t.end();
+});
+
 test('403: money back from customs takes the newest first', async (t) => {
   const c = await company('VND');
   const b = books(c, 'VND');
@@ -380,7 +428,8 @@ test('403: which payment decides which month', (t) => {
   const x = (m: number) => parseUnits(String(m * M))!;
   const months = (pays: [string, number][], ...rows: Any[]) => {
     const all = new ImportVatMonths(
-      pays.map(([date, amount]) => ({ date, amount: x(amount), within: DONG }))
+      pays.map(([date, amount]) => ({ date, amount: x(amount), within: DONG })),
+      'highest'
     );
     rows.forEach((r, i) =>
       all.add({
@@ -519,10 +568,13 @@ test('403: what VAT taken back leaves for the months after it', (t) => {
       amount: x(m),
       within: DONG,
     });
-    const all = new ImportVatMonths([
-      pay('2026-08-20', 17),
-      ...(paid === null ? [] : [pay('2026-09-20', paid)]),
-    ]);
+    const all = new ImportVatMonths(
+      [
+        pay('2026-08-20', 17),
+        ...(paid === null ? [] : [pay('2026-09-20', paid)]),
+      ],
+      'highest'
+    );
     const add = (key: string, shown: number, booked: number, lowered = 0) =>
       all.add({
         key,
@@ -680,10 +732,13 @@ test('403: the higher amount, and the other one is named', async (t) => {
 
 test('403: a part-paid month stays open when the next is paid exactly', (t) => {
   const x = (m: number) => parseUnits(String(m * M))!;
-  const all = new ImportVatMonths([
-    { date: '2026-08-20', amount: x(15), within: DONG },
-    { date: '2026-09-20', amount: x(100), within: DONG },
-  ]);
+  const all = new ImportVatMonths(
+    [
+      { date: '2026-08-20', amount: x(15), within: DONG },
+      { date: '2026-09-20', amount: x(100), within: DONG },
+    ],
+    'highest'
+  );
   const add = (key: string, r: Any) =>
     all.add({
       key,
@@ -722,6 +777,9 @@ test('403: an earlier month that is open at the higher amount is named', async (
     return [at('2026-09'), at('2026-10')];
   };
   t.deepEqual(await open(), [[], []], 'not where nothing goes by it');
+  await b.customs('2026-10-10', 7);
+  await b.entry('2026-10-11', ['33312', 7], ['1331', -7]);
+  t.deepEqual(await open(), [[], []], 'nor for one undone in its own month');
   await b.entry('2026-10-20', ['33312', 33], ['1331', -33]);
   t.deepEqual(await open(), [
     [],
@@ -783,6 +841,31 @@ test('403: taken back from the credit of an earlier return', async (t) => {
     await b.sale('2026-11-02', 60);
     t.deepEqual(await at('2026-12-10', '11'), want['11'], `${name}: the next`);
   }
+  await closeAll();
+  t.end();
+});
+
+test('403: taken back beside an open month: not less in the one after', async (t) => {
+  // August: 20 by its return, or a credit of 13; it is open, so 20 is shown.
+  const c = await company('VND');
+  const b = books(c, 'VND');
+  await b.sale('2026-08-10', 180);
+  await c.invoice(false, '2026-08-11', 160 * M);
+  await b.customs('2026-08-12', 33);
+  await b.paidAtCustoms('2026-08-12', 33);
+  await c.invoice(false, '2026-09-20', 50 * M);
+  await b.sale('2026-10-02', 120);
+  await b.entry('2026-10-05', ['33312', 33], ['1331', -33]);
+  await b.sale('2026-11-02', 60);
+  const r = await c.calendar('2026-12-10');
+  t.deepEqual(
+    ['08', '10', '11'].map(
+      (m) => (n(r.of(`vn-vat-2026-${m}`).amount) as number) / M
+    ),
+    [20, 90, 60]
+  );
+  const tie = r.ties.find((x: Any) => x.queue === 'vn-vat');
+  t.ok(tie.ties, JSON.stringify(tie));
   await closeAll();
   t.end();
 });
