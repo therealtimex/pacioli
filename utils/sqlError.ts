@@ -41,18 +41,23 @@ export function isRawDatabaseError(error: unknown): boolean {
   return SQL_TEXT.test(message);
 }
 
+/** How a page knows it from other failures. */
+export const FILE_BUSY = 'file_busy';
+
 /** Nothing of the step was saved; its words are for whoever asked for it. */
 export class NotSavedError extends BaseError {
-  constructor(message: string) {
+  constructor(message: string, readonly code?: typeof FILE_BUSY) {
     super(503, message);
     this.name = 'NotSavedError';
   }
 }
 
-const IN_USE =
-  'Another program is using the company file as a database, so Pacioli';
-/** For a single write: what the act saved before it isn't known here. */
-export const FILE_BUSY_MESSAGE = `${IN_USE} could not finish this. Close that program, look whether the entry is there already, and try again.`;
+/**
+ * One sentence for every such refusal. Usually nothing was saved, but what the
+ * act saved before the refused write isn't known here: look first.
+ */
+export const FILE_BUSY_MESSAGE =
+  'Another program is using the company file as a database, so Pacioli could not finish this. Close that program, look whether the entry is there already, and try again.';
 
 export const isFileBusy = (error: unknown): boolean =>
   /^SQLITE_BUSY/.test(String((error as { code?: unknown })?.code ?? ''));
@@ -62,7 +67,5 @@ export function asNotSaved(error: unknown): unknown {
   if (!isFileBusy(error)) return error;
   // eslint-disable-next-line no-console
   console.error('[pacioli] database error', error);
-  return new NotSavedError(
-    `${IN_USE} could not save this. Nothing of this step was saved. Close that program and try again.`
-  );
+  return new NotSavedError(FILE_BUSY_MESSAGE, FILE_BUSY);
 }

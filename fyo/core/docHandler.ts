@@ -47,6 +47,16 @@ export class DocHandler {
   }
 
   /**
+   * Issue 401: settings that hold what the database refused, and that couldn't
+   * be read again then (`_forgetUnsaved`). Most code reads `singles` directly,
+   * so it is done before the next act.
+   */
+  async readUnread(): Promise<void> {
+    for (const doc of Object.values(this.singles))
+      if (doc?._unread) await doc.load();
+  }
+
+  /**
    * Doc Operations
    */
 

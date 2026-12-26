@@ -25,6 +25,11 @@ interface Place {
   within: Place | undefined;
   /** One that takes in what is queued within it (inOneTurn): the last. */
   last: Promise<unknown> | null;
+  /**
+   * The act has ended, and the server still reads its file (`actEnds`). What
+   * nobody waited for and is queued only now comes after it, not within it.
+   */
+  isOver: boolean;
 }
 const held = new AsyncLocalStorage<Place>();
 /** The nearest place that this code still has in such a company. */
@@ -32,6 +37,11 @@ function placeHeld(is: (company: string) => boolean): Place | undefined {
   let p = held.getStore();
   while (p && !(p.open && is(p.company))) p = p.within;
   return p;
+}
+/** And whose act still goes on. */
+function actHeld(is: (company: string) => boolean): Place | undefined {
+  const place = placeHeld(is);
+  return place?.isOver ? undefined : place;
 }
 /** Whether this code has the company's write queue. */
 export const hasWriteQueue = (company = currentCompanyId()): boolean =>
@@ -68,6 +78,11 @@ export async function untilActsEnd(ms: number): Promise<void> {
   await new Promise((done) => setImmediate(done));
 }
 
+let actBegins: ((company: CompanyContext) => Promise<void>) | null = null;
+/** Runs before each act, once it has its company's queue. */
+export function atStartOfActs(run: typeof actBegins): void {
+  actBegins = run;
+}
 let actEnds: ((company: CompanyContext) => Promise<void>) | null = null;
 /** Runs after each act, before its company's queue goes to the next. */
 export function atEndOfActs(run: typeof actEnds): void {
@@ -102,6 +117,7 @@ export function inOneTurn<T>(fn: () => Promise<T>): Promise<T> {
       // What is queued while the last one ends is within it too.
       for (let last = null; last !== place.last; ) await (last = place.last);
       place.last = null;
+      place.isOver = true;
     }
   });
 }
@@ -136,15 +152,18 @@ async function inPlace<T>(
     open: true,
     within: held.getStore(),
     last: null,
+    isOver: false,
   };
   if (!isQueueHeld(company)) since.set(company, performance.now());
   count(having, company, 1);
   try {
     return await held.run(place, async () => {
+      const context = currentCompany();
+      if (!isWithin && context) await actBegins?.(context);
       try {
         return await work();
       } finally {
-        const context = currentCompany();
+        place.isOver = true;
         // What it did is done, whatever happens here.
         if (!isWithin && context)
           await actEnds?.(context).catch((error) =>
@@ -161,7 +180,7 @@ async function inPlace<T>(
 
 async function queued<T>(work: () => Promise<T>): Promise<T> {
   const company = currentCompanyId();
-  const mine = placeHeld((c) => c === company);
+  const mine = actHeld((c) => c === company);
   const fn = () => inPlace(company, !!mine, work);
   if (mine?.last) {
     const next = mine.last.then(fn, fn);
@@ -176,7 +195,7 @@ async function queued<T>(work: () => Promise<T>): Promise<T> {
   }
   // Only main's requests act in other companies (the owner's list of them):
   // the other way round at the same time, both would wait for ever.
-  const other = placeHeld((c) => c !== MAIN_COMPANY);
+  const other = actHeld((c) => c !== MAIN_COMPANY);
   if (other) {
     const what = `${other.company} has its write queue and waits for ${company}'s`;
     againstTheQueue(what);

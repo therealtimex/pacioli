@@ -11,6 +11,7 @@ import { OpeningStockError } from 'models/openings/openingStock';
 import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import {
   DATABASE_ERROR_MESSAGE,
+  FILE_BUSY,
   FILE_BUSY_MESSAGE,
   isFileBusy,
   isRawDatabaseError,
@@ -352,10 +353,11 @@ export function toAgentToolError(err: unknown): AgentToolError {
   if (isRawDatabaseError(err)) {
     // eslint-disable-next-line no-console
     console.error('[pacioli] database error', err);
+    const busy = isFileBusy(err);
     return new AgentToolError(
       'EXECUTION_ERROR',
-      isFileBusy(err) ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
-      { coreError: 'DatabaseError' }
+      busy ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
+      { coreError: 'DatabaseError', ...(busy ? { coreCode: FILE_BUSY } : {}) }
     );
   }
 

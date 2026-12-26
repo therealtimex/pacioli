@@ -31,9 +31,11 @@
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import {
   DATABASE_ERROR_MESSAGE,
+  FILE_BUSY,
   FILE_BUSY_MESSAGE,
   isFileBusy,
   isRawDatabaseError,
+  NotSavedError,
 } from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
@@ -235,6 +237,7 @@ export class Router {
   }
 
   async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const upload = new Upload(req);
     try {
       // The path as a path on this server, never a URL naming another host
       // (`//`, `//host/x`, `/\host`): a 4xx, not a 500 (utils/requestTarget).
@@ -294,12 +297,20 @@ export class Router {
         }
         throw e;
       }
+      /** In the company's turn, as the route wants it. */
+      const inTurn = (work: () => Promise<unknown>): Promise<unknown> =>
+        route.options.noCompany
+          ? route.options.concurrent
+            ? work()
+            : this.#enqueue(company.id, work)
+          : runInCompany(company, () =>
+              route.options.concurrent
+                ? work()
+                : this.#enqueue(company.id, () => inOneTurn(work))
+            );
+      let body: unknown;
       const run = async () => {
         if (!route.options.noCompany) await this.#admission?.(req, company);
-        const body = await readJsonBody(
-          req,
-          route.options.maxBodyBytes ?? MAX_BODY_BYTES
-        );
         const ctx: RouteContext = {
           req,
           res,
@@ -363,15 +374,17 @@ export class Router {
       if (counted) inFlight.set(company.id, companyInFlight(company.id) + 1);
       let result: unknown;
       try {
-        result = route.options.noCompany
-          ? route.options.concurrent
-            ? await run()
-            : await this.#enqueue(company.id, run)
-          : await runInCompany(company, () =>
-              route.options.concurrent
-                ? run()
-                : this.#enqueue(company.id, () => inOneTurn(run))
-            );
+        if (method !== 'GET' && method !== 'HEAD') {
+          // Whoever isn't let in is told before their body is waited for.
+          if (this.#admission && counted)
+            await inTurn(async () => await this.#admission?.(req, company));
+          // And it is waited for before the turn: one that never ends would
+          // hold up everybody else.
+          body = await upload.read(
+            route.options.maxBodyBytes ?? MAX_BODY_BYTES
+          );
+        }
+        result = await inTurn(run);
       } finally {
         if (counted) inFlight.set(company.id, companyInFlight(company.id) - 1);
       }
@@ -380,7 +393,12 @@ export class Router {
         sendJson(res, 200, result ?? null);
       }
     } catch (error) {
+      // Its rest stays unread, so the connection can't be used again.
+      if (upload.isCut && !res.headersSent)
+        res.setHeader('connection', 'close');
       sendError(res, error);
+    } finally {
+      upload.done();
     }
   }
 
@@ -565,43 +583,109 @@ function compilePattern(pattern: string): { regex: RegExp; keys: string[] } {
   return { regex: new RegExp(`^${source}/?$`), keys };
 }
 
-async function readJsonBody(
-  req: http.IncomingMessage,
-  maxBytes: number
-): Promise<unknown> {
-  if (req.method === 'GET' || req.method === 'HEAD') {
-    return undefined;
+/**
+ * Issue 401: bodies come in beside the queues, so they need limits of their
+ * own. Node ends a whole request after five minutes.
+ */
+export const UPLOADS = {
+  /** One that sends nothing for so long is given up. */
+  idleMs: 30_000,
+  /** So much of each body is always taken: a small one never waits. */
+  small: 64 * 1024,
+  /** And so much beyond it, of all together, until they are answered. */
+  most: 128 * 1024 * 1024,
+  held: 0,
+};
+
+/** The body of one request. */
+class Upload {
+  #req: http.IncomingMessage;
+  #held = 0;
+  #isBegun = false;
+  constructor(req: http.IncomingMessage) {
+    this.#req = req;
   }
 
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = chunk as Buffer;
-    size += buf.length;
-    if (size > maxBytes) {
-      throw new HttpError(413, 'body_too_large', 'Request body too large');
+  /** Whether it was begun, and the rest isn't waited for. */
+  get isCut(): boolean {
+    return this.#isBegun && !this.#req.readableEnded;
+  }
+
+  done(): void {
+    UPLOADS.held -= this.#held;
+    this.#held = 0;
+  }
+
+  async read(maxBytes: number): Promise<unknown> {
+    this.#isBegun = true;
+    const parts = this.#req[Symbol.asyncIterator]();
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for (;;) {
+      const part = await inTime(parts.next());
+      if (part.done) break;
+      const chunk = part.value as Buffer;
+      size += chunk.length;
+      if (size > maxBytes)
+        throw new HttpError(413, 'body_too_large', 'Request body too large');
+      this.#hold(size - UPLOADS.small - this.#held);
+      chunks.push(chunk);
     }
+    if (size === 0) return undefined;
 
-    chunks.push(buf);
+    const contentType = this.#req.headers['content-type'] ?? '';
+    if (!contentType.includes('application/json')) {
+      throw new HttpError(
+        415,
+        'unsupported_media_type',
+        'Request body must be application/json'
+      );
+    }
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    } catch {
+      throw new HttpError(
+        400,
+        'invalid_json',
+        'Request body is not valid JSON'
+      );
+    }
   }
 
-  if (size === 0) {
-    return undefined;
+  #hold(more: number): void {
+    if (more <= 0) return;
+    if (UPLOADS.held + more > UPLOADS.most)
+      throw new HttpError(
+        503,
+        'too_many_uploads',
+        'Too many files are being sent to Pacioli at the same time. Nothing of this one was saved; try again in a moment.'
+      );
+    UPLOADS.held += more;
+    this.#held += more;
   }
+}
 
-  const contentType = req.headers['content-type'] ?? '';
-  if (!contentType.includes('application/json')) {
-    throw new HttpError(
-      415,
-      'unsupported_media_type',
-      'Request body must be application/json'
+/** The next part of a body, or a refusal when none comes. */
+async function inTime<T>(next: Promise<T>): Promise<T> {
+  let give = () => undefined as void;
+  const late = new Promise<never>((_, reject) => {
+    const timer = setTimeout(
+      () =>
+        reject(
+          new HttpError(
+            408,
+            'body_timeout',
+            'The request stopped before its end, so nothing of it was done.'
+          )
+        ),
+      UPLOADS.idleMs
     );
-  }
-
+    give = () => clearTimeout(timer);
+  });
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-  } catch {
-    throw new HttpError(400, 'invalid_json', 'Request body is not valid JSON');
+    return await Promise.race([next, late]);
+  } finally {
+    give();
   }
 }
 
@@ -655,7 +739,7 @@ function sendError(res: http.ServerResponse, error: unknown) {
     const busy = isFileBusy(error);
     sendJson(res, busy ? 503 : 500, {
       error: {
-        code: busy ? 'file_busy' : 'internal_error',
+        code: busy ? FILE_BUSY : 'internal_error',
         message: busy ? FILE_BUSY_MESSAGE : DATABASE_ERROR_MESSAGE,
       },
     });
@@ -668,7 +752,10 @@ function sendError(res: http.ServerResponse, error: unknown) {
         ? error.statusCode
         : 500;
     sendJson(res, status, {
-      error: { code: error.name, message: error.message },
+      error: {
+        code: (error instanceof NotSavedError && error.code) || error.name,
+        message: error.message,
+      },
     });
     return;
   }

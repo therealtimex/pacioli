@@ -58,7 +58,7 @@ const LISTED: [why: string, names: string[]][] = [
       'agent-tools/print/pdfEngine.ts engine',
       'agent-tools/sources/store.ts links',
       'agent-tools/whatif/session.ts opener',
-      'agent-tools/writeQueue.ts actEnds',
+      'agent-tools/writeQueue.ts actBegins actEnds',
       'backend/patches/repairReturnPostings.ts planner',
       'server/companyFolders.ts root',
       'server/workspaceBinding.ts dataDir',

@@ -7,7 +7,9 @@
  * and everything after it was lost at the end. Synthetic.
  */
 import { rehearse } from 'agent-tools/postingTrial';
+import { runInCompany } from 'agent-tools/companyContext';
 import { AgentToolError } from 'agent-tools/errors';
+import { serialized } from 'agent-tools/invoke';
 import { AgentCallStore } from 'agent-tools/store';
 import BetterSQLite3 from 'better-sqlite3';
 import DatabaseCore from 'backend/database/core';
@@ -151,7 +153,7 @@ test('in use: an act of its own', async (t) => {
   await start();
   await party('P1');
   const no = await whileRead(() => said(() => party('P2')));
-  t.match(no, /^NotSavedError: Another program is using .* Nothing of this/);
+  t.match(no, /^NotSavedError: Another program is using .* look whether/);
   outside(t, 'refused');
   t.notOk(await fyo().db.exists('Party', 'P2'), 'nor is it in the books');
   t.equal(await said(() => party('P3')), 'done');
@@ -222,7 +224,11 @@ test('in use: the database ends the transaction, or an undo fails', async (t) =>
       })
     );
     core.transaction!.savepoint = savepoint;
-    t.match(out, /^NotSavedError: .*Nothing of this/, `${what}: refused`);
+    t.match(
+      out,
+      /^NotSavedError: .*(Nothing of this|look whether)/,
+      `${what}: refused`
+    );
     outside(t, what);
     t.equal(await said(() => party(`PD ${what}`)), 'done');
   }
@@ -247,7 +253,11 @@ test('in use: the database ends the transaction, or an undo fails', async (t) =>
           if (names[1]) await said(() => party(names[1]));
         })
       );
-      t.match(out, /^NotSavedError: .*Nothing of this/, `${what}: refused`);
+      t.match(
+        out,
+        /^NotSavedError: .*(Nothing of this|look whether)/,
+        `${what}: refused`
+      );
       outside(t, what);
     }
   // SQLite refuses the savepoint itself, the first or an inner one.
@@ -364,6 +374,8 @@ const inUse = (t: Test, what: string, out: { status: number; json: Any }) => {
   const words = JSON.stringify(out.json);
   t.ok(out.status >= 500, `${what}: ${out.status}`);
   t.ok(words.includes('Another program is using the company file'), words);
+  t.ok(words.includes('look whether the entry is there already'), words);
+  t.ok(words.includes('"file_busy"'), 'a page knows it by its code');
   outside(t, what);
 };
 
@@ -599,6 +611,48 @@ test('in use: the number of a draft entry, and a setting', async (t) => {
     })
   );
   t.deepEqual([undone, settings.fullname], ['Error: undone', 'Saved']);
+  // Most code reads the settings directly: each act begins with what is stored.
+  const readInAnAct = () =>
+    runInCompany(companies()[0], () =>
+      serialized(() => Promise.resolve(fyo().singles.AccountingSettings!))
+    );
+  t.notEqual(await whileHeld(() => set('Not Saved')), 'done');
+  t.equal(settings.fullname, 'Not Saved', 'nobody could read the file');
+  t.equal((await readInAnAct()).fullname, 'Saved');
+  // Refused while a field is set: what the change looks up can't be read.
+  (settings as Any).change = () =>
+    fyo().db.getAll('Party', { fields: ['name'] });
+  t.notEqual(
+    await whileHeld(() => said(() => settings.set('email', 'no@sample.test'))),
+    'done'
+  );
+  delete (settings as Any).change; // its class has its own
+  t.equal((await readInAnAct()).email, 'owner@sample.test', 'not even set');
+  // An act that is undone, and then nobody can read the file.
+  const { rollbackTo } = core.transaction!;
+  const other = new BetterSQLite3(file);
+  core.transaction!.rollbackTo = async (name) => {
+    await rollbackTo.call(core.transaction, name);
+    other.exec('BEGIN EXCLUSIVE');
+  };
+  const left = await said(() =>
+    withDbTransaction(fyo(), async () => {
+      await set('Undone');
+      throw new Error('undone');
+    })
+  );
+  core.transaction!.rollbackTo = rollbackTo;
+  t.deepEqual([left, settings.fullname], ['Error: undone', 'Undone']);
+  other.exec('COMMIT');
+  other.close();
+  t.equal((await readInAnAct()).fullname, 'Saved');
+  // One marked as unread is read before it is saved, and writes nothing of it.
+  t.notEqual(await whileHeld(() => set('Not Saved')), 'done');
+  await said(() => settings.sync());
+  t.deepEqual(
+    inFile("SELECT value FROM SingleValue WHERE fieldname = 'fullname'"),
+    ['Saved']
+  );
   t.notEqual(await whileHeld(() => mail('no@sample.test')), 'done');
   const stored = async () => (await fyo().doc.getDoc('Party', 'P1')).email;
   t.equal(await stored(), 'yes@sample.test');

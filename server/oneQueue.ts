@@ -12,11 +12,12 @@
  */
 import { DatabaseHandler } from 'fyo/core/dbHandler';
 import type { Fyo } from 'fyo';
-import { currentCompany } from '../agent-tools/companyContext';
+import { CompanyContext, currentCompany } from '../agent-tools/companyContext';
 import { AgentToolError } from '../agent-tools/errors';
 import {
   againstTheQueue,
   atEndOfActs,
+  atStartOfActs,
   hasAnyWriteQueue,
   hasWriteQueue,
   isQueueHeld,
@@ -54,9 +55,19 @@ function refuseOutside(fyo: Fyo, what: string): void {
   said.add(what);
 }
 
+/** Settings that couldn't be read after a refused write. */
+async function readRefused(company: CompanyContext): Promise<void> {
+  try {
+    await company.fyo()?.doc.readUnread();
+  } catch {
+    // Nor can they now: they stay marked, and the act says so itself.
+  }
+}
+
 export function watchWrites(): void {
   giveMoments(TURN_MS);
   keepLastRead();
+  atStartOfActs((company) => inOnePiece(() => readRefused(company)));
   // Its answer has gone out by then: whoever got it finds the queue free.
   atEndOfActs((company) => inOnePiece(() => readAgain(company)));
   DatabaseHandler.touching = refuseOutside;

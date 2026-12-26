@@ -26,7 +26,7 @@ Read the groups that aren't about one country, then your country's.
 
 ## Everybody: approvals, sign-ins, passkeys, copies and the company file
 
-- **After "another program is using the company file" (#401):** if Pacioli was started again before the call is repeated, the same `idempotencyKey` runs it again, and so does a new key. If the entry was made, that is a second one. Look first whether it is there; if it is, don't send it again.
+- **After "another program is using the company file" (#401):** if Pacioli was started again before the call is repeated, the same `idempotencyKey` runs it again, and so does a new key. If the entry was made, that is a second one. Look first whether it is there; if it is, don't send it again. For the owner: if your agent keeps saying that the step is still in progress, restart Pacioli, then look whether the entry is there before it is sent again.
 - **Approval rules (#359):**
   - **They can be got round by splitting** an amount over several customers or suppliers, over several bank or cash accounts in journal entries that name no customer or supplier, over a payment and such an entry, or over more days than the rule adds up. A journal entry that touches no bank or cash account and names nobody isn't added up at all.
   - **One person has to meet every rule that applies.** A rule can't ask for two people to approve the same document (#359).

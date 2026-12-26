@@ -7,12 +7,14 @@
 import { runInCompany } from 'agent-tools/companyContext';
 import { hasWriteQueue, inOneTurn, serialized } from 'agent-tools/invoke';
 import fs from 'fs';
+import http from 'http';
 import { withDbTransaction } from 'models/dbTransaction';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { mainCompany } from '../companies';
+import { UPLOADS } from '../http';
 
 type Any = any;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-one-queue-'));
@@ -98,6 +100,129 @@ test('401: a write beside the queue is refused here', async (t) => {
   t.equal(await said(() => serialized(add)), 'done');
 });
 
+/** Begins to send a body, and says what is answered, and whether it ends. */
+function begin(body: string, length: number) {
+  const { hostname, port } = new URL(running.url);
+  const req = http.request({
+    ...{ hostname, port, method: 'POST', path: '/api/till/cashiers' },
+    headers: {
+      authorization: `Bearer ${OWNER}`,
+      'content-type': 'application/json',
+      'content-length': String(length),
+    },
+  });
+  const answer = new Promise<string>((done) => {
+    req.on('error', (e) => done(e.message));
+    req.on('response', (res) => {
+      let text = '';
+      res.on('data', (part) => (text += String(part)));
+      res.on('end', () => {
+        const code = /"code":"(\w+)"/.exec(text)?.[1] ?? 'done';
+        done(`${res.statusCode!} ${code} ${res.headers.connection ?? ''}`);
+      });
+    });
+  });
+  req.write(body);
+  return { req, answer };
+}
+const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** What is answered within three seconds. */
+const soon = (answer: Promise<unknown>) =>
+  Promise.race([answer, later(3000).then(() => 'waits')]);
+const mai = (extra = '') =>
+  JSON.stringify({ fullName: 'Mai Anh', ...by, extra });
+
+test('401: an unfinished upload holds nobody up', async (t) => {
+  const limits = { ...UPLOADS };
+  const text = mai();
+  const stalled = begin(text.slice(0, 9), text.length);
+  await later(200);
+  const list = () => call('GET', '/api/till/cashiers').then((x) => x.status);
+  t.equal(await soon(list()), 200, 'others are answered');
+  const { status } = await call('POST', '/api/till/cashiers', {
+    fullName: 'Lan',
+    ...by,
+  });
+  t.ok(status < 300, `and others' changes are made: ${status}`);
+  stalled.req.end(text.slice(9));
+  t.match(await stalled.answer, /^200 done/, 'and it is done once it is there');
+
+  UPLOADS.idleMs = 150;
+  const slow = begin('{', 100);
+  t.equal(await soon(slow.answer), '408 body_timeout close');
+  slow.req.destroy();
+  // Slow, but it goes on.
+  const steady = begin('', text.length);
+  for (let at = 0; at < text.length; at += 40) {
+    await later(60);
+    steady.req.write(text.slice(at, at + 40));
+  }
+  steady.req.end();
+  t.match(await steady.answer, /^200 done/);
+  UPLOADS.idleMs = limits.idleMs;
+});
+
+test('401: uploads don’t fill the memory', async (t) => {
+  const { most } = UPLOADS;
+  UPLOADS.most = 100 * 1024;
+  const text = mai('x'.repeat(150 * 1024));
+  const first = begin(text.slice(0, -9), text.length);
+  await later(300);
+  t.ok(UPLOADS.held > 80 * 1024 && UPLOADS.held < 100 * 1024, 'it is held');
+  const second = begin(text.slice(0, -9), text.length);
+  t.equal(await soon(second.answer), '503 too_many_uploads close');
+  second.req.destroy();
+  const small = begin(mai(), mai().length);
+  small.req.end();
+  t.match(String(await soon(small.answer)), /^200 /, 'a small one is taken');
+  first.req.end(text.slice(-9));
+  t.match(await first.answer, /^200 /);
+  // One that is broken off gives its place back too.
+  const cut = begin(text.slice(0, -9), text.length);
+  await later(300);
+  t.ok(UPLOADS.held > 0);
+  cut.req.destroy();
+  await later(200);
+  t.equal(UPLOADS.held, 0, 'nothing is held after them');
+  UPLOADS.most = most;
+});
+
+test('401: a key taken back during an upload', async (t) => {
+  const made = await call('POST', '/api/till/cashiers', {
+    fullName: 'Hoa',
+    ...by,
+  });
+  const { id } = made.json.cashier;
+  const key = String(made.json.token);
+  const text = '{"lines":[]}';
+  const { hostname, port } = new URL(running.url);
+  const send = () => {
+    const req = http.request({
+      ...{ hostname, port, method: 'POST', path: '/api/till/sessions' },
+      headers: {
+        authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+        'content-length': String(text.length),
+      },
+    });
+    const status = new Promise((done) => {
+      req.on('error', (e) => done(e.message));
+      req.on('response', (res) => done(res.resume().statusCode));
+    });
+    req.write('{');
+    return { req, status };
+  };
+  const before = send();
+  before.req.end(text.slice(1));
+  t.notEqual(await before.status, 401, 'until then it is a sign-in');
+  const it = send();
+  await later(200);
+  const gone = await call('POST', `/api/till/cashiers/${id}/revoke`, by);
+  t.equal(gone.status, 200);
+  it.req.end(text.slice(1));
+  t.equal(await it.status, 401);
+});
+
 test('401: who has the queue', async (t) => {
   await runInCompany(mainCompany(), async () => {
     t.equal(hasWriteQueue(), false);
@@ -113,8 +238,6 @@ test('401: who has the queue', async (t) => {
   let ended = false;
   await runInCompany(mainCompany(), () =>
     inOneTurn(async () => {
-      const later = (ms: number) =>
-        new Promise<void>((done) => setTimeout(done, ms));
       void serialized(() => later(30));
       // Queued while the other one, the last until then, still runs.
       void later(10).then(() =>
@@ -127,6 +250,26 @@ test('401: who has the queue', async (t) => {
     })
   );
   t.ok(ended, 'a turn ends after all that was queued within it');
+  // Nobody waited for it, and it is queued only as the act ends, while the
+  // server still reads the file: it comes behind it, with a place of its own.
+  const lost: string[] = [];
+  for (let steps = 0; steps < 40; steps++) {
+    let behind = Promise.resolve();
+    await runInCompany(mainCompany(), () =>
+      inOneTurn(async () => {
+        behind = (async () => {
+          for (let i = 0; i < steps; i++) await Promise.resolve();
+          await serialized(async () => {
+            await later(2);
+            if (!hasWriteQueue()) lost.push(`after ${steps} steps`);
+          });
+        })();
+        return Promise.resolve();
+      })
+    );
+    await behind;
+  }
+  t.deepEqual(lost, []);
   // Two companies whose acts ask each other's queue would wait for ever.
   const another = { ...mainCompany(), id: 'another', fyo: () => null };
   const within = (a: Any, b: Any) =>
