@@ -186,6 +186,7 @@ test('posted, and only the later one has the file: the return before either', as
 });
 
 test('teardown', async () => {
+  setSourcesDir(null);
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();
 });

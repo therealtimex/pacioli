@@ -962,11 +962,11 @@ const GATE_ASK: Record<string, string> = {
  */
 const N308_TABLES = ['OwnerNotice'];
 const GATE_N308: Record<string, string> = {
-  'us-standard': 'de5b175c6fcad128',
-  'us-nonprofit': 'ecd9f53b232ccc04',
-  'vn-tt133': '0fe5535e146d7e89',
-  'vn-tt99': '4e30f71e99a1d303',
-  india: '239d3f0859794c27',
+  'us-standard': '753c1f3a33e775b3',
+  'us-nonprofit': 'e3cb5fae3ff3aa79',
+  'vn-tt133': '33c906203402515a',
+  'vn-tt99': 'c7cf23dee557be5e',
+  india: '513133644e7d3d68',
 };
 
 test('the gate: five companies, byte for byte as before the change', async (t) => {

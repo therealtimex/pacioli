@@ -1086,6 +1086,7 @@ test('the table keeps its rows: no delete, no other thing in a row', async (t) =
 });
 
 test('teardown', async () => {
+  setSourcesDir(null);
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();
 });
