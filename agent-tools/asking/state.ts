@@ -8,6 +8,7 @@ import { companyTimeZone } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from '../companyCopy';
 import { APPROVER_ACTION } from '../selfApproval';
+import { Messages, readMessages } from './messages';
 import { isNote, NoteRead, readNote } from './note';
 import { LIMITS, PEOPLE, Row, rowsOf, signingOf } from './signedRow';
 import { tillCustomers } from './standsForMany';
@@ -52,6 +53,9 @@ export interface Switch {
   signing: 'none' | 'signed' | 'earlierKey' | 'changed';
   /** The owner's acts, by the file. */
   acts: number;
+  /** The messages are counted from this one: the owner said to go on there. */
+  numbersFrom: number;
+  messages: Messages;
   note: NoteRead;
   /** The file may be older than what the owner did last. */
   behind: boolean;
@@ -68,6 +72,11 @@ export async function readSwitch(fyo: Fyo): Promise<Switch> {
   const signing = row ? signingOf(fyo, LIMITS, row) : 'none';
   const acts = Number(row?.acts ?? 0);
   const note = readNote();
+  // Only what today's key signed can skip numbers that are missing.
+  const numbersFrom =
+    signing === 'signed' ? Math.max(1, Number(row.numbersFrom ?? 1)) : 1;
+  const messages = await readMessages(fyo, numbersFrom);
+  const given = Math.max(messages.highest, numbersFrom - 1);
   const people = await fyo.db.getAllRaw(PEOPLE.table, { fields: ['state'] });
   // Entered only: nobody said yes to anything yet.
   const any = !!row || people.some((p) => p.state !== 'entered');
@@ -86,13 +95,18 @@ export async function readSwitch(fyo: Fyo): Promise<Switch> {
     on: signing === 'signed' && !!row.asking,
     signing,
     acts,
+    numbersFrom,
+    messages,
     note,
     behind:
-      note !== 'nowhere' &&
-      (isNote(note)
-        ? // A row that was changed may say any number.
-          note.acts > acts || (note.acts > 0 && signing === 'changed')
-        : any),
+      !messages.whole ||
+      (note !== 'nowhere' &&
+        (isNote(note)
+          ? // A row that was changed may say any number.
+            note.acts > acts ||
+            note.lastMessage > given ||
+            (note.acts > 0 && signing === 'changed')
+          : any)),
   };
 }
 

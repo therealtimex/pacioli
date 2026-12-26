@@ -1,0 +1,152 @@
+/**
+ * Issue 310: the messages given out, by their numbers. What may still go out
+ * today is counted from them, so a row that was deleted, moved to another day
+ * or made up has to be seen: the numbers have no gaps, and each row carries a
+ * seal. If either doesn't fit, the file counts as an older one, and nobody is
+ * asked until the owner says to go on.
+ *
+ * Seal and address mark are made with the company's redaction key, which
+ * never changes. With the owner's key, a new one would make today's messages
+ * to a person look like somebody else's.
+ */
+import { createHmac } from 'crypto';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { storedKey } from '../secretInputs';
+import { sameSignature } from '../signInRow';
+import { sameAddress } from './address';
+import type { AskChannel } from './viewTypes';
+
+const MESSAGE = 'AskMessage';
+export type Outcome = 'sent' | 'failed' | 'unknown';
+
+export interface AskMessage {
+  name: string;
+  messageNumber: number;
+  person: string;
+  kind: string;
+  messageText: string;
+  channel: AskChannel;
+  addressEnd: string;
+  addressMark: string;
+  /** Ids, in the order of the text. */
+  questions: string[];
+  /** Instants, as ISO text. */
+  givenOutAt: string;
+  goodUntil: string;
+  /** Null: nobody has said yet. */
+  outcome: Outcome | null;
+  outcomeAt: string | null;
+  outcomeBy: string | null;
+}
+
+/** The order of the seal. */
+const FIELDS = [
+  'name',
+  'messageNumber',
+  'person',
+  'kind',
+  'messageText',
+  'channel',
+  'addressEnd',
+  'addressMark',
+  'questions',
+  'givenOutAt',
+  'goodUntil',
+  'outcome',
+  'outcomeAt',
+  'outcomeBy',
+] as const;
+type Row = Record<string, unknown>;
+
+const keyed = (key: string, v: string, parts: unknown[]) =>
+  createHmac('sha256', key)
+    .update([v, JSON.stringify(parts)].join('\0'))
+    .digest('hex');
+const sealOf = (key: string, row: Row) =>
+  keyed(
+    key,
+    'ask-message-1',
+    FIELDS.map((f) => String(row[f] ?? ''))
+  );
+/** Without the channel: one number on two of them is one person. */
+export const addressMark = (key: string, address: string) =>
+  keyed(key, 'ask-address-1', [sameAddress(address)]);
+
+function messageOf(row: Row): AskMessage {
+  const text = (v: unknown) => (v ? String(v) : null);
+  return {
+    name: String(row.name),
+    messageNumber: Number(row.messageNumber),
+    person: String(row.person),
+    kind: String(row.kind),
+    messageText: String(row.messageText),
+    channel: row.channel as AskChannel,
+    addressEnd: String(row.addressEnd),
+    addressMark: String(row.addressMark ?? ''),
+    questions: JSON.parse(String(row.questions || '[]')) as string[],
+    givenOutAt: String(row.givenOutAt),
+    goodUntil: String(row.goodUntil),
+    outcome: text(row.outcome) as Outcome | null,
+    outcomeAt: text(row.outcomeAt),
+    outcomeBy: text(row.outcomeBy),
+  };
+}
+
+export interface Messages {
+  /** Newest first; only those whose seal fits. */
+  all: AskMessage[];
+  /** The highest number in the file, whatever its seal. */
+  highest: number;
+  /** From `from` on there is each number once, with its seal. */
+  whole: boolean;
+}
+
+export async function readMessages(fyo: Fyo, from: number): Promise<Messages> {
+  const rows = (await fyo.db.getAllRaw(MESSAGE, {
+    fields: [...FIELDS, 'seal'],
+    orderBy: 'messageNumber',
+    order: 'desc',
+  })) as Row[];
+  const key = rows.length ? await storedKey(fyo) : null;
+  const all: AskMessage[] = [];
+  let whole = true;
+  // Counted down from the highest: each has to be the next one.
+  let next: number | null = null;
+  for (const row of rows) {
+    const n = Number(row.messageNumber);
+    const fits = !!key && sameSignature(sealOf(key, row), row.seal);
+    if (n >= from) {
+      whole &&= fits && (next === null || n === next);
+      next = n - 1;
+    }
+    if (fits) all.push(messageOf(row));
+  }
+  if (next !== null && next !== from - 1) whole = false;
+  return { all, highest: Number(rows[0]?.messageNumber ?? 0), whole };
+}
+
+/** Writes it and seals it as it is stored then. */
+export async function writeMessage(
+  fyo: Fyo,
+  key: string,
+  m: AskMessage
+): Promise<void> {
+  const values: DocValueMap = {
+    ...m,
+    questions: JSON.stringify(m.questions),
+  };
+  const doc = (await fyo.db.exists(MESSAGE, m.name))
+    ? await fyo.doc.getDoc(MESSAGE, m.name, { skipDocumentCache: true })
+    : fyo.doc.getNewDoc(MESSAGE, { name: m.name }, false);
+  await doc.setMultiple(values);
+  await doc.sync();
+  const [row] = (await fyo.db.getAllRaw(MESSAGE, {
+    fields: [...FIELDS],
+    filters: { name: m.name },
+  })) as Row[];
+  await doc.setMultiple({ seal: sealOf(key, row) });
+  await doc.sync();
+}
+
+export const messageName = (n: number) => `message-${n}`;

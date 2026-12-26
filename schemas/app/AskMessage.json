@@ -56,6 +56,18 @@
       "required": true
     },
     {
+      "fieldname": "addressMark",
+      "label": "Address, Keyed Mark",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "questions",
+      "label": "Questions",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
       "fieldname": "givenOutAt",
       "label": "Given Out At",
       "fieldtype": "Data",
@@ -84,6 +96,12 @@
     {
       "fieldname": "outcomeBy",
       "label": "Outcome By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "seal",
+      "label": "Seal",
       "fieldtype": "Data",
       "readOnly": true
     }

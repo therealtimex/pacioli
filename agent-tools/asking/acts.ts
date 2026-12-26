@@ -35,6 +35,8 @@ import { addressOf, CHANNELS, endOf, sameAddress } from './address';
 import { limitsOf, tightens } from './limits';
 import { exampleMessage, FIELDS_OF } from './message';
 import { isNote, writeNoteWith } from './note';
+import { closeQuestionsOf } from './questions';
+import { readyFor } from './sentence';
 import { PEOPLE, Row, rowsOf, writeSigned, LIMITS } from './signedRow';
 import {
   APPROVED,
@@ -301,6 +303,7 @@ export async function enteredPerson(
     fields: FIELDS_OF[of].filter(
       (f) => f !== 'accountEnd' || entered.accounts.some((a) => a.end)
     ),
+    ready: entered.party ? Object.values(readyFor(entered)) : [],
   };
 }
 
@@ -381,6 +384,7 @@ const named = (p: EnteredPerson['entered']) => ({
 });
 
 async function emptyRow(fyo: Fyo, id: string, who: OwnerAct, at: string) {
+  await closeQuestionsOf(fyo, id);
   const doc = await fyo.doc.getDoc(PEOPLE.table, id, {
     skipDocumentCache: true,
   });
@@ -525,6 +529,10 @@ async function act(
   const limits = change.limits ?? s.limits;
   // Stopped if the file or the note says so: only the owner's start ends it.
   const on = change.on ?? (s.on && !note?.stopped);
+  const lastMessage = Math.max(
+    sane(note?.lastMessage ?? 0),
+    sane(s.messages.highest)
+  );
   await writeSigned(fyo, LIMITS, LIMITS_ROW, {
     asking: on,
     perDay: limits.perDay,
@@ -534,25 +542,17 @@ async function act(
     weekdays: JSON.stringify(limits.weekdays),
     daysOff: JSON.stringify(limits.daysOff),
     acts,
+    // Whatever is missing up to here, the owner has said to go on.
+    numbersFrom: change.goOn ? lastMessage + 1 : s.numbersFrom,
     changedAt: timeOfAct(),
     changedBy: who.approverId,
   });
   await recordApproverAction(fyo, { action, ...who, detail });
   writeNoteWith(fyo, {
     acts: stays ? Math.max((note?.acts ?? 0) + 1, acts + 1) : acts,
-    lastMessage: Math.max(note?.lastMessage ?? 0, await lastMessageIn(fyo)),
+    lastMessage,
     // While it stays behind, what the note said stopped stays so.
     stopped: !on || (stays && (note?.stopped ?? true)),
   });
   await clearOldEntries(fyo, new Date());
-}
-
-async function lastMessageIn(fyo: Fyo): Promise<number> {
-  const [last] = await fyo.db.getAllRaw('AskMessage', {
-    fields: ['messageNumber'],
-    orderBy: 'messageNumber',
-    order: 'desc',
-    limit: 1,
-  });
-  return sane(Number(last?.messageNumber ?? 0));
 }

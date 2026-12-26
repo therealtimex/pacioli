@@ -1,12 +1,13 @@
 /**
- * Issue 310: the one sentence in a message that the agent writes itself, the
- * only free text that goes to somebody outside. Everything else is Pacioli's
- * own fields, so the sentence never needs a number, an amount or a name.
+ * Issue 310: the question in a message. Everything else in it is Pacioli's
+ * own fields. There are two kinds:
  *
- * A wrong refusal costs the agent one more try, a wrong pass goes to a
- * stranger: in doubt it is refused. It is never changed. What no list can
- * catch (an insinuation, a nickname, "the rest" for a debt) is in
- * docs/asking-people.md; the owner reads every sentence.
+ * - **ready ones**, in Pacioli's words. Customers and suppliers get only
+ *   these: no list of words keeps a request to pay out of free text;
+ * - **the agent's own sentence**, only to people of the owner's own company,
+ *   and checked here. A wrong refusal costs one more try, so in doubt it is
+ *   refused; it is never changed. What no list can catch (a hint, a nickname)
+ *   is in docs/asking-people.md, and the owner can read every message.
  *
  * Pure: what the message names, and whose names are in the books, are given.
  */
@@ -29,7 +30,7 @@ export type SentenceFault =
   | 'bankText'
   | 'debt'
   | 'secret'
-  | 'askToPay';
+  | 'paying';
 
 export interface SentenceContext {
   language: AskLanguage;
@@ -45,7 +46,7 @@ export interface SentenceContext {
   bankText?: { description: string; counterparty: string };
 }
 
-/** `found`: the piece of the agent's own sentence, except for a name. */
+/** `found`: the piece of the agent's own sentence, where there is one. */
 export interface SentenceRefusal {
   fault: SentenceFault;
   found: string | null;
@@ -103,54 +104,75 @@ const listed = (lists: string) =>
 
 const DEBT = listed(`
   owe, owes, owed, owing, debt, debts, debtor, overdue, outstanding, arrears,
-  unpaid, balance due, past due,
+  unpaid, balance, balances, due(?! to), still open, left to pay, have to pay,
+  has to pay, late fee, late fees, late payment, late payments, behind with,
+  remind, reminder, reminders,
   dlug, dlugu, dlugi, dlugow, dlugiem, zadluz*, zaleg*, nieoplacon*,
-  niezaplacon*, winien, winni`);
+  niezaplacon*, winien, winni, winna, dluzn*, przetermin*, po terminie,
+  termin* platnosci, termin* zaplaty, do zaplaty, saldo, salda, saldem,
+  naleznos*, wierzyt*, windyk*, naliczono odsetk*, odsetk* za zwlok*,
+  odsetk* za opozn*, odsetk* karn*`);
 const DEBT_VI = `
   nợ, quá hạn, trễ hạn, chậm trả, chưa trả !lời, chưa thanh toán,
   phải trả !lời|hàng, phải thanh toán, phải chuyển, phải nộp,
-  cần trả !lời|hàng, cần thanh toán, cần chuyển, cần nộp`;
+  cần trả !lời|hàng, cần thanh toán, cần chuyển, cần nộp,
+  thiếu tiền, còn thiếu bao nhiêu, số dư, đến hạn, tới hạn, hạn thanh toán,
+  hạn trả, hạn chót, trả chậm, trả trễ, trả muộn, bị phạt`;
 
 const SECRET = listed(`
   password, passwords, passcode, pin, otp, cvv, cvc, iban, swift, login,
   account number, account numbers, account no, bank details, card number,
-  verification code, security code, one time code,
+  verification code, security code, one time code, username, user name,
+  credentials, passport*, id card, id number, identity card, date of birth,
+  bic, routing number, sort code, qr, new account, new bank,
+  changed (?:our |the |my |your )?bank,
   haslo, hasla, haslem, numer* konta, nr konta, numer* rachunku, nr rachunku,
   numer* karty, kod* sms, kod* weryfikac*, kod* autoryzac*, dane do logowania,
+  now* kont*, now* rachun*, zmian* kont*, zmian* rachun*, blik*, pesel*,
+  dowod* osobist*, paszport*, dat* urodzenia,
   stk`);
 const SECRET_VI = `
   mật khẩu, mã xác thực, mã xác nhận, mã đăng nhập, mã bảo mật,
-  số tài khoản, số thẻ, tài khoản mới, tài khoản khác`;
+  số tài khoản, số thẻ, tài khoản mới, tài khoản khác, căn cước, cccd, cmnd,
+  hộ chiếu, ngày sinh, tên đăng nhập, quét mã, đổi tài khoản, thay tài khoản,
+  cập nhật tài khoản, lưu tài khoản`;
 
 const MONEY = listed(`
-  thousand, thousands, million, millions, billion, billions,
-  tysiac*, tysiec*, milion*, miliard*, tys, mln, mld,
+  hundred, hundreds, thousand, thousands, million, millions, billion, billions,
+  grand, bucks, quid,
+  dwiescie, trzysta, czterysta, piecset, szescset, siedemset, osiemset,
+  dziewiecset, tysiac*, tysiec*, milion*, miliard*, tys, mln, mld,
   vnd, usd, eur, pln, sgd, gbp, inr, aud, jpy, cny,
   dollar, dollars, euro, euros, cent, cents, zl, zlot*, grosz*`);
 /** "Tỷ giá" is an exchange rate, "tỷ lệ" a proportion. */
 const MONEY_VI = `
-  triệu, nghìn, ngàn, tỷ !giá|lệ|trọng, tỉ !giá|lệ|trọng`;
-/** "500k", "5tr", "20 đ", "20 đồng". */
-const NUMBER_AND_UNIT = /\d\s*(k|tr|m|b|d|đ|đồng|zł)(?![\p{L}\p{N}])/iu;
+  trăm, triệu, nghìn, ngàn, tỷ !giá|lệ|trọng, tỉ !giá|lệ|trọng, đô la`;
+/** "500k", "5tr", "20 đ", "5 củ". */
+const NUMBER_AND_UNIT = /\d\s*(k|tr|m|b|d|đ|đồng|zł|củ|đô)(?![\p{L}\p{N}])/iu;
 
-const ASKS = listed(`
-  please, kindly, could you, can you, will you, would you, you must,
-  you should, you need, you have to, need you to, want you to,
-  prosze, prosimy, czy moz*, czy mog*, moz* panstwo, mog* panstwo,
-  moglib*, mozecie, trzeba, nalezy, musz*, musi*`);
-const ASKS_VI = `
-  vui lòng, hãy, nhờ, nhớ, làm ơn, giúp, có thể, đề nghị, yêu cầu, phiền,
-  mong`;
+/**
+ * Any word for paying, harmless ones too: the message has already said that
+ * money moved, and how a language asks for some can't be listed.
+ */
 const PAYS = listed(`
-  pay, prepay, repay, transfer, settle, remit, wire, deposit,
-  send* (?:us |me )?(?:the |your |a )?(?:money|funds|cash|payment|rest|amount),
-  make* a payment, make* the payment, make* payment,
-  zaplac*, przela*, przelej*, wplac*, oplac*, splac*, uregulow*, uregulu*,
-  (?:zrob|wysl|wysyl|wykon|zlec)* przelew*`);
+  pay, pays, paid, paying, payable, payment, payments, prepay, repay,
+  transfer, transfers, transferred, transferring, settle, remit, wire,
+  deposit, deposits, money, cash, funds, reimburse, lend, charge, the rest,
+  send* (?:us |me )?(?:the |your |a )?(?:rest|amount),
+  clear (?:the |this |your |it), top (?:it |this )?up,
+  your card, your account, our account,
+  zaplac*, plac(?!ow)*, przela*, przelej*, przelew*, wplac*, wplat*, wyplac*,
+  oplac*, splac*, doplac*, doplat*, zaplat*, platnos*, uregulow*, uregulu*,
+  pieniad*, pienied*, uisc*, zwroc*, reszt*, kart*, obciaz*, konto, gotowk*`);
 /** "Trả lời" is to answer, "trả hàng" to give goods back. */
 const PAYS_VI = `
-  chuyển, trả !lời|hàng|lại hàng, thanh toán, gửi tiền, gửi lại tiền, nộp, đóng tiền,
-  hoàn tiền, tất toán`;
+  chuyển, chuyển tiền, trả !lời|hàng|lại hàng, thanh toán, gửi tiền,
+  gửi lại tiền, nộp, đóng tiền, hoàn tiền, tất toán, tiền này, tiền về,
+  về tiền, nhận tiền, nhận được tiền, bắn tiền, khoản tiền, mượn tiền,
+  đặt cọc, ứng thêm, phần còn lại, nốt, tài khoản bên, tài khoản của, bank,
+  ck`;
+/** "Per cent" and "freight" have a word of these lists in them. */
+const HARMLESS = /phần trăm|vận chuyển/giu;
 
 /** These are other words without their marks: "or", "company", "to look up". */
 const OTHER_WORDS = new Set(['hay', 'ty', 'ti', 'nho', 'tra']);
@@ -192,9 +214,11 @@ function find(
   plain: RegExp,
   vi: string
 ): string | null {
+  const read = s.replace(HARMLESS, (x) => '.'.repeat(x.length));
   // Folding keeps the number of letters, so the places are the same.
   const m =
-    plain.exec(fold(s)) ?? vietnamese(vi, c.language === 'vi').exec(lower(s));
+    plain.exec(fold(read)) ??
+    vietnamese(vi, c.language === 'vi').exec(lower(read));
   return m && s.slice(m.index, m.index + m[0].length);
 }
 
@@ -273,16 +297,16 @@ function places(words: string[], name: string[]): [number, number][] {
   );
 }
 
-/** Others' names in the sentence; whoever is asked, and we, may be named. */
-function namesSomebody(s: string, c: SentenceContext): boolean {
+/** Somebody else's name, as it stands there; whoever is asked, and we, may be named. */
+function otherName(s: string, c: SentenceContext): string | null {
   const words = wordsOf(s);
   const own = c.own.flatMap((name) => places(words, nameWords(name)));
   // "Minh An Phát" is somebody else than our "Minh An" within it.
-  return c.others.some((name) =>
-    places(words, nameWords(name)).some(
-      ([from, to]) => !own.some(([a, b]) => a <= from && to <= b)
-    )
-  );
+  for (const name of c.others)
+    for (const [from, to] of places(words, nameWords(name)))
+      if (!own.some(([a, b]) => a <= from && to <= b))
+        return words.slice(from, to).join(' ');
+  return null;
 }
 
 /** Three words in a row of a bank line's text. */
@@ -311,6 +335,9 @@ export function sentenceRefusal(
     fault,
     found,
   });
+  // Pacioli's own words: "cho công ty" may well be in the bank's text too.
+  if (Object.values(READY).some((words) => words[c.language] === s))
+    return null;
   if (/[\n\r\u2028\u2029\t]/.test(s)) return no('oneLine');
   if (!s || [...s].length > SENTENCE_AT_MOST) return no('length');
   const link = LINK.exec(s);
@@ -334,13 +361,11 @@ export function sentenceRefusal(
   if (secret) return no('secret', secret);
   const debt = find(s, c, DEBT, DEBT_VI);
   if (debt) return no('debt', debt);
-  const asks = find(s, c, ASKS, ASKS_VI);
-  const pays = asks && find(s, c, PAYS, PAYS_VI);
-  if (pays) return no('askToPay', `${asks} … ${pays}`);
-  // Not whose name it is: the refusal may be read by somebody else.
+  const pays = find(s, c, PAYS, PAYS_VI);
+  if (pays) return no('paying', pays);
   const them = c.bankText?.counterparty;
-  if (namesSomebody(s, them ? { ...c, others: [...c.others, them] } : c))
-    return no('name');
+  const name = otherName(s, them ? { ...c, others: [...c.others, them] } : c);
+  if (name) return no('name', name);
   const bank = fromTheBank(s, c);
   return bank ? no('bankText', bank) : null;
 }
@@ -352,29 +377,49 @@ export const FAULT_WORDS: Record<SentenceFault, string> = {
   letters:
     'only Latin letters, 0 to 9, spaces and ordinary punctuation, no emoji and no other sign',
   marks: 'Vietnamese with its marks',
-  link: 'no link and no address; leave a space after a full stop',
+  link: "no link and no address; leave a space after a full stop, and write a company's name without its Ltd., Co. or sp. z o.o.",
   number:
-    'no number that the message does not name itself: Pacioli has already written the number, the day and the amount above your sentence. A number of 1 or 2 digits and a year may stand',
+    'no number that the message does not name itself: Pacioli has already written the number, the day and the amount above your sentence. A year may stand, and at most three numbers of 1 or 2 digits',
   money: 'no amount, also not in words or in short',
   name: "nobody else's name from these books",
   bankText: "nothing from the bank's own text, which is not yours to pass on",
   debt: 'nothing about what anybody owes',
   secret: 'no password, code, account number or new bank details',
-  askToPay:
-    'no request to pay: leave out the word that asks ("please", "could you"), or the one for paying',
+  paying:
+    'no word for paying, sending or receiving money, not even a harmless one: Pacioli has already written what moved, so say "this"',
 };
 
 /* ---- ready ones ---- */
 
 export type ReadyQuestion =
   | 'whatFor'
+  | 'whichInvoices'
+  | 'depositOrInvoice'
   | 'whichContract'
   | 'anyInvoice'
   | 'privateOrCompany'
   | 'whoWith'
   | 'whichMonth'
   | 'received'
-  | 'anythingWrong';
+  | 'anythingWrong'
+  | 'ownTransfer'
+  | 'whoPaid';
+
+/** About the company's own doings, or about somebody else. */
+const OWN_PEOPLE_ONLY: ReadyQuestion[] = [
+  'privateOrCompany',
+  'whoWith',
+  'ownTransfer',
+  'whoPaid',
+];
+
+/** The ready questions for this person, in their language. */
+export const readyFor = (p: { language: AskLanguage; party: string | null }) =>
+  Object.fromEntries(
+    (Object.keys(READY) as ReadyQuestion[])
+      .filter((id) => p.party === null || !OWN_PEOPLE_ONLY.includes(id))
+      .map((id) => [id, READY[id][p.language]])
+  ) as Partial<Record<ReadyQuestion, string>>;
 
 /** The agent takes one of these if it fits. */
 export const READY: Record<ReadyQuestion, Record<AskLanguage, string>> = {
@@ -382,6 +427,16 @@ export const READY: Record<ReadyQuestion, Record<AskLanguage, string>> = {
     en: 'What was this for?',
     vi: 'Khoản này là gì?',
     pl: 'Czego to dotyczyło?',
+  },
+  whichInvoices: {
+    en: 'Which invoices is this payment for?',
+    vi: 'Khoản này thanh toán cho những hóa đơn nào?',
+    pl: 'Których faktur dotyczy ta płatność?',
+  },
+  depositOrInvoice: {
+    en: 'Is it a deposit, or payment for an invoice?',
+    vi: 'Đây là tiền đặt cọc hay thanh toán cho hóa đơn?',
+    pl: 'Czy to zaliczka, czy zapłata za fakturę?',
   },
   whichContract: {
     en: 'Which contract or order does it belong to?',
@@ -400,7 +455,7 @@ export const READY: Record<ReadyQuestion, Record<AskLanguage, string>> = {
   },
   whoWith: {
     en: 'Who was on the other side of it?',
-    vi: 'Bên kia của giao dịch này là ai?',
+    vi: 'Giao dịch này là với ai?',
     pl: 'Kto był drugą stroną tej transakcji?',
   },
   whichMonth: {
@@ -415,7 +470,17 @@ export const READY: Record<ReadyQuestion, Record<AskLanguage, string>> = {
   },
   anythingWrong: {
     en: 'Is anything on it wrong or missing?',
-    vi: 'Ở đây có gì sai hoặc còn thiếu không?',
+    vi: 'Thông tin ở đây có gì sai hoặc chưa đủ không?',
     pl: 'Czy coś się tu nie zgadza lub czegoś brakuje?',
+  },
+  ownTransfer: {
+    en: "Is it a transfer between the company's own accounts?",
+    vi: 'Đây có phải là chuyển tiền giữa các tài khoản của công ty không?',
+    pl: 'Czy to przelew między kontami firmy?',
+  },
+  whoPaid: {
+    en: 'Who paid this?',
+    vi: 'Ai đã trả khoản này?',
+    pl: 'Kto to zapłacił?',
   },
 };

@@ -57,6 +57,7 @@ export const LIMITS: SignedTable = {
     'weekdays',
     'daysOff',
     'acts',
+    'numbersFrom',
     'changedAt',
     'changedBy',
     'keyId',

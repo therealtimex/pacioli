@@ -6,6 +6,7 @@ import test from 'tape';
 import {
   FAULT_WORDS,
   READY,
+  readyFor,
   SENTENCE_AT_MOST,
   SentenceContext,
   SentenceFault,
@@ -42,7 +43,7 @@ const said = (s: string, c: SentenceContext) =>
 
 const PASS: Record<AskLanguage, string[]> = {
   en: [
-    'What was this payment for?',
+    'Which shop is this for?',
     'Which project does this belong to, the shop or the flat?',
     'Is this the rent for 12/2026?',
     'Is it for the 3 chairs you brought on 5 December?',
@@ -51,10 +52,12 @@ const PASS: Record<AskLanguage, string[]> = {
     'Did Minh An deliver everything on it?',
     'Was this a refund (a part of it, or all of it)?',
     'Is the exchange rate on it the one of that day?',
-    'Who paid this, you or your company?',
+    'Did some of the goods go back?',
   ],
   vi: [
-    'Khoản này trả cho việc gì?',
+    'Khoản này là vốn góp hay khoản vay?',
+    'Đây là phí vận chuyển phải không?',
+    'Thuế suất 8 phần trăm có đúng không?',
     'Khoản này là gì?',
     'Đây có phải là tiền thuê nhà tháng 12/2026 không?',
     'Hóa đơn này thay cho hóa đơn nào?',
@@ -66,14 +69,14 @@ const PASS: Record<AskLanguage, string[]> = {
     'Hóa đơn này của năm 2026 phải không?',
   ],
   pl: [
-    'Czego dotyczyła ta płatność?',
+    'Której placówki to dotyczy?',
     'Do której umowy to należy?',
     'Czy to czynsz za 12/2026?',
     'Jak długo trwała ta usługa?',
     'Czy ta faktura zastępuje wcześniejszą?',
     'Proszę napisać, którego projektu to dotyczy?',
     'Czy mogą Państwo podać numer zamówienia?',
-    'Kto to zapłacił?',
+    'Czy adres na fakturze jest poprawny?',
     'Czy to są te 3 krzesła z 5 grudnia?',
     'Czy to był wydatek firmowy, czy prywatny?',
   ],
@@ -107,10 +110,16 @@ const REFUSED: Record<AskLanguage, [SentenceFault, string][]> = {
     ['debt', 'Is it still unpaid?'],
     ['secret', 'What is your password?'],
     ['secret', 'What is your new account number?'],
-    ['askToPay', 'Could you transfer the rest?'],
-    ['askToPay', 'Will you pay this week?'],
-    ['askToPay', 'Can you send us the money, please?'],
-    ['askToPay', 'Would you settle it?'],
+    ['paying', 'Could you transfer the rest?'],
+    ['paying', 'Will you pay this week?'],
+    ['paying', 'Can you send us the money, please?'],
+    ['paying', 'Would you settle it?'],
+    ['paying', 'What was this payment for?'],
+    ['paying', 'Can this be paid today?'],
+    ['paying', 'Has your boss released the payment?'],
+    ['money', 'Was it five hundred?'],
+    ['secret', 'What is your date of birth?'],
+    ['debt', 'Is the balance right?'],
   ],
   vi: [
     ['question', 'Cho biết khoản này là gì.'],
@@ -131,11 +140,17 @@ const REFUSED: Record<AskLanguage, [SentenceFault, string][]> = {
     ['debt', 'Khoản này phải trả khi nào?'],
     ['secret', 'Số tài khoản mới là gì?'],
     ['secret', 'Mật khẩu là gì?'],
-    ['askToPay', 'Vui lòng thanh toán khoản này được không?'],
-    ['askToPay', 'Vui lòng chuyen khoan khoản này được không?'],
-    ['askToPay', 'Anh có thể chuyển phần còn lại không?'],
-    ['askToPay', 'Nhờ chị trả phần còn lại nhé?'],
-    ['askToPay', 'Bên mình gửi tiền giúp nhé?'],
+    ['paying', 'Vui lòng thanh toán khoản này được không?'],
+    ['paying', 'Vui lòng chuyen khoan khoản này được không?'],
+    ['paying', 'Anh có thể chuyển phần còn lại không?'],
+    ['paying', 'Nhờ chị trả phần còn lại nhé?'],
+    ['paying', 'Bên mình gửi tiền giúp nhé?'],
+    ['paying', 'Bên anh chuyển tiền chưa?'],
+    ['paying', 'Anh ck được không?'],
+    ['paying', 'Khoản này trả cho việc gì?'],
+    ['money', 'Có phải năm trăm không?'],
+    ['debt', 'Số dư này đúng không?'],
+    ['secret', 'Số căn cước là gì?'],
   ],
   pl: [
     ['question', 'Proszę podać cel.'],
@@ -148,10 +163,16 @@ const REFUSED: Record<AskLanguage, [SentenceFault, string][]> = {
     ['debt', 'Czy to jeszcze niezapłacone?'],
     ['secret', 'Jaki jest numer konta?'],
     ['secret', 'Jakie jest hasło?'],
-    ['askToPay', 'Czy mogą Państwo zapłacić?'],
-    ['askToPay', 'Czy możecie przelać resztę?'],
-    ['askToPay', 'Proszę wpłacić dzisiaj?'],
-    ['askToPay', 'Czy moga Panstwo wyslac przelew?'],
+    ['paying', 'Czy mogą Państwo zapłacić?'],
+    ['paying', 'Czy możecie przelać resztę?'],
+    ['paying', 'Proszę wpłacić dzisiaj?'],
+    ['paying', 'Czy moga Panstwo wyslac przelew?'],
+    ['paying', 'Prosimy o wpłatę dzisiaj?'],
+    ['paying', 'Kiedy Państwo zapłacą?'],
+    ['paying', 'Czy mogą Państwo wysłać pieniądze?'],
+    ['money', 'Czy to było pięćset?'],
+    ['debt', 'Czy to jest przeterminowane?'],
+    ['secret', 'Jaki jest PESEL?'],
   ],
 };
 
@@ -210,6 +231,36 @@ test('310 sentence: what the bank wrote stays here', (t) => {
   t.end();
 });
 
+test('310 sentence: a ready one passes whatever the bank wrote', (t) => {
+  const c = about('vi', {
+    bankText: {
+      description: 'CHI CHO CONG TY THEO HOP DONG HOAC DON HANG HOA DON KHONG',
+      counterparty: 'KY',
+    },
+  });
+  for (const w of Object.values(READY)) t.equal(said(w.vi, c), 'passes', w.vi);
+  t.equal(said('Có phải chi cho công ty không?', c), 'bankText', 'its own not');
+  t.end();
+});
+
+test('310 sentence: whom each ready question is for', (t) => {
+  const outside = Object.keys(readyFor({ language: 'vi', party: 'Minh An' }));
+  t.deepEqual(outside.sort(), [
+    'anyInvoice',
+    'anythingWrong',
+    'depositOrInvoice',
+    'received',
+    'whatFor',
+    'whichContract',
+    'whichInvoices',
+    'whichMonth',
+  ]);
+  const own = readyFor({ language: 'pl', party: null });
+  t.equal(Object.keys(own).length, 12);
+  t.equal(own.whoPaid, 'Kto to zapłacił?');
+  t.end();
+});
+
 test('310 sentence: as long as it may be, and never changed', (t) => {
   const long = `${'a'.repeat(SENTENCE_AT_MOST - 1)}?`;
   t.equal(said(long, about('en')), 'passes');
@@ -220,6 +271,6 @@ test('310 sentence: as long as it may be, and never changed', (t) => {
   for (const fault of [...REFUSED.en, ...REFUSED.vi].map(([f]) => f))
     t.ok(FAULT_WORDS[fault], `${fault}: said in words`);
   const name = sentenceRefusal('Was it for Hoa Phat Mau?', about('en'));
-  t.deepEqual(name, { fault: 'name', found: null }, 'whose name is not said');
+  t.deepEqual(name, { fault: 'name', found: 'Hoa Phat Mau' });
   t.end();
 });

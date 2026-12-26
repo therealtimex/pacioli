@@ -28,7 +28,28 @@ export interface ReadTool extends BaseTool {
   run(ctx: ToolContext, input: any): Promise<unknown>;
 }
 
-export interface WriteTool extends BaseTool {
+/**
+ * Issue 310: a call whose answer the log may not keep whole, as it has
+ * somebody's address in it. Both or neither: with less in the log, a call
+ * repeated with its key can't be answered from there.
+ */
+type KeptAnswer =
+  | { logResponse?: undefined; replay?: undefined }
+  | {
+      /** What the log keeps of the result. Refusals mustn't hold more. */
+      logResponse(result: unknown): unknown;
+      /** Answers a completed call again, from the books and as of now. */
+      replay(
+        ctx: ToolContext,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        input: any,
+        reference: { schemaName: string; name: string } | null
+      ): Promise<unknown>;
+    };
+
+export type WriteTool = WriteToolBase & KeptAnswer;
+
+interface WriteToolBase extends BaseTool {
   kind: 'write';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   run(ctx: ToolContext, input: any, call: CallHandle): Promise<WriteOutcome>;

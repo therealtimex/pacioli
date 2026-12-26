@@ -90,6 +90,7 @@ export type AskedField =
   | 'lineAmount'
   | 'direction'
   | 'accountEnd'
+  | 'readyQuestion'
   | 'sentence'
   | 'messageNumber';
 
@@ -101,4 +102,6 @@ export interface EnteredPerson {
   /** A made-up message with everything that can be in one. */
   example: string;
   fields: AskedField[];
+  /** All that somebody at a customer or supplier can be asked; else empty. */
+  ready: string[];
 }

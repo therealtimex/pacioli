@@ -43,7 +43,8 @@ export function maskSecret(value: string): string {
     : '*'.repeat(value.length);
 }
 
-async function storedKey(fyo: Fyo): Promise<string | null> {
+/** Null: this company has none yet. */
+export async function storedKey(fyo: Fyo): Promise<string | null> {
   const rows = await fyo.db.getSingleValues({
     fieldname: 'redactionKey',
     parent: 'Misc',

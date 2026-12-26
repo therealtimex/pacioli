@@ -62,6 +62,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "numbersFrom",
+      "label": "Messages Counted From",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
       "fieldname": "changedAt",
       "label": "Changed At",
       "fieldtype": "Data",

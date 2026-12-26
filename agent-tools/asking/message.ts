@@ -1,9 +1,10 @@
 /**
  * Issue 310: the message to a person. Pacioli writes it from named fields and
- * the agent gives one sentence, so what a message can name is a list, the
+ * the agent chooses the question, so what a message can name is a list, the
  * same that the owner was shown when they approved the person.
  */
 import { getCurrencyMinorUnit } from 'utils/currency';
+import { READY } from './sentence';
 import type { AskedField, AskLanguage } from './viewTypes';
 
 export type DocumentKind =
@@ -41,7 +42,6 @@ export interface MessageParts {
 }
 
 const ALWAYS: AskedField[] = ['personName', 'companyName'];
-const LAST: AskedField[] = ['sentence', 'messageNumber'];
 /** Everything a message can name, by whom it goes to. */
 export const FIELDS_OF: Record<'party' | 'company', AskedField[]> = {
   party: [
@@ -51,7 +51,8 @@ export const FIELDS_OF: Record<'party' | 'company', AskedField[]> = {
     'ownNumber',
     'documentDate',
     'amount',
-    ...LAST,
+    'readyQuestion',
+    'messageNumber',
   ],
   company: [
     ...ALWAYS,
@@ -59,7 +60,8 @@ export const FIELDS_OF: Record<'party' | 'company', AskedField[]> = {
     'lineAmount',
     'direction',
     'accountEnd',
-    ...LAST,
+    'sentence',
+    'messageNumber',
   ],
 };
 
@@ -74,7 +76,6 @@ interface Words {
   answer: string;
   closing: string;
   number: (n: number) => string;
-  exampleSentence: string;
   group: string;
   decimal: string;
   day: (y: string, m: string, d: string) => string;
@@ -109,7 +110,6 @@ const WORDS: Record<AskLanguage, Words> = {
     closing:
       "This is not a request to pay and doesn't confirm what anyone owes. Your answer approves nothing.",
     number: (n) => `Message ${n}`,
-    exampleSentence: 'What was this for?',
     group: ',',
     decimal: '.',
     day: (y, m, d) => `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`,
@@ -137,7 +137,6 @@ const WORDS: Record<AskLanguage, Words> = {
     closing:
       'Đây không phải là yêu cầu thanh toán và không xác nhận công nợ của bên nào. Trả lời của anh/chị không phải là phê duyệt.',
     number: (n) => `Tin nhắn số ${n}`,
-    exampleSentence: 'Khoản này là gì?',
     group: '.',
     decimal: ',',
     day: (y, m, d) => `${d}/${m}/${y}`,
@@ -165,7 +164,6 @@ const WORDS: Record<AskLanguage, Words> = {
     closing:
       'To nie jest wezwanie do zapłaty i nie potwierdza niczyjego długu. Państwa odpowiedź niczego nie zatwierdza.',
     number: (n) => `Wiadomość nr ${n}`,
-    exampleSentence: 'Czego to dotyczyło?',
     group: '\u00a0',
     decimal: ',',
     day: (y, m, d) => `${d}.${m}.${y}`,
@@ -185,6 +183,12 @@ function amountIn(w: Words, a: { value: string; currency: string }): string {
   const kept = fraction.replace(/0+$/, '').padEnd(decimals, '0');
   return `${grouped}${kept ? `${w.decimal}${kept}` : ''} ${a.currency}`;
 }
+
+/** The same, for whoever checks what a sentence repeats of it. */
+export const amountText = (
+  lang: AskLanguage,
+  a: { value: string; currency: string }
+) => amountIn(WORDS[lang], a);
 
 const isLine = (a: AboutDocument | AboutLine): a is AboutLine =>
   'lineDate' in a;
@@ -241,7 +245,7 @@ export function exampleMessage(
     day: string;
   }
 ): string {
-  const { exampleSentence: sentence } = WORDS[lang];
+  const sentence = READY.whatFor[lang];
   // An everyday sum: 1,250,000 đồng, but 1,250.00 dollars.
   const cents = getCurrencyMinorUnit(who.currency)?.decimals ?? 0;
   const amount = {
