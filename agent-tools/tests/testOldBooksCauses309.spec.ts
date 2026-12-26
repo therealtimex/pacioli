@@ -132,6 +132,13 @@ test('309 causes: each kind, and what the old files leave', (t) => {
   });
   t.equal(later.causes[0].kind, 'otherPeriod');
   t.equal(later.causes[0].entry?.date, '2027-02-01', 'and when');
+  const moved = find(
+    [voucher('PC-1', PC, 'A')],
+    [{ ...entry('A', PC), date: '2027-01-09' }],
+    PC
+  );
+  t.deepEqual(said(moved), [['otherDay PC-1'], []], 'an import’s, moved');
+  t.equal(moved.causes[0].entry?.date, '2027-01-09', 'and to which day');
   t.deepEqual(
     said(find([voucher('PC-1', PC, 'A')], [entry('A', PC)], '6422 +7 1111 -7')),
     [[], ['1111 0.0 0.0 | 0.0 -2.0', '6422 0.0 0.0 | -2.0 0.0']],
@@ -542,6 +549,108 @@ test('309 causes: a journal file that ends early, from the tool', async (t) => {
     ]),
     [['onlyInPacioli', documents[0].name, true]],
     'the old trial balance has it'
+  );
+  t.end();
+});
+
+test('309 causes: old books with finer accounts than Pacioli', async (t) => {
+  await company();
+  const { drafts } = await write('import_opening_balances', {
+    content: '1111,Tiền mặt,,,,,5000,\n4111,Vốn góp,,,,,,5000',
+    date: DAY,
+  });
+  await (await entryOf(drafts[0].name)).submit();
+  const byHand = async (day: string, amount: string) => {
+    const { name } = await write('create_draft_journal_entry', {
+      date: `2027-01-${day}`,
+      lines: [
+        { account: '6422', debit: amount },
+        { account: '1111', credit: amount },
+      ],
+    });
+    await (await entryOf(name)).submit();
+    return name as string;
+  };
+  const compare = (vouchers: string[][], rows: string[], total: string) =>
+    write('compare_old_trial_balance', {
+      trialBalance: [
+        `1111,Tiền mặt,5000,,,${total},${5000 - Number(total)},`,
+        '4111,Vốn góp,,5000,,,,5000',
+        ...rows,
+      ].join('\n'),
+      fileName: 'CDSPS 01-2027.csv',
+      fromDate: DAY,
+      toDate: '2027-01-31',
+      journal: journal(vouchers),
+      journalFileName: 'NKC 2027.csv',
+    });
+  const found = (c: any) =>
+    c.causes.found.map((x: any) => [x.kind, x.voucher?.no ?? x.entry.document]);
+  /** The lines of the old books' accounts below 6422 count on it. */
+  const adds = (c: any, what: string) => {
+    for (const side of ['debit', 'credit'] as const) {
+      const a = c.causes.accounts.find((x: any) => x.code === '6422');
+      const its = c.differences.filter((l: any) => l.code.startsWith('6422'));
+      t.equal(
+        u(a?.explained[side] ?? 0) + u(a?.rest[side] ?? 0),
+        its.reduce(
+          (n: bigint, l: any) => n + u(l.figures[side]?.unexplained ?? 0),
+          ZERO
+        ),
+        `${what}, ${side}: explained and left are the difference`
+      );
+    }
+  };
+  const vouchers = [
+    ['05/01/2027', 'PC-01', '64221', '1111', '100'],
+    ['06/01/2027', 'PC-02', '64222', '1111', '50'],
+  ];
+  const rows = [
+    '64221,Chi phí văn phòng,,,100,,100,',
+    '64222,Chi phí khác,,,50,,50,',
+  ];
+  await byHand('05', '100');
+  const one = await compare(vouchers, rows, '150');
+  t.deepEqual(
+    found(one),
+    [['notPosted', 'PC-02']],
+    'only the one that is missing, not each of them twice'
+  );
+  adds(one, 'one is missing');
+
+  await byHand('06', '50');
+  const both = await compare(vouchers, rows, '150');
+  t.deepEqual(
+    both.differences.map((l: any) => [l.code, l.figures.debit !== null]),
+    [
+      ['64221', true],
+      ['64222', true],
+    ],
+    'the comparison still names the accounts'
+  );
+  t.deepEqual(found(both), [], 'and no entry differs');
+  t.deepEqual(both.causes.accounts, []);
+  t.equal(both.causes.sameFigures, 2);
+
+  // 642 has other accounts here, and nobody knows which one is meant.
+  const elsewhere = await byHand('07', '30');
+  const other = await compare(
+    [...vouchers, ['07/01/2027', 'PC-03', '6429', '1111', '30']],
+    [...rows, '6429,Chi phí lạ,,,30,,30,'],
+    '180'
+  );
+  t.deepEqual(
+    found(other).sort(),
+    [
+      ['notPosted', 'PC-03'],
+      ['onlyInPacioli', elsewhere],
+    ].sort(),
+    'an account that Pacioli divides otherwise: both are told'
+  );
+  t.deepEqual(
+    other.causes.accounts.map((x: any) => x.code).sort(),
+    ['6422', '6429'],
+    'each on its own account, as the comparison names it'
   );
   t.end();
 });

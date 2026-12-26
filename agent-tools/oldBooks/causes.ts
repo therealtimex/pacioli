@@ -304,7 +304,10 @@ export function findCauses({
     for (const [code, s] of v.lines)
       by.set(code, add(by.get(code) ?? NONE, s, -1n));
     const off = [...by].filter(([code, s]) => !isMemo(code) && !isNothing(s));
-    if (!off.length) continue;
+    if (!off.length) {
+      if (v.date !== e.date) cause('otherDay', v, e);
+      continue;
+    }
     count(explained, new Map(off));
     const total = off.reduce((n, [, s]) => add(n, s), NONE);
     // Swapped or split otherwise on the same accounts: these are amounts.

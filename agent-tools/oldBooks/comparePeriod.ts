@@ -75,7 +75,10 @@ export interface Period {
   isClosedOnlyInOld: boolean;
   /** Moved by an import, and again by an entry that both books have. */
   movedTwice: Move[];
-  /** The compared account on which a code counts. */
+  /**
+   * The compared account on which a code counts; for one that Pacioli doesn't
+   * have, the account above it that it has.
+   */
   codeOf: (code: string) => string;
   /** The old books' movements, by such an account. */
   turnover: { debit: Map<string, Units>; credit: Map<string, Units> };
@@ -166,9 +169,17 @@ export function comparePeriod({
     );
   const inJoined = new Set(joined.flatMap((g) => g.codes));
 
+  const divided = new Set(pacioli.map((b) => b.parent));
+  // An account that only the old books have can only be entered on the one
+  // above it here: 64221 there is 6422, unless Pacioli divides that otherwise.
+  const usable = (code: string) => {
+    if (here.has(code)) return code;
+    const up = sides.closing.above(code).find((c) => here.has(c));
+    return up === undefined || divided.has(up) ? code : inOld(up);
+  };
   const codeOf = (code: string) => {
     const at = inOld(code);
-    return joined.find((g) => g.codes.includes(at))?.codes[0] ?? at;
+    return joined.find((g) => g.codes.includes(at))?.codes[0] ?? usable(at);
   };
   const byCode = (of: Map<string, Units>) => {
     const out = new Map<string, Units>();
