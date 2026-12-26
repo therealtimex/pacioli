@@ -315,21 +315,24 @@ for (const schemaName of [PI, SI]) {
     t.ok(doc.cancelled, 'it is cancelled');
   });
 
-  test(`${schemaName}: the number and the date both came later`, async (t) => {
-    const name = await draft(schemaName, null);
-    const { id } = await ask(schemaName, name);
-    await set(schemaName, name, DEC);
-    const doc = await fyo.doc.getDoc(schemaName, name);
-    await doc.setAndSync({
-      invoiceSeries: '1C26TAA',
-      invoiceNumber: String(500 + ++seq),
+  for (const was of [null, JAN])
+    test(`${schemaName}: the number came later, and the date with it (from ${String(
+      was
+    )})`, async (t) => {
+      const name = await draft(schemaName, was);
+      const { id } = await ask(schemaName, name);
+      await set(schemaName, name, DEC);
+      const doc = await fyo.doc.getDoc(schemaName, name);
+      await doc.setAndSync({
+        invoiceSeries: '1C26TAA',
+        invoiceNumber: String(500 + ++seq),
+      });
+      const dates = { signed: was, now: DEC };
+      t.deepEqual(why(await page(id)), ['NUMBERS_NOT_COVERED', dates], 'both');
+      const e = await refusal(() => approve(id));
+      t.ok(/series and number/.test(e.message), 'the number');
+      t.ok(e.message.includes(DEC), e.message);
     });
-    const dates = { signed: null, now: DEC };
-    t.deepEqual(why(await page(id)), ['NUMBERS_NOT_COVERED', dates], 'both');
-    const e = await refusal(() => approve(id));
-    t.ok(/series and number/.test(e.message), 'the number');
-    t.ok(e.message.includes(DEC), e.message);
-  });
 }
 
 async function posted(name: string) {

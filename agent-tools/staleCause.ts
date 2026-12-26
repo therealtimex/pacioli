@@ -34,7 +34,7 @@ const WORDS: Record<StaleCause, string> = {
   ACCOUNT_RATE_MOVED:
     "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
 };
-/** Issue 258: the number and the date were both new. */
+/** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
   ". It doesn't cover the date printed on the invoice ({now}) either";
 const isNumberCause = (cause: StaleCause) =>
@@ -147,16 +147,17 @@ export function whyStale(
   const signed = documentContentOf(stored.snapshot ?? {});
   if (!signed) return null;
   if (!signed.invoiceSeries && !signed.invoiceNumber) {
-    // One from before v0.4.49 doesn't cover the date either.
+    // The date can be new, or another one, as well.
+    const was = dateOf(signed);
     const now = dateOf(documentContentOf(current));
-    const isDateNew = !dateOf(signed) && !!now;
+    const isDateOther = !!now && now !== was;
     const before = withoutNumbers(
-      isDateNew ? withSignedDate(current, null) : current
+      isDateOther ? withSignedDate(current, was) : current
     );
     if (before && contentMatches(stored, before))
       return {
         cause: unedited ? 'ASKED_BEFORE_NUMBERS' : 'NUMBERS_NOT_COVERED',
-        ...(isDateNew ? { dates: { signed: null, now } } : {}),
+        ...(isDateOther ? { dates: { signed: was, now } } : {}),
       };
   }
   const date = dateCause(stored, current, unedited);

@@ -20,6 +20,8 @@ export default language({
     'field.invoiceSeries': 'VAT invoice series (ký hiệu)',
     'field.invoiceNumber': 'VAT invoice number (số hóa đơn)',
     'field.invoiceDate': 'Date on the invoice',
+    'field.invoiceDateAsked': 'Date on the invoice in this request',
+    'field.invoiceDateNow': 'Date on the invoice now',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',
@@ -11760,6 +11762,10 @@ export default language({
       'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
+    'staleCause.askAgainDate':
+      'This request can no longer be used. Check the date against the invoice itself, then ask your agent to request approval again.',
+    'staleCause.askAgainBatchDate':
+      'The batch stops there. Check the dates against the invoices themselves, then ask your agent to request approval again for the documents still open.',
     'staleCause.askAgainBatch':
       'The batch stops there. Your agent can ask again for the documents still open.',
     'cantPost.title':

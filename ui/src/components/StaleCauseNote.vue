@@ -42,7 +42,8 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(words(cause, dates)) }} {{ t('staleCause.askAgain') }}
+        {{ sentence(words(cause, dates)) }}
+        {{ t(dates ? 'staleCause.askAgainDate' : 'staleCause.askAgain') }}
       </p>
     </template>
     <template v-else-if="items?.length">
@@ -61,7 +62,15 @@ defineProps<{
           {{ words(i.cause, i.dates) }}
         </li>
       </ul>
-      <p>{{ t('staleCause.askAgainBatch') }}</p>
+      <p>
+        {{
+          t(
+            items.some((i) => i.dates)
+              ? 'staleCause.askAgainBatchDate'
+              : 'staleCause.askAgainBatch'
+          )
+        }}
+      </p>
     </template>
   </div>
 </template>

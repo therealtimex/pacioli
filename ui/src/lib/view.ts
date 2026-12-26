@@ -3067,6 +3067,24 @@ export function remarkFor(
   return (lang === 'en' ? str(c.remarkEn) : null) ?? str(c.userRemark);
 }
 
+/**
+ * Issue 258: the fields of a request that no longer covers the date printed
+ * on the invoice: that row is the request's, and the one now is beside it.
+ */
+export function withAskedDate(
+  fields: [string, string][],
+  dates: StaleDates | undefined
+): [string, string][] {
+  if (!dates) return fields;
+  const now: [string, string] = ['field.invoiceDateNow', dates.now ?? '–'];
+  const at = fields.findIndex(([k]) => k === 'field.invoiceDate');
+  const total = fields.findIndex(([k]) => k === 'field.netTotal');
+  const out = [...fields];
+  if (at < 0) out.splice(total < 0 ? out.length : total, 0, now);
+  else out.splice(at, 1, ['field.invoiceDateAsked', out[at][1]], now);
+  return out;
+}
+
 export function documentView(
   snapshot: Snapshot | undefined,
   companyCurrency: string | null,

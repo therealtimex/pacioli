@@ -10,8 +10,8 @@ import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { day } from '../src/lib/format';
 import { session } from '../src/lib/session';
-import { documentView } from '../src/lib/view';
-import type { Snapshot } from '../src/lib/view';
+import { documentView, withAskedDate } from '../src/lib/view';
+import type { Snapshot, StaleDates } from '../src/lib/view';
 import { renderSfc } from './sfc';
 
 const rows = (schemaName: string, extra: Record<string, unknown>) =>
@@ -49,6 +49,56 @@ const said = async (props: Record<string, unknown>) =>
   )
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<[^>]+>/g, ' ');
+
+test('a request the date moved away from: its own date, and the one now', (t) => {
+  const signed = '2026-12-28';
+  const now = '2027-01-04';
+  const at = (extra: Record<string, unknown>, dates?: StaleDates) =>
+    withAskedDate(
+      documentView(
+        {
+          schemaName: 'PurchaseInvoice',
+          name: 'P-1',
+          date: '2027-01-05',
+          items: [],
+          netTotal: '10',
+          grandTotal: '10',
+          ...extra,
+        } as unknown as Snapshot,
+        'VND'
+      ).fields,
+      dates
+    );
+  const keys = (rows: [string, string][]) =>
+    rows.filter(([k]) => /^field\.(invoiceDate|netTotal)/.test(k));
+  t.deepEqual(
+    keys(at({ invoiceDate: signed })).map(([k]) => k),
+    ['field.invoiceDate', 'field.netTotal'],
+    'it holds: as always'
+  );
+  t.deepEqual(
+    keys(at({ invoiceDate: signed }, { signed, now })).slice(0, 2),
+    [
+      ['field.invoiceDateAsked', signed],
+      ['field.invoiceDateNow', now],
+    ],
+    'changed: both, each with its name'
+  );
+  t.deepEqual(
+    keys(at({}, { signed: null, now }))[0],
+    ['field.invoiceDateNow', now],
+    'none in the request: the one now, before the totals'
+  );
+  t.deepEqual(
+    keys(at({ invoiceDate: signed }, { signed, now: null }))[1],
+    ['field.invoiceDateNow', '–'],
+    'taken off: none now'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const key of ['field.invoiceDateAsked', 'field.invoiceDateNow'])
+      t.notEqual(translate(lang, key), key, `${lang} ${key}`);
+  t.end();
+});
 
 test('the note names the date, in en, vi and pl', async (t) => {
   const was = session.lang;

@@ -1384,6 +1384,7 @@ const ratesAbove = computed(
                 :entered="entered"
                 :tax-rates="approval.taxRates"
                 :tax-chosen="approval.taxChosen"
+                :asked-dates="approval.staleDates"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval

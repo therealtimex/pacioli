@@ -117,6 +117,7 @@ import {
   settledRefusal,
 } from './settledSince';
 import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
+import { calendarDateString } from 'models/posting/postingContent';
 import type {
   DirectionCorrected,
   DistributionStaleView,
@@ -4170,9 +4171,8 @@ async function numberedSince(
         !its?.invoiceSeries &&
         !its?.invoiceNumber &&
         (r.invoiceSeries || r.invoiceNumber);
-      const day = r.invoiceDate
-        ? storedCalendarDate(r.invoiceDate as Date | string)
-        : null;
+      // Read as the content reads it.
+      const day = calendarDateString(r.invoiceDate);
       if (isNumbered || (its?.invoiceDate ?? null) !== day)
         out.add(draftKey({ schemaName, name: r.name }));
     }
@@ -4922,6 +4922,7 @@ export async function findBatchItemFor(
           why: whyStale(item, args.currentContent, true),
         });
       } else {
+        // Saved since: which came first, the request or the date, isn't known.
         const why = whyStale(item, args.currentContent, false);
         if (why?.dates) redated.push({ batchId: batch.id, why });
       }
