@@ -40,7 +40,8 @@ import {
 import { RunningServer, startServer } from 'server/app';
 import { companies, companyFyo } from 'server/companies';
 import { wakeAll } from 'server/einvoice';
-import { invokeWhatIfForTest } from 'agent-tools/invoke';
+import { runInCompany } from 'agent-tools/companyContext';
+import { invokeWhatIfForTest, serialized } from 'agent-tools/invoke';
 import { waitForItsActs } from 'server/tests/waitForActs';
 import { openWhatIfFyo } from 'server/whatif/open';
 import { VN_CHART } from 'tests/vietnam';
@@ -131,6 +132,12 @@ const ownerAct = (extra: Record<string, unknown> = {}) => ({
   reason: 'r131 test',
   ...extra,
 });
+
+/** Read in the company's queue, as people's reads are: the worker may be busy. */
+const recordOf = (name: string) =>
+  runInCompany(companies()[0], () =>
+    serialized(() => issueOf(companyFyo()!, name))
+  );
 
 async function until(cond: () => Promise<boolean>, ms = 8000) {
   const end = Date.now() + ms;
@@ -335,10 +342,10 @@ test('2. the retry route: the owner only; it finds the invoice, never sends twic
     'the owner: queued again'
   );
   t.ok(
-    await until(async () => (await issueOf(fyo, invoice))!.status === 'issued'),
+    await until(async () => (await recordOf(invoice))!.status === 'issued'),
     'the worker ran on the retry'
   );
-  const rec = (await issueOf(fyo, invoice))!;
+  const rec = (await recordOf(invoice))!;
   t.deepEqual(
     [
       rec.status,
@@ -507,7 +514,7 @@ test('2c. r133: a refusal’s words masked for a viewer; its invoice cancelled, 
     ownerAct()
   );
   await wakeAll();
-  const rec = (await issueOf(fyo, d.name))!;
+  const rec = (await recordOf(d.name))!;
   t.deepEqual(
     [
       retried.status,
