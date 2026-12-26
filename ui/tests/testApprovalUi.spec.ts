@@ -177,6 +177,7 @@ import {
   settle,
   testBody,
   textOf,
+  WAIT_MS,
   waitFor,
 } from './sfc';
 import type { TestNode } from './sfc';
@@ -369,6 +370,32 @@ const newCompany = {
 
 let server: RunningServer | undefined;
 let api = createApi();
+
+/** The pages' requests to the suite's server that have no answer yet. */
+let unanswered = 0;
+async function countedFetch(...a: Parameters<typeof fetch>) {
+  unanswered++;
+  try {
+    return await fetch(...a);
+  } finally {
+    unanswered--;
+  }
+}
+
+/**
+ * Until the page has drawn what it asked the server for: a number of turns
+ * (settle) says nothing about time (WAIT_MS in sfc.ts). At most WAIT_MS, for
+ * a page that asks again and again.
+ */
+async function answered() {
+  const end = Date.now() + WAIT_MS;
+  for (let quiet = 0; quiet < 3 && Date.now() < end; ) {
+    await settle(2);
+    quiet = unanswered ? 0 : quiet + 1;
+    if (unanswered) await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 let expense = '';
 
 async function agentTool(name: string, input: Record<string, unknown>) {
@@ -448,14 +475,15 @@ let agentPollMs = agentAccessLib.AGENT_POLL_MS;
  * #58: a page of the app mounted against the suite's server, rendered (not
  * read as text): the real API client at the server, signed in with the
  * approver token; the build check left out; downloads recorded.
+ * It comes back once the server has answered what the page asked for.
  */
-function mountApp(
+async function mountApp(
   page: string,
   route: string,
   props: Record<string, unknown> = {},
   mocks: Record<string, Record<string, unknown>> = {}
 ) {
-  return mountPage(path.join(root, 'ui/src/pages', page), {
+  const mounted = await mountPage(path.join(root, 'ui/src/pages', page), {
     route,
     props,
     mocks: {
@@ -487,6 +515,8 @@ function mountApp(
       ...mocks,
     },
   });
+  await answered();
+  return mounted;
 }
 
 /**
@@ -723,7 +753,7 @@ test('ui: build the UI and start a server that serves it', async (t) => {
 
   server = await startServer({ port: 0, dbPath, newCompany });
   waitForItsActs();
-  api = createApi(`${server.url}/`);
+  api = createApi(`${server.url}/`, countedFetch);
   t.pass(`server on ${server.url}`);
 });
 
