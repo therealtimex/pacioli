@@ -109,6 +109,7 @@ update_party_payment_terms create_draft_closing_entries
 create_draft_settlement import_journal import_chart_from_trial_balance
 import_opening_balances create_draft_opening_from_tt200 import_sales_invoices
 import_purchase_invoices compare_old_trial_balance
+take_new_findings confirm_owner_told
 `
   .trim()
   .split(/\s+/);
