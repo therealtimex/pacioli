@@ -323,7 +323,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // that it wrote last. One for a later Pacioli isn't judged by this one.
   refuseNewerFile(dbPath);
   judgeBeforeOpening(fyo, dbPath);
-  const takenBack = takeBackCutTables(dbPath);
+  const takenBack = takeBackCutTables(dbPath, (words) =>
+    console.warn(`[pacioli] an update of ${dbPath} was cut off: ${words}`)
+  );
   for (const { table, rows } of takenBack)
     console.warn(
       `[pacioli] an update of ${dbPath} was cut off: its table ${table} is taken back, with ${rows} rows`

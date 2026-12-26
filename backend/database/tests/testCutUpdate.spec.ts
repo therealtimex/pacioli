@@ -200,6 +200,12 @@ function leftover(db: Database, table: string, where = '1') {
   db.exec(`insert into __${table} select * from ${table} where ${where}`);
 }
 
+const firstOf = (db: Database, table: string) =>
+  db
+    .prepare(`select name from ${table} order by name limit 1`)
+    .pluck()
+    .get() as string;
+
 test('cut update: what an older version left, and nothing is lost', async (t) => {
   for (const [table] of CASES) {
     const gone = another();
@@ -229,11 +235,74 @@ test('cut update: what an older version left, and nothing is lost', async (t) =>
         // Entered since, by the version that opened it again.
         put(db, table, { name: 'ZZZ' });
       });
-      t.deepEqual(takeBackCutTables(before), []);
+      const said: string[] = [];
+      const bytes = fs.readFileSync(before);
+      refuseCutUpdate(before);
+      t.ok(bytes.equals(fs.readFileSync(before)), 'to ask drops nothing');
+      t.deepEqual(
+        takeBackCutTables(before, (words) => said.push(words)),
+        []
+      );
+      t.deepEqual(tables(before), [], 'the leftover goes');
+      t.equal(said.length, 1);
+      t.match(said[0], /is deleted: all of its \d+ rows are in/);
       await opened(before);
       t.equal(all(before, table).length, ROWS + 1, 'cut off before the drop');
     }
   }
+});
+
+test('cut update: a small company, whose rows of that day all go later', async (t) => {
+  for (const [table] of CASES) {
+    const file = another();
+    on(file, (db) => {
+      db.exec(`delete from ${table} where name <> '${firstOf(db, table)}'`);
+      leftover(db, table);
+    });
+    await opened(file);
+    t.deepEqual(tables(file), [], 'nothing is missing: the leftover goes');
+    on(file, (db) => db.exec(`delete from ${table}`));
+    await opened(file);
+    t.equal(all(file, table).length, 0, 'and the empty table is no loss');
+  }
+});
+
+test('cut update: a leftover that lacks nothing but isn’t the same stays', async (t) => {
+  const table = 'SalesInvoice';
+  const changes: Record<string, (db: Database) => void> = {
+    'one row was changed since': (db) =>
+      db.exec(
+        `update ${table} set terms = '7' where name = '${firstOf(db, table)}'`
+      ),
+    'one row was deleted since': (db) =>
+      db.exec(`delete from ${table} where name = '${firstOf(db, table)}'`),
+    'it has a column that the table has not': (db) =>
+      db.exec(`alter table __${table} add column onlyHere text`),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const file = another();
+    on(file, (db) => {
+      leftover(db, table);
+      change(db);
+    });
+    const kept = all(file, `__${table}`);
+    const said: string[] = [];
+    takeBackCutTables(file, (words) => said.push(words));
+    t.deepEqual(all(file, `__${table}`), kept, what);
+    t.equal(said.length, 1);
+    t.match(said[0], /leftover table __SalesInvoice stays: [01] of its 5 rows/);
+  }
+
+  // One table lost its rows: the other's leftover isn't dropped either.
+  const both = another();
+  on(both, (db) => {
+    leftover(db, ALE);
+    leftover(db, table);
+    db.exec(`delete from ${table}`);
+  });
+  const bytes = fs.readFileSync(both);
+  t.throws(() => takeBackCutTables(both), CutUpdateError);
+  t.ok(bytes.equals(fs.readFileSync(both)), 'a refused file isn’t written to');
 });
 
 test('cut update: the owner went back to the older version for a week', async (t) => {
