@@ -57,7 +57,7 @@ type Body = Record<string, unknown>;
  * address and a mark, so the person reads the whole one, and an example of
  * what goes out, beside it. The mark says that it is the same.
  */
-async function withPerson<T extends object>(fyo: Fyo, answer: T) {
+export async function withPerson<T extends object>(fyo: Fyo, answer: T) {
   const { statement } = answer as { statement?: ChangeStatement };
   if (statement?.route !== 'POST /api/asking/approve') return answer;
   const { contact } = statement.new as { contact?: unknown };
