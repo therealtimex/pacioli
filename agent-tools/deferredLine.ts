@@ -10,7 +10,8 @@
  *   Where the owner hasn't said how the company is taxed, it is refused too.
  * - Checked here for the tools and the request. The core posts as it did.
  * - A journal entry can put income there too (finding BW). Nothing refuses it:
- *   where tax goes by revenue its approval says so, as the invoice's does.
+ *   where tax goes by revenue its approval says so, as the invoice's does, and
+ *   also where nobody has said how the company is taxed.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -18,6 +19,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   deferredLineWords,
   spreadsRevenueWords,
+  spreadsUnknownTaxWords,
   unpaidWords,
 } from 'models/allocations/deferredWords';
 import { unpaidByInvoice, unpaidPart } from 'models/allocations/unpaidDeferred';
@@ -134,7 +136,7 @@ export async function assertDeferredLines(doc: Doc): Promise<void> {
 
 /**
  * Vietnam: an entry that puts income on such accounts while tax goes by
- * revenue. An opening's income isn't of its day, and one that only moves it
+ * revenue, or may. An opening's income isn't of its day, and one that only moves it
  * between such accounts puts none there.
  */
 async function deferredEntryNote(
@@ -156,7 +158,8 @@ async function deferredEntryNote(
     of.reduce((a, r) => a.add(r.put), fyo.pesa(0));
   if (!sum(rows).isPositive()) return null;
   const tax = await taxOnRevenueOn(fyo, dateToISO(doc.date) ?? '');
-  if (!tax.vat && !tax.income) return null;
+  const known = tax.vat || tax.income;
+  if (!known && !tax.unknown.length) return null;
   return [...new Set(rows.map((r) => r.account))].flatMap((account) => {
     const mine = rows.filter((r) => r.account === account);
     const put = sum(mine);
@@ -168,7 +171,7 @@ async function deferredEntryNote(
         amount: moneyToString(put),
         currency: companyCurrency(fyo),
         words: deferredLineWords(account),
-        taxOnRevenue: spreadsRevenueWords,
+        taxOnRevenue: known ? spreadsRevenueWords : spreadsUnknownTaxWords,
       },
     ];
   });

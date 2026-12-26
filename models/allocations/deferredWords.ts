@@ -61,6 +61,13 @@ export const spreadsRevenueWords: PageWords = {
   pl: 'Ta firma płaci podatek jako procent przychodu. Rozłożenie tego przychodu usuwa go z miesiąca, w którym należy się od niego podatek. Zapytaj księgowego, zanim przejdziesz dalej.',
 };
 
+/** Vietnam: the same, where nobody has said yet how the company is taxed. */
+export const spreadsUnknownTaxWords: PageWords = {
+  en: "Pacioli doesn't know yet how this company pays its taxes. If it pays VAT or income tax as a percentage of revenue, spreading this income takes it out of the month whose tax it belongs to. Ask your accountant, and have the owner say it in Settings.",
+  vi: 'Pacioli chưa biết công ty này nộp thuế theo cách nào. Nếu công ty nộp thuế GTGT hoặc thuế thu nhập theo tỷ lệ % trên doanh thu, việc phân bổ sẽ đưa khoản này ra khỏi tháng phải tính thuế. Hãy hỏi kế toán, và nhờ chủ sở hữu khai báo trong phần Cài đặt.',
+  pl: 'Pacioli nie wie jeszcze, jak ta firma płaci podatki. Jeśli płaci VAT lub podatek dochodowy jako procent przychodu, rozłożenie tego przychodu usuwa go z miesiąca, w którym należy się od niego podatek. Zapytaj księgowego i poproś właściciela o podanie tego w Ustawieniach.',
+};
+
 /** Vietnam: the income reaches into a later financial year. */
 export const severalYearsWords: PageWords = {
   en: 'For corporate income tax, income paid ahead for several years can be spread over the years or taken all at once. Ask your accountant which applies here.',

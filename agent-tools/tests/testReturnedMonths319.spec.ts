@@ -59,7 +59,7 @@ for (const sale of [false, true])
       t.deepEqual(said[0].source, { schemaName: c.schemaName, name: a });
       t.ok(
         said[0].words.en.startsWith(
-          'Once this return posts, A has 2,000,000 booked, 2,000,000 more than the 0 left. After that, cancel all its allocations, then draft those months again'
+          'Once this return posts, nothing is left for A to spread, but 2,000,000 is already booked. After that, cancel all its allocations, then draft those months again'
         ),
         said[0].words.en
       );
@@ -177,7 +177,9 @@ inCompany('an earlier return corrected by hand', async (t, c) => {
   ).returnedMonths;
   t.notOk(/cancel/i.test(x.words.en), 'cancelling would correct it twice');
   t.ok(
-    /already corrected by hand: “Prepaid and deferred” then/.test(x.words.en)
+    /Part of this was already corrected by hand: “Prepaid and deferred” then/.test(
+      x.words.en
+    )
   );
 });
 

@@ -70,26 +70,42 @@ export function returnToComeWords(
   const say = (l: 'en' | 'vi' | 'pl') => (m: Money) => amountIn(fyo, m, l);
   const [en, vi, pl] = [say('en'), say('vi'), say('pl')];
   const s = x.schedule;
+  const none = x.left.isZero();
+  const [bookedEn, bookedVi, bookedPl] = [
+    none
+      ? `nothing is left for ${s} to spread, but ${en(
+          x.booked
+        )} is already booked`
+      : `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
+          x.left
+        )} left`,
+    none
+      ? `${s} không còn gì để phân bổ, nhưng đã ghi sổ ${vi(x.booked)}`
+      : `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(above)} so với số ${vi(
+          x.left
+        )} còn lại`,
+    none
+      ? `${s} nie będzie mieć już nic do rozliczenia, ale zaksięgowano już ${pl(
+          x.booked
+        )}`
+      : `dla harmonogramu ${s} będzie zaksięgowane ${pl(x.booked)}, o ${pl(
+          above
+        )} więcej niż ${pl(x.left)}, które zostaje`,
+  ];
   return {
-    en: `Once this return posts, ${s} has ${en(x.booked)} booked, ${en(
-      above
-    )} more than the ${en(x.left)} left. ${
+    en: `Once this return posts, ${bookedEn}. ${
       x.handled
-        ? 'Part of its months was already corrected by hand: “Prepaid and deferred” then says what is still to correct.'
+        ? 'Part of this was already corrected by hand: “Prepaid and deferred” then says what is still to correct.'
         : `After that, c${way.en}`
     }`,
-    vi: `Khi phiếu trả lại này được ghi sổ, ${s} đã ghi ${vi(
-      x.booked
-    )}, nhiều hơn ${vi(above)} so với số ${vi(x.left)} còn lại. ${
+    vi: `Khi chứng từ trả lại này được ghi sổ, ${bookedVi}. ${
       x.handled
-        ? 'Một phần các tháng đó đã được điều chỉnh bằng bút toán riêng: sau đó trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì.'
+        ? 'Một phần số này đã được điều chỉnh bằng bút toán riêng: sau đó trang “Chi phí trả trước và doanh thu chưa thực hiện” sẽ cho biết còn phải điều chỉnh gì.'
         : `Sau đó, h${way.vi}`
     }`,
-    pl: `Gdy ten zwrot zostanie zaksięgowany, dla harmonogramu ${s} będzie zaksięgowane ${pl(
-      x.booked
-    )}, o ${pl(above)} więcej niż ${pl(x.left)}, które zostaje. ${
+    pl: `Gdy ten zwrot zostanie zaksięgowany, ${bookedPl}. ${
       x.handled
-        ? 'Część jego miesięcy skorygowano już osobnym zapisem: strona „Rozliczenia międzyokresowe” pokaże wtedy, co jeszcze trzeba skorygować.'
+        ? 'Część tego skorygowano już osobnym zapisem: strona „Rozliczenia międzyokresowe” pokaże wtedy, co jeszcze trzeba skorygować.'
         : `Potem a${way.pl}`
     }`,
   };

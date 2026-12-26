@@ -71,6 +71,19 @@ test('319: the same entry where tax goes by profit', async (t) => {
   t.equal(await asked(c, await draft(c, MOVE)), undefined, 'nothing is said');
 });
 
+test('319: the same entry where nobody has said how tax is paid', async (t) => {
+  const c = await make('tt133');
+  const said = await asked(c, await draft(c, MOVE));
+  t.equal(said?.length, 1);
+  t.ok(
+    /^Pacioli doesn't know yet how .* have the owner say it in Settings\.$/.test(
+      said![0].taxOnRevenue.en
+    ),
+    said![0].taxOnRevenue.en
+  );
+  t.ok(/^Pacioli chưa biết /.test(said![0].taxOnRevenue.vi));
+});
+
 test('319: such an entry in a batch', async (t) => {
   const c = await make('tt133', method('direct'));
   const names = [await draft(c, MOVE), await draft(c, MOVE.map(turned))];
