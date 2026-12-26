@@ -10,7 +10,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import { storedKey } from '../secretInputs';
 import { sameSignature } from '../signInRow';
 import { SourceLink, SOURCE_LINK, SOURCE_TABLE } from '../sources/store';
-import { keyed, Numbered, numbered } from './messages';
+import { keyed, listOf, Numbered, numbered } from './messages';
 import type { NotTied } from './tie';
 import type { AskChannel } from './viewTypes';
 
@@ -110,7 +110,7 @@ function replyOf(row: Row, files: Row[]): AskReply {
     fromEnd: String(row.fromEnd ?? ''),
     state: row.state as ReplyState,
     why: text(row.why) as NotTied | null,
-    seenIn: JSON.parse(String(row.seenIn || '[]')) as SeenIn[],
+    seenIn: listOf<SeenIn>(row.seenIn),
     onlyOwner: !!row.onlyOwner,
     readAt: text(row.readAt),
     files: files.map((f) => ({

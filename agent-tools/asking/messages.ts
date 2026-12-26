@@ -79,6 +79,16 @@ const sealOf = (key: string, row: Row) =>
 export const addressMark = (key: string, address: string) =>
   keyed(key, 'ask-address-1', [sameAddress(address)]);
 
+/** A stored list; none if it was changed into something else. */
+export function listOf<T>(stored: unknown): T[] {
+  try {
+    const list = JSON.parse(String(stored || '[]')) as unknown;
+    return Array.isArray(list) ? (list as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function messageOf(row: Row): AskMessage {
   const text = (v: unknown) => (v ? String(v) : null);
   return {
@@ -91,7 +101,7 @@ function messageOf(row: Row): AskMessage {
     channel: row.channel as AskChannel,
     addressEnd: String(row.addressEnd),
     addressMark: String(row.addressMark ?? ''),
-    questions: JSON.parse(String(row.questions || '[]')) as string[],
+    questions: listOf<string>(row.questions),
     givenOutAt: String(row.givenOutAt),
     goodUntil: String(row.goodUntil),
     outcome: text(row.outcome) as Outcome | null,
@@ -104,6 +114,8 @@ function messageOf(row: Row): AskMessage {
 export interface Numbered<T> {
   /** Newest first; only those whose seal fits. */
   all: T[];
+  /** Those whose seal doesn't fit: changed in the file, not by Pacioli. */
+  unfit: T[];
   /** The highest number in the file, whatever its seal. */
   highest: number;
   /** From `from` on there is each number once, with its seal. */
@@ -120,6 +132,7 @@ export function numbered<T>(
   as: (row: Row) => T
 ): Numbered<T> {
   const all: T[] = [];
+  const unfit: T[] = [];
   let whole = true;
   // Counted down from the highest: each has to be the next one.
   let next: number | null = null;
@@ -130,10 +143,10 @@ export function numbered<T>(
       whole &&= fits && (next === null || n === next);
       next = n - 1;
     }
-    if (fits) all.push(as(row));
+    (fits ? all : unfit).push(as(row));
   }
   if (next !== null && next !== from - 1) whole = false;
-  return { all, highest: rows.length ? numberOf(rows[0]) : 0, whole };
+  return { all, unfit, highest: rows.length ? numberOf(rows[0]) : 0, whole };
 }
 
 export async function readMessages(fyo: Fyo, from: number): Promise<Messages> {

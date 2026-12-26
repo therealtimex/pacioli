@@ -12,8 +12,10 @@ import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
 import { mayReadFilesOf, recordReply } from '../../agent-tools/asking/answers';
+import { decidedWith } from '../../agent-tools/asking/beside';
 import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
 import { ASKING_FILE } from '../askingNote';
+import { storedKey } from '../../agent-tools/secretInputs';
 import { companyFyo } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -360,6 +362,187 @@ test('310 answers: the draft that was made with one', async (t) => {
   const first = done.json.result.draft.linkedAt as string;
   const twice = await link(q.name, sales[3]);
   t.ok(twice.json.result.draft.linkedAt > first, 'said again after a change');
+  t.end();
+});
+
+const draft = async () =>
+  (
+    await made('create_draft_sales_invoice', {
+      ...{ party: MINH, date: '2026-06-05' },
+      items: [{ item: 'Dịch vụ mẫu', quantity: 1, rate: '1250000', tax: null }],
+    })
+  ).name as string;
+const linked = async (name: string) => {
+  const [q] = await rows('AskQuestion', { person: ids.hoa });
+  const draftOf = { type: 'SalesInvoice', name };
+  await made('link_question_draft', { question: q.name, draft: draftOf });
+  return name;
+};
+const requested = async (name: string) =>
+  (await made('request_approval', { schemaName: 'SalesInvoice', name }))
+    .approval.id as string;
+const decide = (id: string, answersShown?: number[], decision = 'approve') =>
+  send('POST', `/api/approvals/${id}/decide`, OWNER, {
+    ...{ decision, approverKind: 'human', ...act },
+    ...(answersShown ? { answersShown } : {}),
+  });
+const post = (name: string, toldReplies?: number[], key?: string) =>
+  tool(
+    'submit_document',
+    { schemaName: 'SalesInvoice', name, ...(toldReplies && { toldReplies }) },
+    key
+  );
+const isPosted = async (name: string) =>
+  Boolean((await rows('SalesInvoice', { name }))[0].submitted);
+const fromHoa = async (day = '2026-06-18') =>
+  (
+    await made('record_question_reply', {
+      ...{ message: 3, text: 'Đừng ghi vội.', day, channel: 'zalo' },
+      fromAddress: HOA,
+    })
+  ).number as number;
+
+test('310 answers: approved without it, not posted until the owner heard it', async (t) => {
+  const name = sales[3];
+  const [{ name: id }] = await rows('AgentApproval', { referenceName: name });
+  const n = await fromHoa();
+  const early = await decide(id, []);
+  t.deepEqual(
+    [early.status, early.json.code, early.json.details],
+    [409, 'CONFLICT', { reason: 'ANSWERS_NOT_SHOWN', answers: [n] }],
+    'came in while the page was open'
+  );
+  const [pending] = await rows('AgentApproval', { name: id });
+  t.equal(pending.status, 'pending', 'nothing decided');
+
+  t.equal((await decide(id)).status, 200, 'where answers aren’t shown');
+  const books = async () =>
+    JSON.stringify([
+      ...(await rows('AccountingLedgerEntry')),
+      ...(await rows('AgentApproval')),
+    ]);
+  const before = await books();
+  const stop = await post(name, undefined, 'post-without-telling');
+  t.deepEqual(
+    [stop.status, stop.json.code, stop.json.details],
+    [
+      409,
+      'ANSWER_SINCE_APPROVAL',
+      {
+        documents: [{ schemaName: 'SalesInvoice', name, answers: [n] }],
+        toldReplies: [n],
+      },
+    ]
+  );
+  t.match(stop.json.error, /new idempotencyKey/);
+  t.notOk(JSON.stringify(stop.json).includes('ghi vội'), 'not its words');
+  t.equal(await books(), before, 'no entry, and the approval stays');
+  const other = await post(name, [n + 50]);
+  t.equal(other.json.code, 'ANSWER_SINCE_APPROVAL', 'told of another one');
+  const same = await post(name, [n], 'post-without-telling');
+  t.equal(same.json.code, 'IDEMPOTENCY_KEY_REUSED');
+  t.equal(await isPosted(name), false);
+  const told = await post(name, [n]);
+  t.equal(told.status, 200, JSON.stringify(told.json).slice(0, 200));
+  t.equal(await isPosted(name), true);
+  t.end();
+});
+
+test('310 answers: shown when it was approved, posted at once', async (t) => {
+  const numbers = (await rows('AskReply', { state: 'tied', person: ids.hoa }))
+    .map((r) => r.replyNumber as number)
+    .sort((a, b) => a - b);
+  const seenIn = async (n: number) =>
+    JSON.parse((await rows('AskReply', { replyNumber: n }))[0].seenIn);
+  const one = await linked(await draft());
+  const first = await requested(one);
+  t.equal((await decide(first, numbers)).status, 200);
+  for (const n of numbers)
+    t.deepEqual(await seenIn(n), [{ approval: first, by: 'owner' }]);
+  t.equal((await view()).stopped, null, 'sealed again');
+
+  // Changed in the file to look as if it had been shown.
+  const late = await fromHoa('2026-06-17');
+  const forged = JSON.stringify([{ approval: first, by: 'owner' }]);
+  const row = { name: `reply-${late}` };
+  await db().update('AskReply', { ...row, seenIn: forged });
+  const stop = async () => (await post(one)).json.details?.toldReplies;
+  t.deepEqual(await stop(), [late], 'a row whose seal doesn’t fit');
+  await db().update('AskReply', { ...row, seenIn: '[]' });
+  t.deepEqual(await stop(), [late], 'only the new one, whatever day it says');
+  const again = await decide(first, [...numbers, late]);
+  t.equal(again.json.replayed, true, JSON.stringify(again.json).slice(0, 120));
+  t.deepEqual(await seenIn(late), [], 'a decision taken shows nothing more');
+  t.deepEqual(await stop(), [late]);
+
+  const all = [...numbers, late];
+  const two = await linked(await draft());
+  const second = await requested(two);
+  t.equal((await decide(second, all)).status, 200);
+  const done = await post(two);
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 200));
+  t.equal((await post(one)).status, 200, 'the first is linked no more');
+
+  const three = await linked(await draft());
+  const third = await requested(three);
+  const no = await decide(third, [], 'reject');
+  t.equal(no.status, 200, 'a rejection needs nothing shown');
+  t.end();
+});
+
+test('310 answers: a batch stops as a whole', async (t) => {
+  const alone = await draft();
+  const about = await linked(await draft());
+  const documents = [alone, about].map((name) => ({
+    ...{ schemaName: 'SalesInvoice', name },
+  }));
+  const { batch } = await made('request_batch_approval', { documents });
+  t.equal((await decide(batch.id)).status, 200);
+  const go = (more: Any = {}) =>
+    tool('submit_batch', { batchId: batch.id, ...more });
+  const stop = await go({ limit: 1 });
+  t.equal(stop.json.code, 'ANSWER_SINCE_APPROVAL', JSON.stringify(stop.json));
+  t.deepEqual(
+    stop.json.details.documents.map((d: Any) => d.name),
+    [about]
+  );
+  t.deepEqual([await isPosted(alone), await isPosted(about)], [false, false]);
+  const { toldReplies } = stop.json.details;
+  t.equal((await go({ toldReplies })).status, 200);
+  t.deepEqual([await isPosted(alone), await isPosted(about)], [true, true]);
+  t.end();
+});
+
+test('310 answers: what the owner keeps for themselves', async (t) => {
+  const fyo = companyFyo()!;
+  const name = await linked(await draft());
+  const id = await requested(name);
+  const of = async () =>
+    (await rows('AskReply', { state: 'tied', person: ids.hoa })).sort(
+      (a, b) => a.replyNumber - b.replyNumber
+    );
+  const numbers = (await of()).map((r) => r.replyNumber as number);
+  const { readReplies, writeReply } = await import(
+    '../../agent-tools/asking/replies'
+  );
+  const key = (await storedKey(fyo))!;
+  const [newest] = (await readReplies(fyo, 1)).all;
+  await writeReply(fyo, key, { ...newest, onlyOwner: true });
+  const seen: Any[] = [];
+  const by = (who: string, shown: number[]) =>
+    decidedWith(fyo, id, { by: who, shown }, true, async () => {
+      seen.push(who);
+      return { replayed: false };
+    }).catch((e: Any) => e.details);
+  const rest = numbers.filter((n) => n !== newest.replyNumber);
+  t.deepEqual(await by('owner', rest), {
+    ...{ reason: 'ANSWERS_NOT_SHOWN', answers: [newest.replyNumber] },
+  });
+  await by('APC-0001', numbers);
+  t.deepEqual(seen, ['APC-0001'], 'a named approver isn’t held up by it');
+  const [row] = await rows('AskReply', { name: newest.name });
+  t.notOk(row.seenIn.includes(id), 'nor can they have seen it');
+  await writeReply(fyo, key, newest);
   t.end();
 });
 

@@ -159,6 +159,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { isStockSchema, serializeStockDocument } from './stock';
 import { documentRate, vndRateInput } from '../vndRate';
+import { assertAnswersKnownOf } from '../asking/beside';
 import { companyPartyAccounts } from './tillSettings';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
@@ -2323,6 +2324,13 @@ const submitInput = s.object({
   ...writeFields,
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Record type of the draft to submit.'),
   name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
+  toldReplies: s.optional(
+    s.array(s.int({ min: 1, max: 1_000_000 }), {
+      max: 200,
+      description:
+        'After ANSWER_SINCE_APPROVAL: the numbers of the answers the Human (never a Delegate) has heard word for word, and after hearing them said to post as approved. Never one that you haven\'t told them.',
+    })
+  ),
 });
 
 /**
@@ -2470,7 +2478,7 @@ export const submitDocument: WriteTool = {
   name: 'submit_document',
   kind: 'write',
   description:
-    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why.',
+    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about it, and whoever approved it wasn\'t shown the answer. Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const { fyo } = ctx;
@@ -2499,6 +2507,8 @@ export const submitDocument: WriteTool = {
       );
     }
 
+    // Issue 310: an answer that whoever approved it wasn't shown.
+    await assertAnswersKnownOf(fyo, doc, input.toldReplies);
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
 
     let approvalId: string | null;

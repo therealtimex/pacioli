@@ -301,6 +301,7 @@ import {
   getBatchItems,
   listBatches,
 } from './batches';
+import { decidedWith } from './asking/beside';
 import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
@@ -394,6 +395,12 @@ const decideSpec = s.object({
   approverId: s.string({ max: 200, description: 'Who decides (a person, or a Delegate id).' }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; stored with the decision.' }),
+  answersShown: s.optional(
+    s.array(s.int({ min: 1, max: 1_000_000 }), {
+      max: 500,
+      description: 'Issue 310: the numbers of the answers the page showed beside it. Without them none count as shown.',
+    })
+  ),
 });
 
 export const PERIOD_LOCK_ID = 'period-lock';
@@ -3446,10 +3453,16 @@ export async function handleApprovalsRequest(
       if (request.method !== 'POST') {
         throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval');
       }
-      const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+      const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
       const id = request.id!;
       const out = await serialized(() =>
-        decideApproval(fyo, id, input, token, credentialOf(who))
+        decidedWith(
+          fyo,
+          id,
+          { by: credentialOf(who), shown: answersShown },
+          input.decision === 'approve',
+          () => decideApproval(fyo, id, input, token, credentialOf(who))
+        )
       );
       return {
         status: 200,
@@ -4516,9 +4529,15 @@ async function handleBatch(
     if (request.method !== 'POST') {
       throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
     }
-    const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+    const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
     const out = await serialized(() =>
-      decideBatch(fyo, id, input, token, credential)
+      decidedWith(
+        fyo,
+        id,
+        { by: credential, shown: answersShown },
+        input.decision === 'approve',
+        () => decideBatch(fyo, id, input, token, credential)
+      )
     );
     return {
       status: 200,

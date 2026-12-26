@@ -114,6 +114,7 @@ export type AgentToolErrorCode =
   | 'MESSAGE_EXPIRED'
   | 'OUTCOME_REPORTED'
   | 'REMINDER_REFUSED'
+  | 'ANSWER_SINCE_APPROVAL'
   | 'OUTCOME_UNKNOWN'
   | 'STANDS_FOR_MANY'
   | 'COPY_ASKS_NOBODY'
@@ -252,6 +253,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'MESSAGE_EXPIRED':
     case 'OUTCOME_REPORTED':
     case 'REMINDER_REFUSED':
+    case 'ANSWER_SINCE_APPROVAL':
     case 'OUTCOME_UNKNOWN':
     case 'STANDS_FOR_MANY':
     case 'COPY_ASKS_NOBODY':
