@@ -13,10 +13,14 @@
  * in the change is no longer tracked (or no longer on disk), so it
  * lowers the floor by itself; a new spec raises it once it is committed.
  *
+ * Nor may a spec lie where no run looks for it (outside a `tests/` folder, or
+ * `.spec.js`): two did for days, and one of them was red.
+ *
  * Usage: node scripts/specFloor.js <pattern or file>...
  *   Prints "<matched> matched, <tracked> tracked"; exits 1, naming the
- *   missing files, when a tracked spec isn't matched, or when git can't
- *   list the tracked files (the floor is never silently off).
+ *   files, when a tracked spec isn't matched or lies where nothing runs it,
+ *   and when git can't list the tracked files (the floor is never silently
+ *   off).
  */
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -25,8 +29,11 @@ const path = require('path');
 /** A spec file, as git lists it: a `tests/` folder somewhere in its path. */
 const SPEC = /(^|\/)tests\/(.*\/)?[^/]*\.spec\.ts$/;
 
-/** The spec files git tracks under `root` that are on disk, as relative paths. */
-function trackedSpecs(root) {
+/** Anything named as a spec, wherever it lies. */
+const NAMED = /\.spec\.[cm]?[jt]sx?$/;
+
+/** The files git tracks under `root` that are on disk, as relative paths. */
+function trackedFiles(root) {
   const out = execFileSync('git', ['ls-files', '-z'], {
     cwd: root,
     encoding: 'utf8',
@@ -35,9 +42,16 @@ function trackedSpecs(root) {
   });
   return out
     .split('\0')
-    .filter((f) => SPEC.test(f) && fs.existsSync(path.join(root, f)))
+    .filter((f) => f && fs.existsSync(path.join(root, f)))
     .sort();
 }
+
+/** The spec files among them. */
+const trackedSpecs = (root) => trackedFiles(root).filter((f) => SPEC.test(f));
+
+/** Those named as a spec that no run looks for. */
+const straySpecs = (root) =>
+  trackedFiles(root).filter((f) => NAMED.test(f) && !SPEC.test(f));
 
 /** The files `patterns` match, as tape resolves them, relative to `root`. */
 function matchedFiles(patterns, root) {
@@ -57,13 +71,21 @@ function missingSpecs(tracked, matched) {
   return tracked.filter((f) => !matched.has(f));
 }
 
-module.exports = { SPEC, trackedSpecs, matchedFiles, missingSpecs };
+module.exports = {
+  SPEC,
+  trackedSpecs,
+  straySpecs,
+  matchedFiles,
+  missingSpecs,
+};
 
 if (require.main === module) {
   const root = process.cwd();
   let tracked;
+  let stray;
   try {
     tracked = trackedSpecs(root);
+    stray = straySpecs(root);
   } catch (e) {
     const why = String((e && e.stderr) || (e && e.message) || e)
       .trim()
@@ -71,6 +93,13 @@ if (require.main === module) {
     process.stderr.write(
       `scripts/test.sh: the spec floor reads git's tracked files, and git couldn't list them (${why}). ` +
         'Run the full suite from a git checkout.\n'
+    );
+    process.exit(1);
+  }
+  if (stray.length) {
+    process.stderr.write(
+      `scripts/test.sh: nothing runs ${stray.join(', ')}: ` +
+        'move it into a tests/ folder, named .spec.ts\n'
     );
     process.exit(1);
   }

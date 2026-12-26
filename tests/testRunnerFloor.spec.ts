@@ -11,6 +11,7 @@
  * - a spec deleted in the change (from disk, or with `git rm`) lowers the
  *   floor by itself; a committed new spec raises it;
  * - outside a git checkout it stops, saying so: never silently off;
+ * - a spec where no run looks for it: exit 1, naming it;
  * - scripts/test.sh has no hand-edited floor left, and calls this one.
  */
 import { execFileSync, spawnSync } from 'child_process';
@@ -61,10 +62,9 @@ test('specFloor: set up a git repository with three specs', (t) => {
   put('pkg/tests/testB.spec.ts');
   put('pkg/tests/deep/testC.spec.ts');
   put('tests/helper.ts');
-  put('src/notInTests.spec.ts');
   git('add', '-A');
   git('commit', '-q', '-m', 'specs');
-  t.pass('three tracked specs, a helper and a spec outside tests/');
+  t.pass('three tracked specs and a helper');
   t.end();
 });
 
@@ -135,6 +135,30 @@ test('specFloor: a deleted spec lowers the floor; a committed new one raises it'
     [1, true],
     'committed: the floor is 3, and the narrow pattern misses it'
   );
+  t.end();
+});
+
+test('specFloor: a spec that no run looks for stops, naming it', (t) => {
+  for (const stray of [
+    'src/notInTests.spec.ts',
+    'pkg/tests.spec.ts',
+    'tests/testE.spec.js',
+  ]) {
+    put(stray);
+    t.equal(floor(repo, ALL).status, 0, 'git doesn’t track it yet');
+    git('add', '-A');
+    const out = floor(repo, ALL);
+    t.deepEqual(
+      [out.status, out.stderr.trim()],
+      [
+        1,
+        `scripts/test.sh: nothing runs ${stray}: move it into a tests/ folder, named .spec.ts`,
+      ],
+      stray
+    );
+    git('rm', '-q', '-f', stray);
+  }
+  t.equal(floor(repo, ALL).status, 0, 'gone: passes');
   t.end();
 });
 

@@ -1,6 +1,6 @@
 import test from 'tape';
 import type { DocValueMap } from 'fyo/core/types';
-import { JournalEntry } from './JournalEntry';
+import { JournalEntry } from 'models/baseModels/JournalEntry/JournalEntry';
 
 function draft() {
   const entry = Object.create(JournalEntry.prototype) as JournalEntry;
