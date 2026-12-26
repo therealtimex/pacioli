@@ -16,7 +16,8 @@
         { "value": "fctPayments", "label": "Payments of foreign contractors' CIT" },
         { "value": "declareByMonth", "label": "Foreign contractor tax declared by month" },
         { "value": "taxForPayment", "label": "Foreign contractor tax entry's payment" },
-        { "value": "goodsPricedApart", "label": "Foreign contractor's goods priced separately" }
+        { "value": "goodsPricedApart", "label": "Foreign contractor's goods priced separately" },
+        { "value": "carLimit", "label": "VAT on a car over the limit" }
       ],
       "required": true,
       "readOnly": true
