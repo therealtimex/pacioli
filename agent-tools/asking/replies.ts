@@ -57,8 +57,12 @@ export interface AskReply {
   files: SourceLink[];
 }
 
-/** Whether two ids are one person with an earlier and a later address. */
-export type SamePerson = (a: string | null, b: string | null) => boolean;
+/**
+ * Whether an answer from `from` is an answer of `to`, to whom the message
+ * went: the same entry, or the same person's later address that the owner has
+ * approved and not taken away since. Never the other way round.
+ */
+export type SamePerson = (from: string | null, to: string | null) => boolean;
 type Tied = Pick<AskReply, 'state' | 'person'>;
 type To = { person: string } | undefined;
 

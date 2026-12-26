@@ -114,7 +114,11 @@ async function asked(
   await report(number, outcome);
   return { id: id as string, number };
 }
-const answered = async (message: number, fromAddress: string, more: Any = {}) =>
+const answered = async (
+  message: number | undefined,
+  fromAddress: string,
+  more: Any = {}
+) =>
   (
     await made('record_question_reply', {
       ...{ message, text: 'Đúng vậy.', day: '2026-06-16', channel: 'zalo' },
@@ -377,6 +381,64 @@ test('310 linked: its address was approved after the message', async (t) => {
       [true, false],
     ]
   );
+  t.end();
+});
+
+test('310 linked: approved only for that person, and only while it is', async (t) => {
+  const [OLD, NEW] = ['+84900222001', '+84900222002'];
+  const HOA = { person: 'Hoa Mẫu', party: MINH };
+  const old = await approve(t, { ...HOA, address: OLD });
+  const first = await asked(old, 'SalesInvoice', await posted());
+  const byItself = await answered(first.number, OLD);
+  const waiting = await answered(undefined, OLD);
+  const now = await approve(t, { ...HOA, address: NEW, replaces: old });
+  const second = await asked(now, 'SalesInvoice', await posted());
+  const flags = async (n: number) => {
+    const a = await onPage(n);
+    const { answersBeside } = await withAnswersBeside(
+      companyFyo()!,
+      [{ schemaName: 'SalesInvoice', name: a.documents[0].name }],
+      { kind: 'approver' }
+    );
+    const b = answersBeside!.documents[0].answers.find((x) => x.number === n)!;
+    t.deepEqual(
+      [b.fromOther, b.newAddress],
+      [a.fromOther, a.newAddress],
+      `${n}: whoever approves is told the same`
+    );
+    return [a.person, a.fromOther, a.newAddress];
+  };
+  const tie = async (n: number, message: number, fits: boolean) => {
+    t.equal((await onPage(n)).fits.includes(message), fits, `${n}: fits`);
+    t.equal(
+      (await ask('answer', { number: n, act: 'tie', message })).status,
+      200
+    );
+  };
+  // The address that the owner took away, matched to the later message.
+  await tie(waiting, second.number, false);
+  t.deepEqual(await flags(waiting), ['Hoa Mẫu', true, false]);
+  await ask('answer', { number: byItself, act: 'untie' });
+  await tie(byItself, second.number, false);
+  t.deepEqual(await flags(byItself), ['Hoa Mẫu', true, false]);
+  // The new one, to the earlier message.
+  const later = await answered(undefined, NEW);
+  await tie(later, first.number, true);
+  t.deepEqual(await flags(later), ['Hoa Mẫu', false, true]);
+
+  // Somebody else in their place: another name, the same customer.
+  const NAM = '+84900222003';
+  await approve(t, { ...HOA, person: 'Nam Mẫu', address: NAM, replaces: now });
+  t.deepEqual(
+    await flags(later),
+    ['Hoa Mẫu', true, false],
+    'and not after the owner took it away'
+  );
+  const nams = await answered(undefined, NAM);
+  await tie(nams, second.number, false);
+  const [who, ...rest] = await flags(nams);
+  t.notEqual(who, 'Hoa Mẫu', 'never under the other one’s name');
+  t.deepEqual(rest, [true, false]);
   t.end();
 });
 

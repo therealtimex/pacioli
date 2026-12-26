@@ -288,11 +288,30 @@ function idsBefore(before: Map<string, string>, id: string): Set<string> {
   return ids;
 }
 
-/** One person, whichever of their addresses: the ids go back to one entry. */
+/** "Change" can also put somebody else in their place: another name or customer. */
+const whoIs = (row: Row | undefined): string =>
+  JSON.stringify([row?.personName, row?.party, row?.partyCreated]);
+
+/** See SamePerson: a later address counts only while it is approved. */
 export async function personsSame(fyo: Fyo): Promise<SamePerson> {
   const before = await replaced(fyo);
-  const first = (id: string) => [...idsBefore(before, id)].pop();
-  return (a, b) => !!a && !!b && first(a) === first(b);
+  const rows = new Map(
+    (await rowsOf(fyo, PEOPLE)).map((r) => [String(r.name), r])
+  );
+  const approved = new Set(
+    (await people(fyo)).filter((p) => p.state === 'approved').map((p) => p.id)
+  );
+  return (from, to) => {
+    if (!from || !to) return false;
+    if (from === to) return true;
+    const chain = [...idsBefore(before, from)];
+    const theirs = chain.slice(0, chain.indexOf(to) + 1);
+    return (
+      approved.has(from) &&
+      theirs.length > 0 &&
+      theirs.every((id) => whoIs(rows.get(id)) === whoIs(rows.get(from)))
+    );
+  };
 }
 
 const MESSAGES_SHOWN = 100;
