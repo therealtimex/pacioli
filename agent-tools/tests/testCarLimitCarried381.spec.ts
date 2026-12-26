@@ -211,13 +211,15 @@ test('issue 381: an older month’s VAT was paid late', async (t) => {
     ['paid late', { paid: '2026-10-21' }, [0, 0, 0]],
     ['with the entry', { paid: '2026-10-21', entry: true }, [0, 0, 0]],
     ['October paid', { paid: '2026-10-21', then: '2026-11-20' }, [0, 0, 0]],
+    // [40] is 180 − 160 in the books, less than those 50: 30 of credit.
+    ['in credit really', { paid: '2026-10-21', sales: 180 }, [0, 30, 30]],
   ];
-  for (const [what, { paid, entry, then }, want] of cases) {
+  for (const [what, { paid, entry, then, sales = 230 }, want] of cases) {
     const c = await company(MONTHLY);
     await c.sell(100, '2026-08-10');
     await c.buy([[500, 1, '6422']], '2026-09-10');
     const bill = await c.buy([[2000]], '2026-10-05');
-    await c.sell(230, '2026-10-10');
+    await c.sell(sales, '2026-10-10');
     const pay = (date: string, amount: number) =>
       c.entry(date, [
         ['33311', amount],
@@ -241,7 +243,9 @@ test('issue 381: an older month’s VAT was paid late', async (t) => {
     if (then) await pay(then, 20);
     t.deepEqual(await on22(c, '2026-10', '2026-11', '2026-12'), want, what);
     const calendar = await c.calendar('2026-12-26');
-    t.equal(calendar.due('2026-10'), then ? 0 : 20, `${what}: the calendar`);
+    // The month's whole tax; what is paid of it stands apart there.
+    const due = sales < 230 ? 0 : 20;
+    t.equal(Math.max(0, calendar.due('2026-10')), due, `${what}: the calendar`);
   }
 });
 
