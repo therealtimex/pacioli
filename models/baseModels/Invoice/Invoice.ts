@@ -6203,6 +6203,9 @@ export abstract class Invoice extends Transactional {
     applicablePricingRule: ApplicablePricingRules[]
   ) {
     await this.set('pricingRuleDetail', null);
+    // Empty, not null: a save passes over a table that is null, and the rows
+    // of a rule that no longer applies would stay on the draft.
+    this.pricingRuleDetail = [];
 
     // Issue 322: all rows at once. Each append runs the formulas of every line.
     if (applicablePricingRule.length) {
