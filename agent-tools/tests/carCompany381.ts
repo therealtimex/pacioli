@@ -45,7 +45,7 @@ export const company = async (settings: Any = {}) => {
     return doc;
   };
   const giveBack = async (bill: Any, part: number, date: string) => {
-    const note = withReturnReason(await bill.getReturnDoc()) as Any;
+    const note: Any = withReturnReason(await bill.getReturnDoc());
     note.date = dateFromISO(date);
     await note.items[0].set('quantity', -part);
     await note.sync();
@@ -64,7 +64,7 @@ export const company = async (settings: Any = {}) => {
           reason: 'test',
           ...more.body,
         },
-        headers: { authorization: `Bearer ${more.token ?? TOKEN}` },
+        headers: { authorization: `Bearer ${String(more.token ?? TOKEN)}` },
       } as Any,
       { getFyo: () => fyo } as Any
     )) as Any;
@@ -128,7 +128,7 @@ export const company = async (settings: Any = {}) => {
         debit: fyo.pesa(amount > 0 ? amount * M : 0),
         credit: fyo.pesa(amount < 0 ? -amount * M : 0),
       })),
-      linkedRecords: bills.map((b) => ({
+      links: bills.map((b) => ({
         linkedType: 'PurchaseInvoice',
         linkedName: b.name,
       })),

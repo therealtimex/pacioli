@@ -172,7 +172,10 @@ test('issue 381: the amount comes off [25] in the bill’s period', async (t) =>
     '[24] ties with the books as before'
   );
   t.deepEqual((await c.read('2026-Q3')).lines, now.lines, 'in the quarter too');
-  t.notOk('carLimit' in (await c.read('2026-09')).ret, 'not in another month');
+  const later = await c.read('2026-09');
+  t.deepEqual(later.codes, ['CAR_LIMIT_IN_22'], 'in a later month, only [22]');
+  t.equal(Number(later.ret.carLimit[0].off25), 0);
+  t.notOk('carLimit' in (await c.read('2026-07')).ret, 'not in an earlier one');
 
   await c.answer(bill, null);
   t.deepEqual((await c.read()).ret, before.ret, 'taken back: as before');
