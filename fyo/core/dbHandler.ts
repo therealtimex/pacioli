@@ -463,6 +463,16 @@ export class DatabaseHandler extends DatabaseBase {
     await this.#askBespoke('ledgerChecked', result);
   }
 
+  /** Issue 310: what writes free is overwritten in the file, until off again. */
+  async overwriteFreed(on: boolean): Promise<void> {
+    await this.#askBespoke('overwriteFreed', on);
+  }
+
+  /** Issue 310: what is committed, into the file itself; no transaction open. */
+  async emptyWriteAheadLog(): Promise<void> {
+    await this.#askBespoke('emptyWriteAheadLog');
+  }
+
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
   async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
     return (await this.#askBespoke('readWhatIfMarker')) as Record<

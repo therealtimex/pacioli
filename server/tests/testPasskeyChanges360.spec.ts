@@ -1109,6 +1109,10 @@ const WAITS = [
   'POST /api/approvals/rules',
   'POST /api/approvals/rules/confirm',
   'POST /api/approvals/rules/confirm-here',
+  // Issue 310: what lets the agent ask; `limits` waits too, unless lower.
+  'POST /api/asking/approve',
+  'POST /api/asking/go-on',
+  'POST /api/asking/start',
   // Issue 361: the record of ledger rows on, off or started again.
   'POST /api/books-check/again',
   'POST /api/books-check/off',

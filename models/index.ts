@@ -13,6 +13,13 @@ import {
 } from './baseModels/ApproverPasskey/ApproverPasskey';
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
+import {
+  AskContact,
+  AskLimits,
+  AskMessage,
+  AskQuestion,
+  AskReply,
+} from './baseModels/Asking/asking';
 import { OldBooksComparison } from './baseModels/OldBooksComparison/OldBooksComparison';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
 import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
@@ -103,6 +110,11 @@ export const models = {
   ControlFindingAnswer,
   ControlSignOff,
   OldBooksComparison,
+  AskContact,
+  AskLimits,
+  AskQuestion,
+  AskMessage,
+  AskReply,
   FixedAssetMatch,
   PurchasePaymentAnswer,
   InvoiceNowFile,

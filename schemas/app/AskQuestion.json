@@ -1,0 +1,91 @@
+{
+  "name": "AskQuestion",
+  "label": "Question",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Question Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "person",
+      "label": "Person",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "About",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Which",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "sentence",
+      "label": "Question",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "askedAt",
+      "label": "Written At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "askedBy",
+      "label": "Written By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "drafts",
+      "label": "Drafts",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedAt",
+      "label": "Closed At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedWhy",
+      "label": "Why",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name", "referenceName"]
+}

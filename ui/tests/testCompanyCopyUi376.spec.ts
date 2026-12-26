@@ -301,7 +301,7 @@ test('376 files: a name says which copy, once; a file somebody attached keeps it
       .filter((f) => !/<(CopyTag|CsvButton)\b/.test(fs.readFileSync(f, 'utf8')))
       .map((f) => path.basename(f))
       .sort(),
-    ['SourceFiles.vue', 'SourceViewer.vue'],
+    ['AnswerFiles.vue', 'SourceFiles.vue', 'SourceViewer.vue'],
     'the copy is named beside each button; not for what somebody attached'
   );
 });
@@ -635,6 +635,7 @@ test('376 Settings: the books’ new keys, where a copy knows the old ones', asy
     for (const k of [
       'copy.does.booksKeys',
       'copy.does.signIns',
+      'copy.does.askPeople',
       'copy.does.once',
     ])
       t.ok(does.includes(words('en')[k]), `${name}: said before: ${k}`);

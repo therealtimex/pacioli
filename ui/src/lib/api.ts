@@ -23,6 +23,13 @@ import type {
 } from './device';
 import type { DeviceSignature, SignOptions } from './webauthn';
 import { inboxSearch } from './inbox';
+import type {
+  AnswerAct,
+  AskingView,
+  AskLimitValues,
+  EnteredPerson,
+} from './asking';
+import type { PersonToEnter } from './asking';
 import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
@@ -1068,6 +1075,66 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/approvals/${encodeURIComponent(id)}`
       ),
 
+    /** Issue 310: whom the agent may ask. The owner's only. */
+    asking: (token: string) => call<AskingView>(token, 'GET', 'api/asking'),
+    /** Only whether questions are stopped, for the owner's menu. */
+    askingSwitch: (token: string) =>
+      call<
+        Pick<AskingView, 'stopped'> & { unsettled: number; answers: number }
+      >(
+        token,
+        'GET',
+        'api/asking/switch'
+      ),
+    enteredPerson: (token: string, id: string) =>
+      call<EnteredPerson>(
+        token,
+        'GET',
+        `api/asking/entered/${encodeURIComponent(id)}`
+      ),
+    enterPerson: (token: string, body: OwnerActBody & PersonToEnter) =>
+      call<EnteredPerson>(token, 'POST', 'api/asking/enter', body),
+    approvePerson: (
+      token: string,
+      body: OwnerActBody & { contact: string; mark: string }
+    ) => call<{ id: string }>(token, 'POST', 'api/asking/approve', body),
+    removePerson: (token: string, body: OwnerActBody & { contact: string }) =>
+      call<{ id: string }>(token, 'POST', 'api/asking/remove', body),
+    /** `start`: questions on, under these. */
+    setAskLimits: (
+      token: string,
+      body: OwnerActBody & { limits: AskLimitValues },
+      start = false
+    ) =>
+      call<{ changed: boolean }>(
+        token,
+        'POST',
+        start ? 'api/asking/start' : 'api/asking/limits',
+        body
+      ),
+    stopAsking: (token: string, body: OwnerActBody) =>
+      call<{ changed: boolean }>(token, 'POST', 'api/asking/stop', body),
+    settleAskMessage: (
+      token: string,
+      body: OwnerActBody & { number: number; outcome: 'sent' | 'failed' }
+    ) => call<{ number: number }>(token, 'POST', 'api/asking/settle', body),
+    /** What the owner does about an answer; its words are never changed. */
+    answerAct: (
+      token: string,
+      body: OwnerActBody & { number: number; act: AnswerAct; message?: number }
+    ) => call<{ changed: boolean }>(token, 'POST', 'api/asking/answer', body),
+    removeAnswer: (token: string, body: OwnerActBody & { number: number }) =>
+      call<{ changed: boolean }>(
+        token,
+        'POST',
+        'api/asking/remove-answer',
+        body
+      ),
+    noReminder: (token: string, body: OwnerActBody & { number: number }) =>
+      call<{ changed: boolean }>(token, 'POST', 'api/asking/no-reminder', body),
+    goOnAsking: (token: string, body: OwnerActBody & { people: string[] }) =>
+      call<{ changed: boolean }>(token, 'POST', 'api/asking/go-on', body),
+
     /** Issue 360: on the main port, where a person only looks. */
     passkeys: (token: string) =>
       call<PasskeysPageView>(token, 'GET', 'api/approvals/passkeys'),
@@ -1141,7 +1208,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     approveOnDevice: (
       token: string,
       ceremony: string,
-      signature: DeviceSignature
+      signature: DeviceSignature & { answersShown?: number[] }
     ) =>
       changing(
         call<{ id: string; status: string }>(
@@ -1160,6 +1227,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** Default human. A Delegate decides with the same approver token. */
         approverKind?: ApproverKind;
         reason: string;
+        /** Issue 310: the answers the page showed beside it. */
+        answersShown?: number[];
       }
     ) =>
       changing(
@@ -1173,6 +1242,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             approverKind:
               input.approverKind === 'delegate' ? 'delegate' : 'human',
             reason: input.reason,
+            ...(input.answersShown ? { answersShown: input.answersShown } : {}),
           }
         )
       ),

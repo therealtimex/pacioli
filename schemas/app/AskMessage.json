@@ -1,0 +1,128 @@
+{
+  "name": "AskMessage",
+  "label": "Message to a Person",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Message to a Person Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "messageNumber",
+      "label": "Number",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "person",
+      "label": "Person",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "First or Reminder",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "remindsOf",
+      "label": "Second Message For",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "messageText",
+      "label": "Text",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "addressEnd",
+      "label": "Address, Last Characters",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "addressMark",
+      "label": "Address, Keyed Mark",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "questions",
+      "label": "Questions",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "givenOutAt",
+      "label": "Given Out At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "goodUntil",
+      "label": "Good Until",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "outcomeAt",
+      "label": "Outcome At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "outcomeBy",
+      "label": "Outcome By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "noReminder",
+      "label": "No Reminder",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withoutNumber",
+      "label": "Without Number",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "seal",
+      "label": "Seal",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name", "person"]
+}

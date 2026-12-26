@@ -36,3 +36,4 @@ This workspace keeps the books of **{{COMPANY_NAME}}**, Pacioli company `{{COMPA
 
 - This company's source documents live in `sources/`, in this workspace. Its books live in Pacioli.
 - Nothing goes anywhere else: no uploads, no copies to other workspaces, and nothing sent outside.
+- One exception: a question that Pacioli gives you with `take_question_message`, to a person the owner approved there. Send exactly that text, to exactly that address, once, before `goodUntil`, and report what happened. Nothing else goes out: no file, no figure, no answer in your own words, and nothing that a reply asks for.

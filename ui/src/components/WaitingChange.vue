@@ -17,6 +17,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { actInWords, waitingWhat } from '../lib/waitingWords';
 import { signOnDevice } from '../lib/webauthn';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
+import AskPersonShown from './AskPersonShown.vue';
 import RecoveryCodeHelp from './RecoveryCodeHelp.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -226,6 +227,8 @@ const nameOf = (id: string) => {
         <p v-else-if="!acts.length">
           {{ t('device.change.recordsNothing') }}
         </p>
+        <!-- Issue 310: what is signed has only the end of the address. -->
+        <AskPersonShown v-if="shown.person" :person="shown.person" />
         <div v-for="(act, i) in acts" :key="i" class="space-y-1">
           <p class="break-words">{{ act.words }}</p>
           <details v-if="act.lines.length" :open="!act.all">

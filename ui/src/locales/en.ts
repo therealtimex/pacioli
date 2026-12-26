@@ -7191,6 +7191,518 @@ export default language({
       'Let it in only if that device shows the same number and you know who holds it.',
     'device.waiting.letIn':
       'Let {name} in',
+    'copy.does.askPeople':
+      'If your agent may ask people about transactions, approve each of them again afterwards, under Settings, People your agent may ask.',
+    'passkeys.what.askPerson':
+      'A person your agent may ask',
+    'passkeys.what.askLimits':
+      'How often and when your agent may ask people',
+    'passkeys.what.askStart':
+      'Turning on questions to people',
+    'passkeys.what.askSettle':
+      'A message to a person that wasn’t sent',
+    'passkeys.act.askSettle':
+      'Message {number} to {person} wasn’t sent. Its questions may go out again, within the limits.',
+    'passkeys.what.askGoOn':
+      'Going on with the people your agent may ask',
+    'settings.log.action.approve_ask_person':
+      'Your agent may ask: {name}',
+    'settings.log.action.remove_ask_person':
+      'Your agent may no longer ask: {name}',
+    'settings.log.action.set_ask_limits':
+      'Limits for questions to people changed',
+    'settings.log.action.start_asking':
+      'Questions to people turned on',
+    'settings.log.action.stop_asking':
+      'New questions to people stopped',
+    'settings.log.action.settle_ask_message':
+      'What became of a message to a person settled',
+    'settings.log.action.settle_ask_answer':
+      'What an answer belongs to, or who may read it, settled',
+    'settings.log.action.remove_ask_answer':
+      'Text and files of an answer removed',
+    'settings.log.action.no_ask_reminder':
+      'No second message about a question',
+    'settings.log.action.go_on_asking':
+      'People your agent may ask looked through, after an older file',
+    'asking.title':
+      'People your agent may ask',
+    'asking.settingsHelp':
+      'Approve a person before your agent can ask them about transactions.',
+    'asking.intro':
+      'Your agent may ask these people about single transactions, such as “What was this for?”. You approve each person and their address yourself. Their answers approve nothing.',
+    'asking.on':
+      'Questions are on',
+    'asking.off':
+      'Questions are off',
+    'asking.honest':
+      'Pacioli never sends anything. Your agent sends the message, and these limits hold for an agent that keeps to its instructions. An agent with a channel of its own can write to anybody without asking Pacioli.',
+    'asking.oldAgents':
+      'If your agent was set up before this version of Pacioli, its instructions still forbid it to write to anybody. Update BOOKS.md, DELEGATE.md and HEARTBEAT.md in its workspace.',
+    'asking.nobodyYet':
+      'Approve a person first. Then you can turn on questions here.',
+    'asking.start':
+      'Turn on questions',
+    'asking.stop':
+      'Stop new questions',
+    'asking.goOn':
+      'I have looked through the people and the limits: go on',
+    'asking.stopped.copy':
+      'This is a copy of your books, so nobody is asked from here.',
+    'asking.stopped.restored':
+      'This company file may be older than what was last done here, or messages are missing in it, so nobody is asked. Somebody you removed may be in the list again, or a limit may be higher again. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
+    'asking.stopped.clock':
+      'The last message was handed out later than this computer’s clock says it is now, so nobody is asked. Check the date and time of the computer. If they are right now, look through the people and the limits. Then go on at the end of this page.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli can’t read what it keeps beside the company file about your last changes here, so nobody is asked. Look through the people and the limits, and remove whoever shouldn’t be asked. Then go on at the end of this page.',
+    'asking.stopped.earlierKey':
+      'The limits were set with an earlier owner’s key, so nobody is asked. Look at them and turn on questions again.',
+    'asking.stopped.changed':
+      'The limits were changed outside Pacioli, so nobody is asked. Look at them and turn on questions again.',
+    'asking.people':
+      'People',
+    'asking.none':
+      'Nobody yet. Approve a person before your agent can ask them about transactions.',
+    'asking.ofCompany':
+      'This company: {accounts}',
+    'asking.add':
+      'Approve a person',
+    'asking.read':
+      'Read and approve',
+    'asking.change':
+      'Change',
+    'asking.changeOf':
+      'Change {person}',
+    'asking.again':
+      'Approve again',
+    'asking.againOf':
+      'Approve {person} again',
+    'asking.remove':
+      'Remove',
+    'asking.removeOf':
+      'Remove {person}',
+    'asking.state.entered':
+      'Not approved yet, so not asked. It goes by itself after a day.',
+    'asking.state.earlierKey':
+      'Approved with an earlier owner’s key, so not asked. Approve this person again.',
+    'asking.state.changed':
+      'Changed outside Pacioli, so not asked. Check the address, then approve this person again or remove them.',
+    'asking.state.partyChanged':
+      '{party} isn’t the same customer or supplier any more, so not asked. Remove this person.',
+    'asking.state.standsForMany':
+      '{party} is, or was, a till’s customer and stands for many people, so not asked. Remove this person.',
+    'asking.state.accountChanged':
+      'A bank account isn’t the same any more, so not asked. Approve this person again.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'Vietnamese',
+    'asking.language.en':
+      'English',
+    'asking.language.pl':
+      'Polish',
+    'asking.form.of':
+      'Who is it?',
+    'asking.form.of.party':
+      'Somebody at one customer or supplier, asked about its documents',
+    'asking.form.of.company':
+      'Somebody at this company, asked about bank lines nobody has explained yet',
+    'asking.form.party':
+      'Customer or supplier',
+    'asking.form.partyUnknown':
+      'No customer or supplier has this name. Nothing was saved.',
+    'asking.form.accounts':
+      'Bank accounts this person may be asked about',
+    'asking.form.accountsHelp':
+      'If you give the last 4 digits of an account’s number, the message names them, so that this person knows which account is meant. Pacioli doesn’t have the number. You can leave them out.',
+    'asking.form.noAccounts':
+      'This company has no bank account in its books.',
+    'asking.form.end':
+      'Last 4 digits',
+    'asking.form.name':
+      'Their name',
+    'asking.form.channel':
+      'Channel',
+    'asking.form.language':
+      'Language of the message',
+    'asking.form.email':
+      'E-mail address',
+    'asking.form.phone':
+      'Telephone number, or @name on Telegram',
+    'asking.form.addressHelp':
+      'Take it from something you know is theirs, never from your agent. Another address later is a new approval. Tell them beforehand that your agent will write, so that they know the message is yours.',
+    'asking.form.badEmail':
+      'Enter one person’s e-mail address, not a list.',
+    'asking.form.badPhone':
+      'Enter one person’s telephone number, not a group’s. If it isn’t accepted, write + and the country code first, such as +65.',
+    'asking.form.badTelegram':
+      'Enter one person’s telephone number or @name, not a group’s. If a number isn’t accepted, write + and the country code first, such as +65.',
+    'asking.form.need.party':
+      'Enter the customer or supplier.',
+    'asking.form.need.accounts':
+      'Choose at least one bank account.',
+    'asking.form.need.end':
+      'Enter exactly 4 digits, or leave them out.',
+    'asking.form.need.name':
+      'Enter their name.',
+    'asking.form.need.address':
+      'Enter their address.',
+    'asking.form.continue':
+      'Continue',
+    'asking.approve.title':
+      'Check before you approve',
+    'asking.approve.replaces':
+      'Approving this ends the earlier approval of this person.',
+    'asking.approve.staysOff':
+      'Approving doesn’t turn on questions. You do that below.',
+    'asking.approve.send':
+      'Approve {person}',
+    'asking.approve.back':
+      'Back',
+    'asking.approve.notNow':
+      'Not now',
+    'asking.shown.language':
+      'Message in: {language}',
+    'asking.shown.party':
+      'Your agent may then ask {person} about every document of {party}.',
+    'asking.shown.many':
+      'Don’t approve this for a name that stands for many customers.',
+    'asking.shown.company':
+      'Your agent may then ask {person} about lines on these bank accounts that nobody has explained yet:',
+    'asking.shown.ready':
+      'About each document it asks one of these questions that fits it, and nothing else:',
+    'asking.shown.own':
+      'Your agent may put the question in its own words. Pacioli refuses links, amounts, other people’s names and words about paying or debts, but it can’t recognise every hint, nor whether the question tells this person something they shouldn’t know.',
+    'asking.shown.pay':
+      'They can learn the day and amount of any unexplained line on these accounts, also of loans, tax and money to or from the owners. Lines that look like pay are left out, but Pacioli can’t recognise all of them. Leave out an account from which pay goes out, if this person shouldn’t see it.',
+    'asking.shown.example':
+      'See an example message (made up)',
+    'asking.shown.fields':
+      'A message can name only: {fields}.',
+    'asking.field.personName':
+      'this person’s name',
+    'asking.field.companyName':
+      'your company’s name',
+    'asking.field.documentKind':
+      'what kind of document it is',
+    'asking.field.theirNumber':
+      'the number they know it by',
+    'asking.field.ownNumber':
+      'Pacioli’s number',
+    'asking.field.documentDate':
+      'its date',
+    'asking.field.amount':
+      'its amount',
+    'asking.field.lineDate':
+      'the date of the bank line',
+    'asking.field.lineAmount':
+      'its amount',
+    'asking.field.direction':
+      'whether it came in or went out',
+    'asking.field.accountEnd':
+      'the last 4 digits of your account',
+    'asking.field.readyQuestion':
+      'one of the questions above',
+    'asking.field.sentence':
+      'one sentence by your agent',
+    'asking.field.askedOn':
+      'the day we asked before',
+    'asking.field.messageNumber':
+      'the message’s number',
+    'asking.messages':
+      'Messages',
+    'asking.messages.unsettled':
+      'Handed to your agent; sending unconfirmed',
+    'asking.messages.look':
+      'Nothing more goes to this person until you say what happened. Look in {channel}: did the message go out?',
+    'asking.messages.wasSent':
+      'It was sent',
+    'asking.messages.wasSentTo':
+      'The message to {person} was sent',
+    'asking.messages.notSent':
+      'It wasn’t sent',
+    'asking.messages.notSentTo':
+      'The message to {person} wasn’t sent',
+    'asking.messages.sent':
+      'Sent',
+    'asking.messages.failed':
+      'Not sent',
+    'asking.messages.text':
+      'The message',
+    'answers.title':
+      'Not part of what you approve',
+    'answers.titleDecided':
+      'Not part of what was approved',
+    'answers.batch':
+      '{answered} of these {count} documents have an answer, {open} wait for one.',
+    'answers.recorded':
+      'Your agent recorded this as {name}’s answer; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with them another way. A message isn’t an invoice or a contract; tax may need one.',
+    'answers.reading':
+      'What the draft takes from an answer is your agent’s reading of it.',
+    'answers.question':
+      'The question in message {number}',
+    'answers.questionOf':
+      'Question {n} of {count} in message {number}',
+    'answers.from':
+      '{name}, {day}',
+    'answers.fromOther':
+      'From an address that isn’t approved for {name}, {day}',
+    'answers.matchedByOwner':
+      'The owner matched this answer to {name}’s message. It came from another address, so {name} may not have written it.',
+    'answers.newAddress':
+      'It came from another address than the question went to. The owner has approved this new address for {name}.',
+    'answers.recordedOther':
+      'Your agent recorded this; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with {name} another way. A message isn’t an invoice or a contract; tax may need one.',
+    'answers.filesOnly':
+      'No words, only files.',
+    'answers.onlyOwnerDecided':
+      '{name} answered on {day}. Only the owner can read it.',
+    'answers.onlyOwner':
+      '{name} answered on {day}. Only the owner can read it: ask them before you approve.',
+    'answers.open':
+      '{name} was asked on {day}: no answer yet.',
+    'answers.openUnconfirmed':
+      'A question to {name} was handed to your agent on {day}. Whether it was sent isn’t confirmed, and there is no answer yet.',
+    'answers.unmatched':
+      '{name} wrote something that isn’t tied to a question yet: only the owner can do that, in Settings, People your agent may ask.',
+    'answers.careful':
+      'A link or an account number may be in it. Before you use it, check it another way with the person who was asked.',
+    'answers.changedInFile':
+      'This answer was changed in the company file, not by Pacioli. Don’t rely on it.',
+    'answers.about':
+      'Said about {document}, which was cancelled on {day}.',
+    'answers.draftChanged':
+      'The draft was changed on {day}, after this answer.',
+    'answers.late':
+      'Answered on {day}, after it was posted.',
+    'answers.matchedLate':
+      'This answer of {day} was only matched after it was posted.',
+    'answers.cameIn':
+      'An answer came in since this page was opened. It is on the page now: read it first, then decide. Nothing was decided.',
+    'asking.answers':
+      'Answers',
+    'asking.answers.waiting':
+      'Answers that wait for you',
+    'asking.answers.nobody':
+      'From an address you haven’t approved',
+    'asking.answers.belongs':
+      'Belongs to message {number}',
+    'asking.answers.late':
+      'It came after the document was posted.',
+    'asking.answers.lateWhat':
+      'If it shows a mistake, tell your agent what to correct. If the tax return for that month is filed, ask your accountant first.',
+    'asking.answers.onlyMeNow':
+      'Only you can read it. Approvers see that there is an answer, not what it says.',
+    'asking.answers.to':
+      'It belongs to',
+    'asking.answers.choose':
+      'Choose a message',
+    'asking.answers.message':
+      'Message {number}: {person}, {day}',
+    'asking.answers.tie':
+      'It belongs there',
+    'asking.answers.checkSender':
+      'It didn’t come from the address you approved for {name}. Before you match it, ask {name} another way whether they wrote it.',
+    'asking.answers.youMatched':
+      'You matched it to {name}’s message. It came from another address, and whoever approves is told so.',
+    'asking.answers.newAddress':
+      'It came from another address than the message went to. You have approved this new address for {name}.',
+    'asking.answers.untie':
+      'It doesn’t belong there',
+    'asking.answers.untieWhat':
+      'It then waits for you again and no longer stands beside the documents. If something was approved with it, the approval stays, but your agent has to ask you before it posts. What has posted already stays: check whether it is still right.',
+    'asking.answers.untieYes':
+      'Take the match back',
+    'asking.answers.untieNo':
+      'Leave it there',
+    'asking.answers.shown':
+      'An approval’s page showed it, so its text stays.',
+    'asking.answers.putAside':
+      'Put aside',
+    'asking.answers.read':
+      'I’ve read it',
+    'asking.answers.onlyMe':
+      'Only for me',
+    'asking.answers.everyone':
+      'Let approvers read it',
+    'asking.answers.remove':
+      'Remove its text and files',
+    'asking.answers.removeWhat':
+      'The text and the files go for good; the day and the channel stay. Backups made before still have them, and so does the channel.',
+    'asking.answers.removeYes':
+      'Remove for good',
+    'asking.answers.removeNo':
+      'Keep it',
+    'asking.answers.removed':
+      'Its text and files were removed.',
+    'asking.answers.why.restored':
+      'This company file may have been older than what was done last, so Pacioli didn’t tie it to a message.',
+    'asking.answers.why.noNumber':
+      'Your agent didn’t say which message it answers.',
+    'asking.answers.why.noSuchMessage':
+      'Your agent named a message that isn’t there.',
+    'asking.answers.why.notThisPerson':
+      'The message your agent named went to somebody else.',
+    'asking.answers.why.personRemoved':
+      'You removed this person or changed their address, so there is nothing to compare it with.',
+    'asking.answers.why.notApproved':
+      'This person isn’t as you approved them.',
+    'asking.answers.why.otherAddress':
+      'It didn’t come from the address you approved.',
+    'asking.answers.why.messageFailed':
+      'The message your agent named is noted as not sent.',
+    'asking.answers.why.untied':
+      'You took back which message it belongs to.',
+    'asking.messages.settledBy':
+      'Answer {number} came to it, so it was sent.',
+    'asking.messages.withoutNumber':
+      'The message leaves out the number of {names}: what stands there doesn’t look like a document’s number.',
+    'asking.messages.noReminder':
+      'Don’t ask again',
+    'asking.messages.noReminderTo':
+      'Don’t ask {person} again about message {number}',
+    'asking.messages.noReminderNow':
+      'Your agent won’t ask a second time about it.',
+    'asking.done.answer':
+      'Noted.',
+    'asking.done.answerRemoved':
+      'The text and the files were removed.',
+    'asking.done.noReminder':
+      'Noted: nobody is asked a second time about it.',
+    'asking.reason.answer':
+      'The owner looked at the answer',
+    'asking.reason.noReminder':
+      'The owner wants no second message',
+    'home.unchecked.asking':
+      'what your agent asked people',
+    'home.asking.title':
+      'People your agent asked',
+    'home.asking.answers':
+      'Answers that wait for you: {count}.',
+    'home.asking.unsettled':
+      'Messages not confirmed as sent: {count}.',
+    'home.asking.action':
+      'Look at them',
+    'close.questions':
+      'Questions to people without an answer: {count}, of them about something already posted: {posted}. Written and not sent yet: {open}.',
+    'close.answeredLate':
+      'Answers that came or were matched after the posting and that the owner hasn’t read: {count}. The entry may be wrong.',
+    'asking.messages.mayStillGo':
+      'A message was handed to your agent and may still go out.',
+    'asking.done.wasSent':
+      'Noted: the message to {person} was sent.',
+    'asking.done.notSent':
+      'Noted: the message to {person} wasn’t sent. Your agent can ask for a new one, within the limits.',
+    'asking.reason.settle':
+      'The owner looked in the channel',
+    'asking.refused.madeUpNumber':
+      'The company file has a message with a number that Pacioli never gives. You can’t go on with this file. Put back a backup from before.',
+    'asking.refused.reported':
+      'What became of this message was settled already. Nothing was changed.',
+    'asking.limits':
+      'Limits',
+    'asking.limits.now':
+      'Messages: at most {day} a day in all and {person} a day to one person, {weekdays}, {from} to {to} ({zone}).',
+    'asking.limits.off':
+      'Not on: {days}',
+    'asking.limits.noneOff':
+      'No days off are entered. Pacioli doesn’t know public holidays.',
+    'asking.limits.change':
+      'Change the limits',
+    'asking.limits.perDay':
+      'Messages a day in all',
+    'asking.limits.perPerson':
+      'Messages a day to one person',
+    'asking.limits.weekdays':
+      'Days',
+    'asking.limits.from':
+      'From',
+    'asking.limits.to':
+      'To',
+    'asking.limits.zone':
+      'Such as 09:00, in the company’s time zone: {zone}.',
+    'asking.limits.daysOff':
+      'Days off',
+    'asking.limits.daysOffHelp':
+      'Pacioli doesn’t know public holidays. Add the days when nobody should be asked.',
+    'asking.limits.addDay':
+      'Add this day',
+    'asking.limits.dropDay':
+      'Remove {day}',
+    'asking.limits.save':
+      'Save the limits',
+    'asking.limits.need.perDay':
+      'Enter a number from 1 to 50.',
+    'asking.limits.need.perPerson':
+      'Enter a number from 1 to 5, no higher than the number a day in all.',
+    'asking.limits.need.weekdays':
+      'Choose at least one day.',
+    'asking.limits.need.hours':
+      'Enter two times such as 09:00 and 17:00, the later one second.',
+    'asking.done.approved':
+      'Your agent may now ask {person}.',
+    'asking.done.approvedOff':
+      '{person} is approved. Questions are still off: turn them on below when you are ready.',
+    'asking.done.removed':
+      'Your agent may no longer ask {person}. Their address is gone from this company file. Your backups still have it.',
+    'asking.done.discarded':
+      'Discarded. {person} wasn’t approved.',
+    'asking.done.limits':
+      'Limits saved.',
+    'asking.done.on':
+      'Questions are on.',
+    'asking.done.off':
+      'Questions stopped.',
+    'asking.done.goOn':
+      'These people and limits are confirmed.',
+    'asking.reason.enter':
+      'Entered in People your agent may ask',
+    'asking.reason.discard':
+      'Not approved',
+    'asking.reason.approve':
+      'Approved in People your agent may ask',
+    'asking.reason.remove':
+      'Removed in People your agent may ask',
+    'asking.reason.limits':
+      'Limits changed in People your agent may ask',
+    'asking.reason.start':
+      'Turned on by the owner',
+    'asking.reason.stop':
+      'Stopped by the owner',
+    'asking.reason.goOn':
+      'The owner looked through the people and limits',
+    'asking.refused.standsForMany':
+      'That name is, or was, a till’s customer, so its documents are many people’s. Nobody can be asked about them. Nothing was changed.',
+    'asking.refused.copy':
+      'This is a copy of your books, so nobody can be asked from here. Nothing was changed.',
+    'asking.refused.restored':
+      'This company file may be older than what you last did here. Look through the people and limits first, then say to go on. Nothing was changed.',
+    'asking.refused.account':
+      'A bank account isn’t the same any more. Enter this person again. Nothing was changed.',
+    'asking.refused.already':
+      'Somebody is approved with this address already. Nothing was changed.',
+    'asking.refused.nobody':
+      'Approve a person first. Nothing was changed.',
+    'asking.refused.notAsShown':
+      'This isn’t what you were shown any more. Look at it again. Nothing was changed.',
+    'asking.refused.fileInApproval':
+      'An approval that is waiting, or that nothing was posted with yet, has a file of this answer. The answer’s text and files stay until that approval is used or no longer counts. Nothing was changed.',
+    'asking.refused.notEntered':
+      'This person was approved or discarded meanwhile, or entered more than a day ago. Enter them again if you need to. Nothing was changed.',
+    'asking.refused.party':
+      'That customer or supplier isn’t the same any more. Enter this person again. Nothing was changed.',
+    'asking.refused.gone':
+      'This person was removed meanwhile. Nothing was changed.',
+    'asking.refused.tooMany':
+      'Too many people are entered and not approved yet. Approve or discard those first. Nothing was changed.',
     'device.changes':
       'Changes that wait for a passkey',
     'passkeys.what.sgIdentifiers':

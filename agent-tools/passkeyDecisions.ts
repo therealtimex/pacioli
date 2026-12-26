@@ -17,6 +17,7 @@ import {
   rulesOfDecision,
 } from './approvals';
 import { BatchRecord, decideBatch, getBatch } from './batches';
+import { decidedWith } from './asking/beside';
 import { AgentToolError } from './errors';
 import { Here, nowOf, signerOf, stillSignsIn } from './passkeyCeremonies';
 import { approvedPart, passkeyOfDecision } from './passkeyDecision';
@@ -88,7 +89,9 @@ export async function startDecision(
 export async function finishDecision(
   here: Here,
   ceremony: string,
-  answer: unknown
+  answer: unknown,
+  // Issue 310: the answers their page showed; not part of what is signed.
+  shown?: number[] | null
 ): Promise<ApprovalRecord | BatchRecord> {
   const { fyo, who } = here;
   return decisions.finish(
@@ -105,9 +108,16 @@ export async function finishDecision(
       };
       const token = requireApproverToken(fyo);
       const credential = who.approverCredential;
-      if (isBatch(id))
-        await decideBatch(fyo, id, input, token, credential, columns);
-      else await decideApproval(fyo, id, input, token, credential, columns);
+      await decidedWith<{ replayed: boolean }>(
+        fyo,
+        id,
+        { by: credential, shown },
+        true,
+        () =>
+          isBatch(id)
+            ? decideBatch(fyo, id, input, token, credential, columns)
+            : decideApproval(fyo, id, input, token, credential, columns)
+      );
 
       const decided = await recordOf(fyo, id);
       const holds = passkeyOfDecision(

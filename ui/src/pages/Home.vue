@@ -168,6 +168,7 @@ const reads = reactive({
   household: blank<HouseholdView>(),
   microSize: blank<MicroSize | null>(),
   payByBank: blank<PayByBank | null>(),
+  asking: blank<{ unsettled: number; answers: number } | null>(),
   signIns: blank<{ people: Credential[]; till: OldCashiers } | null>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
@@ -332,6 +333,16 @@ function readPayByBank() {
       (await api.view<{ payByBank: PayByBank | null }>(token(), 'pay-by-bank'))
         .payByBank
   );
+}
+
+/** Issue 310: messages and answers that only the owner can settle. */
+function readAsking() {
+  if (!isOwnerSignIn()) {
+    reads.asking.state = 'ok';
+    reads.asking.data = null;
+    return Promise.resolve();
+  }
+  return readInto(reads.asking, () => api.askingSwitch(token()));
 }
 
 /** Issue 365: people whose sign-in doesn't count any more, for the owner. */
@@ -667,6 +678,23 @@ const cards = computed<HomeCard[]>(() => {
     const a = approvalCard(reads.waiting.data);
     if (a) out.push(a);
   }
+  const asking = reads.asking.data;
+  if (asking && asking.answers + asking.unsettled)
+    out.push({
+      key: 'asking',
+      icon: 'robot',
+      title: t('home.asking.title'),
+      detail: [
+        asking.answers && t('home.asking.answers', { count: asking.answers }),
+        asking.unsettled &&
+          t('home.asking.unsettled', { count: asking.unsettled }),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      action: t('home.asking.action'),
+      to: { name: 'asking' },
+      tone: 'attention',
+    });
   if (reads.close.data) out.push(closeCard(reads.close.data));
   if (reads.payByBank.data) out.push(payByBankCard(reads.payByBank.data));
   const n = next.value;
@@ -751,6 +779,7 @@ type NeedRead =
   | 'household'
   | 'microSize'
   | 'payByBank'
+  | 'asking'
   | 'signIns';
 /**
  * The reads Try again is asking again: still named in the line (with the
@@ -767,6 +796,7 @@ const failed = computed(() =>
       'household',
       'microSize',
       'payByBank',
+      'asking',
       'signIns',
     ] as const
   ).filter(
@@ -782,7 +812,7 @@ const failedWords = computed(() =>
 const retrying = ref(false);
 async function retryFailed() {
   const keys = [...failed.value];
-  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank, signIns: readSignIns };
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank, signIns: readSignIns, asking: readAsking };
   retryingKeys.value = keys;
   retrying.value = true;
   try {
@@ -842,7 +872,7 @@ const accessSettled = ref(false);
 const needsState = computed<'loading' | 'error' | 'ready'>(() => {
   const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
   if (waiting === 'failed') return 'error';
-  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state, reads.signIns.state];
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state, reads.signIns.state, reads.asking.state];
   if (
     !companySettled.value ||
     !accessSettled.value ||
@@ -933,7 +963,7 @@ const cash = computed(() =>
 
 /** Needs you's reads; Try again on the block's error reads them all again. */
 async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
-  const steps: Promise<unknown>[] = [readOverdue(), readSignIns()];
+  const steps: Promise<unknown>[] = [readOverdue(), readSignIns(), readAsking()];
   if (session.role !== 'viewer') steps.push(readWaiting());
   await Promise.all([
     ...steps,

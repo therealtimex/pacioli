@@ -317,6 +317,15 @@ import {
   setPartyContactTool,
 } from './tools/contacts';
 import {
+  listQuestionsTool,
+  reportQuestionMessageTool,
+  linkQuestionDraftTool,
+  recordQuestionReplyTool,
+  takeQuestionMessageTool,
+  withdrawQuestionTool,
+  writeQuestionTool,
+} from './tools/questions';
+import {
   createTaxTemplateTool,
   getTaxTemplatesTool,
   updateTaxTemplateTool,
@@ -511,6 +520,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getNumberSeriesTool,
     getNumberSeriesHistoryTool,
     setNumberSeriesTool,
+    listQuestionsTool,
+    writeQuestionTool,
+    withdrawQuestionTool,
+    takeQuestionMessageTool,
+    reportQuestionMessageTool,
+    recordQuestionReplyTool,
+    linkQuestionDraftTool,
     getContactsTool,
     setPartyContactTool,
     setCompanyContactTool,
@@ -913,6 +929,25 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     'turn_ledger_record_off is not an agent tool: only the owner turns the record of ledger and stock rows off (POST /api/books-check/off). Never ask for it.',
   start_ledger_record_again:
     'start_ledger_record_again is not an agent tool: only the owner accepts what was changed outside Pacioli, once it is explained (POST /api/books-check/again). Never suggest it to make a finding go away.',
+  // Issue 310: whom the agent may ask about a transaction, and when.
+  approve_ask_person:
+    "approve_ask_person is not an agent tool: only the owner says whom you may ask about a transaction, one person at a time, as a Human in Settings, People your agent may ask (POST /api/asking/approve). Never write to anybody the owner hasn't approved there. To an approved person, send only the exact text that take_question_message gives you, once, and nothing else.",
+  set_ask_limits:
+    'set_ask_limits is not an agent tool: only the owner sets how many messages a day may go out, and when, in Settings, People your agent may ask (POST /api/asking/limits). Propose looser limits or more people only if the Human asks.',
+  start_asking:
+    'start_asking is not an agent tool: only the owner turns questions to people on, or back on after a stop, in Settings, People your agent may ask (POST /api/asking/start).',
+  stop_asking:
+    'stop_asking is not an agent tool. If something is wrong with a question or an answer, write to nobody and tell the owner at once: "Stop new questions" is in their menu on every page (POST /api/asking/stop).',
+  settle_ask_message:
+    'settle_ask_message is not an agent tool: only the owner looks in the channel and says whether a message went out, on the page People your agent may ask (POST /api/asking/settle). You say what you know with report_question_message.',
+  settle_ask_answer:
+    'settle_ask_answer is not an agent tool: only the owner says which message an answer belongs to, puts it aside or keeps it for themselves, on the page People your agent may ask (POST /api/asking/answer). Never record it again with another number or address: tell them that it is there.',
+  remove_ask_answer:
+    'remove_ask_answer is not an agent tool: only the owner removes the text and the files of an answer, once it is put aside, on the page People your agent may ask (POST /api/asking/remove-answer).',
+  no_ask_reminder:
+    'no_ask_reminder is not an agent tool: only the owner says that nobody is asked a second time about a message, on the page People your agent may ask (POST /api/asking/no-reminder).',
+  remove_ask_person:
+    'remove_ask_person is not an agent tool: only the owner removes somebody you may ask, in Settings, People your agent may ask (POST /api/asking/remove). If somebody asks not to be written to, write to them no more and tell the owner.',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

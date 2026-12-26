@@ -7,6 +7,8 @@
  * It fails closed: a route added later needs a passkey until it is listed,
  * and a test reads the router itself and names the ones that aren't.
  */
+import { limitsOf, tightens } from '../agent-tools/asking/limits';
+import { readSwitch } from '../agent-tools/asking/state';
 import { ownerCanSign, passkeyMode } from '../agent-tools/approvalRules';
 import { authorizeApproverWho } from '../agent-tools/approverHttp';
 import {
@@ -111,6 +113,34 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/agent-access/always': {
     why: 'Only turned on: then agents always need their key.',
     when: (ctx) => Promise.resolve(bodyOf(ctx).always === true),
+  },
+  /* Issue 310: nobody may be asked by these. */
+  'POST /api/asking/enter': {
+    why: 'It keeps what was typed; the person may be asked only once approved.',
+  },
+  'POST /api/asking/remove': { why: 'One person fewer who may be asked.' },
+  'POST /api/asking/stop': { why: 'It stops every question.' },
+  'POST /api/asking/answer': {
+    why: 'An answer approves nothing: tied to a message it only stands beside the approval, where the agent stops for it.',
+  },
+  'POST /api/asking/remove-answer': {
+    why: 'Only one put aside, which stands beside no approval.',
+  },
+  'POST /api/asking/no-reminder': { why: 'One message fewer.' },
+  'POST /api/asking/settle': {
+    why: 'Only “it was sent”: its questions aren’t asked again. “It wasn’t sent” lets another message out.',
+    when: (ctx) => Promise.resolve(bodyOf(ctx).outcome === 'sent'),
+  },
+  'POST /api/asking/limits': {
+    why: 'Only limits that allow nothing the present ones don’t.',
+    when: async (ctx) => {
+      try {
+        const to = limitsOf(bodyOf(ctx).limits);
+        return tightens((await readSwitch(ctx.fyo)).limits, to);
+      } catch {
+        return false;
+      }
+    },
   },
   /* Issue 376: the mark only refuses more; `try` and taking it off don't. */
   'POST /api/company-copy/mark': { why: 'A marked file only refuses more.' },

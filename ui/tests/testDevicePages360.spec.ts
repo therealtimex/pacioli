@@ -950,6 +950,10 @@ test('360: what waits, in words, whatever the route and the language', (t) => {
       ),
       'what it means'
     );
+    const settled = said('settle_ask_message', {
+      ...{ number: 7, outcome: 'failed', contact: 'ASK-1', person: 'Lan' },
+    });
+    t.ok(/\b7\b.*Lan|Lan.*\b7\b/.test(settled.words), settled.words);
     // Issue 384: every line, before and after.
     const back = {
       ...{ schemaName: 'SalesInvoice', name: 'SINV-1001' },

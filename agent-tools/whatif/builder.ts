@@ -38,6 +38,7 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type BetterSqlite3 from 'better-sqlite3';
+import { ASKING_TABLES } from 'models/askingTables';
 import { PASSKEY_SETTINGS, PASSKEY_TABLES } from 'models/passkeySettings';
 import { ACTION_OF } from '../passkeyChain';
 import { sqlite, WHATIF_MARKER_TABLE } from './check';
@@ -240,6 +241,9 @@ function scrub(db: Db, now: string): Scrubbed {
   const cleared = PASSKEY_TABLES.map((table) =>
     tables.has(table) ? db.prepare(`DELETE FROM "${table}"`).run().changes : 0
   );
+  // Issue 310: other people's addresses and answers have no use in a trial.
+  for (const table of ASKING_TABLES)
+    if (tables.has(table)) db.prepare(`DELETE FROM "${table}"`).run();
   db.prepare(
     `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${PASSKEY_SETTINGS.map(
       () => '?'

@@ -7046,6 +7046,518 @@ export default language({
       'Chỉ cho phép nếu thiết bị đó hiện cùng số này và bạn biết ai đang giữ nó.',
     'device.waiting.letIn':
       'Cho phép {name}',
+    'copy.does.askPeople':
+      'Nếu trợ lý của bạn được phép hỏi người khác về giao dịch, sau đó hãy duyệt lại từng người trong Cài đặt, Những người trợ lý được phép hỏi.',
+    'passkeys.what.askPerson':
+      'Một người mà trợ lý được phép hỏi',
+    'passkeys.what.askLimits':
+      'Trợ lý được phép hỏi bao nhiêu lần và khi nào',
+    'passkeys.what.askStart':
+      'Bật việc hỏi người khác',
+    'passkeys.what.askSettle':
+      'Một tin nhắn cho người khác chưa được gửi',
+    'passkeys.act.askSettle':
+      'Tin nhắn số {number} cho {person} chưa được gửi. Các câu hỏi trong đó có thể được gửi lại, trong giới hạn.',
+    'passkeys.what.askGoOn':
+      'Tiếp tục với những người trợ lý được phép hỏi',
+    'settings.log.action.approve_ask_person':
+      'Trợ lý được phép hỏi: {name}',
+    'settings.log.action.remove_ask_person':
+      'Trợ lý không còn được phép hỏi: {name}',
+    'settings.log.action.set_ask_limits':
+      'Đã đổi giới hạn hỏi người khác',
+    'settings.log.action.start_asking':
+      'Đã bật việc hỏi người khác',
+    'settings.log.action.stop_asking':
+      'Đã dừng câu hỏi mới cho người khác',
+    'settings.log.action.settle_ask_message':
+      'Đã xác nhận một tin nhắn cho người khác có được gửi hay không',
+    'settings.log.action.settle_ask_answer':
+      'Đã xác định câu trả lời thuộc tin nhắn nào hoặc ai được đọc',
+    'settings.log.action.remove_ask_answer':
+      'Đã xóa nội dung và tệp của một câu trả lời',
+    'settings.log.action.no_ask_reminder':
+      'Không nhắn lần thứ hai về một câu hỏi',
+    'settings.log.action.go_on_asking':
+      'Đã xem lại những người trợ lý được phép hỏi, sau một tệp cũ hơn',
+    'asking.title':
+      'Những người trợ lý được phép hỏi',
+    'asking.settingsHelp':
+      'Hãy duyệt một người trước khi trợ lý có thể hỏi họ về giao dịch.',
+    'asking.intro':
+      'Trợ lý được phép hỏi những người này về từng giao dịch, ví dụ “Khoản này là gì?”. Bạn tự duyệt từng người và địa chỉ của họ. Câu trả lời của họ không phải là phê duyệt.',
+    'asking.on':
+      'Đang bật hỏi',
+    'asking.off':
+      'Đang tắt hỏi',
+    'asking.honest':
+      'Pacioli không bao giờ gửi gì. Trợ lý của bạn gửi tin nhắn, và các giới hạn này có hiệu lực với trợ lý làm đúng hướng dẫn. Trợ lý có kênh nhắn tin riêng có thể viết cho bất kỳ ai mà không hỏi Pacioli.',
+    'asking.oldAgents':
+      'Nếu trợ lý của bạn được thiết lập trước phiên bản Pacioli này, hướng dẫn của trợ lý vẫn cấm viết cho người khác. Hãy cập nhật BOOKS.md, DELEGATE.md và HEARTBEAT.md trong không gian làm việc của trợ lý.',
+    'asking.nobodyYet':
+      'Hãy duyệt một người trước. Sau đó bạn có thể bật hỏi tại đây.',
+    'asking.start':
+      'Bật hỏi',
+    'asking.stop':
+      'Dừng câu hỏi mới',
+    'asking.goOn':
+      'Tôi đã xem lại những người và các giới hạn: tiếp tục',
+    'asking.stopped.copy':
+      'Đây là bản sao sổ kế toán của bạn, nên không ai được hỏi từ đây.',
+    'asking.stopped.restored':
+      'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất ở đây, hoặc thiếu tin nhắn, nên không ai được hỏi. Người bạn đã gỡ có thể lại có trong danh sách, hoặc giới hạn có thể lại cao hơn. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
+    'asking.stopped.clock':
+      'Tin nhắn gần nhất được giao vào lúc muộn hơn giờ hiện tại của máy tính này, nên không ai được hỏi. Hãy kiểm tra ngày giờ của máy tính. Nếu bây giờ đã đúng, hãy xem lại những người và các giới hạn. Sau đó chọn tiếp tục ở cuối trang này.',
+    'asking.stopped.noteUnreadable':
+      'Pacioli không đọc được phần ghi cạnh tệp công ty về thay đổi gần nhất của bạn ở đây, nên không ai được hỏi. Hãy xem lại những người và các giới hạn, và gỡ những người không nên được hỏi. Sau đó chọn tiếp tục ở cuối trang này.',
+    'asking.stopped.earlierKey':
+      'Các giới hạn được đặt bằng khóa chủ sở hữu trước đây, nên không ai được hỏi. Hãy xem lại và bật hỏi lại.',
+    'asking.stopped.changed':
+      'Các giới hạn đã bị thay đổi bên ngoài Pacioli, nên không ai được hỏi. Hãy xem lại và bật hỏi lại.',
+    'asking.people':
+      'Người được hỏi',
+    'asking.none':
+      'Chưa có ai. Hãy duyệt một người trước khi trợ lý có thể hỏi họ về giao dịch.',
+    'asking.ofCompany':
+      'Công ty này: {accounts}',
+    'asking.add':
+      'Duyệt một người',
+    'asking.read':
+      'Xem và duyệt',
+    'asking.change':
+      'Thay đổi',
+    'asking.changeOf':
+      'Thay đổi {person}',
+    'asking.again':
+      'Duyệt lại',
+    'asking.againOf':
+      'Duyệt lại {person}',
+    'asking.remove':
+      'Gỡ',
+    'asking.removeOf':
+      'Gỡ {person}',
+    'asking.state.entered':
+      'Chưa được duyệt nên không được hỏi. Mục này tự mất sau một ngày.',
+    'asking.state.earlierKey':
+      'Được duyệt bằng khóa chủ sở hữu trước đây nên không được hỏi. Hãy duyệt lại người này.',
+    'asking.state.changed':
+      'Đã bị thay đổi bên ngoài Pacioli nên không được hỏi. Hãy kiểm tra địa chỉ, rồi duyệt lại hoặc gỡ người này.',
+    'asking.state.partyChanged':
+      '{party} không còn là khách hàng hoặc nhà cung cấp như trước nên không được hỏi. Hãy gỡ người này.',
+    'asking.state.standsForMany':
+      '{party} đang hoặc đã từng là khách hàng của quầy và đại diện cho nhiều người nên không được hỏi. Hãy gỡ người này.',
+    'asking.state.accountChanged':
+      'Một tài khoản ngân hàng không còn như trước nên không được hỏi. Hãy duyệt lại người này.',
+    'asking.channel.email':
+      'E-mail',
+    'asking.channel.zalo':
+      'Zalo',
+    'asking.channel.whatsapp':
+      'WhatsApp',
+    'asking.channel.telegram':
+      'Telegram',
+    'asking.channel.sms':
+      'SMS',
+    'asking.language.vi':
+      'Tiếng Việt',
+    'asking.language.en':
+      'Tiếng Anh',
+    'asking.language.pl':
+      'Tiếng Ba Lan',
+    'asking.form.of':
+      'Người này là ai?',
+    'asking.form.of.party':
+      'Người của một khách hàng hoặc nhà cung cấp, được hỏi về chứng từ của họ',
+    'asking.form.of.company':
+      'Người của công ty này, được hỏi về các dòng ngân hàng chưa ai giải thích',
+    'asking.form.party':
+      'Khách hàng hoặc nhà cung cấp',
+    'asking.form.partyUnknown':
+      'Không có khách hàng hoặc nhà cung cấp nào có tên này. Chưa lưu gì.',
+    'asking.form.accounts':
+      'Các tài khoản ngân hàng người này được hỏi',
+    'asking.form.accountsHelp':
+      'Nếu bạn nhập 4 số cuối của số tài khoản, tin nhắn sẽ nêu các số đó để người này biết tài khoản nào. Pacioli không có số tài khoản. Bạn có thể để trống.',
+    'asking.form.noAccounts':
+      'Công ty này chưa có tài khoản ngân hàng nào trong sổ.',
+    'asking.form.end':
+      '4 số cuối',
+    'asking.form.name':
+      'Tên của họ',
+    'asking.form.channel':
+      'Kênh',
+    'asking.form.language':
+      'Ngôn ngữ của tin nhắn',
+    'asking.form.email':
+      'Địa chỉ e-mail',
+    'asking.form.phone':
+      'Số điện thoại, hoặc @tên trên Telegram',
+    'asking.form.addressHelp':
+      'Hãy lấy từ nguồn bạn biết chắc là của họ, đừng lấy từ trợ lý. Đổi địa chỉ sau này cần duyệt lại. Hãy báo trước cho họ rằng trợ lý sẽ nhắn tin, để họ biết tin nhắn là của bạn.',
+    'asking.form.badEmail':
+      'Hãy nhập địa chỉ e-mail của một người, không phải danh sách.',
+    'asking.form.badPhone':
+      'Hãy nhập số điện thoại của một người, không phải của nhóm. Nếu số không được nhận, hãy ghi dấu + và mã nước ở đầu, ví dụ +65.',
+    'asking.form.badTelegram':
+      'Hãy nhập số điện thoại hoặc @tên của một người, không phải của nhóm. Nếu số không được nhận, hãy ghi dấu + và mã nước ở đầu, ví dụ +65.',
+    'asking.form.need.party':
+      'Hãy nhập khách hàng hoặc nhà cung cấp.',
+    'asking.form.need.accounts':
+      'Hãy chọn ít nhất một tài khoản ngân hàng.',
+    'asking.form.need.end':
+      'Hãy nhập đúng 4 chữ số hoặc để trống.',
+    'asking.form.need.name':
+      'Hãy nhập tên của họ.',
+    'asking.form.need.address':
+      'Hãy nhập địa chỉ của họ.',
+    'asking.form.continue':
+      'Tiếp tục',
+    'asking.approve.title':
+      'Kiểm tra trước khi duyệt',
+    'asking.approve.replaces':
+      'Khi bạn duyệt, lần duyệt trước của người này hết hiệu lực.',
+    'asking.approve.staysOff':
+      'Việc duyệt không tự bật việc hỏi. Bạn bật ở bên dưới.',
+    'asking.approve.send':
+      'Duyệt {person}',
+    'asking.approve.back':
+      'Quay lại',
+    'asking.approve.notNow':
+      'Để sau',
+    'asking.shown.language':
+      'Ngôn ngữ của tin nhắn: {language}',
+    'asking.shown.party':
+      'Khi đó trợ lý được phép hỏi {person} về mọi chứng từ của {party}.',
+    'asking.shown.many':
+      'Đừng duyệt nếu tên này đại diện cho nhiều khách hàng.',
+    'asking.shown.company':
+      'Khi đó trợ lý được phép hỏi {person} về các dòng chưa ai giải thích trên những tài khoản ngân hàng này:',
+    'asking.shown.ready':
+      'Về mỗi chứng từ, tin nhắn chỉ hỏi một trong những câu sau phù hợp với chứng từ đó, không hỏi gì khác:',
+    'asking.shown.own':
+      'Trợ lý có thể tự viết câu hỏi. Pacioli từ chối câu hỏi có liên kết, số tiền, tên người khác hoặc từ về thanh toán hay công nợ, nhưng không nhận ra được mọi lời ám chỉ, cũng không biết câu hỏi có để lộ điều người này không nên biết hay không.',
+    'asking.shown.pay':
+      'Người này có thể biết ngày và số tiền của mọi dòng chưa ai giải thích trên các tài khoản này, kể cả khoản vay, thuế và tiền của chủ sở hữu. Các dòng có vẻ là tiền lương sẽ được bỏ qua, nhưng Pacioli không nhận ra được hết. Nếu người này không nên biết về tiền lương, đừng chọn tài khoản dùng để trả lương.',
+    'asking.shown.example':
+      'Xem một tin nhắn ví dụ',
+    'asking.shown.fields':
+      'Tin nhắn chỉ có thể nêu: {fields}.',
+    'asking.field.personName':
+      'tên của người này',
+    'asking.field.companyName':
+      'tên công ty của bạn',
+    'asking.field.documentKind':
+      'loại chứng từ',
+    'asking.field.theirNumber':
+      'số chứng từ mà họ biết',
+    'asking.field.ownNumber':
+      'số chứng từ trong Pacioli',
+    'asking.field.documentDate':
+      'ngày chứng từ',
+    'asking.field.amount':
+      'số tiền trên chứng từ',
+    'asking.field.lineDate':
+      'ngày của dòng ngân hàng',
+    'asking.field.lineAmount':
+      'số tiền',
+    'asking.field.direction':
+      'tiền vào hay tiền ra',
+    'asking.field.accountEnd':
+      '4 số cuối tài khoản của bạn',
+    'asking.field.readyQuestion':
+      'một trong những câu hỏi bên trên',
+    'asking.field.sentence':
+      'một câu do trợ lý viết',
+    'asking.field.askedOn':
+      'ngày đã hỏi trước đó',
+    'asking.field.messageNumber':
+      'số của tin nhắn',
+    'asking.messages':
+      'Tin nhắn',
+    'asking.messages.unsettled':
+      'Đã giao cho trợ lý, chưa rõ đã gửi hay chưa',
+    'asking.messages.look':
+      'Người này sẽ không được hỏi thêm cho đến khi bạn cho biết kết quả. Hãy xem trong {channel}: tin nhắn đã được gửi chưa?',
+    'asking.messages.wasSent':
+      'Đã gửi',
+    'asking.messages.wasSentTo':
+      'Tin nhắn cho {person} đã được gửi',
+    'asking.messages.notSent':
+      'Chưa gửi',
+    'asking.messages.notSentTo':
+      'Tin nhắn cho {person} chưa được gửi',
+    'asking.messages.sent':
+      'Đã gửi',
+    'asking.messages.failed':
+      'Chưa gửi',
+    'asking.messages.text':
+      'Nội dung tin nhắn',
+    'answers.title':
+      'Không thuộc nội dung bạn duyệt',
+    'answers.titleDecided':
+      'Không thuộc nội dung đã duyệt',
+    'answers.batch':
+      'Trong {count} chứng từ này, {answered} đã có câu trả lời, {open} đang chờ trả lời.',
+    'answers.recorded':
+      'Trợ lý ghi lại đây là câu trả lời của {name}; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với họ bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
+    'answers.reading':
+      'Những gì bản nháp lấy từ câu trả lời là do trợ lý hiểu.',
+    'answers.question':
+      'Câu hỏi trong tin nhắn {number}',
+    'answers.questionOf':
+      'Câu hỏi {n} trên {count} trong tin nhắn {number}',
+    'answers.from':
+      '{name}, ngày {day}',
+    'answers.fromOther':
+      'Từ một địa chỉ chưa được duyệt cho {name}, ngày {day}',
+    'answers.matchedByOwner':
+      'Chủ sở hữu đã gắn câu trả lời này với tin nhắn gửi {name}. Câu trả lời đến từ địa chỉ khác, nên có thể không phải do {name} viết.',
+    'answers.newAddress':
+      'Câu trả lời đến từ một địa chỉ khác với địa chỉ nhận câu hỏi. Chủ sở hữu đã duyệt địa chỉ mới này cho {name}.',
+    'answers.recordedOther':
+      'Trợ lý ghi lại câu trả lời này; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với {name} bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
+    'answers.filesOnly':
+      'Không có lời, chỉ có tệp.',
+    'answers.onlyOwnerDecided':
+      '{name} đã trả lời ngày {day}. Chỉ chủ sở hữu đọc được.',
+    'answers.onlyOwner':
+      '{name} đã trả lời ngày {day}. Chỉ chủ sở hữu đọc được: hãy hỏi họ trước khi duyệt.',
+    'answers.open':
+      'Đã hỏi {name} ngày {day}: chưa có câu trả lời.',
+    'answers.openUnconfirmed':
+      'Câu hỏi cho {name} đã được giao cho trợ lý ngày {day}. Chưa xác nhận là đã gửi và chưa có câu trả lời.',
+    'answers.unmatched':
+      '{name} đã viết một tin chưa được gắn với câu hỏi nào: chỉ chủ sở hữu làm được việc đó, trong Cài đặt, Những người trợ lý được phép hỏi.',
+    'answers.careful':
+      'Trong đó có thể có liên kết hoặc số tài khoản. Trước khi dùng, hãy kiểm tra lại bằng cách khác với người đã được hỏi.',
+    'answers.changedInFile':
+      'Câu trả lời này đã bị sửa trong tệp công ty, không phải bởi Pacioli. Đừng dựa vào nó.',
+    'answers.about':
+      'Nói về {document}, đã bị hủy ngày {day}.',
+    'answers.draftChanged':
+      'Bản nháp đã được sửa ngày {day}, sau câu trả lời này.',
+    'answers.late':
+      'Đã trả lời ngày {day}, sau khi chứng từ được ghi sổ.',
+    'answers.matchedLate':
+      'Câu trả lời ngày {day} này chỉ được gắn với chứng từ sau khi ghi sổ.',
+    'answers.cameIn':
+      'Có câu trả lời mới từ khi bạn mở trang này. Câu trả lời đã hiện trên trang: hãy đọc trước rồi quyết định. Chưa có gì được quyết định.',
+    'asking.answers':
+      'Câu trả lời',
+    'asking.answers.waiting':
+      'Câu trả lời đang chờ bạn',
+    'asking.answers.nobody':
+      'Từ một địa chỉ bạn chưa duyệt',
+    'asking.answers.belongs':
+      'Thuộc tin nhắn {number}',
+    'asking.answers.late':
+      'Câu trả lời đến sau khi chứng từ được ghi sổ.',
+    'asking.answers.lateWhat':
+      'Nếu nó cho thấy có sai sót, hãy nói trợ lý cần sửa gì. Nếu tờ khai thuế của tháng đó đã nộp, hãy hỏi kế toán trước.',
+    'asking.answers.onlyMeNow':
+      'Chỉ bạn đọc được. Người duyệt chỉ thấy là có câu trả lời, không thấy nội dung.',
+    'asking.answers.to':
+      'Câu trả lời thuộc',
+    'asking.answers.choose':
+      'Chọn tin nhắn',
+    'asking.answers.message':
+      'Tin nhắn {number}: {person}, {day}',
+    'asking.answers.tie':
+      'Đúng là thuộc tin này',
+    'asking.answers.checkSender':
+      'Câu trả lời không đến từ địa chỉ bạn đã duyệt cho {name}. Trước khi gắn, hãy hỏi {name} bằng cách khác xem có đúng họ viết không.',
+    'asking.answers.youMatched':
+      'Bạn đã gắn câu trả lời này với tin nhắn gửi {name}. Nó đến từ địa chỉ khác, và người duyệt được báo điều này.',
+    'asking.answers.newAddress':
+      'Câu trả lời đến từ một địa chỉ khác với địa chỉ nhận tin nhắn. Bạn đã duyệt địa chỉ mới này cho {name}.',
+    'asking.answers.untie':
+      'Không thuộc tin này',
+    'asking.answers.untieWhat':
+      'Câu trả lời sẽ lại chờ bạn và không còn nằm cạnh chứng từ. Nếu đã có phê duyệt khi câu trả lời này đang hiện, phê duyệt vẫn giữ nguyên, nhưng trợ lý phải hỏi bạn trước khi ghi sổ. Những gì đã ghi sổ vẫn giữ nguyên: hãy kiểm tra xem còn đúng không.',
+    'asking.answers.untieYes':
+      'Bỏ gắn',
+    'asking.answers.untieNo':
+      'Giữ nguyên',
+    'asking.answers.shown':
+      'Trang phê duyệt đã hiện câu trả lời này, nên nội dung được giữ lại.',
+    'asking.answers.putAside':
+      'Gác lại',
+    'asking.answers.read':
+      'Tôi đã đọc',
+    'asking.answers.onlyMe':
+      'Chỉ dành cho tôi',
+    'asking.answers.everyone':
+      'Cho người duyệt đọc',
+    'asking.answers.remove':
+      'Xóa nội dung và tệp',
+    'asking.answers.removeWhat':
+      'Nội dung và tệp sẽ bị xóa hẳn; ngày và kênh vẫn giữ lại. Các bản sao lưu trước đó và kênh nhắn tin vẫn còn.',
+    'asking.answers.removeYes':
+      'Xóa hẳn',
+    'asking.answers.removeNo':
+      'Giữ lại',
+    'asking.answers.removed':
+      'Nội dung và tệp đã bị xóa.',
+    'asking.answers.why.restored':
+      'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất, nên Pacioli không gắn câu trả lời với tin nhắn nào.',
+    'asking.answers.why.noNumber':
+      'Trợ lý không nói đây là câu trả lời cho tin nhắn nào.',
+    'asking.answers.why.noSuchMessage':
+      'Trợ lý nêu một tin nhắn không tồn tại.',
+    'asking.answers.why.notThisPerson':
+      'Tin nhắn mà trợ lý nêu đã gửi cho người khác.',
+    'asking.answers.why.personRemoved':
+      'Bạn đã xóa người này hoặc đổi địa chỉ của họ, nên không còn gì để đối chiếu.',
+    'asking.answers.why.notApproved':
+      'Người này không còn đúng như khi bạn duyệt.',
+    'asking.answers.why.otherAddress':
+      'Câu trả lời không đến từ địa chỉ bạn đã duyệt.',
+    'asking.answers.why.messageFailed':
+      'Tin nhắn mà trợ lý nêu được ghi là chưa gửi.',
+    'asking.answers.why.untied':
+      'Bạn đã bỏ gắn câu trả lời này với tin nhắn.',
+    'asking.messages.settledBy':
+      'Đã có câu trả lời {number}, nên tin nhắn đã được gửi.',
+    'asking.messages.withoutNumber':
+      'Tin nhắn không ghi số của {names}: nội dung ở đó không giống số chứng từ.',
+    'asking.messages.noReminder':
+      'Không hỏi lại',
+    'asking.messages.noReminderTo':
+      'Không hỏi lại {person} về tin nhắn {number}',
+    'asking.messages.noReminderNow':
+      'Trợ lý sẽ không hỏi lần thứ hai về việc này.',
+    'asking.done.answer':
+      'Đã ghi nhận.',
+    'asking.done.answerRemoved':
+      'Đã xóa nội dung và tệp.',
+    'asking.done.noReminder':
+      'Đã ghi nhận: không ai bị hỏi lần thứ hai về việc này.',
+    'asking.reason.answer':
+      'Chủ sở hữu đã xem câu trả lời',
+    'asking.reason.noReminder':
+      'Chủ sở hữu không muốn nhắn lần thứ hai',
+    'home.unchecked.asking':
+      'những gì trợ lý đã hỏi mọi người',
+    'home.asking.title':
+      'Những người trợ lý đã hỏi',
+    'home.asking.answers':
+      'Câu trả lời đang chờ bạn: {count}.',
+    'home.asking.unsettled':
+      'Tin nhắn chưa xác nhận là đã gửi: {count}.',
+    'home.asking.action':
+      'Xem',
+    'close.questions':
+      'Câu hỏi chưa có câu trả lời: {count}, trong đó về chứng từ đã ghi sổ: {posted}. Đã viết nhưng chưa gửi: {open}.',
+    'close.answeredLate':
+      'Câu trả lời đến hoặc được gắn sau khi ghi sổ mà chủ sở hữu chưa đọc: {count}. Bút toán có thể sai.',
+    'asking.messages.mayStillGo':
+      'Một tin nhắn đã giao cho trợ lý và vẫn có thể được gửi đi.',
+    'asking.done.wasSent':
+      'Đã ghi nhận: tin nhắn cho {person} đã được gửi.',
+    'asking.done.notSent':
+      'Đã ghi nhận: tin nhắn cho {person} chưa được gửi. Trợ lý có thể lấy tin nhắn mới, trong giới hạn.',
+    'asking.reason.settle':
+      'Chủ sở hữu đã xem trong kênh nhắn tin',
+    'asking.refused.madeUpNumber':
+      'Tệp công ty có một tin nhắn mang số mà Pacioli không bao giờ cấp. Không thể tiếp tục với tệp này. Hãy khôi phục một bản sao lưu từ trước đó.',
+    'asking.refused.reported':
+      'Kết quả của tin nhắn này đã được xác nhận trước đó. Chưa thay đổi gì.',
+    'asking.limits':
+      'Giới hạn',
+    'asking.limits.now':
+      'Tối đa {day} tin nhắn một ngày và {person} tin nhắn một ngày cho một người, {weekdays}, từ {from} đến {to} ({zone}).',
+    'asking.limits.off':
+      'Không hỏi vào: {days}',
+    'asking.limits.noneOff':
+      'Chưa nhập ngày nghỉ nào. Pacioli không biết các ngày lễ.',
+    'asking.limits.change':
+      'Thay đổi giới hạn',
+    'asking.limits.perDay':
+      'Số tin nhắn một ngày',
+    'asking.limits.perPerson':
+      'Số tin nhắn một ngày cho một người',
+    'asking.limits.weekdays':
+      'Các ngày',
+    'asking.limits.from':
+      'Từ',
+    'asking.limits.to':
+      'Đến',
+    'asking.limits.zone':
+      'Ví dụ 09:00, theo múi giờ của công ty: {zone}.',
+    'asking.limits.daysOff':
+      'Ngày nghỉ',
+    'asking.limits.daysOffHelp':
+      'Pacioli không biết các ngày lễ. Hãy thêm những ngày không nên hỏi ai.',
+    'asking.limits.addDay':
+      'Thêm ngày này',
+    'asking.limits.dropDay':
+      'Bỏ {day}',
+    'asking.limits.save':
+      'Lưu giới hạn',
+    'asking.limits.need.perDay':
+      'Hãy nhập số từ 1 đến 50.',
+    'asking.limits.need.perPerson':
+      'Hãy nhập số từ 1 đến 5, không lớn hơn tổng số một ngày.',
+    'asking.limits.need.weekdays':
+      'Hãy chọn ít nhất một ngày.',
+    'asking.limits.need.hours':
+      'Hãy nhập hai giờ, ví dụ 09:00 và 17:00, giờ sau muộn hơn.',
+    'asking.done.approved':
+      'Bây giờ trợ lý được phép hỏi {person}.',
+    'asking.done.approvedOff':
+      'Đã duyệt {person}. Việc hỏi vẫn đang tắt: hãy bật ở bên dưới khi bạn sẵn sàng.',
+    'asking.done.removed':
+      'Trợ lý không còn được phép hỏi {person}. Địa chỉ của người này đã bị xóa khỏi tệp công ty. Các bản sao lưu vẫn còn địa chỉ này.',
+    'asking.done.discarded':
+      'Đã bỏ. {person} chưa được duyệt.',
+    'asking.done.limits':
+      'Đã lưu giới hạn.',
+    'asking.done.on':
+      'Đã bật hỏi.',
+    'asking.done.off':
+      'Đã dừng hỏi.',
+    'asking.done.goOn':
+      'Đã xác nhận những người và giới hạn này.',
+    'asking.reason.enter':
+      'Nhập trong Những người trợ lý được phép hỏi',
+    'asking.reason.discard':
+      'Không duyệt',
+    'asking.reason.approve':
+      'Duyệt trong Những người trợ lý được phép hỏi',
+    'asking.reason.remove':
+      'Gỡ trong Những người trợ lý được phép hỏi',
+    'asking.reason.limits':
+      'Đổi giới hạn trong Những người trợ lý được phép hỏi',
+    'asking.reason.start':
+      'Chủ sở hữu bật',
+    'asking.reason.stop':
+      'Chủ sở hữu dừng',
+    'asking.reason.goOn':
+      'Chủ sở hữu đã xem lại những người và giới hạn',
+    'asking.refused.standsForMany':
+      'Tên này đang hoặc đã từng là khách hàng của quầy, nên chứng từ là của nhiều người. Không ai được hỏi về các chứng từ đó. Chưa thay đổi gì.',
+    'asking.refused.copy':
+      'Đây là bản sao sổ kế toán của bạn, nên không thể hỏi ai từ đây. Chưa thay đổi gì.',
+    'asking.refused.restored':
+      'Tệp công ty này có thể cũ hơn thay đổi gần nhất của bạn ở đây. Hãy xem lại những người và giới hạn trước, rồi chọn tiếp tục. Chưa thay đổi gì.',
+    'asking.refused.account':
+      'Một tài khoản ngân hàng không còn như trước. Hãy nhập lại người này. Chưa thay đổi gì.',
+    'asking.refused.already':
+      'Đã có người được duyệt với địa chỉ này. Chưa thay đổi gì.',
+    'asking.refused.nobody':
+      'Hãy duyệt một người trước. Chưa thay đổi gì.',
+    'asking.refused.notAsShown':
+      'Nội dung này không còn như bạn đã xem. Hãy xem lại. Chưa thay đổi gì.',
+    'asking.refused.fileInApproval':
+      'Một phê duyệt đang chờ, hoặc chưa được dùng để ghi sổ, có tệp của câu trả lời này. Nội dung và tệp được giữ lại cho đến khi phê duyệt đó được dùng hoặc không còn hiệu lực. Chưa thay đổi gì.',
+    'asking.refused.notEntered':
+      'Người này đã được duyệt hoặc bỏ trong lúc đó, hoặc được nhập hơn một ngày trước. Hãy nhập lại nếu cần. Chưa thay đổi gì.',
+    'asking.refused.party':
+      'Khách hàng hoặc nhà cung cấp đó không còn như trước. Hãy nhập lại người này. Chưa thay đổi gì.',
+    'asking.refused.gone':
+      'Người này đã bị gỡ trong lúc đó. Chưa thay đổi gì.',
+    'asking.refused.tooMany':
+      'Có quá nhiều người đã nhập mà chưa được duyệt. Hãy duyệt hoặc bỏ những người đó trước. Chưa thay đổi gì.',
     'device.changes':
       'Thay đổi đang chờ passkey',
     'passkeys.what.sgIdentifiers':

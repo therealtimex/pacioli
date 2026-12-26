@@ -105,6 +105,22 @@ export type AgentToolErrorCode =
   // Issue 376: this company file is a copy (agent-tools/companyCopy.ts).
   | 'COMPANY_COPY_READ_ONLY'
   | 'COMPANY_COPY_SENDS_NOTHING'
+  // Issue 310: whom the agent may ask.
+  | 'CONTACT_NOT_APPROVED'
+  | 'NOT_THEIR_TRANSACTION'
+  | 'QUESTION_HAS_FORBIDDEN'
+  | 'ASKING_STOPPED'
+  | 'OUTSIDE_HOURS'
+  | 'DAY_LIMIT'
+  | 'NOT_YOUR_CHANNEL'
+  | 'MESSAGE_EXPIRED'
+  | 'OUTCOME_REPORTED'
+  | 'REMINDER_REFUSED'
+  | 'ANSWER_SINCE_APPROVAL'
+  | 'OUTCOME_UNKNOWN'
+  | 'STANDS_FOR_MANY'
+  | 'COPY_ASKS_NOBODY'
+  | 'RESTORED_ASKS_NOBODY'
   | 'COMPANY_COPY_PASSKEYS_IN_BOOKS'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'IDEMPOTENCY_IN_PROGRESS'
@@ -229,6 +245,21 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'CONFLICT':
     case 'COMPANY_COPY_READ_ONLY':
     case 'COMPANY_COPY_SENDS_NOTHING':
+    case 'CONTACT_NOT_APPROVED':
+    case 'NOT_THEIR_TRANSACTION':
+    case 'QUESTION_HAS_FORBIDDEN':
+    case 'ASKING_STOPPED':
+    case 'OUTSIDE_HOURS':
+    case 'DAY_LIMIT':
+    case 'NOT_YOUR_CHANNEL':
+    case 'MESSAGE_EXPIRED':
+    case 'OUTCOME_REPORTED':
+    case 'REMINDER_REFUSED':
+    case 'ANSWER_SINCE_APPROVAL':
+    case 'OUTCOME_UNKNOWN':
+    case 'STANDS_FOR_MANY':
+    case 'COPY_ASKS_NOBODY':
+    case 'RESTORED_ASKS_NOBODY':
     case 'COMPANY_COPY_PASSKEYS_IN_BOOKS':
     case 'IDEMPOTENCY_KEY_REUSED':
     case 'IDEMPOTENCY_IN_PROGRESS':

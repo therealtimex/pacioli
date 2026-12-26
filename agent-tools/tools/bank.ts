@@ -58,6 +58,7 @@ import {
   ownerMoneyDraftWarnings,
   ownerMoneyQuestion,
 } from '../householdOwnerMoney';
+import { linkLineDraft } from '../asking/questions';
 import { AccountRefReason, resolveAccountRef } from '../imports/accounts';
 import {
   BANK_LAYOUTS,
@@ -71,7 +72,6 @@ import {
   PAYMENT_APP_LAYOUTS,
   PaymentAppLayout,
   EVENTBRITE_FEE_TAX,
-  nameKey,
   parsePaymentApp,
   zelleCounterparty,
 } from '../imports/paymentApps';
@@ -109,6 +109,7 @@ import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { documentRate, vndRateInput } from '../vndRate';
+import { partyNamed } from '../partyNamed';
 import { draftResult } from './payments';
 
 const BANK_STATEMENT = 'BankStatement';
@@ -942,33 +943,6 @@ const suggestInput = s.object({
   ),
 });
 
-/**
- * The Party whose name is `counterparty`, case, accents and punctuation
- * ignored (nameKey). #92 N3: first only the parties whose name contains the
- * counterparty's longest word (SQL LIKE, so case-blind for ASCII); every
- * party is read only when that finds none, so a name that differs by an
- * accent ("José" for "Jose") still matches.
- */
-async function partyNamed(fyo: Fyo, counterparty: string) {
-  const key = nameKey(counterparty);
-  if (!key) return null;
-  const word = key.split(' ').reduce((a, b) => (b.length > a.length ? b : a));
-  const named = (rows: { name: string }[]) =>
-    rows.find((p) => nameKey(p.name) === key)?.name ?? null;
-  const near = (await fyo.db.getAllRaw('Party', {
-    fields: ['name'],
-    filters: { name: ['like', `%${word}%`] },
-  })) as { name: string }[];
-  return (
-    named(near) ??
-    named(
-      (await fyo.db.getAllRaw('Party', { fields: ['name'] })) as {
-        name: string;
-      }[]
-    )
-  );
-}
-
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
@@ -1780,6 +1754,11 @@ export const createDraftFromBankLineTool: WriteTool = {
             }
       )
     );
+    // Before the call is noted: broken off here, it is done the next time.
+    await linkLineDraft(fyo, result.line, {
+      type: result.schemaName,
+      name: result.name,
+    });
     await call.attach(result.schemaName, result.name);
     const line = await getBankLine(fyo, result.line);
     const warnings =

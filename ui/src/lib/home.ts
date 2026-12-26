@@ -128,6 +128,7 @@ export function daysUntil(due: string, today: string): number {
 export const CARD_ORDER = [
   'agent',
   'approval',
+  'asking',
   'close',
   'payByBank',
   'return',

@@ -91,6 +91,8 @@ const account = (name: string, difference: string | null) => ({
 });
 
 interface Setup {
+  /** Issue 310: what only the owner can settle. */
+  asking?: { unsettled: number; answers: number };
   role?: 'approver' | 'viewer';
   /** View routes (or 'waiting') that fail: a 500, or a 403 if listed in refuse. */
   fail?: string[];
@@ -288,6 +290,11 @@ async function home(o: Setup = {}) {
           fullName,
           doesNotCount: 'unverified',
         })),
+      })),
+    askingSwitch: () =>
+      answer('asking', () => ({
+        stopped: null,
+        ...(o.asking ?? { unsettled: 0, answers: 0 }),
       })),
     cashiers: () =>
       answer('cashiers', () => ({
@@ -699,6 +706,39 @@ test('365: sign-ins that don’t count: under Needs you, never beside "Nothing n
   });
   t.notOk(named.page.one('sign-ins-unverified'), 'for the owner only');
   t.notOk(named.reads.credentials, 'and nobody else asks');
+  named.page.unmount();
+  t.end();
+});
+
+test('310: answers and messages that wait for the owner, a card of theirs only', async (t) => {
+  const nothing: Setup = {
+    lockDate: dayBefore(monthsBefore(TODAY, 0)),
+    refuse: ['overdue'],
+  };
+  const none = await home(nothing);
+  t.notOk(none.card('asking'), 'nothing waits: no card');
+  none.page.unmount();
+  const h = await home({ ...nothing, asking: { unsettled: 1, answers: 2 } });
+  const said = flat(h.card('asking'));
+  t.ok(said.includes('Answers that wait for you: 2.'), said);
+  t.ok(said.includes('Messages not confirmed as sent: 1.'), said);
+  t.equal(h.hrefIn(h.card('asking'), 'needs-you-action'), '/settings/asking');
+  h.page.unmount();
+  const one = await home({ ...nothing, asking: { unsettled: 0, answers: 1 } });
+  t.notOk(flat(one.card('asking')).includes('not confirmed'), 'only what is');
+  one.page.unmount();
+  const failed = await home({ ...nothing, refuse: [], fail: ['asking'] });
+  t.notOk(failed.page.one('needs-you-none'), 'not known: nothing says so');
+  t.ok(
+    failed.page.text('home-unchecked').includes(EN('home.unchecked.asking'))
+  );
+  failed.page.unmount();
+  const named = await home({
+    asking: { unsettled: 1, answers: 1 },
+    credential: 'APC-0009',
+  });
+  t.notOk(named.card('asking'), 'for the owner only');
+  t.notOk(named.reads.asking, 'and nobody else asks');
   named.page.unmount();
   t.end();
 });

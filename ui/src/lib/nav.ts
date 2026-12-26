@@ -1090,6 +1090,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'approval-rules': 'rules.title',
   passkeys: 'passkeys.title',
   'books-check': 'booksCheck.title',
+  asking: 'asking.title',
   companies: 'nav.companies',
   detail: 'list.title',
   'trial-balance': 'tb.title',
@@ -1348,6 +1349,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'approval-rules': '56',
   passkeys: '56',
   'books-check': '56',
+  // Issue 310: a short list, and a form.
+  asking: '56',
   'agent-key': '48',
 };
 

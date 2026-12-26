@@ -198,6 +198,7 @@ const does = computed<string[]>(() => {
       return [
         t('copy.does.oldKeys'),
         t('copy.does.signIns'),
+        t('copy.does.askPeople'),
         t('copy.does.once'),
       ];
     case 'books':
@@ -207,6 +208,7 @@ const does = computed<string[]>(() => {
           ? [
               t('copy.does.booksKeys'),
               t('copy.does.signIns'),
+              t('copy.does.askPeople'),
               t('copy.does.once'),
             ]
           : []),

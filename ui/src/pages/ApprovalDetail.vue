@@ -109,6 +109,7 @@ import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
+import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
@@ -253,6 +254,13 @@ const relHint = computed(() => {
   return t('linkedRecords.hint.unknown');
 });
 
+/** Issue 310: one came in while the page was open; read before deciding. */
+const answerCame = ref(false);
+async function answersCame() {
+  await load();
+  answerCame.value = true;
+  void focusAfter('[data-test=answer-came]');
+}
 async function load() {
   loading.value = true;
   error.value = '';
@@ -1664,6 +1672,19 @@ const ratesAbove = computed(
               v-if="!approval.decision && !reader && approval.cashCost"
               :costs="[approval.cashCost]"
             />
+            <!-- Issue 310: what people answered; never part of what is signed. -->
+            <Alert
+              v-if="answerCame"
+              tone="warn"
+              tabindex="-1"
+              data-test="answer-came"
+              >{{ t('answers.cameIn') }}</Alert
+            >
+            <AnswersBeside
+              v-if="approval.answersBeside"
+              :beside="approval.answersBeside"
+              :decided="!!approval.decision"
+            />
             <!-- Issue 359: who can approve it under the owner's rules. -->
             <RulesOnRequest
               :view="approval"
@@ -1701,6 +1722,8 @@ const ratesAbove = computed(
               :approve-status="faStatus"
               @decided="decided"
               @approve-stopped="faFocus"
+              :answers-shown="approval.answersBeside?.shown"
+              @answers-came="answersCame"
             />
           </template>
         </ReviewLayout>

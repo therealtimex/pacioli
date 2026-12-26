@@ -59,7 +59,7 @@ import {
 } from '../lib/incomeDistribution';
 import { serverWords, type ServerWords } from '../lib/assets';
 import { refusalText } from '../lib/ownDraft';
-import { isNamedApprover, session, t, tn } from '../lib/session';
+import { isOwnerSignIn, isNamedApprover, session, t, tn } from '../lib/session';
 import { hasOwnerMenu } from '../lib/nav';
 import { plain } from '../lib/ownerWords';
 import { focusAfter } from '../lib/focusHeading';
@@ -261,6 +261,33 @@ const controlFindingsText = computed(() => {
     count: open.count,
     kinds: openKindsWords(open.rules, t),
   });
+});
+/** Issue 310: questions to people that nobody answered, or too late. */
+const peopleReminders = computed(() => {
+  const { questionsWithoutAnswer: q, answeredAfterPosting: late } =
+    check.data.value ?? {};
+  return [
+    ...(late
+      ? [
+          {
+            key: 'answeredAfterPosting',
+            text: t('close.answeredLate', { count: late.count }),
+          },
+        ]
+      : []),
+    ...(q
+      ? [
+          {
+            key: 'questionsWithoutAnswer',
+            text: t('close.questions', {
+              count: q.count,
+              posted: q.onPosted,
+              open: q.notSentYet,
+            }),
+          },
+        ]
+      : []),
+  ];
 });
 /**
  * Issue 265 step 5 (Product/UX PRODUCTUX-5 2): a cooperative's year that
@@ -849,6 +876,25 @@ const owner = computed(hasOwnerMenu);
                       :to="findingsPage(period)"
                       data-test="check-control-findings-link"
                       >{{ t('close.controlFindingsLink') }}</router-link
+                    ></span
+                  >
+                </li>
+                <!-- Issue 310: reminders too. -->
+                <li
+                  v-for="r in peopleReminders"
+                  :key="r.key"
+                  class="flex gap-2"
+                  :data-check="r.key"
+                  data-test="check-asking"
+                >
+                  <span aria-hidden="true">•</span>
+                  <span
+                    >{{ r.text }}
+                    <router-link
+                      v-if="isOwnerSignIn()"
+                      class="link font-semibold"
+                      :to="{ name: 'asking' }"
+                      >{{ t('asking.title') }}</router-link
                     ></span
                   >
                 </li>
