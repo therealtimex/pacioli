@@ -34,6 +34,7 @@ import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import CashiersNotice from '../components/CashiersNotice.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -49,9 +50,9 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('cashiers.title'));
-const list = useLoad(async () => (await api.cashiers(token())).cashiers);
+const list = useLoad(() => api.cashiers(token()));
 onMounted(list.load);
-const cashiers = computed<Cashier[]>(() => list.data.value ?? []);
+const cashiers = computed<Cashier[]>(() => list.data.value?.cashiers ?? []);
 // #68: whether the agent already sends its key (said before the first one).
 const access = useLoad(() => api.agentAccess(token()));
 onMounted(() => void access.load());
@@ -175,8 +176,15 @@ const revokeTried = ref(false);
 const revokeSending = ref(false);
 const revokeError = ref('');
 const notice = ref('');
-function askRevoke(c: Cashier) {
+const makeNewKey = ({ makeNew }: Cashier) =>
+  makeNew === 'changed'
+    ? 'cashiers.old.changedRow'
+    : `cashiers.old.${String(makeNew)}`;
+/** Issue 398: the same question, and a new sign-in in the old one's place. */
+const renewing = ref(false);
+function askRevoke(c: Cashier, renew = false) {
   revoking.value = c;
+  renewing.value = renew;
   revokeReason.value = '';
   revokeTried.value = false;
   revokeError.value = '';
@@ -192,13 +200,25 @@ async function sendRevoke() {
     return;
   }
   revokeSending.value = true;
+  const by = ownerAct(session.name, revokeReason.value);
   try {
-    await api.revokeCashier(
-      token(),
-      c.id,
-      ownerAct(session.name, revokeReason.value)
-    );
-    notice.value = t('cashiers.revoked', { name: c.fullName });
+    if (renewing.value) {
+      const r = await api.newCashier(token(), {
+        ...by,
+        fullName: c.fullName,
+        replaces: c.id,
+      });
+      copied.value = '';
+      notice.value = '';
+      made.value = {
+        name: r.cashier.fullName,
+        token: r.token,
+        agentKeyNow: false,
+      };
+    } else {
+      await api.revokeCashier(token(), c.id, by);
+      notice.value = t('cashiers.revoked', { name: c.fullName });
+    }
     revoking.value = null;
     await list.load();
   } catch (err) {
@@ -252,6 +272,7 @@ async function sendRevoke() {
       </template>
     </Notice>
 
+    <CashiersNotice v-if="list.data.value" v-bind="list.data.value" />
     <StateBlock
       :state="block"
       :rows="3"
@@ -305,7 +326,21 @@ async function sendRevoke() {
                     reason: c.revokeReason ?? '',
                   })
                 }}</template>
-                <template v-else>{{ t('cashiers.active') }}</template>
+                <template v-else
+                  >{{ t('cashiers.active')
+                  }}<span
+                    v-if="c.makeNew"
+                    class="block text-xs"
+                    :data-why="c.makeNew"
+                    data-test="cashiers-make-new-why"
+                    >{{ t(makeNewKey(c)) }}</span
+                  ><span
+                    v-if="c.makeNew === 'changed'"
+                    class="block text-xs font-semibold"
+                    data-test="cashiers-changed-do"
+                    >{{ t('cashiers.old.changedDo') }}</span
+                  ></template
+                >
               </td>
               <!-- A revoked one has nothing to do: no empty label on a card. -->
               <td
@@ -313,14 +348,32 @@ async function sendRevoke() {
                 :class="{ 'cell-none': c.revokedAt }"
                 :data-label="t('companies.col.actions')"
               >
-                <Button
-                  v-if="!c.revokedAt"
-                  variant="outline"
-                  size="sm"
-                  data-test="cashiers-revoke"
-                  @click="askRevoke(c)"
-                  >{{ t('cashiers.revoke') }}</Button
-                >
+                <div class="inline-flex flex-wrap gap-2 align-middle">
+                  <Button
+                    v-if="c.makeNew && c.makeNew !== 'changed'"
+                    size="sm"
+                    data-test="cashiers-renew"
+                    @click="askRevoke(c, true)"
+                    >{{ t('credentials.renew') }}</Button
+                  >
+                  <!-- Product/UX: a changed one is revoked first. -->
+                  <Button
+                    v-if="!c.revokedAt"
+                    :variant="c.makeNew === 'changed' ? 'primary' : 'outline'"
+                    size="sm"
+                    data-test="cashiers-revoke"
+                    @click="askRevoke(c)"
+                    >{{ t('cashiers.revoke') }}</Button
+                  >
+                  <Button
+                    v-if="c.makeNew === 'changed'"
+                    variant="outline"
+                    size="sm"
+                    data-test="cashiers-renew"
+                    @click="askRevoke(c, true)"
+                    >{{ t('credentials.renew') }}</Button
+                  >
+                </div>
               </td>
             </tr>
           </tbody>
@@ -446,10 +499,35 @@ async function sendRevoke() {
       @close="revoking = null"
     >
       <template #title>{{
-        revoking ? t('cashiers.revokeTitle', { name: revoking.fullName }) : ''
+        revoking
+          ? t(renewing ? 'credentials.renewTitle' : 'cashiers.revokeTitle', {
+              name: revoking.fullName,
+            })
+          : ''
       }}</template>
       <template #description>
-        <p>{{ t('cashiers.revokeWhat') }}</p>
+        <p>
+          {{
+            t(renewing ? 'cashiers.renewWhat' : 'cashiers.revokeWhat', {
+              name: revoking?.fullName ?? '',
+            })
+          }}
+        </p>
+        <p
+          v-if="renewing && revoking?.makeNew === 'changed'"
+          class="font-semibold"
+          data-test="cashiers-renew-changed"
+        >
+          {{ t('cashiers.renewChanged') }}
+        </p>
+        <!-- Issue 398: a new sign-in can't go on with the old one's session. -->
+        <p
+          v-if="revoking?.openSession"
+          class="font-semibold"
+          data-test="cashiers-open-session"
+        >
+          {{ t('cashiers.openSession', { session: revoking.openSession }) }}
+        </p>
       </template>
       <div class="space-y-1" data-field="revokeReason">
         <Label for="cashiers-revoke-reason">{{
@@ -483,11 +561,11 @@ async function sendRevoke() {
           >{{ t('decide.cancel') }}</Button
         >
         <Button
-          variant="destructive"
+          :variant="renewing ? 'primary' : 'destructive'"
           :loading="revokeSending"
           data-test="cashiers-revoke-send"
           @click="sendRevoke"
-          >{{ t('cashiers.revoke') }}</Button
+          >{{ t(renewing ? 'credentials.renew' : 'cashiers.revoke') }}</Button
         >
       </template>
     </Dialog>

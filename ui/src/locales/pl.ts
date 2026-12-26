@@ -12760,6 +12760,56 @@ export default language({
     'cashiers.revokeTitle': 'Cofnąć login kasjera {name}?',
     'cashiers.revokeWhat':
       'Od następnego kroku kasa go odrzuci. Nie da się tego odwrócić: aby przywrócić kasjera, dodaj go ponownie z nowym loginem.',
+    'cashiers.refused.replaces':
+      'Ten login nie należy już do tego kasjera albo został cofnięty. Nic nie zmieniono. Wczytaj stronę ponownie.',
+    'cashiers.old.title':
+      'Kasjerzy potrzebują nowych loginów',
+    'cashiers.old.text':
+      '{names}. Klucz właściciela nie podpisał ich loginów, najczęściej dlatego, że powstały, zanim Pacioli je podpisywało. Kasa nadal ich wpuszcza.',
+    'cashiers.old.changed':
+      '{names}: login zmieniono w pliku firmy po podpisaniu go kluczem właściciela. Jeśli nie wiesz dlaczego, cofnij go i sprawdź, co nim sprzedano.',
+    'cashiers.old.do':
+      'Utwórz nowy login każdemu kasjerowi, którego znasz, a pozostałe cofnij. Od {day} nowa wersja Pacioli może odrzucać stare. Najlepiej po zamknięciu sklepu, gdy zmiana kasjera jest zamknięta, zatwierdzona i zaksięgowana.',
+    'cashiers.old.open':
+      'Otwórz kasjerów',
+    'cashiers.old.none':
+      'Niepodpisany kluczem właściciela',
+    'cashiers.old.earlierKey':
+      'Podpisany wcześniejszym kluczem właściciela, nie da się już sprawdzić',
+    'cashiers.renewWhat':
+      'Tylko jeśli znasz tę osobę: {name}. Stary login od razu przestaje działać. Nowy jest pokazany raz, aby go przekazać.',
+    'cashiers.openSession':
+      'Zmiana {session} nie jest jeszcze zaksięgowana. Tylko stary login może na niej sprzedawać i ją zamknąć. Niech kasjer najpierw ją zamknie, inaczej trzeba to zrobić za niego.',
+    'openedWith.title':
+      'Sprawdź każdą sprzedaż na tej zmianie',
+    'openedWith.none':
+      'Tę zmianę otwarto loginem, którego klucz właściciela nie podpisał: {name}. To zwykłe przy loginach utworzonych, zanim Pacioli je podpisywało.',
+    'openedWith.earlierKey':
+      'Tę zmianę otwarto loginem podpisanym wcześniejszym kluczem właściciela: {name}. Nie da się go już sprawdzić.',
+    'openedWith.compare':
+      'Porównaj z tym, kto pracował tego dnia.',
+    'openedWith.changed':
+      'Login, którym otwarto tę zmianę, zmieniono w pliku firmy po podpisaniu go kluczem właściciela: {name}.',
+    'openedWith.unknown':
+      'Jako kasjer tej zmiany podany jest {name}, ale w pliku firmy nie ma takiego loginu.',
+    'openedWith.revokedBefore':
+      'Login cofnięto, zanim otwarto nim tę zmianę: {name}.',
+    'openedWith.look':
+      'Zanim zatwierdzisz, porównaj z tym, kto pracował tego dnia. Jeśli nie znasz tych sprzedaży, odrzuć je i powiadom właściciela.',
+    'cashiers.old.home':
+      'Bez podpisu kluczem właściciela: {names}.',
+    'cashiers.old.homeChanged':
+      'Zmieniono w pliku firmy: {names}. Sprawdź to najpierw.',
+    'cashiers.old.homeDay':
+      'Od {day} nowa wersja Pacioli może odrzucać stare loginy.',
+    'cashiers.old.changedDo':
+      'Jeśli nie wiesz dlaczego, cofnij go i sprawdź, co nim sprzedano.',
+    'cashiers.renewChanged':
+      'Ten login zmieniono w pliku firmy po podpisaniu go kluczem właściciela. Utwórz nowy dopiero, gdy wiesz dlaczego. Jeśli nie wiesz, wróć i cofnij go.',
+    'openedWith.above':
+      'Sprawdź sprzedaże, zanim podejmiesz decyzję.',
+    'cashiers.old.changedRow':
+      'Zmieniony w pliku firmy po podpisaniu kluczem właściciela',
     'cashiers.revoked': 'Login kasjera {name} jest cofnięty.',
     'cashiers.added': 'Dodano: {name}.',
     'cashiers.reasonRequired': 'Podaj powód.',

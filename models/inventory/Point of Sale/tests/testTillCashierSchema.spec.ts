@@ -106,8 +106,11 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
         'revokedAt',
         'revokedBy',
         'revokeReason',
+        // Issue 398: the owner's signature on the row.
+        'keyId',
+        'signature',
       ],
-      'TillCashier: id, full name, the digest, made, revoked'
+      'TillCashier: id, full name, the digest, made, revoked, signed'
     );
     t.deepEqual(
       cashier.fields

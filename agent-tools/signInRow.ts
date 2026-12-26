@@ -33,33 +33,51 @@ export const signInRows = async (fyo: Fyo, id?: string) =>
     order: 'asc',
   })) as SignInRow[];
 
-/** Over the values as stored, what is empty left out. */
-export function signatureOf(token: string, row: SignInRow): string {
-  const signed: Record<string, unknown> = { v: 'sign-in-1' };
-  for (const f of SIGNED_FIELDS) signed[f] = row[f] ?? undefined;
+/**
+ * The owner's signature on a stored row, over the values as stored, what is
+ * empty left out. `v` says what kind of row it is, so that the signature of
+ * one kind (a cashier's, cashierRow.ts) never fits another.
+ */
+export function rowSignature(
+  token: string,
+  v: string,
+  fields: readonly string[],
+  row: Record<string, unknown>
+): string {
+  const signed: Record<string, unknown> = { v };
+  for (const f of fields) signed[f] = row[f] ?? undefined;
   return createHmac('sha256', token).update(canonical(signed)).digest('hex');
 }
 
-/** Whether today's key signed this row as it is now. */
-export function signInVerifies(token: string, row: SignInRow): boolean {
-  const { signature } = row;
+/** Whether `signature`, as a row has it, is the one `expected`. */
+export function sameSignature(expected: string, signature: unknown): boolean {
   if (typeof signature !== 'string' || !/^[0-9a-f]{64}$/.test(signature))
     return false;
   return timingSafeEqual(
-    Buffer.from(signatureOf(token, row), 'hex'),
+    Buffer.from(expected, 'hex'),
     Buffer.from(signature, 'hex')
   );
 }
 
+export const signatureOf = (token: string, row: SignInRow): string =>
+  rowSignature(token, 'sign-in-1', SIGNED_FIELDS, row);
+
+/** Whether today's key signed this row as it is now. */
+export const signInVerifies = (token: string, row: SignInRow): boolean =>
+  sameSignature(signatureOf(token, row), row.signature);
+
 const REVOKE = 'credential_revoke';
 /**
  * When each sign-in was revoked, as the owner's acts say it, whatever its row
- * says. A made-up act can end a sign-in, but never bring one back.
+ * says. A made-up act can end a sign-in, but never bring one back. The first
+ * one counts, so a later one can't move the time.
  */
 export async function recordedRevokes(fyo: Fyo): Promise<Map<string, string>> {
   const acts = (await fyo.db.getAllRaw('ApproverAction', {
     fields: ['detail', 'created'],
     filters: { action: REVOKE },
+    orderBy: 'created',
+    order: 'asc',
   })) as { detail: unknown; created: unknown }[];
   const out = new Map<string, string>();
   for (const { detail, created } of acts) {

@@ -2323,6 +2323,24 @@ export interface CostsNothingRow {
   posted: boolean;
 }
 
+/**
+ * Issue 398: what the approver of a till session that waits should know about
+ * the cashier's sign-in it was opened with. Nothing is said for a signed one
+ * either: a session made up in the file can name a real cashier.
+ */
+export interface SessionSignIn {
+  cashier: string;
+  fullName: string | null;
+  /**
+   * - `none`: the owner's key never signed it (made before Pacioli did that);
+   * - `earlierKey`: it names an earlier owner's key: can't be checked any more;
+   * - `changed`: changed in the file after today's key signed it;
+   * - `unknown`: there is no such sign-in in the file;
+   * - `revokedBefore`: it was revoked before the session was opened.
+   */
+  why: 'none' | 'earlierKey' | 'changed' | 'unknown' | 'revokedBefore';
+}
+
 export interface BatchView extends RulesView {
   id: string;
   kind: 'batch';
@@ -2352,6 +2370,11 @@ export interface BatchView extends RulesView {
   alsoMadeBy?: string;
   /** Issue 199: the approver who counted and closed a cashier's session. */
   countedBy?: string;
+  /**
+   * Issue 398: a till session's batch that waits, when there is something to
+   * say about the cashier's sign-in it was opened with. A note, no lock.
+   */
+  openedWith?: SessionSignIn;
   /**
    * Issue 199: a till session's batch one of its makers approved, with a
    * second approver required since: posting refuses it, and the session can be

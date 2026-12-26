@@ -30191,6 +30191,7 @@ test('ui r75 (#65 P1): the cashier sign-in refusals in words, pinned to the serv
       'cashier_fields',
       'cashier_id',
       'cashier_not_found',
+      'cashier_replaces',
       'cashier_revoked',
       'cashier_token_invalid',
     ],

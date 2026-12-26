@@ -7,6 +7,8 @@
  * agent-tools error codes), so a new code fails a test, not a page.
  * No Vue, no DOM.
  */
+import type { SessionSignIn } from './view';
+
 /** #65: one cashier, as GET /api/till/cashiers lists it (never a digest). */
 export interface Cashier {
   id: string;
@@ -16,7 +18,30 @@ export interface Cashier {
   revokedAt: string | null;
   revokedBy: string | null;
   revokeReason: string | null;
+  /**
+   * Issue 398: the owner's key hasn't signed this live sign-in as it is now
+   * (`changed`: it did, and the row was changed since). Absent when it has.
+   */
+  makeNew?: 'none' | 'earlierKey' | 'changed';
+  /** Their till session that isn't posted yet. */
+  openSession?: string;
 }
+
+/** GET /api/till/cashiers; before `oldUntil` no version refuses an old one. */
+export interface OldCashiers {
+  cashiers: Cashier[];
+  oldUntil: string;
+}
+/** Issue 398: the live cashiers whom the owner should make a new sign-in. */
+export const toMakeNew = (all: Cashier[]) => all.filter((c) => c.makeNew);
+
+/** Issue 398: an old sign-in is usual on a session; the others aren't. */
+export const isUsualSignIn = ({ why }: SessionSignIn) =>
+  why === 'none' || why === 'earlierKey';
+export const openedWithWords = (
+  { why, fullName, cashier }: SessionSignIn,
+  t: (key: string, params?: Record<string, string>) => string
+) => t(`openedWith.${why}`, { name: fullName ?? cashier });
 
 /** A cashier's own sign-in token (the server's form): no name asked. */
 export const isCashierToken = (token: string) =>
@@ -41,6 +66,7 @@ export const CASHIER_REFUSALS: Record<string, string> = {
   CASHIER_TOKEN_INVALID: 'cashiers.refused.tokenInvalid',
   CASHIER_NOT_ALLOWED: 'cashiers.refused.notAllowed',
   cashier_fields: 'cashiers.refused.fields',
+  cashier_replaces: 'cashiers.refused.replaces',
   approver_fields: 'cashiers.refused.approverFields',
   cashier_not_found: 'cashiers.refused.notFound',
   cashier_revoked: 'cashiers.refused.revoked',

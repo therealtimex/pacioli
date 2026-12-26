@@ -121,6 +121,8 @@ interface Setup {
   hangFrom?: string[];
   /** Issue 365: the people whose sign-in the owner's key hasn't signed. */
   unsigned?: string[];
+  /** Issue 398: cashiers to make a new sign-in. */
+  oldCashiers?: string[];
   /** Task ac1: the oldest waiting request, as the inbox answers it. */
   oldest?: Record<string, unknown>;
 }
@@ -286,6 +288,15 @@ async function home(o: Setup = {}) {
           fullName,
           doesNotCount: 'unverified',
         })),
+      })),
+    cashiers: () =>
+      answer('cashiers', () => ({
+        cashiers: (o.oldCashiers ?? []).map((fullName, i) => ({
+          id: `CSH-0000000${i + 1}`,
+          fullName,
+          makeNew: 'none',
+        })),
+        oldUntil: '2027-01-15',
       })),
     companies: () =>
       answer('companies', () => ({
@@ -688,6 +699,33 @@ test('365: sign-ins that don’t count: under Needs you, never beside "Nothing n
   });
   t.notOk(named.page.one('sign-ins-unverified'), 'for the owner only');
   t.notOk(named.reads.credentials, 'and nobody else asks');
+  named.page.unmount();
+  t.end();
+});
+
+test('398: cashiers to make a new sign-in: under Needs you, for the owner only', async (t) => {
+  const nothing: Setup = {
+    lockDate: dayBefore(monthsBefore(TODAY, 0)),
+    refuse: ['overdue'],
+  };
+  const h = await home({ ...nothing, oldCashiers: ['Sample Cat'] });
+  t.ok(h.inside('needs-you', 'cashiers-old'), 'in Needs you');
+  t.notOk(h.page.one('sign-ins-unverified'), 'the approvers are fine');
+  t.notOk(h.page.one('needs-you-none'), 'and nothing says all is done');
+  t.equal(
+    h.hrefIn(h.page.one('cashiers-old')!, 'cashiers-open'),
+    '/till/cashiers'
+  );
+  h.page.unmount();
+  const failed = await home({ ...nothing, refuse: [], fail: ['cashiers'] });
+  t.notOk(failed.page.one('needs-you-none'), 'not known: nothing says so');
+  failed.page.unmount();
+  const named = await home({
+    oldCashiers: ['Sample Cat'],
+    credential: 'APC-0009',
+  });
+  t.notOk(named.page.one('cashiers-old'), 'for the owner only');
+  t.notOk(named.reads.cashiers, 'and nobody else asks');
   named.page.unmount();
   t.end();
 });

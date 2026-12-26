@@ -581,7 +581,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'GET', 'api/session'),
     /** #65: the company's cashiers (its approver only), never a digest. */
     cashiers: (token: string) =>
-      call<{ cashiers: import('./cashiers').Cashier[] }>(
+      call<import('./cashiers').OldCashiers>(
         token,
         'GET',
         'api/till/cashiers'
@@ -591,7 +591,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
      * The company's first live cashier adds agentTokenNowRequired and its
      * note (a sentence from the server).
      */
-    newCashier: (token: string, body: OwnerActBody & { fullName: string }) =>
+    newCashier: (token: string, body: OwnerActBody & { fullName: string; replaces?: string }) =>
       call<{
         cashier: import('./cashiers').Cashier;
         token: string;

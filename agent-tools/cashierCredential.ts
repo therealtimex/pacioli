@@ -13,10 +13,13 @@
  * Fyo, so a reopened file is read again) and kept current by the routes
  * that make and revoke them (`noteCashier`). A lookup compares the digest
  * with every cashier of the file (timingSafeEqual), whichever matches.
+ *
+ * Issue 398: a revoke that the owner's acts record counts, whatever the row
+ * says. A change to the file is seen when the file is opened again.
  */
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
-import { ModelNameEnum } from 'models/types';
+import { cashierRows, recordedCashierRevokes } from './cashierRow';
 
 export const CASHIER_TOKEN_PREFIX = 'pacioli-cashier-';
 
@@ -60,15 +63,17 @@ export function loadCashiers(fyo: Fyo): Promise<void> {
   let p = loading.get(fyo);
   if (!p) {
     p = (async () => {
-      const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
-        fields: ['name', 'fullName', 'tokenDigest', 'revokedAt'],
-      })) as {
-        name: unknown;
-        fullName: unknown;
-        tokenDigest: unknown;
-        revokedAt: unknown;
-      }[];
-      loaded.set(fyo, rows.map(entryOf));
+      const revokes = await recordedCashierRevokes(fyo);
+      const rows = await cashierRows(fyo);
+      loaded.set(
+        fyo,
+        rows.map((r) =>
+          entryOf({
+            ...r,
+            revokedAt: r.revokedAt || revokes.has(String(r.name)),
+          })
+        )
+      );
     })().finally(() => loading.delete(fyo));
     loading.set(fyo, p);
   }

@@ -29,6 +29,7 @@ import type {
   ApprovalView,
   BatchView,
   RejectedBeforeView,
+  SessionSignIn,
 } from '../../../agent-tools/viewTypes';
 import type { WontPost } from './statusShown';
 export type { ApprovalView, RejectedBeforeView };
@@ -501,6 +502,7 @@ export type {
   PaymentMoney,
   PaymentSettleView as PaymentSettle,
   ReplacementView as Replacement,
+  SessionSignIn,
 } from '../../../agent-tools/viewTypes';
 
 /**
@@ -629,6 +631,8 @@ export interface Batch extends RulesView {
   alsoMadeBy?: string;
   /** Issue 199: the approver who counted and closed a cashier's session. */
   countedBy?: string;
+  /** Issue 398: about the cashier's sign-in the session was opened with. */
+  openedWith?: SessionSignIn;
   /**
    * Issue 199: a till batch one of its makers approved, with a second approver
    * required since: it posts nothing, and its session asks again.

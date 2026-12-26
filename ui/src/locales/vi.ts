@@ -11912,6 +11912,56 @@ export default language({
     'cashiers.revokeTitle': 'Thu hồi mã đăng nhập của {name}?',
     'cashiers.revokeWhat':
       'Từ thao tác tiếp theo, quầy sẽ từ chối mã này. Không thể hoàn tác: muốn cho họ quay lại, hãy thêm lại với mã mới.',
+    'cashiers.refused.replaces':
+      'Mã đó không còn là của thu ngân này, hoặc đã bị thu hồi. Chưa có gì thay đổi. Hãy tải lại trang.',
+    'cashiers.old.title':
+      'Thu ngân cần mã đăng nhập mới',
+    'cashiers.old.text':
+      '{names}. Khóa của chủ sở hữu chưa ký mã đăng nhập của họ, thường là vì mã được tạo trước khi Pacioli ký các mã này. Họ vẫn dùng được quầy.',
+    'cashiers.old.changed':
+      '{names}: mã đăng nhập đã bị thay đổi trong tệp công ty sau khi khóa của chủ sở hữu ký. Nếu bạn không biết vì sao, hãy thu hồi mã và xem lại những gì đã bán bằng mã đó.',
+    'cashiers.old.do':
+      'Hãy tạo mã mới cho từng thu ngân bạn biết, và thu hồi các mã còn lại. Từ {day}, một phiên bản Pacioli mới có thể từ chối mã cũ. Tốt nhất là làm sau giờ đóng cửa, khi ca của thu ngân đã đóng, được duyệt và ghi sổ.',
+    'cashiers.old.open':
+      'Mở thu ngân',
+    'cashiers.old.none':
+      'Chưa được khóa của chủ sở hữu ký',
+    'cashiers.old.earlierKey':
+      'Được ký bằng khóa cũ của chủ sở hữu, không còn kiểm tra được',
+    'cashiers.renewWhat':
+      'Chỉ khi bạn biết {name}. Mã cũ hết hiệu lực ngay. Mã mới chỉ hiện một lần để bạn trao cho người đó.',
+    'cashiers.openSession':
+      'Ca {session} chưa được ghi sổ. Chỉ mã cũ mới bán hàng và đóng được ca này. Hãy để thu ngân đóng ca trước, nếu không bạn phải đóng thay họ.',
+    'openedWith.title':
+      'Hãy xem từng giao dịch bán trong ca này',
+    'openedWith.none':
+      '{name} đã mở ca này bằng một mã đăng nhập mà khóa của chủ sở hữu chưa ký. Điều này là bình thường với mã được tạo trước khi Pacioli ký các mã này.',
+    'openedWith.earlierKey':
+      '{name} đã mở ca này bằng một mã đăng nhập được ký bằng khóa cũ của chủ sở hữu, không còn kiểm tra được.',
+    'openedWith.compare':
+      'Hãy đối chiếu với người đã làm việc hôm đó.',
+    'openedWith.changed':
+      'Mã đăng nhập của {name}, dùng để mở ca này, đã bị thay đổi trong tệp công ty sau khi khóa của chủ sở hữu ký.',
+    'openedWith.unknown':
+      'Ca này ghi thu ngân là {name}, nhưng tệp công ty không có mã đăng nhập đó.',
+    'openedWith.revokedBefore':
+      'Mã đăng nhập của {name} đã bị thu hồi trước khi ca này được mở bằng mã đó.',
+    'openedWith.look':
+      'Hãy đối chiếu với người đã làm việc hôm đó trước khi duyệt. Nếu bạn không biết các giao dịch này, hãy từ chối và báo cho chủ sở hữu.',
+    'cashiers.old.home':
+      'Chưa được khóa của chủ sở hữu ký: {names}.',
+    'cashiers.old.homeChanged':
+      'Đã bị thay đổi trong tệp công ty: {names}. Hãy xem mục này trước.',
+    'cashiers.old.homeDay':
+      'Từ {day}, một phiên bản Pacioli mới có thể từ chối mã cũ.',
+    'cashiers.old.changedDo':
+      'Nếu bạn không biết vì sao, hãy thu hồi mã và kiểm tra những gì đã bán bằng mã đó.',
+    'cashiers.renewChanged':
+      'Mã đăng nhập này đã bị thay đổi trong tệp công ty sau khi khóa của chủ sở hữu ký. Chỉ tạo mã mới khi bạn đã biết vì sao. Nếu không, hãy quay lại và thu hồi mã.',
+    'openedWith.above':
+      'Hãy kiểm tra các giao dịch bán trước khi quyết định.',
+    'cashiers.old.changedRow':
+      'Đã bị thay đổi trong tệp công ty sau khi khóa của chủ sở hữu ký',
     'cashiers.revoked': 'Đã thu hồi mã đăng nhập của {name}.',
     'cashiers.added': 'Đã thêm {name}.',
     'cashiers.reasonRequired': 'Hãy ghi lý do.',

@@ -29,7 +29,7 @@ export const listTillSessionsTool: ReadTool = {
   name: 'list_till_sessions',
   kind: 'read',
   description:
-    "#21: the till sessions, newest first: till, cashier, status (open, closingRequested, approved, posted, rejected, closed: nothing to post), opened and closed, the count of sales kept (returns and discarded ones apart), their total, the session's batch, and whether the ledger ties (once posted). Read-only: agents don't sell, open or close a till.",
+    "#21: the till sessions, newest first: till, cashier, status (open, closingRequested, approved, posted, rejected, closed: nothing to post), opened and closed, the count of sales kept (returns and discarded ones apart), their total, the session's batch, and whether the ledger ties (once posted). `openedWith` (issue 398, only while a cashier's session isn't posted): what is worth knowing about the sign-in it was opened with, `why`: none or earlierKey (made before the owner's key signed it, or signed with an earlier key: usual for an old sign-in), changed, unknown or revokedBefore (the approver should look at every sale). Tell the approver as a note; it doesn't mean the sales are wrong, so advise neither yes nor no because of it. Read-only: agents don't sell, open or close a till.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return tillSessionsView(ctx.fyo, input);

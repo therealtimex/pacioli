@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { openedWithOf } from './cashierSignIns';
 import { inOneRequest } from 'models/requestReads';
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
@@ -2615,6 +2616,10 @@ export async function describeBatch(
     draftedBy: batch.draftedBy,
     ...(batch.till?.alsoMadeBy ? { alsoMadeBy: batch.till.alsoMadeBy } : {}),
     ...(batch.till?.countedBy ? { countedBy: batch.till.countedBy } : {}),
+    // Issue 398: only while it waits, and never signed.
+    ...(batch.till && batch.status === 'pending'
+      ? await openedWithOf(fyo, batch.till.session)
+      : {}),
     draftedFor: batch.draftedFor,
     // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
     draftedForName: await credentialNameOf(fyo, batch.draftedFor),

@@ -17,6 +17,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { keyIdFor, requireApproverToken } from './approvals';
+import { cashierRows, cashierSignatureOf } from './cashierRow';
 import { AgentToolError } from './errors';
 import { signInRows, signatureOf } from './signInRow';
 
@@ -26,25 +27,48 @@ import { signInRows, signatureOf } from './signInRow';
  * lets nobody in.
  */
 export async function signSignIn(fyo: Fyo, id: string): Promise<void> {
-  let token: string;
+  const key = ownerKey(fyo);
+  if (!key) return;
+  const [row] = await signInRows(fyo, id);
+  await store(fyo, ModelNameEnum.ApproverCredential, id, {
+    keyId: key.id,
+    signature: signatureOf(key.token, { ...row, keyId: key.id }),
+  });
+}
+
+/** Issue 398: the same for a cashier's sign-in (a TillCashier row). */
+export async function signCashier(fyo: Fyo, id: string): Promise<void> {
+  const key = ownerKey(fyo);
+  if (!key) return;
+  const [row] = await cashierRows(fyo, id);
+  await store(fyo, ModelNameEnum.TillCashier, id, {
+    keyId: key.id,
+    signature: cashierSignatureOf(key.token, { ...row, keyId: key.id }),
+  });
+}
+
+/** Today's approver key of this company and its id; null when none is set. */
+export function ownerKey(fyo: Fyo): { token: string; id: string } | null {
   try {
-    token = requireApproverToken(fyo);
+    const token = requireApproverToken(fyo);
+    return { token, id: keyIdFor(token) };
   } catch (error) {
     if (
       error instanceof AgentToolError &&
       error.code === 'APPROVER_SURFACE_DISABLED'
     )
-      return;
+      return null;
     throw error;
   }
-  const [row] = await signInRows(fyo, id);
-  const keyId = keyIdFor(token);
-  const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
-    skipDocumentCache: true,
-  });
-  await doc.setMultiple({
-    keyId,
-    signature: signatureOf(token, { ...row, keyId }),
-  });
+}
+
+async function store(
+  fyo: Fyo,
+  schemaName: string,
+  id: string,
+  signed: { keyId: string; signature: string }
+): Promise<void> {
+  const doc = await fyo.doc.getDoc(schemaName, id, { skipDocumentCache: true });
+  await doc.setMultiple(signed);
   await doc.sync();
 }

@@ -12,6 +12,7 @@
  * - `till-return-source` (an earlier sale's returnable lines).
  * Amounts are decimal strings at the currency's minor unit.
  */
+import { openedWithOf } from '../cashierSignIns';
 import { cashOutEntryState } from './cashOutEntry';
 import { isSingaporeCompany } from 'regional/sg';
 import { Fyo } from 'fyo';
@@ -425,6 +426,10 @@ export async function tillSessionsView(
       cashier: s.cashier as string,
       // #65 P2: the cashier's sign-in that opened it (null: owner-run).
       cashierLogin: (s.cashierLogin as string) || null,
+      // Issue 398: for who approves; a cashier's own list leaves it out.
+      ...(query.cashierLogin
+        ? {}
+        : await openedWithOf(fyo, String(s.name), s)),
       status: s.status as string,
       openedAt: iso(s.openedAt),
       closedAt: iso(s.closedAt),

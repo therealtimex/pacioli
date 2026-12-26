@@ -24,7 +24,13 @@ import {
   noteCashier,
 } from '../agent-tools/cashierCredential';
 import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
-import { recordApproverAction } from '../agent-tools/selfApproval';
+import { recordedCashierRevokes } from '../agent-tools/cashierRow';
+import { CashierState, cashierStates } from '../agent-tools/cashierSignIns';
+import {
+  recordApproverAction,
+  samePrincipal,
+} from '../agent-tools/selfApproval';
+import { signCashier } from '../agent-tools/signInSignature';
 import { companies } from './companies';
 import { HttpError } from './http';
 
@@ -42,33 +48,24 @@ export interface CashierRow {
   revokedAt: string | null;
   revokedBy: string | null;
   revokeReason: string | null;
+  /**
+   * Issue 398: why this live sign-in should be made new: the owner's key
+   * hasn't signed it as it is. It still opens the till in this version.
+   */
+  makeNew?: Exclude<CashierState['signing'], 'signed'>;
+  /** Their till session that isn't posted yet: it stays with this sign-in. */
+  openSession?: string;
 }
-
-const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 
 /** The company's cashiers, oldest first: never a digest. */
 export async function listCashiers(fyo: Fyo): Promise<CashierRow[]> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
-    fields: [
-      'name',
-      'fullName',
-      'madeAt',
-      'madeBy',
-      'revokedAt',
-      'revokedBy',
-      'revokeReason',
-    ],
-    orderBy: 'madeAt',
-    order: 'asc',
-  })) as Record<string, unknown>[];
-  return rows.map((r) => ({
-    id: String(r.name),
-    fullName: String(r.fullName ?? ''),
-    madeAt: iso(r.madeAt),
-    madeBy: (r.madeBy as string) ?? null,
-    revokedAt: iso(r.revokedAt),
-    revokedBy: (r.revokedBy as string) ?? null,
-    revokeReason: (r.revokeReason as string) ?? null,
+  const states = await cashierStates(fyo);
+  return states.map(({ signing, openSession, ...row }) => ({
+    ...row,
+    ...(!row.revokedAt && signing && signing !== 'signed'
+      ? { makeNew: signing }
+      : {}),
+    ...(!row.revokedAt && openSession ? { openSession } : {}),
   }));
 }
 
@@ -107,7 +104,9 @@ export const AGENT_TOKEN_NOTE =
 export async function makeCashier(
   fyo: Fyo,
   fullName: string,
-  who: ApproverAct
+  who: ApproverAct,
+  /** Issue 398: this person's sign-in that ends with it, in one go. */
+  replaces?: unknown
 ): Promise<{
   cashier: CashierRow;
   token: string;
@@ -128,7 +127,10 @@ export async function makeCashier(
   const tokenDigest = cashierDigestHex(token);
   const id = await freshId(fyo);
   const madeAt = new Date();
-  await withDbTransaction(fyo, async () => {
+  const old =
+    replaces === undefined ? null : await toReplace(fyo, replaces, fullName);
+  const write = async () => {
+    if (old) await writeRevoke(fyo, old.id, who, madeAt);
     await fyo.doc
       .getNewDoc(ModelNameEnum.TillCashier, {
         name: id,
@@ -138,14 +140,19 @@ export async function makeCashier(
         madeBy: who.approverId,
       })
       .sync();
+    await signCashier(fyo, id);
     await recordApproverAction(fyo, {
       action: 'cashier_create',
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { cashier: id, fullName },
+      detail: { cashier: id, fullName, ...(old ? { replaces: old.id } : {}) },
     });
-  });
+  };
+  // For a moment both are refused: the new one is known only once it is
+  // written.
+  if (old) await refusedWhile(fyo, old, () => withDbTransaction(fyo, write));
+  else await withDbTransaction(fyo, write);
   noteCashier(fyo, { id, fullName, tokenDigest, revoked: false });
   return {
     cashier: {
@@ -179,40 +186,96 @@ export async function revokeCashier(
   const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, id, {
     skipDocumentCache: true,
   });
-  if (doc.revokedAt)
+  if (doc.revokedAt || (await recordedCashierRevokes(fyo)).has(id))
     throw new HttpError(
       409,
       'cashier_revoked',
       `Cashier ${id} was revoked already; a revocation is never undone`
     );
-  // agent-dev r117 note 1: refused in memory first, so no request between
-  // the write and the note gets through; restored if the write fails.
   const entry = {
     id,
     fullName: String(doc.fullName ?? ''),
     tokenDigest: String(doc.tokenDigest ?? ''),
   };
-  noteCashier(fyo, { ...entry, revoked: true });
-  try {
-    await withDbTransaction(fyo, async () => {
-      await doc.setMultiple({
-        revokedAt: new Date(),
-        revokedBy: who.approverId,
-        revokeReason: who.reason,
-      });
-      await doc.sync();
-      await recordApproverAction(fyo, {
-        action: 'cashier_revoke',
-        approverId: who.approverId,
-        approverKind: who.approverKind,
-        reason: who.reason,
-        detail: { cashier: id, fullName: doc.fullName },
-      });
-    });
-  } catch (e) {
-    noteCashier(fyo, { ...entry, revoked: false });
-    throw e;
-  }
+  await refusedWhile(fyo, entry, () =>
+    withDbTransaction(fyo, () => writeRevoke(fyo, id, who, new Date()))
+  );
   const [row] = (await listCashiers(fyo)).filter((c) => c.id === id);
   return row;
+}
+
+interface LiveCashier {
+  id: string;
+  fullName: string;
+  tokenDigest: string;
+}
+
+/**
+ * agent-dev r117 note 1: refused in memory first, so no request between the
+ * write and the note gets through; restored if the write fails.
+ */
+async function refusedWhile(
+  fyo: Fyo,
+  cashier: LiveCashier,
+  write: () => Promise<void>
+): Promise<void> {
+  noteCashier(fyo, { ...cashier, revoked: true });
+  try {
+    await write();
+  } catch (e) {
+    noteCashier(fyo, { ...cashier, revoked: false });
+    throw e;
+  }
+}
+
+/** The revoke and its record, signed as the row is then (issue 398). */
+async function writeRevoke(
+  fyo: Fyo,
+  id: string,
+  who: ApproverAct,
+  revokedAt: Date
+): Promise<void> {
+  const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, id, {
+    skipDocumentCache: true,
+  });
+  await doc.setMultiple({
+    revokedAt,
+    revokedBy: who.approverId,
+    revokeReason: who.reason,
+  });
+  await doc.sync();
+  await signCashier(fyo, id);
+  await recordApproverAction(fyo, {
+    action: 'cashier_revoke',
+    approverId: who.approverId,
+    approverKind: who.approverKind,
+    reason: who.reason,
+    detail: { cashier: id, fullName: doc.fullName },
+  });
+}
+
+/** The live sign-in that a new one replaces: the same person's. */
+async function toReplace(
+  fyo: Fyo,
+  id: unknown,
+  fullName: string
+): Promise<LiveCashier> {
+  const old = (await cashierStates(fyo)).find((c) => c.id === id);
+  if (old && !old.revokedAt && samePrincipal(old.fullName, fullName)) {
+    const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, old.id, {
+      skipDocumentCache: true,
+    });
+    return {
+      id: old.id,
+      fullName: old.fullName,
+      tokenDigest: String(doc.tokenDigest ?? ''),
+    };
+  }
+  throw new HttpError(
+    400,
+    'cashier_replaces',
+    `replaces: ${String(
+      id
+    )} isn't a sign-in of ${fullName}'s that is still there. Nothing was changed.`
+  );
 }

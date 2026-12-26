@@ -157,6 +157,8 @@ import {
   warningsOf,
 } from '../lib/fixedAssetWarnings';
 import Notice from '../components/ui/Notice.vue';
+import OpenedWithNotice from '../components/OpenedWithNotice.vue';
+import { isUsualSignIn, openedWithWords } from '../lib/cashiers';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 
@@ -1297,6 +1299,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               >
               {{ batch.requestReason }}
             </p>
+            <!-- Issue 398: the cashier's sign-in it was opened with. -->
+            <OpenedWithNotice
+              v-if="batch.openedWith"
+              :opened-with="batch.openedWith"
+            />
           </Card>
           <!-- Issue 325: a till's sales at the prices their customers paid. -->
           <TillPricesNotice
@@ -2167,6 +2174,21 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :view="batch"
               :decided="!!batch.decision"
               :said-above="heldAbove"
+            />
+            <!-- Issue 398 (Product/UX): the notice is far from here. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.openedWith &&
+                !isUsualSignIn(batch.openedWith)
+              "
+              :title="t('openedWith.title')"
+              :text="`${openedWithWords(batch.openedWith, t)} ${t(
+                'openedWith.above'
+              )}`"
+              target="opened-with-heading"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

@@ -40,6 +40,7 @@ import { pack } from '../locales';
 import { bankAccountInUse } from '../lib/views';
 import type { AgentActionsView, BankView, CompanyView } from '../lib/views';
 import { unverifiedOf, type Credential } from '../lib/credentials';
+import { toMakeNew, type OldCashiers } from '../lib/cashiers';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { plain } from '../lib/ownerWords';
 import {
@@ -87,6 +88,7 @@ import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
 import PostedAsCopyNotice from '../components/PostedAsCopyNotice.vue';
+import CashiersNotice from '../components/CashiersNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -165,7 +167,7 @@ const reads = reactive({
   household: blank<HouseholdView>(),
   microSize: blank<MicroSize | null>(),
   payByBank: blank<PayByBank | null>(),
-  signIns: blank<Credential[]>(),
+  signIns: blank<{ people: Credential[]; till: OldCashiers } | null>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
@@ -338,9 +340,17 @@ function readSignIns() {
     reads.signIns.data = null;
     return Promise.resolve();
   }
-  return readInto(reads.signIns, async () =>
-    unverifiedOf((await api.credentials(token())).credentials)
-  );
+  return readInto(reads.signIns, async () => {
+    // Issue 398: and cashiers whose sign-in the owner should make new.
+    const [people, till] = await Promise.all([
+      api.credentials(token()),
+      api.cashiers(token()),
+    ]);
+    return {
+      people: unverifiedOf(people.credentials),
+      till: { ...till, cashiers: toMakeNew(till.cashiers) },
+    };
+  });
 }
 
 // #68: the agent's refused calls (S1-1): one alert per open scope, the
@@ -1114,8 +1124,13 @@ onMounted(() => {
         @dismiss="dismissWithdrawn"
       />
       <SignInsNotice
-        v-if="needsState !== 'ready' && reads.signIns.data?.length"
-        :credentials="reads.signIns.data"
+        v-if="needsState !== 'ready' && reads.signIns.data?.people.length"
+        :credentials="reads.signIns.data.people"
+        home
+      />
+      <CashiersNotice
+        v-if="needsState !== 'ready' && reads.signIns.data?.till.cashiers.length"
+        v-bind="reads.signIns.data.till"
         home
       />
       <StateBlock
@@ -1136,8 +1151,14 @@ onMounted(() => {
             />
             <!-- Issue 365: people whose sign-in doesn't count any more. -->
             <SignInsNotice
-              v-if="reads.signIns.data?.length"
-              :credentials="reads.signIns.data"
+              v-if="reads.signIns.data?.people.length"
+              :credentials="reads.signIns.data.people"
+              home
+            />
+            <!-- Issue 398: cashiers to make a new sign-in in time. -->
+            <CashiersNotice
+              v-if="reads.signIns.data?.till.cashiers.length"
+              v-bind="reads.signIns.data.till"
               home
             />
             <!-- Issue 363 (Product/UX): an older company file was put back:

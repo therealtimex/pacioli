@@ -57,6 +57,20 @@
       "label": "Revoke Reason",
       "fieldtype": "Text",
       "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Key Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "keywordFields": ["name", "fullName"]

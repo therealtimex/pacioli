@@ -13,7 +13,9 @@ import { ModelNameEnum } from 'models/types';
  * never undone, moved or reworded (a cashier who needs a sign-in again gets
  * a new one). A cashier is never deleted: sessions name it. Its id is
  * `CSH-` + 8 lower-case hex characters, made by the server. Only `fullName`
- * may change (a typo); sessions keep their own `cashier` text.
+ * may change (a typo); sessions keep their own `cashier` text. Issue 398: the
+ * owner's key signs the row (`keyId`, `signature`), the name too, so whatever
+ * changes it signs it again (agent-tools/cashierRow.ts).
  *
  * `madeAt`/`madeBy`, not `createdAt`/`createdBy`: those are base meta
  * fields, and a schema field of the same name breaks the table.
@@ -29,6 +31,8 @@ export class TillCashier extends Doc {
   revokedAt?: Date | null;
   revokedBy?: string | null;
   revokeReason?: string | null;
+  keyId?: string | null;
+  signature?: string | null;
 
   async beforeSync(): Promise<void> {
     await super.beforeSync();

@@ -12163,6 +12163,56 @@ export default language({
     'cashiers.revokeTitle': 'Revoke {name}’s sign-in?',
     'cashiers.revokeWhat':
       'From their next step the till refuses it. This can’t be undone: to let them back, add them again with a new sign-in.',
+    'cashiers.refused.replaces':
+      'That sign-in isn’t this cashier’s any more, or it was revoked. Nothing was changed. Load the page again.',
+    'cashiers.old.title':
+      'Cashiers need a new sign-in',
+    'cashiers.old.text':
+      '{names}. The owner’s key hasn’t signed their sign-in, most often because it was made before Pacioli signed them. They can still use the till.',
+    'cashiers.old.changed':
+      '{names}: the sign-in was changed in the company file after the owner’s key signed it. If you don’t know why, revoke it, and look at what was sold with it.',
+    'cashiers.old.do':
+      'Make each cashier you know a new one, and revoke the others. From {day} on, a new version of Pacioli may refuse old ones. Best after closing time, once the cashier’s session is closed, approved and posted.',
+    'cashiers.old.open':
+      'Open cashiers',
+    'cashiers.old.none':
+      'Not signed by the owner’s key',
+    'cashiers.old.earlierKey':
+      'Signed with an earlier owner’s key, which can’t be checked any more',
+    'cashiers.renewWhat':
+      'Only if you know {name}. The old sign-in ends at once. The new one is shown once, for you to hand over.',
+    'cashiers.openSession':
+      'Session {session} isn’t posted yet. Only the old sign-in can sell in it and close it. Let the cashier close it first, or you have to close it for them.',
+    'openedWith.title':
+      'Look at every sale in this session',
+    'openedWith.none':
+      '{name} opened this session with a sign-in that the owner’s key hasn’t signed. That is usual for one made before Pacioli signed them.',
+    'openedWith.earlierKey':
+      '{name} opened this session with a sign-in signed with an earlier owner’s key, which can’t be checked any more.',
+    'openedWith.compare':
+      'Compare with who worked that day.',
+    'openedWith.changed':
+      '{name}’s sign-in, which opened this session, was changed in the company file after the owner’s key signed it.',
+    'openedWith.unknown':
+      'This session names {name} as its cashier, but the company file has no such sign-in.',
+    'openedWith.revokedBefore':
+      '{name}’s sign-in was revoked before this session was opened with it.',
+    'openedWith.look':
+      'Compare with who worked that day before you approve. If you don’t know the sales, reject it and tell the owner.',
+    'cashiers.old.home':
+      'Not signed by the owner’s key: {names}.',
+    'cashiers.old.homeChanged':
+      'Changed in the company file: {names}. Look at this first.',
+    'cashiers.old.homeDay':
+      'From {day} on, a new version of Pacioli may refuse old sign-ins.',
+    'cashiers.old.changedDo':
+      'If you don’t know why, revoke it and check what was sold with it.',
+    'cashiers.renewChanged':
+      'This sign-in was changed in the company file after the owner’s key signed it. Make a new one only once you know why. If you don’t, go back and revoke it.',
+    'openedWith.above':
+      'Check the sales before you decide.',
+    'cashiers.old.changedRow':
+      'Changed in the company file after the owner’s key signed it',
     'cashiers.revoked': '{name}’s sign-in is revoked.',
     'cashiers.added': '{name} added.',
     'cashiers.reasonRequired': 'Say why.',
