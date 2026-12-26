@@ -4,6 +4,7 @@
  * its kind: after an older company file was put back, the number can belong
  * to another sale, and its e-invoice is another customer's.
  */
+import { normalizeNumber, seriesKey } from '../imports/vatInvoices';
 import type { HeldInvoice, IssueLine, IssueRequest } from './provider';
 
 export const COMPARED = [
@@ -127,9 +128,15 @@ export function compareHeld(
   if (h.adjusts !== undefined) {
     const of = (a: { series: string; number: string } | null | undefined) =>
       a ? `${a.series} ${a.number}` : null;
-    const books = of(request.original);
-    const provider = of(h.adjusts);
-    add('adjusts', books, provider, words(books) === words(provider));
+    // As the imports compare them: 8 is 00000008, 1C26TAA is C26TAA.
+    const key = (a: { series: string; number: string } | null | undefined) =>
+      a ? `${seriesKey(a.series)} ${normalizeNumber(a.number)}` : null;
+    add(
+      'adjusts',
+      of(request.original),
+      of(h.adjusts),
+      key(request.original) === key(h.adjusts)
+    );
   }
 
   const told = (what: ComparedRow['what']) => rows.some((r) => r.what === what);
@@ -140,7 +147,9 @@ export function compareHeld(
       told('date') &&
       told('currency') &&
       told('total') &&
-      (byTaxId || (told('buyerName') && (told('vat') || told('lines')))) &&
+      // Two sales to one name, a day and a total alike, differ in the lines;
+      // the VAT mostly follows from the total.
+      (byTaxId || (told('buyerName') && told('lines'))) &&
       (request.kind !== 'adjusting' || told('adjusts')),
   };
 }

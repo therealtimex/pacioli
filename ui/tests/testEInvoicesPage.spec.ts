@@ -1468,6 +1468,20 @@ test('another sale’s e-invoice under the number: both sides, no "Try again", a
   waits.unmount();
   const free = await open(EINV_QUEUED, null);
   t.notOk(free.one('einvoice-waits'));
+  t.equal(free.text('einvoice-help'), en()['einv.stateHelp.queued']);
+  const silent = await open(
+    {
+      ...EINV_QUEUED,
+      issue: { ...EINV_QUEUED.issue!, errorCode: 'PACIOLI_NO_ANSWER' },
+    },
+    null
+  );
+  t.equal(
+    silent.text('einvoice-help'),
+    en()['einv.code.PACIOLI_NO_ANSWER'],
+    'not "within a minute"'
+  );
+  silent.unmount();
   free.unmount();
 
   as('viewer');

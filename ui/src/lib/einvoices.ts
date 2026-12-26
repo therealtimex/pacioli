@@ -42,6 +42,8 @@ export type EInvoiceReason = typeof EINVOICE_REASONS[number];
 export const PACIOLI_CODES = [
   'PACIOLI_NO_PROVIDER',
   'PACIOLI_NO_CREDENTIALS',
+  // Still queued: the next round asks again by itself.
+  'PACIOLI_NO_ANSWER',
   'PACIOLI_NOT_POSTED',
   // core r118 (issue 114, option B): queued before the hold, its signed series
   // refused by today's checks.
@@ -62,6 +64,7 @@ export const EINVOICE_EVENTS = [
   'unknown',
   'not-found',
   'not-sent',
+  'no-answer',
   'interrupted',
   'retry',
   'held',

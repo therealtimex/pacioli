@@ -351,7 +351,7 @@ async function runScenario(
       );
     want(
       c.enough,
-      "lookup: `holds` tells too little to know the invoice by (date, currency, total; the buyer's tax code, or name with VAT or lines; what it adjusts)"
+      "lookup: `holds` tells too little to know the invoice by (date, currency, total; the buyer's tax code, or name with lines; what it adjusts)"
     );
   };
 

@@ -240,6 +240,17 @@ test('the comparison: one thing differs at a time', (t) => {
     ['adjusts']
   );
   t.deepEqual(said({ adjusts: null }, note), ['adjusts']);
+  for (const [series, number] of [
+    ['C26TMK', '1'],
+    ['c26 tmk', '00000001'],
+    ['1C26TMK', '0000001'],
+  ])
+    t.deepEqual(said({ adjusts: { series, number } }, note), [], series);
+  for (const [series, number] of [
+    ['C26TMK', '10'],
+    ['C25TMK', '1'],
+  ])
+    t.deepEqual(said({ adjusts: { series, number } }, note), ['adjusts']);
 
   t.deepEqual(
     said({
@@ -277,8 +288,7 @@ test('the comparison: one thing differs at a time', (t) => {
   t.notOk(enough(r, 'currency'));
   t.notOk(enough(r, 'total'));
   t.ok(enough(person, 'vat'));
-  t.ok(enough(person, 'lines'));
-  t.notOk(enough(person, 'vat', 'lines'), 'no tax code: more is needed');
+  t.notOk(enough(person, 'lines'), 'no tax code: the lines are needed');
   t.notOk(enough(person, 'buyerName'));
   t.notOk(enough(note, 'adjusts'));
   t.notOk(compareHeld(r, undefined).enough, 'nothing told');
@@ -544,6 +554,126 @@ inBooks("the provider's words are kept without the account", async (t) => {
   t.notOk(text.includes(CREDS.password));
 });
 
+inBooks(
+  'a batch, the new sale dated later: asked about all first',
+  async (t) => {
+    await putBackAfter(async () => {
+      await sale(AN);
+      await work();
+    });
+    const later = await sale(CHI, '700000', '2026-03-05');
+    const old = await sale(AN);
+    await work();
+    t.deepEqual(await states(later, old), ['unknown', 'queued']);
+    t.deepEqual((await status()).stopped.invoices, [later]);
+    t.equal(fake.issued.length, 1);
+  }
+);
+
+inBooks('no answer about the first: the next one waits, too', async (t) => {
+  await putBackAfter(async () => {
+    await sale(AN);
+    await work();
+  });
+  const first = await sale(CHI, '700000');
+  const old = await sale(AN);
+  fake.scriptLookup('down');
+  await work();
+  t.equal(fake.issued.length, 1, 'nothing sent');
+  await work();
+  await work();
+  t.deepEqual(await states(first, old), ['unknown', 'queued']);
+  t.equal(fake.issued.length, 1);
+});
+
+inBooks(
+  'a wrong account for a while: what it refused is asked first',
+  async (t) => {
+    await putBackAfter(async () => {
+      await sale(AN);
+      await work();
+    });
+    creds = { ...CREDS, password: 'wrong' };
+    const first = await sale(CHI, '700000');
+    await work();
+    t.deepEqual(await states(first), ['refused']);
+    const old = await sale(AN);
+    await work();
+    t.deepEqual(await states(first, old), ['refused', 'refused']);
+    t.equal((await issueOf(fyo, old))!.errorCode, 'AUTH');
+    creds = CREDS;
+    await again(old);
+    t.deepEqual(await states(first, old), ['unknown', 'queued']);
+    t.equal(fake.issued.length, 1);
+  }
+);
+
+inBooks('posted while the provider is asked about another', async (t) => {
+  await putBackAfter(async () => {
+    await sale(GUEST);
+    await sale(BINH);
+    await work();
+    fake.invoices.delete((await listIssues(fyo))[0].clientRef);
+  });
+  // The provider has nothing under this number; under the next one it has.
+  const now = await sale(AN);
+  const real = fake.lookup.bind(fake);
+  let next = '';
+  fake.lookup = async (...a) => {
+    const o = await real(...a);
+    if (!next) {
+      next = await sale(CHI, '700000');
+      await sweep(fyo);
+    }
+    return o;
+  };
+  const { timeoutMs } = deps;
+  deps.timeoutMs = 20_000;
+  await work();
+  deps.timeoutMs = timeoutMs;
+  t.deepEqual(await states(now, next), ['queued', 'unknown']);
+  t.equal(fake.issued.length, 2, 'nothing sent');
+});
+
+inBooks('an ordinary outage: it waits, and is sent by itself', async (t) => {
+  const [a, b] = [await sale(AN), await sale(BINH)];
+  fake.scriptLookup('down', 'down', 'down');
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    await work();
+    const [rec, next] = [(await issueOf(fyo, a))!, (await issueOf(fyo, b))!];
+    seen.push([rec.status, rec.errorCode, rec.events.length, next.status]);
+  }
+  t.deepEqual(
+    seen,
+    seen.map(() => ['queued', 'PACIOLI_NO_ANSWER', 2, 'queued']),
+    'one event, however often'
+  );
+  t.match((await issueOf(fyo, a))!.errorMessage!, /Nothing was sent/);
+  t.equal(fake.sends.length, 0);
+  await work();
+  t.deepEqual(await states(a, b), ['issued', 'issued']);
+  t.equal((await issueOf(fyo, a))!.errorCode, null);
+  t.equal(fake.issued.length, 2);
+});
+
+inBooks('one invoice, a silent provider: asked once a round', async (t) => {
+  const name = await sale(AN);
+  const real = fake.lookup.bind(fake);
+  let asked = 0;
+  fake.lookup = (...a) => {
+    asked++;
+    return real(...a);
+  };
+  fake.scriptLookup('down', 'down', 'down');
+  for (const round of [1, 2, 3]) {
+    await work();
+    t.deepEqual([asked, await states(name)], [round, ['queued']]);
+  }
+  await work();
+  t.deepEqual(await states(name), ['issued']);
+});
+
 test('the release that asks is the one an older Pacioli is refused for', (t) => {
   const releases = fs
     .readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8')
@@ -551,7 +681,7 @@ test('the release that asks is the one an older Pacioli is refused for', (t) => 
     .slice(1)
     .map((text) => ({ version: text.split(' ')[0], text }));
   const first = releases
-    .filter((r) => /never shows another sale's e-invoice/i.test(r.text))
+    .filter((r) => /compares before it takes an e-invoice/i.test(r.text))
     .at(-1)?.version;
   if (first) t.equal(first, OTHER_EINVOICE_NEED);
   else

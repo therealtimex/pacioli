@@ -29,6 +29,11 @@
  *   (PACIOLI_OTHER_INVOICE, event `other-invoice`), and nothing more is sent
  *   from this company file. A sale may have its e-invoice under another
  *   number, so sending the others could give one a second e-invoice.
+ * - **Nothing is sent before the provider has answered about every record**
+ *   of this file, the refused ones too (`askAbout`): the one with the
+ *   question needn't be the first in line. No answer about one that was
+ *   never sent leaves it queued, and the next round asks again. A number
+ *   without a record here isn't asked about.
  * - **Retried only on the owner's action** (`retryIssue`): a refused or
  *   unknown record waits. Only the first send and the authority-code check
  *   of an issued invoice run on their own. Never for an invoice cancelled in
@@ -213,6 +218,7 @@ export interface OtherInvoice {
 }
 
 const OTHER_INVOICE = 'PACIOLI_OTHER_INVOICE';
+const NO_ANSWER = 'no-answer';
 const OTHER_EVENT = 'other-invoice';
 
 /**
@@ -755,10 +761,11 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
       );
   });
   const polled = new Set<string>();
+  let answers = true;
   for (;;) {
     const next = await deps.enqueue(async () => {
       if (await sendsNothing()) return null;
-      const queued = await nextQueued(fyo);
+      const queued = answers ? await nextQueued(fyo) : null;
       if (queued) return queued;
       const waiting = (await listIssues(fyo, { status: 'awaiting-code' })).find(
         (r) => !polled.has(r.name)
@@ -769,9 +776,97 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
     if (next.status === 'awaiting-code') {
       polled.add(next.name);
       await checkCode(fyo, next, deps);
-    } else await send(fyo, next, deps);
+      continue;
+    }
+    const open = await deps.enqueue(() => notAskedYet(fyo, next, deps));
+    answers = open
+      ? await askAbout(fyo, open, next, deps)
+      : await send(fyo, next, deps);
   }
 }
+
+/** The provider said that it has none, or whose it is. */
+const isAsked = (rec: IssueRecord) =>
+  rec.events.some(
+    ({ event, detail }) =>
+      event === 'not-found' || event === OTHER_EVENT || detail?.afterLookup
+  );
+
+/** The first record to ask the provider about before `next` is sent. */
+async function notAskedYet(
+  fyo: Fyo,
+  next: IssueRecord,
+  deps: WorkerDeps
+): Promise<IssueRecord | null> {
+  const reached = (r: IssueRecord) =>
+    Boolean(deps.provider(r.provider) && deps.credentials(r.provider));
+  if (otherInvoiceOf(next) || !reached(next)) return null;
+  const rows = await listIssues(fyo, {
+    status: ['in', ['queued', 'held', 'refused', 'unknown']],
+  });
+  // In order, `next` too: the question belongs to the first that differs.
+  // Alone it needs no asking here: its send looks first.
+  const open = rows.filter((r) => !isAsked(r) && reached(r));
+  return open.some((r) => r.name !== next.name) ? open[0] : null;
+}
+
+const storedRequest = async (fyo: Fyo, rec: IssueRecord) => {
+  const raw = (await fyo.db.get(ISSUE, rec.name)) as { request: string };
+  return JSON.parse(raw.request) as IssueRequest;
+};
+
+/** Asks about `rec` before `next` is sent; false: the provider is silent. */
+async function askAbout(
+  fyo: Fyo,
+  rec: IssueRecord,
+  next: IssueRecord,
+  deps: WorkerDeps
+): Promise<boolean> {
+  const c = await contextFor(fyo, rec, deps);
+  if (!c) return false;
+  const { credentials } = c.ctx;
+  const o = await call(
+    () => c.provider.lookup(rec.clientRef, c.ctx),
+    deps,
+    credentials
+  );
+  return await deps.enqueue(async () => {
+    const other = anotherSale(
+      o,
+      await storedRequest(fyo, rec),
+      mayBeIssued(rec),
+      credentials
+    );
+    if (other) await askWhose(fyo, rec, other);
+    else if (o.status === 'unknown') await noAnswer(fyo, next, o.why);
+    // The account, say: `next` would be refused in the same way.
+    else if (o.status === 'refused')
+      await update(
+        fyo,
+        next,
+        { ...valuesOf(o, credentials), status: notIssued(next) },
+        'not-sent',
+        { code: maskProviderText(o.code, credentials) }
+      );
+    else if (o.status === 'not-found') await update(fyo, rec, {}, 'not-found');
+    else await update(fyo, rec, valuesOf(o, credentials), o.status);
+    return o.status !== 'unknown';
+  });
+}
+
+/** Never sent, and still queued: the next round asks again by itself. */
+const noAnswer = (fyo: Fyo, queued: IssueRecord, why: string) =>
+  update(
+    fyo,
+    // One event, however often it was asked in vain.
+    { ...queued, events: queued.events.filter((e) => e.event !== NO_ANSWER) },
+    {
+      status: 'queued',
+      errorCode: 'PACIOLI_NO_ANSWER',
+      errorMessage: `The provider doesn't answer (${why}). Nothing was sent; Pacioli asks again by itself.`,
+    },
+    NO_ANSWER
+  );
 
 /**
  * The next queued record to send: an original first (oldest record first),
@@ -883,9 +978,14 @@ async function postedNow(fyo: Fyo, invoice: string): Promise<boolean> {
   return Boolean(row?.submitted) && !row?.cancelled;
 }
 
-async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
+/** Sends it, unless the provider has it; false: the provider is silent. */
+async function send(
+  fyo: Fyo,
+  queued: IssueRecord,
+  deps: WorkerDeps
+): Promise<boolean> {
   const c = await contextFor(fyo, queued, deps);
-  if (!c) return;
+  if (!c) return true;
   const { provider, ctx } = c;
   // Every send looks up first; so does a duplicate.
   // verifier-2 r95 S2: `attempts` counts sends **started**, written before
@@ -917,7 +1017,8 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     // core r118 (#114 option B): a record queued before the hold, never
     // sent, under a signed symbol today's checks refuse: refused here. One
     // sent before (`again`) is looked up first, as ever, and refused only if
-    // the provider has none (below).
+    // the provider has none (below). The first is asked about before the next
+    // send (`askAbout`).
     const refusedSymbol = again
       ? null
       : await refusedSignedSymbol(fyo, queued.invoice);
@@ -935,11 +1036,10 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
       );
       return null;
     }
-    const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
     const rec = await update(fyo, queued, { status: 'sending' }, 'looking-up');
-    return { rec, request: JSON.parse(raw.request) as IssueRequest };
+    return { rec, request: await storedRequest(fyo, queued) };
   });
-  if (!started) return;
+  if (!started) return true;
   const { request } = started;
   let { rec } = started;
 
@@ -955,6 +1055,15 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   };
   let outcome: IssueOutcome | { status: 'not-found' } = await lookup();
   let sent = false;
+  if (
+    outcome.status === 'unknown' &&
+    !mayBeIssued(queued) &&
+    !otherInvoiceOf(queued)
+  ) {
+    const { why } = outcome;
+    await deps.enqueue(() => noAnswer(fyo, queued, why));
+    return false;
+  }
   if (outcome.status === 'not-found' && otherInvoiceOf(queued))
     outcome = {
       status: 'unknown',
@@ -981,15 +1090,26 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
           { code: 'PACIOLI_SERIES_REFUSED', afterLookup: 'not-found' }
         )
       );
-      return;
+      return true;
     }
-    sent = true;
     const looked = rec;
-    rec = await deps.enqueue(() =>
-      update(fyo, looked, { attempts: looked.attempts + 1 }, 'sending', {
-        afterLookup: 'not-found',
-      })
-    );
+    const sending = await deps.enqueue(async () => {
+      // Others were queued while the provider was asked: they come first.
+      if (await notAskedYet(fyo, queued, deps)) {
+        await update(fyo, queued, { status: 'queued' }, 'not-found');
+        return null;
+      }
+      return await update(
+        fyo,
+        looked,
+        { attempts: looked.attempts + 1 },
+        'sending',
+        { afterLookup: 'not-found' }
+      );
+    });
+    if (!sending) return true;
+    rec = sending;
+    sent = true;
     outcome = await call(
       () => provider.issue(request, ctx),
       deps,
@@ -1009,7 +1129,7 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   const found = other as OtherInvoice | null;
   if (found) {
     await deps.enqueue(() => askWhose(fyo, done, found));
-    return;
+    return true;
   }
   const values = valuesOf(final, ctx.credentials);
   // The lookup was refused (the account, say): that isn't the invoice's answer.
@@ -1020,6 +1140,7 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
       ...(again ? { lookedUp: true } : {}),
     })
   );
+  return true;
 }
 
 /** What a lookup found, when it isn't, or may not be, `request`'s own. */
@@ -1059,8 +1180,8 @@ const askWhose = (fyo: Fyo, rec: IssueRecord, other: OtherInvoice) =>
           other.number
         } under ${rec.invoice}'s id, and ${
           other.tooLittle
-            ? "doesn't tell enough to say that it is this sale's"
-            : "it isn't the same"
+            ? "doesn't tell enough to say that it is the same one"
+            : 'it differs from the invoice in the books'
         }. Pacioli sends no e-invoices from this company file until that is settled.`,
       },
       OTHER_EVENT,

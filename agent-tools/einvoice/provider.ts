@@ -93,7 +93,10 @@ export interface HeldInvoice {
   buyerName?: string | null;
   /** The whole code, a branch's part too. */
   buyerTaxId?: string | null;
-  /** The invoice's date (ngày lập), YYYY-MM-DD in Vietnam: not the signing. */
+  /**
+   * The invoice's own date (ngày lập) as YYYY-MM-DD, never the day it was
+   * signed or sent: compared as text, and a difference stops all sending.
+   */
   issueDate?: string;
   currency?: string;
   /** Negative on a decrease, as sent. */

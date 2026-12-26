@@ -129,6 +129,7 @@ const help = computed(() => {
   if (e.value.waitingFor) return null;
   if (e.value.state === 'refused' && ownCode.value)
     return 'einv.stateHelp.notSent';
+  if (e.value.state === 'queued' && ownCode.value) return ownCode.value;
   // ui r165 (Product/UX r164 S3): a held invoice's own words say why and
   // the way out; the state's general help before them only repeats it.
   if (e.value.reason === 'no-symbol') {
