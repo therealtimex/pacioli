@@ -518,6 +518,8 @@ export interface Lapse {
    * #95: the lapse in the server's words; with `APPROVER_REVOKED` (the
    * named approver who approved it was revoked before it posted) it says
    * whose sign-in, by whom and why, and `discarded` names the document.
+   * Issue 365: so with `APPROVER_SIGN_IN_UNVERIFIED` (the owner's key hasn't
+   * signed the sign-in it was approved with).
    */
   message?: string | null;
 }

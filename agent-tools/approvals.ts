@@ -3985,7 +3985,7 @@ export async function findCurrentApproval(
   );
   const approved = approvedAll[0];
   if (!approved && unverified) {
-    const { id, approverCredential } = unverified as ApprovalRecord;
+    const { id, approverCredential } = unverified;
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
       `${schemaName} ${name}: ${unverifiedWords(

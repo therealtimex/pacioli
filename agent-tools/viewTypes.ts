@@ -334,6 +334,8 @@ export interface LapsedView {
    * Why: a refused submit's code when its draft was discarded; #95
    * `APPROVER_REVOKED` when the named approver who approved it was revoked
    * before it posted (`discarded` then names the document, not a discard).
+   * Issue 365 `APPROVER_SIGN_IN_UNVERIFIED`: the owner's key hasn't signed the
+   * sign-in it was approved with (`discarded` names the document here too).
    * Task lp1 (#182) `APPROVER_KEY_REPLACED`: a till's return of a points sale
    * was discarded after the approver key was replaced.
    */
