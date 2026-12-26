@@ -255,7 +255,16 @@ export interface ShipmentDays {
   last: string | null;
   /** How many of this invoice's units had left by the end of a day. */
   leftBy: (day: string) => number;
+  /** The day on which the last of those left; null when none had. */
+  lastBy: (day: string) => string | null;
 }
+
+const NOT_SHIPPED: ShipmentDays = {
+  first: null,
+  last: null,
+  leftBy: () => 0,
+  lastBy: () => null,
+};
 
 /** The documents that move and bill an order line's goods, by side. */
 const MOVES = {
@@ -367,7 +376,7 @@ async function orderLineShipped(
 ): Promise<ShipmentDays> {
   const moves = await orderLineMoves(fyo, orderItem, moveSideOf(invoice));
   const { out, billed, live } = moves;
-  if (!out.length) return { first: null, last: null, leftBy: () => 0 };
+  if (!out.length) return NOT_SHIPPED;
   const self = String(invoice.name ?? '');
   // Those drafted before this one, all of them for one not saved yet: a later
   // draft must not move an earlier one onto goods shipped later (issue 264).
@@ -411,15 +420,20 @@ async function orderLineShipped(
     }
     return null;
   };
+  const leftBy = (day: string) => {
+    const shippedBy = out
+      .filter((s) => s.day <= day)
+      .reduce((sum, s) => sum + s.quantity, 0);
+    const n = Math.min(quantity, shippedBy - back - elsewhere);
+    return Math.max(0, Number(n.toFixed(6)));
+  };
   return {
     first: dayOf(Math.min(quantity, 1e-6)),
     last: dayOf(quantity),
-    leftBy: (day) => {
-      const shippedBy = out
-        .filter((s) => s.day <= day)
-        .reduce((sum, s) => sum + s.quantity, 0);
-      const n = Math.min(quantity, shippedBy - back - elsewhere);
-      return Math.max(0, Number(n.toFixed(6)));
+    leftBy,
+    lastBy: (day) => {
+      const n = leftBy(day);
+      return n > 0 ? dayOf(n) : null;
     },
   };
 }
@@ -575,12 +589,13 @@ export async function shipmentDays(
         first: day,
         last: day,
         leftBy: (d) => (day && day <= d ? quantity : 0),
+        lastBy: (d) => (day && day <= d ? day : null),
       };
     }
   }
   return typeof row.orderItem === 'string' && row.orderItem
     ? orderLineShipped(fyo, invoice, row.orderItem, Number(row.quantity ?? 0))
-    : { first: null, last: null, leftBy: () => 0 };
+    : NOT_SHIPPED;
 }
 
 /** The day all of a line's goods had left, or come for a bill; or null. */

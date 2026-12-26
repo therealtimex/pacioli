@@ -1113,13 +1113,13 @@ export default language({
     'vatReturn.deliveredEarlier':
       'Zafakturowane w tym okresie, a dostarczone lub wykonane przed nim: {count}, z VAT {vat} po odjęciu faktur korygujących ({names}). Ta deklaracja liczy je według daty faktury. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji: jeśli do wcześniejszej, trzeba go odjąć z tej.',
     'vatReturn.notInvoiced':
-      'Dostarczone w tym okresie, a Pacioli nie znajduje do tego faktury: {names}. Jeśli faktura jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
+      'Dostarczone w tym okresie, a Pacioli nie znajduje faktury na część lub całość: {names}. Jeśli faktura na te towary jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
     'vatReturn.invoicedLaterMany':
       'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} po odjęciu faktur korygujących. Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
     'vatReturn.deliveredEarlierMany':
       'Zafakturowane w tym okresie, a dostarczone lub wykonane przed nim: {count}, z VAT {vat} po odjęciu faktur korygujących. Ta deklaracja liczy je według daty faktury. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji: jeśli do wcześniejszej, trzeba go odjąć z tej.',
     'vatReturn.notInvoicedMany':
-      'Dostarczone w tym okresie (liczba wydań: {count}), a Pacioli nie znajduje do nich faktury. Jeśli faktura jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
+      'Dostarczone w tym okresie (liczba wydań: {count}), a Pacioli nie znajduje faktury na część lub całość. Jeśli faktura na te towary jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
     'vatReturn.acrossMore':
       'i jeszcze {count}',
     'vatReturn.acrossInvoiced':

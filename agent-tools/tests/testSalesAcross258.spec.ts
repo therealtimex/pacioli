@@ -253,6 +253,50 @@ test('two rates on one invoice: a credit note takes off its own VAT', async (t) 
   t.end();
 });
 
+test('shipments made from the invoice, with the day the goods had left', async (t) => {
+  await write('create_cost_center', { name: 'Chi nhánh' });
+  const sale = await write('create_draft_sales_invoice', {
+    party: CUSTOMER,
+    date: '2026-11-05',
+    items: [
+      { ...goods('Sách 0', 1), tax: 'VAT-0-OUT' },
+      { ...goods('Ghế 10', 2), tax: 'VAT-10-OUT' },
+      { ...goods('Ghế 10', 3), tax: 'VAT-10-OUT', costCenter: 'Chi nhánh' },
+    ],
+  });
+  const name = await post('SalesInvoice', sale.name);
+  t.deepEqual(await named('2026-11'), NOTHING, 'not shipped yet');
+  for (const [date, quantity] of [
+    ['2026-10-28', 1],
+    ['2026-10-30', 3],
+    ['2026-11-06', 1],
+  ] as const) {
+    const s = await ship(date, quantity);
+    // As the form makes one for a part of the invoice.
+    await fyo.db.update('Shipment', { name: s, backReference: name });
+  }
+  const its = { [name]: 400000 };
+  t.deepEqual(await named('2026-10'), { ...NOTHING, later: its });
+  t.deepEqual(await named('2026-11'), { ...NOTHING, earlier: its });
+  const { salesAcross } = await read('get_vat_return', { period: '2026-11' });
+  t.equal(salesAcross.deliveredEarlier.sales[0].delivered, '2026-10-30');
+
+  const whole = await write('create_draft_sales_invoice', {
+    party: CUSTOMER,
+    date: '2026-11-07',
+    items: [{ ...goods('Ghế 10', 1), tax: 'VAT-10-OUT' }],
+  });
+  await post('SalesInvoice', whole.name);
+  const made = await write('draft_shipment_from_invoice', {
+    invoice: whole.name,
+    date: '2026-10-31',
+    location: LOCATION,
+  });
+  await post('Shipment', made.name ?? made.draft.name);
+  t.deepEqual((await named('2026-10')).later, { ...its, [whole.name]: 100000 });
+  t.end();
+});
+
 test('orders: only the part delivered before', async (t) => {
   const o = await order('2027-04-10', 10);
   const [a, b] = [await o.ship('2027-04-29', 4), await o.ship('2027-05-04', 6)];
@@ -261,6 +305,17 @@ test('orders: only the part delivered before', async (t) => {
   const i = await o.bill('2027-05-06', 10);
   t.deepEqual(await named('2027-04'), { ...NOTHING, later: { [i]: 400000 } });
   t.deepEqual(await named('2027-05'), { ...NOTHING, earlier: { [i]: 400000 } });
+  const day = async (period: string, list: string) =>
+    (await read('get_vat_return', { period })).salesAcross[list].sales[0]
+      .delivered;
+  t.deepEqual(
+    [
+      await day('2027-04', 'invoicedLater'),
+      await day('2027-05', 'deliveredEarlier'),
+    ],
+    ['2027-04-29', '2027-04-29'],
+    'the day the last of that part left, not the period’s last'
+  );
 
   const p = await order('2027-04-10', 10);
   await p.ship('2027-04-28', 4);

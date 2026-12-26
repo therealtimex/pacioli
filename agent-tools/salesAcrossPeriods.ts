@@ -15,8 +15,8 @@
  *   on no return. One that isn't linked to the shipment isn't found.
  *
  * The day is a posted shipment's, else the one stated on the line
- * (deliveryDay.ts `saleDay`), at any rate. A sale at 10% keeps no stated
- * day (`deliveredOn` is kept at 8%), so a service at 10% isn't known. Lines without VAT aren't named. A part of a line counts by
+ * (deliveryDay.ts `saleDay`), at any rate. A day is stated only
+ * on a sale that keeps 8% after the rate ended, so no other service is known. Lines without VAT aren't named. A part of a line counts by
  * its quantity. What was credited since comes off.
  *
  * Read-only: named, never counted. No figure of the return changes.
@@ -27,6 +27,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { taxRowShares } from 'models/baseModels/Invoice/vatInCost';
 import { outputVatTaxes } from 'models/regionalModels/vn/deliveryDay';
 import { deliveredOnOf, shipmentDays } from 'models/regionalModels/vn/vatCut';
+import type { ShipmentDays } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { dayBefore } from 'models/vatMethod';
@@ -186,6 +187,47 @@ async function leftOf(
   );
 }
 
+/** Goods of a sale, by item, that left on shipments made from it. */
+async function shippedFrom(
+  fyo: Fyo,
+  sale: string
+): Promise<(item: string, quantity: number) => ShipmentDays | null> {
+  const days = new Map(
+    (await inParts(fyo, Shipment, SHIPMENT, 'backReference', [sale]))
+      .filter((r) => isLive(r) && !r.returnAgainst)
+      .map((r) => [text(r.name), dayOf(r)])
+  );
+  const left = (await inParts(fyo, ShipmentItem, LINE, 'parent', days.keys()))
+    .map(lineOf)
+    .map((l) => ({ ...l, day: days.get(l.of) ?? '' }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+  const taken = new Map<string, number>();
+  /** The next `quantity` units of the item, the first ones first. */
+  return (item, quantity) => {
+    const its = left.filter((l) => l.item === item);
+    if (!its.length) return null;
+    const before = taken.get(item) ?? 0;
+    taken.set(item, before + quantity);
+    const leftBy = (day: string) => {
+      const n = its
+        .filter((l) => l.day <= day)
+        .reduce((sum, l) => sum + l.quantity, -before);
+      return Math.max(0, Math.min(quantity, n));
+    };
+    const dayOfUnit = (n: number) => {
+      let need = before + n;
+      for (const l of its) if ((need -= l.quantity) <= EPS) return l.day;
+      return null;
+    };
+    return {
+      first: dayOfUnit(EPS),
+      last: dayOfUnit(quantity),
+      leftBy,
+      lastBy: (day) => (leftBy(day) > 0 ? dayOfUnit(leftBy(day)) : null),
+    };
+  };
+}
+
 /**
  * The part of a sale's VAT delivered from `from` (null: from the beginning)
  * to `to`, in the books' currency, and the last such day.
@@ -204,19 +246,23 @@ async function deliveredVat(
   );
   if (!rows.size) return null;
   const shares = (await taxRowShares(doc as Invoice, rows))?.shares;
+  const own = await shippedFrom(fyo, text(doc.name));
   let vat = fyo.pesa(0);
   let last = '';
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const share = shares?.get(i);
     const quantity = Number(row.quantity ?? 0);
-    if (!share || share.isZero() || quantity <= 0) continue;
-    const days = await shipmentDays(fyo, doc, row);
+    if (quantity <= 0) continue;
+    // Every line takes its own units, one without VAT too.
+    const days =
+      own(text(row.item), quantity) ?? (await shipmentDays(fyo, doc, row));
+    if (!share || share.isZero()) continue;
     const stated = deliveredOnOf(row.description);
     let part = 0;
     let day = '';
     if (days.first) {
       part = days.leftBy(to) - (from ? days.leftBy(dayBefore(from)) : 0);
-      day = days.last && days.last <= to ? days.last : to;
+      day = days.lastBy(to) ?? '';
     } else if (stated && stated <= to && (!from || stated >= from)) {
       part = quantity;
       day = stated;
@@ -303,7 +349,11 @@ async function invoicedLater(fyo: Fyo, from: string, to: string, out: Row[]) {
   ];
   const sales = [
     ...(await inParts(fyo, SalesInvoice, INVOICE, 'backReference', shipped)),
-    ...(await inParts(fyo, SalesInvoice, INVOICE, 'name', names)),
+    ...(await inParts(fyo, SalesInvoice, INVOICE, 'name', [
+      ...names,
+      // A shipment made from the sale, with the day the goods had left.
+      ...out.map((r) => text(r.backReference)),
+    ])),
   ].filter((r) => isLive(r) && !r.returnAgainst && dayOf(r) > to);
   return await acrossOf(fyo, byName(sales), from, to);
 }
@@ -345,6 +395,12 @@ async function deliveredEarlier(fyo: Fyo, from: string, to: string) {
   const orders = new Set(
     ordersOf(moved.filter((r) => before.has(text(r.parent))))
   );
+  // Those with a shipment made from them, with the day the goods had left.
+  const madeFrom = new Set(
+    (await inParts(fyo, Shipment, SHIPMENT, 'backReference', names))
+      .filter((r) => isLive(r) && !r.returnAgainst && dayOf(r) < from)
+      .map((r) => text(r.backReference))
+  );
   const found = new Set(
     lines
       .filter(
@@ -357,7 +413,10 @@ async function deliveredEarlier(fyo: Fyo, from: string, to: string) {
   return await acrossOf(
     fyo,
     sales.filter(
-      (r) => found.has(text(r.name)) || before.has(text(r.backReference))
+      (r) =>
+        found.has(text(r.name)) ||
+        madeFrom.has(text(r.name)) ||
+        before.has(text(r.backReference))
     ),
     null,
     dayBefore(from)
@@ -633,10 +692,10 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
     );
   if (x.notInvoiced)
     out.push(
-      `Delivered in this period, and Pacioli finds no posted invoice for them: ${namesOf(
+      `Delivered in this period, and Pacioli finds no posted invoice for some or all of it: ${namesOf(
         x.notInvoiced.shipments.map((r) => ({ name: r.name, at: r.date })),
         x.notInvoiced.count
-      )}. First look for an invoice to that customer for these goods that isn't linked to the shipment (made by hand or imported), or that is still a draft, and don't draft a second one. If there is a posted one, its VAT is on the return for the invoice's date. If there is none, the VAT is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
+      )}. First look for an invoice to that customer for these goods that isn't linked to the shipment (made by hand or imported), or that is still a draft, and don't draft a second one. If there is a posted one, its VAT is on the return for the invoice's date. The VAT on goods without any is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
     );
   out.push('No figure is changed.');
   return out.join(' ');

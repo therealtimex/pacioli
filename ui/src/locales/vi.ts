@@ -974,13 +974,13 @@ export default language({
     'vatReturn.deliveredEarlier':
       'Lập hóa đơn trong kỳ này nhưng đã giao hàng hoặc hoàn thành dịch vụ trước kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm ({names}). Tờ khai này tính theo ngày hóa đơn. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai: nếu khai ở tờ khai trước thì phải trừ khỏi tờ khai này.',
     'vatReturn.notInvoiced':
-      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn: {names}. Nếu đã lập hóa đơn thì hóa đơn đó chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
+      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn cho một phần hoặc toàn bộ số hàng: {names}. Nếu đã lập hóa đơn cho phần hàng đó thì hóa đơn chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
     'vatReturn.invoicedLaterMany':
       'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm. Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
     'vatReturn.deliveredEarlierMany':
       'Lập hóa đơn trong kỳ này nhưng đã giao hàng hoặc hoàn thành dịch vụ trước kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm. Tờ khai này tính theo ngày hóa đơn. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai: nếu khai ở tờ khai trước thì phải trừ khỏi tờ khai này.',
     'vatReturn.notInvoicedMany':
-      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn: {count} phiếu xuất kho. Nếu đã lập hóa đơn thì hóa đơn đó chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
+      'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn cho một phần hoặc toàn bộ số hàng: {count} phiếu xuất kho. Nếu đã lập hóa đơn cho phần hàng đó thì hóa đơn chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
     'vatReturn.acrossMore':
       'và {count} chứng từ khác',
     'vatReturn.acrossInvoiced':
