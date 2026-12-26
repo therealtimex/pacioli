@@ -15,6 +15,7 @@ import {
   BESIDE,
   ENTERED,
   ENTERED_COMPANY,
+  MATCHED,
   MESSAGES,
   PUT_ASIDE,
 } from '../gallery/sample/asking';
@@ -150,6 +151,8 @@ async function open(
     submit: (id: string) => fire(page.one(id), 'onSubmit'),
     type: (id: string, value: string) =>
       fire(page.one(id), 'onInput', { target: { value } }),
+    pick: (id: string, value: string) =>
+      fire(page.one(id), 'onChange', { target: { value } }),
     whole: () => textOf(page.root).replace(/\s+/g, ' '),
   };
 }
@@ -510,12 +513,20 @@ test('310 page: what waits for the owner, and where an answer belongs', async (t
   t.equal(s.page.byTest('asking-answer-read').length, 1);
   t.equal(s.page.byTest('asking-no-reminder').length, 0, 'answered already');
 
+  t.equal(s.page.one('asking-answer-to')!.props.value, '', 'none chosen');
+  t.ok(s.page.one('asking-answer-tie')!.props.disabled);
+  t.notOk(s.page.one('asking-answer-check-sender'));
+  await s.pick('asking-answer-to', '1');
+  t.match(
+    textOf(s.page.one('asking-answer-check-sender')!),
+    /ask Lan \(sample\) another way whether they wrote it/
+  );
   await s.click('asking-answer-tie');
   await s.click('asking-answer-aside');
   t.deepEqual(
     s.of('answerAct').map(([, b]) => [b.number, b.act, b.message]),
     [[2, 'tie', 1]],
-    'to the message the agent named, unless the owner chooses another'
+    'to the message the owner chose'
   );
   t.match(textOf(s.page.one('asking-notice')!), /Noted/);
 
@@ -729,6 +740,76 @@ test('310 page: matched only after the posting: no word of when it came', async 
   const [own, beside] = await late(false);
   t.match(own, /It came after the document was posted\. If it shows/);
   t.match(beside, /Answered on .*, after it was posted/);
+  t.end();
+});
+
+test('310 page: matched by the owner, from another address', async (t) => {
+  let now = view({ stopped: null, messages: MESSAGES, answers: [MATCHED] });
+  const s = await open(PAGE, {
+    asking: () => now,
+    answerAct: () => {
+      const back = { ...MATCHED, state: 'unmatched' as const, why: 'untied' };
+      now = view({
+        ...{ stopped: null, messages: MESSAGES },
+        answers: [{ ...back, to: null, fromOther: false, byOwner: false }],
+      });
+      return { number: 2, changed: true };
+    },
+  });
+  t.match(
+    textOf(s.page.one('asking-answer-from-other')!),
+    /You matched it to Lan \(sample\)’s message\. It came from another address/
+  );
+  t.match(s.whole(), /From an address you haven’t approved/);
+  await s.click('asking-answer-untie');
+  t.equal(s.of('answerAct').length, 0, 'asked once more');
+  t.match(s.whole(), /An approval that was given with it stays/);
+  await s.click('asking-answer-untie-yes');
+  t.deepEqual(
+    s.of('answerAct').map(([, b]) => [b.number, b.act]),
+    [[2, 'untie']]
+  );
+  t.match(s.whole(), /You took back which message it belongs to/);
+  t.match(s.whole(), /·· 0777/);
+  t.notOk(s.page.one('asking-answer-from-other'));
+
+  // Pacioli compared this one itself; that one had been shown; one was named
+  // a message that is noted as not sent, but came from the right address.
+  const [, , own] = ANSWERS;
+  const others = async (answers: Any[]) =>
+    open('components/AskAnswers.vue', {}, {
+      props: { answers, messages: MESSAGES, waiting: false, busy: null },
+    } as Any);
+  const tied = await others([own]);
+  t.notOk(tied.page.one('asking-answer-untie'), 'not the owner’s to undo');
+  tied.page.unmount();
+  const aside = { ...PUT_ASIDE[0], shown: true };
+  const shown = await others([aside]);
+  t.notOk(shown.page.one('asking-answer-remove'));
+  t.match(shown.whole(), /An approval’s page showed it, so its text stays/);
+  shown.page.unmount();
+  const failed = { ...aside, why: 'messageFailed', fits: [1] };
+  const right = await others([failed]);
+  t.equal(right.page.one('asking-answer-to')!.props.value, '1');
+  t.notOk(right.page.one('asking-answer-check-sender'));
+  right.page.unmount();
+
+  const [document] = BESIDE.documents;
+  const [a] = document.answers;
+  const beside = await open('components/AnswersBeside.vue', {}, {
+    props: {
+      beside: {
+        ...BESIDE,
+        documents: [{ ...document, answers: [{ ...a, fromOther: true }, a] }],
+      },
+    },
+  } as Any);
+  const [other, same] = beside.page.byTest('answer').map((n) => textOf(n));
+  t.match(other, /The owner matched this answer to Lan \(sample\)’s message/);
+  t.match(other, /From an address that isn’t approved for Lan \(sample\)/);
+  t.notOk(/recorded this as/.test(other), 'not as Lan’s own');
+  t.match(same, /recorded this as Lan \(sample\)’s answer/);
+  t.notOk(same.includes('another address'));
   t.end();
 });
 

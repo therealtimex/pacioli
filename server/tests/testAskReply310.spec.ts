@@ -5,6 +5,7 @@
  *
  * Synthetic company, made-up people. Nothing is ever sent or received.
  */
+import { withAnswersBeside } from '../../agent-tools/asking/besideView';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -682,11 +683,68 @@ test('310 answers: the owner says where one belongs, or puts it aside', async (t
   const two = await row(2);
   t.deepEqual(
     [two.state, two.why, two.message, two.person, two.fromAddress],
-    ['tied', null, 'message-1', ids.lan, ''],
-    'where the owner says, and the address goes'
+    ['tied', null, 'message-1', null, ''],
+    'where the owner says, and the address goes; never Lan’s own'
   );
   t.notOk(two.fromApproved, 'still not from the approved address');
   t.equal(await why(act(2, 'tie', { message: 1 })), 'TIED');
+  const shown = async (n: number) =>
+    (await view()).answers.find((a: Any) => a.number === n);
+  const fields = ({ person, to, fromOther, byOwner, why }: Any) => [
+    ...[person, to, fromOther, byOwner, why],
+  ];
+  t.deepEqual(fields(await shown(2)), [null, 'Lan Mẫu', true, true, null]);
+  const { afterPosting, matchedLate } = await shown(2);
+  t.deepEqual(
+    [afterPosting, matchedLate],
+    [true, false],
+    'it came late itself'
+  );
+  t.deepEqual(
+    fields(await shown(1)),
+    ['Lan Mẫu', 'Lan Mẫu', false, false, null],
+    'Pacioli compared this one'
+  );
+  const { answersBeside: beside } = await withAnswersBeside(
+    companyFyo()!,
+    [{ schemaName: 'SalesInvoice', name: sales[0] }],
+    { kind: 'approver' }
+  );
+  t.deepEqual(
+    beside!.documents[0].answers.map((a) => [a.number, a.fromOther]),
+    [
+      [1, false],
+      [2, true],
+    ],
+    'whoever approves is told'
+  );
+  t.match(beside!.words, /never take it as that person's word/);
+  const listed = await send('POST', '/api/agent-tools/list_questions', AGENT, {
+    person: ids.lan,
+  });
+  t.deepEqual(
+    listed.json.result.answers
+      .filter((a: Any) => [1, 2].includes(a.number))
+      .map((a: Any) => [a.number, a.person, a.fromOther]),
+    [
+      [2, null, true],
+      [1, ids.lan, false],
+    ],
+    'and the agent, under Lan’s name too'
+  );
+
+  t.equal(await why(act(1, 'untie')), 'NOT_MATCHED_BY_OWNER');
+  t.equal((await act(2, 'untie')).status, 200);
+  const free = await row(2);
+  t.deepEqual(
+    [free.state, free.why, free.message, free.person, free.tiedAt],
+    ['unmatched', 'untied', null, null, null],
+    'it waits again'
+  );
+  const [of] = await rows('AskMessage', { name: 'message-1' });
+  t.equal(of.outcome, 'sent', 'another answer said that it was sent');
+  t.equal((await act(2, 'tie', { message: 1 })).status, 200);
+  t.ok((await shown(2)).fromOther, 'and is never forgotten');
 
   t.equal((await act(3, 'putAside')).status, 200);
   const three = await row(3);
@@ -891,6 +949,55 @@ test('310 answers: here before the posting, matched after it', async (t) => {
   const listed = (await view()).answers.find((a: Any) => a.number === number);
   t.deepEqual([listed.afterPosting, listed.matchedLate], [true, true]);
   t.equal(await waits(), before, 'unmatched before, unread now');
+  await ask('answer', { number, act: 'read' });
+  t.equal((await ask('answer', { number, act: 'untie' })).status, 200);
+  t.equal(await waits(), before, 'it waits again, though it had been read');
+  t.equal(
+    (await ask('answer', { number, act: 'tie', message: 3 })).status,
+    200
+  );
+  await linked(await draft(6)).then(async (more) => {
+    const all = [...numbers, number];
+    t.equal((await decide(await requested(more), all)).status, 200);
+  });
+  await ask('answer', { number, act: 'untie' });
+  await ask('answer', { number, act: 'putAside' });
+  t.equal(
+    (await ask('remove-answer', { number })).json.details?.reason,
+    'SHOWN',
+    'whoever decided had read it'
+  );
+
+  // Only an answer said that this message went out, and it is taken back.
+  const outcome = async (n = 3) => {
+    const [m] = await rows('AskMessage', { name: `message-${n}` });
+    return [m.outcome, m.outcomeBy];
+  };
+  const was = await outcome();
+  const [five, three] = (
+    await (
+      await import('../../agent-tools/asking/messages')
+    ).readMessages(companyFyo()!, 1)
+  ).all.filter((m) => [3, 5].includes(m.messageNumber));
+  const { writeMessage } = await import('../../agent-tools/asking/messages');
+  const seal = (await storedKey(companyFyo()!))!;
+  const set = (more: Any, m = three) =>
+    writeMessage(companyFyo()!, seal, { ...m, ...more });
+  await set({ outcome: null, outcomeAt: null, outcomeBy: null });
+  await ask('answer', { number, act: 'tie', message: 3 });
+  t.deepEqual(await outcome(), ['sent', `reply-${number}`]);
+  await ask('answer', { number, act: 'untie' });
+  const [now, by] = await outcome();
+  t.equal(now, 'sent', 'others to it are still there');
+  t.ok(/^reply-\d+$/.test(by) && by !== `reply-${number}`, by);
+  await set({ outcome: was[0], outcomeBy: was[1] });
+  await set({ outcome: null, outcomeAt: null, outcomeBy: null }, five);
+  await ask('answer', { number, act: 'tie', message: 5 });
+  t.deepEqual(await outcome(5), ['sent', `reply-${number}`]);
+  await ask('answer', { number, act: 'untie' });
+  t.deepEqual(await outcome(5), ['unknown', 'owner'], 'nobody knows it now');
+  await set({}, five);
+  await ask('answer', { number, act: 'tie', message: 3 });
   const others = on.filter((a: Any) => a.number !== number);
   t.notOk(others.some((a: Any) => a.matchedLate));
   t.end();

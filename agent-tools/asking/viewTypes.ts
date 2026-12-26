@@ -104,8 +104,18 @@ export interface AskingView {
 /** An answer on the owner's page. */
 export interface AskAnswerView {
   number: number;
-  /** By name; null: from nobody's approved address. */
+  /** Who sent it, by name; null: from nobody's approved address. */
   person: string | null;
+  /** Tied: whom its message went to, by name. */
+  to: string | null;
+  /** The owner matched it to a message to another address. */
+  fromOther: boolean;
+  /** The owner matched it, so only they can take that back. */
+  byOwner: boolean;
+  /** Not tied: the messages that went to the address it came from. */
+  fits: number[];
+  /** An approval's page showed it: its text stays. */
+  shown: boolean;
   /** Its number; while it isn't tied, as the agent named it. */
   message: number | null;
   channel: AskChannel;
@@ -131,7 +141,13 @@ export interface AskAnswerView {
 }
 
 /** The owner's acts on an answer; removing its text has a route of its own. */
-export type AnswerAct = 'tie' | 'putAside' | 'onlyMe' | 'everyone' | 'read';
+export type AnswerAct =
+  | 'tie'
+  | 'untie'
+  | 'putAside'
+  | 'onlyMe'
+  | 'everyone'
+  | 'read';
 
 /** What a message to this person can name: the approval step shows it. */
 export type AskedField =

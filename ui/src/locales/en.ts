@@ -7444,6 +7444,12 @@ export default language({
       'Question {n} of {count} in message {number}',
     'answers.from':
       '{name}, {day}',
+    'answers.fromOther':
+      'From an address that isn’t approved for {name}, {day}',
+    'answers.matchedByOwner':
+      'The owner matched this answer to {name}’s message. It came from another address, so {name} may not have written it.',
+    'answers.recordedOther':
+      'Your agent recorded this; the original is in {channel}. It approves nothing and changes nothing. Check a new bank account with {name} another way. A message isn’t an invoice or a contract; tax may need one.',
     'answers.filesOnly':
       'No words, only files.',
     'answers.onlyOwnerDecided':
@@ -7492,6 +7498,20 @@ export default language({
       'Message {number}: {person}, {day}',
     'asking.answers.tie':
       'It belongs there',
+    'asking.answers.checkSender':
+      'It didn’t come from the address you approved for {name}. Before you match it, ask {name} another way whether they wrote it.',
+    'asking.answers.youMatched':
+      'You matched it to {name}’s message. It came from another address, and whoever approves is told so.',
+    'asking.answers.untie':
+      'It doesn’t belong there',
+    'asking.answers.untieWhat':
+      'It then waits for you again and no longer stands beside the documents. An approval that was given with it stays: if it counted on this answer, tell your agent not to post.',
+    'asking.answers.untieYes':
+      'Take the match back',
+    'asking.answers.untieNo':
+      'Leave it there',
+    'asking.answers.shown':
+      'An approval’s page showed it, so its text stays.',
     'asking.answers.putAside':
       'Put aside',
     'asking.answers.read':
@@ -7526,6 +7546,8 @@ export default language({
       'It didn’t come from the address you approved.',
     'asking.answers.why.messageFailed':
       'The message your agent named is noted as not sent.',
+    'asking.answers.why.untied':
+      'You took back which message it belongs to.',
     'asking.messages.settledBy':
       'Answer {number} came to it, so it was sent.',
     'asking.messages.noReminder':

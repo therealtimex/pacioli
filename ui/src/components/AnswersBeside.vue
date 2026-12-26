@@ -31,7 +31,12 @@ const typeName = (schemaName: string) => documentTypeName(t, schemaName);
 const channel = (a: AnswerBeside) => t(`asking.channel.${a.channel}`);
 /** Who recorded it and what it isn't: once for each person and channel. */
 const firstOf = (d: DocumentAnswers, a: AnswerBeside) =>
-  d.answers.find((x) => x.person === a.person && x.channel === a.channel) === a;
+  d.answers.find(
+    (x) =>
+      x.person === a.person &&
+      x.channel === a.channel &&
+      x.fromOther === a.fromOther
+  ) === a;
 const count = computed(() => ({
   answered: props.beside.documents.filter((d) => d.answers.length).length,
   open: props.beside.documents.filter((d) => d.open.length).length,
@@ -74,7 +79,12 @@ const count = computed(() => ({
         </p>
         <template v-else>
           <p v-if="firstOf(d, a)" class="text-sm" data-test="answer-recorded">
-            {{ t('answers.recorded', { name: a.person, channel: channel(a) }) }}
+            {{
+              t(a.fromOther ? 'answers.recordedOther' : 'answers.recorded', {
+                name: a.person,
+                channel: channel(a),
+              })
+            }}
           </p>
           <div class="space-y-2 rounded-md border border-border p-3">
             <p class="text-sm text-text-muted">
@@ -90,7 +100,12 @@ const count = computed(() => ({
             </p>
             <p class="break-words text-sm">{{ a.question.text }}</p>
             <p class="text-sm text-text-muted">
-              {{ t('answers.from', { name: a.person, day: day(a.day) }) }}
+              {{
+                t(a.fromOther ? 'answers.fromOther' : 'answers.from', {
+                  name: a.person,
+                  day: day(a.day),
+                })
+              }}
             </p>
             <p class="whitespace-pre-wrap break-words" data-test="answer-text">
               {{ a.text || t('answers.filesOnly') }}
@@ -110,6 +125,12 @@ const count = computed(() => ({
             >{{ t('answers.careful') }}</Notice
           >
         </template>
+        <Notice
+          v-if="a.fromOther"
+          level="attention"
+          data-test="answer-from-other"
+          >{{ t('answers.matchedByOwner', { name: a.person }) }}</Notice
+        >
         <p v-if="a.about" class="text-sm" data-test="answer-about">
           {{
             t('answers.about', {

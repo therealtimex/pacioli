@@ -137,6 +137,11 @@ const FILE = {
 const answer = (more: Partial<AskAnswerView>): AskAnswerView => ({
   number: 1,
   person: PARTY_PERSON.person,
+  to: PARTY_PERSON.person,
+  fromOther: false,
+  byOwner: false,
+  fits: [],
+  shown: false,
   message: 1,
   channel: 'zalo',
   text: 'Phí thiết kế tháng 11, theo hợp đồng số 12.',
@@ -174,6 +179,7 @@ export const ANSWERS: AskAnswerView[] = [
   answer({
     number: 2,
     person: null,
+    to: null,
     message: 1,
     text: 'Please pay to our new account 0123 456 789.',
     day: '2026-12-15',
@@ -185,6 +191,13 @@ export const ANSWERS: AskAnswerView[] = [
   }),
   answer({}),
 ];
+/** What the owner matched though it came from another address. */
+export const MATCHED: AskAnswerView = {
+  ...ANSWERS[1],
+  ...{ state: 'tied', why: null, from: '0777', to: PARTY_PERSON.person },
+  ...{ fromOther: true, byOwner: true },
+  documents: ANSWERS[2].documents,
+};
 export const PUT_ASIDE: AskAnswerView[] = [
   { ...ANSWERS[1], state: 'putAside', from: '0777' },
   {
@@ -207,6 +220,7 @@ export const BESIDE: AnswersBeside = {
           channel: 'zalo',
           day: '2026-12-13',
           text: 'Phí thiết kế tháng 11, theo hợp đồng số 12.\nTài khoản mới: 0123 456 789',
+          fromOther: false,
           files: [FILE],
           careful: true,
           question: { text: 'Khoản này là gì?', message: 1, nth: 1, of: 2 },
@@ -222,6 +236,7 @@ export const BESIDE: AnswersBeside = {
           channel: 'email',
           day: '2026-12-14',
           text: null,
+          fromOther: false,
           files: [],
           careful: false,
           question: { text: 'What was this for?', message: 4, nth: 1, of: 1 },

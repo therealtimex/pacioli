@@ -42,6 +42,20 @@ export default defineEntry({
       ),
     },
     {
+      id: 'other-address',
+      kind: 'other',
+      label: 'Matched by the owner, from another address',
+      render: at({
+        ...BESIDE,
+        documents: [
+          {
+            ...document,
+            answers: [{ ...document.answers[0], fromOther: true }],
+          },
+        ],
+      }),
+    },
+    {
       id: 'decided',
       kind: 'other',
       label: 'After it was posted, about a cancelled one, changed in the file',

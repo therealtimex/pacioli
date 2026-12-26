@@ -27,7 +27,10 @@ export interface SeenIn {
 export interface AskReply {
   name: string;
   replyNumber: number;
-  /** Whose approved address it came from; null: nobody's. */
+  /**
+   * Whose approved address it came from; null: nobody's. It stays so when the
+   * owner matches it to a message to somebody else (fromOther).
+   */
   person: string | null;
   /** Tied to it; or only named by the agent, while it isn't `tied`. */
   message: string | null;
@@ -50,6 +53,12 @@ export interface AskReply {
   tiedAt: string | null;
   files: SourceLink[];
 }
+
+/** Matched by the owner to a message that went to another address. */
+export const fromOther = (
+  r: Pick<AskReply, 'state' | 'person'>,
+  m: { person: string } | undefined
+): boolean => r.state === 'tied' && r.person !== m?.person;
 
 /** The order of the seal; the files after them. */
 const FIELDS = [

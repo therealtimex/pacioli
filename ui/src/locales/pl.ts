@@ -7800,6 +7800,12 @@ export default language({
       'Pytanie {n} z {count} w wiadomości {number}',
     'answers.from':
       '{name}, {day}',
+    'answers.fromOther':
+      'Z adresu, który nie jest zatwierdzony (osoba: {name}), {day}',
+    'answers.matchedByOwner':
+      'Właściciel przypisał tę odpowiedź do wiadomości; adresat: {name}. Przyszła z innego adresu, więc mógł ją napisać ktoś inny.',
+    'answers.recordedOther':
+      'Agent zapisał tę odpowiedź. Oryginał jest w kanale {channel}. Niczego nie zatwierdza i niczego nie zmienia. Nowe konto bankowe potwierdź inną drogą; osoba: {name}. Wiadomość nie zastępuje faktury ani umowy, a urząd skarbowy może ich wymagać.',
     'answers.filesOnly':
       'Bez słów, tylko pliki.',
     'answers.onlyOwnerDecided':
@@ -7848,6 +7854,20 @@ export default language({
       'Wiadomość {number}: {person}, {day}',
     'asking.answers.tie':
       'Należy tam',
+    'asking.answers.checkSender':
+      'Nie przyszła z zatwierdzonego adresu; adresat wiadomości: {name}. Zanim ją przypiszesz, upewnij się inną drogą, że napisała ją ta osoba.',
+    'asking.answers.youMatched':
+      'Odpowiedź przypisano do wiadomości na Twoje polecenie; adresat: {name}. Przyszła z innego adresu i osoba zatwierdzająca to widzi.',
+    'asking.answers.untie':
+      'Nie należy tam',
+    'asking.answers.untieWhat':
+      'Odpowiedź znów będzie czekać na Ciebie i nie będzie już widoczna przy dokumentach. Zatwierdzenie, przy którym ją pokazano, zostaje: jeśli opierało się na tej odpowiedzi, powiedz agentowi, żeby nie księgował.',
+    'asking.answers.untieYes':
+      'Cofnij przypisanie',
+    'asking.answers.untieNo':
+      'Zostaw',
+    'asking.answers.shown':
+      'Pokazano ją na stronie zatwierdzania, więc jej tekst zostaje.',
     'asking.answers.putAside':
       'Odłóż',
     'asking.answers.read':
@@ -7882,6 +7902,8 @@ export default language({
       'Nie przyszła z adresu, który zatwierdzono.',
     'asking.answers.why.messageFailed':
       'Wiadomość podana przez agenta jest zapisana jako niewysłana.',
+    'asking.answers.why.untied':
+      'Cofnięto przypisanie do wiadomości.',
     'asking.messages.settledBy':
       'Przyszła na nią odpowiedź {number}, więc została wysłana.',
     'asking.messages.noReminder':

@@ -921,6 +921,11 @@ export interface AnswerBeside {
   day: string;
   /** Null: the owner keeps it for themselves, and the reader isn't the owner. */
   text: string | null;
+  /**
+   * The owner matched it to this person's message; it came from an address
+   * that isn't approved for them.
+   */
+  fromOther: boolean;
   files: { fileName: string; mediaType: string; sha256: string }[];
   /** A link or what may be a bank account stands in it. */
   careful: boolean;

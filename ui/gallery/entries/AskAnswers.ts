@@ -2,7 +2,7 @@ import { h } from 'vue';
 import type { AskAnswerView } from '../../../agent-tools/asking/viewTypes';
 import AskAnswers from '../../src/components/AskAnswers.vue';
 import { as, SIGNED_IN } from '../as';
-import { ANSWERS, MESSAGES, PUT_ASIDE } from '../sample/asking';
+import { ANSWERS, MATCHED, MESSAGES, PUT_ASIDE } from '../sample/asking';
 import { defineEntry } from '../types';
 
 const LONG = 'A person of a customer with a very long name (sample)';
@@ -32,6 +32,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Put aside, its text removed, kept for the owner',
       render: at([...PUT_ASIDE, ...ANSWERS], false),
+    },
+    {
+      id: 'matched',
+      kind: 'other',
+      label: 'Matched by the owner, from another address',
+      render: at([MATCHED], false),
     },
     {
       id: 'loading',

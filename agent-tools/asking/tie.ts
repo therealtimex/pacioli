@@ -24,7 +24,9 @@ export type NotTied =
   | 'notApproved'
   | 'otherAddress'
   /** It is said not to have gone out: then what was answered? */
-  | 'messageFailed';
+  | 'messageFailed'
+  /** The owner had matched it, and took that back. */
+  | 'untied';
 
 export interface Came {
   /** As the agent named it; null: it named none. */
@@ -63,6 +65,18 @@ export function cameFrom(
 
 /** Their own state doesn't matter, as long as the owner signed the address. */
 const UNSIGNED: AskPerson['state'][] = ['entered', 'earlierKey', 'changed'];
+
+/** Whether it came from the address of `to` that the owner approved. */
+export function isFrom(
+  came: Pick<Came, 'channel' | 'fromAddress'>,
+  to: AskPerson | undefined,
+  country: string
+): boolean {
+  if (!to || UNSIGNED.includes(to.state) || came.channel !== to.channel)
+    return false;
+  const from = cameFrom(came.channel, came.fromAddress, country);
+  return from !== null && sameAddress(from) === sameAddress(to.address);
+}
 
 /** Null: it is tied. */
 export function whyNotTied(came: Came, known: Known): NotTied | null {

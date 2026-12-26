@@ -5,6 +5,7 @@
  * neither the words nor an address.
  */
 import type { Fyo } from 'fyo';
+import { countryCodeOf } from '../companyProfile';
 import { AgentToolError, validationError } from '../errors';
 import { ensureRedactionKey } from '../secretInputs';
 import { recordApproverAction } from '../selfApproval';
@@ -12,12 +13,20 @@ import { dropBytes, linksWithHash } from '../sources/store';
 import { assertOwnerThemselves, inOneGo, OwnerAct } from './acts';
 import { settle } from './giving';
 import { messageName, writeMessage } from './messages';
-import { AskReply, writeReply } from './replies';
-import { readSwitch, Switch, unsettled } from './state';
-import type { AnswerAct } from './viewTypes';
+import { AskReply, fromOther, writeReply } from './replies';
+import { people, readSwitch, Switch, unsettled } from './state';
+import { isFrom } from './tie';
+import type { AnswerAct, AskPerson } from './viewTypes';
 
 type Body = Record<string, unknown>;
-const ACTS: AnswerAct[] = ['tie', 'putAside', 'onlyMe', 'everyone', 'read'];
+const ACTS: AnswerAct[] = [
+  'tie',
+  'untie',
+  'putAside',
+  'onlyMe',
+  'everyone',
+  'read',
+];
 
 const refused = (message: string, reason: string) =>
   new AgentToolError('CONFLICT', `${message} Nothing was changed.`, { reason });
@@ -40,7 +49,19 @@ function answerOf(s: Switch, body: Body): AskReply {
 /** What was kept of the address goes with the owner's first look at it. */
 const looked = { fromAddress: '' };
 
-function tiedTo(s: Switch, r: AskReply, body: Body, at: string): AskReply {
+/** People and country, to compare an address with. */
+interface Known {
+  all: AskPerson[];
+  country: string;
+}
+
+function tiedTo(
+  s: Switch,
+  r: AskReply,
+  body: Body,
+  at: string,
+  { all, country }: Known
+): AskReply {
   // The numbers of an older file may name other messages than the owner means.
   if (s.behind)
     throw new AgentToolError(
@@ -62,7 +83,28 @@ function tiedTo(s: Switch, r: AskReply, body: Body, at: string): AskReply {
     tiedAt: at,
     why: null,
     message: m.name,
-    person: m.person,
+    // Never somebody whose approved address it isn't: the approver is told.
+    person: isFrom(
+      r,
+      all.find((p) => p.id === m.person),
+      country
+    )
+      ? m.person
+      : r.person,
+  };
+}
+
+/** Only what the owner matched: what Pacioli compared itself stays. */
+function untied(r: AskReply): AskReply {
+  if (r.state !== 'tied' || !r.tiedAt)
+    throw refused(
+      `You didn't match answer ${r.replyNumber} to a message yourself.`,
+      'NOT_MATCHED_BY_OWNER'
+    );
+  return {
+    ...r,
+    ...{ state: 'unmatched', why: 'untied', message: null },
+    ...{ tiedAt: null, readAt: null },
   };
 }
 
@@ -75,9 +117,11 @@ function after(
   r: AskReply,
   act: AnswerAct,
   body: Body,
-  at: string
+  at: string,
+  known: Known
 ): AskReply {
-  if (act === 'tie') return tiedTo(s, r, body, at);
+  if (act === 'tie') return tiedTo(s, r, body, at, known);
+  if (act === 'untie') return untied(r);
   if (act === 'read') return { ...r, readAt: r.readAt ?? at };
   if (act === 'putAside') {
     // One that belongs to a message stands beside an approval: it stays.
@@ -103,7 +147,10 @@ export async function ownerAnswers(
   const s = await readSwitch(fyo, now);
   const before = answerOf(s, body);
   const number = before.replyNumber;
-  const next = after(s, before, act, body, now.toISOString());
+  const next = after(s, before, act, body, now.toISOString(), {
+    all: act === 'tie' ? await people(fyo) : [],
+    country: countryCodeOf(fyo),
+  });
   if (JSON.stringify(next) === JSON.stringify(before))
     return { number, changed: false };
   const key = await ensureRedactionKey(fyo);
@@ -113,16 +160,32 @@ export async function ownerAnswers(
     // Somebody who answered has got it (answers.ts).
     if (act === 'tie' && m && unsettled(m))
       await settle(fyo, m.messageNumber, 'sent', next.name, now, unsettled);
+    if (act === 'untie') await unsettle(fyo, s, before, now);
     await recordApproverAction(fyo, {
       action: 'settle_ask_answer',
       ...who,
       detail: {
         ...{ number, act, contact: next.person },
-        ...(act === 'tie' ? { message: m!.messageNumber } : {}),
+        ...(act === 'tie'
+          ? { message: m!.messageNumber, otherAddress: fromOther(next, m) }
+          : {}),
       },
     });
   });
   return { number, changed: true };
+}
+
+/** Only this answer said that the message was sent: then nobody knows it. */
+async function unsettle(fyo: Fyo, s: Switch, r: AskReply, now: Date) {
+  const m = s.messages.all.find((x) => x.name === r.message);
+  if (m?.outcomeBy !== r.name) return;
+  const other = s.replies.all.find(
+    (x) => x.state === 'tied' && x.message === m.name && x.name !== r.name
+  );
+  const [outcome, by] = other
+    ? (['sent', other.name] as const)
+    : (['unknown', 'owner'] as const);
+  await settle(fyo, m.messageNumber, outcome, by, now, () => true);
 }
 
 /**
@@ -141,6 +204,12 @@ export async function removeAnswerText(
   if (r.state !== 'putAside')
     throw refused(`Put answer ${number} aside first.`, 'NOT_ASIDE');
   if (isRemoved(r)) return { number, changed: false };
+  // It was matched then, and whoever decided had read it.
+  if (r.seenIn.length)
+    throw refused(
+      `An approval's page showed answer ${number}, so its text stays.`,
+      'SHOWN'
+    );
   const key = await ensureRedactionKey(fyo);
   await inOneGo(fyo, async () => {
     await writeReply(fyo, key, { ...r, replyText: '', files: [] });

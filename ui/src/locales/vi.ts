@@ -7299,6 +7299,12 @@ export default language({
       'Câu hỏi {n} trên {count} trong tin nhắn {number}',
     'answers.from':
       '{name}, ngày {day}',
+    'answers.fromOther':
+      'Từ một địa chỉ chưa được duyệt cho {name}, ngày {day}',
+    'answers.matchedByOwner':
+      'Chủ sở hữu đã gắn câu trả lời này với tin nhắn gửi {name}. Câu trả lời đến từ địa chỉ khác, nên có thể không phải do {name} viết.',
+    'answers.recordedOther':
+      'Trợ lý ghi lại câu trả lời này; bản gốc nằm trong {channel}. Câu trả lời này không phê duyệt và không thay đổi gì. Nếu có tài khoản ngân hàng mới, hãy xác nhận với {name} bằng cách khác. Tin nhắn không thay cho hóa đơn hay hợp đồng; thuế có thể đòi các giấy tờ đó.',
     'answers.filesOnly':
       'Không có lời, chỉ có tệp.',
     'answers.onlyOwnerDecided':
@@ -7347,6 +7353,20 @@ export default language({
       'Tin nhắn {number}: {person}, {day}',
     'asking.answers.tie':
       'Đúng là thuộc tin này',
+    'asking.answers.checkSender':
+      'Câu trả lời không đến từ địa chỉ bạn đã duyệt cho {name}. Trước khi gắn, hãy hỏi {name} bằng cách khác xem có đúng họ viết không.',
+    'asking.answers.youMatched':
+      'Bạn đã gắn câu trả lời này với tin nhắn gửi {name}. Nó đến từ địa chỉ khác, và người duyệt được báo điều này.',
+    'asking.answers.untie':
+      'Không thuộc tin này',
+    'asking.answers.untieWhat':
+      'Câu trả lời sẽ lại chờ bạn và không còn nằm cạnh chứng từ. Phê duyệt đã đưa ra khi có câu trả lời này vẫn giữ nguyên: nếu phê duyệt đó dựa vào câu trả lời, hãy bảo trợ lý đừng ghi sổ.',
+    'asking.answers.untieYes':
+      'Bỏ gắn',
+    'asking.answers.untieNo':
+      'Giữ nguyên',
+    'asking.answers.shown':
+      'Trang phê duyệt đã hiện câu trả lời này, nên nội dung được giữ lại.',
     'asking.answers.putAside':
       'Gác lại',
     'asking.answers.read':
@@ -7381,6 +7401,8 @@ export default language({
       'Câu trả lời không đến từ địa chỉ bạn đã duyệt.',
     'asking.answers.why.messageFailed':
       'Tin nhắn mà trợ lý nêu được ghi là chưa gửi.',
+    'asking.answers.why.untied':
+      'Bạn đã bỏ gắn câu trả lời này với tin nhắn.',
     'asking.messages.settledBy':
       'Đã có câu trả lời {number}, nên tin nhắn đã được gửi.',
     'asking.messages.noReminder':

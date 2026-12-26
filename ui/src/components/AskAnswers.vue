@@ -51,15 +51,27 @@ const messageWords = (m: AskMessageView) =>
     day: when(m.givenOutAt),
   });
 
-/** By answer: the message chosen, at first the one the agent named. */
+/**
+ * By answer: the message chosen. None at first, except where only the
+ * message's own outcome kept it from being tied: the rest had fitted.
+ */
 const chosen = ref<Record<number, string>>({});
 const choice = (a: AskAnswerView) =>
   chosen.value[a.number] ??
-  (props.messages.some((m) => m.number === a.message) ? `${a.message}` : '');
+  (a.why === 'messageFailed' &&
+  props.messages.some((m) => m.number === a.message)
+    ? `${a.message}`
+    : '');
+/** Whom the chosen message went to, if the answer came from elsewhere. */
+const otherThan = (a: AskAnswerView) =>
+  a.fits.includes(Number(choice(a)))
+    ? undefined
+    : props.messages.find((m) => `${m.number}` === choice(a))?.person;
 const choose = (a: AskAnswerView, v: string) =>
   (chosen.value = { ...chosen.value, [a.number]: v });
 /** Asked once more before its text goes for good. */
 const removing = ref<number | null>(null);
+const untying = ref<number | null>(null);
 </script>
 
 <template>
@@ -82,7 +94,9 @@ const removing = ref<number | null>(null);
           <span class="text-sm font-normal text-text-muted"
             >{{ t(`asking.channel.${a.channel}`) }}
             <span class="id">{{
-              a.state === 'unmatched' ? a.from : `·· ${a.from}`
+              a.state === 'unmatched' && a.why !== 'untied'
+                ? a.from
+                : `·· ${a.from}`
             }}</span>
             · {{ day(a.day) }}</span
           >
@@ -93,7 +107,17 @@ const removing = ref<number | null>(null);
             · {{ documentsOf(a) }}</template
           >
         </p>
-        <p v-else-if="a.why" class="text-sm" data-test="asking-answer-why">
+        <Notice
+          v-if="a.fromOther"
+          level="attention"
+          data-test="asking-answer-from-other"
+          >{{ t('asking.answers.youMatched', { name: a.to ?? '' }) }}</Notice
+        >
+        <p
+          v-if="a.state !== 'tied' && a.why"
+          class="text-sm"
+          data-test="asking-answer-why"
+        >
           {{ t(`asking.answers.why.${a.why}`) }}
         </p>
         <p v-if="a.removed" class="text-sm" data-test="asking-answer-removed">
@@ -137,6 +161,14 @@ const removing = ref<number | null>(null);
             {{ t('asking.answers.onlyMeNow') }}
           </p>
 
+          <Notice
+            v-if="a.state !== 'tied' && !a.removed && otherThan(a)"
+            level="attention"
+            data-test="asking-answer-check-sender"
+            >{{
+              t('asking.answers.checkSender', { name: otherThan(a) ?? '' })
+            }}</Notice
+          >
           <div
             v-if="a.state !== 'tied' && !a.removed && messages.length"
             class="flex flex-wrap items-end gap-2"
@@ -182,6 +214,14 @@ const removing = ref<number | null>(null);
             >
             <template v-if="a.state === 'tied'">
               <Button
+                v-if="a.byOwner && untying !== a.number"
+                size="sm"
+                variant="outline"
+                data-test="asking-answer-untie"
+                @click="untying = a.number"
+                >{{ t('asking.answers.untie') }}</Button
+              >
+              <Button
                 v-if="a.afterPosting && !a.read"
                 size="sm"
                 :disabled="busy === a.number"
@@ -206,7 +246,10 @@ const removing = ref<number | null>(null);
             </template>
             <Button
               v-if="
-                a.state === 'putAside' && !a.removed && removing !== a.number
+                a.state === 'putAside' &&
+                !a.removed &&
+                !a.shown &&
+                removing !== a.number
               "
               size="sm"
               variant="outline"
@@ -214,6 +257,32 @@ const removing = ref<number | null>(null);
               @click="removing = a.number"
               >{{ t('asking.answers.remove') }}</Button
             >
+          </div>
+          <p v-if="a.state === 'putAside' && a.shown" class="text-sm">
+            {{ t('asking.answers.shown') }}
+          </p>
+          <div
+            v-if="untying === a.number && a.state === 'tied'"
+            class="space-y-2"
+            data-test="asking-answer-untying"
+          >
+            <p class="text-sm">{{ t('asking.answers.untieWhat') }}</p>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                :disabled="busy === a.number"
+                data-test="asking-answer-untie-yes"
+                @click="emit('act', a, 'untie')"
+                >{{ t('asking.answers.untieYes') }}</Button
+              >
+              <Button
+                size="sm"
+                variant="outline"
+                data-test="asking-answer-untie-no"
+                @click="untying = null"
+                >{{ t('asking.answers.untieNo') }}</Button
+              >
+            </div>
           </div>
           <div
             v-if="removing === a.number && !a.removed"
