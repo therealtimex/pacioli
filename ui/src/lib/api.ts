@@ -868,7 +868,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       act: 'mark' | 'change' | 'keep' | 'books',
       body: OwnerActBody & { name?: string; documents?: 'read' | 'try' }
     ) =>
-      call<import('./companyCopy').CompanyFileView>(
+      call<
+        import('./companyCopy').CompanyFileView &
+          Partial<import('./companyCopy').NewKeys>
+      >(
         token,
         'POST',
         `api/company-copy/${act}`,

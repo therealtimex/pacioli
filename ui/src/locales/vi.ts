@@ -1806,6 +1806,8 @@ export default language({
     'copy.waits.title': 'Chưa thể thử chứng từ',
     'copy.waits.keys': 'Trước hết bản sao này cần khóa chủ sở hữu và khóa agent của riêng nó, để không phê duyệt nào ở đây có hiệu lực trong sổ kế toán của bạn. Cho đến lúc đó nó chỉ đọc.',
     'copy.waits.passkeys': 'Công ty này có passkey, nên bản sao của nó chỉ đọc được: điều được phê duyệt bằng passkey ở đây cũng sẽ có hiệu lực trong sổ kế toán của bạn.',
+    'copy.keys.books': 'Các khóa mới của sổ kế toán. Trang này tiếp tục với khóa chủ sở hữu mới.',
+    'copy.keys.notAgain': 'Hãy cất cả hai ngay: trang này không hiện lại chúng.',
     'copy.keys.title': 'Các khóa riêng của bản sao này. Trang này tiếp tục với khóa chủ sở hữu mới.',
     'copy.rulesNext': 'Tiếp theo: nếu công ty này có quy tắc phê duyệt, hãy xác nhận chúng một lần ở đây. Chúng đã được xác nhận bằng khóa cũ.',
     'copy.outside': 'Agent có email hoặc kênh chat riêng vẫn có thể viết cho khách hàng của bạn từ những gì nó đọc ở đây.',
@@ -1832,6 +1834,7 @@ export default language({
     'copy.does.keep': 'Nó chỉ đọc. Bạn có thể đổi điều đó sau.',
     'copy.does.oldKeys': 'Các khóa dùng đến nay ngừng hoạt động ngay trong tệp này, của bạn và của agent. Sổ kế toán của bạn giữ nguyên khóa.',
     'copy.does.once': 'Bạn thấy các khóa mới một lần, trên trang này. Hãy cất chúng trước khi rời trang.',
+    'copy.does.booksKeys': 'Tệp này nhận khóa mới ngay, vì một bản sao biết các khóa đang dùng. Các khóa đó, của bạn và của agent, ngừng hoạt động ở đây, và phê duyệt đã cho bằng chúng cho chứng từ chưa ghi sổ phải được cho lại.',
     'copy.does.books': 'Từ đó Pacioli dùng nó làm sổ kế toán của bạn.',
     'copy.does.posted': 'Chứng từ đã ghi sổ khi còn là bản sao vẫn ở lại: {count}, chứng từ cuối ngày {date}.',
     'copy.does.nothingPosted': 'Không có gì được ghi sổ khi nó còn là bản sao.',
@@ -1841,6 +1844,7 @@ export default language({
       'Tệp công ty này chỉ đọc, vì nó là bản sao hoặc vì điều đó còn phải được quyết định. Chưa có gì thay đổi. Chủ sở hữu xem thêm trong Cài đặt, Tệp công ty này.',
     'copy.refused.sendsNothing':
       'Không hóa đơn điện tử nào được gửi đi từ tệp công ty này, vì nó là bản sao hoặc vì điều đó còn phải được quyết định.',
+    'copy.refused.copyKeys': 'Một bản sao biết các khóa đang dùng ở đây, và tệp này có passkey, nên Pacioli không tự thay chúng. Hãy nhờ quản trị viên hệ thống tạo khóa chủ sở hữu mới và khóa agent mới, rồi đặt tệp này làm sổ kế toán.',
     'copy.refused.changed':
       'Trong lúc đó tệp công ty này đã được đánh dấu, hoặc dấu của nó đã thay đổi. Lần này chưa có gì thay đổi. Hãy đóng lại và xem lại.',
     'copy.form.name': 'Tên bản sao',

@@ -366,7 +366,12 @@ test('376: papers of the books, of a copy, and of the books again', async (t) =>
     t.equal(c.fileName, `COPY-${id}-${books[i].fileName}`, c.fileName);
   }
 
-  await makeTheBooks(fyo, by, () => Promise.resolve({}));
+  await makeTheBooks(
+    fyo,
+    by,
+    () => Promise.resolve({}),
+    () => t.fail('it has no keys of its own')
+  );
   t.deepEqual(await all(), books, 'the mark off: as they were');
   t.end();
 });

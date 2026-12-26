@@ -1979,6 +1979,8 @@ export default language({
     'copy.waits.title': 'Dokumentów nie można jeszcze próbować',
     'copy.waits.keys': 'Ta kopia potrzebuje najpierw własnego klucza właściciela i własnego klucza agenta, żeby nic zatwierdzonego tutaj nie obowiązywało w Twoich księgach. Do tego czasu jest tylko do odczytu.',
     'copy.waits.passkeys': 'Ta firma ma klucze dostępu (passkey), więc jej kopię można tylko czytać: to, co zatwierdzono by tu takim kluczem, obowiązywałoby też w Twoich księgach.',
+    'copy.keys.books': 'Nowe klucze Twoich ksiąg. Ta strona działa dalej z nowym kluczem właściciela.',
+    'copy.keys.notAgain': 'Zapisz oba teraz: ta strona nie pokaże ich ponownie.',
     'copy.keys.title': 'Własne klucze tej kopii. Ta strona działa dalej z nowym kluczem właściciela.',
     'copy.rulesNext': 'Dalej: jeśli ta firma ma zasady zatwierdzania, potwierdź je tu raz. Były potwierdzone starym kluczem.',
     'copy.outside': 'Agent, który ma własną pocztę lub czat, nadal może pisać do Twoich klientów na podstawie tego, co tu przeczyta.',
@@ -2005,6 +2007,7 @@ export default language({
     'copy.does.keep': 'Jest tylko do odczytu. Możesz to później zmienić.',
     'copy.does.oldKeys': 'Dotychczasowe klucze, Twój i agenta, od razu przestają działać w tym pliku. Twoje księgi zachowują swoje.',
     'copy.does.once': 'Nowe klucze zobaczysz raz, na tej stronie. Zapisz je, zanim ją opuścisz.',
+    'copy.does.booksKeys': 'Ten plik od razu dostaje nowe klucze, bo kopia zna te, które są teraz w użyciu. Tamte przestają tu działać, Twój i agenta, a zatwierdzenie dane nimi dla czegoś, co nie jest jeszcze zaksięgowane, trzeba dać ponownie.',
     'copy.does.books': 'Od tej chwili Pacioli traktuje go jako Twoje księgi.',
     'copy.does.posted': 'Dokumenty zaksięgowane, gdy był kopią, zostają w nim: {count}, ostatni z datą {date}.',
     'copy.does.nothingPosted': 'Nic nie zaksięgowano, gdy był kopią.',
@@ -2014,6 +2017,7 @@ export default language({
       'Ten plik firmy jest tylko do odczytu, bo jest kopią albo trzeba to jeszcze ustalić. Nic nie zmieniono. Właściciel znajdzie więcej w Ustawieniach, Ten plik firmy.',
     'copy.refused.sendsNothing':
       'Z tego pliku firmy nie wychodzi żadna e-faktura, bo jest kopią albo trzeba to jeszcze ustalić.',
+    'copy.refused.copyKeys': 'Kopia zna klucze, które są tu w użyciu, a ten plik ma klucze dostępu (passkey), więc Pacioli samo ich nie wymienia. Poproś administratora systemu o nowy klucz właściciela i nowy klucz agenta, a potem uczyń ten plik księgami.',
     'copy.refused.changed':
       'W międzyczasie ten plik firmy został oznaczony albo jego oznaczenie zmieniono. Teraz nic nie zmieniono. Zamknij to i sprawdź ponownie.',
     'copy.form.name': 'Nazwa kopii',

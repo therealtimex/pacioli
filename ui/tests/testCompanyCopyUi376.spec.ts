@@ -312,6 +312,7 @@ const BOOKS: CompanyFileView = {
   companyCopy: null,
   mark: null,
   passkeys: false,
+  booksNeedNewKeys: false,
   leaves: null,
 };
 const MARKED: CompanyFileView = {
@@ -325,6 +326,7 @@ const MARKED: CompanyFileView = {
     documents: 'read',
   },
   passkeys: false,
+  booksNeedNewKeys: false,
   leaves: {
     posted: 3,
     lastDate: '2026-12-23',
@@ -484,6 +486,63 @@ test('376 Settings: new keys, shown once; the page goes on with the new one', as
   g.page.unmount();
 });
 
+test('376 Settings: the books’ new keys, where a copy knows the old ones', async (t) => {
+  for (const [name, view] of [
+    ['a copy', { ...MARKED, booksNeedNewKeys: true }],
+    [
+      'an unmarked file where a copy was',
+      { ...BOOKS, companyCopy: UNMARKED, booksNeedNewKeys: true },
+    ],
+  ] as [string, CompanyFileView][]) {
+    const g = await group(view, {
+      books: {
+        ...BOOKS,
+        approverToken: 'synthetic-owner-key-3',
+        agentToken: 'synthetic-agent-key-3',
+      },
+    });
+    await g.click('company-file-books');
+    const does = said(g.page, 'company-file-does')!;
+    for (const k of ['copy.does.booksKeys', 'copy.does.once'])
+      t.ok(does.includes(words('en')[k]), `${name}: said before: ${k}`);
+    await g.type('company-file-reason', 'this is it');
+    await g.click('company-file-send');
+    t.equal(ses().session.token, 'synthetic-owner-key-3', 'goes on with it');
+    t.ok(g.page.one('company-file-is-books'));
+    for (const k of ['approverToken', 'agentToken'])
+      t.ok(
+        Object.values(g.page.one(`company-file-${k}`)!.props).some((v) =>
+          /^synthetic-\w+-key-3$/.test(String(v))
+        ),
+        `${k} is shown`
+      );
+    t.ok(
+      said(g.page, 'company-file-keys')!.includes(
+        words('en')['copy.keys.books']
+      )
+    );
+    t.notOk(
+      said(g.page, 'company-file-keys')!.includes('again from the list'),
+      'the owner’s key isn’t shown again'
+    );
+    await g.click('company-file-keys-saved');
+    t.notOk(g.page.one('company-file-keys'), 'and gone');
+    t.ok(g.page.one('company-file-rules'), 'next: the approval rules');
+    g.page.unmount();
+  }
+  const g = await group(MARKED, { books: BOOKS });
+  await g.click('company-file-books');
+  t.notOk(
+    said(g.page, 'company-file-does')!.includes(words('en')['copy.does.once']),
+    'none are made, and none promised'
+  );
+  await g.type('company-file-reason', 'this is it');
+  await g.click('company-file-send');
+  t.notOk(g.page.one('company-file-keys'));
+  t.equal(ses().session.token, KEY, 'still the same key');
+  g.page.unmount();
+});
+
 test('376 Settings: with passkeys a copy can only be read', async (t) => {
   const g = await group({ ...BOOKS, passkeys: true });
   await g.click('company-file-mark');
@@ -498,7 +557,22 @@ test('376 Settings: with passkeys a copy can only be read', async (t) => {
   const marked = await group({ ...MARKED, passkeys: true });
   t.ok(marked.page.one('company-file-books'));
   t.notOk(marked.page.one('company-file-new-keys'), 'nor new keys');
+  t.notOk(marked.page.one('company-file-keys-by-hand'));
   marked.page.unmount();
+  for (const view of [MARKED, { ...BOOKS, companyCopy: UNMARKED }]) {
+    const known = await group({
+      ...view,
+      passkeys: true,
+      booksNeedNewKeys: true,
+    });
+    t.notOk(known.page.one('company-file-books'), 'not with a copy’s keys');
+    t.equal(
+      said(known.page, 'company-file-keys-by-hand'),
+      words('en')['copy.refused.copyKeys'],
+      'and what to do'
+    );
+    known.page.unmount();
+  }
 });
 
 test('376 Settings: taking the mark off says first what is left', async (t) => {
@@ -593,7 +667,14 @@ test('376 Settings: a refusal is said in the page’s language', async (t) => {
     Object.keys(c.COPY_REFUSALS).sort(),
     'every refusal of a copy has words'
   );
-  for (const r of ['PASSKEYS', 'MARKED', 'NOT_MARKED', 'DECIDED', 'UNDECIDED'])
+  for (const r of [
+    'PASSKEYS',
+    'COPY_KEYS',
+    'MARKED',
+    'NOT_MARKED',
+    'DECIDED',
+    'UNDECIDED',
+  ])
     t.ok(core.includes(`'${r}'`) && r in c.COPY_ACT_REFUSALS, r);
 });
 

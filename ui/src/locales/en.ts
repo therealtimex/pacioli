@@ -1858,6 +1858,8 @@ export default language({
     'copy.waits.title': 'Documents can’t be tried yet',
     'copy.waits.keys': 'This copy needs an owner’s key and an agent key of its own first, so that nothing approved here holds in your books. Until then it is read only.',
     'copy.waits.passkeys': 'This company has passkeys, so its copy can only be read: what is approved with a passkey here would hold in your books too.',
+    'copy.keys.books': 'Your books’ new keys. This page goes on with the new owner’s key.',
+    'copy.keys.notAgain': 'Keep both now: this page doesn’t show them again.',
     'copy.keys.title': 'This copy’s own keys. This page goes on with the new owner’s key.',
     'copy.rulesNext': 'Next: if this company has approval rules, confirm them once here. They were confirmed with the old key.',
     'copy.outside': 'An agent with its own mail or chat can still write to your customers from what it reads here.',
@@ -1884,6 +1886,7 @@ export default language({
     'copy.does.keep': 'It is read only. You can change that afterwards.',
     'copy.does.oldKeys': 'The keys used until now stop working in this file at once, yours and your agent’s. Your books keep theirs.',
     'copy.does.once': 'You see the new keys once, on this page. Keep them before you leave it.',
+    'copy.does.booksKeys': 'This file gets new keys at once, because a copy knows the ones in use now. Those stop working here, yours and your agent’s, and an approval given with them for something not posted yet has to be given again.',
     'copy.does.books': 'Pacioli works with it as your books from then on.',
     'copy.does.posted': 'Documents posted while it was a copy stay in it: {count}, the last dated {date}.',
     'copy.does.nothingPosted': 'Nothing was posted while it was a copy.',
@@ -1893,6 +1896,7 @@ export default language({
       'This company file is read only, because it is a copy or because that still has to be decided. Nothing was changed. The owner finds more in Settings, This company file.',
     'copy.refused.sendsNothing':
       'No e-invoice goes out from this company file, because it is a copy or because that still has to be decided.',
+    'copy.refused.copyKeys': 'A copy knows the keys in use here, and this file has passkeys, so Pacioli doesn’t replace them itself. Ask your System admin to make a new owner’s key and a new agent key, then make this file the books.',
     'copy.refused.changed':
       'This company file was marked, or its mark was changed, meanwhile. Nothing was changed now. Close this and look at it again.',
     'copy.form.name': 'Name of the copy',

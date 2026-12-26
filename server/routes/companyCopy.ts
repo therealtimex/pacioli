@@ -15,6 +15,7 @@
  * in the company's approver log, never with a key.
  */
 import {
+  booksNeedNewKeys,
   changeCompanyCopy,
   companyCopy,
   CopyAct,
@@ -61,6 +62,8 @@ async function shown(fyo: Fyo, s: CopyState) {
     },
     passkeys: await anyPasskeyIn(fyo),
     leaves: mark && (await whatCopyLeaves(fyo, mark)),
+    /** Making it the books replaces both keys. */
+    booksNeedNewKeys: booksNeedNewKeys(s),
   };
 }
 
@@ -69,7 +72,6 @@ const ACTS: Record<string, Act> = {
   mark: (fyo, body, by) => markCompanyCopy(fyo, body, by),
   change: (fyo, body, by) => changeCompanyCopy(fyo, body, by),
   keep: (fyo, _, by) => keepAsCopy(fyo, by),
-  books: (fyo, _, by) => makeTheBooks(fyo, by, (m) => releaseCopy(fyo, m)),
 };
 
 /** The owner's own answer or refusal, in the shape of the approver's routes. */
@@ -122,6 +124,29 @@ async function newKeys(ctx: RouteContext) {
   return { ...(await shown(fyo, await companyCopy(fyo))), ...keys };
 }
 
+/** The books. Where a copy knows the keys: both anew, read here this once. */
+async function books(ctx: RouteContext) {
+  const { fyo } = ctx;
+  const by = approverAct(bodyOf(ctx));
+  const company = currentCompany() ?? mainCompany();
+  const made: ReturnType<typeof replaceBothTokens>[] = [];
+  const now = await serialized(async () =>
+    shown(
+      fyo,
+      await makeTheBooks(
+        fyo,
+        by,
+        (m) => releaseCopy(fyo, m),
+        () => {
+          made.push(replaceBothTokens(company.id));
+        }
+      )
+    )
+  );
+  if (made.length) await noteCompanyApproverKey(company);
+  return { ...now, ...made[0] };
+}
+
 export function register(router: Router) {
   router.get(
     '/api/company-copy',
@@ -140,6 +165,10 @@ export function register(router: Router) {
         })
       )
     );
+  router.post(
+    '/api/company-copy/books',
+    owners((ctx) => books(ctx))
+  );
   router.post(
     '/api/company-copy/new-keys',
     owners((ctx) => newKeys(ctx))

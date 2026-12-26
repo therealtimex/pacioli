@@ -36,6 +36,7 @@ import {
   WorkerDeps,
 } from '../einvoice/issues';
 import { einvoiceSettings } from '../einvoice/request';
+import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { Device } from './passkeyDevice360';
@@ -48,6 +49,8 @@ type Any = any;
 const OLD_KEY = 'test-approver-token-copy-stops-0000000001';
 const NEW_KEY = 'test-approver-token-copy-stops-0000000002';
 const NEW_AGENT_KEY = 'test-agent-token-copy-stops-00000000002';
+const BOOKS_KEY = 'test-approver-token-copy-stops-0000000003';
+const BOOKS_AGENT_KEY = 'test-agent-token-copy-stops-00000000003';
 const saved = process.env.PACIOLI_APPROVER_TOKEN;
 const savedAgent = process.env.PACIOLI_AGENT_TOOL_TOKEN;
 const by = {
@@ -225,7 +228,36 @@ test('376: made the books: held until the owner releases each', async (t) => {
     einvoicing: true,
   });
   t.equal(await wasCopy(fyo), null, 'not yet');
-  const s = await makeTheBooks(fyo, by, (m) => releaseCopy(fyo, m));
+  // Keys that can't be replaced: it stays a copy, and nothing is held yet.
+  t.equal(
+    await told(() =>
+      makeTheBooks(
+        fyo,
+        by,
+        (m) => releaseCopy(fyo, m),
+        () => {
+          throw new AgentToolError('CONFLICT', 'by hand', {
+            reason: 'keys_in_env',
+          });
+        }
+      )
+    ),
+    'CONFLICT keys_in_env'
+  );
+  t.ok((await companyCopy(fyo)).mark, 'still a copy');
+  t.ok(await einvoiceSettings(fyo), 'e-invoicing as it was');
+  let made = 0;
+  const s = await makeTheBooks(
+    fyo,
+    by,
+    (m) => releaseCopy(fyo, m),
+    () => {
+      made++;
+      process.env.PACIOLI_APPROVER_TOKEN = BOOKS_KEY;
+      process.env.PACIOLI_AGENT_TOOL_TOKEN = BOOKS_AGENT_KEY;
+    }
+  );
+  t.equal(made, 1, 'both keys are made anew, once');
   t.equal(copyView(s), null);
   const once = await wasCopy(fyo);
   t.deepEqual([once?.posted, once?.lastDate], [1, '2026-04-03'], 'said later');
@@ -322,7 +354,12 @@ withCompany('376: passkeys in a copy', async (t, c) => {
   const done = await owner.sign(ask, phone);
   is(done, 'done');
   t.equal(done.hereOnly, REVOKED_HERE_ONLY, 'and after');
-  await makeTheBooks(c.fyo, by, (m) => releaseCopy(c.fyo, m));
+  await makeTheBooks(
+    c.fyo,
+    by,
+    (m) => releaseCopy(c.fyo, m),
+    () => t.fail('no copy knows the keys')
+  );
   const again = await owner.start({ kind: 'code', by: signer });
   t.notOk(again.hereOnly, 'the books: as before');
 });

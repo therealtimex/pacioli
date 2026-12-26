@@ -34,9 +34,11 @@ const memory: PlaceMemory = {
     if (
       p?.was === 'copy' &&
       typeof p.id === 'string' &&
-      typeof p.name === 'string'
+      typeof p.name === 'string' &&
+      Array.isArray(p.ownKeys) &&
+      p.ownKeys.every((k): k is string => typeof k === 'string')
     )
-      return { was: 'copy', id: p.id, name: p.name };
+      return { was: 'copy', id: p.id, name: p.name, ownKeys: p.ownKeys };
     throw new Error(`${PLACE_FILE} says neither the books nor a copy`);
   },
   write(id, place) {

@@ -22,6 +22,8 @@ export interface CompanyFileView {
   };
   /** The company has passkeys: its copy can only be read. */
   passkeys: boolean;
+  /** Made the books, it gets new keys: a copy knows those in use. */
+  booksNeedNewKeys: boolean;
   /** What taking the mark off would leave; null without one. */
   leaves: null | {
     posted: number;
@@ -67,6 +69,7 @@ export const COPY_REFUSALS: Record<string, string> = {
 export const COPY_ACT_REFUSALS: Record<string, string> = {
   keys_in_env: 'companies.refused.keysInEnv',
   PASSKEYS: 'copy.waits.passkeys',
+  COPY_KEYS: 'copy.refused.copyKeys',
   MARKED: 'copy.refused.changed',
   NOT_MARKED: 'copy.refused.changed',
   DECIDED: 'copy.refused.changed',

@@ -10,12 +10,14 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import type { ApproverWho } from '../../agent-tools/approverHttp';
+import { keyIdFor } from '../../agent-tools/approvals';
 import { companyCopy } from '../../agent-tools/companyCopy';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { finishChange, startChange } from '../../agent-tools/passkeyChanges';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { companyById, companyFyo } from '../companies';
+import { PLACE_FILE } from '../companyCopyPlace';
 import { performer } from '../passkeyGuard';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -129,11 +131,32 @@ test('376: passkeys and the mark', async (t) => {
   t.notOk(anew.json.approverToken ?? anew.json.agentToken, 'none is shown');
   t.deepEqual(keysNow(), keys, 'both are as they were, in the files too');
 
+  // The keys of a copy that was tried here: the owner replaces them by hand.
+  const note = path.join(dir, PLACE_FILE);
+  const kept = fs.readFileSync(note, 'utf8');
+  fs.writeFileSync(
+    note,
+    JSON.stringify({
+      ...JSON.parse(kept),
+      ownKeys: [keyIdFor(OWNER)],
+    })
+  );
+  const no = await post('/api/company-copy/books', {});
+  t.equal(no.status, 202, 'asked for, and tried only once it is signed');
+  const refused = await said(no.json.change);
+  t.match(refused, /COPY_KEYS/, 'then refused');
+  t.notOk(/approverToken|agentToken/.test(refused), 'no key goes to the phone');
+  t.deepEqual(keysNow(), keys, 'neither is replaced');
+  t.ok((await state()).mark, 'it stays a copy');
+  fs.writeFileSync(note, kept);
+
   const books = await post('/api/company-copy/books', {});
   t.equal(books.status, 202, 'taking the mark off waits');
   t.ok((await state()).mark, 'and is still on');
   const done = await said(books.json.change);
   t.equal((await state()).mark, null, `signed: off ${done.slice(0, 200)}`);
+  t.notOk(/approverToken|agentToken/.test(done), 'and none here');
+  t.deepEqual(keysNow(), keys, 'the books keep theirs');
   t.equal(
     (await post('/api/approvals/settings', zone)).status,
     202,

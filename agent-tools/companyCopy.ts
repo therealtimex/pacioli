@@ -12,8 +12,9 @@
  *   file in a copy's place, is `undecided`: read only, and it sends nothing,
  *   until the owner decides.
  * - What is approved in a copy must be worth nothing in the books. So `try`
- *   holds only while neither of the keys that the file came with is in use,
- *   and not with passkeys: a copy has the books' chain of them.
+ *   holds only with both keys that were made for this copy, and not with
+ *   passkeys: a copy has the books' chain of them. And a file that is made the
+ *   books gets other keys than any copy has.
  * - It only refuses more. No other check asks for the mark, and what can't be
  *   read counts as read only.
  */
@@ -53,7 +54,8 @@ export interface CopyMark {
 /** What was at this place last. */
 export type Place =
   | { was: 'books' }
-  | { was: 'copy'; id: string; name: string }
+  /** `ownKeys`: those in use here that were made for a copy. */
+  | { was: 'copy'; id: string; name: string; ownKeys: string[] }
   | { was: 'nothing' | 'unreadable' };
 
 export interface PlaceMemory {
@@ -118,9 +120,6 @@ function placeNow(): Place | undefined {
   }
 }
 const remember = (place: Place) => memory?.write(currentCompanyId(), place);
-const placeOf = (mark: CopyMark | null): Place =>
-  mark ? { was: 'copy', id: mark.id, name: mark.name } : { was: 'books' };
-
 const keysNow = (): string[] =>
   [approverToken(), agentToken()]
     .filter((k): k is string => !!k)
@@ -133,6 +132,32 @@ const keysNow = (): string[] =>
  */
 const hasOwnKeys = (mark: CopyMark): boolean =>
   mark.ownKeys.length === 2 && keysNow().join() === mark.ownKeys.join();
+
+/**
+ * Those of the keys in use that were made for a copy: the one in this file, or
+ * one that was here before. An earlier or another file of that copy may be
+ * tried with them, so the books can't have them.
+ */
+function keysOfCopies(mark: CopyMark | null, before: Place | null): string[] {
+  const made = [
+    ...(mark?.ownKeys ?? []),
+    ...(before?.was === 'copy' ? before.ownKeys : []),
+  ];
+  return keysNow().filter((k) => made.includes(k));
+}
+const placeOf = (mark: CopyMark | null, before: Place | null): Place =>
+  mark
+    ? {
+        was: 'copy',
+        id: mark.id,
+        name: mark.name,
+        ownKeys: keysOfCopies(mark, before),
+      }
+    : { was: 'books' };
+
+/** Made the books, this file has to get new keys. */
+export const booksNeedNewKeys = (s: CopyState): boolean =>
+  keysOfCopies(s.mark, s.before).length > 0;
 
 /** Of the request's company, `fyo` its open file. */
 export async function companyCopy(fyo: Fyo): Promise<CopyState> {
@@ -151,10 +176,18 @@ export async function companyCopy(fyo: Fyo): Promise<CopyState> {
       : !mark && before?.was === 'copy'
       ? 'booksInCopyPlace'
       : null;
-  if (!undecided && before?.was === 'nothing') {
-    // The first look at a file here. Failing, the next look writes it.
+  const here = placeOf(mark, before);
+  if (
+    !undecided &&
+    (before?.was === 'nothing' ||
+      (before?.was === 'copy' &&
+        here.was === 'copy' &&
+        here.ownKeys.some((k) => !before.ownKeys.includes(k))))
+  ) {
+    // The first look at a file here, or a stop came between the file and the
+    // note (`act`). Failing, the next look writes it.
     try {
-      remember(placeOf(mark));
+      remember(here);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error(
@@ -419,7 +452,7 @@ async function act(
   });
   await refresh(fyo, mark);
   if (mark) endCeremonies(fyo);
-  remember(placeOf(mark));
+  remember(placeOf(mark, before.before));
   return companyCopy(fyo);
 }
 
@@ -540,20 +573,38 @@ export async function keepAsCopy(fyo: Fyo, by: CopyAct): Promise<CopyState> {
 /**
  * This file is the books: a mark goes. `release` does what has to be done to
  * the company with it, in the same transaction, and says so for the record.
+ *
+ * Where a copy knows the keys in use, `replaceKeys` makes both anew first, or
+ * throws: then nothing is changed. A stop after it leaves a copy that can only
+ * be read, never books with a copy's keys. With passkeys it is refused: whoever
+ * has the owner's key alone can't shut the owner out, and a change that a phone
+ * signs answers there, where no key may be shown.
  */
 export async function makeTheBooks(
   fyo: Fyo,
   by: CopyAct,
-  release: (mark: CopyMark) => Promise<object>
+  release: (mark: CopyMark) => Promise<object>,
+  replaceKeys: () => void
 ): Promise<CopyState> {
   const now = await companyCopy(fyo);
   refuseUnreadable(now);
   const { mark } = now;
   if (!mark && !now.undecided)
     throw conflict("This company file isn't marked as a copy.", 'NOT_MARKED');
+  const newKeys = booksNeedNewKeys(now);
+  if (newKeys) {
+    if (await anyPasskeyIn(fyo))
+      throw conflict(
+        "A copy knows the keys in use here, and this file has passkeys, so Pacioli doesn't replace them itself. Make a new approver key and a new agent key by hand (docs/getting-started.md), start Pacioli again and make this file the books then.",
+        'COPY_KEYS'
+      );
+    replaceKeys();
+  }
   return act(fyo, by, 'unmark_company_copy', now, null, {
-    ...(mark
-      ? { detail: { markedAt: mark.at }, write: () => release(mark) }
-      : {}),
+    detail: {
+      ...(mark ? { markedAt: mark.at } : {}),
+      ...(newKeys ? { newKeys } : {}),
+    },
+    ...(mark ? { write: () => release(mark) } : {}),
   });
 }

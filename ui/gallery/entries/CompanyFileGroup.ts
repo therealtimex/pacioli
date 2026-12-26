@@ -11,6 +11,7 @@ const BOOKS: CompanyFileView = {
   companyCopy: null,
   mark: null,
   passkeys: false,
+  booksNeedNewKeys: false,
   leaves: null,
 };
 const COPY: CompanyFileView = {
@@ -24,6 +25,7 @@ const COPY: CompanyFileView = {
     documents: 'read',
   },
   passkeys: false,
+  booksNeedNewKeys: false,
   leaves: {
     posted: 12,
     lastDate: '2026-12-23',
@@ -135,6 +137,38 @@ export default defineEntry({
           },
         },
       }),
+    },
+    {
+      id: 'books-keys-before',
+      kind: 'other',
+      label: 'Made the books: a copy knows the keys',
+      alone: true,
+      render: group({ ...UNMARKED, booksNeedNewKeys: true }, [B('books')]),
+    },
+    {
+      id: 'books-keys',
+      kind: 'other',
+      label: 'The books’ new keys, shown once',
+      alone: true,
+      render: group(
+        { ...COPY, booksNeedNewKeys: true },
+        [B('books'), REASON, B('send')],
+        {
+          a: {
+            companyFileAct: {
+              ...BOOKS,
+              approverToken: 'sample-owner-key-0002',
+              agentToken: 'sample-agent-key-0002',
+            },
+          },
+        }
+      ),
+    },
+    {
+      id: 'books-by-hand',
+      kind: 'disabled',
+      label: 'With passkeys, the keys are replaced by hand first',
+      render: group({ ...UNMARKED, passkeys: true, booksNeedNewKeys: true }),
     },
     {
       id: 'focus',

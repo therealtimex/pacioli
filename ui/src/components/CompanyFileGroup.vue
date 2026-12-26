@@ -10,7 +10,8 @@
  *   documents are to be tried but the copy still has the keys it came with,
  *   the next step stands there: new keys, shown once, on this page. The page
  *   goes on with the new one. Then the approval rules, confirmed once.
- * - Taking the mark off lists first what is left behind.
+ * - Taking the mark off lists first what is left behind. Where a copy knows the
+ *   keys in use, the books get new ones in the same act, shown the same way.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { CompanyFileView, NewKeys } from '../lib/companyCopy';
@@ -20,6 +21,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { num, when } from '../lib/format';
 import { replaceToken, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import CompanyFileKeys from './CompanyFileKeys.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
@@ -63,6 +65,10 @@ const mark = computed(() => view.value?.mark ?? null);
 const leaves = computed(() => view.value?.leaves ?? null);
 const undecided = computed(() => copy.value?.undecided ?? null);
 const decide = computed(() => toDecide(copy.value));
+/** A copy knows the keys, and with passkeys Pacioli doesn't replace them. */
+const keysByHand = computed(
+  () => !!view.value?.booksNeedNewKeys && view.value.passkeys
+);
 /** The copy this is about: this file's mark, or the one that was here. */
 const which = computed(() => ({
   id: copy.value?.id ?? copy.value?.before?.id ?? '',
@@ -106,7 +112,6 @@ const missing = computed(() =>
 );
 /** Both new keys: this page's memory only, until they are put away. */
 const keys = ref<NewKeys | null>(null);
-const copied = ref('');
 const rulesNext = ref(false);
 
 async function send() {
@@ -119,25 +124,22 @@ async function send() {
   sending.value = true;
   const by = ownerAct(session.name, form.reason);
   try {
-    if (act.value === 'new-keys') {
-      const { approverToken, agentToken, ...now } = await api.newCopyKeys(
-        token(),
-        by
-      );
+    const { approverToken, agentToken, ...now } =
+      act.value === 'new-keys'
+        ? await api.newCopyKeys(token(), by)
+        : await api.companyFileAct(token(), act.value, {
+            ...by,
+            ...(named.value
+              ? { name: form.name.trim(), documents: form.documents }
+              : {}),
+          });
+    if (approverToken && agentToken) {
       keys.value = { approverToken, agentToken };
       // The key this page signed in with has ended.
       replaceToken(approverToken);
-      show(now);
       rulesNext.value = true;
-    } else
-      show(
-        await api.companyFileAct(token(), act.value, {
-          ...by,
-          ...(named.value
-            ? { name: form.name.trim(), documents: form.documents }
-            : {}),
-        })
-      );
+    }
+    show(now);
     asking.value = null;
     saved.value = true;
     emit('recorded');
@@ -150,18 +152,8 @@ async function send() {
   }
 }
 
-async function copyKey(key: keyof NewKeys) {
-  if (!keys.value) return;
-  try {
-    await navigator.clipboard.writeText(keys.value[key]);
-    copied.value = t('setup.claim.copied');
-  } catch {
-    copied.value = t('setup.claim.copyFailed');
-  }
-}
 function forget() {
   keys.value = null;
-  copied.value = '';
 }
 onBeforeUnmount(forget);
 
@@ -182,6 +174,9 @@ const does = computed<string[]>(() => {
     case 'books':
       return [
         t('copy.does.books'),
+        ...(view.value?.booksNeedNewKeys
+          ? [t('copy.does.booksKeys'), t('copy.does.once')]
+          : []),
         ...(l
           ? [
               l.posted
@@ -238,6 +233,12 @@ const does = computed<string[]>(() => {
         </Notice>
         <template v-if="decide">
           <p class="text-sm">{{ t('copy.keep.notBack') }}</p>
+          <Notice
+            v-if="keysByHand"
+            level="attention"
+            data-test="company-file-keys-by-hand"
+            >{{ t('copy.refused.copyKeys') }}</Notice
+          >
           <div class="flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -246,6 +247,7 @@ const does = computed<string[]>(() => {
               >{{ t('copy.act.keep') }}</Button
             >
             <Button
+              v-if="!keysByHand"
               variant="outline"
               data-test="company-file-books"
               @click="ask('books')"
@@ -276,46 +278,12 @@ const does = computed<string[]>(() => {
           }}
         </p>
 
-        <div
+        <CompanyFileKeys
           v-if="keys"
-          class="space-y-3"
-          role="status"
-          data-test="company-file-keys"
-        >
-          <p class="font-semibold">{{ t('copy.keys.title') }}</p>
-          <div
-            v-for="k in ['approverToken', 'agentToken'] as const"
-            :key="k"
-            class="space-y-1"
-          >
-            <Label :for="`company-file-${k}`">{{
-              t(`companies.token.${k}`)
-            }}</Label>
-            <div class="flex flex-wrap items-center gap-2">
-              <Input
-                :id="`company-file-${k}`"
-                :model-value="keys[k]"
-                readonly
-                spellcheck="false"
-                autocomplete="off"
-                class="font-mono min-w-0 flex-1"
-                :data-test="`company-file-${k}`"
-              />
-              <Button
-                variant="outline"
-                :data-test="`company-file-copy-${k}`"
-                @click="copyKey(k)"
-                >{{ t('setup.claim.copy') }}</Button
-              >
-            </div>
-            <HelpText>{{ t(`companies.token.${k}Help`) }}</HelpText>
-          </div>
-          <p class="text-sm">{{ copied }}</p>
-          <p class="text-sm">{{ t('companies.notAgain') }}</p>
-          <Button data-test="company-file-keys-saved" @click="forget">{{
-            t('companies.saved')
-          }}</Button>
-        </div>
+          :keys="keys"
+          :title="t('copy.keys.title')"
+          @saved="forget"
+        />
         <Notice
           v-else-if="copy?.waitsFor"
           level="attention"
@@ -345,6 +313,12 @@ const does = computed<string[]>(() => {
           </template>
         </Notice>
 
+        <Notice
+          v-if="keysByHand"
+          level="attention"
+          data-test="company-file-keys-by-hand"
+          >{{ t('copy.refused.copyKeys') }}</Notice
+        >
         <p class="text-sm text-text-muted">{{ t('copy.outside') }}</p>
         <div class="flex flex-wrap gap-2">
           <Button
@@ -361,6 +335,7 @@ const does = computed<string[]>(() => {
             >{{ t('copy.act.new-keys') }}</Button
           >
           <Button
+            v-if="!keysByHand"
             variant="outline"
             data-test="company-file-books"
             @click="ask('books')"
@@ -372,6 +347,24 @@ const does = computed<string[]>(() => {
       <!-- The books, as far as Pacioli can tell. -->
       <template v-else>
         <p data-test="company-file-is-books">{{ t('copy.books') }}</p>
+        <CompanyFileKeys
+          v-if="keys"
+          :keys="keys"
+          :title="t('copy.keys.books')"
+          @saved="forget"
+        />
+        <Notice
+          v-if="rulesNext && !keys"
+          level="note"
+          data-test="company-file-rules"
+        >
+          {{ t('copy.rulesNext') }}
+          <template #action>
+            <router-link :to="{ name: 'approval-rules' }" class="link">{{
+              t('rules.title')
+            }}</router-link>
+          </template>
+        </Notice>
         <p class="text-sm">{{ t('copy.books.when') }}</p>
         <p class="text-sm text-text-muted">{{ t('copy.books.limit') }}</p>
         <Button
