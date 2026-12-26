@@ -134,11 +134,17 @@ test('setup: main, the log captured', async (t) => {
       logged.push(args.map(String).join(' '));
       realConsole[k](...args);
     };
+  // Made without an agent key, so that "agents always need their key" isn't
+  // set, as in a company from before it (issues 363 and 372).
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   running = await startServer({
     port: 0,
     dbPath,
     newCompany: { companyName: 'Cửa Hàng Chính', country: 'Vietnam' },
   });
+  await running.close();
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  await start();
   const s = await call('GET', '/api/session', MAIN_TOKEN);
   t.equal((s.json.company as { id: string }).id, 'main', 'main is open');
   const bare = await tool('get_setup_status', null);
@@ -390,7 +396,11 @@ test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every rout
       r.pattern !== '/api/session'
   );
   const till = all.filter((r) => TILL.has(`${r.method} ${r.pattern}`));
-  t.equal(till.length, TILL.size, `the ${TILL.size} till routes and views are all registered`);
+  t.equal(
+    till.length,
+    TILL.size,
+    `the ${TILL.size} till routes and views are all registered`
+  );
   const routes = all.filter((r) => !TILL.has(`${r.method} ${r.pattern}`));
   const wrong: string[] = [];
   for (const r of routes) {
@@ -411,7 +421,7 @@ test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every rout
       routes.some((r) => r.pattern === '/api/till/cashiers') &&
       routes.some((r) => r.pattern.startsWith('/api/approvals')) &&
       routes.some((r) => r.pattern.startsWith('/api/view/')),
-    'among them: the cashiers, approvals and the other views (the till is P2\'s, out of this sweep)'
+    "among them: the cashiers, approvals and the other views (the till is P2's, out of this sweep)"
   );
 });
 

@@ -40,7 +40,7 @@ The core makes its own backup on every open as well (`backend/database/manager.t
 
 The core prunes backups right after its open-time backup is written (`backend/database/backupRetention.ts`):
 
-- **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`, in any letter case. Keep your own copies there under `manual-…`.
+- **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`, in any letter case. Keep your own copies there under `manual-…`. A copy that you moved out and put back stays too (#373): Pacioli keeps the names of its copies in `backup-copies.json`, beside the company file, and one that wasn't there at the last start, though its name is older, was put back. Settings, Backups shows the folder.
 - **Kept,** for each kind and company file, by the time in the name (UTC):
   - the 10 newest;
   - the first and the last of each hour, for 48 hours;

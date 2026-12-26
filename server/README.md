@@ -41,6 +41,12 @@ PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
 curl -s http://127.0.0.1:7430/health
 ```
 
+A new company starts with "Agents always need their key" on when there is an
+agent key (`PACIOLI_AGENT_TOOL_TOKEN`; `yarn start` makes one), and the start
+says where that key is (#372). Without one, any program on this computer can
+read the company and make drafts, and the start says that instead. A company
+that exists already keeps its own setting.
+
 The port is bound before the company file is created or opened: if the port
 is taken (`EADDRINUSE`) the server exits and no file is created. While the
 file is opening, `/health` answers 503 and other routes answer 503

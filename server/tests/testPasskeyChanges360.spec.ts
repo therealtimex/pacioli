@@ -356,17 +356,20 @@ test('360: the rules, and what is not tried first', async (t) => {
 
 test('360: agents always need their key', async (t) => {
   const ALWAYS = '/api/agent-access/always';
-  const on = await post(ALWAYS, { always: true });
-  t.deepEqual([on.status, on.json.changed], [200, true], 'on: at once');
+  // Issue 372: a new company starts with it on.
+  const again = await post(ALWAYS, { always: true });
+  t.deepEqual([again.status, again.json.changed], [200, false], 'on already');
   const words = await post(ALWAYS, { always: true, reason: '' });
   t.equal(words.status, 400, 'its own refusal, in its own words');
   t.equal(words.json.success, undefined);
   const off = await waits(t, ALWAYS, { always: false });
   t.equal(off.does, null, 'not tried first');
-  const again = await post(ALWAYS, { always: true });
-  t.deepEqual([again.status, again.json.changed], [200, false], 'still on');
+  const still = await post(ALWAYS, { always: true });
+  t.deepEqual([still.status, still.json.changed], [200, false], 'still on');
   const done = await finish(await start(off.change));
   t.deepEqual([done.status, (done.payload as Any).changed], [200, true]);
+  const on = await post(ALWAYS, { always: true });
+  t.deepEqual([on.status, on.json.changed], [200, true], 'on: at once');
 });
 
 let toolCalls = 0;

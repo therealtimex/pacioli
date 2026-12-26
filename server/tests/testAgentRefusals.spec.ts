@@ -237,7 +237,9 @@ const TOKEN_REQUIRED = {
 
 test('one company, no cashier: nothing refused, nothing recorded', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
-  process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  // Made without an agent key, so that "agents always need their key" isn't
+  // set, as in a company from before it (issues 363 and 372).
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   running = await startServer({
     port: 0,
     dbPath,
@@ -246,6 +248,9 @@ test('one company, no cashier: nothing refused, nothing recorded', async (t) => 
       country: 'Vietnam',
     },
   });
+  await running.close();
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
   const bare = await read(null);
   const view = await access(MAIN_TOKEN);
   t.deepEqual(
@@ -256,10 +261,25 @@ test('one company, no cashier: nothing refused, nothing recorded', async (t) => 
       [view.company.id, view.company.open, view.company.count],
       [view.installation?.open, view.installation?.count],
       view.company.keyInUseAt,
-      files(),
+      // Issue 372: only that it came, and when.
+      files().map((f) => {
+        const kept = JSON.parse(fs.readFileSync(f, 'utf8')) as {
+          withoutKey: { answered: boolean };
+          recent: unknown[];
+        };
+        return [path.basename(f), kept.withoutKey.answered, kept.recent];
+      }),
     ],
-    [200, 200, true, ['main', false, 0], [false, 0], null, []],
-    'a keyless loopback call answers as before; the record is empty and no file is made'
+    [
+      200,
+      200,
+      true,
+      ['main', false, 0],
+      [false, 0],
+      null,
+      [['agent-refusals.json', true, []]],
+    ],
+    'a keyless loopback call answers as before; no refusal, and its time is kept'
   );
   const asAgent = await call('GET', '/api/agent-access', MAIN_AGENT);
   const bareView = await call('GET', '/api/agent-access', null);

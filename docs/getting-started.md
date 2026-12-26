@@ -59,6 +59,7 @@ You should see:
 [pacioli] created agent token …/.pacioli/agent.token (mode 0600)
 [pacioli] local app: node v24.22.2 (ABI 137), port 7430, company …/.pacioli/pacioli.books.db, approver token from …/.pacioli/approver.token, agent token from …/.pacioli/agent.token
 [pacioli] created "Example Co" (us, USD) at …/.pacioli/pacioli.books.db
+[pacioli] agents need their key for the new company, from the first call. The key is in …/.pacioli/agent.token; Connect your agent in Pacioli shows it too
 [pacioli] listening on http://127.0.0.1:7430
 ```
 
@@ -173,14 +174,14 @@ To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 
 ## When you add a cashier or a company
 
-**A company you make on the setup page, or add on the Companies page, asks for its agent key from the first call** (issue 363). The rest of this part is about other companies: one made before that, or one that a developer start makes from environment variables, as above.
+**A new company asks for its agent key from the first call,** whether you make it on the setup page (issue 363), add it on the Companies page, or start Pacioli with the company's name and country, as above (issue 372). The rest of this part is about older companies, and companies made without an agent key (`yarn server` with no `PACIOLI_AGENT_TOOL_TOKEN`).
 
 With one such company and no sign-ins, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in these cases, and an agent that sends no token is refused from then on:
 - **You turn on "Agents always need their key"** (the Connect your agent page; Settings shows it too). Without the token a call gets 401 `UNAUTHORIZED`.
 - **You add a cashier** (the Cashiers page). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
 - **You add a second company** (the Companies page). Every agent must then send its own company's agent token, your first company's agent too: without one, a call gets 401 `company_token_required`. The new company's tokens are shown when you make it.
 
-An agent that sends its token from the start, as `tool()` above does, carries on as before.
+An agent that sends its token from the start, as `tool()` above does, carries on as before. **Does one of yours call without it?** Connect your agent says when a call last came without the key, and whether Pacioli answered or refused it. With several companies, a call that names no company isn't counted there; Home shows it.
 
 **When the agent is refused,** Pacioli records it: when, why, and which tool. It never keeps the token or what the call sent. Home shows an alert at the top, in words, with one thing to do, and Agent activity lists the refused calls under "Refused before reaching the books". `GET /api/agent-access` (your approver token) answers the same record. With several companies, the calls that named no company are shown to the owner only (`main`'s approver token).
 

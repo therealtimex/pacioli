@@ -2,8 +2,14 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
-import { MAIN_COMPANY } from '../agent-tools/companyContext';
-import { mainRefusal, setMainRefusal, whileCompaniesOpen } from './companies';
+import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
+import { MAIN_COMPANY, runInCompany } from '../agent-tools/companyContext';
+import {
+  mainCompany,
+  mainRefusal,
+  setMainRefusal,
+  whileCompaniesOpen,
+} from './companies';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { NewerFileError } from '../backend/database/neededVersion';
 import { noteApproverKeys } from './approverKeys';
@@ -146,6 +152,13 @@ export async function startServer(
           setAsideKeptRules(MAIN_COMPANY);
         // #87 3c (lead r170): a replaced approver key, in each company's log.
         await noteApproverKeys();
+        // Issue 372: a company made at the start asks for the agent's key
+        // from the first call, as one made on the setup page does.
+        const made = mainCompany().fyo();
+        if (made && !mainRefusal() && getCoreInfo().created)
+          await runInCompany(mainCompany(), () =>
+            startWithAgentKeyAlways(made)
+          );
         // Issue 234: what-if copies not used for the TTL go.
         await expireWhatIfCopies();
       });

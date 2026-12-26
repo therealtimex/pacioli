@@ -78,6 +78,7 @@ async function connect(
   o: {
     lang?: Lang;
     seen?: string | null;
+    without?: { at: string; answered: boolean };
     query?: string;
     answers?: (AgentKeyView | Error)[];
   } = {}
@@ -99,6 +100,7 @@ async function connect(
     byReason: [],
     recent: [],
     keyInUseAt: o.seen ?? null,
+    ...(o.without ? { withoutKey: o.without } : {}),
     dismissedAt: null,
     ...(key ? { key } : {}),
   };
@@ -323,6 +325,39 @@ test('issue 363: right after setup, what to do with the key', async (t) => {
   const off = await connect(OFF, { query: '?new=1' });
   t.notOk(off.page.one('agent-key-new'), 'nor when no key is needed');
   off.page.unmount();
+});
+
+test('issue 372: when a call last came without the key', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    for (const answered of [true, false]) {
+      const { page } = await connect(answered ? OFF : ON, {
+        lang,
+        seen: AT,
+        without: { at: AT, answered },
+      });
+      const key = `agentKey.without.${answered ? 'answered' : 'refused'}`;
+      const [head, tail] = m[key].split('{at}');
+      const text = said(page, 'agent-key-without')!;
+      t.ok(text.startsWith(head) && text.endsWith(tail), `${lang}: ${text}`);
+      t.ok(text.includes('08:05'), `${lang}: when`);
+      await click(page, answered ? 'agent-key-rule-on' : 'agent-key-rule-off');
+      t.equal(
+        !!page.one('agent-key-rule-without'),
+        answered,
+        `${lang}: ${answered ? 'turning on says it' : 'turning off doesn’t'}`
+      );
+      page.unmount();
+    }
+  }
+  // Refused already, for a cashier: turning it on stops nothing more.
+  const till = await connect(OFF, { without: { at: AT, answered: false } });
+  await click(till.page, 'agent-key-rule-on');
+  t.notOk(till.page.one('agent-key-rule-without'), 'refused: not said there');
+  till.page.unmount();
+  const none = await connect(OFF);
+  t.notOk(none.page.one('agent-key-without'), 'none seen, or an older server');
+  none.page.unmount();
 });
 
 test('cleanup', (t) => {

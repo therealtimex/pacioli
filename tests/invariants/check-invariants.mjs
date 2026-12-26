@@ -1482,7 +1482,7 @@ async function probe(opts) {
   }
   await expectRefused('approver token on the agent surface (get_company_context)', () => call(base, 'get_company_context', {}, tok), 403, 'FORBIDDEN');
   await expectRefused('approver token on the agent surface (submit_document)', () => call(base, 'submit_document', { ...w('sub-approver-token', 'approver token on agent surface'), schemaName: 'SalesInvoice', name: inv.name }, tok), 403, 'FORBIDDEN');
-  const tools = await http(base, 'GET', '/api/agent-tools');
+  const tools = await http(base, 'GET', '/api/agent-tools', { bearer: opts.agentToken });
   const toolNames = (tools.body.tools ?? tools.body.result?.tools ?? []).map((t) => t.name);
   check('8', 'probe: no agent tool can decide an approval', toolNames.length > 0 && !toolNames.some((t) => /decide|approve|reject/i.test(t)), `${toolNames.length} tools: ${toolNames.filter((t) => /approv/i.test(t)).join(', ')}`);
   const still = await call(base, 'get_approval', { id: a1.id });

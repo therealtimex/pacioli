@@ -8,10 +8,13 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  agentKeyAlways,
   AgentKeyMemory,
   setAgentKeyMemory,
 } from '../agent-tools/agentKeyAlways';
-import { MAIN_COMPANY } from '../agent-tools/companyContext';
+import { agentToken } from '../agent-tools/approvals';
+import { MAIN_COMPANY, runInCompany } from '../agent-tools/companyContext';
+import { mainCompany } from './companies';
 import { companiesRoot } from './companyFolders';
 
 const FILE = 'agent-key-always.json';
@@ -57,4 +60,23 @@ const memory: AgentKeyMemory = {
 /** The server keeps it; outside a server nothing is remembered. */
 export function keepAgentKeyMemory(): void {
   setAgentKeyMemory(memory);
+}
+
+/**
+ * Issue 372: what the start says of the agent's key when it made a company.
+ * PACIOLI_AGENT_TOOL_TOKEN_FILE is the launcher's: the file the key is in.
+ */
+export function agentKeyWords(): Promise<string> {
+  const main = mainCompany();
+  return runInCompany(main, async () => {
+    const fyo = main.fyo();
+    if (!agentToken())
+      return 'the new company has no agent key: any program on this computer can read it and make drafts. Start Pacioli with "yarn start", which makes the key, then turn on "Agents always need their key" on Connect your agent';
+    if (!fyo || !(await agentKeyAlways(fyo)).always)
+      return '"Agents always need their key" could not be turned on for the new company: turn it on in Pacioli, on Connect your agent';
+    const file = process.env.PACIOLI_AGENT_TOOL_TOKEN_FILE?.trim();
+    return `agents need their key for the new company, from the first call. The key is in ${
+      file || 'PACIOLI_AGENT_TOOL_TOKEN'
+    }; Connect your agent in Pacioli shows it too`;
+  });
 }

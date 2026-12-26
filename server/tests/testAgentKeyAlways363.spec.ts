@@ -412,6 +412,9 @@ test('issue 363: an older company works as before', async (t) => {
   const server = {
     newCompany: { companyName: 'Synthetic Older Co', country: 'Vietnam' },
   };
+  // Made without an agent key, so nothing is set, as in an older company.
+  await start({ dbPath: file, server, agent: null });
+  await stop();
   await start({ dbPath: file, server });
   t.equal((await tool('get_setup_status')).status, 200, 'no key needed');
   const a = await access();

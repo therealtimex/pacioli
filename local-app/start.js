@@ -239,6 +239,11 @@ async function main() {
       );
     process.env.PACIOLI_AGENT_TOOL_TOKEN = agent;
     agentSource = agentFile;
+    // The file in use, for the start's words (issue 372); never the token.
+    process.env.PACIOLI_AGENT_TOOL_TOKEN_FILE = agentFile;
+  } else {
+    // From the environment: no file to name.
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN_FILE;
   }
   if (
     process.env.PACIOLI_AGENT_TOOL_TOKEN.trim() ===

@@ -11543,6 +11543,8 @@ export default language({
       'Lần gần nhất một agent gửi mã này là {at}. Các agent khác có thể chưa có mã.',
     'agentKey.always.onNotSeen':
       'Pacioli chưa thấy agent nào gửi mã này. Trước hết hãy lưu mã cho từng agent, rồi yêu cầu một agent gọi thử.',
+    'agentKey.always.onWithout':
+      'Lần gần nhất có lệnh gọi không kèm mã này là {at}. Bên đã gọi cũng sẽ dừng.',
     'agentKey.always.offWhat':
       'Khi đó agent trên máy này lập nháp cho {name} được mà không cần mã.',
     'agentKey.always.offStill': 'Hiện agent vẫn cần mã:',
@@ -11635,6 +11637,10 @@ export default language({
       'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã người duyệt của bạn.',
     'agentKey.inUse': 'Lần cuối agent của bạn gửi mã của nó lúc {at}.',
     'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
+    'agentKey.without.answered':
+      'Lần gần nhất có lệnh gọi không kèm mã này là {at}. Pacioli đã trả lời.',
+    'agentKey.without.refused':
+      'Lần gần nhất có lệnh gọi không kèm mã này là {at}. Pacioli đã từ chối.',
     'agentKey.connected':
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
     'agentKey.connectedReplace':

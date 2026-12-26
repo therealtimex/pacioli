@@ -72,6 +72,8 @@ export interface RefusalScope {
     lastTied?: boolean;
   }[];
   keyInUseAt: string | null;
+  /** Issue 372: the last call without the key. Absent from an older server. */
+  withoutKey?: { at: string; answered: boolean } | null;
   dismissedAt: string | null;
   /** Who closed it last (lead r97): its approver, Pacioli on a new key, or (#83 P4) the owner's Replace, Link or Unlink. */
   dismissedBy?:

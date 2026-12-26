@@ -12,6 +12,8 @@
  *   the key has been seen in use. That one use doesn't prove that every
  *   agent has it, so it isn't said to. With no agent key at all it can't be
  *   turned on.
+ * - It also says when a call last came without the key (issue 372): whatever
+ *   made that one will stop.
  * - Turning it off says what then holds: off never opens more than before.
  */
 import { computed, ref } from 'vue';
@@ -35,6 +37,8 @@ const props = defineProps<{
   rule: AgentKeyView;
   /** When an agent last sent this company's key, or null. */
   keyInUseAt: string | null;
+  /** Issue 372: when Pacioli last answered a call without the key, or null. */
+  withoutKeyAt?: string | null;
   companyName: string;
 }>();
 const emit = defineEmits<{ (e: 'saved', rule: AgentKeyView): void }>();
@@ -208,6 +212,9 @@ async function send() {
                   ? t('agentKey.always.onSeen', { at: when(keyInUseAt) })
                   : t('agentKey.always.onNotSeen')
               }}
+            </p>
+            <p v-if="withoutKeyAt" data-test="agent-key-rule-without">
+              {{ t('agentKey.always.onWithout', { at: when(withoutKeyAt) }) }}
             </p>
           </template>
         </div>

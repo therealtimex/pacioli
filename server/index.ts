@@ -8,6 +8,7 @@
 import { startServer } from './app';
 import { mainRefusal } from './companies';
 import { readConfig } from './config';
+import { agentKeyWords } from './agentKeyMemory';
 
 async function main() {
   const config = readConfig();
@@ -28,6 +29,7 @@ async function main() {
         core.companyName
       }" ` + `(${core.countryCode || '-'}, ${core.currency}) at ${core.dbPath}`
     );
+    if (core.created) console.log(`[pacioli] ${await agentKeyWords()}`);
   }
   console.log(`[pacioli] listening on ${running.url}`);
 

@@ -313,17 +313,18 @@ test('plugin start: starts in the host folder; the first run shows the token onc
       !run.output().includes(agentToken),
     'the start names the file, never the token'
   );
-  // With one company, an agent on loopback still needs no token.
-  const tokenless = await get(
-    `${base}/api/agent-tools/get_setup_status`,
-    {},
-    'POST',
-    {}
+  // Issue 372: a new company asks for the key, however it was made.
+  t.ok(
+    run.output().includes(`from the first call. The key is in ${agentFile};`),
+    'the start says that agents need it, and where it is'
   );
+  const call = (headers: Record<string, string>) =>
+    get(`${base}/api/agent-tools/get_setup_status`, headers, 'POST', {});
+  t.equal((await call({})).status, 401, 'a call without the key: refused');
   t.equal(
-    tokenless.status,
+    (await call({ authorization: `Bearer ${agentToken}` })).status,
     200,
-    'one company: a tokenless loopback agent call still answers 200'
+    'with it: answered'
   );
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
   t.notOk(
@@ -360,7 +361,7 @@ test('plugin start: starts in the host folder; the first run shows the token onc
   t.equal(approvals.status, 200, 'the token signs in to the approver surface');
   const ctx = await get(
     `${base}/api/agent-tools/get_company_context`,
-    {},
+    { authorization: `Bearer ${agentToken}` },
     'POST',
     {}
   );

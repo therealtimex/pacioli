@@ -12387,6 +12387,8 @@ export default language({
       'Agent ostatnio wysłał ten klucz o {at}. Inni agenci mogą go jeszcze nie mieć.',
     'agentKey.always.onNotSeen':
       'Pacioli nie widział jeszcze, by jakiś agent wysłał ten klucz. Najpierw zapisz klucz dla każdego agenta, a potem poproś agenta o wywołanie.',
+    'agentKey.always.onWithout':
+      'Ostatnie wywołanie bez tego klucza: {at}. To, co je wykonało, też się zatrzyma.',
     'agentKey.always.offWhat':
       'Agenci na tym komputerze będą mogli przygotowywać szkice dla {name} bez klucza.',
     'agentKey.always.offStill': 'Na razie agenci nadal potrzebują klucza:',
@@ -12485,6 +12487,10 @@ export default language({
     'agentKey.inUse': 'Twój agent ostatnio wysłał swój klucz o {at}.',
     'agentKey.notSeen':
       'Pacioli jeszcze nie widział, by twój agent wysłał swój klucz.',
+    'agentKey.without.answered':
+      'Ostatnie wywołanie bez tego klucza: {at}. Pacioli na nie odpowiedział.',
+    'agentKey.without.refused':
+      'Ostatnie wywołanie bez tego klucza: {at}. Pacioli je odrzucił.',
     'agentKey.connected': 'Połączono: twój agent wysłał swój klucz o {at}.',
     'agentKey.connectedReplace':
       'Połączono: twój agent wysłał swój klucz o {at}. Teraz wymień swój klucz zatwierdzającego.',

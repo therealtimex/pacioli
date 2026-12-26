@@ -11795,6 +11795,8 @@ export default language({
       'An agent last sent this key at {at}. Other agents may not have it yet.',
     'agentKey.always.onNotSeen':
       'Pacioli hasn’t seen an agent send this key yet. Save the key for each agent first, then ask an agent to make a call.',
+    'agentKey.always.onWithout':
+      'A call last came without this key at {at}. What made it will stop too.',
     'agentKey.always.offWhat':
       'Agents on this computer can then draft for {name} without a key.',
     'agentKey.always.offStill': 'Agents still need the key for now:',
@@ -11891,6 +11893,10 @@ export default language({
       'Your agent drafts the books of {name} with its own key, the agent key. With it the agent can’t approve anything. Never give it your approver key.',
     'agentKey.inUse': 'Your agent last sent its key at {at}.',
     'agentKey.notSeen': 'Pacioli hasn’t seen your agent send its key yet.',
+    'agentKey.without.answered':
+      'A call last came without this key at {at}. Pacioli answered it.',
+    'agentKey.without.refused':
+      'A call last came without this key at {at}. Pacioli refused it.',
     'agentKey.connected': 'Connected: your agent sent its key at {at}.',
     'agentKey.connectedReplace':
       'Connected: your agent sent its key at {at}. Now replace your approver key.',

@@ -234,7 +234,11 @@ async function approveAndPost(schemaName, name, tag, { total, why, kind, round =
 }
 
 async function main() {
-  const manifest = await (await fetch(`${BASE}/api/agent-tools`)).json();
+  const manifest = await (
+    await fetch(`${BASE}/api/agent-tools`, {
+      headers: AGENT_TOKEN ? { authorization: `Bearer ${AGENT_TOKEN}` } : {},
+    })
+  ).json();
   if (!manifest.success) throw new Error(`manifest failed: ${JSON.stringify(manifest)}`);
   log(`[scenario] ${BASE} month=${MONTH} seed=${SEED} agent=${AGENT}`);
 

@@ -63,14 +63,17 @@ test('agent tools mounted on the headless server', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
   server = await startServer({ port: 0, dbPath, newCompany });
-  const res = await fetch(`${server.url}/api/agent-tools`);
+  // Issue 372: a new company's agents need their key from the start.
+  const authorization = `Bearer ${AGENT_TOKEN}`;
+  t.equal((await fetch(`${server.url}/api/agent-tools`)).status, 401, 'no key: refused');
+  const res = await fetch(`${server.url}/api/agent-tools`, { headers: { authorization } });
   t.equal(res.status, 200);
   const manifest = (await res.json()) as { tools: { name: string }[] };
   t.ok(manifest.tools.length >= 6, 'manifest served by server/routes/agentTools');
 
   const bad = await fetch(`${server.url}/api/agent-tools/create_draft_sales_invoice`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization },
     body: JSON.stringify({ party: 'x' }),
   });
   t.equal(bad.status, 400);

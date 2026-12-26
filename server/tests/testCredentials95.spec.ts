@@ -89,12 +89,21 @@ async function restart(key: string): Promise<void> {
   console.log = keep(log);
   console.error = keep(error);
   console.warn = keep(warn);
-  try {
-    running = await startServer({
+  const start = () =>
+    startServer({
       port: 0,
       dbPath,
       newCompany: { companyName: 'Example Nonprofit Co', country: 'Vietnam' },
     });
+  try {
+    if (!fs.existsSync(dbPath)) {
+      // Made without an agent key, so that "agents always need their key"
+      // isn't set, as in a company from before it (issues 363 and 372).
+      delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+      await (await start()).close();
+      process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+    }
+    running = await start();
   } finally {
     console.log = log;
     console.error = error;

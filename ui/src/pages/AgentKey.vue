@@ -115,6 +115,10 @@ const companyName = computed(
 const keyInUseAt = computed(
   () => access.data.value?.company.keyInUseAt ?? null
 );
+/** Issue 372: the last call that came without the key. */
+const withoutKey = computed(
+  () => access.data.value?.company.withoutKey ?? null
+);
 /** Task a5l: the access read's state (the in-use line). */
 const accessState = computed(() =>
   access.data.value ? 'ready' : access.error.value ? 'error' : 'loading'
@@ -312,6 +316,16 @@ onBeforeUnmount(clear);
             }}
           </p>
         </StateBlock>
+        <p v-if="withoutKey" class="text-sm" data-test="agent-key-without">
+          {{
+            t(
+              withoutKey.answered
+                ? 'agentKey.without.answered'
+                : 'agentKey.without.refused',
+              { at: when(withoutKey.at) }
+            )
+          }}
+        </p>
         <template v-if="shown">
           <div class="space-y-1">
             <Label for="agent-key-token">{{ t('agentKey.key') }}</Label>
@@ -351,6 +365,7 @@ onBeforeUnmount(clear);
       v-if="rule"
       :rule="rule"
       :key-in-use-at="keyInUseAt"
+      :without-key-at="withoutKey?.answered ? withoutKey.at : null"
       :company-name="companyName"
       @saved="ruleSaved"
     />

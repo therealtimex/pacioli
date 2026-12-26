@@ -170,12 +170,20 @@ const WORKSPACE_REFUSALS: readonly RefusalReason[] = [
   'workspace_has_company',
 ];
 
+/** A call without the company's agent key: when, and if it was answered. */
+export interface WithoutKey {
+  at: string;
+  answered: boolean;
+}
+
 interface Scope {
   /** The current episode: since the scope was last resolved or dismissed. */
   buckets: Bucket[];
   recent: Entry[];
   /** The last agent call to this company that sent its agent key. */
   keyInUseAt: string | null;
+  /** Issue 372: the last one that came without it. */
+  withoutKey: WithoutKey | null;
   dismissedAt: string | null;
   dismissedBy: DismissedBy | null;
 }
@@ -231,6 +239,7 @@ const empty = (): Scope => ({
   buckets: [],
   recent: [],
   keyInUseAt: null,
+  withoutKey: null,
   dismissedAt: null,
   dismissedBy: null,
 });
@@ -303,6 +312,10 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
     return s;
   };
   out.keyInUseAt = stamp(r.keyInUseAt);
+  const w = (r.withoutKey ?? {}) as Record<string, unknown>;
+  const withoutAt = stamp(w.at);
+  if (withoutAt)
+    out.withoutKey = { at: withoutAt, answered: w.answered === true };
   out.dismissedAt = stamp(r.dismissedAt);
   out.dismissedBy = out.dismissedAt
     ? DISMISSED_BY.includes(r.dismissedBy as DismissedBy)
@@ -377,6 +390,7 @@ function capFuture(s: Scope): boolean {
     return covered && Date.parse(c) <= last ? iso(last + 1) : c;
   };
   s.keyInUseAt = after(s.keyInUseAt);
+  if (s.withoutKey) s.withoutKey.at = cap(s.withoutKey.at);
   s.dismissedAt = after(s.dismissedAt);
   return capped;
 }
@@ -624,6 +638,29 @@ export function recordAgentSuccess(companyId: string, keyed: boolean): void {
   }
 }
 
+/**
+ * Issue 372: an agent call to `companyId` came without its agent key, so the
+ * owner can see that always asking for the key would stop an agent (or has
+ * stopped one). It opens and closes no alert. Only the time and whether it
+ * was answered are kept, never what was sent.
+ */
+export function recordCallWithoutKey(
+  companyId: string,
+  answered: boolean
+): void {
+  try {
+    const h = hold(companyId);
+    h.scope.withoutKey = { at: iso(now()), answered };
+    changed(h);
+  } catch (e) {
+    console.error(
+      `[pacioli] could not record a call without the key: ${
+        (e as Error).message
+      }`
+    );
+  }
+}
+
 /** The owner (or the company's approver) dismissed the alert. */
 export function dismissAgentRefusals(scopeId: string): string {
   const h = hold(scopeId);
@@ -700,6 +737,7 @@ export interface RefusalView {
     lastTied: boolean;
   }[];
   keyInUseAt: string | null;
+  withoutKey: WithoutKey | null;
   dismissedAt: string | null;
   /**
    * Who closed it last: its approver, Pacioli when the approver key was
@@ -747,6 +785,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
       : null,
     byReason,
     keyInUseAt: s.keyInUseAt,
+    withoutKey: s.withoutKey ? { ...s.withoutKey } : null,
     dismissedAt: s.dismissedAt,
     dismissedBy: s.dismissedBy,
     recent: s.recent.map((e) => ({ ...e })),

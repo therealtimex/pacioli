@@ -10,6 +10,7 @@ import { agentToken, tokensEqual } from '../../agent-tools/approvals';
 import { currentCompany } from '../../agent-tools/companyContext';
 import {
   recordAgentRefusal,
+  recordCallWithoutKey,
   recordAgentSuccess,
   RefusalReason,
 } from '../agentRefusals';
@@ -50,6 +51,15 @@ async function respond(ctx: RouteContext, subpath: string) {
   sendJson(ctx.res, out.status, out.payload);
 }
 
+/** Refused before a tool ran, or no company to run it on. */
+const NOT_LET_IN = new Set([
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'CASHIER_NOT_ALLOWED',
+  'VIEWER_NOT_ALLOWED',
+  'SERVICE_UNAVAILABLE',
+]);
+
 /**
  * #68 (lead r84/r85): the owner's record of the agent's calls. A refusal
  * that stops the agent (cashier sign-ins, the approver key sent here, a
@@ -74,12 +84,16 @@ function noteForOwner(
     details?: { reason?: unknown } | null;
   };
   const bearer = bearerOf(ctx.req.headers);
-  if (status === 200 && p.success === true) {
-    const key = agentToken();
-    recordAgentSuccess(
-      company.id,
-      !!bearer && !!key && tokensEqual(bearer, key)
-    );
+  const key = agentToken();
+  const keyed = !!bearer && !!key && tokensEqual(bearer, key);
+  const keylessList =
+    !subpath && !String(ctx.req.headers.authorization ?? '').trim();
+  const answered = status === 200 && p.success === true;
+  // Issue 372: let in without the key, also when the tool then refused it.
+  if (key && !keyed && !keylessList && !NOT_LET_IN.has(String(p.code)))
+    recordCallWithoutKey(company.id, true);
+  if (answered) {
+    recordAgentSuccess(company.id, keyed);
     return;
   }
   const why = p.details?.reason;
@@ -94,7 +108,8 @@ function noteForOwner(
   else if (p.code === 'FORBIDDEN' && why === 'approver_key')
     reason = 'approver_key';
   if (!reason) return;
-  if (!subpath && !String(ctx.req.headers.authorization ?? '').trim()) return;
+  if (keylessList) return;
+  if (reason !== 'approver_key') recordCallWithoutKey(company.id, false);
   recordAgentRefusal(company.id, {
     reason,
     // '' is the manifest; 'invoke' names its tool in the body, unread here.

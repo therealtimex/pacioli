@@ -138,7 +138,7 @@ In plugin mode, the launcher (`local-app/plugin.js`) does the following at every
 
 The company file, `approver.token`, `agent.token`, `approver.claimed`, `last-opened.json`, `backups/`, the record of the agent's refused calls (`agent-refusals.json` and `installation-agent-refusals.json`, 0600, #68: times, reasons and counts, never a token) and, once the owner adds a company, `companies/<id>/` (that company's own file, tokens and backups) all live there. `agent.token` is the agent tool token of the installation's own company (`main`): made once, 0600, like `approver.token`; with one company an agent on the loopback address doesn't need it, and with several every agent sends its own company's token (`docs/several-companies.md`). The company file, its `-wal`/`-shm`/`-journal` files and every backup made since round 3 are mode 0600, and `backups/` is created 0700. The core creates the company file 0600 and sets it back to 0600 on every open (`backend/database/fileMode.ts`), so the file does not depend on the folder's mode. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
 
-**Since issue 363, "with one company an agent on the loopback address doesn't need it" is true only of an older company** (or one that a developer start made) whose owner hasn't turned on "Agents always need their key". A company made on the setup page, or added on Companies, asks for its agent token from the first call. The last choice is kept in `agent-key-always.json` (0600), beside the company file.
+**Since issue 363, "with one company an agent on the loopback address doesn't need it" is true only of an older company** whose owner hasn't turned on "Agents always need their key". A new company asks for its agent token from the first call: made on the setup page, added on Companies, or made at the start from the environment (#372). The last choice is kept in `agent-key-always.json` (0600), beside the company file.
 
 The host keeps that folder through updates, uninstalling the plugin and deleting the app. The app's own folder, `<storage>/local-apps/<app id>/v<version>`, goes away when the app is deleted.
 
@@ -243,7 +243,7 @@ What was entered after the rollback is only in the file you kept: do this before
 - **A fixed port.** If 7430 is taken, the app does not start, and its log says so.
 - **Windows:** an `NVM_HOME` with a space in it (above).
 - **Uninstall leaves the app running, and its data.** Deleting the app stops it; the data folder is removed only by hand (below).
-- **Backups:** older ones are pruned by the rule above. Copies you want to keep for ever go in `backups/` under a `manual-…` name, or elsewhere.
+- **Backups:** older ones are pruned by the rule above. Copies you want to keep for ever go in `backups/` under a `manual-…` name, or elsewhere. One that you moved out and put back under its own name stays as well (#373).
 
 ## Uninstall
 
