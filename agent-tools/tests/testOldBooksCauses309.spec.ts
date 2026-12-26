@@ -655,6 +655,163 @@ test('309 causes: old books with finer accounts than Pacioli', async (t) => {
   t.end();
 });
 
+/** With its own number and text, as the import or a person gave them. */
+const known = (e: PostedEntry, number: string, text = number) => ({
+  ...e,
+  number,
+  text,
+});
+const on = <T extends { date: string }>(x: T, day: string): T => ({
+  ...x,
+  date: `2027-01-${day}`,
+});
+
+test('309 causes: changed since, but its number, day and text are the same', (t) => {
+  const PX = (n: number) => `632 +${n} 1561 -${n}`;
+  const now = voucher('PX001', PX(22), null, 'notImported');
+  const was = known(entry('JV-1003', PX(20)), 'PX001');
+  const one = find([now], [was], PX(22));
+  t.deepEqual(said(one), [
+    ['otherAmount PX001'],
+    ['1561 0.0 -2.0 | 0.0 0.0', '632 -2.0 0.0 | 0.0 0.0'],
+  ]);
+  t.equal(one.causes[0].entry?.document, 'JV-1003', 'and which entry it is');
+  t.deepEqual(
+    Object.keys(one.causes[0].entry!).sort(),
+    ['date', 'document', 'schema'],
+    'and nothing else of it'
+  );
+  const kinds = (vs: OldVoucher[], es: PostedEntry[]) =>
+    find(vs, es, '')
+      .causes.map(
+        (c) =>
+          `${c.kind} ${c.voucher?.no ?? '-'} ${c.entry?.document ?? '-'}${
+            c.nothingLikeIt ? ' nothing' : ''
+          }`
+      )
+      .sort();
+  t.deepEqual(
+    kinds([now], [known(entry('A', '632 +22 1562 -22'), 'PX001')]),
+    ['otherAccount PX001 A'],
+    'on another account'
+  );
+  const two = ['notPosted PX001 -', 'onlyInPacioli - A'];
+  t.deepEqual(
+    kinds([now], [known(entry('A', PX(20)), 'PX002')]),
+    two,
+    'another number'
+  );
+  t.deepEqual(
+    kinds([now], [known(entry('A', PX(20)), 'PX001', 'Khác')]),
+    two,
+    'another text'
+  );
+  t.deepEqual(
+    kinds([now], [on(known(entry('A', PX(20)), 'PX001'), '06')]),
+    two,
+    'another day'
+  );
+  t.deepEqual(
+    kinds([now], [entry('A', PX(20))]),
+    two,
+    'an invoice has no such number'
+  );
+  t.deepEqual(
+    kinds(
+      [voucher('', PX(22), null, 'notImported')],
+      [known(entry('A', PX(20)), '')]
+    ),
+    ['notPosted  -', 'onlyInPacioli - A'],
+    'no number is not the same number'
+  );
+  t.deepEqual(
+    kinds([now], [was, { ...was, document: 'JV-1004' }]),
+    ['notPosted PX001 -', 'onlyInPacioli - JV-1003', 'onlyInPacioli - JV-1004'],
+    'two of them: nobody knows which'
+  );
+  t.deepEqual(
+    kinds(
+      [now],
+      [
+        known(entry('A', PX(20)), 'PX001', 'PX001'),
+        known(entry('B', PX(2)), 'PX001', 'Phần còn lại'),
+      ]
+    ),
+    [],
+    'a day that comes to the same differs in nothing'
+  );
+  t.deepEqual(
+    kinds([now], [known(entry('A', '6422 +9 1111 -9'), 'PX001')]),
+    two,
+    'no account and no sum in common: another book’s PX001'
+  );
+  t.deepEqual(
+    kinds([now], [known(entry('A', '6422 +22 1111 -22'), 'PX001')]),
+    ['otherAccount PX001 A'],
+    'the sum is enough'
+  );
+  const text = 'Thu tiền';
+  t.deepEqual(
+    kinds(
+      [{ ...now, description: text.normalize('NFD') }],
+      [known(entry('A', PX(20)), 'PX001', ` ${text.normalize('NFC')}`)]
+    ),
+    ['otherAmount PX001 A'],
+    'the same letters, written in another way'
+  );
+  t.deepEqual(
+    kinds(
+      [now, voucher('PX009', PX(20), null, 'notImported')],
+      [{ ...was, document: 'JV-1' }, known(entry('JV-2', PX(19)), 'PX001')]
+    ),
+    ['notPosted PX001 -', 'onlyInPacioli - JV-2'],
+    'one of two that is left over isn’t tied afterwards'
+  );
+  // Another voucher of the same amount doesn't take its entry.
+  t.deepEqual(
+    kinds([voucher('PX000', PX(20), null, 'notImported'), now], [was]),
+    ['notPosted PX000 - nothing', 'otherAmount PX001 JV-1003'],
+    'PX000 is the one that is missing'
+  );
+  t.deepEqual(
+    kinds(
+      [on(voucher('PX000', PX(20), null, 'notImported'), '09'), now],
+      [was]
+    ),
+    ['notPosted PX000 - nothing', 'otherAmount PX001 JV-1003'],
+    'also of another day'
+  );
+  t.deepEqual(
+    kinds([{ ...now, state: 'cancelled', document: 'JV-0900' }], [was]),
+    ['otherAmount PX001 JV-1003'],
+    'cancelled, and entered again with another amount'
+  );
+  t.end();
+});
+
+test('309 causes: nothing like it is posted in these days', (t) => {
+  const PC = '6422 +5 1111 -5';
+  const missing = voucher('PC-1', PC, null, 'notImported');
+  const like = (es: PostedEntry[], v = missing) =>
+    find([v], es, '').causes.find((c) => c.voucher)!.nothingLikeIt;
+  const other = on(entry('A', '6422 +7 1111 -7'), '20');
+  t.equal(like([]), true);
+  t.equal(like([other]), true, 'another day, number and sum');
+  t.equal(like([on(other, '05')]), false, 'the same day');
+  t.equal(like([known(other, 'PC-1', 'x')]), false, 'the same number');
+  t.equal(
+    like([on(entry('A', '6421 +5 1121 -5'), '20')]),
+    false,
+    'the same sum'
+  );
+  t.equal(
+    like([], voucher('PC-1', PC, 'JV-1', 'draft')),
+    undefined,
+    'a draft is there: its own words'
+  );
+  t.end();
+});
+
 test('309 causes: a month with every kind, from the tool', async (t) => {
   const fyo = await company();
 
@@ -829,6 +986,50 @@ test('309 causes: a month with every kind, from the tool', async (t) => {
       (x: any) => x.voucher?.state === 'notImported' || !x.voucher
     )
   );
+
+  // One amount corrected in the old books after the import.
+  const corrected = await write('compare_old_trial_balance', {
+    ...given,
+    journal: old.replace(/100\.4/g, '120'),
+    journalFileName: 'NKC 2027 (3).csv',
+  });
+  const its = (no: string) =>
+    corrected.causes.found.filter((x: any) => x.voucher?.no === no);
+  t.deepEqual(
+    its('PC-013').map((x: any) => [
+      x.kind,
+      x.voucher.state,
+      x.entry.document,
+      ...x.lines.map((l: any) => [l.code, l.old.credit, l.pacioli.credit]),
+    ]),
+    [
+      [
+        'otherAmount',
+        'notImported',
+        ok,
+        ['1111', '120.00', '100.00'],
+        ['6422', '0.00', '0.00'],
+      ],
+    ],
+    'one entry, by its number, day and text'
+  );
+  t.notOk(
+    corrected.causes.found.some(
+      (x: any) => !x.voucher && x.entry.document === ok
+    )
+  );
+  t.equal(its('PC-023')[0].nothingLikeIt, true, 'and one that isn’t here');
+  t.equal(corrected.causes.sameFigures, 0);
+  const of3 = new Map(corrected.causes.accounts.map((a: any) => [a.code, a]));
+  for (const l of corrected.differences)
+    for (const side of ['debit', 'credit'] as const) {
+      const a = of3.get(l.code) as any;
+      t.equal(
+        u(a?.explained[side] ?? 0) + u(a?.rest[side] ?? 0),
+        u(l.figures[side]?.unexplained ?? 0),
+        `${l.code as string} ${side}: they add up here too`
+      );
+    }
 
   const refusal = async (more: object) => {
     try {

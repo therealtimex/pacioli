@@ -2471,7 +2471,11 @@ export default language({
     'oldBooks.cause.gone':
       'Its draft was deleted in Pacioli',
     'oldBooks.cause.notImported':
-      'Not imported from this journal; it may have been entered by hand',
+      'No posted entry in Pacioli is the same',
+    'oldBooks.cause.nothingLikeIt':
+      'Nothing in Pacioli in this period looks like it',
+    'oldBooks.cause.amount':
+      'The amount differs. In Pacioli this is {document}',
     'oldBooks.cause.otherPeriod':
       'Posted on {day} in Pacioli, outside this period',
     'oldBooks.cause.fromOtherPeriod':
@@ -2487,7 +2491,7 @@ export default language({
     'oldBooks.cause.otherAmount':
       'Posted with other amounts or sides',
     'oldBooks.cause.onlyInPacioli':
-      'Posted in Pacioli, not made from this journal',
+      'Posted in Pacioli; no voucher of the old journal is the same',
     'oldBooks.cause.changeInOld':
       'Only moves a balance to another account. Pacioli already has it there',
     'oldBooks.cause.changeInPacioli':

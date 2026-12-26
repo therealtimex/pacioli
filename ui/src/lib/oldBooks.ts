@@ -82,6 +82,8 @@ export interface OldBooksCause {
   }[];
   /** Only in Pacioli, but the old trial balance has it too. */
   inOldBalance?: boolean;
+  /** Not imported, and no other entry here has its day, number or sum. */
+  nothingLikeIt?: boolean;
 }
 export interface OldBooksAccountCauses {
   code: string;
@@ -288,7 +290,30 @@ export function causeWords(
         day: day(x.entry!.date),
       });
   if (x.kind === 'notPosted' && v)
-    return { title, what: t(`oldBooks.cause.${v.state}`) };
+    return {
+      title,
+      what: t(
+        x.nothingLikeIt
+          ? 'oldBooks.cause.nothingLikeIt'
+          : `oldBooks.cause.${v.state}`
+      ),
+    };
+  // The same accounts on the same sides: only how much.
+  if (
+    x.kind === 'otherAmount' &&
+    x.entry &&
+    x.lines.every(
+      ({ old: a, pacioli: b }) =>
+        a &&
+        b &&
+        isZero(a.debit) === isZero(b.debit) &&
+        isZero(a.credit) === isZero(b.credit)
+    )
+  )
+    return {
+      title,
+      what: t('oldBooks.cause.amount', { document: x.entry.document }),
+    };
   if (x.kind === 'sameChange')
     return {
       title,

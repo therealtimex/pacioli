@@ -46,7 +46,11 @@ export interface PostedEntry {
   lines: Lines;
   /** What the import changed by rounding: posted less given. */
   rounding: Lines;
+  /** A journal entry's own voucher number and text. */
+  number?: string;
+  text?: string;
 }
+type EntryHead = Omit<PostedEntry, 'lines' | 'rounding' | 'number' | 'text'>;
 
 export type CauseKind =
   /** In the old journal; in Pacioli not posted in these days. */
@@ -68,11 +72,13 @@ export type CauseKind =
 export interface Cause {
   kind: CauseKind;
   voucher: Omit<OldVoucher, 'lines'> | null;
-  entry: Omit<PostedEntry, 'lines' | 'rounding'> | null;
+  entry: EntryHead | null;
   /** Its accounts, as each side has them; null: not there. */
   lines: { code: string; old: Sides | null; pacioli: Sides | null }[];
   /** The old trial balance has it too: the journal may not be complete. */
   inOldBalance?: boolean;
+  /** Not imported, and no unexplained entry here has its day, number or sum. */
+  nothingLikeIt?: boolean;
 }
 export interface AccountCauses {
   code: string;
@@ -140,6 +146,13 @@ const isSame = (a: Lines, b: Lines) =>
     return other && isNothing(add(s, other, -1n));
   });
 
+/** A spreadsheet can write "ề" as three characters, and a person as one. */
+const oneLine = (text: string) =>
+  text.normalize('NFC').replace(/\s+/g, ' ').trim();
+/** What it comes to: its debits, or its credits where these are more. */
+const sumOf = (sides: (Sides | null)[]) =>
+  size(sides.reduce<Sides>((n, s) => (s ? add(n, s) : n), NONE));
+
 /** Its lines before the import's rounding: that one isn't a difference. */
 function givenOf({ lines, rounding }: PostedEntry): Lines {
   const out: Lines = new Map(lines);
@@ -162,7 +175,7 @@ export function findCauses({
   /** All that is posted in these days, but the opening. */
   entries: PostedEntry[];
   /** Posted entries of other days that an import made of `vouchers`. */
-  elsewhere: Map<string, Omit<PostedEntry, 'lines' | 'rounding'>>;
+  elsewhere: Map<string, EntryHead>;
   /** The old trial balance's movements, by the account that is compared. */
   old: { debit: Map<string, Units>; credit: Map<string, Units> };
   /** The compared account on which a code counts. */
@@ -193,7 +206,7 @@ export function findCauses({
   const cause = (
     kind: CauseKind,
     v: OldVoucher | null,
-    e: PostedEntry | Omit<PostedEntry, 'lines' | 'rounding'> | null
+    e: PostedEntry | EntryHead | null
   ) => {
     const is = e && 'lines' in e ? e.lines : new Map<string, Sides>();
     const was = v?.lines ?? new Map<string, Sides>();
@@ -239,24 +252,65 @@ export function findCauses({
     count(compared, lines);
     return figuresKey(date, compared);
   };
+  // An entry with a voucher's own number, day and text is that voucher, also
+  // when the import doesn't know it any more: it was changed since. Only where
+  // there is one of each, and an account or the sum is the same: a number can
+  // start again each month, and "Chi tiền mặt" is on many of them. Found once,
+  // before anything is paired: one that is alone only later says less.
+  const numbered = new Map<OldVoucher, PostedEntry>();
+  const tiedAtFirst = () => {
+    const by = new Map<string, { vs: OldVoucher[]; es: PostedEntry[] }>();
+    const at = (date: string, no: string, text: string) => {
+      const key = JSON.stringify([date, no, text].map(oneLine));
+      const its = by.get(key) ?? { vs: [], es: [] };
+      by.set(key, its);
+      return its;
+    };
+    for (const v of open)
+      if (!isChange(v.lines)) at(v.date, v.no, v.description).vs.push(v);
+    for (const e of byHand)
+      if (e.number?.trim() && !isChange(e.lines))
+        at(e.date, e.number, e.text ?? '').es.push(e);
+    return new Map(
+      [...by.values()]
+        .filter(({ vs, es }) => vs.length === 1 && es.length === 1)
+        .map(({ vs, es }): [PostedEntry, OldVoucher] => [es[0], vs[0]])
+        .filter(([e, v]) => {
+          const [is, was] = [new Map(), new Map()] as Lines[];
+          count(is, givenOf(e));
+          count(was, v.lines);
+          return (
+            [...was.keys()].some((code) => is.has(code)) ||
+            sumOf([...is.values()]) === sumOf([...was.values()])
+          );
+        })
+    );
+  };
+  const tied = tiedAtFirst();
   const pair = (
     dayFor: (date: string) => string,
-    found?: (v: OldVoucher, e: PostedEntry) => void
+    found?: (v: OldVoucher, e: PostedEntry) => void,
+    ofOthers = new Map<PostedEntry, OldVoucher>()
   ) => {
     const same = new Map<string, PostedEntry[]>();
     // The last is taken first: so the earliest goes with the earliest.
     for (const e of [...byHand].reverse())
       addTo(same, keyOf(dayFor(e.date), givenOf(e)), e);
     for (const v of open) {
-      const e = same.get(keyOf(dayFor(v.date), v.lines))?.pop();
-      if (!e) continue;
+      const its = same.get(keyOf(dayFor(v.date), v.lines)) ?? [];
+      // Its own first, and none that is another voucher's.
+      let i = its.findIndex((e) => ofOthers.get(e) === v);
+      for (let n = its.length - 1; i < 0 && n >= 0; n--)
+        if (!ofOthers.has(its[n])) i = n;
+      if (i < 0) continue;
+      const [e] = its.splice(i, 1);
       settle(v, e);
       found?.(v, e);
     }
     next();
   };
   // One and the same: nothing differs.
-  pair((date) => date);
+  pair((date) => date, undefined, tied);
   // A sale is one voucher there and two entries here, the invoice and its
   // goods. A day that comes to the same on every account differs in nothing.
   const days = new Map<string, { vs: OldVoucher[]; es: PostedEntry[] }>();
@@ -277,6 +331,14 @@ export function findCauses({
     es.forEach((e) => inJournal.add(e.document));
   }
   next();
+  for (const [e, v] of tied) {
+    if (!open.includes(v) || !byHand.includes(e)) continue;
+    numbered.set(v, e);
+    inJournal.add(e.document);
+  }
+  open = open.filter((v) => !numbered.has(v));
+  next();
+  pair((date) => date);
   const sameFigures = agreed.size;
   // In a year it can move VAT to another month, so these are told.
   // The rent of the same month first, so that the one that is missing is left.
@@ -285,7 +347,9 @@ export function findCauses({
 
   for (const v of vouchers) {
     count(journal, v.lines);
-    const e = v.document === null ? undefined : here.get(v.document);
+    const e =
+      numbered.get(v) ??
+      (v.document === null ? undefined : here.get(v.document));
     const later = otherDays.get(v);
     if (later) cause('otherDay', v, later);
     if (agreed.has(v)) continue;
@@ -353,6 +417,18 @@ export function findCauses({
         ? -1
         : 1
     );
+  const alone = entries.filter((e) => !inJournal.has(e.document));
+  for (const c of causes) {
+    const v = c.voucher;
+    if (c.kind !== 'notPosted' || !v || v.state !== 'notImported') continue;
+    const sum = sumOf(c.lines.map((l) => l.old));
+    c.nothingLikeIt = !alone.some(
+      (e) =>
+        e.date === v.date ||
+        (v.no.trim() !== '' && oneLine(e.number ?? '') === oneLine(v.no)) ||
+        sumOf([...givenOf(e).values()]) === sum
+    );
+  }
   // What Pacioli has more, the old trial balance has more too. Where causes
   // only cancel each other out, the account isn't listed at all.
   const at = new Map(accounts.map((a) => [a.code, a]));

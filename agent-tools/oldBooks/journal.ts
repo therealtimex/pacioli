@@ -20,7 +20,7 @@ export interface OldJournal {
   outside: OldVoucher[];
   /** Rows with an amount that belong to no voucher. */
   unreadable: { row: number; message: string }[];
-  elsewhere: Map<string, Omit<PostedEntry, 'lines' | 'rounding'>>;
+  elsewhere: Map<string, Pick<PostedEntry, 'document' | 'schema' | 'date'>>;
 }
 
 export async function readOldJournal(

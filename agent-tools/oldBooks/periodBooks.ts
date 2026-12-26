@@ -39,6 +39,8 @@ interface Entry {
   name: string;
   date: string;
   isOpening: boolean;
+  number: string;
+  text: string;
 }
 
 export async function periodBooks(
@@ -88,6 +90,7 @@ export async function periodBooks(
   const entries = await postedEntries(fyo, to);
   const rounding = await writtenRounding(fyo, entries, from);
   const tree = treeOf(chart, new Map([...debit, ...credit]));
+  const heads = new Map(entries.map((e) => [e.name, e]));
   return {
     entries: start.entries,
     before: start.before,
@@ -119,7 +122,12 @@ export async function periodBooks(
           credit: was.credit + units(r.credit),
         });
       }
+      const head =
+        first.referenceType === JOURNAL_ENTRY
+          ? heads.get(first.referenceName)
+          : undefined;
       return {
+        ...(head ? { number: head.number, text: head.text } : {}),
         document: first.referenceName,
         schema: first.referenceType,
         date: dayOf(first.date),
@@ -161,7 +169,14 @@ async function draftsOf(fyo: Fyo, from: string, to: string) {
 
 async function postedEntries(fyo: Fyo, to: string): Promise<Entry[]> {
   const rows = (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
-    fields: ['name', 'date', 'entryType', 'cancelled'],
+    fields: [
+      'name',
+      'date',
+      'entryType',
+      'cancelled',
+      'referenceNumber',
+      'userRemark',
+    ],
     filters: { submitted: true },
   })) as Record<string, unknown>[];
   return rows
@@ -169,6 +184,8 @@ async function postedEntries(fyo: Fyo, to: string): Promise<Entry[]> {
       name: String(r.name),
       date: dayOf(r.date),
       isOpening: r.entryType === OPENING_ENTRY_TYPE,
+      number: String(r.referenceNumber ?? ''),
+      text: String(r.userRemark ?? ''),
       isCancelled: Boolean(r.cancelled),
     }))
     .filter((e) => !e.isCancelled && e.date <= to);

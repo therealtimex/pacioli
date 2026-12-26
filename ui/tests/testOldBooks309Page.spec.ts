@@ -364,7 +364,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
       ['1121', 'not there', '700,000 Cr'],
       ['6422', '700,000 Dr', '700,000 Dr'],
       [
-        'PINV-1003, 2027-01-20 Posted in Pacioli, not made from this journal',
+        'PINV-1003, 2027-01-20 Posted in Pacioli; no voucher of the old journal is the same',
         '331',
         'not there',
         '550,000 Cr',
@@ -408,7 +408,43 @@ test('309: the entries that differ, from the old journal', async (t) => {
     ],
     [
       { ...draft, voucher: { ...voucher, state: 'notImported' as const } },
-      'Not imported from this journal',
+      'No posted entry in Pacioli is the same',
+    ],
+    [
+      {
+        ...draft,
+        voucher: { ...voucher, state: 'notImported' as const },
+        nothingLikeIt: true,
+      },
+      'Nothing in Pacioli in this period looks like it',
+    ],
+    [
+      {
+        ...moved,
+        kind: 'otherAmount' as const,
+        lines: [
+          {
+            code: '1561',
+            old: { debit: '0.00', credit: '22000000.00' },
+            pacioli: { debit: '0.00', credit: '20000000.00' },
+          },
+        ],
+      },
+      'The amount differs. In Pacioli this is JV-1006',
+    ],
+    [
+      {
+        ...moved,
+        kind: 'otherAmount' as const,
+        lines: [
+          {
+            code: '1561',
+            old: { debit: '0.00', credit: '22000000.00' },
+            pacioli: { debit: '22000000.00', credit: '0.00' },
+          },
+        ],
+      },
+      'Posted with other amounts or sides',
     ],
     [
       {
@@ -437,7 +473,7 @@ test('309: the entries that differ, from the old journal', async (t) => {
     ],
     [
       { ...causes.found[2], inOldBalance: true },
-      'not made from this journal. The old trial balance seems to have it too',
+      'no voucher of the old journal is the same. The old trial balance seems to have it too',
     ],
     [{ ...draft, kind: 'sameChange' as const }, 'Pacioli already has it'],
     [

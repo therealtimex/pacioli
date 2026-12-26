@@ -155,6 +155,7 @@ const causesOut = (
       voucher: x.voucher,
       entry: x.entry,
       ...(x.inOldBalance ? { inOldBalance: true } : {}),
+      ...(x.nothingLikeIt ? { nothingLikeIt: true } : {}),
       lines: x.lines.map((l) => ({
         code: l.code,
         old: l.old && sidesOut(l.old),

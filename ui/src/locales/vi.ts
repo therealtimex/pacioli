@@ -2399,7 +2399,11 @@ export default language({
     'oldBooks.cause.gone':
       'Bản nháp đã bị xóa trong Pacioli',
     'oldBooks.cause.notImported':
-      'Không được nhập từ nhật ký này; có thể đã được ghi bằng tay',
+      'Trong Pacioli không có bút toán đã ghi sổ nào giống chứng từ này',
+    'oldBooks.cause.nothingLikeIt':
+      'Trong Pacioli kỳ này không có gì giống chứng từ này',
+    'oldBooks.cause.amount':
+      'Khác số tiền. Trong Pacioli đây là {document}',
     'oldBooks.cause.otherPeriod':
       'Trong Pacioli ghi sổ ngày {day}, ngoài kỳ này',
     'oldBooks.cause.fromOtherPeriod':
@@ -2415,7 +2419,7 @@ export default language({
     'oldBooks.cause.otherAmount':
       'Đã ghi sổ với số tiền hoặc bên Nợ/Có khác',
     'oldBooks.cause.onlyInPacioli':
-      'Có trong Pacioli, không được nhập từ nhật ký này',
+      'Đã ghi sổ trong Pacioli; nhật ký cũ không có chứng từ nào giống bút toán này',
     'oldBooks.cause.changeInOld':
       'Chỉ chuyển số dư sang tài khoản khác. Pacioli đã có số dư ở đó',
     'oldBooks.cause.changeInPacioli':
