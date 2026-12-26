@@ -56,6 +56,8 @@ export interface CarLimitValue {
   counts: CountedIn[];
   /** What the accountant has to place first; with `counts` it is `amount`. */
   open: string | null;
+  /** The bill's own return was filed when the owner answered. */
+  filed: boolean;
 }
 
 export interface CarLimitAnswer extends CarLimitValue {
@@ -107,7 +109,8 @@ export function parseCarLimit(stored: unknown): CarLimitValue | null {
     !isAmount(v.amount) ||
     !Array.isArray(counts) ||
     !counts.every(placed) ||
-    (open !== null && !isAmount(open))
+    (open !== null && !isAmount(open)) ||
+    typeof v.filed !== 'boolean'
   )
     return null;
   // A part that is nowhere would be lost silently.
@@ -191,8 +194,14 @@ export async function carLimitHistory(fyo: Fyo): Promise<CarLimitAnswer[]> {
 export async function carLimitAnswers(
   fyo: Fyo
 ): Promise<Map<string, CarLimitAnswer & { cars: AnsweredCar[] }>> {
+  return inForce(await carLimitHistory(fyo));
+}
+
+export function inForce(
+  history: CarLimitAnswer[]
+): Map<string, CarLimitAnswer & { cars: AnsweredCar[] }> {
   const last = new Map<string, CarLimitAnswer>();
-  for (const a of await carLimitHistory(fyo)) last.set(a.bill, a);
+  for (const a of history) last.set(a.bill, a);
   const out = new Map<string, CarLimitAnswer & { cars: AnsweredCar[] }>();
   for (const [bill, a] of last)
     if (a.cars) out.set(bill, { ...a, cars: a.cars });

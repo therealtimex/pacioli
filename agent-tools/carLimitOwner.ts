@@ -362,6 +362,7 @@ export async function setCarLimit(
         amount: old.amount,
         counts: old.counts,
         open: old.open,
+        filed: old.filed,
       }
     : null;
 
@@ -440,6 +441,7 @@ export async function setCarLimit(
       cars,
       basis: basisOf(bill, documents, rate),
       amount: formatUnits(over),
+      filed: !!filed,
       ...placedIn(
         over,
         before?.counts ?? [],

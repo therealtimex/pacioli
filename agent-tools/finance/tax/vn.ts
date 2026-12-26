@@ -41,7 +41,14 @@ import {
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { taxDeadline } from 'regional/vnTaxDeadlines';
-import { roundHalfAwayFromZero, Units, WHOLE, ZERO } from '../../decimal';
+import { carsInCalendar } from '../../carLimitCalendar';
+import {
+  formatUnits,
+  roundHalfAwayFromZero,
+  Units,
+  WHOLE,
+  ZERO,
+} from '../../decimal';
 import { companyDecimals } from '../../tools/imports';
 import {
   contractorDocuments,
@@ -243,6 +250,8 @@ export interface Tie {
    * return deducts.
    */
   contractorVat?: Units;
+  /** Issue 381: a car's VAT over the limit that no entry has moved yet. */
+  carLimit?: Units;
   /** Issue 393: why the two can't be compared (two currencies). */
   notCompared?: string;
 }
@@ -776,6 +785,14 @@ export async function vietnam(
         );
       ans.issues.push(...unnamedVatIssues(asks, money));
       const asked = asksWithAmounts(asks, money);
+      // Issue 381: a car's VAT over the limit, by the owner's answers.
+      const cars = await carsInCalendar(
+        ctx,
+        { output: out, inputs },
+        asOf,
+        currency !== 'VND'
+      );
+      ans.issues.push(...cars.issues);
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
@@ -784,7 +801,9 @@ export async function vietnam(
         theirVat.before(day) -
         (onlyInBooks - takenBefore(day)) -
         aheadBefore(day) +
-        unbookedBefore(day);
+        unbookedBefore(day) -
+        // The returns of books in another currency are in VND.
+        (currency === 'VND' ? cars.off(day) : ZERO);
       const creditAtStart = await creditBefore(start);
       const onlyBefore = before.vat - takenBefore(start);
       const openingNet = -creditAtStart - theirVat.ownBillsBefore(start);
@@ -909,7 +928,10 @@ export async function vietnam(
             p.from,
             to,
             { output: ZERO, input: ZERO },
-            contractors
+            contractors,
+            null,
+            [],
+            cars.names
           );
           // Not the balance alone: a payment beyond what was owed is in it,
           // and is allocated to this period as well (#235 round 4).
@@ -948,7 +970,11 @@ export async function vietnam(
             notByThisPeriod(moves, withheld.from, {
               eve: dayBefore(p.from),
               end: to,
-            });
+            }) +
+            (currency === 'VND'
+              ? cars.counted('25', p.from, p.to) +
+                cars.counted('37', p.from, p.to)
+              : ZERO);
           onlyInBooks += theirs.vat;
           prevNet = amount;
           periodIs(amount);
@@ -973,7 +999,7 @@ export async function vietnam(
                       theirs.owed
                     )} on 33311), which the return leaves out; ${UNLESS_TAKEN_OFF}`
                   : ''
-              }`,
+              }${cars.why(p.from, p.to)}`,
               date,
               extra: {
                 ...(ended ? {} : { soFar: true, to }),
@@ -1022,13 +1048,20 @@ export async function vietnam(
         creditsInto.push(before22);
         const credit = above(before22 - refund);
         const beyondCredit = above(refund - before22);
-        if (foreign ? credit > ZERO : theirsIn22 || credit !== inBooks)
+        if (
+          foreign
+            ? credit > ZERO
+            : theirsIn22 || credit !== inBooks || cars.any
+        )
           last43 = money(credit);
+        const in37 = cars.counted('37', p.from, p.to);
         let ret: Record<string, unknown>;
         try {
           ret = (await getVatReturnTool.run(ctx, {
             period: p.key,
             ...(last43 === null ? {} : { carriedForwardIn: last43 }),
+            // Nobody has stated it here, and the tax is due all the same.
+            ...(in37 > ZERO ? { adjustmentDown: formatUnits(in37) } : {}),
           } as never)) as Record<string, unknown>;
         } catch (e) {
           const code = refusalCode(e);
@@ -1135,7 +1168,7 @@ export async function vietnam(
                       : ''
                   }`
                 : ''
-            }`,
+            }${cars.why(p.from, p.to)}`,
             date,
             extra: foreign
               ? {
@@ -1296,6 +1329,9 @@ export async function vietnam(
               .map(unpaidOf)
           ) + (lastNet < ZERO ? lastNet : ZERO),
         ...(theirsOnly !== ZERO ? { contractorVat: theirsOnly } : {}),
+        ...(!foreign && cars.notInBooks !== ZERO
+          ? { carLimit: cars.notInBooks }
+          : {}),
         ...(items.some((o) => o.currency !== currency)
           ? { notCompared: NOT_COMPARED }
           : {}),

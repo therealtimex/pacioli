@@ -74,6 +74,9 @@ export interface AssetLine {
   /** The row's own name, which stays. */
   line: string;
   item: string;
+  /** The fixed asset's account, and the one its deducted VAT is on. */
+  account: string;
+  vatAccount: string;
   quantity: number;
   tax: string;
   /** Before VAT, after its share of every discount; a note's is below zero. */
@@ -171,7 +174,7 @@ export async function assetBills(
       // Not a fee without VAT, such as for the registration.
       const counts = isAsset && rows.some((r) => r.details.rate > 0);
       if (counts) net = net.add(rows[0].fullAmount);
-      let [ofLine, percent] = [ZERO, 0];
+      let [ofLine, percent, vatAccount] = [ZERO, 0, ''];
       for (const { details, taxAmount } of rows) {
         const amount = u(taxAmount.store);
         const { account, rate, payment_account: later } = details;
@@ -184,6 +187,7 @@ export async function assetBills(
         if (side === 'owed') owed = true;
         if (deducted) {
           ofLine += amount;
+          vatAccount ||= side === 'input' ? account : String(later);
           percent += rate;
         }
         // A duty in the cost stands against its own row below zero.
@@ -194,6 +198,8 @@ export async function assetBills(
         assets.push({
           line: String(row.name),
           item: String(row.item),
+          account: String(row.account),
+          vatAccount,
           quantity: Number(row.quantity),
           tax: String(row.tax),
           net: inVnd(rows[0].fullAmount),

@@ -25,6 +25,8 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { carLimitHistory } from './carLimitAnswers';
+import { carEntryNames, carLimitEntries } from './carLimitEntries';
 import { ownVatEntries } from './contractorTax';
 import { above, least } from './contractorTaxPaid';
 import { parseUnits, Units, ZERO } from './decimal';
@@ -119,8 +121,17 @@ export async function contractorVatOff1331(
   if (!bills.length && !withheldFor.size) return ans;
   // One that records a sale beside a contractor's cost withholds nothing.
   const own = await ownVatEntries(fyo, output);
+  // Issue 381: a car's VAT over the limit is the company's own.
+  const cars = carEntryNames(
+    await carLimitEntries(
+      fyo,
+      { output, inputs },
+      await carLimitHistory(fyo),
+      booksCurrency(fyo) !== 'VND'
+    )
+  );
   const entries = (await vatEntries(fyo, output, inputs))
-    .filter((e) => e.date <= asOf)
+    .filter((e) => e.date <= asOf && !cars.has(e.name))
     .map((e) => (e.out < ZERO && own.has(e.name) ? { ...e, out: ZERO } : e));
   const theirs = new Set(bills.map((b) => b.invoice));
   const links = await billLinks(fyo);

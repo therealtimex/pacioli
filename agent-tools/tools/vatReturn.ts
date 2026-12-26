@@ -100,8 +100,9 @@ import {
   was22Words,
 } from '../vatReturnChanges';
 import { namedDocuments, vatSideIssues } from '../vatReturnSides';
-import { carLimitAnswers } from '../carLimitAnswers';
-import { carLimitEntries } from '../carLimitEntries';
+import { carLimitAnswers, carLimitHistory, inForce } from '../carLimitAnswers';
+import { carEntryNames, carLimitEntries } from '../carLimitEntries';
+import { withCarEntry } from '../carLimitDraft';
 import { PeriodVat, stillUnpaid } from '../vatUnpaid';
 import {
   carLimitIssues,
@@ -453,7 +454,9 @@ export async function ledgerTie(
   // withheld is in [24]. What they credit 33311 is expected on 1331, as the
   // VND books' [24] already expects it.
   fctInReturn: Set<string> | null = null,
-  held: HeldTaxRow[] = []
+  held: HeldTaxRow[] = [],
+  // Issue 381: the entries that move a car's VAT over the limit.
+  cars: Set<string> = new Set()
 ) {
   const [inp] = inputs;
   const isInput = new Set(inputs);
@@ -519,6 +522,7 @@ export async function ledgerTie(
   const settlements: Record<string, unknown>[] = [];
   const differences: Record<string, unknown>[] = [];
   const fct: Record<string, unknown>[] = [];
+  const carLimit: Record<string, unknown>[] = [];
   let fctInputLedger = ZERO;
   let fctExpected = ZERO;
   for (const [key, docRows] of byDoc) {
@@ -538,6 +542,16 @@ export async function ledgerTie(
       outNet === ZERO
     )
       continue;
+    if (schemaName === ModelNameEnum.JournalEntry && cars.has(name)) {
+      carLimit.push({
+        name,
+        outputVat: money(outNet),
+        inputVat: money(inNet),
+      });
+      outputLedger -= outNet;
+      inputLedger -= inNet;
+      continue;
+    }
     // agent r186: the parties on the document's payable lines.
     const parties = new Set(
       (
@@ -660,6 +674,8 @@ export async function ledgerTie(
     differences,
     settlementsLeftOut: settlements,
     fct: { entries: fct, inputVat: money(fctInputLedger) },
+    // Left out: [24] has the VAT that can't be deducted, and [25] hasn't.
+    ...(carLimit.length ? { carLimit } : {}),
   };
 }
 
@@ -1264,7 +1280,13 @@ export const getVatReturnTool: ReadTool & {
     const inUse = contractorsInUse(setup.terms, fctNamed, fctList);
     const theirs = contractorBills(purchases, inUse);
     // Issue 381: by the owner's answers; nothing is read without one.
-    const carAnswers = await carLimitAnswers(fyo);
+    const carHistory = await carLimitHistory(fyo);
+    const carEntries = await carLimitEntries(
+      fyo,
+      accounts,
+      carHistory,
+      foreignBooks
+    );
     const carsRead = new Map<string, PeriodCars>();
     const readCars = async (at: Span): Promise<PeriodCars> => {
       const key = `${at.fromDate} ${at.toDate}`;
@@ -1297,24 +1319,19 @@ export const getVatReturnTool: ReadTool & {
       return cars;
     };
     if (seen) seen(await readCars(p));
-    const carLimits = carAnswers.size
-      ? await carLimitsOn(
-          p,
-          carAnswers,
-          readCars,
-          foreignBooks || st[22] !== null
-            ? null
-            : {
-                entries: (of, over) => carLimitEntries(fyo, inputs, of, over),
-                unpaid: unpaidVat(ctx, carAnswers, {
-                  output: outAccount.name,
-                  inputs,
+    const carLimits = carHistory.length
+      ? await carLimitsOn(p, carHistory, readCars, {
+          entries: carEntries,
+          unpaid:
+            foreignBooks || st[22] !== null
+              ? null
+              : unpaidVat(ctx, inForce(carHistory), {
+                  ...accounts,
                   held: [...held, ...heldOut],
                   fctParties: new Set(fctNamed),
                   theirs: theirVat?.parts.theirs ?? [],
                 }),
-              }
-        )
+        })
       : null;
     const carOff22 = carLimits?.off22 ?? ZERO;
     const refund22 = foreignBooks
@@ -1745,7 +1762,7 @@ export const getVatReturnTool: ReadTool & {
     );
     // Issue 381: asked, never recomputed.
     const answered = new Set(
-      carLimits?.bills.filter((b) => !b.askAgain).map((b) => b.bill)
+      carLimits?.bills.filter((b) => !b.askAgain && !b.ended).map((b) => b.bill)
     );
     const cars = carBillsIssue(
       (await carBills(fyo, purchases, theirs.left, money)).filter(
@@ -1942,7 +1959,8 @@ export const getVatReturnTool: ReadTool & {
               )
           )
         : null,
-      [...held, ...heldOut]
+      [...held, ...heldOut],
+      carEntryNames(carEntries)
     );
     // agent r186: a withholding for an unnamed party looks like a foreign
     // contractor's VAT; say how to name it.
@@ -2199,7 +2217,16 @@ export const getVatReturnTool: ReadTool & {
       // Issue 289: the company's own sales templates, counted by their rate.
       ...(ownTemplates.length ? { ownTemplates } : {}),
       // Issue 381: the owner's answers about cars on this return's bills.
-      ...(carLimits?.bills.length ? { carLimit: carLimits.bills } : {}),
+      ...(carLimits?.bills.length
+        ? {
+            carLimit: await withCarEntry(
+              fyo,
+              carLimits.bills,
+              readCars,
+              foreignBooks
+            ),
+          }
+        : {}),
       ...(changes ? { changes } : {}),
       // Issue 298: named, taken off or on other terms since it was due.
       ...(contractorChanges ? { contractorChanges } : {}),

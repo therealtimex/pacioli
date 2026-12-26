@@ -291,7 +291,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       const notBooked = t.notBooked ?? ZERO;
       // Issue 298: on 1331, but no return deducts it.
       const contractorVat = t.contractorVat ?? ZERO;
-      const expected = t.unpaid - over - notBooked - contractorVat;
+      // Issue 381: to pay for a car, until its entry has posted.
+      const carLimit = t.carLimit ?? ZERO;
+      const expected = t.unpaid - over - notBooked - contractorVat - carLimit;
       return {
         queue: t.queue,
         accounts: t.accounts,
@@ -302,6 +304,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         ...(contractorVat !== ZERO
           ? { contractorVat: money(contractorVat) }
           : {}),
+        ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
         difference: money(t.balance - expected),
         ties: t.balance === expected,
       };

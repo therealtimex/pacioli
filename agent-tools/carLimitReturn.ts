@@ -3,19 +3,21 @@
  * return: how much comes off [25], and what the return says about it. Reads
  * only; without an answer there is nothing to say.
  */
+import { overLimitOf } from './carLimit';
 import {
   AnsweredCar,
   basisOf,
   CarLimitAnswer,
   CountedIn,
+  inForce,
   sameBasis,
 } from './carLimitAnswers';
-import { overLimit } from './carLimit';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { vatPeriod } from './tools/taxPeriod';
 import type { CarEntries, CarEntry } from './carLimitEntries';
 import { addDays } from 'regional/vnTaxDeadlines';
-import type { AssetBill } from './vatCarBills';
+import { above } from './contractorTaxPaid';
+import type { AssetBill, AssetLine } from './vatCarBills';
 
 type Answered = CarLimitAnswer & { cars: AnsweredCar[] };
 
@@ -29,20 +31,28 @@ export interface CarLimitOnBill {
   amount: string;
   counts: CountedIn[];
   open: string | null;
+  /** The bill's own return was filed when the owner answered. */
+  filed: boolean;
   cars: AnsweredCar[];
   /** What is off this return's [25]. */
   off25: string;
   /** The bill has changed since: it no longer counts, and is asked again. */
   askAgain: boolean;
+  /** The bill was cancelled, or the owner took the answer back. */
+  ended: 'billGone' | 'takenBack' | null;
   /**
    * Off the [22] that comes from the books, which hold the amount until its
    * entry has posted; below zero: added. Null: it can't be told.
    */
   off22: string | null;
-  /** The entries that have moved it, up to the day before this return. */
+  /** The entries that have moved it, up to this return's last day. */
   entries: { name: string; date: string; amount: string }[];
   /** Entries like it that Pacioli can't tell, and counts as nothing. */
   unclear: { name: string; date: string; amount: string }[];
+  /** Moved by entries, and no answer says so any more. */
+  tooMuch: string;
+  /** Still on 1331 or 1332 for the car, now: what an entry has to move. */
+  toMove: string;
   answeredBy: string;
   answeredAt: string;
 }
@@ -61,25 +71,35 @@ const on25 = (counts: CountedIn[]) =>
     .filter((c) => c.line === '25')
     .reduce((n, c) => n + parseUnits(c.amount)!, ZERO);
 
-/** The amount by the answer, from the books as they are; null: can't tell. */
-export function overOf(
+/** What is over the limit for each car, from the books; null: can't tell. */
+export function oversOf(
   cars: AnsweredCar[],
   bill: AssetBill | undefined
-): Units | null {
+): { line: AssetLine; over: Units }[] | null {
   const read = [];
   for (const car of cars) {
     const line = bill?.lines.find((l) => l.line === car.line);
     const price = parseUnits(car.left ?? car.price);
     if (!line || line.net <= ZERO || price === null) return null;
-    read.push({
+    const over = overLimitOf({
       answer: car.answer,
       price,
       // One of several cars on the line has its share of the VAT.
       vat: (line.vat * price) / line.net,
       rate: line.rate,
     });
+    read.push({ line, over });
   }
-  return overLimit(read);
+  return read;
+}
+
+/** The amount by the answer, from the books as they are; null: can't tell. */
+export function overOf(
+  cars: AnsweredCar[],
+  bill: AssetBill | undefined
+): Units | null {
+  const overs = oversOf(cars, bill);
+  return overs && overs.reduce((n, x) => n + x.over, ZERO);
 }
 
 /** What a period's purchase list has about cars. */
@@ -100,48 +120,57 @@ const isIn = (period: string, p: Span) => {
   return at.fromDate <= p.toDate && at.toDate >= p.fromDate;
 };
 
-/** What [22] needs of the books; none where it doesn't come from them. */
-export interface CarBooks {
-  entries: (
-    of: { bill: string; notes: string[] },
-    over: Units
-  ) => Promise<CarEntries>;
-  /** Still unpaid of a period's [40] on a day; null: it can't be told. */
-  unpaid: (period: string, day: string) => Promise<Units | null>;
-}
-
 const least = (a: Units, b: Units) => (a < b ? a : b);
+/** The return a part counts in, as far as it is known. */
+export const returnOf = (c: CountedIn) => c.enteredIn ?? c.period;
 const endedBefore = (period: string, p: Span) =>
   vatPeriod(period).toDate < p.fromDate;
-/** The return a part counts in, as far as it is known. */
-const returnOf = (c: CountedIn) => c.enteredIn ?? c.period;
+const total = (entries: CarEntry[]) =>
+  entries.reduce((n, e) => n + e.amount, ZERO);
+
+/** Whether an answer still fits its bill; null: the bill is gone. */
+export async function answerHolds(
+  a: Answered,
+  read: (p: Span) => Promise<PeriodCars>
+): Promise<{ holds: boolean; own: AssetBill } | null> {
+  const { documents, rateOf } = await read(vatPeriod(a.period));
+  const own = documents.find((d) => d.document === a.bill && !d.isReturn);
+  if (!own) return null;
+  const over = overOf(a.cars, own);
+  return {
+    own,
+    holds:
+      sameBasis(a.basis, basisOf(a.bill, documents, rateOf(a.bill))) &&
+      over !== null &&
+      over === parseUnits(a.amount),
+  };
+}
 
 export async function carLimitsOn(
   p: Span,
-  answers: Map<string, Answered>,
+  history: CarLimitAnswer[],
   read: (p: Span) => Promise<PeriodCars>,
-  books: CarBooks | null
+  books: {
+    entries: Map<string, CarEntries>;
+    /**
+     * Still unpaid of a period's [40] on a day; null: it can't be told. None
+     * where [22] doesn't come from the books.
+     */
+    unpaid: ((period: string, day: string) => Promise<Units | null>) | null;
+  }
 ): Promise<CarLimitRead> {
   const out: CarLimitRead = { off: ZERO, off22: ZERO, bills: [] };
   const eve = addDays(p.fromDate, -1);
   const open = new Map<string, Units | null>();
   /** What the books' [22] has too much of one bill's amount. */
-  const carried = async (a: Answered) => {
-    const past = a.counts.filter((c) => endedBefore(returnOf(c), p));
-    const found = books
-      ? await books.entries(
-          { bill: a.bill, notes: a.basis.notes },
-          parseUnits(a.amount)!
-        )
-      : { taken: [], unclear: [] };
-    const entries = found.taken.filter((e) => e.date <= eve);
-    const unclear = found.unclear.filter((e) => e.date <= eve);
+  const carried = async (counts: CountedIn[], entries: CarEntry[]) => {
+    if (!books.unpaid) return ZERO;
     // The entry is for all of it, also for a part that counts later.
-    let off = entries.reduce((n, e) => n - e.amount, ZERO);
+    let off = -total(entries.filter((e) => e.date <= eve));
     let known = true;
-    for (const c of books ? past : []) {
+    for (const c of counts.filter((x) => endedBefore(returnOf(x), p))) {
       const at = returnOf(c);
-      if (!open.has(at)) open.set(at, await books!.unpaid(at, eve));
+      if (!open.has(at)) open.set(at, await books.unpaid(at, eve));
       const unpaid = open.get(at)!;
       if (unpaid === null) {
         known = false;
@@ -152,53 +181,50 @@ export async function carLimitsOn(
       open.set(at, unpaid - part);
       off += amount - part;
     }
-    return { off: known ? off : null, entries, unclear };
+    return known ? off : null;
   };
-  for (const a of answers.values()) {
+  const answers = inForce(history);
+  const last = new Map(history.map((a) => [a.bill, a]));
+  for (const a of last.values()) {
     const { bill } = a;
     const given = vatPeriod(a.period);
     if (given.fromDate > p.toDate) continue;
+    const answer = answers.get(bill);
     const isOwn = (d: AssetBill) => d.document === bill && !d.isReturn;
-    const here = (await read(p)).documents.some(isOwn);
+    const here = !!answer && (await read(p)).documents.some(isOwn);
     // An answer on a quarter says nothing about its earlier months.
-    if (!here && given.toDate >= p.fromDate) continue;
+    if (answer && !here && given.toDate >= p.fromDate) continue;
     // Whether it still holds is a question for the return it was given on.
-    const { documents, rateOf } = await read(given);
-    const own = documents.find(isOwn);
-    // Cancelled: the answer ends with its bill.
-    if (!own) continue;
-    const over = overOf(a.cars, own);
-    const same =
-      sameBasis(a.basis, basisOf(bill, documents, rateOf(bill))) &&
-      over !== null &&
-      over === parseUnits(a.amount);
-    const later = a.counts.some(
+    const now = answer ? await answerHolds(answer, read) : null;
+    const ended = now ? null : answer ? 'billGone' : 'takenBack';
+    const same = !!now?.holds;
+    const of = books.entries.get(bill);
+    const upTo = (es: CarEntry[] = []) => es.filter((e) => e.date <= p.toDate);
+    const entries = upTo(of?.taken);
+    const unclear = upTo(of?.unclear);
+    const moved = total(of?.taken ?? []);
+    const counts = same ? a.counts : [];
+    const off22 = await carried(counts, entries);
+    const later = counts.some(
       (c) =>
         c.line === '37' &&
         // Until the owner says that it is in one, every later return asks.
         (isIn(returnOf(c), p) ||
           (c.enteredIn === null && endedBefore(c.period, p)))
     );
-    const before =
-      same && !here
-        ? await carried(a)
-        : { off: ZERO, entries: [], unclear: [] };
     // Elsewhere, it is asked again on the bill's own return.
-    if (
-      !here &&
-      !(
-        same &&
-        (later ||
-          a.open !== null ||
-          before.off !== ZERO ||
-          before.unclear.length)
-      )
-    )
-      continue;
-    out.off22 += before.off ?? ZERO;
-    const said = (e: CarEntry) => ({ ...e, amount: formatUnits(e.amount) });
+    const said =
+      here ||
+      off22 !== ZERO ||
+      unclear.length > 0 ||
+      later ||
+      (same && a.open !== null) ||
+      (!same && total(entries) !== ZERO);
+    if (!said) continue;
+    out.off22 += off22 ?? ZERO;
     const off = same && here ? on25(a.counts) : ZERO;
     out.off += off;
+    const shown = (e: CarEntry) => ({ ...e, amount: formatUnits(e.amount) });
     out.bills.push({
       bill,
       period: a.period,
@@ -206,12 +232,25 @@ export async function carLimitsOn(
       amount: a.amount,
       counts: a.counts,
       open: a.open,
-      cars: a.cars,
+      filed: a.filed,
+      cars: a.cars ?? [],
       off25: formatUnits(off),
-      askAgain: !same,
-      off22: before.off === null ? null : formatUnits(before.off),
-      entries: before.entries.map(said),
-      unclear: before.unclear.map(said),
+      askAgain: !!now && !same,
+      ended,
+      off22: off22 === null ? null : formatUnits(off22),
+      entries: entries.map(shown),
+      unclear: unclear.map(shown),
+      // Until the owner answers again, nobody knows what is too much.
+      tooMuch:
+        ended || same
+          ? formatUnits(
+              above(total(entries) - (ended ? ZERO : parseUnits(a.amount)!))
+            )
+          : formatUnits(ZERO),
+      toMove:
+        same && a.open === null && !of?.unclear.length
+          ? formatUnits(above(parseUnits(a.amount)! - moved))
+          : formatUnits(ZERO),
       answeredBy: a.approverId,
       answeredAt: a.savedAt,
     });
@@ -233,8 +272,8 @@ export function carLimitIssues(
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
   const said = (x: string) => money(parseUnits(x)!);
-  const inForce = read.bills.filter((b) => !b.askAgain);
-  const applied = inForce.filter((b) => parseUnits(b.off25)! > ZERO);
+  const holding = read.bills.filter((b) => !b.askAgain && !b.ended);
+  const applied = holding.filter((b) => parseUnits(b.off25)! > ZERO);
   if (applied.length)
     issues.push({
       code: 'CAR_LIMIT_APPLIED',
@@ -248,7 +287,7 @@ export function carLimitIssues(
           ', '
         )}: only the VAT on the first 1.6 billion đồng of a passenger car with up to 9 seats can be deducted. Don't enter it in [37] too.`,
     });
-  for (const b of inForce) {
+  for (const b of holding) {
     for (const c of b.counts.filter((x) => x.line === '37')) {
       const at = returnOf(c);
       const common = {
@@ -304,6 +343,22 @@ export function carLimitIssues(
               : `[22] here is already without it, so it isn't entered in [37] here.`
           } Ask the owner in which return's [37] it was filed; they record that on the VAT return page.`,
         });
+    if (b.open !== null)
+      issues.push({
+        code: 'CAR_LIMIT_UNDECIDED',
+        documents: [b.bill],
+        amount: said(b.open),
+        period: b.period,
+        message: `The return for ${b.period} holds ${said(
+          b.open
+        )} for the car on ${
+          b.bill
+        } that can't be deducted. The owner said that it is filed, so the accountant has to say how much of it belongs in that return and how much in a later one. No figure is changed for it yet, on any return. Tell the owner to ask the accountant and to record the answer; don't suggest a split.`,
+      });
+  }
+  const namesOf = (b: CarLimitOnBill) =>
+    b.entries.map((e) => e.name).join(', ');
+  for (const b of read.bills) {
     const off = b.off22 === null ? null : parseUnits(b.off22)!;
     if (off === null)
       issues.push({
@@ -330,11 +385,17 @@ export function carLimitIssues(
             ? `[22] is ${money(off)} lower than the books: VAT for the car on ${
                 b.bill
               } that can't be deducted was still on 1331 or 1332 the day before this period. That is so until its entry posts.`
-            : `[22] is ${money(-off)} higher than the books: ${b.entries
-                .map((e) => e.name)
-                .join(', ')} took the VAT for the car on ${
-                b.bill
-              } off 1331 or 1332, and the return it counts in is later, or its tax wasn't paid by then.`,
+            : `[22] is ${money(-off)} higher than the books: ${namesOf(
+                b
+              )} took the VAT for the car on ${b.bill} off 1331 or 1332, ${
+                b.ended === 'billGone'
+                  ? 'and that bill is cancelled'
+                  : b.ended
+                  ? 'and the owner has taken the answer about it back'
+                  : b.askAgain
+                  ? 'and the answer about it no longer counts'
+                  : `and the return it counts in is later, or its tax wasn't paid by then`
+              }.`,
       });
     if (b.unclear.length)
       issues.push({
@@ -354,17 +415,24 @@ export function carLimitIssues(
           b.bill
         } is recognised.`,
       });
-    if (b.open !== null)
+    const extra = parseUnits(b.tooMuch)!;
+    if (extra > ZERO)
       issues.push({
-        code: 'CAR_LIMIT_UNDECIDED',
+        code: 'CAR_LIMIT_ENTRY_TOO_MUCH',
         documents: [b.bill],
-        amount: said(b.open),
-        period: b.period,
-        message: `The return for ${b.period} holds ${said(
-          b.open
-        )} for the car on ${
+        entries: b.entries,
+        amount: money(extra),
+        message: `${namesOf(b)} took ${money(
+          extra
+        )} more off 1331 or 1332 for ${b.bill} than can't be deducted${
+          b.ended === 'billGone'
+            ? ': the bill is cancelled'
+            : b.ended
+            ? ': the owner has taken the answer about its car back'
+            : ' by the answer now'
+        }. Ask the owner whether to cancel the entry, or, when its month is closed, to post one the other way for that amount, linked to ${
           b.bill
-        } that can't be deducted. The owner said that it is filed, so the accountant has to say how much of it belongs in that return and how much in a later one. No figure is changed for it yet, on any return. Tell the owner to ask the accountant and to record the answer; don't suggest a split.`,
+        }.`,
       });
   }
   const again = read.bills.filter((b) => b.askAgain);

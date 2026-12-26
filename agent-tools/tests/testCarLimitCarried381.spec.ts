@@ -6,12 +6,9 @@
 import test from 'tape';
 import { parseUnits } from '../decimal';
 import { stillUnpaid } from '../vatUnpaid';
-import { company, dong } from './carCompany381';
+import { company, dong, MONTHLY } from './carCompany381';
 import { Any, closeAll } from './vatCompany287';
 
-const MONTHLY = {
-  taxFilingFrequency: { stretches: [{ from: '2026-07', months: 1 }] },
-};
 type Company = Awaited<ReturnType<typeof company>>;
 const on22 = async (c: Company, ...periods: string[]) => {
   const out: number[] = [];
@@ -72,6 +69,9 @@ test('issue 381: [22] until the car’s entry posts, and after it', async (t) =>
   );
   const october = await c.read('2026-10');
   t.deepEqual(october.codes, [], 'and then nothing is left to say');
+  const tie = (await c.read('2026-09')).ret.ledger;
+  t.ok(tie.ties, 'and the books agree with the return');
+  t.equal(tie.carLimit[0].name, moved.name);
   await moved.cancel();
   t.deepEqual(await on22(c, '2026-09', '2026-10'), [160, 160], 'cancelled');
 

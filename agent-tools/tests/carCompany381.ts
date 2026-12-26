@@ -6,11 +6,15 @@
 import { companyToday } from 'models/companyTimeZone';
 import { withReturnReason } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
+import { taxCalendar } from '../finance/taxCalendar';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { Any, make, TOKEN } from './vatCompany287';
 
 export const M = 1_000_000;
+export const MONTHLY = {
+  taxFilingFrequency: { stretches: [{ from: '2026-07', months: 1 }] },
+};
 export const dong = (millions: number) => String(millions * M);
 
 export const company = async (settings: Any = {}) => {
@@ -137,6 +141,24 @@ export const company = async (settings: Any = {}) => {
     await doc.submit();
     return doc;
   };
+  /** The VAT of the tax calendar by period, in millions; a credit below 0. */
+  const calendar = async (asOf: string) => {
+    const got = JSON.parse(
+      JSON.stringify(
+        await taxCalendar({ fyo } as Any, { horizon: '13weeks', asOf } as Any)
+      )
+    );
+    const item = (period: string) =>
+      [...got.obligations, ...got.credits].find(
+        (o: Any) => o.id === `vn-vat-${period}`
+      );
+    return {
+      due: (period: string) => Number(item(period)?.amount ?? 0) / M,
+      source: (period: string) => String(item(period)?.source),
+      issue: (code: string) => got.issues.find((i: Any) => i.code === code),
+      tie: got.ties.find((x: Any) => x.queue === 'vn-vat'),
+    };
+  };
   const line25 = async (period = '2026-08') => {
     const ret = (await invokeAgentTool(fyo, 'get_vat_return', { period }))
       .result as Any;
@@ -144,6 +166,17 @@ export const company = async (settings: Any = {}) => {
   };
   return {
     ...c,
-    ...{ today, buy, giveBack, send, answer, line25, read, sell, entry },
+    ...{
+      today,
+      buy,
+      giveBack,
+      send,
+      answer,
+      line25,
+      read,
+      sell,
+      entry,
+      calendar,
+    },
   };
 };

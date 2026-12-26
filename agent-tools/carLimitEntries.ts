@@ -1,54 +1,90 @@
 /**
  * Issue 381: the entry that takes a car's VAT over the limit off 1331 or 1332
- * and into the car's price or a cost. The one place that recognises it.
+ * and into the car's price or a cost. The one place that recognises it, for the
+ * return, its tie with the ledger, the tax calendar and the reading of foreign
+ * contractors' entries.
  *
- * It has a link to the bill, or to a debit note the answer knows; it moves
- * nothing but input VAT, against fixed assets or costs; and its amount is
- * exactly the amount over the limit, or the same the other way round. A bill
- * paid in cash can need an entry of the same shape, so whatever doesn't fit is
- * named (`unclear`) and counted as nothing.
+ * It has a link to the bill or to its debit note; besides VAT it has only fixed
+ * assets and costs; and with those before it, it has moved exactly the amount
+ * of an answer about the bill, or nothing any more. A bill paid in cash can
+ * need an entry of the same shape, so whatever doesn't fit is named (`unclear`)
+ * and counted as nothing.
+ *
+ * With 1332 set off before, the tax to pay rises: a second entry then puts the
+ * amount from 1332 on 33311 (`onlyVat`). It moves nothing of the credit.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { accountsBelow } from './accountsBelow';
+import { CarLimitAnswer } from './carLimitAnswers';
 import { parseUnits, Units, ZERO } from './decimal';
 import { ledgerDateToISO } from './money';
 
 export interface CarEntry {
   name: string;
   date: string;
-  /** Off the input VAT; below zero: put back on it. */
+  /** Off the input VAT, or on the VAT to pay; below zero: put back. */
   amount: Units;
 }
 
 export interface CarEntries {
   taken: CarEntry[];
   unclear: CarEntry[];
+  onlyVat: CarEntry[];
+}
+
+export interface VatAccounts {
+  output: string;
+  /** 1331 first. */
+  inputs: string[];
 }
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
+const abs = (x: Units) => (x < ZERO ? -x : x);
+const CENT = parseUnits('0.01')!;
+const ONE = parseUnits('1')!;
 
+/** The entries of each bill that was ever answered about, by the bill. */
 export async function carLimitEntries(
   fyo: Fyo,
-  inputs: string[],
-  { bill, notes }: { bill: string; notes: string[] },
-  over: Units
-): Promise<CarEntries> {
-  const none: CarEntries = { taken: [], unclear: [] };
-  const ofBill = [bill, ...notes];
+  { output, inputs }: VatAccounts,
+  /** All answers there were: an entry can be for an earlier one. */
+  history: CarLimitAnswer[],
+  /** Books in another currency than đồng. */
+  foreignBooks = false
+): Promise<Map<string, CarEntries>> {
+  const out = new Map<string, CarEntries>();
+  /** By bill, the amounts answered, in đồng, and the bill's rate. */
+  const answered = new Map<string, { amounts: Set<Units>; rate: Units }>();
+  for (const a of history) {
+    const amount = parseUnits(a.amount)!;
+    if (amount === ZERO) continue;
+    const at = answered.get(a.bill) ?? { amounts: new Set(), rate: ONE };
+    at.amounts.add(amount);
+    if (foreignBooks && a.basis.rate) at.rate = u(a.basis.rate.rate);
+    answered.set(a.bill, at);
+  }
+  if (!answered.size) return out;
   const links = (await fyo.db.getAllRaw('JournalEntryLink', {
-    fields: ['parent', 'linkedName'],
+    fields: ['parent', 'linkedType', 'linkedName'],
     filters: { linkedType: ModelNameEnum.PurchaseInvoice },
   })) as { parent: string; linkedName: string }[];
-  const names = new Set(
-    links.filter((l) => ofBill.includes(l.linkedName)).map((l) => l.parent)
-  );
-  if (!names.size) return none;
-  const others = new Set(
-    links
-      .filter((l) => names.has(l.parent) && !ofBill.includes(l.linkedName))
-      .map((l) => l.parent)
-  );
+  if (!links.length) return out;
+  const billOf = new Map([...answered.keys()].map((b) => [b, b]));
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'returnAgainst'],
+    filters: { returnAgainst: ['in', [...answered.keys()]] },
+  })) as { name: string; returnAgainst: string }[])
+    billOf.set(r.name, r.returnAgainst);
+  /** By entry, the bills it is about; null for one of nobody's. */
+  const about = new Map<string, Set<string | null>>();
+  for (const l of links) {
+    const of = about.get(l.parent) ?? new Set();
+    about.set(l.parent, of.add(billOf.get(l.linkedName) ?? null));
+  }
+  const names = [...about].filter(([, of]) => [...of].some((b) => b !== null));
+  if (!names.length) return out;
+
   const costs = new Set([
     ...(await accountsBelow(fyo, ['211', '212', '213', '241'], {
       anyNumber: true,
@@ -60,41 +96,86 @@ export async function carLimitEntries(
       })) as { name: string }[]
     ).map((a) => a.name),
   ]);
-  const found = new Map<string, CarEntry & { other: boolean }>();
+  interface Read extends CarEntry {
+    onOutput: Units;
+    cost: boolean;
+    other: boolean;
+  }
+  const entries = new Map<string, Read>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['account', 'referenceName', 'date', 'debit', 'credit'],
     filters: {
       referenceType: ModelNameEnum.JournalEntry,
-      referenceName: ['in', [...names]],
+      referenceName: ['in', names.map(([name]) => name)],
       reverted: false,
     } as never,
   })) as Record<string, unknown>[]) {
     const name = String(r.referenceName);
-    const e = found.get(name) ?? {
+    const e: Read = entries.get(name) ?? {
       name,
       date: ledgerDateToISO(r.date) ?? '',
       amount: ZERO,
+      onOutput: ZERO,
+      cost: false,
       other: false,
     };
     const account = String(r.account);
-    if (inputs.includes(account)) e.amount += u(r.credit) - u(r.debit);
-    else if (!costs.has(account)) e.other = true;
-    found.set(name, e);
+    const credit = u(r.credit) - u(r.debit);
+    if (inputs.includes(account)) e.amount += credit;
+    else if (account === output) {
+      e.amount += credit;
+      e.onOutput += credit;
+    } else if (costs.has(account)) e.cost = true;
+    else e.other = true;
+    entries.set(name, e);
   }
-  const shaped = [...found.values()]
-    .filter((e) => !e.other && e.amount !== ZERO)
+  const inOrder = [...entries.values()]
+    .filter((e) => !e.other)
     .sort(
       (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
-    )
-    .map(({ name, date, amount }) => ({ name, date, amount }));
-  const fits = shaped.filter(
-    (e) =>
-      over > ZERO &&
-      !others.has(e.name) &&
-      (e.amount === over || e.amount === -over)
-  );
-  const net = fits.reduce((n, e) => n + e.amount, ZERO);
-  // Two that fit, and it can't be told which is the car's.
-  if (net !== over && net !== ZERO) return { taken: [], unclear: shaped };
-  return { taken: fits, unclear: shaped.filter((e) => !fits.includes(e)) };
+    );
+  for (const [bill, { amounts, rate }] of answered) {
+    const of: CarEntries = { taken: [], unclear: [], onlyVat: [] };
+    /** An answer's amount; in other books by the bill's rate, to the cent. */
+    const isAmount = (x: Units) =>
+      [...amounts].some((a) =>
+        foreignBooks
+          ? abs((x * rate) / ONE - a) <= (rate * CENT) / ONE
+          : x === a
+      );
+    let moved = ZERO;
+    for (const { name, date, amount, onOutput, cost } of inOrder) {
+      const its = about.get(name)!;
+      if (!its.has(bill)) continue;
+      if (!cost) {
+        if (amount === ZERO && its.size === 1 && isAmount(abs(onOutput)))
+          of.onlyVat.push({ name, date, amount: onOutput });
+        continue;
+      }
+      if (amount === ZERO) continue;
+      const now = moved + amount;
+      const e = { name, date, amount };
+      if (its.size === 1 && (now === ZERO || isAmount(now))) {
+        of.taken.push(e);
+        moved = now;
+      } else of.unclear.push(e);
+    }
+    // Two that fit, and it can't be told which is the car's.
+    if (of.unclear.some((e) => isAmount(e.amount)) && moved !== ZERO) {
+      of.unclear = [...of.taken, ...of.unclear].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+      of.taken = [];
+    }
+    out.set(bill, of);
+  }
+  return out;
 }
+
+/** The entries that are a car's, whoever else reads 1331 and 33311. */
+export const carEntryNames = (of: Map<string, CarEntries>): Set<string> =>
+  new Set(
+    [...of.values()].flatMap((x) =>
+      [...x.taken, ...x.onlyVat].map((e) => e.name)
+    )
+  );
