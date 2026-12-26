@@ -35,3 +35,9 @@ With passkeys, approving, turning on and every looser limit wait for yours. Remo
 ## What is stored
 
 The whole address is only in that person's own record in the company file. The action log, and what a passkey signs, have its last characters. If somebody you entered isn't approved within a day, the entry goes at your next change on this page.
+
+## The owner's routes
+
+With the approver token, and `"approverKind":"human"` where it is given: `GET /api/asking` (the people with their addresses, the limits, and `stopped`: why nobody is asked, or null); `GET /api/asking/switch` (`stopped` only); `POST /api/asking/enter`, which allows nothing yet and answers with the example and a `mark`; `/approve` `{"contact","mark"}`; `/remove` `{"contact"}`; `/limits` and `/start` `{"limits"}`; `/stop`; and, after an older file, `/go-on` `{"people":[…]}` with the ids of everybody who is approved now. Each `POST` takes `{"approverId","reason"}` too, and all but `enter` are recorded.
+
+Refusals: `STANDS_FOR_MANY`, `COPY_ASKS_NOBODY` and `RESTORED_ASKS_NOBODY` (409), and `OWNER_ONLY`.
