@@ -174,7 +174,7 @@ for (const [type, group, leasedGroup] of [
           isGroup: false,
           ...(accountNumber ? { accountNumber } : {}),
         })
-      ).name as string;
+      ).account.name as string;
     const before = await kinds();
     for (const code of [type === 'tt133' ? '2113' : '213', '217'])
       t.equal(before[c.acc(code)], 'owned', code);
