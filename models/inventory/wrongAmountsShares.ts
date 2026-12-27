@@ -67,6 +67,11 @@ export function sharesOf(
       !isZero(net) && isZero(net + sumOf(its)) ? its.map((o) => o.receipt) : []
     )
   );
+  /** `amount` of `x` on 3389, and as large a part of its other accounts. */
+  const partOf = (x: Entry, amount: number): Net => {
+    const all = x.net.get(account)!;
+    return new Map([...x.net].map(([a, n]) => [a, (n * amount) / all]));
+  };
   const shared: Entry[] = [];
   for (const { e, net, its } of named) {
     // Those of one line are weighed together already.
@@ -121,27 +126,32 @@ export function sharesOf(
     }
   }
   // Without a receipt's number, or with the entry's: its opposite, or the same.
-  for (const e of shared)
-    for (const x of entries) {
-      if (out.has(x.name)) continue;
-      if (x.documents.length && !x.numbers.includes(e.name)) continue;
-      const accounts = [...new Set([...x.net.keys(), ...e.net.keys()])];
+  /** Those of `e`, shared as it is. `isExact`: on each account, not only 3389. */
+  const follow = (e: Entry, isExact: boolean): Entry[] =>
+    entries.filter((x) => {
+      const isNamed = x.numbers.includes(e.name);
+      if (out.has(x.name) || (x.documents.length && !isNamed)) return false;
+      const accounts = isExact ? [...x.net.keys(), ...e.net.keys()] : [account];
       const sign = [1, -1].find((s) =>
         accounts.every((a) =>
           isZero((x.net.get(a) ?? 0) - s * (e.net.get(a) ?? 0))
         )
       );
-      if (!sign) continue;
-      out.set(
-        x.name,
-        new Map(
-          [...out.get(e.name)!].map(([receipt, net]) => [
-            receipt,
-            new Map([...net].map(([a, n]) => [a, sign * n])),
-          ])
-        )
-      );
-    }
+      if (!sign) return false;
+      // As for one receipt: against other costs it can only be in twice.
+      if (!isExact && !isNamed && sign < 0) return false;
+      const its = [...out.get(e.name)!].map(([receipt, net]): [string, Net] => [
+        receipt,
+        isExact
+          ? new Map([...net].map(([a, n]) => [a, sign * n]))
+          : partOf(x, sign * (net.get(account) ?? 0)),
+      ]);
+      out.set(x.name, new Map(its));
+      return true;
+    });
+  // These also go over what is added on the way.
+  for (const e of shared) shared.push(...follow(e, true));
+  for (const e of shared) shared.push(...follow(e, true), ...follow(e, false));
   return out;
 }
 

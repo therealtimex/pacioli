@@ -355,6 +355,8 @@ function ofLine(
     (l) => !l.receipts.some((r) => line.receipts.includes(r))
   );
   const shared = others.flatMap(papers);
+  /** Those of the line's own papers that another line has too. */
+  const common = papers(line).filter((d) => shared.includes(d));
   const isOthers = (e: Entry) =>
     !has(e, line.receipts) && others.some((l) => has(e, l.receipts));
   const own = [
@@ -402,7 +404,7 @@ function ofLine(
       const e = free.find(
         (x) =>
           !its.includes(x) &&
-          has(x, shared) &&
+          has(x, common) &&
           fitsOpen(x, amount.float) &&
           (line.stock.length ||
             line.isUnchecked ||

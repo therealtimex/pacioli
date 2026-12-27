@@ -169,6 +169,69 @@ test('in twice, or taken back', async (t) => {
   await closeAll();
 });
 
+for (const method of METHODS)
+  test(`in twice, against another cost account: ${method}`, async (t) => {
+    const all = await receipts(method, [4, 2]);
+    const cancel = async (n: string) =>
+      (await all[0].g.fyo.doc.getDoc('JournalEntry', n)).cancel();
+    const one = await post(all[0], 6 * PER_UNIT, both(all));
+    // Without a number, against one other cost account or shared by two.
+    for (const cost of ['811', { '632': -50001, '811': -9999 }]) {
+      const two = await post(all[0], 6 * PER_UNIT, 'correction', Y26, cost);
+      await isInDoubt(t, all, [one, two], /may be in twice/);
+      await cancel(two);
+    }
+    // With the first one's number it is counted, and each has its part.
+    const apart = { '632': -50001, '811': -9999 };
+    const named = await post(all[0], 60000, `as ${one}`, Y26, apart);
+    await isInDoubt(t, all, [one, named], /Entries that name PREC-\d+ move/);
+    await cancel(named);
+    // It takes that one back, against another cost account.
+    const undone = await post(all[0], -60000, `see ${one}`, Y26, '811');
+    for (const [i, x] of all.entries()) {
+      const { state, en } = await of(x);
+      const amount = `3389 has ${[4, 2][i]}0,000 đồng too much on its credit`;
+      t.ok(state === 'open' && en.includes(amount), amount);
+    }
+    await cancel(undone);
+    // Two without a number that take each other back say nothing.
+    const [there, back] = [
+      await post(all[0], 6 * PER_UNIT, 'correction', Y26, '811'),
+      await post(all[0], -6 * PER_UNIT, 'correction', Y26, '811'),
+    ];
+    t.deepEqual(await states(all), ['corrected', 'corrected'], 'a pair');
+    await cancel(back);
+    await cancel(there);
+    // Not against an account that isn't a cost: as for one receipt.
+    await post(all[0], 6 * PER_UNIT, 'loan', Y26, '3411');
+    t.deepEqual(await states(all), ['corrected', 'corrected']);
+    await closeAll();
+  });
+
+test("the same amounts, and an entry with one receipt's bill", async (t) => {
+  for (const method of METHODS)
+    for (const back of [
+      [2, 2],
+      [2, 2, 2],
+    ]) {
+      const all = await receipts(method, back);
+      const its = (await all[1].mine()).documents[0];
+      const one = await post(all[0], 2 * PER_UNIT, `for ${its}`);
+      t.deepEqual(
+        await states(all),
+        back.map((_, i) => (i === 1 ? 'corrected' : 'open')),
+        `${method}: only the one with that bill`
+      );
+      for (const i of back.keys())
+        if (i !== 1) {
+          const said = await of(all[i]);
+          t.deepEqual(said.open, [-2 * PER_UNIT], 'the others need theirs');
+          t.notOk(said.en.includes(one), 'and that entry is not for them');
+        }
+      await closeAll();
+    }
+});
+
 test('one has its own entry too', async (t) => {
   const all = await receipts('FIFO', [4, 2]);
   const own = await post(all[0], 4 * PER_UNIT, `for ${name(all[0])}`);
