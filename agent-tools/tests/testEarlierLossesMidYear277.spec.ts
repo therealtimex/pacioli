@@ -110,6 +110,12 @@ test('books that begin on 1 July: 4211 of that day', async (t) => {
     found?.message,
     'Your books show a loss from earlier years: 70,000,000 đồng on 4211 on 1 July. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not this amount.'
   );
+  await post([await pair('2026-06-20', BANK, '5113-05', '10000000')]);
+  t.deepEqual(
+    (await said(2026)).found?.balance,
+    found?.balance,
+    'an invoice of June doesn’t hide it'
+  );
   t.ok(found?.words.pl.includes('na 1 lipca.'), found?.words.pl);
   t.ok(found?.words.vi.includes('vào ngày 01/07.'), found?.words.vi);
 });

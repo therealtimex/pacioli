@@ -105,12 +105,21 @@ test('the opening balances of 1 January: a loss on 421, and costs', async (t) =>
     date: '2027-01-01',
   });
   t.equal(of2027?.years, undefined, 'the costs are from before 2026');
+  // A late bill, dated before the opening entry.
+  await post([await pair('2025-12-20', '64227', BANK, '5000000')]);
+  const late = [{ year: 2025, loss: '5000000.00' }];
+  const again = (await said(2027)).found;
+  t.deepEqual(
+    [again?.balance, again?.years],
+    [of2027?.balance, late],
+    'the opening entry is still one'
+  );
   await post([await pair('2026-04-10', BANK, '5113-05', '60000000')]);
-  t.deepEqual((await said(2026)).found?.balance, {
-    amount: '70000000.00',
-    accounts: ['4211'],
-    date: '2026-01-01',
-  });
+  const of2026 = (await said(2026)).found;
+  t.deepEqual(
+    [of2026?.balance, of2026?.years],
+    [{ amount: '70000000.00', accounts: ['4211'], date: '2026-01-01' }, late]
+  );
 });
 
 closeTestFyo(fyo, __filename);

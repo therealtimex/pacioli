@@ -17,10 +17,7 @@ import type { Fyo } from 'fyo';
 import { loadClassification } from 'models/statements/classification';
 import { closingEntriesOf } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
-import {
-  bookStartOpeningRowsOn,
-  booksStartDate,
-} from 'reports/statements/ledger';
+import { OPENING_ENTRY_TYPE } from 'reports/statements/ledger';
 import type { QueryFilter } from 'utils/db/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
@@ -35,6 +32,11 @@ const BALANCE: HouseholdWords = {
   en: 'Your books show a loss from earlier years: {amount} on {account} on {date}.',
   vi: 'Sổ sách còn lỗ của các năm trước: {amount} trên {account} vào ngày {date}.',
   pl: 'W księgach jest strata z lat ubiegłych: {amount} na {account} na {date}.',
+};
+const LESS_PROFIT: HouseholdWords = {
+  en: 'Your books show a loss from earlier years: {amount} on {date}. That is the balance on {account} less the profits that aren’t closed to it yet.',
+  vi: 'Sổ sách còn lỗ của các năm trước: {amount} vào ngày {date}. Đó là số dư nợ trên {account} trừ đi lợi nhuận chưa kết chuyển sang tài khoản này.',
+  pl: 'W księgach jest strata z lat ubiegłych: {amount} na {date}. To saldo konta {account} pomniejszone o zyski jeszcze na nie nieprzeniesione.',
 };
 const BY_YEAR: HouseholdWords = {
   en: 'Losses before tax by year in the books: {years}. The amount on {account} can already hold these losses, so don’t add it to them.',
@@ -63,8 +65,16 @@ const IN_YEARS: HouseholdWords = {
 };
 
 export interface EarlierLosses {
-  /** Net on 421 on 1 January, or on the later day the books begin. */
-  balance?: { amount: string; accounts: string[]; date: string };
+  /**
+   * Net on 421 on 1 January, or on the later day the books begin, less
+   * `openProfit`: earlier years' profit, after tax, not closed to it yet.
+   */
+  balance?: {
+    amount: string;
+    openProfit?: string;
+    accounts: string[];
+    date: string;
+  };
   /** Years with a loss before tax in the books; may be the same loss. */
   years?: { year: number; loss: string }[];
   words: HouseholdWords;
@@ -90,6 +100,10 @@ const FIELDS = [
 /** SQLite takes a limited number of values in one query. */
 const PART = 500;
 
+/** The day as the statements read it. */
+const dayOf = (date: unknown) =>
+  new Date(String(date)).toISOString().slice(0, 10);
+
 /** Live ledger rows, by calendar day as the statements read them. */
 async function linesOf(fyo: Fyo, filters: QueryFilter): Promise<Line[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -98,7 +112,7 @@ async function linesOf(fyo: Fyo, filters: QueryFilter): Promise<Line[]> {
   })) as Row[];
   return rows.map((r) => ({
     account: String(r.account),
-    date: new Date(String(r.date)).toISOString().slice(0, 10),
+    date: dayOf(r.date),
     debit: fyo.pesa(String(r.debit ?? 0)),
     credit: fyo.pesa(String(r.credit ?? 0)),
     referenceType: String(r.referenceType),
@@ -109,28 +123,47 @@ const netOf = (fyo: Fyo, lines: Line[]) =>
   lines.reduce((sum, l) => sum.add(l.debit).sub(l.credit), fyo.pesa(0));
 const isDebit = (m: Money) => m.isPositive() && !m.isZero();
 
-/** The opening entries that begin the books on a day: from before it. */
-const openersOn = async (fyo: Fyo, day: string) =>
-  new Set((await bookStartOpeningRowsOn(fyo, day)).map((r) => r.referenceName));
+/**
+ * The opening entries, by name, with their day. By their type alone: a late
+ * bill or an open invoice can be dated before them.
+ */
+async function openingDays(fyo: Fyo): Promise<Map<string, string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date'],
+    filters: {
+      entryType: OPENING_ENTRY_TYPE,
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string; date: string }[];
+  return new Map(rows.map((r) => [r.name, dayOf(r.date)] as const));
+}
 
 /**
  * The debit balance on 421 when the year begins, or null. Books that begin
  * later in the year: what they began with, but not 4212, the year's own result.
+ * Profits of the years before that nobody has closed to 421 come off it, after
+ * tax: else a profit paid out reads as a loss. A close changes nothing here.
  */
 async function balanceOf(
   fyo: Fyo,
   numbers: Map<string, string>,
   year: number
-): Promise<{ amount: Money; accounts: string[]; date: string } | null> {
+): Promise<{
+  amount: Money;
+  openProfit: Money | null;
+  accounts: string[];
+  date: string;
+} | null> {
   const first = `${year}-01-01`;
-  const start = await booksStartDate(fyo);
-  const isLater = !!start && start > first && start.startsWith(String(year));
+  const openers = await openingDays(fyo);
+  const start = [...openers.values()].sort()[0] ?? first;
+  const isLater = start > first && start.startsWith(String(year));
   const day = isLater ? start : first;
   const names = [...numbers].flatMap(([n, code]) =>
     code.startsWith('421') && !(isLater && code.startsWith('4212')) ? [n] : []
   );
   if (!names.length) return null;
-  const openers = await openersOn(fyo, day);
   const lines = (
     await linesOf(fyo, { account: ['in', names], date: ['<=', `${day}T23:59`] })
   ).filter(
@@ -138,7 +171,30 @@ async function balanceOf(
       l.date < day ||
       (l.referenceType === 'JournalEntry' && openers.has(l.referenceName))
   );
-  const amount = netOf(fyo, lines);
+  const balance = netOf(fyo, lines);
+  if (!isDebit(balance)) return null;
+  const { accounts: all } = await loadClassification(fyo);
+  const results = [...numbers].flatMap(([n, code]) =>
+    code.startsWith('911') ||
+    ['Income', 'Expense'].includes(all.get(n)?.rootType ?? '')
+      ? [n]
+      : []
+  );
+  const open = netOf(
+    fyo,
+    (
+      await linesOf(fyo, {
+        account: ['in', results],
+        date: ['<=', `${first}T23:59`],
+      })
+    ).filter(
+      (l) =>
+        l.date < first ||
+        (l.referenceType === 'JournalEntry' && openers.has(l.referenceName))
+    )
+  );
+  const isProfit = isDebit(open.neg());
+  const amount = isProfit ? balance.add(open) : balance;
   if (!isDebit(amount)) return null;
   const accounts = names.filter(
     (n) =>
@@ -149,6 +205,7 @@ async function balanceOf(
   );
   return {
     amount,
+    openProfit: isProfit ? open.neg() : null,
     accounts: accounts.map((n) => numbers.get(n)!).sort(),
     date: day,
   };
@@ -204,8 +261,8 @@ async function lossesBefore(
   for (const l of lines)
     if (numbers.get(l.account)?.startsWith('911')) left.add(l.referenceName);
   // What the books began with isn't the year's own, as in its statements.
-  for (let y = year - YEARS; y < year; y++)
-    for (const name of await openersOn(fyo, `${y}-01-01`)) left.add(name);
+  for (const [name, day] of await openingDays(fyo))
+    if (day.endsWith('-01-01')) left.add(name);
   const byYear = new Map<number, Money>();
   for (const l of lines) {
     if (!isResult(l.account) || numbers.get(l.account)?.startsWith('821'))
@@ -243,7 +300,16 @@ export async function earlierLosses(
   const account = balance?.accounts.join(' + ') ?? '';
   return {
     ...(balance
-      ? { balance: { ...balance, amount: moneyToString(balance.amount) } }
+      ? {
+          balance: {
+            amount: moneyToString(balance.amount),
+            ...(balance.openProfit
+              ? { openProfit: moneyToString(balance.openProfit) }
+              : {}),
+            accounts: balance.accounts,
+            date: balance.date,
+          },
+        }
       : {}),
     ...(losses.length
       ? {
@@ -255,7 +321,7 @@ export async function earlierLosses(
       : {}),
     words: balance
       ? joinWords([
-          fillReturnWords(BALANCE, {
+          fillReturnWords(balance.openProfit ? LESS_PROFIT : BALANCE, {
             amount: amountIn(fyo, balance.amount),
             account,
             date: dayWords(balance.date),
