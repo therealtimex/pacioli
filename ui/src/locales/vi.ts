@@ -11937,9 +11937,12 @@ export default language({
     'recurringOpen.again':
       'Khi đến hạn, sổ đang khóa; nay sổ đã mở lại. Hãy bảo agent của bạn lập lại chứng từ của kỳ này.',
     'recurringOpen.wasSale':
-      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là khoản bán cho {was} không? Nếu phải, đừng cho lập từ mẫu: hãy yêu cầu agent lập riêng một hóa đơn cho {was}, rồi chọn “Đã lập bằng cách khác” tại đây. Nếu là cho {now}:',
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là khoản bán cho {was} không? Nếu phải, đừng cho lập từ mẫu. Hãy yêu cầu agent lập một hóa đơn riêng cho {was}, theo đúng những gì đã thỏa thuận với họ, và khi hóa đơn đã ghi sổ thì chọn “Đã lập bằng cách khác” tại đây. Nếu là cho {now}:',
     'recurringOpen.wasPurchase':
-      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là hóa đơn của {was} không? Nếu phải, đừng cho lập từ mẫu: hãy yêu cầu agent nhập riêng hóa đơn đó, rồi chọn “Đã lập bằng cách khác” tại đây. Nếu là của {now}:',
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là hóa đơn của {was} không? Nếu phải, đừng cho lập từ mẫu. Hãy yêu cầu agent nhập riêng hóa đơn đó theo đúng bản gốc, và khi hóa đơn đã ghi sổ thì chọn “Đã lập bằng cách khác” tại đây. Nếu là của {now}:',
+    'recurringOpen.wasClosed':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Hãy cho agent biết kỳ này là của ai. Nếu là của {was} thì không được lập từ mẫu.',
+    'recurringOpen.or': 'hoặc',
     'recurringOpen.notRun':
       'Chứng từ này đã đến hạn nhưng agent của bạn chưa lập. Hãy bảo agent lập.',
     'recurringOpen.discarded':
@@ -11952,6 +11955,8 @@ export default language({
       'Bản nháp đã được duyệt nhưng agent của bạn chưa ghi sổ. Hãy bảo agent ghi sổ, hoặc cho bạn biết vì sao không ghi được.',
     'recurringOpen.maybe':
       'Có thể là chứng từ này: {doc}, ngày {date}, cùng khách hàng và mặt hàng.',
+    'recurringOpen.maybeTo':
+      'Có thể là chứng từ này: {doc}, ngày {date}, cho {customer}, cùng mặt hàng.',
     'recurringOpen.switchedOff':
       'Agent của bạn đã tắt mẫu này ngày {when}: "{reason}". Mẫu này không còn tạo chứng từ nữa. Như vậy có đúng không?',
     'recurringOpen.endedEarlier':

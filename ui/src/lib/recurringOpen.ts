@@ -14,6 +14,12 @@ const KIND = {
   JournalEntry: 'entry',
 } as const;
 
+/** "A, B or C": each period is one's, not everybody's. */
+const orList = (names: string[], or: string) =>
+  names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} ${or} ${names[names.length - 1]}`;
+
 /** One line for a template: how many periods, and the oldest. */
 export function templateLine(
   o: RecurringOpenTemplate,
@@ -25,7 +31,7 @@ export function templateLine(
   const many = o.open.length > 1 ? 'Many' : 'One';
   return t(`recurringOpen.${KIND[o.documentType]}${many}`, {
     n: num(o.open.length),
-    party: o.parties.join(', '),
+    party: orList(o.parties, t('recurringOpen.or')),
     template: o.template,
     day: day(o.open[0].period),
   });
@@ -42,13 +48,29 @@ function wasWords(
 ): string {
   const hasDraft = p.document && p.why !== 'discarded';
   if (!p.party || !o.party || p.party === o.party || hasDraft) return '';
-  return t(
-    o.documentType === 'SalesInvoice'
-      ? 'recurringOpen.wasSale'
-      : 'recurringOpen.wasPurchase',
-    { was: p.party, now: o.party }
-  );
+  // What a closed period says after it holds for both.
+  const key =
+    p.cause?.is === 'closed'
+      ? 'wasClosed'
+      : o.documentType === 'SalesInvoice'
+      ? 'wasSale'
+      : 'wasPurchase';
+  return t(`recurringOpen.${key}`, { was: p.party, now: o.party });
 }
+
+/** A sale by hand that may be this one: with its customer where two may be. */
+export const maybeWords = (
+  o: RecurringOpenTemplate,
+  p: RecurringOpenPeriod,
+  m: RecurringOpenPeriod['maybe'][number],
+  t: Say,
+  day: Day
+): string =>
+  t(p.party === o.party ? 'recurringOpen.maybe' : 'recurringOpen.maybeTo', {
+    doc: m.name,
+    date: day(m.date),
+    customer: m.party,
+  });
 
 /** Why a period is open, and what to do. */
 export function whyWords(

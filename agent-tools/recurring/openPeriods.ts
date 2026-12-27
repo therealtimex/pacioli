@@ -17,7 +17,6 @@ import {
   companyTodaySync,
   dateIn,
 } from 'models/companyTimeZone';
-import { configAuditsFor } from '../auditLog';
 import { salesByHand } from '../billedTwice';
 import {
   latestAnswers,
@@ -36,11 +35,17 @@ import {
   lastRuns,
   listTemplates,
   loadTemplate,
-  RECURRING_TEMPLATE,
   Run,
   Template,
 } from './recurring';
 import { lastDateOf, periodsThrough, Schedule } from './schedule';
+import {
+  bodyOn,
+  Change,
+  changesOf,
+  partiesInBooks,
+  partyOf,
+} from './templateThen';
 import { causeOf, eachOf, isOwed } from './openCauses';
 
 /** An agent may run once a day, or not on a weekend (lead: three days). */
@@ -48,37 +53,6 @@ export const GRACE_DAYS = 3;
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
-
-interface Change {
-  auditRecord: string;
-  day: string;
-  note: string | null;
-  before: Shape | null;
-  after: Shape | null;
-}
-interface Shape {
-  schedule: Schedule;
-  disabled: boolean;
-  body?: Row;
-}
-
-async function changesOf(fyo: Fyo, template: string): Promise<Change[]> {
-  const { timeZone } = companyTimeZoneSync(fyo);
-  const audits = await configAuditsFor(fyo, RECURRING_TEMPLATE, template, {
-    withTime: true,
-  });
-  const shape = (v: unknown): Change['before'] => {
-    const x = v as Change['before'];
-    return x?.schedule?.startDate ? x : null;
-  };
-  return audits.map((a) => ({
-    auditRecord: a.auditRecord,
-    day: a.at ? dateIn(new Date(a.at), timeZone) : companyTodaySync(fyo),
-    note: a.note,
-    before: shape(a.before),
-    after: shape(a.after),
-  }));
-}
 
 /** Every date it had to draft: by its schedule now, and by each one before. */
 function datesDue(t: Template, changes: Change[], today: string): string[] {
@@ -91,24 +65,6 @@ function datesDue(t: Template, changes: Change[], today: string): string[] {
       ))
         dates.add(d);
   return [...dates].sort();
-}
-
-/**
- * Whom it was for at the end of a day: a template that got another customer
- * keeps the periods from before then, and those were the first one's.
- */
-function partyOn(t: Template, changes: Change[], day: string): string | null {
-  const next = changes.find((c) => c.before && c.day > day);
-  return str((next ? next.before!.body : t.body)?.party) || null;
-}
-
-/** Which of those it was ever for are in the books by that name. */
-async function partiesOf(fyo: Fyo, t: Template, changes: Change[]) {
-  const all = [t.body, ...changes.map((c) => c.before?.body)];
-  const names = new Set(all.flatMap((b) => str(b?.party) || []));
-  if (names.size < 2) return names;
-  const rows = await inParts(fyo, 'Party', ['name'], 'name', names);
-  return new Set(rows.map((r) => str(r.name)));
 }
 
 /** Later than any date that is typed: a schedule without an end. */
@@ -253,6 +209,55 @@ async function openOf(
   return why && { period, party: its.party, why, cause: null, document };
 }
 
+type Open = Omit<OpenPeriod, 'maybe'>;
+type Then = (o: { period: string }) => Row;
+
+/**
+ * Sales by hand that may be a period's: to whom the template was for then and
+ * to whom it is for now, as it may only have been put right since; with its
+ * items of then, and those of now for the one it is for now.
+ */
+async function maybeSales(fyo: Fyo, t: Template, open: Open[], then: Then) {
+  const looks = new Map<string, { body: Row; periods: string[] }>();
+  for (const o of open)
+    for (const body of [
+      { ...then(o), party: o.party },
+      { ...then(o), party: t.body.party },
+      t.body,
+    ]) {
+      const key = JSON.stringify([body.party, body.items]);
+      const look = looks.get(key) ?? { body, periods: [] };
+      looks.set(key, look);
+      if (!look.periods.includes(o.period)) look.periods.push(o.period);
+    }
+  const out = new Map<string, OpenPeriod['maybe']>();
+  for (const { body, periods } of looks.values())
+    for (const [period, sales] of await salesByHand(
+      fyo,
+      { name: t.name, body },
+      periods
+    )) {
+      const had = out.get(period) ?? [];
+      const more = sales
+        .filter((x) => !had.some((h) => h.name === x.name))
+        .map((x) => ({ ...x, party: str(body.party) }));
+      out.set(period, [...had, ...more]);
+    }
+  return out;
+}
+
+/** One period's amount; none where the open ones don't all have the same. */
+function eachOne(fyo: Fyo, t: Template, open: Open[], then: Then) {
+  const bodies = open.flatMap((o) =>
+    // A draft may be from before or after a change of its price.
+    o.document && o.why !== 'discarded' ? [then(o), t.body] : [then(o)]
+  );
+  const [first, ...rest] = (bodies.length ? bodies : [t.body]).map((body) =>
+    eachOf(fyo, { ...t, body })
+  );
+  return rest.every((e) => e?.amount === first?.amount) ? first : null;
+}
+
 /**
  * Every template with an open period, or that an agent ended and nobody said
  * yes to; and with `all` the others that a person gave an answer on. Those
@@ -276,8 +281,8 @@ export async function openPeriods(
   const out: OpenTemplate[] = [];
   for (const t of templates) {
     const changes = await changesOf(fyo, t.name);
-    const now = str(t.body.party) || null;
-    const parties = await partiesOf(fyo, t, changes);
+    const now = partyOf(t.body);
+    const parties = await partiesInBooks(fyo, t.body, changes);
     const madeOn = changes[0]?.day ?? t.startDate;
     const open: Omit<OpenPeriod, 'maybe'>[] = [];
     const answered: PeriodAnswer[] = [];
@@ -289,7 +294,7 @@ export async function openPeriods(
     };
     for (const period of datesDue(t, changes, today)) {
       if (closedBy(periodKey(t.name, period))) continue;
-      const was = partyOn(t, changes, period);
+      const was = partyOf(bodyOn(t.body, changes, period));
       const o = await openOf(
         ...([fyo, t, period, madeOn, today, documents] as const),
         // One that isn't in the books by that name now can't be told to anyone.
@@ -306,22 +311,17 @@ export async function openPeriods(
     const stopped =
       ended && !closedBy(stoppedKey(t.name, ended.auditRecord)) ? ended : null;
     if (!open.length && !stopped && !(all && answered.length)) continue;
-    const maybe = new Map<string, OpenPeriod['maybe']>();
-    const itsParties = [...new Set(open.flatMap((o) => o.party ?? []))];
-    if (t.documentType === 'SalesInvoice')
-      for (const party of itsParties)
-        for (const [period, sales] of await salesByHand(
-          fyo,
-          { name: t.name, body: { ...t.body, party } },
-          open.filter((o) => o.party === party).map((o) => o.period)
-        ))
-          maybe.set(period, sales);
+    const then = (o: { period: string }) => bodyOn(t.body, changes, o.period);
+    const maybe =
+      t.documentType === 'SalesInvoice'
+        ? await maybeSales(fyo, t, open, then)
+        : new Map<string, OpenPeriod['maybe']>();
     out.push({
       template: t.name,
       documentType: t.documentType,
       party: now,
-      parties: itsParties,
-      each: eachOf(fyo, t),
+      parties: [...new Set(open.flatMap((o) => o.party ?? []))],
+      each: eachOne(fyo, t, open, then),
       isOwed: await isOwed(fyo, t),
       open: open.map((o) => ({ ...o, maybe: maybe.get(o.period) ?? [] })),
       stopped,

@@ -20,7 +20,12 @@ import {
 } from '../gallery/recurringOpenSample';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
-import { byWhy, mayBeFiled, templateLine } from '../src/lib/recurringOpen';
+import {
+  byWhy,
+  maybeWords,
+  mayBeFiled,
+  templateLine,
+} from '../src/lib/recurringOpen';
 import { session } from '../src/lib/session';
 import { mountPage, settle, textOf } from './sfc';
 
@@ -70,8 +75,14 @@ test('another customer since: whose the period is comes first', (t) => {
   for (const lang of LANGS) {
     const say = (k: string, v?: Record<string, string>) =>
       translate(lang, k, v);
-    const [was, now, ...none] = byWhy(MOVED, say, day);
-    t.deepEqual([was.periods.length, now.periods.length, none], [2, 1, []]);
+    const groups = byWhy(MOVED, say, day);
+    t.deepEqual(
+      groups.map((g) => g.periods.length),
+      [2, 1],
+      lang
+    );
+    if (groups.length < 2) continue;
+    const [was, now] = groups;
     t.ok(was.words.endsWith(` ${now.words}`), `${lang}: ${was.words}`);
     for (const x of [
       ...['Example Buyer', 'Second Buyer'],
@@ -80,7 +91,23 @@ test('another customer since: whose the period is comes first', (t) => {
       t.ok(was.words.includes(x), `${lang}: ${x}`);
     t.notOk(/[{}]/.test(was.words), lang);
     const line = templateLine(MOVED, say, day, num);
-    t.ok(line.includes('Example Buyer, Second Buyer'), line);
+    const or = { en: 'or', vi: 'hoặc', pl: 'lub' }[lang as 'en'];
+    t.ok(line.includes(`Example Buyer ${or} Second Buyer`), line);
+    const three = { ...MOVED, parties: ['A', 'B', 'C'] };
+    t.ok(templateLine(three, say, day, num).includes(`A, B ${or} C`), lang);
+    const [p, , own] = MOVED.open;
+    const [m] = p.maybe;
+    t.ok(maybeWords(MOVED, p, m, say, day).includes('Second Buyer'), 'to whom');
+    t.notOk(maybeWords(MOVED, own, m, say, day).includes('Buyer'), 'its own');
+    // The closed books hold for both, so what to do isn’t split in two.
+    const cause = { is: 'closed' as const, about: '2026-10-31' };
+    const shut = { ...p, why: 'skipped' as const, cause };
+    const [closed] = byWhy({ ...MOVED, open: [shut] }, say, day);
+    const names = { was: 'Example Buyer', now: 'Second Buyer' };
+    t.ok(
+      closed.words.startsWith(say('recurringOpen.wasClosed', names)),
+      closed.words
+    );
     const bill = { ...MOVED, documentType: 'PurchaseInvoice' as const };
     t.notEqual(byWhy(bill, say, day)[0].words, was.words, 'a bill');
     const [oldest] = MOVED.open;

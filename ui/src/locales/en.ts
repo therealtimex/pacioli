@@ -12149,9 +12149,12 @@ export default language({
     'recurringOpen.again':
       'The books were closed when it was due, and are open again now. Ask your agent to draft it again.',
     'recurringOpen.wasSale':
-      'When this was due, the template was for {was}; now it is for {now}. Is it a sale to {was}? Then don’t have it drafted from the template: ask your agent for an invoice to {was} of its own, and choose “Entered another way” here. If it is for {now}:',
+      'When this was due, the template was for {was}; now it is for {now}. Is it a sale to {was}? Then don’t have it drafted from the template. Ask your agent for a separate invoice to {was}, with what you agreed with them, and choose “Entered another way” here once it is posted. If it is for {now}:',
     'recurringOpen.wasPurchase':
-      'When this was due, the template was for {was}; now it is for {now}. Is it a bill from {was}? Then don’t have it drafted from the template: ask your agent to enter that bill by itself, and choose “Entered another way” here. If it is from {now}:',
+      'When this was due, the template was for {was}; now it is for {now}. Is it a bill from {was}? Then don’t have it drafted from the template. Ask your agent to enter that bill separately, as it is on paper, and choose “Entered another way” here once it is posted. If it is from {now}:',
+    'recurringOpen.wasClosed':
+      'When this was due, the template was for {was}; now it is for {now}. Tell your agent whose it is. If it is {was}, it must not come from the template.',
+    'recurringOpen.or': 'or',
     'recurringOpen.notRun':
       'It was due, and your agent hasn’t drafted it. Ask it to.',
     'recurringOpen.discarded':
@@ -12164,6 +12167,8 @@ export default language({
       'The draft is approved, but your agent hasn’t posted it. Ask it to, or to tell you why it can’t.',
     'recurringOpen.maybe':
       'Maybe this one: {doc}, {date}, the same customer and item.',
+    'recurringOpen.maybeTo':
+      'Maybe this one: {doc}, {date}, to {customer}, the same item.',
     'recurringOpen.switchedOff':
       'Your agent switched this template off on {when}: "{reason}". No documents come from it any more. Is that right?',
     'recurringOpen.endedEarlier':

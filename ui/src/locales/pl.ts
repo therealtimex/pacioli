@@ -12689,9 +12689,12 @@ export default language({
     'recurringOpen.again':
       'W dniu terminu księgi były zamknięte, a teraz są znów otwarte. Poproś agenta o ponowny szkic.',
     'recurringOpen.wasSale':
-      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to sprzedaż dla {was}? Wtedy nie zlecaj szkicu z szablonu: poproś agenta o osobną fakturę dla {was} i wybierz tu „Wprowadzono inaczej”. Jeśli dla {now}:',
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to sprzedaż dla {was}? Wtedy nie zlecaj szkicu z szablonu. Poproś agenta o osobną fakturę dla {was}, zgodną z tym, co z nimi ustalono, a po jej zaksięgowaniu wybierz tu „Wprowadzono inaczej”. Jeśli dla {now}:',
     'recurringOpen.wasPurchase':
-      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to faktura od {was}? Wtedy nie zlecaj szkicu z szablonu: poproś agenta o osobne wprowadzenie tej faktury i wybierz tu „Wprowadzono inaczej”. Jeśli od {now}:',
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to faktura od {was}? Wtedy nie zlecaj szkicu z szablonu. Poproś agenta o osobne wprowadzenie tej faktury, zgodnie z oryginałem, a po jej zaksięgowaniu wybierz tu „Wprowadzono inaczej”. Jeśli od {now}:',
+    'recurringOpen.wasClosed':
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Powiedz agentowi, kogo dotyczy ten okres. Jeśli {was}, dokument nie może powstać z szablonu.',
+    'recurringOpen.or': 'lub',
     'recurringOpen.notRun':
       'Termin minął, a agent nie przygotował szkicu. Poproś go o to.',
     'recurringOpen.discarded':
@@ -12704,6 +12707,8 @@ export default language({
       'Szkic jest zatwierdzony, ale agent go nie zaksięgował. Poproś go o to albo o wyjaśnienie, dlaczego nie może.',
     'recurringOpen.maybe':
       'Może to ten dokument: {doc}, {date}, ten sam klient i ta sama pozycja.',
+    'recurringOpen.maybeTo':
+      'Może to ten dokument: {doc}, {date}, dla {customer}, ta sama pozycja.',
     'recurringOpen.switchedOff':
       'Agent wyłączył ten szablon {when}: „{reason}”. Nie powstają już z niego dokumenty. Czy to się zgadza?',
     'recurringOpen.endedEarlier':

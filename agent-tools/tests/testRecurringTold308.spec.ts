@@ -280,10 +280,16 @@ test('every reason in both languages; typed text stays text; many', (t) => {
     open: [{ ...due.open[0], party: 'First' }],
   };
   t.match(said([moved], 'en'), /not billed to First, 10 Dec 2026/);
-  t.match(said([moved], 'en'), /was for First then\. .* goes to Shop/);
-  t.match(said([moved], 'vi'), /dành cho First\. .* sẽ là cho Shop/);
+  t.match(said([moved], 'en'), /for Shop.* now, but was for First when some/);
+  t.match(said([moved], 'vi'), /hiện dành cho Shop.*thì dành cho First\./);
+  const more = { ...moved, parties: ['A', 'B', 'C'] };
+  t.match(said([more], 'en'), /not billed to A, B or C, /);
+  t.match(said([more], 'vi'), /cho A, B hoặc C, /);
   const draft = { ...moved.open[0], why: 'notAsked' as const, document: 'X-1' };
-  t.notOk(/then\./.test(said([{ ...moved, open: [draft] }], 'en')), 'drafted');
+  t.notOk(
+    /but was for/.test(said([{ ...moved, open: [draft] }], 'en')),
+    'drafted'
+  );
   const wages = { ...all[8], isOwed: true };
   t.match(said([wages], 'en'), /so the tax calendar doesn’t show what is due/);
   t.match(said([wages], 'vi'), /lịch thuế không hiển thị/);

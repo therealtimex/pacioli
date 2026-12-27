@@ -134,8 +134,8 @@ const FIRST: Words = {
 };
 /** They answer "draft them all": they have to know to whom. */
 const ANOTHER: Words = {
-  en: 'The template was for {was} then. What I draft from it now goes to {now}, so tell me whose these periods are.',
-  vi: 'Khi đó mẫu này dành cho {was}. Chứng từ tôi lập từ mẫu bây giờ sẽ là cho {now}, vậy hãy cho tôi biết các kỳ này là của ai.',
+  en: 'This template is for {now} now, but was for {was} when some or all of these periods were due. A draft from it goes to {now}. Tell me whose they are before I draft them.',
+  vi: 'Mẫu này hiện dành cho {now}, nhưng khi một số hoặc tất cả các kỳ này đến hạn thì dành cho {was}. Chứng từ lập từ mẫu sẽ là cho {now}. Hãy cho tôi biết các kỳ này là của ai trước khi tôi lập.',
 };
 /** They answer "draft them all" and never open the page (finance-architect). */
 const OWED: Words = {
@@ -151,6 +151,12 @@ const WHERE: Words = {
   vi: 'Cách xử lý từng mục: Tổng quan, Xem các kỳ.',
 };
 const MORE: Words = { en: 'And {n} more.', vi: 'Và {n} mẫu khác.' };
+
+/** "A, B or C": each period is one's, not everybody's. */
+const orList = (names: string[], or: string) =>
+  names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} ${or} ${names[names.length - 1]}`;
 
 /** In one pass: a name with braces in it is only a name. */
 const fill = (words: string, values: Record<string, string>) =>
@@ -233,6 +239,13 @@ function reasonOf(p: RecurringOpenPeriod, lang: TellLanguage): string {
   });
 }
 
+const OR: Words = { en: 'or', vi: 'hoặc' };
+const either = (names: string[], lang: TellLanguage) =>
+  orList(
+    names.map((p) => typed(p)),
+    OR[lang]
+  );
+
 /** Whom its undrafted periods were for, where a draft now goes to another. */
 const drawnToAnother = (o: RecurringOpenTemplate) => [
   ...new Set(
@@ -256,7 +269,7 @@ function lineOf(
       LINE[value.documentType][n === 1 ? 'one' : 'many'][lang],
       {
         n: String(n),
-        party: value.parties.map((p) => typed(p)).join(', '),
+        party: either(value.parties, lang),
         day: dateWords(oldest.period, lang),
       }
     );
@@ -265,7 +278,7 @@ function lineOf(
     if (was.length)
       out.push(
         fill(ANOTHER[lang], {
-          was: was.map((p) => typed(p)).join(', '),
+          was: either(was, lang),
           now: typed(value.party),
         })
       );

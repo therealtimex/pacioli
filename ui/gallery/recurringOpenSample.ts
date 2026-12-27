@@ -27,7 +27,12 @@ export const SALE: RecurringOpenTemplate = {
   open: [
     period('2026-10-01', {
       ...closed,
-      maybe: [{ name: 'SINV-1012', date: '2026-10-03', posted: true }],
+      maybe: [
+        {
+          ...{ name: 'SINV-1012', date: '2026-10-03', posted: true },
+          party: 'Example Buyer',
+        },
+      ],
     }),
     period('2026-11-01'),
     period('2026-12-01'),
@@ -60,8 +65,16 @@ export const WAGES: RecurringOpenTemplate = {
 export const MOVED: RecurringOpenTemplate = {
   ...{ ...SALE, template: 'Lift service', party: 'Second Buyer' },
   parties: ['Example Buyer', 'Second Buyer'],
+  each: null,
   open: [
-    period('2026-10-01'),
+    period('2026-10-01', {
+      maybe: [
+        {
+          ...{ name: 'SINV-1012', date: '2026-10-03', posted: true },
+          party: 'Second Buyer',
+        },
+      ],
+    }),
     period('2026-11-01'),
     period('2026-12-01', { party: 'Second Buyer' }),
   ],

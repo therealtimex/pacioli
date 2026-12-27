@@ -5445,7 +5445,7 @@ export interface RecurringOpenPeriod {
   cause: RecurringCause | null;
   document: string | null;
   /** Sales entered by hand that may be this period's: the person decides. */
-  maybe: { name: string; date: string; posted: boolean }[];
+  maybe: { name: string; date: string; posted: boolean; party: string }[];
 }
 
 /** An agent ended it: no more periods come. */

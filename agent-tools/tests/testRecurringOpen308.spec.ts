@@ -541,54 +541,109 @@ test('answered ones take no place among those that are drafted', async (t) => {
   );
 });
 
-test('it got another customer: the periods from before are the first one’s', async (t) => {
+test('it got another customer: a period is whose it was when it was due', async (t) => {
   for (const party of ['First', 'Second'])
     await write('create_party', { name: party, role: 'Customer' });
-  const items = [{ item: 'Retainer', quantity: 1, rate: '100.00', tax: null }];
+  await write('create_item', {
+    ...{ name: 'Support', for: 'Both', itemType: 'Service', tax: null },
+    ...{ incomeAccount: 'Service', expenseAccount: 'Cost of Goods Sold' },
+  });
+  const line = (item: string, rate: string) => [
+    { item, quantity: 1, rate, tax: null },
+  ];
+  const items = line('Retainer', '100.00');
   const name = await template(16, {}, { party: 'First' });
   const whose = async () => {
     const o = await seen(name);
-    return [o.party, o.parties, o.open.map((p: Any) => [p.period, p.party])];
+    return [
+      ...[o.party, o.parties, o.each?.amount ?? null],
+      o.open.map((p: Any) => [p.period, p.party]),
+    ];
   };
+  const [old, late] = [ago(16), ago(9)];
   t.deepEqual(await whose(), [
-    'First',
-    ['First'],
+    ...['First', ['First'], '100.00'],
     [
-      [ago(16), 'First'],
-      [ago(9), 'First'],
+      [old, 'First'],
+      [late, 'First'],
     ],
   ]);
-  const hand = await write('create_draft_sales_invoice', {
-    ...{ party: 'First', date: ago(15), items },
-  });
+  const byHand = async (party: string, day: string) =>
+    (await write('create_draft_sales_invoice', { party, date: day, items }))
+      .name;
+  const hand = [
+    await byHand('First', ago(15)),
+    await byHand('Second', ago(14)),
+  ];
   await write('update_recurring_template', {
-    ...{ name, body: { party: 'Second', items } },
+    ...{ name, body: { party: 'Second', items: line('Support', '300.00') } },
   });
   await changedThen(name, ago(12));
-  const both = [
-    'Second',
-    ['First', 'Second'],
+  t.deepEqual(await whose(), [
+    // Not the same amount for both: none is said.
+    ...['Second', ['First', 'Second'], null],
     [
-      [ago(16), 'First'],
-      [ago(9), 'Second'],
+      [old, 'First'],
+      [late, 'Second'],
     ],
-  ];
-  t.deepEqual(await whose(), both);
+  ]);
   const [first, second] = (await seen(name)).open;
   t.deepEqual(
-    [first.maybe.map((m: Any) => m.name), second.maybe],
-    [[hand.name], []],
-    'a sale by hand to the first one is found, and only there'
+    [first.maybe.map((m: Any) => [m.name, m.party]), second.maybe],
+    [
+      [
+        [hand[0], 'First'],
+        [hand[1], 'Second'],
+      ],
+      [],
+    ],
+    'by hand, with the item of then: to either, as it may be put right since'
   );
 
-  // On the day itself it is the new one's; a draft is its own customer's.
-  await changedThen(name, ago(16));
-  t.deepEqual((await whose())[1], ['Second'], 'changed on that day');
+  // On the day itself it was still the earlier one's.
+  await changedThen(name, old);
+  t.deepEqual((await whose())[1], ['First', 'Second'], 'changed on that day');
+  await changedThen(name, ago(17));
+  t.deepEqual((await whose())[1], ['Second'], 'the day before');
   await changedThen(name, ago(12));
-  await draftDue(name, ago(16));
+
+  // Drafted, it goes to the new one: the agent is told to ask first.
+  const says = /when the template was for First, and it is drafted for Second/;
+  const [draft] = (await draftDue(name, old)).drafted;
+  t.match(draft.warning, says);
   await draftedThen(name, ago(4));
-  const [drafted] = (await seen(name)).open;
-  t.deepEqual([drafted.why, drafted.party], ['notAsked', 'Second']);
+  const [its] = (await seen(name)).open;
+  t.deepEqual([its.why, its.party], ['notAsked', 'Second'], 'its draft’s');
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: draft.name,
+  });
+  t.match(
+    JSON.stringify(
+      await write('redraft_recurring_period', { template: name, period: old })
+    ),
+    says,
+    'again too'
+  );
+  const { drafted } = await draftDue(name);
+  t.deepEqual(
+    drafted.map((d: Any) => [d.period, says.test(d.warning ?? '')]),
+    [
+      [late, false],
+      [ago(2), false],
+    ],
+    'its own: nothing to ask'
+  );
+
+  // A supplier's.
+  await write('create_party', { name: 'Maker two', role: 'Supplier' });
+  const purchase = { documentType: 'PurchaseInvoice' };
+  const bill = await template(8, purchase, { party: 'Maker' });
+  await write('update_recurring_template', {
+    ...{ name: bill, body: { party: 'Maker two', items } },
+  });
+  const [entered] = (await draftDue(bill, ago(8))).drafted;
+  t.match(entered.warning, /If it is Maker's, .* enter their bill separately/);
 
   // Another name of the same customer: nobody is billed under the old one.
   const other = await template(8, {}, { party: 'Old name' }).catch(() => null);
@@ -601,6 +656,8 @@ test('it got another customer: the periods from before are the first one’s', a
   });
   const o = await seen(renamed);
   t.deepEqual([o.parties, o.open[0].party], [['New name'], 'New name']);
+  const [own] = (await draftDue(renamed, ago(8))).drafted;
+  t.notOk(/was for/.test(own.warning ?? ''), 'nobody to ask about');
 });
 
 test('"that’s right" on a switched off one: once for each change', async (t) => {
