@@ -51,6 +51,15 @@ export interface OutstandingChange {
   after: string;
 }
 
+/** Issue 413: a note's total, put right (see models/posting/noteTotal.ts). */
+export interface TotalChange {
+  schemaName: string;
+  name: string;
+  account: string;
+  before: { grandTotal: string; baseGrandTotal: string };
+  after: { grandTotal: string; baseGrandTotal: string };
+}
+
 export interface RepairedDocument {
   schemaName: string;
   name: string;
@@ -59,6 +68,7 @@ export interface RepairedDocument {
 
 export interface ReturnRepairPlan {
   repaired: RepairedDocument[];
+  totals: TotalChange[];
   ledger: LedgerChange[];
   outstanding: OutstandingChange[];
   notRepaired: { schemaName: string; name: string; reason: string }[];
