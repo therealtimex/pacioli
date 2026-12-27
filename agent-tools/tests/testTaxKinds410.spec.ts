@@ -585,7 +585,7 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   );
   t.match(
     r.asks('vn-insurance-2026-10'),
-    /^The payment of 2026-11-20 \(JV-\d+, 4000000\.00\) is counted here, as the oldest amount\. It is just what was booked later for insurance 2026-12\. If it was for something else, 10000000\.00 is left to pay\.$/
+    /^The payment of 2026-11-20 \(JV-\d+, 4000000\.00\) is counted here, because the oldest amount is paid first\. It is just what was booked later for insurance 2026-12\. If it wasn’t for this, 10000000\.00 is left to pay here\. If it was for insurance 2026-12, it counts there instead\.$/
   );
   t.equal(r.by('vn-insurance-2026-10').unpaidAtMost, '10000000.00');
   t.equal(r.asks('vn-insurance-2026-12'), '', 'nothing is counted there');
@@ -630,6 +630,51 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
     /^The payment of 2026-08-28 .*10000000\.00 is left to pay\.$/,
     'in another month: said'
   );
+  await closeAll();
+  t.end();
+});
+
+test('410: a linked payment that was too much pays nothing later in silence', async (t) => {
+  const c = await company(MONTHLY);
+  const shared = await share(c, '2026-07-28');
+  await pay(c, '3335', 10, '2026-08-05', shared);
+  await wages(c, '2026-12-28');
+  let r = await read(c, '2026-12-30');
+  t.deepEqual(r.open, [['pit-2026-Q4', 5, '2027-02-01']]);
+  t.deepEqual([r.over, r.ties], [[['vn-pit', 5]], true]);
+  await closeAll();
+
+  const d = await company(MONTHLY);
+  const july = await wages(d, '2026-07-31', 0, 10);
+  await pay(d, '3383', 20, '2026-08-05', july);
+  await wages(d, '2026-12-28', 0, 10);
+  r = await read(d, '2026-12-30');
+  t.deepEqual(r.open, [['insurance-2026-12', 10, '2027-01-31']]);
+  t.deepEqual([r.over, r.ties], [[['vn-insurance', 10]], true]);
+  await closeAll();
+  t.end();
+});
+
+test('410: insurance paid account by account', async (t) => {
+  const c = await company(MONTHLY);
+  await c.entry('2026-08-25', [
+    ['6421', 100],
+    ['3341', -90],
+    ['3383', -8],
+    ['3384', -2],
+  ]);
+  // Money for staff waits too, so that 8 could be both.
+  await c.entry('2026-08-26', [
+    ['1121', 9],
+    ['3383', -9],
+  ]);
+  await pay(c, '3383', 8, '2026-08-28');
+  const r = await read(c, '2026-08-31');
+  t.deepEqual(r.open, [
+    ['insurance-2026-08', 2, '2026-09-30'],
+    ['insurance-received', 9, null],
+  ]);
+  t.equal(r.asks('vn-insurance-2026-08'), '', 'all of 3383: nothing to ask');
   await closeAll();
   t.end();
 });

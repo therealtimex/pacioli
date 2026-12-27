@@ -757,15 +757,14 @@ function sayEarly(
       left -= x;
       const what = `The payment of ${p.date} (${p.name}, ${money(x)})`;
       const later = itsItem(e.kind, e.early);
+      const then = `${money(unpaidOf(o) + x)} is left to pay`;
+      // finance-architect's words. Of an older month: what it was booked for
+      // later has the payment then, so the two never add up.
       say(
         o,
-        `${
-          (lastEntry.get(o) ?? '') > p.date || !later
-            ? `${what} was made before this was booked. It is counted here because the amount is the same.`
-            : `${what} is counted here, as the oldest amount. It is just what was booked later for ${later.label}.`
-        } If it was for something else, ${money(
-          unpaidOf(o) + x
-        )} is left to pay.`
+        (lastEntry.get(o) ?? '') > p.date || !later
+          ? `${what} was made before this was booked. It is counted here because the amount is the same. If it was for something else, ${then}.`
+          : `${what} is counted here, because the oldest amount is paid first. It is just what was booked later for ${later.label}. If it wasn’t for this, ${then} here. If it was for ${later.label}, it counts there instead.`
       );
       most.set(o, (most.get(o) ?? unpaidOf(o)) + x);
     }

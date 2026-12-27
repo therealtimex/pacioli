@@ -315,7 +315,9 @@ function run(
       tooMuch(
         { ...p, amount: left },
         policy.paidAhead && left * 100n < amount - left,
-        by === 'known'
+        // Linked to what is booked later. What a payment has left once its
+        // entry is paid is too much, like any other.
+        by === 'known' && row.amount === ZERO
       );
   };
   /** From the pool, its oldest first. */
