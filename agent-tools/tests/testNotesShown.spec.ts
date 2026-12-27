@@ -328,6 +328,12 @@ test('the mark has no time and no order in it', async (t) => {
     approvalMark({ maybeTwice: { invoices: [{ name: 'A' }] } } as Any)
   );
   t.deepEqual(approvalMark({ id: 'APR-1' } as Any), { own: '' }, 'no note');
+  const both = { id: 'APR-1', maybeTwice: { count: 1 }, cantPost: { a: 1 } };
+  t.deepEqual(
+    approvalMark(both as Any).fields,
+    ['cantPost', 'maybeTwice'],
+    'which notes it is of'
+  );
   t.end();
 });
 

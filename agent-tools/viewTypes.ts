@@ -1019,11 +1019,13 @@ export interface AnswersBeside {
 /**
  * Task small75: a mark of the notes that a read had, to send back with an
  * approval (agent-tools/notesShown.ts). `own`: the approval's, or what a batch
- * says of itself, empty without a note; `documents`: a batch's documents that
- * have one.
+ * says of itself, empty without a note; `fields`: the names of the fields it is
+ * of, for a reader who shows only some, never compared; `documents`: a batch's
+ * documents that have one.
  */
 export interface NotesShownView {
   own: string;
+  fields?: string[];
   documents?: { schemaName: string; name: string; mark: string }[];
 }
 

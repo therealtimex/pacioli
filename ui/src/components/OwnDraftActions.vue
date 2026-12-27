@@ -24,6 +24,11 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
 import { signedSources, sizeParts, typeName } from '../lib/sources';
 import { num } from '../lib/format';
+import {
+  otherFindings,
+  shownFindings,
+  shownUnavailable,
+} from '../lib/controlFindings';
 import { isNotesChanged } from '../lib/notesShown';
 import { session, t } from '../lib/session';
 import {
@@ -37,6 +42,7 @@ import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
 import Label from './ui/Label.vue';
 import Textarea from './ui/Textarea.vue';
+import ControlFindingsNote from './ControlFindingsNote.vue';
 import DocumentContent from './DocumentContent.vue';
 import WholeText from './WholeText.vue';
 
@@ -88,14 +94,25 @@ const size = (bytes: number) => {
 };
 
 /**
- * Task small75: this confirmation shows what posts and none of the notes that
- * stand beside it. With one, it is approved on its own page, where they are.
+ * Task small75: of the notes beside what posts, this confirmation shows the
+ * control findings, as an entry by hand without a file always has one. With
+ * any other, it is decided on its own page, where they all are.
  */
+const SHOWN_HERE = ['controlFindings', 'controlFindingsUnavailable'];
 const others = ref(false);
-const readFirst = computed(
-  () =>
-    approval.value?.status === 'pending' &&
-    (others.value || Boolean(approval.value.notesShown?.own))
+const readFirst = computed(() => {
+  const a = approval.value;
+  if (a?.status !== 'pending') return false;
+  if (others.value) return true;
+  if (!a.notesShown?.own) return false;
+  const { fields } = a.notesShown;
+  return !fields || fields.some((f) => !SHOWN_HERE.includes(f) || !(f in a));
+});
+const findingsUnavailable = computed(() =>
+  shownUnavailable(
+    approval.value?.schemaName,
+    approval.value?.controlFindingsUnavailable
+  )
 );
 const blockers = computed(() =>
   approval.value ? approvalApproveBlockers(approval.value) : []
@@ -123,7 +140,11 @@ async function startApprove() {
   busy.value = 'request';
   try {
     others.value = false;
-    approval.value = await request();
+    const requested = await request();
+    // With its notes, and the mark of the same read.
+    approval.value = requested.notesShown?.own
+      ? (await api.getApproval(token(), requested.id)).approval
+      : requested;
     confirming.value = true;
   } catch (err) {
     error.value = explain(err, 'own.requestFailed');
@@ -350,6 +371,15 @@ async function focusAsked() {
             <li v-for="b in blockers" :key="b">{{ t(b) }}</li>
           </ul>
         </Alert>
+        <ControlFindingsNote
+          v-if="
+            !readFirst &&
+            ((approval.controlFindings ?? []).length || findingsUnavailable)
+          "
+          :findings="shownFindings(approval.controlFindings)"
+          :others="otherFindings(approval.controlFindings)"
+          :unavailable="findingsUnavailable"
+        />
         <Alert
           v-if="readFirst"
           tone="warn"

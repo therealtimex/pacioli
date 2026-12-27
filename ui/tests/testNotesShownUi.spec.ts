@@ -338,6 +338,117 @@ test('small75: the page could not be read again', async (t) => {
   t.end();
 });
 
+test('small75: approving one’s own draft: a finding is shown there, any other note on its page', async (t) => {
+  useSession('en');
+  const finding = {
+    rule: 'UNSUPPORTED_MANUAL_JE',
+    markers: [],
+    fingerprint: 'a'.repeat(32),
+    others: [],
+    reason: { en: 'synthetic', vi: 'synthetic' },
+  };
+  const mark = (...fields: string[]) => ({ own: 'abc', fields });
+  for (const [what, full, refused, toPage] of [
+    ['no note', { notesShown: { own: '' } }, false, false],
+    [
+      'a finding',
+      { notesShown: mark('controlFindings'), controlFindings: [finding] },
+      false,
+      false,
+    ],
+    [
+      'a finding that didn’t come with the read',
+      { notesShown: mark('controlFindings') },
+      false,
+      true,
+    ],
+    [
+      'another note beside it',
+      {
+        notesShown: mark('controlFindings', 'maybeTwice'),
+        controlFindings: [finding],
+        maybeTwice: twice,
+      },
+      false,
+      true,
+    ],
+    ['none, and one came', { notesShown: { own: '' } }, true, true],
+  ] as [string, Any, boolean, boolean][]) {
+    const sent: Any[] = [];
+    const entry = row({ schemaName: 'JournalEntry', name: 'JV-7501', ...full });
+    const m = await mountPage(
+      path.join(pages, '../components/OwnDraftActions.vue'),
+      {
+        props: { schemaName: 'JournalEntry', name: 'JV-7501', summary: 'x' },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              approvalSettings: async () => ({
+                settings: { requireSecondApprover: false },
+              }),
+              requestApproval: async () => ({
+                approval: row({ notesShown: full.notesShown }),
+              }),
+              getApproval: async () => ({ approval: entry }),
+              decide: async (_t: string, _id: string, body: Any) => {
+                sent.push(body);
+                if (refused) throw changed('NOTES_CHANGED');
+                return { replayed: false };
+              },
+              postApproval: async () => ({ approval: entry }),
+            },
+            token: () => 'synthetic-token',
+            handleError: String,
+          },
+        },
+      }
+    );
+    try {
+      await waitFor(() => m.byTest('own-approve-post').length > 0);
+      await m.click('own-approve-post');
+      await waitFor(() => m.byTest('own-confirm-cancel').length > 0);
+      if (!toPage || refused) {
+        t.equal(
+          m.byTest('control-findings').length +
+            m.byTest('control-finding-other').length >
+            0,
+          Boolean(full.controlFindings),
+          `${what}: shown in the confirmation`
+        );
+        const box = m.byTest('own-confirm-reason')[0];
+        for (const key of ['onInput', 'onUpdate:modelValue']) {
+          const f = box?.props[key];
+          for (const run of Array.isArray(f) ? f : [f])
+            if (typeof run === 'function')
+              (run as Any)(
+                key === 'onInput' ? { target: { value: 'mine' } } : 'mine'
+              );
+        }
+        await settle();
+        await m.click('own-confirm-send');
+        await settle(10);
+        t.deepEqual(
+          sent.map((b) => b.notesShown),
+          [full.notesShown],
+          `${what}: sent with its mark`
+        );
+      }
+      t.equal(
+        [
+          m.byTest('own-open-notes').length,
+          m.byTest('own-read-first').length,
+        ].join(),
+        toPage ? '1,1' : '0,0',
+        `${what}: ${toPage ? 'to its page' : 'approved here'}`
+      );
+      if (toPage) t.notOk(m.one('own-confirm-send'), `${what}: not here`);
+    } finally {
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
 test('small75: globals taken back', (t) => {
   takeBack(t, before, shared);
 });

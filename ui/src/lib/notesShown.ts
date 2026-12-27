@@ -9,6 +9,8 @@ import { ApiError } from './api';
 /** The server's mark; it goes back with an approval as it came. */
 export interface NotesShown {
   own: string;
+  /** The fields it is of. */
+  fields?: string[];
   documents?: { schemaName: string; name: string; mark: string }[];
 }
 type Marked = { notesShown?: NotesShown } | null | undefined;

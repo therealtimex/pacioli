@@ -347,9 +347,14 @@ const markOf = (notes: Notes): string =>
         .slice(0, 16)
     : '';
 
+const ownMark = (notes: Notes): NotesShownView => {
+  const fields = Object.keys(notes).sort();
+  return { own: markOf(notes), ...(fields.length ? { fields } : {}) };
+};
+
 /** The mark of one approval's notes, as `approvalRead` gives them. */
 export function approvalMark(read: ApprovalView): NotesShownView {
-  return { own: markOf(notesOf(read, APPROVAL_FIELDS)) };
+  return ownMark(notesOf(read, APPROVAL_FIELDS));
 }
 
 /**
@@ -390,7 +395,7 @@ export function batchMark(read: BatchView): NotesShownView {
     else if (rest.length) own[field] = rest;
   }
   return {
-    own: markOf(own),
+    ...ownMark(own),
     documents: [...itsNotes]
       .filter(([, notes]) => Object.keys(notes).length)
       .map(([{ schemaName, name }, notes]) => ({
@@ -439,6 +444,8 @@ export const notesShownSpec = s.object(
   {
     // Empty: nothing stood beside it.
     own: s.string({ min: 0, max: 64 }),
+    // Said for the reader; not compared.
+    fields: s.optional(s.array(s.string({ max: 140 }), { max: 200 })),
     documents: s.optional(
       s.array(
         s.object({
