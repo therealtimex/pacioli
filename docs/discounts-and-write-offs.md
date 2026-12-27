@@ -20,7 +20,7 @@ Two kinds of document have been handled by Pacioli for a while, but until issue 
 
 ## What the tools don't make yet
 
-- **A discount after tax.** Refused (`DISCOUNT_AFTER_TAX_NOT_HERE`). Such invoices from older files are still read, printed and credited as before.
+- **A discount after tax.** Refused (`DISCOUNT_AFTER_TAX_NOT_HERE`). Such invoices from older files are read, printed and credited (#133), except those that Frappe Books left without tax: from June 2025 it worked out none once the discount was after tax.
 - **A discount on a supplier's bill.** `create_draft_purchase_invoice` has no discount fields, and `update_draft_invoice` on a bill refuses one (`DISCOUNT_SALES_ONLY`).
 - **A write-off on these payments:**
   - a payment drafted as a journal entry (a foreign-currency invoice, a VND account on other books, a foreign contractor's tax voucher): `WRITE_OFF_NOT_HERE`;

@@ -1554,6 +1554,12 @@ export default language({
     'amounts.discountBeforePercent':
       'Rabat od całej faktury, przed podatkiem ({percent}%)',
     'amounts.discountAfter': 'Rabat od całej faktury, po podatku',
+    // Issue 133: worked out from the totals.
+    'amounts.discountAfterLess': 'Rabat {amount} po podatku, bez zawartego w nim podatku',
+    'amounts.discountAfterLessPercent': 'Rabat {percent}% po podatku, bez zawartego w nim podatku',
+    'amounts.discountsAfterLess': 'Rabaty po podatku, bez zawartego w nich podatku',
+    'amounts.discountAfterFull': 'Rabat po podatku',
+    'amounts.taxOnFull': 'Podatek jest liczony od ceny przed tym rabatem.',
     'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
     'amounts.discountsBothPercent':
       'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',

@@ -929,8 +929,8 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   t.ok(dnRows.every((r) => !fyo.pesa(r.debit).isNegative() && !fyo.pesa(r.credit).isNegative()), 'no negative amounts on the purchase side');
   t.equal(netByAccount(dnRows).Creditors, '472.00', 'the debit note debits the payable');
 
-  // Percentage and fixed-amount discounts are repeated on the credit note;
-  // a discount after tax remains refused.
+  // Percentage and fixed-amount discounts are repeated on the credit note,
+  // before tax or after it.
   const settings = await fyo.doc.getDoc('AccountingSettings');
   await settings.setAndSync('enableDiscounting', true);
   const disc = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
@@ -961,8 +961,8 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
     const dd = await fyo.doc.getDoc('SalesInvoice', d.name, { skipDocumentCache: true });
     await dd.setAndSync({ discountAfterTax: true, discountPercent: 10 });
     await post('SalesInvoice', d.name);
-    const refused = await fails('create_draft_credit_note', cn({ invoice: d.name }));
-    t.equal(refused.code, 'BUSINESS_RULE_VIOLATION', 'discount after tax is refused');
+    const note = await run('create_draft_credit_note', cn({ invoice: d.name }));
+    t.equal(note.discount.afterTax, true, 'a discount after tax is returned (issue 133)');
   }
   await settings.setAndSync('enableDiscounting', false);
 });

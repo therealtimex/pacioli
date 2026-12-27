@@ -429,6 +429,9 @@ export interface PointsSpent {
   usedOn: { sale: string; points: number; value: string | null }[];
 }
 
+export type AfterTaxDiscount =
+  import('../../../agent-tools/viewTypes').AfterTaxDiscount;
+
 /**
  * Task pr1 (issue 175): each rate inside one signed tax row, from the
  * server (agent-tools/approvalTaxRates.ts); not signed. `rates` null: the
@@ -498,6 +501,8 @@ export interface BatchItem {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 133: what a discount after tax does to the tax (not signed). */
+  afterTaxDiscount?: AfterTaxDiscount;
   /** Issue 318: its signed lines in another currency, from the server. */
   foreignLines?: ForeignLines;
   /** Issue 378: its rate beside the books', while it can still post. */
@@ -1572,6 +1577,8 @@ export interface Approval extends RulesView {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 133: what a discount after tax does to the tax (not signed). */
+  afterTaxDiscount?: AfterTaxDiscount;
   /** Issue 318: its signed lines in another currency, from the server. */
   foreignLines?: ForeignLines;
   /** Issue 378: its rate beside the books', while it can still post. */
@@ -2733,6 +2740,8 @@ export interface DocumentAmounts {
   fallback: AmountsFallback | null;
   /** A fallback the page marks for attention (both, unreadable, mismatch). */
   unchecked: boolean;
+  /** Issue 133: the tax is on the price before a discount after tax. */
+  taxOnFull?: boolean;
 }
 
 /** Exact units of a figure that must be there: missing or '' is unreadable. */
@@ -2750,8 +2759,7 @@ const isSet = (v: unknown) => toUnits(v) !== 0n;
  * The discount is read off the totals, D = net + Σ tax − grand (the core's
  * identity, Invoice.getGrandTotal), in exact scaled decimals; it is never
  * worked out from a percentage. Anything that can't be exact is shown as
- * entered, with no arithmetic: an after-tax discount (it carves tax, issue 122),
- * points either way, both an amount and a percentage, an unreadable figure,
+ * entered, with no arithmetic: points either way, both an amount and a percentage, an unreadable figure,
  * a D of the wrong sign, or an amount the totals don't match.
  */
 function invoiceAmounts(
@@ -2796,7 +2804,17 @@ function invoiceAmounts(
   };
 
   if (hasA && hasP) return asEntered('both');
-  if (afterTax) return asEntered('afterTax');
+  if (afterTax) {
+    const its = afterTaxAmounts(
+      c,
+      lineDiscounts(c).length
+        ? { key: 'amounts.discountsAfterLess' }
+        : hasA
+        ? { key: 'amounts.discountAfterLess', entered: a }
+        : { key: 'amounts.discountAfterLessPercent', percent: p }
+    );
+    return its === undefined ? asEntered('afterTax') : its;
+  }
   if (
     c.redeemLoyaltyPoints ||
     isSet(c.returnedPointsValue) ||
@@ -2867,6 +2885,76 @@ function invoiceAmounts(
     ],
     fallback: null,
     unchecked: false,
+  };
+}
+
+/** Points either way: the total has more in it than discount and tax. */
+const hasPoints = (c: Snapshot) =>
+  !!c.redeemLoyaltyPoints ||
+  isSet(c.returnedPointsValue) ||
+  !!c.loyaltyRedemption ||
+  !!c.loyaltyReturned;
+
+/**
+ * Issue 133: an invoice with its discount after tax, worked out from its own
+ * totals. What they take off is the discount as it posts, and the server
+ * says which one that is (`afterTaxDiscount`): without the tax in it, or, on
+ * an invoice from before issue 122, all of it. A credit note that takes the
+ * rest has the invoice's terms, not its own: they are never shown for it.
+ * Undefined when the server doesn't say, or the figures don't fit: then as
+ * entered; null for such a note: no box.
+ */
+function afterTaxAmounts(
+  c: Snapshot,
+  as: { key: string; entered?: bigint | null; percent?: bigint | null }
+): DocumentAmounts | null | undefined {
+  const said = c.afterTaxDiscount as AfterTaxDiscount | undefined;
+  const way = said?.tax;
+  if (way !== 'less' && way !== 'full' && way !== 'none') return undefined;
+  const rest = !!said?.rest;
+  const no = rest ? null : undefined;
+  const net = present(c.netTotal);
+  const grand = present(c.grandTotal);
+  const taxes = rowsOf(c.taxes).map((r) => present(r.amount));
+  if (
+    hasPoints(c) ||
+    net === null ||
+    grand === null ||
+    taxes.some((u) => u === null)
+  )
+    return no;
+  const tax = (taxes as bigint[]).reduce((x, y) => x + y, 0n);
+  const d = net + tax - grand;
+  const off = c.isReturn ? -d : d;
+  const row: AmountRow = {
+    key: 'amounts.discountAfterFull',
+    amount: unitsToString(-d),
+  };
+  if (rest) {
+    if (way === 'less') row.key = 'amounts.discountsAfterLess';
+  } else {
+    if (off <= 0n || as.percent === null || as.entered === null)
+      return undefined;
+    if (as.entered !== undefined) {
+      const whole = abs(as.entered);
+      if (way === 'less' ? off > whole : off !== whole) return undefined;
+      if (way === 'less') row.params = { amount: unitsToString(whole) };
+    } else if (as.percent !== undefined && way === 'less')
+      row.params = { percent: unitsToString(as.percent, 0) };
+    if (way === 'less') row.key = as.key;
+  }
+  return {
+    worked: true,
+    rows: [
+      { key: 'amounts.lines', amount: unitsToString(net) },
+      row,
+      { key: 'amounts.beforeTax', amount: unitsToString(net - d) },
+      { key: 'amounts.tax', amount: unitsToString(tax) },
+      { key: 'amounts.total', amount: unitsToString(grand), total: true },
+    ],
+    fallback: null,
+    unchecked: false,
+    ...(way === 'full' ? { taxOnFull: true } : {}),
   };
 }
 
@@ -2992,7 +3080,10 @@ function lineDiscountAmounts(
   const d = readable ? net + tax - grand : null;
   if (d === 0n) return null;
   if (c.discountAfterTax || c.lineDiscountsAfterTax)
-    return asEntered('afterTax');
+    return (
+      afterTaxAmounts(c, { key: 'amounts.discountsAfterLess' }) ??
+      asEntered('afterTax')
+    );
   if (
     c.redeemLoyaltyPoints ||
     isSet(c.returnedPointsValue) ||
@@ -3267,10 +3358,14 @@ export function withAskedExemption(
 export function documentView(
   snapshot: Snapshot | undefined,
   companyCurrency: string | null,
-  lang?: string
+  lang?: string,
+  /** Issue 133: beside a signed snapshot; the page's document has its own. */
+  afterTaxDiscount?: AfterTaxDiscount | null
 ): DocumentView {
   const cancel = isCancelSnapshot(snapshot);
-  const c = contentOf(snapshot);
+  const c = afterTaxDiscount
+    ? { ...contentOf(snapshot), afterTaxDiscount }
+    : contentOf(snapshot);
   const schemaName = String(c.schemaName ?? '');
   const fields: [string, string][] = [];
   const lines: LedgerLine[] = [];

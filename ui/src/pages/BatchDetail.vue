@@ -1921,6 +1921,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                     :warning="itemWarning(warnings, item)"
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
+                    :after-tax-discount="item.afterTaxDiscount"
                     :tax-chosen="item.taxChosen"
                     :asked-dates="causeOf(item)?.dates"
                     :asked-exemption="causeOf(item)?.exemption"

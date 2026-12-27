@@ -279,6 +279,7 @@ async function focusAsked() {
           :snapshot="approval.snapshot"
           :warning="approvalImbalance(approval)"
           :tax-rates="approval.taxRates"
+          :after-tax-discount="approval.afterTaxDiscount"
         />
         <section class="space-y-1" data-test="own-confirm-files">
           <p class="font-semibold">{{ t('draft.confirm.files') }}</p>
