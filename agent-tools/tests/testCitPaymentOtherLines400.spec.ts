@@ -4,10 +4,20 @@
  * what isn't counted is named beside the amount. The same cases on books in
  * đồng and in dollars, at 25,000. Made-up companies.
  */
-import test from 'tape';
+import tape from 'tape';
 import { takeBack } from '../cit/citPayments';
 import { invokeAgentTool } from '../invoke';
 import { Any, closeAll, company, n, Row } from './taxCalendar393Kit';
+
+/**
+ * The companies of the test before are closed first: about 200 open at once
+ * need more memory than a part of the suite has on GitHub's Macs.
+ */
+const test = (name: string, run: (t: tape.Test) => Promise<void> | void) =>
+  tape(name, async (t) => {
+    await closeAll();
+    await run(t);
+  });
 
 const CURRENCIES = ['VND', 'USD'] as const;
 type Line = [code: string, dong: number, party?: string];

@@ -85,6 +85,8 @@ export interface SaidSentence {
   words: Record<'en' | 'vi' | 'pl', string>;
   amounts: Record<string, string>;
   names?: Record<string, string>;
+  /** It starts a paragraph of its own. */
+  apart?: boolean;
 }
 
 export interface VatReturnIssue {
@@ -121,6 +123,8 @@ export interface VatReturnIssue {
   now?: string;
   /** Issue 391: whose VAT an entry on 1331 counts as; `on`: it put it there. */
   countedAs?: 'own' | 'contractors';
+  /** Issue 402: the same VAT can be on 1331 by another entry too. */
+  twice?: true;
   on?: true;
   /** Issue 391: withheld and not on 1331, by contractor, and from when on. */
   contractors?: { party: string; amount: string; months: string[] }[];
@@ -480,7 +484,9 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           : i.higher
           ? '.higher'
           : ''
-      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}`
+      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}${
+        i.twice ? '.twice' : ''
+      }`
     : null;
 
 /** Issues 390 and 391: why [22] was another figure, as keys with amounts. */
@@ -661,7 +667,7 @@ export function vatPeriodWords(
 }
 
 /**
- * issue 403: those sentences in one language. Without `accounts`, for an owner
+ * issue 403: those sentences in one language, a line for each paragraph. Without `accounts`, for an owner
  * whose pages have no account numbers: one that is about accounts is left out.
  */
 export const saidWords = (
@@ -676,9 +682,10 @@ export const saidWords = (
       text: accounts ? s.words[lang] : s.words[lang].replace(' (33312)', ''),
     }))
     .filter((s) => accounts || !/\b(133\d?|33312)\b/.test(s.text))
-    .map(({ text, amounts, names }) =>
-      text.replace(/\{(\w+)\}/g, (all, key: string) =>
+    .map(({ text, amounts, names, apart }, k) => {
+      const said = text.replace(/\{(\w+)\}/g, (all, key: string) =>
         amounts[key] === undefined ? names?.[key] ?? all : money(amounts[key])
-      )
-    )
-    .join(' ');
+      );
+      return k ? `${apart ? '\n' : ' '}${said}` : said;
+    })
+    .join('');

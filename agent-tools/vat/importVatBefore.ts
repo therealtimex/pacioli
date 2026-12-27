@@ -28,6 +28,18 @@ export interface BeforeReturn {
    * left: then the amounts can't be told.
    */
   unknown: string | null;
+  /** The filed returns have more of it than the books. */
+  over: Units;
+}
+
+/** A period before, with what the owner recorded of its filed return. */
+export interface PeriodBefore {
+  key: string;
+  from: string;
+  to: string;
+  filed?: { amount: Units; claimed: Units } | null;
+  /** Its [22] is [43] of a filed return: nothing is in it but what was filed. */
+  after?: boolean;
 }
 
 const sum = (xs: ImportVatPart[]) => xs.reduce((n, x) => n + x.amount, ZERO);
@@ -84,7 +96,7 @@ export async function importVatBefore(
   vat: ImportVat,
   by: {
     /** The filing periods before the return's, the first one first. */
-    periods: { key: string; from: string; to: string }[];
+    periods: PeriodBefore[];
     /** Null: that return can't be worked out. */
     read: (key: string) => Promise<EarlierReturn | null>;
     /** The return's own first day and [22], as in `EarlierReturn`. */
@@ -125,7 +137,7 @@ export async function importVatBefore(
   const owed = () =>
     months.months.reduce((n, m) => n + above(m.figure ?? ZERO), ZERO);
   for (const p of by.periods) {
-    const r = await by.read(p.key);
+    const r = p.filed ? null : await by.read(p.key);
     const month = {
       key: p.key,
       to: p.to,
@@ -138,6 +150,12 @@ export async function importVatBefore(
         unpaid: sum(vat.careful.unpaidOn(p.to)),
       },
     };
+    if (p.filed) {
+      due = null;
+      months.addFiled({ ...month, ...p.filed });
+      if (months.state().left <= ZERO) unknown = null;
+      continue;
+    }
     if (!r) {
       due = null;
       months.add({ ...month, shown: null, in22: ZERO, lowered: ZERO });
@@ -145,7 +163,8 @@ export async function importVatBefore(
       if (months.state().left > ZERO) unknown = p.key;
       continue;
     }
-    const has = into(p.from, r.net22);
+    const inBooks = into(p.from, r.net22);
+    const has = p.after ? { ...inBooks, imported: ZERO, lowered: ZERO } : inBooks;
     const after = creditAfter(
       takenBackIn(vat.booked, p.from, p.to, by.opening),
       has,
@@ -166,9 +185,37 @@ export async function importVatBefore(
   const open = sum(
     vat.unpaidOn(dayBefore(by.from)).filter((x) => x.date < by.from)
   );
+  const left = months.state().left - open;
   return {
     in22: imported,
-    left: above(months.state().left - open),
+    left: above(left),
     unknown,
+    over: by.periods.some((p) => p.filed) ? above(-left) : ZERO,
   };
+}
+
+/**
+ * On books in another currency there is no [22] from them to go by: what could
+ * be deducted in the filed periods, in đồng, less what their returns had.
+ */
+export function filedImportsLeft<F extends { from: string; to: string }>(
+  vat: ImportVat,
+  filed: F[],
+  before: string,
+  claimed: (one: F) => Units,
+  inDong: (part: ImportVatPart) => Units
+): BeforeReturn {
+  const left = filed
+    .filter((x) => x.to < before)
+    .reduce(
+      (n, x) =>
+        n +
+        within(vat.deductible, x.from, x.to).reduce(
+          (m, part) => m + inDong(part),
+          ZERO
+        ) -
+        claimed(x),
+      ZERO
+    );
+  return { in22: ZERO, left: above(left), unknown: null, over: above(-left) };
 }

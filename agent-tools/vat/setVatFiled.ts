@@ -1,0 +1,653 @@
+/**
+ * The owner records a VAT return as it was filed (issue 403): POST
+ * /api/approvals/settings `vatFiled`, an approver action `set_vat_filed`. The
+ * owner's only, as a Human; no agent tool does it. It posts nothing, changes
+ * no document and locks no period.
+ *
+ * The owner types the figures. What Pacioli's own return shows is given with
+ * them (`shown`), as the page had it: so a difference was on the screen before
+ * anything is saved. It stays named afterwards (filedIssues.ts).
+ */
+import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  FILING_KINDS,
+  FiledLine,
+  FILED_LINES,
+  VatFilingKind,
+  VAT_RETURN_FILING,
+} from 'models/regionalModels/vn/VatReturnFiling';
+import { filingPeriods, savedFiling, stretchAt } from 'models/taxFilingChoices';
+import { ModelNameEnum } from 'models/types';
+import { dayBefore } from 'models/vatMethod';
+import packageJson from '../../package.json';
+import { requireApproverToken } from '../approvals';
+import { carLimitAnswers } from '../carLimitAnswers';
+import { above } from '../contractorTaxPaid';
+import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import { AgentToolError, fieldError } from '../errors';
+import { dateToISO } from '../money';
+import { returnDeadline } from '../returnDeadline';
+import { nextActionId, recordApproverAction } from '../selfApproval';
+import { s } from '../spec';
+import { AgentCallStore } from '../store';
+import { vatPeriod } from '../tools/taxPeriod';
+import {
+  filedIn,
+  getVatReturnTool,
+  oneReading,
+  readingWith,
+  VAT_RETURN_FORM_FROM,
+} from '../tools/vatReturn';
+import {
+  digestOf,
+  filedDifference,
+  FiledFigures,
+  FiledReturn,
+  FiledReturns,
+  filedReturns,
+  FiledRow,
+  filedSaid,
+  FiledSnapshot,
+  KeptAt,
+  lineOr0,
+  pacioliNet,
+  SET_VAT_FILED,
+  signedPart,
+} from './filedReturns';
+import { returnLines, ReturnRead } from './filedLater';
+import { importVatOf } from './importVat';
+
+const KEY = 'vatFiled';
+const NOTHING = 'Nothing was saved.';
+const figure = () => s.optional(s.nullable(s.string({ min: 1, max: 20 })));
+
+export const vatFiledInput = s.object({
+  period: s.string({ min: 7, max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
+  kind: s.enum(
+    FILING_KINDS,
+    'first: no record yet. resent: sent again by the due day. supplementary: after it. corrected: a typing mistake in a record. undone: a record taken back.'
+  ),
+  /** The record it follows, as the page showed it: for all but `first`. */
+  record: s.optional(s.nullable(s.int({ min: 1 }))),
+  filedOn: s.optional(s.nullable(s.date('The day it was filed.'))),
+  /** By the form's line, whole đồng. One left out wasn't given. */
+  figures: s.optional(
+    s.nullable(
+      s.object({
+        '40': figure(),
+        '42': figure(),
+        '43': figure(),
+        '24a': figure(),
+        '37': figure(),
+        '38': figure(),
+        '40b': figure(),
+      })
+    )
+  ),
+  /** Pacioli's own [40] and [43], as the page showed them beside. */
+  shown: s.optional(s.nullable(s.object({ '40': figure(), '43': figure() }))),
+  /** The last day had moved, such as for a public holiday. */
+  dueDayMoved: s.optional(s.boolean()),
+  /** What the page's return was given. */
+  carriedForwardIn: s.optional(s.nullable(s.string({ min: 1, max: 40 }))),
+  takenOver: s.optional(s.nullable(s.string({ min: 1, max: 40 }))),
+});
+
+export interface VatFiledInput {
+  period: string;
+  kind: VatFilingKind;
+  record?: number | null;
+  filedOn?: string | null;
+  figures?: Partial<Record<FiledLine, string | null>> | null;
+  shown?: { '40'?: string | null; '43'?: string | null } | null;
+  dueDayMoved?: boolean;
+  carriedForwardIn?: string | null;
+  takenOver?: string | null;
+}
+
+const refuse = (
+  field: string,
+  message: string,
+  code:
+    | 'VALIDATION_ERROR'
+    | 'BUSINESS_RULE_VIOLATION'
+    | 'CONFLICT' = 'VALIDATION_ERROR',
+  extra: Record<string, unknown> = {}
+) => fieldError(`${KEY}.${field}`, `${message} ${NOTHING}`, code, extra);
+
+const money = (x: Units) => formatUnits(x);
+const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
+
+interface Issue {
+  code: string;
+  amount?: unknown;
+  in38?: unknown;
+  in38AtMost?: unknown;
+  overAtMost?: unknown;
+  over?: unknown;
+  periods?: FiledSnapshot['named'];
+}
+
+/** What a record for one period goes by, before anything is typed. */
+interface Ground {
+  period: string;
+  from: string;
+  to: string;
+  kind: 'month' | 'quarter';
+  today: string;
+  /** Before the form of July 2026, or before the books began: only [43]. */
+  only43: boolean;
+  dueOn: string | null;
+  filed: FiledReturns;
+  record: FiledReturn | null;
+  /** Another record that has a part of the period. */
+  overlaps: string | null;
+  /** The company files other periods then. */
+  notAPeriod: boolean;
+  /** The filing period before, once the books have it. */
+  before: string | null;
+}
+
+async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
+  if (
+    fyo.singles.SystemSettings?.countryCode !== 'vn' ||
+    !fyo.schemaMap[VAT_RETURN_FILING]
+  )
+    throw fieldError(
+      KEY,
+      `Filed VAT returns are recorded for a company in Vietnam only. ${NOTHING}`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  const { fromDate: from, toDate: to, kind } = vatPeriod(period);
+  const filed = await filedReturns(fyo);
+  const [first] = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['date'],
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: unknown }[];
+  const booksFrom = first ? dateToISO(first.date) : null;
+  const { stretches } = await savedFiling(fyo);
+  const months = [from.slice(0, 7), to.slice(0, 7)] as const;
+  const saved = filingPeriods(stretches, ...months);
+  const eve = dayBefore(from);
+  const [last] = filingPeriods(stretches, eve.slice(0, 7), eve.slice(0, 7));
+  return {
+    period,
+    from,
+    to,
+    kind,
+    today: await companyToday(fyo),
+    only43: from < VAT_RETURN_FORM_FROM || !booksFrom || to < booksFrom,
+    dueOn: (await returnDeadline(fyo, kind, to))?.dueOn ?? null,
+    filed,
+    record: filed.all.find((x) => x.period === period) ?? null,
+    overlaps:
+      filed.all.find((x) => x.period !== period && x.from <= to && x.to >= from)
+        ?.period ?? null,
+    notAPeriod:
+      !!stretchAt(stretches, months[0]) &&
+      !(
+        saved.length === 1 &&
+        saved[0].from === months[0] &&
+        saved[0].to === months[1]
+      ),
+    before:
+      booksFrom && booksFrom <= eve
+        ? (last ? last.months === 3 : kind === 'quarter')
+          ? `${eve.slice(0, 4)}-Q${Math.ceil(Number(eve.slice(5, 7)) / 3)}`
+          : eve.slice(0, 7)
+        : null,
+  };
+}
+
+/** What a record keeps of Pacioli's own return. */
+interface OwnReturn extends ReturnRead {
+  indicators: { id: string; value: unknown; source?: unknown }[];
+  issues: Issue[];
+  choices: { fctContractors: unknown };
+}
+
+/** The moment of a record: what is entered later has a higher number. */
+async function keptNow(fyo: Fyo): Promise<KeptAt> {
+  const [last] = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name'],
+    orderBy: 'name',
+    order: 'desc',
+    limit: 1,
+  })) as { name: unknown }[];
+  return {
+    v: 1,
+    at: new Date().toISOString(),
+    pacioli: packageJson.pacioliVersion,
+    ledgerUpTo: Number(last?.name ?? 0),
+  };
+}
+
+/** Pacioli's own return now, as if this period had no record. */
+async function snapshotOf(
+  fyo: Fyo,
+  g: Ground,
+  given: FiledSnapshot['given'],
+  /** Worked out already, by nothing given and with no record of its own. */
+  ready?: OwnReturn
+): Promise<FiledSnapshot> {
+  const ctx = readingWith(
+    { fyo, store: new AgentCallStore(fyo) },
+    {
+      all: g.filed.all.filter((x) => x.period !== g.period),
+      leftOut: g.filed.leftOut,
+      ...(g.record ? { own: g.record } : {}),
+    }
+  );
+  // A further return for a period has the [22] of its first one. From the
+  // books it would have what was entered since for the periods before.
+  const was = g.record?.first.snapshot;
+  const held = was?.booksAt && !given.carriedForwardIn ? was : null;
+  const ret =
+    ready ??
+    ((await getVatReturnTool.run(ctx, {
+      period: g.period,
+      ...given,
+      ...(held ? { carriedForwardIn: held.lines['22'] } : {}),
+    })) as OwnReturn);
+  const issue = (code: string) => ret.issues.find((x) => x.code === code);
+  const back = u(issue('IMPORT_VAT_NOT_ON_RETURN')?.amount);
+  const before = issue('IMPORT_VAT_IN_22');
+  const at = await keptNow(fyo);
+  const from22 = held
+    ? held.from22
+    : String(ret.indicators.find((x) => x.id === '22')?.source ?? '');
+  const booksAt = held?.booksAt ?? (from22 === 'ledger' ? at.ledgerUpTo : 0);
+  const in37 = [...(await carLimitAnswers(fyo)).values()]
+    .flatMap((a) => a.counts)
+    .filter((c) => c.line === '37' && (c.enteredIn ?? c.period) === g.period);
+  return {
+    ...at,
+    given,
+    contractors: ret.choices.fctContractors,
+    from22,
+    ...(booksAt ? { booksAt } : {}),
+    car37: money(in37.reduce((n, c) => n + u(c.amount), ZERO)),
+    lines: returnLines(ret),
+    named: (issue('FILED_LATER')?.periods ?? []).map(
+      ({ period, favour, against }) => ({ period, favour, against })
+    ),
+    imports: String(before?.in38 ?? '0'),
+    ...(before?.in38AtMost ? { importsAsked: String(before.in38AtMost) } : {}),
+    ...(before?.overAtMost
+      ? { importsBackAsked: String(before.overAtMost) }
+      : {}),
+    importsBack: money(u(before?.over) + above(-back)),
+  };
+}
+
+/** The lines beside [40], [42] and [43] that matter for this return. */
+export interface AskedLines {
+  '24a': boolean;
+  '37': string | null;
+  '38': string | null;
+}
+
+async function askedLines(
+  fyo: Fyo,
+  g: Ground,
+  snapshot: FiledSnapshot
+): Promise<AskedLines> {
+  const sum = (key: 'favour' | 'against') =>
+    snapshot.named.reduce((n, x) => n + u(x[key]), ZERO);
+  const in38 = sum('favour') + u(snapshot.imports);
+  const in37 = sum('against') + u(snapshot.importsBack) + u(snapshot.car37);
+  return {
+    '24a': !!(await importVatOf(fyo, g.to))?.booked.length,
+    '37': in37 > ZERO ? money(in37) : null,
+    '38': in38 > ZERO ? money(in38) : null,
+  };
+}
+
+/** Beside what is typed for [40] and [43]: [36] less [22] and [39a]. */
+const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
+  const line = (id: string) => u(snapshot.lines[id]);
+  return {
+    net: money(line('36') - line('22') - line('39a')),
+    asks: await askedLines(fyo, g, snapshot),
+  };
+};
+
+/** What the page shows of one period's filing (GET view `vat-filed`). */
+export async function vatFiledPage(
+  fyo: Fyo,
+  period: string,
+  /** Its return, where the page has it already. */
+  ret?: OwnReturn
+) {
+  const g = await groundOf(fyo, period);
+  const ended = g.today > g.to;
+  const page = {
+    period,
+    ended,
+    to: g.to,
+    today: g.today,
+    dueOn: g.dueOn,
+    only43: g.only43,
+    record: g.record && filedSaid(g.record),
+    leftOut: g.filed.leftOut.find((x) => x.period === period)?.why ?? null,
+    overlaps: g.overlaps,
+    notAPeriod: g.notAPeriod,
+    before:
+      g.before && !g.filed.all.some((x) => x.period === g.before)
+        ? g.before
+        : null,
+  };
+  const last = g.record?.last;
+  const d = last && filedDifference(last);
+  /** As the record has it: a typing mistake is corrected beside that. */
+  const recorded = {
+    then: last?.snapshot ? await besideOf(fyo, g, last.snapshot) : null,
+    difference: d
+      ? { net: money(d.net), imports: money(d.imports), rest: money(d.rest) }
+      : null,
+  };
+  if (!ended || g.only43 || g.overlaps || g.notAPeriod)
+    return { ...page, now: null, ...recorded };
+  let snapshot: FiledSnapshot;
+  try {
+    snapshot = await snapshotOf(fyo, g, {}, g.record ? undefined : ret);
+  } catch (e) {
+    // The return says itself why it can't be worked out.
+    if (e instanceof AgentToolError) return { ...page, now: null, ...recorded };
+    throw e;
+  }
+  return { ...page, now: await besideOf(fyo, g, snapshot), ...recorded };
+}
+
+/** What was typed, checked by the form's own rules. */
+function checkedFigures(
+  given: VatFiledInput['figures'],
+  only43: boolean
+): FiledFigures {
+  const out: FiledFigures = {};
+  for (const line of FILED_LINES) {
+    const typed = given?.[line]?.trim();
+    if (!typed) continue;
+    if (!(line === '24a' ? /^-?\d{1,15}$/ : /^\d{1,15}$/).test(typed))
+      throw refuse(
+        `figures.${line}`,
+        `[${line}] is "${typed}": give it in whole đồng, digits only, as on the filed return.`
+      );
+    // "007" and "-0" read as what they are.
+    out[line] = String(BigInt(typed));
+  }
+  const at = (line: FiledLine) => parseUnits(out[line] ?? '0') ?? ZERO;
+  if (out['43'] === undefined)
+    throw refuse('figures.43', 'Give [43] as filed, 0 if there was none.');
+  if (only43) {
+    const more = Object.keys(out).find((x) => x !== '43');
+    if (more)
+      throw refuse(
+        `figures.${more}`,
+        'For a period before July 2026, or before these books began, only [43] is recorded.'
+      );
+    return out;
+  }
+  if (out['40'] === undefined)
+    throw refuse('figures.40', 'Give [40] as filed, 0 if there was none.');
+  const toPay = (['40', '40b'] as const).find((x) => at(x) > ZERO);
+  const credit = (['43', '42'] as const).find((x) => at(x) > ZERO);
+  if (toPay && credit)
+    throw refuse(
+      `figures.${credit}`,
+      `[${toPay}] and [${credit}] can't both be above 0: a return has either tax to pay or a credit.`
+    );
+  return out;
+}
+
+/** The record that `kind` follows, and whether the day fits it. */
+function checkKind(g: Ground, input: VatFiledInput): FiledRow | null {
+  const { kind, record } = input;
+  const now = g.record;
+  if (kind === 'first') {
+    if (now)
+      throw refuse(
+        'kind',
+        `The return for ${g.period} is recorded already, as filed on ${now.last.filedOn}. Say whether it was sent again, a supplementary return was filed, or a typing mistake is corrected.`,
+        'CONFLICT'
+      );
+    return null;
+  }
+  if (!now)
+    throw refuse(
+      'kind',
+      `There is no record of a filed return for ${g.period} yet: record the first return.`,
+      'CONFLICT'
+    );
+  const follows = [now.last, ...(kind === 'corrected' ? [now.first] : [])].find(
+    (x) => x.number === record
+  );
+  if (!follows)
+    throw refuse(
+      'record',
+      `The record for ${g.period} changed since the page showed it, or an earlier one is named. Open the page again.`,
+      'CONFLICT'
+    );
+  if (kind === 'resent' && now.last !== now.first)
+    throw refuse(
+      'kind',
+      `A supplementary return for ${g.period} is recorded, so a further one is supplementary too.`
+    );
+  return follows;
+}
+
+function checkDay(
+  g: Ground,
+  input: VatFiledInput,
+  follows: FiledRow | null
+): string {
+  const { kind, filedOn } = input;
+  if (!filedOn) throw refuse('filedOn', 'Give the day the return was filed.');
+  if (filedOn <= g.to)
+    throw refuse(
+      'filedOn',
+      `${g.period} ends on ${g.to}, so its return was filed later than that.`
+    );
+  if (filedOn > g.today)
+    throw refuse('filedOn', `${filedOn} is after today, ${g.today}.`);
+  if (kind === 'corrected' || kind === 'first') return filedOn;
+  if (follows && filedOn < follows.filedOn)
+    throw refuse(
+      'filedOn',
+      `The return recorded before it was filed on ${follows.filedOn}.`
+    );
+  if (!g.dueOn) return filedOn;
+  if (kind === 'resent' && filedOn > g.dueOn && !input.dueDayMoved)
+    throw refuse(
+      'filedOn',
+      `The last day for ${g.period} was ${g.dueOn}. After it, a further return is a supplementary one. If the day had moved, such as for a public holiday, say so (dueDayMoved).`,
+      'VALIDATION_ERROR',
+      { reason: 'AFTER_DUE_DAY', dueOn: g.dueOn }
+    );
+  if (kind === 'supplementary' && filedOn <= g.dueOn)
+    throw refuse(
+      'kind',
+      `The last day for ${g.period} was ${g.dueOn}. A further return filed by then takes the place of the first: record it as sent again.`
+    );
+  return filedOn;
+}
+
+/** A record that another answer goes by isn't taken back. */
+async function checkFree(fyo: Fyo, period: string) {
+  const car = [...(await carLimitAnswers(fyo)).values()].find(
+    (a) => a.cars && a.filed && a.period === period
+  );
+  if (car)
+    throw refuse(
+      'record',
+      `The answer about the car on ${car.bill} goes by the filed return for ${period}, so its record can't be taken back before that answer is.`,
+      'BUSINESS_RULE_VIOLATION',
+      { reason: 'CAR_LIMIT_ANSWER', bill: car.bill }
+    );
+}
+
+export async function setVatFiled(
+  fyo: Fyo,
+  input: VatFiledInput,
+  who: {
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  },
+  /** Asked again where it is written: a sign-in can have ended by then. */
+  stillOwner: () => void = () => undefined
+) {
+  if (who.approverKind !== 'human')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      `${KEY}: only the owner records what was filed, with the owner's approver key as a Human; a Delegate can't. ${NOTHING}`,
+      { field: 'approverKind' }
+    );
+  return withDbTransaction(fyo, async () => {
+    stillOwner();
+    const { kind, period } = input;
+    const g = await groundOf(fyo, period);
+    if (g.today <= g.to)
+      throw refuse(
+        'period',
+        `${period} ends on ${g.to}, so its return isn't filed yet.`
+      );
+    const follows = checkKind(g, input);
+    let filedOn = '';
+    let figures: FiledFigures | null = null;
+    let snapshot: FiledSnapshot | null = null;
+    let kept = '';
+    if (kind === 'undone') await checkFree(fyo, period);
+    else {
+      if (g.overlaps)
+        throw refuse(
+          'period',
+          `A filed return for ${g.overlaps} is recorded, which has a part of ${period}. Take that record back first if it is wrong.`,
+          'CONFLICT'
+        );
+      if (g.notAPeriod)
+        throw refuse(
+          'period',
+          `By the filing frequency that is saved, ${period} isn't a period this company files for.`
+        );
+      filedOn = checkDay(g, input, follows);
+      figures = checkedFigures(input.figures, g.only43);
+      if (kind === 'corrected') snapshot = follows?.snapshot ?? null;
+      else if (!g.only43)
+        snapshot = await snapshotOf(fyo, g, {
+          ...(input.carriedForwardIn
+            ? { carriedForwardIn: input.carriedForwardIn }
+            : {}),
+          ...(input.takenOver ? { takenOver: input.takenOver } : {}),
+        });
+      kept =
+        kind === 'corrected'
+          ? follows?.kept ?? ''
+          : JSON.stringify(snapshot ?? (await keptNow(fyo)));
+      if (snapshot) {
+        checkAsked(await askedLines(fyo, g, snapshot), figures);
+        checkShown(input, { figures, snapshot });
+      }
+    }
+    const row = {
+      period,
+      kind,
+      filedOn,
+      figures: figures ? JSON.stringify(figures) : '',
+      refersTo:
+        kind === 'corrected' || kind === 'undone'
+          ? String(follows?.number)
+          : '',
+      snapshot: kept,
+    };
+    const digest = digestOf(row.snapshot);
+    const actionId = await recordApproverAction(
+      fyo,
+      {
+        action: SET_VAT_FILED,
+        ...who,
+        detail: {
+          filed: signedPart({ ...row, digest }),
+          ...(input.shown ? { shown: input.shown } : {}),
+          ...(input.dueDayMoved ? { dueDayMoved: true } : {}),
+        },
+      },
+      {
+        id: await nextActionId(fyo),
+        token: requireApproverToken(fyo),
+        rulesVersion: null,
+        rulesHash: null,
+      }
+    );
+    await fyo.doc
+      .getNewDoc(VAT_RETURN_FILING, {
+        ...row,
+        digest,
+        approverId: who.approverId,
+        reason: who.reason,
+        actionId,
+      })
+      .sync();
+    return { period, kind, actionId, words: savedWords(input, actionId) };
+  });
+}
+
+function checkAsked(asks: AskedLines, figures: FiledFigures) {
+  if (asks['24a'] && figures['24a'] === undefined)
+    throw refuse(
+      'figures.24a',
+      'The books have VAT paid at customs, so give [24a] as filed, 0 if there was none.'
+    );
+  for (const line of ['37', '38'] as const)
+    if (asks[line] && figures[line] === undefined)
+      throw refuse(
+        `figures.${line}`,
+        `Pacioli named ${String(
+          asks[line]
+        )} for [${line}] of this return, so give [${line}] as filed, 0 if there was none.`
+      );
+}
+
+/** The figures were typed beside these: others now, and they are shown again. */
+function checkShown(
+  input: VatFiledInput,
+  row: { figures: FiledFigures; snapshot: FiledSnapshot }
+) {
+  const own = pacioliNet(row) ?? ZERO;
+  const v40 = above(own) - lineOr0(row, '40b');
+  const v43 = above(-own) - lineOr0(row, '42');
+  const { shown } = input;
+  if (shown && u(shown['40']) === v40 && u(shown['43']) === v43) return;
+  throw refuse(
+    'shown',
+    `Pacioli's own return has [40] ${money(v40)} and [43] ${money(
+      v43
+    )} beside these figures${
+      shown ? ', others than the page showed' : ''
+    }. Look at the difference, then save.`,
+    'CONFLICT',
+    { reason: 'SHOWN_CHANGED', own: { '40': money(v40), '43': money(v43) } }
+  );
+}
+
+const savedWords = (
+  { kind, period, filedOn }: VatFiledInput,
+  actionId: string
+) =>
+  `${
+    kind === 'undone'
+      ? `Taken back: the record of the filed return for ${period}.`
+      : kind === 'corrected'
+      ? `Corrected: the record of the return for ${period}, filed on ${String(
+          filedOn
+        )}.`
+      : `Recorded: the ${
+          kind === 'supplementary' ? 'supplementary ' : ''
+        }return for ${period}, filed on ${String(filedOn)}${
+          kind === 'resent' ? ', in place of the one before' : ''
+        }.`
+  } Recorded as ${actionId}.`;

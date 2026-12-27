@@ -54,6 +54,7 @@ export const RECORDED_AS: Record<string, string> = {
   vatCutExtensions: 'set_vat_cut_extensions',
   tellOwner: 'set_tell_owner',
   vatCarLimit: 'set_vat_car_limit',
+  vatFiled: 'set_vat_filed',
   fctTaxForPayment: 'set_fct_tax_for_payment',
   goodsPricedApart: 'set_fct_goods_priced_apart',
   foreignContractorTerms: 'set_party_foreign_contractor',

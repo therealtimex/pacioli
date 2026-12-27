@@ -11,7 +11,7 @@ export default { inheritAttrs: false };
  * wants. The calendar button opens the browser's own picker, whose value
  * is ISO in every locale. Attributes (data-test …) go on the text field.
  */
-import { computed, ref, useAttrs, watch } from 'vue';
+import { computed, onUnmounted, ref, useAttrs, watch } from 'vue';
 import { t } from '../../lib/session';
 import { isIsoDate } from '../../lib/format';
 import FieldError from './FieldError.vue';
@@ -59,6 +59,57 @@ const invalidFromForm = computed(() =>
 
 const text = ref(props.modelValue);
 const touched = ref(false);
+/**
+ * Issue 403: the format shown as the field is left moves what is below it. By
+ * a click that would happen before the click arrives, and it would miss its
+ * button. So it waits for the click, or a moment where none comes. On a touch
+ * screen the field is left only after the finger is up.
+ */
+const NO_CLICK_MS = 400;
+let pressed = false;
+let waits = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const press = () => {
+  clearTimeout(timer);
+  pressed = true;
+};
+const over = () => {
+  pressed = false;
+  if (waits) leftNow();
+};
+const release = () => {
+  clearTimeout(timer);
+  timer = setTimeout(over, NO_CLICK_MS);
+};
+const clicked = () => {
+  clearTimeout(timer);
+  timer = setTimeout(over);
+};
+function listen(how: 'addEventListener' | 'removeEventListener') {
+  if (typeof window === 'undefined' || !window[how]) return;
+  window[how]('pointerdown', press, true);
+  window[how]('pointerup', release, true);
+  window[how]('pointercancel', release, true);
+  window[how]('click', clicked, true);
+}
+function leftNow() {
+  waits = false;
+  listen('removeEventListener');
+  touched.value = true;
+}
+/** Back in the field before the wait is over: it isn't left. */
+function back() {
+  waits = false;
+  listen('addEventListener');
+}
+function left() {
+  if (pressed) waits = true;
+  else leftNow();
+}
+onUnmounted(() => {
+  clearTimeout(timer);
+  listen('removeEventListener');
+});
 watch(
   () => props.modelValue,
   (v) => {
@@ -145,7 +196,8 @@ function pick() {
       :aria-describedby="shownError ? `${id}-error` : undefined"
       @input="set(visible(($event.target as HTMLInputElement).value).trim())"
       @paste="paste"
-      @blur="touched = true"
+      @focus="back"
+      @blur="left"
     />
     <button
       type="button"

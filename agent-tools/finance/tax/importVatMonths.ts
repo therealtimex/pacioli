@@ -21,12 +21,16 @@
  * the VAT added also settles the months right before it that had nothing to
  * pay with it: they have no payment of their own.
  *
+ * A month whose filed return the owner recorded is that return: no figure is
+ * guessed and no payment read.
+ *
  * Pure: amounts in, figures out.
  */
 import { Units, WHOLE, ZERO } from '../../decimal';
 import { above, least } from '../../contractorTaxPaid';
 
-export type FiledAs = 'added' | 'shown' | 'without';
+/** `record`: the owner recorded the filed return, so nothing is guessed. */
+export type FiledAs = 'added' | 'shown' | 'without' | 'record';
 
 export interface MonthIn {
   key: string;
@@ -50,7 +54,16 @@ export interface MonthIn {
   careful: { deductible: Units; unpaid: Units };
 }
 
+/** A period whose filed return the owner recorded (vat/filedReturns.ts). */
+export interface FiledIn extends Omit<MonthIn, 'shown' | 'in22' | 'lowered'> {
+  /** What it came to: [40], or below zero [43]. */
+  amount: Units;
+  /** Of this VAT, what was on that return. */
+  claimed: Units;
+}
+
 export interface Month extends MonthIn {
+  claimed?: Units;
   added: Units;
   without: Units;
   addedCareful: Units;
@@ -97,6 +110,12 @@ export class ImportVatMonths {
     let nextCareful = ZERO;
     for (const m of this.months.slice(0, upTo)) {
       left += m.booked + m.lowered;
+      if (m.claimed !== undefined) {
+        left -= m.claimed;
+        next = left - m.unpaid;
+        nextCareful = left - m.careful.unpaid;
+        continue;
+      }
       if (m.shown === null) {
         next = ZERO;
         nextCareful = ZERO;
@@ -160,6 +179,62 @@ export class ImportVatMonths {
     this.months.push(month);
     if (m.shown !== null) this.decide(month);
     return month;
+  }
+
+  /**
+   * A period whose filed return is recorded: it owes that, and `claimed` of
+   * this VAT was on it. Its payment decides nothing, here or for a later one.
+   * Gives how much more of the VAT is in no figure than by `own`, the return
+   * as Pacioli has it.
+   */
+  addFiled(
+    m: FiledIn,
+    own: Pick<MonthIn, 'shown' | 'in22' | 'lowered'> = {
+      shown: m.amount,
+      in22: ZERO,
+      lowered: ZERO,
+    }
+  ): Units {
+    const { amount } = m;
+    const shown = own.shown ?? ZERO;
+    this.months.push({
+      ...m,
+      ...own,
+      claimed: undefined,
+      without: shown + own.in22,
+      added: shown,
+      addedCareful: shown,
+      missing: ZERO,
+      figure: own.shown,
+      filed: null,
+      by: null,
+    });
+    const before = this.inNoFigure();
+    this.months.pop();
+    const month: Month = {
+      ...m,
+      shown: amount,
+      in22: ZERO,
+      lowered: ZERO,
+      without: amount,
+      added: amount,
+      addedCareful: amount,
+      missing: ZERO,
+      figure: amount,
+      filed: 'record',
+      by: null,
+    };
+    this.months.push(month);
+    const its = this.payments.find(
+      (p) =>
+        p.date > m.to &&
+        !this.used.has(p) &&
+        amount > ZERO &&
+        amount - p.amount <= p.within &&
+        p.amount - amount <= p.within
+    );
+    if (its) this.used.add(its);
+    return this.inNoFigure() - before;
   }
 
   private decide(m: Month) {

@@ -3618,7 +3618,7 @@ export default language({
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
     "vatReturn.notFilled.23": "VAT zagranicznych wykonawców nie jest uwzględniony bez ich danych. Poproś agenta lub księgowego o przygotowanie go z każdego dokumentu płatności w VND.",
-    'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę przeniesioną z ostatniej złożonej deklaracji, a potem poproś agenta o uwzględnienie jej w podglądzie.",
+    'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę z pola [43] pierwotnej deklaracji za poprzedni okres, a potem poproś agenta o uwzględnienie jej w podglądzie.",
     'vatReturn.refused.missingRates': "Te dokumenty ({count}) wymagają kursów VND: {documents}. Zapisz kurs i jego źródło dla każdego dokumentu przez set_vnd_rates, a potem otwórz deklarację ponownie.",
     'vatReturn.missingRates.fact.one': "Ten dokument ({count}) nie ma jeszcze kursu VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.few': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
@@ -3687,7 +3687,7 @@ export default language({
     'vatReturn.issue.CAR_LIMIT_37_BEFORE':
       '{amount} VAT od samochodu należało do [37] deklaracji za {period}. [22] jest tu już bez tej kwoty, więc nie wpisuj jej w [37] tutaj. Podaj na tej stronie, w której deklaracji ją wpisano.',
     'vatReturn.issue.CAR_LIMIT_22_UNKNOWN':
-      '[22] pochodzi z ksiąg i może być za wysokie o najwyżej {amount}: to VAT od samochodu, którego nie można odliczyć. Pacioli nie może tego ustalić, bo nie wie, jak często składasz VAT, albo nie może odczytać wcześniejszej deklaracji. Jako [22] przyjmij [43] z ostatniej złożonej deklaracji.',
+      '[22] pochodzi z ksiąg i może być za wysokie o najwyżej {amount}: to VAT od samochodu, którego nie można odliczyć. Pacioli nie może tego ustalić, bo nie wie, jak często składasz VAT, albo nie może odczytać wcześniejszej deklaracji. Jako [22] przyjmij kwotę z pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CAR_LIMIT_IN_22':
       '[22] jest o {amount} niższe niż w księgach. To VAT od samochodu, którego nie można odliczyć. Pozostaje na 1331 lub 1332, dopóki zapis nie przeniesie go do ceny samochodu.',
     'vatReturn.issue.CAR_LIMIT_IN_22.higher':
@@ -3789,7 +3789,7 @@ export default language({
     'carLimit.filed.supplement':
       'Tak, a także korekta z [25] niższym o {amount}',
     'carLimit.stays':
-      'Ta odpowiedź musi zostać, bo złożona deklaracja jest z nią zgodna. Jeśli można odliczyć o {amount} więcej, ta kwota należy do deklaracji za okres, w którym to stwierdzono, więc zapytaj księgowego. Od następnej deklaracji wpisuj w [22] kwotę [43] z ostatniej złożonej deklaracji. Kalendarz podatkowy pokazuje o {amount} za dużo do zapłaty albo za mało do przeniesienia.',
+      'Ta odpowiedź musi zostać, bo złożona deklaracja jest z nią zgodna. Jeśli można odliczyć o {amount} więcej, ta kwota należy do deklaracji za okres, w którym to stwierdzono, więc zapytaj księgowego. Od następnej deklaracji wpisuj w [22] w każdej deklaracji kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Kalendarz podatkowy pokazuje o {amount} za dużo do zapłaty albo za mało do przeniesienia.',
     'carLimit.keep': 'Zostaw odpowiedź',
     'carLimit.takeBackAsk':
       'Wycofać odpowiedź o {bill}? Pacioli policzy wtedy cały VAT z tej faktury jako odliczony, w deklaracji za {period} i w [22] późniejszych deklaracji, dopóki nie odpowiesz ponownie.',
@@ -3799,6 +3799,94 @@ export default language({
     'carLimit.in37Filed.no': 'Nie, w żadnej',
     'carLimit.in37Filed.yes': 'Tak',
     'carLimit.markIn37': 'Zapisz, że tam jest, i zostaw odpowiedź',
+    'vatFiled.title': 'Złożona deklaracja',
+    'vatFiled.none': 'Brak zapisu o złożeniu w Pacioli.',
+    'vatFiled.record': 'Zapisz złożoną deklarację',
+    'vatFiled.view': 'Pokaż zapis',
+    'vatFiled.hide': 'Ukryj zapis',
+    'vatFiled.on': 'Złożona {date}',
+    'vatFiled.onAgain': 'Złożona ponownie {date}',
+    'vatFiled.first': 'Pierwsza deklaracja, złożona {date}',
+    'vatFiled.by': 'Zapis: {who}.',
+    'vatFiled.line.40': 'Do zapłaty [40]',
+    'vatFiled.line.40b': 'Rozliczono z projektem inwestycyjnym [40b]',
+    'vatFiled.line.43': 'Do przeniesienia [43]',
+    'vatFiled.line.42': 'Wniosek o zwrot [42]',
+    'vatFiled.line.24a': 'VAT od importu [24a]',
+    'vatFiled.line.37': 'Dodane za wcześniejsze okresy [37]',
+    'vatFiled.line.38': 'Odjęte za wcześniejsze okresy [38]',
+    'vatFiled.day': 'Dzień złożenia',
+    'vatFiled.dayNeeded': 'Wpisz dzień złożenia.',
+    'vatFiled.dayEarly': 'Deklarację składa się po końcu okresu, {date}.',
+    'vatFiled.dayLate': 'Ten dzień jeszcze nie nadszedł.',
+    'vatFiled.dayBefore':
+      'Wcześniej zapisana deklaracja została złożona {date}.',
+    'vatFiled.asFiled': 'Tak jak złożono (wpisujesz Ty)',
+    'vatFiled.now': 'Pacioli pokazuje teraz',
+    'vatFiled.then': 'Pacioli pokazywał wtedy',
+    'vatFiled.named':
+      'Pacioli podał dla tego pola {amount}. Wpisz 0, jeśli nie było tego w deklaracji.',
+    'vatFiled.needed': 'Wpisz kwotę tak, jak ją złożono, 0 jeśli jej nie było.',
+    'vatFiled.both':
+      'Deklaracja ma albo podatek do zapłaty, albo nadwyżkę, nie jedno i drugie.',
+    'vatFiled.hasEarlier': 'W polu [37] lub [38] była kwota',
+    'vatFiled.hasRefund': 'Wnioskowano o zwrot w polu [42]',
+    'vatFiled.hasProject':
+      'W polu [40b] rozliczono VAT projektu inwestycyjnego',
+    'vatFiled.only43':
+      'Dla tego okresu zapisuje się tylko kwotę do przeniesienia.',
+    'vatFiled.less':
+      'Złożone pole {line} jest o {amount} niższe, niż Pacioli pokazuje teraz.',
+    'vatFiled.more':
+      'Złożone pole {line} jest o {amount} wyższe, niż Pacioli pokazuje teraz.',
+    'vatFiled.same': 'Kwoty zgadzają się z tym, co Pacioli pokazuje teraz.',
+    'vatFiled.lessThen':
+      'Złożone pole {line} jest o {amount} niższe, niż Pacioli pokazywał wtedy.',
+    'vatFiled.moreThen':
+      'Złożone pole {line} jest o {amount} wyższe, niż Pacioli pokazywał wtedy.',
+    'vatFiled.sameThen':
+      'Kwoty zgadzają się z tym, co Pacioli pokazywał wtedy.',
+    'vatFiled.why':
+      'Sprawdź to ze złożoną deklaracją. Przyczyną może być VAT zapłacony przy imporcie albo późniejszy zapis.',
+    'vatFiled.notOnIt':
+      'Czy w Pacioli jest faktura, której nie było w złożonej deklaracji? Po zapisaniu deklaracji Pacioli uzna ją za rozliczoną i już o niej nie przypomni. Zanotuj jej VAT i zapytaj księgowego o pole [37] lub [38] następnej deklaracji albo o korektę.',
+    'vatFiled.lessSaved':
+      'Złożono o {amount} mniej VAT, niż Pacioli pokazywał wtedy.',
+    'vatFiled.moreSaved':
+      'Złożono o {amount} więcej VAT, niż Pacioli pokazywał wtedy.',
+    'vatFiled.byImports':
+      'To {amount} VAT zapłaconego przy imporcie w polu [24a].',
+    'vatFiled.partImports':
+      'Pole [24a] ma {amount} VAT zapłaconego przy imporcie. To nie wyjaśnia wszystkiego: sprawdź kwoty.',
+    'vatFiled.save': 'Zapisz te złożone kwoty',
+    'vatFiled.changed':
+      'Księgi się w tym czasie zmieniły. Sprawdź różnicę jeszcze raz, potem zapisz.',
+    'vatFiled.saved': 'Zapisano. Nic nie wysłano do urzędu skarbowego.',
+    'vatFiled.further': 'Zapisz kolejną złożoną deklarację',
+    'vatFiled.correct': 'Popraw błąd w zapisie',
+    'vatFiled.takeBack': 'Cofnij zapis',
+    'vatFiled.undoAsk':
+      'Zapis za {period} przestanie się liczyć, a następna deklaracja znów weźmie pole [22] z ksiąg. To, co złożono w urzędzie skarbowym, się nie zmienia.',
+    'vatFiled.undoSave': 'Cofnij',
+    'vatFiled.keep': 'Zostaw zapis',
+    'vatFiled.kind.resent': 'Zastępuje pierwszą deklarację.',
+    'vatFiled.kind.supplementary':
+      'Termin minął {date}, więc to korekta. Wpisz jej kwoty.',
+    'vatFiled.moved':
+      'Termin był przesunięty, na przykład z powodu święta, i złożono ją na czas',
+    'vatFiled.before':
+      'Pacioli nie ma zapisu o złożeniu za {period}, więc pole [43] tamtej deklaracji nie jest tu znane.',
+    'vatFiled.recordBefore': 'Zapisz deklarację za {period}',
+    'vatFiled.openBefore': 'Otwórz deklarację za {period}',
+    'vatFiled.overlaps':
+      'Zapisano złożoną deklarację za {period}, która obejmuje część tego okresu.',
+    'vatFiled.notAPeriod':
+      'Według zapisanej niżej częstotliwości firma nie składa deklaracji za ten okres.',
+    'vatFiled.unread':
+      'Pacioli nie może teraz sporządzić własnej deklaracji za ten okres, więc tej nie da się jeszcze zapisać.',
+    'vatFiled.leftOut':
+      'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie.',
+    'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -3854,11 +3942,11 @@ export default language({
     'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
-      'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli poprzednia deklaracja jest już złożona, użyj kwoty z jej pola [43].',
+      'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
-      'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
-      'Przed {from} zagranicznym wykonawcom potrącono {amount} VAT, który do tego dnia nie był zaksięgowany na 1331 albo został z niego później zdjęty. Pole [22] z ksiąg go nie zawiera. Jeśli któraś z deklaracji go odliczyła, pole [22] jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji. Jeśli ostatnio złożona deklaracja tylko przeniosła tę kwotę w polu [43], zapytaj księgowego, czy trzeba ją skorygować.',
+      'Przed {from} zagranicznym wykonawcom potrącono {amount} VAT, który do tego dnia nie był zaksięgowany na 1331 albo został z niego później zdjęty. Pole [22] z ksiąg go nie zawiera. Jeśli któraś z deklaracji go odliczyła, pole [22] jest o tę kwotę za niskie: użyj pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli ta deklaracja tylko przeniosła tę kwotę w polu [43], zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
       'Przed {from}, czyli przed zmianą metody VAT, zagranicznym wykonawcom potrącono {amount} VAT. Do tego dnia nie był on zaksięgowany na 1331 albo został z niego później zdjęty i pole [22] go nie zawiera. VAT nieodliczony przed tą zmianą należy do kosztów, a nie do pola [22]: zapytaj księgowego.',
     'vatReturn.issue.contractorPart':
@@ -3866,7 +3954,7 @@ export default language({
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD':
       'W tym okresie te zapisy zdjęły z 1331 {amount} VAT naliczonego na pieniądze, należność lub inny podatek, na przykład jako zwrot.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.own':
-      '{own} z tego liczy się jako zwrot, o który występuje ta deklaracja w polu [42], więc pole [22] nadal zawiera tę kwotę. Jeśli był to starszy zwrot, użyj pola [43] z ostatnio złożonej deklaracji.',
+      '{own} z tego liczy się jako zwrot, o który występuje ta deklaracja w polu [42], więc pole [22] nadal zawiera tę kwotę. Jeśli był to starszy zwrot, użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.off':
       'Pacioli przyjmuje, że o ten zwrot wystąpiono we wcześniejszej deklaracji, więc odejmuje {off} od pola [22].',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.ask':
@@ -3874,9 +3962,9 @@ export default language({
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
       '{beyond} to więcej, niż jest w polu [22]. Wcześniejsza deklaracja nadal przenosiła tę kwotę i może wymagać korekty: zapytaj księgowego.',
     'vatReturn.issue.UNPAID_VAT_IN_22':
-      'Zanim złożysz deklarację, poproś księgowego o porównanie pola [22] z nadwyżką z poprzedniego okresu i niezapłaconym VAT: wartość z ksiąg może być zaniżona najwyżej o {amount}. Tyle VAT z wcześniejszego okresu było jeszcze niezapłacone, gdy zaczynał się ten okres, choć późniejszy okres zakończył się nadwyżką. Niezapłacony VAT nie zmniejsza nadwyżki do przeniesienia. Jeśli ostatnia deklaracja jest już złożona, użyj jej pola [43]. Niezapłacony VAT nadal trzeba zapłacić.',
+      'Zanim złożysz deklarację, poproś księgowego o porównanie pola [22] z nadwyżką z poprzedniego okresu i niezapłaconym VAT: wartość z ksiąg może być zaniżona najwyżej o {amount}. Tyle VAT z wcześniejszego okresu było jeszcze niezapłacone, gdy zaczynał się ten okres, choć późniejszy okres zakończył się nadwyżką. Niezapłacony VAT nie zmniejsza nadwyżki do przeniesienia. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji. Niezapłacony VAT nadal trzeba zapłacić.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
-      'Pole [22] z ksiąg to {amount}. Od 300 mln dongów można wystąpić o zwrot VAT. Jeśli wystąpiono o niego we wcześniejszej deklaracji, a do końca tego okresu nie zaksięgowano go na 1331, nadal jest w tej kwocie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Pole [22] z ksiąg to {amount}. Od 300 mln dongów można wystąpić o zwrot VAT. Jeśli wystąpiono o niego we wcześniejszej deklaracji, a do końca tego okresu nie zaksięgowano go na 1331, nadal jest w tej kwocie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.was22.unpaid':
       'Odejmowały {amount} VAT potrąconego zagranicznym wykonawcom i jeszcze niezapłaconego.',
     'vatReturn.issue.was22.notBooked':
@@ -3888,25 +3976,27 @@ export default language({
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
-      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
-      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
-      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT z faktury zagranicznego wykonawcy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT z faktury zagranicznego wykonawcy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.contractors':
-      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT z faktury zagranicznego wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Te zapisy zdjęły z 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT z faktury zagranicznego wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.own':
-      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT potrącony zagranicznemu wykonawcy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Pacioli uznaje go za własny VAT firmy. Jeśli był to VAT potrącony zagranicznemu wykonawcy, pole [22] z ksiąg jest o tę kwotę za wysokie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors':
-      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT potrącony zagranicznemu wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT potrącony zagranicznemu wykonawcy. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest o tę kwotę za niskie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
+    'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors.twice':
+      'Te zapisy ujęły na 1331 {amount} bez wskazania, czyj to był VAT. Ponieważ kwota się zgadza, Pacioli uznaje go za VAT potrącony zagranicznemu wykonawcy. Na 1331 było jednak wtedy dla tego wykonawcy więcej, niż dotąd potrącono. Sprawdź, który to przypadek. Ten sam VAT zaksięgowany dwa razy: trzeba anulować jeden z dwóch zapisów, zwykle ten bez powiązania; ten, który zostaje, musi mieć kwotę potrąconego podatku. Zapytaj księgowego, zanim cokolwiek anulujesz. VAT potrącony później, zaksięgowany z góry: wtedy nie ma go dwa razy; nie księguj go ponownie. Własny VAT firmy: wtedy pole [22] z ksiąg jest o tę kwotę za niskie.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'Te faktury pochodzą od dostawców oznaczonych jako zagraniczni wykonawcy: {vat}. Ich VAT jest w [24] i [25], bo pole „Wpisz VAT zagranicznych wykonawców do [23] i [24]” jest wyłączone. Jeśli firma potrąca VAT tym dostawcom, VAT z ich faktur nie podlega odliczeniu: zaznacz to pole na stronie deklaracji VAT. Jeśli wystawili wietnamską fakturę VAT i nie potrąca się im VAT, poproś agenta o ustawienie ich VAT na „Nie podlega temu VAT”. Jeśli nie masz pewności albo ten okres jest już złożony, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
-      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
-      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] ostatnio złożonej deklaracji.',
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
-      'Tymi zapisami zapłacono VAT bez wskazania, że dotyczy zagranicznego wykonawcy. Na podstawie kwot należnych Pacioli uznaje {amount} z tego za VAT potrącony zagranicznym wykonawcom. Sprawdź potwierdzenia zapłaty podatku. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest za niskie, najwyżej o {amount}: użyj pola [43] z ostatnio złożonej deklaracji.',
+      'Tymi zapisami zapłacono VAT bez wskazania, że dotyczy zagranicznego wykonawcy. Na podstawie kwot należnych Pacioli uznaje {amount} z tego za VAT potrącony zagranicznym wykonawcom. Sprawdź potwierdzenia zapłaty podatku. Jeśli był to własny VAT firmy, pole [22] z ksiąg jest za niskie, najwyżej o {amount}: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.contractorEarlier':
       'Wcześniejsze wersje Pacioli uwzględniały VAT ze wszystkich faktur i korekt zakupu od wykonawców, którym firma potrąca VAT. Jeśli deklarację za ten okres złożono z tym VAT, jak najszybciej zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
@@ -11989,6 +12079,11 @@ export default language({
     'booksCheck.basic.value.PrepaidExpense': 'koszt opłacony z góry',
     'booksCheck.basic.value.DeferredRevenue': 'przychód przyszłych okresów',
     'booksCheck.basic.value.StraightLine': 'liniowa',
+    'booksCheck.basic.value.kind.first': 'pierwsza deklaracja',
+    'booksCheck.basic.value.kind.resent': 'złożona ponownie',
+    'booksCheck.basic.value.kind.supplementary': 'korekta deklaracji',
+    'booksCheck.basic.value.kind.corrected': 'poprawiony błąd w zapisie',
+    'booksCheck.basic.value.kind.undone': 'zapis cofnięty',
     'booksCheck.basic.value.State': 'stan',
     'booksCheck.basic.value.County': 'hrabstwo',
     'booksCheck.basic.value.City': 'miasto',
@@ -12060,6 +12155,7 @@ export default language({
     'booksCheck.basic.table.ShippingBill': 'Dokument wywozowy',
     'booksCheck.basic.table.TaxFilingChoice': 'Częstotliwość składania deklaracji',
     'booksCheck.basic.table.VatMethod': 'Metoda VAT',
+    'booksCheck.basic.table.VatReturnFiling': 'Deklaracja VAT tak jak złożono',
     'booksCheck.basic.table.VndRate': 'Kurs dokumentu',
     'booksCheck.basic.table.VndStatementRate': 'Kurs do sprawozdań',
     'booksCheck.basic.table.PayrollRun': 'Lista płac',
@@ -12177,6 +12273,8 @@ export default language({
     'booksCheck.basic.col.answer': 'odpowiedź',
     'booksCheck.basic.col.filing': 'deklaracja',
     'booksCheck.basic.col.filedOn': 'data złożenia',
+    'booksCheck.basic.col.VatReturnFiling.figures': 'złożone kwoty',
+    'booksCheck.basic.col.VatReturnFiling.refersTo': 'dotyczy zapisu nr',
     'booksCheck.basic.col.reason': 'powód',
     'booksCheck.basic.col.cost': 'wartość początkowa',
     'booksCheck.basic.col.usefulLifeMonths': 'okres używania w miesiącach',
@@ -15074,6 +15172,7 @@ export default language({
       'Zapisano przedłużenie stawki VAT 8%',
     'settings.log.action.set_vat_car_limit':
       'Odpowiedziano o samochodzie powyżej limitu odliczenia VAT',
+    'settings.log.action.set_vat_filed': 'Zapisano deklarację VAT tak, jak ją złożono',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
@@ -17257,9 +17356,9 @@ export default language({
     "vatReturn.issue.fctDeductionTwice": "VAT wykonawców w [24] wynosi {declared} VND, a na 1331 lub 1332 jest z tego tytułu {booked} VND. Mógł zostać zaksięgowany dwa razy. Poproś księgowego o sprawdzenie, zanim ktoś zaksięguje go ponownie.",
     "vatReturn.issue.fctAgainst33311": "{entry} księguje VAT wykonawcy na 1331 w korespondencji z 33311. Przy potrąceniu ten VAT już zapisano na 33311, więc figuruje tam dwa razy. Poproś księgowego o anulowanie tego zapisu, zanim ktoś zaksięguje kolejny.",
     "vatReturn.issue.fctMaybe": "{entry} zapisuje {amount} VND na 1331 bez wskazania wykonawcy. To może być ten VAT. Zapytaj księgowego, zanim ktoś zaksięguje kolejny zapis.",
-    "vatReturn.issue.fctMaybeTwice": "VAT wykonawców w [24] jest zaksięgowany w całości. {entry} także zapisuje {amount} VND na 1331 bez wskazania wykonawcy: to może być ten sam VAT po raz drugi. Zapytaj księgowego, czy anulować {entry}.",
+    "vatReturn.issue.fctMaybeTwice": "VAT wykonawców w [24] jest zaksięgowany w całości. {entry} także zapisuje {amount} VND na 1331 bez wskazania wykonawcy: to może być ten sam VAT po raz drugi albo VAT potrącony później i zaksięgowany z góry. Zapytaj księgowego, czy anulować {entry}.",
     "vatReturn.issue.fctMaybeLinked": "{entry} zapisuje {amount} VND na 1331, ale jest powiązany z innym dokumentem. To może być ten VAT. Zapytaj księgowego, zanim ktoś zaksięguje kolejny zapis.",
-    "vatReturn.issue.fctMaybeTwiceLinked": "VAT wykonawców w [24] jest zaksięgowany w całości. {entry} także zapisuje {amount} VND na 1331, ale jest powiązany z innym dokumentem: to może być ten sam VAT po raz drugi. Zapytaj księgowego, czy anulować {entry}.",
+    "vatReturn.issue.fctMaybeTwiceLinked": "VAT wykonawców w [24] jest zaksięgowany w całości. {entry} także zapisuje {amount} VND na 1331, ale jest powiązany z innym dokumentem: to może być ten sam VAT po raz drugi albo VAT potrącony później i zaksięgowany z góry. Zapytaj księgowego, czy anulować {entry}.",
     "vatReturn.issue.fctMaybeNotAll": "Nie wszystkie te zapisy mogą dotyczyć tego VAT-u.",
     "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Wykonawcy zagraniczni.",
     "citVnd.units": "Formularz i wybory: VND. Kontrola księgi: {currency}.",

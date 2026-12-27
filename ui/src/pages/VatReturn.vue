@@ -59,8 +59,10 @@ import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 import CarLimitSection from '../components/CarLimitSection.vue';
+import VatFiledSection from '../components/VatFiledSection.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
 import type { CarLimitPage } from '../lib/carLimit';
+import type { VatFiledPage } from '../lib/vatFiled';
 import { focusTarget, vatFctShown } from '../lib/fctChoices';
 import TaxFilingCard from '../components/TaxFilingCard.vue';
 import {
@@ -123,15 +125,15 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn; cars?: CarLimitPage } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
-    const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage }>(
+    const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage; vatFiledPage?: VatFiledPage }>(
       token(),
       'vat-return',
       { period: period.value }
     );
-    return { ret: out.vatReturn, cars: out.carLimitPage };
+    return { ret: out.vatReturn, cars: out.carLimitPage, filed: out.vatFiledPage };
   } catch (err) {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
@@ -151,6 +153,12 @@ const cars = computed(() =>
     ? view.data.value.cars ?? null
     : null
 );
+/** Issue 403: whether this return is recorded as filed, once it can be. */
+const filed = computed(() => {
+  const a = view.data.value;
+  const p = a && 'ret' in a ? a.filed : null;
+  return p && (p.record || !p.notAPeriod) ? p : null;
+});
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
     ? view.data.value.refused
@@ -430,6 +438,12 @@ watch(period, () => {
       >
     </p>
 
+    <VatFiledSection
+      v-if="filed"
+      :page="filed"
+      :owner="isOwnerSignIn()"
+      :reload="reloadKeeping"
+    />
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"
       ref="fctSection"

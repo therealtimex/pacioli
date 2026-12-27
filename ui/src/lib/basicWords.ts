@@ -65,6 +65,15 @@ function valueWords(table: string, column: string, v: Value): string | null {
   if (YES_NO.has(column) && /^[01]$/.test(String(v)))
     return t(`booksCheck.basic.${String(v) === '1' ? 'yes' : 'no'}`);
   if (table === 'TaxDetail' && column === 'rate') return `${num(v)}%`;
+  if (table === 'VatReturnFiling' && column === 'figures')
+    // "[40] 1,250,000, [43] 0". Cut off by the record it can't be read.
+    try {
+      return Object.entries(JSON.parse(String(v)) as Record<string, string>)
+        .map(([line, figure]) => `[${line}] ${num(figure)}`)
+        .join(', ');
+    } catch {
+      return null;
+    }
   // As it is: a year, a number of days or a code has no thousands.
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : num(v);
   const date = DAY.exec(v)?.[1];

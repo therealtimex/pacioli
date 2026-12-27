@@ -1,0 +1,89 @@
+{
+  "name": "VatReturnFiling",
+  "label": "VAT Return as Filed",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "period",
+      "label": "Period",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true,
+      "description": "A month (YYYY-MM) or a quarter (YYYY-Qn)."
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "first", "label": "First return" },
+        { "value": "resent", "label": "Sent again by the due day" },
+        { "value": "supplementary", "label": "Supplementary return" },
+        { "value": "corrected", "label": "Typing mistake corrected" },
+        { "value": "undone", "label": "Record taken back" }
+      ],
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "filedOn",
+      "label": "Filed On",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The day it was filed (YYYY-MM-DD)."
+    },
+    {
+      "fieldname": "figures",
+      "label": "Figures as Filed",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "description": "JSON by the form's line, in whole đồng. A line that isn't there was not given: that isn't 0."
+    },
+    {
+      "fieldname": "refersTo",
+      "label": "Refers To",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The record that this one corrects or takes back."
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Pacioli's Return Then",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "description": "JSON: the lines of Pacioli's own return when this was saved."
+    },
+    {
+      "fieldname": "digest",
+      "label": "Digest",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The snapshot's SHA-256, which the approver action has too."
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["period", "kind", "filedOn", "approverId"]
+}

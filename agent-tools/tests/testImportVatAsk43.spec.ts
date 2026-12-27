@@ -306,6 +306,7 @@ test('403: taken back with nothing to add, another import unpaid', async (t) => 
       /^1000000\.00 of VAT on imports was taken back .* ask your accountant whether it has to come off \[24\]/
     );
     t.notOk(off?.asks43, 'no amount that hangs on [43]');
+    t.equal(off?.entries.length, 1, 'the entry that took it back');
   }
   await books(c, [['10-13', 'p', -1]]);
   t.match(
@@ -375,6 +376,44 @@ test('403: [22] with such VAT, and nothing in the period', async (t) => {
   t.ok(r.asks && r.in22);
   t.doesNotMatch(r.in22.message, /\[43\]/);
   await closeAll();
+  t.end();
+});
+
+test('403: [22] is 0, as the tax was paid as shown', async (t) => {
+  for (const [paid, asks] of [
+    [40, true],
+    [10, false],
+  ] as [number, boolean][]) {
+    const c = await company(MONTHLY);
+    await c.sell(40, '2026-07-05');
+    await books(c, [
+      ['07-10', 'b', 30],
+      ['07-10', 'p', 30],
+    ]);
+    await c.entry('2026-08-15', [
+      ['33311', paid],
+      ['1121', -paid],
+    ]);
+    await c.sell(50, '2026-08-20');
+    await c.entry('2026-09-15', [
+      ['33311', 50],
+      ['1121', -50],
+    ]);
+    await c.sell(20, '2026-09-20');
+    for (const period of ['2026-08', '2026-09']) {
+      const none = await read(c, period);
+      t.equal(none.v22, 0, `${paid}, ${period}: [22]`);
+      t.equal(!!none.in22?.asks43, asks, `${paid}, ${period}: asks for [43]`);
+      silent(t, none.in22, `${paid}, ${period}`);
+      const given = await read(c, period, { carriedForwardIn: '0' });
+      t.equal(
+        given.in22?.amount,
+        asks ? '30000000.00' : undefined,
+        `${paid}, ${period}: and with it, for [38]`
+      );
+    }
+    await closeAll();
+  }
   t.end();
 });
 

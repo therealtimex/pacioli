@@ -53,6 +53,7 @@ export const BASIC_KINDS: { [table in BookTable]: BasicKind } = {
   ShippingBill: 'decision',
   TaxFilingChoice: 'decision',
   VatMethod: 'decision',
+  VatReturnFiling: 'decision',
   VndRate: 'decision',
   VndStatementRate: 'decision',
   PayrollRun: 'other',

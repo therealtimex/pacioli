@@ -7,7 +7,10 @@
 import path from 'path';
 import test from 'tape';
 import { onSupplierWords } from 'models/baseModels/Tax/importVat';
-import { VAT_RETURN_IMPORTS } from '../gallery/sample/vatReturn';
+import {
+  VAT_RETURN_FILED_LATER,
+  VAT_RETURN_IMPORTS,
+} from '../gallery/sample/vatReturn';
 import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
@@ -28,7 +31,13 @@ const flat = (s: string) =>
     .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/\s+/g, ' ');
 
-async function sheet(lang: Lang, organizationType: string) {
+/** Each paragraph of the notices last shown. */
+let lines: string[] = [];
+async function sheet(
+  lang: Lang,
+  organizationType: string,
+  ret = VAT_RETURN_IMPORTS
+) {
   const ses = await import('../src/lib/session');
   const was = { ...ses.session };
   Object.assign(ses.session, {
@@ -43,8 +52,9 @@ async function sheet(lang: Lang, organizationType: string) {
     },
     companyView: { country: 'Vietnam', organizationType },
   });
-  const p = await mountPage(SHEET, { props: { ret: VAT_RETURN_IMPORTS } });
+  const p = await mountPage(SHEET, { props: { ret } });
   const text = flat(textOf(p.one('vat-return-issues')));
+  lines = p.byTest('vat-return-issue-line').map((n) => flat(textOf(n)));
   p.unmount();
   Object.assign(ses.session, was);
   return text;
@@ -75,6 +85,27 @@ test('403: the return’s sheet says it in the reader’s language', async (t) =
   const owner = await sheet('en', 'micro');
   t.ok(owner.includes('3,000,000 of VAT paid at customs is in the books'));
   t.notOk(/\b(133\d?|33312)\b/.test(owner), 'an owner’s: no account numbers');
+  t.end();
+});
+
+test('403: what no filed return has, each month and reason by itself', async (t) => {
+  for (const lang of LANGS) {
+    const text = await sheet(lang, 'tt133', VAT_RETURN_FILED_LATER);
+    t.notOk(/\{\w+\}/.test(text), `${lang}: every amount is filled in`);
+    t.deepEqual(
+      lines.map((x) => /PINV-1007|PINV-1012|\D4[,.\s]000|^4|33/.exec(x)?.[0]),
+      ['PINV-1007', '4', '33', 'PINV-1012'],
+      `${lang}: four paragraphs`
+    );
+  }
+  await sheet('en', 'tt133', VAT_RETURN_FILED_LATER);
+  t.ok(
+    /^4,000,000 .* deducted twice: .* The credit on that return/.test(lines[1]),
+    'what to do stands beside its reason'
+  );
+  t.ok(/5,000,000 of it is VAT withheld .* the voucher/.test(lines[2]));
+  await sheet('en', 'tt133');
+  t.equal(lines.length, 3, 'one for each other notice, as before');
   t.end();
 });
 
