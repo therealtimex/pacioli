@@ -9,6 +9,8 @@
  *   transaction, so nothing is kept. Never from validateContent: the cash
  *   forecast previews 2027 periods through it;
  * - a bill is kept as the supplier issued it, with a note;
+ * - a sale on the company's own 8 % template is never refused: it gets a note
+ *   too, as its goods may have been delivered in time;
  * - `vatCutNote` is that note, on a draft's answer and on the approval. It is
  *   display only: not hashed, not signed, and approving is still possible.
  */
@@ -21,6 +23,10 @@ import {
   paidAnotherWay,
   saleVatOn,
 } from 'models/regionalModels/vn/deliveryDay';
+import {
+  cutShippedLater,
+  ownCutReading,
+} from 'models/regionalModels/vn/ownSalesTax';
 import {
   VatCutLine,
   VatCutReading,
@@ -507,23 +513,86 @@ function wordsOf(r: VatCutReading, l: VatCutLine, printed: boolean): Words {
   };
 }
 
-/** The note on an invoice dated after the cut with 8 % lines; else null. */
+/** The same for a line on the company's own 8 % template, to a person. */
+function ownWordsOf(
+  r: VatCutReading,
+  l: VatCutLine,
+  doc: { posted: boolean; atTill: boolean }
+): Words {
+  const day = dmy(l.day);
+  const last = dmy(r.cut.through);
+  const { basis } = r.cut;
+  const usual = l.usual ? ` (${l.usual})` : '';
+  const en = `Line ${l.line}, ${l.item}: this sale charges 8% VAT with the company's own tax template ${l.tax}, but that rate ended on ${last} (${basis}) and the day that counts is ${day}. 8% can still be right if the goods or service were delivered by ${last}. If they were not, the usual rate is 10%${usual}`;
+  const vi = `Dòng ${l.line}, ${l.item}: hóa đơn bán này tính thuế GTGT 8% theo mẫu thuế riêng của công ty ${l.tax}, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${day}. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu không, thuế suất thông thường là 10%${usual}`;
+  const pl = `Wiersz ${l.line}, ${l.item}: ta sprzedaż ma VAT 8% z własnego szablonu podatku firmy ${l.tax}, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${day}. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli nie, zwykła stawka to 10%${usual}`;
+  if (doc.atTill)
+    return {
+      en: `${en}. Change the item's tax before the next sale.`,
+      vi: `${vi}. Hãy đổi thuế của mặt hàng trước lần bán tiếp theo.`,
+      pl: `${pl}. Zmień podatek pozycji przed następną sprzedażą.`,
+    };
+  if (doc.posted)
+    return {
+      en: `${en}, the invoice has to be corrected and the company owes the difference. Ask your accountant.`,
+      vi: `${vi}, phải điều chỉnh hoặc thay thế hóa đơn và công ty phải nộp phần chênh lệch. Hãy hỏi kế toán.`,
+      pl: `${pl}, fakturę trzeba skorygować, a firma dopłaca różnicę. Zapytaj księgowego.`,
+    };
+  return {
+    en: `${en} and the company owes the difference: don't approve it, and ask your agent to correct it.`,
+    vi: `${vi} và công ty phải nộp phần chênh lệch: đừng duyệt, và hãy bảo trợ lý sửa lại.`,
+    pl: `${pl} i firma dopłaca różnicę: nie zatwierdzaj i poproś agenta o poprawkę.`,
+  };
+}
+
+/** A sale dated in the cut whose goods left after it (cutShippedLater). */
+function lateWordsOf(r: VatCutReading, l: VatCutLine): Words {
+  const date = dmy(r.invoiceDate);
+  const shipped = dmy(l.day);
+  const last = dmy(l.through);
+  const { basis } = l;
+  return {
+    en: `Line ${l.line}, ${l.item}: this sale is dated ${date} and charges 8%, but the goods left on ${shipped} (the posted shipment), after that rate ended on ${last} (${basis}). The invoice is due when the goods are handed over, so 10% may apply. Check the date with your accountant before you approve. Don't date an invoice earlier than the day it is issued.`,
+    vi: `Dòng ${l.line}, ${l.item}: hóa đơn bán này ghi ngày ${date}, thuế suất 8%, nhưng hàng xuất ngày ${shipped} (theo phiếu giao hàng đã ghi sổ), khi thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}). Hóa đơn phải lập khi giao hàng, nên có thể phải áp dụng 10%. Hãy kiểm tra ngày này với kế toán trước khi duyệt. Không ghi ngày hóa đơn sớm hơn ngày thực tế lập.`,
+    pl: `Wiersz ${l.line}, ${l.item}: ta sprzedaż ma datę ${date} i stawkę 8%, ale towar wydano ${shipped} (zaksięgowane wydanie), po tym, jak ta stawka skończyła się ${last} (${basis}). Fakturę wystawia się przy wydaniu towaru, więc może obowiązywać 10%. Sprawdź datę z księgowym przed zatwierdzeniem. Nie wpisuj na fakturze daty wcześniejszej niż dzień wystawienia.`,
+  };
+}
+
+/**
+ * The note on an invoice dated after the cut with 8 % lines, or on a draft
+ * whose goods left after it; else null.
+ */
 export async function vatCutNote(doc: Doc): Promise<VatCutNote | null> {
-  const r = await vatCutReading(doc);
+  const pack = await vatCutReading(doc);
+  const own = await ownCutReading(doc);
+  const late = pack || own ? null : await cutShippedLater(doc);
+  const r = pack ?? own ?? late;
   if (!r) return null;
   const printed = Boolean(
     r.side === 'purchase' ? doc.invoiceDate : doc.invoiceNumber
   );
-  const lines = r.lines.map((l) => ({
-    line: l.line,
-    item: l.item,
-    tax: l.tax,
-    usual: l.usual,
-    day: l.day,
-    of: l.of,
-    ended: l.ended,
-    words: wordsOf(r, l, printed),
-  }));
+  const { submitted, tillSession } = doc as Invoice;
+  const is = { posted: !!submitted, atTill: !!tillSession };
+  const lines = [
+    ...(pack?.lines ?? []).map((l) => ({ l, words: wordsOf(r, l, printed) })),
+    ...(own?.lines ?? []).map((l) => ({
+      l,
+      words:
+        l.ended && !printed ? ownWordsOf(r, l, is) : wordsOf(r, l, printed),
+    })),
+    ...(late?.lines ?? []).map((l) => ({ l, words: lateWordsOf(r, l) })),
+  ]
+    .sort((a, b) => a.l.line - b.l.line)
+    .map(({ l, words }) => ({
+      line: l.line,
+      item: l.item,
+      tax: l.tax,
+      usual: l.usual,
+      day: l.day,
+      of: l.of,
+      ended: l.ended,
+      words,
+    }));
   return {
     side: r.side,
     invoiceDate: r.invoiceDate,
@@ -603,11 +672,18 @@ export async function vatCutShipped(
 export async function vatCutAtTill(
   sale: Doc
 ): Promise<{ vatCut?: { through: string; items: string[] } }> {
-  const r = await vatCutReading(sale);
+  const pack = await vatCutReading(sale);
+  const own = await ownCutReading(sale);
   const items = [
-    ...new Set((r?.lines ?? []).filter((l) => l.ended).map((l) => l.item)),
+    ...new Set(
+      [...(pack?.lines ?? []), ...(own?.lines ?? [])]
+        .filter((l) => l.ended)
+        .sort((a, b) => a.line - b.line)
+        .map((l) => l.item)
+    ),
   ];
-  return items.length ? { vatCut: { through: r!.cut.through, items } } : {};
+  const { through } = (pack ?? own)?.cut ?? {};
+  return items.length && through ? { vatCut: { through, items } } : {};
 }
 
 /** A posted 8 % invoice of a VAT list, dated after the rate ended. */

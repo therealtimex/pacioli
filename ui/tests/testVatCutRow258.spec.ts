@@ -183,6 +183,27 @@ test("the owner's form: what is needed, what is sent, what is refused", async (t
   t.end();
 });
 
+test('after the rate ended: change them now; an extension still to come', async (t) => {
+  let p = await row(VALUE);
+  t.equal(p.text('vat-cut-next'), w('vatCutRow.next'));
+  t.equal(p.one('vat-cut-again'), null);
+  p.unmount();
+  const next = { from: '2027-02-01', through: '2027-06-30', basis: 'Mẫu 9' };
+  const ended = { ...VALUE, inForce: false, recorded: [next] };
+  p = await row({ ...ended, today: '2027-01-20' });
+  t.equal(p.text('vat-cut-next'), w('vatCutRow.nextEnded'));
+  const again = p.text('vat-cut-again');
+  t.ok(
+    /^Applies again from .*2027.* to .*2027.* \(Mẫu 9\)$/.test(again),
+    again
+  );
+  p.unmount();
+  p = await row({ ...ended, today: '2027-07-01' });
+  t.equal(p.one('vat-cut-again'), null, 'over as well: not still to come');
+  p.unmount();
+  t.end();
+});
+
 test('the notice says each line in the reader’s language', async (t) => {
   const cut = {
     side: 'sales',

@@ -41,6 +41,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
 import { InferShape, s, writeFields } from '../spec';
 import { assertSaleInCut, deliveredOnInput, deliveredOnSaid } from '../vatCut';
+import { vatCutOffer } from '../vatCutOffer';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, WriteTool } from '../types';
 import {
@@ -307,7 +308,12 @@ export const createDraftQuote: WriteTool = {
     const name = saved.name as string;
 
     return {
-      result: { ...(await serializeQuote(fyo, saved)), rates },
+      // Issue 258: 8 % on a quote dated after that rate ended.
+      result: {
+        ...(await serializeQuote(fyo, saved)),
+        rates,
+        ...(await vatCutOffer(saved)),
+      },
       reference: { schemaName: SALES_QUOTE, name },
     };
   },
@@ -361,7 +367,12 @@ export const updateDraftQuote: WriteTool = {
     );
 
     return {
-      result: { ...(await serializeQuote(fyo, saved)), rates },
+      // Issue 258: 8 % on a quote dated after that rate ended.
+      result: {
+        ...(await serializeQuote(fyo, saved)),
+        rates,
+        ...(await vatCutOffer(saved)),
+      },
       reference: { schemaName: SALES_QUOTE, name: input.name },
     };
   },

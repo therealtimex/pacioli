@@ -64,9 +64,9 @@ Some accounts can carry a balance on either side: 131, 331, 333x, 338x and 421. 
 
 The app's tax template has one account per line, used by sales and purchases alike, so there are two sets. Use `-OUT` on sales invoices and `-IN` on purchase invoices.
 
-### The 8% rate ends with 31/12/2026
+### The 8% rate applies up to 31/12/2026
 
-`VAT-8-OUT` and `VAT-8-IN` belong to the VAT cut of Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP (01/07/2025 to 31/12/2026). After it, a new sale at `VAT-8-OUT` is refused unless the goods or service were delivered by the last day; suppliers' bills are kept as issued, with a warning. See agent-tools/README.md, "The end of the 8% VAT rate". The owner records an extension in Settings.
+`VAT-8-OUT` and `VAT-8-IN` belong to the VAT cut of Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP (01/07/2025 to 31/12/2026). After it, a new sale at `VAT-8-OUT` is refused unless the goods or service were delivered by the last day; suppliers' bills are kept as issued, with a warning. A sale on a tax template of your own at 8% isn't refused: its draft and its approval say that the rate has ended. See agent-tools/README.md, "The end of the 8% VAT rate". The owner records an extension in Settings.
 
 ### VAT on an invoice
 

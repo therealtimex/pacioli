@@ -201,6 +201,7 @@ function issueWords(i: VatReturnIssue) {
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
       from: i.from ? day(i.from) : '',
+      through: i.through ? day(i.through) : '',
       period: i.period ? periodName(i.period, session.lang, t) : '',
       // Issues 390 and 391: each reason with its amount.
       why: was22Reasons(i)
