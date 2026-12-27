@@ -1,3 +1,0 @@
-### Fixed
-
-- **A till session approved with an earlier approver key stays locked while it holds a draft that can't post** (Refs #192, #261). That is a return that gave back too much, or a sale on a tax for purchases. The key in use now can't check that approval, so such a draft can't be discarded. In some cases it still could be; now it can't, unless posting had already stopped at it before you replaced the key. The session's page says so before you discard a return of a sale paid with loyalty points, which is still possible. If nothing else in the session is wrong, the rest is approved again and posts.
