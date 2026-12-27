@@ -788,7 +788,9 @@ export async function householdTax(
 
   // Task vn12 (#188): the temporary cut, for the revenue the owner entered.
   const cutYear = fromDate <= HOUSEHOLD_VAT_CUT.through;
-  const cutRows = cutYear ? await vatCutRows(fyo, year) : new Map();
+  const cutRows = cutYear
+    ? await vatCutRows(fyo, year)
+    : new Map<string, never>();
   const cutBase = {
     rows: cutRows,
     kind: vatCutKindFor(lastYear),
