@@ -6,7 +6,7 @@ It is off until the owner turns it on: Settings, **Changes outside Pacioli**.
 
 ## Before you turn it on
 
-1. **Stop Pacioli and copy its whole data folder.** Don't open the company with Pacioli before version 0.4.70 any more once the record was on, also after you turn it off. Version 0.4.55 and later refuse to. Older ones open it and can write in it without the record. That copy is the only way back to an older version.
+1. **Stop Pacioli and copy its whole data folder.** Don't open the company with Pacioli before version 0.4.70 any more once the record was on, also after you turn it off. Version 0.4.55 and later refuse to. Those before v0.4.55 open it and don't keep the record: while it is on, what they post is found later as a change made outside Pacioli. That copy is the only way back to an older version.
 2. The company file gets larger, by up to half, and then grows faster by a bit more than half: with 1,300 documents a year by about 1.5 MB a year more, with 13,000 by about 13 MB. **So does each backup:** it is a whole copy, and Pacioli keeps about 50. The page says so beforehand when the disk has little room.
 3. The rows count as they are at that moment. A change made before isn't noticed. So first look through your accounts, tax rates, and the tax numbers and bank details of your suppliers.
 

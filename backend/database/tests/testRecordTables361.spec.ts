@@ -79,13 +79,13 @@ const OUT: { [why: string]: string[] } = {
     'SalesQuote',
     'SalesQuoteItem',
   ],
-  'questions to people, and what the owner was told of; no figure is read': [
+  // Who may be asked is signed by itself.
+  'questions to people and their answers; no figure is read from them': [
     'AskContact',
     'AskLimits',
     'AskMessage',
     'AskQuestion',
     'AskReply',
-    'OwnerNotice',
   ],
   'a report of its own, no return and no statement': [
     'Budget',
@@ -112,6 +112,7 @@ const OUT: { [why: string]: string[] } = {
     'ERPNextSyncQueue',
     'FetchFromERPNextQueue',
     'IntegrationErrorLog',
+    'OwnerNotice',
     'PatchRun',
     'PrintTemplate',
     'SourceFileLink',
