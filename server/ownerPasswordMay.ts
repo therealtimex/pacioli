@@ -227,8 +227,20 @@ export async function admitOwnersPassword(
   admitOwnerBrowser(ctx.req.headers, browser);
 }
 
-/** What a request's body calls who does it. */
-const WHO = ['approverId', 'postedBy', 'draftedBy', 'askedBy', 'putBackBy'];
+/**
+ * What a request's body calls who does it. testOwnerPasswordNames414 looks for
+ * such fields in the program and fails for one that isn't here.
+ */
+export const WHO = [
+  'approverId',
+  'postedBy',
+  'draftedBy',
+  'askedBy',
+  'putBackBy',
+  'openedBy',
+  'closedBy',
+  'discardedBy',
+];
 
 /** Who acts is the owner in person: no Delegate, and nobody else's name. */
 async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {

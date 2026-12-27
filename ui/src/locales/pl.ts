@@ -204,6 +204,22 @@ export default language({
       'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
     'ownerAccount.stillPosts.other':
       'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.goneStillPosts.one':
+      '{count} zatwierdzenie z przeglądarki, która jest już wylogowana, nie zostało jeszcze zaksięgowane, a nowe hasło go nie cofa. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenie wygaśnie.',
+    'ownerAccount.goneStillPosts.few':
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.goneStillPosts.many':
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.goneStillPosts.other':
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.anewLapses.one':
+      '{count} zatwierdzenie z Twoim starym hasłem nie zostało jeszcze zaksięgowane. Wygaśnie i trzeba je będzie ponowić, także jeśli przeglądarka jest już wylogowana.',
+    'ownerAccount.anewLapses.few':
+      'Zatwierdzenia z Twoim starym hasłem, które nie zostały jeszcze zaksięgowane: {count}. Wygasną i trzeba je będzie ponowić, także te z przeglądarek już wylogowanych.',
+    'ownerAccount.anewLapses.many':
+      'Zatwierdzenia z Twoim starym hasłem, które nie zostały jeszcze zaksięgowane: {count}. Wygasną i trzeba je będzie ponowić, także te z przeglądarek już wylogowanych.',
+    'ownerAccount.anewLapses.other':
+      'Zatwierdzenia z Twoim starym hasłem, które nie zostały jeszcze zaksięgowane: {count}. Wygasną i trzeba je będzie ponowić, także te z przeglądarek już wylogowanych.',
     'ownerAccount.lapses.one':
       '{count} zatwierdzenie stamtąd nie zostało jeszcze zaksięgowane. Wygaśnie i trzeba je będzie ponowić.',
     'ownerAccount.lapses.few':

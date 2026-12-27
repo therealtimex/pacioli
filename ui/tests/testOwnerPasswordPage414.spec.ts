@@ -458,6 +458,56 @@ test('414 page: a new password says first what still posts', async (t) => {
     }
 });
 
+test('414 page: what a signed-out browser approved is named', async (t) => {
+  for (const lang of LANGS)
+    for (const [bearer, gone] of [
+      [BROWSER_KEY, ['AP-0011', 'APB-0004']],
+      [BROWSER_KEY, []],
+      [KEY, ['AP-0011', 'APB-0004']],
+    ] as [string, string[]][]) {
+      const { page } = await ownerSection(
+        bearer,
+        {
+          ownerAccount: {
+            ...ACCOUNT,
+            exists: true,
+            setAt: '2026-12-01T02:00:00Z',
+            openApprovals: ['AP-0001', 'AP-0007', ...gone],
+            browsers: [
+              browser('SIB-1', {
+                isThis: bearer !== KEY,
+                openApprovals: ['AP-0001'],
+              }),
+              browser('SIB-2', { openApprovals: ['AP-0007'] }),
+            ],
+          },
+        },
+        lang
+      );
+      await page.click('owner-account-open');
+      const says = page.byTest('owner-account-gone-still-posts').length;
+      if (bearer === KEY) {
+        t.equal(says, 0);
+        const said = page.text('owner-account-lapses');
+        t.ok(
+          said.includes(translateCount(lang, 'ownerAccount.anewLapses', 4)),
+          `${lang}: made anew with the key, all of it lapses`
+        );
+        t.ok(gone.every((id) => said.includes(id)));
+      } else if (!gone.length) t.equal(says, 0, 'nothing to say');
+      else {
+        const said = page.text('owner-account-gone-still-posts');
+        t.ok(
+          said.includes(translateCount(lang, 'ownerAccount.goneStillPosts', 2)),
+          `${lang}: a new password doesn't take it back, and what does`
+        );
+        t.ok(gone.every((id) => said.includes(id)));
+        t.notOk(/AP-0001|AP-0007/.test(said), 'only what has no End');
+      }
+      page.unmount();
+    }
+});
+
 test('414 page: a decision whose browser an older Pacioli dropped', async (t) => {
   for (const [effectiveStatus, asksAgain] of [
     ['posted', 0],

@@ -177,6 +177,14 @@ export default language({
       '{count} approval that you made in another browser hasn’t posted yet, and it still posts. Look at it. If it wasn’t you, end that browser below first: then it lapses.',
     'ownerAccount.stillPosts.other':
       '{count} approvals that you made in other browsers haven’t posted yet, and they still post. Look at them. If it wasn’t you, end those browsers below first: then they lapse.',
+    'ownerAccount.goneStillPosts.one':
+      '{count} approval that you made in a browser that has signed out since hasn’t posted yet, and a new password doesn’t take it back. If it wasn’t you, sign in with the approver key and make a new password there: then it lapses.',
+    'ownerAccount.goneStillPosts.other':
+      '{count} approvals that you made in browsers that have signed out since haven’t posted yet, and a new password doesn’t take them back. If it wasn’t you, sign in with the approver key and make a new password there: then they lapse.',
+    'ownerAccount.anewLapses.one':
+      '{count} approval made with your old password hasn’t posted yet. It lapses and has to be approved again, also if its browser has signed out since.',
+    'ownerAccount.anewLapses.other':
+      '{count} approvals made with your old password haven’t posted yet. They lapse and have to be approved again, also those from browsers that have signed out since.',
     'ownerAccount.lapses.one':
       '{count} approval made there hasn’t posted yet. It lapses and has to be approved again.',
     'ownerAccount.lapses.other':

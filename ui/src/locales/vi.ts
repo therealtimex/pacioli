@@ -169,6 +169,10 @@ export default language({
       'Cũng có người đã thử {count} tên không ai có ở đây.',
     'ownerAccount.stillPosts.other':
       '{count} phê duyệt bạn đưa ra trong các trình duyệt khác chưa ghi sổ và vẫn sẽ ghi sổ. Hãy xem lại. Nếu đó không phải bạn, trước hết hãy kết thúc các trình duyệt đó ở bên dưới: khi đó các phê duyệt sẽ mất hiệu lực.',
+    'ownerAccount.goneStillPosts.other':
+      '{count} phê duyệt bạn đưa ra trong trình duyệt nay đã đăng xuất chưa được ghi sổ, và mật khẩu mới không thu hồi chúng. Nếu đó không phải bạn, hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở đó: khi đó các phê duyệt sẽ mất hiệu lực.',
+    'ownerAccount.anewLapses.other':
+      '{count} phê duyệt đưa ra bằng mật khẩu cũ của bạn chưa được ghi sổ. Chúng hết hiệu lực và phải được phê duyệt lại, kể cả từ các trình duyệt nay đã đăng xuất.',
     'ownerAccount.lapses.other':
       '{count} phê duyệt thực hiện ở đó chưa được ghi sổ. Chúng hết hiệu lực và phải được phê duyệt lại.',
     'ownerAccount.browser.open.other':

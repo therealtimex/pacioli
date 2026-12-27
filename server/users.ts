@@ -206,7 +206,8 @@ async function lapseWhatTheyApproved(
 ): Promise<string[]> {
   const lapsed: LapsedApproval[] = [];
   const byBrowser = await openApprovalsByBrowser(fyo);
-  for (const id of idsOf(browsers))
+  for (const row of browsers) {
+    const id = String(row.name);
     for (const open of byBrowser.get(id) ?? []) {
       await recordApprovalEvent(fyo, {
         approval: open.id,
@@ -214,20 +215,28 @@ async function lapseWhatTheyApproved(
         schemaName: open.schemaName,
         name: open.name,
         code: APPROVER_BROWSER_ENDED,
-        message: `approved in the signed-in browser ${id}, ended by ${who.approverId} before it posted: ${who.reason}`,
+        message: isOpen(row)
+          ? `approved in the signed-in browser ${id}, ended by ${who.approverId} before it posted: ${who.reason}`
+          : `approved in the browser ${id}, which had signed out; ${who.approverId} made the account anew before it posted: ${who.reason}`,
         agentId: `human:${who.approverId}`,
         callKey: null,
       });
       lapsed.push(open);
     }
+  }
   return lapsed.map((l) => l.id);
 }
 
-/** Beforehand: what would lapse, by the browser it was approved in. */
+/**
+ * Beforehand: what would lapse, by the browser it was approved in; also one
+ * that has signed out since, for when the account is made anew.
+ */
 export async function wouldLapse(fyo: Fyo): Promise<Map<string, string[]>> {
   const byBrowser = await openApprovalsByBrowser(fyo);
   return new Map(
-    idsOf((await browserRows(fyo)).filter(isOpen))
+    (await browserRows(fyo))
+      .filter((b) => b.signIn === OWNER_SIGN_IN)
+      .map((b) => String(b.name))
       .filter((id) => byBrowser.has(id))
       .map((id) => [id, byBrowser.get(id)!.map((o) => o.id)])
   );
@@ -282,8 +291,10 @@ export async function prepareOwnerPassword(
 
 /**
  * Makes the owner's account, or makes it anew: then the one before and all its
- * browsers end. Only for whoever has the approver key itself (the route asks).
- * With passkeys on, the request waits for one (never tried first: UNTRIED in
+ * browsers end, and what was approved in any of them lapses, also in one that
+ * has signed out: the owner's way out if somebody had the password. Only for
+ * whoever has the approver key itself (the route asks). With passkeys on, the
+ * request waits for one (never tried first: UNTRIED in
  * agent-tools/passkeyChanges.ts), and stays with the ticket alone.
  */
 export async function setOwnerAccount(
@@ -315,48 +326,58 @@ export async function setOwnerAccount(
       'CONFLICT',
       "The owner's account is made already."
     );
-  const browsers = (await browserRows(fyo)).filter(
-    (b) => b.signIn === OWNER_SIGN_IN && isOpen(b)
+  const all = (await browserRows(fyo)).filter(
+    (b) => b.signIn === OWNER_SIGN_IN
   );
+  const browsers = all.filter(isOpen);
   const ended = [...idsOf(before), ...idsOf(browsers)];
-  const { row, name, lapsed } = await ending(fyo, ended, async () => {
-    if (input.fullName !== undefined)
-      await setOwnerApproverName(fyo, {
-        ...who,
-        value: textOf(input.fullName, 'fullName'),
+  const { row, name, lapsed, signedOut } = await ending(
+    fyo,
+    ended,
+    async () => {
+      if (input.fullName !== undefined)
+        await setOwnerApproverName(fyo, {
+          ...who,
+          value: textOf(input.fullName, 'fullName'),
+        });
+      const name = await ownerApproverName(fyo);
+      if (!name)
+        throw refusedField('fullName', "the owner's name, to sign in with");
+      await endRows(fyo, key, { users: before, browsers }, name, 'made anew');
+      const open = await openApprovalsByBrowser(fyo);
+      const signedOut = idsOf(all.filter((b) => !isOpen(b))).filter((id) =>
+        open.has(id)
+      );
+      const lapsed = await lapseWhatTheyApproved(fyo, all, who);
+      const at = new Date();
+      await fyo.doc
+        .getNewDoc(USER, {
+          name: user,
+          signIn: OWNER_SIGN_IN,
+          secretHash,
+          isTemporary: false,
+          setAt: at,
+          madeAt: at,
+          madeBy: who.approverId,
+        })
+        .sync();
+      const row = await signUser(fyo, key, user);
+      await recordApproverAction(fyo, {
+        action: 'owner_account_set',
+        approverId: who.approverId,
+        approverKind: who.approverKind,
+        reason: who.reason,
+        detail: { user, name, ended, lapsed, signedOut },
       });
-    const name = await ownerApproverName(fyo);
-    if (!name)
-      throw refusedField('fullName', "the owner's name, to sign in with");
-    await endRows(fyo, key, { users: before, browsers }, name, 'made anew');
-    const lapsed = await lapseWhatTheyApproved(fyo, browsers, who);
-    const at = new Date();
-    await fyo.doc
-      .getNewDoc(USER, {
-        name: user,
-        signIn: OWNER_SIGN_IN,
-        secretHash,
-        isTemporary: false,
-        setAt: at,
-        madeAt: at,
-        madeBy: who.approverId,
-      })
-      .sync();
-    const row = await signUser(fyo, key, user);
-    await recordApproverAction(fyo, {
-      action: 'owner_account_set',
-      approverId: who.approverId,
-      approverKind: who.approverKind,
-      reason: who.reason,
-      detail: { user, name, ended, lapsed },
-    });
-    return { row, name, lapsed };
-  });
+      return { row, name, lapsed, signedOut };
+    }
+  );
   prepared.delete(String(input.ticket));
   noteUser(fyo, row);
-  noteLapsing(fyo, idsOf(browsers));
+  const lapsing = [...idsOf(browsers), ...signedOut];
+  noteLapsing(fyo, lapsing);
   keepBeside(() => {
-    keepLapsing(idsOf(browsers));
+    keepLapsing(lapsing);
     for (const r of before) keepEndedPassword(sha256(String(r.secretHash)));
     keepEndedBrowsers(digestsOf(browsers));
   });

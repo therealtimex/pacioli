@@ -52,7 +52,10 @@ export interface OwnerAccountView {
   wrongTries: number;
   /** How many names that nobody has were tried. */
   unknownNamesTried: number;
-  /** All of theirs together: what lapses when the account is made anew. */
+  /**
+   * What lapses when the account is made anew: all of theirs together, and
+   * what was approved in browsers that have signed out since.
+   */
   openApprovals: string[];
   browsers: OwnerBrowserView[];
 }

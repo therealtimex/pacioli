@@ -17,6 +17,7 @@ import {
   OWNER_PASSWORD_MAY,
   OWNER_PASSWORD_READS,
   ownerPasswordMay,
+  WHO,
 } from '../ownerPasswordMay';
 import { registerRoutes } from '../routes';
 
@@ -243,7 +244,7 @@ test("414: it is a person's sign-in", async (t) => {
   );
   const posting = (body: object) =>
     call('POST', '/api/approvals/APR-000000000000/post', token, body);
-  for (const field of ['postedBy', 'draftedBy', 'askedBy', 'putBackBy'])
+  for (const field of WHO)
     for (const given of ['Somebody Else', 7])
       t.equal(
         (await posting({ postedBy: NAME, [field]: given })).told,
@@ -566,6 +567,70 @@ test('414: an older company file put back', async (t) => {
   t.equal((await submit(own)).status, 200, 'their own sign-out lapsed nothing');
   t.equal((await call('GET', '/api/session', a.token)).status, 401);
   t.equal((await call('GET', '/api/session', c.token)).status, 200);
+});
+
+test('414: made anew takes back what a signed-out browser approved', async (t) => {
+  const [gone, here] = [(await signIn()).json, (await signIn()).json];
+  const names = [await entry(), await entry(), await entry()];
+  const ids: string[] = [];
+  for (const name of names) ids.push(await asked(name));
+  for (const [i, token] of [gone.token, here.token, KEY].entries())
+    await approve(token, ids[i]);
+  await call('POST', '/api/owner-account/sign-out', gone.token, {});
+  const view = (await call('GET', '/api/owner-account', here.token)).json;
+  t.notOk(
+    view.browsers.some((b: Any) => b.id === gone.browser),
+    'no End is left for it'
+  );
+  t.deepEqual(
+    [ids[0], ids[1], ids[2]].map((id) => view.openApprovals.includes(id)),
+    [true, true, false],
+    'named beforehand, the signed-out one too'
+  );
+  await stop();
+  const older = `${dbPath}.older`;
+  fs.copyFileSync(dbPath, older);
+  await start();
+  const made = await makeAccount();
+  t.equal(made.status, 201);
+  t.deepEqual(
+    [ids[0], ids[1], ids[2]].map((id) => made.json.lapsed.includes(id)),
+    [true, true, false],
+    'both lapse, not what the key approved'
+  );
+  const file = db();
+  const { detail } = file
+    .prepare(
+      `SELECT "detail" FROM "ApproverAction"
+       WHERE "action" = 'owner_account_set' ORDER BY rowid DESC LIMIT 1`
+    )
+    .get() as { detail: string };
+  const events = file
+    .prepare('SELECT "message" FROM "AgentApprovalEvent" WHERE "approval" = ?')
+    .all(ids[0]) as { message: string }[];
+  file.close();
+  const { ended, signedOut } = JSON.parse(detail);
+  t.ok(signedOut.includes(gone.browser), 'the act names the signed-out one');
+  t.notOk(signedOut.includes(here.browser) || ended.includes(gone.browser));
+  t.ok(events.some((e) => /had signed out/.test(e.message)));
+  const refused = async (when: string) => {
+    for (const i of [0, 1])
+      t.match(
+        JSON.stringify((await submit(names[i])).json),
+        /APPROVER_BROWSER_ENDED/,
+        `${when}: ${i ? 'the one signed in' : 'the signed-out one'}'s`
+      );
+  };
+  await refused('now');
+  await stop();
+  for (const more of ['-wal', '-shm'])
+    fs.rmSync(`${dbPath}${more}`, { force: true });
+  fs.renameSync(older, dbPath);
+  await start();
+  await refused('in an older company file put back');
+  t.equal((await submit(names[2])).status, 200, "the key's posts");
+  t.equal((await signIn()).told, '401 SIGN_IN_REFUSED', 'the old password');
+  t.equal((await makeAccount()).status, 201, 'made again for the rest');
 });
 
 test("414: the agent's key asks for the password again", async (t) => {

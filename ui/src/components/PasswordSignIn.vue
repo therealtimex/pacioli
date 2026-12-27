@@ -121,7 +121,9 @@ function back() {
           :data-company="c.id"
           data-test="signin-company"
           @click="submit(c.id)"
-          ><span class="break-words">{{ c.name || c.id }}</span></Button
+          ><span class="min-w-0 break-words">{{
+            c.name || c.id
+          }}</span></Button
         >
       </li>
     </ul>

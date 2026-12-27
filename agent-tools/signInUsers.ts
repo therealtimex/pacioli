@@ -125,7 +125,11 @@ async function recordedEnds(
       const its = JSON.parse(String(detail)) as {
         ended?: unknown;
         isOwnSignOut?: unknown;
+        signedOut?: unknown;
       };
+      // Signed out before the account was made anew: ended already.
+      if (Array.isArray(its.signedOut))
+        for (const id of its.signedOut) lapsing.add(String(id));
       if (!Array.isArray(its.ended)) continue;
       for (const id of its.ended) {
         ended.add(String(id));

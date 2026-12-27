@@ -37,7 +37,8 @@ export const ACCOUNT: Record<
     ...MADE,
     wrongTries: 7,
     unknownNamesTried: 2,
-    openApprovals: ['AP-0007', 'AB-0003'],
+    // The last one from a browser that has signed out since.
+    openApprovals: ['AP-0007', 'AB-0003', 'AP-0012'],
     browsers: [
       ...MADE.browsers,
       {

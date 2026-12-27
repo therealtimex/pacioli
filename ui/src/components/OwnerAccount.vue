@@ -188,6 +188,13 @@ const others = computed(
 const stillPosts = computed(() => [
   ...new Set(others.value.flatMap((b) => b.openApprovals)),
 ]);
+/** Approved in a browser that has signed out since: no End is left for it. */
+const goneStillPosts = computed(() => {
+  const listed = account.value?.browsers.flatMap((b) => b.openApprovals) ?? [];
+  return (account.value?.openApprovals ?? []).filter(
+    (id) => !listed.includes(id)
+  );
+});
 /** Asked first only where something approved there would lapse. */
 const ending = ref<OwnerBrowserView[] | null>(null);
 const lapsing = computed(() => [
@@ -390,10 +397,26 @@ async function end() {
                   >
                 </li>
                 <li
+                  v-if="withPassword && goneStillPosts.length"
+                  data-test="owner-account-gone-still-posts"
+                >
+                  {{ tn('ownerAccount.goneStillPosts', goneStillPosts.length) }}
+                  <template v-for="id in goneStillPosts" :key="id"
+                    >{{ ' '
+                    }}<router-link
+                      :to="{ name: 'detail', params: { id } }"
+                      class="link id"
+                      >{{ id }}</router-link
+                    ></template
+                  >
+                </li>
+                <li
                   v-if="!withPassword && account.openApprovals.length"
                   data-test="owner-account-lapses"
                 >
-                  {{ tn('ownerAccount.lapses', account.openApprovals.length) }}
+                  {{
+                    tn('ownerAccount.anewLapses', account.openApprovals.length)
+                  }}
                   <template v-for="id in account.openApprovals" :key="id"
                     >{{ ' '
                     }}<router-link
