@@ -616,7 +616,8 @@ const mismatch = computed(() => {
       (d.signatureValid === false ||
         d.signatureCheck === 'earlierKey' ||
         d.signatureCheck === 'noKey' ||
-        d.signatureCheck === 'rulesDropped'))
+        d.signatureCheck === 'rulesDropped' ||
+        d.signatureCheck === 'browserDropped'))
   );
 });
 /**
