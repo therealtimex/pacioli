@@ -1,0 +1,521 @@
+/**
+ * Issue 413: the list of notes from Frappe Books whose total it worked out
+ * wrongly, the entry for one, the owner's word on it, and the warnings on a
+ * balance. On a file that v0.31 made and v0.4.73 opened
+ * (tests/fixtures/old-notes); every amount here is worked out by hand: goods of
+ * 100.00 come back, less the discount, with the tax that the note has.
+ */
+import { DatabaseManager } from 'backend/database/manager';
+import fs from 'fs-extra';
+import { Fyo } from 'fyo';
+import { DummyAuthDemux } from 'fyo/tests/helpers';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { countLinkedEntries } from 'models/baseModels/Invoice/linkedEntries';
+import { registerPostingGate } from 'models/posting/gate';
+import os from 'os';
+import path from 'path';
+import { initializeInstance } from 'setup/initialization';
+import test from 'tape';
+import { allowAllPostingGateForTests } from 'tests/helpers';
+import { gunzipSync } from 'zlib';
+import { invokeAgentTool } from '../invoke';
+import { NoteOnList, notesToLookAt } from '../noteTotals';
+import { answerNoteTotals } from '../noteTotalsOwner';
+import { renderStatement, statementPrintModel } from '../print/statementPdf';
+
+const FILES = path.join(__dirname, '../../tests/fixtures/old-notes');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-note-list-'));
+const opened: Fyo[] = [];
+const owner = {
+  approverId: 'Sample Owner',
+  approverKind: 'human' as const,
+  reason: 'synthetic test',
+};
+let calls = 0;
+
+async function open(version: string) {
+  const file = path.join(tmp, `${opened.length}.books.db`);
+  fs.writeFileSync(
+    file,
+    gunzipSync(fs.readFileSync(path.join(FILES, `${version}.books.db.gz`)))
+  );
+  const fyo = new Fyo({
+    DatabaseDemux: class extends DatabaseManager {
+      constructor() {
+        super();
+        this.backupInTests = true;
+      }
+    },
+    AuthDemux: DummyAuthDemux,
+    isTest: true,
+    isElectron: false,
+  });
+  registerPostingGate(fyo, allowAllPostingGateForTests);
+  await initializeInstance(file, false, '', fyo);
+  opened.push(fyo);
+  return fyo;
+}
+
+async function tool<T>(fyo: Fyo, name: string, input: object): Promise<T> {
+  return (await invokeAgentTool(fyo, name, input)).result as T;
+}
+const listOf = async (fyo: Fyo, party?: string) =>
+  (
+    await tool<{ notes: NoteOnList[] }>(
+      fyo,
+      'get_note_totals',
+      party ? { party } : {}
+    )
+  ).notes;
+
+const statementOf = (fyo: Fyo, party: string) =>
+  tool<{
+    closing: string;
+    notesInDoubt?: { notes: { note: string; words: string }[] };
+  }>(fyo, 'get_party_statement', {
+    party,
+    fromDate: '2025-04-01',
+    toDate: '2030-12-31',
+  });
+
+const draft = (fyo: Fyo, input: object) =>
+  tool<{ name: string }>(fyo, 'create_draft_journal_entry', {
+    ...input,
+    idempotencyKey: `note-totals-${++calls}`,
+    agentId: 'agent',
+    reason: 'test',
+  });
+
+async function post(fyo: Fyo, name: string) {
+  const entry = await fyo.doc.getDoc('JournalEntry', name);
+  await entry.submit();
+  return entry;
+}
+
+type Expected = [
+  state: NoteOnList['state'],
+  paper: string,
+  right: string,
+  off: string | null,
+  raises: boolean,
+  /** The party's line of the entry. */
+  entry: [side: 'debit' | 'credit', amount: string] | null
+];
+const EXPECTED: Record<string, Expected> = {
+  'two taxes': [
+    'toCorrect',
+    '100.00',
+    '118.00',
+    '218.00',
+    true,
+    ['credit', '218.00'],
+  ],
+  'three taxes': [
+    'toCorrect',
+    '101.00',
+    '119.00',
+    '18.00',
+    false,
+    ['credit', '18.00'],
+  ],
+  'two taxes, 10 off': [
+    'toCorrect',
+    '90.00',
+    '108.00',
+    '198.00',
+    true,
+    ['credit', '198.00'],
+  ],
+  dollars: [
+    'toCorrect',
+    '100.00',
+    '118.00',
+    '18139.78',
+    true,
+    ['credit', '18139.78'],
+  ],
+  'paid and refunded': [
+    'toCorrect',
+    '100.00',
+    '118.00',
+    '218.00',
+    true,
+    ['credit', '218.00'],
+  ],
+  'paid the rest': [
+    'toCorrect',
+    '100.00',
+    '118.00',
+    '218.00',
+    true,
+    ['credit', '218.00'],
+  ],
+  supplier: [
+    'toCorrect',
+    '100.00',
+    '118.00',
+    '218.00',
+    true,
+    ['debit', '218.00'],
+  ],
+  'one tax, 10 off': [
+    'gaveTooMuch',
+    '117.25',
+    '97.25',
+    null,
+    false,
+    ['debit', '20.00'],
+  ],
+  'three taxes, 10 off': [
+    'gaveTooMuch',
+    '111.00',
+    '109.00',
+    null,
+    false,
+    ['debit', '2.00'],
+  ],
+  'supplier, 10 off': [
+    'gaveTooMuch',
+    '117.25',
+    '97.25',
+    null,
+    false,
+    ['credit', '20.00'],
+  ],
+  'changed by hand': ['unproven', '90.00', '107.25', null, false, null],
+};
+
+test('a file that v0.4.73 opened: every wrong note is on the list, and nothing else', async (t) => {
+  const fyo = await open('v031-opened');
+  const list = await listOf(fyo);
+  t.deepEqual(
+    list.map(({ party }) => party).sort(),
+    Object.keys(EXPECTED).sort(),
+    'not the right one, and not the cancelled one'
+  );
+  for (const its of list) {
+    const [state, paper, right, off, raises, entry] = EXPECTED[its.party];
+    t.deepEqual(
+      [its.state, its.paper, its.right, its.balanceOff, its.raisesBalance],
+      [state, paper, right, off, raises],
+      `${its.party}: ${state}`
+    );
+    const line = its.entry?.input.lines[0];
+    t.deepEqual(
+      line && [line.party, line.debit ?? line.credit, !!line.debit],
+      entry ? [its.party, entry[1], entry[0] === 'debit'] : undefined,
+      `${its.party}: ${entry ? `${entry[0]} ${entry[1]}` : 'no entry'}`
+    );
+  }
+  const firstOther = list.findIndex(({ raisesBalance }) => !raisesBalance);
+  t.ok(
+    list.slice(firstOther).every(({ raisesBalance }) => !raisesBalance),
+    'those that raise a balance come first'
+  );
+  for (const party of ['paid and refunded', 'paid the rest'])
+    t.deepEqual(
+      (({ given, right, left }) => [given, right, left])(
+        list.find((its) => its.party === party)!.left!
+      ),
+      ['100.00', '118.00', '18.00'],
+      `${party}: 18 is still theirs`
+    );
+  t.equal(
+    list.filter(({ left }) => left).length,
+    2,
+    'and nothing is said of it where nothing was given back'
+  );
+  t.end();
+});
+
+test('the entry puts the balance right, and the note leaves the list', async (t) => {
+  const fyo = await open('v031-opened');
+  // [party, the statement before, after]: 472 less 118, and so on.
+  const cases: [string, string, string][] = [
+    ['two taxes', '572.00', '354.00'],
+    ['three taxes', '375.00', '357.00'],
+    ['two taxes, 10 off', '552.00', '354.00'],
+    ['dollars', '47596.12', '29456.34'],
+    ['paid and refunded', '200.00', '-18.00'],
+    ['paid the rest', '200.00', '-18.00'],
+    ['one tax, 10 off', '301.75', '321.75'],
+  ];
+  const register = () =>
+    tool<object>(fyo, 'get_gst_register', {
+      kind: 'sales',
+      fromDate: '2025-04-01',
+      toDate: '2026-03-31',
+    });
+  const before = await register();
+  for (const [party, was, is] of cases) {
+    const st = await statementOf(fyo, party);
+    t.equal(st.closing, was, `${party}: ${was} before`);
+    t.equal(st.notesInDoubt?.notes.length, 1, `${party}: and it says so`);
+    const [its] = await listOf(fyo, party);
+    const { name } = await draft(fyo, its.entry!.input);
+    t.equal(
+      (await listOf(fyo, party)).length,
+      1,
+      `${party}: a draft does nothing`
+    );
+    const entry = await post(fyo, name);
+    const now = await statementOf(fyo, party);
+    t.equal(now.closing, is, `${party}: ${is} after`);
+    t.equal(now.notesInDoubt, undefined, `${party}: nothing in doubt`);
+    t.deepEqual(await listOf(fyo, party), [], `${party}: off the list`);
+    if (party !== 'three taxes') continue;
+    await entry.cancel();
+    t.equal((await listOf(fyo, party)).length, 1, 'cancelled: on it again');
+  }
+  t.deepEqual(await register(), before, "India's register doesn't change");
+  t.end();
+});
+
+test('a printed statement says that the balance is under review, until it is not', async (t) => {
+  const fyo = await open('v031-opened');
+  const print = async (party: string, language: 'en' | 'vi' | 'pl') => {
+    const model = await statementPrintModel(fyo, {
+      party,
+      fromDate: '2025-04-01',
+      toDate: '2030-12-31',
+      language,
+    });
+    return (await renderStatement(model)).texts.join(' ');
+  };
+  const [its] = await listOf(fyo, 'two taxes');
+  for (const [language, words] of [
+    ['en', 'This balance is under review'],
+    ['vi', 'Số dư này đang được kiểm tra'],
+    ['pl', 'To saldo jest sprawdzane'],
+  ] as const) {
+    const texts = await print('two taxes', language);
+    t.ok(texts.includes(words), `${language}: under review`);
+    t.ok(texts.split(words)[1].includes(its.note), `${language}: which note`);
+    t.notOk((await print('one tax', language)).includes(words), 'not another');
+  }
+  await post(fyo, (await draft(fyo, its.entry!.input)).name);
+  t.notOk(
+    (await print('two taxes', 'en')).includes('under review'),
+    'nor once it is put right'
+  );
+  t.end();
+});
+
+test('the CSV says it too, and only from the day of the note', async (t) => {
+  const fyo = await open('v031-opened');
+  const [its] = await listOf(fyo, 'two taxes');
+  const before = new Date(Date.parse(`${its.date}T00:00:00Z`) - 86400000);
+  const at = (toDate: string) =>
+    tool<{ csv: string; notesInDoubt?: object }>(fyo, 'get_party_statement', {
+      party: 'two taxes',
+      fromDate: '2025-04-01',
+      toDate,
+      format: 'csv',
+    });
+  const day = await at(its.date);
+  t.ok(
+    day.csv.includes(`${its.date},Balance under review,${its.note},`),
+    'the day of the note'
+  );
+  const earlier = await at(before.toISOString().slice(0, 10));
+  t.notOk(earlier.csv.includes('under review'), 'the day before: not in it');
+  t.equal(earlier.notesInDoubt, undefined, 'nor said beside it');
+  t.end();
+});
+
+test('overdue: the list names the notes of its side', async (t) => {
+  const fyo = await open('v031-opened');
+  const partiesOf = async (side: string) =>
+    (
+      await tool<{ notesInDoubt: { notes: { party: string }[] } }>(
+        fyo,
+        'list_overdue',
+        { asOf: '2026-03-31', side }
+      )
+    ).notesInDoubt.notes
+      .map(({ party }) => party)
+      .sort();
+  const suppliers = ['supplier', 'supplier, 10 off'];
+  t.deepEqual(await partiesOf('payable'), suppliers, 'suppliers');
+  t.deepEqual(
+    await partiesOf('receivable'),
+    Object.keys(EXPECTED)
+      .filter((party) => !suppliers.includes(party))
+      .sort(),
+    'customers'
+  );
+  t.end();
+});
+
+test('an entry since the note may have been for it: it is shown first', async (t) => {
+  const fyo = await open('v031-opened');
+  const [its] = await listOf(fyo, 'two taxes');
+  t.deepEqual(its.clearedBefore, [], 'nothing yet');
+  // By hand, and tied to nothing.
+  const { links: _, ...input } = its.entry!.input;
+  void _;
+  const { name } = await draft(fyo, input);
+  await post(fyo, name);
+  const [again] = await listOf(fyo, 'two taxes');
+  t.deepEqual(
+    again.clearedBefore.map((row) => [row.schemaName, row.name]),
+    [['JournalEntry', name]],
+    'the entry is named'
+  );
+  t.deepEqual(
+    (await listOf(fyo, 'three taxes'))[0].clearedBefore,
+    [],
+    "and not for another customer's note"
+  );
+  t.end();
+});
+
+test("the owner's word puts a note aside, and can be taken back", async (t) => {
+  const fyo = await open('v031-opened');
+  const [its] = await listOf(fyo, 'one tax, 10 off');
+  const say = (state: string, answer: string) =>
+    answerNoteTotals(
+      fyo,
+      {
+        notes: [{ schemaName: its.schemaName, note: its.note, state }],
+        answer,
+      },
+      owner
+    );
+  const refused = async (state: string, answer: string, why: string) => {
+    try {
+      await say(state, answer);
+      t.fail(why);
+    } catch (error) {
+      t.match(String(error), /Nothing was saved/, why);
+    }
+  };
+  await refused('gaveTooMuch', 'right', 'not an answer to this one');
+  await refused('toCorrect', 'corrected', 'the owner saw another state');
+  const all = await say('gaveTooMuch', 'kept');
+  const answered = all.find(({ note }) => note === its.note)!;
+  t.deepEqual(
+    [answered.answer?.answer, answered.answer?.by, answered.answer?.reason],
+    ['kept', owner.approverId, owner.reason],
+    'the owner still sees it, with what was said'
+  );
+  t.deepEqual(await listOf(fyo, its.party), [], 'the agent does not');
+  t.equal(
+    (await statementOf(fyo, its.party)).notesInDoubt,
+    undefined,
+    'and the balance is not in doubt'
+  );
+  await refused('gaveTooMuch', 'corrected', 'answered already');
+  await say('gaveTooMuch', 'open');
+  t.equal((await listOf(fyo, its.party)).length, 1, 'taken back: on it again');
+  t.end();
+});
+
+test('issue 384 does not name such an entry among those that do not count', async (t) => {
+  const fyo = await open('v031-opened');
+  const [its] = await listOf(fyo, 'two taxes');
+  const load = async (name: string) =>
+    (await fyo.doc.getDoc('SalesInvoice', name)) as Invoice;
+  const [note, invoice] = [await load(its.note), await load(its.invoice)];
+  const notCounted = async () =>
+    (await countLinkedEntries(note, invoice, [note], new Map())).not.map(
+      ({ name }) => name
+    );
+  // On the note's day: a later one is named as later.
+  const input = { ...its.entry!.input, date: '2025-11-30' };
+  await post(fyo, (await draft(fyo, input)).name);
+  t.deepEqual(await notCounted(), [], 'left out');
+  const cash = 'Cash';
+  const lines = [input.lines[0], { account: cash, debit: '218.00' }];
+  const other = await draft(fyo, { ...input, lines });
+  await post(fyo, other.name);
+  t.deepEqual(await notCounted(), [other.name], 'another account: named');
+  t.end();
+});
+
+test('a file opened now: the mended notes are listed until the owner has seen them', async (t) => {
+  const fyo = await open('v031');
+  const list = await listOf(fyo);
+  const mended = list.filter(({ state }) => state === 'mended');
+  t.deepEqual(
+    mended.map(({ party, paper, right, difference }) => [
+      party,
+      paper,
+      right,
+      difference,
+    ]),
+    [
+      ['two taxes', '100.00', '118.00', '18.00'],
+      ['three taxes', '101.00', '119.00', '18.00'],
+      ['two taxes, 10 off', '90.00', '108.00', '18.00'],
+      ['dollars', '100.00', '118.00', '18.00'],
+      ['paid and refunded', '100.00', '118.00', '18.00'],
+      ['paid the rest', '100.00', '118.00', '18.00'],
+      ['supplier', '100.00', '118.00', '18.00'],
+    ].sort(
+      (a, b) =>
+        mended.findIndex(({ party }) => party === a[0]) -
+        mended.findIndex(({ party }) => party === b[0])
+    ),
+    'each with both totals'
+  );
+  t.ok(
+    mended.every(({ entry }) => !entry),
+    'and no entry'
+  );
+  t.deepEqual(
+    mended
+      .filter(({ left }) => left)
+      .map(({ party }) => party)
+      .sort(),
+    ['paid and refunded', 'paid the rest'],
+    'what is still theirs'
+  );
+  t.equal(
+    (await statementOf(fyo, 'two taxes')).notesInDoubt,
+    undefined,
+    'their balance is right'
+  );
+  const say = (notes: NoteOnList[]) =>
+    answerNoteTotals(fyo, { notes, answer: 'seen' }, owner);
+  try {
+    await say(list);
+    t.fail('one that gave too much needs its own answer');
+  } catch (error) {
+    t.match(String(error), /Nothing was saved/, 'not with the others');
+  }
+  t.equal((await listOf(fyo)).length, list.length, 'and nothing was saved');
+  await say(mended);
+  t.deepEqual(
+    (await listOf(fyo)).map(({ state }) => state),
+    ['gaveTooMuch', 'gaveTooMuch', 'gaveTooMuch'],
+    'all seen at once'
+  );
+  t.deepEqual(
+    list.filter(({ state }) => state !== 'mended').map(({ state }) => state),
+    ['gaveTooMuch', 'gaveTooMuch', 'gaveTooMuch'],
+    'the others gave too much'
+  );
+  t.end();
+});
+
+test('v0.37, and a file with nothing wrong', async (t) => {
+  const fyo = await open('v037');
+  const list = await notesToLookAt(fyo);
+  t.deepEqual(
+    Object.fromEntries(
+      list.map((its) => [its.party, [its.state, its.difference]])
+    ),
+    {
+      'two percentages': ['discountsCancel', '1.00'],
+      'fixed and a percentage': ['gaveTooMuch', '4.00'],
+    },
+    'the two that are wrong, and not the right one'
+  );
+  t.end();
+});
+
+test.onFinish(async () => {
+  for (const fyo of opened) await fyo.close().catch(() => undefined);
+  fs.removeSync(tmp);
+});

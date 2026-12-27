@@ -29,6 +29,7 @@
  * `partyStatement` builds the model; `statementCsv` serialises it. A
  * printed statement (PDF, with the print code) takes the same model.
  */
+import { notesInDoubt } from '../noteTotals';
 import { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
@@ -38,7 +39,7 @@ import { formatUnits, parseUnits } from '../decimal';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { paymentMoneyOf } from '../paymentMoney';
-import type { PaymentMoney } from '../viewTypes';
+import type { NotesInDoubt, PaymentMoney } from '../viewTypes';
 import { csvLine } from './vnReports';
 
 export type Side = 'receivable' | 'payable';
@@ -622,8 +623,9 @@ export function linesByMoney<
 /**
  * The statement's lines as CSV (opening, documents, closing), then the
  * ageing. #262: a payment with a write-off is two rows (linesByMoney).
+ * Issue 413: below the closing balance, the notes that may change it.
  */
-export function statementCsv(st: PartyStatement): string {
+export function statementCsv(st: PartyStatement, doubt?: NotesInDoubt): string {
   const out = [
     csvLine([
       'date',
@@ -667,6 +669,9 @@ export function statementCsv(st: PartyStatement): string {
       '',
       '',
     ]),
+    ...(doubt?.notes ?? []).map(({ note }) =>
+      csvLine([st.toDate, 'Balance under review', note, '', '', '', '', ''])
+    ),
     '',
     csvLine(['ageing', ...BUCKETS, 'onAccount', 'total']),
     csvLine([
@@ -696,7 +701,7 @@ const statementInput = s.object({
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
-      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows.'
+      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows. A row "Balance under review" names a note that may change the closing balance (`notesInDoubt`).'
     )
   ),
 });
@@ -712,12 +717,14 @@ export const getPartyStatementTool: ReadTool = {
       ctx.fyo,
       input as { party: string; fromDate: string; toDate: string; side?: Side }
     );
+    // Issue 413: a note from Frappe Books that this balance may be wrong by.
+    const doubt = await notesInDoubt(ctx.fyo, st.toDate, st.party, st.side);
     if (input.format === 'csv') {
       const { lines: _lines, ...rest } = statementJson(st);
       void _lines;
-      return { ...rest, csv: statementCsv(st) };
+      return { ...rest, ...doubt, csv: statementCsv(st, doubt.notesInDoubt) };
     }
-    return statementJson(st);
+    return { ...statementJson(st), ...doubt };
   },
 };
 
@@ -807,6 +814,7 @@ export const listOverdueTool: ReadTool = {
       minDaysOverdue: min,
       count: out.length,
       parties: out,
+      ...(await notesInDoubt(fyo, input.asOf, undefined, side)),
     };
   },
 };

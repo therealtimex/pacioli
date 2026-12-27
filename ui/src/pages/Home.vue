@@ -85,6 +85,7 @@ import NeedsYou from '../components/ui/NeedsYou.vue';
 import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microOwner';
 import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
+import NoteTotalsNotice from '../components/NoteTotalsNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
@@ -1113,6 +1114,8 @@ onMounted(() => {
     <BooksChangedNotice home />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
+
+    <NoteTotalsNotice v-if="isOwnerSignIn()" />
     <!-- Issue 376: these books were a copy until lately. -->
     <PostedAsCopyNotice v-if="isOwnerSignIn()" />
     <!-- #84: a company whose country gives no one zone shows its times in

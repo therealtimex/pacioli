@@ -47,6 +47,7 @@ import {
 } from './pdfEngine';
 import { RECEIPT_LANGUAGES, ReceiptLanguage, receiptLanguage } from './receipt';
 import { taxIdLabel } from './language';
+import { notesInDoubt } from '../noteTotals';
 
 export const STATEMENT_LANGUAGES = RECEIPT_LANGUAGES;
 export type StatementLanguage = ReceiptLanguage;
@@ -81,6 +82,8 @@ export interface StatementPrintModel {
     balance: string;
   }[];
   closing: string;
+  /** Issue 413: the notes that may change the balance; none on most. */
+  underReview: string[];
   /**
    * What is still open at toDate (the ageing's items), by due date: an
    * item with no due date falls due on its date. Their total is the
@@ -117,6 +120,7 @@ type Labels = {
   balance: string;
   opening: string;
   closing: string;
+  underReview: string;
   ageing: string;
   buckets: Record<Bucket, string>;
   onAccount: string;
@@ -144,6 +148,8 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     balance: 'Balance',
     opening: 'Opening balance',
     closing: 'Closing balance',
+    underReview:
+      'This balance is under review and may change because of {notes}.',
     ageing: 'Ageing as of {date}',
     buckets: {
       notDue: 'Not due',
@@ -183,6 +189,7 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     balance: 'Số dư',
     opening: 'Số dư đầu kỳ',
     closing: 'Số dư cuối kỳ',
+    underReview: 'Số dư này đang được kiểm tra và có thể thay đổi do {notes}.',
     ageing: 'Tuổi nợ tại ngày {date}',
     buckets: {
       notDue: 'Chưa đến hạn',
@@ -222,6 +229,8 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     balance: 'Saldo',
     opening: 'Saldo początkowe',
     closing: 'Saldo końcowe',
+    underReview:
+      'To saldo jest sprawdzane i może się zmienić z powodu {notes}.',
     ageing: 'Struktura wiekowa na {date}',
     buckets: {
       notDue: 'Nieprzeterminowane',
@@ -353,6 +362,10 @@ export async function statementPrintModel(
       balance: l.balance,
     })),
     closing: st.closing,
+    underReview: (
+      (await notesInDoubt(fyo, st.toDate, st.party, st.side)).notesInDoubt
+        ?.notes ?? []
+    ).map(({ note }) => note),
     openItems,
     openTotal: formatUnits(
       openItems.reduce((a, i) => a + (parseUnits(i.outstanding) ?? ZERO), ZERO)
@@ -633,6 +646,20 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
   l.text(m.toDate, COL.date);
   l.text(t.closing, COL.document, { bold: true });
   l.text(amount(m.closing), COL.balance, { right: true, bold: true });
+  if (m.underReview.length) {
+    l.y -= 4;
+    const words = fill(t.underReview, { notes: m.underReview.join(', ') });
+    for (const part of l.wrap(
+      words,
+      8.5,
+      A4[0] - MARGIN - COL.document,
+      true
+    )) {
+      l.y -= 12;
+      l.need(12);
+      l.text(part, COL.document, { bold: true });
+    }
+  }
   l.y -= 30;
 
   // The open items (lead r36): by due date, their total the ageing total.
