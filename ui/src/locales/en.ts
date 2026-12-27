@@ -4958,6 +4958,10 @@ export default language({
     'gstF5.issue.loyalty': 'Redeems {points}, worth {value}.',
     'gstF5.issue.loyaltyNoValue': 'Redeems {points}.',
     'gstF5.issue.loyaltyWhy': 'GST was charged on the full lines. If the business’s own points count as a discount, IRAS would want GST on the price after the points; Pacioli hasn’t confirmed that. Ask your accountant to confirm, and to adjust the boxes if so.',
+    'invoiceNames.showAll': 'Show all {count} invoices',
+    'invoiceNames.hide': 'Hide invoices',
+    'gstF5.issue.taxableRead':
+      'The base is read from the GST that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s GST in all and its total are the same. Did you file a return with figures from Pacioli? Compare it with this one, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gstF5.issue.ledgerDiffers': 'The GST accounts don’t match the invoices’ GST. Boxes 6 and 7 are the accounts’ movements, so they include the entries named under the tie. If one isn’t GST of this period, your accountant takes it out of Box 6 or 7.',
     'gstF5.issue.box13Negative': 'Box 13 (revenue) is {value} for this period: the income accounts went down more than up, for example when credit notes exceed sales. IRAS doesn’t accept a negative revenue figure: ask your accountant what to enter.',
     'gstF5.issue.accountMissing': 'The chart has no {account} account, where Box {box} is read from, so Box {box} is 0. If the company posts this GST to another account, ask your accountant for Box {box}.',
@@ -13407,6 +13411,8 @@ export default language({
       'the company’s state is not known: set its GSTIN or its address.',
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
+    'gst.issue.TAXABLE_AMOUNT_READ':
+      'the taxable value is read from the tax that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s tax in all and its total are the same. Did you file a return with figures from Pacioli? Compare its taxable values, and the tax for each rate, with this list, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',
     'gst.issue.SHIPPING_BILL_MISSING':
       'an export of goods has no shipping bill: table 6A needs its port code, number and date.',

@@ -156,6 +156,7 @@ import {
   assertPaidLinesBack,
   wentByMovedLines,
 } from './returnOfMoved';
+import { postedHere } from './unclearInvoice';
 import {
   assertReturnWithinSale,
   overpaidBy,
@@ -2202,27 +2203,47 @@ export abstract class Invoice extends Transactional {
     return 'spread';
   }
 
-  async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
-    if (!this.readsAsStored) return await this.wayItsRowsTell();
+  async storedTaxBaseWay(exactly = false): Promise<TaxBaseState['way']> {
+    if (!this.readsAsStored) return await this.wayItsRowsTell(exactly);
     // With the figures it's read from, should they be changed in memory.
     const key = [
       this.storedStateKey(),
       this.netTotal?.store,
       this.grandTotal?.store,
       ...(this.taxes ?? []).map((t) => t.amount?.store),
+      exactly,
     ].join('|');
     let way = postedWayCache.get(key);
     if (!way) {
-      way = await this.wayItsRowsTell();
+      way = await this.wayItsRowsTell(exactly);
       if (postedWayCache.size >= 5000) postedWayCache.clear();
       postedWayCache.set(key, way);
     }
     return way;
   }
 
+  /**
+   * Issue 133: whether it reads as `old` only because its unrounded amounts are
+   * read to within a rounding: its taxable amount was shown lower before.
+   */
+  async readsByRounding(): Promise<boolean> {
+    if (!this.submitted || !this.taxes?.length) return false;
+    // A list may have loaded its shares: they'd change the discount it's told by.
+    const loaded = this._taxBase;
+    this._taxBase = undefined;
+    try {
+      return (
+        (await this.storedTaxBaseWay()) === 'old' &&
+        (await this.storedTaxBaseWay(true)) !== 'old'
+      );
+    } finally {
+      this._taxBase = loaded;
+    }
+  }
+
   /** storedTaxBaseWay, worked out: it reads its invoice, and can read its
-   * ledger rows and the returns before it. */
-  async wayItsRowsTell(): Promise<TaxBaseState['way']> {
+   * ledger rows and the returns before it. `exactly`: as before issue 133. */
+  async wayItsRowsTell(exactly = false): Promise<TaxBaseState['way']> {
     const spread = await this.computeTaxBase('spread');
     const nothingOff = spread.lines.every(
       (l) =>
@@ -2241,6 +2262,19 @@ export abstract class Invoice extends Transactional {
         (stored.get(key) ?? this.fyo.pesa(0)).add(row.amount as Money)
       );
     }
+    // Issue 133: Frappe Books didn't round. What is posted here is, so only
+    // its amounts are read to within a rounding. Not in Vietnam, whose VAT list
+    // is the ledger's net: it would only move a discount between its rates.
+    const unrounded =
+      !exactly &&
+      !perRate &&
+      [...stored.values(), this.grandTotal ?? this.fyo.pesa(0)].some(
+        (amount) => !amount.eq(this.roundToMinorUnit(amount))
+      );
+    const asStored = [...stored];
+    if (unrounded)
+      for (const [key, amount] of stored)
+        stored.set(key, this.roundToMinorUnit(amount));
     const matches = (rows: Map<string, Money>) => {
       const keys = new Set([...rows.keys(), ...stored.keys()]);
       for (const key of keys) {
@@ -2254,12 +2288,19 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
+    // Neither way gives the tax that was posted, or none was: it reads as it
+    // always did.
+    const byRounding = unrounded && (spreadMatch || oldMatch);
+    if (!byRounding)
+      for (const [key, amount] of asStored) stored.set(key, amount);
     // #181: a return is worked out as its invoice was (taxBaseWay). One that
     // completes it takes what was left of its amounts (getReturnCompletion,
     // #167), which can look like neither way, or the other: asked only where
     // it does, as it reads every return before it.
     const original = await this.returnedInvoice();
-    const its = await original?.taxBaseWay();
+    const its = exactly
+      ? await original?.storedTaxBaseWay(true)
+      : await original?.taxBaseWay();
     if (spreadMatch !== oldMatch) {
       const way = spreadMatch ? 'spread' : 'old';
       if (way === (its ?? 'spread')) return way;
@@ -2305,11 +2346,12 @@ export abstract class Invoice extends Transactional {
       .sub(this.getTotalDiscount().abs())
       .sub(await this.redeemedLoyaltyValue());
     const carved = !spread.carve.discount.add(spread.carve.loyalty).isZero();
-    const told = !oldGrand.eq((this.grandTotal ?? zero).abs())
-      ? 'spread'
-      : carved
-      ? 'old'
-      : undefined;
+    const apart = oldGrand.sub((this.grandTotal ?? zero).abs()).abs();
+    // Half a unit for each figure: the lines, the discount, each tax.
+    const roundings = byRounding
+      ? this.minorUnit.mul(stored.size + 2).div(2)
+      : zero;
+    const told = apart.gt(roundings) ? 'spread' : carved ? 'old' : undefined;
     if (its) {
       if (!told || told === its) return its;
       return (await this.completionContext()) ? its : told;
@@ -3916,24 +3958,22 @@ export abstract class Invoice extends Transactional {
       return null;
     }
 
-    // A legacy invoice submitted before minor-unit rounding (Spike 02) can
-    // hold amounts a new document cannot (its discount is always rounded):
-    // its returns stay as computed.
-    const decimals = this.minorUnitDecimals;
-    if (
-      decimals !== undefined &&
-      ![
-        original.netTotal,
-        original.grandTotal,
-        ...(original.taxes ?? []).map((tax) => tax.amount),
-      ].every((amount) =>
-        isWholeMinorUnits(amount ?? this.fyo.pesa(0), decimals)
-      )
-    ) {
-      return null;
-    }
-
     const earlier = before ?? (await original.getSubmittedReturns(this));
+    // An invoice submitted before minor-unit rounding (Spike 02), or a return
+    // of it, can hold amounts a new document cannot. What is left is taken to
+    // its last fraction then too, so that nothing stays open (issue 133).
+    const decimals = this.minorUnitDecimals;
+    const unrounded =
+      decimals !== undefined &&
+      ![original, ...earlier]
+        .flatMap((doc) => [
+          doc.netTotal,
+          doc.grandTotal,
+          ...(doc.taxes ?? []).map((tax) => tax.amount),
+        ])
+        .every((amount) =>
+          isWholeMinorUnits(amount ?? this.fyo.pesa(0), decimals)
+        );
     // Only quantities first: most returns leave something, and read no more.
     const units = newAllocation(invoiceLinesOf(original));
     for (const ret of earlier) allocateReturnLines(units, returnLinesOf(ret));
@@ -3975,6 +4015,16 @@ export abstract class Invoice extends Transactional {
           );
         }
       });
+      // What one from Frappe Books kept back on purpose, at a lower price,
+      // isn't left to give: this one gives its own goods' price. A posted one
+      // reads as before.
+      if (
+        !this.keepsStoredAmounts &&
+        !wentByMoved.size &&
+        ret.tookLowerPrice(original, allocation.takes) &&
+        !(await postedHere(ret))
+      )
+        return null;
       const changed = await ret.returnTermsDifferences(
         original,
         allocation.takes,
@@ -4145,7 +4195,7 @@ export abstract class Invoice extends Transactional {
     }
 
     let idx = 0;
-    return {
+    const completion: ReturnCompletion = {
       ...(nets ? { stranded, linked: linked! } : {}),
       ...(nets || wentByMoved.size ? { sinceMoved: true } : {}),
       lineAmounts: lineAmounts.map((a) => a.neg()),
@@ -4160,6 +4210,25 @@ export abstract class Invoice extends Transactional {
       discount,
       lineDiscounts,
     };
+    // One that an earlier version posted reads by its own rows, as before.
+    if (unrounded && this.keepsStoredAmounts && !this.isPostedAs(completion))
+      return null;
+    return completion;
+  }
+
+  /** Whether this return has a line at a lower price than its goods' sale. */
+  tookLowerPrice(
+    original: Invoice,
+    takes: { line: number; quantity: number }[][]
+  ): boolean {
+    const zero = this.fyo.pesa(0);
+    return takes.some((sources, j) =>
+      sources.some(({ line }) =>
+        (original.items![line].rate ?? zero)
+          .sub(this.items![j].rate ?? zero)
+          .gt(this.minorUnit)
+      )
+    );
   }
 
   /** Read-only allocation check for a linked note, including posted notes. */
@@ -4510,10 +4579,18 @@ export abstract class Invoice extends Transactional {
       item.itemDiscountAmount = by;
       item.itemDiscountPercent = 0;
     }
-    if (!this.getInvoiceDiscountAmount().abs().eq(rest)) {
+    // The field holds whole minor units only: a fraction goes to a line. Not
+    // twice: `amount` is read-only, so it is worked out again before each pass.
+    const whole = this.roundToMinorUnit(rest);
+    const fraction = whole.sub(rest);
+    if (!fraction.isZero()) {
+      const last = items[items.length - 1];
+      last.amount = last.amount!.sub(fraction);
+    }
+    if (!this.getInvoiceDiscountAmount().abs().eq(whole)) {
       this.setDiscountAmount = true;
       this.discountPercent = 0;
-      this.discountAmount = rest;
+      this.discountAmount = whole;
     }
   }
 

@@ -9,6 +9,7 @@ import {
   GST_F5_BEFORE_INVOICENOW,
   GST_F5_CLAIMABLE,
   GST_F5_ISSUES,
+  GST_F5_MANY,
   GST_F5_NIL,
   GST_F5_OPEN,
   GST_F5_QUARTER,
@@ -116,6 +117,13 @@ export default defineEntry({
       label:
         'A discount after tax, loyalty points, a negative Box 13, an account missing and an issue new to the page',
       render: () => sheet(GST_F5_ISSUES),
+    },
+    {
+      id: 'many-issues',
+      kind: 'long',
+      label:
+        '54 invoices whose base is read anew, and 54 discounts: both folded',
+      render: () => sheet(GST_F5_MANY),
     },
     {
       id: 'sg9a',

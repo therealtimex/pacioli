@@ -43,6 +43,10 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  TAXABLE_AMOUNT_NOTE,
+  TAXABLE_AMOUNT_READ,
+} from 'models/baseModels/Invoice/taxableAmountRead';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -126,7 +130,8 @@ export interface SalesTaxIssue {
     | 'JURISDICTION_MISSING'
     | 'TAX_NOT_FROM_TEMPLATE'
     | 'STATE_UNKNOWN'
-    | 'EXEMPT_CUSTOMER_TAXED';
+    | 'EXEMPT_CUSTOMER_TAXED'
+    | typeof TAXABLE_AMOUNT_READ;
   message: string;
 }
 
@@ -327,6 +332,12 @@ export async function getSalesTaxLiability(
       skipDocumentCache: true,
     })) as Invoice;
     const taxItems = await invoice.getTaxItems();
+    if (await invoice.readsByRounding())
+      issues.push({
+        invoice: record.name,
+        code: TAXABLE_AMOUNT_READ,
+        message: `${record.name}: ${TAXABLE_AMOUNT_NOTE}`,
+      });
 
     // The template rows' shares, by account.
     const shares = new Map<string, Share[]>();

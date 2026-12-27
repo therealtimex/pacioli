@@ -28,6 +28,8 @@ export const GST_ISSUE_CODES = [
   'HSN_MISSING',
   // #52: an export of goods with no shipping bill recorded (table 6A).
   'SHIPPING_BILL_MISSING',
+  // Issue 133: its taxable value was shown lower before.
+  'TAXABLE_AMOUNT_READ',
 ] as const;
 
 export interface GstIssue {

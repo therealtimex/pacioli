@@ -50,6 +50,7 @@ import { PAGE_SIZE } from '../lib/paging';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Notice from '../components/ui/Notice.vue';
+import InvoiceNames from '../components/InvoiceNames.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
@@ -94,6 +95,13 @@ async function csv() {
   ).gstRegister.csv;
 }
 const r = computed(() => reg.data.value);
+/** Issue 133 (Product/UX): more than five are folded, with date and party. */
+const docsOf = (names: string[]) =>
+  names.map((name) => {
+    const row = r.value?.rows.find((x) => x.invoice === name);
+    const { schemaName } = gstDocTo(r.value!.kind, name).params;
+    return { schemaName, name, date: row?.date, party: row?.party };
+  });
 const sales = computed(() => kind.value === 'sales');
 const issueText = (i: { code: string; message: string }) => {
   const k = gstIssueKey(i.code);
@@ -230,8 +238,12 @@ watch([kind, period, india], () => void reg.load());
                 data-test="gst-issue"
                 :data-code="g.code"
               >
-                {{ g.text
-                }}<span v-if="g.invoices.length" class="block"
+                {{ g.text }}
+                <InvoiceNames
+                  v-if="g.invoices.length > 5"
+                  :invoices="docsOf(g.invoices)"
+                />
+                <span v-else-if="g.invoices.length" class="block"
                   ><template v-for="(inv, n) in g.invoices" :key="inv"
                     ><template v-if="n">, </template
                     ><router-link

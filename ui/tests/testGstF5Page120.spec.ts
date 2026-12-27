@@ -52,6 +52,7 @@ import {
   GST_F5_CLAIMABLE,
   GST_F5_FROM_BOOKS,
   GST_F5_ISSUES,
+  GST_F5_MANY,
   GST_F5_NIL,
   GST_F5_OPEN,
   GST_F5_PREVIEW,
@@ -991,6 +992,7 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
       INVOICE_DISCOUNT_GST: `${fill(en()['gstF5.issue.discountAfterTax'], {
         amount: '20.00',
       })} ${en()['gstF5.issue.noBox']}`, // no box: no "adjust them" (S4-2)
+      TAXABLE_AMOUNT_READ: en()['gstF5.issue.taxableRead'],
       INVOICE_LOYALTY_GST: `${fill(en()['gstF5.issue.loyalty'], {
         points: '200 loyalty points',
         value: '20.00',
@@ -1027,6 +1029,46 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     'a tie with no difference: it ties; nothing listed'
   );
   more.unmount();
+
+  // Issue 133 (Product/UX): many of a kind say it once, and are folded.
+  const many = await sheet(GST_F5_MANY);
+  const shape = () => [
+    many.byTest('invoice-name').length,
+    many.byTest('invoice-names-row').length,
+    many.byTest('gst-f5-issue-doc').length,
+    flat(many.one('invoice-names-toggle')),
+    flat(many.one('gst-f5-discounts-toggle')),
+  ];
+  const all = fill(en()['invoiceNames.showAll'], { count: '54' });
+  const hide = en()['invoiceNames.hide'];
+  t.deepEqual(shape(), [5, 0, 5, all, all], 'five of each');
+  t.equal(
+    flat(many.one('gst-f5-issues')).split(en()['gstF5.issue.taxableRead'])
+      .length,
+    2,
+    'its words once, also when folded'
+  );
+  t.ok(
+    flat(many.one('gst-f5-issues-warning')).includes('108'),
+    'the count is of all'
+  );
+  const press = async (id: string) => {
+    (many.one(id)!.props.onClick as () => void)();
+    await settle(2);
+  };
+  await press('invoice-names-toggle');
+  t.deepEqual(shape(), [0, 54, 5, hide, all], 'the first kind shown');
+  t.ok(
+    flat(many.byTest('invoice-names-row')[53]).includes('Tan Bakery (sample)'),
+    'with its party'
+  );
+  await press('gst-f5-discounts-toggle');
+  t.deepEqual(shape(), [0, 54, 54, hide, hide], 'both shown');
+  await press('invoice-names-toggle');
+  await press('gst-f5-discounts-toggle');
+  t.deepEqual(shape(), [5, 0, 5, all, all], 'and folded again');
+  many.unmount();
+
   for (const lang of ['vi', 'pl'] as const) {
     const l = await sheet(GST_F5_ISSUES, lang);
     const loyalty = flat(

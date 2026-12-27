@@ -288,7 +288,8 @@ export const GST_F5_UNREGISTERED: GstF5Return = {
   registered: false,
 };
 
-/** Every other issue the page words: loyalty points, Box 13 negative, an account missing. */
+/** Every other issue the page words: a base read anew, loyalty points, Box 13
+ * negative, an account missing. */
 export const GST_F5_ISSUES: GstF5Return = {
   ...GST_F5_CLAIMABLE,
   boxes: GST_F5_CLAIMABLE.boxes.map((b) =>
@@ -305,6 +306,15 @@ export const GST_F5_ISSUES: GstF5Return = {
       discount: '20.00',
       afterTax: true,
       boxes: [],
+    },
+    {
+      code: 'TAXABLE_AMOUNT_READ',
+      message: 'SINV-2026-0049: its base was shown lower before (sample).',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-2026-0049',
+      date: '2026-06-01',
+      party: 'Tan Bakery (sample)',
+      boxes: [1, 4, 6, 8],
     },
     {
       code: 'INVOICE_LOYALTY_GST',
@@ -334,6 +344,25 @@ export const GST_F5_ISSUES: GstF5Return = {
       message: 'A new issue the page doesn’t know yet (sample).',
     },
   ],
+};
+
+/** Issue 133: 54 sales from Frappe Books, their base read anew, a discount each. */
+export const GST_F5_MANY: GstF5Return = {
+  ...GST_F5_CLAIMABLE,
+  issues: ['TAXABLE_AMOUNT_READ', 'INVOICE_DISCOUNT_GST'].flatMap((code) =>
+    Array.from({ length: 54 }, (_, k) => ({
+      code,
+      message: `${code} (sample)`,
+      schemaName: 'SalesInvoice',
+      name: `SINV-2026-${String(101 + k).padStart(4, '0')}`,
+      date: `2026-04-${String(1 + (k % 28)).padStart(2, '0')}`,
+      party: k % 2 ? 'Tan Bakery (sample)' : 'Harbour Supplies (sample)',
+      ...(code === 'INVOICE_DISCOUNT_GST'
+        ? { discount: `${10 + k}.00`, afterTax: false }
+        : {}),
+      boxes: [1, 4, 6, 8],
+    }))
+  ),
 };
 
 /**

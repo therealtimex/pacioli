@@ -18,7 +18,7 @@
  * - the tie of Boxes 6 and 7 to the books, each difference named (not on
  *   hover only) and linked to its entry, and the settlements left out;
  * - the lines with no GST code, each with its invoice and its way out;
- * - the other issues, in the page's words.
+ * - the other issues, in the page's words; many of a kind are folded.
  * Issue 120 SG9a part 2 (Product/UX on the F5 page ask and the InvoiceNow
  * note): with the state alerts, a line counting the issues under "To look
  * at", its button scrolling to their heading and focusing it (S3-2); then,
@@ -51,7 +51,7 @@
  * closes the page after "To look at": not printed, not in the CSV, not
  * counted with the things to look at.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { amt, dateRange, day } from '../lib/format';
 import { formatAmount } from '../lib/money';
@@ -80,6 +80,7 @@ import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import InvoiceNames from './InvoiceNames.vue';
 import InvoiceNowReadiness from './InvoiceNowReadiness.vue';
 
 const props = defineProps<{
@@ -161,6 +162,28 @@ const boxList = (boxes: unknown) =>
 /** The issues listed here: the uncoded lines have a list of their own. */
 const issues = computed(() =>
   props.ret.issues.filter((i) => !LINE_ISSUES.includes(i.code))
+);
+/**
+ * Issue 133 (Product/UX): the invoices whose base is read anew are one item,
+ * its words once. The discounts have an amount each: more than five of them
+ * are folded after the fifth. The counts above stay those of the view.
+ */
+const FIRST_DISCOUNTS = 5;
+const allDiscounts = ref(false);
+const readAnew = computed(() =>
+  issues.value.filter((i) => i.code === 'TAXABLE_AMOUNT_READ')
+);
+const discounts = computed(() =>
+  issues.value.filter((i) => i.code === 'INVOICE_DISCOUNT_GST')
+);
+const listed = computed(() =>
+  issues.value.filter(
+    (i) =>
+      i.code !== 'TAXABLE_AMOUNT_READ' &&
+      (allDiscounts.value ||
+        i.code !== 'INVOICE_DISCOUNT_GST' ||
+        discounts.value.indexOf(i) < FIRST_DISCOUNTS)
+  )
 );
 /**
  * Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". Issue 120
@@ -785,8 +808,14 @@ function wayOut(l: GstF5UncodedLine): string {
           {{ t('gstF5.issuesTitle') }}
         </h2>
         <ul class="list-disc space-y-2 pl-5 text-sm">
+          <li v-if="readAnew.length" data-code="TAXABLE_AMOUNT_READ">
+            <span class="block" data-test="gst-f5-issue-words">{{
+              t('gstF5.issue.taxableRead')
+            }}</span>
+            <InvoiceNames :invoices="readAnew.map((i) => docOf(i)!)" />
+          </li>
           <li
-            v-for="(i, n) in issues"
+            v-for="(i, n) in listed"
             :key="`${i.code}/${n}`"
             :data-code="i.code"
           >
@@ -814,6 +843,28 @@ function wayOut(l: GstF5UncodedLine): string {
             <span class="block" data-test="gst-f5-issue-words">{{
               issueWords(i)
             }}</span>
+            <button
+              v-if="
+                discounts.length > FIRST_DISCOUNTS &&
+                i ===
+                  discounts[
+                    (allDiscounts ? discounts.length : FIRST_DISCOUNTS) - 1
+                  ]
+              "
+              type="button"
+              class="link"
+              :aria-expanded="allDiscounts"
+              data-test="gst-f5-discounts-toggle"
+              @click="allDiscounts = !allDiscounts"
+            >
+              {{
+                allDiscounts
+                  ? t('invoiceNames.hide')
+                  : t('invoiceNames.showAll', {
+                      count: String(discounts.length),
+                    })
+              }}
+            </button>
           </li>
         </ul>
       </section>

@@ -4381,6 +4381,10 @@ export default language({
     'gstF5.issue.loyalty': 'Wykorzystuje {points} o wartości {value}.',
     'gstF5.issue.loyaltyNoValue': 'Wykorzystuje {points}.',
     'gstF5.issue.loyaltyWhy': 'GST naliczono od pełnych wierszy. Jeśli własne punkty firmy liczą się jako rabat, IRAS oczekiwałby GST od ceny po odjęciu punktów; Pacioli tego nie potwierdził. Poproś księgowego o potwierdzenie, a jeśli tak, o korektę pól.',
+    'invoiceNames.showAll': 'Pokaż wszystkie faktury ({count})',
+    'invoiceNames.hide': 'Ukryj faktury',
+    'gstF5.issue.taxableRead':
+      'Podstawa jest odczytana z GST zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny GST i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj ją z tą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.ledgerDiffers': 'Konta GST nie zgadzają się z GST z faktur. Pola 6 i 7 to obroty tych kont, więc zawierają zapisy wymienione przy uzgodnieniu. Jeśli któryś z nich nie jest GST z tego okresu, księgowy wyłącza go z pola 6 lub 7.',
     'gstF5.issue.box13Negative': 'Pole 13 (przychód) wynosi {value} za ten okres: konta przychodów bardziej zmalały, niż wzrosły, na przykład gdy faktury korygujące przewyższają sprzedaż. IRAS nie przyjmuje ujemnego przychodu: zapytaj księgowego, co wpisać.',
     'gstF5.issue.accountMissing': 'Plan kont nie ma konta {account}, z którego Pacioli czyta pole {box}, więc pole {box} wynosi 0. Jeśli firma księguje ten GST na innym koncie, zapytaj księgowego o pole {box}.',
@@ -14010,6 +14014,8 @@ export default language({
       'nie znamy stanu firmy: podaj jej GSTIN albo adres.',
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
+    'gst.issue.TAXABLE_AMOUNT_READ':
+      'wartość podlegająca opodatkowaniu jest odczytana z podatku zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny podatek i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj jej wartości i podatek przy każdej stawce z tą listą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
     'gst.issue.SHIPPING_BILL_MISSING':
       'eksport towarów nie ma dokumentu wywozu (shipping bill): tabela 6A wymaga kodu portu, numeru i daty.',

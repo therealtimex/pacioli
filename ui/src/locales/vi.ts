@@ -4103,6 +4103,10 @@ export default language({
     'gstF5.issue.loyalty': 'Dùng {points}, trị giá {value}.',
     'gstF5.issue.loyaltyNoValue': 'Dùng {points}.',
     'gstF5.issue.loyaltyWhy': 'GST được tính trên toàn bộ giá trị các dòng. Nếu điểm thưởng của chính doanh nghiệp được coi là chiết khấu, IRAS sẽ tính GST trên giá sau khi trừ điểm; Pacioli chưa xác nhận cách hiểu này. Hãy nhờ kế toán xác nhận, và điều chỉnh các ô nếu đúng như vậy.',
+    'invoiceNames.showAll': 'Hiện tất cả {count} hóa đơn',
+    'invoiceNames.hide': 'Ẩn các hóa đơn',
+    'gstF5.issue.taxableRead':
+      'Giá trị tính thuế được đọc từ số GST mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số GST và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh với tờ khai này và cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.ledgerDiffers': 'Các tài khoản GST không khớp với GST trên hóa đơn. Ô 6 và 7 là số phát sinh của các tài khoản này, nên gồm cả các bút toán nêu ở phần đối chiếu. Nếu bút toán nào không phải GST của kỳ này, kế toán sẽ loại nó khỏi ô 6 hoặc 7.',
     'gstF5.issue.box13Negative': 'Ô 13 (doanh thu) của kỳ này là {value}: các tài khoản doanh thu giảm nhiều hơn tăng, ví dụ khi các hóa đơn điều chỉnh giảm vượt doanh số bán. IRAS không chấp nhận doanh thu âm: hãy hỏi kế toán cần nhập số nào.',
     'gstF5.issue.accountMissing': 'Hệ thống tài khoản không có tài khoản {account}, nơi Pacioli đọc ô {box}, nên ô {box} bằng 0. Nếu công ty hạch toán GST này vào tài khoản khác, hãy hỏi kế toán số liệu cho ô {box}.',
@@ -13166,6 +13170,8 @@ export default language({
       'chưa rõ bang của công ty: hãy khai GSTIN hoặc địa chỉ công ty.',
     'gst.issue.AFTER_TAX_REDUCTION':
       'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
+    'gst.issue.TAXABLE_AMOUNT_READ':
+      'giá trị tính thuế được đọc từ số thuế mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số thuế và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh giá trị tính thuế và số thuế của từng thuế suất với danh sách này, rồi cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.HSN_MISSING': 'có mặt hàng không có mã HSN hoặc SAC.',
     'gst.issue.SHIPPING_BILL_MISSING':
       'hàng hóa xuất khẩu chưa có tờ khai (shipping bill): bảng 6A cần mã cảng, số và ngày.',
