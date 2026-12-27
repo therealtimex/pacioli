@@ -206,11 +206,13 @@ test('a note that has gone stops it too; a rejection never is', async (t) => {
 test('without a mark: a program as before, a page is read again', async (t) => {
   const g = await goods();
   const { id } = await ask(g.doc);
-  t.deepEqual(why(await decide(id, {}, true)), [
-    409,
-    'CONFLICT',
-    'NOTES_NOT_SHOWN',
-  ]);
+  const NOT_SHOWN = [409, 'CONFLICT', 'NOTES_NOT_SHOWN'];
+  const old = await decide(id, {}, true);
+  t.deepEqual(why(old), NOT_SHOWN);
+  const said = String(old.payload.error?.message ?? old.payload.message);
+  t.match(said, /^This page was opened before .* Hãy tải lại trang/);
+  t.notOk(/program|notesShown|Origin/.test(said), 'words for a person');
+  t.match(details(old).forPrograms, /notesShown/, 'and a program’s beside');
   t.equal(await statusOf(id), 'pending');
   await g.sellAgain();
   t.equal((await decide(id)).status, 200, 'a program that sends none');
@@ -228,6 +230,12 @@ test('without a mark: a program as before, a page is read again', async (t) => {
     CHANGED,
     'a Delegate that sends one is held to it'
   );
+  t.deepEqual(
+    why(await decide(other.id, delegate, true)),
+    NOT_SHOWN,
+    'decided for a Delegate on an old page: read again too'
+  );
+  t.equal(await statusOf(other.id), 'pending');
   t.equal((await decide(other.id, delegate)).status, 200, 'or as before');
 
   const bad = await decide(other.id, { notesShown: 'x' });
