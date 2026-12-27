@@ -1,0 +1,53 @@
+/**
+ * Issue 277: the CIT return says above its figures that the books show losses
+ * of earlier years, once, and in the reader's language.
+ */
+import path from 'path';
+import test from 'tape';
+import { CIT_RETURN_PAYABLE } from '../gallery/sample/citReturn';
+import { session } from '../src/lib/session';
+import { mountPage, textOf } from './sfc';
+
+const LOSSES = {
+  code: 'CIT_EARLIER_LOSSES',
+  message: 'for the agent',
+  words: { en: 'Losses (en).', vi: 'Lỗ (vi).', pl: 'Straty (pl).' },
+};
+const mount = (props: Record<string, unknown>) =>
+  mountPage(path.resolve(__dirname, '../src/components/CitReturnSheet.vue'), {
+    props,
+  });
+
+test('277: the losses are said once, with the result', async (t) => {
+  const before = session.lang;
+  const ret = {
+    ...CIT_RETURN_PAYABLE,
+    issues: [...CIT_RETURN_PAYABLE.issues, LOSSES],
+  };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const page = await mount({ ret });
+    const words = textOf(page.root);
+    t.equal(
+      textOf(page.one('cit-return-earlier-losses')!).trim(),
+      LOSSES.words[lang]
+    );
+    t.equal(words.split(LOSSES.words[lang]).length, 2, `${lang}: once`);
+    t.notOk(words.includes(LOSSES.message), 'not the agent’s');
+    t.ok(
+      words.indexOf(LOSSES.words[lang]) < words.indexOf('[A1]'),
+      'above the figures'
+    );
+    page.unmount();
+  }
+  session.lang = before;
+  for (const props of [
+    { ret: CIT_RETURN_PAYABLE },
+    { ret, comparison: true },
+  ]) {
+    const page = await mount(props);
+    t.equal(page.one('cit-return-earlier-losses'), null, 'not here');
+    page.unmount();
+  }
+  t.end();
+});
