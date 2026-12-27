@@ -620,6 +620,51 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
   t.end();
 });
 
+test('a household’s bills with their VAT on 1331 are named on the company’s return', async (t) => {
+  const sample = (await import('../gallery/sample/vatReturn')) as Any;
+  const ret = Object.values(sample).find(
+    (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
+  ) as Any;
+  const of = (name: string, vat: string) => ({
+    invoices: [name],
+    count: 1,
+    net: '1000000',
+    vat,
+  });
+  for (const lang of LANGS) {
+    signedIn({ lang });
+    const words = wordsOf(lang);
+    const { page } = await open('VatReturn.vue', '/vat-return?period=2026-09', {
+      'vat-return': {
+        vatReturn: {
+          ...ret,
+          ownDeclaration: {
+            purchasesIn22: of('PINV-1007', '700000'),
+            purchasesBack: of('PINV-1008', '-200000'),
+            purchasesWithVat: of('PINV-1009', '300000'),
+            message: 'for the agent',
+          },
+        },
+      },
+    });
+    const said = squash(page.text('vat-return-percent-days'));
+    for (const [key, name, vat] of [
+      ['ownPurchasesIn22', 'PINV-1007', '700000'],
+      ['ownPurchasesBack', 'PINV-1008', '200000'],
+      ['ownPurchasesWithVat', 'PINV-1009', '300000'],
+    ]) {
+      for (const part of words[`vatReturn.${key}`].split(/\{\w+\}/))
+        t.ok(said.includes(squash(part)), `${lang} ${key}: ${part}`);
+      t.ok(said.includes(name), name);
+      t.ok(said.replace(/[\s.,]/g, '').includes(vat), 'its VAT');
+    }
+    t.notOk(/[-−]200/.test(said), 'what went back is said without a sign');
+    t.notOk(/[{}]/.test(said), 'every value is filled in');
+    page.unmount();
+  }
+  t.end();
+});
+
 test('issue 287: the purchase list says which VAT is in the cost', async (t) => {
   const row = (invoice: string, vatInCost?: boolean) => ({
     invoice,

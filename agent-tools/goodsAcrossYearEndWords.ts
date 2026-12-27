@@ -16,7 +16,10 @@ type Said =
   | 'notShipped'
   | 'notShippedOver'
   | 'notShippedYet'
-  | 'sameAsShipped';
+  | 'sameAsShipped'
+  | 'moreShipped'
+  | 'moreInvoiced'
+  | 'moreDiffer';
 
 export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
   invoicedLater: {
@@ -70,5 +73,20 @@ export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
     en: 'For {same} of these, there is a shipment without an invoice that has the same customer and the same goods; the list names it beside each. If it is the same sale, make no second invoice and no second shipment.',
     vi: 'Với {same} hóa đơn trong số này, có phiếu xuất kho chưa có hóa đơn của cùng khách hàng và cùng loại hàng; danh sách ghi số phiếu đó bên cạnh từng hóa đơn. Nếu là cùng một lần bán, đừng lập thêm hóa đơn hay phiếu xuất kho.',
     pl: 'Dla {same} z nich jest wydanie bez faktury, z tym samym klientem i tym samym towarem; lista podaje je przy każdej. Jeśli to ta sama sprzedaż, nie wystawiaj drugiej faktury ani drugiego wydania.',
+  },
+  moreShipped: {
+    en: '{item}, {customer}: {shipped} left, {invoiced} are on invoices without a shipment. So even if it is the same sale, at least {rest} have no invoice on this list. Look for it first. If it was a sale and there is none, have only those {rest} invoiced.',
+    vi: '{item}, {customer}: đã xuất {shipped}, có {invoiced} nằm trên hóa đơn chưa có phiếu xuất kho. Vì vậy, dù là cùng một lần bán, ít nhất {rest} chưa có hóa đơn trong danh sách này. Trước hết hãy tìm hóa đơn đó. Nếu là hàng bán mà chưa có, chỉ lập hóa đơn cho {rest} này.',
+    pl: '{item}, {customer}: wydano {shipped}, a {invoiced} jest na fakturach bez wydania. Nawet jeśli to ta sama sprzedaż, co najmniej {rest} nie ma faktury na tej liście. Najpierw jej poszukaj. Jeśli to była sprzedaż, a faktury nie ma, zleć zafakturowanie tylko tych {rest}.',
+  },
+  moreInvoiced: {
+    en: '{item}, {customer}: {invoiced} are invoiced, {shipped} are on shipments without an invoice. So even if it is the same sale, at least {rest} have no shipment on this list. Look for it first. If they have left, enter a shipment for only those {rest}, with the day they left. If they haven’t, leave it.',
+    vi: '{item}, {customer}: đã lập hóa đơn {invoiced}, có {shipped} nằm trên phiếu xuất kho chưa có hóa đơn. Vì vậy, dù là cùng một lần bán, ít nhất {rest} chưa có phiếu xuất kho trong danh sách này. Trước hết hãy tìm phiếu đó. Nếu hàng đã rời kho, chỉ lập phiếu cho {rest} này, với đúng ngày hàng rời kho. Nếu chưa, hãy để nguyên.',
+    pl: '{item}, {customer}: zafakturowano {invoiced}, a {shipped} jest na wydaniach bez faktury. Nawet jeśli to ta sama sprzedaż, co najmniej {rest} nie ma wydania na tej liście. Najpierw go poszukaj. Jeśli towar wyszedł, wprowadź wydanie tylko na te {rest}, z dniem, w którym wyszedł. Jeśli nie, zostaw to.',
+  },
+  moreDiffer: {
+    en: "The quantities of other goods don't match either: {more}. Compare them before you decide.",
+    vi: 'Còn mặt hàng khác có số lượng không khớp: {more}. Hãy so sánh trước khi quyết định.',
+    pl: 'Ilości różnią się też przy innych towarach: {more}. Porównaj je, zanim zdecydujesz.',
   },
 };

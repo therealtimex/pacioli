@@ -294,6 +294,12 @@ test('310 answers: what can’t be tied is kept, never refused', async (t) => {
       'and not told back'
     );
   }
+  const { answers } = await view();
+  t.equal(
+    answers.find((a: Any) => a.text.startsWith('Dòng  một')).why,
+    'noNumber',
+    'the page: messages went to Lan, so not "none yet"'
+  );
   const [two] = await rows('AskMessage', { name: 'message-2' });
   t.equal(two.outcome, 'failed', 'an answer doesn’t change that');
   t.end();

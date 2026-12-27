@@ -283,4 +283,29 @@ test('what the books cannot answer stays in', async (t) => {
   settings.countryCode = countryCode;
 });
 
+test('the text of a group that is left out says so, and why', async (t) => {
+  const { fyo } = await make('tt133');
+  const whys = (await read(fyo)).leftOut as { group: string }[];
+  const [group] = VIETNAM;
+  const us = whys.find((g) => g.group === 'United States');
+  const whole = await read(fyo, { group: 'United States' });
+  t.deepEqual(whole.leftOut, [us], 'by its name');
+  t.ok(whole.groups[0].limits.length > 0, 'with the text');
+  t.match(whole.say, /`leftOut`/);
+  const { number } = whole.groups[0].limits[0];
+  const both = await read(fyo, { group, numbers: [number] });
+  t.deepEqual(names(both.groups).sort(), [group, 'United States'].sort());
+  t.deepEqual(both.leftOut, [us], 'by number: that one only');
+  t.doesNotMatch(whole.say, /applies from the first one/);
+  for (const name of NOT_USED) {
+    const { say, leftOut } = await read(fyo, { group: name });
+    t.deepEqual(names(leftOut), [name]);
+    t.match(say, /applies from the first one: tell the Human/, name);
+    t.doesNotMatch(say, /on this company's list/, 'not as another country’s');
+  }
+  const own = await read(fyo, { group });
+  t.notOk('leftOut' in own, 'nothing of that for its own country');
+  t.doesNotMatch(own.say, /leftOut/);
+});
+
 test('close', closeAll);

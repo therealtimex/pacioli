@@ -14,9 +14,14 @@ import { ModelNameEnum } from 'models/types';
 import type { QueryFilter } from 'utils/db/types';
 import { contentMatches, documentContentOf, onlyCostMoved } from './approvals';
 import { canonical } from './store';
-import type { StaleCause, StaleDates, StaleExemption } from './viewTypes';
+import type {
+  StaleCause,
+  StaleCustomer,
+  StaleDates,
+  StaleExemption,
+} from './viewTypes';
 
-export type { StaleCause, StaleDates, StaleExemption };
+export type { StaleCause, StaleCustomer, StaleDates, StaleExemption };
 
 type Content = Record<string, unknown>;
 
@@ -40,6 +45,10 @@ const WORDS: Record<StaleCause, string> = {
     "The certificate of the customer's sales tax exemption changed after the request, from {signed} to {now}. Nothing else changed",
   EXEMPTION_REMOVED:
     "At the request the sale counted as exempt from sales tax ({signed}), and it doesn't any more. Nothing else changed",
+  CUSTOMER_EXEMPTION_CHANGED:
+    "The sale still has {sale}, but {customer}'s sales tax exemption has changed, from {before} to {now}",
+  EXEMPTION_ASKED_AGAIN:
+    "It was asked for again, as {askedAgain}, after {customer}'s sales tax exemption had changed. Only the newer request counts",
   ACCOUNT_RATE_MOVED:
     "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
   RETURN_COST_NEW:
@@ -50,16 +59,35 @@ const WORDS: Record<StaleCause, string> = {
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
   ". It doesn't cover the date printed on the invoice ({now}) either";
+/** In one go, as a name can hold braces. */
+const fillWords = (words: string, by: Record<string, string>) =>
+  words.replace(/\{(\w+)\}/g, (all, k: string) => by[k] ?? all);
 const isNumberCause = (cause: StaleCause) =>
   cause === 'ASKED_BEFORE_NUMBERS' || cause === 'NUMBERS_NOT_COVERED';
 const certificateWords = (e: StaleExemption['now'] | undefined) =>
   e?.certificate || 'no certificate recorded';
+/** A mark, in a sentence of its own words. */
+export const markWords = (e: StaleCustomer['before']) =>
+  e
+    ? e.certificate
+      ? `“${e.certificate}”`
+      : 'exempt with no certificate recorded'
+    : 'not exempt';
 /** One to three sentences, without the last full stop. */
 export const staleCauseWords = (
   cause: StaleCause,
   dates?: StaleDates,
-  exemption?: StaleExemption
+  exemption?: StaleExemption,
+  customer?: StaleCustomer
 ) => {
+  if (customer)
+    return fillWords(WORDS[cause], {
+      customer: customer.customer,
+      before: markWords(customer.before),
+      now: markWords(customer.now),
+      sale: markWords(customer.sale),
+      askedAgain: customer.newerRequest ?? '',
+    });
   const [signed, now] = exemption
     ? [certificateWords(exemption.signed), certificateWords(exemption.now)]
     : [dates?.signed ?? '', dates?.now ?? ''];
@@ -72,10 +100,11 @@ export interface StaleWhy {
   cause: StaleCause;
   dates?: StaleDates;
   exemption?: StaleExemption;
+  customer?: StaleCustomer;
 }
 /** As `staleCauseWords`. */
 export const whyWords = (why: StaleWhy) =>
-  staleCauseWords(why.cause, why.dates, why.exemption);
+  staleCauseWords(why.cause, why.dates, why.exemption, why.customer);
 
 /** For an answer or a page: both only when there is a cause. */
 export const whyFields = (
@@ -84,12 +113,14 @@ export const whyFields = (
   staleCause?: StaleCause;
   staleDates?: StaleDates;
   staleExemption?: StaleExemption;
+  staleCustomer?: StaleCustomer;
 } =>
   why
     ? {
         staleCause: why.cause,
         ...(why.dates ? { staleDates: why.dates } : {}),
         ...(why.exemption ? { staleExemption: why.exemption } : {}),
+        ...(why.customer ? { staleCustomer: why.customer } : {}),
       }
     : {};
 

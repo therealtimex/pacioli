@@ -741,7 +741,9 @@ function stillWhy(rejection: Decision, now: Decision): string {
   return same === null
     ? "Pacioli can't tell whether it was corrected since"
     : same
-    ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
+    ? canonicalJSON(exemptOf(rejection)) === canonicalJSON(exemptOf(now))
+      ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
+      : "only the sale's exemption from sales tax has changed since"
     : `it is still of ${sameAs(now)}, less than ${ALIKE_DAYS} days later`;
 }
 

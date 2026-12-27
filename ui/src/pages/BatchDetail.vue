@@ -23,6 +23,7 @@ import {
   hasWriteOff,
   documentSummary,
   isHeldByRules,
+  allPosted,
   postingNotice,
   itemWarning,
   journalParty,
@@ -116,6 +117,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
+import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
@@ -463,7 +465,7 @@ async function faReread(): Promise<boolean> {
     .catch(() => {
       // Not read: every unposted journal entry couldn't be checked.
       const names = (shown.items ?? [])
-        .filter((i) => i.schemaName === 'JournalEntry' && !i.posted)
+        .filter((i) => i.schemaName === 'JournalEntry' && !i.posted && !i.postedElsewhere)
         .map((i) => i.name);
       return {
         fixedAssetWarningsIn: undefined,
@@ -816,12 +818,13 @@ async function checkPosting() {
   checking.value = true;
   try {
     const fresh = (await api.getBatchItems(token(), props.id)).batch;
-    const posted = new Map((fresh.items ?? []).map((i) => [i.position, i.posted]));
+    const now = new Map((fresh.items ?? []).map((i) => [i.position, i]));
     batch.value = {
       ...batch.value,
       status: fresh.status,
       effectiveStatus: fresh.effectiveStatus,
       posted: fresh.posted,
+      postedElsewhere: fresh.postedElsewhere,
       decision: fresh.decision,
       lapsed: fresh.lapsed,
       submitRefusals: fresh.submitRefusals,
@@ -830,7 +833,9 @@ async function checkPosting() {
       cantPost: fresh.cantPost,
       items: batch.value.items?.map((i) => ({
         ...i,
-        posted: posted.get(i.position) ?? i.posted,
+        posted: now.get(i.position)?.posted ?? i.posted,
+        postedElsewhere:
+          now.get(i.position)?.postedElsewhere ?? i.postedElsewhere,
       })),
     };
   } catch (err) {
@@ -1283,10 +1288,20 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   {{ tn('count.document', batch.documents) }} ({{ kinds }}) ·
                   {{
                     t('batch.posted', {
-                      posted: batch.posted,
+                      posted: allPosted(batch),
                       documents: batch.documents,
                     })
                   }}
+                  <span
+                    v-if="batch.postedElsewhere"
+                    class="block text-text-muted"
+                    data-test="batch-posted-elsewhere"
+                    >{{
+                      t('batch.postedElsewhere', {
+                        count: batch.postedElsewhere,
+                      })
+                    }}</span
+                  >
                   <span
                     v-if="claimsWithout"
                     class="block text-status-warn-fg"
@@ -1415,6 +1430,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           <ContractorVatNotice
             v-if="batch.contractorVats?.length"
             :notes="batch.contractorVats"
+          />
+          <!-- Issue 407: a customer's sales tax exemption is another now. -->
+          <ExemptionMovedNotice
+            v-if="batch.exemptionsMoved?.length"
+            :notes="batch.exemptionsMoved"
           />
           <!-- Issue 405: its goods may be invoiced or shipped already. -->
           <MaybeTwiceNotice
@@ -1736,6 +1756,19 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                     >{{ t('batch.col.posted') }}
                     {{ when(item.posted.at) }}</span
                   >
+                  <!-- Issue 407: asked for again by itself. -->
+                  <router-link
+                    v-else-if="item.postedElsewhere"
+                    class="link text-xs"
+                    :to="{
+                      name: 'detail',
+                      params: { id: item.postedElsewhere.by },
+                    }"
+                    data-test="item-posted-elsewhere"
+                    >{{
+                      t('batch.postedUnder', { id: item.postedElsewhere.by })
+                    }}</router-link
+                  >
                   <Button
                     variant="link"
                     size="sm"
@@ -1858,7 +1891,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   :state="
                     foreignLinesState(
                       batch.effectiveStatus ?? batch.status,
-                      Boolean(item.posted),
+                      Boolean(item.posted || item.postedElsewhere),
                       Boolean(batch.cantPost?.length)
                     )
                   "
@@ -2100,7 +2133,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :decision="batch.decision"
               :action="batch.action"
               batch
-              :posted="batch.posted"
+              :posted="allPosted(batch)"
               :documents="batch.documents - (batch.leftOut?.count ?? 0)"
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
@@ -2164,6 +2197,18 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 :text="partsAbove(p, t)"
               />
             </template>
+            <!-- Issue 407: as issue 258's. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.exemptionsMoved?.length
+              "
+              :title="t('exemptionMoved.title')"
+              :text="t('exemptionMoved.above')"
+              target="exemption-moved-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="
@@ -2361,6 +2406,9 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :rejected-by-person="!!batch.needsPerson"
+              :exemption-moved="
+                !!batch.exemptionsMoved?.some((n) => n.needsPerson)
+              "
               :by-rules="!!batch.rulesApply?.length"
               :rules-reason="
                 rulesReason(batch, session.credential, {

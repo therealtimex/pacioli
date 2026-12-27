@@ -215,3 +215,82 @@ test('the note says what it was and is, in en, vi and pl', async (t) => {
   }
   session.lang = was;
 });
+
+test('the customer’s own exemption: why a request stops, in en, vi and pl', async (t) => {
+  const was = session.lang;
+  const EX1 = { certificate: 'EX-1' };
+  const of = (now: Exemption, newerRequest?: string) => ({
+    customer: 'Example Buyer',
+    before: EX1,
+    now,
+    sale: EX1,
+    ...(newerRequest ? { newerRequest } : {}),
+  });
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const [cause, customer, says] of [
+      [
+        'CUSTOMER_EXEMPTION_CHANGED',
+        of(null),
+        ['Example Buyer', 'EX-1', translate(lang, 'taxExempt.notExempt')],
+      ],
+      [
+        'CUSTOMER_EXEMPTION_CHANGED',
+        of({ certificate: 'EX-2' }),
+        ['Example Buyer', 'EX-1', 'EX-2'],
+      ],
+      ['EXEMPTION_ASKED_AGAIN', of(null, 'APR-0002'), ['APR-0002']],
+    ] as [string, Record<string, unknown>, string[]][])
+      for (const props of [
+        { cause, customer },
+        {
+          items: [{ schemaName: 'SalesInvoice', name: 'S-1', cause, customer }],
+        },
+      ]) {
+        const text = await html('StaleCauseNote.vue', props);
+        t.ok(
+          says.every((s) => text.includes(s)),
+          `${lang} ${cause}: ${text.trim()}`
+        );
+        t.notOk(
+          /[{}]|staleCause\.|taxExempt\./.test(text),
+          'nothing left open'
+        );
+      }
+  }
+  session.lang = was;
+});
+
+test('the notice: one sale, and a batch’s, each named', async (t) => {
+  const was = session.lang;
+  const words = {
+    en: 'Said in English.',
+    vi: 'Nói bằng tiếng Việt.',
+    pl: 'Po polsku.',
+  };
+  const note = { kind: 'removed', needsPerson: true, words };
+  for (const lang of LANGS) {
+    session.lang = lang;
+    const one = await html('ExemptionMovedNotice.vue', { notes: [note] });
+    const todo = translate(lang, 'exemptionMoved.batch');
+    t.ok(one.includes(words[lang as 'en']), `${lang}: its words`);
+    t.ok(one.includes(translate(lang, 'exemptionMoved.title')), 'the title');
+    t.notOk(one.includes(todo), 'nothing about a batch');
+    const two = await html('ExemptionMovedNotice.vue', {
+      notes: ['SINV-1021', 'SINV-1024'].map((name) => ({
+        ...note,
+        schemaName: 'SalesInvoice',
+        name,
+      })),
+    });
+    t.ok(two.includes(todo), `${lang}: what to do with the batch`);
+    t.ok(two.includes('SINV-1021') && two.includes('SINV-1024'), two);
+    for (const key of ['above', 'personOnly'])
+      t.notEqual(
+        translate(lang, `exemptionMoved.${key}`),
+        `exemptionMoved.${key}`,
+        `${lang}: ${key}`
+      );
+  }
+  session.lang = was;
+});

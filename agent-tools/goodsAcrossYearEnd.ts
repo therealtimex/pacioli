@@ -63,7 +63,7 @@ export const OF_GOODS = [
 ];
 /** And of an invoice. */
 const INVOICE = ['account', 'discountAccount'];
-const LINE = ['parent', 'item', 'orderItem', 'quantity'];
+const LINE = ['parent', 'item', 'orderItem', 'quantity', 'unit'];
 const EPS = 1e-6;
 const LAST_DAY = '9999-12-31';
 /** How many documents of the other list one document names. */
@@ -86,6 +86,8 @@ interface Unit {
   doc: string;
   day: string;
   item: string;
+  /** The quantity's: the item's own when the document was made. */
+  unit: string;
   order: string;
   quantity: number;
 }
@@ -214,6 +216,7 @@ const unitsOf = (side: Side, keep: (item: string) => boolean): Unit[] =>
       doc: text(l.parent),
       day: dayOf(side.docs.get(text(l.parent))!),
       item: text(l.item),
+      unit: text(l.unit),
       order: text(l.orderItem),
       quantity: Number(l.quantity ?? 0),
     }))
@@ -736,6 +739,49 @@ export async function goodsAcrossYearEnd(
     );
   };
 
+  /**
+   * Where the quantities of such goods differ. By customer and item, not by
+   * pair, so that nothing is counted twice; on the list that has more. An
+   * item counted in two units has no sum.
+   */
+  const differing = (kind: 'notInvoiced' | 'notShipped') => {
+    const units = (ms: Match[] = []) => ms.reduce((n, m) => n + m.quantity, 0);
+    return [...lone[kind].entries()].flatMap(([key, ms]) => {
+      const others =
+        lone[kind === 'notInvoiced' ? 'notShipped' : 'notInvoiced'];
+      const its = units(ms);
+      const theirs = units(others.get(key));
+      const measures = new Set(
+        [...ms, ...(others.get(key) ?? [])].map((m) => (m.move ?? m.bill)!.unit)
+      );
+      if (!theirs || its - theirs <= EPS || measures.size > 1) return [];
+      const [customer, item] = key.split('\n');
+      return [{ customer, item, its, theirs, rest: its - theirs }];
+    });
+  };
+  const differWords = (kind: 'notInvoiced' | 'notShipped') => {
+    const all = differing(kind);
+    const isShipped = kind === 'notInvoiced';
+    const no = (n: number): HouseholdWords => {
+      const en = String(Number(n.toFixed(6)));
+      return { en, vi: en.replace('.', ','), pl: en.replace('.', ',') };
+    };
+    return [
+      ...all.slice(0, SAME).map((d) =>
+        fillReturnWords(isShipped ? W.moreShipped : W.moreInvoiced, {
+          item: d.item,
+          customer: d.customer,
+          shipped: no(isShipped ? d.its : d.theirs),
+          invoiced: no(isShipped ? d.theirs : d.its),
+          rest: no(d.rest),
+        })
+      ),
+      ...(all.length > SAME
+        ? [fillReturnWords(W.moreDiffer, { more: no(all.length - SAME) })]
+        : []),
+    ];
+  };
+
   const listOf = (kind: Kind): GoodsAcross | undefined => {
     const its = found.get(kind);
     if (!its) return undefined;
@@ -805,23 +851,26 @@ export async function goodsAcrossYearEnd(
       same: String(maybe),
     };
     // Each part a paragraph on the page: what was found, what to do.
-    const say = (parts: HouseholdWords[]) =>
-      paragraphs(parts.map((w) => fillReturnWords(w, vars)));
+    const said = (parts: HouseholdWords[]) =>
+      parts.map((w) => fillReturnWords(w, vars));
     return {
       count: documents.length,
       ...(kind === 'notShipped' ? {} : { cost: moneyToString(cost) }),
       ...(kind === 'notInvoiced' ? {} : { revenue: moneyToString(revenue) }),
       documents: shown,
-      words: say(
+      words: paragraphs(
         kind === 'notInvoiced' || kind === 'notShipped'
           ? [
-              W[kind],
+              ...said([W[kind]]),
               ...(maybe
-                ? [kind === 'notInvoiced' ? W.sameAsInvoiced : W.sameAsShipped]
+                ? said([
+                    kind === 'notInvoiced' ? W.sameAsInvoiced : W.sameAsShipped,
+                  ])
                 : []),
-              W[`${kind}${isOver ? 'Over' : 'Yet'}`],
+              ...differWords(kind),
+              ...said([W[`${kind}${isOver ? 'Over' : 'Yet'}`]]),
             ]
-          : [W[kind]]
+          : said([W[kind]])
       ),
     };
   };

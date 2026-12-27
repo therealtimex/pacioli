@@ -140,6 +140,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
+import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
@@ -922,6 +923,7 @@ const ratesAbove = computed(
               :cause="approval.staleCause"
               :dates="approval.staleDates"
               :exemption="approval.staleExemption"
+              :customer="approval.staleCustomer"
             />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
@@ -1292,6 +1294,11 @@ const ratesAbove = computed(
               v-if="approval.contractorVat"
               :notes="[approval.contractorVat]"
             />
+            <!-- Issue 407: its customer's sales tax exemption is another now. -->
+            <ExemptionMovedNotice
+              v-if="approval.exemptionMoved"
+              :notes="[approval.exemptionMoved]"
+            />
             <!-- Issue 405: its goods may be invoiced or shipped already. -->
             <MaybeTwiceNotice
               v-if="approval.maybeTwice"
@@ -1632,6 +1639,13 @@ const ratesAbove = computed(
               :text="ratesAbove.text"
               :target="ratesAbove.target"
             />
+            <!-- Issue 407: as issue 258's. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.exemptionMoved"
+              :title="t('exemptionMoved.title')"
+              :text="t('exemptionMoved.above')"
+              target="exemption-moved-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.maybeTwice"
@@ -1780,6 +1794,7 @@ const ratesAbove = computed(
               :cancel="approval.action === 'cancel'"
               :person-only="approval.schemaName === 'Budget'"
               :rejected-by-person="!!approval.needsPerson"
+              :exemption-moved="!!approval.exemptionMoved?.needsPerson"
               :by-rules="!!approval.rulesApply?.length"
               :rules-reason="
                 rulesReason(approval, session.credential, {

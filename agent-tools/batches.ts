@@ -29,6 +29,7 @@ import { openingBeside } from './openings';
 import type {
   BilledAgainView,
   BilledTwiceView,
+  ExemptionMovedView,
   MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
@@ -89,6 +90,7 @@ import {
   directionCorrected,
   directionCorrectedSentence,
   alreadyDecided,
+  AGENT_APPROVAL,
   listApprovalRecords,
   distributionSplitNote,
   distributionStaleView,
@@ -317,6 +319,14 @@ import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { maybeTwiceNote } from './maybeTwice';
+import {
+  AskedFor,
+  assertExemptionSeen,
+  exemptionMovedNote,
+  exemptionStop,
+  exemptionStops,
+  noteExemptions,
+} from './exemptionMoved';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -341,15 +351,13 @@ import {
   StaleCause,
   staleCauseWords,
   StaleDates,
+  StaleCustomer,
   StaleExemption,
   StaleWhy,
   whyFields,
   whyStale,
 } from './staleCause';
-import {
-  credentialNameOf,
-  credentialRecordOf,
-} from './personCredential';
+import { credentialNameOf, credentialRecordOf } from './personCredential';
 import {
   NO_PASSKEY_COLUMNS,
   PasskeyColumns,
@@ -1845,6 +1853,9 @@ export async function requestBatchApproval(
     const batch = await getBatch(fyo, args.resumeId);
     if (batch && batch.batchHash === batchHash && sameOrigin(batch)) {
       await assertApprovable(judged);
+      // Issue 407: once it is decided, today's marks aren't what was seen.
+      if (batch.status === 'pending')
+        await noteExemptions(fyo, batch.id, planned);
       await writeMissingItems(fyo, batch.id, planned, rules ? judged : null);
       return {
         batch,
@@ -1899,6 +1910,13 @@ export async function requestBatchApproval(
       };
     return taken.length > 0;
   };
+  // Issue 407: nor one asked for with another exemption of a customer.
+  const remarked = new Set<string>();
+  const isRemarked = async (b: BatchRecord) => {
+    const asked = askedIn(b, await getBatchItems(fyo, b.id));
+    if ((await exemptionStops(fyo, asked, true)).size) remarked.add(b.id);
+    return remarked.has(b.id);
+  };
   for (const status of ['pending', 'approved'] as const) {
     let same: BatchRecord | undefined;
     for (const b of await listBatches(fyo, { status }))
@@ -1910,6 +1928,7 @@ export async function requestBatchApproval(
         !(await lapsedBatch(b)) &&
         !(await refusedByRules(b)) &&
         !(await takenBack(b)) &&
+        !(await isRemarked(b)) &&
         // Issue 199: nor a till session's that posting refuses until a
         // second approver approves: it is asked for again.
         !(
@@ -1960,21 +1979,27 @@ export async function requestBatchApproval(
   // The call records the batch before its items, so a retry of an
   // interrupted request completes this batch instead of starting another.
   await args.onCreate?.(id);
+  // Before the items: a batch that has them all has its note.
+  await noteExemptions(fyo, id, planned);
   await writeMissingItems(fyo, id, planned, rules ? judged : null);
   // #95 r94 (agent-dev's reading S4-1, lead): the agent asked again for
   // the same drafts after the owner changed whom it drafts for. The newer
   // batch stands, as a single approval's newer request does; the older
   // pending one is superseded, so deciding it is refused (SUPERSEDED,
   // "decide <newer> instead") and the inbox lists one.
-  if (!draftedBy && !till) {
+  // Issue 407: and one that asked with another exemption of a customer.
+  if ((!draftedBy && !till) || remarked.size) {
     for (const b of await listBatches(fyo, { status: 'pending' }))
       if (
         b.id !== id &&
         b.batchHash === batchHash &&
-        !b.draftedBy &&
-        !b.till &&
         !b.supersededBy &&
-        (b.draftedFor ?? null) !== draftedFor
+        (remarked.has(b.id) ||
+          (!draftedBy &&
+            !till &&
+            !b.draftedBy &&
+            !b.till &&
+            (b.draftedFor ?? null) !== draftedFor))
       ) {
         await fyo.db.update(AGENT_APPROVAL_BATCH, {
           name: b.id,
@@ -2305,6 +2330,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & MaybeTwiceView)[] = [];
+  // Issue 407: as the single approval's exemptionMoved.
+  const exemptionsMoved: ({
+    schemaName: string;
+    name: string;
+  } & ExemptionMovedView)[] = [];
   // Issue 258: as the single approval's billedTwice.
   const billedTwices: ({
     schemaName: string;
@@ -2396,6 +2426,10 @@ export async function describeBatch(
       if (twice) billedTwices.push({ schemaName, name, ...twice });
       const maybe = await maybeTwiceNote(doc);
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
+      // It says how to decide, so not once that is done.
+      const mark =
+        batch.status === 'pending' ? await exemptionMovedNote(doc) : null;
+      if (mark) exemptionsMoved.push({ schemaName, name, ...mark });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });
       const ofGoods = await fctGoodsNote(doc, true);
@@ -2486,6 +2520,21 @@ export async function describeBatch(
     }
   }
 
+  // Issue 407: nor is one whose customer's own exemption changed since.
+  if (stale)
+    for (const i of await stoppedFor(fyo, batch, items))
+      if (!stale.some((n) => draftKey(n) === draftKey(i)))
+        stale.push({
+          schemaName: i.schemaName,
+          name: i.name,
+          status: 'changed',
+        });
+
+  // Issue 407: approved again by itself and posted so: done, and no stop.
+  const elsewhere = await postedElsewhere(fyo, batch, items);
+  if (stale && elsewhere.size)
+    stale = stale.filter((n) => !elsewhere.has(draftKey(n)));
+
   // Issue 354: its entries in another currency posting would refuse now, and
   // why a document is no longer what the batch covers, where that is known.
   // The list asks why only for a batch that has such a document.
@@ -2493,11 +2542,11 @@ export async function describeBatch(
   const why =
     (isPage || stale?.some((n) => n.status === 'changed')) &&
     (batch.status === 'pending' || batch.status === 'approved')
-      ? await refusedOrMoved(fyo, items, seen)
+      ? await refusedOrMoved(fyo, batch, items, seen)
       : null;
   const entriesRefused =
     (isPage && why?.refused) || new Map<string, EntryRefusal>();
-  const causes = why?.causes ?? [];
+  const causes = (why?.causes ?? []).filter((c) => !elsewhere.has(draftKey(c)));
   if (stale && why?.untouched.size)
     stale = stale.map((n) =>
       n.status === 'changed' && why.untouched.has(draftKey(n))
@@ -2521,15 +2570,22 @@ export async function describeBatch(
   const events = await eventsView(
     fyo,
     batch.id,
-    posted < items.length
-      ? await lapseNow(fyo, batch, items.find((i) => !i.consumedAt))
+    posted + elsewhere.size < items.length
+      ? await lapseNow(
+          fyo,
+          batch,
+          items.find((i) => !i.consumedAt && !elsewhere.has(draftKey(i)))
+        )
       : null
   );
   let effectiveStatus: string = batch.status;
   if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
     effectiveStatus = 'superseded';
-  else if (batch.status === 'approved' && posted === items.length)
+  else if (
+    batch.status === 'approved' &&
+    posted + elsewhere.size === items.length
+  )
     effectiveStatus = 'posted';
   else if (events.lapsed) effectiveStatus = 'lapsed';
   else if (batch.status === 'approved' && posted > 0)
@@ -2763,6 +2819,8 @@ export async function describeBatch(
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
+    ...(exemptionsMoved.length ? { exemptionsMoved } : {}),
+    ...(elsewhere.size ? { postedElsewhere: elsewhere.size } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
     ...(fctGoods.length ? { fctGoods } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
@@ -2819,6 +2877,9 @@ export async function describeBatch(
                   )),
               contentHash: i.contentHash,
               ...(wontPost?.has(i.id) ? { wontPost: true as const } : {}),
+              ...(elsewhere.has(draftKey(i))
+                ? { postedElsewhere: elsewhere.get(draftKey(i))! }
+                : {}),
               posted: i.consumedAt
                 ? {
                     at: i.consumedAt,
@@ -3126,9 +3187,7 @@ export async function requestTillSessionBatch(
     // nothing, so it is requested again, as a stale one is. Issue 199: and
     // one posting refuses until a second approver approves. Issue 359: and
     // one that doesn't meet the approval rules as they are now.
-    if (
-      !needsNewRequest(shown)
-    ) {
+    if (!needsNewRequest(shown)) {
       throw new AgentToolError(
         'CONFLICT',
         `Till session ${args.session} is ${state}: its batch ${prevBatch.id} is approved and current; post it (${postedCount} of ${prevItems.length} posted) rather than requesting again. Nothing was requested.`,
@@ -3436,6 +3495,7 @@ type NotCurrentItem = {
   staleCause?: StaleCause;
   staleDates?: StaleDates;
   staleExemption?: StaleExemption;
+  staleCustomer?: StaleCustomer;
 };
 
 /**
@@ -4134,8 +4194,91 @@ const cantPostOf = (
  * `untouched` (draftKey), though its state counts the refused one. Reads only the documents either can be
  * about, and up to such an entry takes those that `itemState` has loaded.
  */
+/**
+ * The documents of an approved batch that were posted under another request,
+ * by draftKey: its id. `submit_batch` goes past them. One cancelled since stops
+ * it, and one without a used approval is this batch's own, from a call that was
+ * broken off: neither is in here. Read live.
+ */
+async function postedElsewhere(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[]
+): Promise<Map<string, { by: string }>> {
+  const out = new Map<string, { by: string }>();
+  if (batch.status !== 'approved') return out;
+  const open = items.filter((i) => !i.consumedAt);
+  for (const schemaName of new Set(open.map((i) => i.schemaName))) {
+    if (!fyo.getField(schemaName, 'submitted')) continue;
+    const names = open
+      .filter((i) => i.schemaName === schemaName)
+      .map((i) => i.name);
+    for (let n = 0; n < names.length; n += 500) {
+      const posted = (
+        (await fyo.db.getAllRaw(schemaName, {
+          fields: ['name'],
+          filters: {
+            name: ['in', names.slice(n, n + 500)],
+            submitted: true,
+            cancelled: false,
+          },
+        })) as { name: string }[]
+      ).map((r) => r.name);
+      if (!posted.length) continue;
+      const of = { referenceType: schemaName, referenceName: ['in', posted] };
+      const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+        fields: ['name', 'referenceName', 'consumedAt'],
+        filters: { ...of, action: 'submit' } as never,
+      })) as Record<string, string | null>[];
+      const inBatches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['batch', 'referenceName', 'consumedAt'],
+        filters: of as never,
+      })) as Record<string, string | null>[];
+      const used = [
+        ...singles.map((r) => ({ ...r, by: r.name })),
+        ...inBatches.map((r) => ({ ...r, by: r.batch })),
+      ] as { referenceName: string; consumedAt?: string; by: string }[];
+      for (const r of used)
+        if (r.consumedAt)
+          out.set(draftKey({ schemaName, name: r.referenceName }), {
+            by: r.by,
+          });
+    }
+  }
+  return out;
+}
+
+/** What `exemptionStops` asks of a batch: its documents not posted yet. */
+const askedIn = (
+  batch: Pick<BatchRecord, 'id' | 'status'>,
+  items: BatchItem[]
+): AskedFor[] =>
+  items
+    .filter((i) => !i.consumedAt)
+    .map(({ name, snapshot }) => ({
+      ...{ id: batch.id, status: batch.status, action: 'submit' },
+      ...{ name, snapshot },
+    }));
+
+/** Issue 407: its sales that stop as their customer's exemption changed. */
+async function stoppedFor(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[]
+): Promise<(BatchItem & { why: StaleWhy })[]> {
+  const stops = await exemptionStops(fyo, askedIn(batch, items));
+  return items.flatMap((i) => {
+    const why =
+      i.schemaName === ModelNameEnum.SalesInvoice && !i.consumedAt
+        ? stops.get(i.name)
+        : undefined;
+    return why ? [{ ...i, why }] : [];
+  });
+}
+
 async function refusedOrMoved(
   fyo: Fyo,
+  batch: BatchRecord,
   items: BatchItem[],
   seen: Seen
 ): Promise<{
@@ -4150,13 +4293,16 @@ async function refusedOrMoved(
     .filter((i) => !i.consumedAt)
     .sort((a, b) => a.position - b.position);
   const numbered = await numberedSince(fyo, open);
+  const stops = new Map(
+    (await stoppedFor(fyo, batch, open)).map((i) => [i.id, i.why])
+  );
   const foreign: PendingForeignRow[] = [];
   for (const i of open) {
     const rows = pendingForeignRowsOf(fyo, i.snapshot);
     const entry =
       i.schemaName === ModelNameEnum.JournalEntry && hasForeignRows(rows);
     if (
-      (entry || numbered.has(draftKey(i))) &&
+      (entry || numbered.has(draftKey(i)) || stops.has(i.id)) &&
       (await fyo.db.exists(i.schemaName, i.name))
     ) {
       const loaded = refused.size ? undefined : seen.get(i.id);
@@ -4172,9 +4318,10 @@ async function refusedOrMoved(
       }
       const content = loaded?.content ?? approvalContent(doc, 'submit');
       const isMatch = contentMatches(i, content);
-      if (isMatch && refused.size) untouched.add(draftKey(i));
+      const stop = stops.get(i.id) ?? null;
+      if (isMatch && !stop && refused.size) untouched.add(draftKey(i));
       const why = isMatch
-        ? null
+        ? stop
         : whyStale(i, content, await rowsUnchanged(fyo, i));
       if (why) causes.push({ schemaName: i.schemaName, name: i.name, ...why });
     }
@@ -4184,8 +4331,11 @@ async function refusedOrMoved(
 }
 
 /** Issue 407: the documents it no longer covers for a known cause. */
-export const outdatedIn = async (fyo: Fyo, items: BatchItem[]) =>
-  (await refusedOrMoved(fyo, items, new Map())).causes;
+export const outdatedIn = async (
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[]
+) => (await refusedOrMoved(fyo, batch, items, new Map())).causes;
 
 /**
  * The invoices with a series or number that the batch's content lacks, or
@@ -4457,9 +4607,29 @@ async function decideBatchNow(
       stock: [],
       decide: `Approval batch ${id}`,
     };
+    // Issue 407: nor a sale whose request noted another exemption of its
+    // customer; and with one that its customer doesn't have, only a person.
+    const stops = new Map(
+      (await stoppedFor(fyo, batch, items)).map((i) => [i.id, i.why])
+    );
+    if (!stops.size)
+      await assertExemptionSeen(
+        fyo,
+        `Approval batch ${id}`,
+        input.approverKind,
+        items
+      );
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
-      if (state !== 'current') {
+      const stop = stops.get(i.id);
+      if (state === 'current' && stop) {
+        notCurrent.push({
+          schemaName: i.schemaName,
+          name: i.name,
+          status: 'changed',
+          ...whyFields(stop),
+        });
+      } else if (state !== 'current') {
         // r184 (verify r138 S3-1): name the e-invoice block that moved, as
         // the single approval's decision does.
         const doc =
@@ -4500,11 +4670,14 @@ async function decideBatchNow(
     // Issue 354: the causes the page names. Words only: it is refused as
     // before, so what goes wrong here is no other refusal.
     if (!returnsMoved && notCurrent.some((n) => n.status === 'changed')) {
-      const { causes } = await refusedOrMoved(fyo, items, new Map()).catch(
-        () => ({
-          causes: [] as Awaited<ReturnType<typeof refusedOrMoved>>['causes'],
-        })
-      );
+      const { causes } = await refusedOrMoved(
+        fyo,
+        batch,
+        items,
+        new Map()
+      ).catch(() => ({
+        causes: [] as Awaited<ReturnType<typeof refusedOrMoved>>['causes'],
+      }));
       for (const n of notCurrent) {
         const its = causes.find((c) => draftKey(c) === draftKey(n));
         if (its && !n.einvoiceMoved && !n.directionCorrected)
@@ -4545,10 +4718,11 @@ async function decideBatchNow(
                 `${n.schemaName} ${n.name}: ${
                   n.staleCause
                     ? staleCauseWords(
-                      n.staleCause,
-                      n.staleDates,
-                      n.staleExemption
-                    )
+                        n.staleCause,
+                        n.staleDates,
+                        n.staleExemption,
+                        n.staleCustomer
+                      )
                     : n.status
                 }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
                   n.einvoiceMoved
@@ -4881,6 +5055,8 @@ export async function findBatchItemFor(
    * earlier document of the batch, or another posting of the item.
    */
   redated: { batchId: string; why: StaleWhy }[];
+  /** Issue 407: only the customer's own exemption changed since. */
+  remarked: { batch: BatchRecord; item: BatchItem; why: StaleWhy }[];
   unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
@@ -4906,6 +5082,7 @@ export async function findBatchItemFor(
     difference: NonNullable<ReturnType<typeof postingDifference>>;
   }[] = [];
   const redated: { batchId: string; why: StaleWhy }[] = [];
+  const remarked: { batch: BatchRecord; item: BatchItem; why: StaleWhy }[] = [];
   const unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
@@ -4933,6 +5110,7 @@ export async function findBatchItemFor(
       postsDifferently,
       unedited,
       redated,
+      remarked,
     };
 
   const token = requireApproverToken(fyo);
@@ -4986,6 +5164,13 @@ export async function findBatchItemFor(
         if (why?.dates || why?.exemption)
           redated.push({ batchId: batch.id, why });
       }
+      continue;
+    }
+    const [asked] = askedIn(batch, [item]);
+    const stop = await exemptionStop(fyo, asked);
+    if (stop) {
+      stale.push(batch.id);
+      remarked.push({ batch, item, why: stop });
       continue;
     }
     if (batch.status === 'pending') {
@@ -5084,6 +5269,7 @@ export async function findBatchItemFor(
       postsDifferently,
       unedited,
       redated,
+      remarked,
     };
   }
   return {
@@ -5101,6 +5287,7 @@ export async function findBatchItemFor(
     postsDifferently,
     unedited,
     redated,
+    remarked,
   };
 }
 

@@ -13,7 +13,7 @@ import { noteApproverKey } from '../approverKeyLog';
 import { describeBatch, getBatch } from '../batches';
 import { listTillSessionsTool } from '../tools/till';
 import { closeSession, openSession, recordSale } from '../till/tillWrites';
-import { tillSessionsView } from '../till/tillViews';
+import { tillSessionsView, tillsView } from '../till/tillViews';
 import { Company, TOKEN, refusal, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,8 +153,11 @@ withCompany('408: the list of till sessions', async (t, c) => {
         [s.status, s.needsRequest ?? false],
       ])
     );
+  const waits = async (forApprover = true) =>
+    (await tillsView(fyo, forApprover)).tills[0].waitingSession;
   await noteApproverKey(fyo, TOKEN);
   const lans = await sold(1, lan);
+  t.notOk('needsRequest' in (await waits())!, 'the till: it can post');
   t.deepEqual(await list(), { [lans.id]: ['approved', false] }, 'it can post');
   t.equal(
     (await refusal(lans.close)).details.reason,
@@ -165,6 +168,12 @@ withCompany('408: the list of till sessions', async (t, c) => {
   use(NEW);
   await noteApproverKey(fyo, NEW);
   t.deepEqual(await list(), { [lans.id]: ['approved', true] }, 'lapsed');
+  t.equal((await waits())?.needsRequest, true, 'the till says so as well');
+  t.deepEqual(
+    await waits(false),
+    { name: lans.id, status: 'approved' },
+    'a cashier’s: as their own list'
+  );
   const mine = await lans.close();
   t.deepEqual(
     await list(),

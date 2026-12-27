@@ -41,6 +41,20 @@ async function charges(fyo: Fyo, tax: string) {
   return rows.some((r) => Number(r.rate) !== 0);
 }
 
+/** The lines that carry sales tax, 1-based. */
+async function taxedLines(doc: Doc): Promise<ExemptCustomerTaxed['lines']> {
+  const lines: ExemptCustomerTaxed['lines'] = [];
+  for (const [i, row] of ((doc.items ?? []) as Doc[]).entries())
+    if (row.tax && (await charges(doc.fyo, String(row.tax))))
+      lines.push({ line: i + 1, tax: String(row.tax) });
+  return lines;
+}
+
+/** The sales taxes an invoice charges, each once. */
+export const taxesCharged = async (doc: Doc): Promise<string[]> => [
+  ...new Set((await taxedLines(doc)).map((l) => l.tax)),
+];
+
 /**
  * For an invoice tool's answer: that the sale counts as exempt, and on a
  * draft the lines that carry sales tax all the same. Nothing for any other
@@ -55,10 +69,7 @@ export async function taxExemptionField(doc: Doc): Promise<{
   if (!taxExemption) return {};
   if (doc.submitted || doc.cancelled || doc.returnAgainst)
     return { taxExemption };
-  const lines: ExemptCustomerTaxed['lines'] = [];
-  for (const [i, row] of ((doc.items ?? []) as Doc[]).entries())
-    if (row.tax && (await charges(doc.fyo, String(row.tax))))
-      lines.push({ line: i + 1, tax: String(row.tax) });
+  const lines = await taxedLines(doc);
   if (!lines.length) return { taxExemption };
   const { certificate } = taxExemption;
   return {

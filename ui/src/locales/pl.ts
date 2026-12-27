@@ -33,6 +33,7 @@ export default language({
     'field.taxExemptAsked': 'Klient zwolniony z podatku od sprzedaży w tym wniosku',
     'field.taxExemptNow': 'Klient zwolniony z podatku od sprzedaży teraz',
     'taxExempt.no': 'Nie',
+    'taxExempt.notExempt': 'bez zwolnienia',
     'taxExempt.noCertificate': 'brak zapisanego zaświadczenia',
     'taxExempt.yesBare': 'Tak, brak zapisanego zaświadczenia',
     'field.documentUuid': 'UUID dokumentu',
@@ -1397,6 +1398,10 @@ export default language({
     'batch.reason': 'Uzasadnienie agenta',
     'batch.documents': 'Dokumenty',
     'batch.posted': 'Zaksięgowano {posted} z {documents}',
+    'batch.postedElsewhere':
+      'W tym na podstawie innej prośby: {count}',
+    'batch.postedUnder':
+      'Zaksięgowano na podstawie {id}',
     'batch.dates': 'Daty',
     'batch.hash': 'Skrót pakietu',
     'batch.integrity': 'Integralność',
@@ -3626,6 +3631,9 @@ export default language({
     'vatReturn.ownDays.household': "Od {from} do {to} była to działalność gospodarstwa domowego, odrębny podatnik z własną deklaracją.",
     'vatReturn.ownDays.landlord': "Od {from} do {to} była to osoba wynajmująca, odrębny podatnik z własną deklaracją.",
     'vatReturn.ownPurchases': "Zakupów z czasu gospodarstwa lub osoby wynajmującej nie ma w [23], podobnie jak ich późniejszych zwrotów: {documents} ({amount} bez VAT). Ich VAT nigdy nie był odliczony, więc podatek się nie zmienia.",
+    'vatReturn.ownPurchasesIn22': "[22] pochodzi z ksiąg i może obejmować do {amount} VAT od zakupów z czasu gospodarstwa lub osoby wynajmującej, który wersja v0.4.44 lub wcześniejsza zaksięgowała na koncie 1331: {documents}. Spółka nie może go odliczyć: z nim VAT do zapłaty jest za niski. Poleć agentowi pokazać pierwszą deklarację spółki z 0 w [22], a każdą następną z [43] z poprzedniej deklaracji, tak jak ją pierwotnie złożono. Jeśli deklaracja z tym VAT w [22] została już złożona, zapytaj księgowego, czy ją skorygować.",
+    'vatReturn.ownPurchasesBack': "Zakupy z czasu gospodarstwa lub osoby wynajmującej, które zwrócono, są nadal w [23], [24] i [25], bo wersja v0.4.44 lub wcześniejsza zaksięgowała ich VAT na koncie 1331: {documents} ({amount} VAT), i je obniżają. Spółka nigdy nie odliczyła tego VAT, więc VAT do zapłaty jest za wysoki. Zapytaj księgowego przed złożeniem i do tego czasu nic w tej sprawie nie księguj.",
+    'vatReturn.ownPurchasesWithVat': "Zakupy z czasu gospodarstwa lub osoby wynajmującej są nadal w [23], [24] i [25], bo wersja v0.4.44 lub wcześniejsza zaksięgowała ich VAT na koncie 1331: {documents} ({amount} VAT). Spółka nie może go odliczyć, więc VAT do zapłaty jest za niski. Zapytaj księgowego przed złożeniem.",
     'vatReturn.ownSales': "Sprzedaży z czasu gospodarstwa lub osoby wynajmującej nie ma w tej deklaracji, podobnie jak jej późniejszych zwrotów: {documents} ({amount}). Zapytaj księgowego, jak ją zadeklarować.",
     'vatReturn.ownSalesWithVat': "Sprzedaż z VAT z czasu gospodarstwa lub osoby wynajmującej jest nadal w kwotach tej deklaracji: {documents} ({amount} VAT). Nie należy do spółki. Zapytaj księgowego przed złożeniem.",
     'vatReturn.percentDaysAsk': 'Zanim użyjesz tej deklaracji, zapytaj księgowego, jak je rozliczyć.',
@@ -8099,6 +8107,8 @@ export default language({
       'Plik firmy mógł być starszy niż ostatnie czynności, więc Pacioli nie przypisało odpowiedzi do wiadomości.',
     'asking.answers.why.noNumber':
       'Agent nie podał, której wiadomości dotyczy.',
+    'asking.answers.why.noMessageYet':
+      'Do tej osoby nie wysłano jeszcze żadnej wiadomości: napisała pierwsza. Sprawdź w inny sposób, czy to na pewno ona.',
     'asking.answers.why.noSuchMessage':
       'Agent podał wiadomość, której nie ma.',
     'asking.answers.why.notThisPerson':
@@ -8135,8 +8145,6 @@ export default language({
       'Właściciel nie chce drugiej wiadomości',
     'home.unchecked.asking':
       'pytań agenta do osób',
-    'home.asking.title':
-      'Osoby zapytane przez agenta',
     'home.asking.answers':
       'Odpowiedzi, które czekają na Ciebie: {count}.',
     'home.asking.unsettled':
@@ -11837,6 +11845,14 @@ export default language({
       'Ten VAT może nie należeć do deklaracji VAT. Sprawdź to przed podjęciem decyzji.',
     'contractorVat.aboveBatch':
       'Faktury lub korekty do sprawdzenia: {count}. VAT z nich może nie należeć do deklaracji VAT.',
+    'exemptionMoved.title':
+      'Zwolnienie klienta z podatku od sprzedaży jest teraz inne',
+    'exemptionMoved.above':
+      'Sprzedaż i klient mają różne informacje o zwolnieniu z podatku od sprzedaży. Przeczytaj, co się różni, zanim podejmiesz decyzję.',
+    'exemptionMoved.batch':
+      'Pakiet zatwierdza się lub odrzuca w całości. Jeśli którejś z tych sprzedaży nie należy zatwierdzać bez zmian, odrzuć cały pakiet i powiedz agentowi, o którą sprzedaż chodzi.',
+    'exemptionMoved.personOnly':
+      'Pełnomocnik nie może tego zatwierdzić, bo klient nie ma już zwolnienia z podatku od sprzedaży, które ma sprzedaż. Ktoś musi obejrzeć zaświadczenie. Zdecyduj we własnym imieniu.',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',
@@ -12867,6 +12883,8 @@ export default language({
       'Zmiana {session} jest zamknięta. Zatwierdź jej zamknięcie, a następnie je zaksięguj, aby można było ponownie otworzyć kasę.',
     'till.wait.approvedApprover':
       'Zamknięcie zmiany {session} jest zatwierdzone. Zaksięguj je, aby można było ponownie otworzyć kasę.',
+    'till.wait.needsRequestApprover':
+      'Zamknięcia zmiany {session} nie można zaksięgować w obecnej postaci. Poproś ponownie o zatwierdzenie na stronie zmiany.',
     'till.wait.rejectedApprover':
       'Zamknięcie zmiany {session} zostało odrzucone. Popraw błędy, a następnie ponownie poproś o zatwierdzenie na stronie zmiany.',
     'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
@@ -13848,6 +13866,10 @@ export default language({
       'po złożeniu wniosku zmieniło się zaświadczenie o zwolnieniu klienta z podatku od sprzedaży. Było: „{signed}”, jest: „{now}”.',
     'staleCause.exemptionRemoved':
       'w chwili wniosku sprzedaż liczyła się jako zwolniona z podatku od sprzedaży ({signed}), a teraz już nie.',
+    'staleCause.customerExemptionChanged':
+      'zwolnienie klienta {customer} z podatku od sprzedaży zmieniło się, z: {before}, na: {now}. Na sprzedaży nadal jest: {sale}.',
+    'staleCause.exemptionAskedAgain':
+      'o zatwierdzenie sprzedaży poproszono ponownie, we wniosku {askedAgain}, po zmianie zwolnienia klienta {customer} z podatku od sprzedaży. Liczy się tylko nowszy wniosek.',
     'staleCause.andDate':
       'Nie obejmuje też daty na fakturze ({now}).',
     'staleCause.accountRateMoved':

@@ -114,7 +114,7 @@ test('310 early answer: on the page and counted, before any message', async (t) 
     (answers as Any[]).map((a) => [a.number, a.why, a.message, a.fits]),
     [
       [2, 'noSuchMessage', 4, []],
-      [1, 'noNumber', null, []],
+      [1, 'noMessageYet', null, []],
     ]
   );
   t.end();

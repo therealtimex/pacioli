@@ -335,7 +335,13 @@ export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
         recordedAt: r.recordedAt,
         from: r.fromAddress || r.fromEnd,
         state: r.state,
-        why: r.why,
+        // Wrote before anything was sent to them: no message to name.
+        why:
+          r.why === 'noNumber' &&
+          !fits(r).length &&
+          (r.person || !kept.messages.size)
+            ? 'noMessageYet'
+            : r.why,
         removed: isRemoved(r),
         onlyOwner: r.onlyOwner,
         read: Boolean(r.readAt),

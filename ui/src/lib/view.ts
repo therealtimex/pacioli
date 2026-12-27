@@ -495,6 +495,8 @@ export interface BatchItem {
   name: string;
   contentHash: string;
   posted: { at: string; by: string } | null;
+  /** Issue 407: posted under another request, `by`. */
+  postedElsewhere?: { by: string };
   /** Issue 383: the batch doesn't post it any more. */
   wontPost?: true;
   /** A per-document flag, if the API adds one. */
@@ -619,6 +621,10 @@ export type StaleCause =
   /** The certificate is another one, or it doesn't count as exempt now. */
   | 'EXEMPTION_CHANGED'
   | 'EXEMPTION_REMOVED'
+  /** The sale is as it was; its customer's own mark changed since. */
+  | 'CUSTOMER_EXEMPTION_CHANGED'
+  /** As above, and the sale was asked for again since: that one counts. */
+  | 'EXEMPTION_ASKED_AGAIN'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED'
   /** Issue 404: a goods return that an earlier version posted without a
@@ -639,7 +645,19 @@ export interface StaleExemption {
   signed: Exemption;
   now: Exemption;
 }
+/** Issue 407: the customer's own mark, at the request and now. */
+export type StaleCustomer =
+  import('../../../agent-tools/viewTypes').StaleCustomer;
+/** Issue 407; in a batch, with the document it is about. */
+export type ExemptionMoved =
+  import('../../../agent-tools/viewTypes').ExemptionMovedView & {
+    schemaName?: string;
+    name?: string;
+  };
 type T = (key: string, params?: Record<string, string>) => string;
+/** A customer's mark within a sentence. */
+export const markWords = (e: Exemption, t: T) =>
+  e ? exemptionWords(e, t, true) : t('taxExempt.notExempt');
 /**
  * What the certificate says, "no certificate recorded", or "No"; beside what
  * it was, "Yes, no certificate recorded".
@@ -664,6 +682,8 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   EXEMPTION_NOT_COVERED: 'staleCause.exemptionNotCovered',
   EXEMPTION_CHANGED: 'staleCause.exemptionChanged',
   EXEMPTION_REMOVED: 'staleCause.exemptionRemoved',
+  CUSTOMER_EXEMPTION_CHANGED: 'staleCause.customerExemptionChanged',
+  EXEMPTION_ASKED_AGAIN: 'staleCause.exemptionAskedAgain',
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
   RETURN_COST_NEW: 'staleCause.returnCostNew',
   RETURN_GOODS_MOVED: 'staleCause.returnGoodsMoved',
@@ -673,6 +693,8 @@ export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 const UNEDITED: (StaleCause | undefined)[] = [
   'ASKED_BEFORE_NUMBERS',
   'ASKED_BEFORE_DATE',
+  'CUSTOMER_EXEMPTION_CHANGED',
+  'EXEMPTION_ASKED_AGAIN',
   'ACCOUNT_RATE_MOVED',
   'RETURN_COST_NEW',
   'RETURN_GOODS_MOVED',
@@ -744,6 +766,8 @@ export interface Batch extends RulesView {
   integrity: { ok: boolean; problem?: string };
   documents: number;
   posted: number;
+  /** Issue 407: how many more were posted under another request. */
+  postedElsewhere?: number;
   summary: BatchSummary;
   requestedBy: string;
   requestReason: string;
@@ -860,6 +884,7 @@ export interface Batch extends RulesView {
     cause: StaleCause;
     dates?: StaleDates;
     exemption?: StaleExemption;
+    customer?: StaleCustomer;
   }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
@@ -918,6 +943,8 @@ export interface Batch extends RulesView {
   billedTwices?: BilledTwice[];
   /** Issue 405: as maybeTwice, each with its document. */
   maybeTwices?: MaybeTwice[];
+  /** Issue 407: as exemptionMoved, each with its document. */
+  exemptionsMoved?: ExemptionMoved[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
   /** Issue 382: as fctGoods, each with its journal entry. */
@@ -1442,6 +1469,8 @@ export interface Approval extends RulesView {
   staleDates?: StaleDates;
   /** Issue 407: with it, whether the sale counts as tax-exempt. */
   staleExemption?: StaleExemption;
+  /** Issue 407: with it, the customer's own mark. */
+  staleCustomer?: StaleCustomer;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**
@@ -1496,6 +1525,8 @@ export interface Approval extends RulesView {
   billedTwice?: BilledTwice;
   /** Issue 405: its goods may be invoiced or shipped already. */
   maybeTwice?: MaybeTwice;
+  /** Issue 407: its customer's sales tax exemption is another one now. */
+  exemptionMoved?: ExemptionMoved;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
   /** Issue 382: agent-tools/fct/fctDraftNote.ts. */
@@ -2178,11 +2209,15 @@ export function changedOnlyAsCantPost(
   );
 }
 
+/** Issue 407: its posted documents, whichever request they posted under. */
+export const allPosted = (b: Pick<Batch, 'posted' | 'postedElsewhere'>) =>
+  b.posted + (b.postedElsewhere ?? 0);
+
 /** Issue 215: the unposted documents before the first that can't post. */
 export function postsBefore(b: Pick<Batch, 'items' | 'cantPost'>): number {
   const first = b.cantPost?.[0];
   if (!first) return 0;
-  const left = (b.items ?? []).filter((i) => !i.posted);
+  const left = (b.items ?? []).filter((i) => !i.posted && !i.postedElsewhere);
   return Math.max(
     0,
     left.findIndex(
@@ -3936,6 +3971,7 @@ export const isHeldByRules = (r: {
 export function postingNotice(r: {
   decision: { decision: string } | null;
   posted: number;
+  postedElsewhere?: number;
   documents: number;
   effectiveStatus?: string;
   lapsed?: Lapse | null;
@@ -3963,10 +3999,11 @@ export function postingNotice(r: {
   if (r.effectiveStatus === 'unverifiable') return null;
   // Issue 199: nor one that needs a second approver first.
   if (r.needsSecondApprover) return null;
-  if (r.posted >= documents) return null;
+  const posted = allPosted(r);
+  if (posted >= documents) return null;
   return {
-    key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
-    posted: r.posted,
+    key: posted === 0 ? 'posting.next' : 'posting.advancing',
+    posted,
     documents,
   };
 }

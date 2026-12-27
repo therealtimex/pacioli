@@ -7,8 +7,8 @@
  * - Came to count so, another certificate, or not exempt any more after the
  *   request: stale, alone, in a batch and under a rule, and the refusal says
  *   which.
- * - The customer's own mark changing leaves a draft and its approval as they
- *   are.
+ * - The customer's own mark changing leaves a draft as it is, and its approval
+ *   unless tax may be due by it (testExemptionMoved407).
  *
  * A synthetic US company; all names and figures are made up (rule 9).
  */
@@ -115,9 +115,11 @@ test('signed only when exempt, any other sale as before', async (t) => {
   await c.fyo.close();
 });
 
-test('the customer’s mark alone: the draft and its approval stay', async (t) => {
+test('the customer’s mark alone, no tax due by it: the approval stays', async (t) => {
   const c = await usCompany();
-  for (const [from, to] of CASES) {
+  // Where tax may be due posting stops: testExemptionMoved407.
+  const stays = CASES.filter(([from]) => !from?.certificate);
+  for (const [from, to] of stays) {
     const name = await c.sale(from);
     const id = await c.ask(name);
     await c.mark(to);
@@ -270,8 +272,22 @@ test('an approved batch goes on once those are approved by themselves', async (t
     'the one it stopped at is always named, and first'
   );
   await c.take(d, EX2);
-  await c.decide(await c.ask(b));
+  const ownOf = { b: await c.ask(b), d: '' };
+  await c.decide(ownOf.b);
   const second = await go();
+  const partly = await c.batchPage(id);
+  t.deepEqual(
+    [partly.effectiveStatus, partly.posted, partly.postedElsewhere],
+    ['partly-posted', 1, 1],
+    'b is posted, under its own approval'
+  );
+  t.deepEqual(
+    [partly.stale, partly.staleCauses]
+      .flatMap((x: Any) => (x ?? []).map((i: Any) => i.name))
+      .filter((n: string) => n !== d),
+    [],
+    'and no reason to stop any more'
+  );
   t.deepEqual(
     second.stoppedAt?.outdated,
     [
@@ -285,10 +301,45 @@ test('an approved batch goes on once those are approved by themselves', async (t
   );
   t.ok(/of this one by itself/.test(second.stoppedAt.error), 'in words too');
   t.notOk(await c.posted(e), 'nothing after it posted');
-  await c.decide(await c.ask(d));
+  ownOf.d = await c.ask(d);
+  await c.decide(ownOf.d);
   const last = await go();
   t.deepEqual([last.complete, last.stoppedAt], [true, null], 'and it ends');
+  for (const how of [true, 'quick'] as const) {
+    const seen = await c.batchPage(id, how);
+    t.deepEqual(
+      [seen.effectiveStatus, seen.posted, seen.postedElsewhere],
+      ['posted', 2, 2],
+      'all four are posted'
+    );
+  }
+  const view = (await describeBatch(c.fyo, (await getBatch(c.fyo, id))!, {
+    items: true,
+  })) as Any;
+  const under = view.items.map((i: Any) => [
+    i.name,
+    !!i.posted,
+    i.postedElsewhere?.by ?? null,
+  ]);
+  t.deepEqual(
+    under,
+    [
+      [a, true, null],
+      [b, false, ownOf.b],
+      [d, false, ownOf.d],
+      [e, true, null],
+    ],
+    'each with the request it posted under'
+  );
   for (const name of [a, b, d, e]) t.ok(await c.posted(name), `${name} posted`);
+  await c.decide(await c.ask(b, SI, { action: 'cancel' }));
+  await c.tool('cancel_document', { schemaName: SI, name: b });
+  const less = await c.batchPage(id);
+  t.deepEqual(
+    [less.posted, less.postedElsewhere],
+    [2, 1],
+    'one cancelled since is not posted'
+  );
 
   // An edit has no known cause: it says what it said.
   const other = await make();

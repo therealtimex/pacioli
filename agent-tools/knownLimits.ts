@@ -205,6 +205,9 @@ export async function limitTitles(fyo: Fyo) {
   };
 }
 
+/** Left out until the books have one; the others for another country. */
+const NOT_SO_FAR = new Set(['The till', 'Books in another currency']);
+
 function groupNamed(name: string): LimitGroup {
   const all = limitGroups();
   const asked = name.trim().toLowerCase();
@@ -223,7 +226,10 @@ function groupNamed(name: string): LimitGroup {
 }
 
 /** The full text of a group, of some limits, or of both. Never left out. */
-export function limitTexts(args: { group?: string; numbers?: number[] }) {
+export async function limitTexts(
+  fyo: Fyo,
+  args: { group?: string; numbers?: number[] }
+) {
   const all = limitGroups();
   const last = all.reduce((n, g) => n + g.limits.length, 0);
   const wanted = new Set(args.numbers ?? []);
@@ -236,16 +242,36 @@ export function limitTexts(args: { group?: string; numbers?: number[] }) {
       )}. Numbers change with the version: call without input for this one's.`
     );
   const whole = args.group === undefined ? null : groupNamed(args.group);
+  const groups = all
+    .map(({ group, limits }) => ({
+      group,
+      limits: limits
+        .filter((l) => whole?.group === group || wanted.has(l.number))
+        .map(({ number, text }) => ({ number, text })),
+    }))
+    .filter((g) => g.limits.length);
+  const leftOut = [];
+  let isElsewhere = false;
+  let isYetToCome = false;
+  for (const { group } of groups) {
+    const why = await whyLeftOut(fyo, group);
+    if (!why) continue;
+    leftOut.push({ group, why });
+    if (NOT_SO_FAR.has(group)) isYetToCome = true;
+    else isElsewhere = true;
+  }
   return {
-    say: HOLDS,
+    say: `${
+      isElsewhere
+        ? "Not everything here is on this company's list (`leftOut`, each group with the reason). Give the Human that reason with the limit. "
+        : ''
+    }${
+      isYetToCome
+        ? 'A group in `leftOut` that this company has nothing of so far applies from the first one: tell the Human what applies before you start. '
+        : ''
+    }${HOLDS}`,
     ...release(),
-    groups: all
-      .map(({ group, limits }) => ({
-        group,
-        limits: limits
-          .filter((l) => whole?.group === group || wanted.has(l.number))
-          .map(({ number, text }) => ({ number, text })),
-      }))
-      .filter((g) => g.limits.length),
+    groups,
+    ...(leftOut.length ? { leftOut } : {}),
   };
 }

@@ -683,7 +683,7 @@ const cards = computed<HomeCard[]>(() => {
     out.push({
       key: 'asking',
       icon: 'robot',
-      title: t('home.asking.title'),
+      title: t('asking.title'),
       detail: [
         asking.answers && t('home.asking.answers', { count: asking.answers }),
         asking.unsettled &&

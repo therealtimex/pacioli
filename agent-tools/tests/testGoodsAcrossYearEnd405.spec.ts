@@ -49,8 +49,9 @@ async function post(schemaName: string, name: string): Promise<string> {
   await write('submit_document', { schemaName, name });
   return name;
 }
-const newItem = (name: string) => ({
+const newItem = (name: string, unit?: string) => ({
   name,
+  ...(unit ? { unit } : {}),
   for: 'Both',
   itemType: 'Product',
   trackItem: true,
@@ -506,7 +507,11 @@ test('the same customer and item, without a link: may be the same goods', async 
     );
     t.notOk(/[{}]/.test(words.en + words.vi + words.pl), 'all filled in');
     t.deepEqual(
-      [words.en, words.vi, words.pl].map((w) => w.split('\n').length),
+      [words.en, words.vi, words.pl].map(
+        (w) =>
+          w.split('\n').filter((l: string) => !l.includes(`, ${CUSTOMER}: `))
+            .length
+      ),
       [3, 3, 3],
       'found; the same goods; what to do'
     );
@@ -580,6 +585,68 @@ test('the same customer and item, without a link: may be the same goods', async 
     last.maybeInvoiced.invoices.map((i: Any) => i.name),
     [edge],
     '31 days before'
+  );
+  t.end();
+});
+
+test('the same goods in other quantities: the rest, by customer and item', async (t) => {
+  const items = ['Bàn 11', 'Ghế 11', 'Tủ 11', 'Kệ 11'];
+  const [more, less, equal, twoUnits] = items;
+  for (const name of items)
+    await write('create_item', newItem(name, name === less ? 'Kg' : undefined));
+  await write('create_draft_purchase_receipt', {
+    party: SUPPLIER,
+    date: '2025-01-02',
+    items: items.map((item) => ({
+      item,
+      quantity: 100,
+      rate: '600000',
+      location: LOCATION,
+    })),
+  }).then((r) => post('PurchaseReceipt', r.name));
+  // Two of each, so that by pair the rest would come out wrong.
+  await ship('2025-12-23', 12, more);
+  await ship('2025-12-24', 3, more);
+  await sell('2025-12-24', [goods(more, 5)]);
+  await sell('2025-12-25', [goods(more, 4)]);
+  await ship('2025-12-23', 2.5, less);
+  await sell('2025-12-24', [goods(less, 7)]);
+  await ship('2025-12-23', 6, equal);
+  await sell('2025-12-24', [goods(equal, 6)]);
+  await ship('2025-12-23', 9, twoUnits);
+  await sell('2025-12-24', [goods(twoUnits, 1)]);
+  const words = async (kind: string) =>
+    (await check()).goodsAcrossYearEnd[kind].words as Any;
+  const about = async (kind: string, item: string, lang = 'en') =>
+    (await words(kind))[lang]
+      .split('\n')
+      .filter((l: string) => l.startsWith(`${item}, `));
+  t.deepEqual(await about('notInvoiced', more), [
+    `${more}, ${CUSTOMER}: 15 left, 9 are on invoices without a shipment. So even if it is the same sale, at least 6 have no invoice on this list. Look for it first. If it was a sale and there is none, have only those 6 invoiced.`,
+  ]);
+  t.deepEqual(await about('notShipped', more), [], 'on the one list only');
+  t.deepEqual(await about('notShipped', less), [
+    `${less}, ${CUSTOMER}: 7 are invoiced, 2.5 are on shipments without an invoice. So even if it is the same sale, at least 4.5 have no shipment on this list. Look for it first. If they have left, enter a shipment for only those 4.5, with the day they left. If they haven’t, leave it.`,
+  ]);
+  t.match((await about('notShipped', less, 'vi'))[0], /ít nhất 4,5 chưa có/);
+  for (const kind of ['notInvoiced', 'notShipped']) {
+    t.deepEqual(await about(kind, equal), [], 'as many: nothing more to say');
+    const { en, vi, pl } = await words(kind);
+    t.notOk(/[{}]/.test(en + vi + pl), 'all filled in');
+  }
+  t.equal((await about('notInvoiced', twoUnits)).length, 1);
+  const line = await fyo.db.getAllRaw('ShipmentItem', {
+    fields: ['name', 'unit'],
+    filters: { item: twoUnits },
+  });
+  await fyo.db.update('ShipmentItem', {
+    name: line[0].name as string,
+    unit: 'Kg',
+  } as Any);
+  t.deepEqual(
+    await about('notInvoiced', twoUnits),
+    [],
+    'counted in two units: no sum'
   );
   t.end();
 });

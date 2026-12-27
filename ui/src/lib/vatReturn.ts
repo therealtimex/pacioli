@@ -271,6 +271,11 @@ export interface VatReturn extends VatFctPart {
       organizationType: 'household' | 'landlord';
     }[];
     purchases?: TheirInvoices;
+    /** On 1331 by v0.4.44 or earlier: in [22] from the books, at most. */
+    purchasesIn22?: Omit<TheirInvoices, 'net'>;
+    /** Likewise: in [23] to [25]; and what went back, below zero. */
+    purchasesWithVat?: TheirInvoices;
+    purchasesBack?: TheirInvoices;
     /** Without VAT: in no line. */
     sales?: TheirInvoices;
     /** Still in the lines, as 33311 has them. */

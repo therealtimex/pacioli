@@ -14,6 +14,8 @@
  *   customers paid, though a rule, coupon or program changed since. Its message
  *   is what the page said, as JSON: code `APPROVED` when it was approved,
  *   `POSTED` for the sales each posting posted so.
+ * - `customerExemption` (issue 407): the marks as exempt from sales tax that
+ *   the customers of its sales had when it was asked for (exemptionMoved.ts).
  *
  * Derived, never stored on the approval: `lapsed` in get_approval /
  * get_batch_approval. A lapse is not a decision: the status, the approver,
@@ -26,7 +28,11 @@ import type { DocValueMap } from 'fyo/core/types';
 
 export const AGENT_APPROVAL_EVENT = 'AgentApprovalEvent';
 
-export type ApprovalEventKind = 'submitRefused' | 'lapsed' | 'pricesPaid';
+export type ApprovalEventKind =
+  | 'submitRefused'
+  | 'lapsed'
+  | 'pricesPaid'
+  | 'customerExemption';
 
 /**
  * The refusals at submit that make an approved draft discardable: a core or

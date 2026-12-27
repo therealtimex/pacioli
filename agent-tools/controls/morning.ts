@@ -13,6 +13,7 @@ import type { Fyo } from 'fyo';
 import { companyTodaySync } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import { companyCurrency } from '../helpers';
 import { invoiceSettlements } from '../invoiceSettlements';
 import type { Notice, NoticeThing } from '../ownerNotices';
 import { serialized } from '../writeQueue';
@@ -140,6 +141,77 @@ async function paidOf(fyo: Fyo, bills: string[]): Promise<Set<string>> {
   return out;
 }
 
+/** Whether all that an entry credits is a bank or cash account. */
+async function isMoneyOut(fyo: Fyo, entry: string): Promise<boolean> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['account', 'credit'],
+    filters: { parent: entry },
+  })) as Record<string, unknown>[];
+  const credited = lines.filter((l) => units(l.credit) > ZERO);
+  for (const l of credited) {
+    const type = await fyo.getValue(
+      ModelNameEnum.Account,
+      str(l.account),
+      'accountType'
+    );
+    if (type !== 'Bank' && type !== 'Cash') return false;
+  }
+  return credited.length > 0;
+}
+
+/**
+ * Issue 308 (finance-architect): what was paid on all of `bills`, less the
+ * largest of them. Null when that can't be said: in several currencies, or
+ * when something else than money settled a part (a debit note, a write-off,
+ * an entry against another account).
+ */
+export async function paidTogether(
+  fyo: Fyo,
+  bills: string[]
+): Promise<PaidTogether | null> {
+  const own = companyCurrency(fyo);
+  let currency: string | null = null;
+  let sum = ZERO;
+  let largest = ZERO;
+  for (const name of bills) {
+    const [bill] = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+      fields: ['grandTotal', 'currency'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    if (!bill) return null;
+    const its = str(bill.currency) || own;
+    if (currency !== null && currency !== its) return null;
+    currency = its;
+    const total = abs(units(bill.grandTotal));
+    if (total > largest) largest = total;
+    const { settlements } = await invoiceSettlements(
+      fyo,
+      ModelNameEnum.PurchaseInvoice,
+      name
+    );
+    for (const s of settlements) {
+      if (s.kind === 'revaluation') continue;
+      if (s.kind === 'payment') {
+        const [p] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+          fields: ['writeoff'],
+          filters: { name: str(s.name) },
+        })) as Record<string, unknown>[];
+        if (its !== own || !p || units(p.writeoff) !== ZERO) return null;
+      } else if (s.kind !== 'journal' || !(await isMoneyOut(fyo, str(s.name))))
+        return null;
+      const paid = units(its === own ? s.amount : s.foreignAmount);
+      if (paid <= ZERO) return null;
+      sum += paid;
+    }
+  }
+  if (!currency || sum === ZERO) return null;
+  return {
+    sum: formatUnits(sum),
+    tooMuch: sum > largest ? formatUnits(sum - largest) : '0',
+    currency,
+  };
+}
+
 /** Each bill's total and rate, in the company's currency. */
 async function moneyOf(fyo: Fyo, bills: string[]) {
   const out = new Map<string, { total: Units; rate: number }>();
@@ -262,6 +334,14 @@ export interface Worse {
   posted: string[];
   /** All with money on them, now that they are more than one. */
   paid: string[];
+}
+
+/** What went out on bills that may be one, and how much of it too much. */
+export interface PaidTogether {
+  sum: string;
+  /** Above the one bill's amount; '0' when it is no more than that. */
+  tooMuch: string;
+  currency: string;
 }
 function worseIn(now: Basis, then: Basis): Worse {
   const posted = now.docs.filter((d) => d.state === 'posted');

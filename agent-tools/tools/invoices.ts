@@ -119,6 +119,7 @@ import {
   assertNoPostedInvoiceFrom,
   assertTransferWithinInvoice,
 } from '../stockLinkView';
+import { customerExemptNow } from '../exemptionMoved';
 import { recordSubmitRefusal } from '../lapse';
 import { customerExemption } from '../taxExemption';
 import { assertNotTillDocument } from '../till/tillWall';
@@ -2588,14 +2589,18 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
       approval: approvalOut,
     };
   }
-  return { ...(await serializeInvoice(fyo, doc)), approval: approvalOut };
+  return {
+    ...(await serializeInvoice(fyo, doc)),
+    ...(await customerExemptNow(doc)),
+    approval: approvalOut,
+  };
 }
 
 export const submitDocument: WriteTool = {
   name: 'submit_document',
   kind: 'write',
   description:
-    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about it, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. With `approvalStale` on the document, and no `toldReplies` in `details`, that approval can\'t post it any more: tell the Human the answer, and ask for approval again.',
+    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why. Issue 407, United States: APPROVAL_STALE with `staleCause` CUSTOMER_EXEMPTION_CHANGED: the customer\'s sales tax exemption changed after the request, so whoever approved it hasn\'t seen that. Do what the error says; never change the customer back to make it post. EXEMPTION_ASKED_AGAIN: it was asked for again since, and only `staleCustomer.newerRequest` counts. `customerExemptNow` in the answer: the posted sale charged sales tax, and its customer is marked as exempt now: tell the Human its `message`. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about it, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. With `approvalStale` on the document, and no `toldReplies` in `details`, that approval can\'t post it any more: tell the Human the answer, and ask for approval again.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const { fyo } = ctx;

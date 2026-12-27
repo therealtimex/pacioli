@@ -8,6 +8,8 @@ import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import type { StockOffValue } from '../../agent-tools/viewTypes';
+import { readFirst } from '../src/lib/periodClose';
+import type { PeriodCloseCheck } from '../src/lib/periodClose';
 import { loadSfc } from './sfc';
 
 const StockNotice = loadSfc(
@@ -173,4 +175,11 @@ test('issues 208, 404: many rows are folded; no list without rows', async (t) =>
     bare.text.includes('Why?') && !bare.text.includes('Show the list'),
     bare.text
   );
+});
+
+test('issue 404: Month end’s all clear points to the notice below it', (t) => {
+  const check = (more: object) => readFirst(more as PeriodCloseCheck);
+  t.equal(check({}), false, 'nothing to read first');
+  t.equal(check({ stockOffValue: { goods: { count: 1 } } }), true);
+  t.end();
 });

@@ -195,10 +195,18 @@ const till = computed(
 );
 const cur = computed(() => till.value?.currency ?? null);
 const closingSession = computed(() => till.value?.waitingSession ?? null);
+/** The session whose closing the approver has to have asked for again. */
+const askAgainAt = computed(() =>
+  session.role === 'approver' && closingSession.value?.needsRequest
+    ? closingSession.value.name
+    : null
+);
 const pageWait = computed<TillWait | null>(() => {
   const closing = closingSession.value;
   const statusKey =
-    closing?.status === 'approved'
+    closing?.needsRequest
+      ? 'till.wait.needsRequest'
+      : closing?.status === 'approved'
       ? 'till.wait.approved'
       : closing?.status === 'rejected'
       ? 'till.wait.rejected'
@@ -1061,8 +1069,17 @@ const payWords = computed(() => {
       <p>{{ pageWait.words }}</p>
       <template #action>
         <div class="flex flex-wrap items-center gap-3">
+          <!-- Issue 408 (Product/UX): the one step that helps. Reading the
+               till again beside it would look like the repair. -->
+          <Button
+            v-if="askAgainAt"
+            size="sm"
+            :to="{ name: 'till-session', params: { name: askAgainAt } }"
+            data-test="till-wait-session"
+            >{{ t('till.wait.openSession', { session: askAgainAt }) }}</Button
+          >
           <router-link
-            v-if="
+            v-else-if="
               session.role === 'approver' &&
               closingSession?.status === 'rejected'
             "
@@ -1091,6 +1108,7 @@ const payWords = computed(() => {
             }}</router-link
           >
           <Button
+            v-if="!askAgainAt"
             id="till-wait-retry"
             variant="outline"
             size="sm"

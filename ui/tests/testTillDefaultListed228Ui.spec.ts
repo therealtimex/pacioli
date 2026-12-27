@@ -87,6 +87,12 @@ async function sell(rows: Row[], route = '/till') {
   const shown = {
     session: line ? /TILL-\d+/.exec(textOf(line as Node))?.[0] ?? '' : '',
     wait: mounted.byTest('till-wait').length > 0,
+    says: mounted.one('till-wait')
+      ? textOf(mounted.one('till-wait') as Node)
+      : '',
+    toBatch: mounted.byTest('till-wait-batch').length > 0,
+    toSession: mounted.byTest('till-wait-session').length > 0,
+    retry: mounted.byTest('till-wait-retry').length > 0,
     open: mounted.byTest('till-open').length > 0,
     pick: pick ? textOf(pick as Node) : '',
   };
@@ -196,6 +202,54 @@ test('issue 228: Sell lands on the named till first, reaches the unnamed one', a
       [true, false],
       '?till= while it waits: the wait, no open form'
     );
+  } finally {
+    Object.assign(session, before);
+    g.window = windowBefore;
+  }
+});
+
+test('issue 408: a closing that can’t post is asked for again, not posted', async (t) => {
+  const before = { ...session };
+  const g = globalThis as unknown as { window: unknown };
+  const windowBefore = g.window;
+  g.window = { addEventListener() {}, removeEventListener() {} };
+  Object.assign(session, {
+    role: 'approver',
+    name: 'Sample owner',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+  });
+  const approved = (more = {}): Row => ({
+    name: null,
+    openSession: null,
+    waitingSession: {
+      name: 'TILL-0001',
+      status: 'approved',
+      batch: 'APB-0001',
+      ...more,
+    },
+  });
+  try {
+    const can = await sell([approved()]);
+    t.deepEqual(
+      [can.toBatch, can.toSession, can.retry],
+      [true, false, true],
+      'it can post'
+    );
+    const again = await sell([approved({ needsRequest: true })]);
+    t.deepEqual(
+      [again.toBatch, again.toSession, again.retry],
+      [false, true, false],
+      'the session’s page is the only step'
+    );
+    t.ok(
+      again.says.includes(
+        'The closing of session TILL-0001 can’t post as it is. Ask for approval again on the session’s page.'
+      ),
+      again.says
+    );
+    t.notOk(/Post the closing/.test(again.says), 'and doesn’t offer it');
   } finally {
     Object.assign(session, before);
     g.window = windowBefore;

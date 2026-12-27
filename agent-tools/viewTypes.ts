@@ -1102,6 +1102,8 @@ export interface ApprovalView extends RulesView {
   staleDates?: StaleDates;
   /** Issue 407: with it, whether the sale counts as tax-exempt. */
   staleExemption?: StaleExemption;
+  /** Issue 407: with it, the customer's own mark. */
+  staleCustomer?: StaleCustomer;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -1340,6 +1342,8 @@ export interface ApprovalView extends RulesView {
   billedTwice?: BilledTwiceView;
   /** Issue 405: its goods may be invoiced or shipped already. Display only. */
   maybeTwice?: MaybeTwiceView;
+  /** Issue 407: its customer's sales tax exemption now. Display only. */
+  exemptionMoved?: ExemptionMovedView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -2221,6 +2225,8 @@ export interface BatchItemView extends DocumentFacts {
   refundChecks?: RefundCheckView[];
   contentHash: string;
   posted: PostedView | null;
+  /** Issue 407: posted under another request, `by`. Read live. */
+  postedElsewhere?: { by: string };
   /** Issue 383: the batch doesn't post it any more (`leftOut`). Read live. */
   wontPost?: true;
   /** With `?snapshots=1`. */
@@ -2467,6 +2473,10 @@ export type StaleCause =
   /** The certificate is another one, or it doesn't count as exempt now. */
   | 'EXEMPTION_CHANGED'
   | 'EXEMPTION_REMOVED'
+  /** The sale is as it was; its customer's own mark changed since. */
+  | 'CUSTOMER_EXEMPTION_CHANGED'
+  /** As above, and the sale was asked for again since: that one counts. */
+  | 'EXEMPTION_ASKED_AGAIN'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED'
   /** Issue 404: a goods return that an earlier version posted without a
@@ -2488,6 +2498,32 @@ export interface StaleDates {
 export interface StaleExemption {
   signed: { certificate: string | null } | null;
   now: { certificate: string | null } | null;
+}
+
+/**
+ * Issue 407 (exemptionMoved.ts): the customer's mark as exempt when the sale
+ * was asked for, and now; the sale's own copy; and the newer request.
+ */
+export interface StaleCustomer {
+  customer: string;
+  before: { certificate: string | null } | null;
+  now: { certificate: string | null } | null;
+  sale: { certificate: string | null };
+  /** Asked for again since: the request that counts. */
+  newerRequest?: string;
+  /** The request noted no mark (before v0.4.73): `before` is the sale's. */
+  unnoted?: true;
+}
+
+/**
+ * Issue 407 (exemptionMoved.ts): a draft sale whose customer's mark as exempt
+ * is another one than the sale's. `needsPerson`: tax may be due, so a
+ * Delegate can't approve it.
+ */
+export interface ExemptionMovedView {
+  kind: 'removed' | 'changed' | 'nowExemptTaxed' | 'nowExempt';
+  needsPerson?: true;
+  words: { en: string; vi: string; pl: string };
 }
 
 /** Issue 215: a draft under review that posting would refuse now. */
@@ -2648,6 +2684,8 @@ export interface BatchView extends RulesView {
   integrity: { ok: true } | { ok: false; problem: string };
   documents: number;
   posted: number;
+  /** Issue 407: how many more were posted under another request. */
+  postedElsewhere?: number;
   summary: BatchSummaryView;
   overview: Overview;
   requestedBy: string;
@@ -2775,6 +2813,7 @@ export interface BatchView extends RulesView {
     cause: StaleCause;
     dates?: StaleDates;
     exemption?: StaleExemption;
+    customer?: StaleCustomer;
   }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];
@@ -2830,6 +2869,11 @@ export interface BatchView extends RulesView {
   billedTwices?: ({ schemaName: string; name: string } & BilledTwiceView)[];
   /** Issue 405: as maybeTwice, by document. Display only. */
   maybeTwices?: ({ schemaName: string; name: string } & MaybeTwiceView)[];
+  /** Issue 407: as exemptionMoved, by document. Display only. */
+  exemptionsMoved?: ({
+    schemaName: string;
+    name: string;
+  } & ExemptionMovedView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */
@@ -3236,6 +3280,11 @@ export interface TillWaitingSessionView {
   status: 'closingRequested' | 'approved' | 'rejected';
   /** Included only for an approver; cashiers cannot read approval batches. */
   batch?: string | null;
+  /**
+   * Issue 408: approved, but it can't post as it is, so it is asked for
+   * again. For an approver only, as in the list of sessions.
+   */
+  needsRequest?: true;
 }
 
 /** #73: a till's last posted or closed session, and the cash it left. */

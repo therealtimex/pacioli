@@ -25,6 +25,7 @@ export default language({
     'field.taxExemptAsked': 'Khách hàng được miễn thuế bán hàng trong yêu cầu này',
     'field.taxExemptNow': 'Khách hàng được miễn thuế bán hàng hiện nay',
     'taxExempt.no': 'Không',
+    'taxExempt.notExempt': 'không được miễn thuế',
     'taxExempt.noCertificate': 'chưa ghi giấy chứng nhận',
     'taxExempt.yesBare': 'Có, chưa ghi giấy chứng nhận',
     'field.documentUuid': 'UUID chứng từ',
@@ -1231,6 +1232,10 @@ export default language({
     'batch.reason': 'Lý do của agent',
     'batch.documents': 'Chứng từ',
     'batch.posted': 'Đã ghi sổ {posted}/{documents}',
+    'batch.postedElsewhere':
+      'Trong đó, ghi sổ theo yêu cầu khác: {count}',
+    'batch.postedUnder':
+      'Đã ghi sổ theo {id}',
     'batch.dates': 'Ngày',
     'batch.hash': 'Mã băm lô',
     'batch.integrity': 'Toàn vẹn',
@@ -3372,6 +3377,9 @@ export default language({
     'vatReturn.ownDays.household': "Từ {from} đến {to}, đây là hộ kinh doanh, một người nộp thuế khác có tờ khai riêng.",
     'vatReturn.ownDays.landlord': "Từ {from} đến {to}, đây là cá nhân cho thuê bất động sản, một người nộp thuế khác có tờ khai riêng.",
     'vatReturn.ownPurchases': "Hàng hóa, dịch vụ mua vào khi còn là hộ kinh doanh hoặc cá nhân cho thuê không có trong chỉ tiêu [23], kể cả phần trả lại sau đó: {documents} ({amount} chưa có thuế GTGT). Thuế GTGT của các khoản này chưa từng được khấu trừ nên số thuế không thay đổi.",
+    'vatReturn.ownPurchasesIn22': "Chỉ tiêu [22] được lấy từ sổ sách và có thể gồm tới {amount} thuế GTGT của hàng hóa, dịch vụ mua vào khi còn là hộ kinh doanh hoặc cá nhân cho thuê, do bản v0.4.44 trở về trước ghi vào tài khoản 1331: {documents}. Doanh nghiệp không được khấu trừ số này: nếu tính vào thì số thuế phải nộp thấp hơn đúng. Hãy yêu cầu agent lập tờ khai đầu tiên của doanh nghiệp với chỉ tiêu [22] bằng 0, và mỗi tờ khai sau với chỉ tiêu [43] của tờ khai trước đó, như đã nộp lần đầu. Nếu đã nộp tờ khai có số thuế này trong chỉ tiêu [22], hãy hỏi kế toán xem có cần khai bổ sung không.",
+    'vatReturn.ownPurchasesBack': "Hàng hóa, dịch vụ mua vào khi còn là hộ kinh doanh hoặc cá nhân cho thuê và đã trả lại vẫn nằm trong các chỉ tiêu [23], [24] và [25], vì bản v0.4.44 trở về trước đã ghi thuế GTGT của chúng vào tài khoản 1331: {documents} (thuế GTGT {amount}), và làm các chỉ tiêu này thấp đi. Doanh nghiệp chưa từng khấu trừ số thuế này, nên số thuế phải nộp đang cao hơn đúng. Hãy hỏi kế toán trước khi nộp, và trước đó đừng ghi bút toán nào cho khoản này.",
+    'vatReturn.ownPurchasesWithVat': "Hàng hóa, dịch vụ mua vào khi còn là hộ kinh doanh hoặc cá nhân cho thuê vẫn nằm trong các chỉ tiêu [23], [24] và [25], vì bản v0.4.44 trở về trước đã ghi thuế GTGT của chúng vào tài khoản 1331: {documents} (thuế GTGT {amount}). Doanh nghiệp không được khấu trừ số này, nên số thuế phải nộp đang thấp hơn đúng. Hãy hỏi kế toán trước khi nộp.",
     'vatReturn.ownSales': "Hàng hóa, dịch vụ bán ra khi còn là hộ kinh doanh hoặc cá nhân cho thuê không có trong tờ khai này, kể cả phần bị trả lại sau đó: {documents} ({amount}). Hãy hỏi kế toán cách kê khai.",
     'vatReturn.ownSalesWithVat': "Các khoản bán ra có thuế GTGT khi còn là hộ kinh doanh hoặc cá nhân cho thuê vẫn nằm trong số liệu của tờ khai này: {documents} (thuế GTGT {amount}). Đây không phải là của doanh nghiệp. Hãy hỏi kế toán trước khi nộp.",
     'vatReturn.percentDaysAsk': 'Hãy hỏi kế toán cách kê khai những ngày đó trước khi dùng tờ khai này.',
@@ -7597,6 +7605,8 @@ export default language({
       'Tệp công ty này có thể cũ hơn những gì đã làm gần nhất, nên Pacioli không gắn câu trả lời với tin nhắn nào.',
     'asking.answers.why.noNumber':
       'Trợ lý không nói đây là câu trả lời cho tin nhắn nào.',
+    'asking.answers.why.noMessageYet':
+      'Chưa có tin nhắn nào gửi cho người này: họ tự viết trước. Hãy xác nhận theo cách khác rằng chính họ đã viết.',
     'asking.answers.why.noSuchMessage':
       'Trợ lý nêu một tin nhắn không tồn tại.',
     'asking.answers.why.notThisPerson':
@@ -7633,8 +7643,6 @@ export default language({
       'Chủ sở hữu không muốn nhắn lần thứ hai',
     'home.unchecked.asking':
       'những gì trợ lý đã hỏi mọi người',
-    'home.asking.title':
-      'Những người trợ lý đã hỏi',
     'home.asking.answers':
       'Câu trả lời đang chờ bạn: {count}.',
     'home.asking.unsettled':
@@ -11097,6 +11105,14 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
+    'exemptionMoved.title':
+      'Thông tin miễn thuế bán hàng của khách hàng nay đã khác',
+    'exemptionMoved.above':
+      'Đơn bán và khách hàng không ghi giống nhau về việc miễn thuế bán hàng. Hãy đọc điểm khác nhau trước khi quyết định.',
+    'exemptionMoved.batch':
+      'Một lô được duyệt hoặc từ chối toàn bộ. Nếu không nên duyệt một trong các đơn bán này như hiện tại, hãy từ chối cả lô và cho agent biết đó là đơn nào.',
+    'exemptionMoved.personOnly':
+      'Người được ủy quyền không duyệt được yêu cầu này, vì khách hàng không còn thông tin miễn thuế bán hàng như trên đơn bán. Cần có người xem giấy chứng nhận. Hãy quyết định với tư cách của chính bạn.',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
@@ -12072,6 +12088,8 @@ export default language({
       'Ca {session} đã đóng. Hãy duyệt việc đóng ca rồi ghi sổ để quầy có thể mở lại.',
     'till.wait.approvedApprover':
       'Việc đóng ca {session} đã được duyệt. Hãy ghi sổ để quầy có thể mở lại.',
+    'till.wait.needsRequestApprover':
+      'Không thể ghi sổ việc đóng ca {session} như hiện tại. Hãy xin duyệt lại trên trang của ca.',
     'till.wait.rejectedApprover':
       'Việc đóng ca {session} đã bị từ chối. Hãy sửa chỗ sai rồi yêu cầu duyệt lại trên trang của ca.',
     'till.wait.reviewClosing': 'Xem lại việc đóng ca ({batch})',
@@ -13004,6 +13022,10 @@ export default language({
       'giấy chứng nhận miễn thuế bán hàng của khách hàng đã thay đổi sau khi yêu cầu, từ “{signed}” thành “{now}”.',
     'staleCause.exemptionRemoved':
       'khi yêu cầu, đơn bán được tính là miễn thuế bán hàng ({signed}), nay không còn nữa.',
+    'staleCause.customerExemptionChanged':
+      'thông tin miễn thuế bán hàng của {customer} đã thay đổi, từ {before} thành {now}. Trên đơn bán vẫn ghi: {sale}.',
+    'staleCause.exemptionAskedAgain':
+      'đơn bán đã được yêu cầu duyệt lại, theo yêu cầu {askedAgain}, sau khi thông tin miễn thuế bán hàng của {customer} thay đổi. Chỉ yêu cầu mới hơn có hiệu lực.',
     'staleCause.andDate':
       'Yêu cầu cũng chưa bao gồm ngày lập hóa đơn ({now}).',
     'staleCause.accountRateMoved':

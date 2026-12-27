@@ -276,8 +276,8 @@ const ownInvoices = computed(() => {
   const line = (
     key: string,
     schemaName: string,
-    of: TheirInvoices | undefined,
-    amount?: string
+    of: Omit<TheirInvoices, 'net'> | undefined,
+    amount = ''
   ) => {
     if (!of) return [];
     const names = of.invoices.slice(0, ownNamed).join(', ');
@@ -289,15 +289,34 @@ const ownInvoices = computed(() => {
           documents: more
             ? t('booksCheck.does.more', { names, count: String(more) })
             : names,
-          amount: amt(amount ?? of.net),
+          amount: amt(amount),
         }),
         documents: of.invoices.map((name) => ({ schemaName, name })),
       },
     ];
   };
   return [
-    ...line('ownPurchases', 'PurchaseInvoice', o?.purchases),
-    ...line('ownSales', 'SalesInvoice', o?.sales),
+    ...line('ownPurchases', 'PurchaseInvoice', o?.purchases, o?.purchases?.net),
+    ...line(
+      'ownPurchasesIn22',
+      'PurchaseInvoice',
+      o?.purchasesIn22,
+      o?.purchasesIn22?.vat
+    ),
+    ...line(
+      'ownPurchasesBack',
+      'PurchaseInvoice',
+      o?.purchasesBack,
+      // The sentence says that it lowers them.
+      o?.purchasesBack?.vat.replace('-', '')
+    ),
+    ...line(
+      'ownPurchasesWithVat',
+      'PurchaseInvoice',
+      o?.purchasesWithVat,
+      o?.purchasesWithVat?.vat
+    ),
+    ...line('ownSales', 'SalesInvoice', o?.sales, o?.sales?.net),
     ...line(
       'ownSalesWithVat',
       'SalesInvoice',

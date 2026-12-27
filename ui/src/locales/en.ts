@@ -26,6 +26,7 @@ export default language({
     'field.taxExemptAsked': 'Tax-exempt customer in this request',
     'field.taxExemptNow': 'Tax-exempt customer now',
     'taxExempt.no': 'No',
+    'taxExempt.notExempt': 'not exempt',
     'taxExempt.noCertificate': 'no certificate recorded',
     'taxExempt.yesBare': 'Yes, no certificate recorded',
     'field.documentUuid': 'Document UUID',
@@ -1276,6 +1277,10 @@ export default language({
     'batch.reason': 'Agent’s reason',
     'batch.documents': 'Documents',
     'batch.posted': 'Posted {posted} of {documents}',
+    'batch.postedElsewhere':
+      'Of these, posted under another request: {count}',
+    'batch.postedUnder':
+      'Posted under {id}',
     'batch.dates': 'Dates',
     'batch.hash': 'Batch hash',
     'batch.integrity': 'Integrity',
@@ -3447,6 +3452,9 @@ export default language({
     'vatReturn.ownDays.household': "From {from} to {to} this was a household business, another taxpayer with a declaration of its own.",
     'vatReturn.ownDays.landlord': "From {from} to {to} this was an individual landlord, another taxpayer with a declaration of its own.",
     'vatReturn.ownPurchases': "What was bought as a household or a landlord isn’t in [23], nor are later returns of it: {documents} ({amount} without VAT). Its VAT was never deducted, so no tax changes.",
+    'vatReturn.ownPurchasesIn22': "[22] comes from the books and can hold up to {amount} of VAT on purchases made as a household or a landlord, which v0.4.44 or earlier posted to account 1331: {documents}. The company can’t deduct it: with it, the VAT to pay is too low. Ask your agent to show the company’s first return with 0 in [22], and each later one with [43] of the return before, as first filed. If you have filed a return with that VAT in [22] already, ask your accountant whether to correct it.",
+    'vatReturn.ownPurchasesBack': "What was bought as a household or a landlord and went back is still in [23], [24] and [25], as v0.4.44 or earlier posted its VAT to account 1331: {documents} ({amount} VAT), and makes them lower. The company never deducted that VAT, so the VAT to pay is too high. Ask your accountant before you file, and don’t book anything for it before.",
+    'vatReturn.ownPurchasesWithVat': "What was bought as a household or a landlord is still in [23], [24] and [25], as v0.4.44 or earlier posted its VAT to account 1331: {documents} ({amount} VAT). The company can’t deduct it, so the VAT to pay is too low. Ask your accountant before you file.",
     'vatReturn.ownSales': "What was sold as a household or a landlord isn’t in this return, nor are later returns of it: {documents} ({amount}). Ask your accountant how it is declared.",
     'vatReturn.ownSalesWithVat': "What was sold as a household or a landlord with VAT is still in this return’s figures: {documents} ({amount} VAT). It isn’t the company’s. Ask your accountant before you file.",
     'vatReturn.percentDaysAsk': 'Ask an accountant how to declare them before you use this return.',
@@ -7739,6 +7747,8 @@ export default language({
       'This company file may have been older than what was done last, so Pacioli didn’t tie it to a message.',
     'asking.answers.why.noNumber':
       'Your agent didn’t say which message it answers.',
+    'asking.answers.why.noMessageYet':
+      'No message has gone to this person yet: they wrote first. Check another way that it is from them.',
     'asking.answers.why.noSuchMessage':
       'Your agent named a message that isn’t there.',
     'asking.answers.why.notThisPerson':
@@ -7775,8 +7785,6 @@ export default language({
       'The owner wants no second message',
     'home.unchecked.asking':
       'what your agent asked people',
-    'home.asking.title':
-      'People your agent asked',
     'home.asking.answers':
       'Answers that wait for you: {count}.',
     'home.asking.unsettled':
@@ -11308,6 +11316,14 @@ export default language({
       'The VAT here may not belong in your VAT return. Check it before you decide.',
     'contractorVat.aboveBatch':
       'Bills or debit notes to check: {count}. Their VAT may not belong in your VAT return.',
+    'exemptionMoved.title':
+      'The customer’s sales tax exemption is another one now',
+    'exemptionMoved.above':
+      'The sale and its customer don’t say the same about the exemption from sales tax. Read what differs before you decide.',
+    'exemptionMoved.batch':
+      'A batch is approved or rejected as a whole. If one of these sales shouldn’t be approved as it is, reject the whole batch and tell your agent which sale it is.',
+    'exemptionMoved.personOnly':
+      'A Delegate can’t approve this, because the customer no longer has the sales tax exemption that the sale has. Somebody has to look at the certificate. Decide as yourself.',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
@@ -12299,6 +12315,8 @@ export default language({
       'Session {session} is closed. Approve its closing, then post it, and the till can open again.',
     'till.wait.approvedApprover':
       'The closing of session {session} is approved. Post it, and the till can open again.',
+    'till.wait.needsRequestApprover':
+      'The closing of session {session} can’t post as it is. Ask for approval again on the session’s page.',
     'till.wait.rejectedApprover':
       "The closing of session {session} was rejected. Fix what's wrong, then ask for approval again on the session's page.",
     'till.wait.reviewClosing': 'Review the closing ({batch})',
@@ -13245,6 +13263,10 @@ export default language({
       'the certificate of the customer’s sales tax exemption was changed after the request, from “{signed}” to “{now}”.',
     'staleCause.exemptionRemoved':
       'at the request the sale counted as exempt from sales tax ({signed}), and it doesn’t any more.',
+    'staleCause.customerExemptionChanged':
+      '{customer}’s sales tax exemption has changed, from {before} to {now}. The sale still has: {sale}.',
+    'staleCause.exemptionAskedAgain':
+      'the sale was asked for again, as {askedAgain}, after {customer}’s sales tax exemption had changed. Only the newer request counts.',
     'staleCause.andDate':
       'It doesn’t cover the date printed on the invoice ({now}) either.',
     'staleCause.accountRateMoved':

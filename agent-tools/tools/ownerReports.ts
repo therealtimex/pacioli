@@ -16,6 +16,8 @@ import { formatUnits, parseUnits, ZERO } from '../decimal';
 import {
   isNew,
   LINE,
+  PaidTogether,
+  paidTogether,
   readFindings,
   stillOpen,
   Told,
@@ -230,6 +232,11 @@ export const takeNewFindingsTool: WriteTool = {
       .slice(0, NAMED);
     const counted = others.filter((t) => !named.includes(t));
     const facts = await factsOf(fyo, first);
+    const together = new Map<Told, PaidTogether | null>();
+    for (const t of [first, ...named]) {
+      const paid = worseSince(t, notices)?.paid;
+      if (paid?.length) together.set(t, await paidTogether(fyo, paid));
+    }
     const message = messageOf(
       {
         first,
@@ -240,7 +247,13 @@ export const takeNewFindingsTool: WriteTool = {
         isAgain: open.some((t) => wasGiven(t, notices)),
         since: (t) => {
           const worse = worseSince(t, notices);
-          return worse && { ...worse, day: dayOf(fyo, worse.givenAt) };
+          return (
+            worse && {
+              ...worse,
+              together: together.get(t),
+              day: dayOf(fyo, worse.givenAt),
+            }
+          );
         },
       },
       language

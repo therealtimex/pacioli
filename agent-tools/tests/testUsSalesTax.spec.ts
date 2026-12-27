@@ -611,13 +611,14 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
   );
   t.deepEqual(
     [
-      pending.effectiveStatus ?? pending.status,
-      pending.current,
+      pending.status,
+      pending.effectiveStatus,
+      pending.staleCause,
       await copy(D.A3),
       await hash(D.A3),
     ],
-    ['pending', true, [true, 'EX-CA-001'], h3],
-    "a pending approval on an open draft stays current when the customer's flag changes; the draft's copy does not change"
+    ['pending', 'stale', 'CUSTOMER_EXEMPTION_CHANGED', [true, 'EX-CA-001'], h3],
+    "a pending approval no longer counts once the customer's exemption is gone (small points for v0.4.73, #407), by that cause: the draft's copy and hash do not change"
   );
   const a2 = await fyo.doc.getDoc('SalesInvoice', D.A2, {
     skipDocumentCache: true,
@@ -634,9 +635,14 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
     'posted invoices and a draft saved again keep the exemption they were made with'
   );
   t.deepEqual(
-    [await hash(D.A2), status.effectiveStatus ?? status.status, status.current],
-    [h2, 'approved', true],
-    'the draft hashes as approved; its approval is still current'
+    [
+      await hash(D.A2),
+      status.status,
+      status.effectiveStatus,
+      status.staleCause,
+    ],
+    [h2, 'approved', 'stale', 'CUSTOMER_EXEMPTION_CHANGED'],
+    'the draft hashes as approved; only the customer’s exemption stops its approval'
   );
   a2.customerTaxExempt = false;
   a2.exemptionCertificate = null;

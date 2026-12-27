@@ -317,6 +317,8 @@ export function readFirst(c: PeriodCloseCheck): boolean {
   return (
     // Issue 405: goods to invoice, or to ship, before the year ends.
     !!c.goodsAcrossYearEnd ||
+    // Issues 208, 404: it holds nothing up, but it is read first.
+    !!c.stockOffValue ||
     !!c.wrongAmounts?.count ||
     !!c.openAfterReturns?.count ||
     !!c.openAfterBills?.count ||

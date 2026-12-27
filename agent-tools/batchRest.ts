@@ -319,8 +319,8 @@ export async function outdatedStop(
   batch: BatchRecord,
   stopped: DraftRef & { code: string; details: unknown }
 ): Promise<{ outdated: Outdated[]; words: string } | null> {
-  const { staleCause, staleDates, staleExemption } = (stopped.details ??
-    {}) as Partial<ReturnType<typeof whyFields>>;
+  const { staleCause, staleDates, staleExemption, staleCustomer } =
+    (stopped.details ?? {}) as Partial<ReturnType<typeof whyFields>>;
   if (stopped.code !== 'APPROVAL_STALE' || !staleCause) return null;
   if (batch.till || batch.draftedBy) return null;
   const open = await unposted(fyo, await getBatchItems(fyo, batch.id));
@@ -333,11 +333,12 @@ export async function outdatedStop(
       staleCause,
       ...(staleDates ? { staleDates } : {}),
       ...(staleExemption ? { staleExemption } : {}),
+      ...(staleCustomer ? { staleCustomer } : {}),
     },
   ];
   // Not one with an approval of its own since. `coverOf` can also answer with
   // this batch, where only what an unedited draft posts has moved.
-  for (const { schemaName, name, ...why } of await outdatedIn(fyo, open))
+  for (const { schemaName, name, ...why } of await outdatedIn(fyo, batch, open))
     if (
       keyOf({ schemaName, name }) !== keyOf(stopped) &&
       (await coverOf(fyo, schemaName, name))?.kind !== 'approval'

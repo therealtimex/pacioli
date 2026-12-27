@@ -175,19 +175,23 @@ export async function tillsView(
     const unposted = await unpostedSessionsOf(fyo, name);
     const open = unposted.find((s) => s.status === 'open');
     const waiting = unposted.find((s) => s.status !== 'open');
+    const batch =
+      waiting && includeWaitingBatch
+        ? ((await fyo.getValue(
+            ModelNameEnum.TillSession,
+            waiting.name,
+            'batch'
+          )) as string) || null
+        : null;
     const waitingSession: TillWaitingSessionView | null = waiting
       ? {
           name: waiting.name,
           status: waiting.status as TillWaitingSessionView['status'],
-          ...(includeWaitingBatch
-            ? {
-                batch:
-                  ((await fyo.getValue(
-                    ModelNameEnum.TillSession,
-                    waiting.name,
-                    'batch'
-                  )) as string) || null,
-              }
+          ...(includeWaitingBatch ? { batch } : {}),
+          ...(batch &&
+          waiting.status === 'approved' &&
+          (await needsRequest(fyo, waiting.name, batch))
+            ? { needsRequest: true as const }
             : {}),
         }
       : null;

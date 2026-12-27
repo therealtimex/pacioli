@@ -24,11 +24,13 @@ import { decideApproval } from '../approvals';
 import { QUESTION } from '../asking/questions';
 import { decideBatch } from '../batches';
 import { keyIdFor } from '../approvals';
-import { NOT_CHECKED, typed } from '../controls/morningWords';
+import { paidTogether } from '../controls/morning';
+import { changeWords, NOT_CHECKED, typed } from '../controls/morningWords';
 import { invokeAgentTool, serialized } from '../invoke';
 import { setSourcesDir } from '../sources/store';
 import { OWNER_NOTICE } from '../ownerNotices';
 import { approvalsPostingGate } from '../postingGate';
+import { knexOf } from './dbFailures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return */
 type Any = any;
@@ -340,7 +342,7 @@ test('told once; told again when the copy is posted, and when both are paid', as
   );
   t.equal(
     paid.message.split('\n')[0],
-    `Told again, because something has changed since 11 Dec 2026: ${a} and ${b} are each paid or settled now, in full or in part.`
+    `Told again, because something has changed since 11 Dec 2026: ${a} and ${b} are both paid now, in full or in part: 300 USD together. If it is one bill, 150 USD too much was paid.`
   );
   t.equal(paid.proposal, null);
   await told(paid.report);
@@ -1145,7 +1147,7 @@ test('told again: what changed, and since when', async (t) => {
   t.deepEqual(
     lines(await clear()).slice(0, 3),
     [
-      `Told again, because something has changed since 2 Jun 2027: ${b} is posted now; ${a} and ${b} are each paid or settled now, in full or in part.`,
+      `Told again, because something has changed since 2 Jun 2027: ${b} is posted now; ${a} and ${b} are both paid now, in full or in part: 600 USD together. If it is one bill, 300 USD too much was paid.`,
       asked,
       'Last report: 2 Jun 2027, 1 finding.',
     ],
@@ -1187,7 +1189,7 @@ test('told again: what changed, and since when', async (t) => {
   day(8);
   t.equal(
     lines(await clear())[0],
-    `Told again, because something has changed since 7 Jun 2027: ${c} and ${d} are each paid or settled now, in full or in part.`,
+    `Told again, because something has changed since 7 Jun 2027: ${c} and ${d} are both paid now, in full or in part: 800 USD together. If it is one bill, 400 USD too much was paid.`,
     'since the last time only'
   );
 
@@ -1209,6 +1211,109 @@ test('told again: what changed, and since when', async (t) => {
   const unsure = await clear();
   t.match(lines(unsure)[0], /^MF One's bill .* more than one is paid: /);
   t.match(unsure.message, /You may have had part of this on 10 Jun 2027\./);
+});
+
+test('what was paid on bills that may be one, and how much too much', async (t) => {
+  pinClock('2027-07-02T08:30:00Z');
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'enablePartialPayment',
+    true
+  );
+  const date = '2027-07-01';
+  const posted = async (rate: string, extra = {}) =>
+    post(PI, await bill('MF Two', date, rate, nextNumber(), extra));
+  const paid = async (of: string, amount: string) =>
+    post('Payment', await pay('MF Two', date, amount, of));
+  const settled = async (of: string, amount: string, from: string) =>
+    post(
+      'JournalEntry',
+      (
+        await write('create_draft_journal_entry', {
+          date,
+          entryType: 'Journal Entry',
+          lines: [
+            {
+              account: 'Creditors',
+              debit: amount,
+              party: 'MF Two',
+              against: { schemaName: PI, name: of },
+            },
+            { account: from, credit: amount },
+          ],
+        })
+      ).name
+    );
+  const is = async (bills: string[], want: [string, string] | null) => {
+    const got = await paidTogether(fyo, bills);
+    t.deepEqual(
+      got && [Number(got.sum), Number(got.tooMuch), got.currency],
+      want && [Number(want[0]), Number(want[1]), 'USD']
+    );
+  };
+  const [a, b, c] = [
+    await posted('110.00'),
+    await posted('100.00'),
+    await posted('110.00'),
+  ];
+  await is([a, b], null);
+  await paid(a, '60.00');
+  await paid(b, '40.00');
+  await is([a, b], ['100', '0']);
+  await paid(b, '20.00');
+  await is([a, b], ['120', '10']);
+  await settled(a, '50.00', 'Cash');
+  await is([a, b], ['170', '60']);
+  await paid(c, '110.00');
+  await is([a, b, c], ['280', '170']);
+  // Not money: no amount is better than a wrong one.
+  await settled(b, '40.00', 'Cost of Goods Sold');
+  await is([a, b], null);
+  await is([a, c], ['220', '110']);
+  const d = await posted('110.00');
+  const part = await pay('MF Two', date, '50.00', d);
+  await post('Payment', part);
+  const writtenOff = async (writeoff: string) =>
+    ((await knexOf(fyo)) as Any)('Payment')
+      .where({ name: part })
+      .update({ writeoff });
+  await writtenOff('1.00');
+  await is([a, d], null);
+  await writtenOff('0');
+  const note = await write('create_draft_credit_note', {
+    invoiceType: PI,
+    invoice: d,
+    date,
+    returnReason: 'made up',
+  });
+  await is([a, d], ['160', '50']);
+  await post(PI, note.name);
+  await is([a, d], null);
+});
+
+test('told again in Vietnamese: both paid, and three', (t) => {
+  const told = (names: string[], tooMuch: string, language: 'en' | 'vi') =>
+    changeWords(
+      {
+        sameNumber: [],
+        posted: [],
+        paid: names,
+        together: { sum: '1500000', tooMuch, currency: 'VND' },
+      },
+      language
+    );
+  t.equal(
+    told(['A', 'B'], '700000', 'vi'),
+    'cả hai hóa đơn A và B nay đã được thanh toán, toàn bộ hoặc một phần: tổng cộng 1.500.000 VND. Nếu là cùng một hóa đơn thì đã trả thừa 700.000 VND'
+  );
+  t.equal(
+    told(['A', 'B', 'C'], '0', 'vi'),
+    'A, B và C nay đều đã được thanh toán, toàn bộ hoặc một phần: tổng cộng 1.500.000 VND, không quá số tiền của một hóa đơn'
+  );
+  t.equal(
+    told(['A', 'B', 'C'], '0', 'en'),
+    'A, B and C are all paid now, in full or in part: 1,500,000 VND together, no more than the one bill'
+  );
+  t.end();
 });
 
 test('what is typed is one line, short, and no link', (t) => {

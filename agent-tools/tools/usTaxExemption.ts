@@ -13,6 +13,7 @@ import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { ModelNameEnum } from 'models/types';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { fieldError } from '../errors';
+import { isRisk } from '../exemptionMoved';
 import { loadDoc } from '../helpers';
 import { discardCovers } from '../lapse';
 import { dateToISO } from '../money';
@@ -27,6 +28,8 @@ export interface OtherwiseDraft {
   date: string | null;
   /** Its request that waits for a decision or is approved, or null. */
   approval: string | null;
+  /** That request doesn't count any more: tax may be due (exemptionMoved.ts). */
+  askAgain?: true;
 }
 
 /**
@@ -53,10 +56,13 @@ async function draftsOtherwise(fyo: Fyo, party: string, now: Exemption) {
   for (const r of others.slice(0, NAMED)) {
     const name = String(r.name);
     const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, name);
+    const approval = [...covers.approvals, ...covers.batches][0]?.id ?? null;
+    const held = exemptionIn(r);
     openDrafts.push({
       name,
       date: dateToISO(r.date) ?? null,
-      approval: [...covers.approvals, ...covers.batches][0]?.id ?? null,
+      approval,
+      ...(approval && held && isRisk(held, now) ? { askAgain: true } : {}),
     });
   }
   return { openDrafts, openDraftsCount: others.length };
@@ -92,6 +98,13 @@ function noteOf(
         ? `These drafts have another one, or none: ${names}. A sale keeps the certificate that held on its day. To give a draft this one: ${take}. An approval asked for it has to be asked for again.`
         : `These drafts still count as exempt, and may have no tax: ${names}. Was the customer still exempt on the day of the sale? Then leave the draft. If not: ${take}. Its answer shows the whole draft. Do its lines need tax now? Then call update_draft_invoice again with everything as that answer shows it, also each line's \`account\`, a discount and dueDate, as what is left out can be lost, and with the tax each line needs: its item's own, or what the Human says. An approval asked for it has to be asked for again.`
     );
+    const again = openDrafts.filter((d) => d.askAgain).map((d) => d.name);
+    if (again.length)
+      said.push(
+        `Don't post these on the approval they have, or were asked for: ${again.join(
+          ', '
+        )}. Whoever approves them hasn't seen this change. Once the Human has said which exemption held on the day of the sale, ask for approval again (request_approval), also when the draft stays as it is. Only a person can approve it then, unless the draft takes the exemption as it is now.`
+      );
   }
   return said.join(' ');
 }
@@ -117,7 +130,7 @@ export const setPartySalesTaxExemption: WriteTool = {
   name: 'set_party_sales_tax_exemption',
   kind: 'write',
   description:
-    "United States (issue 407, preview): mark an existing customer (role Customer or Both) as exempt from sales tax, with what its certificate says, or take the mark away. Only when the Human says that the customer holds an exemption, with the details from the customer's paper; never because an order or an invoice has no tax, nor to make a line of the sales tax report go away. Ask for the state and the last day: Pacioli has one mark for the whole customer and watches neither. A mark without a certificate is allowed and is said as such in the answer, on the approval and in the report. It sorts sales in get_sales_tax_liability and takes no tax off a line. Master data: no approval, recorded (AuditRecord PartySalesTaxExemptionChanged). A new draft copies the mark, and its approval shows and covers it; drafts already made and posted invoices keep what they had. Returns party, exempt, certificate, before, after, changed, auditRecord, openDrafts [{ name, date, approval }] (this customer's drafts that differ from the mark now, the first 20; approval: its waiting or approved request) with openDraftsCount, and note: tell the Human what it says. US companies only (BUSINESS_RULE_VIOLATION otherwise).",
+    "United States (issue 407, preview): mark an existing customer (role Customer or Both) as exempt from sales tax, with what its certificate says, or take the mark away. Only when the Human says that the customer holds an exemption, with the details from the customer's paper; never because an order or an invoice has no tax, nor to make a line of the sales tax report go away. Ask for the state and the last day: Pacioli has one mark for the whole customer and watches neither. A mark without a certificate is allowed and is said as such in the answer, on the approval and in the report. It sorts sales in get_sales_tax_liability and takes no tax off a line. Master data: no approval, recorded (AuditRecord PartySalesTaxExemptionChanged). A new draft copies the mark, and its approval shows and covers it; drafts already made and posted invoices keep what they had, but a sale whose exemption the customer no longer has doesn't post on an approval asked for before the change. Returns party, exempt, certificate, before, after, changed, auditRecord, openDrafts [{ name, date, approval, askAgain }] (this customer's drafts that differ from the mark now, the first 20; approval: its waiting or approved request; askAgain: that request doesn't count any more, as tax may be due) with openDraftsCount, and note: tell the Human what it says. US companies only (BUSINESS_RULE_VIOLATION otherwise).",
   input,
   async run(ctx, args: InferShape<typeof input.shape>, call) {
     const { fyo } = ctx;

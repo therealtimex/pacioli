@@ -10,8 +10,10 @@ import { t } from '../lib/session';
 import { day } from '../lib/format';
 import {
   exemptionWords,
+  markWords,
   staleCauseKey,
   type StaleCause,
+  type StaleCustomer,
   type StaleDates,
   type StaleExemption,
 } from '../lib/view';
@@ -21,8 +23,17 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const words = (
   cause: StaleCause,
   dates?: StaleDates,
-  exemption?: StaleExemption
+  exemption?: StaleExemption,
+  customer?: StaleCustomer
 ) => {
+  if (customer)
+    return t(staleCauseKey(cause), {
+      customer: customer.customer,
+      before: markWords(customer.before, t),
+      now: markWords(customer.now, t),
+      sale: markWords(customer.sale, t),
+      askedAgain: customer.newerRequest ?? '',
+    });
   const of = exemption
     ? {
         signed: exemptionWords(exemption.signed, t, true),
@@ -44,6 +55,8 @@ defineProps<{
   dates?: StaleDates;
   /** Issue 407: whether the sale counts as tax-exempt. */
   exemption?: StaleExemption;
+  /** Issue 407: the customer's own mark, when only that changed. */
+  customer?: StaleCustomer;
   /** A batch: its documents, at most 20 named. */
   items?: {
     schemaName: string;
@@ -51,6 +64,7 @@ defineProps<{
     cause: StaleCause;
     dates?: StaleDates;
     exemption?: StaleExemption;
+    customer?: StaleCustomer;
   }[];
   /** Issue 407: the batch is approved, and its agent can go on with it. */
   approved?: boolean;
@@ -62,15 +76,17 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(words(cause, dates, exemption)) }}
+        {{ sentence(words(cause, dates, exemption, customer)) }}
         {{
-          t(
-            dates
-              ? 'staleCause.askAgainDate'
-              : exemption
-              ? 'staleCause.askAgainExemption'
-              : 'staleCause.askAgain'
-          )
+          customer?.newerRequest
+            ? ''
+            : t(
+                dates
+                  ? 'staleCause.askAgainDate'
+                  : exemption || customer
+                  ? 'staleCause.askAgainExemption'
+                  : 'staleCause.askAgain'
+              )
         }}
       </p>
     </template>
@@ -87,7 +103,7 @@ defineProps<{
           :data-cause="i.cause"
         >
           {{ documentTypeName(t, i.schemaName) }} {{ i.name }}:
-          {{ words(i.cause, i.dates, i.exemption) }}
+          {{ words(i.cause, i.dates, i.exemption, i.customer) }}
         </li>
       </ul>
       <p>
@@ -97,7 +113,7 @@ defineProps<{
               ? approved
                 ? 'staleCause.askAloneBatchDate'
                 : 'staleCause.askAgainBatchDate'
-              : items.some((i) => i.exemption)
+              : items.some((i) => i.exemption || i.customer)
               ? approved
                 ? 'staleCause.askAloneBatchExemption'
                 : 'staleCause.askAgainBatchExemption'

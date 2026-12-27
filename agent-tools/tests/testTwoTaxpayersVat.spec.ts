@@ -10,6 +10,7 @@ import { pinClock } from 'tests/pinClock';
 import { taxCalendar } from '../finance/taxCalendar';
 import { dateFromISO } from '../money';
 import { getVatReturnTool } from '../tools/vatReturn';
+import { knexOf } from './dbFailures';
 import { Any, closeAll, Company, LINE, make, PI } from './vatCompany287';
 
 const at = (day: string) => pinClock(`${day}T09:00:00+07:00`);
@@ -408,6 +409,163 @@ test('VAT withheld for a contractor before the company began isn’t in its [22]
     [100000, '2026-08-01'],
     'July’s is named'
   );
+});
+
+/** As v0.4.44 and earlier posted a household's bill: its VAT on 1331. */
+const onInputVat = async (c: Company, name: string, vat: number) => {
+  const knex = (await knexOf(c.fyo)) as Any;
+  await knex(PI).where({ name }).update({ vatPostedTo: null });
+  const table = 'AccountingLedgerEntry';
+  const rows = (await knex(table).where({ referenceName: name })) as Any[];
+  if (!vat) return;
+  const cost = rows.find((r) => Number(r.debit) > vat);
+  const debit = String(Number(cost.debit) - vat);
+  await knex(table).where({ name: cost.name }).update({ debit });
+  const last = Math.max(
+    ...((await knex(table).select('name')) as Any[]).map((r) => Number(r.name))
+  );
+  await knex(table).insert({
+    ...cost,
+    ...{ name: String(last + 1).padStart(cost.name.length, '0') },
+    ...{ account: c.acc('1331'), debit: String(vat) },
+  });
+};
+
+test('a household’s bills with their VAT on 1331 are named, and nothing there goes', async (t) => {
+  at('2026-07-20');
+  const c = await make('household');
+  const [old, sent, newer] = [
+    await billed(c, '2026-07-20', 4),
+    await billed(c, '2026-07-20', 3),
+    await billed(c, '2026-07-20', 5),
+  ];
+  await onInputVat(c, old, 400000);
+  await onInputVat(c, sent, 300000);
+  const untaxed = await billed(c, '2026-07-20', 6, {
+    items: [{ ...LINE, quantity: 6, tax: 'VAT-0-IN' }],
+  });
+  await onInputVat(c, untaxed, 0);
+  at('2026-08-01');
+  await c.set({ organizationType: 'tt133' });
+  await c.set(method('2026-08-01'));
+  at('2026-11-02');
+  const own = await billed(c, '2026-08-20');
+  const read = (period: string, more: Any = {}) =>
+    c.read('get_vat_return', { period, ...more });
+
+  const first = await read('2026-08');
+  t.deepEqual(
+    [line(first, '22'), line(first, '23'), line(first, '24')],
+    [700000, 1000000, 100000],
+    'no figure changes: [22] is what 1331 has'
+  );
+  const {
+    purchasesIn22: held,
+    purchasesWithVat,
+    message,
+  } = first.ownDeclaration;
+  t.deepEqual(
+    [[...held.invoices].sort(), held.count, Number(held.vat)],
+    [[old, sent].sort(), 2, 700000],
+    'the two are named, with their VAT'
+  );
+  t.equal(purchasesWithVat, undefined, 'none in [23]');
+  t.ok(
+    message.includes('can hold up to 700000') &&
+      message.includes('Give 0 for [22] in the company') &&
+      ![newer, own, untaxed].some((n) => message.includes(n)),
+    message
+  );
+  const given = await read('2026-08', { carriedForwardIn: '0' });
+  t.equal(line(given, '22'), 0, 'stated');
+  t.notOk('ownDeclaration' in given, 'then nothing is to be said');
+
+  const note = await sentBack(c, sent, '2026-09-15');
+  const next = await read('2026-09');
+  t.deepEqual(
+    [line(next, '23'), line(next, '24'), line(next, '25')],
+    [-2000000, -200000, -200000],
+    'sent back: still in the lines, as on 1331'
+  );
+  const theirs = next.ownDeclaration;
+  t.deepEqual(
+    [
+      theirs.purchasesBack.invoices,
+      Number(theirs.purchasesBack.vat),
+      theirs.purchasesWithVat,
+    ],
+    [[note], -200000, undefined],
+    'and named'
+  );
+  t.ok(
+    theirs.message.includes('the VAT to pay is too high') &&
+      !theirs.message.includes('-200000') &&
+      theirs.message.includes("don't book anything for it before"),
+    theirs.message
+  );
+  t.ok(next.ledger.ties, 'the ledger ties');
+  const later = (await read('2026-10')).ownDeclaration.purchasesIn22;
+  t.deepEqual(
+    [later.count, Number(later.vat)],
+    [3, 500000],
+    'less what went back'
+  );
+
+  // One entered late, dated by its invoice in the household's days.
+  const late = await billed(c, '2026-10-10', 2, { invoiceDate: '2026-07-25' });
+  await onInputVat(c, late, 200000);
+  const none = await billed(c, '2026-10-10', 6, {
+    invoiceDate: '2026-07-25',
+    items: [{ ...LINE, quantity: 6, tax: 'VAT-0-IN' }],
+  });
+  await onInputVat(c, none, 0);
+  const october = await read('2026-10');
+  t.deepEqual(
+    [line(october, '24'), october.ownDeclaration.purchasesWithVat.invoices],
+    [200000, [late]]
+  );
+  t.equal(line(october, '23'), 8000000, 'one at 0% stays in [23] too');
+  t.notOk(october.ownDeclaration.message.includes(none), 'and is not named');
+  const inOctober = october.ownDeclaration.purchasesIn22;
+  t.deepEqual(
+    [inOctober.count, Number(inOctober.vat)],
+    [3, 500000],
+    '[22]: only what was there before the month'
+  );
+  t.ok(/the VAT to pay is too low/.test(october.ownDeclaration.message));
+
+  // A bill and a return of the same VAT in one month: each with its own sum.
+  const back = await sentBack(c, old, '2026-10-20');
+  const both = await read('2026-10');
+  const { purchasesBack, purchasesWithVat: more } = both.ownDeclaration;
+  t.equal(line(both, '24'), 0);
+  t.deepEqual(
+    [purchasesBack, more].map((x: Any) => [x.invoices, Number(x.vat)]),
+    [
+      [[back], -200000],
+      [[late], 200000],
+    ]
+  );
+  t.ok(
+    ['too high', 'too low'].every((x) =>
+      both.ownDeclaration.message.includes(x)
+    )
+  );
+});
+
+test('a company’s own credit isn’t the household’s', async (t) => {
+  at('2026-08-01');
+  const c = await make('tt133', method('2026-07-01'));
+  await billed(c, '2026-08-01', 4);
+  at('2026-09-01');
+  await c.set({ organizationType: 'household' });
+  await billed(c, '2026-09-01', 2);
+  at('2026-10-01');
+  await c.set({ organizationType: 'tt133' });
+  await c.set(method('2026-10-01'));
+  at('2026-11-02');
+  const r = await c.read('get_vat_return', { period: '2026-10' });
+  t.notOk(r.ownDeclaration?.purchasesIn22, 'none of theirs is on 1331');
 });
 
 test('the tax calendar gives no amount for a period with two taxpayers', async (t) => {

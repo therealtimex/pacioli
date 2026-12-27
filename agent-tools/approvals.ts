@@ -27,6 +27,7 @@ import { openingBeside } from './openings';
 import type {
   BilledAgainView,
   BilledTwiceView,
+  ExemptionMovedView,
   MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
@@ -166,6 +167,13 @@ import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { maybeTwiceNote } from './maybeTwice';
+import {
+  assertExemptionSeen,
+  exemptionMovedNote,
+  exemptionStop,
+  exemptionStopError,
+  noteExemptions,
+} from './exemptionMoved';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -1922,6 +1930,7 @@ export async function describeApproval(
   let twice: BilledTwiceView | null = null;
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
+  let exemptionMoved: ExemptionMovedView | null = null;
   let goodsBack: GoodsBackView | null = null;
   let fctGoods: FctGoodsNoteView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -1958,6 +1967,11 @@ export async function describeApproval(
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = documentStatusOf(doc);
+    // Issue 407: nor one whose customer's own exemption changed since.
+    if (current && !a.consumedAt && documentStatus === 'Draft') {
+      because = await exemptionStop(fyo, a);
+      if (because) current = false;
+    }
     if (
       checkPosting &&
       !a.consumedAt &&
@@ -2010,7 +2024,7 @@ export async function describeApproval(
       !a.consumedAt &&
       (a.status === 'pending' || a.status === 'approved')
     )
-      because = await staleCauseNow(fyo, a, content);
+      because ??= await staleCauseNow(fyo, a, content);
     // Issue 215: and what the request asks (#63): goods a later outflow took
     // are refused only at posting, not when its cost is read.
     // Goods that are gone also move the cost, so it reads as changed too.
@@ -2071,6 +2085,9 @@ export async function describeApproval(
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') maybeTwice = await maybeTwiceNote(doc);
+    // It says how to decide, so not once that is done.
+    if (open && a.status === 'pending')
+      exemptionMoved = await exemptionMovedNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')
@@ -2273,6 +2290,7 @@ export async function describeApproval(
     ...(again ? { billedAgain: again } : {}),
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
+    ...(exemptionMoved ? { exemptionMoved } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(fctGoods ? { fctGoods } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
@@ -3006,9 +3024,14 @@ export async function requestApproval(
     if (action !== 'cancel' && !a.consumedAt && !lapsedIds.has(a.id))
       overruled ??= { approval: a.id, ...over, words: ASKED_ANEW };
   }
+  // Issue 407: nor one asked for with another exemption of its customer.
+  const remarked = new Set<string>();
+  for (const a of sameContent)
+    if (await exemptionStop(fyo, a, true)) remarked.add(a.id);
   const open = sameContent.find(
     (a) =>
       !lapsedIds.has(a.id) &&
+      !remarked.has(a.id) &&
       // #95 P2: a pending request stands only if drafted for the same one.
       ((a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
         (a.status === 'approved' &&
@@ -3084,6 +3107,8 @@ export async function requestApproval(
         false
       )
       .sync();
+    if (action === 'submit')
+      await noteExemptions(fyo, id, [{ name: args.name, snapshot: content }]);
 
     return {
       record: (await getApproval(fyo, id))!,
@@ -3544,6 +3569,17 @@ async function decideApprovalNow(
     );
   }
 
+  // Issue 407: nor what its request noted another exemption for; and with
+  // one that its customer doesn't have, only a person.
+  if (input.decision === 'approve') {
+    const stop = await exemptionStop(fyo, approval);
+    if (stop) throw exemptionStopError(stop, approval, `Approval ${id}`);
+    if (approval.action === 'submit')
+      await assertExemptionSeen(fyo, `Approval ${id}`, input.approverKind, [
+        approval,
+      ]);
+  }
+
   // Lead r13 item 1: and it still posts what was requested, so the
   // approver approves what posts.
   if (input.decision === 'approve' && approval.posting) {
@@ -3987,7 +4023,15 @@ export async function findCurrentApproval(
     );
   }
 
-  const matching = approvals.filter((a) => contentMatches(a, currentContent));
+  // Issue 407: nor one whose customer's own exemption changed since.
+  const remarked = new Map<string, StaleWhy>();
+  const matching: ApprovalRecord[] = [];
+  for (const a of approvals) {
+    if (!contentMatches(a, currentContent)) continue;
+    const stop = await exemptionStop(fyo, a);
+    if (stop) remarked.set(a.id, stop);
+    else matching.push(a);
+  }
   // Lead's discard rule: a lapsed approval posts nothing.
   const lapsed = new Set<string>();
   // #53: an order made after the approval was requested is another order
@@ -4225,6 +4269,12 @@ export async function findCurrentApproval(
   const stale =
     approvals.find((a) => a.status === 'approved' || a.status === 'pending') ??
     approvals[0];
+  const stop = remarked.get(stale.id);
+  if (stop)
+    throw exemptionStopError(stop, stale, `Approval ${stale.id}`, {
+      by: origin === 'approver' ? 'person' : 'agent',
+      details: { ...base, approvalId: stale.id, approvalStatus: stale.status },
+    });
   // #114 round 2 (D): name the e-invoice field that moved, when one did.
   const einvoiceMoved = signedEInvoiceChanges(
     stale.snapshot,

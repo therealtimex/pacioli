@@ -25,7 +25,7 @@ import type {
 import { documentTypeKey, documentTypeName } from './docTypes';
 import { paymentText } from './paymentMoney';
 import { shownStatus } from './statusShown';
-import { approvalRow, batchRow } from './view';
+import { allPosted, approvalRow, batchRow } from './view';
 import type { Approval, Batch, ListRow } from './view';
 
 export type { InboxAnswer };
@@ -169,7 +169,7 @@ export function inboxRow(r: InboxRow): InboxListRow {
     ...base,
     overview: r.overview,
     supersededBy: (r.kind === 'batch' && r.supersededBy) || null,
-    posted: r.kind === 'batch' ? r.posted : r.overview.postedCount,
+    posted: r.kind === 'batch' ? allPosted(r) : r.overview.postedCount,
     shown: shownStatus(base),
     budgetAccounts:
       r.kind === 'single' && r.budget

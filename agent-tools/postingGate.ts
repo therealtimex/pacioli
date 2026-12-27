@@ -76,6 +76,7 @@ import type {
 } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
+import { exemptionStopError } from './exemptionMoved';
 import { StaleWhy, whyFields, whyWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
@@ -613,6 +614,7 @@ function batchRefusal(
       why?: StaleWhy | null;
     }[];
     redated?: { batchId: string; why: StaleWhy }[];
+    remarked?: Awaited<ReturnType<typeof findBatchItemFor>>['remarked'];
   },
   currentHash: string,
   /** #87: the till session, when it's a till document (its own batch). */
@@ -699,6 +701,26 @@ function batchRefusal(
       }
     );
   }
+  // Issue 407: nor was it; its customer's own exemption changed since.
+  const remarked = batch.remarked?.[0];
+  if (batch.stale.length && remarked)
+    return exemptionStopError(
+      remarked.why,
+      { ...remarked.item, status: remarked.batch.status },
+      `Approval batch ${remarked.batch.id}`,
+      {
+        by: till
+          ? { till }
+          : remarked.batch.draftedBy
+          ? 'person'
+          : 'agent',
+        details: {
+          ...details,
+          batchIds: batch.stale,
+          currentContentHash: currentHash,
+        },
+      }
+    );
   // agent-dev N1: the draft wasn't edited; what it posts moved (a stock
   // cost: an earlier document of the batch not posted yet, or another
   // posting of the item first).

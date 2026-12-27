@@ -9,7 +9,7 @@
 import type { LastReport } from '../ownerNotices';
 import { amountWords, dateWords } from '../packs/lines';
 import { DUPLICATE_BILL, Finding } from './duplicates';
-import { LINE, TellLanguage, Told, Worse } from './morning';
+import { LINE, PaidTogether, TellLanguage, Told, Worse } from './morning';
 import type { WhichCopy } from './whichCopy';
 
 type Words = Record<TellLanguage, string>;
@@ -436,7 +436,38 @@ function namedWords(t: Told, lang: TellLanguage): string {
 }
 
 /** What changed since the owner heard of it: "B-2 is posted now; …". */
-function changeWords(w: Worse, lang: TellLanguage): string {
+/** The bills that are all paid now, and what went out on them together. */
+function paidWords(
+  bills: string[],
+  { sum, tooMuch, currency }: PaidTogether,
+  lang: TellLanguage
+): string {
+  const vi = lang === 'vi';
+  const isTwo = bills.length === 2;
+  const names = list(bills, lang);
+  const together = `${amountWords(sum, lang)} ${currency}`;
+  const over = `${amountWords(tooMuch, lang)} ${currency}`;
+  const isOver = tooMuch !== '0';
+  if (vi)
+    return `${
+      isTwo ? `cả hai hóa đơn ${names} nay` : `${names} nay đều`
+    } đã được thanh toán, toàn bộ hoặc một phần: tổng cộng ${together}${
+      isOver
+        ? `. Nếu là cùng một hóa đơn thì đã trả thừa ${over}`
+        : ', không quá số tiền của một hóa đơn'
+    }`;
+  return `${names} are ${
+    isTwo ? 'both' : 'all'
+  } paid now, in full or in part: ${together} together${
+    isOver
+      ? `. If it is one bill, ${over} too much was paid`
+      : ', no more than the one bill'
+  }`;
+}
+
+type Changed = Worse & { together?: PaidTogether | null };
+
+export function changeWords(w: Changed, lang: TellLanguage): string {
   const vi = lang === 'vi';
   const out: string[] = [];
   if (w.sameNumber.length)
@@ -455,7 +486,9 @@ function changeWords(w: Worse, lang: TellLanguage): string {
     );
   if (w.paid.length)
     out.push(
-      vi
+      w.together
+        ? paidWords(w.paid, w.together, lang)
+        : vi
         ? `${list(
             w.paid,
             lang
@@ -508,7 +541,7 @@ export function messageOf(
     /** Something here was in the last report, which nobody confirmed. */
     isAgain: boolean;
     /** Told by name before, and worse since `day`; null: it is new. */
-    since: (t: Told) => (Worse & { day: string }) | null;
+    since: (t: Told) => (Changed & { day: string }) | null;
   },
   lang: TellLanguage
 ): string {

@@ -26,6 +26,12 @@ const ITEMS: {
     dates: DATES,
   },
 ];
+const BUYER = {
+  customer: 'Example Buyer',
+  before: { certificate: 'EX-1' },
+  now: null,
+  sale: { certificate: 'EX-1' },
+};
 /** The Vietnamese sample company's approval, as its owner sees it. */
 const vn = (p: Props, lang?: 'vi') => (): VNodeChild =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(StaleCauseNote, p));
@@ -90,6 +96,21 @@ export default defineEntry({
           signed: { certificate: null },
           now: { certificate: 'EX-1' },
         },
+      }),
+    },
+    {
+      id: 'customer-changed',
+      kind: 'other',
+      label: 'The customer’s own exemption was taken away after the request',
+      render: vn({ cause: 'CUSTOMER_EXEMPTION_CHANGED', customer: BUYER }),
+    },
+    {
+      id: 'asked-again',
+      kind: 'other',
+      label: 'Asked for again since: the newer request counts',
+      render: vn({
+        cause: 'EXEMPTION_ASKED_AGAIN',
+        customer: { ...BUYER, newerRequest: 'APR-1070' },
       }),
     },
     {
