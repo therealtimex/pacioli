@@ -89,11 +89,24 @@ export async function wasAnothersNote(
   const was = partyOf(bodyOn(t.body, changes, period));
   if (!was || was === now) return null;
   if (!(await partiesInBooks(fyo, t.body, changes)).has(was)) return null;
+  const [separately, it] =
+    t.documentType === 'PurchaseInvoice'
+      ? [
+          "enter their bill separately (create_draft_purchase_invoice, with the bill's own number and date)",
+          'bill',
+        ]
+      : [
+          `draft a separate invoice for them (create_draft_sales_invoice, dated ${period}, with what was agreed with them)`,
+          'invoice',
+        ];
   return {
-    message: `This was due on ${period}, when the template was for ${was}, and it is drafted for ${now}. Ask the Human whose it is before request_approval. If it is ${was}'s, discard this draft and ${
-      t.documentType === 'PurchaseInvoice'
-        ? 'enter their bill separately'
-        : 'draft a separate invoice for them'
-    }.`,
+    message: [
+      `This was due on ${period}, when the template was for ${was}, and it is drafted for ${now}.`,
+      'Ask the Human whose it is before request_approval.',
+      `If it is ${was}'s, discard this draft and ${separately}.`,
+      `Then don't draft the period again: redraft_recurring_period would draft it for ${now}.`,
+      // Answered, it is off the list for good: so not before it is posted.
+      `It stays open on Home until the Human chooses "Entered another way" for it there: once that ${it} is posted, tell them its number and ask them to.`,
+    ].join(' '),
   };
 }

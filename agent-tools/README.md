@@ -1033,7 +1033,7 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
     - a coupon or loyalty redemption;
     - a journal line settling a named invoice.
 - **`draft_due_recurring { asOf }`:** for each enabled template, each scheduled date on or before `asOf` with no run yet, drafted on that date.
-  - **The template had another customer or supplier when the period was due** (issue 308): the draft goes to the one it has now, and `warning` says so. Ask the Human whose it is before `request_approval`. `redraft_recurring_period` says the same.
+  - **The template had another customer or supplier when the period was due** (issue 308): the draft goes to the one it has now, and `warning` names the earlier one. Ask the Human whose it is before `request_approval`. If it is the earlier one's, discard the draft, enter that document separately and don't draft the period again: once it is posted, the Human chooses "Entered another way" on Home. `redraft_recurring_period` says the same.
   - **Order and cap:** oldest first, at most 12 per template per call; `more` gives the next date.
   - **One run per period:** each period gets one **run** (drafted or skipped), written in the draft's transaction, so a repeat (or two calls at once) drafts nothing again.
   - **Skipped:**

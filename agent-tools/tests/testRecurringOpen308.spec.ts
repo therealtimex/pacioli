@@ -611,6 +611,16 @@ test('it got another customer: a period is whose it was when it was due', async 
   const says = /when the template was for First, and it is drafted for Second/;
   const [draft] = (await draftDue(name, old)).drafted;
   t.match(draft.warning, says);
+  t.ok(
+    draft.warning.includes(
+      `create_draft_sales_invoice, dated ${old}, with what was agreed`
+    ),
+    'the separate one is of that day'
+  );
+  t.match(
+    draft.warning,
+    /don't draft the period again: .* for Second\. .*that invoice is posted/
+  );
   await draftedThen(name, ago(4));
   const [its] = (await seen(name)).open;
   t.deepEqual([its.why, its.party], ['notAsked', 'Second'], 'its draft’s');
@@ -643,7 +653,10 @@ test('it got another customer: a period is whose it was when it was due', async 
     ...{ name: bill, body: { party: 'Maker two', items } },
   });
   const [entered] = (await draftDue(bill, ago(8))).drafted;
-  t.match(entered.warning, /If it is Maker's, .* enter their bill separately/);
+  t.match(
+    entered.warning,
+    /If it is Maker's, .* enter their bill separately .*that bill is posted/
+  );
 
   // Another name of the same customer: nobody is billed under the old one.
   const other = await template(8, {}, { party: 'Old name' }).catch(() => null);
