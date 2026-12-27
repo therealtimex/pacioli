@@ -562,7 +562,7 @@ async function stillOpen(
   fyo: Fyo,
   note: Invoice,
   short: Money
-): Promise<string | null> {
+): Promise<{ remark: string; advice: string } | null> {
   const open = fyo.pesa(
     String(
       (await fyo.getValue(
@@ -574,13 +574,17 @@ async function stillOpen(
   );
   if (short.lt(note.minorUnit) || open.lt(short)) return null;
   const its = note.returnAgainst!;
-  const amount = short.round(note.minorUnitDecimals ?? 2);
-  const says = `Once it is posted, ${its} still shows ${amount} ${note.currency!} too much open, as it went by the paper, and that much is on account.`;
-  if (note.currency !== fyo.singles.SystemSettings!.currency)
-    return `${says} Tell the owner: a payment of what is right leaves it open.`;
-  return `${says} Offer create_draft_settlement { party: "${note.party!}", date, invoices: [{ schemaName: "${
-    note.schemaName
-  }", name: "${its}", amount: "${amount}" }] }. Where partial payments are off, that waits: book what they pay on account, then settle the whole invoice.`;
+  const digits = short.round(note.minorUnitDecimals ?? 2);
+  const amount = `${digits} ${note.currency!}`;
+  const says = `Once it is posted, ${its} still shows ${amount} too much open, as it went by the paper, and that much is on account.`;
+  return {
+    // The owner reads it with the approval, and it is still there afterwards.
+    remark: `${amount} of it stays on account for invoice ${its}, which still shows that much too much open.`,
+    advice:
+      note.currency === fyo.singles.SystemSettings!.currency
+        ? `${says} Once it is posted, look at what is on account. If that covers all that the invoice shows open, offer create_draft_settlement for the whole invoice, without \`amount\`. If not, and partial payments are on, offer it with amount "${digits}". If they are off, wait until they pay: book the money that really came in on account with create_draft_journal_entry (create_draft_payment refuses it), never the full open amount, then settle the whole invoice.`
+        : `${says} Tell the owner: a payment of what is right leaves it open.`,
+  };
 }
 
 async function entryFor(
@@ -596,11 +600,17 @@ async function entryFor(
   const [debit, credit] = [{ debit: amount }, { credit: amount }];
   const theirs = { account: note.account!, party: note.party! };
   const up = move.isPositive();
+  const rest = await stillOpen(fyo, note, short);
   return {
     tool: 'create_draft_journal_entry',
     input: {
       date: await companyToday(fyo),
-      userRemark: `Correction of ${what}: Frappe Books worked out its total wrongly`,
+      userRemark: [
+        `Correction of ${what}: Frappe Books worked out its total wrongly.`,
+        rest?.remark,
+      ]
+        .filter(Boolean)
+        .join(' '),
       links: [{ schemaName: note.schemaName as NoteSchema, name: note.name! }],
       lines: [
         { ...theirs, ...(up ? debit : credit) },
@@ -613,7 +623,7 @@ async function entryFor(
         : 'Only when the owner asks for it.',
       `Is \`clearedBefore\` not empty? Then show each to the owner first and ask: "Was this for the note?" If so, draft nothing, and have a person say so ${ON_PAGE}: the correction would count twice.`,
       "Pass it on unchanged; it is posted by the usual approval. Don't name the note or its invoice on a line: it would count as a payment of it.",
-      await stillOpen(fyo, note, short),
+      rest?.advice,
     ]
       .filter(Boolean)
       .join(' '),

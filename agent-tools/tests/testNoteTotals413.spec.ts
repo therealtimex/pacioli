@@ -434,8 +434,12 @@ test('after the correction, what is overdue is what is owed', async (t) => {
     if (side === 'receivable')
       t.deepEqual(await call(party), [corrected, '18.00'], 'and 18 on account');
 
-    const said = /create_draft_settlement .*amount: "([\d.]+)"/.exec(
-      its.entry!.note
+    const said = /with amount "([\d.]+)"/.exec(its.entry!.note);
+    t.ok(
+      its.entry!.input.userRemark.endsWith(
+        `18.00 INR of it stays on account for invoice ${its.invoice}, which still shows that much too much open.`
+      ),
+      'and the entry says it itself'
     );
     t.equal(said?.[1], '18.00', `${party}: the agent is told of the 18`);
     const settlement = await tool<{ name: string }>(
@@ -461,6 +465,68 @@ test('after the correction, what is overdue is what is owed', async (t) => {
     await post(fyo, (await draft(fyo, input)).name);
     t.equal(await overdue(party, 'receivable'), null, `${party}: owes nothing`);
     t.equal((await statementOf(fyo, party)).closing, '-18.00', 'and has 18');
+  }
+  t.end();
+});
+
+test('without partial payments: the whole invoice is settled once it is paid', async (t) => {
+  for (const paidFirst of [false, true]) {
+    const fyo = await open('v031-opened');
+    const party = 'two taxes';
+    const [its] = await listOf(fyo, party);
+    const theirs = its.entry!.input.lines[0].account;
+    const settle = () =>
+      tool<{ name: string }>(fyo, 'create_draft_settlement', {
+        ...{ party, date: '2026-05-11' },
+        invoices: [{ schemaName: its.schemaName, name: its.invoice }],
+        ...{ idempotencyKey: `whole-413-${++calls}`, agentId: 'agent' },
+        reason: 'test',
+      });
+    const pay = async () =>
+      post(
+        fyo,
+        (
+          await draft(fyo, {
+            date: '2026-05-09',
+            lines: [
+              { account: 'Cash', debit: '354.00' },
+              { account: theirs, party, credit: '354.00' },
+            ],
+          })
+        ).name
+      );
+    const correct = async () => {
+      const input = { ...its.entry!.input, date: '2026-05-10' };
+      await post(fyo, (await draft(fyo, input)).name);
+    };
+    const when = paidFirst ? 'paid before the entry' : 'paid after it';
+    if (paidFirst) await pay();
+    await correct();
+    if (!paidFirst) {
+      try {
+        await settle();
+        t.fail('not before it is paid');
+      } catch (error) {
+        t.match(String(error), /less than the/, 'not before it is paid');
+      }
+      await pay();
+    }
+    await post(fyo, (await settle()).name);
+    const invoice = (await fyo.doc.getDoc(
+      its.schemaName,
+      its.invoice
+    )) as Invoice;
+    t.ok(invoice.outstandingAmount!.isZero(), `${when}: nothing open`);
+    t.equal((await statementOf(fyo, party)).closing, '0.00', when);
+    const { parties } = await tool<{ parties: { party: string }[] }>(
+      fyo,
+      'list_overdue',
+      { asOf: '2026-06-30' }
+    );
+    t.notOk(
+      parties.some((row) => row.party === party),
+      `${when}: nothing overdue`
+    );
   }
   t.end();
 });
