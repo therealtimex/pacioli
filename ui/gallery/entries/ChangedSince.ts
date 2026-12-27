@@ -65,6 +65,13 @@ export default defineEntry({
       render: () => shown({ invoiceDate: { was: null, now: '2026-12-28' } }),
     },
     {
+      id: 'exemption',
+      kind: 'other',
+      label: 'The customer came to count as tax-exempt',
+      render: () =>
+        shown({ exemption: { was: null, now: { certificate: 'EX-1' } } }),
+    },
+    {
       id: 'unknown',
       kind: 'other',
       label: 'It can’t be told',

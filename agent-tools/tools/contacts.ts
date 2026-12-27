@@ -36,6 +36,7 @@ import { formatAddress } from '../addressFormat';
 import { fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
+import { customerExemption } from '../taxExemption';
 import { ReadTool, WriteTool } from '../types';
 
 const ADDRESS = ModelNameEnum.Address as string;
@@ -372,14 +373,27 @@ const getInput = s.object({
 export async function contactsView(fyo: Fyo, party?: string) {
   const company = await companyContact(fyo);
   if (party === undefined) return { company };
-  return { company, party: await partyContact(fyo, party) };
+  const its = await partyContact(fyo, party);
+  // Issue 407: a US customer's sales tax exemption; null: not exempt.
+  const isUsCustomer =
+    fyo.getField(PARTY, 'salesTaxExempt') &&
+    ['Customer', 'Both'].includes(its.role ?? '');
+  return {
+    company,
+    party: {
+      ...its,
+      ...(isUsCustomer
+        ? { taxExemption: await customerExemption(fyo, party) }
+        : {}),
+    },
+  };
 }
 
 export const getContactsTool: ReadTool = {
   name: 'get_contacts',
   kind: 'read',
   description:
-    "Read the company's contact details as documents print them (email, phone, address) and, with `party`, a customer's or supplier's. An address comes as its fields plus `lines` (in the country's postal order, the country last, as documents print it) and `formatted`, the same as one string. Unknown party: NOT_FOUND on party.",
+    "Read the company's contact details as documents print them (email, phone, address) and, with `party`, a customer's or supplier's. An address comes as its fields plus `lines` (in the country's postal order, the country last, as documents print it) and `formatted`, the same as one string. A US company's customer also has `taxExemption` { certificate }, null when not exempt from sales tax (set_party_sales_tax_exemption). Unknown party: NOT_FOUND on party.",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return contactsView(ctx.fyo, input.party);

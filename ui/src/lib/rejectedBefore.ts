@@ -5,6 +5,7 @@
  * counts.
  */
 import { amt, day, num, zonedDay } from './format';
+import { exemptionWords } from './view';
 import type { ApprovalView, Batch, RejectedBeforeView } from './view';
 
 type Params = Record<string, string | number>;
@@ -101,7 +102,14 @@ export function rejectedBeforeAbove(
 /* ---- issue 383: what changed since ---- */
 
 type Changed = Rejected['changed'];
-const PARTS = ['date', 'invoiceDate', 'party', 'items', 'posting'] as const;
+const PARTS = [
+  'date',
+  'invoiceDate',
+  'party',
+  'exemption',
+  'items',
+  'posting',
+] as const;
 
 /**
  * Issue 258: the rejected request showed no date on the invoice. A request
@@ -160,6 +168,11 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
     party: c.party && {
       was: [c.party.was ?? none],
       now: [c.party.now ?? none],
+    },
+    // Issue 407: whether a US sale counts as tax-exempt.
+    exemption: c.exemption && {
+      was: [exemptionWords(c.exemption.was, t)],
+      now: [exemptionWords(c.exemption.now, t)],
     },
     items:
       c.items &&

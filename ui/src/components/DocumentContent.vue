@@ -14,8 +14,12 @@ import {
   type Imbalance,
   type LineBreakdown,
   type Snapshot,
+  type Exemption,
+  exemptionWords,
   type StaleDates,
+  type StaleExemption,
   withAskedDate,
+  withAskedExemption,
   type TaxChosen,
 } from '../lib/view';
 import { gstExportKey } from '../lib/gst';
@@ -86,6 +90,8 @@ const props = withDefaults(
      * the row then says that its date is the request's, beside the one now.
      */
     askedDates?: StaleDates;
+    /** Issue 407: likewise, whether the sale counts as tax-exempt. */
+    askedExemption?: StaleExemption;
   }>(),
   {
     warning: null,
@@ -99,6 +105,7 @@ const props = withDefaults(
     postedInBatch: false,
     taxChosen: undefined,
     askedDates: undefined,
+    askedExemption: undefined,
   }
 );
 
@@ -111,7 +118,10 @@ const view = computed(() =>
  * labelled with that currency, never the invoice's; left out on request.
  */
 const fields = computed(() =>
-  withAskedDate(view.value.fields, props.askedDates).filter(
+  withAskedExemption(
+    withAskedDate(view.value.fields, props.askedDates),
+    props.askedExemption
+  ).filter(
     ([k]) => !(props.hideOutstanding && k === 'field.outstandingAmount')
   )
 );
@@ -182,6 +192,8 @@ function fieldValue(key: string, value: string) {
     return k ? t(k) : value;
   }
   // #52: an export's type in words; its shipping bill, or none yet.
+  if (key.startsWith('field.taxExempt'))
+    return exemptionWords(JSON.parse(value) as Exemption, t);
   if (key === 'field.gstExport') {
     const k = gstExportKey(value);
     return k ? t(k) : value;
@@ -292,10 +304,13 @@ const isFigure = (key: string) =>
           'sm:col-span-2':
             key === 'field.remark' ||
             key === 'field.returnReason' ||
-            key === 'field.foreignRest',
+            key === 'field.foreignRest' ||
+            key.startsWith('field.taxExempt'),
           'flex-wrap': isFigure(key) || isInvoiceDate(key),
           // A sentence: under its label on a phone (Product/UX, issue 295).
-          'flex-col sm:flex-row': key === 'field.foreignRest',
+          // So is what a certificate says, below a long label (issue 407).
+          'flex-col sm:flex-row':
+            key === 'field.foreignRest' || key.startsWith('field.taxExempt'),
         }"
         data-test="doc-field"
         :data-field="key"

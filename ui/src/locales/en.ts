@@ -22,6 +22,12 @@ export default language({
     'field.invoiceDate': 'Date on the invoice',
     'field.invoiceDateAsked': 'Date on the invoice in this request',
     'field.invoiceDateNow': 'Date on the invoice now',
+    'field.taxExempt': 'Tax-exempt customer',
+    'field.taxExemptAsked': 'Tax-exempt customer in this request',
+    'field.taxExemptNow': 'Tax-exempt customer now',
+    'taxExempt.no': 'No',
+    'taxExempt.noCertificate': 'no certificate recorded',
+    'taxExempt.yesBare': 'Yes, no certificate recorded',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',
@@ -8740,6 +8746,24 @@ export default language({
     'wrongAmounts.title': "Goods whose bill has VAT or a discount in the wrong place in the books, or that Pacioli can't check: {count}. It stops nothing here.",
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',
+    'close.stockTitle': 'Stock that doesn’t fit its value',
+    'close.stockNoGoods': 'No goods left, but a value',
+    'close.stockNoGoodsBelow': 'No goods left, a value below zero',
+    'close.stockBelowNothing': 'Goods worth less than nothing',
+    'close.stockFewerThanNone': 'More went out than came in',
+    'close.stockNotInAccounts': 'Stock and the stock account differ',
+    'close.stockBatch': 'batch {batch}',
+    'close.stockUnits': '{count} in stock',
+    'close.stockValue': 'value {amount}',
+    'close.stockElsewhere': 'more of it in {places}',
+    'close.stockLeftSince': 'left since: {count}; on {day}: {left} in stock, value {amount}',
+    'close.stockShow': 'Show the list ({count})',
+    'close.stockHide': 'Hide the list',
+    'close.stockMore': 'and {count} more',
+    'close.stockDetails': 'Show details',
+    'close.stockHideDetails': 'Hide details',
+    'close.stockStepsValue': 'Putting a value in the stock right',
+    'close.stockStepsAccount': 'Putting the stock account right',
     'close.goodsTitle': 'Before you close the year: goods whose cost and revenue aren’t both in it',
     'close.goodsCredited': 'credited on {date}',
     'close.goodsInvoicedLater': 'Shipped, invoiced later',
@@ -9433,6 +9457,7 @@ export default language({
     'contacts.role.Both': 'Customer and supplier',
     'contacts.email': 'Email',
     'contacts.phone': 'Phone',
+    'contacts.changedBy': 'Changed by {who}',
     'contacts.mobile': 'Mobile',
     'contacts.address': 'Address',
     'contacts.historyOf': "Changes to {name}'s contacts",
@@ -10958,6 +10983,40 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'writeOffOnto.title':
+      'This write-off makes an account wrong',
+    'writeOffOnto.cash.more':
+      '{amount} is written off onto {account}, so your books would show that much more money than you have.',
+    'writeOffOnto.cash.less':
+      '{amount} is written off onto {account}, so your books would show that much less money than you have.',
+    'writeOffOnto.receivable.more':
+      '{amount} is written off onto {account}, so others would seem to owe you that much more than they do.',
+    'writeOffOnto.receivable.less':
+      '{amount} is written off onto {account}, so others would seem to owe you that much less than they do.',
+    'writeOffOnto.payable.more':
+      '{amount} is written off onto {account}, so you would seem to owe others that much more than you do.',
+    'writeOffOnto.payable.less':
+      '{amount} is written off onto {account}, so you would seem to owe others that much less than you do.',
+    'writeOffOnto.next':
+      'Before you approve, ask your accountant which expense or income account to use. Your agent sets it and asks you again.',
+    'depreciationLeftOut.title':
+      'Some assets are left out of this depreciation',
+    'depreciationLeftOut.missing':
+      'Depreciation up to the end of {month} is missing for these, in the amounts shown. If that isn’t on purpose, have your agent draft {month} again: it adds these amounts, earlier months included, and you can still approve this.',
+    'depreciationLeftOut.soldLater':
+      'Depreciation is missing for these, and their later disposal is already posted. Ask your accountant: the disposal is cancelled, {month} is drafted again, approved and posted, and then the disposal is entered again. Until then your agent can’t draft {month} again.',
+    'depreciationLeftOut.disposalDrafted':
+      'The disposal of these is only a draft, and their depreciation is in it. If they aren’t being disposed of, have your agent discard that draft and draft {month} again.',
+    'depreciationLeftOut.draftedLater':
+      'A later draft already has the depreciation of these for {month}. To have it in {month}, have your agent discard that draft, draft {month} again, and then the later month.',
+    'depreciationLeftOut.heldLater':
+      'Later entries already hold the depreciation of these for {month}. If it belongs in {month}, ask your accountant to correct those entries.',
+    'depreciationLeftOut.nextYear':
+      'Those entries are in the next year: the cost of the year with {month} is too low by these amounts, and the next year’s too high.',
+    'depreciationLeftOut.disposal':
+      'disposal {entry} of {day}',
+    'depreciationLeftOut.beyond':
+      'And {count} more. Ask your agent for the full list.',
     'cashCost.title':
       'Paying this in cash may cost you tax',
     'cashCost.both':
@@ -11066,6 +11125,8 @@ export default language({
       'date on the invoice',
     'rejectedBefore.part.party':
       'customer or supplier',
+    'rejectedBefore.part.exemption':
+      'tax-exempt customer',
     'rejectedBefore.part.items':
       'lines',
     'rejectedBefore.part.posting':
@@ -11076,6 +11137,8 @@ export default language({
       'Date on the invoice',
     'rejectedBefore.label.party':
       'Customer or supplier',
+    'rejectedBefore.label.exemption':
+      'Tax-exempt customer',
     'rejectedBefore.label.items':
       'Lines',
     'rejectedBefore.label.posting':
@@ -13050,6 +13113,12 @@ export default language({
       'the date printed on the invoice was changed after the request, from {signed} to {now}.',
     'staleCause.dateRemoved':
       'the date printed on the invoice ({signed}) was taken off after the request.',
+    'staleCause.exemptionNotCovered':
+      'the request doesn’t cover that the sale counts as exempt from sales tax ({now}). It was asked for before v0.4.71, or the sale came to count so afterwards.',
+    'staleCause.exemptionChanged':
+      'the certificate of the customer’s sales tax exemption was changed after the request, from “{signed}” to “{now}”.',
+    'staleCause.exemptionRemoved':
+      'at the request the sale counted as exempt from sales tax ({signed}), and it doesn’t any more.',
     'staleCause.andDate':
       'It doesn’t cover the date printed on the invoice ({now}) either.',
     'staleCause.accountRateMoved':
@@ -13064,8 +13133,18 @@ export default language({
       'This request can no longer be used. Check the date against the invoice itself, then ask your agent to request approval again.',
     'staleCause.askAgainBatchDate':
       'The batch stops there. Check the dates against the invoices themselves, then ask your agent to request approval again for the documents still open.',
+    'staleCause.askAgainExemption':
+      'This request can no longer be used. Check whether the customer is exempt, and the certificate, then ask your agent to request approval again.',
+    'staleCause.askAgainBatchExemption':
+      'The batch stops there. Check whether these customers are exempt, and the certificates, then ask your agent to request approval again for the documents still open.',
     'staleCause.askAgainBatch':
       'The batch stops there. Your agent can ask again for the documents still open.',
+    'staleCause.askAloneBatch':
+      'The batch stops there. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
+    'staleCause.askAloneBatchDate':
+      'The batch stops there. Check the dates against the invoices themselves. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
+    'staleCause.askAloneBatchExemption':
+      'The batch stops there. Check whether these customers are exempt, and the certificates. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
     'cantPost.title':
       'Posting would stop: the goods or their value are no longer there',
     'cantPost.titlePending':

@@ -640,10 +640,10 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
   );
   a2.customerTaxExempt = false;
   a2.exemptionCertificate = null;
-  t.equal(
+  t.notEqual(
     postingContentHash(a2),
     h2,
-    'the copies are not in the posting content'
+    'the copies are in the posting content (issue 407)'
   );
   t.deepEqual(
     (await liability()).exempt,
@@ -876,7 +876,14 @@ test('CSV columns pinned; the view', async (t) => {
         'By jurisdiction',
         'Ties',
       ],
-      exempt: ['State', 'Amount', 'Invoices', 'Certificates'],
+      exempt: [
+        'State',
+        'Amount',
+        'Invoices',
+        'Certificates',
+        'Amount without certificate',
+        'Invoices without certificate',
+      ],
       notTaxed: ['State', 'Amount', 'Invoices'],
     },
     'the columns'
@@ -898,7 +905,10 @@ test('CSV columns pinned; the view', async (t) => {
   );
   t.deepEqual(
     (await csv('exempt')).trim().split('\n'),
-    ['State,Amount,Invoices,Certificates', 'California,500.00,1,EX-CA-001'],
+    [
+      'State,Amount,Invoices,Certificates,Amount without certificate,Invoices without certificate',
+      'California,500.00,1,EX-CA-001,0.00,0',
+    ],
     'exempt'
   );
   t.deepEqual(

@@ -29,6 +29,12 @@ export default language({
     'field.invoiceDate': 'Data na fakturze',
     'field.invoiceDateAsked': 'Data na fakturze w tym wniosku',
     'field.invoiceDateNow': 'Data na fakturze teraz',
+    'field.taxExempt': 'Klient zwolniony z podatku od sprzedaży',
+    'field.taxExemptAsked': 'Klient zwolniony z podatku od sprzedaży w tym wniosku',
+    'field.taxExemptNow': 'Klient zwolniony z podatku od sprzedaży teraz',
+    'taxExempt.no': 'Nie',
+    'taxExempt.noCertificate': 'brak zapisanego zaświadczenia',
+    'taxExempt.yesBare': 'Tak, brak zapisanego zaświadczenia',
     'field.documentUuid': 'UUID dokumentu',
     'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
     'invoiceNow.identityMissing': 'Nie zapisano',
@@ -9172,6 +9178,24 @@ export default language({
     'wrongAmounts.title': 'Pozycje, w których VAT lub rabat z faktury zakupu jest w księgach w niewłaściwym miejscu albo nie można tego sprawdzić: {count}. Niczego tu nie blokuje.',
     'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
     'close.noScheduleLink': 'Zobacz konta',
+    'close.stockTitle': 'Zapasy, które nie pasują do swojej wartości',
+    'close.stockNoGoods': 'Towaru już nie ma, a wartość została',
+    'close.stockNoGoodsBelow': 'Towaru już nie ma, wartość poniżej zera',
+    'close.stockBelowNothing': 'Towar o wartości poniżej zera',
+    'close.stockFewerThanNone': 'Wydano więcej, niż przyjęto',
+    'close.stockNotInAccounts': 'Magazyn i konto zapasów się różnią',
+    'close.stockBatch': 'partia {batch}',
+    'close.stockUnits': 'na stanie: {count}',
+    'close.stockValue': 'wartość {amount}',
+    'close.stockElsewhere': 'więcej tego towaru: {places}',
+    'close.stockLeftSince': 'od tego czasu ubyło: {count}; {day}: na stanie {left}, wartość {amount}',
+    'close.stockShow': 'Pokaż listę ({count})',
+    'close.stockHide': 'Ukryj listę',
+    'close.stockMore': 'i jeszcze {count}',
+    'close.stockDetails': 'Pokaż szczegóły',
+    'close.stockHideDetails': 'Ukryj szczegóły',
+    'close.stockStepsValue': 'Jak poprawić wartość w magazynie',
+    'close.stockStepsAccount': 'Jak poprawić konto zapasów',
     'close.goodsTitle': 'Zanim zamkniesz rok: towar, którego koszt i przychód nie są w nim razem',
     'close.goodsCredited': 'korekta z {date}',
     'close.goodsInvoicedLater': 'Wydane, zafakturowane później',
@@ -9882,6 +9906,7 @@ export default language({
     'contacts.role.Both': 'Klient i dostawca',
     'contacts.email': 'E-mail',
     'contacts.phone': 'Telefon',
+    'contacts.changedBy': 'Zmiana: {who}',
     'contacts.mobile': 'Komórka',
     'contacts.address': 'Adres',
     'contacts.historyOf': 'Zmiany kontaktów: {name}',
@@ -11459,6 +11484,40 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'writeOffOnto.title':
+      'Ten odpis zafałszuje saldo konta',
+    'writeOffOnto.cash.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą o tyle więcej pieniędzy, niż jest naprawdę.',
+    'writeOffOnto.cash.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą o tyle mniej pieniędzy, niż jest naprawdę.',
+    'writeOffOnto.receivable.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że inni są firmie winni o tyle więcej, niż są naprawdę.',
+    'writeOffOnto.receivable.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że inni są firmie winni o tyle mniej, niż są naprawdę.',
+    'writeOffOnto.payable.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że firma jest winna innym o tyle więcej, niż jest naprawdę.',
+    'writeOffOnto.payable.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że firma jest winna innym o tyle mniej, niż jest naprawdę.',
+    'writeOffOnto.next':
+      'Zanim zatwierdzisz, zapytaj księgowego, którego konta kosztów lub przychodów użyć. Agent je ustawi i ponownie poprosi o zatwierdzenie.',
+    'depreciationLeftOut.title':
+      'Ta amortyzacja pomija część środków trwałych',
+    'depreciationLeftOut.missing':
+      'Tym środkom trwałym brakuje amortyzacji do końca {month}, w podanych kwotach. Jeśli to nie jest zamierzone, poproś agenta o ponowne przygotowanie {month}: doda te kwoty, także za wcześniejsze miesiące, a ten zapis nadal możesz zatwierdzić.',
+    'depreciationLeftOut.soldLater':
+      'Tym środkom trwałym brakuje amortyzacji, a ich późniejsze zbycie jest już zaksięgowane. Zapytaj księgowego: zbycie się anuluje, {month} przygotowuje się ponownie, zatwierdza i księguje, a potem zbycie wprowadza się jeszcze raz. Do tego czasu agent nie przygotuje ponownie {month}.',
+    'depreciationLeftOut.disposalDrafted':
+      'Zbycie tych środków trwałych jest dopiero szkicem i to w nim jest ich amortyzacja. Jeśli nie będą zbyte, poproś agenta o odrzucenie tego szkicu i ponowne przygotowanie {month}.',
+    'depreciationLeftOut.draftedLater':
+      'Późniejszy szkic zawiera już amortyzację tych środków trwałych za {month}. Aby znalazła się w {month}, poproś agenta o odrzucenie tego szkicu, ponowne przygotowanie {month}, a potem późniejszego miesiąca.',
+    'depreciationLeftOut.heldLater':
+      'Późniejsze zapisy zawierają już amortyzację tych środków trwałych za {month}. Jeśli należy ona do {month}, poproś księgowego o poprawienie tych zapisów.',
+    'depreciationLeftOut.nextYear':
+      'Te zapisy są w następnym roku: koszty roku, do którego należy {month}, są o te kwoty za niskie, a następnego za wysokie.',
+    'depreciationLeftOut.disposal':
+      'zbycie {entry} z {day}',
+    'depreciationLeftOut.beyond':
+      'I jeszcze {count}. Poproś agenta o pełną listę.',
     'cashCost.title':
       'Zapłata gotówką może kosztować Cię podatek',
     'cashCost.both':
@@ -11575,6 +11634,8 @@ export default language({
       'data na fakturze',
     'rejectedBefore.part.party':
       'klient lub dostawca',
+    'rejectedBefore.part.exemption':
+      'zwolnienie klienta z podatku od sprzedaży',
     'rejectedBefore.part.items':
       'pozycje',
     'rejectedBefore.part.posting':
@@ -11585,6 +11646,8 @@ export default language({
       'Data na fakturze',
     'rejectedBefore.label.party':
       'Klient lub dostawca',
+    'rejectedBefore.label.exemption':
+      'Klient zwolniony z podatku od sprzedaży',
     'rejectedBefore.label.items':
       'Pozycje',
     'rejectedBefore.label.posting':
@@ -13653,6 +13716,12 @@ export default language({
       'po złożeniu wniosku zmieniono datę na fakturze z {signed} na {now}.',
     'staleCause.dateRemoved':
       'po złożeniu wniosku usunięto datę na fakturze ({signed}).',
+    'staleCause.exemptionNotCovered':
+      'wniosek nie obejmuje tego, że sprzedaż liczy się jako zwolniona z podatku od sprzedaży ({now}). Złożono go przed wersją v0.4.71 albo sprzedaż zaczęła się tak liczyć później.',
+    'staleCause.exemptionChanged':
+      'po złożeniu wniosku zmieniło się zaświadczenie o zwolnieniu klienta z podatku od sprzedaży. Było: „{signed}”, jest: „{now}”.',
+    'staleCause.exemptionRemoved':
+      'w chwili wniosku sprzedaż liczyła się jako zwolniona z podatku od sprzedaży ({signed}), a teraz już nie.',
     'staleCause.andDate':
       'Nie obejmuje też daty na fakturze ({now}).',
     'staleCause.accountRateMoved':
@@ -13667,8 +13736,18 @@ export default language({
       'Tego wniosku nie można już użyć. Porównaj datę z samą fakturą, a potem poproś agenta o ponowny wniosek o zatwierdzenie.',
     'staleCause.askAgainBatchDate':
       'Pakiet zatrzyma się w tym miejscu. Porównaj daty z samymi fakturami, a potem poproś agenta o ponowny wniosek o zatwierdzenie pozostałych dokumentów.',
+    'staleCause.askAgainExemption':
+      'Tego wniosku nie można już użyć. Sprawdź, czy klient jest zwolniony, i zaświadczenie, a potem poproś agenta o ponowny wniosek o zatwierdzenie.',
+    'staleCause.askAgainBatchExemption':
+      'Pakiet zatrzyma się w tym miejscu. Sprawdź, czy ci klienci są zwolnieni, i zaświadczenia, a potem poproś agenta o ponowny wniosek o zatwierdzenie pozostałych dokumentów.',
     'staleCause.askAgainBatch':
       'Pakiet zatrzyma się w tym miejscu. Agent może ponownie poprosić o zatwierdzenie pozostałych dokumentów.',
+    'staleCause.askAloneBatch':
+      'Pakiet zatrzyma się w tym miejscu. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
+    'staleCause.askAloneBatchDate':
+      'Pakiet zatrzyma się w tym miejscu. Porównaj daty z samymi fakturami. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
+    'staleCause.askAloneBatchExemption':
+      'Pakiet zatrzyma się w tym miejscu. Sprawdź, czy ci klienci są zwolnieni, i zaświadczenia. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
     'cantPost.title':
       'Księgowanie się zatrzyma: towaru lub jego wartości już nie ma',
     'cantPost.titlePending':

@@ -11,6 +11,7 @@
 import type {
   DistributionStale,
   GoodsAcrossYearEnd,
+  StockOffValue,
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { AllocationsView } from './assets';
@@ -185,6 +186,8 @@ export interface PeriodCloseCheck {
   lateBills?: { count: number; bills: LateBill[] };
   /** Issues 405, 409: at a year's end; a reminder. */
   goodsAcrossYearEnd?: GoodsAcrossYearEnd;
+  /** Issues 208, 404: stock that doesn't fit its value; a reminder. */
+  stockOffValue?: StockOffValue;
   /** Receipts with a bill's part in the wrong place; a reminder. */
   wrongAmounts?: WrongAmountList;
   /** Issue 358: an amount left after goods went back; a reminder. */

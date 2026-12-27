@@ -23,6 +23,7 @@
 import BooksChangedList from '../components/BooksChangedList.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import GoodsAcrossYearEndNotice from '../components/GoodsAcrossYearEndNotice.vue';
+import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
@@ -767,6 +768,11 @@ const owner = computed(hasOwnerMenu);
               <GoodsAcrossYearEndNotice
                 v-if="check.data.value.goodsAcrossYearEnd"
                 :goods="check.data.value.goodsAcrossYearEnd"
+              />
+              <!-- Issues 208, 404: it stops nothing either. -->
+              <StockOffValueNotice
+                v-if="check.data.value.stockOffValue"
+                :stock="check.data.value.stockOffValue"
               />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice

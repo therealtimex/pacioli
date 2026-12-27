@@ -406,6 +406,32 @@ test('354: another entry moved the rate of a line without one', async (t) => {
   t.end();
 });
 
+test('407: a batch whose rates moved: both named, and it goes on', async (t) => {
+  const names: string[] = [];
+  const accounts = [await newAccount('USD'), await newAccount('USD')];
+  for (const usd of accounts) {
+    await post(into(usd, '100', '25000'));
+    names.push(await draft(outOf(usd, '60', '1560000')));
+  }
+  const batchId = await askBatch(names);
+  await approveBatch(batchId);
+  for (const usd of accounts) await post(into(usd, '100', '26000'));
+  const go = () => run('submit_batch', { batchId });
+  const said = async () =>
+    ((await go()).stoppedAt?.outdated ?? []).map((d: Any) => [
+      d.name,
+      d.staleCause,
+    ]);
+  const [a, b] = names.map((name) => [name, 'ACCOUNT_RATE_MOVED']);
+  t.same(await said(), [a, b], 'both, with the cause');
+  await approve(await ask(names[1]));
+  t.same(await said(), [a], 'not the one with its own approval');
+  await approve(await ask(names[0]));
+  const { complete, stoppedAt } = await go();
+  t.same([complete, stoppedAt], [true, null], 'and the batch ends');
+  t.end();
+});
+
 test('354: another gain or loss account in the settings is no rate that moved', async (t) => {
   const settings = await fyo.doc.getDoc('AccountingSettings');
   for (const [field, dong, other] of [

@@ -112,6 +112,8 @@ export interface SalesTaxAccountRow {
 export interface SalesTaxUntaxedRow {
   /** Exempt sales only: the invoices' exemption certificates. */
   certificates?: string[];
+  /** Issue 407: of them, those without a certificate; only when any. */
+  withoutCertificate?: { amount: string; invoices: number };
   /** The customer's state as the invoice was posted with it, or null. */
   state: string | null;
   amount: string;
@@ -138,12 +140,29 @@ export interface SalesTaxLiabilityResult {
   exempt: SalesTaxUntaxedRow[];
   /** Other untaxed lines, by state. */
   notTaxed: SalesTaxUntaxedRow[];
+  /**
+   * Issue 407: of `notTaxed`, the sales to customers who are marked as exempt
+   * now, made before the mark; only when any. At most 50 are named.
+   */
+  notTaxedExemptNow?: {
+    amount: string;
+    invoices: number;
+    names: string[];
+    message: string;
+  };
+  /** Issue 407: what `exempt` doesn't say; only when it has a sale. */
+  exemptNote?: string;
   issues: SalesTaxIssue[];
   /** Every account ties. */
   ties: boolean;
 }
 
 const OTHER_CAP = 200;
+/** finance-architect's words (issue 407). */
+const EXEMPT_NOTE =
+  "Every untaxed sale to a customer marked as exempt is listed here, also one that wasn't taxed for another reason, such as a sale to a state where you don't collect tax. Pacioli doesn't check whether a certificate was valid in that state on that day. Sales are listed by the state of the customer's address on the invoice, so goods sent to another state stand under the wrong one.";
+const EXEMPT_NOW =
+  'Not taxed, to customers who are marked as exempt now. They were made before the mark, so they stay under notTaxed. Sort them yourself before you file, with the certificates: an exemption may not have held yet on the day of the sale.';
 
 interface InvoiceRecord {
   name: string;
@@ -249,12 +268,27 @@ export async function getSalesTaxLiability(
     return partyStates.get(party)!;
   };
 
+  // Issue 407: marked as exempt now, whatever its invoices say.
+  const partyExempt = new Map<string, boolean>();
+  const isExemptNow = async (party: string) => {
+    if (!partyExempt.has(party))
+      partyExempt.set(
+        party,
+        !!(await fyo.getValue(ModelNameEnum.Party, party, 'salesTaxExempt'))
+      );
+    return partyExempt.get(party)!;
+  };
+  const exemptNow = { amount: zero(), names: [] as string[] };
+
   const byKey = new Map<string, Acc>();
   const invoiceTaxOf = new Map<string, Money>();
   type Untaxed = {
     amount: Money;
     invoices: Set<string>;
     certificates: Set<string>;
+    /** Exempt without a certificate (issue 407). */
+    bareAmount: Money;
+    bare: Set<string>;
   };
   const exempt = new Map<string, Untaxed>();
   const notTaxed = new Map<string, Untaxed>();
@@ -363,8 +397,8 @@ export async function getSalesTaxLiability(
         code: 'EXEMPT_CUSTOMER_TAXED',
         message: `${record.name}: ${record.party} was exempt when it was made${
           record.exemptionCertificate
-            ? ` (certificate ${String(record.exemptionCertificate)})`
-            : ''
+            ? ` (${String(record.exemptionCertificate)})`
+            : ' (no certificate recorded)'
         }, but tax was charged on it; the tax is reported by its jurisdiction as posted. Credit it if the sale was exempt.`,
       });
     }
@@ -386,11 +420,19 @@ export async function getSalesTaxLiability(
         amount: zero(),
         invoices: new Set<string>(),
         certificates: new Set<string>(),
+        bareAmount: zero(),
+        bare: new Set<string>(),
       };
       u.amount = u.amount.add(untaxedAmount);
       u.invoices.add(record.name);
       if (customerExempt && record.exemptionCertificate) {
         u.certificates.add(String(record.exemptionCertificate));
+      } else if (customerExempt) {
+        u.bareAmount = u.bareAmount.add(untaxedAmount);
+        u.bare.add(record.name);
+      } else if (await isExemptNow(record.party)) {
+        exemptNow.amount = exemptNow.amount.add(untaxedAmount);
+        exemptNow.names.push(record.name);
       }
       list.set(state ?? '', u);
     }
@@ -569,7 +611,17 @@ export async function getSalesTaxLiability(
         amount: out(u.amount),
         invoices: u.invoices.size,
         ...(withCertificates
-          ? { certificates: [...u.certificates].sort() }
+          ? {
+              certificates: [...u.certificates].sort(),
+              ...(u.bare.size
+                ? {
+                    withoutCertificate: {
+                      amount: out(u.bareAmount),
+                      invoices: u.bare.size,
+                    },
+                  }
+                : {}),
+            }
           : {}),
       }));
 
@@ -581,6 +633,17 @@ export async function getSalesTaxLiability(
     accounts: accountRows,
     exempt: byState(exempt, true),
     notTaxed: byState(notTaxed, false),
+    ...(exemptNow.names.length
+      ? {
+          notTaxedExemptNow: {
+            amount: out(exemptNow.amount),
+            invoices: exemptNow.names.length,
+            names: exemptNow.names.slice(0, 50),
+            message: EXEMPT_NOW,
+          },
+        }
+      : {}),
+    ...(exempt.size ? { exemptNote: EXEMPT_NOTE } : {}),
     issues,
     ties: accountRows.every((a) => a.ties),
   };

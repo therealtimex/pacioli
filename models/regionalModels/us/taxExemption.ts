@@ -12,8 +12,9 @@
  * and a customer gaining or losing an exemption later moves no past
  * period; the party's flag can change freely.
  *
- * The copies are not in the posting content (they change nothing in the
- * ledger), so they change no hash and make no approval stale.
+ * They change nothing in the ledger, but the report reads them, so since
+ * v0.4.71 (issue 407) the posting content of an exempt sale has them: an
+ * approval shows and covers them. Any other sale is signed as before.
  *
  * The fields exist on US sales invoices only (schemas/regional/us); fyo
  * runs a formula only for a field the schema has, so elsewhere this never
@@ -26,6 +27,18 @@ export interface TaxExemption {
   exempt: boolean;
   certificate: string | null;
 }
+
+/** The exemption in an invoice's posting content; null when not exempt. */
+export const exemptionIn = (
+  content: Record<string, unknown> | null | undefined
+): { certificate: string | null } | null =>
+  content?.customerTaxExempt
+    ? {
+        certificate: content.exemptionCertificate
+          ? String(content.exemptionCertificate)
+          : null,
+      }
+    : null;
 
 /** The fields whose real change copies the exemption again. */
 export const EXEMPTION_TRIGGERS = ['party', 'returnAgainst'];

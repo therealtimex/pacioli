@@ -6,6 +6,7 @@
  */
 import { isOneColumn, plColumns } from './statements';
 import type { ComparedFirstYear, NoComparison } from './statements';
+import type { Exemption } from './view';
 import type {
   LedgerQuery,
   Period,
@@ -967,7 +968,8 @@ export interface Contact {
 
 export interface ContactsView {
   company: Contact & { companyName: string };
-  party?: Contact & { party: string; role: string };
+  /** Issue 407: `taxExemption` of a US company's customer; null: not exempt. */
+  party?: Contact & { party: string; role: string; taxExemption?: Exemption };
 }
 
 export interface Lead {
@@ -1050,6 +1052,33 @@ export function contactChange(
     if (b !== a) out.push({ field, before: b, after: a });
   }
   return out;
+}
+
+/**
+ * Issue 407 (Product/UX): who changed it and why, without the tool's name,
+ * with which the server's note starts.
+ */
+export function changeNote(
+  c: AuditChange,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  const start = `${c.tool} by `;
+  return c.note?.startsWith(start)
+    ? t('contacts.changedBy', { who: c.note.slice(start.length) })
+    : c.note ?? '';
+}
+
+/** Issue 407: a change of a US customer's sales tax exemption, else null. */
+export function exemptionChange(
+  c: AuditChange
+): { was: Exemption; now: Exemption } | null {
+  const of = (side: AuditChange['before']): Exemption =>
+    side?.exempt
+      ? { certificate: side.certificate ? String(side.certificate) : null }
+      : null;
+  return c.after && 'exempt' in c.after
+    ? { was: of(c.before), now: of(c.after) }
+    : null;
 }
 
 export interface TieProblem {

@@ -81,8 +81,9 @@ const LISTED: [why: string, names: string[]][] = [
     ],
   ],
   [
-    'the same for every company: countries, zones, currencies, fonts',
+    'the same for every company: countries, zones, currencies, fonts, limits',
     [
+      'agent-tools/knownLimits.ts read',
       'agent-tools/packs/ownerBrief.ts TAX_CALENDAR_NEXT',
       'agent-tools/print/pdfEngine.ts coverage',
       'models/companyTimeZone.ts spellings singleZones',

@@ -194,6 +194,7 @@ import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { record1099Received } from './tools/us1099Received';
+import { setPartySalesTaxExemption } from './tools/usTaxExemption';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
 import { draftFairValueAdjustmentTool } from './tools/fairValueAdjustment';
@@ -432,6 +433,7 @@ import {
   updateLoyaltyProgramTool,
 } from './tools/loyalty';
 import { getBooksCheckTool } from './tools/booksCheck';
+import { getKnownLimitsTool } from './tools/knownLimits';
 import { listChangedInvoicesTool } from './tools/changedInvoices';
 import { AgentTool } from './types';
 
@@ -493,6 +495,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getVndStatementRates,
     setShippingBill,
     setParty1099,
+    setPartySalesTaxExemption,
     // #99: an account's Schedule C line (master data, posts nothing).
     setAccountScheduleCLineTool,
     // #174 (task us6): the 1099 forms received, the agent's own.
@@ -675,6 +678,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPartyStatementTool,
     listOverdueTool,
     getSetupStatusTool,
+    getKnownLimitsTool,
     getTrialBalance,
     sayingCircular71(getProfitAndLossTool),
     sayingCircular71(getBalanceSheetTool),

@@ -112,6 +112,8 @@ import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
+import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -908,6 +910,7 @@ const ratesAbove = computed(
               v-else-if="r === 'changed' && approval.staleCause"
               :cause="approval.staleCause"
               :dates="approval.staleDates"
+              :exemption="approval.staleExemption"
             />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
@@ -1415,6 +1418,7 @@ const ratesAbove = computed(
                 :tax-rates="approval.taxRates"
                 :tax-chosen="approval.taxChosen"
                 :asked-dates="approval.staleDates"
+                :asked-exemption="approval.staleExemption"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval
@@ -1697,6 +1701,17 @@ const ratesAbove = computed(
                 )
               "
               target="rejected-before-heading"
+            />
+            <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <WriteOffOntoNotice
+              v-if="!approval.decision && !reader && approval.writeOffOnto"
+              :write-offs="[{ writeOffOnto: approval.writeOffOnto }]"
+            />
+            <DepreciationLeftOutNotice
+              v-if="
+                !approval.decision && !reader && approval.depreciationLeftOut
+              "
+              :months="[approval.depreciationLeftOut]"
             />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice

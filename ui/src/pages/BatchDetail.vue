@@ -149,6 +149,8 @@ import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
+import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -178,11 +180,14 @@ const noProof = computed(() =>
 );
 /** Issue 354: the ones it no longer covers for a known cause. */
 const causes = computed(() => batch.value?.staleCauses ?? []);
-/** Issue 258: a document whose invoice date moved away from the request's. */
-const askedDates = (item: { schemaName: string; name: string }) =>
+/**
+ * Issues 258, 407: a document whose invoice date, or whose customer's
+ * exemption, moved away from the request's.
+ */
+const causeOf = (item: { schemaName: string; name: string }) =>
   causes.value.find(
     (c) => c.schemaName === item.schemaName && c.name === item.name
-  )?.dates;
+  );
 /** The other changed ones, listed as before. */
 const changedOtherwise = computed(() =>
   batch.value ? otherwiseOf(batch.value) : []
@@ -1015,7 +1020,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               >
             </div>
             <div v-else-if="r === 'changed'" data-test="not-current">
-              <StaleCauseNote v-if="causes.length" :items="causes" />
+              <StaleCauseNote
+                v-if="causes.length"
+                :items="causes"
+                :approved="
+                  batch.status === 'approved' &&
+                  !changedOtherwise.length &&
+                  !batch.draftedBy &&
+                  !tillSectionOf(batch.summary)
+                "
+              />
               <p v-if="changedOtherwise.length" class="font-semibold">
                 {{
                   t(
@@ -1897,7 +1911,8 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
                     :tax-chosen="item.taxChosen"
-                    :asked-dates="askedDates(item)"
+                    :asked-dates="causeOf(item)?.dates"
+                    :asked-exemption="causeOf(item)?.exemption"
                     :posted-in-batch="
                       !mismatch && postsExactlyInBatch(batch, item)
                     "
@@ -2254,6 +2269,19 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               )}`"
               target="opened-with-heading"
             />
+            <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <template v-if="!batch.decision && !reader && !superseded">
+              <WriteOffOntoNotice
+                v-if="batch.writeOffsOnto?.length"
+                :write-offs="batch.writeOffsOnto"
+              />
+              <DepreciationLeftOutNotice
+                v-if="batch.depreciationsLeftOut?.length"
+                :months="
+                  batch.depreciationsLeftOut.map((d) => d.depreciationLeftOut)
+                "
+              />
+            </template>
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice
               v-if="

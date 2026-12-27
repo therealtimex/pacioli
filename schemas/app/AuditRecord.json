@@ -194,6 +194,10 @@
           "label": "Recurring Template Changed"
         },
         { "value": "Party1099Changed", "label": "Party 1099 Changed" },
+        {
+          "value": "PartySalesTaxExemptionChanged",
+          "label": "Party Sales Tax Exemption Changed"
+        },
         { "value": "PartyFctChanged", "label": "Party Foreign Contractor Tax Changed" },
         { "value": "RelatedPartyChanged", "label": "Related Party Changed" },
         { "value": "VndRatesRecorded", "label": "VND Rates Recorded" },

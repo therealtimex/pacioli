@@ -21,6 +21,12 @@ export default language({
     'field.invoiceDate': 'Ngày lập hóa đơn',
     'field.invoiceDateAsked': 'Ngày lập hóa đơn trong yêu cầu này',
     'field.invoiceDateNow': 'Ngày lập hóa đơn hiện nay',
+    'field.taxExempt': 'Khách hàng được miễn thuế bán hàng',
+    'field.taxExemptAsked': 'Khách hàng được miễn thuế bán hàng trong yêu cầu này',
+    'field.taxExemptNow': 'Khách hàng được miễn thuế bán hàng hiện nay',
+    'taxExempt.no': 'Không',
+    'taxExempt.noCertificate': 'chưa ghi giấy chứng nhận',
+    'taxExempt.yesBare': 'Có, chưa ghi giấy chứng nhận',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',
@@ -8570,6 +8576,24 @@ export default language({
     'wrongAmounts.title': 'Số mục có thuế GTGT hoặc chiết khấu của hóa đơn mua hàng nằm sai chỗ trong sổ, hoặc chưa kiểm tra được: {count}. Bạn vẫn làm tiếp được.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',
+    'close.stockTitle': 'Hàng tồn kho không khớp với giá trị',
+    'close.stockNoGoods': 'Đã hết hàng nhưng vẫn còn giá trị',
+    'close.stockNoGoodsBelow': 'Đã hết hàng, còn giá trị âm',
+    'close.stockBelowNothing': 'Hàng có giá trị âm',
+    'close.stockFewerThanNone': 'Xuất ra nhiều hơn nhập vào',
+    'close.stockNotInAccounts': 'Giá trị kho và tài khoản hàng tồn kho chênh nhau',
+    'close.stockBatch': 'lô {batch}',
+    'close.stockUnits': 'còn {count} trong kho',
+    'close.stockValue': 'giá trị {amount}',
+    'close.stockElsewhere': 'còn hàng này ở {places}',
+    'close.stockLeftSince': 'đã rời kho sau đó: {count}; ngày {day}: còn {left} trong kho, giá trị {amount}',
+    'close.stockShow': 'Xem danh sách ({count})',
+    'close.stockHide': 'Ẩn danh sách',
+    'close.stockMore': 'và {count} dòng khác',
+    'close.stockDetails': 'Xem chi tiết',
+    'close.stockHideDetails': 'Ẩn chi tiết',
+    'close.stockStepsValue': 'Cách sửa giá trị trong kho',
+    'close.stockStepsAccount': 'Cách sửa tài khoản hàng tồn kho',
     'close.goodsTitle': 'Trước khi khóa sổ năm: hàng có giá vốn và doanh thu không cùng nằm trong năm này',
     'close.goodsCredited': 'đã lập hóa đơn điều chỉnh giảm ngày {date}',
     'close.goodsInvoicedLater': 'Đã xuất giao, lập hóa đơn sau',
@@ -9254,6 +9278,7 @@ export default language({
     'contacts.role.Both': 'Khách hàng và nhà cung cấp',
     'contacts.email': 'Email',
     'contacts.phone': 'Điện thoại',
+    'contacts.changedBy': 'Thay đổi bởi {who}',
     'contacts.mobile': 'Di động',
     'contacts.address': 'Địa chỉ',
     'contacts.historyOf': 'Thay đổi liên hệ của {name}',
@@ -10761,6 +10786,40 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'writeOffOnto.title':
+      'Khoản xóa nợ này làm sai số dư một tài khoản',
+    'writeOffOnto.cash.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy nhiều tiền hơn thực có đúng bằng số này.',
+    'writeOffOnto.cash.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy ít tiền hơn thực có đúng bằng số này.',
+    'writeOffOnto.receivable.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy người khác nợ bạn nhiều hơn thực tế đúng bằng số này.',
+    'writeOffOnto.receivable.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy người khác nợ bạn ít hơn thực tế đúng bằng số này.',
+    'writeOffOnto.payable.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ người khác nhiều hơn thực tế đúng bằng số này.',
+    'writeOffOnto.payable.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ người khác ít hơn thực tế đúng bằng số này.',
+    'writeOffOnto.next':
+      'Trước khi duyệt, hãy hỏi kế toán nên dùng tài khoản chi phí hay thu nhập nào. Trợ lý sẽ đặt tài khoản đó rồi xin bạn duyệt lại.',
+    'depreciationLeftOut.title':
+      'Bút toán khấu hao này còn thiếu tài sản',
+    'depreciationLeftOut.missing':
+      'Các tài sản dưới đây còn thiếu khấu hao tính đến hết tháng {month}, theo số tiền ghi bên cạnh. Nếu không phải cố ý bỏ ra, hãy bảo trợ lý lập lại khấu hao tháng {month}: trợ lý thêm đúng các số này, kể cả của các tháng trước, và bạn vẫn có thể duyệt bút toán này.',
+    'depreciationLeftOut.soldLater':
+      'Các tài sản dưới đây còn thiếu khấu hao, mà bút toán ghi giảm sau đó đã ghi sổ. Hãy hỏi kế toán: hủy bút toán ghi giảm, lập lại khấu hao tháng {month}, duyệt và ghi sổ, rồi lập lại bút toán ghi giảm. Trước đó trợ lý không lập lại được khấu hao tháng {month}.',
+    'depreciationLeftOut.disposalDrafted':
+      'Bút toán ghi giảm các tài sản dưới đây mới là bản nháp, và khấu hao của chúng nằm trong đó. Nếu không ghi giảm nữa, hãy bảo trợ lý hủy bản nháp đó rồi lập lại khấu hao tháng {month}.',
+    'depreciationLeftOut.draftedLater':
+      'Một bản nháp ghi ngày sau đã gồm khấu hao tháng {month} của các tài sản dưới đây. Để khấu hao nằm trong tháng {month}, hãy bảo trợ lý hủy bản nháp đó, lập lại khấu hao tháng {month}, rồi lập tháng sau.',
+    'depreciationLeftOut.heldLater':
+      'Các bút toán ghi ngày sau đã gồm khấu hao tháng {month} của các tài sản dưới đây. Nếu khấu hao đó thuộc tháng {month}, hãy nhờ kế toán sửa các bút toán đó.',
+    'depreciationLeftOut.nextYear':
+      'Các bút toán đó thuộc năm sau: chi phí của năm có tháng {month} thiếu đúng các số này, và chi phí năm sau thừa đúng các số này.',
+    'depreciationLeftOut.disposal':
+      'ghi giảm {entry} ngày {day}',
+    'depreciationLeftOut.beyond':
+      'Và {count} tài sản nữa. Hãy hỏi trợ lý để có danh sách đầy đủ.',
     'cashCost.title':
       'Trả bằng tiền mặt có thể làm bạn mất quyền lợi về thuế',
     'cashCost.both':
@@ -10865,6 +10924,8 @@ export default language({
       'ngày lập hóa đơn',
     'rejectedBefore.part.party':
       'khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.part.exemption':
+      'miễn thuế bán hàng của khách hàng',
     'rejectedBefore.part.items':
       'các dòng',
     'rejectedBefore.part.posting':
@@ -10875,6 +10936,8 @@ export default language({
       'Ngày lập hóa đơn',
     'rejectedBefore.label.party':
       'Khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.label.exemption':
+      'Khách hàng được miễn thuế bán hàng',
     'rejectedBefore.label.items':
       'Các dòng',
     'rejectedBefore.label.posting':
@@ -12809,6 +12872,12 @@ export default language({
       'ngày lập hóa đơn đã bị sửa sau khi yêu cầu, từ {signed} thành {now}.',
     'staleCause.dateRemoved':
       'ngày lập hóa đơn ({signed}) đã bị xóa sau khi yêu cầu.',
+    'staleCause.exemptionNotCovered':
+      'yêu cầu chưa bao gồm việc đơn bán được tính là miễn thuế bán hàng ({now}). Yêu cầu được lập trước bản v0.4.71, hoặc đơn bán được tính như vậy sau đó.',
+    'staleCause.exemptionChanged':
+      'giấy chứng nhận miễn thuế bán hàng của khách hàng đã thay đổi sau khi yêu cầu, từ “{signed}” thành “{now}”.',
+    'staleCause.exemptionRemoved':
+      'khi yêu cầu, đơn bán được tính là miễn thuế bán hàng ({signed}), nay không còn nữa.',
     'staleCause.andDate':
       'Yêu cầu cũng chưa bao gồm ngày lập hóa đơn ({now}).',
     'staleCause.accountRateMoved':
@@ -12823,8 +12892,18 @@ export default language({
       'Yêu cầu này không dùng được nữa. Hãy đối chiếu ngày với chính hóa đơn, rồi bảo agent yêu cầu duyệt lại.',
     'staleCause.askAgainBatchDate':
       'Lô sẽ dừng ở đó. Hãy đối chiếu ngày với chính các hóa đơn, rồi bảo agent yêu cầu duyệt lại các chứng từ còn lại.',
+    'staleCause.askAgainExemption':
+      'Yêu cầu này không dùng được nữa. Hãy kiểm tra khách hàng có được miễn thuế không và giấy chứng nhận, rồi bảo agent yêu cầu duyệt lại.',
+    'staleCause.askAgainBatchExemption':
+      'Lô sẽ dừng ở đó. Hãy kiểm tra các khách hàng này có được miễn thuế không và giấy chứng nhận, rồi bảo agent yêu cầu duyệt lại các chứng từ còn lại.',
     'staleCause.askAgainBatch':
       'Lô sẽ dừng ở đó. Agent có thể yêu cầu duyệt lại các chứng từ còn lại.',
+    'staleCause.askAloneBatch':
+      'Lô sẽ dừng ở đó. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
+    'staleCause.askAloneBatchDate':
+      'Lô sẽ dừng ở đó. Hãy đối chiếu ngày với chính các hóa đơn. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
+    'staleCause.askAloneBatchExemption':
+      'Lô sẽ dừng ở đó. Hãy kiểm tra các khách hàng này có được miễn thuế không và giấy chứng nhận. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
     'cantPost.title':
       'Ghi sổ sẽ dừng lại: hàng hoặc giá trị của hàng không còn đủ',
     'cantPost.titlePending':
