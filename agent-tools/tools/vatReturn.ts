@@ -152,6 +152,7 @@ import {
   filedSaid,
   lineOr0,
   NONE_FILED,
+  recordsOf,
 } from '../vat/filedReturns';
 import {
   importVatIssues,
@@ -2516,7 +2517,7 @@ export const getVatReturnTool: ReadTool & {
       });
     const declaredIn = (period: string) => customs?.inFiled(period) ?? ZERO;
     const undeclaredFiled = (x: FiledReturn) =>
-      importsFiled(x) - declaredIn(x.period);
+      importsFiled(x, recordsOf(filed)) - declaredIn(x.period);
     // Issue 403: VAT paid at customs, which no line of this return has.
     if (customs)
       issues.push(

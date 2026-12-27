@@ -32,7 +32,9 @@ import {
   FiledReturn,
   FiledReturns,
   FiledRow,
+  filedLine,
   lineOr0,
+  recordsOf,
 } from './filedReturns';
 import { importVatOf } from './importVat';
 
@@ -530,21 +532,77 @@ function told(filed: FiledReturn) {
   return { favour: of('favour'), against: of('against') };
 }
 
+const importsIn = (filed: FiledReturn): Both => {
+  const { favour, against } = told(filed);
+  return {
+    favour: favour.declared.had + favour.imports.had,
+    against: against.imports.had,
+  };
+};
+
+/** VAT on imports that a period's own return has now as a later one had it. */
+interface MovedTwice {
+  of: FiledReturn;
+  by: FiledReturn;
+  way: Way;
+  amount: Units;
+}
+
+/**
+ * [37] and [38] name no period for VAT on imports. A supplementary return that
+ * then changes [24a] of the import's own period changes [43] by the same VAT:
+ * as much of it as a later return had moved before is that later one's. So it
+ * is taken in for the period, as a bill's is, and is VAT on imports no more:
+ * on one side alone it would be paid or deducted twice. The oldest first.
+ */
+function movedTwice(records: FiledReturn[]): MovedTwice[] {
+  const out: MovedTwice[] = [];
+  const all = [...records].sort((a, b) => a.from.localeCompare(b.from));
+  if (!all.some((x) => x.rows.length > 1)) return out;
+  const left = new Map(all.map((x) => [x, importsIn(x)]));
+  for (const of of all) {
+    // A later [22] from the books: its [43] goes on nowhere.
+    if (of.rows.length < 2 || resetAfter(all, of.to)) continue;
+    const now = filedLine(of.last, '24a');
+    const done = none();
+    for (const by of all) {
+      const room = left.get(by);
+      if (by.from <= of.from || by.last.root > of.last.root || !room) continue;
+      // The return for the period that stood when the later one was saved.
+      const then = of.rows.filter((x) => x.root < by.last.root).pop();
+      const was = filedLine(then ?? of.first, '24a');
+      if (now === null || was === null) continue;
+      const change = twoWays(now - was);
+      for (const way of WAYS) {
+        const amount = least(above(change[way] - done[way]), room[way]);
+        if (amount === ZERO) continue;
+        done[way] += amount;
+        room[way] -= amount;
+        out.push({ of, by, way, amount });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Of VAT on imports, what a filed return has: [24a], what it took into [38] of
  * what it was told, less what it took back in [37].
  */
-export function importsFiled(filed: FiledReturn): Units {
-  const { more, back } = importsMoved(filed);
+export function importsFiled(
+  filed: FiledReturn,
+  records: FiledReturn[]
+): Units {
+  const { more, back } = importsMoved(filed, records);
   return lineOr0(filed.last, '24a') + more - back;
 }
 /** The part in [38], and the part in [37]. */
-export function importsMoved(filed: FiledReturn) {
-  const { favour, against } = told(filed);
-  return {
-    more: favour.declared.had + favour.imports.had,
-    back: against.imports.had,
-  };
+export function importsMoved(filed: FiledReturn, records: FiledReturn[]) {
+  const { favour, against } = importsIn(filed);
+  const twice = movedTwice(records).filter((x) => x.by.period === filed.period);
+  const of = (way: Way) =>
+    sum(twice.filter((x) => x.way === way).map((x) => x.amount));
+  return { more: favour - of('favour'), back: against - of('against') };
 }
 
 /** The last return before a day that filed only a part of what it was told. */
@@ -564,8 +622,8 @@ export function importsPartly(all: FiledReturn[], before: string) {
  * The last return after a period whose [22] came from the books: it took in all
  * that was in them then.
  */
-function resetAfter({ all, own }: FiledReturns, to: string) {
-  const x = [...all, ...(own ? [own] : [])]
+function resetAfter(records: FiledReturn[], to: string) {
+  const x = records
     .filter((r) => r.from > to && r.first.snapshot?.booksAt)
     .sort((a, b) => a.from.localeCompare(b.from))
     .pop();
@@ -602,6 +660,26 @@ function takenBy(
   return out;
 }
 
+/**
+ * What one return took in, and another one the other way: where neither is in
+ * the books, the second put the first right, and nothing is left to name. On
+ * one return they are two mistakes.
+ */
+function putRight(taken: Taken[]): Units {
+  const [up, down] = WAYS.map((way) =>
+    taken.filter((x) => x.way === way).map((x) => ({ ...x }))
+  );
+  let all = ZERO;
+  for (const x of up)
+    for (const y of down) {
+      const both = x.record === y.record ? ZERO : least(x.had, y.had);
+      x.had -= both;
+      y.had -= both;
+      all += both;
+    }
+  return all;
+}
+
 /** What there is to name, less what was taken in; each part with its cause. */
 export function leftToName(
   want: { entered: Both; supplementary: Both },
@@ -611,8 +689,13 @@ export function leftToName(
 ): Both & { causes: Cause[] } {
   const had = (way: Way) =>
     sum(taken.filter((x) => x.way === way).map((x) => x.had));
-  const over = (way: Way) =>
+  const beyond = (way: Way) =>
     want.entered[way] + want.supplementary[way] - had(way);
+  const settled = least(
+    putRight(taken),
+    ...WAYS.map((way) => above(-beyond(way)))
+  );
+  const over = (way: Way) => beyond(way) + settled;
   const causes: Cause[] = [];
   const put = (way: Way, kind: Cause['kind'], amount: Units, more = {}) => {
     if (amount > ZERO) causes.push({ kind, way, amount, ...more });
@@ -662,10 +745,11 @@ async function importsSince(
   fyo: Fyo,
   one: FiledReturn,
   after: number,
-  books: VatBooks
+  books: VatBooks,
+  records: FiledReturn[]
 ): Promise<Units> {
   const has = above(
-    importsFiled(one) - (books.declaredIn?.(one.period) ?? ZERO)
+    importsFiled(one, records) - (books.declaredIn?.(one.period) ?? ZERO)
   );
   if (has === ZERO) return ZERO;
   const booked = new Set(
@@ -696,7 +780,8 @@ export async function laterOf(
 ): Promise<FiledLater | null> {
   const { period, first, last } = one;
   // From a return on whose [22] came from the books, all before is settled.
-  const reset = resetAfter(filed, one.to);
+  const records = recordsOf(filed);
+  const reset = resetAfter(records, one.to);
   const from = reset?.root ?? 0;
   const since =
     reset && last.root < from
@@ -738,7 +823,7 @@ export async function laterOf(
       its.against +
       tookIn('favour') -
       tookIn('against') +
-      (await importsSince(fyo, one, reset.ledgerUpTo, books));
+      (await importsSince(fyo, one, reset.ledgerUpTo, books, records));
     const net = filedNet(last);
     changed = above(-net) - above(-(net + late));
   }
@@ -746,11 +831,19 @@ export async function laterOf(
   // An older return can have taken in what this one has as well: told only
   // where the record says that it has all that Pacioli's own had.
   const complete = !!first.snapshot && !filedDifference(first)?.rest;
-  const taken = takenBy(
-    filed.all,
-    one,
-    Math.max(from, complete ? 0 : first.root)
-  );
+  const taken = [
+    ...movedTwice(records)
+      .filter((x) => x.of.period === period)
+      .map(({ by, way, amount }) => ({
+        record: by.period,
+        way,
+        all: amount,
+        had: amount,
+        root: by.last.root,
+        credit: lineOr0(by.last, '43'),
+      })),
+    ...takenBy(filed.all, one, Math.max(from, complete ? 0 : first.root)),
+  ];
   const left = leftToName({ entered, supplementary }, taken, {
     root: last.root,
     less: filedNet(first) - filedNet(last),
@@ -789,7 +882,7 @@ async function unrecordedLater(
     if (!next) continue;
     const to = addDays(next.from, -1);
     if (from <= to) {
-      const reset = resetAfter(filed, next.from);
+      const reset = resetAfter(recordsOf(filed), next.from);
       const base = reset ?? next.base;
       const span = { from, to };
       const found = await enteredBetween(
@@ -866,7 +959,7 @@ export async function filedLater(
   vatBooks: VatBooks,
   readNow: ReadNow
 ): Promise<FiledLater[]> {
-  const records = [...filed.all, ...(filed.own ? [filed.own] : [])];
+  const records = recordsOf(filed);
   if (!records.length) return [];
   const earliest = records.flatMap(({ first, last }) => [
     first.ledgerUpTo,

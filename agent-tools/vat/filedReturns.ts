@@ -102,6 +102,8 @@ export interface FiledReturn {
   first: FiledRow;
   /** The last one filed for the period: what it owes. Often the same. */
   last: FiledRow;
+  /** From the first to the last, in the order in which they were saved. */
+  rows: FiledRow[];
   /**
    * When its [22] was read: the record of then, and the last ledger entry.
    * Sent again it keeps that [22], and what was entered since isn't in it.
@@ -207,7 +209,7 @@ function readRow(r: Raw): FiledRow | null {
  */
 export function foldFilings(
   rows: FiledRow[]
-): Pick<FiledReturn, 'first' | 'last' | 'base'> | null {
+): Pick<FiledReturn, 'first' | 'last' | 'rows' | 'base'> | null {
   const standing: { as: VatFilingKind; row: FiledRow }[] = [];
   for (const row of rows) {
     if (row.kind !== 'corrected' && row.kind !== 'undone') {
@@ -224,8 +226,13 @@ export function foldFilings(
   }
   let first: FiledRow | null = null;
   let last: FiledRow | null = null;
+  let counted: FiledRow[] = [];
   for (const { as, row } of standing) {
-    if (as !== 'supplementary') first = row;
+    if (as !== 'supplementary') {
+      first = row;
+      counted = [];
+    }
+    counted.push(row);
     last = row;
   }
   if (!first || !last) return null;
@@ -237,6 +244,7 @@ export function foldFilings(
   return {
     first,
     last,
+    rows: counted,
     base: { root: read.root, ledgerUpTo: booksAt ?? read.ledgerUpTo },
   };
 }
@@ -403,6 +411,12 @@ export const filedAmount = ({ first, last }: FiledReturn): Units => {
   const v40 = lineOr0(last, '40');
   return v40 > ZERO ? v40 : -lineOr0(first, '43');
 };
+
+/** All records, the one of the return that is made again too. */
+export const recordsOf = ({ all, own }: FiledReturns): FiledReturn[] => [
+  ...all,
+  ...(own ? [own] : []),
+];
 
 /** A record for the agent and the page. */
 export const filedSaid = ({ first, last }: FiledReturn) => ({
