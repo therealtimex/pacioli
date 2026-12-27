@@ -17,6 +17,8 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { highSaid } from './filedHigh';
+import type { Higher } from './filedLater';
 import { BeforeReturn, takenBackIn } from './importVatBefore';
 import {
   ImportVat,
@@ -55,6 +57,38 @@ export const REST: Record<'favour' | 'against', Words> = {
     pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego.',
   },
 };
+/** The same, where a filed return can have the rest already (filedHigh.ts). */
+const REST_OF: typeof REST = {
+  favour: {
+    en: 'Pacioli named {all} for [38] of the return for {period}, and {had} of it was filed there. That leaves {rest}.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [38] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Còn lại {rest}.',
+    pl: 'Pacioli podał {all} dla pola [38] deklaracji za {period}, a złożono tam z tego {had}. Pozostaje {rest}.',
+  },
+  against: {
+    en: 'Pacioli named {all} for [37] of the return for {period}, and {had} of it was filed there. That leaves {rest}.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [37] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Còn lại {rest}.',
+    pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam z tego {had}. Pozostaje {rest}.',
+  },
+};
+export const NOT_DEDUCTIBLE: Words = {
+  en: 'If your accountant left it out because it can’t be deducted, leave it out here too.',
+  vi: 'Nếu kế toán đã bỏ ra vì không được khấu trừ thì ở đây cũng không ghi.',
+  pl: 'Jeśli księgowy pominął tę kwotę, bo nie podlega odliczeniu, pomiń ją także tutaj.',
+};
+export const restSaid = (
+  way: 'favour' | 'against',
+  x: { period: string; all: Units; had: Units; open: Units }
+): Said[] => [
+  {
+    words: REST_OF[way],
+    amounts: {
+      all: formatUnits(x.all),
+      had: formatUnits(x.had),
+      rest: formatUnits(x.open),
+    },
+    names: { period: x.period },
+  },
+];
 /** The part that a filed return was told, and what it has of it. */
 export type Partly = { period: string; all: Units; had: Units } | null;
 
@@ -189,6 +223,16 @@ const W: Record<string, Words> = {
     vi: 'Trước hết hãy kiểm tra xem khoản này đã được xử lý chưa: có tờ khai kỳ trước chưa được ghi nhận trong Pacioli, hoặc có tờ khai lấy chỉ tiêu [22] theo sổ sách.',
     pl: 'Najpierw sprawdź, czy nie jest to już rozliczone: nie każda wcześniejsza deklaracja jest zapisana w Pacioli albo w jednej z nich pole [22] pochodzi z ksiąg.',
   },
+  notFiledHigh: {
+    en: 'The books have {all} of VAT paid at customs (33312) that Pacioli finds on no filed return.',
+    vi: 'Sổ sách có {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà Pacioli không thấy trên tờ khai đã nộp nào.',
+    pl: 'W księgach jest {all} VAT zapłaconego przy imporcie (33312), którego Pacioli nie znajduje w żadnej złożonej deklaracji.',
+  },
+  overHigh: {
+    en: 'The returns you filed have {over} more of VAT paid at customs (33312) than the books allow: it was taken back, or customs isn’t paid for it.',
+    vi: 'Các tờ khai đã nộp có thuế GTGT khâu nhập khẩu (33312) nhiều hơn mức sổ sách cho phép {over}: số này đã được ghi giảm, hoặc chưa nộp cho hải quan.',
+    pl: 'Złożone deklaracje mają o {over} więcej VAT zapłaconego przy imporcie (33312), niż pozwalają księgi: wycofano go albo nie zapłacono go jeszcze urzędowi celnemu.',
+  },
   notFiled: {
     en: 'The returns you filed leave out {all} of VAT paid at customs (33312). Ask your accountant to put what of it can be deducted, {all} at most, in [38] of this return.',
     vi: 'Các tờ khai đã nộp chưa có {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312). Hãy nhờ kế toán ghi phần được khấu trừ, nhiều nhất là {all}, vào chỉ tiêu [38] của tờ khai này.',
@@ -252,6 +296,8 @@ export interface ReturnPeriod {
    * day: since the first record.
    */
   notKnown: (since?: string) => { period: string | null } | false;
+  /** What a filed return can have of such VAT already (filedHigh.ts). */
+  higher: Higher;
   /** The last filed return that has only a part of what it was told. */
   partly: { in38: Partly; in37: Partly } | null;
   /** Of such VAT booked before: what is in [22], and in no figure so far. */
@@ -389,11 +435,25 @@ export async function importVatIssues(
     const over = p.given43 && older.over > ZERO && !p.filed;
     const doubtful =
       p.after && (in38 || over) ? p.notKnown(in38 ? since : undefined) : false;
+    const higher = (way: 'favour' | 'against', amount: Units) =>
+      // What the books don't have any more has no day.
+      p.higher(
+        way,
+        way === 'favour' ? { from: since, to: since } : { from: '', to: '' },
+        amount
+      );
     /** Says what is left of an earlier return's part; gives what isn't. */
     const addRest = (way: 'favour' | 'against', open: Units) => {
       const part = way === 'favour' ? p.partly?.in38 : p.partly?.in37;
       const rest = part ? least(open, part.all - part.had) : ZERO;
-      if (part && rest > ZERO)
+      const high = part && higher(way, rest);
+      if (part && high)
+        say.push(
+          ...restSaid(way, { ...part, open: rest }),
+          ...highSaid(high, way === 'favour' ? 'then38' : 'thenAsk'),
+          ...(way === 'favour' ? [{ words: NOT_DEDUCTIBLE, amounts: {} }] : [])
+        );
+      else if (part && rest > ZERO)
         add(
           REST[way],
           { all: money(part.all), had: money(part.had), rest: money(rest) },
@@ -405,7 +465,11 @@ export async function importVatIssues(
       if (older.unknown) add(W.whether);
       else if (p.after && !doubtful) {
         const more = addRest('favour', left);
-        if (more > ZERO) add(W.notFiled, { all: money(more) });
+        const high = higher('favour', more);
+        if (high) {
+          add(W.notFiledHigh, { all: money(more) });
+          say.push(...highSaid(high, 'then38'));
+        } else if (more > ZERO) add(W.notFiled, { all: money(more) });
       } else {
         add(W.inBooks, all);
         add(W.in38, all);
@@ -424,7 +488,12 @@ export async function importVatIssues(
     } else if (!p.given38 && left > ZERO && !said43) add(W.ask43);
     if (over) {
       const more = doubtful ? older.over : addRest('against', older.over);
-      if (more > ZERO) add(W.over, { over: money(more) });
+      // Where it is doubtful, that is said already.
+      const high = doubtful ? undefined : higher('against', more);
+      if (high) {
+        add(W.overHigh, { over: money(more) });
+        say.push(...highSaid(high, 'then37'));
+      } else if (more > ZERO) add(W.over, { over: money(more) });
       if (doubtful) add(W.maybeSettled);
     }
     if (say.length)

@@ -37,6 +37,7 @@ import {
   lineOr0,
   recordsOf,
 } from './filedReturns';
+import type { High } from './filedHigh';
 import { importVatOf } from './importVat';
 
 export type Way = 'favour' | 'against';
@@ -67,6 +68,8 @@ export interface Cause {
   theirs?: Units;
   /** [43] of `record`: whether its credit was too high, or its tax too low. */
   credit?: Units;
+  /** What a filed return has more on its line than it was told: it can be this. */
+  high?: High;
 }
 
 export interface FiledLater {
@@ -116,6 +119,8 @@ export interface VatBooks {
   periodStart: (day: string) => string;
   /** Of the VAT on imports in a filed return, what is of declared ones. */
   declaredIn?: (period: string) => Units;
+  /** What the filed returns have in [37] and [38] above what they were told. */
+  higher?: Higher;
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
 }
@@ -549,6 +554,8 @@ function told(filed: Pick<FiledReturn, 'last'>) {
       periods,
       declared,
       imports: { all: imports.all + asked, had: imports.had + asked },
+      /** Of nothing that Pacioli named. */
+      above: room - asked,
     };
   };
   return { favour: of('favour'), against: of('against') };
@@ -661,9 +668,88 @@ function resetAfter(records: FiledReturn[], to: string) {
   return x
     ? {
         period: x.period,
+        from: x.from,
         ...x.base,
       }
     : null;
+}
+
+/** Less than this is rounding, in đồng. */
+const ROUNDING = parseUnits(1000) ?? ZERO;
+
+/** Finds what an amount of a period can be on already; undefined: nothing. */
+export type Higher = (
+  way: Way,
+  of: { from: string; to: string },
+  amount: Units
+) => High | undefined;
+
+/**
+ * A return has corrections of the periods before its own only. And one before
+ * a [22] from the books goes on nowhere: what it had more isn't in that [22].
+ */
+export function higherOf(filed: FiledReturns): Higher {
+  const records = recordsOf(filed);
+  const named = new Set<string>();
+  const all = filed.all.flatMap((x) => {
+    const by = x.last.snapshot ? told(x) : null;
+    return WAYS.map((way) => ({ x, way, amount: by?.[way].above ?? ZERO }));
+  });
+  return (way, of, amount) => {
+    if (amount <= ZERO) return undefined;
+    const reset = resetAfter(records, of.to)?.from ?? '';
+    const its = all.filter(
+      (y) =>
+        y.way === way &&
+        y.amount >= ROUNDING &&
+        y.x.from > of.from &&
+        y.x.from >= reset
+    );
+    if (!its.length) return undefined;
+    const fits = least(amount, sum(its.map((y) => y.amount)));
+    const keys = its.map((y) => `${way} ${y.x.period}`);
+    const again = keys.some((k) => named.has(k));
+    for (const k of keys) named.add(k);
+    return {
+      way,
+      records: its.map((y) => ({ period: y.x.period, amount: y.amount })),
+      fits,
+      rest: amount - fits,
+      again,
+    };
+  };
+}
+
+/** Of a period's causes, what a filed return can have already. */
+async function withHigher(
+  fyo: Fyo,
+  filed: FiledReturns,
+  of: { from: string; to: string },
+  later: FiledLater,
+  books: VatBooks
+): Promise<FiledLater> {
+  if (!books.higher) return later;
+  for (const c of later.causes) {
+    const high = books.higher(c.way, of, c.amount);
+    if (!high) continue;
+    c.high = high;
+    // Recorded again, it takes in all that was entered up to its last day.
+    const [one, ...more] = high.records;
+    const record = filed.all.find((x) => x.period === one.period);
+    if (more.length || later.causes.length > 1) continue;
+    if (!record || record.rows.length > 1 || u(record.last.snapshot?.car37))
+      continue;
+    const since = await enteredBetween(
+      fyo,
+      { from: '', to: record.to },
+      record.last.ledgerUpTo,
+      NOW,
+      books
+    );
+    if (since.every((x) => later.documents.includes(x.name)))
+      high.end = record.period;
+  }
+  return later;
 }
 
 function takenBy(
@@ -889,7 +975,7 @@ export async function laterOf(
       if (theirs === entered.favour) c.theirs = c.amount;
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
-  const later: FiledLater = { ...base, ...left };
+  const later = await withHigher(fyo, filed, one, { ...base, ...left }, books);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -949,16 +1035,24 @@ async function unrecordedLater(
           { root: 0, less: ZERO }
         );
         if (left.causes.length || since.noDong)
-          out.push({
-            period: key,
-            other: ZERO,
-            documents: since.documents,
-            lines: [],
-            v43: { first: ZERO, last: ZERO },
-            unrecorded: next.period,
-            ...(since.noDong ? { noDong: since.noDong } : {}),
-            ...left,
-          });
+          out.push(
+            await withHigher(
+              fyo,
+              filed,
+              { from: start, to: end },
+              {
+                period: key,
+                other: ZERO,
+                documents: since.documents,
+                lines: [],
+                v43: { first: ZERO, last: ZERO },
+                unrecorded: next.period,
+                ...(since.noDong ? { noDong: since.noDong } : {}),
+                ...left,
+              },
+              books
+            )
+          );
       }
     }
     from = addDays(next.to, 1);

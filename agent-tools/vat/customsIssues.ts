@@ -4,7 +4,10 @@
  * No figure goes by these words.
  */
 import { formatUnits, Units, ZERO } from '../decimal';
+import { vatPeriod } from '../tools/taxPeriod';
 import type { Customs, PlacedSlip } from './customs';
+import { highSaid } from './filedHigh';
+import type { Higher } from './filedLater';
 import { Said, saidInEnglish } from './importVatReturn';
 
 type Words = Said['words'];
@@ -13,6 +16,8 @@ const W: Record<
   | 'slip'
   | 'due'
   | 'left'
+  | 'leftHigh'
+  | 'partHigh'
   | 'part'
   | 'asks'
   | 'asks22'
@@ -57,6 +62,16 @@ const W: Record<
     en: '{vat} of VAT paid at customs for {period} isn’t on the return filed for that period, nor on a later one. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
     vi: '{vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period} không có trên tờ khai đã nộp của kỳ đó, cũng không có trên tờ khai nào sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Tờ khai hải quan: {numbers}.',
     pl: '{vat} VAT zapłaconego przy imporcie za {period} nie ma w deklaracji złożonej za ten okres ani w późniejszej. Zapytaj księgowego o pole [38] sporządzanej deklaracji. Zgłoszenia celne: {numbers}.',
+  },
+  leftHigh: {
+    en: '{vat} of VAT paid at customs for {period} isn’t on the return filed for that period. Declarations: {numbers}.',
+    vi: '{vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period} không có trên tờ khai đã nộp của kỳ đó. Tờ khai hải quan: {numbers}.',
+    pl: '{vat} VAT zapłaconego przy imporcie za {period} nie ma w deklaracji złożonej za ten okres. Zgłoszenia celne: {numbers}.',
+  },
+  partHigh: {
+    en: 'Of {vat} of VAT paid at customs for {period}, the return filed for {later} has {part}. That leaves {rest}. Declarations: {numbers}.',
+    vi: 'Trong {vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period}, tờ khai đã nộp kỳ {later} có {part}. Còn lại {rest}. Tờ khai hải quan: {numbers}.',
+    pl: 'Z {vat} VAT zapłaconego przy imporcie za {period} deklaracja złożona za {later} ma {part}. Pozostaje {rest}. Zgłoszenia celne: {numbers}.',
   },
   part: {
     en: 'Of {vat} of VAT paid at customs for {period}, the return filed for {later} has {part}. The other {rest} is on no filed return. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
@@ -113,7 +128,7 @@ export interface CustomsIssue {
 export function customsIssues(
   customs: Customs,
   /** `from`: for the return of these days, not for all up to its last one. */
-  p: { from?: string; to: string; recorded: boolean }
+  p: { from?: string; to: string; recorded: boolean; higher?: Higher }
 ): CustomsIssue[] {
   const issues: CustomsIssue[] = [];
   const sum = (of: Units[]) => of.reduce((a, b) => a + b, ZERO);
@@ -126,6 +141,7 @@ export function customsIssues(
       period?: string;
       amounts?: Record<string, string>;
       names?: Record<string, string>;
+      then?: Said[];
     } = {}
   ) => {
     if (vat === ZERO) return;
@@ -139,6 +155,7 @@ export function customsIssues(
         amounts: { vat: formatUnits(vat), ...of.amounts },
         names: { numbers: all.join(', '), ...period, ...of.names },
       },
+      ...(of.then ?? []),
     ];
     issues.push({
       code,
@@ -224,19 +241,29 @@ export function customsIssues(
     words: Words,
     which: (s: PlacedSlip) => boolean,
     /** Of one group: what its sentence has beside the VAT. */
-    more: (slips: PlacedSlip[]) => Parameters<typeof put>[4] = () => ({})
+    more: (slips: PlacedSlip[]) => Parameters<typeof put>[4] = () => ({}),
+    ifHigh?: Words
   ) => {
     const periods = new Map<string, PlacedSlip[]>();
     for (const s of open.filter(which))
       periods.set(s.period, [...(periods.get(s.period) ?? []), s]);
-    for (const [period, slips] of periods)
+    for (const [period, slips] of periods) {
+      const rest = sum(slips.map((s) => s.rest));
+      // A filed [38] can have it already, for something Pacioli didn't know.
+      const { fromDate: from, toDate: to } = vatPeriod(period);
+      const high = ifHigh && p.higher?.('favour', { from, to }, rest);
       put(
         code,
-        words,
-        sum(slips.map((s) => s.rest)),
+        high ? ifHigh : words,
+        rest,
         slips.map((s) => s.declaration.number),
-        { period, ...more(slips) }
+        {
+          period,
+          ...more(slips),
+          ...(high ? { then: highSaid(high, 'then38') } : {}),
+        }
       );
+    }
   };
   const none = (why: 'due' | 'left') => (s: PlacedSlip) =>
     'none' in s.place && s.place.none === why;
@@ -245,7 +272,13 @@ export function customsIssues(
   if (!p.recorded) {
     const isLeft = none('left');
     const has = (s: PlacedSlip) => s.rest < s.vat;
-    say('IMPORT_VAT_LEFT_OUT', W.left, (s) => isLeft(s) && !has(s));
+    say(
+      'IMPORT_VAT_LEFT_OUT',
+      W.left,
+      (s) => isLeft(s) && !has(s),
+      undefined,
+      W.leftHigh
+    );
     say(
       'IMPORT_VAT_LEFT_OUT',
       W.part,
@@ -262,7 +295,8 @@ export function customsIssues(
           },
           names: { later: [...new Set(later)].sort().join(', ') },
         };
-      }
+      },
+      W.partHigh
     );
   }
   say(
