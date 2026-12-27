@@ -1,0 +1,56 @@
+{
+  "repository": "therealtimex/pacioli",
+  "runs": [
+    {
+      "workflow": "test.yml",
+      "beforePublishing": true,
+      "jobs": [
+        "test (ubuntu-latest, UTC, 1/3) / run",
+        "test (ubuntu-latest, UTC, 2/3) / run",
+        "test (ubuntu-latest, UTC, 3/3) / run",
+        "test (ubuntu-latest, Asia/Ho_Chi_Minh, 1/3) / run",
+        "test (ubuntu-latest, Asia/Ho_Chi_Minh, 2/3) / run",
+        "test (ubuntu-latest, Asia/Ho_Chi_Minh, 3/3) / run",
+        "test (ubuntu-latest, America/Los_Angeles, 1/3) / run",
+        "test (ubuntu-latest, America/Los_Angeles, 2/3) / run",
+        "test (ubuntu-latest, America/Los_Angeles, 3/3) / run",
+        "typecheck",
+        "run-month (ubuntu-latest, United States)",
+        "run-month (ubuntu-latest, Japan)",
+        "run-month (ubuntu-latest, India)",
+        "ui-build (ubuntu-latest)"
+      ]
+    },
+    {
+      "workflow": "plugin.yml",
+      "beforePublishing": true,
+      "jobs": [
+        "archive (darwin_arm64)",
+        "archive (darwin_x64)",
+        "archive (linux_x64)",
+        "archive (win32_x64)",
+        "plugin"
+      ]
+    },
+    {
+      "workflow": "macos-test-utc.yml",
+      "beforePublishing": false,
+      "jobs": ["test (macos-latest, UTC) / run"]
+    },
+    {
+      "workflow": "macos-test-vietnam.yml",
+      "beforePublishing": false,
+      "jobs": ["test (macos-latest, Asia/Ho_Chi_Minh) / run"]
+    },
+    {
+      "workflow": "macos-test-los-angeles.yml",
+      "beforePublishing": false,
+      "jobs": ["test (macos-latest, America/Los_Angeles) / run"]
+    },
+    {
+      "workflow": "macos-small.yml",
+      "beforePublishing": false,
+      "jobs": ["macos-small"]
+    }
+  ]
+}

@@ -17,7 +17,7 @@
  * before; so does any failure of the cache (a full disk, a folder that
  * can't be read): the spec still gets a fresh build.
  *
- * CI (.github/workflows/test.yml) warms the cache in a step of its own
+ * CI (.github/workflows/test-leg.yml) warms the cache in a step of its own
  * before `yarn test` (`./scripts/runner.sh ui/tests/prebuilt.ts warm`), so
  * the shards copy instead of building.
  */
@@ -35,9 +35,18 @@ const SCRIPTS: Record<BuildKind, string> = {
   gallery: path.join(root, 'ui', 'gallery', 'build.mjs'),
 };
 /** Not read by either build: the specs, and the builds' own outputs. */
-const SKIP = ['ui/tests', 'ui/dist', 'ui/gallery/dist', 'ui/node_modules'];
+export const SKIP = [
+  'ui/tests',
+  'ui/dist',
+  'ui/gallery/dist',
+  'ui/node_modules',
+];
 /** What the builds read outside ui/. */
-const OUTSIDE = ['agent-tools/viewTypes.ts', 'package.json', 'yarn.lock'];
+export const OUTSIDE = [
+  'agent-tools/viewTypes.ts',
+  'package.json',
+  'yarn.lock',
+];
 
 function files(dir: string, skip: Set<string>): string[] {
   if (skip.has(dir)) return [];

@@ -537,7 +537,58 @@ test('ci2: test.sh --part runs one part; the parts together are the whole', (t) 
   t.end();
 });
 
+test('test.sh --no-gallery: the drawing left out, and said last', (t) => {
+  // These sources as they are, committed or not: a commit on no branch.
+  const git = (...args: string[]) =>
+    spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  const base = git('stash', 'create') || git('rev-parse', 'HEAD');
+  const DRAWS = 'ui/tests/testGalleryPages1.spec.ts';
+  const good = spec(
+    'with a space.spec.ts',
+    "test('not the gallery', (t) => { t.pass(); t.end(); });"
+  );
+  const bad = spec(
+    'red.spec.ts',
+    "test('red', (t) => { t.fail('red'); t.end(); });"
+  );
+  const last = (out: string) => out.trim().split('\n').at(-1) ?? '';
+  for (const shards of [[], ['--shards=2']]) {
+    const said = shards.join('') || 'one process';
+    const out = testSh([...shards, `--no-gallery=${base}`, good, good, DRAWS]);
+    t.equal(out.status, 0, `${said}: ${out.stderr.slice(0, 300)}`);
+    t.match(out.stdout, /not the gallery/, 'the rest runs');
+    t.notOk(/part 1 of the pages/.test(out.stdout), 'the drawing doesn’t');
+    t.match(last(out.stdout), /^SKIP: this is not a whole run: 1 spec file/);
+    t.equal(pushGated(out.stdout), 'SKIP lines', 'push-gated refuses it');
+    const red = testSh([...shards, `--no-gallery=${base}`, good, bad, DRAWS]);
+    t.equal(red.status, 1, `${said}: a failure stays one`);
+    t.match(last(red.stdout), /^SKIP: this is not a whole run/);
+  }
+  const whole = testSh([`--no-gallery=${base}`, good]);
+  t.notOk(/SKIP/.test(whole.stdout), 'nothing was left out: nothing is said');
+  for (const [args, why] of [
+    [['--no-gallery', good], /needs the commit whose run drew the gallery/],
+    [['--no-gallery=', good], /needs the commit whose run drew the gallery/],
+    [['--no-gallery=no-such-commit', good], /git can't compare/],
+    [[`--no-gallery=${base}`, DRAWS], /leaves no spec file to run/],
+  ] as [string[], RegExp][]) {
+    const out = testSh(args);
+    t.equal(out.status, 1, args[0]);
+    t.match(out.stderr, why);
+  }
+  t.end();
+});
+
 test('cleanup', (t) => {
   fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});
+
+test('the parts do not depend on a machine’s language (task ci2)', (t) => {
+  // Files of one weight, by their code units: a language would put a before B.
+  const [first, second] = [1, 2].map((i) =>
+    shards.partFiles(['tests/a.spec.ts', 'tests/B.spec.ts'], `${i}/2`, {})
+  );
+  t.deepEqual([first, second], [['tests/B.spec.ts'], ['tests/a.spec.ts']]);
   t.end();
 });
