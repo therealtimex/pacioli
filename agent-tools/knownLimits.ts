@@ -4,7 +4,7 @@
  * the one of the version that runs, also offline.
  *
  * A group is left out of the list only when the company is in another country,
- * or its books show nothing of the kind. The answer names each one with the
+ * or Pacioli can see nothing of the kind in its books. The answer names each one with the
  * reason. No limit is left out alone, and nothing here says that one doesn't
  * concern the company: most are advice before an act that the books can't
  * show yet. A question that fails leaves its group in.
@@ -128,54 +128,30 @@ const foreign: LeftOut = async (fyo) => {
   return `No account, customer, supplier or invoice is in another currency than ${own}.`;
 };
 
-const assets: LeftOut = async (fyo) => {
-  if (await has(fyo, ModelNameEnum.FixedAsset)) return null;
-  const accounts = await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
-    filters: {
-      accountType: ['in', ['Fixed Asset', 'Accumulated Depreciation']],
-    },
-  });
-  const names = accounts.map((a) => String(a.name));
-  return names.length &&
-    (await has(fyo, ModelNameEnum.AccountingLedgerEntry, {
-      account: ['in', names],
-    }))
-    ? null
-    : 'No fixed asset is registered, and nothing is posted on an account of the type Fixed Asset or Accumulated Depreciation.';
-};
-
-const schedules: LeftOut = async (fyo) =>
-  (await has(fyo, ModelNameEnum.AllocationSchedule))
-    ? null
-    : 'No schedule for a prepaid expense or deferred income has been made.';
-
 const vietnam = only('vn');
-const contractors: LeftOut = async (fyo) =>
-  (await vietnam(fyo)) ??
-  ((await has(fyo, ModelNameEnum.Party, { foreignContractor: 1 }))
-    ? null
-    : 'No supplier is marked as a foreign contractor. If you bill one from abroad, read it.');
 
 /**
- * By the page's headings; a spec fails when one has no line here. Company
- * files from older versions stay in: nothing in a file says which version
- * made it. So do Vietnam's households for every company there: that group
- * has limits for others too.
+ * By the page's headings; a spec fails when one has no line here. A group is
+ * left out only by a question as wide as its limits. So these stay in:
+ * - fixed assets, prepaid expenses and Vietnam's foreign contractors: some of
+ *   their limits are about books where nothing is registered or marked, or an
+ *   account has no type, so Pacioli sees none (#257, #255, #402, #297);
+ * - files from older versions: nothing in a file says which version made it;
+ * - Vietnam's households, for every company there: it has limits for others.
  */
 export const GROUPS: Readonly<Record<string, LeftOut>> = {
   'Everybody: approvals, sign-ins, passkeys, copies and the company file': inIt,
   'The till': till,
   'Returns, discounts and goods, in every country': inIt,
   'Books in another currency': foreign,
-  'Fixed assets': assets,
-  'Prepaid expenses and deferred income': schedules,
+  'Fixed assets': inIt,
+  'Prepaid expenses and deferred income': inIt,
   'Company files from Frappe Books or from older versions': inIt,
   'The tax calendar': only('vn', 'sg', 'us'),
   'Vietnam: VAT and the VAT return': vietnam,
   "Vietnam: suppliers' bills, goods and account 3389": vietnam,
   'Vietnam: the 8% rate and new decrees': vietnam,
-  'Vietnam: foreign contractors': contractors,
+  'Vietnam: foreign contractors': vietnam,
   'Vietnam: corporate and personal income tax, statements, payment papers and e-invoices':
     vietnam,
   'Vietnam: households, landlords and cooperatives': vietnam,

@@ -217,8 +217,8 @@ Cancelling a posted document needs its own approval: `request_approval { ..., ac
 
 `get_known_limits` has this version's own page of what Pacioli doesn't do yet or does wrong. Without input it gives the titles by group; with `group` or `numbers` the full text. If the manifest has no such tool, that Pacioli is older: use the address in `/api/health`'s `knownLimits`.
 
-- **When something looks wrong, look there first:** the titles, then the text of those that fit. If it is listed, tell the Human what the page says to do. If it isn't, say plainly what you saw.
-- **Before this company's first** till session, fixed asset, prepaid expense or deferred income, document in another currency, foreign contractor or import, and before you work on a company file from Frappe Books or an older version: call it with that group, and tell the Human what applies before you start. A group in `leftOut` can be read like any other.
+- **When something looks wrong, look there first:** the titles, then the text of those that fit. Keep the list: it stays the same while this version runs. If it is listed, tell the Human what the page says to do. If it isn't, say plainly what you saw.
+- **Before this company's first** till session, fixed asset, prepaid expense or deferred income, document in another currency or foreign contractor, before its first goods from abroad in Vietnam (group "Vietnam: VAT and the VAT return"), and before you work on a company file from Frappe Books or an older version: call it with that group, and tell the Human what applies before you start. A group in `leftOut` can be read like any other.
 - **When the Human asks** what this version can't do, or whether it is ready for something, such as their VAT return.
 - The page is in English. Tell it in the Human's language, say what it says to do, and add nothing. Give the group, the first words of the English text and the page's address, so that an accountant can find it.
 - Never say that a limit or a group left out doesn't concern them, and don't give the count as the number of their problems. If another tool's answer says otherwise, that tool is right: the page can be behind.

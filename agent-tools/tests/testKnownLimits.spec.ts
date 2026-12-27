@@ -21,14 +21,6 @@ import { closeAll, make } from './vatCompany287';
 type Any = any;
 const read = async (fyo: Fyo, input: Any = {}) =>
   (await invokeAgentTool(fyo, 'get_known_limits', input)).result as Any;
-const insert = (fyo: Fyo, schemaName: string, values: Any) =>
-  fyo.db.insert(schemaName, {
-    createdBy: 'test',
-    modifiedBy: 'test',
-    created: new Date(),
-    modified: new Date(),
-    ...values,
-  });
 const refused = async (fyo: Fyo, input: Any) => {
   try {
     await read(fyo, input);
@@ -58,10 +50,7 @@ const out = async (fyo: Fyo) => names((await read(fyo)).leftOut);
 
 const TILL = 'The till';
 const FOREIGN = 'Books in another currency';
-const ASSETS = 'Fixed assets';
-const SCHEDULES = 'Prepaid expenses and deferred income';
-const CONTRACTORS = 'Vietnam: foreign contractors';
-const NOT_USED = [TILL, FOREIGN, ASSETS, SCHEDULES];
+const NOT_USED = [TILL, FOREIGN];
 const VIETNAM = names(limitGroups()).filter((g) => g.startsWith('Vietnam: '));
 const PAGE = path.resolve(__dirname, '..', '..', 'docs', 'known-limits.md');
 
@@ -132,7 +121,7 @@ test('a new company: what is left out, and why', async (t) => {
   const got = await read(fyo);
   t.deepEqual(
     names(got.leftOut),
-    [...NOT_USED, CONTRACTORS, 'Singapore', 'United States'],
+    [...NOT_USED, 'Singapore', 'United States'],
     'Vietnam: what it has not used, and other countries'
   );
   t.deepEqual(
@@ -242,33 +231,13 @@ test('a group left out can be read by its name', async (t) => {
   );
 });
 
-test('a group comes in with the first thing of its kind', async (t) => {
-  const { fyo } = await make('tt133', undefined, false);
-  const has = async (group: string, what: string) =>
-    t.notOk((await out(fyo)).includes(group), what);
-  const row = (schemaName: string, values: Any) =>
-    insert(fyo, schemaName, values);
-
-  const [account] = await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
-    filters: { accountType: 'Fixed Asset', isGroup: false },
-    limit: 1,
-  });
+test('the till and other currencies come in with the first of their kind', async (t) => {
+  const { fyo } = await make('tt133');
   await openTillSession(fyo, {
     cashier: 'Dee',
     openingCount: [{ denomination: 1000, count: 1 }],
   });
-  await has(TILL, 'a till session');
-  await row(ModelNameEnum.AllocationSchedule, {
-    name: 'AS-1',
-    kind: 'Prepaid',
-    total: '1',
-    startMonth: '2026-01',
-    months: 1,
-    balanceAccount: account.name,
-    targetAccount: account.name,
-  });
-  await has(SCHEDULES, 'a schedule');
+  t.notOk((await out(fyo)).includes(TILL), 'a till session');
   await fyo.doc
     .getNewDoc(ModelNameEnum.Party, {
       name: 'Khách Mẫu',
@@ -276,54 +245,11 @@ test('a group comes in with the first thing of its kind', async (t) => {
       currency: 'USD',
     })
     .sync();
-  await has(FOREIGN, 'a customer in dollars');
-  await fyo.doc
-    .getNewDoc(ModelNameEnum.Party, {
-      name: 'Nhà thầu Mẫu',
-      role: 'Supplier',
-      foreignContractor: true,
-    })
-    .sync();
-  await has(CONTRACTORS, 'a supplier marked as a foreign contractor');
-  const [bank] = await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
-    filters: { accountType: 'Bank', isGroup: false },
-    limit: 1,
-  });
-  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Journal Entry',
-    date: new Date(2026, 2, 1),
-  });
-  await entry.append('accounts', {
-    account: account.name as string,
-    debit: fyo.pesa(1000),
-    credit: fyo.pesa(0),
-  });
-  await entry.append('accounts', {
-    account: bank.name as string,
-    debit: fyo.pesa(0),
-    credit: fyo.pesa(1000),
-  });
-  await entry.sync();
-  t.ok((await out(fyo)).includes(ASSETS), 'a draft alone does not');
-  await entry.submit();
-  await has(ASSETS, 'something posted on a fixed asset account');
-  t.deepEqual(await out(fyo), ['Singapore', 'United States'], 'all are in');
-
-  const other = (await make('tt133')).fyo;
-  await insert(other, ModelNameEnum.FixedAsset, {
-    name: 'FA-1',
-    assetName: 'Máy mẫu',
-    inServiceDate: '2026-01-01',
-    cost: '1',
-    usefulLifeMonths: 1,
-    method: 'Straight Line',
-    firstMonthRule: 'Full Month',
-    assetAccount: account.name,
-    accumulatedDepreciationAccount: account.name,
-    depreciationExpenseAccount: account.name,
-  });
-  t.notOk((await out(other)).includes(ASSETS), 'a registered asset');
+  t.deepEqual(
+    await out(fyo),
+    ['Singapore', 'United States'],
+    'a customer in dollars'
+  );
 });
 
 test('what the books cannot answer stays in', async (t) => {
@@ -344,7 +270,7 @@ test('what the books cannot answer stays in', async (t) => {
   settings.countryCode = null;
   t.deepEqual(
     await out(fyo),
-    [...NOT_USED, CONTRACTORS],
+    NOT_USED,
     'no country is known: no group is left out for it'
   );
   settings.countryCode = countryCode;
