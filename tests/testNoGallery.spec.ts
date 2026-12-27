@@ -46,7 +46,12 @@ test('no gallery: only when nothing of it has changed', (t) => {
   };
   const put = (file: string, text: string) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    fs.writeFileSync(path.join(dir, file), text);
+    // Node reads the package.json of the folder it starts in, when it loads a
+    // file before the script (scripts/test.sh --ahead does): so it is JSON.
+    fs.writeFileSync(
+      path.join(dir, file),
+      file === 'package.json' ? JSON.stringify({ description: text }) : text
+    );
   };
   const FILES = [
     'ui/src/components/Button.vue',
