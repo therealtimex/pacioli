@@ -105,7 +105,11 @@ const askFor = async (name: string) =>
 
 test('no date: the agent is told, and the approval says so', async (t) => {
   const name = await invoice('2026-03-05');
-  const input = { invoice: name, location: LOCATION, idempotencyKey: 'dated-as-same-call' };
+  const input = {
+    invoice: name,
+    location: LOCATION,
+    idempotencyKey: 'dated-as-same-call',
+  };
   const drafted = await write('draft_shipment_from_invoice', input);
   t.equal(drafted.date, '2026-03-05');
   t.equal(
