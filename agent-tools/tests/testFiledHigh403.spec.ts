@@ -477,6 +477,38 @@ test('403: VAT paid at customs, without papers and with them', async (t) => {
   t.end();
 });
 
+test('403: a slip that Pacioli only asked about is nothing higher', async (t) => {
+  const c = await company(MONTHLY);
+  const save = saver(t, c);
+  await bill(c, 10, '2026-07-03');
+  for (const [n, vat] of [
+    [1, 33],
+    [2, 20],
+  ]) {
+    const entry = await c.entry('2026-07-10', [
+      ['1331', vat],
+      ['33312', -vat],
+    ]);
+    const paid = await c.entry('2026-07-10', [
+      ['33312', vat],
+      ['1121', -vat],
+    ]);
+    const goods = [{ value: vat * 10, vat }];
+    const d = await declare(c, n, '2026-07-10', goods);
+    await book(c, d, entry);
+    await slip(c, d, `S${n}`, '2026-07-10', vat, paid);
+  }
+  // 40 is neither slip, nor both: which ones it had is asked.
+  await save('2026-07', { ...of(50), '24a': 40 });
+  await save('2026-08', { '38': 13, ...of(63), '24a': 0 });
+  await bill(c, 5, '2026-07-20');
+  const sep = await read(t, c, '2026-09');
+  t.deepEqual(sep.high, [], 'its [38] was for a slip');
+  t.match(sep.text, /5m less VAT to pay for that period, and no filed return/);
+  await closeAll();
+  t.end();
+});
+
 test('403: VAT paid at customs that the filed returns have and the books don’t', async (t) => {
   const c = await company(MONTHLY);
   const save = saver(t, c);
