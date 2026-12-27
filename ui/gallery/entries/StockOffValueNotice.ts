@@ -87,16 +87,16 @@ const ALL = {
   notInAccounts: movements,
 };
 const LEFT = {
-  noGoods: { ...rows('noGoods', 1), leftSince: undefined },
+  noGoods: rows('noGoods', 1),
   belowNothing: {
     ...below,
-    leftSince: 1,
+    leftSinceCount: 1,
     rows: below.rows.map((r) => ({
       ...r,
       leftSince: { units: 11, asOf: '2027-01-20', quantity: 0, value: '0.00' },
     })),
   },
-  leftSince: fill(W.leftSince, { date: '31/12/2026' }),
+  leftSinceWords: fill(W.leftSince, { date: '31/12/2026' }),
   wayOut: join(W.otherLines, W.wayOut),
 };
 

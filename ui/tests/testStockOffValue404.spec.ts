@@ -112,7 +112,7 @@ test('issues 208, 404: goods that left since are said in sight', async (t) => {
   const { text } = await shown({
     belowNothing: {
       count: 1,
-      leftSince: 1,
+      leftSinceCount: 1,
       amount: '-50000.00',
       words: words('Below: 1.'),
       rows: [
@@ -127,7 +127,7 @@ test('issues 208, 404: goods that left since are said in sight', async (t) => {
         },
       ],
     },
-    leftSince: words('Enter nothing for those lines.'),
+    leftSinceWords: words('Enter nothing for those lines.'),
     notInAccounts: {
       difference: '1.00',
       words: words('They differ.'),

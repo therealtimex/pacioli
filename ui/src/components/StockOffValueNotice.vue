@@ -75,7 +75,7 @@ const groups = computed(() => {
 /** The last kind with goods that left since: what to do stands under it. */
 const lastLeft = computed(() =>
   (['belowNothing', 'noGoodsBelow', 'noGoods'] as const).find(
-    (k) => props.stock[k]?.leftSince
+    (k) => props.stock[k]?.leftSinceCount
   )
 );
 const steps = computed(() =>
@@ -135,11 +135,11 @@ const open = ref<Record<string, boolean>>({});
           </li>
         </ul>
         <p
-          v-if="stock.leftSince && g.key === lastLeft"
+          v-if="stock.leftSinceWords && g.key === lastLeft"
           class="mt-1"
           data-test="stock-left-since"
         >
-          {{ wordsIn(stock.leftSince, session.lang) }}
+          {{ wordsIn(stock.leftSinceWords, session.lang) }}
         </p>
       </div>
       <p class="font-semibold" data-test="stock-ask">

@@ -74,7 +74,7 @@ export async function stockOffValue(
   const isClosed = !!lockDate && lockDate >= toDate;
   const kinds = [off.noGoods, off.noGoodsBelow, off.belowNothing];
   const hasValue = kinds.some(Boolean);
-  const some = kinds.reduce((a, k) => a + (k?.leftSince ?? 0), 0);
+  const some = kinds.reduce((a, k) => a + (k?.leftSinceCount ?? 0), 0);
   const areAll = some === kinds.reduce((a, k) => a + (k?.count ?? 0), 0);
   const wayOut = isClosed ? W.wayOutClosed : W.wayOut;
   const ask = isClosed ? W.askClosed : atYearEnd ? W.ask : W.askMonth;
@@ -85,7 +85,11 @@ export async function stockOffValue(
     ...(apart ? { notInAccounts: apart } : {}),
     ask: hasValue ? joinWords([ask, W.notEntryAlone]) : ask,
     ...(some
-      ? { leftSince: fillReturnWords(W.leftSince, { date: ddmmyyyy(toDate) }) }
+      ? {
+          leftSinceWords: fillReturnWords(W.leftSince, {
+            date: ddmmyyyy(toDate),
+          }),
+        }
       : {}),
     // Where goods left since, the two documents would do harm.
     ...(hasValue && !areAll
@@ -186,7 +190,7 @@ async function offRows(
     const moved = its.filter(since).length;
     out[kind] = {
       count: its.length,
-      ...(moved ? { leftSince: moved } : {}),
+      ...(moved ? { leftSinceCount: moved } : {}),
       amount: moneyToString(amount),
       rows: its.slice(0, limit).map((r): StockOffRow => {
         const places = r.quantity ? [] : [...new Set(elsewhere(r))];

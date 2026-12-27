@@ -275,7 +275,7 @@ for (const method of ['MovingAverage', 'FIFO'])
       };
       let is = await row();
       t.deepEqual(is.got.wayOut, STOCK_OFF_WORDS.wayOut, 'nothing since');
-      t.notOk(is.since || is.got.leftSince || is.got[kind].leftSince);
+      t.notOk(is.since || is.got.leftSinceWords || is.got[kind].leftSinceCount);
 
       await c.came([[A, 10, 100]], '2027-01-05');
       is = await row();
@@ -290,8 +290,8 @@ for (const method of ['MovingAverage', 'FIFO'])
         'some left: how many, and what is there now'
       );
       t.ok(is.since.asOf >= '2027-01-08', 'as of a day after they left');
-      t.equal(is.got[kind].leftSince, 1);
-      t.match(is.got.leftSince.en, /After 31\/12\/2026, .*Enter nothing/);
+      t.equal(is.got[kind].leftSinceCount, 1);
+      t.match(is.got.leftSinceWords.en, /After 31\/12\/2026, .*Enter nothing/);
       t.notOk('wayOut' in is.got, 'no way out is offered');
 
       await c.came([[A, 6 + units, 200]], '2027-01-09', S);
@@ -311,12 +311,29 @@ test('404: moved, sent back or used counts as left; another place doesn’t', as
   const s = await c.came([[other, 3, 200]], '2026-11-06', S);
   await setValue(c, { referenceName: s }, { value: String(-450 * K) });
   await c.fyo.doc.getNewDoc('Location', { name: 'Kho D' }).sync();
+  // Out on the day itself: that is in the day's value already.
+  await c.came([[A, 2, 100]], '2026-12-30');
+  await c.came([[A, 2, 200]], END, S);
   await c.came([[A, 2, 100]], '2027-01-05');
   const both = async () => {
     const got = await off(c);
     return { got, rows: got.belowNothing.rows };
   };
-  t.notOk((await both()).got.leftSince, 'in only');
+  t.notOk((await both()).got.leftSinceWords, 'in only');
+  // The same goods in and out of another warehouse since: not these.
+  const { costOfGoodsSold: account } = c.fyo.singles.InventorySettings;
+  for (const [movementType, line] of [
+    ['MaterialReceipt', { toLocation: 'Kho D', rate: String(100 * K) }],
+    ['MaterialIssue', { fromLocation: 'Kho D' }],
+  ] as const) {
+    const m = await c.g.write('create_draft_stock_movement', {
+      movementType,
+      date: '2027-01-06',
+      items: [{ item: A, quantity: 1, account, ...line }],
+    });
+    await c.post(M, m.name ?? m.draft?.name);
+  }
+  t.notOk((await both()).got.leftSinceWords, 'another warehouse');
   const w = await c.g.write('create_draft_stock_movement', {
     movementType: 'MaterialTransfer',
     date: '2027-01-06',
@@ -337,7 +354,7 @@ test('404: moved, sent back or used counts as left; another place doesn’t', as
     'the moved goods only'
   );
   t.equal(rows.length, 2);
-  t.equal(got.belowNothing.leftSince, 1);
+  t.equal(got.belowNothing.leftSinceCount, 1);
   t.match(got.wayOut.en, /^For the other lines: Your accountant/);
   await c.g.move(other, '2027-01-07', 1);
   t.notOk('wayOut' in (await both()).got, 'used: the other one too');

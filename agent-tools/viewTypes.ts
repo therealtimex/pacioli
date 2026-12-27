@@ -4952,7 +4952,7 @@ export interface StockOffRow {
 export interface StockOffRows {
   count: number;
   /** How many of them have units that left since. */
-  leftSince?: number;
+  leftSinceCount?: number;
   /** Signed; the words have it without the sign. */
   amount: string;
   rows: StockOffRow[];
@@ -4969,7 +4969,7 @@ export interface StockOffValue {
   /** What to do first, in a sentence or two. */
   ask: { en: string; vi: string; pl: string };
   /** Some goods left since: nothing is entered for those lines. */
-  leftSince?: { en: string; vi: string; pl: string };
+  leftSinceWords?: { en: string; vi: string; pl: string };
   /** How a value in the stock is put right, for lines whose goods didn't. */
   wayOut?: { en: string; vi: string; pl: string };
   notInAccounts?: {
