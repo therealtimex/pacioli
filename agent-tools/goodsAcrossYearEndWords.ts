@@ -2,6 +2,7 @@
  * Pacioli (issues 405 and 409): what goodsAcrossYearEnd.ts says, in
  * finance-architect's words. None hints at an entry: which one would put it
  * right is the accountant's to say. `{date}` is the year's last day.
+ * A line break is a paragraph on the page.
  */
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 
@@ -19,9 +20,9 @@ type Said =
 
 export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
   invoicedLater: {
-    en: 'Shipped by {date} and invoiced after it: {count}. Their cost, {cost}, is in this year. Their revenue, {revenue} before tax, is in the next. If the customers had the goods by {date}, the revenue belongs to this year too, and this year’s profit and the income tax on it are usually too low. Don’t give an invoice an earlier date. Ask your accountant before you close the year.',
-    vi: 'Đã xuất giao đến ngày {date} nhưng lập hóa đơn sau ngày đó: {count}. Giá vốn {cost} nằm trong năm nay, còn doanh thu {revenue} chưa thuế nằm ở năm sau. Nếu khách đã nhận hàng chậm nhất ngày {date} thì doanh thu cũng thuộc năm nay; khi đó lợi nhuận năm nay và thuế thu nhập tính trên đó thường bị thấp. Đừng ghi lùi ngày hóa đơn. Hãy hỏi kế toán trước khi khóa sổ năm.',
-    pl: 'Wydane do {date}, a zafakturowane później: {count}. Koszt, {cost}, jest w tym roku, a przychód, {revenue} bez podatku, w następnym. Jeśli klienci mieli towar najpóźniej {date}, przychód też należy do tego roku, a zysk tego roku i podatek dochodowy od niego są zwykle za niskie. Nie wystawiaj faktury z wcześniejszą datą. Zapytaj księgowego, zanim zamkniesz rok.',
+    en: 'Shipped by {date} and invoiced after it: {count}. Their cost, {cost}, is in this year. Their revenue, {revenue} before tax, is in the next.\nIf the customers had the goods by {date}, the revenue belongs to this year too, and this year’s profit and the income tax on it are usually too low. Don’t give an invoice an earlier date. Ask your accountant before you close the year.',
+    vi: 'Đã xuất giao đến ngày {date} nhưng lập hóa đơn sau ngày đó: {count}. Giá vốn {cost} nằm trong năm nay, còn doanh thu {revenue} chưa thuế nằm ở năm sau.\nNếu khách đã nhận hàng chậm nhất ngày {date} thì doanh thu cũng thuộc năm nay; khi đó lợi nhuận năm nay và thuế thu nhập tính trên đó thường bị thấp. Đừng ghi lùi ngày hóa đơn. Hãy hỏi kế toán trước khi khóa sổ năm.',
+    pl: 'Wydane do {date}, a zafakturowane później: {count}. Koszt, {cost}, jest w tym roku, a przychód, {revenue} bez podatku, w następnym.\nJeśli klienci mieli towar najpóźniej {date}, przychód też należy do tego roku, a zysk tego roku i podatek dochodowy od niego są zwykle za niskie. Nie wystawiaj faktury z wcześniejszą datą. Zapytaj księgowego, zanim zamkniesz rok.',
   },
   notInvoiced: {
     en: 'Shipped by {date}, and Pacioli finds no invoice for some or all of it: {count}. The cost, {cost}, is in this year.',
@@ -45,9 +46,9 @@ export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
     pl: 'Dla {same} z nich jest faktura bez wydania, z tym samym klientem i tym samym towarem; lista podaje ją przy każdym. Jeśli to ta sama sprzedaż, nie wystawiaj drugiej faktury ani drugiego wydania.',
   },
   shippedLater: {
-    en: 'Invoiced by {date} and shipped after it: {count}. Their revenue, {revenue} before tax, is in this year. Their cost, {cost}, is in the next. So this year’s profit, and the income tax on it, are too high. If the goods really left by {date}, the shipment has the wrong day. If not, leave the dates as they are. Ask your accountant before you close the year.',
-    vi: 'Đã lập hóa đơn đến ngày {date} nhưng xuất giao sau ngày đó: {count}. Doanh thu {revenue} chưa thuế nằm trong năm nay, còn giá vốn {cost} nằm ở năm sau. Vì vậy lợi nhuận năm nay và thuế thu nhập tính trên đó cao hơn thực tế. Nếu hàng thực sự đã rời kho chậm nhất ngày {date} thì ngày trên phiếu xuất kho bị sai. Nếu không, hãy giữ nguyên các ngày. Hãy hỏi kế toán trước khi khóa sổ năm.',
-    pl: 'Zafakturowane do {date}, a wydane później: {count}. Przychód, {revenue} bez podatku, jest w tym roku, a koszt, {cost}, w następnym. Dlatego zysk tego roku i podatek dochodowy od niego są za wysokie. Jeśli towar naprawdę wyszedł najpóźniej {date}, wydanie ma złą datę. Jeśli nie, zostaw daty bez zmian. Zapytaj księgowego, zanim zamkniesz rok.',
+    en: 'Invoiced by {date} and shipped after it: {count}. Their revenue, {revenue} before tax, is in this year. Their cost, {cost}, is in the next. So this year’s profit, and the income tax on it, are too high.\nIf the goods really left by {date}, the shipment has the wrong day. If not, leave the dates as they are. Ask your accountant before you close the year.',
+    vi: 'Đã lập hóa đơn đến ngày {date} nhưng xuất giao sau ngày đó: {count}. Doanh thu {revenue} chưa thuế nằm trong năm nay, còn giá vốn {cost} nằm ở năm sau. Vì vậy lợi nhuận năm nay và thuế thu nhập tính trên đó cao hơn thực tế.\nNếu hàng thực sự đã rời kho chậm nhất ngày {date} thì ngày trên phiếu xuất kho bị sai. Nếu không, hãy giữ nguyên các ngày. Hãy hỏi kế toán trước khi khóa sổ năm.',
+    pl: 'Zafakturowane do {date}, a wydane później: {count}. Przychód, {revenue} bez podatku, jest w tym roku, a koszt, {cost}, w następnym. Dlatego zysk tego roku i podatek dochodowy od niego są za wysokie.\nJeśli towar naprawdę wyszedł najpóźniej {date}, wydanie ma złą datę. Jeśli nie, zostaw daty bez zmian. Zapytaj księgowego, zanim zamkniesz rok.',
   },
   notShipped: {
     en: 'Invoiced by {date}, and Pacioli finds no shipment for some or all of it: {count}. Their revenue, {revenue} before tax, is in this year, without a cost.',

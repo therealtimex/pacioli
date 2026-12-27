@@ -72,12 +72,12 @@ const MAYBE_SAME = {
   notInvoiced: maybeSame(
     some(1, 'SHPM', null, { en: '', vi: '', pl: '' }),
     ['SINV-2008'],
-    `Shipped by 31/12/2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year. For 1 of these, there is an invoice without a shipment that ${SAME} First look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31/12/2026, from the shipment: then the revenue and the cost are in the same year.`
+    `Shipped by 31/12/2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nFor 1 of these, there is an invoice without a shipment that ${SAME}\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31/12/2026, from the shipment: then the revenue and the cost are in the same year.`
   ),
   notShipped: maybeSame(
     notShipped(1),
     ['SHPM-2008'],
-    `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost. For 1 of these, there is a shipment without an invoice that ${SAME}`
+    `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost.\nFor 1 of these, there is a shipment without an invoice that ${SAME}`
   ),
 };
 

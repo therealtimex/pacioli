@@ -505,6 +505,11 @@ test('the same customer and item, without a link: may be the same goods', async 
       words.en
     );
     t.notOk(/[{}]/.test(words.en + words.vi + words.pl), 'all filled in');
+    t.deepEqual(
+      [words.en, words.vi, words.pl].map((w) => w.split('\n').length),
+      [3, 3, 3],
+      'found; the same goods; what to do'
+    );
   }
 
   const lists = (await goodsAcrossYearEnd(fyo, '2025-12-31'))!;

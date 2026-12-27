@@ -93,7 +93,14 @@ const open = ref<Record<string, boolean>>({});
     <div class="space-y-3">
       <div v-for="g in groups" :key="g.key" :data-test="`goods-${g.key}`">
         <h3 class="font-semibold">{{ t(g.heading) }}</h3>
-        <p>{{ wordsIn(g.words, session.lang) }}</p>
+        <p
+          v-for="(p, i) in wordsIn(g.words, session.lang).split('\n')"
+          :key="i"
+          class="mt-1"
+          :data-test="`goods-${g.key}-words`"
+        >
+          {{ p }}
+        </p>
         <button
           v-if="g.isFolded"
           type="button"

@@ -38,7 +38,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { companyCurrency } from './helpers';
-import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { amountIn, ddmmyyyy } from './lateBills';
 import { moneyToString } from './money';
 import { dayOf, inParts, isLive, postedIn } from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
@@ -518,6 +518,13 @@ async function revenues(
   };
 }
 
+/** One text: a line break between what was found and what to do. */
+const paragraphs = (xs: HouseholdWords[]): HouseholdWords => ({
+  en: xs.map((x) => x.en).join('\n'),
+  vi: xs.map((x) => x.vi).join('\n'),
+  pl: xs.map((x) => x.pl).join('\n'),
+});
+
 type Kind = 'invoicedLater' | 'notInvoiced' | 'shippedLater' | 'notShipped';
 
 /** What is on two sides of the year's last day; null for nothing. */
@@ -695,8 +702,9 @@ export async function goodsAcrossYearEnd(
       revenue: amountIn(fyo, revenue),
       same: String(maybe),
     };
+    // Each part a paragraph on the page: what was found, what to do.
     const say = (parts: HouseholdWords[]) =>
-      joinWords(parts.map((w) => fillReturnWords(w, vars)));
+      paragraphs(parts.map((w) => fillReturnWords(w, vars)));
     return {
       count: documents.length,
       ...(kind === 'notShipped' ? {} : { cost: moneyToString(cost) }),
