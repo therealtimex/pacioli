@@ -329,6 +329,36 @@ export async function partyStatement(
     pending.set(key, list);
   };
 
+  /**
+   * Issue 413: a note from Frappe Books that raises the balance. What an entry
+   * linked to it takes back of that, at most twice the note, is the invoice's:
+   * the invoice's own open amount goes by the note's paper already. The rest of
+   * such an entry stays on account, where a settlement can take it from.
+   */
+  const wrongWay = new Map<string, { its: string[]; left: Money }>();
+  const takeBack = async (entry: string, amount: Money): Promise<Money> => {
+    if (!wrongWay.size || !amount.isNegative()) return amount;
+    const links = (await fyo.db.getAllRaw('JournalEntryLink', {
+      fields: ['linkedName'],
+      filters: { parent: entry, linkedType: INVOICE[side] },
+    })) as { linkedName: string }[];
+    let rest = amount;
+    for (const { linkedName } of links) {
+      const wrong = wrongWay.get(linkedName);
+      for (const key of wrong?.its ?? []) {
+        const target = open.get(key);
+        if (!target?.outstanding.isPositive()) continue;
+        const part = [rest.neg(), wrong!.left, target.outstanding].reduce(
+          (least, a) => (a.lt(least) ? a : least)
+        );
+        target.outstanding = target.outstanding.sub(part);
+        wrong!.left = wrong!.left.sub(part);
+        rest = rest.add(part);
+      }
+    }
+    return rest;
+  };
+
   for (const row of rows) {
     const doc = await load(row.schemaName, row.name);
     const inStatement = row.date >= input.fromDate;
@@ -381,6 +411,7 @@ export async function partyStatement(
           unplaced = unplaced.sub(l.amount);
         } else later.push({ key, delta: l.amount });
       }
+      unplaced = await takeBack(row.name, unplaced);
       const held = putOnAccount(row, unplaced);
       for (const w of later) keep(w.key, w.delta, held);
       continue;
@@ -451,6 +482,13 @@ export async function partyStatement(
       // name the note itself.
       const target = open.get(keyOf(row.schemaName, String(doc.returnAgainst)));
       let rest = row.amount;
+      if (rest.isPositive())
+        wrongWay.set(row.name, {
+          its: [String(doc.returnAgainst), row.name].map((name) =>
+            keyOf(row.schemaName, name)
+          ),
+          left: rest.mul(2),
+        });
       if (target && target.outstanding.isPositive()) {
         const applied = rest.abs().lt(target.outstanding)
           ? rest

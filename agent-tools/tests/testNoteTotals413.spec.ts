@@ -389,6 +389,82 @@ test('a balance from before the correction says that it is not in it', async (t)
   t.end();
 });
 
+test('after the correction, what is overdue is what is owed', async (t) => {
+  const fyo = await open('v031-opened');
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'enablePartialPayment',
+    true
+  );
+  const day = { asOf: '2026-06-30' };
+  type Item = { party: string; outstanding: string; creditLeft?: string };
+  const overdue = async (party: string, side: string) =>
+    (
+      await tool<{ parties: { party: string; total: string }[] }>(
+        fyo,
+        'list_overdue',
+        { ...day, side }
+      )
+    ).parties.find((row) => row.party === party)?.total ?? null;
+  const call = async (party: string) => {
+    const { list } = await tool<{ list: Item[] }>(fyo, 'get_chase_list', {
+      ...{ ...day, limit: 20 },
+    });
+    const its = list.find((row) => row.party === party);
+    return its ? [its.outstanding, its.creditLeft ?? null] : null;
+  };
+  // [party, side, overdue before, after the entry, after the settlement]
+  const cases: [string, string, string, string, string][] = [
+    ['two taxes', 'receivable', '572.00', '372.00', '354.00'],
+    ['three taxes', 'receivable', '375.00', '375.00', '357.00'],
+    ['two taxes, 10 off', 'receivable', '552.00', '372.00', '354.00'],
+    ['supplier', 'payable', '572.00', '372.00', '354.00'],
+  ];
+  for (const [party, side, was, corrected, settled] of cases) {
+    const schemaName = side === 'payable' ? 'PurchaseInvoice' : 'SalesInvoice';
+    t.equal(await overdue(party, side), was, `${party}: ${was} before`);
+    const [its] = await listOf(fyo, party);
+    const input = { ...its.entry!.input, date: '2026-05-10' };
+    await post(fyo, (await draft(fyo, input)).name);
+    t.equal(await overdue(party, side), corrected, `${party}: by the paper`);
+    const stored = async () =>
+      ((await fyo.doc.getDoc(schemaName, its.invoice)) as Invoice)
+        .outstandingAmount!.abs()
+        .round();
+    t.equal(await stored(), corrected, `${party}: as the invoice says`);
+    if (side === 'receivable')
+      t.deepEqual(await call(party), [corrected, '18.00'], 'and 18 on account');
+
+    const said = /create_draft_settlement .*amount: "([\d.]+)"/.exec(
+      its.entry!.note
+    );
+    t.equal(said?.[1], '18.00', `${party}: the agent is told of the 18`);
+    const settlement = await tool<{ name: string }>(
+      fyo,
+      'create_draft_settlement',
+      {
+        ...{ party, date: '2026-05-11' },
+        invoices: [{ schemaName, name: its.invoice, amount: said![1] }],
+        ...{ idempotencyKey: `settle-413-${++calls}`, agentId: 'agent' },
+        reason: 'test',
+      }
+    );
+    await post(fyo, settlement.name);
+    t.equal(await overdue(party, side), settled, `${party}: ${settled} then`);
+    t.equal(await stored(), settled, `${party}: and on the invoice`);
+    if (side === 'receivable')
+      t.deepEqual(await call(party), [settled, null], 'nothing on account');
+  }
+  for (const party of ['paid and refunded', 'paid the rest']) {
+    const [its] = await listOf(fyo, party);
+    t.notOk(its.entry!.note.includes('create_draft_settlement'), party);
+    const input = { ...its.entry!.input, date: '2026-05-10' };
+    await post(fyo, (await draft(fyo, input)).name);
+    t.equal(await overdue(party, 'receivable'), null, `${party}: owes nothing`);
+    t.equal((await statementOf(fyo, party)).closing, '-18.00', 'and has 18');
+  }
+  t.end();
+});
+
 test('whom to call, and how a customer pays: the same warning', async (t) => {
   const fyo = await open('v031-opened');
   type Said = { notesInDoubt?: { notes: { party: string }[] } };

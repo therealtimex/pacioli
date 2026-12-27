@@ -296,7 +296,15 @@ async function lookAt(
     fyo.singles.SystemSettings!.currency as string
   }`;
   const entry = account
-    ? await entryFor(fyo, note, account, move, its.gaveTooMuch, what)
+    ? await entryFor(
+        fyo,
+        note,
+        account,
+        move,
+        its.gaveTooMuch,
+        what,
+        its.right.abs().sub(total.abs())
+      )
     : null;
   if (its.gaveTooMuch)
     return {
@@ -546,13 +554,43 @@ async function overpaid(
   return over;
 }
 
+/**
+ * After the entry the invoice's own open amount still goes by the paper: what
+ * the paper is short of is on account then, and a settlement takes it off.
+ */
+async function stillOpen(
+  fyo: Fyo,
+  note: Invoice,
+  short: Money
+): Promise<string | null> {
+  const open = fyo.pesa(
+    String(
+      (await fyo.getValue(
+        note.schemaName,
+        note.returnAgainst!,
+        'outstandingAmount'
+      )) ?? 0
+    )
+  );
+  if (short.lt(note.minorUnit) || open.lt(short)) return null;
+  const its = note.returnAgainst!;
+  const amount = short.round(note.minorUnitDecimals ?? 2);
+  const says = `Once it is posted, ${its} still shows ${amount} ${note.currency!} too much open, as it went by the paper, and that much is on account.`;
+  if (note.currency !== fyo.singles.SystemSettings!.currency)
+    return `${says} Tell the owner: a payment of what is right leaves it open.`;
+  return `${says} Offer create_draft_settlement { party: "${note.party!}", date, invoices: [{ schemaName: "${
+    note.schemaName
+  }", name: "${its}", amount: "${amount}" }] }. Where partial payments are off, that waits: book what they pay on account, then settle the whole invoice.`;
+}
+
 async function entryFor(
   fyo: Fyo,
   note: Invoice,
   account: string,
   move: Money,
   gaveTooMuch: boolean,
-  what: string
+  what: string,
+  short: Money
 ): Promise<NoteEntry> {
   const amount = move.abs().round();
   const [debit, credit] = [{ debit: amount }, { credit: amount }];
@@ -575,7 +613,10 @@ async function entryFor(
         : 'Only when the owner asks for it.',
       `Is \`clearedBefore\` not empty? Then show each to the owner first and ask: "Was this for the note?" If so, draft nothing, and have a person say so ${ON_PAGE}: the correction would count twice.`,
       "Pass it on unchanged; it is posted by the usual approval. Don't name the note or its invoice on a line: it would count as a payment of it.",
-    ].join(' '),
+      await stillOpen(fyo, note, short),
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
