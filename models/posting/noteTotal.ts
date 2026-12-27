@@ -83,6 +83,15 @@ export async function noteTotal(note: Invoice): Promise<NoteTotal | null> {
   return unproven;
 }
 
+/**
+ * The right total of a note whose own is proven wrong, or null. Not where its
+ * paper gave more than is right: that total stands until the owner says.
+ */
+export async function totalToMend(note: Invoice): Promise<Money | null> {
+  const its = await noteTotal(note);
+  return its?.kind === 'wrong' && !its.gaveTooMuch ? its.right : null;
+}
+
 /** A document's goods, taxes and discounts, as signed on it. */
 interface Sums {
   /** A fixed discount on a line is for each unit since v0.32. */

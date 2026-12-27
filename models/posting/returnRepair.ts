@@ -57,7 +57,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { AuthDemuxBase } from 'utils/auth/types';
 import type { Creds } from 'utils/types';
-import { noteTotal } from './noteTotal';
+import { totalToMend } from './noteTotal';
 import {
   LedgerChange,
   LedgerRow,
@@ -144,15 +144,15 @@ export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
  */
 async function mendTotal(doc: Invoice): Promise<TotalChange | null> {
   if (doc.cancelled) return null;
-  const its = await noteTotal(doc);
-  if (its?.kind !== 'wrong' || its.gaveTooMuch) return null;
+  const right = await totalToMend(doc);
+  if (!right) return null;
   const totals = () => ({
     grandTotal: doc.grandTotal!.store,
     baseGrandTotal: doc.baseGrandTotal!.store,
   });
   const before = totals();
-  doc.grandTotal = its.right;
-  doc.baseGrandTotal = its.right.mul(doc.exchangeRate ?? 1);
+  doc.grandTotal = right;
+  doc.baseGrandTotal = right.mul(doc.exchangeRate ?? 1);
   return {
     schemaName: doc.schemaName,
     name: doc.name!,
