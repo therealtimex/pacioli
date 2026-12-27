@@ -158,10 +158,12 @@ import {
 } from './returnOfMoved';
 import { postedHere } from './unclearInvoice';
 import {
+  byName,
   assertReturnWithinSale,
   overpaidBy,
   ReturnChargesError,
 } from './returnLimit';
+import type { AsPosted } from './returnLimit';
 import {
   assertPointsWithinSale,
   makesSaleWhole,
@@ -667,8 +669,17 @@ export abstract class Invoice extends Transactional {
   /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
   async load() {
     await super.load();
-    if (this.keepsStoredAmounts) await this.loadPostedDiscounting();
+    if (!this.keepsStoredAmounts) return;
+    this._whileLoading = true;
+    try {
+      await this.loadPostedDiscounting();
+    } finally {
+      this._whileLoading = false;
+    }
   }
+
+  /** It isn't in the cache yet: who asks for it by name loads it again. */
+  _whileLoading = false;
 
   async getPosting() {
     await this.loadPostedDiscounting();
@@ -2547,14 +2558,15 @@ export abstract class Invoice extends Transactional {
   /**
    * #167: this return's invoice and the returns submitted before it, when
    * this return completes the invoice (getReturnCompletion), as it did when
-   * it was submitted (returnsBefore). Null otherwise.
+   * it was submitted (returnsBefore). Null otherwise, and for the limit's copy.
    */
   async completionContext(): Promise<{
     original: Invoice;
     earlier: Invoice[];
     completion: ReturnCompletion;
   } | null> {
-    if (!this.isReturn || !this.returnAgainst) return null;
+    if (!this.isReturn || !this.returnAgainst || this._withoutCompletion)
+      return null;
     const original = (await this.fyo.doc.getDoc(
       this.schemaName,
       this.returnAgainst
@@ -2654,8 +2666,12 @@ export abstract class Invoice extends Transactional {
    *   before it: a return cancelled after it still stood when it posted
    *   (verifier v2, G). So a stored return reads as it posted, whatever
    *   came later.
+   * - A stored one without ledger rows has no time to go by. It comes
+   *   after those that have one, and with others like it by name. Each after
+   *   the other, they would load each other without an end.
    */
   async returnsBefore(original: Invoice): Promise<Invoice[]> {
+    if (this._asPosted) return this._asPosted;
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'cancelled'],
       filters: { returnAgainst: original.name!, submitted: true },
@@ -2682,7 +2698,13 @@ export abstract class Invoice extends Transactional {
     }
     const mine = this.keepsStoredAmounts ? posted.get(this.name!) : undefined;
     const stood = others.filter((r) => {
-      if (mine === undefined) return !r.cancelled;
+      if (mine === undefined)
+        return (
+          !r.cancelled &&
+          (!this.keepsStoredAmounts ||
+            posted.has(r.name) ||
+            r.name.localeCompare(this.name!, undefined, { numeric: true }) < 0)
+        );
       const at = posted.get(r.name);
       const off = reversed.get(r.name);
       return at !== undefined && at < mine && (off === undefined || off > mine);
@@ -3719,18 +3741,8 @@ export abstract class Invoice extends Transactional {
    */
   async getSubmittedReturns(except?: string | Invoice): Promise<Invoice[]> {
     const skip = typeof except === 'string' ? except : except?.name;
-    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
-      fields: ['name'],
-      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
-      orderBy: 'name',
-      order: 'asc',
-    })) as { name: string }[];
     const returns: Invoice[] = [];
-    for (const { name } of rows) {
-      if (name === skip) {
-        continue;
-      }
-
+    for (const name of await this.submittedReturnNames(skip)) {
       returns.push(
         (await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice
       );
@@ -3740,6 +3752,17 @@ export abstract class Invoice extends Transactional {
       returns.push(...(await except.pendingTillReturnsBefore(this)));
     }
     return returns;
+  }
+
+  /** The names of its submitted returns; none of them is loaded. */
+  async submittedReturnNames(except?: string): Promise<string[]> {
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    return rows.map(({ name }) => name).filter((name) => name !== except);
   }
 
   /**
@@ -3814,6 +3837,15 @@ export abstract class Invoice extends Transactional {
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
     if (!this.isReturn || this.submitted) return [];
     if (!this.tillSession) return await this.plannedReturnsBefore();
+    const out: Invoice[] = [];
+    for (const name of await this.tillReturnNamesBefore(original)) {
+      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
+    }
+    return out;
+  }
+
+  /** The names of those that a till holds; none of them is loaded. */
+  async tillReturnNamesBefore(original: Invoice): Promise<string[]> {
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'tillSession', 'created'],
       filters: {
@@ -3846,11 +3878,7 @@ export abstract class Invoice extends Transactional {
             n.localeCompare(this.name!, undefined, { numeric: true }) < 0)
       )
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const out: Invoice[] = [];
-    for (const name of [...others, ...own]) {
-      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
-    }
-    return out;
+    return [...others, ...own];
   }
 
   /**
@@ -3980,6 +4008,9 @@ export abstract class Invoice extends Transactional {
     }
 
     const earlier = before ?? (await original.getSubmittedReturns(this));
+    // Once it is loaded, the sale's returns as they stand now, as ever.
+    const asPosted: AsPosted =
+      before && this._whileLoading ? [...before, this] : undefined;
     // An invoice submitted before minor-unit rounding (Spike 02), or a return
     // of it, can hold amounts a new document cannot. What is left is taken to
     // its last fraction then too, so that nothing stays open (issue 133).
@@ -4017,6 +4048,7 @@ export abstract class Invoice extends Transactional {
     const nets = asUntil0462
       ? null
       : await netsToReturn(original, wentByMoved.size > 0);
+    let makesUp = false;
     const ownDiscount = (original.items ?? []).map((item, i) =>
       nets
         ? item.amount!.abs().sub(nets[i])
@@ -4056,13 +4088,13 @@ export abstract class Invoice extends Transactional {
       // takes that, and the sale and its returns still come to 0.
       // Issue 384: nor is it one that went by lines an earlier version had
       // changed: what is left then makes up for that one, more or less.
-      if (
-        changed.length &&
-        !wentByMoved.has(ret.name!) &&
-        (changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
-          !(await overpaidBy(ret)))
-      ) {
-        return null;
+      if (changed.length && !wentByMoved.has(ret.name!)) {
+        if (
+          changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
+          !(await overpaidBy(ret, asPosted))
+        )
+          return null;
+        makesUp = true;
       }
       remainingDiscount = remainingDiscount.sub(
         await postedOwnDiscount(ret, this)
@@ -4231,8 +4263,13 @@ export abstract class Invoice extends Transactional {
       discount,
       lineDiscounts,
     };
-    // One that an earlier version posted reads by its own rows, as before.
-    if (unrounded && this.keepsStoredAmounts && !this.isPostedAs(completion))
+    // One that an earlier version posted reads by its own rows, as before. So
+    // does one from Frappe Books that didn't make up for an earlier return.
+    if (
+      (unrounded || makesUp) &&
+      this.keepsStoredAmounts &&
+      !this.isPostedAs(completion)
+    )
       return null;
     return completion;
   }
@@ -4405,11 +4442,21 @@ export abstract class Invoice extends Transactional {
       );
   }
 
-  /** What rounding can add up to over an invoice's returns, on one figure. */
+  /**
+   * What rounding can add up to over an invoice's returns, on one figure. They
+   * are counted by name: a posted return asks this while it loads, and loading
+   * the others here would load it again, and so on without an end.
+   */
   async returnRounding(original: Invoice): Promise<Money> {
-    const returns = (await original.getSubmittedReturns(this)).length + 1;
+    const posted = await original.submittedReturnNames(this.name);
+    const waiting =
+      !this.isReturn || this.submitted
+        ? []
+        : this.tillSession
+        ? await this.tillReturnNamesBefore(original)
+        : await this.plannedReturnsBefore();
     const lines = original.items?.length ?? 1;
-    return this.minorUnit.mul(lines * returns);
+    return this.minorUnit.mul(lines * (posted.length + waiting.length + 1));
   }
 
   /**
@@ -4492,6 +4539,11 @@ export abstract class Invoice extends Transactional {
    * them by), so the goods' share takes what is left of a line's discount.
    */
   _returnsBefore?: Invoice[];
+  /**
+   * The limit's copy only, where a posted return asks: the sale's returns, so
+   * that the copy loads none (returnLimit.ts AsPosted).
+   */
+  _asPosted?: AsPosted;
 
   /** What each line of this return takes of `original`'s lines. */
   async getReturnTakes(
@@ -4500,7 +4552,10 @@ export abstract class Invoice extends Transactional {
     before?: Invoice[]
   ): Promise<{ line: number; quantity: number }[][]> {
     const state = newAllocation(invoiceLinesOf(original));
-    const others = before ?? (await original.getSubmittedReturns(this));
+    const others =
+      before ??
+      (this._asPosted && byName(this._asPosted)) ??
+      (await original.getSubmittedReturns(this));
     for (const ret of others) {
       allocateReturnLines(state, returnLinesOf(ret));
     }

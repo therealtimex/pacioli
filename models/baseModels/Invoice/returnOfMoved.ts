@@ -29,7 +29,8 @@ import { chargedNets } from './chargedNets';
 import type { Invoice } from './Invoice';
 import { leftoverRefusal, takesAmount } from './leftoverDiscount';
 import type { LinkedEntries, LinkedEntry, NotCounted } from './linkedEntries';
-import { allTogether, returnOverLimit } from './returnLimit';
+import { allTogether, byName, returnOverLimit } from './returnLimit';
+import type { AsPosted } from './returnLimit';
 import { unclearRefusal } from './unclearInvoice';
 
 export class MovedLinesError extends ValidationError {
@@ -591,10 +592,15 @@ async function paidAsApproved(ret: Invoice, original: Invoice) {
 }
 
 /** The lines `ret` takes whose price, discount or tax isn't as approved. */
-async function movedLinesTaken(ret: Invoice, original: Invoice) {
+async function movedLinesTaken(
+  ret: Invoice,
+  original: Invoice,
+  /** Its other returns, where they are known. */
+  others?: Invoice[]
+) {
   const moved = await movedInvoice(original);
   if (!moved || typeof moved === 'string' || !moved.money) return [];
-  const takes = await ret.getReturnTakes(original);
+  const takes = await ret.getReturnTakes(original, others);
   const taken = new Set(takes.flat().map(({ line }) => line));
   return moneyOf(moved.lines).filter(({ at }) => taken.has(at));
 }
@@ -616,11 +622,14 @@ async function changedMoney(original: Invoice): Promise<MovedLine[]> {
  */
 export async function wasMoved(
   ret: Invoice,
-  original: Invoice
+  original: Invoice,
+  asPosted?: AsPosted
 ): Promise<boolean> {
-  if (await chargedFor(ret)) return true;
+  if (await chargedFor(ret, asPosted)) return true;
   const { notes } = await putBackBefore(original);
-  const others = await original.getSubmittedReturns(ret);
+  const others = asPosted
+    ? asPosted.filter((doc) => doc.name !== ret.name)
+    : await original.getSubmittedReturns(ret);
   return others.some((doc) => notes.has(doc.name!));
 }
 
@@ -658,11 +667,14 @@ async function linesChanged(original: Invoice): Promise<boolean> {
  * put them back. On any other invoice what an earlier return didn't give back
  * was somebody's choice, and stays so.
  */
-export async function returnsMovedExactly(ret: Invoice): Promise<boolean> {
+export async function returnsMovedExactly(
+  ret: Invoice,
+  asPosted?: AsPosted
+): Promise<boolean> {
   const original = await originalOf(ret);
   return (
-    !!(await allTogether(ret, original))?.exact &&
-    (await wasMoved(ret, original))
+    !!(await allTogether(ret, original, asPosted))?.exact &&
+    (await wasMoved(ret, original, asPosted))
   );
 }
 
@@ -803,13 +815,18 @@ export async function movedLinesRefusal(ret: Invoice): Promise<string | null> {
  * times its quantity, as InvoiceItem works it out): by what posted, so also for one
  * that posted without an approval. Null when its lines are right.
  */
-export async function chargedFor(ret: Invoice): Promise<Money | null> {
+export async function chargedFor(
+  ret: Invoice,
+  asPosted?: AsPosted
+): Promise<Money | null> {
   if (!ret.isReturn || !ret.returnAgainst || !ret.items?.length) return null;
   const original = await originalOf(ret);
+  const others =
+    asPosted && byName(asPosted.filter((d) => d.name !== ret.name));
   let sum = ret.fyo.pesa(0);
-  let moved = (await movedLinesTaken(ret, original)).length > 0;
+  let moved = (await movedLinesTaken(ret, original, others)).length > 0;
   for (const { line, quantity } of (
-    await ret.getReturnTakes(original)
+    await ret.getReturnTakes(original, others)
   ).flat()) {
     const its = original.items![line];
     const units = Math.abs(Number(its.quantity ?? 0));
