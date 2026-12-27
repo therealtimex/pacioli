@@ -1,6 +1,7 @@
 import { INVOICE_NOW_PURCHASE } from '../sample/invoiceNow';
 import { h } from 'vue';
 import DocumentContent from '../../src/components/DocumentContent.vue';
+import type { AfterTaxDiscount } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import { LONG_INVOICE, VN_INVOICE, VN_PAYMENT } from '../sample/documentPage';
 import type { SampleSnapshot } from '../sample/documentPage';
@@ -142,6 +143,46 @@ const SALE_245: SampleSnapshot = {
   grandTotal: '104500.00',
   baseGrandTotal: '104500.00',
 };
+/** Issue 133: 5,000 off after tax: 4,545 of it is off the price. */
+const AFTER_TAX_133: SampleSnapshot = {
+  ...SALE_245,
+  name: 'SINV-SYN-133',
+  discountAfterTax: true,
+  taxes: [{ account: 'VAT out', rate: '10', amount: '9545.00' }],
+  grandTotal: '105000.00',
+  baseGrandTotal: '105000.00',
+};
+/** Of an invoice from before issue 122: its tax is on the full price. */
+const OLD_NOTE_133: SampleSnapshot = {
+  ...AFTER_TAX_133,
+  name: 'SINV-SYN-134',
+  isReturn: true,
+  returnAgainst: 'SINV-SYN-122',
+  returnReason: 'Returned (sample)',
+  items: [
+    {
+      item: 'Synthetic service (sample)',
+      account: 'Sales',
+      quantity: '-1',
+      rate: '100000.00',
+      amount: '-100000.00',
+      tax: 'VAT-10',
+    },
+  ],
+  taxes: [{ account: 'VAT out', rate: '10', amount: '-10000.00' }],
+  netTotal: '-100000.00',
+  grandTotal: '-105000.00',
+  baseGrandTotal: '-105000.00',
+};
+/** Its field has the invoice's 5,000; 1,000 of that was left. */
+const REST_NOTE_133: SampleSnapshot = {
+  ...OLD_NOTE_133,
+  name: 'SINV-SYN-135',
+  returnAgainst: 'SINV-SYN-133',
+  taxes: [{ account: 'VAT out', rate: '10', amount: '-9909.00' }],
+  grandTotal: '-109000.00',
+  baseGrandTotal: '-109000.00',
+};
 const MIXED_245: SampleSnapshot = {
   ...SALE_245,
   name: 'FV-SYN-245',
@@ -204,7 +245,8 @@ const amounts245 = (
   lang: Lang245,
   approval: boolean,
   currency = 'VND',
-  batch = false
+  batch = false,
+  afterTaxDiscount?: AfterTaxDiscount
 ) =>
   as(
     {
@@ -226,6 +268,7 @@ const amounts245 = (
           postedInBatch: batch,
           enteredOnApproval: approval,
           onApproval: approval,
+          afterTaxDiscount,
         }),
       ])
   );
@@ -236,6 +279,7 @@ const AMOUNTS_245: {
   approval: boolean;
   currency?: string;
   batch?: boolean;
+  afterTaxDiscount?: AfterTaxDiscount;
 }[] = [
   {
     id: 'invoice',
@@ -267,6 +311,27 @@ const AMOUNTS_245: {
     label: 'After tax: the discount as entered',
     snapshot: { ...SALE_245, discountAfterTax: true },
     approval: true,
+  },
+  {
+    id: 'after-tax-less',
+    label: 'Issue 133, after tax: worked out, less the tax in it',
+    snapshot: AFTER_TAX_133,
+    approval: true,
+    afterTaxDiscount: { tax: 'less' },
+  },
+  {
+    id: 'after-tax-full',
+    label: 'Issue 133, a credit note of an old invoice: tax on the full price',
+    snapshot: OLD_NOTE_133,
+    approval: true,
+    afterTaxDiscount: { tax: 'full' },
+  },
+  {
+    id: 'after-tax-rest',
+    label: 'Issue 133, a credit note that takes the rest',
+    snapshot: REST_NOTE_133,
+    approval: true,
+    afterTaxDiscount: { tax: 'less', rest: true },
   },
   {
     id: 'unchecked-approval',
@@ -348,7 +413,14 @@ export default defineEntry({
         kind: 'other' as const,
         label: `Issue 245, Amounts: ${c.label}, ${lang}`,
         render: () =>
-          amounts245(c.snapshot, lang, c.approval, c.currency, c.batch),
+          amounts245(
+            c.snapshot,
+            lang,
+            c.approval,
+            c.currency,
+            c.batch,
+            c.afterTaxDiscount
+          ),
       }))
     ),
     {

@@ -31,7 +31,8 @@ import {
   loadProjected,
 } from './approvals';
 import { readTaxRows } from './taxRowRates';
-import type { ApprovalTaxRate } from './viewTypes';
+import { afterTaxDiscountField } from './afterTaxDiscount';
+import type { ApprovalTaxRate, AfterTaxDiscount } from './viewTypes';
 
 type Row = Record<string, unknown>;
 
@@ -40,6 +41,11 @@ const TAXED: string[] = [
   ModelNameEnum.PurchaseInvoice,
   ModelNameEnum.SalesOrder,
   ModelNameEnum.PurchaseOrder,
+];
+
+const INVOICES: string[] = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
 ];
 
 /** What the tax rows are worked out from, as posting content names it. */
@@ -151,12 +157,42 @@ export async function approvalTaxRates(
   }));
 }
 
-/** `{ taxRates }` for an answer; nothing when the signed rates are right. */
+/**
+ * Issue 133: what the signed discount after tax does to the signed tax, read
+ * as the rates are: from the live document, only while it has the figures
+ * that were signed. Else nothing, and the page shows the discount as entered.
+ */
+async function approvalAfterTaxDiscount(
+  fyo: Fyo,
+  approval: Parameters<typeof approvalTaxRates>[1],
+  planned?: Parameters<typeof approvalTaxRates>[2]
+): Promise<{ afterTaxDiscount?: AfterTaxDiscount }> {
+  const { schemaName, name, action } = approval;
+  if (!INVOICES.includes(schemaName)) return {};
+  const signed = documentContentOf(approval.snapshot ?? {}) ?? {};
+  if (!signed.discountAfterTax) return {};
+  if (!(await fyo.db.exists(schemaName, name))) return {};
+  const others = await planned?.();
+  const doc = await loadProjected(fyo, schemaName, name, 'name', others);
+  const live = documentContentOf(approvalContent(doc, action)) ?? {};
+  return sameTaxWorking(signed, live) ? await afterTaxDiscountField(doc) : {};
+}
+
+/**
+ * `{ taxRates }` for an answer, nothing when the signed rates are right; and
+ * `{ afterTaxDiscount }` with a discount after tax.
+ */
 export async function withTaxRates(
   fyo: Fyo,
   approval: Parameters<typeof approvalTaxRates>[1],
   planned?: Parameters<typeof approvalTaxRates>[2]
-): Promise<{ taxRates?: ApprovalTaxRate[] }> {
+): Promise<{
+  taxRates?: ApprovalTaxRate[];
+  afterTaxDiscount?: AfterTaxDiscount;
+}> {
   const taxRates = await approvalTaxRates(fyo, approval, planned);
-  return taxRates ? { taxRates } : {};
+  return {
+    ...(taxRates ? { taxRates } : {}),
+    ...(await approvalAfterTaxDiscount(fyo, approval, planned)),
+  };
 }

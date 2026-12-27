@@ -1425,6 +1425,7 @@ const ratesAbove = computed(
                 :warning="null"
                 :entered="entered"
                 :tax-rates="approval.taxRates"
+                :after-tax-discount="approval.afterTaxDiscount"
                 :tax-chosen="approval.taxChosen"
                 :asked-dates="approval.staleDates"
                 :asked-exemption="approval.staleExemption"

@@ -232,6 +232,18 @@ export interface ApprovalTaxRate {
   rates: { rate: number; base: string | null; amount: string }[] | null;
 }
 
+/**
+ * Issue 133: an invoice's discount after tax (afterTaxDiscount.ts). `tax`:
+ * `less`, it posts without the tax in it; `full`, the tax is on the price
+ * before it (an invoice from before issue 122, and its credit notes);
+ * `none`, there is no tax in it. `rest`: a credit note that takes what the
+ * ones before it left, so not the amount or percentage it says.
+ */
+export interface AfterTaxDiscount {
+  tax: 'less' | 'full' | 'none';
+  rest?: true;
+}
+
 /** Issue 318: one signed line on an account in another currency. */
 export interface ForeignLineView {
   account: string;
@@ -1204,6 +1216,8 @@ export interface ApprovalView extends RulesView {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /** Issue 133: with a discount after tax, likewise beside what is signed. */
+  afterTaxDiscount?: AfterTaxDiscount;
   /**
    * Issue 318: a journal entry's lines in another currency, read from the
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
@@ -2188,6 +2202,8 @@ export interface BatchItemView extends DocumentFacts {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /** Issue 133: with a discount after tax, likewise beside what is signed. */
+  afterTaxDiscount?: AfterTaxDiscount;
   /**
    * Issue 318: a journal entry's lines in another currency, read from the
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.

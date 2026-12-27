@@ -1381,6 +1381,12 @@ export default language({
     'amounts.discountBeforePercent':
       'Chiết khấu trên cả hóa đơn, trước thuế ({percent}%)',
     'amounts.discountAfter': 'Chiết khấu trên cả hóa đơn, sau thuế',
+    // Issue 133: worked out from the totals.
+    'amounts.discountAfterLess': 'Chiết khấu {amount} sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountAfterLessPercent': 'Chiết khấu {percent}% sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountsAfterLess': 'Các khoản chiết khấu sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountAfterFull': 'Chiết khấu sau thuế',
+    'amounts.taxOnFull': 'Thuế được tính trên giá trước khi trừ khoản chiết khấu này.',
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
