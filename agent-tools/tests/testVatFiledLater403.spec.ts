@@ -486,6 +486,28 @@ test('403: for a month without a record, it asks', async (t) => {
   t.end();
 });
 
+test('403: a month without a record, its late documents cancelled again', async (t) => {
+  const c = await company(MONTHLY);
+  await c.buy([[500, 1, '6422']], '2026-08-05');
+  saved(t, await file(c, '2026-08', { '40': 0, '43': 50 }));
+  // September has no record; October goes on from the books.
+  saved(t, await file(c, '2026-10', { '40': 0, '43': 50 }));
+  const bill = await c.buy(LATE, '2026-09-25');
+  const sale = await c.sell(7, '2026-09-26');
+  t.deepEqual((await read(c, '2026-11')).later, [['2026-09', 10, 7, 0]]);
+  saved(t, await file(c, '2026-11', { '37': 7, '38': 10, '40': 0, '43': 53 }));
+  t.deepEqual((await read(c, '2026-12')).later, [], 'both are on a return');
+  await bill.cancel();
+  let dec = await read(c, '2026-12');
+  t.deepEqual(dec.later, [['2026-09', 0, 10, 0]]);
+  t.match(dec.message, /\[38\] of the return filed for 2026-11 has 10000000/);
+  await sale.cancel();
+  dec = await read(c, '2026-12');
+  t.deepEqual(dec.later, [['2026-09', 7, 10, 0]], 'with no document left');
+  await closeAll();
+  t.end();
+});
+
 test('403: [22] from the books after a gap settles what was before', async (t) => {
   const c = await company(MONTHLY);
   await c.buy([[500, 1, '6422']], '2026-07-05');

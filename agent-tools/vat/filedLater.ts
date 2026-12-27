@@ -741,6 +741,14 @@ async function unrecordedLater(
           .filter((x) => INVOICES.includes(x.type) && x.date)
           .map((x) => books.periodStart(x.date))
       );
+      // And those that a later return took in: nothing may be left of them.
+      for (const later of all)
+        if (later.last.root > base.root)
+          for (const way of WAYS)
+            for (const key of told(later)[way].periods.keys()) {
+              const day = vatPeriod(key).fromDate;
+              if (day >= from && day <= to) starts.add(day);
+            }
       for (const start of [...starts].sort()) {
         const { key, end } = periodAt(start, books.periodStart);
         const part = {
