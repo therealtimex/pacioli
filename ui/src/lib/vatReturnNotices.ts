@@ -52,6 +52,7 @@ export function vatReturnNotices(r: VatReturn): string[] {
     ...(r.vatInCost ? ['vatInCost'] : []),
     ...(r.vatMethodNotSaved ? ['vatMethodNotSaved'] : []),
     ...(days ? ['otherMethodDays'] : []),
+    ...(r.ownDeclaration ? ['ownDeclaration'] : []),
   ];
 }
 

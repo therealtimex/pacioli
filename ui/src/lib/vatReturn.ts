@@ -255,6 +255,16 @@ export interface VatReturn extends VatFctPart {
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: days on the direct method, which the figures include too. */
   directMethodDays?: { fromDate: string; toDate: string }[];
+  /** Days as a household or a landlord, and what they bought: not in it. */
+  ownDeclaration?: {
+    days?: {
+      fromDate: string;
+      toDate: string;
+      organizationType: 'household' | 'landlord';
+    }[];
+    purchases?: { invoices: string[]; net: string };
+    message: string;
+  };
   /** issue 293: purchases not paid by bank; in no figure. */
   notByBank?: NotByBank | null;
   /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
@@ -565,6 +575,10 @@ export function vatReturnRefusalKey(err: unknown): string | null {
   // issue 287: a household or a landlord has no tax group; its own form.
   const type = (d as { organizationType?: unknown } | undefined)
     ?.organizationType;
+  if (reason === 'VAT_RETURN_TWO_TAXPAYERS')
+    return type === 'landlord'
+      ? 'vatReturn.refused.becameCompany.landlord'
+      : 'vatReturn.refused.becameCompany.household';
   if (
     reason === 'VAT_RETURN_NOT_BY_DEDUCTION' &&
     (type === 'household' || type === 'landlord')
@@ -584,6 +598,8 @@ export const isNotByDeduction = (key: string | null) =>
   key === 'vatReturn.refused.notByDeduction' ||
   key === 'vatReturn.refused.household' ||
   key === 'vatReturn.refused.landlord' ||
+  key === 'vatReturn.refused.becameCompany.household' ||
+  key === 'vatReturn.refused.becameCompany.landlord' ||
   key === 'vatReturn.refused.direct';
 
 /** An indicator's own words (en/pl translations of the printed label). */

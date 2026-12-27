@@ -3599,12 +3599,17 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Grupa podatkowa {group} płaci VAT jako procent przychodu, więc ta firma nie składa 01/GTGT, deklaracji metody odliczeń. Składa 04/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego), której Pacioli jeszcze nie przygotowuje.',
     'vatReturn.refused.household': 'Gospodarstwo domowe prowadzące działalność nie stosuje metody odliczeń, więc nie składa 01/GTGT. Deklaruje VAT na formularzu 01/CNKD (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego).',
     'vatReturn.refused.landlord': 'Osoba wynajmująca nie stosuje metody odliczeń, więc nie składa 01/GTGT. VAT od czynszu deklaruje się na 01/BĐS, na stronie Najem i podatki.',
+    'vatReturn.refused.becameCompany.household': "{day} ta działalność gospodarstwa stała się spółką. Od tego dnia spółka jest osobnym podatnikiem z własnym numerem podatkowym, więc za {period} potrzebne są dwie deklaracje: gospodarstwa za dni przed {day} i deklaracja VAT spółki za dni od {day}. Pacioli nie potrafi rozliczyć części okresu, więc nie podaje kwot. Poproś księgowego o obie przed terminem.",
+    'vatReturn.refused.becameCompany.landlord': "{day} ta osoba wynajmująca stała się spółką. Od tego dnia spółka jest osobnym podatnikiem z własnym numerem podatkowym, więc za {period} potrzebne są dwie deklaracje: osoby wynajmującej za dni przed {day} i deklaracja VAT spółki za dni od {day}. Pacioli nie potrafi rozliczyć części okresu, więc nie podaje kwot. Poproś księgowego o obie przed terminem.",
     'vatReturn.refused.direct':
       'Firma rozlicza VAT metodą bezpośrednią, więc nie składa 01/GTGT, deklaracji metody odliczeń. Składa 04/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego), której Pacioli jeszcze nie przygotowuje.',
     'vatReturn.vatInCost': '{amount} VAT dotyczy zakupów z dni, w których firma nie mogła go odliczyć. Jest ujęty w ich koszcie, więc nie ma go w [24] ani [25]. Ich wartość bez VAT jest w [23].',
     'vatReturn.percentDays': 'Od {from} do {to} firma była w grupie podatkowej {group}, która płaci VAT jako procent przychodu. Kwoty w tej deklaracji obejmują te dni.',
     'vatReturn.directDays':
       'Od {from} do {to} firma rozliczała VAT metodą bezpośrednią. Kwoty w tej deklaracji obejmują te dni.',
+    'vatReturn.ownDays.household': "Od {from} do {to} była to działalność gospodarstwa domowego, inny podatnik z własną deklaracją.",
+    'vatReturn.ownDays.landlord': "Od {from} do {to} była to osoba wynajmująca, inny podatnik z własną deklaracją.",
+    'vatReturn.ownPurchases': "Zakupów z czasu gospodarstwa lub osoby wynajmującej nie ma w [23], podobnie jak ich późniejszych zwrotów: {documents} ({amount} bez VAT). Ich VAT nigdy nie był odliczony, więc podatek się nie zmienia.",
     'vatReturn.percentDaysAsk': 'Zanim użyjesz tej deklaracji, zapytaj księgowego, jak je rozliczyć.',
     'vatReturn.refused.notVietnam': 'Deklaracja VAT 01/GTGT jest dla wietnamskiej firmy, której plan kont ma konta 1331 i 33311 (okólnik 133 lub okólnik 99).',
     'vatReturn.notTheirs.microNoGroup': 'Do tego okresu nie ma zastosowania żadna grupa podatkowa: grupy 1 i 2 płacą VAT jako procent przychodu (04/GTGT), grupy 3 i 4 metodą odliczeń (01/GTGT, odczytywana tutaj). Nazwy formularzy to wersja wstępna do potwierdzenia przez księgowego.',
@@ -5575,6 +5580,7 @@ export default language({
       'Ten rodzaj zachowuje plan kont {chart} pod spodem: żadne konto nie jest zastępowane, a zaksięgowane zapisy zostają bez zmian.',
     'settings.orgType.whatToday':
       'Zmiana obowiązuje od dziś.',
+    'settings.orgType.companyOfItsOwn': "Spółka jest osobnym podatnikiem z własnym numerem podatkowym. Zacznij jej księgi w nowej firmie w Pacioli w dniu zaświadczenia o rejestracji, a to, co przejmuje, wpisz jako salda początkowe. Jeśli zmienisz typ tutaj w dniu wewnątrz miesiąca lub kwartału, Pacioli nie poda deklaracji VAT za ten okres.",
     'settings.orgType.householdToday': 'Zmiana obowiązuje od dziś: księgi i formularze okólnika 133 przestają dotyczyć tej firmy, a zamiast nich prowadzi ona księgi działalności gospodarstwa domowego okólnika 152.',
     'settings.orgType.none': 'nie ustawiono',
     'settings.orgType.new': 'Rodzaj',

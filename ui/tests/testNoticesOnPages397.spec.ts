@@ -137,6 +137,7 @@ const VAT_RETURN: Record<string, Said> = {
   deadline: [SHEET, '<TaxDueLine'],
   percentOfRevenueDays: [RETURN_PAGE, "t('vatReturn.percentDays'"],
   directMethodDays: [RETURN_PAGE, "t('vatReturn.directDays'"],
+  '...ownDeclaration': [RETURN_PAGE, '|| ret?.ownDeclaration"'],
   '...vatMethodNotSaved': [RETURN_PAGE, 'v-if="ret?.vatMethodNotSaved"'],
   currency: PLAIN,
   indicators: PLAIN,
@@ -493,6 +494,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
         directMethodDays: [{ fromDate: '2026-10-01', toDate: '2026-10-02' }],
       },
     ],
+    ['ownDeclaration', { ownDeclaration: { message: 'not in it' } }],
   ];
   for (const [key, part] of more)
     t.deepEqual(n.vatReturnNotices({ ...none, ...part }), [key], key);
@@ -518,7 +520,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
       },
     }
   );
-  const count = said('en', 'vatReturn.noticeCount', { count: '11' });
+  const count = said('en', 'vatReturn.noticeCount', { count: '12' });
   t.deepEqual(
     n.fileNotices(all, words, amt),
     [count, said('en', 'vatReturn.fctPaid', { amount: amt(PAID, 'VND') })],

@@ -39,6 +39,7 @@ import {
   isNotByDeduction,
   vatPeriodTo,
   vatReturnRefusalKey,
+  vatPeriodWords,
   type Declares,
   type VatReturn,
 } from '../lib/vatReturn';
@@ -125,7 +126,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; day?: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage; vatFiledPage?: VatFiledPage }>(
@@ -138,8 +139,8 @@ const view = useLoad<Answer>(async () => {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { group?: number; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
-      return { refused, group: details?.group, documents: details?.documents ?? [], count: details?.count ?? 0 };
+      const details = (err as { details?: { group?: number; day?: string; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, group: details?.group, day: details?.day, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -178,6 +179,14 @@ const refusedWords = computed(() =>
           (view.data.value && 'refused' in view.data.value
             ? view.data.value.group
             : null) ?? ''
+        ),
+        day: day(
+          (view.data.value && 'refused' in view.data.value
+            ? view.data.value.day
+            : null) ?? ''
+        ),
+        period: vatPeriodWords(period.value, session.lang, (n, year) =>
+          t('vatReturn.changes.quarter', { n, year })
         ),
       })
     : ''
@@ -256,6 +265,9 @@ const microGroup = useLoad<
 const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
 /** Issue 287: the same for the period's days on the direct method. */
 const directDays = computed(() => ret.value?.directMethodDays ?? []);
+/** Days, and purchases, that a household or a landlord declares itself. */
+const ownDays = computed(() => ret.value?.ownDeclaration?.days ?? []);
+const ownPurchases = computed(() => ret.value?.ownDeclaration?.purchases);
 const notByDeduction = computed(() => isNotByDeduction(refused.value));
 const notTheirs = computed(() =>
   vatNotTheirsKey(
@@ -370,7 +382,7 @@ watch(period, () => {
       >{{ t('vatReturn.preview') }}</Notice
     >
     <Notice
-      v-if="percentDays.length || directDays.length"
+      v-if="percentDays.length || directDays.length || ret?.ownDeclaration"
       level="attention"
       data-test="vat-return-percent-days"
     >
@@ -395,6 +407,26 @@ watch(period, () => {
             t('vatReturn.directDays', {
               from: day(d.fromDate),
               to: day(d.toDate),
+            })
+          "
+        />
+      </p>
+      <p v-for="d in ownDays" :key="d.fromDate" data-test="vat-return-own-days">
+        <WholeText
+          :text="
+            t(`vatReturn.ownDays.${d.organizationType}`, {
+              from: day(d.fromDate),
+              to: day(d.toDate),
+            })
+          "
+        />
+      </p>
+      <p v-if="ownPurchases" data-test="vat-return-own-purchases">
+        <WholeText
+          :text="
+            t('vatReturn.ownPurchases', {
+              documents: ownPurchases.invoices.join(', '),
+              amount: amt(ownPurchases.net),
             })
           "
         />

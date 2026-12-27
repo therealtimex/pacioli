@@ -1181,6 +1181,8 @@ In a company that does deduct VAT, an entry that books a purchase with VAT carri
 
 **Reports:** `get_vat_invoice_list` keeps the VAT as printed and marks it (`vatInCost`). `get_vat_return` leaves it out of [24] and [25], and answers `VAT_RETURN_NOT_BY_DEDUCTION` for a household or a landlord, whose return isn't 01/GTGT.
 
+**A household or a landlord that becomes a company** is another taxpayer from the day on its registration certificate. For a period with that day inside it, `get_vat_return` answers `VAT_RETURN_TWO_TAXPAYERS` with `day`, `daysBefore` and `daysFrom`, and no figures: tell the owner its message, and never leave the company's part out. `ownDeclaration` on a return names what it leaves out: `days` as a household or a landlord after the company's own, and `purchases` of theirs, or later returns of them, that aren't in [23]. No VAT is in them that was ever deducted. A company's books belong in a new Pacioli company from the certificate's day; Settings says so before the type is changed.
+
 **Nothing changes** for groups 3 and 4, or a micro-enterprise with no group set. A company of another type is asked for its VAT method, below.
 
 **The VAT method of any other company** (issue 287, part 2b): deduction (return 01/GTGT) or direct (04/GTGT). Its type doesn't say which.

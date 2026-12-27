@@ -3345,12 +3345,17 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Nhóm thuế {group} nộp thuế GTGT theo tỷ lệ % trên doanh thu nên công ty này không kê khai theo mẫu 01/GTGT của phương pháp khấu trừ. Công ty kê khai theo mẫu 04/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Pacioli chưa lập mẫu này.',
     'vatReturn.refused.household': 'Hộ kinh doanh không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT mà kê khai thuế GTGT theo mẫu 01/CNKD (tên mẫu là bản xem trước, cần kế toán xác nhận).',
     'vatReturn.refused.landlord': 'Cá nhân cho thuê bất động sản không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT. Thuế GTGT từ tiền thuê kê khai trên mẫu 01/BĐS, ở trang Tiền thuê và thuế.',
+    'vatReturn.refused.becameCompany.household': "Từ ngày {day}, hộ kinh doanh này đã chuyển thành doanh nghiệp. Từ ngày đó, doanh nghiệp là người nộp thuế riêng, có mã số thuế riêng, nên {period} cần hai tờ khai: tờ khai của hộ kinh doanh cho các ngày trước {day}, và tờ khai thuế GTGT của doanh nghiệp cho các ngày từ {day}. Pacioli chưa tính được một phần của kỳ nên không đưa ra số liệu. Hãy nhờ kế toán lập cả hai tờ khai trước hạn nộp.",
+    'vatReturn.refused.becameCompany.landlord': "Từ ngày {day}, cá nhân cho thuê bất động sản này đã chuyển thành doanh nghiệp. Từ ngày đó, doanh nghiệp là người nộp thuế riêng, có mã số thuế riêng, nên {period} cần hai tờ khai: tờ khai của cá nhân cho thuê cho các ngày trước {day}, và tờ khai thuế GTGT của doanh nghiệp cho các ngày từ {day}. Pacioli chưa tính được một phần của kỳ nên không đưa ra số liệu. Hãy nhờ kế toán lập cả hai tờ khai trước hạn nộp.",
     'vatReturn.refused.direct':
       'Công ty tính thuế GTGT theo phương pháp trực tiếp nên không kê khai theo mẫu 01/GTGT của phương pháp khấu trừ. Công ty kê khai theo mẫu 04/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Pacioli chưa lập mẫu này.',
     'vatReturn.vatInCost': '{amount} thuế GTGT thuộc các hóa đơn mua vào lập trong thời gian công ty không được khấu trừ. Khoản này đã tính vào chi phí hoặc giá gốc nên không có trong [24] và [25]. Giá trị chưa có thuế của các hóa đơn này có trong [23].',
     'vatReturn.percentDays': 'Từ {from} đến {to}, công ty thuộc nhóm thuế {group}, nộp thuế GTGT theo tỷ lệ % trên doanh thu. Số liệu của tờ khai này gồm cả những ngày đó.',
     'vatReturn.directDays':
       'Từ {from} đến {to}, công ty tính thuế GTGT theo phương pháp trực tiếp. Số liệu của tờ khai này gồm cả những ngày đó.',
+    'vatReturn.ownDays.household': "Từ {from} đến {to}, đây là hộ kinh doanh, một người nộp thuế khác có tờ khai riêng.",
+    'vatReturn.ownDays.landlord': "Từ {from} đến {to}, đây là cá nhân cho thuê bất động sản, một người nộp thuế khác có tờ khai riêng.",
+    'vatReturn.ownPurchases': "Hàng hóa, dịch vụ mua vào khi còn là hộ kinh doanh hoặc cá nhân cho thuê không có trong [23], kể cả phần trả lại sau đó: {documents} ({amount} chưa có thuế GTGT). Thuế GTGT của các khoản này chưa từng được khấu trừ nên số thuế không thay đổi.",
     'vatReturn.percentDaysAsk': 'Hãy hỏi kế toán cách kê khai những ngày đó trước khi dùng tờ khai này.',
     'vatReturn.refused.notVietnam': 'Tờ khai thuế GTGT 01/GTGT dành cho công ty Việt Nam có tài khoản 1331 và 33311 trong hệ thống tài khoản (Thông tư 133 hoặc Thông tư 99).',
     'vatReturn.notTheirs.microNoGroup': 'Không có nhóm thuế nào áp dụng cho kỳ này: nhóm 1 và nhóm 2 nộp thuế GTGT theo tỷ lệ % trên doanh thu (04/GTGT), nhóm 3 và nhóm 4 theo phương pháp khấu trừ (01/GTGT, đọc ở đây). Tên các mẫu là bản xem trước, cần kế toán xác nhận.',
@@ -5146,6 +5151,7 @@ export default language({
       'Loại hình này giữ hệ thống tài khoản {chart} bên dưới: không tài khoản nào bị thay, các bút toán đã ghi sổ giữ nguyên.',
     'settings.orgType.whatToday':
       'Thay đổi có hiệu lực từ hôm nay.',
+    'settings.orgType.companyOfItsOwn': "Doanh nghiệp là người nộp thuế riêng, có mã số thuế riêng. Hãy mở sổ của doanh nghiệp trong một công ty mới trên Pacioli từ ngày cấp giấy chứng nhận đăng ký doanh nghiệp, và nhập những gì doanh nghiệp nhận lại làm số dư đầu kỳ. Nếu đổi loại hình tại đây vào một ngày giữa tháng hoặc quý, Pacioli không lập tờ khai thuế GTGT cho kỳ đó.",
     'settings.orgType.householdToday': 'Thay đổi này có hiệu lực từ hôm nay: sổ sách và biểu mẫu theo Thông tư 133 không còn áp dụng cho công ty này, thay vào đó công ty ghi sổ hộ kinh doanh theo Thông tư 152.',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',
