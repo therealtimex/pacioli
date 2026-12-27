@@ -140,7 +140,7 @@ test('yarn books:duplicate-barcodes: the pairs, what to do, exit 1', (t) => {
   const run = spawnSync(
     process.execPath,
     ['server/start.js', 'scripts/books/barcodes.ts', '--db', file],
-    { cwd: ROOT, encoding: 'utf8', timeout: 120_000 }
+    { cwd: ROOT, encoding: 'utf8', timeout: 300_000 }
   );
   t.equal(run.status, 1, 'exit 1: there are some');
   t.deepEqual(
@@ -156,7 +156,7 @@ test('yarn books:duplicate-barcodes: the pairs, what to do, exit 1', (t) => {
   const usage = spawnSync(
     process.execPath,
     ['server/start.js', 'scripts/books/barcodes.ts'],
-    { cwd: ROOT, encoding: 'utf8', timeout: 120_000 }
+    { cwd: ROOT, encoding: 'utf8', timeout: 300_000 }
   );
   t.equal(usage.status, 2, 'no --db: usage, exit 2');
   t.equal(sha(), before, 'the file is unchanged');

@@ -80,7 +80,7 @@ function app(t: test.Test, build = true) {
       cwd: dir,
       env: { PATH: process.env.PATH, HOME: dir, ...env },
       encoding: 'utf8',
-      timeout: 120_000,
+      timeout: 300_000,
     });
     return { status, out: stdout.trim(), err: stderr };
   };

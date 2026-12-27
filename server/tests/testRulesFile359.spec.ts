@@ -6,7 +6,7 @@
  * Synthetic companies in the run's temp folder only (shared rule 9).
  */
 import BetterSqlite3 from 'better-sqlite3';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -300,6 +300,12 @@ test('359: the same in a further company, open or archived', async (t) => {
   await stop();
 });
 
+/**
+ * How long the start may take, in ms: it prints nothing until it has
+ * translated the sources, and on a busy Mac that took more than 90 s.
+ */
+const LONGEST_START = 300_000;
+
 test('359: the server started as it is installed stays', async (t) => {
   const own = path.join(dir, 'own.db');
   fs.copyFileSync(dbPath, own);
@@ -315,8 +321,9 @@ test('359: the server started as it is installed stays', async (t) => {
     },
   });
   let out = '';
+  const from = Date.now();
   const url = await new Promise<string | null>((resolve) => {
-    const timer = setTimeout(() => resolve(null), 90_000);
+    const timer = setTimeout(() => resolve(null), LONGEST_START);
     const done = (v: string | null) => {
       clearTimeout(timer);
       resolve(v);
@@ -330,15 +337,30 @@ test('359: the server started as it is installed stays', async (t) => {
     child.stderr.on('data', read);
     child.on('exit', () => done(null));
   });
-  t.ok(url, `it listens (${out.slice(-300)})`);
+  const isOver = () => child.exitCode !== null || child.signalCode !== null;
+  // Little time on the processor: it hangs. Much: it is slow.
+  const worked = isOver()
+    ? `ended: ${String(child.exitCode ?? child.signalCode)}`
+    : `processor time ${spawnSync('ps', [
+        '-o',
+        'time=',
+        '-p',
+        String(child.pid),
+      ])
+        .stdout?.toString()
+        .trim()}`;
+  const took = `after ${Date.now() - from} ms, ${worked}`;
+  t.ok(url, `it listens (${took}; printed: ${out.slice(-300)})`);
   t.match(out, /main company not opened: This company file needs Pacioli/);
   if (url) {
     const res = await fetch(`${url}/api/health`);
     t.equal(((await res.json()) as Any).mainRefused.code, 'newer_file');
   }
-  child.kill('SIGTERM');
-  if (child.exitCode === null)
-    await new Promise((resolve) => child.on('exit', resolve));
+  if (!isOver()) {
+    const ended = new Promise((resolve) => child.on('exit', resolve));
+    child.kill(url ? 'SIGTERM' : 'SIGKILL');
+    await ended;
+  }
   fs.renameSync(own, dbPath);
 });
 
