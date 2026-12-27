@@ -63,7 +63,6 @@ test('dated as its invoice: the words, the day and the links', async (t) => {
       const one = await shown([{ date: '2026-12-10', invoice: 'SINV-1003' }]);
       t.ok(one.text.includes(WORDS[lang][0]), one.text);
       t.ok(one.text.includes(day('2026-12-10')), `${lang}: its day`);
-      t.notOk(one.text.includes('2026-12-10'), `${lang}: not as stored`);
       t.deepEqual(one.links, ['SalesInvoice/SINV-1003']);
 
       const many = await shown(
@@ -86,6 +85,13 @@ test('dated as its invoice: the words, the day and the links', async (t) => {
         `${lang}: the first ten, the shipments themselves`
       );
       t.notOk(many.text.includes('SHPM-1011'), `${lang}: the rest as a count`);
+      // English and Vietnamese write a date as it is stored.
+      if (lang === 'pl')
+        t.ok(
+          one.text.includes('10.12.2026') &&
+            many.text.includes('SHPM-1001 (10.12.2026)'),
+          'pl: 10.12.2026'
+        );
     }
     t.deepEqual(await shown([]), { links: [], text: '' });
   } finally {
