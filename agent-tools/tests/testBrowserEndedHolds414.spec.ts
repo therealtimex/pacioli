@@ -45,8 +45,11 @@ async function approvedBy(c: Company, who: 'Lan' | 'a browser') {
   };
 }
 
-/** What happened since, and whether the draft can go then. */
-const CASES: [string, Step[], boolean][] = [
+/**
+ * What happened since, and whether the draft can go then: after a revoke, and
+ * after the browser's end where that is tighter.
+ */
+const CASES: [string, Step[], boolean, boolean?][] = [
   ['nothing happened', [], false],
   ['the key replaced', ['replace'], false],
   ['ended', ['end'], true],
@@ -55,8 +58,11 @@ const CASES: [string, Step[], boolean][] = [
   ['dropped', ['drop'], false],
   ['dropped, then ended', ['drop', 'end'], true],
   ['dropped, then the key replaced', ['drop', 'replace'], false],
+  // With a new key nobody can tell any more which browser it was.
+  ['dropped, the key replaced, ended', ['drop', 'replace', 'end'], true, false],
+  ['dropped, ended, the key replaced', ['drop', 'end', 'replace'], true],
 ];
-for (const [what, steps, goes] of CASES)
+for (const [what, steps, revoked, ended = revoked] of CASES)
   withCompany(`414: what holds a draft: ${what}`, async (t, c) => {
     const seen: Record<string, unknown> = {};
     for (const who of ['Lan', 'a browser'] as const) {
@@ -82,6 +88,7 @@ for (const [what, steps, goes] of CASES)
         }
     }
     use(TOKEN);
-    t.deepEqual(seen['a browser'], seen.Lan, 'as a named approver’s');
-    t.deepEqual(seen['a browser'], { single: goes, batch: goes }, what);
+    t.deepEqual(seen.Lan, { single: revoked, batch: revoked }, 'a person');
+    t.deepEqual(seen['a browser'], { single: ended, batch: ended }, what);
+    t.ok(revoked || !ended, 'the browser is never more open');
   });

@@ -1385,7 +1385,18 @@ for (const c of COUNTRIES) {
     );
     const { id } = made.credential;
     named = { id, fullName };
-    return { end: () => revokeCredential(fyo, id, whoever) };
+    return {
+      end: () => revokeCredential(fyo, id, whoever),
+      // Before issue 365 a sign-in had no signature.
+      drop: async () => {
+        const knex = (await knexOf(fyo)) as Any;
+        const its = () => knex('ApproverCredential').where({ name: id });
+        const [{ keyId, signature }] = await its();
+        const put = (values: Any) => its().update(values);
+        await put({ keyId: null, signature: null });
+        return async () => void (await put({ keyId, signature }));
+      },
+    };
   };
   for (const [ended, by] of [
     ['that approver revoked', () => byPerson('Bea Synthetic')],
@@ -1421,6 +1432,82 @@ for (const c of COUNTRIES) {
         });
       } finally {
         named = null;
+      }
+    });
+
+  // Issue 414 (the lead's condition): one row for each way it can go, and the
+  // browser never more open than the named approver's sign-in beside it.
+  if (c.country === 'Vietnam')
+    test('Vietnam: a points return, approved in a browser: as by a named approver (issue 414)', async (t) => {
+      type Step = 'end' | 'replace' | 'drop';
+      for (const [steps, goes] of [
+        [[], false],
+        [['end'], true],
+        [['end', 'replace'], true],
+        [['replace', 'end'], true],
+        [['drop'], false],
+        [['drop', 'end'], true],
+        // The Human's decision of 2026-12-16: another key lets such a return go.
+        [['replace'], true],
+        [['drop', 'replace'], true],
+        [['drop', 'end', 'replace'], true],
+        [['drop', 'replace', 'end'], true],
+      ] as [Step[], boolean][]) {
+        const seen: Record<string, boolean> = {};
+        for (const who of ['a person', 'a browser']) {
+          const what = `${who}: ${steps.join(', ') || 'nothing happened'}`;
+          const first = await open();
+          const source = await ring(first, SALES['partly in points']);
+          await finish(t, first, 'the sale posts');
+          const session = await open();
+          const ret = await oldReturn(session, source);
+          const by =
+            who === 'a browser'
+              ? await byBrowser()
+              : await byPerson(`Di ${key('name')}`);
+          await approvedBefore(session).finally(() => {
+            named = null;
+          });
+          let undo = async () => {};
+          try {
+            for (const step of steps)
+              if (step === 'end') await by.end();
+              else if (step === 'drop') undo = await by.drop();
+              else process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+            const { canDiscard } = (await view(session)).heldPointsReturns[0];
+            const no = await discard(session, ret.name);
+            t.equal(!no, canDiscard, `${what}: the page says the same`);
+            seen[who] = !no;
+          } finally {
+            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+          }
+          // All put right again and ended, so that the till is free.
+          if (!seen[who]) {
+            await undo();
+            if (!steps.includes('end')) await by.end();
+            t.equal(await discard(session, ret.name), null, 'then it goes');
+          }
+          const short = (-ret.paid * c.k).toFixed(2);
+          t.equal(
+            await refusal(() => closeSession(fyo, session, body(short))),
+            null,
+            `${what}: and the session closes`
+          );
+          const [{ status }] = await raw('TillSession', {
+            fields: ['status'],
+            filters: { name: session },
+          });
+          if (status === 'closingRequested') {
+            const next = (await view(session)).batch as string;
+            await decide(next);
+            await posts(t, next, 'approved again, it posts');
+          }
+        }
+        t.deepEqual(
+          seen,
+          { 'a person': goes, 'a browser': goes },
+          steps.join(', ') || 'nothing happened'
+        );
       }
     });
 
