@@ -73,7 +73,7 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
   if (!original.submitted) return;
   await assertAsMoved(ret, original);
   await assertNoLeftover(ret, original);
-  // Not one that the till has paid out: its session couldn't close.
+  // Not one that the till has paid out: a refusal would strand its session.
   if (await isPaidOut(ret)) return;
   const unclear = await unclearRefusal(ret, original);
   if (unclear) throw new UnclearInvoiceError(unclear);

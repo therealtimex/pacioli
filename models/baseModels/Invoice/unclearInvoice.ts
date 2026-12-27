@@ -86,13 +86,21 @@ async function besideLeftover(
     );
 }
 
-/** Whether an approval was used to post it, or it says why it was made. */
+/**
+ * Whether it was posted here. The evidence is the approval that was used: the
+ * posting gate lets nothing by without one. Books opened without the gate have
+ * none, so a return's reason tells too, though only where it was drafted.
+ * Frappe Books has none of these. A wrong yes lets a return by as before.
+ */
 async function postedHere(doc: Invoice): Promise<boolean> {
-  // Frappe Books has neither field. A till's document has no approval of its
-  // own: its session has.
+  // A till's document has no approval of its own: its session has.
   if (doc.tillSession || (doc.isReturn && returnReasonOf(doc))) return true;
-  const filters = { referenceType: doc.schemaName, referenceName: doc.name! };
-  for (const schemaName of ['AgentApproval', 'AgentApprovalBatchItem']) {
+  const of = { referenceType: doc.schemaName, referenceName: doc.name! };
+  // An item of a batch doesn't say what it was for.
+  for (const [schemaName, filters] of [
+    ['AgentApproval', { ...of, action: 'submit' }],
+    ['AgentApprovalBatchItem', of],
+  ] as const) {
     const rows = (await doc.fyo.db.getAllRaw(schemaName, {
       fields: ['consumedAt'],
       filters,
