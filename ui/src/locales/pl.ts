@@ -6947,6 +6947,9 @@ export default language({
     'own.request': 'Wniosek',
     'own.postNow': 'Zaksięguj',
     'own.openApproval': 'Otwórz zatwierdzenie',
+    'own.readFirstTitle': 'Przeczytaj uwagi do {name}, zanim zdecydujesz',
+    'own.readFirst':
+      'Jeszcze nie zatwierdzono: Pacioli ma uwagi do tego szkicu. {id} czeka na zatwierdzenie: przeczytaj je na stronie wniosku i tam zdecyduj.',
     'own.asked':
       'Poproszono o zatwierdzenie: {id} czeka na zatwierdzającego. Po zatwierdzeniu księguje je ze swojej strony osoba, która je przygotowała.',
     'own.secondOn':
@@ -8061,6 +8064,21 @@ export default language({
       'Odpowiedź z {day}, już po zaksięgowaniu.',
     'answers.matchedLate':
       'Tę odpowiedź z {day} przypisano dopiero po zaksięgowaniu.',
+    'notesChanged.stopped':
+      'Uwagi Pacioli na tej stronie zmieniły się od czasu, gdy je czytano. Strona jest już aktualna: przeczytaj je ponownie, potem zdecyduj. Niczego nie zatwierdzono.',
+    'notesChanged.seen':
+      'Uwagi Pacioli na tej stronie zmieniły się od ostatniego czytania. Przeczytaj je ponownie, zanim zdecydujesz.',
+    'notesChanged.came': 'Nowe: {notes}',
+    'notesChanged.gone': 'Już ich nie ma: {notes}',
+    'notesChanged.notRead':
+      'Uwagi Pacioli na tej stronie zmieniły się od czasu, gdy je czytano, ale nie udało się odczytać strony ponownie. Załaduj ją ponownie, zanim zdecydujesz. Niczego nie zatwierdzono.',
+    'notesChanged.inside':
+      'Żaden tytuł nie jest nowy ani nie zniknął: zmieniła się treść lub liczby w jednej z uwag.',
+    'notesChanged.insideToo':
+      'Zmieniła się też treść lub liczby w innej uwadze.',
+    'notesChanged.documents':
+      'Zmieniły się uwagi przy tych dokumentach: {names}',
+    'notesChanged.more': '{names} i jeszcze {count}',
     'answers.cameIn':
       'Od otwarcia tej strony przyszła odpowiedź. Jest już na stronie: najpierw ją przeczytaj, potem zdecyduj. Niczego nie zdecydowano.',
     'asking.answers':

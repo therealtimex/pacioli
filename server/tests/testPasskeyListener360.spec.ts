@@ -643,22 +643,33 @@ test('360: the first passkey, an approval and a change', async (t) => {
     ["frame-ancestors 'none'", 'DENY'],
     'never inside another page'
   );
+  // Task small75: a page says which notes it showed, or the device isn't asked.
+  const { notesShown } = read.json.approval;
+  const old = await device('POST', `/api/device/approvals/${id}/start`, {
+    by: name,
+    reason: 'checked on my phone',
+  });
+  t.deepEqual(
+    [old.status, (old.json.error?.details ?? old.json.details)?.reason],
+    [409, 'NOTES_NOT_SHOWN']
+  );
   const start = await ok(t, 'start', `/api/device/approvals/${id}/start`, {
     by: name,
     reason: 'checked on my phone',
+    notesShown,
   });
   t.equal(start.statement.approval, id);
   const wrong = await device(
     'POST',
     `/api/device/approvals/signed/${start.ceremony}`,
-    sign(start, new Device())
+    { ...sign(start, new Device()), notesShown }
   );
   t.ok(wrong.status >= 400, "another device's signature");
   const done = await ok(
     t,
     'approve',
     `/api/device/approvals/signed/${start.ceremony}`,
-    sign(start, phone)
+    { ...sign(start, phone), notesShown }
   );
   t.deepEqual([done.id, done.status], [id, 'approved']);
 

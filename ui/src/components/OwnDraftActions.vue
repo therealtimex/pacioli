@@ -19,10 +19,17 @@
  *   FORBIDDEN, APPROVAL_*) are said in words in the step that met them.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
 import { signedSources, sizeParts, typeName } from '../lib/sources';
 import { num } from '../lib/format';
+import {
+  otherFindings,
+  shownFindings,
+  shownUnavailable,
+} from '../lib/controlFindings';
+import { isNotesChanged } from '../lib/notesShown';
 import { session, t } from '../lib/session';
 import {
   approvalApproveBlockers,
@@ -35,6 +42,7 @@ import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
 import Label from './ui/Label.vue';
 import Textarea from './ui/Textarea.vue';
+import ControlFindingsNote from './ControlFindingsNote.vue';
 import DocumentContent from './DocumentContent.vue';
 import WholeText from './WholeText.vue';
 
@@ -54,6 +62,7 @@ const emit = defineEmits<{
   (e: 'asked', approval: Approval): void;
 }>();
 
+const router = useRouter();
 const secondRequired = ref<boolean | null>(null);
 const approval = ref<Approval | null>(null);
 const busy = ref<'' | 'request' | 'ask' | 'confirm'>('');
@@ -84,6 +93,27 @@ const size = (bytes: number) => {
   return `${num(p.value)} ${t(p.unit)}`;
 };
 
+/**
+ * Task small75: of the notes beside what posts, this confirmation shows the
+ * control findings, as an entry by hand without a file always has one. With
+ * any other, it is decided on its own page, where they all are.
+ */
+const SHOWN_HERE = ['controlFindings', 'controlFindingsUnavailable'];
+const others = ref(false);
+const readFirst = computed(() => {
+  const a = approval.value;
+  if (a?.status !== 'pending') return false;
+  if (others.value) return true;
+  if (!a.notesShown?.own) return false;
+  const { fields } = a.notesShown;
+  return !fields || fields.some((f) => !SHOWN_HERE.includes(f) || !(f in a));
+});
+const findingsUnavailable = computed(() =>
+  shownUnavailable(
+    approval.value?.schemaName,
+    approval.value?.controlFindingsUnavailable
+  )
+);
 const blockers = computed(() =>
   approval.value ? approvalApproveBlockers(approval.value) : []
 );
@@ -109,7 +139,12 @@ async function startApprove() {
   confirmError.value = '';
   busy.value = 'request';
   try {
-    approval.value = await request();
+    others.value = false;
+    const requested = await request();
+    // With its notes, and the mark of the same read.
+    approval.value = requested.notesShown?.own
+      ? (await api.getApproval(token(), requested.id)).approval
+      : requested;
     confirming.value = true;
   } catch (err) {
     error.value = explain(err, 'own.requestFailed');
@@ -146,6 +181,7 @@ async function confirm() {
         approverKind: 'human',
         approverId: session.name,
         reason: reason.value.trim(),
+        ...(a.notesShown ? { notesShown: a.notesShown } : {}),
       });
       if (out.approval) approval.value = out.approval;
     }
@@ -156,7 +192,8 @@ async function confirm() {
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=own-posted]')?.focus();
   } catch (err) {
-    confirmError.value = explain(err, 'own.failed');
+    others.value = isNotesChanged(err);
+    confirmError.value = others.value ? '' : explain(err, 'own.failed');
     // The decision may have been recorded before the post was refused.
     try {
       approval.value = (await api.getApproval(token(), a.id)).approval;
@@ -164,10 +201,24 @@ async function confirm() {
       /* the error above is the one to read */
     }
     await nextTick();
-    document.querySelector<HTMLElement>('[data-test=own-confirm-error]')?.focus();
+    document
+      .querySelector<HTMLElement>(
+        '[data-test=own-confirm-error], [data-test=own-read-first]'
+      )
+      ?.focus();
   } finally {
     busy.value = '';
   }
+}
+
+/** Its page, at the first note (Product/UX, task small75). */
+function openNotes() {
+  if (!approval.value) return;
+  void router.push({
+    name: 'detail',
+    params: { id: approval.value.id },
+    query: { at: 'notes' },
+  });
 }
 
 function cancel() {
@@ -254,7 +305,13 @@ async function focusAsked() {
     >
       <template #title>
         <!-- Product/UX 231 p3 S4-2: the draft's number stays whole at 390. -->
-        <WholeText :text="t('draft.confirm.title', { name })" />
+        <WholeText
+          :text="
+            t(readFirst ? 'own.readFirstTitle' : 'draft.confirm.title', {
+              name,
+            })
+          "
+        />
       </template>
       <template #description>
         <p class="font-semibold" data-test="own-confirm-own">
@@ -314,7 +371,24 @@ async function focusAsked() {
             <li v-for="b in blockers" :key="b">{{ t(b) }}</li>
           </ul>
         </Alert>
-        <div class="space-y-2">
+        <ControlFindingsNote
+          v-if="
+            !readFirst &&
+            ((approval.controlFindings ?? []).length || findingsUnavailable)
+          "
+          :findings="shownFindings(approval.controlFindings)"
+          :others="otherFindings(approval.controlFindings)"
+          :unavailable="findingsUnavailable"
+        />
+        <Alert
+          v-if="readFirst"
+          tone="warn"
+          tabindex="-1"
+          data-test="own-read-first"
+        >
+          {{ t('own.readFirst', { id: approval.id }) }}
+        </Alert>
+        <div v-if="!readFirst" class="space-y-2">
           <Label for="own-confirm-reason">{{
             t('draft.confirm.reason')
           }}</Label>
@@ -345,7 +419,11 @@ async function focusAsked() {
         >
           {{ t('draft.confirm.cancel') }}
         </Button>
+        <Button v-if="readFirst" data-test="own-open-notes" @click="openNotes">
+          {{ t('own.openApproval') }}
+        </Button>
         <Button
+          v-else
           :loading="busy === 'confirm'"
           :disabled="!reason.trim() || blockers.length > 0"
           data-test="own-confirm-send"

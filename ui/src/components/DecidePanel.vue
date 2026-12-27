@@ -50,6 +50,8 @@ import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Dialog from './ui/Dialog.vue';
 import FieldError from './ui/FieldError.vue';
+import { isNotesChanged } from '../lib/notesShown';
+import type { NotesShown } from '../lib/notesShown';
 import HelpText from './ui/HelpText.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
@@ -135,6 +137,8 @@ const props = defineProps<{
    * where nobody was asked. Only an answer the decision names counts as seen.
    */
   answersShown?: number[];
+  /** Task small75: the mark of the notes on this page, as it was read. */
+  notesShown?: NotesShown;
 }>();
 
 const emit = defineEmits<{
@@ -142,6 +146,8 @@ const emit = defineEmits<{
   (e: 'approve-stopped'): void;
   /** Another answer came in: the page reads them again. */
   (e: 'answers-came'): void;
+  /** Task small75: the notes are others now: likewise. */
+  (e: 'notes-came'): void;
 }>();
 /** Task fa3: the warnings are being read again; Approve waits. */
 const rechecking = ref(false);
@@ -492,15 +498,17 @@ onMounted(async () => {
 async function approveHere(why: string): Promise<boolean> {
   const by = passkey.value;
   if (!by) throw new Error(passkeysError.value || t('device.noneHere'));
+  const { answersShown, notesShown } = props;
   const { ceremony, options } = await api.startOnDevice(token(), props.id, {
     by,
     reason: why,
+    notesShown,
   });
   const signature = await signOnDevice(options);
-  const { answersShown } = props;
   await api.approveOnDevice(token(), ceremony, {
     ...signature,
     ...(answersShown ? { answersShown } : {}),
+    ...(notesShown ? { notesShown } : {}),
   });
   rememberUsed(by);
   return false;
@@ -532,6 +540,9 @@ async function send() {
             decision: choice.value,
             ...decided,
             ...(props.answersShown ? { answersShown: props.answersShown } : {}),
+            ...(choice.value === 'approve' && props.notesShown
+              ? { notesShown: props.notesShown }
+              : {}),
           })
         ).replayed;
     choice.value = null;
@@ -540,6 +551,11 @@ async function send() {
     if (noAnswerOf(err)) {
       unanswered.value = true;
       await readDecision();
+      return;
+    }
+    if (isNotesChanged(err)) {
+      choice.value = null;
+      emit('notes-came');
       return;
     }
     if (

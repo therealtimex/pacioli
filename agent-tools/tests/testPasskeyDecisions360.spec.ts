@@ -15,6 +15,7 @@ import { describeApproval, getApproval, signatureValid } from '../approvals';
 import { postUiBatch } from '../approverPost';
 import { getBatch } from '../batches';
 import { listMovedInvoices, putLinesBack } from '../linesPutBack';
+import { notesNow } from '../notesShown';
 import { finishDecision, startDecision } from '../passkeyDecisions';
 import { challengeFor } from '../passkeyCheck';
 import { NO_PASSKEY_COLUMNS, passkeyOfDecision } from '../passkeyDecision';
@@ -524,6 +525,67 @@ withCompany('360: what changed while the person signs', async (t, c) => {
     'CONFLICT COUNT_WENT_BACK'
   );
 });
+
+withCompany(
+  'small75: the notes changed while the person signs',
+  async (t, c) => {
+    const { owner, phone, start, columns } = await setUp(c);
+    const id = await c.ask(await c.sale(200));
+    const by = await owner.name(phone);
+    const shown = (mark: any) => ({ mark, page: true });
+    const now = shown(await notesNow(c.fyo, id));
+    const other = shown({ own: '0123456789abcdef' });
+    for (const [notes, code] of [
+      [shown(undefined), 'CONFLICT NOTES_NOT_SHOWN'],
+      [other, 'CONFLICT NOTES_CHANGED'],
+    ] as const)
+      t.equal(
+        await told(() =>
+          startDecision(owner.here, { id, by, reason: 'checked', notes })
+        ),
+        code,
+        'before the device is asked'
+      );
+
+    const uses = async () =>
+      canonical([
+        await c.knex('ApproverPasskey').select('*').orderBy('name'),
+        await c.knex('PasskeyChallenge').select('*').orderBy('name'),
+      ]);
+    const asked = await start(id);
+    const signature = phone.sign({
+      challenge: Buffer.from(asked.options.challenge, 'base64url'),
+      signCount: owner.counts.get(phone) ?? 0,
+    });
+    const send = (notes: any) =>
+      told(() =>
+        finishDecision(owner.here, asked.ceremony, signature, null, notes)
+      );
+    const before = await uses();
+    t.equal(await send(other), 'CONFLICT NOTES_CHANGED');
+    t.equal((await getApproval(c.fyo, id))!.status, 'pending');
+    t.equal(await uses(), before, 'its count was not spent');
+    t.match(
+      await send(now),
+      /CEREMONY_ENDED/,
+      'the same signature doesn’t go through with the newer mark'
+    );
+    t.equal((await columns(id))[0].passkey, null);
+
+    const again = await start(id);
+    await finishDecision(
+      owner.here,
+      again.ceremony,
+      phone.sign({
+        challenge: Buffer.from(again.options.challenge, 'base64url'),
+        signCount: owner.counts.get(phone) ?? 0,
+      }),
+      null,
+      now
+    );
+    t.equal((await getApproval(c.fyo, id))!.status, 'approved', 'signed again');
+  }
+);
 
 withCompany('360: a decision from before the rule asked', async (t, c) => {
   const { approve, rulesAre } = await setUp(c, rule(['owner'], null));

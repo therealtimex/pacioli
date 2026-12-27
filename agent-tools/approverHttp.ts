@@ -273,7 +273,6 @@ import {
   getApproval,
   listApprovalRecords,
   requireApproverToken,
-  returnsPlannedIn,
   tokensEqual,
 } from './approvals';
 import {
@@ -309,26 +308,29 @@ import {
   getBatchItems,
   listBatches,
 } from './batches';
+import { approvalRead, batchRead } from './approvalRead';
 import { decidedWith } from './asking/beside';
 import { withAnswersBeside } from './asking/besideView';
 import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
-import { importSourceOf } from './tools/csvImport';
-import { claimReceiptsOf } from './tools/expenseClaims';
 import {
-  batchPointsBackByName,
   withLoyaltyPoints,
 } from './approvalPointsBack';
-import { batchPointsSpentByName } from './pointsSpent';
 import { withBeforeItsBill } from './beforeItsBill';
 import { openAtClosing } from './booksCheck';
 import { withCostsNothing } from './costsNothing';
+import {
+  approvalMark,
+  assertNotesShown,
+  batchMark,
+  notesShownSpec,
+} from './notesShown';
 import { withKeepsCost } from './keepsCost';
 import { withDiscountGoes } from './discountGoes';
 import { withDateGoes } from './dateGoes';
-import { batchCashCosts, withCashCost } from './notByBank';
-import { batchDepreciationsLeftOut, withDepreciationLeftOut } from './depreciationLeftOut';
-import { batchWriteOffsOnto, withWriteOffOnto } from './writeOffOnto';
+import { withCashCost } from './notByBank';
+import { withDepreciationLeftOut } from './depreciationLeftOut';
+import { withWriteOffOnto } from './writeOffOnto';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -360,6 +362,7 @@ import {
 import { invokeAgentTool, serialized } from './invoke';
 import type {
   ApprovalDetailAnswer,
+  NotesShownView,
   ApprovalsListAnswer,
   BatchDetailAnswer,
   BatchesListAnswer,
@@ -415,6 +418,7 @@ const decideSpec = s.object({
       description: 'Issue 310: the numbers of the answers the page showed beside it. Without them none count as shown.',
     })
   ),
+  notesShown: s.optional(notesShownSpec),
 });
 
 export const PERIOD_LOCK_ID = 'period-lock';
@@ -3394,6 +3398,21 @@ function withOwnName(
   return { ...request, body };
 }
 
+/**
+ * Task small75: a browser puts `Origin` on every POST, a program doesn't. So a
+ * person's approval with one comes from a page, which has a mark to send.
+ */
+const fromPage = (request: ApprovalsRequest, input: { approverKind: string }) =>
+  input.approverKind === 'human' && request.headers.origin !== undefined;
+/** Task small75: a read with the mark of its notes, while it waits. */
+async function marked<T extends object>(
+  of: { status: string } | null,
+  reading: Promise<T>,
+  mark: (read: T) => NotesShownView
+): Promise<T & { notesShown?: NotesShownView }> {
+  const read = await reading;
+  return of?.status === 'pending' ? { ...read, notesShown: mark(read) } : read;
+}
 /** Issue 310: a Delegate decides with the owner's key; a person saw nothing. */
 const shownToPerson = (input: { approverKind: string }, shown: number[] | null | undefined) =>
   input.approverKind === 'human' ? shown : null;
@@ -3592,7 +3611,7 @@ export async function handleApprovalsRequest(
       if (request.method !== 'POST') {
         throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval');
       }
-      const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+      const { answersShown, notesShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
       const id = request.id!;
       const out = await serialized(() =>
         decidedWith(
@@ -3600,7 +3619,14 @@ export async function handleApprovalsRequest(
           id,
           { by: credentialOf(who), shown: shownToPerson(input, answersShown) },
           input.decision === 'approve',
-          () => decideApproval(fyo, id, input, token, credentialOf(who))
+          async () => {
+            if (input.decision === 'approve')
+              await assertNotesShown(fyo, id, {
+                mark: notesShown,
+                page: fromPage(request, input),
+              });
+            return decideApproval(fyo, id, input, token, credentialOf(who));
+          }
         )
       );
       return {
@@ -3661,40 +3687,7 @@ export async function handleApprovalsRequest(
           success: true,
           ...answer<ApprovalDetailAnswer>({
             approval: await serialized(async () => ({
-              ...(await describeApproval(fyo, record)),
-              // #96: a claim's lines without a receipt; outside what is signed.
-              claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
-              // Task pr1: each rate in its tax rows; outside what is signed.
-              ...(await withTaxRates(fyo, record)),
-              ...withForeignLines(fyo, record),
-              // Issue 378: its rate beside the books'; display only.
-              ...(await withRateCheck(fyo, record)),
-              // Issues 201, 197: what it does to loyalty points, likewise.
-              ...(await withLoyaltyPoints(fyo, record)),
-              ...(await withCostsNothing(fyo, record)),
-              // Issue 326: a bill entered earlier and dated later; not signed.
-              ...(await withBeforeItsBill(fyo, record)),
-              // Issue 281: the later documents a cancel leaves at their cost.
-              ...(await withKeepsCost(fyo, record)),
-              // Issue 335: its discount can't be entered again.
-              ...(await withDiscountGoes(fyo, record)),
-              // Issue 345: its date is taken once it is cancelled.
-              ...(await withDateGoes(fyo, record)),
-              // Issue 293: bills it pays in cash; live, not signed.
-              ...(await withCashCost(fyo, record)),
-              // Issues 245, 250: display only.
-              ...(await withWriteOffOnto(fyo, record)),
-              ...(await withDepreciationLeftOut(fyo, record)),
-              // Issue 221: why a purchase invoice posts to stock and 632.
-              ...(await withReceiptDiscount(fyo, record)),
-              // Issue 256: a tax Pacioli chose, from the recorded call.
-              ...(await withTaxChosen(fyo, record)),
-              // Issue 237: open control findings, outside what is signed:
-              // one appearing after the request never makes it stale.
-              ...(await withControlFindings(fyo, record)),
-              // Task fa3 (#246): depreciation booked twice; live, not
-              // signed, never stale, never a refusal.
-              ...(await approvalFixedAssetWarnings(fyo, record)),
+              ...(await marked(record, approvalRead(fyo, record), approvalMark)),
               // Issue 310: what people answered; never part of what is signed.
               ...(await withAnswersBeside(fyo, [record], who)),
             })),
@@ -4711,14 +4704,21 @@ async function handleBatch(
     if (request.method !== 'POST') {
       throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
     }
-    const { answersShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+    const { answersShown, notesShown, ...input } = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
     const out = await serialized(() =>
       decidedWith(
         fyo,
         id,
         { by: credential, shown: shownToPerson(input, answersShown) },
         input.decision === 'approve',
-        () => decideBatch(fyo, id, input, token, credential)
+        async () => {
+          if (input.decision === 'approve')
+            await assertNotesShown(fyo, id, {
+              mark: notesShown,
+              page: fromPage(request, input),
+            });
+          return decideBatch(fyo, id, input, token, credential);
+        }
       )
     );
     return {
@@ -4749,20 +4749,14 @@ async function handleBatch(
       success: true,
       ...answer<BatchDetailAnswer>({
       batch: await serialized(async () => ({
-        ...(await withImportSources(
-          fyo,
-          await describeBatch(fyo, batch, {
-            items: snapshots || flag(request.query?.items),
+        // The mark is of its page's read, the only one with all the notes.
+        ...(await marked(
+          snapshots ? batch : null,
+          batchRead(fyo, batch, {
+            items: flag(request.query?.items),
             snapshots,
-            costsNothing: snapshots,
-            checkCurrent: batch.status === 'pending',
-            // agent-dev's 8220d3d2 review (lead r42): an approved batch is
-            // where Post would stop at a disabled account; name it first.
-            checkDisabled:
-              batch.status === 'pending' || batch.status === 'approved',
-            // Task fa3 (#246): depreciation booked twice, per item.
-            fixedAssetWarnings: true,
-          })
+          }),
+          batchMark
         )),
         // Issue 310: what people answered about its documents.
         ...(await withAnswersBeside(fyo, await getBatchItems(fyo, batch.id), who)),
@@ -4770,62 +4764,6 @@ async function handleBatch(
       }),
     },
   };
-}
-
-/**
- * #22, lead tools-task r12: each batch item made by import_csv carries
- * `importSource: { mapping, number, importedAt }`, read from its import
- * record (lead r12: not `source`, which sits next to the #36 `sourceHash`).
- * Added to the described batch for the page only: the batch's signed
- * content and hashes are untouched.
- */
-async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
-  const items = (
-    described as { items?: { schemaName: string; name: string }[] }
-  ).items;
-  if (!Array.isArray(items)) return described;
-  for (const item of items)
-    (item as Record<string, unknown>).importSource = await importSourceOf(
-      fyo,
-      item.schemaName,
-      item.name
-    );
-  // #96: a claim document's lines without a receipt (not signed either).
-  for (const item of items)
-    (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
-  // Task pr1: each rate in a shown item's tax rows (not signed either).
-  // Issue 197: the batch is judged in the order it posts, all its items.
-  const { id, status } = described as { id?: string; status?: string };
-  const all = id ? await getBatchItems(fyo, id) : [];
-  const spent = await batchPointsSpentByName(fyo, all, status);
-  // Issue 273: likewise.
-  const back = await batchPointsBackByName(fyo, all, status);
-  // Issue 293: likewise, of all its items, not only the page shown.
-  Object.assign(described as unknown as object, await batchCashCosts(fyo, all, status));
-  // Issues 245, 250: likewise.
-  Object.assign(
-    described as unknown as object,
-    await batchWriteOffsOnto(fyo, all, status),
-    await batchDepreciationsLeftOut(fyo, all, status)
-  );
-  const plannedBefore = returnsPlannedIn(fyo, all);
-  for (const item of items as {
-    schemaName: string;
-    name: string;
-    snapshot?: Record<string, unknown>;
-  }[])
-    if (item.snapshot)
-      Object.assign(
-        item,
-        await withTaxRates(
-          fyo,
-          { ...item, action: 'submit' },
-          () => plannedBefore(item)
-        ),
-        back.has(item.name) ? { pointsBack: back.get(item.name) } : {},
-        spent.has(item.name) ? { pointsSpent: spent.get(item.name) } : {}
-      );
-  return described;
 }
 
 /** core r116: settings.einvoicePreview, only when the query proposes a pair. */
