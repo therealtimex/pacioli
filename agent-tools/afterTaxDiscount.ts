@@ -15,8 +15,13 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { moneyUnits } from 'models/baseModels/Invoice/taxBase';
+import { moneyUnits, unitsMoney } from 'models/baseModels/Invoice/taxBase';
+import {
+  isVietnamCompany,
+  taxRowKey,
+} from 'models/baseModels/Invoice/vietnamInvoice';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+import type { Money } from 'pesa';
 import type { AfterTaxDiscount } from './viewTypes';
 
 const lineHasDiscount = (line: InvoiceItem) =>
@@ -35,6 +40,62 @@ export async function hasNoTaxItShould(invoice: Invoice): Promise<boolean> {
   const spread = await invoice.computeTaxBase('spread');
   const due = await invoice.taxRowsOn(invoice.basesOf(spread));
   return [...due.values()].some((amount) => !amount.isZero());
+}
+
+/**
+ * Whether what `invoice` and the returns before this one have can't be told
+ * apart from its stored figures. Older versions of Frappe Books kept amounts
+ * that aren't whole cents, took an amount off a line once instead of for each
+ * unit, and turned the sign of a second tax row on a return. The core compares
+ * exactly, so it would take such an invoice for one of its own, and give back
+ * another tax than was charged.
+ */
+export async function hasUnclearFigures(invoice: Invoice): Promise<boolean> {
+  if (!invoice.discountAfterTax || invoice.getTotalDiscount().isZero())
+    return false;
+  const decimals = invoice.taxBaseDecimals;
+  const taxesOf = (doc: Invoice) =>
+    (doc.taxes ?? []).map((row) => row.amount ?? invoice.fyo.pesa(0));
+  const isWhole = (doc: Invoice) =>
+    [doc.netTotal, doc.grandTotal, ...taxesOf(doc)].every(
+      (m) => !m || m.eq(unitsMoney(doc.fyo, moneyUnits(m, decimals), decimals))
+    );
+  const returns = await invoice.getSubmittedReturns();
+  if (![invoice, ...returns].every(isWhole)) return true;
+
+  const { way } = await invoice.loadTaxBase();
+  const typed = (invoice.taxes ?? []).some(
+    (row) => row.statedAmount?.isZero() === false
+  );
+  if (!typed) {
+    const perRate = isVietnamCompany(invoice.fyo);
+    const left = await invoice.taxRowsOn(
+      invoice.basesOf(await invoice.computeTaxBase(way))
+    );
+    for (const row of invoice.taxes ?? []) {
+      const key = taxRowKey(perRate, row.account!, row.rate!);
+      const due = left.get(key) ?? invoice.fyo.pesa(0);
+      left.set(key, due.sub(row.amount!));
+    }
+    if ([...left.values()].some((m) => !m.isZero())) return true;
+  }
+  if (way !== 'old') return false;
+
+  // Its tax is on the full price: the total is all of it less the discount.
+  const add = (all: Money[]) =>
+    all.reduce((sum, m) => sum.add(m), invoice.fyo.pesa(0));
+  const fits = (doc: Invoice) =>
+    !!doc.redeemLoyaltyPoints ||
+    add([doc.netTotal!, ...taxesOf(doc)])
+      .abs()
+      .sub(doc.getTotalDiscount().abs())
+      .eq(doc.grandTotal!.abs());
+  const isBack = (doc: Invoice) =>
+    taxesOf(doc).every((m, i) => {
+      const its = taxesOf(invoice)[i];
+      return m.isZero() || !its || m.isNegative() !== its.isNegative();
+    });
+  return !fits(invoice) || !returns.every((doc) => fits(doc) && isBack(doc));
 }
 
 /**

@@ -17,6 +17,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
+import { afterTaxDiscountField } from '../afterTaxDiscount';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -176,13 +177,8 @@ closingTest(
         t.equal(sale.taxes!.length, 0, `${what}: no tax row, as in its file`);
         const no = await back(sale);
         t.equal(no.reason, 'RETURN_UNTAXED_INVOICE', `${what}: ${no.said}`);
-        const { afterTaxDiscount } = await c
-          .call('get_document', {
-            schemaName: sale.schemaName,
-            name: sale.name,
-          })
-          .catch(() => ({ afterTaxDiscount: undefined }));
-        t.notEqual(afterTaxDiscount?.tax, 'full', `${what}: no tax is claimed`);
+        const { afterTaxDiscount } = await afterTaxDiscountField(sale);
+        t.equal(afterTaxDiscount?.tax, 'none', `${what}: no tax is claimed`);
       }
     // No tax row either, and rightly: these are returned.
     for (const [what, its, terms] of [
@@ -206,6 +202,70 @@ closingTest(
       const made = await back(sale);
       t.ok(made.name, `${what}: returned ${String(made.said ?? '')}`);
     }
+  }
+);
+
+closingTest(
+  'amounts that this program can not work out again: refused by name',
+  async (t) => {
+    const c = await returnsCompany('United States');
+    const { fyo } = c;
+    const lines = [{ item: 'One', quantity: 3, rate: 33.33, tax: c.taxes[1] }];
+    const ask = async (sale: Invoice) => {
+      fyo.doc.removeFromCache(sale.schemaName, sale.name!);
+      try {
+        const { name } = await c.call('create_draft_credit_note', {
+          invoiceType: sale.schemaName,
+          invoice: sale.name,
+          date: '2026-12-01',
+          returnReason: 'Returned (synthetic)',
+          lines: [{ item: 'One', quantity: 1 }],
+        });
+        return { name, reason: 'made', said: '' };
+      } catch (e) {
+        const { details, message } = e as Any;
+        return { name: '', reason: details?.reason, said: message as string };
+      }
+    };
+    // What an older program stored, written past this one's own rounding.
+    const store = async (doc: Invoice, tax: number, more: number) => {
+      const row = doc.taxes![0];
+      const its = row.amount!.add(tax);
+      await fyo.db.update('TaxSummary', { name: row.name!, amount: its });
+      const grandTotal = doc.grandTotal!.add(tax).add(more);
+      await fyo.db.update(doc.schemaName, { name: doc.name!, grandTotal });
+      fyo.doc.removeFromCache(doc.schemaName, doc.name!);
+    };
+    for (const purchase of [false, true])
+      for (const [what, tax, more, refused] of [
+        ['as it was posted', 0, 0, false],
+        ['a tax that is not whole cents', 0.0025, 0, true],
+        ['a total that is not whole cents', 0, 0.0025, true],
+        ['a tax that is neither way', 0.4, 0, true],
+      ] as [string, number, number, boolean][]) {
+        const terms = { percent: 10, purchase, afterTax: true };
+        const label = `${purchase ? 'bill' : 'sale'}, ${what}`;
+        const sale = await c.post(lines, terms);
+        await store(sale, tax, more);
+        const now = await ask(sale);
+        const reason = refused ? 'RETURN_UNCLEAR_INVOICE' : 'made';
+        t.equal(now.reason, reason, `${label}: ${now.said}`);
+        if (refused) t.ok(now.said.includes(sale.name!), `${label}: named`);
+
+        // The same on a return before it.
+        const other = await c.post(lines, terms);
+        const first = await ask(other);
+        const note = await fyo.doc.getDoc(other.schemaName, first.name);
+        await note.submit();
+        await store(note as Invoice, tax === 0.4 ? 0 : tax, more);
+        const next = await ask(other);
+        const same = refused && tax !== 0.4 ? reason : 'made';
+        t.equal(next.reason, same, `${label}, on a return: ${next.said}`);
+      }
+    // Without a discount nothing is asked: its tax is the same both ways.
+    const plain = await c.post(lines, { afterTax: true });
+    await store(plain, 0.0025, 0);
+    t.equal((await ask(plain)).reason, 'made', 'no discount: as before');
   }
 );
 
