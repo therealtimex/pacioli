@@ -71,12 +71,14 @@ export async function linkedSchedulesNote(
   const sourceNets = await netsOf(fyo, JE, sources);
   for (const [account, net] of sourceNets)
     if (!inAdvance.has(account)) moved.set(account, side(net));
+  const dates = await daysOf(fyo, sources);
   const others = [...linked, ...(await linkedTo(fyo, JE, sources))].filter(
     (name) => !sources.includes(name)
   );
-  others.push(...(await unlinkedSince(fyo, [...inAdvance], sources)));
+  others.push(
+    ...(await unlinkedSince(fyo, [...inAdvance], [...dates.values()]))
+  );
   if (await takesOff(fyo, others, inAdvance, isSale)) return null;
-  const dates = await daysOf(fyo, sources);
 
   const billed = await netsOf(fyo, type, [invoice]);
   const given = await netsOf(fyo, type, returns);
@@ -218,7 +220,11 @@ async function takesOff(
 }
 
 /** Posted entries on these accounts that name nothing, since the first source. */
-async function unlinkedSince(fyo: Fyo, accounts: string[], sources: string[]) {
+async function unlinkedSince(
+  fyo: Fyo,
+  accounts: string[],
+  from: { day: string; entered: number }[]
+) {
   const names = [
     ...new Set(
       (
@@ -234,7 +240,6 @@ async function unlinkedSince(fyo: Fyo, accounts: string[], sources: string[]) {
     ),
   ];
   const when = await daysOf(fyo, names);
-  const from = sources.map((name) => when.get(name)!);
   const day = from.map((s) => s.day).sort()[0];
   const entered = Math.min(...from.map((s) => s.entered));
   const linked = new Set(
