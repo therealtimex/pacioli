@@ -392,14 +392,14 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
   if (await hasNoTaxItShould(invoice as Invoice))
     throw fieldError(
       'invoice',
-      `${invoice.name!} has no tax though its lines have a rate (Frappe Books made such invoices from June 2025 when the discount was after tax). A return would give back tax that was never charged. Ask the accountant how to record what is given back`,
+      `${invoice.name!} has no tax though its lines have a rate. Later versions of Frappe Books made such invoices when the discount was after tax. A return would give back tax that was never charged. Ask your accountant how much to give back and how to record it, and whether tax was due on the invoice itself`,
       'BUSINESS_RULE_VIOLATION',
       { reason: 'RETURN_UNTAXED_INVOICE' }
     );
   if (await hasUnclearFigures(invoice as Invoice))
     throw fieldError(
       'invoice',
-      `the amounts on ${invoice.name!}, or on a return of it, can't be worked out again exactly as they were posted, so a return made now could give back a wrong amount. Invoices and returns from Frappe Books can be like that. Don't give anything back yet: ask your accountant how to record it`,
+      `the amounts on ${invoice.name!}, or on a return of it, can't be worked out again exactly as they were posted, so a return made now could give back a wrong amount. Invoices and returns from Frappe Books can be like that. Don't give anything back yet: ask your accountant how much to give back and how to record it. Until then, don't return it at the till either`,
       'BUSINESS_RULE_VIOLATION',
       { reason: 'RETURN_UNCLEAR_INVOICE' }
     );
