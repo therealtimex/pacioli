@@ -2,6 +2,7 @@
   "name": "PurchaseInvoiceItem",
   "label": "Purchase Invoice Item",
   "extends": "InvoiceItem",
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "orderItem",

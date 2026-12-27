@@ -3,6 +3,7 @@
   "label": "Pricing Rule Detail",
   "isSingle": false,
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "label": "Pricing Rule",

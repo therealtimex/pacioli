@@ -75,6 +75,16 @@ export function recordInTests(db: DatabaseCore, when: 'opened' | 'closing') {
 /** So that no two have one name. */
 let links = 0;
 
+function withoutIndex(table: string | null, error: unknown): void {
+  // eslint-disable-next-line no-console
+  console.error(
+    `[pacioli] ${
+      table ? `an index of ${table}` : 'the indexes that are missing'
+    } could not be made. The books open without, only slower, and the next start tries again:`,
+    error
+  );
+}
+
 function recordOf(connection: Database): LedgerRecord | null {
   try {
     const record = LedgerRecord.of(connection);
@@ -360,7 +370,19 @@ export default class DatabaseCore extends DatabaseBase {
       return;
     }
 
-    await config.pre?.();
+    const onlyIndexes = !(
+      create.length ||
+      alter.length ||
+      singlesConfig.update.length ||
+      singlesConfig.updateNonExtant.length
+    );
+    try {
+      await config.pre?.();
+    } catch (error) {
+      // No room for the backup, say: then the file stays as it is.
+      if (!onlyIndexes) throw error;
+      return withoutIndex(null, error);
+    }
     for (const schemaName of create) {
       await this.#createTable(schemaName);
     }
@@ -378,6 +400,13 @@ export default class DatabaseCore extends DatabaseBase {
       this.#initializeSingles(singlesConfig)
     );
     await config.post?.();
+  }
+
+  /** Whether an index finds a document's lines, or a party's rows. */
+  #hasRowIndex(schemaName: string): boolean {
+    return !!this.schemaMap[schemaName]?.indexes?.some(
+      ([column]) => column === 'parent' || column === 'party'
+    );
   }
 
   #getIndexes() {
@@ -406,14 +435,22 @@ export default class DatabaseCore extends DatabaseBase {
     );
   }
 
+  /**
+   * An index only saves time: where one can't be made (a damaged page, a full
+   * disk) the books open without it, and the next start tries again.
+   */
   async #createIndexes() {
     for (const { table, columns, name } of this.#getIndexes())
-      await this.knex!.raw(
-        `CREATE INDEX IF NOT EXISTS ?? ON ?? (${columns
-          .map(() => '??')
-          .join(', ')})`,
-        [name, table, ...columns]
-      );
+      try {
+        await this.knex!.raw(
+          `CREATE INDEX IF NOT EXISTS ?? ON ?? (${columns
+            .map(() => '??')
+            .join(', ')})`,
+          [name, table, ...columns]
+        );
+      } catch (error) {
+        withoutIndex(table, error);
+      }
   }
 
   async #getCreateAlterList() {
@@ -780,6 +817,12 @@ export default class DatabaseCore extends DatabaseBase {
     if (typeof orderBy === 'string') {
       builder.orderBy(orderBy, order);
     }
+
+    // As they were read before there was an index: ties, and lines of which
+    // no order is asked, in the order they were written. By name, the key
+    // gives the order.
+    if (!groupBy && !('name' in filters) && this.#hasRowIndex(schemaName))
+      builder.orderBy('rowid', 'asc');
 
     if (Array.isArray(groupBy)) {
       builder.groupBy(...groupBy);

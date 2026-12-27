@@ -2,6 +2,7 @@
   "name": "AppliedCouponCodes",
   "label": "Applied Coupon Codes",
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "coupons",

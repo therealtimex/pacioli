@@ -3,6 +3,7 @@
   "label": "Payment For",
   "isSingle": false,
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "referenceType",

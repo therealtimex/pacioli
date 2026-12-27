@@ -2,6 +2,7 @@
   "name": "JournalEntryAccount",
   "label": "Journal Entry Account",
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "account",

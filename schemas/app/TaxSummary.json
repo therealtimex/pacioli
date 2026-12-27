@@ -2,6 +2,7 @@
   "name": "TaxSummary",
   "label": "Tax Summary",
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "account",

@@ -3,6 +3,7 @@
   "label": "Stock Movement Item",
   "naming": "random",
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "item",
