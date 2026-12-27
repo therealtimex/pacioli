@@ -68,6 +68,12 @@ import {
   vatPercentAfterCut,
 } from './householdVatCut';
 import {
+  CutReturn,
+  cutReturns,
+  returnKey,
+  SaleYear,
+} from './householdCutReturns';
+import {
   LEFTOVER_HOUSEHOLD_WORDS,
   leftoversInReport,
 } from './leftoverDiscounts';
@@ -572,11 +578,79 @@ export type HouseholdTaxNote =
   | 'vatCutDropped'
   | 'vatCutPartDates'
   | 'vatCutOtherKind'
+  // Issue 188: goods back after the period of their sale.
+  | 'cutReturned'
+  | 'cutReturnMayBeLow'
+  | 'cutReturnNoSale'
+  | 'cutReturn2025'
+  | 'returnOfYearWithoutVat'
+  | 'returnsKeepUnder'
   | 'mealsExempt'
   // Issue 388.
   | 'leftoverDiscounts'
   | 'pitOnIncome'
   | 'notSubject';
+
+type CutBase = Omit<
+  Parameters<typeof vatCutFigures>[1],
+  'fromDate' | 'over' | 'overBefore'
+>;
+
+/** Issue 188: a year's entered amounts that fit the books, over or not. */
+const fittingLines = (fyo: Fyo, base: CutBase) =>
+  vatCutFigures(fyo, {
+    ...base,
+    fromDate: `${base.year}-01-01`,
+    over: true,
+    overBefore: false,
+  }).lines;
+
+/** A year before, for goods of it that come back; null: not in the table. */
+async function saleYear(
+  fyo: Fyo,
+  year: number,
+  threshold: Money,
+  decimals: number
+): Promise<SaleYear | null> {
+  const [from, to] = [`${year}-01-01`, `${year}-12-31`];
+  if (!inTaxTable(from, to)) return null;
+  const vouchers = await revenueVouchers(fyo, from, to);
+  const shares = await businessLineShares(fyo, vouchers);
+  const groupOf = new Map(
+    ((await householdTaxSetupFor(fyo, year))?.lines ?? []).map((l) => [
+      l.businessLine,
+      l.sectorGroup,
+    ])
+  );
+  const sum = (of: { net: Money }[]) =>
+    of.reduce((n, v) => n.add(v.net), fyo.pesa(0));
+  const kind = vatCutKindFor(
+    sum(await revenueVouchers(fyo, `${year - 1}-01-01`, `${year - 1}-12-31`))
+  );
+  return {
+    over: sum(vouchers).gt(threshold),
+    kind,
+    lines:
+      from > HOUSEHOLD_VAT_CUT.through
+        ? []
+        : fittingLines(fyo, {
+            rows: await vatCutRows(fyo, year),
+            kind,
+            year,
+            toDate: to,
+            today: to,
+            parts: vouchers.flatMap((v) =>
+              (shares.get(v) ?? []).map((x) => ({
+                date: v.date,
+                group: groupOf.get(x.line) ?? null,
+                net: x.net,
+              }))
+            ),
+            decimals,
+          }),
+    groupOf,
+  };
+}
 
 /**
  * The household's VAT and PIT for fromDate..toDate (both in the table's
@@ -634,22 +708,25 @@ export async function householdTax(
     line: string;
     group: HouseholdSectorGroup | null;
     net: Money;
+    /** Its voucher (householdCutReturns.ts). */
+    key: string;
   }[] = [];
   for (const v of vouchers)
     for (const s of shares.get(v) ?? [])
       parts.push({
+        key: returnKey(v),
         date: v.date,
         line: s.line,
         group: groupOf.get(s.line) ?? null,
         net: s.net,
       });
 
-  const cut = (through: string | null) => {
+  const cut = (through: string | null, of = parts) => {
     const byGroup = new Map<HouseholdSectorGroup, Money>();
     const byLine = new Map<string, Money>();
     let total = zero;
     if (through)
-      for (const p of parts) {
+      for (const p of of) {
         if (p.date > through) continue;
         total = total.add(p.net);
         if (p.group)
@@ -711,20 +788,61 @@ export async function householdTax(
 
   // Task vn12 (#188): the temporary cut, for the revenue the owner entered.
   const cutYear = fromDate <= HOUSEHOLD_VAT_CUT.through;
+  const cutRows = cutYear
+    ? await vatCutRows(fyo, year)
+    : new Map<string, never>();
+  const cutBase = {
+    rows: cutRows,
+    kind: vatCutKindFor(lastYear),
+    year,
+    toDate,
+    today: today ?? (await companyToday(fyo)),
+    parts,
+    decimals,
+  };
   const vatCut: VatCutFigures | null = cutYear
     ? vatCutFigures(fyo, {
-        rows: await vatCutRows(fyo, year),
-        kind: vatCutKindFor(lastYear),
-        year,
+        ...cutBase,
         fromDate,
-        toDate,
-        today: today ?? (await companyToday(fyo)),
         over: A.over,
         overBefore: B.over,
-        parts,
-        decimals,
       })
     : null;
+
+  // Issue 188: goods that came back after the period of their sale.
+  const back = await cutReturns(fyo, {
+    year,
+    vouchers,
+    shares,
+    groupOf,
+    rows: cutRows,
+    decimals,
+    percentOf: (g) => sectorGroupRow(g).vatPercent,
+    soldIn: (y) =>
+      y === year
+        ? Promise.resolve({
+            over: A.over,
+            kind: cutBase.kind,
+            lines: cutYear ? fittingLines(fyo, cutBase) : [],
+            groupOf,
+          })
+        : saleYear(fyo, y, threshold, decimals),
+  });
+  // It follows the VAT, as the cut does: nothing while the year is at 1
+  // billion or less, and the period that passes it takes the earlier ones.
+  const counts = (r: { date: string }) => r.date >= fromDate || !B.over;
+  const addedOf = (g?: HouseholdSectorGroup) => {
+    const upTo = (day: string | null) =>
+      back.added.reduce(
+        (n, r) =>
+          day && r.date <= day && (!g || r.group === g) ? n.add(r.amount) : n,
+        zero
+      );
+    return (A.over ? upTo(toDate) : zero).sub(
+      B.over ? upTo(dayBefore(fromDate)) : zero
+    );
+  };
+  const addedBack = addedOf();
 
   const groups = HOUSEHOLD_SECTOR_GROUPS.filter(
     (g) => end.byGroup.has(g) || before.byGroup.has(g)
@@ -737,7 +855,8 @@ export async function householdTax(
     const vatB = B.vat.get(g) ?? zero;
     const vatFull = vatA === null || vatA === undefined ? null : vatA.sub(vatB);
     const cutHere = vatCut?.byGroup.get(g) ?? zero;
-    const vat = vatFull === null ? null : vatFull.sub(cutHere);
+    const added = addedOf(g);
+    const vat = vatFull === null ? null : vatFull.sub(cutHere).add(added);
     const pit = (pitA.get(g) ?? zero).sub(pitB.get(g) ?? zero);
     return {
       group: g,
@@ -761,6 +880,9 @@ export async function householdTax(
       vat: vat === null ? null : money(vat),
       ...(vatFull !== null && !cutHere.isZero()
         ? { vatFull: money(vatFull), vatCut: money(cutHere) }
+        : {}),
+      ...(vatFull !== null && !added.isZero()
+        ? { vatFull: money(vatFull), vatCutBack: money(added) }
         : {}),
       pit: money(pit),
     };
@@ -962,11 +1084,19 @@ export async function householdTax(
     });
   // Task vn12 (#188): the figure is at the full rate; no cut after 2026.
   // Once the owner entered some, what that took off instead.
-  const fullVat = vatCut ? vatTotal.add(vatCut.total) : vatTotal;
+  const fullVat = vatTotal.add(vatCut?.total ?? zero).sub(addedBack);
   if (vatCut && !vatCut.total.isZero())
     note(vatCut.total.isNegative() ? 'vatCutEnteredBack' : 'vatCutEntered', {
       amount: amountText(vatCut.total.abs()),
       full: amountText(fullVat.abs()),
+      // Both given back or both owed: then it is added to what is said.
+      plusBack:
+        !addedBack.isZero() &&
+        addedBack.isNegative() === vatCut.total.isNegative()
+          ? fillReturnWords(HOUSEHOLD_TAX_WORDS.plusBack, {
+              back: amountText(addedBack.abs()),
+            })
+          : '',
     });
   if (vatCut?.dropped.length) {
     const sum = vatCut.dropped.reduce((a, l) => a.add(fyo.pesa(l.cut)), zero);
@@ -1000,6 +1130,95 @@ export async function householdTax(
         vatCut.kind === 'month' ? 'vatCutByMonth' : 'vatCutByQuarter'
       ],
     });
+  // Issue 188: what came back later than the period of its sale.
+  const names = (rows: { name: string }[]) =>
+    [...new Set(rows.map((r) => r.name))].join(', ');
+  const sum = (rows: CutReturn[]) =>
+    rows.reduce((n, r) => n.add(r.amount), zero);
+  if (A.over) {
+    const added = back.added.filter(counts);
+    if (added.length)
+      note('cutReturned', {
+        documents: names(added),
+        amount: amountText(sum(added)),
+      });
+    const low = back.mayBeLow.filter(counts);
+    if (low.length)
+      note('cutReturnMayBeLow', {
+        documents: names(low),
+        amount: amountText(sum(low)),
+      });
+    const unsaid = back.noSale.filter(counts);
+    if (unsaid.length) note('cutReturnNoSale', { documents: names(unsaid) });
+    const of2025 = back.sold2025.filter(counts);
+    if (of2025.length) note('cutReturn2025', { documents: names(of2025) });
+  }
+  // The year without the returns of some of its credit notes.
+  const without = (gone: (key: string) => boolean) => {
+    const rest = parts.filter((p) => !gone(p.key));
+    const at = (day: string | null) => {
+      const c = cut(day, rest);
+      const t = taxAt(c.byGroup, c.total, threshold, chosen, decimals);
+      let vat = zero;
+      for (const v of t.vat.values()) if (v) vat = vat.add(v);
+      return {
+        total: c.total,
+        over: t.over,
+        vat,
+        pit: sumOf(pitOnRevenue ? t.pit : provisional(t, c.byGroup)),
+      };
+    };
+    return {
+      end: at(toDate),
+      before: at(fromDate > yearStart ? dayBefore(fromDate) : null),
+    };
+  };
+  const pitPart = (key: 'andPit' | 'andPitDue', pit: Money) =>
+    pit.isPositive()
+      ? fillReturnWords(HOUSEHOLD_TAX_WORDS[key], { pit: amountText(pit) })
+      : '';
+  if (A.over)
+    for (const from of [...back.notOver].sort()) {
+      const theirs = (key: string) => back.earlier.get(key) === from;
+      const docs = vouchers.filter((v) => theirs(returnKey(v)) && counts(v));
+      if (!docs.length) continue;
+      const w = without(theirs);
+      const vat = w.end.vat
+        .sub(w.before.vat)
+        .sub(fullVat)
+        .sub(
+          sum(
+            back.added.filter(
+              (r) =>
+                counts(r) &&
+                theirs(returnKey({ date: r.date, referenceName: r.name }))
+            )
+          )
+        );
+      const pit = w.end.pit.sub(w.before.pit).sub(pitTotal);
+      if (vat.isPositive() || pit.isPositive())
+        note('returnOfYearWithoutVat', {
+          year: String(from),
+          documents: names(docs.map((v) => ({ name: v.referenceName }))),
+          vat: amountText(vat),
+          andPit: pitPart('andPit', pit),
+        });
+    }
+  else if (back.earlier.size) {
+    // They alone keep the year at 1 billion or less.
+    const { end: w } = without((key) => back.earlier.has(key));
+    if (w.over)
+      note('returnsKeepUnder', {
+        documents: names(
+          vouchers
+            .filter((v) => back.earlier.has(returnKey(v)))
+            .map((v) => ({ name: v.referenceName }))
+        ),
+        revenue: amountText(w.total),
+        vat: amountText(w.vat),
+        andPit: pitPart('andPitDue', w.pit),
+      });
+  }
   if (vatCut && vatCut.total.isZero() && !vatTotal.isZero())
     notes.push({
       key: 'vatCut',
@@ -1125,6 +1344,18 @@ export async function householdTax(
       partDates: vatCut.partDates,
       otherKind: vatCut.otherKind,
     },
+    /**
+     * Issue 188: goods sold with the cut that came back in a later period:
+     * only the reduced VAT comes off, `amount` less than at the full rate.
+     * null: none here.
+     */
+    cutReturned: addedBack.isZero()
+      ? null
+      : {
+          full: money(fullVat),
+          amount: money(addedBack),
+          net: money(vatTotal),
+        },
     totals: {
       /** After the cut the owner entered, if any. */
       vat: money(vatTotal),

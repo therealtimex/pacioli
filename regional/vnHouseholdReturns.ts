@@ -452,6 +452,14 @@ export type HouseholdReturnNote =
   | 'vatCutPartDates'
   | 'vatCutOtherKind'
   | 'vatCutColumn'
+  // Issue 188: goods back after the period of their sale.
+  | 'cutReturned'
+  | 'cutReturnMayBeLow'
+  | 'cutReturnNoSale'
+  | 'cutReturn2025'
+  | 'returnOfYearWithoutVat'
+  | 'returnsKeepUnder'
+  | 'cutReturnedColumn'
   | 'mealsExempt'
   | 'taxCodeMissing'
   | 'monthly'
@@ -560,6 +568,13 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
   vatCutPartDates: HOUSEHOLD_TAX_WORDS.vatCutPartDates,
   vatCutOtherKind: HOUSEHOLD_TAX_WORDS.vatCutOtherKind,
   vatCutColumn: HOUSEHOLD_TAX_WORDS.vatCutColumn,
+  cutReturned: HOUSEHOLD_TAX_WORDS.cutReturned,
+  cutReturnMayBeLow: HOUSEHOLD_TAX_WORDS.cutReturnMayBeLow,
+  cutReturnNoSale: HOUSEHOLD_TAX_WORDS.cutReturnNoSale,
+  cutReturn2025: HOUSEHOLD_TAX_WORDS.cutReturn2025,
+  returnOfYearWithoutVat: HOUSEHOLD_TAX_WORDS.returnOfYearWithoutVat,
+  returnsKeepUnder: HOUSEHOLD_TAX_WORDS.returnsKeepUnder,
+  cutReturnedColumn: HOUSEHOLD_TAX_WORDS.cutReturnedColumn,
   mealsExempt: HOUSEHOLD_TAX_WORDS.mealsExempt,
   taxCodeMissing: {
     en: 'The tax code isn’t set: add it in Settings → Company.',

@@ -570,6 +570,10 @@ export interface AccountingBookDefinition {
       vatCutOff: Label;
       /** The rest of it stays at the full rate. */
       vatCutRest: Label;
+      /** Issue 188: goods sold with the cut that came back later. */
+      vatCutReturned: Label;
+      /** The VAT before that, in a year without the cut. */
+      vatFullRate: Label;
       /** PIT under the taxableIncome status: S2c-HKD's. */
       pitOnIncome: Label;
       /** Added to a payable total when some revenue has no figure. */

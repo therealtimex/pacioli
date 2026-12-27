@@ -5852,6 +5852,8 @@ export default language({
     'householdTax.cut.change': 'Change revenue invoiced with the VAT cut',
     'householdTax.cut.rowOff': 'VAT cut (Decree 174/2025)',
     'householdTax.cut.rowNet': 'VAT after the cut',
+    'householdTax.cut.rowStays': 'Added back: the VAT cut on goods that came back',
+    'householdTax.cut.rowLeft': 'VAT with that added',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Cooperative tax on revenue',
     'nav.about.cooperativeRevenueTax': 'Preview CIT on taxable revenue for a cooperative.',
@@ -15131,6 +15133,9 @@ export default language({
     'books.row.payableVatFull': 'Before the cut: VAT at the full rate',
     'books.row.payableVatCutOff': 'The VAT cut taken off, for the revenue the owner entered as invoiced with it (Decree 174/2025)',
     'books.row.payableVatCutRest': 'Some revenue is at the full rate: nothing is entered for it, the amount no longer fits the books, or this book’s dates cover only part of the period entered',
+    'books.row.payableVatFullRate': 'VAT at the full rate',
+    'books.row.payableVatCutReturned': 'Included: VAT that doesn’t come off again, because goods sold in 2026 with the cut came back (Decree 174/2025)',
+    'books.row.groupVatCutReturned': 'Included: VAT that doesn’t come off again',
     'books.row.groupPit': 'Personal income tax',
     'books.row.taxWorkedOut': 'Tax worked out from the revenue above',
     'books.row.groupCit': 'Corporate income tax',

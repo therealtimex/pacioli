@@ -6174,6 +6174,8 @@ export default language({
     'householdTax.cut.change': 'Zmień przychód z obniżką VAT',
     'householdTax.cut.rowOff': 'Obniżka VAT (dekret 174/2025)',
     'householdTax.cut.rowNet': 'VAT po obniżce',
+    'householdTax.cut.rowStays': 'Doliczone: obniżka VAT od towarów, które wróciły',
+    'householdTax.cut.rowLeft': 'VAT po doliczeniu',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Podatek spółdzielni od przychodu',
     'nav.about.cooperativeRevenueTax': 'Podgląd CIT od opodatkowanego przychodu spółdzielni.',
@@ -15804,6 +15806,9 @@ export default language({
     'books.row.payableVatFull': 'Przed obniżką: VAT według pełnej stawki',
     'books.row.payableVatCutOff': 'Odjęta obniżka VAT, od przychodu wpisanego przez właściciela jako zafakturowany z nią (dekret 174/2025)',
     'books.row.payableVatCutRest': 'Część przychodu jest według pełnej stawki: nic dla niej nie wpisano, kwota nie pasuje już do ksiąg albo daty tej księgi obejmują tylko część wpisanego okresu',
+    'books.row.payableVatFullRate': 'VAT według pełnej stawki',
+    'books.row.payableVatCutReturned': 'Zawiera VAT, którego się nie odejmuje, bo wróciły towary sprzedane w 2026 z obniżką (dekret 174/2025)',
+    'books.row.groupVatCutReturned': 'Zawiera VAT, którego się nie odejmuje',
     'books.row.groupPit': 'Podatek dochodowy od osób fizycznych',
     'books.row.taxWorkedOut': 'Podatek policzony od przychodu powyżej',
     'books.row.groupCit': 'CIT',

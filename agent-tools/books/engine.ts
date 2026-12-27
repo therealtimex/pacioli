@@ -134,6 +134,9 @@ export type BookRowKind =
   | 'payableVatFull'
   | 'payableVatCutOff'
   | 'payableVatCutRest'
+  | 'groupVatCutReturned'
+  | 'payableVatCutReturned'
+  | 'payableVatFullRate'
   | 'payablePit'
   // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
@@ -1831,6 +1834,16 @@ async function revenueBook(
                     money(fyo.pesa(sector.vatCut))
                   ),
                 ]
+              : []),
+            // Issue 188: goods sold with the cut that came back later.
+            ...(sector?.vatCutBack
+              ? [
+                  fixed(
+                    'groupVatCutReturned',
+                    hh.vatCutReturned,
+                    money(fyo.pesa(sector.vatCutBack))
+                  ),
+                ]
               : [])
           );
         if (g.pit && hh.taxes === 'vatAndPit')
@@ -1969,6 +1982,24 @@ async function revenueBook(
                   vatTotal.isNegative()
                     ? fixed('payableVatCutBack', hh.vatCutBack, '')
                     : fixed('payableVatCut', hh.vatCut, ''),
+                ]
+              : []),
+            ...(tax.cutReturned
+              ? [
+                  ...(tax.vatCut && Number(tax.vatCut.cut) !== 0
+                    ? []
+                    : [
+                        fixed(
+                          'payableVatFullRate',
+                          hh.vatFullRate,
+                          money(fyo.pesa(tax.cutReturned.full))
+                        ),
+                      ]),
+                  fixed(
+                    'payableVatCutReturned',
+                    hh.vatCutReturned,
+                    money(fyo.pesa(tax.cutReturned.amount))
+                  ),
                 ]
               : []),
             ...(g.payablePit && hh.taxes === 'vatAndPit'

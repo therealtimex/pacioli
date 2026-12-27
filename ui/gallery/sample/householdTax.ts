@@ -1227,6 +1227,46 @@ export const TAX_CARD_VAT_CUT: HouseholdTaxCard = {
   vatCut: VAT_CUT_ENTRY_SAVED,
 };
 
+/** issue 188: goods sold in 2026 with the cut came back in 2027. */
+export const TAX_CARD_CUT_RETURNED: HouseholdTaxCard = {
+  ...TAX_CARD_2027,
+  tax: {
+    ...own,
+    fromDate: '2027-01-01',
+    toDate: '2027-02-10',
+    year: 2027,
+    quarter: '2027-Q1',
+    vatSpan: { from: '2027-01-01', to: '2027-02-10' },
+    groups: own.groups.map((g) =>
+      g.group === 'goods'
+        ? {
+            ...g,
+            vat: '700000.00',
+            vatFull: '500000.00',
+            vatCutBack: '200000.00',
+          }
+        : g
+    ),
+    totals: { ...own.totals, vat: '1150000.00' },
+    cutReturned: {
+      full: '950000.00',
+      amount: '200000.00',
+      net: '1150000.00',
+    },
+    notes: [
+      ...notesWithoutCut,
+      {
+        key: 'cutReturned' as const,
+        words: {
+          en: 'Goods sold in 2026 came back: SINV-1042. You entered revenue with the temporary VAT cut for the period of their sale, so Pacioli takes off only the reduced VAT, 200,000 less than at the full rate. If their invoices didn’t have the cut, 200,000 of this VAT may not be owed. We found no text that says this for a household business: ask your accountant before you file.',
+          vi: 'Có hàng bán năm 2026 bị trả lại: SINV-1042. Bạn đã nhập doanh thu được giảm thuế GTGT cho kỳ bán các hàng này, nên Pacioli chỉ trừ số thuế theo tỷ lệ đã giảm, ít hơn 200.000 so với tỷ lệ đầy đủ. Nếu hóa đơn bán các hàng này không được giảm thuế thì 200.000 trong số thuế GTGT này có thể không phải nộp. Chúng tôi chưa tìm thấy văn bản nào quy định rõ cho hộ kinh doanh: hãy hỏi kế toán trước khi nộp tờ khai.',
+          pl: 'Wróciły towary sprzedane w 2026: SINV-1042. Dla okresu ich sprzedaży wpisano przychód z czasową obniżką VAT, więc Pacioli odejmuje tylko obniżony VAT, o 200 000 mniej niż przy pełnej stawce. Jeśli ich faktury nie miały obniżki, 200 000 tego VAT może nie być należne. Nie znaleźliśmy przepisu, który mówi to o działalności gospodarstwa: zapytaj księgowego przed złożeniem.',
+        },
+      },
+    ],
+  },
+};
+
 /** issue 188: the books now hold less than was entered: the full rate. */
 /** Issue 388: the server's words (agent-tools/leftoverDiscounts.ts), copied. */
 export const LEFTOVER_SALES = {

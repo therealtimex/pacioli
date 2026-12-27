@@ -5724,6 +5724,8 @@ export default language({
     'householdTax.cut.change': 'Sửa doanh thu có giảm thuế GTGT',
     'householdTax.cut.rowOff': 'Giảm thuế GTGT (Nghị định 174/2025)',
     'householdTax.cut.rowNet': 'Thuế GTGT sau khi giảm',
+    'householdTax.cut.rowStays': 'Cộng lại: phần thuế GTGT đã giảm của hàng bị trả lại',
+    'householdTax.cut.rowLeft': 'Thuế GTGT sau khi cộng lại',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Thuế TNDN theo doanh thu của hợp tác xã',
     'nav.about.cooperativeRevenueTax': 'Xem trước thuế TNDN theo doanh thu chịu thuế của hợp tác xã.',
@@ -14849,6 +14851,9 @@ export default language({
     'books.row.payableVatFull': 'Trước khi giảm: thuế GTGT theo tỷ lệ đầy đủ',
     'books.row.payableVatCutOff': 'Đã trừ phần giảm thuế GTGT theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm (Nghị định 174/2025)',
     'books.row.payableVatCutRest': 'Một phần doanh thu tính theo tỷ lệ đầy đủ: chưa nhập số, số đã nhập không còn khớp với sổ, hoặc các ngày của sổ này chỉ là một phần của kỳ đã nhập',
+    'books.row.payableVatFullRate': 'Thuế GTGT theo tỷ lệ đầy đủ',
+    'books.row.payableVatCutReturned': 'Đã gồm phần thuế GTGT không được trừ lại, vì hàng bán năm 2026 có giảm thuế bị trả lại (Nghị định 174/2025)',
+    'books.row.groupVatCutReturned': 'Đã gồm phần thuế GTGT không được trừ lại',
     'books.row.groupPit': 'Thuế TNCN',
     'books.row.taxWorkedOut': 'Số thuế tính theo doanh thu ở trên',
     'books.row.groupCit': 'Thuế TNDN',
