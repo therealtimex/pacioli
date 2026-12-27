@@ -10306,7 +10306,8 @@ export default language({
     'tellOwner.now': 'Đã chọn: {what}, bằng {language}',
     'tellOwner.what.off': 'Tắt',
     'tellOwner.what.paidTwice': 'Hóa đơn và thanh toán có thể bị trùng',
-    'tellOwner.what.all': 'Mọi phát hiện mới, cả giá mua tăng và bút toán thủ công',
+    'tellOwner.what.all':
+      'Mọi phát hiện mới, cả giá mua tăng, bút toán thủ công và chứng từ định kỳ chưa được lập',
     'tellOwner.languageLabel': 'Ngôn ngữ của tin nhắn',
     'tellOwner.language.en': 'tiếng Anh',
     'tellOwner.language.vi': 'tiếng Việt',
@@ -10315,6 +10316,11 @@ export default language({
     'tellOwner.noneYet': 'Chưa có tin nhắn nào: lần kiểm tra gần nhất của agent không có phát hiện mới.',
     'tellOwner.last': 'Tin nhắn gần nhất: {day}, số phát hiện: {count}.',
     'tellOwner.lastUnsure': 'Tin nhắn gần nhất: {day}, số phát hiện: {count}. Agent chưa xác nhận đã gửi tin này cho bạn, nên các phát hiện trong đó sẽ được gửi lại.',
+    'tellOwner.asideRecurring':
+      'Các chứng từ định kỳ chưa được lập sẽ có trong tin nhắn đầu tiên.',
+    'tellOwner.lastNoFindings': 'Tin nhắn gần nhất: {day}.',
+    'tellOwner.lastNoFindingsUnsure':
+      'Tin nhắn gần nhất: {day}. Agent chưa xác nhận đã gửi tin này cho bạn, nên nội dung đó sẽ được gửi lại.',
     'tellOwner.unreadable': 'Không đọc được lựa chọn trước đây của bạn, nên không có tin nào được gửi. Vui lòng chọn lại.',
     'tellOwner.reason': 'Chọn tại trang Phát hiện kiểm soát',
     'tellOwner.offUnread': 'Tắt, vì không đọc được lựa chọn trước đây của bạn',
@@ -10882,6 +10888,7 @@ export default language({
     'home.payByBank.drafted': 'Đã nhập chứng từ chuyển khoản cho: {count}.',
     'home.payByBank.action': 'Xem các hóa đơn',
     'home.unchecked.payByBank': 'hóa đơn cần chuyển khoản',
+    'home.unchecked.recurring': 'chứng từ định kỳ',
     'home.unchecked.signIns': 'mã đăng nhập của những người khác',
     'notByBank.inTime': 'Còn kịp chuyển khoản: {count}. Thuế GTGT có thể bị giảm: {amount}',
     'notByBank.lateNote': 'Quá hạn: nếu bạn chuyển khoản các hóa đơn này chậm nhất ngày {last}, tờ khai kỳ này không bị giảm thuế GTGT được khấu trừ của các hóa đơn này. Nếu chuyển khoản sau ngày đó, số thuế này bị giảm ở tờ khai kỳ này và được khấu trừ lại ở kỳ bạn chuyển khoản. Phần trả bằng tiền mặt không được khấu trừ.',
@@ -11837,6 +11844,93 @@ export default language({
     'booksCheck.basic.value.Service': 'dịch vụ',
     'booksCheck.basic.value.MovingAverage': 'bình quân gia quyền',
     'booksCheck.basic.value.FIFO': 'FIFO',
+    'recurringOpen.title': 'Chứng từ định kỳ chưa được lập',
+    'recurringOpen.intro':
+      'Các kỳ này chưa có chứng từ trong sổ. Hãy xem từng kỳ: lập chứng từ, hoặc ghi lý do không cần.',
+    'recurringOpen.endedTitle':
+      'Chứng từ định kỳ mà agent của bạn đã cho kết thúc',
+    'recurringOpen.none':
+      'Không có gì cần xử lý ở đây. Các kỳ của vài ngày gần đây và các bản nháp đang chờ bạn duyệt không được liệt kê.',
+    'recurringOpen.open': 'Xem các kỳ',
+    'recurringOpen.more': 'và {n} mẫu khác',
+    'recurringOpen.saleOne': '1 kỳ chưa xuất hóa đơn cho {party}, ngày {day}',
+    'recurringOpen.saleMany':
+      '{n} kỳ chưa xuất hóa đơn cho {party}, kỳ cũ nhất là {day}',
+    'recurringOpen.purchaseOne':
+      '1 kỳ chưa nhập hóa đơn của {party}, ngày {day}',
+    'recurringOpen.purchaseMany':
+      '{n} kỳ chưa nhập hóa đơn của {party}, kỳ cũ nhất là {day}',
+    'recurringOpen.entryOne':
+      '{template}: 1 kỳ chưa có bút toán này, ngày {day}',
+    'recurringOpen.entryMany':
+      '{template}: {n} kỳ chưa có bút toán này, kỳ cũ nhất là {day}',
+    'recurringOpen.ended':
+      '{template}: agent của bạn đã cho kết thúc. Như vậy có đúng không?',
+    'recurringOpen.from': 'Theo chứng từ định kỳ {template}',
+    'recurringOpen.each': 'khoảng {amount} mỗi kỳ, chưa gồm thuế',
+    'recurringOpen.eachEntry': 'khoảng {amount} mỗi kỳ',
+    'recurringOpen.owed':
+      'Bút toán này ghi lương, thuế hoặc bảo hiểm. Khi chưa có trong sổ, lịch thuế không hiển thị số phải nộp của kỳ này.',
+    'recurringOpen.filed':
+      'Nếu bạn đã nộp tờ khai thuế của thời gian đó, hãy hỏi kế toán trước khi cho lập chứng từ.',
+    'recurringOpen.closed':
+      'Sổ đã khóa đến {lock}, nên không thể ghi vào ngày này.',
+    'recurringOpen.closedSale':
+      'Kỳ này đã xuất hóa đơn bằng cách khác? Hãy xác nhận. Nếu chưa, hãy bảo agent của bạn lập hóa đơn với ngày trong kỳ còn mở, và hỏi kế toán xem hóa đơn thuộc tờ khai thuế nào. Đừng tự mở lại kỳ đã khóa.',
+    'recurringOpen.closedPurchase':
+      'Hóa đơn đã được nhập bằng cách khác? Hãy xác nhận. Nếu chưa, hãy bảo agent của bạn nhập vào kỳ còn mở, kèm ngày ghi trên hóa đơn, và hỏi kế toán xem hóa đơn thuộc tờ khai thuế nào.',
+    'recurringOpen.closedEntry':
+      'Hãy hỏi kế toán xem có còn cần bút toán này không và ghi vào kỳ nào.',
+    'recurringOpen.account':
+      'Tài khoản {account} đã bị tắt. Hãy hỏi kế toán nên dùng tài khoản nào, rồi bảo agent của bạn sửa mẫu và lập lại chứng từ của kỳ này.',
+    'recurringOpen.party':
+      'Trong sổ không còn {party} với tên này. Hãy cho agent của bạn biết tên hiện nay để sửa mẫu và lập lại chứng từ của kỳ này.',
+    'recurringOpen.vatCut':
+      'Mẫu này dùng thuế suất 8%, đã hết hiệu lực sau ngày {through}. Hàng hóa hoặc dịch vụ đã được giao trước hoặc trong ngày đó? Hãy cho agent của bạn biết ngày giao để lập một hóa đơn riêng với thuế suất 8%, rồi chọn “Đã lập bằng cách khác” tại đây. Nếu không, hãy đổi thuế suất của mẫu. Sau đó chứng từ của kỳ này sẽ được lập.',
+    'recurringOpen.taxSide':
+      'Thuế của mẫu không phù hợp với loại chứng từ này. Hãy bảo agent của bạn sửa trong mẫu. Sau đó chứng từ của kỳ này sẽ được lập. Hãy xem cả các chứng từ trước đây từ mẫu này: có thể chúng cũng dùng thuế đó.',
+    'recurringOpen.exempt':
+      '{party} được đánh dấu là miễn thuế bán hàng, và mẫu này không khớp với điều đó. Hãy xem giấy chứng nhận: có áp dụng cho hàng này, tại bang này, vào ngày này không? Hãy cho agent của bạn biết để sửa mẫu và lập lại chứng từ của kỳ này.',
+    'recurringOpen.refused':
+      'Pacioli không lập được chứng từ: "{reason}". Hãy bảo agent của bạn xử lý và lập lại chứng từ của kỳ này.',
+    'recurringOpen.again':
+      'Khi đến hạn, sổ đang khóa; nay sổ đã mở lại. Hãy bảo agent của bạn lập lại chứng từ của kỳ này.',
+    'recurringOpen.notRun':
+      'Chứng từ này đã đến hạn nhưng agent của bạn chưa lập. Hãy bảo agent lập.',
+    'recurringOpen.discarded':
+      'Đã có bản nháp nhưng đã bị bỏ. Nếu kỳ này vẫn cần, hãy bảo agent của bạn lập lại.',
+    'recurringOpen.notAsked':
+      'Đã có bản nháp nhưng không có yêu cầu duyệt nào đang chờ. Hãy bảo agent của bạn gửi yêu cầu duyệt hoặc bỏ bản nháp.',
+    'recurringOpen.declined':
+      'Bản nháp đã bị từ chối và sau đó chưa có gì thay thế. Kỳ này vẫn cần? Hãy cho agent của bạn biết cần sửa gì.',
+    'recurringOpen.notPosted':
+      'Bản nháp đã được duyệt nhưng agent của bạn chưa ghi sổ. Hãy bảo agent ghi sổ, hoặc cho bạn biết vì sao không ghi được.',
+    'recurringOpen.maybe':
+      'Có thể là chứng từ này: {doc}, ngày {date}, cùng khách hàng và mặt hàng.',
+    'recurringOpen.switchedOff':
+      'Agent của bạn đã tắt mẫu này ngày {when}: "{reason}". Mẫu này không còn tạo chứng từ nữa. Như vậy có đúng không?',
+    'recurringOpen.endedEarlier':
+      'Ngày {when}, agent của bạn đã cho mẫu này kết thúc sớm hơn: kỳ cuối là {last}. Lý do: "{reason}". Như vậy có đúng không?',
+    'recurringOpen.chooseFirst': 'Hãy chọn các kỳ mà câu trả lời áp dụng.',
+    'recurringOpen.chooseAll': 'Chọn tất cả',
+    'recurringOpen.ifNotOff':
+      'Nếu không, hãy bảo agent của bạn bật lại mẫu này. Khi đó các kỳ đã lỡ sẽ được lập.',
+    'recurringOpen.ifNotEnded':
+      'Nếu không, hãy bảo agent của bạn đặt lại đúng ngày kết thúc.',
+    'recurringOpen.right': 'Đúng vậy',
+    'recurringOpen.choose': 'Chọn kỳ {day}',
+    'recurringOpen.elsewhere': 'Đã lập bằng cách khác',
+    'recurringOpen.notNeeded': 'Không cần',
+    'recurringOpen.document': 'Chứng từ, nếu có',
+    'recurringOpen.why': 'Lý do không cần',
+    'recurringOpen.whyShort': 'Hãy ghi lý do, ít nhất {n} ký tự.',
+    'recurringOpen.chosen': 'Số kỳ đã chọn: {n}',
+    'recurringOpen.save': 'Lưu',
+    'recurringOpen.cancel': 'Hủy',
+    'recurringOpen.answered': 'Đã trả lời: {n}',
+    'recurringOpen.answeredBy': '{by}, {when}',
+    'recurringOpen.takeBack': 'Rút lại',
+    'recurringOpen.said': 'Đã lưu. Sổ của bạn không thay đổi.',
     'changedInvoices.title': 'Hóa đơn bị thay đổi',
     'changedInvoices.intro':
       'Các phiên bản Pacioli trước đây (đến 0.4.57) đã thay đổi các dòng của những hóa đơn này sau khi ghi sổ, lúc xuất hoặc nhận hàng. Tổng tiền và sổ sách vẫn đúng. Nhưng nếu trả lại một phần, số tiền hoàn sẽ sai. Hóa đơn nào khôi phục được thì hãy khôi phục các dòng trước.',
@@ -14497,6 +14591,8 @@ export default language({
     'settings.log.action.put_lines_back':
       'Đã khôi phục các dòng hóa đơn theo nội dung đã duyệt: {name}',
     'settings.log.action.answer_purchase_payment': 'Đã trả lời về việc thanh toán hóa đơn mua',
+    'settings.log.action.answer_recurring_period':
+      'Đã trả lời về kỳ của chứng từ định kỳ',
     'settings.log.action.answer_control_finding': 'Đã trả lời phát hiện kiểm soát',
     'settings.log.action.match_fixed_asset_entry': 'Đã khớp bút toán với tài sản cố định',
     'settings.log.action.unmatch_fixed_asset_entry': 'Đã hủy khớp bút toán với tài sản cố định',

@@ -1156,6 +1156,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'month-end': 'close.title',
   'control-findings': 'controlFindings.page.title',
   'changed-invoices': 'changedInvoices.title',
+  'recurring-open': 'recurringOpen.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
   loyalty: 'loyalty.title',
@@ -1338,6 +1339,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'control-findings': '48',
   // Issue 384: a list with one action, as it.
   'changed-invoices': '48',
+  'recurring-open': '48',
   // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
   'stock-tie': '48',
   'till-cashiers': '48',

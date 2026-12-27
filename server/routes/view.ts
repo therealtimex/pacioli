@@ -208,6 +208,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   leads: '/api/view/leads',
   lead: '/api/view/leads/:name',
   recurring: '/api/view/recurring',
+  'recurring-open': '/api/view/recurring-open',
   'pricing-rules': '/api/view/pricing-rules',
   'coupon-codes': '/api/view/coupon-codes',
   'loyalty-programs': '/api/view/loyalty-programs',

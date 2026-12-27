@@ -381,6 +381,8 @@ import {
   answerFinding,
   signOffPeriod,
 } from './controls/answers';
+import { answerRecurring, HOW } from './controls/recurringAnswers';
+import { openPeriods } from './recurring/openPeriods';
 import {
   answerHouseholdOwnerMoney,
   OWNER_ANSWER_SCHEMAS,
@@ -697,6 +699,76 @@ async function handleControlFindingWrite(
     )
   );
   return { status: 200, payload: { success: true, ...signed } };
+}
+
+/**
+ * Issue 308: a person's word on a recurring document's periods that nobody
+ * billed or booked, or on a template's end. As a control finding's answer: the
+ * owner's key or a named approver, never a Delegate; and with its own rules
+ * only, as that one has its own (controls/recurringAnswers.ts).
+ */
+export const RECURRING_ANSWER_ID = 'recurring-period-answer';
+const recurringAnswerSpec = s.object({
+  template: s.string({ max: 140 }),
+  periods: s.optional(
+    s.array(s.date('A period that nobody billed.'), { min: 1, max: 1000 })
+  ),
+  stopped: s.optional(
+    s.string({ max: 140, description: "The change's AuditRecord." })
+  ),
+  answer: s.enum(
+    ANSWERS,
+    'dismissed: nothing is missing, or it was rightly ended; undone: take it back.'
+  ),
+  how: s.optional(
+    s.enum(
+      HOW,
+      'elsewhere: entered another way; notNeeded: this period needs none.'
+    )
+  ),
+  document: s.optional(
+    s.string({ max: 140, description: 'The document it was entered as.' })
+  ),
+  note: s.optional(
+    s.string({
+      max: 2000,
+      description: 'Why; for notNeeded at least 10 characters.',
+    })
+  ),
+  approverId: s.string({ max: 200, description: 'Who answers.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handleRecurringAnswer(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${RECURRING_ANSWER_ID}/${request.action} does not exist; POST /api/approvals/${RECURRING_ANSWER_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${RECURRING_ANSWER_ID}`
+    );
+  const input = parse<InferShape<typeof recurringAnswerSpec.shape>>(
+    recurringAnswerSpec,
+    request.body
+  );
+  const answer = await serialized(() =>
+    answerRecurring(
+      fyo,
+      { ...input, credential },
+      async () =>
+        (await openPeriods(fyo, { all: true })).find(
+          (t) => t.template === input.template
+        ) ?? null
+    )
+  );
+  return { status: 200, payload: { success: true, ...answer } };
 }
 
 /**
@@ -3296,6 +3368,7 @@ function withOwnName(
     request.id === HOUSEHOLD_OWNER_ANSWER_ID ||
     request.id === CONTROL_FINDING_ANSWER_ID ||
     request.id === CONTROL_SIGNOFF_ID ||
+    request.id === RECURRING_ANSWER_ID ||
     request.id === PURCHASE_PAYMENT_ANSWER_ID ||
     request.id === OLD_BOOKS_AGAIN_ID ||
     request.id === FIXED_ASSET_MATCH_ID;
@@ -3410,6 +3483,10 @@ export async function handleApprovalsRequest(
       request.id === CONTROL_SIGNOFF_ID
     ) {
       return await handleControlFindingWrite(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === RECURRING_ANSWER_ID) {
+      return await handleRecurringAnswer(fyo, request, credentialOf(who));
     }
 
     if (request.id === PURCHASE_PAYMENT_ANSWER_ID) {

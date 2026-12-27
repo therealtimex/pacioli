@@ -54,6 +54,7 @@ import {
   lastRuns,
   listTemplates,
   loadTemplate,
+  periodsLeftOut,
 } from '../recurring/recurring';
 import { periodsThrough } from '../recurring/schedule';
 import { partyStatement, Side } from '../tools/partyStatement';
@@ -408,8 +409,11 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
       continue;
     }
     const done = lastRuns(t);
-    for (const period of periodsThrough(t, end)) {
-      if (done.has(period)) continue;
+    const due = periodsThrough(t, end);
+    // Issue 308: a person said that these need no document.
+    const leftOut = new Set(await periodsLeftOut(fyo, name, due));
+    for (const period of due) {
+      if (done.has(period) || leftOut.has(period)) continue;
       if (period < asOf) {
         recurring.behind.push({ template: name, period });
         continue;

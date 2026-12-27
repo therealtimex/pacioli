@@ -104,6 +104,32 @@ export function nextAfter(s: Schedule, after: string | null): string | null {
   return null;
 }
 
+/**
+ * The last date of a schedule that ends; null for one that doesn't. Reckoned,
+ * not walked to: Home asks for each change of each template, and an end may be
+ * in 2099.
+ */
+export function lastDateOf(s: Schedule): string | null {
+  if (!s.endDate && s.count == null) return null;
+  // Only the first candidate can lie before the start (its day of month).
+  const first = candidate(s, 0) < s.startDate ? 1 : 0;
+  const most = Math.min(first + (s.count ?? Infinity), MAX_STEPS) - 1;
+  let k = most;
+  if (s.endDate) {
+    const n = Math.max(1, Math.floor(s.interval || 1));
+    const [y0, m0, d0] = parts(s.startDate);
+    const [y, m, d] = parts(s.endDate);
+    const steps =
+      s.frequency === 'weekly'
+        ? (Date.UTC(y, m - 1, d) - Date.UTC(y0, m0 - 1, d0)) / (7 * 86_400_000)
+        : ((y - y0) * 12 + m - m0) / MONTHS[s.frequency];
+    k = Math.min(most, Math.floor(steps / n));
+    // Its day in the end's own month may lie after the end.
+    if (k >= first && candidate(s, k) > s.endDate) k--;
+  }
+  return k < first ? s.startDate : candidate(s, k);
+}
+
 /** Whether `date` is one of the template's scheduled dates. */
 export function isScheduled(s: Schedule, date: string): boolean {
   for (const d of dates(s)) {

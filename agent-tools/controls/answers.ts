@@ -387,7 +387,7 @@ export interface Who {
   credential: string;
 }
 
-function refuseDelegate(who: Who, what: string) {
+export function refuseDelegate(who: Who, what: string) {
   if (who.approverKind === 'delegate')
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
@@ -457,7 +457,7 @@ async function signersOf(
   return { approvers, approverCredentials, drafters };
 }
 
-async function nextAnswerName(fyo: Fyo, fingerprint: string) {
+export async function nextAnswerName(fyo: Fyo, fingerprint: string) {
   const rows = (await fyo.db.getAllRaw(CONTROL_FINDING_ANSWER, {
     fields: ['name'],
     filters: { fingerprint },

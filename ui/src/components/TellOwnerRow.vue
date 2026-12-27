@@ -80,15 +80,25 @@ const value = computed(() => {
 /** What this choice sets aside: only what it adds. */
 const aside = computed(() => {
   if (what.value === 'off') return '';
-  if (now.value?.what === 'off') return t('tellOwner.aside');
-  return now.value?.what === 'paidTwice' && what.value === 'all'
-    ? t('tellOwner.asideWider')
+  const was = now.value?.what;
+  // Issue 308: those are named once, the first morning; Home has them anyway.
+  const recurring =
+    what.value === 'all' && was !== 'all' ? [t('tellOwner.asideRecurring')] : [];
+  if (was === 'off') return [t('tellOwner.aside'), ...recurring].join(' ');
+  return was === 'paidTwice' && what.value === 'all'
+    ? [t('tellOwner.asideWider'), ...recurring].join(' ')
     : '';
 });
 const last = computed(() => {
   const l = now.value?.last;
   if (!now.value || now.value.what === 'off') return '';
   if (!l) return waiting.value ? '' : t('tellOwner.noneYet');
+  // Only recurring documents were in it.
+  if (!l.things)
+    return t(
+      l.confirmed ? 'tellOwner.lastNoFindings' : 'tellOwner.lastNoFindingsUnsure',
+      { day: day(l.day) }
+    );
   return t(l.confirmed ? 'tellOwner.last' : 'tellOwner.lastUnsure', {
     day: day(l.day),
     count: l.things,

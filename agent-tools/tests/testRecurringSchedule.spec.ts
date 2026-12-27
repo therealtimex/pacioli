@@ -8,6 +8,7 @@ import test from 'tape';
 import {
   describeSchedule,
   isScheduled,
+  lastDateOf,
   nextAfter,
   periodsThrough,
   Schedule,
@@ -157,6 +158,41 @@ test('count and endDate (inclusive, on and before a scheduled date); next; is sc
       isScheduled(m, '2026-02-27'),
     ],
     ['2026-01-31', '2026-02-28', true, false]
+  );
+  t.end();
+});
+
+test('the last date is reckoned: as walking to it says', (t) => {
+  const walked = (s: Schedule) => {
+    const all = periodsThrough(s, '2100-12-31');
+    return all[all.length - 1] ?? s.startDate;
+  };
+  const wrong: unknown[] = [];
+  let cases = 0;
+  for (const frequency of ['weekly', 'monthly', 'quarterly', 'yearly'] as const)
+    for (const interval of [1, 2, 5])
+      for (const dayOfMonth of frequency === 'weekly'
+        ? [null]
+        : [null, 1, 15, 30, 31, -1])
+        for (const startDate of ['2026-01-31', '2026-02-14', '2028-02-29'])
+          for (const endDate of [
+            ...[null, '2025-06-30', '2026-01-31', '2026-02-28', '2026-03-30'],
+            ...['2028-02-28', '2028-02-29', '2029-12-31', '2031-05-14'],
+          ])
+            for (const count of [null, 1, 3, 12]) {
+              if (!endDate && !count) continue;
+              cases++;
+              const s = sch({
+                ...{ frequency, interval, dayOfMonth },
+                ...{ startDate, endDate, count },
+              });
+              if (lastDateOf(s) !== walked(s))
+                wrong.push([s, lastDateOf(s), walked(s)]);
+            }
+  t.deepEqual(wrong.slice(0, 3), [], `${cases} schedules`);
+  t.equal(
+    lastDateOf(sch({ frequency: 'weekly', startDate: '2026-01-31' })),
+    null
   );
   t.end();
 });

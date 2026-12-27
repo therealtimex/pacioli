@@ -1080,6 +1080,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       // Issue 384: posted invoices' lines put back, owner only, posts nothing
       // (testLinesPutBack384).
       '/api/approvals/put-lines-back',
+      // Issue 308: a person's word on recurring periods; it posts nothing.
+      '/api/approvals/recurring-period-answer',
       '/api/approvals/request',
       // Issue 359: the owner's approval rules, owner only, decide nothing
       // (testRulesRoutes359).

@@ -374,8 +374,9 @@ import { withTaxChosen } from './taxChosen';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withLinesChanged } from './linesPutBack';
 import { booksCheck } from './booksCheck';
-import { withInCopy } from './companyCopy';
+import { companyCopy, withInCopy } from './companyCopy';
 import { withReturnNote } from './returnNote';
+import { openPeriods } from './recurring/openPeriods';
 import { withVatCutLeft } from './vatCutLeft';
 
 /**
@@ -644,6 +645,8 @@ export const VIEW_ROUTES = [
   'leads',
   'lead',
   'recurring',
+  // Issue 308: recurring periods that nobody billed or booked, for a person.
+  'recurring-open',
   'pricing-rules',
   'coupon-codes',
   'loyalty-programs',
@@ -2632,6 +2635,20 @@ const ROUTES: Record<
             q.asOf ? { asOf: q.asOf } : {}
           ),
         };
+  },
+
+  async 'recurring-open'(fyo, query) {
+    parse(noQuery, query);
+    // A copy of the books drafts nothing of its own (issue 376).
+    const copy = await companyCopy(fyo);
+    return {
+      recurringOpen: {
+        templates:
+          copy.mark || copy.undecided
+            ? []
+            : await openPeriods(fyo, { all: true }),
+      },
+    };
   },
 
   async quote(fyo, query, params) {

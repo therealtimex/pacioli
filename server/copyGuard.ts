@@ -95,6 +95,7 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/approvals/property-units': refused(FIGURES),
   'POST /api/approvals/purchase-payment-answer': refused(FIGURES),
   'POST /api/approvals/put-lines-back': refused(FIGURES),
+  'POST /api/approvals/recurring-period-answer': refused(FIGURES),
   'POST /api/approvals/old-books-again': refused(COMPARES),
   'POST /api/card-clearing/payout': refused(FIGURES),
   'POST /api/till/sessions': refused(FIGURES),

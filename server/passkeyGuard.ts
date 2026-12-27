@@ -164,6 +164,7 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/household-owner-answer': { why: ANSWER },
   'POST /api/approvals/purchase-payment-answer': { why: ANSWER },
   'POST /api/approvals/fixed-asset-match': { why: ANSWER },
+  'POST /api/approvals/recurring-period-answer': { why: ANSWER },
   'POST /api/books-check/run': {
     why: 'It compares the rows with the record, and keeps what it found.',
   },

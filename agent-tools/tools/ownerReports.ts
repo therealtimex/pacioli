@@ -35,9 +35,18 @@ import {
   isGivenToday,
   lastReport,
   noticesOf,
+  NoticePlace,
+  NoticeThing,
 } from '../ownerNotices';
+import { openPeriods } from '../recurring/openPeriods';
+import {
+  newRecurring,
+  recurringThings,
+  recurringWords,
+} from '../recurring/openWords';
 import { InferShape, s, writeFields } from '../spec';
 import type { WriteTool } from '../types';
+import type { RecurringOpenTemplate } from '../viewTypes';
 import { serialized } from '../writeQueue';
 import { partyStatement } from './partyStatement';
 
@@ -49,7 +58,13 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 type Read =
   | { is: 'off' }
   | { is: 'failed'; tell: TellOwner; error: unknown }
-  | { is: 'read'; tell: TellOwner; found: Told[] };
+  | {
+      is: 'read';
+      tell: TellOwner;
+      found: Told[];
+      /** Recurring documents that weren't entered: with `all` only. */
+      recurring: RecurringOpenTemplate[];
+    };
 
 /** What the owner wants to hear of; null: nothing, or this is a copy. */
 async function wanted(fyo: Fyo): Promise<TellOwner | null> {
@@ -62,7 +77,10 @@ async function readFirst(fyo: Fyo): Promise<Read> {
   const tell = await serialized(() => wanted(fyo));
   if (!tell) return { is: 'off' };
   try {
-    return { is: 'read', tell, found: await readFindings(fyo, tell.what) };
+    const found = await readFindings(fyo, tell.what);
+    const recurring =
+      tell.what === 'all' ? await serialized(() => openPeriods(fyo)) : [];
+    return { is: 'read', tell, found, recurring };
   } catch (error) {
     return { is: 'failed', tell, error };
   }
@@ -188,7 +206,7 @@ export const takeNewFindingsTool: WriteTool = {
   name: 'take_new_findings',
   kind: 'write',
   description:
-    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day (a new `idempotencyKey` each day: yesterday’s gives yesterday’s report again). For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new; with `givenToday` (a number) it isn’t that: today’s report was given already, and what is new since then comes in the next one, so don’t say that nothing is new; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual. After the owner’s answer to a question, do only what they then ask for, each step approved as usual. Money that went out twice is with the supplier: ask the owner how they want it back, and never cancel a payment on your own reading.',
+    'Issue 308: the control findings (get_control_findings) that the owner wasn’t told of yet, as one finished message, at most one report a day (a new `idempotencyKey` each day: yesterday’s gives yesterday’s report again). For the scheduled task each working morning; an owner who asks "anything new?" may get it too, and it is then that day’s report. Only the owner turns it on (Month end, Control findings). `status`: `report`, with `report` (its number), `message`, `findings` (how many), `recurring` (issue 308: how many recurring documents with a period that nobody billed or booked, or that an agent ended; only when the owner chose all) and `proposal` (`cancel` or `discard` with `schemaName` and `name`, or null: the message asks a question, or has only recurring documents, whose way out is on Home); `off`, the owner didn’t turn it on, or this file is a copy; `nothing`, there is nothing new; with `givenToday` (a number) it isn’t that: today’s report was given already, and what is new since then comes in the next one, so don’t say that nothing is new; `alreadyGiven`, today’s report was given to an agent and isn’t confirmed: it may be on its way, so say nothing; `notChecked`, the check failed: give the owner `message`, since silence means that nothing is new. For a report: call confirm_owner_told with its number, then answer with `message` exactly as it is, as your whole answer: nothing before or after it, not translated, not shortened. In a scheduled run answer HEARTBEAT_OK to `off`, `nothing` and `alreadyGiven`. A report that nobody confirms is given again the next day. This writes only what was given out. It requests, discards, cancels, approves and dismisses nothing, and neither do you in a scheduled run. After the owner’s yes to a proposal, read the finding again first (still open, and nothing new on the copy), then request_approval { action: "cancel" } or discard_draft as usual. After the owner’s answer to a question, do only what they then ask for, each step approved as usual. Money that went out twice is with the supplier: ask the owner how they want it back, and never cancel a payment on your own reading.',
   input: s.object({ ...writeFields }),
   readFirst: ({ fyo }) => readFirst(fyo),
   async run({ fyo }, input: { agentId: string }, _call, before) {
@@ -224,16 +242,19 @@ export const takeNewFindingsTool: WriteTool = {
       );
     const asked = byName(once(fresh));
     const open = await stillOpen(fyo, fresh, (t) => asked.has(t));
-    if (!open.length) return { result: { status: 'nothing' } };
+    // A period answered or drafted since the read is said once more, no harm.
+    const recurring = newRecurring(read.recurring, notices);
+    if (!open.length && !recurring.length)
+      return { result: { status: 'nothing' } };
 
-    const [first, ...others] = once(open);
+    const [first = null, ...others] = once(open);
     const named = others
       .filter((t) => t.line <= LINE.billsAlikePosted)
       .slice(0, NAMED);
     const counted = others.filter((t) => !named.includes(t));
-    const facts = await factsOf(fyo, first);
+    const facts = first && (await factsOf(fyo, first));
     const together = new Map<Told, PaidTogether | null>();
-    for (const t of [first, ...named]) {
+    for (const t of [...(first ? [first] : []), ...named]) {
       const paid = worseSince(t, notices)?.paid;
       if (paid?.length) together.set(t, await paidTogether(fyo, paid));
     }
@@ -243,8 +264,18 @@ export const takeNewFindingsTool: WriteTool = {
         facts,
         named,
         counted,
+        recurring: recurringWords(
+          recurring,
+          notices,
+          companyTodaySync(fyo),
+          language
+        ),
         last,
-        isAgain: open.some((t) => wasGiven(t, notices)),
+        isAgain:
+          open.some((t) => wasGiven(t, notices)) ||
+          recurringThings(recurring).some(
+            ({ key }) => notices.get(key)?.state === 'given'
+          ),
         since: (t) => {
           const worse = worseSince(t, notices);
           return (
@@ -262,26 +293,30 @@ export const takeNewFindingsTool: WriteTool = {
       fyo,
       KIND,
       notices,
-      open.map((t) => ({
-        ...t.thing,
-        place:
-          t === first
-            ? 'first'
-            : named.includes(t)
-            ? 'named'
-            : counted.includes(t)
-            ? 'counted'
-            : null,
-      })),
+      [
+        ...open.map((t): NoticeThing & { place: NoticePlace } => ({
+          ...t.thing,
+          place:
+            t === first
+              ? 'first'
+              : named.includes(t)
+              ? 'named'
+              : counted.includes(t)
+              ? 'counted'
+              : null,
+        })),
+        ...recurringThings(recurring),
+      ],
       { agentId: input.agentId, now }
     );
-    const which = facts.which;
+    const which = facts?.which;
     return {
       result: {
         status: 'report',
         report,
         message,
-        findings: 1 + others.length,
+        findings: (first ? 1 : 0) + others.length,
+        ...(recurring.length ? { recurring: recurring.length } : {}),
         proposal:
           which?.ask === null
             ? {

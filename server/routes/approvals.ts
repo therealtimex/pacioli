@@ -83,6 +83,10 @@ export function register(router: Router) {
   router.post('/api/approvals/control-finding-answer', (ctx) =>
     respond(ctx, 'control-finding-answer')
   );
+  // Issue 308: a person's word on a recurring period that nobody billed.
+  router.post('/api/approvals/recurring-period-answer', (ctx) =>
+    respond(ctx, 'recurring-period-answer')
+  );
   // Issue 293, part 2: when a purchase bill was due, or how it was paid.
   router.post('/api/approvals/purchase-payment-answer', (ctx) =>
     respond(ctx, 'purchase-payment-answer')

@@ -980,6 +980,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // Issue 237 round 3: a person dismisses a control finding and signs off.
   answer_control_finding:
     'answer_control_finding is not an agent tool: only the owner or a named approver dismisses a control finding (or takes a dismissal back), on the Control findings page (POST /api/approvals/control-finding-answer). Agents read the answers with get_control_findings and ask the person.',
+  // Issue 308: a person says that nothing is missing for a recurring period.
+  answer_recurring_period:
+    "answer_recurring_period is not an agent tool: only the owner or a named approver says that a period of a recurring document was entered another way or isn't needed, or that a template was rightly ended (or takes that back), on the Recurring documents page (POST /api/approvals/recurring-period-answer). Agents see it as answeredByPerson of draft_due_recurring, and ask the person.",
   // Issue 293, part 2: when a purchase bill was due, or how it was paid.
   answer_purchase_payment:
     "answer_purchase_payment is not an agent tool: only the owner, a named approver or a Delegate answers when a purchase bill was due by contract, or how a payment was made that its account doesn't tell (POST /api/approvals/purchase-payment-answer); that a bill was set off, or paid by a third party or an employee, only a person. Agents read the bills with get_vat_return and get_cit_return (notByBank) and ask.",

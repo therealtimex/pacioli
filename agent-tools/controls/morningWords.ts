@@ -533,10 +533,13 @@ const KINDS: { is: (t: Told) => boolean; en: [string, string]; vi: string }[] =
 
 export function messageOf(
   report: {
-    first: Told;
-    facts: Facts;
+    /** None is new: null, and `recurring` is why there is a message. */
+    first: Told | null;
+    facts: Facts | null;
     named: Told[];
     counted: Told[];
+    /** Recurring documents that weren't entered (recurring/openWords.ts). */
+    recurring: string | null;
     last: LastReport | null;
     /** Something here was in the last report, which nobody confirmed. */
     isAgain: boolean;
@@ -546,8 +549,9 @@ export function messageOf(
   lang: TellLanguage
 ): string {
   const vi = lang === 'vi';
-  const out = [firstWords(report.first, report.facts, lang)];
-  const why = report.since(report.first);
+  const { first, facts } = report;
+  const out = first && facts ? [firstWords(first, facts, lang)] : [];
+  const why = first && report.since(first);
   if (why)
     out.unshift(
       vi
@@ -590,8 +594,10 @@ export function messageOf(
           )}.`
     );
   }
+  if (report.recurring) out.push(report.recurring);
   const { last } = report;
-  if (last) {
+  // One that named only recurring documents had no findings to count.
+  if (last && (last.things || report.isAgain)) {
     const day = dateWords(last.day, lang);
     out.push(
       last.confirmed || !report.isAgain
@@ -605,11 +611,12 @@ export function messageOf(
         : `You may have had part of this on ${day}.`
     );
   }
-  out.push(
-    vi
-      ? 'Xem tất cả: Khóa sổ cuối kỳ, Phát hiện kiểm soát.'
-      : 'See all: Month end, Control findings.'
-  );
+  if (first)
+    out.push(
+      vi
+        ? 'Xem tất cả: Khóa sổ cuối kỳ, Phát hiện kiểm soát.'
+        : 'See all: Month end, Control findings.'
+    );
   return out.join('\n');
 }
 

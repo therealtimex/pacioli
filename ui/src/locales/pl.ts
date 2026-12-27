@@ -11001,7 +11001,8 @@ export default language({
     'tellOwner.now': 'Wybrano: {what}, język: {language}',
     'tellOwner.what.off': 'Wyłączone',
     'tellOwner.what.paidTwice': 'Faktury i płatności, które mogą być wprowadzone lub zapłacone dwa razy',
-    'tellOwner.what.all': 'Wszystkie nowe ustalenia, także wzrosty cen i ręczne zapisy',
+    'tellOwner.what.all':
+      'Wszystkie nowe ustalenia, także wzrosty cen, ręczne zapisy i niewprowadzone dokumenty cykliczne',
     'tellOwner.languageLabel': 'Język wiadomości',
     'tellOwner.language.en': 'angielski',
     'tellOwner.language.vi': 'wietnamski',
@@ -11010,6 +11011,11 @@ export default language({
     'tellOwner.noneYet': 'Nie było jeszcze wiadomości: gdy agent ostatnio sprawdzał, nie było nic nowego.',
     'tellOwner.last': 'Ostatnia wiadomość: {day}, ustalenia: {count}.',
     'tellOwner.lastUnsure': 'Ostatnia wiadomość: {day}, ustalenia: {count}. Agent nie potwierdził jej przekazania, więc te ustalenia zostaną wysłane ponownie.',
+    'tellOwner.asideRecurring':
+      'Niewprowadzone dokumenty cykliczne znajdą się w pierwszej wiadomości.',
+    'tellOwner.lastNoFindings': 'Ostatnia wiadomość: {day}.',
+    'tellOwner.lastNoFindingsUnsure':
+      'Ostatnia wiadomość: {day}. Agent nie potwierdził jej przekazania, więc zostanie wysłana ponownie.',
     'tellOwner.unreadable': 'Wcześniejszego wyboru nie można odczytać, więc nic nie jest wysyłane. Wybierz ponownie.',
     'tellOwner.reason': 'Wybrano na stronie Ustalenia kontrolne',
     'tellOwner.offUnread': 'Wyłączone, bo wcześniejszego wyboru nie można odczytać',
@@ -11580,6 +11586,7 @@ export default language({
     'home.payByBank.drafted': 'Przelew jest już wprowadzony dla: {count}.',
     'home.payByBank.action': 'Zobacz faktury',
     'home.unchecked.payByBank': 'faktury do zapłaty przelewem',
+    'home.unchecked.recurring': 'dokumenty cykliczne',
     'home.unchecked.signIns': 'loginy innych osób',
     'notByBank.inTime': 'Jeszcze można zdążyć z przelewem: {count}. VAT, który może zostać odjęty: {amount}',
     'notByBank.lateNote': 'Po terminie: jeśli zapłacisz te faktury przelewem najpóźniej {last}, ta deklaracja nie straci VAT z tych faktur. Przy późniejszym przelewie VAT odejmuje się w tej deklaracji, a odliczyć go można w okresie zapłaty. Części zapłaconej gotówką nie można odliczyć.',
@@ -12592,6 +12599,90 @@ export default language({
     'booksCheck.basic.value.Service': 'usługa',
     'booksCheck.basic.value.MovingAverage': 'średnia ważona',
     'booksCheck.basic.value.FIFO': 'FIFO',
+    'recurringOpen.title': 'Dokumenty cykliczne, których nie wprowadzono',
+    'recurringOpen.intro':
+      'Za te okresy nie ma dokumentu w księgach. Sprawdź każdy: wprowadź dokument albo podaj, dlaczego nie jest potrzebny.',
+    'recurringOpen.endedTitle': 'Dokumenty cykliczne zakończone przez agenta',
+    'recurringOpen.none':
+      'Tu nie ma nic do zrobienia. Okresy z ostatnich dni i szkice czekające na zatwierdzenie nie są tu wymienione.',
+    'recurringOpen.open': 'Zobacz okresy',
+    'recurringOpen.more': 'i jeszcze {n}',
+    'recurringOpen.saleOne': 'Okres bez faktury dla {party}: {day}',
+    'recurringOpen.saleMany':
+      'Okresy bez faktury dla {party}: {n}, najstarszy {day}',
+    'recurringOpen.purchaseOne': 'Okres bez faktury od {party}: {day}',
+    'recurringOpen.purchaseMany':
+      'Okresy bez faktury od {party}: {n}, najstarszy {day}',
+    'recurringOpen.entryOne': '{template}: okres bez tego księgowania: {day}',
+    'recurringOpen.entryMany':
+      '{template}: okresy bez tego księgowania: {n}, najstarszy {day}',
+    'recurringOpen.ended':
+      '{template}: zakończone przez agenta. Czy to się zgadza?',
+    'recurringOpen.from': 'Z dokumentu cyklicznego {template}',
+    'recurringOpen.each': 'około {amount} za okres, bez podatku',
+    'recurringOpen.eachEntry': 'około {amount} za okres',
+    'recurringOpen.owed':
+      'To księgowanie dotyczy wynagrodzeń, podatku lub składek. Dopóki nie ma go w księgach, kalendarz podatkowy nie pokazuje, co jest do zapłaty.',
+    'recurringOpen.filed':
+      'Jeśli deklarację za ten czas już złożono, zapytaj księgowego, zanim agent przygotuje szkic.',
+    'recurringOpen.closed':
+      'Księgi są zamknięte do {lock}, więc nic nie można wprowadzić z tą datą.',
+    'recurringOpen.closedSale':
+      'Zafakturowano to inaczej? Zaznacz to. Jeśli nie, poproś agenta o fakturę z datą w otwartym okresie i zapytaj księgowego, do której deklaracji należy. Nie otwieraj z tego powodu zamkniętego okresu samodzielnie.',
+    'recurringOpen.closedPurchase':
+      'Fakturę wprowadzono inaczej? Zaznacz to. Jeśli nie, poproś agenta o wprowadzenie jej w otwartym okresie, z datą z faktury, i zapytaj księgowego, do której deklaracji należy.',
+    'recurringOpen.closedEntry':
+      'Zapytaj księgowego, czy to księgowanie jest jeszcze potrzebne i w którym okresie.',
+    'recurringOpen.account':
+      'Konto {account} jest wyłączone. Zapytaj księgowego, którego konta użyć. Potem poproś agenta o zmianę szablonu i ponowny szkic za ten okres.',
+    'recurringOpen.party':
+      'W księgach nie ma już kontrahenta {party} pod tą nazwą. Powiedz agentowi, kto to teraz jest: zmieni szablon i przygotuje ten okres jeszcze raz.',
+    'recurringOpen.vatCut':
+      'Szablon ma VAT 8%, który obowiązywał do {through}. Towar lub usługę dostarczono do tego dnia? Podaj agentowi datę: wystawi osobną fakturę z 8%, a Ty wybierz tutaj „Wprowadzono inaczej”. Jeśli nie, poproś o zmianę podatku w szablonie. Potem powstanie szkic za ten okres.',
+    'recurringOpen.taxSide':
+      'Podatek w szablonie nie pasuje do tego dokumentu. Poproś agenta o zmianę w szablonie. Potem powstanie szkic za ten okres. Sprawdź też wcześniejsze dokumenty z tego szablonu: mogą mieć ten sam podatek.',
+    'recurringOpen.exempt':
+      '{party} ma zwolnienie z podatku od sprzedaży, a szablon do tego nie pasuje. Sprawdź zaświadczenie: czy obejmuje ten towar, w tym stanie, w tym dniu? Powiedz agentowi: poprawi szablon i przygotuje ten okres jeszcze raz.',
+    'recurringOpen.refused':
+      'Pacioli nie mógł przygotować szkicu: „{reason}”. Poproś agenta o usunięcie przyczyny i ponowny szkic za ten okres.',
+    'recurringOpen.again':
+      'W dniu terminu księgi były zamknięte, a teraz są znów otwarte. Poproś agenta o ponowny szkic.',
+    'recurringOpen.notRun':
+      'Termin minął, a agent nie przygotował szkicu. Poproś go o to.',
+    'recurringOpen.discarded':
+      'Szkic był, ale go usunięto. Jeśli ten okres jest nadal potrzebny, poproś agenta o nowy szkic.',
+    'recurringOpen.notAsked':
+      'Szkic jest gotowy, ale żadna prośba o zatwierdzenie nie czeka. Powiedz agentowi, żeby o to poprosił albo usunął szkic.',
+    'recurringOpen.declined':
+      'Szkic odrzucono i nic go nie zastąpiło. Ten okres jest nadal potrzebny? Powiedz agentowi, co zmienić.',
+    'recurringOpen.notPosted':
+      'Szkic jest zatwierdzony, ale agent go nie zaksięgował. Poproś go o to albo o wyjaśnienie, dlaczego nie może.',
+    'recurringOpen.maybe':
+      'Może to ten dokument: {doc}, {date}, ten sam klient i ta sama pozycja.',
+    'recurringOpen.switchedOff':
+      'Agent wyłączył ten szablon {when}: „{reason}”. Nie powstają już z niego dokumenty. Czy to się zgadza?',
+    'recurringOpen.endedEarlier':
+      '{when} agent skrócił ten szablon: ostatni okres to {last}. Powód: „{reason}”. Czy to się zgadza?',
+    'recurringOpen.chooseFirst': 'Wybierz okresy, których dotyczy odpowiedź.',
+    'recurringOpen.chooseAll': 'Wybierz wszystkie',
+    'recurringOpen.ifNotOff':
+      'Jeśli nie, poproś agenta o ponowne włączenie. Powstaną wtedy szkice za pominięte okresy.',
+    'recurringOpen.ifNotEnded':
+      'Jeśli nie, poproś agenta o ustawienie właściwego ostatniego dnia.',
+    'recurringOpen.right': 'Zgadza się',
+    'recurringOpen.choose': 'Wybierz {day}',
+    'recurringOpen.elsewhere': 'Wprowadzono inaczej',
+    'recurringOpen.notNeeded': 'Niepotrzebne',
+    'recurringOpen.document': 'Dokument, jeśli jest',
+    'recurringOpen.why': 'Dlaczego nie jest potrzebny',
+    'recurringOpen.whyShort': 'Podaj powód, co najmniej {n} znaków.',
+    'recurringOpen.chosen': 'Wybrane okresy: {n}',
+    'recurringOpen.save': 'Zapisz',
+    'recurringOpen.cancel': 'Anuluj',
+    'recurringOpen.answered': 'Wyjaśnione: {n}',
+    'recurringOpen.answeredBy': '{by}, {when}',
+    'recurringOpen.takeBack': 'Cofnij',
+    'recurringOpen.said': 'Zapisano. Księgi się nie zmieniły.',
     'changedInvoices.title': 'Zmienione faktury',
     'changedInvoices.intro':
       'Wcześniejsze wersje Pacioli (do 0.4.57) zmieniły pozycje tych faktur po zaksięgowaniu, przy wydaniu lub przyjęciu towaru. Ich sumy i księgi pozostały prawidłowe. Zwrot części takiej faktury oddałby jednak złą kwotę. Tam, gdzie pozycje da się przywrócić, najpierw je przywróć.',
@@ -15439,6 +15530,8 @@ export default language({
     'settings.log.action.put_lines_back':
       'Przywrócono zatwierdzone pozycje faktury: {name}',
     'settings.log.action.answer_purchase_payment': 'Odpowiedziano o zapłacie faktury zakupu',
+    'settings.log.action.answer_recurring_period':
+      'Wyjaśniono okres dokumentu cyklicznego',
     'settings.log.action.answer_control_finding': 'Odpowiedziano na ustalenie kontroli',
     'settings.log.action.match_fixed_asset_entry': 'Dopasowano zapis do środka trwałego',
     'settings.log.action.unmatch_fixed_asset_entry': 'Cofnięto dopasowanie zapisu do środka trwałego',
