@@ -333,7 +333,9 @@ export async function partyStatement(
    * Issue 413: a note from Frappe Books that raises the balance. What an entry
    * linked to it takes back of that, at most twice the note, is the invoice's:
    * the invoice's own open amount goes by the note's paper already. The rest of
-   * such an entry stays on account, where a settlement can take it from.
+   * such an entry stays on account, where a settlement can take it from. Where
+   * the paper gave too much, that much is left after the entry, and the invoice
+   * doesn't show it open: what comes in for it is linked to the invoice.
    */
   const wrongWay = new Map<string, { its: string[]; left: Money }>();
   const takeBack = async (entry: string, amount: Money): Promise<Money> => {
@@ -342,17 +344,20 @@ export async function partyStatement(
       fields: ['linkedName'],
       filters: { parent: entry, linkedType: INVOICE[side] },
     })) as { linkedName: string }[];
+    const linked = new Set(
+      links.map(({ linkedName }) => keyOf(INVOICE[side], linkedName))
+    );
     let rest = amount;
-    for (const { linkedName } of links) {
-      const wrong = wrongWay.get(linkedName);
-      for (const key of wrong?.its ?? []) {
+    for (const wrong of wrongWay.values()) {
+      if (!wrong.its.some((key) => linked.has(key))) continue;
+      for (const key of wrong.its) {
         const target = open.get(key);
         if (!target?.outstanding.isPositive()) continue;
-        const part = [rest.neg(), wrong!.left, target.outstanding].reduce(
+        const part = [rest.neg(), wrong.left, target.outstanding].reduce(
           (least, a) => (a.lt(least) ? a : least)
         );
         target.outstanding = target.outstanding.sub(part);
-        wrong!.left = wrong!.left.sub(part);
+        wrong.left = wrong.left.sub(part);
         rest = rest.add(part);
       }
     }

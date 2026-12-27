@@ -49,9 +49,16 @@ export async function noteTotal(note: Invoice): Promise<NoteTotal | null> {
 
   const total = note.grandTotal ?? note.fyo.pesa(0);
   const near = (amount: Money) => amount.sub(total).abs().lt(note.minorUnit);
-  const read = await readingsOf(note);
+  let read = await readingsOf(note);
+  const isRight = (sums: Sums) => near(rightTotal(sums));
+  if (read.slice(0, 2).some(isRight)) return { kind: 'right' };
+  // Its total is without the discounts. Were they off when it was posted, or
+  // do two of them cancel each other out? Its invoice tells.
+  if (read.some(isRight)) {
+    if (!(await tookDiscounts(note))) return { kind: 'right' };
+    read = read.slice(0, 2);
+  }
   const rights = read.map(rightTotal);
-  if (rights.some(near)) return { kind: 'right' };
 
   const off = (amount: Money) => amount.sub(total).abs();
   const unproven: NoteTotal = {
@@ -185,13 +192,40 @@ function rest(sums: Sums): Money {
   );
 }
 
-/** Its goods and taxes less its own discount, below zero. */
-function rightTotal(sums: Sums): Money {
-  const off = sum(
-    sums.fixed ?? rest(sums).percent(sums.percent),
+/** All that its own discounts take off, as a positive amount. */
+function allOff(sums: Sums, percent = rest(sums).percent(sums.percent)): Money {
+  return sum(
+    sums.fixed ?? percent,
     sums.lines.map((line) => lineOff(sums, line))
   );
-  return sum(sums.net.abs().neg(), sums.taxes).add(off);
+}
+
+/** Its goods and taxes less its own discount, below zero. */
+function rightTotal(sums: Sums): Money {
+  return sum(sums.net.abs().neg(), sums.taxes).add(allOff(sums));
+}
+
+/**
+ * Whether the note's invoice was posted with its discounts: its total has them
+ * taken off. Then they were on for the note too. False where it can't tell.
+ */
+async function tookDiscounts(note: Invoice): Promise<boolean> {
+  const original = note.returnAgainst
+    ? await copyOf(note, note.returnAgainst)
+    : null;
+  if (!original) return false;
+  const total = original.grandTotal ?? note.fyo.pesa(0);
+  const near = (amount: Money) => amount.sub(total).abs().lt(note.minorUnit);
+  const read = (await readingsOf(original)).slice(0, 2);
+  const full = sum(read[0].net, read[0].taxes);
+  return (
+    !near(full) &&
+    read.some(
+      (sums) =>
+        near(full.sub(allOff(sums))) ||
+        near(full.sub(allOff(sums, percentFrom032(sums))))
+    )
+  );
 }
 
 /** v0.29 to v0.31 (Invoice.getGrandTotal there), for a return. */

@@ -40,6 +40,32 @@ const CASES: Record<string, Record<string, Any>> = {
     supplier: { tax: 'TWO', schema: 'PurchaseInvoice' },
     'supplier, 10 off': { tax: 'ONE', whole: TEN, schema: 'PurchaseInvoice' },
   },
+  // A file of its own, made as v031: v031-more.books.db.
+  'v031-more': {
+    'wrong way, too high': { tax: 'TWO', whole: { discountPercent: 20 } },
+    'supplier, wrong way, too high': {
+      tax: 'TWO',
+      whole: { discountPercent: 20 },
+      schema: 'PurchaseInvoice',
+    },
+    'wrong way, too high, paid': {
+      tax: 'TWO',
+      whole: { discountPercent: 20 },
+      paidAfter: 272,
+    },
+    'dollars, wrong way, too high': {
+      tax: 'TWO',
+      whole: { discountPercent: 20 },
+      rate: 83.21,
+    },
+    // 5% of 100.00 off the line, and as much off the whole.
+    'discounts of the same cent': {
+      tax: 'ONE',
+      whole: { setDiscountAmount: true, discountAmount: 5 },
+      line: { itemDiscountPercent: 5 },
+    },
+    'none on the invoice': { tax: 'ONE' },
+  },
   v037: {
     'two taxes': { tax: 'TWO' },
     'two percentages': {
