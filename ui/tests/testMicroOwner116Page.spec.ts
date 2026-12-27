@@ -14,6 +14,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
+import { formatDay } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
@@ -494,6 +495,128 @@ test('issue 287: the VAT return page says a household’s and a landlord’s own
       t.notOk(page.one('vat-return-preview'), 'nothing to review');
       page.unmount();
     }
+  t.end();
+});
+
+test('the VAT return page: two taxpayers in a period, and a company’s last days', async (t) => {
+  for (const lang of LANGS)
+    for (const type of ['household', 'landlord'] as const)
+      for (const period of ['2026-08', '2026-Q3']) {
+        signedIn({ lang, type: 'tt133' });
+        const { page } = await open(
+          'VatReturn.vue',
+          `/vat-return?period=${period}`,
+          {
+            'vat-return': new ApiError(409, 'BUSINESS_RULE_VIOLATION', 'no', {
+              reason: 'VAT_RETURN_TWO_TAXPAYERS',
+              organizationType: type,
+              day: '2026-08-16',
+            }),
+          }
+        );
+        const said = squash(page.text('vat-return-refused'));
+        const parts =
+          wordsOf(lang)[`vatReturn.refused.becameCompany.${type}`].split(
+            /\{day\}|\{period\}/
+          );
+        t.ok(
+          parts.every((part: string) => said.includes(part.trim())),
+          `${lang} ${type}: ${said}`
+        );
+        t.notOk(/[{}]|undefined/.test(said), 'every value is filled in');
+        t.ok(said.includes(formatDay(lang, '2026-08-16')), 'the day');
+        t.notOk(said.includes('2026-Q3'), 'the period in words');
+        t.notOk(page.one('vat-return-not-theirs'), 'not said twice');
+        t.notOk(page.one('vat-return-preview'), 'nothing to review');
+        page.unmount();
+      }
+  const sample = (await import('../gallery/sample/vatReturn')) as Any;
+  const ret = Object.values(sample).find(
+    (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
+  ) as Any;
+  const forty = Array.from({ length: 40 }, (_, i) => `SINV-${1001 + i}`);
+  for (const lang of LANGS) {
+    signedIn({ lang, type: 'household' });
+    const { page } = await open('VatReturn.vue', '/vat-return?period=2026-08', {
+      'vat-return': {
+        vatReturn: {
+          ...ret,
+          ownDeclaration: {
+            days: [
+              {
+                fromDate: '2026-08-16',
+                toDate: '2026-08-31',
+                organizationType: 'household',
+              },
+            ],
+            purchases: {
+              invoices: ['PINV-1004'],
+              count: 1,
+              net: '1000000',
+              vat: '100000',
+            },
+            sales: {
+              invoices: forty,
+              count: 40,
+              net: '7000000',
+              vat: '0',
+            },
+            salesWithVat: {
+              invoices: ['SINV-2001'],
+              count: 1,
+              net: '2900000',
+              vat: '300000',
+            },
+            message: 'for the agent',
+          },
+        },
+      },
+    });
+    const said = squash(page.text('vat-return-percent-days'));
+    for (const part of [
+      formatDay(lang, '2026-08-16'),
+      formatDay(lang, '2026-08-31'),
+      'PINV-1004',
+      '[23]',
+      'SINV-1005',
+      wordsOf(lang)
+        ['booksCheck.does.more'].replace('{names}', '')
+        .replace('{count}', '35'),
+      'SINV-2001',
+    ])
+      t.ok(said.includes(part), `${lang}: ${part}`);
+    t.ok(said.includes(wordsOf(lang)['vatReturn.percentDaysAsk']), said);
+    t.ok(
+      said.replace(/[\s.,]/g, '').includes('300000'),
+      'its VAT, not its value'
+    );
+    t.notOk(said.includes('SINV-1006'), 'five are named, and how many more');
+    const show = (key: string) => wordsOf(lang)[key].replace('{count}', '40');
+    const linksIn = (n: Any) =>
+      allNodes(n).flatMap((x) => (x.props.href ? [String(x.props.href)] : []));
+    const list = () => page.one('vat-return-ownSales-list');
+    const toggle = () => page.one('vat-return-ownSales-toggle')!;
+    t.notOk(list(), 'the list is folded');
+    t.equal(squash(textOf(toggle())), show('vatReturn.acrossShow'));
+    t.equal(String(toggle().props['aria-expanded']), 'false');
+    await page.click('vat-return-ownSales-toggle');
+    t.equal(String(toggle().props['aria-expanded']), 'true');
+    t.equal(squash(textOf(toggle())), show('vatReturn.acrossHide'));
+    t.deepEqual(
+      linksIn(list()!),
+      forty.map((name) => `/doc/SalesInvoice/${name}`),
+      'every one of them is a link'
+    );
+    t.ok(
+      linksIn(page.one('vat-return-percent-days')!).includes(
+        '/doc/PurchaseInvoice/PINV-1004'
+      ),
+      'a bill named in the sentence too'
+    );
+    t.notOk(page.one('vat-return-ownPurchases-toggle'), 'one bill: no list');
+    t.notOk(/[{}]/.test(said), 'every value is filled in');
+    page.unmount();
+  }
   t.end();
 });
 

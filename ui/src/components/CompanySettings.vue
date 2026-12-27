@@ -1287,6 +1287,17 @@ const otLater = computed(() => typesLater(orgTypes.value, t));
 const otBrings = computed(() =>
   typeBrings(otCanChange.value ? otNew.value : orgType.value, t, true)
 );
+/**
+ * A household or a landlord that becomes a company is another taxpayer from
+ * its certificate's day: its books belong in a company of their own here.
+ */
+const otOwnBooks = computed(() => {
+  const own = (type: string | null) =>
+    type === 'household' || type === 'landlord';
+  return (
+    otCanChange.value && own(orgType.value) && !!otNew.value && !own(otNew.value)
+  );
+});
 /** The chart the type chosen in the card brings, said under it. */
 const otChart = computed(
   () => orgTypes.value.find((x) => x.value === otNew.value)?.chartOfAccounts
@@ -2056,6 +2067,26 @@ function zoneChange(a: ApproverAction): string {
             <p v-else-if="otBrings" data-test="org-type-brings">
               <WholeText :text="otBrings" />
             </p>
+            <Notice
+              v-if="otOwnBooks"
+              level="attention"
+              :title="t('settings.orgType.ownBooks.title')"
+              data-test="org-type-own-books"
+            >
+              <p>{{ t('settings.orgType.ownBooks.what') }}</p>
+              <!-- A change to micro waits for a fiscal year's start. -->
+              <p v-if="otNew !== 'micro'" class="mt-1">
+                {{ t('settings.orgType.ownBooks.vat') }}
+              </p>
+              <template #action>
+                <router-link
+                  :to="{ name: 'companies' }"
+                  class="link"
+                  data-test="org-type-own-books-open"
+                  >{{ t('settings.orgType.ownBooks.open') }}</router-link
+                >
+              </template>
+            </Notice>
             <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
            this fiscal year's start or the next's; the late-election line
            under this year's only. -->

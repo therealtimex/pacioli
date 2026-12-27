@@ -246,6 +246,14 @@ export interface SalesAcrossPeriods {
   message: string;
 }
 
+/** Issue 411: a household's or a landlord's invoices, all of them. */
+export interface TheirInvoices {
+  invoices: string[];
+  count: number;
+  net: string;
+  vat: string;
+}
+
 export interface VatReturn extends VatFctPart {
   /** Issues 289, 291: only when the period differs from earlier versions. */
   changes?: VatReturnChanges;
@@ -255,6 +263,20 @@ export interface VatReturn extends VatFctPart {
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: days on the direct method, which the figures include too. */
   directMethodDays?: { fromDate: string; toDate: string }[];
+  /** Issue 411: what a household or a landlord declares, not the company. */
+  ownDeclaration?: {
+    days?: {
+      fromDate: string;
+      toDate: string;
+      organizationType: 'household' | 'landlord';
+    }[];
+    purchases?: TheirInvoices;
+    /** Without VAT: in no line. */
+    sales?: TheirInvoices;
+    /** Still in the lines, as 33311 has them. */
+    salesWithVat?: TheirInvoices;
+    message: string;
+  };
   /** issue 293: purchases not paid by bank; in no figure. */
   notByBank?: NotByBank | null;
   /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
@@ -568,6 +590,10 @@ export function vatReturnRefusalKey(err: unknown): string | null {
   // issue 287: a household or a landlord has no tax group; its own form.
   const type = (d as { organizationType?: unknown } | undefined)
     ?.organizationType;
+  if (reason === 'VAT_RETURN_TWO_TAXPAYERS')
+    return type === 'landlord'
+      ? 'vatReturn.refused.becameCompany.landlord'
+      : 'vatReturn.refused.becameCompany.household';
   if (
     reason === 'VAT_RETURN_NOT_BY_DEDUCTION' &&
     (type === 'household' || type === 'landlord')
@@ -587,6 +613,8 @@ export const isNotByDeduction = (key: string | null) =>
   key === 'vatReturn.refused.notByDeduction' ||
   key === 'vatReturn.refused.household' ||
   key === 'vatReturn.refused.landlord' ||
+  key === 'vatReturn.refused.becameCompany.household' ||
+  key === 'vatReturn.refused.becameCompany.landlord' ||
   key === 'vatReturn.refused.direct';
 
 /** An indicator's own words (en/pl translations of the printed label). */

@@ -39,7 +39,9 @@ import {
   isNotByDeduction,
   vatPeriodTo,
   vatReturnRefusalKey,
+  vatPeriodWords,
   type Declares,
+  type TheirInvoices,
   type VatReturn,
 } from '../lib/vatReturn';
 import { hiddenChartType } from '../lib/organizationType';
@@ -54,6 +56,7 @@ import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import WholeText from '../components/WholeText.vue';
+import LinkedText from '../components/LinkedText.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
@@ -125,7 +128,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; day?: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage; vatFiledPage?: VatFiledPage }>(
@@ -138,8 +141,8 @@ const view = useLoad<Answer>(async () => {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { group?: number; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
-      return { refused, group: details?.group, documents: details?.documents ?? [], count: details?.count ?? 0 };
+      const details = (err as { details?: { group?: number; day?: string; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, group: details?.group, day: details?.day, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -178,6 +181,14 @@ const refusedWords = computed(() =>
           (view.data.value && 'refused' in view.data.value
             ? view.data.value.group
             : null) ?? ''
+        ),
+        day: day(
+          (view.data.value && 'refused' in view.data.value
+            ? view.data.value.day
+            : null) ?? ''
+        ),
+        period: vatPeriodWords(period.value, session.lang, (n, year) =>
+          t('vatReturn.changes.quarter', { n, year })
         ),
       })
     : ''
@@ -256,6 +267,45 @@ const microGroup = useLoad<
 const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
 /** Issue 287: the same for the period's days on the direct method. */
 const directDays = computed(() => ret.value?.directMethodDays ?? []);
+/** Days, and purchases, that a household or a landlord declares itself. */
+const ownDays = computed(() => ret.value?.ownDeclaration?.days ?? []);
+const ownNamed = 5;
+const ownOpen = ref<Record<string, boolean>>({});
+const ownInvoices = computed(() => {
+  const o = ret.value?.ownDeclaration;
+  const line = (
+    key: string,
+    schemaName: string,
+    of: TheirInvoices | undefined,
+    amount?: string
+  ) => {
+    if (!of) return [];
+    const names = of.invoices.slice(0, ownNamed).join(', ');
+    const more = Math.max(0, of.invoices.length - ownNamed);
+    return [
+      {
+        key,
+        words: t(`vatReturn.${key}`, {
+          documents: more
+            ? t('booksCheck.does.more', { names, count: String(more) })
+            : names,
+          amount: amt(amount ?? of.net),
+        }),
+        documents: of.invoices.map((name) => ({ schemaName, name })),
+      },
+    ];
+  };
+  return [
+    ...line('ownPurchases', 'PurchaseInvoice', o?.purchases),
+    ...line('ownSales', 'SalesInvoice', o?.sales),
+    ...line(
+      'ownSalesWithVat',
+      'SalesInvoice',
+      o?.salesWithVat,
+      o?.salesWithVat?.vat
+    ),
+  ];
+});
 const notByDeduction = computed(() => isNotByDeduction(refused.value));
 const notTheirs = computed(() =>
   vatNotTheirsKey(
@@ -370,7 +420,7 @@ watch(period, () => {
       >{{ t('vatReturn.preview') }}</Notice
     >
     <Notice
-      v-if="percentDays.length || directDays.length"
+      v-if="percentDays.length || directDays.length || ret?.ownDeclaration"
       level="attention"
       data-test="vat-return-percent-days"
     >
@@ -399,6 +449,55 @@ watch(period, () => {
           "
         />
       </p>
+      <p v-for="d in ownDays" :key="d.fromDate" data-test="vat-return-own-days">
+        <WholeText
+          :text="
+            t(`vatReturn.ownDays.${d.organizationType}`, {
+              from: day(d.fromDate),
+              to: day(d.toDate),
+            })
+          "
+        />
+      </p>
+      <div
+        v-for="x in ownInvoices"
+        :key="x.key"
+        class="mt-1"
+        data-test="vat-return-own-invoices"
+      >
+        <p :id="`vat-return-${x.key}`">
+          <LinkedText
+            :text="x.words"
+            :documents="x.documents.slice(0, ownNamed)"
+          />
+        </p>
+        <template v-if="x.documents.length > ownNamed">
+          <button
+            type="button"
+            class="link mt-1 block"
+            :aria-expanded="!!ownOpen[x.key]"
+            :aria-describedby="`vat-return-${x.key}`"
+            :data-test="`vat-return-${x.key}-toggle`"
+            @click="ownOpen[x.key] = !ownOpen[x.key]"
+          >
+            {{
+              t(
+                ownOpen[x.key] ? 'vatReturn.acrossHide' : 'vatReturn.acrossShow',
+                { count: String(x.documents.length) }
+              )
+            }}
+          </button>
+          <ul
+            v-if="ownOpen[x.key]"
+            class="mt-1 list-disc space-y-1 pl-5"
+            :data-test="`vat-return-${x.key}-list`"
+          >
+            <li v-for="d in x.documents" :key="d.name">
+              <LinkedText :text="d.name" :documents="[d]" />
+            </li>
+          </ul>
+        </template>
+      </div>
       <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
     </Notice>
     <Notice

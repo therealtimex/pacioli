@@ -667,6 +667,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
   - Art. 99.3: it repeals Circular 80/2021 and its amendments (94/2025, 21/2026).
   - Art. 100.1: returns for tax periods before 01/07/2026 keep the forms in force then.
 - **Periods before 2026-07 are refused.** The earlier form (Circular 80 as amended) was not read from a primary source, so those periods get `BUSINESS_RULE_VIOLATION`, `details.reason: VAT_RETURN_FORM_NOT_VERIFIED`.
+- **A household business or a landlord that becomes a company inside a period:** two taxpayers with a declaration each (Decree 168/2025, Art. 27(4); Circular 90/2026, Art. 27(1)(c)). The period gets `BUSINESS_RULE_VIOLATION`, `details.reason: VAT_RETURN_TWO_TAXPAYERS`, with the days before and from the change of type, and no figures. What the household bought, or sold without VAT, and later returns of it, are never in the company's return; a sale of theirs with VAT stays in it, as in the ledger, and is named (`ownDeclaration`).
 - **Monthly or quarterly**, Art. 19.1:
   - monthly is the rule;
   - quarterly is the company's choice when the previous year's revenue was 50 billion đồng or less;

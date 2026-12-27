@@ -30,12 +30,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import {
-  fillRowReason,
-  openRow,
-  rowOpen,
-  saveRow,
-} from './settingsRowDriver';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -321,14 +316,14 @@ test('ui r146 1c: New company: tt99 says what it brings', async (t) => {
   t.end();
 });
 
-function settingsMocks(typeNow: string | null) {
+function settingsMocks(typeNow: string | null, types = VN_TYPES) {
   const settings = () => ({
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
     timeZone: 'Asia/Ho_Chi_Minh',
     timeZoneSource: 'set',
     organizationType: typeNow,
-    organizationTypes: VN_TYPES,
+    organizationTypes: types,
   });
   return apiMocks({
     approvalSettings: async () => ({ settings: settings() }),
@@ -1204,7 +1199,10 @@ function returnMocks(calls: Any[], answer: (q: Any) => Any = () => null) {
       calls.push([name, q]);
       if (name === 'accounts') return CHART;
       if (name === 'cit-return-choices')
-        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
+        return {
+          citReturnChoices: null,
+          cooperativeRevenueMethodAttested: false,
+        };
       const out = answer(q);
       if (out instanceof Error) throw out;
       const s = await import('../gallery/sample/citReturn');
@@ -1571,3 +1569,55 @@ test('core r102b: New company: Nonprofit says it is for 501(c)(3) organizations'
 
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));
+
+test('Settings: a household or a landlord that becomes a company is told to begin books of its own', async (t) => {
+  const own = ['household', 'landlord'].map((value) => ({
+    ...VN_TYPES[0],
+    value,
+    label: value,
+    available: true,
+    hiddenChart: true,
+  }));
+  const types = [
+    ...VN_TYPES.filter((x) => !own.some((o) => o.value === x.value)).map(
+      (x) => ({ ...x, available: true })
+    ),
+    ...own,
+  ];
+  for (const lang of LANGS)
+    for (const [now, next, said] of [
+      ['household', 'tt133', true],
+      ['landlord', 'tt133', true],
+      ['household', 'micro', true],
+      ['household', 'landlord', false],
+      ['tt133', 'household', false],
+    ] as const) {
+      asOwner(lang, { type: now });
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: settingsMocks(now, types),
+      });
+      try {
+        await settle(6);
+        await openRow(page, 'org-type');
+        t.notOk(page.one('org-type-own-books'), 'not before another is chosen');
+        await choose(page.root, 'org-type-new', next);
+        const notice = page.one('org-type-own-books');
+        const m = words(lang);
+        t.deepEqual(
+          ['title', 'what', 'vat', 'open'].map(
+            (k) =>
+              !!notice &&
+              flat(notice).includes(m[`settings.orgType.ownBooks.${k}`])
+          ),
+          // A change to micro waits for a fiscal year's start.
+          [said, said, said && next !== 'micro', said],
+          `${lang}: ${now} to ${next}`
+        );
+        t.equal(!!page.one('org-type-own-books-open'), said, 'the way there');
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
