@@ -1927,7 +1927,8 @@ test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-
     const sent: Any[] = [];
     const api = {
       ...baseApi(),
-      getBatch: async () => ({ batch: first }),
+      // Both are read from the same books: the page's own follows.
+      getBatch: async () => ({ batch: n ? goneFrom2 : first }),
       getBatchItems: async () => ({
         batch: itemReads[Math.min(n++, itemReads.length - 1)],
       }),
