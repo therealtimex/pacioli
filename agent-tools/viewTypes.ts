@@ -1016,9 +1016,22 @@ export interface AnswersBeside {
   words: string;
 }
 
+/**
+ * Task small75: a mark of the notes that a read had, to send back with an
+ * approval (agent-tools/notesShown.ts). `own`: the approval's, or what a batch
+ * says of itself, empty without a note; `documents`: a batch's documents that
+ * have one.
+ */
+export interface NotesShownView {
+  own: string;
+  documents?: { schemaName: string; name: string; mark: string }[];
+}
+
 export interface ApprovalView extends RulesView {
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;
+  /** Task small75: of the notes below, while it waits for a decision. */
+  notesShown?: NotesShownView;
   id: string;
   schemaName: string;
   name: string;
@@ -2701,6 +2714,8 @@ export interface SessionSignIn {
 export interface BatchView extends RulesView {
   /** Issue 310: as on an approval, for its documents. */
   answersBeside?: AnswersBeside;
+  /** Task small75: of the notes below, while it waits for a decision. */
+  notesShown?: NotesShownView;
   id: string;
   kind: 'batch';
   action: 'submit';

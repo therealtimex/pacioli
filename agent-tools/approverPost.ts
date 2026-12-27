@@ -36,6 +36,7 @@ import {
 } from './batches';
 import { AgentToolError, fieldError } from './errors';
 import { loadDoc } from './helpers';
+import { withNotesShown } from './notesShown';
 import { runAsApprover } from './selfApproval';
 import { submitChecked } from './tools/invoices';
 import { postApprovedBatch } from './tools/batches';
@@ -121,6 +122,8 @@ export async function requestFromUi(
       // Issue 221: why a purchase invoice posts to stock and 632.
       ...(await withReceiptDiscount(fyo, out.record)),
       ...(await withTaxChosen(fyo, out.record)),
+      // Task small75: `own` is empty while nothing stands beside it.
+      ...(await withNotesShown(fyo, out.record.id)),
     },
   };
 }

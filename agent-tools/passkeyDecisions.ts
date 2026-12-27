@@ -19,6 +19,7 @@ import {
 import { BatchRecord, decideBatch, getBatch } from './batches';
 import { decidedWith } from './asking/beside';
 import { AgentToolError } from './errors';
+import { assertNotesShown, FromReader } from './notesShown';
 import { Here, nowOf, signerOf, stillSignsIn } from './passkeyCeremonies';
 import { approvedPart, passkeyOfDecision } from './passkeyDecision';
 import { damagedWords, readPasskeys, refused } from './passkeys';
@@ -27,6 +28,7 @@ import { DecisionStatement, statementTimes } from './passkeyStatements';
 import { rulesInForce, whatWasApproved } from './ruleJudgement';
 
 const isBatch = (id: string) => id.startsWith('APB-');
+const NO_PAGE: FromReader = { page: false };
 const recordOf = async (
   fyo: Fyo,
   id: string
@@ -46,13 +48,20 @@ const decisions = signing<DecisionStatement>((s) => `approve ${s.approval}`);
 /** What the person's device is asked to sign. `by`: which passkey, `PK-…`. */
 export async function startDecision(
   here: Here,
-  { id, by, reason }: { id: string; by: string; reason: string }
+  {
+    id,
+    by,
+    reason,
+    notes = NO_PAGE,
+  }: { id: string; by: string; reason: string; notes?: FromReader }
 ) {
   const { fyo, who } = here;
   await stillSignsIn(fyo, who.approverCredential);
   const record = await recordOf(fyo, id);
   if (record.status !== 'pending')
     throw refused(`${id} isn't waiting for a decision.`, 'NOT_PENDING');
+  // Task small75: before the device is asked for anything.
+  await assertNotesShown(fyo, id, notes);
   const approved = approvedPart(await whatWasApproved(fyo, record));
   if (!approved)
     throw new AgentToolError(
@@ -91,10 +100,13 @@ export async function finishDecision(
   ceremony: string,
   answer: unknown,
   // Issue 310: the answers their page showed; not part of what is signed.
-  shown?: number[] | null
+  shown?: number[] | null,
+  // Task small75: the notes it showed; the page's routes always say so.
+  notes: FromReader = NO_PAGE
 ): Promise<ApprovalRecord | BatchRecord> {
   const { fyo, who } = here;
-  return decisions.finish(
+  let othersNow = false;
+  const done = decisions.finish(
     here,
     ceremony,
     answer,
@@ -113,10 +125,17 @@ export async function finishDecision(
         id,
         { by: credential, shown },
         true,
-        () =>
-          isBatch(id)
+        async () => {
+          // Task small75: once more, as the device takes its time. Refused,
+          // this transaction takes back the answer and its count.
+          await assertNotesShown(fyo, id, notes).catch((error) => {
+            othersNow = true;
+            throw error;
+          });
+          return isBatch(id)
             ? decideBatch(fyo, id, input, token, credential, columns)
-            : decideApproval(fyo, id, input, token, credential, columns)
+            : decideApproval(fyo, id, input, token, credential, columns);
+        }
       );
 
       const decided = await recordOf(fyo, id);
@@ -133,4 +152,9 @@ export async function finishDecision(
       return decided;
     }
   );
+  // Core-dev: the same signature must not go through with a newer mark. Who
+  // read the new notes signs again.
+  return done.finally(() => {
+    if (othersNow) decisions.end(fyo, ceremony);
+  });
 }

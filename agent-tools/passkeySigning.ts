@@ -142,5 +142,9 @@ export function signing<S extends DecisionStatement | ChangeStatement>(
     return done;
   }
 
-  return { ask, finish };
+  /** What was asked can't be answered any more: it has to be asked again. */
+  const end = (fyo: Fyo, ceremony: string) =>
+    void askedOn(fyo).delete(ceremony);
+
+  return { ask, finish, end };
 }

@@ -37,6 +37,7 @@ import {
   startChange,
 } from '../../agent-tools/passkeyChanges';
 import { putPasskeysBack } from '../../agent-tools/passkeyCopy';
+import { readNotesShown } from '../../agent-tools/notesShown';
 import {
   finishDecision,
   startDecision,
@@ -102,6 +103,12 @@ const STARTS: { [K in Start['kind']]: (b: Body) => Start } = {
 /** Issue 310: the answers their page showed; anything else counts as none. */
 const answersShown = ({ answersShown: shown }: Body): number[] | null =>
   Array.isArray(shown) ? shown.filter((n) => Number.isInteger(n)) : null;
+
+/** Task small75: the mark of the notes it showed; none: the page is old. */
+const notesOf = ({ notesShown }: Body) => ({
+  mark: readNotesShown(notesShown),
+  page: true,
+});
 
 function startOf(body: Body): Start {
   const kind = text(body, 'kind');
@@ -224,6 +231,7 @@ function steps(
             id: params.id,
             by: text(body, 'by'),
             reason: text(body, 'reason', 2000),
+            notes: notesOf(body),
           })
         ),
     ],
@@ -235,7 +243,8 @@ function steps(
           here,
           params.ceremony,
           body,
-          answersShown(body)
+          answersShown(body),
+          notesOf(body)
         );
         return plain({ id, status });
       },
