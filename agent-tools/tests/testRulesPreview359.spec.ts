@@ -263,11 +263,26 @@ withCompany('359: a preview among 20,000 requests', async (t, c) => {
         }))
       );
   });
+  // How many requests each read of the look back brings.
+  const read: number[] = [];
+  const db = c.fyo.db as Any;
+  const getAllRaw = db.getAllRaw;
+  db.getAllRaw = async (table: string, options: Any) => {
+    const rows = await getAllRaw.call(db, table, options);
+    if (table === 'AgentApproval' && options?.filters?.created)
+      read.push(rows.length);
+    return rows;
+  };
   const start = Date.now();
-  const p = await look(c, rule([c.lan], '500'));
+  const p = await look(c, rule([c.lan], '500')).finally(
+    () => (db.getAllRaw = getAllRaw)
+  );
   const took = Date.now() - start;
+  t.equal(Math.max(...read), 2001, 'no more are read, so it is quick');
   t.ok(p.lookBack.cut, `the latest only: ${p.lookBack.looked}`);
   t.equal(p.lookBack.looked, 2000);
   t.comment(`a preview among ${COPIES} requests: ${took} ms`);
-  t.ok(took < 8000, `${took} ms`);
+  // Only against one that never ends: GitHub's machines can take five times as
+  // long as ours (8,140 ms at v0.4.73). What keeps it quick is checked above.
+  t.ok(took < 30_000, `${took} ms`);
 });
