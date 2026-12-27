@@ -116,16 +116,40 @@ export async function returnOverLimit(
   return null;
 }
 
+/**
+ * The sale's returns as they posted, where a posted one asks: those that stood
+ * before it, and itself. It can still be loading. So whatever is worked out
+ * from these loads no return: that one would ask the same again, or one after
+ * it would, and so on without an end.
+ */
+export type AsPosted = Invoice[] | undefined;
+
+/** In the order that Invoice.getSubmittedReturns gives them. */
+export const byName = (returns: Invoice[]): Invoice[] =>
+  [...returns].sort((a, b) => (a.name! < b.name! ? -1 : 1));
+
+const othersOf = async (ret: Invoice, original: Invoice, asPosted: AsPosted) =>
+  asPosted
+    ? byName(asPosted.filter((doc) => doc.name !== ret.name))
+    : await original.getSubmittedReturns(ret);
+
 /** What a return gave back and what was paid for its goods, if that is less. */
 export async function overpaidBy(
-  ret: Invoice
+  ret: Invoice,
+  asPosted?: AsPosted
 ): Promise<{ gives: Money; paid: Money } | null> {
   const original = await saleOf(ret);
   if (!original) return null;
-  const others = (await original.getSubmittedReturns(ret)).length;
-  const { paid, rounding } = await paidForGoods(ret, original, others);
+  const others = (await othersOf(ret, original, asPosted)).length;
+  const { paid, rounding } = await paidForGoods(
+    ret,
+    original,
+    others,
+    asPosted
+  );
   const gives = magnitude(ret);
-  return gives.gt(paid.add(rounding)) && !(await returnsMovedExactly(ret))
+  return gives.gt(paid.add(rounding)) &&
+    !(await returnsMovedExactly(ret, asPosted))
     ? { gives, paid }
     : null;
 }
@@ -158,7 +182,10 @@ export async function givesItsShare(
   const untaxed = [...byAccount(original).values()].every((a) => a.isZero());
   // Shared as returns share a discount now, or as they did before issue 195.
   for (const byPrice of [false, true]) {
-    const share = await shareOf(ret, original, takes, before, byPrice, true);
+    const share = await shareOf(ret, original, takes, before, {
+      before: byPrice,
+      withPercent: true,
+    });
     let total = share.doc.grandTotal ?? none;
     let due = byAccount(share.doc);
     if (untaxed) {
@@ -193,12 +220,13 @@ interface Sums {
  */
 export async function allTogether(
   ret: Invoice,
-  original: Invoice
+  original: Invoice,
+  asPosted?: AsPosted
 ): Promise<(Sums & { exact: boolean; books?: Sums }) | null> {
-  const others = await original.getSubmittedReturns(ret);
+  const others = await othersOf(ret, original, asPosted);
   const taken = [
     ...(await takesInOrder(original, others)),
-    await ret.getReturnTakes(original),
+    await ret.getReturnTakes(original, others),
   ];
   if (!takesAllLeft(original, taken)) return null;
   const none = ret.fyo.pesa(0);
@@ -218,7 +246,8 @@ export async function allTogether(
   };
   let units = 0;
   if (original.isMultiCurrency)
-    units = (await paidForGoods(ret, original, others.length)).figures;
+    units = (await paidForGoods(ret, original, others.length, asPosted))
+      .figures;
   const unit = roundingUnit(original.companyCurrency);
   const apart = books.given.sub(books.total).abs();
   const most = ret.fyo.pesa(unit).mul(units);
@@ -304,18 +333,27 @@ function takesAllLeft(original: Invoice, taken: Takes[]) {
  * Only a return that gave what the rule before issues 195 and 196 gives for
  * its goods counts by that rule: nobody chose that.
  */
-async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
-  const takes = await ret.getReturnTakes(original);
-  const others = await original.getSubmittedReturns(ret);
-  const share = await shareOf(ret, original, takes, others);
+async function paidForGoods(
+  ret: Invoice,
+  original: Invoice,
+  before: number,
+  asPosted?: AsPosted
+) {
+  const others = await othersOf(ret, original, asPosted);
+  const takes = await ret.getReturnTakes(original, others);
+  const share = await shareOf(ret, original, takes, others, { asPosted });
   let paid = share.total;
   const taken = await takesInOrder(original, others);
   if (others.length && takesAllLeft(original, [...taken, takes])) {
     let rest = magnitude(original);
     for (const [i, doc] of others.entries()) {
       rest = rest.sub(
-        (await sharedBefore(doc, original, taken[i])) ??
-          (await shareOf(doc, original, taken[i], others.slice(0, i))).total
+        (await sharedBefore(doc, original, taken[i], asPosted)) ??
+          (
+            await shareOf(doc, original, taken[i], others.slice(0, i), {
+              asPosted,
+            })
+          ).total
       );
     }
     if (rest.gt(paid)) paid = rest;
@@ -332,7 +370,8 @@ async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
 async function sharedBefore(
   ret: Invoice,
   original: Invoice,
-  takes: Takes
+  takes: Takes,
+  asPosted: AsPosted
 ): Promise<Money | null> {
   if (
     !original.sharesDiscountByLine ||
@@ -340,7 +379,10 @@ async function sharedBefore(
     ret.returnDiscountSplit === 'ByLine'
   )
     return null;
-  const { total, figures } = await shareOf(ret, original, takes, [], true);
+  const { total, figures } = await shareOf(ret, original, takes, [], {
+    before: true,
+    asPosted,
+  });
   const apart = total.sub(magnitude(ret)).abs();
   if (apart.gt(ret.minorUnit.mul(figures))) return null;
   // One that charged for a free item (issue 210) left that much more to give.
@@ -358,12 +400,20 @@ async function shareOf(
   takes: Takes,
   /** The returns before it: a line's last units take what they left (#227). */
   returnsBefore: Invoice[],
-  before = false,
-  /**
-   * Issue 412: with a percentage off the whole invoice as well. The limit
-   * doesn't see one: the copy's lines have no discounted total to take it of.
-   */
-  withPercent = false
+  {
+    before = false,
+    withPercent = false,
+    asPosted,
+  }: {
+    /** By the rule before issues 195 and 196. */
+    before?: boolean;
+    /**
+     * Issue 412: with a percentage off the whole invoice as well. The limit
+     * doesn't see one: the copy's lines have no discounted total to take it of.
+     */
+    withPercent?: boolean;
+    asPosted?: AsPosted;
+  } = {}
 ) {
   const data = ret.getValidDict(true, true);
   for (const field of ['name', 'submitted', 'cancelled']) delete data[field];
@@ -397,6 +447,7 @@ async function shareOf(
   doc._givenTakes = given;
   doc._oldDiscountSplit = before;
   doc._returnsBefore = returnsBefore;
+  doc._asPosted = asPosted;
   await doc.runFormulas();
   if (withPercent && doc.discountPercent && !doc.setDiscountAmount) {
     for (const item of doc.items!)

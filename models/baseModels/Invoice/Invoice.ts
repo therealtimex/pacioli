@@ -158,10 +158,12 @@ import {
 } from './returnOfMoved';
 import { postedHere } from './unclearInvoice';
 import {
+  byName,
   assertReturnWithinSale,
   overpaidBy,
   ReturnChargesError,
 } from './returnLimit';
+import type { AsPosted } from './returnLimit';
 import {
   assertPointsWithinSale,
   makesSaleWhole,
@@ -2547,14 +2549,15 @@ export abstract class Invoice extends Transactional {
   /**
    * #167: this return's invoice and the returns submitted before it, when
    * this return completes the invoice (getReturnCompletion), as it did when
-   * it was submitted (returnsBefore). Null otherwise.
+   * it was submitted (returnsBefore). Null otherwise, and for the limit's copy.
    */
   async completionContext(): Promise<{
     original: Invoice;
     earlier: Invoice[];
     completion: ReturnCompletion;
   } | null> {
-    if (!this.isReturn || !this.returnAgainst) return null;
+    if (!this.isReturn || !this.returnAgainst || this._withoutCompletion)
+      return null;
     const original = (await this.fyo.doc.getDoc(
       this.schemaName,
       this.returnAgainst
@@ -2654,8 +2657,12 @@ export abstract class Invoice extends Transactional {
    *   before it: a return cancelled after it still stood when it posted
    *   (verifier v2, G). So a stored return reads as it posted, whatever
    *   came later.
+   * - A stored one that posted nothing (all of it a discount) has no time to
+   *   go by. It comes after those that have one, and with others like it by
+   *   name. Each after the other, they would load each other without an end.
    */
   async returnsBefore(original: Invoice): Promise<Invoice[]> {
+    if (this._asPosted) return this._asPosted;
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'cancelled'],
       filters: { returnAgainst: original.name!, submitted: true },
@@ -2682,7 +2689,13 @@ export abstract class Invoice extends Transactional {
     }
     const mine = this.keepsStoredAmounts ? posted.get(this.name!) : undefined;
     const stood = others.filter((r) => {
-      if (mine === undefined) return !r.cancelled;
+      if (mine === undefined)
+        return (
+          !r.cancelled &&
+          (!this.keepsStoredAmounts ||
+            posted.has(r.name) ||
+            r.name.localeCompare(this.name!, undefined, { numeric: true }) < 0)
+        );
       const at = posted.get(r.name);
       const off = reversed.get(r.name);
       return at !== undefined && at < mine && (off === undefined || off > mine);
@@ -3986,6 +3999,8 @@ export abstract class Invoice extends Transactional {
     }
 
     const earlier = before ?? (await original.getSubmittedReturns(this));
+    const asPosted: AsPosted =
+      before && this.keepsStoredAmounts ? [...before, this] : undefined;
     // An invoice submitted before minor-unit rounding (Spike 02), or a return
     // of it, can hold amounts a new document cannot. What is left is taken to
     // its last fraction then too, so that nothing stays open (issue 133).
@@ -4066,7 +4081,7 @@ export abstract class Invoice extends Transactional {
         changed.length &&
         !wentByMoved.has(ret.name!) &&
         (changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
-          !(await overpaidBy(ret)))
+          !(await overpaidBy(ret, asPosted)))
       ) {
         return null;
       }
@@ -4508,6 +4523,11 @@ export abstract class Invoice extends Transactional {
    * them by), so the goods' share takes what is left of a line's discount.
    */
   _returnsBefore?: Invoice[];
+  /**
+   * The limit's copy only, where a posted return asks: the sale's returns, so
+   * that the copy loads none (returnLimit.ts AsPosted).
+   */
+  _asPosted?: AsPosted;
 
   /** What each line of this return takes of `original`'s lines. */
   async getReturnTakes(
@@ -4516,7 +4536,10 @@ export abstract class Invoice extends Transactional {
     before?: Invoice[]
   ): Promise<{ line: number; quantity: number }[][]> {
     const state = newAllocation(invoiceLinesOf(original));
-    const others = before ?? (await original.getSubmittedReturns(this));
+    const others =
+      before ??
+      (this._asPosted && byName(this._asPosted)) ??
+      (await original.getSubmittedReturns(this));
     for (const ret of others) {
       allocateReturnLines(state, returnLinesOf(ret));
     }

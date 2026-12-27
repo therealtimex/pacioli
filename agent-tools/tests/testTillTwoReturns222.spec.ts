@@ -427,6 +427,23 @@ async function severalReturns(t: tape.Test) {
     for (const lines of c.returns) {
       const note = await giveBack(session, sale.name, lines);
       notes.push(note);
+      // The returns are counted by name: those posted, and those that wait.
+      const held = (await fyo.doc.getDoc('SalesInvoice', note)) as Invoice;
+      const original = (await fyo.doc.getDoc(
+        'SalesInvoice',
+        sale.name
+      )) as Invoice;
+      const count = (c.earlier?.length ?? 0) + notes.length;
+      t.equal(
+        (await held.returnRounding(original)).store,
+        held.minorUnit.mul(original.items!.length * count).store,
+        `${c.name}: rounding of ${count} returns`
+      );
+      t.equal(
+        (await original.getSubmittedReturns(held)).length + 1,
+        count,
+        `${c.name}: as many as are read`
+      );
       paid.push((await read(note)).cash);
     }
     const out = await closeAndPost(session);
