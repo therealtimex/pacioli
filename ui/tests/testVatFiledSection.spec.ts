@@ -121,6 +121,13 @@ const submit = (root: TestNode, name = 'vat-filed-form') =>
   fire(all(root, name)[0], 'onSubmit');
 const lines = (root: TestNode) =>
   all(root, 'vat-filed-line').map((n) => n.props['data-line']);
+/** The lines and checkboxes as they stand on the page, top to bottom. */
+const order = (root: TestNode) =>
+  allNodes(root).flatMap((n) => {
+    const name = String(n.props?.['data-test'] ?? '');
+    if (name === 'vat-filed-line') return [n.props['data-line'] as string];
+    return name.startsWith('vat-filed-has-') ? [name.slice(14)] : [];
+  });
 const difference = (root: TestNode) =>
   flat(all(root, 'vat-filed-difference')[0]);
 
@@ -193,7 +200,19 @@ test('issue 403 ui: a refund, a project, and the lines Pacioli named', async (t)
   t.match(flat(all(root, 'vat-filed-form')[0]), /30[.,]000[.,]000/);
   await tick(root, 'vat-filed-has-refund');
   await tick(root, 'vat-filed-has-project');
-  t.deepEqual(lines(root), ['24a', '38', '40', '40b', '43', '42']);
+  t.deepEqual(lines(root), ['24a', '38', '40', '43', '42', '40b']);
+  t.deepEqual(
+    order(root),
+    ['24a', '38', '40', '43', 'earlier', 'refund', '42', 'project', '40b'],
+    'each line right under the checkbox that asks for it'
+  );
+  await tick(root, 'vat-filed-has-earlier');
+  t.deepEqual(
+    order(root).slice(1, 6),
+    ['38', '40', '43', 'earlier', '37'],
+    'the amount that Pacioli named stays where it was'
+  );
+  await tick(root, 'vat-filed-has-earlier', false);
   await tick(root, 'vat-filed-has-project', false);
   await onDay(root, '2026-09-18');
   for (const [l, v] of [
@@ -225,11 +244,13 @@ test('issue 403 ui: an amount in [38] that Pacioli named nothing for', async (t)
   const before = lines(root);
   t.notOk(before.includes('38'));
   await tick(root, 'vat-filed-has-earlier');
-  t.deepEqual(lines(root), [
-    ...before.slice(0, -2),
+  t.deepEqual(order(root), [
+    ...before,
+    'earlier',
     '37',
     '38',
-    ...before.slice(-2),
+    'refund',
+    'project',
   ]);
   t.doesNotMatch(flat(all(root, 'vat-filed-form')[0]), /Pacioli named/);
   await tick(root, 'vat-filed-has-earlier', false);
