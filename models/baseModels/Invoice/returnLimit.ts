@@ -130,6 +130,52 @@ export async function overpaidBy(
     : null;
 }
 
+/**
+ * Issue 412: whether a posted return gave back its goods' share of what the
+ * invoice charged, no more and no less, in total and of each tax. Asked only
+ * of one that Pacioli didn't post: here someone can give back less on purpose.
+ */
+export async function givesItsShare(
+  ret: Invoice,
+  original: Invoice,
+  before: Invoice[]
+): Promise<boolean> {
+  const takes = await ret.getReturnTakes(original, before);
+  const none = ret.fyo.pesa(0);
+  // As signed: a return's total and its taxes are below zero.
+  const near = (a: Money, b: Money, figures: number) =>
+    a.sub(b).abs().lte(ret.minorUnit.mul(figures));
+  const byAccount = (doc: Pick<Invoice, 'taxes'>) =>
+    (doc.taxes ?? []).reduce(
+      (sums, { account, amount }) =>
+        sums.set(account!, (sums.get(account!) ?? none).add(amount ?? none)),
+      new Map<string, Money>()
+    );
+  const sum = (amounts: Map<string, Money>) =>
+    [...amounts.values()].reduce((a, b) => a.add(b), none);
+  const gave = byAccount(ret);
+  // Frappe Books could leave the tax out: then none is due back either.
+  const untaxed = [...byAccount(original).values()].every((a) => a.isZero());
+  // Shared as returns share a discount now, or as they did before issue 195.
+  for (const byPrice of [false, true]) {
+    const share = await shareOf(ret, original, takes, before, byPrice, true);
+    let total = share.doc.grandTotal ?? none;
+    let due = byAccount(share.doc);
+    if (untaxed) {
+      total = total.sub(sum(due));
+      due = new Map();
+    }
+    if (
+      near(ret.grandTotal ?? none, total, share.figures) &&
+      [...new Set([...gave.keys(), ...due.keys()])].every((account) =>
+        near(gave.get(account) ?? none, due.get(account) ?? none, 1)
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
 interface Sums {
   given: Money;
   total: Money;
@@ -312,7 +358,12 @@ async function shareOf(
   takes: Takes,
   /** The returns before it: a line's last units take what they left (#227). */
   returnsBefore: Invoice[],
-  before = false
+  before = false,
+  /**
+   * Issue 412: with a percentage off the whole invoice as well. The limit
+   * doesn't see one: the copy's lines have no discounted total to take it of.
+   */
+  withPercent = false
 ) {
   const data = ret.getValidDict(true, true);
   for (const field of ['name', 'submitted', 'cancelled']) delete data[field];
@@ -347,7 +398,14 @@ async function shareOf(
   doc._oldDiscountSplit = before;
   doc._returnsBefore = returnsBefore;
   await doc.runFormulas();
+  if (withPercent && doc.discountPercent && !doc.setDiscountAmount) {
+    for (const item of doc.items!)
+      for (const field of ['itemDiscountedTotal', 'itemTaxedTotal'] as const)
+        item[field] = (await item.formulas[field]?.formula?.()) as Money;
+    await doc.runFormulas();
+  }
   return {
+    doc,
     total: magnitude(doc),
     figures: Math.max(figuresOf(ret), figuresOf(doc)),
   };

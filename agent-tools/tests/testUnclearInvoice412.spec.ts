@@ -1,0 +1,351 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 412: an invoice or a return that Frappe Books posted, whose amounts
+ * can't be worked out again as they were posted. A return of it is refused by
+ * name, for the agent, at the till and for a draft from before.
+ *
+ * Synthetic: posted here, and then given the total and taxes that Frappe Books
+ * v0.31 and v0.37 stored for the same goods (made with those programs). It
+ * isn't a file from Frappe Books.
+ */
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import { exemptBooksRule } from 'tests/booksSound';
+import { openSession, recordReturn } from '../till/tillWrites';
+import { gate, gateOfTests } from './pointsBooks';
+import { closingTest as test, returnsCompany } from './returnsWithin';
+import type { Any, SaleTerms } from './returnsWithin';
+
+type Co = Awaited<ReturnType<typeof returnsCompany>>;
+
+/** 4 x 33.33 and 3 x 10.07; one tax of 7.25%, or two of 9%. */
+async function company() {
+  const c = await returnsCompany('United States', { postingGate: gateOfTests });
+  const accounts = (await c.fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Liability', isGroup: false },
+    orderBy: 'name',
+  })) as Any[];
+  for (const [name, rates] of [
+    ['ONE', [7.25]],
+    ['TWO', [9, 9]],
+  ] as [string, number[]][])
+    await c.fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rates.map((rate, i) => ({ account: accounts[i].name, rate })),
+      })
+      .sync();
+  return c;
+}
+
+const KINDS: Record<string, [SaleTerms, Any]> = {
+  nothing: [{}, {}],
+  percent: [{ percent: 12.5 }, {}],
+  amount: [{ amount: 10.01 }, {}],
+  linePercent: [{}, { percent: 7.5 }],
+  lineAmount: [{}, { amount: 1.11 }],
+  both: [{ percent: 3.3 }, { percent: 7.5 }],
+};
+
+const post = (c: Co, kind: string, tax: string, purchase = false) =>
+  c.post(
+    [
+      { item: 'One', quantity: 4, rate: 33.33, tax, ...KINDS[kind][1] },
+      { item: 'Two', quantity: 3, rate: 10.07, tax },
+    ],
+    { ...KINDS[kind][0], purchase }
+  );
+
+/** `doc` with the total and the taxes that Frappe Books stored. */
+async function stored(
+  c: Pick<Co, 'fyo'>,
+  doc: Invoice,
+  total: number,
+  taxes: number[],
+  ledgerToo = false
+) {
+  if (!ledgerToo)
+    exemptBooksRule(
+      c.fyo,
+      'R4',
+      'issue 412: the stored total is changed, the ledger is not'
+    );
+  await c.fyo.db.update(doc.schemaName, {
+    name: doc.name!,
+    grandTotal: c.fyo.pesa(total),
+    baseGrandTotal: c.fyo.pesa(total),
+    outstandingAmount: c.fyo.pesa(total),
+    // It has no such field; what is made here says why.
+    ...(doc.isReturn ? { returnReason: null } : {}),
+  });
+  if (!taxes.length)
+    await c.fyo.db.deleteAll('TaxSummary', { parent: doc.name! });
+  for (const [i, amount] of taxes.entries())
+    await c.fyo.db.update('TaxSummary', {
+      name: doc.taxes![i].name!,
+      amount: c.fyo.pesa(amount),
+    });
+  c.fyo.doc.removeFromCache(doc.schemaName, doc.name!);
+  return (await c.fyo.doc.getDoc(doc.schemaName, doc.name!)) as Invoice;
+}
+
+/** What the agent's note gives back, posted; or why it is refused. */
+async function back(c: Co, sale: Invoice, lines?: [string, number][]) {
+  try {
+    const { name } = await c.call('create_draft_credit_note', {
+      invoiceType: sale.schemaName,
+      invoice: sale.name,
+      date: '2026-11-30',
+      returnReason: 'came back',
+      ...(lines
+        ? { lines: lines.map(([item, quantity]) => ({ item, quantity })) }
+        : {}),
+    });
+    const doc = (await c.fyo.doc.getDoc(sale.schemaName, name)) as Invoice;
+    await doc.submit();
+    return -doc.grandTotal!.float;
+  } catch (e) {
+    const { message, details } = e as Any;
+    return `${(details?.reason as string) ?? ''}: ${message as string}`;
+  }
+}
+
+const PART: [string, number][] = [
+  ['One', 1],
+  ['Two', 1],
+];
+const SAID =
+  /The amounts on [SP]INV-\d+, or on a return of it, can't be worked out again exactly as they were posted, so a return made now could give back a wrong amount\. .*Don't give anything back yet: ask your accountant how much to give back and how to record it\./;
+const REFUSED = new RegExp(`^RETURN_UNCLEAR_INVOICE: ${SAID.source}`);
+const said = (work: Promise<unknown>) =>
+  work.then(
+    () => 'done',
+    (e: Error) => e.message
+  );
+
+for (const purchase of [false, true])
+  test(`issue 412: ${
+    purchase ? 'a bill' : 'a sale'
+  } of Frappe Books`, async (t) => {
+    const c = await company();
+    // What it stored; null where a return of it is refused.
+    for (const [version, kind, tax, total, taxes, part] of [
+      ['v0.37', 'nothing', 'TWO', 192.9654, [14.7177, 14.7177], 51.22],
+      ['v0.37', 'amount', 'ONE', 165.375925, [11.855925], 43.89],
+      ['v0.37', 'linePercent', 'ONE', 164.6619975, [11.1309975], 43.87],
+      ['v0.37', 'lineAmount', 'TWO', 187.7262, [14.3181, 14.3181], 49.91],
+      ['v0.37', 'percent', 'ONE', 154.944675, [11.855925], null],
+      ['v0.37', 'both', 'TWO', 179.839683, [13.81779, 13.81779], null],
+      ['v0.31', 'linePercent', 'ONE', 165.386925, [11.855925], null],
+      ['v0.31', 'both', 'ONE', 160.320402, [11.855925], null],
+    ] as [string, string, string, number, number[], number | null][]) {
+      const what = `${version}, ${kind}, ${tax}`;
+      const sale = await stored(
+        c,
+        await post(c, kind, tax, purchase),
+        total,
+        taxes
+      );
+      const got = await back(c, sale, PART);
+      if (part === null) {
+        t.match(String(got), REFUSED, `${what}: a part`);
+        t.match(String(await back(c, sale)), REFUSED, `${what}: all of it`);
+        t.match(
+          await said(c.draftReturn(sale, [1, 1])),
+          SAID,
+          `${what}: the core's own`
+        );
+      } else {
+        t.ok(
+          Math.abs((got as number) - part) < 0.015,
+          `${what}: a part, ${got}`
+        );
+        t.equal(typeof (await back(c, sale)), 'number', `${what}: the rest`);
+      }
+    }
+    await c.fyo.close();
+    t.end();
+  });
+
+test('issue 412: a return that Frappe Books made', async (t) => {
+  const c = await company();
+  for (const [what, kind, tax, sale, old, right] of [
+    // Its share; the whole discount taken off, or added; the wrong sign.
+    ['its share', 'amount', 'ONE', [165.38, 11.86], [-43.89, -3.15], true],
+    ['all off', 'amount', 'ONE', [165.38, 11.86], [-36.54, -3.15], false],
+    ['added', 'amount', 'ONE', [165.38, 11.86], [-56.56, -3.15], false],
+    ['raised', 'nothing', 'TWO', [192.97, 14.72], [43.4, -3.91], false],
+    ['only the sign', 'nothing', 'TWO', [192.97, 14.72], [51.22, -3.91], false],
+    ['share of %', 'percent', 'ONE', [154.95, 11.86], [-41.12, -3.15], true],
+  ] as [string, string, string, number[], number[], boolean][]) {
+    const taxes = (tax_: number) => (tax === 'ONE' ? [tax_] : [tax_, tax_]);
+    const its = await stored(
+      c,
+      await post(c, kind, tax),
+      sale[0],
+      taxes(sale[1])
+    );
+    await stored(c, await c.postReturn(its, [1, 1]), old[0], taxes(old[1]));
+    const again = (await c.fyo.doc.getDoc(
+      'SalesInvoice',
+      its.name!
+    )) as Invoice;
+    const got = await back(c, again, PART);
+    if (right) t.equal(typeof got, 'number', `${what}: ${got}`);
+    else t.match(String(got), REFUSED, what);
+  }
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: discount after tax, and the tax was left out', async (t) => {
+  const c = await company();
+  /** Without its tax, in the ledger too. */
+  const untaxed = async (doc: Invoice, total: number) => {
+    const rows = (await c.fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name', 'account', 'debit', 'credit'],
+      filters: { referenceName: doc.name! },
+    })) as Any[];
+    await runLedgerMigration(
+      c.fyo,
+      { name: 'untaxed', reason: 'as Frappe Books posted it', by: 'test' },
+      async (ledger) => {
+        // Goods on one side; the customer and the discount on the other.
+        const goods = doc.netTotal!.abs();
+        const paid = c.fyo.pesa(Math.abs(total));
+        const side = doc.isReturn ? 'credit' : 'debit';
+        for (const row of rows) {
+          const { name, account } = row;
+          if (account === doc.taxes![0].account) await ledger.delete(name);
+          else if (Number(row[side]))
+            await ledger.update({
+              name: name as string,
+              [side]: account === doc.account ? paid : goods.sub(paid),
+            });
+        }
+      }
+    );
+    return await stored(c, doc, total, [], true);
+  };
+  const sell = () =>
+    c.post([{ item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' }], {
+      percent: 12.5,
+      afterTax: true,
+    });
+  // 12.5% of 142.99; the tax of 9.67 was never charged.
+  const sale = await untaxed(await sell(), 115.45);
+  t.match(await said(c.draftReturn(sale, [1])), SAID, 'a part');
+  const other = await sell();
+  const old = await c.postReturn(other, [1]);
+  // Its own share: 33.33 less 12.5% of 35.75.
+  await untaxed(old, -28.86);
+  const rest = await c.postReturn(await untaxed(other, 115.45), null);
+  t.equal(-rest.grandTotal!.float, 86.59, 'the rest after a return of it');
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: a return that Pacioli v0.4.18 posted, its approval gone', async (t) => {
+  const c = await company();
+  const sale = await c.post(
+    [
+      { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE', percent: 7.5 },
+      { item: 'Two', quantity: 3, rate: 10.07, tax: 'ONE' },
+    ],
+    { percent: 3.3, afterTax: true }
+  );
+  const its = await stored(c, sale, 158.88, [11.86]);
+  // It took the 3.3% before the line's own 7.5%; now it is taken after.
+  await stored(c, await c.postReturn(its, [4, 0]), -127.55, [-9.67]);
+  const now = (await c.fyo.doc.getDoc('SalesInvoice', its.name!)) as Invoice;
+  t.equal(await said(c.draftReturn(now, [0, 1])), 'done');
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: a draft that Frappe Books left', async (t) => {
+  const c = await company();
+  const sale = await post(c, 'percent', 'ONE');
+  const { name } = await c.draftReturn(sale, [1, 1]);
+  await stored(c, sale, 154.944675, [11.855925]);
+  c.fyo.doc.removeFromCache('SalesInvoice', name!);
+  const g = gate({ fyo: c.fyo, write: c.call });
+  t.match(await said(g.withGate(() => g.ask(name!))), SAID, 'asked for');
+  const draft = (await c.fyo.doc.getDoc('SalesInvoice', name!)) as Invoice;
+  t.match(await said(draft.submit()), SAID, 'posted');
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: what an approval posted is not asked', async (t) => {
+  const c = await company();
+  const g = gate({ fyo: c.fyo, write: c.call });
+  const { name } = await c.call('create_draft_sales_invoice', {
+    party: 'Buyer',
+    date: '2026-11-02',
+    discountPercent: '12.5',
+    items: [{ item: 'One', quantity: 4, rate: '33.33', tax: 'ONE' }],
+  });
+  await g.decide(await g.ask(name));
+  await g.post(name);
+  const sale = (await c.fyo.doc.getDoc('SalesInvoice', name)) as Invoice;
+  const its = await stored(c, sale, 126.31, [9.65]);
+  t.doesNotMatch(String(await back(c, its, [['One', 1]])), SAID);
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: at the till', async (t) => {
+  const c = await returnsCompany('Vietnam', { postingGate: gateOfTests });
+  let n = 0;
+  const key = () => ({ idempotencyKey: `till-unclear-412-${++n}` });
+  const { session } = (await openSession(c.fyo, {
+    ...key(),
+    openedBy: 'Mai',
+    openingCount: [{ denomination: '500000', count: 1 }],
+  })) as Any;
+  const sell = () =>
+    c.post([{ item: 'One', quantity: 3, rate: 100000, tax: 'VAT-10-OUT' }], {
+      percent: 10,
+    });
+  const give = (sale: Invoice) =>
+    recordReturn(c.fyo, session.name as string, {
+      ...key(),
+      draftedBy: 'Mai',
+      returnAgainst: sale.name,
+      lines: [{ item: 'One', quantity: 1 }],
+      refundMethod: 'Cash',
+    }) as Promise<Any>;
+  // Neither 27,000 nor 30,000: no way of taxing it gives that.
+  const unclear = (sale: Invoice) => stored(c, sale, 298500, [28500]);
+  const refused = await give(await unclear(await sell())).then(
+    () => null,
+    (e: Any) => e
+  );
+  t.equal(
+    refused.details?.reason,
+    'RETURN_NOT_EXACT',
+    'a code that the page has words for'
+  );
+  t.match(refused.message, SAID);
+  t.match(refused.message, /Nothing was recorded\.$/);
+  // A look at it leaves the invoice in the cache as it was.
+  const held = await sell();
+  await give(held);
+  t.equal(
+    await c.fyo.doc.getDoc('SalesInvoice', held.name!),
+    held,
+    'the same document'
+  );
+
+  // Paid out by a version before: its session can still close.
+  const sale = await sell();
+  const { sale: paid } = await give(sale);
+  await unclear(sale);
+  c.fyo.doc.removeFromCache('SalesInvoice', paid.invoice);
+  const its = (await c.fyo.doc.getDoc('SalesInvoice', paid.invoice)) as Invoice;
+  t.equal(await said(its.submit()), 'done', 'as the till paid it');
+  await c.fyo.close();
+  t.end();
+});

@@ -557,25 +557,23 @@ companyTests('United States', 'USD', 2, (ctx) => {
     t.ok(outstanding.isZero(), 'outstanding updated by the payment');
   });
 
-  test('legacy: a return does not rewrite a submitted unrounded invoice', async (t) => {
+  test('legacy: a return of an unrounded invoice that can’t be worked out again is refused', async (t) => {
     const submitted = await ctx.submit(S, legacyInput);
     await makeLegacy(ctx, submitted);
     const before = await storedAmounts(ctx, submitted);
 
     const invoice = (await ctx.fyo.doc.getDoc(S, submitted.name!)) as Invoice;
-    const ret = await ctx.returnOf(invoice);
-    t.ok(ret.isReturn, `return ${ret.name!} submitted`);
-    t.ok(
-      isWholeMinorUnits(ret.grandTotal!, 2),
-      `the new return is computed rounded: ${ret.grandTotal!.round(4)}`
+    // Issue 412: it gave back 10.73, with 0.98 of the 1.0255 tax.
+    const said = await ctx.returnOf(invoice).then(
+      (ret) => `gives back ${ret.grandTotal!.round(4)}`,
+      (e: Error) => e.message
     );
+    t.match(said, /can't be worked out again exactly as they were posted/);
     t.equal(
       await storedAmounts(ctx, submitted),
       before,
       'original invoice unchanged'
     );
-    const isReturned = await ctx.fyo.getValue(S, submitted.name!, 'isReturned');
-    t.ok(isReturned, 'original re-synced (isReturned set)');
   });
 
   test('legacy: an invoice submitted after the change re-syncs unchanged', async (t) => {

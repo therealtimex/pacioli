@@ -30,6 +30,7 @@ import type { Invoice } from './Invoice';
 import { leftoverRefusal, takesAmount } from './leftoverDiscount';
 import type { LinkedEntries, LinkedEntry, NotCounted } from './linkedEntries';
 import { allTogether, returnOverLimit } from './returnLimit';
+import { unclearRefusal } from './unclearInvoice';
 
 export class MovedLinesError extends ValidationError {
   constructor(
@@ -52,6 +53,17 @@ export class ReturnNotExactError extends ValidationError {}
 /** Issue 388: it would go by a discount that was never charged. */
 export class LeftoverDiscountError extends ReturnNotExactError {}
 
+/** Issue 412: what its invoice posted can't be worked out again. */
+export class UnclearInvoiceError extends ReturnNotExactError {}
+
+/** What a tool's answer calls it. */
+export const returnReasonCode = (error: ReturnNotExactError) =>
+  error instanceof UnclearInvoiceError
+    ? 'RETURN_UNCLEAR_INVOICE'
+    : error instanceof LeftoverDiscountError
+    ? 'RETURN_LEFTOVER_DISCOUNT'
+    : 'RETURN_NOT_EXACT';
+
 const originalOf = async (ret: Invoice) =>
   (await ret.fyo.doc.getDoc(ret.schemaName, ret.returnAgainst)) as Invoice;
 
@@ -61,6 +73,10 @@ export async function assertLinesAsApproved(ret: Invoice): Promise<void> {
   if (!original.submitted) return;
   await assertAsMoved(ret, original);
   await assertNoLeftover(ret, original);
+  // Not one that the till has paid out: its session couldn't close.
+  if (await isPaidOut(ret)) return;
+  const unclear = await unclearRefusal(ret, original);
+  if (unclear) throw new UnclearInvoiceError(unclear);
 }
 
 /**

@@ -239,8 +239,9 @@ closingTest(
     for (const purchase of [false, true])
       for (const [what, tax, more, refused] of [
         ['as it was posted', 0, 0, false],
-        ['a tax that is not whole cents', 0.0025, 0, true],
-        ['a total that is not whole cents', 0, 0.0025, true],
+        // To within a rounding it comes out again (issue 412).
+        ['a tax that is not whole cents', 0.0025, 0, false],
+        ['a total that is not whole cents', 0, 0.0025, false],
         ['a tax that is neither way', 0.4, 0, true],
       ] as [string, number, number, boolean][]) {
         const terms = { percent: 10, purchase, afterTax: true };
