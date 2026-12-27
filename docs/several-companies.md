@@ -233,7 +233,9 @@ An owner can mark a company file as a copy, so that nobody takes it for the book
 - **An older Pacioli** can't open a file that was marked once: it would send its e-invoices.
 - **What it doesn't do:** a copy without the mark is still a copy that nobody notices, and an approval given in it holds in the books. A copy that can only be read still has the keys of the books. Whoever can write to the file can take the mark out.
 
-**When you move your books to another computer, mark the old file as a copy there first.** Then nobody goes on working in it.
+**When you move your books to another computer,** stop Pacioli, copy the whole data folder to the new computer, and only then start the old one and mark its file as a copy, before anybody works there again. The folder has the keys, and small files in which Pacioli keeps what was last done here. If you take only the company file and its keys, you look through the people your agent may ask once, say to go on and turn on questions again, and confirm your approval rules once. Without the keys, those people have to be approved again too. If you mark the old file first, the one you take along is marked as well: choose **Make this file the books** on the new computer, and look at e-invoicing, which goes off then.
+
+If the record of changes outside Pacioli was ever on, `ledger-record.json` and `ledger-record-earlier.json` are among these small files. With them, Pacioli on the new computer notices if an older company file was taken by mistake; without them it doesn't. Don't take the notes later than the file: marking the old file as a copy is noted too, and Pacioli would then say that the last entries are missing.
 
 The owner's routes, each with `{"approverId","approverKind?","reason"}` and recorded: `GET /api/company-copy`; `POST /api/company-copy/mark` `{"name","documents":"read"|"try"}`, `/change` `{"name?","documents?"}`, `/keep`, `/books`, and `/new-keys`, which shows both new keys once. `/books` shows them too if it made new ones (`GET` says so before, `booksNeedNewKeys`). In a company with passkeys, `/books` waits for one and never makes keys, and `/new-keys` is refused.
 
