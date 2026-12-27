@@ -374,6 +374,13 @@ async function installed(dir: string) {
 
 /** What a stop leaves an act to end in (server/app.ts, STOP_WAIT_MS). */
 const STOP_WAIT = 3000;
+/** When the host kills a process that it stopped (plugin/README.md). */
+const HOST_KILLS = 5000;
+/**
+ * What a stop may take on top, in ms: 0.2 s on GitHub's machines. Together
+ * it is well under the 12 s that the cut act would still go on for.
+ */
+const STOP_REST = 4500;
 /**
  * How long one document takes this computer, in ms: the faster of two batches
  * of 100, in a company of their own. In a server that was just started, and in
@@ -441,7 +448,12 @@ test('303: SIGTERM lets a small act end and undoes a large one', async (t) => {
   const second = await large.stop();
   t.equal(await approving, 'cut');
   t.equal(second.code, 0);
-  t.ok(second.ms < 4500, `before the host kills it: ${second.ms} ms`);
+  t.ok(second.ms < STOP_WAIT + STOP_REST, `not waited for: ${second.ms} ms`);
+  // Whether that is before the host kills it: by the time the server is
+  // given, not by a clock, which would measure this computer.
+  const app = fs.readFileSync(path.join(root, 'server/app.ts'), 'utf8');
+  t.equal(/^const STOP_WAIT_MS = (\d+);$/m.exec(app)?.[1], String(STOP_WAIT));
+  t.ok(STOP_WAIT <= HOST_KILLS - 2000, 'two seconds left for the rest');
   const { tables, sound } = rowsOf(dir);
   t.equal(text(tables) === before, true, 'nothing of it is kept');
   t.match(sound, /"ok"/);

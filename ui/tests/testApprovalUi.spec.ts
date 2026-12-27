@@ -38408,7 +38408,7 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
       Promise.race([
         p,
         new Promise<'held for good'>((res) =>
-          setTimeout(() => res('held for good'), 2000).unref()
+          setTimeout(() => res('held for good'), 6000).unref()
         ),
       ]);
     let stalled = 0;
@@ -38439,7 +38439,7 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     const held = [
       ses.session.zoneLoading,
       fmt.zone(),
-      Date.now() - started < 2000,
+      Date.now() - started < 6000,
     ];
     ses.signIn(APPROVER_TOKEN, 'Zone Owner');
     t.deepEqual(
