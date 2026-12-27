@@ -13,7 +13,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
-import { runBooksCheck } from '../../agent-tools/booksCheck';
+import { endWords, runBooksCheck } from '../../agent-tools/booksCheck';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import { acceptEnd } from '../../agent-tools/ledgerEnd';
@@ -515,6 +515,20 @@ test('361 end: the newer file put back', async (t) => {
   p = await check();
   t.deepEqual(kinds(p), ['lastMissing'], 'open until the owner accepts');
   await accepted(t, 'put back');
+  t.end();
+});
+
+test('361 end: back, and the note unreadable: what the one adds', (t) => {
+  const seen = '2026-03-10T08:05:00.000Z';
+  const back = {
+    ...{ kind: 'lastMissing' as const, from: seen, until: seen },
+    ...{ seen, back: '2026-03-10T10:15:00.000Z' },
+  };
+  const none = { from: null, until: null, seen };
+  const note = { kind: 'noteUnreadable' as const, ...none };
+  t.match(endWords(back, [back, note]), /only in the older one.*again before/);
+  t.match(endWords(note, [back, note]), /also can't read.*other entries may/);
+  t.match(endWords(note, [note]), /Whether something is missing isn't known/);
   t.end();
 });
 

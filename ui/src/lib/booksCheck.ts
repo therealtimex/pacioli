@@ -94,10 +94,15 @@ export const onlyEndWords = (v: Pick<BooksCheckView, 'end'>): string =>
       ? 'booksCheck.foundEndBack'
       : 'booksCheck.foundEnd'
   );
-/** One in words, with both ends of the time that is concerned. */
-export const endWords = (e: EndFinding): string =>
+/**
+ * One in words, with both ends of the time that is concerned; `all` that was
+ * found, as one may add to another.
+ */
+export const endWords = (e: EndFinding, all: EndFinding[]): string =>
   e.back
     ? t('booksCheck.end.back', { seen: when(e.seen), at: when(e.back) })
+    : e.kind === 'noteUnreadable' && all.some((x) => x.back)
+    ? t('booksCheck.end.noteUnreadableToo')
     : t(`booksCheck.end.${e.kind}`, {
         from: e.from ? when(e.from) : '?',
         until: e.until ? when(e.until) : '?',

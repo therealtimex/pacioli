@@ -340,7 +340,7 @@ const does = computed<string[]>(() => {
             :key="i"
             data-test="books-check-end"
           >
-            {{ endWords(e) }}
+            {{ endWords(e, view.end.findings) }}
           </p>
           <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
           <p v-if="view.foundAt && !onlyEnd" data-test="books-check-between">

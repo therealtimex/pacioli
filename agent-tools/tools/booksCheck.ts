@@ -44,7 +44,7 @@ function inWords(p: Page): string {
   const ends = p.end.findings;
   const isElse = p.other.some((o) => !ends.some((e) => e.kind === o));
   const found = [
-    ...ends.map(endWords),
+    ...ends.map((e) => endWords(e, ends)),
     ...(p.count
       ? [`${manyChanged(p)} outside Pacioli.`]
       : isElse

@@ -948,8 +948,11 @@ export const notProven = (withDocuments: boolean): string[] => [
 
 const at = (iso: string | null) =>
   iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : 'a time not known';
-/** What the note of the record's end found, in one or two sentences. */
-export function endWords(e: EndFinding): string {
+/**
+ * What the note of the record's end found, in one or two sentences; `all` that
+ * it found, as one may add to another.
+ */
+export function endWords(e: EndFinding, all: EndFinding[]): string {
   const { kind, from, until, seen, back } = e;
   // The newer file is there again: nothing of what the finding says is lacking.
   if (back)
@@ -957,7 +960,7 @@ export function endWords(e: EndFinding): string {
       seen
     )} Pacioli noticed that the company file wasn't the one it last wrote. Since ${at(
       back
-    )} the newer one is there again. What was entered in the older one in between isn't in it: that is to be entered again, then the owner accepts.`;
+    )} the newer one is there again. What was entered only in the older one in between isn't in it: that is to be entered again before the owner accepts.`;
   const words = {
     lastMissing: `The company file lacks what Pacioli wrote from ${at(
       from
@@ -972,8 +975,9 @@ export function endWords(e: EndFinding): string {
     beforeRecord: `This company file has nothing of the record that Pacioli last wrote on ${at(
       until
     )}. It is probably a copy from before the record was turned on. What was posted since that copy is missing.`,
-    noteUnreadable:
-      "Pacioli can't read what it noted beside the company file about the last entry. That can happen after a power cut. Whether something is missing isn't known: compare the last entries with your documents.",
+    noteUnreadable: all.some((x) => x.back)
+      ? "Pacioli also can't read what it noted beside the company file about the last entry, as can happen after a power cut. So other entries may be missing as well: compare the last entries with your documents before the owner accepts."
+      : "Pacioli can't read what it noted beside the company file about the last entry. That can happen after a power cut. Whether something is missing isn't known: compare the last entries with your documents.",
   };
   return words[kind];
 }
@@ -1018,7 +1022,10 @@ function changedWords(
   const ends = v.ends ?? [];
   const isElse =
     v.count > 0 || v.other.some((o) => !ends.some((e) => e.kind === o));
-  return [...(isElse ? [rowWords(v)] : []), ...ends.map(endWords)].join(' ');
+  return [
+    ...(isElse ? [rowWords(v)] : []),
+    ...ends.map((e) => endWords(e, ends)),
+  ].join(' ');
 }
 function rowWords(
   v: Parameters<typeof manyChanged>[0] & { months: string[] }

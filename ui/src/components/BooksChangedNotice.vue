@@ -61,7 +61,7 @@ const off = computed(() =>
       :key="i"
       data-test="books-changed-end"
     >
-      {{ endWords(e) }}
+      {{ endWords(e, view.end.findings) }}
     </p>
     <p v-if="open.months.length" data-test="books-changed-months">
       {{

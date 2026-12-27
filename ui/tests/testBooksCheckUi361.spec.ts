@@ -1549,6 +1549,14 @@ test('361 end: the page has its eight steps, and accepting comes last', async (t
       'then nothing of that is lacking'
     );
     t.deepEqual([back.older, back.again], [null, true], 'no steps, one act');
+    // Product/UX: with it, the note that can't be read says what it adds.
+    const note2 = { ...LACKS, kind: 'noteUnreadable' as const, until: null };
+    const two = await read(
+      ended(ON, { ...LACKS, back: '2026-03-11T08:00:00.000Z' }, note2)
+    );
+    t.ok(two.result.includes(w['booksCheck.end.noteUnreadableToo']), lang);
+    t.notOk(two.result.includes(w['booksCheck.end.noteUnreadable']), lang);
+    t.ok(two.result.includes(parts(w['booksCheck.end.back'])[2]), 'and why');
     const later = { ...LACKS, back: '2026-03-11T08:00:00.000Z' };
     const notes = [];
     for (const v of [ended(ON, later), ended(ON, later, LACKS)]) {
