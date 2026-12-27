@@ -562,4 +562,49 @@ test('an extension recorded late, or that begins later (cases 11, 12)', async (t
   t.end();
 });
 
+test('an extension recorded in December, before its first day', async (t) => {
+  pinClock(DECEMBER);
+  await settings([{ from: '2027-01-01', through: '2027-06-30', basis: LAW }]);
+  const status = () => read('get_vat_cut_status');
+  let s = await status();
+  t.deepEqual([s.inForce, s.through, s.basis], [true, '2027-06-30', LAW]);
+  t.ok(
+    s.whatToDo.startsWith(
+      `8% VAT applies to 2027-06-30 (${LAW}). From 2027-01-01 it goes by what the owner recorded: Pacioli hasn't read that text. Sales dated after it are refused at 8%`
+    ),
+    s.whatToDo
+  );
+  t.match(
+    s.whatToDo,
+    /from the first day after 2027-06-30 \(update_item tax\)/
+  );
+  t.notOk(/2026-12-31/.test(s.whatToDo), 'the old last day is nowhere');
+  t.notOk(
+    (await sale(NOW, { items: [line()] })).vatCut,
+    'and a sale of 5 January is made at 8%'
+  );
+  const card = (await settings()).payload.settings.vatCut;
+  t.deepEqual([card.through, card.basis], ['2027-06-30', LAW], 'Settings');
+  const { vatCut } = await read('get_company_context');
+  t.match(vatCut.message, /^Vietnam's 8% VAT rate ends on 2027-06-30, /);
+
+  // One after the other counts together; after a gap it is named by itself.
+  await settings([
+    { from: '2027-01-01', through: '2027-03-31', basis: LAW },
+    { from: '2027-04-01', through: '2027-06-30', basis: 'Mẫu 2' },
+    { from: '2027-08-01', through: '2027-12-31', basis: 'Mẫu 3' },
+  ]);
+  s = await status();
+  t.deepEqual([s.through, s.basis], ['2027-06-30', 'Mẫu 2']);
+  t.match(
+    s.whatToDo,
+    /^8% VAT applies to 2027-06-30 \(Mẫu 2\), and again from 2027-08-01 to 2027-12-31 \(Mẫu 3\), as the owner recorded\. .* Sales dated after 2027-06-30 and before 2027-08-01 are refused at 8% unless delivered by 2027-06-30;/
+  );
+  pinClock('2027-07-10T10:00:00+07:00');
+  s = await status();
+  t.deepEqual([s.inForce, s.through], [false, '2027-06-30'], 'in the gap');
+  t.match(s.whatToDo, /ended on 2027-06-30 and applies again from 2027-08-01/);
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);
