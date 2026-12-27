@@ -9,7 +9,7 @@ import test from 'tape';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { changedRows } from '../src/lib/rejectedBefore';
-import { exemptionChange } from '../src/lib/reports';
+import { changeNote, exemptionChange } from '../src/lib/reports';
 import { session } from '../src/lib/session';
 import {
   documentView,
@@ -59,7 +59,7 @@ test('the document: a row only on an exempt sale', async (t) => {
     t.notEqual(label, 'field.taxExempt', `${lang}: the row's name`);
     for (const [extra, value] of [
       [{ customerTaxExempt: true, exemptionCertificate: PAPER }, PAPER],
-      [{ customerTaxExempt: true }, NONE[lang]],
+      [{ customerTaxExempt: true }, YES[lang]],
     ] as const) {
       const text = await html('DocumentContent.vue', {
         snapshot: sale(extra),
@@ -119,6 +119,19 @@ test('a request it moved away from: its own, and the one now', (t) => {
   for (const lang of LANGS)
     for (const key of ['field.taxExemptAsked', 'field.taxExemptNow'])
       t.notEqual(translate(lang, key), key, `${lang} ${key}`);
+  t.end();
+});
+
+test('the customer’s history: who changed it, without the tool’s name', (t) => {
+  const tool = 'set_party_sales_tax_exemption';
+  for (const lang of LANGS) {
+    const said = (note: string | null) =>
+      changeNote({ tool, note } as never, (k, p) => translate(lang, k, p));
+    const words = said(`${tool} by agent: the paper came`);
+    t.ok(words.includes('agent: the paper came'), words);
+    t.notOk(/set_party|[{}]/.test(words), `${lang}: a person can read it`);
+    t.deepEqual([said('as it was'), said(null)], ['as it was', ''], 'others');
+  }
   t.end();
 });
 

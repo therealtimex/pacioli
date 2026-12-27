@@ -9171,6 +9171,7 @@ export default language({
     'contacts.role.Both': 'Khách hàng và nhà cung cấp',
     'contacts.email': 'Email',
     'contacts.phone': 'Điện thoại',
+    'contacts.changedBy': 'Thay đổi bởi {who}',
     'contacts.mobile': 'Di động',
     'contacts.address': 'Địa chỉ',
     'contacts.historyOf': 'Thay đổi liên hệ của {name}',
@@ -12748,6 +12749,12 @@ export default language({
       'Lô sẽ dừng ở đó. Hãy kiểm tra các khách hàng này có được miễn thuế không và giấy chứng nhận, rồi bảo agent yêu cầu duyệt lại các chứng từ còn lại.',
     'staleCause.askAgainBatch':
       'Lô sẽ dừng ở đó. Agent có thể yêu cầu duyệt lại các chứng từ còn lại.',
+    'staleCause.askAloneBatch':
+      'Lô sẽ dừng ở đó. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
+    'staleCause.askAloneBatchDate':
+      'Lô sẽ dừng ở đó. Hãy đối chiếu ngày với chính các hóa đơn. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
+    'staleCause.askAloneBatchExemption':
+      'Lô sẽ dừng ở đó. Hãy kiểm tra các khách hàng này có được miễn thuế không và giấy chứng nhận. Phê duyệt vẫn còn hiệu lực với các chứng từ khác của lô. Agent có thể yêu cầu duyệt riêng từng chứng từ nêu ở đây; khi được duyệt, agent ghi sổ các chứng từ đó và những chứng từ còn lại.',
     'cantPost.title':
       'Ghi sổ sẽ dừng lại: hàng hoặc giá trị của hàng không còn đủ',
     'cantPost.titlePending':

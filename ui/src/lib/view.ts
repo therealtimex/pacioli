@@ -626,11 +626,11 @@ type T = (key: string, params?: Record<string, string>) => string;
 export const exemptionWords = (
   e: Exemption | undefined,
   t: T,
-  isBeside = false
+  inSentence = false
 ) => {
   if (!e) return t('taxExempt.no');
   if (e.certificate) return e.certificate;
-  return t(isBeside ? 'taxExempt.yesBare' : 'taxExempt.noCertificate');
+  return t(inSentence ? 'taxExempt.noCertificate' : 'taxExempt.yesBare');
 };
 
 const STALE_CAUSE_KEYS: Record<StaleCause, string> = {

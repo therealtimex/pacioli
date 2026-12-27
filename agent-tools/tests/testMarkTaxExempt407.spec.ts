@@ -232,6 +232,13 @@ test('an open draft takes the mark; its approval is asked again', async (t) => {
   );
   t.equal(said.openDraftsCount, 2);
   t.ok(said.note.includes(`${name}, ${other}`), said.note);
+  t.ok(
+    /held on its day/.test(said.note) &&
+      /get_invoice, and give its party, .*`account`, discount and dueDate/.test(
+        said.note
+      ),
+    'which sales it is for, and that nothing else may be left out'
+  );
 
   const r = await c.take(name);
   t.deepEqual(await c.copy(name), [true, PAPER], 'the draft has it');
@@ -263,6 +270,7 @@ test('an open draft takes the mark; its approval is asked again', async (t) => {
     'taken away: the draft that still counts as exempt'
   );
   t.ok(/still count as exempt, and may have no tax/.test(gone.note), gone.note);
+  t.ok(/on the day of the sale\? Then leave/.test(gone.note), 'or it stays');
   t.deepEqual(await c.copy(name), [true, PAPER], 'a posted sale keeps its own');
   await c.take(fresh);
   t.deepEqual(

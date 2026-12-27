@@ -4169,6 +4169,10 @@ async function refusedOrMoved(
   return { refused, causes, untouched };
 }
 
+/** Issue 407: the documents it no longer covers for a known cause. */
+export const outdatedIn = async (fyo: Fyo, items: BatchItem[]) =>
+  (await refusedOrMoved(fyo, items, new Map())).causes;
+
 /**
  * The invoices with a series or number that the batch's content lacks, or
  * with another date printed on them than it has; issue 407: and US sales that

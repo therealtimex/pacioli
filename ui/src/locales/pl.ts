@@ -9798,6 +9798,7 @@ export default language({
     'contacts.role.Both': 'Klient i dostawca',
     'contacts.email': 'E-mail',
     'contacts.phone': 'Telefon',
+    'contacts.changedBy': 'Zmiana: {who}',
     'contacts.mobile': 'Komórka',
     'contacts.address': 'Adres',
     'contacts.historyOf': 'Zmiany kontaktów: {name}',
@@ -13591,6 +13592,12 @@ export default language({
       'Pakiet zatrzyma się w tym miejscu. Sprawdź, czy ci klienci są zwolnieni, i zaświadczenia, a potem poproś agenta o ponowny wniosek o zatwierdzenie pozostałych dokumentów.',
     'staleCause.askAgainBatch':
       'Pakiet zatrzyma się w tym miejscu. Agent może ponownie poprosić o zatwierdzenie pozostałych dokumentów.',
+    'staleCause.askAloneBatch':
+      'Pakiet zatrzyma się w tym miejscu. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
+    'staleCause.askAloneBatchDate':
+      'Pakiet zatrzyma się w tym miejscu. Porównaj daty z samymi fakturami. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
+    'staleCause.askAloneBatchExemption':
+      'Pakiet zatrzyma się w tym miejscu. Sprawdź, czy ci klienci są zwolnieni, i zaświadczenia. Zatwierdzenie nadal obowiązuje dla pozostałych dokumentów pakietu. Agent może poprosić o zatwierdzenie każdego z wymienionych tu dokumentów osobno; po zatwierdzeniu zaksięguje je i pozostałe.',
     'cantPost.title':
       'Księgowanie się zatrzyma: towaru lub jego wartości już nie ma',
     'cantPost.titlePending':

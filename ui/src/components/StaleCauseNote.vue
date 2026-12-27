@@ -25,8 +25,8 @@ const words = (
 ) => {
   const of = exemption
     ? {
-        signed: exemptionWords(exemption.signed, t),
-        now: exemptionWords(exemption.now, t),
+        signed: exemptionWords(exemption.signed, t, true),
+        now: exemptionWords(exemption.now, t, true),
       }
     : {
         signed: dates?.signed ? day(dates.signed) : '',
@@ -52,6 +52,8 @@ defineProps<{
     dates?: StaleDates;
     exemption?: StaleExemption;
   }[];
+  /** Issue 407: the batch is approved, and its agent can go on with it. */
+  approved?: boolean;
 }>();
 </script>
 
@@ -92,9 +94,15 @@ defineProps<{
         {{
           t(
             items.some((i) => i.dates)
-              ? 'staleCause.askAgainBatchDate'
+              ? approved
+                ? 'staleCause.askAloneBatchDate'
+                : 'staleCause.askAgainBatchDate'
               : items.some((i) => i.exemption)
-              ? 'staleCause.askAgainBatchExemption'
+              ? approved
+                ? 'staleCause.askAloneBatchExemption'
+                : 'staleCause.askAgainBatchExemption'
+              : approved
+              ? 'staleCause.askAloneBatch'
               : 'staleCause.askAgainBatch'
           )
         }}

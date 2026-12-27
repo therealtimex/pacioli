@@ -193,11 +193,7 @@ function fieldValue(key: string, value: string) {
   }
   // #52: an export's type in words; its shipping bill, or none yet.
   if (key.startsWith('field.taxExempt'))
-    return exemptionWords(
-      JSON.parse(value) as Exemption,
-      t,
-      key !== 'field.taxExempt'
-    );
+    return exemptionWords(JSON.parse(value) as Exemption, t);
   if (key === 'field.gstExport') {
     const k = gstExportKey(value);
     return k ? t(k) : value;

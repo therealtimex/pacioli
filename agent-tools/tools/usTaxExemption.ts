@@ -86,11 +86,11 @@ function noteOf(
       more ? ` and ${more} more` : ''
     }`;
     const update =
-      'update_draft_invoice with takeExemption: true, which needs its party, date and all its lines again';
+      'update_draft_invoice with takeExemption: true and everything else as it is (read the draft with get_invoice, and give its party, date, lines with any `account`, discount and dueDate again: what is left out is lost)';
     said.push(
       now
-        ? `These drafts don't have it as it is now: ${names}. To give it to one: ${update}. An approval asked for it has to be asked for again.`
-        : `These drafts still count as exempt, and may have no tax: ${names}. If the customer isn't exempt any more, change each: ${update}, with the tax each line needs. An approval asked for it has to be asked for again.`
+        ? `These drafts have another one, or none: ${names}. A sale keeps the certificate that held on its day. To give a draft this one: ${update}. An approval asked for it has to be asked for again.`
+        : `These drafts still count as exempt, and may have no tax: ${names}. Was the customer still exempt on the day of the sale? Then leave the draft. If not, change it: ${update}, but with the tax each line needs: its item's own, or what the Human says. An approval asked for it has to be asked for again.`
     );
   }
   return said.join(' ');

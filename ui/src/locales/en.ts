@@ -9353,6 +9353,7 @@ export default language({
     'contacts.role.Both': 'Customer and supplier',
     'contacts.email': 'Email',
     'contacts.phone': 'Phone',
+    'contacts.changedBy': 'Changed by {who}',
     'contacts.mobile': 'Mobile',
     'contacts.address': 'Address',
     'contacts.historyOf': "Changes to {name}'s contacts",
@@ -12992,6 +12993,12 @@ export default language({
       'The batch stops there. Check whether these customers are exempt, and the certificates, then ask your agent to request approval again for the documents still open.',
     'staleCause.askAgainBatch':
       'The batch stops there. Your agent can ask again for the documents still open.',
+    'staleCause.askAloneBatch':
+      'The batch stops there. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
+    'staleCause.askAloneBatchDate':
+      'The batch stops there. Check the dates against the invoices themselves. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
+    'staleCause.askAloneBatchExemption':
+      'The batch stops there. Check whether these customers are exempt, and the certificates. The approval still holds for the batch’s other documents. Your agent can ask for approval of the ones named here, each by itself; once they are approved, it posts them and the others.',
     'cantPost.title':
       'Posting would stop: the goods or their value are no longer there',
     'cantPost.titlePending':

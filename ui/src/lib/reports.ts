@@ -1054,6 +1054,20 @@ export function contactChange(
   return out;
 }
 
+/**
+ * Issue 407 (Product/UX): who changed it and why, without the tool's name,
+ * with which the server's note starts.
+ */
+export function changeNote(
+  c: AuditChange,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  const start = `${c.tool} by `;
+  return c.note?.startsWith(start)
+    ? t('contacts.changedBy', { who: c.note.slice(start.length) })
+    : c.note ?? '';
+}
+
 /** Issue 407: a change of a US customer's sales tax exemption, else null. */
 export function exemptionChange(
   c: AuditChange

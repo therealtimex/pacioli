@@ -160,9 +160,9 @@ export interface SalesTaxLiabilityResult {
 const OTHER_CAP = 200;
 /** finance-architect's words (issue 407). */
 const EXEMPT_NOTE =
-  "Pacioli doesn't check whether a certificate was valid in that state on that day. Sales are listed by the state of the customer's address on the invoice, so goods sent to another state stand under the wrong one.";
+  "Every untaxed sale to a customer marked as exempt is listed here, also one that wasn't taxed for another reason, such as a sale to a state where you don't collect tax. Pacioli doesn't check whether a certificate was valid in that state on that day. Sales are listed by the state of the customer's address on the invoice, so goods sent to another state stand under the wrong one.";
 const EXEMPT_NOW =
-  'Not taxed, to customers who are marked as exempt now. They were made before the mark, so they stay under notTaxed. Sort them yourself before you file.';
+  'Not taxed, to customers who are marked as exempt now. They were made before the mark, so they stay under notTaxed. Sort them yourself before you file, with the certificates: an exemption may not have held yet on the day of the sale.';
 
 interface InvoiceRecord {
   name: string;

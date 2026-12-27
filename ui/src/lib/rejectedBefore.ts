@@ -171,8 +171,8 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
     },
     // Issue 407: whether a US sale counts as tax-exempt.
     exemption: c.exemption && {
-      was: [exemptionWords(c.exemption.was, t, true)],
-      now: [exemptionWords(c.exemption.now, t, true)],
+      was: [exemptionWords(c.exemption.was, t)],
+      now: [exemptionWords(c.exemption.now, t)],
     },
     items:
       c.items &&

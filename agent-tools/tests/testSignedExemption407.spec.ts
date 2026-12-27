@@ -16,6 +16,7 @@
 import { contentHashOf, postingContent } from 'models/posting/postingContent';
 import test from 'tape';
 import { describeApproval, getApproval } from '../approvals';
+import { outdatedStop } from '../batchRest';
 import { describeBatch, getBatch } from '../batches';
 import { putLinesBack } from '../linesPutBack';
 import { whyWords } from '../staleCause';
@@ -213,6 +214,69 @@ test('in a batch: that one only', async (t) => {
   t.ok(e.message.includes(whyWords({ cause, exemption })), e.message);
   await c.post(b);
   t.ok(await c.posted(b), 'the other posts');
+  await c.fyo.close();
+});
+
+test('an approved batch goes on once those are approved by themselves', async (t) => {
+  const c = await usCompany();
+  const make = async () => {
+    const names: string[] = [];
+    for (let i = 0; i < 4; i++) names.push(await c.sale(null));
+    const id = (await c.askAll(...names)).id as string;
+    await c.decideAll(id);
+    return { names, id };
+  };
+  const { names, id } = await make();
+  const [a, b, d, e] = names;
+  await c.take(b, EX1);
+  await c.take(d, EX1);
+  const go = () => c.tool('submit_batch', { batchId: id });
+  const refs = (...of: string[]) =>
+    of.map((name) => ({ schemaName: SI, name }));
+  const first = await go();
+  t.deepEqual([first.posted, first.remaining], [1, 3], 'the one before it');
+  const { stoppedAt } = first;
+  t.equal(stoppedAt.name, b, 'it stops at the first');
+  t.deepEqual(stoppedAt.outdated, refs(b, d), 'and names both');
+  t.ok(
+    stoppedAt.error.includes(`No longer covered in this batch: ${b}, ${d}.`) &&
+      /still holds for its other documents\. Ask for approval of each/.test(
+        stoppedAt.error
+      ),
+    stoppedAt.error
+  );
+  // The later one has its own approval already: only the first is left.
+  const batch = (await getBatch(c.fyo, id))!;
+  const stop = (as = batch) => outdatedStop(c.fyo, as, stoppedAt);
+  await c.decide(await c.ask(d));
+  t.deepEqual((await stop())?.outdated, refs(b), 'not one approved since');
+  for (const as of [{ till: { session: 'T' } }, { draftedBy: 'Owner' }])
+    t.equal(
+      await stop({ ...batch, ...as } as Any),
+      null,
+      'asked for elsewhere'
+    );
+  await c.take(d, EX2);
+  await c.decide(await c.ask(b));
+  const second = await go();
+  t.deepEqual(second.stoppedAt?.outdated, refs(d), 'only the one that is left');
+  t.ok(/of this one by itself/.test(second.stoppedAt.error), 'in words too');
+  t.notOk(await c.posted(e), 'nothing after it posted');
+  await c.decide(await c.ask(d));
+  const last = await go();
+  t.deepEqual([last.complete, last.stoppedAt], [true, null], 'and it ends');
+  for (const name of [a, b, d, e]) t.ok(await c.posted(name), `${name} posted`);
+
+  // An edit has no known cause: it says what it said.
+  const other = await make();
+  const doc = await c.fyo.doc.getDoc(SI, other.names[0]);
+  await doc.setAndSync({ date: new Date('2026-03-05') });
+  await c.take(other.names[1], EX1);
+  const { stoppedAt: edited } = await c.tool('submit_batch', {
+    batchId: other.id,
+  });
+  t.equal(edited.code, 'APPROVAL_STALE', 'an edited one stops it');
+  t.equal(edited.outdated, undefined, 'without a cause, none is named');
   await c.fyo.close();
 });
 

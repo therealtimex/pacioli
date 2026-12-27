@@ -1018,7 +1018,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               >
             </div>
             <div v-else-if="r === 'changed'" data-test="not-current">
-              <StaleCauseNote v-if="causes.length" :items="causes" />
+              <StaleCauseNote
+                v-if="causes.length"
+                :items="causes"
+                :approved="
+                  batch.status === 'approved' &&
+                  !changedOtherwise.length &&
+                  !batch.draftedBy &&
+                  !tillSectionOf(batch.summary)
+                "
+              />
               <p v-if="changedOtherwise.length" class="font-semibold">
                 {{
                   t(

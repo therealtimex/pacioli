@@ -19,6 +19,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   contactChange,
+  changeNote,
   exemptionChange,
   LEAD_STATUSES,
   type AuditChange,
@@ -349,12 +350,12 @@ const leadsState = computed(() => {
                       <span class="font-semibold"
                         >{{ t('field.taxExempt') }}:</span
                       >{{ ' '
-                      }}{{ exemptionWords(exemptionChange(h)!.was, t, true) }} →
-                      {{ exemptionWords(exemptionChange(h)!.now, t, true) }}
+                      }}{{ exemptionWords(exemptionChange(h)!.was, t) }} →
+                      {{ exemptionWords(exemptionChange(h)!.now, t) }}
                     </li>
                   </ul>
                   <span v-if="h.note" class="block text-text-muted">{{
-                    h.note
+                    changeNote(h, t)
                   }}</span>
                 </li>
               </ol>
