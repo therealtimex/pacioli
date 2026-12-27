@@ -1882,6 +1882,8 @@ export interface LineValues {
   needsNewer?: true;
   /** Issue 379: the same, of a version that knows no debit note that waits. */
   isHeld?: true;
+  /** Issue 379: one that takes such goods at the receipt's average. */
+  byNotes?: true;
   /** Issue 337: what it moves between the lines' goods (noteSwaps.ts). */
   swaps?: NoteSwap[];
   /** Issue 404: on its goods' last line, the difference to the average. */
@@ -2757,6 +2759,8 @@ export async function documentLineValues(
         }
         // An older version would take them for units that wait.
         if (met) value.isHeld = true;
+        if (apart && (await neverBilledOf(rate.receipt).isByNotes(rateKey)))
+          value.byNotes = true;
         value.lot = rate.receipt;
         const state = (await billingOf(rate.receipt)).get(rateKey);
         if (state) {

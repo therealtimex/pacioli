@@ -6,10 +6,12 @@
  * stays on goods received, not yet invoiced. Synthetic (shared rule 9).
  */
 import test from 'tape';
+import { NeverBilled } from 'models/inventory/neverBilledBack';
 import { receiptBilling } from 'models/inventory/receiptBilling';
-import { NOTE_WAITS_NEED } from 'models/needVersion';
+import { BY_NOTES_NEED, NOTE_WAITS_NEED } from 'models/needVersion';
 import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
+import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { closeAll } from './vatCompany287';
 import { day, goods, METHODS, VAT } from './vatGoods287';
 
@@ -21,7 +23,10 @@ const K = 1000;
 interface Story {
   /** Units and price of each line. */
   lines: number[][];
-  /** `bill 2,1`: by line; `free 1@120+1@80`; `note 1@120`; `goods 1`: a note's. */
+  /**
+   * `bill 2,1`: by line; `free 1@120+1@80`; `note 1@120 2`: to the second bill,
+   * else to the first with that price; `goods 1`: a note's.
+   */
   steps: string[];
 }
 
@@ -49,10 +54,47 @@ const STORIES: Story[] = [
   },
 ];
 
-/** Of the last order, at its end: the stock, how its units count, the version. */
-const end: { stock: number; needs?: string; units?: object } = { stock: 0 };
+/**
+ * Of the last order, at its end: the stock, how its units count, the version,
+ * the step that first asked for it, and the goods returns whose page isn't the
+ * same any more as straight after they were posted.
+ */
+const end: {
+  stock: number;
+  needs?: string;
+  units?: object;
+  /** Whether Month end names the receipt for an amount. */
+  isNamed?: boolean;
+  by?: string;
+  changed?: string[];
+  other?: string[];
+} = {
+  stock: 0,
+};
 
-async function run({ lines, steps }: Story, kind: Any, method: Any, off = 0) {
+/** Up to v0.4.72 debit notes' own goods, alone, didn't tell which went back. */
+async function asBefore(post: () => Promise<unknown>) {
+  const its = NeverBilled.prototype as Any;
+  const { read } = its;
+  its.read = async function (this: Any, key: string) {
+    const story = await read.call(this, key);
+    return story?.byLine === 'notes' ? { ...story, byLine: null } : story;
+  };
+  try {
+    await post();
+  } finally {
+    its.read = read;
+  }
+}
+
+/** `old`: the steps that an earlier version posted. */
+async function run(
+  { lines, steps }: Story,
+  kind: Any,
+  method: Any,
+  off = 0,
+  old: number[] = []
+) {
   const g: Any = await goods(method, kind);
   const item = await g.item();
   const { name } = await g.receive(
@@ -66,10 +108,31 @@ async function run({ lines, steps }: Story, kind: Any, method: Any, off = 0) {
     (await g.fyo.doc.getDoc(schemaName, draft)).submit();
   const on3389 = async () =>
     Math.round(Number((await g.balances('3389'))['3389'] ?? 0));
+  const needs = async () =>
+    (
+      await g.fyo.db.getSingleValues({
+        fieldname: MIN_APP_VERSION,
+        parent: 'SystemSettings',
+      })
+    )[0]?.value;
+  const page = async (name: string) =>
+    JSON.stringify(
+      await withReceiptDiscount(g.fyo, { schemaName: P, name } as Any)
+    );
+  const pages = new Map<string, string>();
+  const before: string[] = [];
+  /** What an earlier version posted has the page that it had there. */
+  const other: string[] = [];
+  const compare = async (its: string) => {
+    let was = '';
+    await asBefore(async () => (was = await page(its)));
+    if ((await page(its)) !== was) other.push(its);
+  };
+  end.by = undefined;
   const seen: number[] = [];
   for (const [i, step] of steps.entries()) {
     const date = `2026-11-${String(i + 2).padStart(2, '0')}`;
-    const [what, how] = step.split(' ');
+    const [what, how, ofBill] = step.split(' ');
     const [units, price] = how.split('@').map(Number);
     if (what === 'bill') {
       const each = how.split(',').map(Number);
@@ -98,7 +161,12 @@ async function run({ lines, steps }: Story, kind: Any, method: Any, off = 0) {
       );
     } else if (what === 'note') {
       const its = how.split('+').map((l) => l.split('@').map(Number));
-      const bill = bills.find((b) => b.price === its[0][1])!;
+      const names = [...new Set(bills.map((b) => b.name))];
+      const bill = bills.find(
+        (b) =>
+          b.price === its[0][1] &&
+          (!ofBill || b.name === names[Number(ofBill) - 1])
+      )!;
       const note = await g.write('create_draft_credit_note', {
         invoiceType: PI,
         invoice: bill.name,
@@ -117,7 +185,15 @@ async function run({ lines, steps }: Story, kind: Any, method: Any, off = 0) {
         note: notes[units - 1],
         date,
       });
-      for (const d of drafts) await submit(P, d.name);
+      const post = async () => {
+        for (const d of drafts) {
+          await submit(P, d.name);
+          pages.set(d.name, await page(d.name));
+          if (old.includes(i)) before.push(d.name);
+        }
+      };
+      await (old.includes(i) ? asBefore(post) : post());
+      for (const its of before) await compare(its);
     } else if (what === 'sell') await g.ship(item, date, units);
     else {
       const back = await g.write('draft_stock_return', {
@@ -134,16 +210,23 @@ async function run({ lines, steps }: Story, kind: Any, method: Any, off = 0) {
       await submit(P, back.name);
     }
     seen.push(await on3389());
+    if (!end.by && (await needs())) end.by = step;
   }
   end.stock = Math.round(Number((await g.balances('1561'))['1561'] ?? 0));
   const [its] = (await receiptBilling(g.fyo, name, '2026-12-31')).values();
   const { unbilled, noted, atNet } = its;
   end.units = { unbilled, noted, atNet };
-  const [needs] = await g.fyo.db.getSingleValues({
-    fieldname: MIN_APP_VERSION,
-    parent: 'SystemSettings',
+  end.needs = await needs();
+  end.changed = [];
+  for (const [its, was] of pages)
+    if ((await page(its)) !== was) end.changed.push(its);
+  end.other = other;
+  const { wrongAmounts } = await g.read('get_period_close_check', {
+    fromDate: '2026-11-01',
+    toDate: '2026-11-30',
   });
-  end.needs = needs?.value;
+  end.isNamed = JSON.stringify(wrongAmounts ?? null).includes(name);
+  for (const its of before) await compare(its);
   return seen;
 }
 
@@ -177,6 +260,195 @@ for (const [kind, off] of [
         const isOut = !Version.gt(NOTE_WAITS_NEED, RUNNING);
         t.equal(end.needs, isOut ? NOTE_WAITS_NEED : RUNNING, 'the version');
       });
+
+// Two debit notes, and a bill between them or between a note and its goods. The
+// second return went back at the average of the receipt.
+const BY_NOTES = [
+  [
+    'free 1@120',
+    'bill 1,1',
+    'note 1@120',
+    'bill 2,1',
+    'note 1@80',
+    'goods 2',
+    'goods 1',
+  ],
+  [
+    'bill 1,1',
+    'free 1@80',
+    'note 1@80',
+    'bill 1,2',
+    'goods 1',
+    'note 1@120',
+    'goods 2',
+  ],
+  // Nothing here waits as in v0.4.72: only the goods returns ask.
+  [
+    'free 1@120',
+    'bill 1,1',
+    'note 1@120',
+    'note 1@80',
+    'bill 2,1',
+    'goods 1',
+    'goods 2',
+  ],
+];
+const ASKS = ['note 1@80', 'goods 1', 'goods 1'];
+for (const [kind, off] of [
+  ['household', 0],
+  ['tt133', 10],
+] as [string, number][])
+  for (const [i, steps] of BY_NOTES.entries()) {
+    const lines = [
+      [3, 80],
+      [3, 120],
+    ];
+    const post = (old: number[]) =>
+      run({ lines, steps }, kind, 'FIFO', off, old);
+    const goodsAt = steps.flatMap((x, at) => (/^goods/.test(x) ? [at] : []));
+
+    test(`${kind}: only the notes' goods tell which went back, ${
+      i + 1
+    }`, async (t) => {
+      const seen = await post([]);
+      t.equal(seen.pop(), 0, 'nothing stays on goods received');
+      const kept = i === 1 ? 1 * 80 + 2 * 120 : 2 * 80 + 1 * 120;
+      const each = kind === 'household' ? 1.1 : 0.9;
+      t.equal(end.stock, Math.round(kept * each * K), 'the stock is right');
+      const isOut = !Version.gt(BY_NOTES_NEED, RUNNING);
+      t.equal(end.needs, isOut ? BY_NOTES_NEED : RUNNING, 'the version');
+      // The debit note posts by what the goods of the first one tell.
+      t.equal(end.by, ASKS[i], 'asked for in time');
+      t.deepEqual(end.changed, [], 'each return reads as it was posted');
+    });
+
+    test(`${kind}: one went back at the average before, ${
+      i + 1
+    }`, async (t) => {
+      const before = await post(goodsAt);
+      const { stock } = end;
+      t.notEqual(before[before.length - 1], 0, 'as it was, some stays');
+      t.deepEqual(end.other, [], 'their pages say what was posted');
+      t.deepEqual(await post(goodsAt.slice(0, 1)), before, 'no other amount');
+      t.deepEqual(end.other, [], 'its page, too');
+      t.equal(end.stock, stock, 'nor another stock');
+    });
+  }
+
+/**
+ * What the known limits keep, with no sale: goods back without a bill, then
+ * another bill after a debit note, before more goods go back; and their advice.
+ */
+const BETWEEN: [string, string[], number][] = [
+  [
+    'a bill between a note and its goods',
+    ['free 1@100', 'note 1@100 2', 'bill 0,2', 'goods 1'],
+    6667,
+  ],
+  [
+    'a bill between two notes with their goods',
+    [
+      'free 1@100',
+      'note 1@100 1',
+      'goods 1',
+      'bill 0,2',
+      'note 1@100 2',
+      'goods 2',
+    ],
+    -3333,
+  ],
+  [
+    'the bills first',
+    [
+      'free 1@100',
+      'bill 0,2',
+      'note 1@100 1',
+      'goods 1',
+      'note 1@100 2',
+      'goods 2',
+    ],
+    0,
+  ],
+  [
+    'the other bill last',
+    [
+      'free 1@100',
+      'note 1@100 1',
+      'goods 1',
+      'note 1@100 2',
+      'goods 2',
+      'bill 0,2',
+    ],
+    0,
+  ],
+];
+for (const [what, steps, left] of BETWEEN)
+  test(`another bill: ${what}`, async (t) => {
+    const lines = [
+      [3, 90],
+      [6, 100],
+    ];
+    const all = ['bill 3,1', 'bill 0,2', ...steps];
+    const seen = await run({ lines, steps: all }, 'household', 'FIFO');
+    t.equal(seen.pop(), left, 'what stays on goods received');
+    t.equal(end.isNamed, left !== 0, 'Month end names it, and only then');
+  });
+
+test('a return by the new rule asks for the version, with no note that waited', async (t) => {
+  const seen = await run(
+    {
+      lines: [
+        [4, 90],
+        [5, 100],
+      ],
+      steps: [
+        'bill 3,2',
+        'free 1@90',
+        'free 1@100',
+        'note 1@100',
+        'goods 1',
+        'note 1@100',
+        'bill 0,2',
+        'goods 2',
+      ],
+    },
+    'household',
+    'FIFO'
+  );
+  t.equal(seen.length, 8, 'all are posted');
+  const isOut = !Version.gt(BY_NOTES_NEED, RUNNING);
+  t.equal(end.needs, isOut ? BY_NOTES_NEED : RUNNING, 'the version');
+});
+
+test('a note that waits tells it, as in v0.4.72: no newer version', async (t) => {
+  const seen = await run(
+    {
+      lines: [
+        [3, 80],
+        [3, 120],
+      ],
+      steps: [
+        'bill 1,1',
+        'free 1@120',
+        'note 1@80',
+        'note 1@120',
+        'goods 2',
+        'bill 2,1',
+        'goods 1',
+      ],
+    },
+    'household',
+    'FIFO'
+  );
+  t.equal(seen.pop(), 0, 'nothing stays on goods received');
+  const isOut = !Version.gt(NOTE_WAITS_NEED, RUNNING);
+  t.equal(end.needs, isOut ? NOTE_WAITS_NEED : RUNNING, 'the version');
+});
+
+test('v0.4.73 does not open such a file', (t) => {
+  t.ok(Version.gt(BY_NOTES_NEED, '0.4.73'), `it asks for ${BY_NOTES_NEED}`);
+  t.end();
+});
 
 for (const method of METHODS)
   test(`${method}: goods at another price go back before the note's own`, async (t) => {

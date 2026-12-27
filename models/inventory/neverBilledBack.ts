@@ -22,7 +22,8 @@ import { markAsPlaced, partsOf } from './billInParts';
 import { BillParts, withoutThose } from './billParts';
 import type { PlacedBill, UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
-import { isBilledByLine, ReturnByLine } from './noteSwaps';
+import type { LineReading } from './noteSwaps';
+import { readByLine, ReturnByLine } from './noteSwaps';
 import type { NoteSwap } from './noteSwaps';
 import type { RestAt } from './noteLines';
 import { receivedNotBilledAccount } from './receiptDiscount';
@@ -53,7 +54,7 @@ interface Story {
   most: Money;
   least: Money;
   /** Issue 337: first in, first out, billed on several lines (noteSwaps.ts). */
-  byLine: boolean;
+  byLine: LineReading | null;
   /** Issue 379: a debit note took some off their bill after they had gone. */
   isNoted: boolean;
 }
@@ -130,7 +131,12 @@ export class NeverBilled {
 
   /** Issue 337: whether each unit has the part of its own line of the bill. */
   async isByLine(key: string): Promise<boolean> {
-    return (await this.story(key))?.byLine ?? false;
+    return !!(await this.story(key))?.byLine;
+  }
+
+  /** Issue 379: the same, and only the goods of debit notes tell it. */
+  async isByNotes(key: string): Promise<boolean> {
+    return (await this.story(key))?.byLine === 'notes';
   }
 
   /** Issue 337: which units go back for `noted` that debit notes named. */
@@ -363,6 +369,34 @@ export class NeverBilled {
     return own;
   }
 
+  /**
+   * Issue 379: a posted return is read as it was posted. Its page shows all of
+   * its units, so those that no bill was for count here too; for the returns
+   * after it they don't (readByLine), as no difference comes from them.
+   */
+  private async readingOf(
+    key: string,
+    events: UnitEvent[]
+  ): Promise<LineReading | null> {
+    const { fyo, name, submitted } = this.doc;
+    const reading = await readByLine(fyo, key, events);
+    if (reading !== 'notes' || !submitted) return reading;
+    const [item] = key.split('\u0000');
+    const all = await receiptEvents(fyo, this.receipt, [item], {
+      notes: true,
+      read: this.notes,
+      byLine: true,
+    });
+    const isAverage = (all.get(key) ?? []).some(
+      (e) =>
+        (e.kind === 'billedBack' || e.kind === 'returned') &&
+        e.of === name &&
+        e.units > 0 &&
+        !e.atOwn
+    );
+    return isAverage ? null : reading;
+  }
+
   private async read(key: string): Promise<Story | null> {
     const { fyo } = this.doc;
     if (!receivedNotBilledAccount(fyo)) return null;
@@ -423,8 +457,9 @@ export class NeverBilled {
       least,
       isNoted: sum('note') > 0,
       byLine:
-        valuationMethodOf(fyo) === 'FIFO' &&
-        (await isBilledByLine(fyo, key, events)),
+        valuationMethodOf(fyo) === 'FIFO'
+          ? await this.readingOf(key, events)
+          : null,
     };
   }
 }

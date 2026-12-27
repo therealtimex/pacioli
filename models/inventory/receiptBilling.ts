@@ -45,7 +45,7 @@ import {
   receivedNotBilledAccount,
 } from './receiptDiscount';
 import { billedSome } from './averagePrices';
-import { isBilledByLine, severalLines } from './noteSwaps';
+import { readByLine, severalLines, toldByNotes } from './noteSwaps';
 import { NoteFrom } from './noteUnits';
 import { receiptEvents } from './receiptEvents';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
@@ -922,8 +922,11 @@ async function linesApart(
     byLine: true,
     read,
   });
-  for (const key of keys)
-    if (await isBilledByLine(fyo, key, events.get(key))) out.add(key);
+  for (const key of keys) {
+    const told = await readByLine(fyo, key, events.get(key));
+    if (told) out.add(key);
+    if (told === 'notes') toldByNotes(note);
+  }
   return out;
 }
 
