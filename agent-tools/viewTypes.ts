@@ -1036,7 +1036,7 @@ export interface DatedAsInvoiceView {
 }
 
 export interface ApprovalView extends RulesView {
-  /** Task small75: from the recorded call (datedAsInvoice.ts); not signed. */
+  /** Task small75: as the recorded call says (datedAsInvoice.ts); not signed. */
   datedAsInvoice?: DatedAsInvoiceView;
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;

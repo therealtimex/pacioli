@@ -1,6 +1,5 @@
 import { h } from 'vue';
 import DatedAsInvoiceNote from '../../src/components/DatedAsInvoiceNote.vue';
-import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
 const shipment = (n: number) => ({
@@ -38,10 +37,12 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long name (wraps at 390)',
+      label: 'A long name (kept whole at 390)',
       render: () =>
         h(DatedAsInvoiceNote, {
-          notes: [{ date: '2026-12-10', invoice: LONG_WORD }],
+          notes: [
+            { date: '2026-12-10', invoice: 'SINV-SAMPLE-USD-2026-000123' },
+          ],
         }),
     },
   ],
