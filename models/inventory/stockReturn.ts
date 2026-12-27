@@ -857,8 +857,9 @@ async function notesFor(
   const open = receivedNotBilledAccount(fyo);
   const isAtPrices = keys.some((k) => pricesOf(now.lines, k).length > 1);
   // A debit note can take the VAT off the goods that left before it without a
-  // bill, not off its own: when some were sold, or another note waits. Without
-  // the account for goods received, not yet billed, there is none it stays on.
+  // bill, not off its own: when some were sold, or another bill came between.
+  // Without the account for goods received, not yet billed, there is none it
+  // stays on.
   if (
     isAtPrices &&
     open &&
@@ -868,7 +869,7 @@ async function notesFor(
   )
     out.push({
       code: 'NOTE_LATER',
-      message: `These goods came in at several prices, and their VAT is in their cost. If more goods of ${input.transfer} go back later with a debit note, an amount can stay on ${open}: when some of them were sold or used before, or when a second debit note comes before the goods of the first are back. Tell the Human: enter such a debit note, and its goods return straight after it, before more are sold. If some are sold already, ask the accountant first. Month end names the receipt if an amount stayed`,
+      message: `These goods came in at several prices, and their VAT is in their cost. If more goods of ${input.transfer} go back later with a debit note, an amount can stay on ${open}: when some of them were sold or used before, or when another bill for this receipt comes after a debit note, before more goods go back. Tell the Human: enter the bills that are here already, then such a debit note, and its goods return straight after it, before more are sold or another bill is entered. If some are sold already, ask the accountant first. Month end names the receipt if an amount stayed`,
     });
   if (now.draftBills.length)
     out.push({
