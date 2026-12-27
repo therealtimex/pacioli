@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * scripts/test.sh --no-gallery=<commit>: the spec files without the four that
+ * scripts/test.sh --no-gallery=<commit>: the spec files without those that
  * draw the design gallery (15% of a full run), when the gallery is the same as
  * at that commit, whose own run has drawn it.
  *

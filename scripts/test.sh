@@ -36,7 +36,7 @@
 # spread over n machines. scripts/testShards.js divides them as it divides
 # shards, so each file is in exactly one part; a part without files fails.
 #
-# `--no-gallery=<commit>` leaves out the four specs that draw the design
+# `--no-gallery=<commit>` leaves out the specs that draw the design
 # gallery (scripts/noGallery.js). It refuses when the gallery isn't as it was
 # at that commit, whose own run drew it. The last line then says SKIP, so
 # nobody takes the run for a whole one (push-gated.sh refuses it by that).

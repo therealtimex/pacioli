@@ -37,6 +37,7 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { DRAWS } = require('./noGallery.js');
 
 const ROOT = process.cwd();
 const TIMES_FILE = path.join(ROOT, 'tests', 'shardTimes.json');
@@ -200,6 +201,30 @@ function plan(files, n, times) {
   }
   for (const s of shards) s.files.sort();
   return shards.filter((s) => s.files.length);
+}
+
+/**
+ * Issue 77: a spec that draws the gallery keeps a browser open for minutes. By
+ * name they stand near the end of every shard, so twelve shards had twelve
+ * browsers at once: 31.0 of a machine's 32 GB. So each shard draws at a time
+ * of its own: the first at its start, the last at its end, the others spread
+ * between, by the files' measured times.
+ */
+function drawInTurn(shards, times) {
+  const weight = (f) =>
+    typeof times[f] === 'number' ? times[f] : DEFAULT_SECONDS;
+  const drawing = shards.filter((s) => s.files.some((f) => DRAWS.test(f)));
+  for (const [k, s] of drawing.entries()) {
+    const draws = s.files.filter((f) => DRAWS.test(f));
+    const others = s.files.filter((f) => !DRAWS.test(f));
+    const all = others.reduce((sum, f) => sum + weight(f), 0);
+    const from = drawing.length > 1 ? (all * k) / (drawing.length - 1) : all;
+    let at = 0;
+    for (let sum = 0; at < others.length && sum < from; at++)
+      sum += weight(others[at]);
+    s.files = [...others.slice(0, at), ...draws, ...others.slice(at)];
+  }
+  return shards;
 }
 
 /**
@@ -467,7 +492,11 @@ async function main() {
   }
   const { n, why } = shardCount(asked, files.length);
   const groups = groupCount(asked, n, files.length);
-  const shards = plan(files, Math.min(groups, files.length), readTimes());
+  const known = readTimes();
+  const shards = drawInTurn(
+    plan(files, Math.min(groups, files.length), known),
+    known
+  );
   const atOnce = Math.min(n, shards.length);
   const nodeOptions = shardNodeOptions(
     atOnce,
@@ -516,6 +545,7 @@ async function main() {
 
 module.exports = {
   atMost,
+  drawInTurn,
   groupCount,
   joinTap,
   partFiles,

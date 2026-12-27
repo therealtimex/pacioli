@@ -35,6 +35,10 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
     n: number,
     times: Record<string, number>
   ) => { files: string[]; seconds: number }[];
+  drawInTurn: (
+    shards: { files: string[]; seconds: number }[],
+    times: Record<string, number>
+  ) => { files: string[]; seconds: number }[];
   partFiles: (
     files: string[],
     part: string,
@@ -205,6 +209,32 @@ test('the plan: each file once; the slow ones in different shards', (t) => {
     'balanced: 50 + 5 x 2 against 60 + 2 (2 s for a file not measured)'
   );
   t.equal(shards.plan(['x'], 4, {}).length, 1, 'no empty shard');
+  t.end();
+});
+
+test('the plan: the shards draw the gallery one after another', (t) => {
+  const draws = (n: number) => `ui/tests/testGalleryPages${n}.spec.ts`;
+  const others = ['a', 'b', 'c', 'd'];
+  const shard = (n: number) => ({ files: [...others, draws(n)], seconds: 9 });
+  const none = { files: ['x', 'y'], seconds: 2 };
+  const order = (n: number, times = {}) =>
+    shards
+      .drawInTurn(
+        [none, ...Array.from({ length: n }, (_, i) => shard(i))],
+        times
+      )
+      .map((s) => s.files.map((f) => (/Gallery/.test(f) ? '*' : f)).join(''));
+  t.deepEqual(
+    order(3),
+    ['xy', '*abcd', 'ab*cd', 'abcd*'],
+    'at the start, in the middle, at the end; a shard that draws nothing as it was'
+  );
+  t.deepEqual(order(1), ['xy', 'abcd*'], 'only one draws: where it stood');
+  t.deepEqual(
+    order(3, { a: 60, b: 1, c: 1, d: 1 }),
+    ['xy', '*abcd', 'a*bcd', 'abcd*'],
+    'by time, not by the number of files'
+  );
   t.end();
 });
 
