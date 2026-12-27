@@ -19,6 +19,7 @@ type Run = {
   id: number;
   path: string;
   event: string;
+  head_branch: string;
   status: string;
   conclusion: string | null;
   jobs: Job[];
@@ -28,7 +29,8 @@ type State = { workflow: string; id?: number; state: string; why: string };
 const { releaseState, remedy } = require(SCRIPT) as {
   releaseState: (
     list: { workflow: string; jobs: string[] }[],
-    runs: Run[]
+    runs: Run[],
+    tags?: string[]
   ) => State[];
   remedy: (state: State, repository: string, ref: string) => string;
 };
@@ -48,6 +50,7 @@ const run = (jobs: Job[], more: Partial<Run> = {}): Run => ({
   id: 1,
   path: '.github/workflows/mac.yml',
   event: 'push',
+  head_branch: 'v1',
   status: jobs.every((j) => j.conclusion) ? 'completed' : 'in_progress',
   conclusion: jobs.every((j) => j.conclusion === 'success')
     ? 'success'
@@ -160,6 +163,42 @@ test('release runs: several runs of one file', (t) => {
   t.end();
 });
 
+test('release runs: of a tagged commit only the runs on its tag', (t) => {
+  const tagged = run([job('a'), job('b')], { id: 5 });
+  const master = { head_branch: 'master' };
+  const id = (tags: string[], ...runs: Run[]) => {
+    const [s] = releaseState(LISTED, runs, tags);
+    return `${s.state} ${String(s.id)}`;
+  };
+  const left = run([job('a', 'skipped', null)], {
+    id: 6,
+    conclusion: 'skipped',
+    ...master,
+  });
+  t.equal(id(['v1'], left, tagged), 'green 5', 'left out on master');
+  t.equal(
+    id(['v1'], { ...tagged, ...master, id: 6 }),
+    'missing undefined',
+    'a green run on master stands for no run on the tag'
+  );
+  const failed = run([job('a'), job('b', 'failure')], { id: 4 });
+  t.equal(id(['v1'], tagged, { ...failed, ...master }), 'green 5', 'nightly');
+  t.equal(id(['v1'], tagged, failed), 'failed 4', 'failed on the tag');
+  t.equal(
+    id(['v1'], { ...tagged, event: 'workflow_dispatch' }),
+    'green 5',
+    'started by hand on the tag'
+  );
+  t.equal(id(['v0', 'v1'], tagged), 'green 5', 'a commit with two tags');
+  t.equal(id([], { ...tagged, ...master }), 'green 5', 'without a tag, all');
+  t.equal(
+    id([], left),
+    'missing 6',
+    'a run whose tests were left out is never green'
+  );
+  t.end();
+});
+
 test('release runs: what to type', (t) => {
   const s = (state: string) => ({ workflow: 'mac.yml', id: 7, state, why: '' });
   const again = 'gh run rerun 7 --failed --repo o/r';
@@ -193,7 +232,7 @@ test('release runs: the script and its exit code', (t) => {
     });
   program(
     'git',
-    `case "$1" in rev-parse) [ "$3" = 'v1^{commit}' ] && echo abc;; show) cat '${dir}/list';; esac`
+    `case "$1" in rev-parse) [ "$3" = 'v1^{commit}' ] && echo abc;; show) cat '${dir}/list';; tag) cat '${dir}/tags';; esac`
   );
   // As GitHub does: one item on each page here, and the count of all.
   program(
@@ -214,6 +253,7 @@ test('release runs: the script and its exit code', (t) => {
   };
   const { jobs, ...mac } = run([job('a'), job('b')]);
   const both = { total_count: 2, jobs };
+  fs.writeFileSync(path.join(dir, 'tags'), 'v1\n');
   put('list', list);
   put('runs1', { total_count: 2, workflow_runs: [mac] });
   put('runs2', {
@@ -227,6 +267,14 @@ test('release runs: the script and its exit code', (t) => {
   t.equal(green.code, 0, green.err);
   t.ok(green.out.includes('green    mac.yml 1: 2 jobs\n'), green.out);
   t.ok(green.out.endsWith('2 of 2 green\n'));
+
+  fs.writeFileSync(path.join(dir, 'tags'), 'v0\n');
+  t.equal(ask('v1').code, 1, 'runs on another ref than the tag');
+  fs.writeFileSync(path.join(dir, 'tags'), '');
+  t.equal(ask('v1').code, 0, 'a commit without a version tag: every run');
+  fs.rmSync(path.join(dir, 'tags'));
+  t.equal(ask('v1').code, 2, 'its tags are not known');
+  fs.writeFileSync(path.join(dir, 'tags'), 'v1\n');
 
   put('jobs1', { total_count: 2, jobs: [jobs[0], job('b', 'cancelled', '')] });
   const dropped = ask('v1');

@@ -6,7 +6,8 @@
  *   them the parts are one whole, with every spec file in exactly one.
  * - macos-small runs what Ubuntu runs in run-month's jobs and ui-build: a
  *   country added to one and not to the other fails here.
- * - A push to master starts one Mac job.
+ * - A push to master starts one Mac job, and runs to its end on Ubuntu.
+ * - A release commit is tested on its tag only.
  */
 import fs from 'fs';
 import path from 'path';
@@ -158,18 +159,12 @@ test('ci: the list has every run a tag starts, and its jobs', (t) => {
   t.end();
 });
 
+// A job's own condition: 'a release commit is tested on its tag', below.
 test('ci: no check of a release is left out, or hides a failure', (t) => {
   for (const { workflow } of list.runs) {
     const text = workflows.get(workflow) ?? '';
     t.notOk(/continue-on-error/.test(text), `${workflow}: no failure hidden`);
     t.notOk(/^ +exclude:/m.test(text), `${workflow}: nothing excluded`);
-    t.deepEqual(
-      jobsOf(workflow)
-        .filter(([, j]) => /^ {4}if:/m.test(j))
-        .map(([name]) => name),
-      [],
-      `${workflow}: no job on a condition`
-    );
   }
   const steps = stepsOf(job(LEG, 'run'));
   t.deepEqual(
@@ -326,10 +321,86 @@ test('ci: what starts each run, and what cancels it', (t) => {
       `group: ${workflow.replace(
         '.yml',
         ''
-      )}-\${{ github.ref }}-\${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }} cancel-in-progress: true`,
-      `${workflow}: only a newer run of the same branch or tag cancels it`
+      )}-\${{ github.ref }}-\${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || ${
+        workflow === 'test.yml'
+          ? "github.event_name == 'push' && github.sha || "
+          : ''
+      }'push' }} cancel-in-progress: true`,
+      `${workflow}: what cancels it`
     );
   }
+  t.end();
+});
+
+test('ci: a release commit is tested on its tag, not on master too', (t) => {
+  const UNLESS =
+    "${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}";
+  for (const { workflow } of list.runs) {
+    const onMaster = /branches: \[master\]/.test(pushOf(workflow));
+    for (const [name, text] of jobsOf(workflow))
+      t.deepEqual(
+        all(text, /^ {4}if: (.*)$/gm),
+        onMaster ? [UNLESS] : [],
+        `${workflow}, ${name}`
+      );
+  }
+  // GitHub's `&&`, `||`, `!=` and startsWith work as JavaScript's do here.
+  type Event = {
+    event_name: string;
+    ref: string;
+    sha: string;
+    subject: string;
+  };
+  const say = (expression: string, e: Event): unknown =>
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
+    new Function('github', 'startsWith', `return (${expression});`)(
+      {
+        ...e,
+        ref_type: e.ref.startsWith('refs/tags/') ? 'tag' : 'branch',
+        event: { head_commit: { message: e.subject } },
+      },
+      (text: string, start: string) => text.startsWith(start)
+    );
+  const RELEASE = 'Release v0.4.70 (preview)\n\nIts text';
+  const MASTER = 'refs/heads/master';
+  const on = (
+    event_name: string,
+    ref: string,
+    subject: string,
+    sha = 'a1'
+  ) => ({
+    event_name,
+    ref,
+    sha,
+    subject,
+  });
+  const starts = (e: Event) => say(UNLESS.slice(4, -3), e);
+  for (const [what, event, want] of [
+    ['a release commit on master', on('push', MASTER, RELEASE), false],
+    ['its tag', on('push', 'refs/tags/v0.4.70', RELEASE), true],
+    ['another commit on master', on('push', MASTER, 'fix: a release'), true],
+    ['the night after a release', on('schedule', MASTER, RELEASE), true],
+    ['by hand', on('workflow_dispatch', MASTER, RELEASE), true],
+    ['a pull request', on('pull_request', 'refs/pull/1/merge', RELEASE), true],
+  ] as [string, Event, boolean][])
+    t.equal(starts(event), want, what);
+
+  const group = (e: Event) =>
+    (
+      /^ {2}group: (.*)$/m.exec(workflows.get('test.yml') ?? '')?.[1] ?? ''
+    ).replace(/\$\{\{(.*?)\}\}/g, (_, x: string) => String(say(x, e)));
+  const cancels = (a: Event, b: Event) => group(a) === group(b);
+  const push = on('push', MASTER, 'x', 'a1');
+  t.notOk(cancels(push, on('push', MASTER, 'y', 'b2')), 'pushes to master');
+  t.notOk(cancels(push, on('push', 'refs/tags/v1', 'x', 'a1')), 'its tag');
+  t.notOk(cancels(push, on('schedule', MASTER, 'x', 'a1')), 'the night');
+  const pull = (sha: string) =>
+    on('pull_request', 'refs/pull/1/merge', '', sha);
+  t.ok(cancels(pull('a1'), pull('b2')), 'a newer push to a pull request does');
+  t.ok(
+    cancels(on('schedule', MASTER, '', 'a1'), on('schedule', MASTER, '', 'b2')),
+    'and the next night'
+  );
   t.end();
 });
 

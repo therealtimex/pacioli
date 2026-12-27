@@ -9,7 +9,8 @@ name: Test
 # of them, Vietnam's; a tag, the night and a person can start all four.
 # .github/release-runs.json lists the runs a release must have, and
 # `node scripts/releaseRuns.js <tag or commit>` says how each of them stands.
-# A newer run of the same ref and kind cancels the older one.
+# A release commit is tested once: its jobs are left out of the run on master
+# (`if:` on each), since the run on its tag has the same ones.
 on:
   push:
     branches: [master]
@@ -25,15 +26,18 @@ on:
     - cron: '0 11 * * *'
   workflow_dispatch:
 
-# One group per ref and kind: a newer push cancels the older push run of that
-# branch or pull request, and a nightly, tag or manual run is only ever
-# cancelled by a newer one of those, never by a push.
+# A push to master has a group of its own, its commit's: it runs to its end,
+# also when newer pushes come. (With cancel-in-progress false GitHub would
+# still drop a waiting run for a newer one.) A newer push to a pull request
+# cancels the older run there. A nightly, tag or manual run is only ever
+# cancelled by a newer one of those on the same ref, never by a push.
 concurrency:
-  group: test-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
+  group: test-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || github.event_name == 'push' && github.sha || 'push' }}
   cancel-in-progress: true
 
 jobs:
   test:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}
     name: test (ubuntu-latest, ${{ matrix.tz }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -56,6 +60,7 @@ jobs:
   # and the gallery. The test legs run transpile-only, so a type error
   # fails here.
   typecheck:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -84,6 +89,7 @@ jobs:
   # Its own job, so a run-month failure reads apart from `yarn test`.
   # On Ubuntu every run; on macOS too for a release and nightly (macos-small.yml).
   run-month:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -123,6 +129,7 @@ jobs:
 
   # On Ubuntu every run; on macOS too for a release and nightly (macos-small.yml).
   ui-build:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

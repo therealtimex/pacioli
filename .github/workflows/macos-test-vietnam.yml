@@ -4,7 +4,8 @@ name: Test on macOS (Asia/Ho_Chi_Minh)
 # waited 15 minutes or more for a Mac, and it can be started again only when
 # its whole run has ended: here, at once.
 # Started by each push to master and pull request, nightly, by a v* tag and
-# by hand.
+# by hand. A release commit takes one Mac here, its tag's: the job is left out
+# of the run on master.
 # .github/release-runs.json lists it among a release's runs.
 on:
   push:
@@ -27,6 +28,7 @@ concurrency:
 
 jobs:
   test:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' || !startsWith(github.event.head_commit.message, 'Release v') }}
     name: test (macos-latest, Asia/Ho_Chi_Minh)
     uses: ./.github/workflows/test-leg.yml
     with:

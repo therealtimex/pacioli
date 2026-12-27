@@ -24,7 +24,9 @@
  * be known (no such commit, no list there, no answer from GitHub).
  *
  * It only reads, through `gh`, and says how to start what has to be started.
- * A pull request's runs don't count: they test a merge, not the commit.
+ * A pull request's runs don't count: they test a merge, not the commit. Of a
+ * commit with a version tag only the tag's runs count (also those started by
+ * hand on the tag): on master its tests are left out.
  */
 'use strict';
 const { execFileSync } = require('child_process');
@@ -71,15 +73,17 @@ const ORDER = ['failed', 'running', 'green', 'dropped', 'missing'];
 
 /**
  * Each listed run's state. `runs`: GitHub's runs of the commit, each with its
- * `jobs`.
+ * `jobs`. `tags`: the commit's version tags; GitHub gives a tag's name as the
+ * run's `head_branch`.
  */
-function releaseState(list, runs) {
+function releaseState(list, runs, tags = []) {
   return list.map(({ workflow, jobs }) => {
     const states = runs
       .filter(
         (r) =>
           r.path.split('@')[0] === `.github/workflows/${workflow}` &&
-          r.event !== 'pull_request'
+          r.event !== 'pull_request' &&
+          (!tags.length || tags.includes(r.head_branch))
       )
       .map((r) => ({ workflow, id: r.id, ...runState(r, r.jobs, jobs) }))
       .sort(
@@ -138,11 +142,18 @@ function main() {
   if (refs.length !== 1 || refs[0].startsWith('-'))
     fail('usage: node scripts/releaseRuns.js [--publish] <tag or commit>');
   const [ref] = refs;
-  let sha, list;
+  let sha, list, tags;
   try {
     sha = output('git', ['rev-parse', '--verify', `${ref}^{commit}`]).trim();
   } catch {
     fail(`no commit ${ref} here (git fetch --tags?)`);
+  }
+  try {
+    tags = output('git', ['tag', '--list', 'v*', '--points-at', sha])
+      .split('\n')
+      .filter(Boolean);
+  } catch (e) {
+    fail(`the tags of ${ref} can't be read: ${e.stderr || e.message}`);
   }
   try {
     list = JSON.parse(output('git', ['show', `${sha}:${LIST}`]));
@@ -161,7 +172,7 @@ function main() {
         ...r,
         jobs: pages(`${api}/${r.id}/jobs?filter=latest`, 'jobs'),
       }));
-    states = releaseState(wanted, runs);
+    states = releaseState(wanted, runs, tags);
   } catch (e) {
     fail(`GitHub's answer can't be read: ${e.stderr || e.message}`);
   }
