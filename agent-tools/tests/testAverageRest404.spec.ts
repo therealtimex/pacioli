@@ -143,6 +143,40 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   t.deepEqual([now.units, now.value], [10, 2950], 'the way on works');
   t.ok(more);
 
+  // A sale after its day took them at the average that it would change.
+  const sale = await two();
+  await c.came([[sale.item, 14, 200]], '2026-11-05', S);
+  await c.came([[sale.item, 1, 200]], '2026-11-20', S);
+  const before = await c.no(() => c.send(sale.dear, [[sale.item, 5]]));
+  t.match(before, /less than nothing.*Date this return 2026-11-20/s, 'the day');
+  t.match(before, /discard it and draft the return again\.$/, 'the way on');
+  t.notOk(/accountant/.test(before), before);
+  await c.send(sale.dear, [[sale.item, 5]], '2026-11-20');
+  const at = await c.stock(sale.item);
+  t.deepEqual([at.units, at.value], [0, 0], 'the way on works');
+  t.notOk(/financial year/.test(late + before), 'both in the same year');
+  // Not evened out at the year's end: the accountant first.
+  for (const [sold, last] of [
+    [14, S],
+    [15, P],
+  ] as const) {
+    const over = await two();
+    await c.came([[over.item, sold, 200]], '2026-11-05', S);
+    await c.came([[over.item, 1, 200]], '2027-01-05', last);
+    const asks = await c.no(() => c.send(over.dear, [[over.item, 5]]));
+    t.match(
+      asks,
+      /Date this return 2027-01-05 or later.* another financial year.*first\.$/s,
+      'over the end of the year'
+    );
+  }
+  // Too few are left by then: another day doesn't help.
+  const few = await two();
+  await c.came([[few.item, 14, 200]], '2026-11-05', S);
+  await c.came([[few.item, 3, 200]], '2026-11-20', S);
+  const none = await c.no(() => c.send(few.dear, [[few.item, 5]]));
+  t.notOk(/Date this return/.test(none), none);
+
   // All of a receipt's goods had left when other goods came in.
   const other = await two();
   await c.came([[other.item, 20, 200]], '2026-11-05', S);

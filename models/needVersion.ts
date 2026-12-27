@@ -14,6 +14,13 @@ import { Version } from 'utils/version';
  */
 export const STOCK_REST_NEED = '0.4.68';
 
+/**
+ * Issue 379: the release that reads `never` of a goods return, first in, first
+ * out, also as units that a debit note took off their bill, and a part of a
+ * bill on goods sold where none, or too little room, was left in stock.
+ */
+export const OFF_BILL_NEED = '0.4.70';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

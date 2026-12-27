@@ -346,6 +346,7 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
       kind: 'return',
       ...(vat ? { vat: true as const } : {}),
       ...(carried.isZero() ? {} : { carried: moneyToString(carried.abs()) }),
+      ...(carried.isNegative() ? { carriedOff: true as const } : {}),
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       rows,
     },

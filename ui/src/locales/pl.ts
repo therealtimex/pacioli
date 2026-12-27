@@ -11098,14 +11098,14 @@ export default language({
       '{cleared} jest już w koszcie tych towarów: faktura korygująca zakupu to tam zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
     'receiptDiscount.cleared':
       '{cleared} rabatu jest już odjęte od kosztu tych towarów: faktura korygująca zakupu tak to zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
-    'receiptDiscount.vatCarried':
-      'Z tego {amount} trafia do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które zostają, a który był ujęty w zwracanym towarze.',
-    'receiptDiscount.vatCarriedPosted':
-      'Z tego {amount} trafiło do kosztu towarów sprzedanych lub zużytych: to VAT od jednostek, które zostały, a który był ujęty w zwróconym towarze.',
-    'receiptDiscount.carried':
-      'Ten zwrot obniża o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które zostają, a który był ujęty w zwracanym towarze.',
-    'receiptDiscount.carriedPosted':
-      'Ten zwrot obniżył o {amount} koszt towarów sprzedanych lub zużytych: to rabat na jednostki, które zostały, a który był ujęty w zwróconym towarze.',
+    'receiptDiscount.carriedOn':
+      'Ten zwrot podnosi o {amount} koszt towarów sprzedanych lub zużytych: w księgach koszt zwracanego towaru był wyższy niż cena z przyjęcia.',
+    'receiptDiscount.carriedOnPosted':
+      'Ten zwrot podniósł o {amount} koszt towarów sprzedanych lub zużytych: w księgach koszt zwróconego towaru był wyższy niż cena z przyjęcia.',
+    'receiptDiscount.carriedOff':
+      'Ten zwrot obniża o {amount} koszt towarów sprzedanych lub zużytych: w księgach koszt zwracanego towaru był niższy niż cena z przyjęcia.',
+    'receiptDiscount.carriedOffPosted':
+      'Ten zwrot obniżył o {amount} koszt towarów sprzedanych lub zużytych: w księgach koszt zwróconego towaru był niższy niż cena z przyjęcia.',
     'receiptDiscount.vatReturn':
       'Ten zwrot odsyła towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
     'receiptDiscount.vatReturnPosted':
@@ -13022,6 +13022,10 @@ export default language({
       'Nie obejmuje też daty na fakturze ({now}).',
     'staleCause.accountRateMoved':
       'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
+    'staleCause.returnCostNew':
+      'nikt go nie edytował. Wniosek złożono w starszej wersji Pacioli, a ta wersja księguje ten zwrot inaczej: koszt towaru w księgach różnił się od ceny z przyjęcia, a ta różnica trafia teraz do kosztu towarów sprzedanych lub zużytych. Starsze wersje zostawiały ją na koncie zapasów albo na towarach otrzymanych, a niezafakturowanych (3389).',
+    'staleCause.returnGoodsMoved':
+      'nikt go nie edytował. Po złożeniu wniosku zaksięgowano lub anulowano inne dokumenty dotyczące tych towarów i zmieniło się to, co ten zwrot zaksięguje.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainDate':

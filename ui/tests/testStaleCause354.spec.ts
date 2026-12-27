@@ -25,6 +25,8 @@ const CAUSES: StaleCause[] = [
   'ASKED_BEFORE_NUMBERS',
   'NUMBERS_NOT_COVERED',
   'ACCOUNT_RATE_MOVED',
+  'RETURN_COST_NEW',
+  'RETURN_GOODS_MOVED',
 ];
 const entry: CantPost = {
   schemaName: 'JournalEntry',
@@ -156,7 +158,7 @@ test('354: the badge says "Out of date" only when nobody edited it', (t) => {
     [undefined, ...CAUSES].map((staleCause) =>
       approvalOutOfDate({ ...a, staleCause })
     ),
-    [false, true, false, true],
+    [false, true, false, true, true, true],
     'not without a cause, nor when it may have been entered since'
   );
   t.notOk(

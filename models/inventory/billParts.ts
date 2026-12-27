@@ -872,6 +872,37 @@ export class BillParts {
   }
 
   /**
+   * Issue 379: the units that a debit note after their sale can have given
+   * another part than they had: all that are gone (sold, used, or made into
+   * others), or, when customers brought all of them back, those in stock. Changes nothing here.
+   */
+  whereNoted(): PlacedBill {
+    const out: PlacedBill = { stock: new Map(), gone: new Map() };
+    for (const [place, list] of this.gone) {
+      const outs = new Map<string, number>();
+      for (const { by, units } of list)
+        if (units > 0) outs.set(by, round((outs.get(by) ?? 0) + units));
+      const units = round(total(outs.values()));
+      if (units > 0) out.gone.set(place, { units, outs });
+    }
+    if (out.gone.size) return out;
+    for (const [place, runs] of this.stock) {
+      const placed: PlacedRun[] = [];
+      const behind = new Map<string | undefined, number>();
+      for (const { units, back } of [...runs].reverse()) {
+        if (!(units > 0)) continue;
+        const after = behind.get(back) ?? 0;
+        behind.set(back, round(after + units));
+        const at = { behind: after, ...(back ? { back } : {}) };
+        placed.unshift({ units, billed: units, ...at });
+      }
+      const units = round(total(placed.map((r) => r.units)));
+      if (units > 0) out.stock.set(place, { units, runs: placed });
+    }
+    return out;
+  }
+
+  /**
    * Where one bill for `units` goes: over the receipt's lines in their order,
    * each for what it received, on the units still there. The others are looked
    * for in the places after them; what finds none, wherever there is room.

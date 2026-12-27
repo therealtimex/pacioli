@@ -115,6 +115,8 @@ export interface ReceiptDiscount {
    * amount. It is for units that no return took back.
    */
   carried?: string;
+  /** Issue 379: `carried` comes off that cost; without it, it goes onto it. */
+  carriedOff?: true;
   /**
    * Issue 337: a debit note for another line of the bill than the one whose
    * goods Pacioli sent back, or a goods return after such a note: what the
@@ -2335,7 +2337,12 @@ export type StaleCause =
   | 'DATE_CHANGED'
   | 'DATE_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
-  | 'ACCOUNT_RATE_MOVED';
+  | 'ACCOUNT_RATE_MOVED'
+  /** Issue 404: a goods return that an earlier version posted without a
+   * difference to the goods' cost; no document of the goods since. */
+  | 'RETURN_COST_NEW'
+  /** As above, or with one: there are such documents since. */
+  | 'RETURN_GOODS_MOVED';
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {

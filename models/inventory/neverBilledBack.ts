@@ -20,7 +20,7 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { markAsPlaced, partsOf } from './billInParts';
 import { BillParts, withoutThose } from './billParts';
-import type { UnitEvent } from './billParts';
+import type { PlacedBill, UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
 import { isBilledByLine, ReturnByLine } from './noteSwaps';
 import type { NoteSwap } from './noteSwaps';
@@ -49,8 +49,13 @@ interface Story {
   reopened: number;
   /** What the bills put on the goods, for each unit billed. */
   each: Money;
+  /** Issue 379: the same of the bill that put the most, or least, on them. */
+  most: Money;
+  least: Money;
   /** Issue 337: first in, first out, billed on several lines (noteSwaps.ts). */
   byLine: boolean;
+  /** Issue 379: a debit note took some off their bill after they had gone. */
+  isNoted: boolean;
 }
 
 /**
@@ -92,6 +97,14 @@ interface SentLine {
   billed: number;
   /** Issue 355: which the others are, by the price of their own line. */
   own?: RestAt & { price: string };
+}
+
+/** Issue 379: what stays of the receipt's lot where the goods go back from. */
+export interface LeftThere {
+  units: number;
+  value: Money;
+  /** The receipt's price for each. */
+  rate: Money;
 }
 
 export class NeverBilled {
@@ -179,7 +192,11 @@ export class NeverBilled {
       apart: true,
       atOwn: true,
     };
-    const { noted, billed, off = 0 } = line;
+    const { noted, billed } = line;
+    // Issue 379: first in, first out, those off their bill leave together with
+    // those without one, or these put their part on units that go as well.
+    const isFifo = valuationMethodOf(this.doc.fyo) === 'FIFO';
+    const off = isFifo ? 0 : line.off ?? 0;
     const never = round(line.never - off);
     const at = line.at ? { at: line.at } : {};
     return [
@@ -231,8 +248,8 @@ export class NeverBilled {
 
   /**
    * Issue 404: units that a debit note took off their bill after they had gone,
-   * and that haven't gone back or been billed since. At average cost others
-   * can go back for them, from another receipt or brought back by a customer.
+   * and that haven't gone back or been billed since. Others can go back for
+   * them: brought back by a customer, or at average cost another receipt's.
    * They leave at the receipt's price, as the note credited them, and before
    * those that a bill is for.
    */
@@ -262,43 +279,72 @@ export class NeverBilled {
    * two disagree.
    */
   async send(
-    line: SentLine & { carried: Money | null }
-  ): Promise<{ carried: Money; parts: ReceiptDiscountPart[] } | null> {
+    line: SentLine & { carried: Money | null; stays?: LeftThere }
+  ): Promise<{
+    carried: Money;
+    parts: ReceiptDiscountPart[];
+    /** Goods sold took what an older version would put elsewhere. */
+    isMoved?: boolean;
+  } | null> {
     const { fyo } = this.doc;
     const story = (await this.story(line.key))!;
-    const [, placed] = this.eventsOf(line).map((e) => story.parts.add(e));
+    let [, placed] = this.eventsOf(line).map((e) => story.parts.add(e));
+    // Issue 379: a customer's goods can come back with a part of the bill that
+    // their own sale never had. A debit note took it off another sale's, so no
+    // unit here has it: then it goes where the note put the difference. Books
+    // that can't tell whose units a note was for have no story here (`read`).
+    const isMoved =
+      !placed &&
+      story.isNoted &&
+      Boolean(line.carried && !line.carried.isZero());
+    if (isMoved) placed = story.parts.whereNoted();
     story.open = round(story.open - line.never);
-    const units = placed
-      ? total([
-          ...[...placed.stock.values()].map((s) => s.units),
-          ...[...placed.gone.values()].map((g) => g.units),
-        ])
-      : 0;
+    const units = placed ? unitsOn(placed) : 0;
     const carried =
       line.carried ??
       roundHalfAwayFromZero(story.each.mul(String(units)), decimalsOf(fyo));
     if (!placed || carried.isZero())
       return carried.isZero() ? { carried, parts: [] } : null;
     this.gone ??= unitsGone(fyo, this.receipt, this.items);
-    const parts = partsOf(
-      fyo,
-      this.receipt,
-      {
-        index: line.index,
-        row: String(this.doc.name ?? ''),
-        item: line.key.split('\u0000')[0],
-        discount: carried.neg(),
-      },
-      placed,
-      {
-        key: line.key,
-        asked: units,
-        gone: await this.gone,
-        fifo: valuationMethodOf(fyo) === 'FIFO',
-        location: line.location,
-      }
+    const gone = await this.gone;
+    const put = (amount: Money, on: PlacedBill) =>
+      partsOf(
+        fyo,
+        this.receipt,
+        {
+          index: line.index,
+          row: String(this.doc.name ?? ''),
+          item: line.key.split('\u0000')[0],
+          discount: amount.neg(),
+        },
+        on,
+        {
+          key: line.key,
+          asked: unitsOn(on),
+          gone,
+          fifo: valuationMethodOf(fyo) === 'FIFO',
+          location: line.location,
+        }
+      );
+    const sold = story.parts.whereNoted();
+    const here = placed.stock.get(this.placeOf(line.location));
+    if (!here || !line.stays || !sold.gone.size)
+      return { carried, parts: put(carried, placed), isMoved };
+    const part = carried.mul(String(here.units)).div(String(units));
+    const fits = roomThere(line.stays, story, part);
+    if (fits.eq(part)) return { carried, parts: put(carried, placed), isMoved };
+    // Issue 379: more than the goods there can cost, or none are there: the
+    // rest is on the cost of those sold, used or made into others.
+    const kept = roundHalfAwayFromZero(
+      carried.mul(fits.div(part)),
+      decimalsOf(fyo)
     );
-    return { carried, parts };
+    const parts = kept.isZero() ? [] : put(kept, placed);
+    return {
+      carried,
+      parts: [...parts, ...put(carried.sub(kept), sold)],
+      isMoved: true,
+    };
   }
 
   private story(key: string): Promise<Story | null> {
@@ -326,12 +372,23 @@ export class NeverBilled {
     const load = async (name: string) =>
       (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice;
     let all = fyo.pesa(0);
+    let [most, least] = [all, all];
     for (const name of bills) {
+      const before = all;
       const bill = await load(name);
       if ((await keptGoods(bill, this.receipt)).has(key)) return null;
       for (const p of await this.notes.bill(bill))
         if (`${p.item}\u0000${p.batch}` === key)
           all = all.sub(p.discount).add(p.back);
+      const its = total(
+        events.flatMap((e) =>
+          e.kind === 'bill' && e.of === name ? [e.units] : []
+        )
+      );
+      if (!its) continue;
+      const each = all.sub(before).div(String(its));
+      if (each.gt(most)) most = each;
+      if (each.lt(least)) least = each;
     }
     // Issue 358: after goods went back at their own line's price, those left
     // aren't worth the receipt's average, whatever the bills put on them.
@@ -352,11 +409,37 @@ export class NeverBilled {
       reopened: round(sum('note') - again),
       // None is billed where the bills were for goods that had gone back.
       each: all.div(String(sum('bill') || 1)),
+      most,
+      least,
+      isNoted: sum('note') > 0,
       byLine:
         valuationMethodOf(fyo) === 'FIFO' &&
         (await isBilledByLine(fyo, key, events)),
     };
   }
+}
+
+const unitsOn = ({ stock, gone }: PlacedBill) =>
+  total([...stock.values(), ...gone.values()].map((x) => x.units));
+
+/**
+ * Issue 379: how much of `part` the goods that stay there can take. With none
+ * left it is nothing. After a debit note none can cost more, or less, than the
+ * receipt's price with all, or nothing, of what a bill put on a unit. That is
+ * so while only bills and debit notes put value on a lot at first in, first
+ * out: another kind of value (landed cost, say) needs its own room here.
+ */
+function roomThere(stays: LeftThere, story: Story, part: Money): Money {
+  const none = part.sub(part);
+  if (!(stays.units > 1e-6)) return none;
+  if (!story.isNoted || story.byLine) return part;
+  const limit = stays.rate
+    .add(part.isNegative() ? story.least : story.most)
+    .mul(String(stays.units));
+  const room = limit.sub(stays.value);
+  if (part.isNegative())
+    return room.gt(none) ? none : room.gt(part) ? room : part;
+  return room.lt(none) ? none : room.lt(part) ? room : part;
 }
 
 /**
