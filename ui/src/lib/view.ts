@@ -33,6 +33,7 @@ import type {
 } from '../../../agent-tools/viewTypes';
 import type { WontPost } from './statusShown';
 export type { ApprovalView, RejectedBeforeView };
+import type { NotesShown } from './notesShown';
 import type {
   BudgetApprovalFacts,
   DistributionStale,
@@ -761,6 +762,8 @@ export interface TillDiscount {
 }
 
 export interface Batch extends RulesView {
+  /** Task small75: the mark of its notes, while it waits. */
+  notesShown?: NotesShown;
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;
   /** Issue 263: apart by a payment's rounding alone, proved by the server. */
@@ -1425,6 +1428,8 @@ export type DriftFact =
     };
 
 export interface Approval extends RulesView {
+  /** Task small75: the mark of its notes, while it waits. */
+  notesShown?: NotesShown;
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;
   id: string;

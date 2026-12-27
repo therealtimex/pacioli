@@ -12,6 +12,7 @@
  * host serves it under a sub-path.
  */
 import type { PurchaseAnswerBody } from './purchaseAnswers';
+import type { NotesShown } from './notesShown';
 import type { Approval, ApproverKind, Batch } from './view';
 import { ApiError } from './apiError';
 import type {
@@ -1199,7 +1200,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     startOnDevice: (
       token: string,
       id: string,
-      input: { by: string; reason: string }
+      input: { by: string; reason: string; notesShown?: NotesShown }
     ) =>
       call<{ ceremony: string; options: SignOptions }>(
         token,
@@ -1210,7 +1211,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     approveOnDevice: (
       token: string,
       ceremony: string,
-      signature: DeviceSignature & { answersShown?: number[] }
+      signature: DeviceSignature & {
+        answersShown?: number[];
+        notesShown?: NotesShown;
+      }
     ) =>
       changing(
         call<{ id: string; status: string }>(
@@ -1231,6 +1235,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         reason: string;
         /** Issue 310: the answers the page showed beside it. */
         answersShown?: number[];
+        /** Task small75: the mark of the notes that it showed. */
+        notesShown?: NotesShown;
       }
     ) =>
       changing(
@@ -1245,6 +1251,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
               input.approverKind === 'delegate' ? 'delegate' : 'human',
             reason: input.reason,
             ...(input.answersShown ? { answersShown: input.answersShown } : {}),
+            ...(input.notesShown ? { notesShown: input.notesShown } : {}),
           }
         )
       ),

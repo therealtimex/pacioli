@@ -20,7 +20,7 @@ import { approvalRead, batchRead } from './approvalRead';
 import { getApproval } from './approvals';
 import { getBatch, MAX_BATCH_DOCUMENTS } from './batches';
 import { AgentToolError, FieldIssue, validationError } from './errors';
-import { s } from './spec';
+import { composeText, s } from './spec';
 import { canonical } from './store';
 import type {
   ApprovalView,
@@ -435,12 +435,13 @@ export async function withNotesShown(
 /** As it comes back with an approval. */
 export const notesShownSpec = s.object(
   {
-    own: s.string({ max: 64 }),
+    // Empty: nothing stood beside it.
+    own: s.string({ min: 0, max: 64 }),
     documents: s.optional(
       s.array(
         s.object({
           schemaName: s.string({ max: 140 }),
-          name: s.string({ max: 200 }),
+          name: s.string({ max: 1000 }),
           mark: s.string({ max: 64 }),
         }),
         { max: MAX_BATCH_DOCUMENTS }
@@ -464,8 +465,9 @@ export interface FromReader {
   /** It comes from a page, which always has one. */
   page: boolean;
 }
+/** As a text comes in: composed, and without spaces around it. */
 const keyOf = (d: { schemaName: string; name: string }) =>
-  `${d.schemaName}\0${d.name}`;
+  composeText(`${d.schemaName}\0${d.name.trim()}`);
 const NAMED = 20;
 const HOW =
   'A program sends the `notesShown` of the read it decided from: GET /api/approvals/:id (a batch with ?snapshots=1), get_approval, or get_batch_approval with checkCurrent.';

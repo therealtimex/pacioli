@@ -23,6 +23,7 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
 import { signedSources, sizeParts, typeName } from '../lib/sources';
 import { num } from '../lib/format';
+import { isNotesChanged } from '../lib/notesShown';
 import { session, t } from '../lib/session';
 import {
   approvalApproveBlockers,
@@ -84,6 +85,16 @@ const size = (bytes: number) => {
   return `${num(p.value)} ${t(p.unit)}`;
 };
 
+/**
+ * Task small75: this confirmation shows what posts and none of the notes that
+ * stand beside it. With one, it is approved on its own page, where they are.
+ */
+const others = ref(false);
+const readFirst = computed(
+  () =>
+    approval.value?.status === 'pending' &&
+    (others.value || Boolean(approval.value.notesShown?.own))
+);
 const blockers = computed(() =>
   approval.value ? approvalApproveBlockers(approval.value) : []
 );
@@ -109,6 +120,7 @@ async function startApprove() {
   confirmError.value = '';
   busy.value = 'request';
   try {
+    others.value = false;
     approval.value = await request();
     confirming.value = true;
   } catch (err) {
@@ -146,6 +158,7 @@ async function confirm() {
         approverKind: 'human',
         approverId: session.name,
         reason: reason.value.trim(),
+        ...(a.notesShown ? { notesShown: a.notesShown } : {}),
       });
       if (out.approval) approval.value = out.approval;
     }
@@ -156,7 +169,8 @@ async function confirm() {
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=own-posted]')?.focus();
   } catch (err) {
-    confirmError.value = explain(err, 'own.failed');
+    others.value = isNotesChanged(err);
+    confirmError.value = others.value ? '' : explain(err, 'own.failed');
     // The decision may have been recorded before the post was refused.
     try {
       approval.value = (await api.getApproval(token(), a.id)).approval;
@@ -164,7 +178,11 @@ async function confirm() {
       /* the error above is the one to read */
     }
     await nextTick();
-    document.querySelector<HTMLElement>('[data-test=own-confirm-error]')?.focus();
+    document
+      .querySelector<HTMLElement>(
+        '[data-test=own-confirm-error], [data-test=own-read-first]'
+      )
+      ?.focus();
   } finally {
     busy.value = '';
   }
@@ -314,7 +332,20 @@ async function focusAsked() {
             <li v-for="b in blockers" :key="b">{{ t(b) }}</li>
           </ul>
         </Alert>
-        <div class="space-y-2">
+        <Alert
+          v-if="readFirst"
+          tone="warn"
+          tabindex="-1"
+          data-test="own-read-first"
+        >
+          {{ t('own.readFirst', { id: approval.id }) }}
+          <router-link
+            :to="{ name: 'detail', params: { id: approval.id } }"
+            class="link ml-1"
+            >{{ t('own.openApproval') }}</router-link
+          >
+        </Alert>
+        <div v-if="!readFirst" class="space-y-2">
           <Label for="own-confirm-reason">{{
             t('draft.confirm.reason')
           }}</Label>
@@ -346,6 +377,7 @@ async function focusAsked() {
           {{ t('draft.confirm.cancel') }}
         </Button>
         <Button
+          v-if="!readFirst"
           :loading="busy === 'confirm'"
           :disabled="!reason.trim() || blockers.length > 0"
           data-test="own-confirm-send"

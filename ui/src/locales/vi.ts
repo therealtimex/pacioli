@@ -6484,6 +6484,8 @@ export default language({
     'own.request': 'Yêu cầu',
     'own.postNow': 'Ghi sổ',
     'own.openApproval': 'Mở yêu cầu duyệt',
+    'own.readFirst':
+      'Chưa duyệt: Pacioli có điều cần lưu ý về bản nháp này. {id} đang chờ duyệt: hãy đọc trên trang của yêu cầu rồi duyệt tại đó.',
     'own.asked':
       'Đã gửi xin duyệt: {id} chờ người duyệt. Người lập ghi sổ từ trang của yêu cầu khi đã được duyệt.',
     'own.secondOn':
@@ -7559,6 +7561,14 @@ export default language({
       'Đã trả lời ngày {day}, sau khi chứng từ được ghi sổ.',
     'answers.matchedLate':
       'Câu trả lời ngày {day} này chỉ được gắn với chứng từ sau khi ghi sổ.',
+    'notesChanged.stopped':
+      'Các lưu ý của Pacioli trên trang này đã thay đổi từ khi bạn đọc. Trang đã được cập nhật: hãy đọc lại rồi quyết định. Chưa có gì được duyệt.',
+    'notesChanged.seen':
+      'Các lưu ý của Pacioli trên trang này đã thay đổi từ lần bạn đọc trước. Hãy đọc lại trước khi quyết định.',
+    'notesChanged.came': 'Mới: {notes}',
+    'notesChanged.gone': 'Không còn nữa: {notes}',
+    'notesChanged.documents': 'Chứng từ: {names}',
+    'notesChanged.more': '{names} và {count} chứng từ khác',
     'answers.cameIn':
       'Có câu trả lời mới từ khi bạn mở trang này. Câu trả lời đã hiện trên trang: hãy đọc trước rồi quyết định. Chưa có gì được quyết định.',
     'asking.answers':

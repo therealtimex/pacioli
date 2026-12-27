@@ -4,6 +4,10 @@
  * the meantime, and then its page still offers Approve. So it reads again when
  * a person comes back to it: only while `waits` says that it can still change
  * here, never under an open question, and not on every glance.
+ *
+ * Task small75: also when its window is used again, as one can stand beside
+ * another all day, and when its own link is opened again, which leaves the
+ * page as it is.
  */
 import { onMounted, onUnmounted } from 'vue';
 import { t } from './session';
@@ -56,6 +60,21 @@ export function useLookAgain(
     }
   };
   const listener = () => void onReturn();
-  onMounted(() => document.addEventListener('visibilitychange', listener));
-  onUnmounted(() => document.removeEventListener('visibilitychange', listener));
+  let address = '';
+  const sameLink = () => {
+    if (location.href === address) listener();
+  };
+  onMounted(() => {
+    document.addEventListener('visibilitychange', listener);
+    if (typeof window === 'undefined') return;
+    address = location.href;
+    window.addEventListener('focus', listener);
+    window.addEventListener('popstate', sameLink);
+  });
+  onUnmounted(() => {
+    document.removeEventListener('visibilitychange', listener);
+    if (typeof window === 'undefined') return;
+    window.removeEventListener('focus', listener);
+    window.removeEventListener('popstate', sameLink);
+  });
 }

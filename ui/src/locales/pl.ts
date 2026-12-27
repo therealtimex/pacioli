@@ -6947,6 +6947,8 @@ export default language({
     'own.request': 'Wniosek',
     'own.postNow': 'Zaksięguj',
     'own.openApproval': 'Otwórz zatwierdzenie',
+    'own.readFirst':
+      'Jeszcze nie zatwierdzono: Pacioli ma uwagi do tego szkicu. {id} czeka na zatwierdzenie: przeczytaj je na stronie wniosku i tam zatwierdź.',
     'own.asked':
       'Poproszono o zatwierdzenie: {id} czeka na zatwierdzającego. Po zatwierdzeniu księguje je ze swojej strony osoba, która je przygotowała.',
     'own.secondOn':
@@ -8061,6 +8063,14 @@ export default language({
       'Odpowiedź z {day}, już po zaksięgowaniu.',
     'answers.matchedLate':
       'Tę odpowiedź z {day} przypisano dopiero po zaksięgowaniu.',
+    'notesChanged.stopped':
+      'Uwagi Pacioli na tej stronie zmieniły się od czasu, gdy je czytano. Strona jest już aktualna: przeczytaj je ponownie, potem zdecyduj. Niczego nie zatwierdzono.',
+    'notesChanged.seen':
+      'Uwagi Pacioli na tej stronie zmieniły się od ostatniego czytania. Przeczytaj je ponownie, zanim zdecydujesz.',
+    'notesChanged.came': 'Nowe: {notes}',
+    'notesChanged.gone': 'Już ich nie ma: {notes}',
+    'notesChanged.documents': 'Dokumenty: {names}',
+    'notesChanged.more': '{names} i jeszcze {count}',
     'answers.cameIn':
       'Od otwarcia tej strony przyszła odpowiedź. Jest już na stronie: najpierw ją przeczytaj, potem zdecyduj. Niczego nie zdecydowano.',
     'asking.answers':

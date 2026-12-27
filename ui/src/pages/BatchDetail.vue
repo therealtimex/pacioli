@@ -140,6 +140,7 @@ import { blockersLeft, stopReasons } from '../lib/approvalStop';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
 import { changedWords, useLookAgain } from '../lib/lookAgain';
+import { useNotesChanged } from '../lib/notesShown';
 import { useTillNotes } from '../lib/useTillNotes';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
@@ -153,6 +154,7 @@ import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import AnswersBeside from '../components/AnswersBeside.vue';
+import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
@@ -270,9 +272,20 @@ const block = computed(() => recordState(Boolean(batch.value), error.value));
 /** Issue 310: one came in while the page was open; read before deciding. */
 const answerCame = ref(false);
 async function answersCame() {
+  const was = takeNotes();
   await load();
   answerCame.value = true;
+  await sayNotes(was, 'seen');
   void focusAfter('[data-test=answer-came]');
+}
+/** Task small75: the notes changed since the page was read, and which. */
+const { changed: notesChanged, take: takeNotes, say: sayNotes } =
+  useNotesChanged(() => batch.value);
+async function notesCame() {
+  const was = takeNotes();
+  await load();
+  await sayNotes(was, 'stopped');
+  void focusAfter('[data-test=notes-changed]');
 }
 async function load() {
   loading.value = true;
@@ -453,6 +466,9 @@ const faTitle = computed(() =>
 const faCanReread = computed(
   () => (batch.value?.summary.bySchema?.JournalEntry ?? 0) > 0
 );
+/** The line beside the buttons speaks of these. */
+const faTitles = () =>
+  ['fixedAssetWarning.title', 'fixedAssetWarning.titleBasis'].map((k) => t(k));
 async function faReread(): Promise<boolean> {
   const shown = batch.value;
   if (!shown) return true;
@@ -502,6 +518,16 @@ async function faReread(): Promise<boolean> {
   if (!kind) {
     faStatus.value = '';
     return true;
+  }
+  // Task small75: stopped, so all of the page is read again with its mark.
+  const was = takeNotes();
+  const whole = await api
+    .getBatch(token(), props.id)
+    .then((r) => r.batch)
+    .catch(() => null);
+  if (whole) {
+    batch.value = whole;
+    await sayNotes(was, 'stopped', faTitles());
   }
   faQuiet.value = true;
   faStatus.value = t(`fixedAssetWarning.changed.${kind}`);
@@ -886,8 +912,10 @@ useLookAgain(
         enteredAsked.clear();
         entered.value = new Map();
         nowIs.value = changedWords(batch.value, fresh);
+        const was = takeNotes();
         batch.value = fresh;
         watchPosting();
+        void sayNotes(was, 'seen');
       };
     } catch (err) {
       // What was read stays; the next return asks again.
@@ -2389,6 +2417,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               "
               :costs="batch.cashCosts.map((c) => c.cashCost)"
             />
+            <!-- Task small75: they aren't those that were read. -->
+            <NotesChanged
+              v-if="notesChanged && !batch.decision"
+              :changed="notesChanged"
+            />
             <!-- Issue 310: what people answered; never part of what is signed. -->
             <Alert
               v-if="answerCame"
@@ -2450,6 +2483,8 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               @approve-stopped="faFocus"
               :answers-shown="batch.answersBeside?.shown"
               @answers-came="answersCame"
+              :notes-shown="batch.notesShown"
+              @notes-came="notesCame"
             />
           </template>
         </ReviewLayout>
