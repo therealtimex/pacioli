@@ -38,10 +38,11 @@ const line = computed(() =>
     basis: props.value.basis,
   })
 );
-/** An extension recorded, still to come after the rate ended. */
+/** An extension recorded, still to come after a gap. */
 const again = computed(() => {
-  const { inForce, today, recorded } = props.value;
-  const next = !inForce && today && recorded.find((r) => r.from > today);
+  const { through, today, recorded } = props.value;
+  const next =
+    today && recorded.find((r) => r.from > today && r.from > through);
   return next
     ? t('vatCutRow.again', {
         from: day(next.from),

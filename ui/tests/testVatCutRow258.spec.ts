@@ -201,6 +201,18 @@ test('after the rate ended: change them now; an extension still to come', async 
   p = await row({ ...ended, today: '2027-07-01' });
   t.equal(p.one('vat-cut-again'), null, 'over as well: not still to come');
   p.unmount();
+  // While 8% applies: one after a gap is named, one that goes on isn't.
+  const running = { ...VALUE, today: '2026-12-28', recorded: [next] };
+  p = await row(running);
+  t.ok(p.text('vat-cut-again').includes('Mẫu 9'));
+  p.unmount();
+  p = await row({
+    ...running,
+    through: '2027-06-30',
+    recorded: [{ ...next, from: '2027-01-01' }],
+  });
+  t.equal(p.one('vat-cut-again'), null, 'its last day is the row’s own');
+  p.unmount();
   t.end();
 });
 

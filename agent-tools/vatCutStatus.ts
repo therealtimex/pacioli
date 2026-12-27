@@ -22,6 +22,7 @@ import {
 } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { VN_VAT_CUT, VN_VAT_CUT_TEMPLATES } from 'regional/vnVatCut';
+import { addDays } from './money';
 import { listTemplates, loadTemplate, nextDue } from './recurring/recurring';
 import { s } from './spec';
 import type { ReadTool } from './types';
@@ -32,7 +33,10 @@ export interface VatCutStatus {
   today: string;
   /** Whether 8 % applies today. */
   inForce: boolean;
-  /** The last day of the cut in force, else of the last one before today. */
+  /**
+   * The last day of the cut in force, with those recorded that follow it
+   * without a gap; else of the last one before today. `basis` is its text.
+   */
   through: string;
   basis: string;
   url: string;
@@ -115,6 +119,11 @@ export async function vatCutStatus(
   const today = asOf ?? (await companyToday(fyo));
   const spans = await vatCutSpans(fyo);
   const now = vatCutDay(spans, today);
+  // Recorded before its first day, it goes on: the rate doesn't end between.
+  if (now.inForce)
+    for (const x of spans)
+      if (x.from === addDays(now.through, 1))
+        Object.assign(now, { through: x.through, basis: x.basis });
 
   const itemGroups = (
     (await fyo.db.getAllRaw(ModelNameEnum.ItemGroup, {
@@ -268,9 +277,21 @@ const anyAt8 = (v: VatCutStatus) => Object.values(v.counts).some((n) => n > 0);
 /** What the agent does about it, in order. */
 function whatToDo(v: VatCutStatus): string {
   const begun = v.recorded.filter((x) => x.from <= v.today).pop();
-  const next = v.inForce ? null : v.recorded.find((x) => x.from > v.today);
+  // After a gap: one that follows without is in `through` already.
+  const next = v.recorded.find((x) => x.from > v.today && x.from > v.through);
+  const goesOn = v.recorded.find(
+    (x) => x.from > v.today && x.from <= v.through
+  );
   const when = v.inForce
-    ? `8% VAT applies to ${v.through} (${v.basis}).`
+    ? `8% VAT applies to ${v.through} (${v.basis})${
+        next
+          ? `, and again from ${next.from} to ${next.through} (${next.basis}), as the owner recorded`
+          : ''
+      }.${
+        goesOn
+          ? ` From ${goesOn.from} it goes by what the owner recorded: Pacioli hasn't read that text.`
+          : ''
+      }`
     : next
     ? `8% VAT ended on ${v.through} and applies again from ${next.from} to ${next.through} (${next.basis}), as the owner recorded. Sales dated between those days are at the usual rate. Don't move items back to 8% before ${next.from}.`
     : `8% VAT ended on ${v.through} (${v.basis}).`;
@@ -279,10 +300,20 @@ function whatToDo(v: VatCutStatus): string {
     ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
     : '';
   if (!anyAt8(v)) return `${when} Nothing here is on it.${since}`;
+  // With another one to come, "it" would be read as its first day.
+  const refused = next
+    ? `after ${v.through} and before ${next.from}`
+    : 'after it';
   const change = v.inForce
     ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
     : 'Items still on 8% can be changed now (update_item tax).';
-  return `${when} Sales dated after it are refused at 8% unless delivered by then; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. ${change} A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${since}`;
+  return `${when} Sales dated ${refused} are refused at 8% unless delivered by ${
+    next ? v.through : 'then'
+  }; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. ${change} A sale made later for goods delivered by ${
+    v.through
+  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${
+    v.through
+  } before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${since}`;
 }
 
 /** For get_company_context: the end, the counts and the first names. */
