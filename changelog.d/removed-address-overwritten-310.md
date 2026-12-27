@@ -1,3 +1,0 @@
-### Fixed
-
-- **The address of a person you removed is overwritten in the company file, every time** (Refs #310). Since v0.4.69 Pacioli overwrites it when you remove somebody under "People your agent may ask", or change their address. In rare cases one could still be read with a text editor: in a test with made-up addresses, 1 of 8,102. The same goes for the address and the text of an answer that you removed. If you removed somebody or an answer with v0.4.69, change a limit on that page once: that overwrites what may be left. Copies and backups made before that still have it. A what-if copy made from now on has neither these addresses nor the names of an answer's files in it.

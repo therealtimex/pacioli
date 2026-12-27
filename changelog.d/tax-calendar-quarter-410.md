@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam: the tax calendar no longer loses a part of a quarter's income tax on wages** (Refs #410). In February, March, May, June, August, September, November and December it could show a quarter as overdue that you had paid, or too little to pay for a quarter, if you had withheld such tax a year earlier too. In every version since v0.4.35. The same could happen in any month to insurance and the trade-union fee, when a month's payroll entry from Pacioli was posted only in the next month. Did you pay any of these by the calendar? Compare your payment slips with your returns for each quarter, with the insurer's notices, and with your own calculation of the fee.
