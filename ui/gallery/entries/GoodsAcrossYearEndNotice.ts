@@ -1,0 +1,95 @@
+import { h } from 'vue';
+import type {
+  GoodsAcross,
+  GoodsAcrossYearEnd,
+} from '../../../agent-tools/viewTypes';
+import GoodsAcrossYearEndNotice from '../../src/components/GoodsAcrossYearEndNotice.vue';
+import { as, SIGNED_IN } from '../as';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+
+/** Issues 405, 409: agent-tools/goodsAcrossYearEnd.ts. Made-up documents. */
+const some = (
+  count: number,
+  own: string,
+  other: string | null,
+  words: GoodsAcross['words'],
+  party = 'Nội thất An Bình'
+): GoodsAcross => ({
+  count,
+  words,
+  documents: Array.from({ length: count }, (_, i) => ({
+    name: `${own}-${2008 + i}`,
+    party,
+    date: '2026-12-30',
+    ...(own === 'SHPM' || other ? { cost: '30000000.00' } : {}),
+    ...(own === 'SINV' || other ? { revenue: '50000000.00' } : {}),
+    ...(other
+      ? { others: [{ name: `${other}-${3001 + i}`, date: '2027-01-05' }] }
+      : {}),
+  })),
+});
+const later = (count: number, party?: string) =>
+  some(
+    count,
+    'SHPM',
+    'SINV',
+    {
+      en: `Shipped by 31/12/2026 and invoiced after it: ${count}. Their cost is in this year. Their revenue is in the next. If the customers had the goods by 31/12/2026, the revenue belongs to this year too, and this year’s profit and the income tax on it are usually too low. Don’t give an invoice an earlier date. Ask your accountant before you close the year.`,
+      vi: `Đã xuất giao đến ngày 31/12/2026 nhưng lập hóa đơn sau ngày đó: ${count}. Giá vốn nằm trong năm nay, còn doanh thu nằm ở năm sau. Nếu khách đã nhận hàng chậm nhất ngày 31/12/2026 thì doanh thu cũng thuộc năm nay; khi đó lợi nhuận năm nay và thuế thu nhập tính trên đó thường bị thấp. Đừng ghi lùi ngày hóa đơn. Hãy hỏi kế toán trước khi khóa sổ năm.`,
+      pl: `Wydane do 31/12/2026, a zafakturowane później: ${count}. Koszt jest w tym roku, a przychód w następnym. Zapytaj księgowego, zanim zamkniesz rok.`,
+    },
+    party
+  );
+const notShipped = (count: number) =>
+  some(count, 'SINV', null, {
+    en: `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: ${count}. Their revenue is in this year, without a cost. If the goods left by 31/12/2026, enter the shipment with the day they really left.`,
+    vi: `Đã lập hóa đơn đến ngày 31/12/2026 nhưng Pacioli không tìm thấy phiếu xuất kho cho một phần hoặc toàn bộ số hàng: ${count}. Doanh thu nằm trong năm nay mà chưa có giá vốn.`,
+    pl: `Zafakturowane do 31/12/2026, a Pacioli nie znajduje wydania na część lub całość: ${count}. Przychód jest w tym roku, bez kosztu.`,
+  });
+const show = (goods: Omit<GoodsAcrossYearEnd, 'lastDay' | 'currency'>) =>
+  h(GoodsAcrossYearEndNotice, {
+    goods: { lastDay: '2026-12-31', currency: 'VND', ...goods },
+  });
+const BOTH = { invoicedLater: later(2), notShipped: notShipped(1) };
+
+export default defineEntry({
+  id: 'goods-across-year-end',
+  title: 'Goods on two sides of the year’s end',
+  group: 'Document',
+  source: 'GoodsAcrossYearEndNotice.vue',
+  about:
+    'Month end, for a period that ends on the year’s last day (issues 405 and 409): goods shipped in the year and invoiced after it, invoiced in it and shipped after it, or with one of the two only. The cost is in one year and the revenue in the other. It stops nothing. The words come from the server; more than three documents of a kind are folded.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Two kinds',
+      render: () => show(BOTH),
+    },
+    {
+      id: 'default-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => show(BOTH)),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Many: folded, Show documents has the focus',
+      render: () => show({ invoicedLater: later(24) }),
+      focus: '[data-test="goods-invoicedLater-toggle"]',
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A customer with a long, unbroken name',
+      render: () => show({ invoicedLater: later(1, LONG_WORD) }),
+    },
+  ],
+  notApplicable: {
+    disabled: 'Nothing here is disabled.',
+    loading: 'Shown once the check has read the books.',
+    error: 'The page says its own errors.',
+  },
+});
