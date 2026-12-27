@@ -542,6 +542,20 @@ export async function ledgerTie(
       })) as { name: string }[]
     ).map((a) => a.name)
   );
+  const otherDues = new Set(
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'accountNumber'],
+      })) as { name: string; accountNumber?: string | null }[]
+    )
+      .filter(
+        (a) =>
+          a.name !== out &&
+          !isInput.has(a.name) &&
+          /^(333|338[2-6])/.test(a.accountNumber ?? '')
+      )
+      .map((a) => a.name)
+  );
   const isInvoice = (t: string) =>
     t === 'SalesInvoice' || t === 'PurchaseInvoice';
   let outputLedger = ZERO;
@@ -678,6 +692,11 @@ export async function ledgerTie(
           paid += u(r.credit) - u(r.debit);
           continue;
         }
+        // Issue 410: another tax, or insurance, paid in the same transfer.
+        if (!refund && u(r.debit) > ZERO && otherDues.has(r.account)) {
+          paid -= u(r.debit);
+          continue;
+        }
         if (!moneyAccounts.has(r.account)) settles = false;
         if (refund ? u(r.credit) > ZERO : u(r.debit) > ZERO) settles = false;
         paid += u(r.credit);
@@ -685,7 +704,9 @@ export async function ledgerTie(
       }
       if (refund) {
         if (settles && received !== -inNet) settles = false;
-      } else if (settles && -outNet !== -inNet + paid) settles = false;
+      } else if (settles && (paid < ZERO || -outNet !== -inNet + paid))
+        // Below zero: input VAT "paid" another tax, which it can't.
+        settles = false;
     }
     const row = {
       schemaName,

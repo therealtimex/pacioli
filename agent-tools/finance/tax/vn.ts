@@ -97,8 +97,7 @@ import {
   lineOr0,
 } from '../../vat/filedReturns';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
-import { payrollCreditOf } from '../../tools/pitReturn';
-import { inDayOrder, TaxDoc } from '../../tools/taxLedger';
+import { inDayOrder } from '../../tools/taxLedger';
 import {
   balanceBefore,
   filedIn,
@@ -118,6 +117,7 @@ import {
   takenBackIn,
 } from '../../vatCarriedIn';
 import { filingWords } from '../../taxFilingFrequency';
+import { ledgerDateToISO } from '../../money';
 import { ToolContext } from '../../types';
 import {
   addMonths,
@@ -155,6 +155,11 @@ import {
   settlingOf,
 } from './dong';
 import { DONG, importVatAsk, ImportVatMonths } from './importVatMonths';
+import {
+  PayrollBooks,
+  PayrollQueue,
+  payrollQueue as payrollQueueOf,
+} from './payrollQueue';
 import { heldTaxLines, vatEntriesOf } from './vatEntries';
 
 /** A [22] as filed: nothing in it is taken off or told apart. */
@@ -307,6 +312,10 @@ export interface Tie {
   importVat?: Units;
   /** Issue 403: what recorded returns were filed with, beyond the books. */
   filed?: Units;
+  /** Issue 410: paid, and the books don't say for which kind. */
+  notPlaced?: Units;
+  /** Issue 410: claimed or paid for staff, to come in from the insurer. */
+  toComeIn?: Units;
   /** Issue 393: why the two can't be compared (two currencies). */
   notCompared?: string;
 }
@@ -533,7 +542,8 @@ export async function vietnam(
   let fctVatPaid = ZERO;
   let fctCitPaid = ZERO;
   let fctVatCorrected = ZERO;
-  let ownVatPaysUnnamed: string[] = [];
+  /** By entry, what it paid that is counted as the company's own VAT. */
+  const ownVatPaysUnnamed = new Map<string, Units>();
   /** Issue 390: the parts that name nobody and count as the contractors'. */
   let countedAsTheirs: TaxPart[] = [];
   if (out && inp) {
@@ -609,7 +619,10 @@ export async function vietnam(
           ...(offset > ZERO ? { offset } : {}),
         });
         if (!fct && listed && doc.schemaName === 'JournalEntry')
-          ownVatPaysUnnamed.push(doc.name);
+          ownVatPaysUnnamed.set(
+            doc.name,
+            (ownVatPaysUnnamed.get(doc.name) ?? ZERO) + own.pay
+          );
       }
       if (own.correction > ZERO)
         ownCorrections.push({ ...ref(doc), amount: own.correction, why });
@@ -1853,7 +1866,6 @@ export async function vietnam(
       );
     }
   }
-  ownVatPaysUnnamed = [...new Set(ownVatPaysUnnamed)];
 
   // ---------------------------------------------------------------- CIT
   const citYear = (() => {
@@ -1877,7 +1889,7 @@ export async function vietnam(
   /** Of such a payment, what settles tax from before: [of it, the whole]. */
   const fctOfOpening = new Map<string, [Units, Units]>();
   // The bank and cash accounts, read once (employerShare).
-  let moneyNames: Set<string> | null = null;
+  let payrollBooks: PayrollBooks | null = null;
   if (cit) {
     ans.coveredAccounts.push(cit);
     if (!(await fiscalYearStartsJanuary(ctx))) {
@@ -2770,16 +2782,19 @@ export async function vietnam(
           sum(countedAsTheirs.map((x) => x.amount))
         )} of it is counted as VAT withheld for foreign contractors, not as the company’s own VAT. Ask the owner what the tax payment slip says. If it was the company’s own VAT, that VAT is paid already, though it shows as unpaid here: don’t tell the owner to pay it again. The next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
       });
-    if (fctUnpaid > ZERO && ownVatPaysUnnamed.length)
+    const theirs = sum([...ownVatPaysUnnamed.values()]);
+    if (fctUnpaid > ZERO && ownVatPaysUnnamed.size)
       ans.issues.push({
         code: 'FCT_VAT_PAYMENT_UNNAMED',
-        entries: ownVatPaysUnnamed,
+        entries: [...ownVatPaysUnnamed.keys()],
         countedAs: 'own',
         message: `Foreign contractor tax withheld is still unpaid (${money(
           fctUnpaid
-        )}), and ${ownVatPaysUnnamed.join(
+        )}), and ${[...ownVatPaysUnnamed.keys()].join(
           ', '
-        )} paid VAT without naming a contractor: going by what was due, it is counted as the company’s own VAT. Ask the owner what the tax payment slip says. If one of them paid a contractor’s VAT, that tax is paid already, though it shows as unpaid here: don’t tell the owner to pay it again. The next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
+        )} paid VAT without naming a contractor: going by what was due, it is counted as the company’s own VAT. Ask the owner what the tax payment slip says. If one of them paid a contractor’s VAT, that tax is paid already, though it shows as unpaid here: don’t tell the owner to pay it again. The company’s own VAT, of up to ${money(
+          theirs < fctUnpaid ? theirs : fctUnpaid
+        )}, is then still owed, though it shows as paid. The next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
       });
   }
   /**
@@ -2811,6 +2826,22 @@ export async function vietnam(
               source: `${d.source}; ${VN_SOURCES.pitQuarterly}`,
             }
           : ruleDate(null);
+      },
+      other: 'tax',
+      to: 'the tax office',
+      // Declared with the VAT (Issue 410); not saved: the earlier day.
+      otherPeriod: (month) => {
+        const quarterly =
+          vatStretches.filter((x) => x.from <= month).pop()?.months === 3;
+        const key = quarterly ? quarterOf(month) : month;
+        const span = quarterly
+          ? quarterSpan(key)
+          : { from: `${month}-01`, to: monthEnd(month) };
+        return {
+          key,
+          ...span,
+          date: ruleDate(taxDeadline(quarterly ? 'quarter' : 'month', span.to)),
+        };
       },
     });
   }
@@ -2846,6 +2877,10 @@ export async function vietnam(
       source: `${insNames
         .map((x) => x.code)
         .join(', ')} payroll credits (BHXH, BHYT, BHTN)`,
+      other: 'staff',
+      to: 'the insurer',
+      paidAhead: true,
+      benefits: insNames.find((x) => x.code === ins.bhxh)?.name,
       dateOf: (to) =>
         to < '2025-07-01'
           ? {
@@ -2915,150 +2950,69 @@ export async function vietnam(
         basis: 'none',
         reason: 'no due date researched',
       }),
+      other: 'staff',
+      to: 'the union',
     });
   }
 
-  // An employer's insurance share posted in an entry of its own is owed
-  // unless the entry debits bank or cash (lead, #235 r2): a credit against
-  // the bank is a benefit the insurer reimburses, not owed. It covers an
-  // expense, 3341, 154, 627, 641 and the like.
-  async function employerShare(doc: TaxDoc) {
-    moneyNames ??= new Set(
-      (
-        (await fyo.db.getAllRaw('Account', {
-          fields: ['name'],
-          filters: { accountType: ['in', ['Bank', 'Cash']], isGroup: false },
-        })) as { name: string }[]
-      ).map((a) => a.name)
-    );
-    const debited = [...doc.other.entries()].filter(([, v]) => v > ZERO);
-    return debited.length > 0 && debited.every(([a]) => !moneyNames!.has(a));
+  // Issue 410: other taxes owed, which this calendar doesn't list.
+  const notListed = await otherTaxAccounts(fyo, asOf);
+  if (notListed.length)
+    ans.issues.push({
+      code: 'TAX_ACCOUNTS_NOT_LISTED',
+      accounts: notListed.map((x) => ({
+        account: x.name,
+        balance: money(x.balance),
+        since: x.since,
+      })),
+      message: `This calendar doesn’t list the tax on ${notListed
+        .map(
+          (x) => `${x.name} (${money(x.balance)}, unchanged since ${x.since})`
+        )
+        .join(
+          ', '
+        )}, and it is in no amount here. Ask the accountant what is to pay and by when. Tell the owner once, and again only when a balance has changed.`,
+    });
+
+  async function payrollQueue(q: PayrollQueue) {
+    payrollBooks ??= await payrollBooksOf();
+    const got = await payrollQueueOf(payrollBooks, q);
+    if (got.overpaid > ZERO)
+      ans.overpaid.push({ queue: q.key, amount: got.overpaid });
+    ans.obligations.push(...got.obligations);
+    ans.ties.push(got.tie);
+    ans.issues.push(...got.issues);
   }
 
-  async function payrollQueue(q: {
-    key: string;
-    kind: string;
-    accounts: string[];
-    group: 'month' | 'quarter';
-    layer: 2;
-    source: string;
-    dateOf: (periodEnd: string) => DateUsed;
-  }) {
-    const items = new Map<string, Obligation>();
-    const late = new Map<string, string[]>();
-    // From the first day of the quarter that the window begins in: what was
-    // withheld in it before the window, and what was paid of it, belong
-    // together. All before that day is in the opening.
-    const start =
-      q.group === 'quarter'
-        ? quarterSpan(quarterOf(win.slice(0, 7))).from
-        : win;
-    const docs = await ledgerDocs(fyo, q.accounts, start, asOf);
-    const payments: Payment[] = [];
-    const corrections: Correction[] = [];
-    for (const doc of docs) {
-      const net = sum(q.accounts.map((a) => netCredit(doc, a)));
-      const asTax = toTaxDoc(doc, q.accounts);
-      const w =
-        net > ZERO
-          ? (await payrollCreditOf(fyo, asTax, payable ?? undefined)) ??
-            (q.kind === 'insurance' && (await employerShare(asTax))
-              ? {
-                  month: doc.date.slice(0, 7),
-                  monthFrom: 'postingDate' as const,
-                  posted: doc.date.slice(0, 7),
-                }
-              : null)
-          : null;
-      if (w) {
-        const key = q.group === 'quarter' ? quarterOf(w.month) : w.month;
-        const span =
-          q.group === 'quarter'
-            ? quarterSpan(key)
-            : { from: `${key}-01`, to: monthEnd(key) };
-        if (w.posted > w.month)
-          late.set(key, [...(late.get(key) ?? []), doc.name]);
-        const o =
-          items.get(key) ??
-          obligation({
-            id: `${q.key}-${key}`,
-            kind: q.kind,
-            label: `${q.kind} ${key}`,
-            country: 'VN',
-            period: span,
-            accounts: q.accounts,
-            amount: ZERO,
-            currency,
-            basis: span.to <= asOf ? 'owed' : 'accruing',
-            method: 'ledgerMovement',
-            source: q.source,
-            date: q.dateOf(span.to),
-            layer: q.layer,
-            queue: q.key,
-          });
-        o.amount = (o.amount ?? ZERO) + net;
-        items.set(key, o);
-        continue;
-      }
-      if (net >= ZERO) continue;
-      const p = payPart(doc, q.accounts, null);
-      if (p.pay > ZERO) payments.push({ ...ref(doc), amount: p.pay });
-      if (p.correction > ZERO)
-        corrections.push({
-          ...ref(doc),
-          amount: p.correction,
-          why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
-        });
-    }
-    const list = [...items.values()].sort((a, b) =>
-      (a.period?.from ?? '').localeCompare(b.period?.from ?? '')
-    );
-    let openingAmount = ZERO;
-    for (const a of q.accounts)
-      openingAmount += await creditBalance(fyo, a, dayBefore(start));
-    // A payroll of a month before it, posted since, isn't in that balance: it
-    // is listed with its own period.
-    const opening =
-      openingAmount > ZERO
-        ? obligation({
-            id: `${q.key}-opening`,
-            kind: q.kind,
-            label: `${q.kind} owed before ${start}`,
-            country: 'VN',
-            period: null,
-            accounts: q.accounts,
-            amount: openingAmount,
-            currency,
-            basis: 'owed',
-            method: 'ledgerMovement',
-            source: `${q.source}: the balance on ${dayBefore(start)}`,
-            date: {
-              used: null,
-              basis: 'none',
-              reason: 'an earlier period: its due day is not read here',
-            },
-            layer: q.layer,
-            queue: q.key,
-          })
-        : null;
-    for (const [key, names] of late) {
-      const o = items.get(key);
-      if (o) o.extra = { ...(o.extra ?? {}), latePostings: names };
-    }
-    const { overpaid } = allocate(opening, list, payments, corrections);
-    if (overpaid > ZERO) ans.overpaid.push({ queue: q.key, amount: overpaid });
-    if (opening) ans.obligations.push(opening);
-    ans.obligations.push(...list);
-    let balance = ZERO;
-    for (const a of q.accounts) balance += await creditBalance(fyo, a, asOf);
-    ans.ties.push({
-      queue: q.key,
-      accounts: q.accounts,
-      balance,
-      unpaid: sum(
-        [opening, ...list].filter((o): o is Obligation => !!o).map(unpaidOf)
-      ),
-    });
+  async function payrollBooksOf(): Promise<PayrollBooks> {
+    const accounts = (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountNumber', 'isGroup'],
+    })) as { name: string; accountNumber?: string; isGroup?: unknown }[];
+    const under = (codes: RegExp) =>
+      new Set(
+        accounts
+          .filter((a) => !a.isGroup && codes.test(a.accountNumber ?? ''))
+          .map((a) => a.name)
+      );
+    const wages = under(/^334/);
+    if (payable) wages.add(payable);
+    return {
+      fyo,
+      win,
+      asOf,
+      currency,
+      wages,
+      profit: under(/^421/),
+      equity: under(/^4/),
+      results: under(/^[5-9]/),
+      firstDay: await firstDayOf(fyo),
+      costs: under(/^(6|8|15|241)/),
+      bankOrCash: cash.bankOrCash,
+      fines: under(/^3339/),
+      suppliers: await onlySuppliers(fyo),
+      payPart,
+      earlyPart: payPartWith(cash, []),
+    };
   }
 
   ans.assumptions.push(
@@ -3078,23 +3032,61 @@ function ref(doc: LedgerDoc) {
   return { schemaName: doc.schemaName, name: doc.name, date: doc.date };
 }
 
-/** payrollCreditOf reads a TaxDoc: the document seen from `accounts`. */
-function toTaxDoc(doc: LedgerDoc, accounts: string[]): TaxDoc {
-  const other = new Map<string, Units>();
-  for (const r of doc.rows) {
-    if (accounts.includes(r.account)) continue;
-    other.set(r.account, (other.get(r.account) ?? ZERO) + r.debit - r.credit);
+async function firstDayOf(fyo: Fyo): Promise<string> {
+  const [first] = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: unknown }[];
+  return ledgerDateToISO(first?.date) ?? '';
+}
+
+async function onlySuppliers(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw('Party', {
+    fields: ['name'],
+    filters: { role: 'Supplier' },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+/**
+ * Tax accounts that no queue here reads, where they aren't zero: import VAT
+ * and duty, excise, resource, land, environment and other taxes and fees. With
+ * the day of the last entry on each.
+ */
+async function otherTaxAccounts(fyo: Fyo, asOf: string) {
+  const names = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountNumber', 'isGroup'],
+    })) as { name: string; accountNumber?: string; isGroup?: unknown }[]
+  )
+    .filter(
+      (a) => !a.isGroup && /^(33312|333[236789])/.test(a.accountNumber ?? '')
+    )
+    .map((a) => a.name);
+  if (!names.length) return [];
+  const found = new Map<string, { balance: Units; since: string }>();
+  for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit', 'date'],
+    filters: { account: ['in', names], reverted: false } as never,
+  })) as {
+    account: string;
+    debit: unknown;
+    credit: unknown;
+    date: unknown;
+  }[]) {
+    const day = ledgerDateToISO(r.date) ?? '';
+    if (day > asOf) continue;
+    const x = found.get(r.account) ?? { balance: ZERO, since: '' };
+    x.balance += u(r.credit) - u(r.debit);
+    if (day > x.since) x.since = day;
+    found.set(r.account, x);
   }
-  return {
-    schemaName: doc.schemaName,
-    name: doc.name,
-    date: doc.date,
-    owed: sum(accounts.map((a) => netCredit(doc, a))),
-    other,
-    payableParties: new Set(),
-    opening: false,
-    exchange: new Set(),
-  };
+  return names
+    .filter((name) => (found.get(name)?.balance ?? ZERO) !== ZERO)
+    .map((name) => ({ name, ...found.get(name)! }));
 }
 
 /** The sales among `docs` that the return leaves out (ownSalesTax.ts). */

@@ -1170,6 +1170,11 @@ test('390: the calendar and the return are one', async (t) => {
     /Ask the owner what the tax payment slip says\. If one of them paid a contractor’s VAT, that tax is paid already.*don’t tell the owner to pay it again/,
     'nor is the contractor’s to be paid twice'
   );
+  t.match(
+    String(guessed?.message),
+    /The company’s own VAT, of up to 320000\.00, is then still owed, though it shows as paid/,
+    'issue 410: and the other debt is named'
+  );
   // A bill with no VAT withheld, from before the first month: what the company
   // owes itself on it is on 1331 too, and no return deducts it yet.
   const e = await company();
