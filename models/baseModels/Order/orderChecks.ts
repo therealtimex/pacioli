@@ -216,7 +216,9 @@ export async function orderCheckDocs(
   const bySchema = new Map<string, string[]>();
   for (const r of refs) {
     if (!ORDER_OF[r.schemaName]) continue;
-    bySchema.set(r.schemaName, [...(bySchema.get(r.schemaName) ?? []), r.name]);
+    const names = bySchema.get(r.schemaName);
+    if (names) names.push(r.name);
+    else bySchema.set(r.schemaName, [r.name]);
   }
   const found = new Map<string, MadeDoc>();
   for (const [schemaName, names] of bySchema) {
@@ -240,14 +242,19 @@ export async function orderCheckDocs(
       quantity?: unknown;
       orderItem?: string;
     }[];
+    const linesOf = new Map<string, NonNullable<MadeDoc['items']>>();
+    for (const l of lines) {
+      const line = {
+        item: l.item,
+        quantity: Number(l.quantity ?? 0),
+        orderItem: l.orderItem || undefined,
+      };
+      const others = linesOf.get(l.parent);
+      if (others) others.push(line);
+      else linesOf.set(l.parent, [line]);
+    }
     for (const h of heads) {
-      const items = lines
-        .filter((l) => l.parent === h.name)
-        .map((l) => ({
-          item: l.item,
-          quantity: Number(l.quantity ?? 0),
-          orderItem: l.orderItem || undefined,
-        }));
+      const items = linesOf.get(h.name) ?? [];
       if (!h.order && !items.some((l) => l.orderItem)) continue;
       found.set(`${schemaName}|${h.name}`, {
         schemaName,
