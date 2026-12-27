@@ -96,7 +96,8 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   cancels: 'not',
   distributionChecks: 'not',
   taxRates: 'not',
-  afterTaxDiscount: 'not',
+  // Worked out from the draft as it is, not signed.
+  afterTaxDiscount: 'note',
   foreignLines: 'not',
   exchangeGain: 'not',
   exchangeLoss: 'not',
@@ -181,7 +182,8 @@ export const ITEM_FIELDS: Kinds<BatchItemView> = {
   snapshot: 'not',
   importSource: 'not',
   taxRates: 'not',
-  afterTaxDiscount: 'not',
+  // Worked out from the draft as it is, not signed.
+  afterTaxDiscount: 'note',
   foreignLines: 'not',
   exchangeGain: 'not',
   exchangeLoss: 'not',
@@ -448,7 +450,7 @@ export const notesShownSpec = s.object(
       )
     ),
   },
-  'The `notesShown` of the read this was decided from, as it was given. An approval is refused (NOTES_CHANGED) when the notes are others by now. Without it nothing is compared, except for a page, which has to send it.'
+  'The `notesShown` of the read this was decided from, as it was given. An approval is refused (NOTES_CHANGED) when the notes are others by now. Without it nothing is compared, except for a page, which has to send it (NOTES_NOT_SHOWN).'
 );
 
 export function readNotesShown(value: unknown): NotesShownView | undefined {
@@ -469,6 +471,9 @@ export interface FromReader {
 const keyOf = (d: { schemaName: string; name: string }) =>
   composeText(`${d.schemaName}\0${d.name.trim()}`);
 const NAMED = 20;
+/** What a program must not make of a refusal: the yes was to other notes. */
+const WHO_AGAIN =
+  'The decision was taken on other notes: whoever took it, a person or a Delegate, decides again on the new read. A program never sends the same approval again with the new mark by itself.';
 const HOW =
   'A program sends the `notesShown` of the read it decided from: GET /api/approvals/:id (a batch with ?snapshots=1), get_approval, or get_batch_approval with checkCurrent.';
 
@@ -488,7 +493,7 @@ export async function assertNotesShown(
   if (!mark)
     throw new AgentToolError(
       'CONFLICT',
-      `This page was opened before Pacioli was updated. Load it again and read it before you approve. Nothing was approved. ${HOW}`,
+      `This page was opened before Pacioli was updated, or a program sent an Origin and no \`notesShown\`. Load it again and read it before you approve. Nothing was approved. ${HOW}`,
       { reason: 'NOTES_NOT_SHOWN', field: 'notesShown' }
     );
   const was = new Map((mark.documents ?? []).map((d) => [keyOf(d), d]));
@@ -508,7 +513,7 @@ export async function assertNotesShown(
             .join(', ') +
           (changed.length > NAMED ? ` and ${changed.length - NAMED} more` : '')
         : id
-    } has changed since this was read. Read it again before you approve. Nothing was approved. ${HOW}`,
+    } has changed since this was read. Read it again before you approve. Nothing was approved. ${WHO_AGAIN} ${HOW}`,
     {
       reason: 'NOTES_CHANGED',
       field: 'notesShown',

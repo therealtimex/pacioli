@@ -27,6 +27,15 @@ const names = (all: string[]) =>
     <p v-if="changed.gone.length" class="mt-2" data-test="notes-changed-gone">
       {{ t('notesChanged.gone', { notes: changed.gone.join('; ') }) }}
     </p>
+    <p v-if="changed.inside" class="mt-2" data-test="notes-changed-inside">
+      {{
+        t(
+          changed.came.length || changed.gone.length
+            ? 'notesChanged.insideToo'
+            : 'notesChanged.inside'
+        )
+      }}
+    </p>
     <p
       v-if="changed.documents.length"
       class="mt-2 wrap-anywhere"

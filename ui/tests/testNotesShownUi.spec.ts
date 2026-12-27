@@ -11,7 +11,11 @@ import * as agentAccess from '../src/lib/agentAccess';
 import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { documentsChanged, isNotesChanged } from '../src/lib/notesShown';
+import {
+  documentsChanged,
+  isNotesChanged,
+  useNotesChanged,
+} from '../src/lib/notesShown';
 import { LANGUAGES } from '../src/locales';
 import { mountedNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -138,6 +142,24 @@ test('small75: which of the refusals it is, and which documents', (t) => {
   t.end();
 });
 
+async function approveOn(m: Awaited<ReturnType<typeof mountPage>>) {
+  // The reason is typed on the page; the confirmation shows it.
+  const box = m.byTest('reason')[0];
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const f = box?.props[key];
+    for (const run of Array.isArray(f) ? f : [f])
+      if (typeof run === 'function')
+        (run as Any)(
+          key === 'onInput' ? { target: { value: 'read' } } : 'read'
+        );
+  }
+  await settle();
+  await m.click('approve');
+  await waitFor(() => m.byTest('confirm-send').length > 0);
+  await m.click('confirm-send');
+  await settle(10);
+}
+
 test('small75: the page sends its mark, and says what is new', async (t) => {
   for (const lang of ['en', 'vi', 'pl'] as const) {
     useSession(lang);
@@ -184,23 +206,7 @@ test('small75: the page sends its mark, and says what is new', async (t) => {
             .filter((x) => String(x.props.class).includes('ui-notice-title'))
             .map((x) => ({ textContent: textOf(x) }))
         : [];
-    const approve = async () => {
-      // The reason is typed on the page; the confirmation shows it.
-      const box = m.byTest('reason')[0];
-      for (const key of ['onInput', 'onUpdate:modelValue']) {
-        const f = box?.props[key];
-        for (const run of Array.isArray(f) ? f : [f])
-          if (typeof run === 'function')
-            (run as Any)(
-              key === 'onInput' ? { target: { value: 'read' } } : 'read'
-            );
-      }
-      await settle();
-      await m.click('approve');
-      await waitFor(() => m.byTest('confirm-send').length > 0);
-      await m.click('confirm-send');
-      await settle(10);
-    };
+    const approve = () => approveOn(m);
     try {
       await waitFor(() => m.byTest('approve').length > 0);
       t.notOk(m.one('notes-changed'), `${lang}: nothing to say at first`);
@@ -224,6 +230,110 @@ test('small75: the page sends its mark, and says what is new', async (t) => {
       doc.querySelectorAll = all;
       m.unmount();
     }
+  }
+  t.end();
+});
+
+test('small75: what is said of what changed', async (t) => {
+  useSession('en');
+  const doc = globalThis.document as Any;
+  const all = doc?.querySelectorAll;
+  if (!doc) (globalThis as Any).document = {};
+  let titles: string[] = [];
+  (globalThis.document as Any).querySelectorAll = () =>
+    titles.map((textContent) => ({ textContent }));
+  const read = (own: string, documents: Any[] = []) => ({
+    notesShown: { own, documents },
+  });
+  try {
+    let shown: Any = read('1');
+    const { changed: said, take, say } = useNotesChanged(() => shown);
+    const next = async (how: 'stopped' | 'seen', is: Any, now: string[]) => {
+      const was = take();
+      shown = is;
+      const saying = say(was, how);
+      titles = now;
+      await saying;
+      return said.value;
+    };
+    t.equal(await next('seen', read('1'), []), null, 'the same: nothing');
+    t.equal(
+      (await next('stopped', shown, []))?.how,
+      'notRead',
+      'not read again: never that it is up to date'
+    );
+    said.value = null;
+    t.deepEqual(
+      await next('seen', read('2'), ['A']),
+      { how: 'seen', came: ['A'], gone: [], documents: [], inside: false },
+      'a new one'
+    );
+    t.deepEqual(
+      await next('seen', read('3'), ['A', 'B']),
+      { how: 'seen', came: ['A', 'B'], gone: [], documents: [], inside: false },
+      'and another before anybody read the first: both'
+    );
+    t.deepEqual(
+      await next('stopped', read('4'), ['A', 'B']),
+      { how: 'stopped', came: [], gone: [], documents: [], inside: true },
+      'the same titles: it is inside one'
+    );
+    t.deepEqual(
+      await next('stopped', read('5'), ['B']),
+      { how: 'stopped', came: [], gone: ['A'], documents: [], inside: false },
+      'one that went'
+    );
+    t.deepEqual(
+      await next('stopped', read('5'), ['B']),
+      { how: 'stopped', came: [], gone: [], documents: [], inside: false },
+      'stopped, and as before by now: nothing is claimed'
+    );
+  } finally {
+    if (doc) doc.querySelectorAll = all;
+    else delete (globalThis as Any).document;
+  }
+  t.end();
+});
+
+test('small75: the page could not be read again', async (t) => {
+  useSession('en');
+  const w = words('en');
+  let n = 0;
+  const m = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+    route: '/a/APR-7501',
+    props: { id: 'APR-7501' },
+    mocks: {
+      'lib/useApi': {
+        api: {
+          listInbox: async () => ({ requests: [], waitingCount: 0 }),
+          approvalSettings: async () => ({ settings: {} }),
+          view: async () => ({ rows: [], actions: [] }),
+          waitingCount: async () => 0,
+          getApproval: async () => {
+            if (n++) throw new Error('network down (synthetic)');
+            return { approval: row() };
+          },
+          decide: async () => {
+            throw changed('NOTES_CHANGED');
+          },
+        },
+        token: () => 'synthetic-token',
+        handleError: String,
+      },
+      'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/focusHeading': { ...focusHeading, focusAfter: async () => true },
+      'lib/agentAccess': { ...agentAccess },
+    },
+  });
+  try {
+    await waitFor(() => m.byTest('approve').length > 0);
+    await approveOn(m);
+    const line = plain(m.text('notes-changed'));
+    t.ok(line.includes(plain(w['notesChanged.notRead'])), line);
+    t.notOk(line.includes(plain(w['notesChanged.stopped'])));
+  } finally {
+    m.unmount();
   }
   t.end();
 });

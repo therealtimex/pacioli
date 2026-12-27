@@ -14,13 +14,18 @@ export interface NotesShown {
 type Marked = { notesShown?: NotesShown } | null | undefined;
 
 export interface NotesChanged {
-  /** `stopped`: an approval wasn't taken; `seen`: the page read again. */
-  how: 'stopped' | 'seen';
+  /**
+   * `stopped`: an approval wasn't taken; `notRead`: likewise, and the page
+   * couldn't be read again; `seen`: the page read itself again.
+   */
+  how: 'stopped' | 'notRead' | 'seen';
   /** The titles of the notices that weren't there, and of those that went. */
   came: string[];
   gone: string[];
   /** A batch's documents whose notes are others now. */
   documents: string[];
+  /** No title came or went: a note has another text or figure. */
+  inside: boolean;
 }
 
 /** The server's refusal of an approval whose notes are others by now. */
@@ -60,10 +65,21 @@ export function useNotesChanged(shown: () => Marked) {
   /** `but`: titles that something else on the page already speaks of. */
   async function say(
     was: ReturnType<typeof take>,
-    how: NotesChanged['how'],
+    how: 'stopped' | 'seen',
     but: string[] = []
   ) {
     const is = shown();
+    // Not read again: the page shows what it showed.
+    if (how === 'stopped' && is === was.read) {
+      changed.value = {
+        how: 'notRead',
+        came: [],
+        gone: [],
+        documents: [],
+        inside: false,
+      };
+      return;
+    }
     const documents = documentsChanged(was.read, is);
     const other =
       Boolean(was.read?.notesShown && is?.notesShown) &&
@@ -77,7 +93,17 @@ export function useNotesChanged(shown: () => Marked) {
       all.filter((x) => !than.includes(x) && !but.includes(x));
     const [came, gone] = [rest(now, was.titles), rest(was.titles, now)];
     if (but.length && !came.length && !gone.length) return;
-    changed.value = { how, came, gone, documents };
+    const inside = other && !came.length && !gone.length;
+    // Read again twice by itself: perhaps nobody has read the first line.
+    const before = how === 'seen' ? changed.value : null;
+    const both = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+    changed.value = {
+      how,
+      came: both(before?.came.filter((x) => now.includes(x)) ?? [], came),
+      gone: both(before?.gone.filter((x) => !now.includes(x)) ?? [], gone),
+      documents: both(before?.documents ?? [], documents),
+      inside: inside || Boolean(before?.inside),
+    };
   }
   return { changed, take, say };
 }

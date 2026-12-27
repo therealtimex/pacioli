@@ -6617,7 +6617,7 @@ export default language({
     'own.postNow': 'Post it',
     'own.openApproval': 'Open the approval',
     'own.readFirst':
-      'Not approved yet: Pacioli has something to say about this draft. {id} waits for approval: read it on its page, then approve it there.',
+      'Not approved yet: Pacioli has something to say about this draft. {id} waits for approval: read it on its page, then decide there.',
     'own.asked':
       'Asked for approval: {id} waits for an approver. Whoever drafted it posts it from its page once it is approved.',
     'own.secondOn':
@@ -7709,7 +7709,14 @@ export default language({
       'Pacioli’s notes on this page have changed since you last read it. Read them again before you decide.',
     'notesChanged.came': 'New: {notes}',
     'notesChanged.gone': 'No longer there: {notes}',
-    'notesChanged.documents': 'Documents: {names}',
+    'notesChanged.notRead':
+      'Pacioli’s notes on this page have changed since you read it, but the page couldn’t be read again. Load it again before you decide. Nothing was approved.',
+    'notesChanged.inside':
+      'No title is new or gone: what changed is in the text or the figures of a note.',
+    'notesChanged.insideToo':
+      'The text or the figures of another note changed too.',
+    'notesChanged.documents':
+      'The notes on these documents changed: {names}',
     'notesChanged.more': '{names}, and {count} more',
     'answers.cameIn':
       'An answer came in since this page was opened. It is on the page now: read it first, then decide. Nothing was decided.',
