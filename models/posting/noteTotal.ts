@@ -121,7 +121,7 @@ interface Line {
 async function readingsOf(doc: Invoice): Promise<Sums[]> {
   const none = doc.fyo.pesa(0);
   const lines: { item: InvoiceItem; amount: Money; taxed: Money }[] = [];
-  for (const item of (doc.items ?? []) as InvoiceItem[]) {
+  for (const item of doc.items ?? []) {
     const amount = item.amount ?? none;
     const rate = doc.discountAfterTax ? await item.getTotalTaxRate() : 0;
     lines.push({ item, amount, taxed: amount.mul(1 + rate / 100) });
@@ -268,9 +268,9 @@ async function besideShortInvoice(
   sums: Sums,
   total: Money
 ): Promise<NoteTotal | null> {
-  const original = (
-    note.returnAgainst ? await copyOf(note, note.returnAgainst) : null
-  ) as Invoice | null;
+  const original = note.returnAgainst
+    ? await copyOf(note, note.returnAgainst)
+    : null;
   if (!original) return null;
   const its = (await readingsOf(original))[1];
   if (its.fixed) return null;
