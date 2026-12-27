@@ -312,6 +312,19 @@ test('410: insurance, and a benefit for the staff', (t) => {
     [10, 1],
     'nor one of long ago'
   );
+  // Linked: it is known, so it needs no word, however old it is.
+  const known = splitKinds(
+    [
+      debit(1, 10, { kind: 'main' }),
+      { ...owed(9, 'main', '05', 10), date: '2026-12-25' } as Event,
+    ],
+    TAX
+  );
+  t.deepEqual(
+    [Number(known.main), known.placed.map((x) => x.early)],
+    [0, [undefined]],
+    'a linked one is, without a word'
+  );
   const staffOnly = splitKinds(
     [moneyIn(1, 10), debit(2, 4), owed(3, 'main', '05', 6)],
     STAFF
@@ -395,5 +408,86 @@ test('410: random tax accounts: between the lowest and the highest, and the bala
     if (bad) break;
   }
   t.ok(asked > SEEDS.length / 4, `${asked} times something was asked`);
+  t.end();
+});
+
+test('410: the verifier’s cases', (t) => {
+  // Money for two people came in, and is paid out one by one.
+  const two = [owed(1, 'main', '10', 10), moneyIn(3, 25), debit(5, 12)];
+  t.deepEqual(
+    [splitKinds(two, STAFF), splitKinds([...two, debit(9, 13)], STAFF)].map(
+      (x) => [Number(x.main), Number(x.other), x.notPlaced.length]
+    ),
+    [
+      [10, 25, 1],
+      [10, 25, 2],
+    ],
+    'it fits in the staff’s money: asked, not the insurance'
+  );
+  const both = splitKinds(
+    [owed(1, 'main', '10', 10), moneyIn(3, 4), debit(5, 14)],
+    STAFF
+  );
+  t.deepEqual(
+    [Number(both.main), Number(both.other), both.notPlaced.length],
+    [0, 0, 0],
+    'all that is open of both: paid'
+  );
+  const byAccount = (a: number, b: number) =>
+    new Map([
+      ['3383', u(a)],
+      ['3384', u(b)],
+    ]);
+  t.deepEqual(
+    [byAccount(8, 1), byAccount(8, 2)].map((paid) => {
+      const x = splitKinds(
+        [
+          { ...owed(1, 'main', '10', 10), byAccount: byAccount(8, 2) } as Event,
+          debit(5, 8 + Number(paid.get('3384')), { byAccount: paid }),
+        ],
+        STAFF
+      );
+      return [Number(x.main), x.notPlaced.length];
+    }),
+    [
+      [10, 1],
+      [0, 0],
+    ],
+    'one account that fits isn’t the month'
+  );
+  const large = splitKinds(
+    [owed(1, 'main', '10', 100), debit(5, 95, { kind: 'main' })],
+    STAFF
+  );
+  t.deepEqual(
+    [Number(large.main), Number(large.rounded)],
+    [5, 0],
+    'five in a hundred is no rounding'
+  );
+  const ahead = [debit(1, 4, { kind: 'other' }), moneyIn(3, 4)];
+  t.deepEqual(
+    [
+      splitKinds(ahead, STAFF),
+      splitKinds([...ahead, moneyIn(9, 4)], STAFF),
+    ].map((x) => Number(x.other)),
+    [0, 4],
+    'what was paid ahead is received once'
+  );
+  const whole = splitKinds(
+    [
+      owed(1, 'main', 'Q1', 15),
+      debit(2, 15),
+      debit(3, 15),
+      owed(80, 'main', 'Q2', 15),
+      owed(170, 'main', 'Q3', 15),
+      debit(175, 15),
+    ],
+    TAX
+  );
+  t.deepEqual(
+    [Number(whole.main), whole.over.length],
+    [15, 1],
+    'a whole amount doesn’t use what was too much'
+  );
   t.end();
 });

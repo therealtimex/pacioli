@@ -140,6 +140,8 @@ export async function payrollQueue(
   const others = new Map<string, Obligation>();
   const late = new Map<string, string[]>();
   const events: Event[] = [];
+  /** Payments whose kind only a link can tell. */
+  const toLink: Event[] = [];
   /** Which item an entry booked, for a payment linked to it. */
   const booked = new Map<string, { kind: Kind; item: string }>();
   /** Of a debit: money first, then what other accounts took. */
@@ -236,8 +238,11 @@ export async function payrollQueue(
         events.push({ ...ref(doc), is: 'moneyIn', amount: came });
         if (net > came) oweOther(doc, net - came, other, byAccount);
       } else oweOther(doc, net, other, byAccount);
-    } else if (net < ZERO) await took(doc, -net, other, byAccount);
+    } else if (net < ZERO) took(doc, -net, other, byAccount);
   }
+
+  // Once all is read: a payment can be linked to an entry of a later day.
+  for (const e of toLink) Object.assign(e, await linkedKind(fyo, e, booked));
 
   function owe(
     doc: DocRef,
@@ -311,7 +316,7 @@ export async function payrollQueue(
     owe(doc, 'other', id, amount, p.date.used, byAccount);
   }
 
-  async function took(
+  function took(
     doc: LedgerDoc,
     debit: Units,
     other: Map<string, Units>,
@@ -349,14 +354,16 @@ export async function payrollQueue(
         ? { kind: 'other' }
         : q.other === 'staff' && credited(books.costs) > ZERO
         ? { kind: 'main' }
-        : await linkedKind(fyo, q.accounts, doc, booked);
-    events.push({
+        : {};
+    const event: Event = {
       ...ref(doc),
       is: 'debit',
       amount: left,
       byAccount,
       ...known,
-    });
+    };
+    events.push(event);
+    if (!known.kind) toLink.push(event);
   }
 
   const opening =
@@ -466,7 +473,15 @@ export async function payrollQueue(
 
   const mine = [...(opening && wasOpen ? [opening] : []), ...list];
   const all = [...mine, ...rest];
+  const itsItem = (kind: Kind, id: string) =>
+    kind === 'main' ? main.get(id) ?? opening : others.get(id);
+  const lastEntry = new Map<Obligation, string>();
+  for (const e of events) {
+    const o = e.is === 'owed' ? itsItem(e.kind, e.item) : null;
+    if (o) lastEntry.set(o, e.date);
+  }
   const issues = askWhatFor(q, mine, rest, split);
+  sayEarly(mine, rest, split.placed, lastEntry, itsItem);
   countOnce(all, split.twice);
 
   let balance = ZERO;
@@ -584,8 +599,7 @@ async function openingEntries(fyo: Fyo, docs: LedgerDoc[]) {
 /** What a payment is for by its links, when they all say the same. */
 async function linkedKind(
   fyo: Fyo,
-  accounts: string[],
-  doc: LedgerDoc,
+  doc: DocRef,
   booked: Map<string, { kind: Kind; item: string }>
 ): Promise<{ kind?: Kind; item?: string }> {
   if (doc.schemaName !== 'JournalEntry') return {};
@@ -602,32 +616,11 @@ async function linkedKind(
     if (at) {
       kinds.add(at.kind);
       items.add(at.item);
-    } else if (await isOn(fyo, accounts, l)) {
-      // Before the list begins: that is one item, whatever it was.
-      kinds.add('main');
-      items.add('opening');
     }
   }
   if (kinds.size !== 1) return {};
   const [kind] = kinds;
   return items.size === 1 ? { kind, item: [...items][0] } : { kind };
-}
-
-async function isOn(
-  fyo: Fyo,
-  accounts: string[],
-  l: { linkedType: string; linkedName: string }
-) {
-  const rows = await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: ['name'],
-    filters: {
-      account: ['in', accounts],
-      referenceType: l.linkedType,
-      referenceName: l.linkedName,
-      reverted: false,
-    } as never,
-  });
-  return rows.length > 0;
 }
 
 type Parts = Map<string, { pay: Units; why: string }>;
@@ -738,6 +731,46 @@ function slices(
     got.push({ o, amount: x });
   }
   return got;
+}
+
+/**
+ * Paid before its entry, and counted by the amount alone. Payments go on the
+ * oldest amounts first: so the part that is counted this way is on the last
+ * ones that the payment reached, and these can be older than the payment.
+ */
+function sayEarly(
+  mine: Obligation[],
+  others: Obligation[],
+  placed: Placed[],
+  /** The day of the last entry that booked it. */
+  lastEntry: Map<Obligation, string>,
+  itsItem: (kind: Kind, id: string) => Obligation | null | undefined
+) {
+  const most = new Map<Obligation, Units>();
+  for (const e of placed) {
+    if (!e.early) continue;
+    let left = e.amount;
+    for (const o of [...(e.kind === 'main' ? mine : others)].reverse()) {
+      const p = o.payments.find((x) => docKey(x) === docKey(e));
+      if (!p || left <= ZERO) continue;
+      const x = least(left, p.amount);
+      left -= x;
+      const what = `The payment of ${p.date} (${p.name}, ${money(x)})`;
+      const later = itsItem(e.kind, e.early);
+      say(
+        o,
+        `${
+          (lastEntry.get(o) ?? '') > p.date || !later
+            ? `${what} was made before this was booked. It is counted here because the amount is the same.`
+            : `${what} is counted here, as the oldest amount. It is just what was booked later for ${later.label}.`
+        } If it was for something else, ${money(
+          unpaidOf(o) + x
+        )} is left to pay.`
+      );
+      most.set(o, (most.get(o) ?? unpaidOf(o)) + x);
+    }
+  }
+  for (const [o, x] of most) o.extra = { ...o.extra, unpaidAtMost: money(x) };
 }
 
 /** The questions, each with what would then be left to pay. */

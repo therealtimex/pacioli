@@ -69,9 +69,14 @@ export interface Placed extends DocRef {
   amount: Units;
   /** `sameDay`: all that was open is due on one day, so it needs no asking. */
   by: 'known' | 'only' | 'all' | 'amount' | 'sameDay';
+  /**
+   * Paid before this item was booked, and counted only as the amount is the
+   * same: said.
+   */
+  early?: string;
 }
 
-type Over = DocRef & { amount: Units; small: boolean };
+type Over = DocRef & { amount: Units; small: boolean; linked: boolean };
 
 export interface Split {
   placed: Placed[];
@@ -309,7 +314,8 @@ function run(
     } else if (left > ZERO)
       tooMuch(
         { ...p, amount: left },
-        policy.paidAhead && left * 100n < amount - left
+        policy.paidAhead && left * 100n < amount - left,
+        by === 'known'
       );
   };
   /** From the pool, its oldest first. */
@@ -330,7 +336,13 @@ function run(
     const b = other.all;
     if (policy.paidAhead) {
       // No insurance is open, but money for staff is: that is what was paid.
-      if (a === ZERO && b > ZERO) placePool('other', least(u, b), 'only');
+      // One that is more can be insurance paid before its entry: it waits.
+      if (a === ZERO)
+        for (const p of [...pool])
+          if (p.amount <= other.all) {
+            pool = pool.filter((x) => x !== p);
+            place(p, 'other', p.amount, 'only');
+          }
       return;
     }
     if (u === ZERO) return;
@@ -350,9 +362,14 @@ function run(
     [over, over.filter((p) => !p.small)].find(
       (these) => these.length && is(sum(these.map((p) => p.amount)))
     );
-  const tooMuch = (p: DocRef & { amount: Units }, small = false) => {
-    over.push({ ...ref(p), amount: p.amount, small });
-    excess.push({ ...ref(p), amount: p.amount, small });
+  const tooMuch = (
+    p: DocRef & { amount: Units },
+    small = false,
+    linked = false
+  ) => {
+    const row = { ...ref(p), amount: p.amount, small, linked };
+    over.push(row);
+    excess.push({ ...row });
   };
   const debit = (e: Extract<Event, { is: 'debit' }>) => {
     const amount = e.amount - (refunded.get(docKey(e)) ?? ZERO);
@@ -368,7 +385,10 @@ function run(
     const a = main.all;
     const b = other.all;
     const together = amount + waits();
-    if (together >= a + b || (uses(a + b - together) && b === ZERO)) {
+    // What was too much before is used only by a payment that is no whole
+    // amount without it.
+    const alone = main.fits(amount) ?? other.fits(amount);
+    if (together >= a + b || (!alone && b === ZERO && uses(a + b - together))) {
       // All that is open is paid, whatever each payment was for.
       pool.push({ ...ref(e), amount });
       if (together < a + b) pool.unshift(...takeOver());
@@ -380,7 +400,8 @@ function run(
     }
     if (a === ZERO || b === ZERO) {
       const kind = a === ZERO ? 'other' : 'main';
-      const whole = (kind === 'main' ? main : other).fits(amount + overAll());
+      const whole =
+        !alone && (kind === 'main' ? main : other).fits(amount + overAll());
       place(e, kind, amount, 'only');
       if (whole) for (const p of takeOver()) place(p, kind, p.amount, 'only');
       return;
@@ -430,7 +451,8 @@ function run(
     pool.push({ ...ref(e), amount });
     if (other.fits(amount)) return;
     if (wholeMonths(null, e.byAccount)) return;
-    if (a > ZERO && amount > a) {
+    // What fits in the staff's money can be for them: then it is asked about.
+    if (a > ZERO && amount > a && amount > b) {
       pool.pop();
       place(e, 'main', a, b > ZERO || waits() > ZERO ? 'amount' : 'only');
       if (b > ZERO) pool.push({ ...ref(e), amount: amount - a });
@@ -489,16 +511,28 @@ function run(
       );
       // Paid some days before its entry: one payment of the same amount. Not
       // several that come to it by chance, nor one of long ago.
-      if (policy.paidAhead && e.kind === 'main')
-        wholeMonths(monthBefore(e.date));
+      const from = monthBefore(e.date);
+      const placedBefore = placed.length;
+      if (policy.paidAhead && e.kind === 'main') wholeMonths(from);
       const its = e.kind === 'main' ? main : other;
       const open = its.items.find((i) => i.item === e.item)?.open ?? ZERO;
       const same = [e.amount, open, its.all];
-      const early =
-        overThat((x) => same.includes(x)) ??
-        over.filter((p) => same.includes(p.amount)).slice(0, 1);
-      for (const p of takeOver(early))
+      const early = over.find(
+        (p) => same.includes(p.amount) && (p.linked || p.date >= from)
+      );
+      for (const p of takeOver(early ? [early] : []))
         place(p, e.kind, p.amount, 'only', e.item);
+      // Insurance and the union fee are often paid in their own month (the
+      // payroll's, or its entry's) before that is entered: no word. Tax isn't.
+      for (const r of placed.slice(placedBefore))
+        if (
+          !(early?.linked && docKey(early) === docKey(r)) &&
+          !(
+            policy.moneyIn === 'staff' &&
+            [e.date.slice(0, 7), e.item].includes(r.date.slice(0, 7))
+          )
+        )
+          r.early = e.item;
     } else if (e.is === 'debit') debit(e);
     else if (e.is === 'claim')
       claims.push({

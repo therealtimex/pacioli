@@ -696,7 +696,9 @@ export async function ledgerTie(
       }
       if (refund) {
         if (settles && received !== -inNet) settles = false;
-      } else if (settles && -outNet !== -inNet + paid) settles = false;
+      } else if (settles && (paid < ZERO || -outNet !== -inNet + paid))
+        // Below zero: input VAT "paid" another tax, which it can't.
+        settles = false;
     }
     const row = {
       schemaName,
