@@ -323,6 +323,109 @@ test('the CSV says it too, and only from the day of the note', async (t) => {
   t.end();
 });
 
+test('a balance from before the correction says that it is not in it', async (t) => {
+  const fyo = await open('v031-opened');
+  const [its] = await listOf(fyo, 'two taxes');
+  const input = { ...its.entry!.input, date: '2026-05-10' };
+  await post(fyo, (await draft(fyo, input)).name);
+  type Said = {
+    closing: string;
+    csv: string;
+    notesInDoubt?: {
+      note: string;
+      notes: { note: string; words: string; correctedOn?: string }[];
+    };
+  };
+  const at = (toDate: string) =>
+    tool<Said>(fyo, 'get_party_statement', {
+      ...{ party: 'two taxes', fromDate: '2025-04-01', toDate, format: 'csv' },
+    });
+  const words = `This balance doesn't include the correction of 2026-05-10 for ${its.note}.`;
+  const early = await at('2026-05-09');
+  t.equal(early.closing, '572.00', 'the day before: the old balance');
+  t.deepEqual(
+    early.notesInDoubt?.notes.map((n) => [n.note, n.words, n.correctedOn]),
+    [[its.note, words, '2026-05-10']],
+    'and it says so'
+  );
+  t.notOk(
+    early.notesInDoubt?.note.includes('get_note_totals'),
+    'it is settled'
+  );
+  t.ok(
+    early.csv.includes(
+      `2026-05-09,Correction of 2026-05-10 not included,${its.note},`
+    ),
+    'the CSV too'
+  );
+  const day = await at('2026-05-10');
+  t.equal(day.closing, '354.00', 'from its day on: the right one');
+  t.equal(day.notesInDoubt, undefined, 'and nothing to say');
+  t.equal(
+    (await at('2025-11-29')).notesInDoubt,
+    undefined,
+    'nor before the note'
+  );
+
+  const texts = async (language: 'en' | 'vi' | 'pl') => {
+    const model = await statementPrintModel(fyo, {
+      ...{ party: 'two taxes', fromDate: '2025-04-01', toDate: '2026-05-09' },
+      language,
+    });
+    return (await renderStatement(model)).texts.join(' ');
+  };
+  const en = await texts('en');
+  t.ok(en.includes('include the correction of 2026-05-10 for'), 'on paper');
+  t.notOk(en.includes('under review'), 'and not that it is under review');
+  t.ok((await texts('vi')).includes('chưa gồm phần điều chỉnh ngày'), 'vi');
+  t.ok((await texts('pl')).includes('nie obejmuje poprawki z'), 'pl');
+
+  const late = await tool<Said>(fyo, 'list_overdue', { asOf: '2026-03-31' });
+  t.ok(
+    late.notesInDoubt?.notes.some((n) => n.words === words),
+    'the overdue list as at an earlier day'
+  );
+  t.deepEqual(await listOf(fyo, 'two taxes'), [], 'nothing left to settle');
+  t.end();
+});
+
+test('whom to call, and how a customer pays: the same warning', async (t) => {
+  const fyo = await open('v031-opened');
+  type Said = { notesInDoubt?: { notes: { party: string }[] } };
+  const at = { asOf: '2026-03-31' };
+  const partiesOf = async (name: string, input: object) =>
+    (
+      (await tool<Said>(fyo, name, { ...at, ...input })).notesInDoubt?.notes ??
+      []
+    )
+      .map(({ party }) => party)
+      .sort();
+  t.ok((await partiesOf('get_chase_list', {})).includes('two taxes'), 'chase');
+  t.notOk(
+    (await partiesOf('get_chase_list', {})).includes('supplier'),
+    'customers only'
+  );
+  const behaviour = 'get_payment_behaviour';
+  const one = { party: 'two taxes' };
+  t.deepEqual(await partiesOf(behaviour, one), ['two taxes'], 'one customer');
+  t.deepEqual(await partiesOf(behaviour, { party: 'one tax' }), [], 'not each');
+  t.deepEqual(
+    await partiesOf(behaviour, { side: 'payable' }),
+    ['supplier', 'supplier, 10 off'],
+    'suppliers'
+  );
+  t.end();
+});
+
+test("the agent sends the owner to the page, and doesn't take the answer", async (t) => {
+  const fyo = await open('v031-opened');
+  for (const { state, words } of await listOf(fyo)) {
+    t.ok(words.includes('on the page "Notes from Frappe Books"'), state);
+    t.notOk(/say so here/i.test(words), 'a chat is not the page');
+  }
+  t.end();
+});
+
 test('overdue: the list names the notes of its side', async (t) => {
   const fyo = await open('v031-opened');
   const partiesOf = async (side: string) =>

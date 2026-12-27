@@ -11819,17 +11819,17 @@ export default language({
     'noteTotals.mended.PurchaseInvoice.less':
       'Bạn nợ {party} nhiều hơn {diff} so với số trên giấy: hãy báo cho họ và đưa kế toán xem.',
     'noteTotals.toCorrect.SalesInvoice':
-      'Chứng từ hàng bán trả lại {note} đang được tính sai: số dư của {party} cao hơn {off}, lợi nhuận cũng vậy. Pacioli chưa thay đổi gì. Agent của bạn có thể soạn bút toán điều chỉnh để bạn duyệt. Đừng hủy chứng từ này và đừng lập chứng từ thứ hai. Nếu đã điều chỉnh rồi, hãy xác nhận tại đây.',
+      'Chứng từ hàng bán trả lại {note} đang được tính sai: số dư của {party} cao hơn số đúng {off}, lợi nhuận cũng vậy. Pacioli chưa thay đổi gì. Agent của bạn có thể soạn bút toán điều chỉnh để bạn duyệt. Đừng hủy chứng từ này và đừng lập chứng từ thứ hai. Nếu đã điều chỉnh rồi, hãy xác nhận tại đây.',
     'noteTotals.toCorrect.PurchaseInvoice':
-      'Chứng từ trả lại hàng mua {note} đang được tính sai: số bạn nợ {party} cao hơn {off}, còn lợi nhuận thấp hơn đúng số đó. Pacioli chưa thay đổi gì. Agent của bạn có thể soạn bút toán điều chỉnh để bạn duyệt. Đừng hủy chứng từ này và đừng lập chứng từ thứ hai. Nếu đã điều chỉnh rồi, hãy xác nhận tại đây.',
+      'Chứng từ trả lại hàng mua {note} đang được tính sai: số bạn nợ {party} cao hơn số đúng {off}, còn lợi nhuận thấp hơn đúng số đó. Pacioli chưa thay đổi gì. Agent của bạn có thể soạn bút toán điều chỉnh để bạn duyệt. Đừng hủy chứng từ này và đừng lập chứng từ thứ hai. Nếu đã điều chỉnh rồi, hãy xác nhận tại đây.',
     'noteTotals.gaveTooMuch.SalesInvoice':
-      'Chứng từ hàng bán trả lại {note} trả lại thừa {diff}: Frappe Books đã cộng chiết khấu thay vì trừ đi. Sổ của bạn đang ghi theo giấy. {party} được giữ số này? Hãy xác nhận tại đây. Nếu không, hãy báo cho họ trước; sau đó agent của bạn có thể soạn bút toán.',
+      'Chứng từ hàng bán trả lại {note} trả lại thừa {diff}, vì Frappe Books đã tính sai chiết khấu. Sổ của bạn đang ghi theo giấy. {party} được giữ số này? Hãy xác nhận tại đây. Nếu không, hãy báo cho họ trước; sau đó agent của bạn có thể soạn bút toán.',
     'noteTotals.gaveTooMuch.PurchaseInvoice':
-      'Chứng từ trả lại hàng mua {note} trừ thừa {diff}: Frappe Books đã cộng chiết khấu thay vì trừ đi. Sổ của bạn đang ghi theo giấy. {party} đã đồng ý với số này? Hãy xác nhận tại đây. Nếu không, hãy báo cho họ trước; sau đó agent của bạn có thể soạn bút toán.',
+      'Chứng từ trả lại hàng mua {note} trừ thừa {diff}, vì Frappe Books đã tính sai chiết khấu. Sổ của bạn đang ghi theo giấy. {party} đã đồng ý với số này? Hãy xác nhận tại đây. Nếu không, hãy báo cho họ trước; sau đó agent của bạn có thể soạn bút toán.',
     'noteTotals.unproven.SalesInvoice':
-      'Số dư của {party} có thể sai {diff}. Chứng từ hàng bán trả lại {note} ghi {paper}, nhưng tiền hàng và thuế trừ chiết khấu là {right}. Có lẽ chứng từ này đã được sửa tay trong Frappe Books, nên Pacioli không biết số nào đúng. Phần chênh lệch nằm trên tài khoản {account}. Hãy so với bản giấy và với thỏa thuận của bạn trước khi nhắc nợ, gửi bảng kê công nợ hoặc trả tiền. Tổng tiền đúng? Hãy xác nhận tại đây. Nếu không, hãy nhờ kế toán lập bút toán điều chỉnh, và đừng hủy chứng từ này.',
+      'Số dư của {party} có thể sai {diff}. Chứng từ hàng bán trả lại {note} ghi {paper}, nhưng tiền hàng và thuế trừ chiết khấu là {right}. Có lẽ chứng từ này đã được sửa tay trong Frappe Books, nên Pacioli không biết số nào đúng. Phần chênh lệch nằm {where}. Hãy so với bản giấy và với thỏa thuận của bạn trước khi nhắc nợ, gửi bảng kê công nợ hoặc trả tiền. Tổng tiền đúng? Hãy xác nhận tại đây. Nếu không, hãy nhờ kế toán lập bút toán điều chỉnh, và đừng hủy chứng từ này.',
     'noteTotals.unproven.PurchaseInvoice':
-      'Số dư của {party} có thể sai {diff}. Chứng từ trả lại hàng mua {note} ghi {paper}, nhưng tiền hàng và thuế trừ chiết khấu là {right}. Có lẽ chứng từ này đã được sửa tay trong Frappe Books, nên Pacioli không biết số nào đúng. Phần chênh lệch nằm trên tài khoản {account}. Hãy so với bản giấy và với thỏa thuận của bạn trước khi nhắc nợ, gửi bảng kê công nợ hoặc trả tiền. Tổng tiền đúng? Hãy xác nhận tại đây. Nếu không, hãy nhờ kế toán lập bút toán điều chỉnh, và đừng hủy chứng từ này.',
+      'Số dư của {party} có thể sai {diff}. Chứng từ trả lại hàng mua {note} ghi {paper}, nhưng tiền hàng và thuế trừ chiết khấu là {right}. Có lẽ chứng từ này đã được sửa tay trong Frappe Books, nên Pacioli không biết số nào đúng. Phần chênh lệch nằm {where}. Hãy so với bản giấy và với thỏa thuận của bạn trước khi nhắc nợ, gửi bảng kê công nợ hoặc trả tiền. Tổng tiền đúng? Hãy xác nhận tại đây. Nếu không, hãy nhờ kế toán lập bút toán điều chỉnh, và đừng hủy chứng từ này.',
     'noteTotals.discountsCancel.SalesInvoice':
       'Chứng từ hàng bán trả lại {note} trả lại nhiều hơn {diff} so với phần tương ứng của hóa đơn {invoice}. Nhưng hóa đơn đó trừ chiết khấu ít hơn {less} so với các tỷ lệ đã ghi, nên {party} có thể đã trả thừa. Pacioli chưa thay đổi gì. Hãy xem cả hai cùng kế toán trước khi đòi lại tiền.',
     'noteTotals.discountsCancel.PurchaseInvoice':
@@ -11838,7 +11838,8 @@ export default language({
       'Bạn đã trả lại {given}, còn số đúng là {right}. {rest} vẫn là của {party}: hãy trả cho họ hoặc trừ vào hóa đơn sau. Nếu hai bên đã thỏa thuận khác, hãy hỏi kế toán.',
     'noteTotals.left.PurchaseInvoice':
       '{party} đã trả lại {given}, còn số đúng là {right}. {rest} vẫn là của bạn: hãy yêu cầu họ trả hoặc trừ vào hóa đơn mua sau. Nếu hai bên đã thỏa thuận khác, hãy hỏi kế toán.',
-    'noteTotals.otherAccount': 'khác',
+    'noteTotals.onAccount': 'trên tài khoản {account}',
+    'noteTotals.onOther': 'trên một tài khoản khác',
     'noteTotals.title': 'Chứng từ lập trong Frappe Books',
     'noteTotals.intro':
       'Chứng từ hàng bán trả lại và chứng từ trả lại hàng mua mà Frappe Books tính sai tổng tiền, hoặc Pacioli không biết tổng nào đúng. Hãy xử lý từng chứng từ trước khi nhắc nợ, trả tiền hoặc gửi bảng kê công nợ.',
@@ -11848,7 +11849,7 @@ export default language({
     'noteTotals.allAnswered': 'Mọi chứng từ đều đã có câu trả lời.',
     'noteTotals.group.open': 'Cần xử lý',
     'noteTotals.group.mended': 'Đã sửa đúng khi mở tệp',
-    'noteTotals.tooHigh': 'Số dư cao hơn {off}',
+    'noteTotals.tooHigh': 'Số dư cao hơn số đúng {off}',
     'noteTotals.paper': 'Trên giấy',
     'noteTotals.sum': 'Tiền hàng và thuế trừ chiết khấu',
     'noteTotals.cleared':
@@ -11873,12 +11874,14 @@ export default language({
     'noteTotals.answer.right.PurchaseInvoice': 'Tổng tiền đúng',
     'noteTotals.means.seen':
       'Việc này chỉ đưa chứng từ ra khỏi danh sách. Nó không ghi nhận là đã báo cho ai.',
+    'noteTotals.means.seenBoth':
+      'Chứng từ sẽ không còn trong danh sách và Pacioli không cảnh báo về số dư nữa. Việc này không ghi nhận là đã báo cho ai, và không ghi sổ gì.',
     'noteTotals.means.corrected':
       'Bạn xác nhận sổ đã được điều chỉnh cho chứng từ này. Pacioli sẽ không nêu chứng từ và không cảnh báo về số dư nữa, và không ghi sổ gì.',
     'noteTotals.means.kept':
       'Sổ của bạn đã ghi theo giấy nên không cần ghi sổ gì. Pacioli sẽ không nêu chứng từ và không cảnh báo về số dư nữa.',
     'noteTotals.means.right':
-      'Pacioli sẽ không nêu chứng từ và không cảnh báo về số dư nữa. Không ghi sổ gì.',
+      'Pacioli sẽ không nêu chứng từ và không cảnh báo về số dư nữa. Không ghi sổ gì. Phần chênh lệch {diff} vẫn nằm {where}: hãy đưa kế toán xem, vì thuế trên chứng từ có thể sai.',
     'noteTotals.means.open':
       'Chứng từ trở lại danh sách và Pacioli lại cảnh báo. Những gì đã ghi sổ không thay đổi.',
     'noteTotals.notice.open':
@@ -11894,6 +11897,8 @@ export default language({
     'noteTotals.doubt.titles': 'Một số số dư ở đây có thể sai',
     'noteTotals.doubt.text':
       'Các chứng từ này do Frappe Books lập, tổng tiền bị sai hoặc không rõ: {notes}. Chủ doanh nghiệp cần xử lý trước khi nhắc nợ hoặc trả tiền.',
+    'noteTotals.doubt.corrected':
+      'Số dư này chưa gồm phần điều chỉnh ngày {date} cho {notes}.',
     'noteTotals.doubt.print':
       'Cho đến lúc đó, bảng kê in ra sẽ ghi là số dư đang được kiểm tra.',
     'changedInvoices.title': 'Hóa đơn bị thay đổi',

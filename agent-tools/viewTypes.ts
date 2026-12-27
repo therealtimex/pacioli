@@ -1374,7 +1374,7 @@ export interface ReturnNoteView {
 export interface NotesInDoubt {
   notes: Pick<
     NoteOnList,
-    'schemaName' | 'note' | 'party' | 'state' | 'words'
+    'schemaName' | 'note' | 'party' | 'state' | 'words' | 'correctedOn'
   >[];
   /** For the agent: what not to do before each is settled. */
   note: string;
@@ -1421,6 +1421,8 @@ export interface NoteOnList {
   /** Entries and write-offs that may have been for it already. */
   clearedBefore: { schemaName: string; name: string; date: string }[];
   entry: NoteEntry | null;
+  /** Corrected on this day: only for a balance as at an earlier one. */
+  correctedOn?: string;
   /** What the owner said of it: only with `answered`. */
   answer?: { answer: string; by: string; reason: string; on: string };
 }

@@ -12579,13 +12579,13 @@ export default language({
     'noteTotals.toCorrect.PurchaseInvoice':
       'Faktura korygująca zakupu {note} liczy się źle: dług wobec {party} jest za wysoki o {off}, a zysk o tyle samo za niski. Nic nie zmieniono. Agent może przygotować księgowanie, które to poprawi, a Ty je zatwierdzasz. Nie anuluj tej faktury i nie wystawiaj drugiej. Jeśli już to poprawiono, zaznacz to tutaj.',
     'noteTotals.gaveTooMuch.SalesInvoice':
-      'Faktura korygująca sprzedaży {note} oddaje o {diff} za dużo: Frappe Books dodał rabat, zamiast go odjąć. Księgi są zgodne z dokumentem. {party} zatrzymuje tę kwotę? Zaznacz to tutaj. Jeśli nie, najpierw powiadom klienta; potem agent może przygotować księgowanie.',
+      'Faktura korygująca sprzedaży {note} oddaje o {diff} za dużo, bo Frappe Books źle policzył rabat. Księgi są zgodne z dokumentem. {party} zatrzymuje tę kwotę? Zaznacz to tutaj. Jeśli nie, najpierw powiadom klienta; potem agent może przygotować księgowanie.',
     'noteTotals.gaveTooMuch.PurchaseInvoice':
-      'Faktura korygująca zakupu {note} odejmuje o {diff} za dużo: Frappe Books dodał rabat, zamiast go odjąć. Księgi są zgodne z dokumentem. {party} zgadza się na to? Zaznacz to tutaj. Jeśli nie, najpierw powiadom dostawcę; potem agent może przygotować księgowanie.',
+      'Faktura korygująca zakupu {note} odejmuje o {diff} za dużo, bo Frappe Books źle policzył rabat. Księgi są zgodne z dokumentem. {party} zgadza się na to? Zaznacz to tutaj. Jeśli nie, najpierw powiadom dostawcę; potem agent może przygotować księgowanie.',
     'noteTotals.unproven.SalesInvoice':
-      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca sprzedaży {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest na koncie {account}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
+      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca sprzedaży {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest {where}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
     'noteTotals.unproven.PurchaseInvoice':
-      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca zakupu {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest na koncie {account}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
+      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca zakupu {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest {where}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
     'noteTotals.discountsCancel.SalesInvoice':
       'Faktura korygująca sprzedaży {note} oddała o {diff} więcej, niż wynosi jej część faktury {invoice}. Faktura dała jednak o {less} mniejszy rabat, niż wynika z jej procentów, więc możliwe, że {party} płaci za dużo. Nic nie zmieniono. Obejrzyj obie z księgowym, zanim poprosisz o zwrot pieniędzy.',
     'noteTotals.discountsCancel.PurchaseInvoice':
@@ -12593,8 +12593,9 @@ export default language({
     'noteTotals.left.SalesInvoice':
       'Oddano {given}, a właściwie było {right}. {rest} nadal należy się {party}: wypłać to albo odlicz od następnej faktury. Jeśli ustalono coś innego, zapytaj księgowego.',
     'noteTotals.left.PurchaseInvoice':
-      '{party} oddaje {given}, a właściwie jest {right}. {rest} nadal należy się Tobie: poproś o to albo odlicz od następnej faktury zakupu. Jeśli ustalono coś innego, zapytaj księgowego.',
-    'noteTotals.otherAccount': 'innym',
+      '{party}: zwrócono {given}, a właściwa kwota to {right}. {rest} nadal należy się Tobie: poproś o to albo odlicz od następnej faktury zakupu. Jeśli ustalono coś innego, zapytaj księgowego.',
+    'noteTotals.onAccount': 'na koncie {account}',
+    'noteTotals.onOther': 'na innym koncie',
     'noteTotals.title': 'Korekty z Frappe Books',
     'noteTotals.intro':
       'Faktury korygujące, których sumę Frappe Books policzył źle albo których sumy Pacioli nie może ustalić. Wyjaśnij każdą, zanim poprosisz o pieniądze, zapłacisz lub wyślesz wyciąg rozrachunków.',
@@ -12629,12 +12630,14 @@ export default language({
     'noteTotals.answer.right.PurchaseInvoice': 'Suma jest właściwa',
     'noteTotals.means.seen':
       'To tylko usuwa pozycję z listy. Nie zapisuje, że kogoś powiadomiono.',
+    'noteTotals.means.seenBoth':
+      'Korekta zniknie z listy, a Pacioli przestanie ostrzegać o saldzie. Nie zapisuje to, że kogoś powiadomiono, i nic nie zostanie zaksięgowane.',
     'noteTotals.means.corrected':
       'Potwierdzasz, że księgi są już poprawione. Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie, a niczego nie zaksięguje.',
     'noteTotals.means.kept':
       'Księgi są już zgodne z dokumentem, więc nic nie zostanie zaksięgowane. Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie.',
     'noteTotals.means.right':
-      'Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie. Nic nie zostanie zaksięgowane.',
+      'Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie. Nic nie zostanie zaksięgowane. Różnica {diff} zostaje {where}: pokaż to księgowemu, bo podatek na korekcie może być wtedy zły.',
     'noteTotals.means.open':
       'Korekta wróci na listę, a Pacioli znów będzie ostrzegać. Zaksięgowane zapisy się nie zmienią.',
     'noteTotals.notice.open': 'Korekty z Frappe Books ze złą sumą: {count}',
@@ -12648,6 +12651,8 @@ export default language({
     'noteTotals.doubt.titles': 'Niektóre z tych sald mogą się nie zgadzać',
     'noteTotals.doubt.text':
       'Te korekty powstały w Frappe Books, a ich suma jest zła albo nie da się jej ustalić: {notes}. Właściciel wyjaśnia to, zanim ktoś poprosi o pieniądze lub zapłaci.',
+    'noteTotals.doubt.corrected':
+      'To saldo nie obejmuje poprawki z {date} dotyczącej {notes}.',
     'noteTotals.doubt.print':
       'Do tego czasu drukowany wyciąg podaje, że saldo jest sprawdzane.',
     'changedInvoices.title': 'Zmienione faktury',

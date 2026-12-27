@@ -43,6 +43,7 @@ import FieldError from '../components/ui/FieldError.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import NotesInDoubtNotice from '../components/NotesInDoubtNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -253,6 +254,7 @@ const refresh = () =>
         }}</span></template
       >
       <div v-if="view" id="collections-list" class="space-y-4">
+        <NotesInDoubtNotice :doubt="view.notesInDoubt" list />
         <Notice
           v-if="view.company.delayUsed.basis === 'none'"
           level="note"

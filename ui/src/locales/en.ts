@@ -12040,13 +12040,13 @@ export default language({
     'noteTotals.toCorrect.PurchaseInvoice':
       'Debit note {note} counts wrongly: the balance you owe {party} is {off} too high, and your profit is too low by the same amount. Nothing has been changed. Your agent can draft the entry that puts it right, and you approve it. Don’t cancel the note, and don’t make a second one. If it was corrected already, say so here.',
     'noteTotals.gaveTooMuch.SalesInvoice':
-      'Credit note {note} gives back {diff} too much: Frappe Books added its discount instead of taking it off. Your books go by the paper. Does {party} keep it? Then say so here. If not, tell them first; after that your agent can draft the entry.',
+      'Credit note {note} gives back {diff} too much, because Frappe Books worked out its discount wrongly. Your books go by the paper. Does {party} keep it? Then say so here. If not, tell them first; after that your agent can draft the entry.',
     'noteTotals.gaveTooMuch.PurchaseInvoice':
-      'Debit note {note} takes back {diff} too much: Frappe Books added its discount instead of taking it off. Your books go by the paper. Did {party} agree to it? Then say so here. If not, tell them first; after that your agent can draft the entry.',
+      'Debit note {note} takes back {diff} too much, because Frappe Books worked out its discount wrongly. Your books go by the paper. Did {party} agree to it? Then say so here. If not, tell them first; after that your agent can draft the entry.',
     'noteTotals.unproven.SalesInvoice':
-      'The balance of {party} may be wrong by {diff}. Credit note {note} says {paper}, but its goods and taxes less its discount come to {right}. It was probably changed by hand in Frappe Books, so Pacioli can’t tell which is right. The difference is on {account}. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so here. If not, ask your accountant for a correcting entry, and don’t cancel the note.',
+      'The balance of {party} may be wrong by {diff}. Credit note {note} says {paper}, but its goods and taxes less its discount come to {right}. It was probably changed by hand in Frappe Books, so Pacioli can’t tell which is right. The difference is {where}. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so here. If not, ask your accountant for a correcting entry, and don’t cancel the note.',
     'noteTotals.unproven.PurchaseInvoice':
-      'The balance of {party} may be wrong by {diff}. Debit note {note} says {paper}, but its goods and taxes less its discount come to {right}. It was probably changed by hand in Frappe Books, so Pacioli can’t tell which is right. The difference is on {account}. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so here. If not, ask your accountant for a correcting entry, and don’t cancel the note.',
+      'The balance of {party} may be wrong by {diff}. Debit note {note} says {paper}, but its goods and taxes less its discount come to {right}. It was probably changed by hand in Frappe Books, so Pacioli can’t tell which is right. The difference is {where}. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so here. If not, ask your accountant for a correcting entry, and don’t cancel the note.',
     'noteTotals.discountsCancel.SalesInvoice':
       'Credit note {note} gave back {diff} more than its share of what invoice {invoice} charged. But the invoice took {less} less discount than its percentages give, so {party} may have paid too much. Nothing has been changed. Look at both with your accountant before you ask for money back.',
     'noteTotals.discountsCancel.PurchaseInvoice':
@@ -12055,7 +12055,8 @@ export default language({
       'You gave back {given}, and {right} was right. {rest} still belongs to {party}: pay it, or take it off their next invoice. If you agreed on something else, ask your accountant.',
     'noteTotals.left.PurchaseInvoice':
       '{party} gave back {given}, and {right} was right. {rest} still belongs to you: ask for it, or take it off their next bill. If you agreed on something else, ask your accountant.',
-    'noteTotals.otherAccount': 'another account',
+    'noteTotals.onAccount': 'on {account}',
+    'noteTotals.onOther': 'on another account',
     'noteTotals.title': 'Notes from Frappe Books',
     'noteTotals.intro':
       'Credit and debit notes whose total Frappe Books worked out wrongly, or whose total Pacioli can’t tell. Settle each before you ask for money, pay or send a statement.',
@@ -12090,12 +12091,14 @@ export default language({
     'noteTotals.answer.right.PurchaseInvoice': 'The total is right',
     'noteTotals.means.seen':
       'This only takes it off your list. It doesn’t record that anybody was told.',
+    'noteTotals.means.seenBoth':
+      'This takes the note off your list, and Pacioli stops warning about the balance. It doesn’t record that anybody was told, and nothing is posted.',
     'noteTotals.means.corrected':
       'You say that your books have been corrected for it. Pacioli then stops naming the note and warning about the balance, and posts nothing.',
     'noteTotals.means.kept':
       'Your books already go by the paper, so nothing is posted. Pacioli stops naming the note and warning about the balance.',
     'noteTotals.means.right':
-      'Pacioli stops naming the note and warning about the balance. Nothing is posted.',
+      'Pacioli stops naming the note and warning about the balance. Nothing is posted. The difference of {diff} stays {where}: show it to your accountant, as the tax on the note may be wrong then.',
     'noteTotals.means.open':
       'The note goes back on the list, and Pacioli warns about it again. Nothing posted changes.',
     'noteTotals.notice.open':
@@ -12110,6 +12113,8 @@ export default language({
     'noteTotals.doubt.titles': 'Some of these balances may be wrong',
     'noteTotals.doubt.text':
       'Frappe Books made these notes, and their total is wrong or can’t be told: {notes}. The owner settles that before anybody asks for money or pays.',
+    'noteTotals.doubt.corrected':
+      'This balance doesn’t include the correction of {date} for {notes}.',
     'noteTotals.doubt.print':
       'Until then, a printed statement says that the balance is under review.',
     'changedInvoices.title': 'Changed invoices',

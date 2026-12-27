@@ -22,7 +22,12 @@ import Textarea from '../components/ui/Textarea.vue';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, amtNamed, day, num, when } from '../lib/format';
-import { answerWords, NOTE_ANSWERS, noteWords } from '../lib/noteTotals';
+import {
+  answerWords,
+  meansWords,
+  NOTE_ANSWERS,
+  noteWords,
+} from '../lib/noteTotals';
 import { errorWords } from '../lib/pageState';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -306,7 +311,7 @@ const books = computed(() => session.company?.currency ?? '');
           : ''
       }}</template>
       <div v-if="asked" class="space-y-3">
-        <p>{{ t(`noteTotals.means.${asked.answer}`) }}</p>
+        <p>{{ meansWords(asked.notes[0], asked.answer, books) }}</p>
         <div class="space-y-1">
           <Label for="note-totals-reason">{{ t('noteTotals.reason') }}</Label>
           <Textarea

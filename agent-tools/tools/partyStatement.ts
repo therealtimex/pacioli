@@ -669,8 +669,19 @@ export function statementCsv(st: PartyStatement, doubt?: NotesInDoubt): string {
       '',
       '',
     ]),
-    ...(doubt?.notes ?? []).map(({ note }) =>
-      csvLine([st.toDate, 'Balance under review', note, '', '', '', '', ''])
+    ...(doubt?.notes ?? []).map(({ note, correctedOn }) =>
+      csvLine([
+        st.toDate,
+        correctedOn
+          ? `Correction of ${correctedOn} not included`
+          : 'Balance under review',
+        note,
+        '',
+        '',
+        '',
+        '',
+        '',
+      ])
     ),
     '',
     csvLine(['ageing', ...BUCKETS, 'onAccount', 'total']),
@@ -701,7 +712,7 @@ const statementInput = s.object({
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
-      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows. A row "Balance under review" names a note that may change the closing balance (`notesInDoubt`).'
+      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows. A row "Balance under review" names a note that may change the closing balance, and "Correction of <date> not included" one that was corrected after toDate (`notesInDoubt`).'
     )
   ),
 });

@@ -84,6 +84,8 @@ export interface StatementPrintModel {
   closing: string;
   /** Issue 413: the notes that may change the balance; none on most. */
   underReview: string[];
+  /** Those that an entry after toDate corrected: not in this balance. */
+  correctedLater: { date: string; note: string }[];
   /**
    * What is still open at toDate (the ageing's items), by due date: an
    * item with no due date falls due on its date. Their total is the
@@ -121,6 +123,7 @@ type Labels = {
   opening: string;
   closing: string;
   underReview: string;
+  correctedLater: string;
   ageing: string;
   buckets: Record<Bucket, string>;
   onAccount: string;
@@ -150,6 +153,8 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     closing: 'Closing balance',
     underReview:
       'This balance is under review and may change because of {notes}.',
+    correctedLater:
+      'This balance doesn’t include the correction of {date} for {notes}.',
     ageing: 'Ageing as of {date}',
     buckets: {
       notDue: 'Not due',
@@ -190,6 +195,8 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     opening: 'Số dư đầu kỳ',
     closing: 'Số dư cuối kỳ',
     underReview: 'Số dư này đang được kiểm tra và có thể thay đổi do {notes}.',
+    correctedLater:
+      'Số dư này chưa gồm phần điều chỉnh ngày {date} cho {notes}.',
     ageing: 'Tuổi nợ tại ngày {date}',
     buckets: {
       notDue: 'Chưa đến hạn',
@@ -231,6 +238,8 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     closing: 'Saldo końcowe',
     underReview:
       'To saldo jest sprawdzane i może się zmienić z powodu {notes}.',
+    correctedLater:
+      'To saldo nie obejmuje poprawki z {date} dotyczącej {notes}.',
     ageing: 'Struktura wiekowa na {date}',
     buckets: {
       notDue: 'Nieprzeterminowane',
@@ -311,6 +320,9 @@ export async function statementPrintModel(
         ? -1
         : 1
     );
+  const doubt =
+    (await notesInDoubt(fyo, st.toDate, st.party, st.side)).notesInDoubt
+      ?.notes ?? [];
   return {
     language: receiptLanguage(country, input.language),
     taxIdLabel: isSingaporeCompany(fyo)
@@ -362,10 +374,10 @@ export async function statementPrintModel(
       balance: l.balance,
     })),
     closing: st.closing,
-    underReview: (
-      (await notesInDoubt(fyo, st.toDate, st.party, st.side)).notesInDoubt
-        ?.notes ?? []
-    ).map(({ note }) => note),
+    underReview: doubt.flatMap((n) => (n.correctedOn ? [] : [n.note])),
+    correctedLater: doubt.flatMap(({ note, correctedOn }) =>
+      correctedOn ? [{ date: correctedOn, note }] : []
+    ),
     openItems,
     openTotal: formatUnits(
       openItems.reduce((a, i) => a + (parseUnits(i.outstanding) ?? ZERO), ZERO)
@@ -646,9 +658,19 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
   l.text(m.toDate, COL.date);
   l.text(t.closing, COL.document, { bold: true });
   l.text(amount(m.closing), COL.balance, { right: true, bold: true });
-  if (m.underReview.length) {
-    l.y -= 4;
-    const words = fill(t.underReview, { notes: m.underReview.join(', ') });
+  const days = [...new Set(m.correctedLater.map(({ date }) => date))];
+  const remarks = [
+    ...(m.underReview.length
+      ? [fill(t.underReview, { notes: m.underReview.join(', ') })]
+      : []),
+    ...days.map((date) => {
+      const its = m.correctedLater.filter((n) => n.date === date);
+      const notes = its.map(({ note }) => note).join(', ');
+      return fill(t.correctedLater, { date, notes });
+    }),
+  ];
+  if (remarks.length) l.y -= 4;
+  for (const words of remarks)
     for (const part of l.wrap(
       words,
       8.5,
@@ -659,7 +681,6 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
       l.need(12);
       l.text(part, COL.document, { bold: true });
     }
-  }
   l.y -= 30;
 
   // The open items (lead r36): by due date, their total the ageing total.

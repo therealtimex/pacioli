@@ -24,6 +24,8 @@ import type {
 export type { NoteOnList };
 
 const REPAIR = 'repairReturnPostings';
+/** The agent can't take the owner's word on a note: only the page can. */
+const ON_PAGE = 'in Pacioli, on the page "Notes from Frappe Books"';
 /** The owner's word on a note: the source of its record (kind NoteTotal). */
 export const NOTE_ANSWERED = 'answer_note_total';
 /** What the owner can say of one, by its state; `open` takes it back. */
@@ -44,12 +46,25 @@ export type NoteAnswer =
  */
 const known = new WeakMap<Fyo, Set<string>>();
 
-type LedgerRow = { account: string; debit: string; credit: string };
+type LedgerRow = {
+  account: string;
+  debit: string;
+  credit: string;
+  date: string;
+};
 
-/** `answered`: those that the owner has answered too. */
+/**
+ * `answered`: those that the owner has answered too. `asOf`: those too whose
+ * correction was posted after that day, with `correctedOn`: the balance as at
+ * that day doesn't have it.
+ */
 export async function notesToLookAt(
   fyo: Fyo,
-  { party, answered = false }: { party?: string; answered?: boolean } = {}
+  {
+    party,
+    answered = false,
+    asOf,
+  }: { party?: string; answered?: boolean; asOf?: string } = {}
 ): Promise<NoteOnList[]> {
   const kinds: NoteSchema[] = ['SalesInvoice', 'PurchaseInvoice'];
   const repaired = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
@@ -96,7 +111,7 @@ export async function notesToLookAt(
         right.add(key);
         continue;
       }
-      const its = await lookAt(fyo, note, total, paper);
+      const its = await lookAt(fyo, note, total, paper, asOf);
       if (its) out.push(answer ? { ...its, answer } : its);
     }
   }
@@ -138,7 +153,8 @@ async function lookAt(
   fyo: Fyo,
   note: Invoice,
   its: NoteTotal,
-  mendedFrom?: string
+  mendedFrom?: string,
+  asOf?: string
 ): Promise<NoteOnList | null> {
   const sale = note.schemaName === ModelNameEnum.SalesInvoice;
   const total = note.grandTotal!;
@@ -238,9 +254,22 @@ async function lookAt(
   const inBooks = (amount: Money) => amount.mul(note.exchangeRate ?? 1);
   // What the party's account should have, less what it has: debit is above 0.
   const right = sale ? inBooks(its.right) : inBooks(its.right).neg();
-  const moved = await correctedBy(fyo, note);
-  const move = right.sub(booked).sub(moved);
-  if (its.kind === 'wrong' && move.abs().lt(0.01)) return null;
+  const made = await corrections(fyo, note);
+  const move = right.sub(booked).sub(sumOf(fyo, made));
+  if (its.kind === 'wrong' && move.abs().lt(0.01)) {
+    const later = made.filter(({ date }) => asOf && date > asOf);
+    if (sumOf(fyo, later).abs().lt(0.01)) return null;
+    const correctedOn = later[later.length - 1].date;
+    return {
+      ...base,
+      state: its.gaveTooMuch ? 'gaveTooMuch' : 'toCorrect',
+      paper: show(total),
+      right: show(its.right),
+      difference: show(diff),
+      correctedOn,
+      words: `This balance doesn't include the correction of ${correctedOn} for ${note.name!}.`,
+    };
+  }
   const account = differenceAccount(fyo, note, rows, move);
 
   if (its.kind === 'unproven')
@@ -259,7 +288,7 @@ async function lookAt(
         its.right
       )}. It was probably changed by hand in Frappe Books, so Pacioli can't tell which is right. The difference is on ${
         account ?? 'another account'
-      }. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so here. If not, ask your accountant for a correcting entry, and don't cancel the note.`,
+      }. Compare it with the paper and with what you agreed, before you send a reminder or a statement, or pay. Is the total right? Say so ${ON_PAGE}. If not, ask your accountant for a correcting entry, and don't cancel the note.`,
     };
 
   const clearedBefore = await clearedAfter(fyo, note);
@@ -282,10 +311,10 @@ async function lookAt(
       words: sale
         ? `${What} gives back ${say(
             diff
-          )} too much: Frappe Books added its discount instead of taking it off. Your books go by the paper. Does ${who} keep it? Then say so here. If not, tell them first; after that your agent can draft the entry.`
+          )} too much, because Frappe Books worked out its discount wrongly. Your books go by the paper. Does ${who} keep it? Then say so ${ON_PAGE}. If not, tell them first; after that your agent can draft the entry.`
         : `${What} takes back ${say(
             diff
-          )} too much: Frappe Books added its discount instead of taking it off. Your books go by the paper. Did ${who} agree to it? Then say so here. If not, tell them first; after that your agent can draft the entry.`,
+          )} too much, because Frappe Books worked out its discount wrongly. Your books go by the paper. Did ${who} agree to it? Then say so ${ON_PAGE}. If not, tell them first; after that your agent can draft the entry.`,
     };
 
   const profit = sale
@@ -305,7 +334,7 @@ async function lookAt(
     entry,
     words: `${What} counts wrongly: ${
       sale ? `the balance of ${who}` : `the balance you owe ${who}`
-    } is ${off} too high, ${profit}. Nothing has been changed. Your agent can draft the entry that puts it right, and you approve it. Don't cancel the note, and don't make a second one. If it was corrected already, say so here.`,
+    } is ${off} too high, ${profit}. Nothing has been changed. Your agent can draft the entry that puts it right, and you approve it. Don't cancel the note, and don't make a second one. If it was corrected already, say so ${ON_PAGE}.`,
   };
 }
 
@@ -315,7 +344,7 @@ async function ledgerOf(
   referenceName: string
 ): Promise<LedgerRow[]> {
   return (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['account', 'debit', 'credit'],
+    fields: ['account', 'debit', 'credit', 'date'],
     filters: { referenceType, referenceName, reverted: false },
   })) as LedgerRow[];
 }
@@ -354,22 +383,28 @@ function differenceAccount(
 }
 
 /** What posted entries that are linked to the note put on its account. */
-async function correctedBy(fyo: Fyo, note: Invoice): Promise<Money> {
+async function corrections(
+  fyo: Fyo,
+  note: Invoice
+): Promise<{ date: string; amount: Money }[]> {
   const links = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryLink, {
     fields: ['parent'],
     filters: { linkedType: note.schemaName, linkedName: note.name! },
   })) as { parent: string }[];
-  let sum = fyo.pesa(0);
-  for (const name of new Set(links.map(({ parent }) => parent)))
-    sum = sum.add(
-      on(
-        fyo,
-        await ledgerOf(fyo, ModelNameEnum.JournalEntry, name),
-        note.account!
-      )
-    );
-  return sum;
+  const out = [];
+  for (const name of new Set(links.map(({ parent }) => parent))) {
+    const rows = await ledgerOf(fyo, ModelNameEnum.JournalEntry, name);
+    if (rows.length)
+      out.push({
+        date: ledgerDateToISO(rows[0].date) ?? '',
+        amount: on(fyo, rows, note.account!),
+      });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+const sumOf = (fyo: Fyo, parts: { amount: Money }[]) =>
+  parts.reduce((sum, { amount }) => sum.add(amount), fyo.pesa(0));
 
 /**
  * Posted entries and payments' write-offs of this party since the note, on an
@@ -538,7 +573,7 @@ async function entryFor(
       gaveTooMuch
         ? "Only after the owner said that the other side doesn't keep the difference, and has told them."
         : 'Only when the owner asks for it.',
-      'Is `clearedBefore` not empty? Then show each to the owner first and ask: "Was this for the note?" If so, draft nothing, and have a person say so in Pacioli: the correction would count twice.',
+      `Is \`clearedBefore\` not empty? Then show each to the owner first and ask: "Was this for the note?" If so, draft nothing, and have a person say so ${ON_PAGE}: the correction would count twice.`,
       "Pass it on unchanged; it is posted by the usual approval. Don't name the note or its invoice on a line: it would count as a payment of it.",
     ].join(' '),
   };
@@ -556,21 +591,33 @@ export async function notesInDoubt(
 ): Promise<{ notesInDoubt?: NotesInDoubt }> {
   const schema =
     side && (side === 'payable' ? 'PurchaseInvoice' : 'SalesInvoice');
-  const notes = (await notesToLookAt(fyo, { party })).filter(
+  const notes = (await notesToLookAt(fyo, { party, asOf })).filter(
     ({ state, schemaName, date }) =>
       state !== 'mended' && date <= asOf && (!schema || schema === schemaName)
   );
   if (!notes.length) return {};
+  const open = notes.some(({ correctedOn }) => !correctedOn);
+  const later = notes.some(({ correctedOn }) => correctedOn);
   return {
     notesInDoubt: {
-      notes: notes.map(({ schemaName, note, party, state, words }) => ({
-        schemaName,
-        note,
-        party,
-        state,
-        words,
-      })),
-      note: "This balance may be wrong: Frappe Books worked out the total of these notes wrongly, or it can't be told. Tell the Human their words, and send no reminder and no statement and pay nothing by this balance before each is settled (get_note_totals).",
+      notes: notes.map(
+        ({ schemaName, note, party, state, words, correctedOn }) => ({
+          schemaName,
+          note,
+          party,
+          state,
+          words,
+          ...(correctedOn ? { correctedOn } : {}),
+        })
+      ),
+      note: [
+        open &&
+          "This balance may be wrong: Frappe Books worked out the total of these notes wrongly, or it can't be told. Tell the Human their words, and send no reminder and no statement and pay nothing by this balance before each is settled (get_note_totals).",
+        later &&
+          'A note with `correctedOn` was corrected after the day of this balance, so the balance is still wrong by it. Say its words with the balance, or give the balance as at that day or later.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     },
   };
 }

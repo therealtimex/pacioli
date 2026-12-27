@@ -22,10 +22,9 @@ export const NOTE_ANSWERS: Record<NoteOnList['state'], readonly string[]> = {
 export const answerWords = (its: NoteOnList, answer: string) =>
   t(`noteTotals.answer.${answer}.${its.schemaName}`);
 
-export function noteWords(its: NoteOnList, companyCurrency: string): string[] {
+function valuesOf(its: NoteOnList, companyCurrency: string) {
   const say = (amount: string | null) => amtNamed(amount ?? '0', its.currency);
-  const side = its.schemaName;
-  const words = {
+  return {
     note: its.note,
     invoice: its.invoice,
     party: its.party,
@@ -35,8 +34,30 @@ export function noteWords(its: NoteOnList, companyCurrency: string): string[] {
     less: say(its.invoiceShort),
     // The one figure that is in the books' currency.
     off: amtNamed(its.balanceOff ?? '0', companyCurrency),
-    account: its.account ?? t('noteTotals.otherAccount'),
+    where: its.account
+      ? t('noteTotals.onAccount', { account: its.account })
+      : t('noteTotals.onOther'),
   };
+}
+
+/** What the owner's answer does, for the dialog. */
+export function meansWords(
+  its: NoteOnList,
+  answer: string,
+  companyCurrency: string
+): string {
+  // Only this kind of note stands in a balance until it is seen.
+  const both = answer === 'seen' && its.state === 'discountsCancel';
+  return t(
+    both ? 'noteTotals.means.seenBoth' : `noteTotals.means.${answer}`,
+    valuesOf(its, companyCurrency)
+  );
+}
+
+export function noteWords(its: NoteOnList, companyCurrency: string): string[] {
+  const say = (amount: string | null) => amtNamed(amount ?? '0', its.currency);
+  const side = its.schemaName;
+  const words = valuesOf(its, companyCurrency);
   const out = [t(`noteTotals.${its.state}.${side}`, words)];
   if (its.change === 'same') out.push(t('noteTotals.mended.same'));
   else if (its.change)

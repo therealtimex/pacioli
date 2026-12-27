@@ -217,6 +217,48 @@ test('413: a balance says it to everybody, and leads only the owner to it', asyn
   t.end();
 });
 
+test('413: a balance from before the correction says only that', async (t) => {
+  const file = 'components/NotesInDoubtNotice.vue';
+  const later = { ...note(1), correctedOn: '2026-05-10' };
+  const one = await open(file, [], {
+    props: { doubt: { notes: [later], note: '' } },
+  });
+  t.ok(
+    one.page.text('notes-corrected-later').includes('SINV-1001'),
+    'names the note'
+  );
+  t.notOk(/under review|Look at the notes/.test(one.whole()), 'it is settled');
+  const both = await open(file, [], {
+    props: { doubt: { notes: [later, note(2)], note: '' }, list: true },
+  });
+  t.ok(both.whole().includes('told: SINV-1002 (Buyer 2).'), 'the open one');
+  t.ok(
+    both.page.text('notes-corrected-later').includes('SINV-1001 (Buyer 1)'),
+    'and the corrected one, apart'
+  );
+  t.end();
+});
+
+test('413: the dialog says when an answer stops the warning', async (t) => {
+  const list = [
+    note(1, { state: 'discountsCancel', right: null, invoiceShort: '16.00' }),
+    note(2, { state: 'unproven' }),
+  ];
+  const s = await open(PAGE, list);
+  await s.click('note-total-seen');
+  t.ok(
+    s.page.text('note-totals-dialog').includes('stops warning'),
+    'seen, for one that stands in a balance'
+  );
+  await s.click('note-totals-cancel');
+  await s.click('note-total-right');
+  t.ok(
+    /18\.00.*stays on Rounded Off/.test(s.page.text('note-totals-dialog')),
+    'where the difference stays'
+  );
+  t.end();
+});
+
 test('413: every note has its words in every language', async (t) => {
   await open(PAGE, []);
   const left = { given: '100.00', right: '118.00', left: '18.00', words: '' };
@@ -232,7 +274,13 @@ test('413: every note has its words in every language', async (t) => {
         { state: 'unproven', account: null },
         { state: 'discountsCancel', invoiceShort: '16.00', right: null },
       ] as Partial<NoteOnList>[]) {
-        const words = lib.noteWords(note(1, { schemaName, ...more }), 'INR');
+        const its = note(1, { schemaName, ...more });
+        const words = [
+          ...lib.noteWords(its, 'INR'),
+          ...lib.NOTE_ANSWERS[its.state].map((answer) =>
+            lib.meansWords(its, answer, 'INR')
+          ),
+        ];
         const text = words.join(' ');
         t.notOk(
           /noteTotals\.|[{}]|undefined/.test(text),

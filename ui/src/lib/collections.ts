@@ -9,6 +9,7 @@
  * basis (the customer's own from 3 invoices, else the company's; nothing
  * when there is none yet), and the expected date when there is one.
  */
+import type { NotesInDoubt } from '../../../agent-tools/viewTypes';
 import { t, tn } from './session';
 import { day, num } from './format';
 
@@ -54,6 +55,8 @@ export interface Contact {
 }
 
 export interface ChaseView {
+  /** Issue 413: notes that make a balance here doubtful. */
+  notesInDoubt?: NotesInDoubt;
   asOf: string;
   currency: string;
   horizon: { days: number; fromDate: string; toDate: string };
@@ -111,6 +114,7 @@ export interface CustomerPay {
 
 export interface PartyView {
   behaviour: {
+    notesInDoubt?: NotesInDoubt;
     asOf: string;
     currency: string;
     window: { fromDate: string; toDate: string };
