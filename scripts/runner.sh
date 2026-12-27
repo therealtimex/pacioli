@@ -30,6 +30,10 @@ if [ -n "$PACIOLI_TEST_NOW" ]; then
   clock=(--require "${0:A:h}/../tests/clock.cjs")
 fi
 loader=(--require ts-node/register --require tsconfig-paths/register)
+# A test run can take compiled copies from a folder (tests/tsCopies.js).
+if [ -n "$IS_TEST" ] && [ -n "$PACIOLI_TS_COPIES" ]; then
+  loader=(--require "${0:A:h}/../tests/tsCopies.js" --require tsconfig-paths/register)
+fi
 if [ -z "$IS_TEST" ] && [ -f "${0:A:h}/../translated/index.json" ]; then
   loader=(--require "${0:A:h}/../server/register.js")
 fi
