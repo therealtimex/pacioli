@@ -22,6 +22,7 @@
  */
 import BooksChangedList from '../components/BooksChangedList.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
+import GoodsAcrossYearEndNotice from '../components/GoodsAcrossYearEndNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
@@ -761,6 +762,11 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.lateBills"
                 :bills="check.data.value.lateBills.bills"
                 :count="check.data.value.lateBills.count"
+              />
+              <!-- Issues 405, 409: at a year's end. -->
+              <GoodsAcrossYearEndNotice
+                v-if="check.data.value.goodsAcrossYearEnd"
+                :goods="check.data.value.goodsAcrossYearEnd"
               />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice

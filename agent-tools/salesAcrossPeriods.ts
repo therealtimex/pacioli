@@ -43,7 +43,7 @@ import type {
   SalesAcrossPeriods,
 } from './viewTypes';
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
 const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
   ModelNameEnum;
@@ -54,7 +54,7 @@ const NAMED = 50;
 /** A line that may end with `withDeliveredOn`'s day; read exactly after. */
 const STATED = '%/____)%';
 
-async function inParts(
+export async function inParts(
   fyo: Fyo,
   schemaName: string,
   fields: string[],
@@ -73,8 +73,8 @@ async function inParts(
   return out;
 }
 
-const dayOf = (r: Row) => storedCalendarDate(r.date as string) ?? '';
-const isLive = (r: Row) => !!Number(r.submitted) && !Number(r.cancelled);
+export const dayOf = (r: Row) => storedCalendarDate(r.date as string) ?? '';
+export const isLive = (r: Row) => !!Number(r.submitted) && !Number(r.cancelled);
 const text = (v: unknown) => String(v ?? '');
 
 const addDays = (day: string, n: number) => {
@@ -84,7 +84,7 @@ const addDays = (day: string, n: number) => {
 };
 
 /** Posted, not a return, dated from `from` to `to`. */
-async function postedIn(
+export async function postedIn(
   fyo: Fyo,
   schemaName: string,
   fields: string[],
