@@ -15160,6 +15160,8 @@ export default language({
       'Item {item} has the tax template {tax} of its own, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to take the tax off this item and set its price to what the customer pays. That also changes its price at the till.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
       'Item {item} sells with the tax template {tax}, and its item group {group} has a tax your agent can’t change, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to make this item again without a group, at the price the customer pays.',
+    'draft.lineRefusal.itemDefaultTaxExempt':
+      'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. But {customer} is marked as exempt from sales tax. If the exemption doesn’t cover this sale, choose {tax}. If it does, don’t choose a template at 0%: ask your agent how to sell this item without tax.',
     'draft.lineRefusal.itemDefaultTax':
       'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. Choose {tax}, or another tax template, for this line.',
     'draft.lineRefusal.discountsOff': 'Pricing rule {rule} gives this item a discount, but discounts are off in this company’s accounting settings, so this line can’t be saved. Ask your agent to turn discounts on, with a discount account, or to disable the rule.',

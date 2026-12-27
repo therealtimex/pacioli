@@ -14878,6 +14878,8 @@ export default language({
       'Mặt hàng {item} có mẫu thuế riêng {tax}, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent bỏ thuế của mặt hàng này và đặt giá bằng số tiền khách trả. Giá tại quầy cũng thay đổi theo.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
       'Mặt hàng {item} bán với mẫu thuế {tax}, và nhóm hàng {group} có thuế mà trợ lý không đổi được, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent tạo lại mặt hàng này không thuộc nhóm nào, theo giá khách trả.',
+    'draft.lineRefusal.itemDefaultTaxExempt':
+      'Mặt hàng {item} có mẫu thuế mặc định {tax}, và sổ sách áp dụng mẫu này cho mọi dòng của mặt hàng. Nhưng {customer} được đánh dấu miễn thuế bán hàng. Nếu đơn bán này không thuộc diện miễn thuế, hãy chọn {tax}. Nếu thuộc diện miễn thuế, đừng chọn mẫu thuế 0%: hãy hỏi agent cách bán mặt hàng này mà không có thuế.',
     'draft.lineRefusal.itemDefaultTax':
       'Mặt hàng {item} có mẫu thuế mặc định {tax}, và sổ sách áp dụng mẫu này cho mọi dòng của mặt hàng. Hãy chọn {tax}, hoặc một mẫu thuế khác, cho dòng này.',
     'draft.lineRefusal.discountsOff': 'Chính sách giá {rule} giảm giá cho mặt hàng này, nhưng giảm giá đang tắt trong cài đặt kế toán của công ty, nên không lưu được dòng này. Hãy nhờ agent bật giảm giá, kèm một tài khoản chiết khấu, hoặc ngừng dùng chính sách giá này.',

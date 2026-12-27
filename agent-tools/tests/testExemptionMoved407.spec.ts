@@ -230,6 +230,17 @@ test('it changes after the yes: posting stops, also the owner’s own', async (t
     t.ok(await c.posted(name), 'the second does, once approved');
   }
 
+  // Asked for twice since: the last one is named.
+  const thrice = await c.sale(EX1);
+  const oldest = await c.ask(thrice);
+  await c.decide(oldest);
+  await c.mark(null);
+  const second = await c.ask(thrice);
+  await c.mark(EX2);
+  const third = await c.ask(thrice);
+  t.notEqual(third, second, 'another request');
+  t.equal((await c.page(oldest)).staleCustomer.newerRequest, third, 'the last');
+
   // A draft a person made in the UI, posted by its own button.
   const own = await c.sale(EX1);
   const { record } = await requestApproval(c.fyo, {
@@ -529,6 +540,39 @@ test('a batch request that broke off: its note is never a later one', async (t) 
   t.deepEqual([done.batch.id, done.items.length], [begun, 2], 'completed');
   const no = await refusal(() => c.decideAll(begun));
   t.equal(no.code, 'APPROVAL_STALE', 'what changed meanwhile is seen');
+  await c.fyo.close();
+});
+
+test('a batch that a person asked for: the older one doesn’t stay open', async (t) => {
+  const c = await us();
+  let seq = 0;
+  for (const draftedBy of [undefined, 'Lan'])
+    for (const [first, then] of [
+      [EX1, null],
+      [EX1, EX2],
+      [null, EX2],
+    ] as [Mark, Mark][]) {
+      const names = [await c.sale(EX1), await c.sale(EX1)];
+      await c.mark(first);
+      const go = async () =>
+        (
+          await requestBatchApproval(c.fyo, {
+            documents: names.map((name) => ({ schemaName: SI, name })),
+            agentId: draftedBy ? 'ui' : 'agent-1',
+            reason: 'test',
+            key: `asked-by-a-person-407-${++seq}`,
+            draftedBy,
+          } as Any)
+        ).batch.id;
+      const row = `${draftedBy ?? 'agent'}: ${say(first)}, then ${say(then)}`;
+      const one = await go();
+      t.equal(await go(), one, `${row}: the same, as nothing changed`);
+      await c.mark(then);
+      t.notEqual(await go(), one, 'then another');
+      t.equal((await c.batchPage(one)).effectiveStatus, 'superseded');
+      const no = await refusal(() => c.decideAll(one));
+      t.equal(no.details?.reason, 'SUPERSEDED', 'a yes is refused');
+    }
   await c.fyo.close();
 });
 

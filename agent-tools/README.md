@@ -1978,7 +1978,10 @@ What stops a tie comes from the core with its own code in `details.coreCode`: `J
   approval, restores the invoice. Returns post magnitudes in the reversed
   direction (WP1.1), so no ledger row holds a negative amount.
 - If an item has a default tax template, the core applies a template to
-  every line of that item; `tax: null` is refused for such items.
+  every line of that item; `tax: null` is refused for such items. On a sale to
+  a customer marked as exempt from sales tax (issue 407) the refusal says so
+  (`ITEM_DEFAULT_TAX_EXEMPT`) and how to get a line without tax. Not with a 0%
+  template: the sales tax report counts such a line as taxable, not as exempt.
 - Partial payments require `enablePartialPayment` (off by default).
 - Reconciling writes nothing to the payment or journal entry (lead decision
   1): `clearanceDate` is part of the approved posting content, so it stays

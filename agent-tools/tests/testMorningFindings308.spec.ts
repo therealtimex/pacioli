@@ -1288,6 +1288,14 @@ test('what was paid on bills that may be one, and how much too much', async (t) 
   await is([a, d], ['160', '50']);
   await post(PI, note.name);
   await is([a, d], null);
+  // In two currencies there is no one amount, also when only one is paid.
+  const unpaid = await posted('110.00');
+  await is([a, unpaid], ['110', '0']);
+  await ((await knexOf(fyo)) as Any)(PI)
+    .where({ name: unpaid })
+    .update({ currency: 'EUR' });
+  await is([a, unpaid], null);
+  await is([unpaid, a], null);
 });
 
 test('told again in Vietnamese: both paid, and three', (t) => {

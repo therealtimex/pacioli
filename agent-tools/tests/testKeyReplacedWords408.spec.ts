@@ -180,6 +180,15 @@ withCompany('408: the list of till sessions', async (t, c) => {
     { [lans.id]: ['closingRequested', false] },
     'asked for again: it waits'
   );
+  // While it waits, the till leads to the request, also when a sale changed.
+  const [asSold] = await c.knex('SalesInvoiceItem');
+  await c.knex('SalesInvoiceItem').update({ rate: '99.00000000000' });
+  t.deepEqual(
+    await waits(),
+    { name: lans.id, status: 'closingRequested', batch: mine },
+    'the till: not to be asked for again from here'
+  );
+  await c.knex('SalesInvoiceItem').update({ rate: asSold.rate });
   use(TOKEN);
   await c.decideAll(mine);
   t.deepEqual(await list(), { [lans.id]: ['approved', false] });

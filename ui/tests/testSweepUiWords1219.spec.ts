@@ -33,3 +33,22 @@ test('ITEM_DEFAULT_TAX: the page’s words, the item and the template named', (t
   );
   t.end();
 });
+
+test('ITEM_DEFAULT_TAX_EXEMPT: the customer too, and no 0% (issue 407)', (t) => {
+  const facts = { item: 'Repair', tax: 'FL 6%', customer: 'Buyer' };
+  const code = 'ITEM_DEFAULT_TAX_EXEMPT';
+  const w = lineRefusalWords({ code, facts });
+  t.deepEqual(w, {
+    key: 'draft.lineRefusal.itemDefaultTaxExempt',
+    params: facts,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const s = translate(lang, w!.key, w!.params);
+    t.ok(
+      [...Object.values(facts), ' 0%'].every((x) => s.includes(x)) &&
+        !/[{}]|pass tax/.test(s),
+      `${lang}: ${s}`
+    );
+  }
+  t.end();
+});
