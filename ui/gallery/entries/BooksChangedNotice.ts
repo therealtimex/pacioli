@@ -154,6 +154,34 @@ export default defineEntry({
         ),
     },
     {
+      id: 'back',
+      kind: 'other',
+      label: 'The newer company file is there again: what may be missing now',
+      render: () =>
+        notice(
+          {
+            ...FOUND,
+            count: 0,
+            documents: [],
+            months: [],
+            other: ['lastMissing'],
+            end: {
+              since: '2026-01-05T07:30:00.000Z',
+              findings: [
+                {
+                  kind: 'lastMissing',
+                  from: '2026-01-03T16:40:00.000Z',
+                  until: '2026-03-09T17:25:00.000Z',
+                  seen: '2026-03-10T08:05:00.000Z',
+                  back: '2026-03-10T10:15:00.000Z',
+                },
+              ],
+            },
+          },
+          { home: true }
+        ),
+    },
+    {
       id: 'off',
       kind: 'other',
       label: 'On Home: the owner turned the record off',

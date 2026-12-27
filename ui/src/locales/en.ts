@@ -6662,10 +6662,16 @@ export default language({
       'This approval cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
     'lapsed.unverifiedBatchTitle':
       'This batch cannot post: the owner’s key hasn’t signed the sign-in that approved it.',
+    'lapsed.nothingPosted':
+      'Nothing of it was posted.',
+    'lapsed.cantTell':
+      'Nobody can tell whether that sign-in was changed.',
+    'lapsed.keyReplaced':
+      'Pacioli recorded on {at} that the approver key was replaced, and no sign-in from before that counts any more.',
     'lapsed.unverified':
-      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
+      'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
     'lapsed.unverifiedTill':
-      'Nothing of it was posted. Nobody can tell whether that sign-in was changed. If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. The till session’s page says whether the session can be finished.',
+      'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. The till session’s page says whether the session can be finished.',
     'lookAgain.changed':
       'This request has changed. It is now: {status}',
     'lapsed.againHere':
@@ -11237,6 +11243,7 @@ export default language({
     'booksCheck.foundAny.other': '{count} findings: rows were changed outside Pacioli',
     'booksCheck.foundElse': 'Something was changed in the company file outside Pacioli',
     'booksCheck.foundEnd': 'The company file may lack entries',
+    'booksCheck.foundEndBack': 'Entries made in the older file may be missing',
     'booksCheck.who': 'Somebody or a program changed the company file itself, or an older Pacioli or Frappe Books posted in it.',
     'booksCheck.between': 'Last check without a finding: {clean}. Found: {found}.',
     'booksCheck.foundAt': 'Found: {found}. There is no earlier check without a finding.',
@@ -11275,7 +11282,8 @@ export default language({
     'booksCheck.end.otherWay': 'This isn’t the company file that Pacioli last wrote on {until}. An older copy may have been put in its place and worked in, or its entries were changed. Something posted before {until} may be missing.',
     'booksCheck.end.beforeRecord': 'This company file has nothing of the record that Pacioli last wrote on {until}. It is probably a copy from before the record was turned on. What was posted since that copy is missing.',
     'booksCheck.end.noteUnreadable': 'Pacioli can’t read what it noted beside the company file about the last entry. That can happen after a power cut. Whether something is missing isn’t known: compare the last entries with your documents.',
-    'booksCheck.end.back': 'On {seen} Pacioli noticed that the company file wasn’t the one it last wrote. Since {at} the newer one is there again. What was entered in the older one in between isn’t in it: enter that again, then accept.',
+    'booksCheck.end.noteUnreadableToo': 'Pacioli also can’t read what it noted beside the company file about the last entry, as can happen after a power cut. So other entries may be missing as well: compare the last entries with your documents before you accept.',
+    'booksCheck.end.back': 'On {seen} Pacioli noticed that the company file wasn’t the one it last wrote. Since {at} the newer one is there again. What was entered only in the older one in between isn’t in it: enter that again before you accept.',
     'booksCheck.end.since': 'Since {at} Pacioli also notes beside the company file where the record ends. Last entries that were taken out before then aren’t noticed.',
     'booksCheck.todo': 'What to do',
     'booksCheck.todo.1': 'Keep a copy of the company file as it is now, and of the last backup without a finding, outside Pacioli’s folder.',
@@ -12719,6 +12727,26 @@ export default language({
       '{name} rejected this request. Ask {name} why before you ask for approval again. The new request takes the session’s drafts as they are now.',
     'till.session.needsNew':
       'The session’s batch can’t post as it is, so someone has to ask for approval again.',
+    'till.session.why.changed':
+      'The session’s batch can’t post as it is: something in it changed after approval was asked for.',
+    'till.session.why.rejected':
+      'The session’s batch was rejected, so it can’t post.',
+    'till.session.why.key':
+      'The session’s batch can’t post as it is: it was approved with an earlier approver key, replaced since.',
+    'till.session.why.signIn':
+      'The session’s batch can’t post as it is: it was approved with a sign-in that the owner’s key hasn’t signed.',
+    'till.session.why.signInKey':
+      'The session’s batch can’t post as it is: it was approved with a sign-in from before the approver key was replaced, which Pacioli recorded on {at}.',
+    'till.session.why.revoked':
+      'The session’s batch can’t post as it is: the sign-in that approved it was revoked.',
+    'till.session.why.discarded':
+      'The session’s batch can’t post as it is: one of its drafts was discarded after it was approved.',
+    'till.session.why.rules':
+      'The session’s batch can’t post as it is: the approval rules now ask for another approval.',
+    'till.session.askNow':
+      'Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+    'till.session.someoneAsks':
+      'So someone has to ask for approval again.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, was approved with an earlier approver key or with a sign-in that no longer counts, or the approval rules now ask for another approval). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).

@@ -50,6 +50,20 @@ export default defineEntry({
       render: vn({ lapsed: LAPSE_REVOKED }),
     },
     {
+      id: 'key-replaced',
+      kind: 'other',
+      label:
+        'With a named approver’s sign-in from before the approver key was replaced',
+      render: vn({
+        lapsed: {
+          ...LAPSE_REVOKED,
+          code: 'APPROVER_SIGN_IN_UNVERIFIED',
+          keyReplacedAt: '2026-12-12T14:05:00.000Z',
+        },
+        again: 'agent',
+      }),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A refusal whose server words hold one unbroken word',

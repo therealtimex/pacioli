@@ -27,7 +27,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { madeOnPurpose } from './refusedOnPurpose';
 import { approvalsPostingGate } from '../postingGate';
-import { tillSessionView } from '../till/tillViews';
+import { tillSessionView, tillSessionsView } from '../till/tillViews';
 import {
   closeSession,
   discardSale,
@@ -547,6 +547,13 @@ test('261 till: approved with a key replaced since: locked, as for other drafts'
     (await view(session)).heldTaxSales[0].step,
     'keyReplaced',
     'the page says no step is left'
+  );
+  const { sessions } = await tillSessionsView(fyo, {});
+  const listed = sessions.find((s) => s.name === session) as Any;
+  t.deepEqual(
+    [listed.status, 'needsRequest' in listed],
+    ['approved', false],
+    'nor does the list say to ask again'
   );
   const r = await discard(session, bad);
   t.ok(

@@ -29,9 +29,11 @@ import {
 } from './approvals';
 import { batchSignatureCheck, getBatch } from './batches';
 import { recordApproverAction } from './selfApproval';
+import { KEY_REPLACED } from './signInRow';
+
+export { KEY_REPLACED };
 
 export const APPROVER_KEY = 'ApproverKey';
-export const KEY_REPLACED = 'approver_key_replaced';
 
 /** Who recorded it: Pacioli itself, not an approver. */
 export const SYSTEM_APPROVER = 'pacioli';

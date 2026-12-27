@@ -216,7 +216,7 @@ for (const [what, who, session, second, recorded, cant, ways] of [
       'what the page says, above the button'
     );
     t.equal(
-      line(m, 'till-session-again').startsWith(say('needsNew')),
+      line(m, 'till-session-again').includes(say('someoneAsks')),
       cant === 'cantBoth',
       'not told to ask where asking locks both out'
     );
@@ -561,6 +561,8 @@ test('issue 199: every sentence in the three languages, its names filled', (t) =
     'till.session.rejectedBy',
     'till.session.secondNow',
     'till.session.needsNew',
+    'till.session.someoneAsks',
+    'till.session.askNow',
     'batch.secondNow',
     'batch.secondNowStep',
     'batch.secondNowHeld',

@@ -365,6 +365,11 @@ export interface LapsedView {
   by: string | null;
   /** #95: the lapse in words (which sign-in was revoked, by whom, why). */
   message: string | null;
+  /**
+   * Issue 408: with `APPROVER_SIGN_IN_UNVERIFIED`, when Pacioli recorded that
+   * the approver key this sign-in was signed with was replaced.
+   */
+  keyReplacedAt?: string;
 }
 
 export interface SubmitRefusalView {

@@ -10,7 +10,13 @@
  * A read of its own, of what the last check found: the page doesn't wait.
  */
 import { computed, onMounted, watch } from 'vue';
-import { endWords, foundWords, isOnlyEnd, openUpTo } from '../lib/booksCheck';
+import {
+  endWords,
+  foundWords,
+  isOnlyEnd,
+  onlyEndWords,
+  openUpTo,
+} from '../lib/booksCheck';
 import { daysAgo, when } from '../lib/format';
 import { isOwnerSignIn, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -46,7 +52,7 @@ const off = computed(() =>
   <Notice
     v-if="view && open"
     level="attention"
-    :title="onlyEnd ? t('booksCheck.foundEnd') : foundWords(open)"
+    :title="onlyEnd ? onlyEndWords(view) : foundWords(open)"
     data-test="books-changed"
   >
     <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
@@ -55,7 +61,7 @@ const off = computed(() =>
       :key="i"
       data-test="books-changed-end"
     >
-      {{ endWords(e) }}
+      {{ endWords(e, view.end.findings) }}
     </p>
     <p v-if="open.months.length" data-test="books-changed-months">
       {{

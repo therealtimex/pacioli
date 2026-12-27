@@ -518,6 +518,42 @@ test('361 end: the newer file put back', async (t) => {
   t.end();
 });
 
+test('361 end: a note that can’t be read, then the newer file back', async (t) => {
+  await stop();
+  for (const f of notes) fs.writeFileSync(f, '');
+  await start();
+  const seen = (await page()).end.findings[0].seen;
+  t.match(
+    (await agent()).booksChanged.say,
+    /Pacioli can't read.*Whether something is missing isn't known/,
+    'alone'
+  );
+  await stop();
+  const older = copy();
+  await start();
+  await post();
+  await stop();
+  const newer = copy();
+  older();
+  await start();
+  let p = await check();
+  t.deepEqual(kinds(p), ['noteUnreadable', 'lastMissing'], 'as found');
+  await stop();
+  newer();
+  await start();
+  p = await check();
+  t.deepEqual(kinds(p), ['lastMissing', 'noteUnreadable'], 'what it adds last');
+  t.ok(p.end.findings[0].back);
+  t.equal(p.foundAt, seen, 'since the first of them all the same');
+  const { say } = (await agent()).booksChanged;
+  t.match(
+    say,
+    /^On 20.*only in the older one.*again before.* Pacioli also can't read.*other entries may/
+  );
+  await accepted(t, 'both');
+  t.end();
+});
+
 test('361 end: a record written anew, and one with a link more', async (t) => {
   const name = await post('2026-01-15', '10');
   const forge = (from: string) =>

@@ -36417,6 +36417,9 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
         'decision.signatureNoKey',
         'own.requestAgainText',
         'till.session.againHelp',
+        'till.session.why.key',
+        'till.session.why.signInKey',
+        'lapsed.keyReplaced',
       ]
         .map((k) => translate('vi', k))
         .join(' ')

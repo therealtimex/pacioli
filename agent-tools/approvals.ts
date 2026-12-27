@@ -94,6 +94,7 @@ import {
   APPROVER_SIGN_IN_UNVERIFIED,
   assertCredentialLive,
   lapseNow,
+  signInEndOf,
   unverifiedWords,
 } from './signInEnd';
 import {
@@ -4017,7 +4018,11 @@ export async function findCurrentApproval(
       'APPROVAL_REQUIRED',
       `${schemaName} ${name}: ${unverifiedWords(
         `approval ${id}`,
-        (await credentialRecordOf(fyo, approverCredential))?.fullName ?? null
+        (await signInEndOf(fyo, approverCredential)) ?? {
+          fullName:
+            (await credentialRecordOf(fyo, approverCredential))?.fullName ??
+            null,
+        }
       )}`,
       {
         ...base,

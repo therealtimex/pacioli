@@ -6998,10 +6998,16 @@ export default language({
       'To zatwierdzenie nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym je zatwierdzono.',
     'lapsed.unverifiedBatchTitle':
       'Ten pakiet nie może już zaksięgować: klucz właściciela nie podpisał loginu, którym go zatwierdzono.',
+    'lapsed.nothingPosted':
+      'Niczego z tego nie zaksięgowano.',
+    'lapsed.cantTell':
+      'Nie da się ustalić, czy ten login zmieniono.',
+    'lapsed.keyReplaced':
+      'Pacioli odnotowało {at}, że klucz zatwierdzającego wymieniono, a loginy sprzed tej wymiany już się nie liczą.',
     'lapsed.unverified':
-      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
+      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
     'lapsed.unverifiedTill':
-      'Niczego z tego nie zaksięgowano. Nie da się ustalić, czy ten login zmieniono. Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
+      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':
@@ -11770,6 +11776,7 @@ export default language({
     'booksCheck.foundAny.other': '{count} uwagi: wiersze zmieniono poza Pacioli',
     'booksCheck.foundElse': 'Coś zmieniono w pliku firmy poza Pacioli',
     'booksCheck.foundEnd': 'W pliku firmy może brakować zapisów',
+    'booksCheck.foundEndBack': 'Może brakować zapisów wprowadzonych do starszego pliku',
     'booksCheck.who': 'Ktoś lub jakiś program zmienił sam plik firmy albo starsze Pacioli lub Frappe Books coś w nim zaksięgowało.',
     'booksCheck.between': 'Ostatnie porównanie bez uwag: {clean}. Zauważono: {found}.',
     'booksCheck.foundAt': 'Zauważono: {found}. Nie ma wcześniejszego porównania bez uwag.',
@@ -11808,7 +11815,8 @@ export default language({
     'booksCheck.end.otherWay': 'To nie jest ten plik firmy, w którym Pacioli ostatnio coś zapisało ({until}). Być może podstawiono w jego miejsce starszą kopię i dalej w niej pracowano albo zmieniono jego zapisy. Może brakować czegoś, co zaksięgowano wcześniej niż {until}.',
     'booksCheck.end.beforeRecord': 'W tym pliku firmy nie ma nic z zapisu kontrolnego, który Pacioli ostatnio prowadziło {until}. To prawdopodobnie kopia sprzed włączenia zapisu. Brakuje tego, co zaksięgowano po jej utworzeniu.',
     'booksCheck.end.noteUnreadable': 'Pacioli nie może odczytać swojej notatki o ostatnim zapisie, która leży obok pliku firmy. Tak może się stać po przerwie w zasilaniu. Nie wiadomo, czy czegoś brakuje: porównaj ostatnie zapisy z dokumentami.',
-    'booksCheck.end.back': 'Zauważono {seen}, że to nie był plik firmy, w którym Pacioli ostatnio coś zapisało. Od {at} nowszy plik jest znowu na miejscu. Nie ma w nim tego, co w międzyczasie wprowadzono do starszego: wprowadź to ponownie, a potem zaakceptuj.',
+    'booksCheck.end.noteUnreadableToo': 'Pacioli nie może też odczytać swojej notatki o ostatnim zapisie, która leży obok pliku firmy, jak bywa po przerwie w zasilaniu. Może więc brakować także innych zapisów: porównaj ostatnie zapisy z dokumentami, zanim zaakceptujesz.',
+    'booksCheck.end.back': 'Zauważono {seen}, że to nie był plik firmy, w którym Pacioli ostatnio coś zapisało. Od {at} nowszy plik jest znowu na miejscu. Nie ma w nim tego, co w międzyczasie wprowadzono tylko do starszego: wprowadź to ponownie, zanim zaakceptujesz.',
     'booksCheck.end.since': 'Od {at} Pacioli notuje też obok pliku firmy, na czym kończy się zapis kontrolny. Jeśli ostatnie zapisy usunięto wcześniej, nie zostanie to zauważone.',
     'booksCheck.todo': 'Co zrobić',
     'booksCheck.todo.1': 'Zachowaj poza folderem Pacioli kopię pliku firmy w obecnym stanie i ostatnią kopię zapasową bez uwag.',
@@ -13304,6 +13312,26 @@ export default language({
       'Tę prośbę odrzucił(a) {name}. Zanim ponownie poprosisz o zatwierdzenie, zapytaj tę osobę o powód. Nowa prośba obejmie szkice tej zmiany w obecnej postaci.',
     'till.session.needsNew':
       'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
+    'till.session.why.changed':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: coś w nim zmieniło się po prośbie o zatwierdzenie.',
+    'till.session.why.rejected':
+      'Pakiet tej zmiany został odrzucony, więc nie może zostać zaksięgowany.',
+    'till.session.why.key':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go wcześniejszym kluczem zatwierdzającego, wymienionym od tego czasu.',
+    'till.session.why.signIn':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go loginem, którego klucz właściciela nie podpisał.',
+    'till.session.why.signInKey':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go loginem sprzed wymiany klucza zatwierdzającego, którą Pacioli odnotowało {at}.',
+    'till.session.why.revoked':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: login, którym go zatwierdzono, został cofnięty.',
+    'till.session.why.discarded':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: jeden z jego szkiców usunięto po zatwierdzeniu pakietu.',
+    'till.session.why.rules':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: reguły zatwierdzania wymagają teraz nowego zatwierdzenia.',
+    'till.session.askNow':
+      'Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+    'till.session.someoneAsks':
+      'Ktoś musi więc ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony, zatwierdzono go wcześniejszym kluczem zatwierdzającego lub loginem, który już się nie liczy, albo reguły zatwierdzania wymagają teraz nowego zatwierdzenia). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).

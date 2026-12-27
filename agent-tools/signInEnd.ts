@@ -5,11 +5,16 @@
  */
 import type { Fyo } from 'fyo';
 import { ApprovalEvent, lapseOf, recordApprovalEvent } from './approvalEvents';
-import { approverToken, requireApproverToken } from './approvals';
+import { approverToken, keyIdFor, requireApproverToken } from './approvals';
 import { openCompanyOf } from './companyContext';
 import { AgentToolError } from './errors';
 import { SIGN_IN_UNVERIFIED_WORDS, loadedSignInOf } from './personCredential';
-import { recordedRevokes, signInRows, signInVerifies } from './signInRow';
+import {
+  keyReplacedAt,
+  recordedRevokes,
+  signInRows,
+  signInVerifies,
+} from './signInRow';
 
 export const APPROVER_REVOKED = 'APPROVER_REVOKED';
 export const APPROVER_SIGN_IN_UNVERIFIED = 'APPROVER_SIGN_IN_UNVERIFIED';
@@ -19,6 +24,8 @@ export interface SignInEnd {
   fullName: string | null;
   /** Null unless it was revoked. */
   revokedAt: string | null;
+  /** Issue 408: Pacioli recorded that its key was replaced, and when. */
+  keyReplacedAt?: string;
 }
 
 /** The company's own key; never that of the company a request is for. */
@@ -63,7 +70,17 @@ export async function signInEndOf(
   }
   const key = keyOf(fyo);
   if (!key || (row && signInVerifies(key, row))) return null;
-  return { code: APPROVER_SIGN_IN_UNVERIFIED, fullName, revokedAt: null };
+  // By today's key as the row says: then it isn't the key's replacement.
+  const replaced =
+    row?.signature && row.keyId !== keyIdFor(key)
+      ? await keyReplacedAt(fyo, row.keyId)
+      : null;
+  return {
+    code: APPROVER_SIGN_IN_UNVERIFIED,
+    fullName,
+    revokedAt: null,
+    ...(replaced ? { keyReplacedAt: isoOf(replaced) } : {}),
+  };
 }
 
 /**
@@ -97,7 +114,8 @@ export async function assertCredentialLive(
 export type Lapse = Pick<
   ApprovalEvent,
   'at' | 'code' | 'schemaName' | 'name' | 'agentId' | 'message'
->;
+> &
+  Pick<SignInEnd, 'keyReplacedAt'>;
 
 /** A batch that lapsed so, and the words for it. */
 export interface UnverifiedLapse {
@@ -125,21 +143,22 @@ export async function lapseNow(
   of: Of = { schemaName: '', name: '' }
 ): Promise<Lapse | null> {
   const recorded = await lapseOf(fyo, a.id);
-  if (recorded || a.status !== 'approved') return recorded;
+  const unverified = recorded?.code === APPROVER_SIGN_IN_UNVERIFIED;
+  if ((recorded && !unverified) || a.status !== 'approved') return recorded;
   const end = await signInEndOf(fyo, a.approverCredential);
-  if (!end) return null;
+  // Written down before Pacioli named the key's replacement: named now.
+  if (!end || (recorded && !end.keyReplacedAt)) return recorded;
   return {
-    ...of,
-    at: end.revokedAt,
-    code: end.code,
+    ...(recorded ?? { ...of, at: end.revokedAt, code: end.code }),
     agentId: null,
     message:
       end.code === APPROVER_SIGN_IN_UNVERIFIED
         ? unverifiedWords(
             `Approval ${a.id.startsWith('APB-') ? 'batch ' : ''}${a.id}`,
-            end.fullName
+            end
           )
         : null,
+    ...(end.keyReplacedAt ? { keyReplacedAt: end.keyReplacedAt } : {}),
   };
 }
 
@@ -156,10 +175,20 @@ export const forTillSession = (words: string): string =>
     ''
   )} For a till session, the cashier then requests its batch again (closing), unless the session's page says that it can't be finished yet.`;
 
-/** For an approval that posts nothing: what the owner does about it. */
-export function unverifiedWords(what: string, fullName: string | null): string {
+/**
+ * For an approval that posts nothing: what the owner does about it. Never that
+ * the sign-in is as it was: with another key nobody can tell.
+ */
+export function unverifiedWords(
+  what: string,
+  { fullName, keyReplacedAt }: Pick<SignInEnd, 'fullName' | 'keyReplacedAt'>
+): string {
   const whose = fullName ? `${fullName}'s sign-in` : 'a sign-in';
-  return `${what} lapsed: it was decided with ${whose}, which the owner's key hasn't signed (${APPROVER_SIGN_IN_UNVERIFIED}), so it posts nothing. Nothing was posted. Whether that sign-in was changed can't be told. If the owner knows ${
+  return `${what} lapsed: it was decided with ${whose}, which the owner's key hasn't signed (${APPROVER_SIGN_IN_UNVERIFIED}), so it posts nothing. Nothing was posted. ${
+    keyReplacedAt
+      ? `Pacioli recorded on ${keyReplacedAt} that the approver key was replaced, and no sign-in from before that counts any more.`
+      : "Whether that sign-in was changed can't be told."
+  } If the owner knows ${
     fullName ?? 'who has it'
   }, they make them a new sign-in in Settings, and then the approval is asked for again.${IF_NOT_KNOWN}`;
 }

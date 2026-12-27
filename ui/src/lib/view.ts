@@ -569,6 +569,8 @@ export interface Lapse {
    * signed the sign-in it was approved with).
    */
   message?: string | null;
+  /** Issue 408: when Pacioli recorded that that sign-in's key was replaced. */
+  keyReplacedAt?: string;
 }
 
 /** A submit under the approval that a core or tool rule refused. */

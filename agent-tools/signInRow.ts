@@ -66,6 +66,27 @@ export const signatureOf = (token: string, row: SignInRow): string =>
 export const signInVerifies = (token: string, row: SignInRow): boolean =>
   sameSignature(signatureOf(token, row), row.signature);
 
+/** The act with which Pacioli records that the approver key was replaced. */
+export const KEY_REPLACED = 'approver_key_replaced';
+/**
+ * When Pacioli recorded that the key with this id was replaced, the last time;
+ * null if it didn't.
+ */
+export async function keyReplacedAt(
+  fyo: Fyo,
+  keyId: unknown
+): Promise<string | null> {
+  if (typeof keyId !== 'string' || !keyId) return null;
+  const acts = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail', 'created'],
+    filters: { action: KEY_REPLACED },
+    orderBy: 'created',
+    order: 'desc',
+  })) as { detail: unknown; created: unknown }[];
+  const act = acts.find((a) => inDetail(a.detail, 'from') === keyId);
+  return act ? String(act.created) : null;
+}
+
 const REVOKE = 'credential_revoke';
 /**
  * When each sign-in was revoked, as the owner's acts say it, whatever its row
@@ -81,19 +102,18 @@ export async function recordedRevokes(fyo: Fyo): Promise<Map<string, string>> {
   })) as { detail: unknown; created: unknown }[];
   const out = new Map<string, string>();
   for (const { detail, created } of acts) {
-    const id = revokedIn(detail);
+    const id = inDetail(detail, 'credential');
     if (id && !out.has(id)) out.set(id, String(created));
   }
   return out;
 }
 
-function revokedIn(detail: unknown): string | null {
+function inDetail(detail: unknown, field: string): string | null {
   try {
-    const { credential } = JSON.parse(String(detail)) as Record<
-      string,
-      unknown
-    >;
-    return typeof credential === 'string' ? credential : null;
+    const value = (JSON.parse(String(detail)) as Record<string, unknown>)[
+      field
+    ];
+    return typeof value === 'string' ? value : null;
   } catch {
     return null;
   }

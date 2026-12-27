@@ -1,0 +1,2 @@
+### Fixed
+- **A till session's page names the reason when its approval has to be asked for again** (#408): that it was approved with an approver key replaced since, for example, instead of listing every reason there can be. The list of till sessions says "Needs a new request" for it, no longer "Approved". Where an approval lapsed because the approver key was replaced, its page and the refusal say when Pacioli recorded that. And once the newer company file is back in its place, the heading says that entries made in the older file may be missing (#361).

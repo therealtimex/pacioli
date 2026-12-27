@@ -21,6 +21,7 @@ import {
   endWords,
   foundWords,
   isOnlyEnd,
+  onlyEndWords,
   mayDiffer,
   nameWords,
   RECORD_REFUSALS,
@@ -332,14 +333,14 @@ const does = computed<string[]>(() => {
       >
         <template v-if="result === 'open'">
           <h2 class="font-semibold text-lg">
-            {{ onlyEnd ? t('booksCheck.foundEnd') : foundWords(view) }}
+            {{ onlyEnd ? onlyEndWords(view) : foundWords(view) }}
           </h2>
           <p
             v-for="(e, i) in view.end.findings"
             :key="i"
             data-test="books-check-end"
           >
-            {{ endWords(e) }}
+            {{ endWords(e, view.end.findings) }}
           </p>
           <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
           <p v-if="view.foundAt && !onlyEnd" data-test="books-check-between">
