@@ -232,11 +232,25 @@ async function afterBills(
   // What the bills and notes put on goods gone, where those left.
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
   const followed = new Map<string, Map<string, number>>();
+  // Issue 377: of what a goods return put there, the walk has what came off
+  // the stock. The rest is shared as the return's whole amount is.
+  const besideOf = (p: GonePart) =>
+    JSON.stringify([p.referenceName, goodsKey(p.item, p.batch)]);
+  const onGone = new Map<string, number>();
+  for (const p of parts)
+    if (p.sentBack) add(onGone, besideOf(p), p.amount.float);
   for (const p of parts) {
     const r = receipts.get(p.sentBack ?? receiptOf(p.referenceName) ?? '');
     if (!r) continue;
     r.rows++;
-    const amount = p.amount.float;
+    let amount = p.amount.float;
+    if (p.sentBack) {
+      const beside = besideOf(p);
+      const counted = walked.rests.get(beside) ?? 0;
+      const whole = onGone.get(beside)!;
+      if (whole) amount -= (counted * amount) / whole;
+      if (Math.abs(amount) < 1e-6) continue;
+    }
     // Issue 346: a goods return took it off 3389.
     if (p.sentBack) r.open -= amount;
     const { went } = p.out;

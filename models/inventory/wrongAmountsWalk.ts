@@ -61,6 +61,11 @@ export interface Walked {
     year: string;
     amount: number;
   }[];
+  /**
+   * Issue 377: at average cost, what a goods return took from the stock beside
+   * its units' price, by the return and its goods: not off 3389.
+   */
+  rests: Map<string, number>;
 }
 
 interface Sale {
@@ -140,7 +145,14 @@ export async function walk(
   /** Receipts whose own documents say what their goods returns left. */
   told: Set<string> = new Set()
 ): Promise<Walked> {
-  const out: Walked = { gone: [], left: [], joint: [], costs: [] };
+  const out: Walked = {
+    gone: [],
+    left: [],
+    joint: [],
+    costs: [],
+    rests: new Map(),
+  };
+  const { rests: tookBeside } = out;
   const at = new Map<string, Piece[]>();
   const came = new Map<string, number>();
   const carried = new Map<string, Piece[]>();
@@ -200,6 +212,8 @@ export async function walk(
     return p;
   };
   const moving = new Map<string, Pool>();
+  /** Issue 377: a place's average price before the last goods return. */
+  const priceBefore = new Map<string, number>();
   // Bills and debit notes among the entries, by day.
   const papers = [...receipts.values()]
     .flatMap((r) =>
@@ -870,6 +884,8 @@ export async function walk(
       took.up = pool.up * part;
       took.whole = partOf(pool.whole, part);
     }
+    if (account === null && pool.units)
+      priceBefore.set(placeOf(e), pool.base / pool.units);
     addPool(pool, took, change);
     if (carries) await spread(e, carries);
     if (sale && sign === 1) addPool(sale.took, took);
@@ -898,7 +914,9 @@ export async function walk(
   /**
    * Issue 404: the difference to the average cost, on the account it went to.
    * Of goods that are all gone it is what they left, the bills' part too; else
-   * it is a price's, and the goods there keep the bills' part.
+   * it is a price's, and the goods there keep the bills' part. Issue 377: but
+   * where they are at one price there is none, so it is a bill's part, which a
+   * debit note had taken off the cost.
    */
   async function restWent(e: ValuedEntry) {
     const goods = goodsKey(e.item, e.batch);
@@ -907,7 +925,10 @@ export async function walk(
     const pool = poolAt(placeOf(e));
     const all = !(pool.units > SHORT);
     const out = -e.value.float;
-    const base = all ? pool.base : out;
+    const price = priceBefore.get(placeOf(e)) ?? NaN;
+    const isPart = Math.abs(pool.base - pool.units * price) < 1;
+    const base = all ? pool.base : isPart ? 0 : out;
+    add(tookBeside, JSON.stringify([e.referenceName, goods]), out);
     const up = all ? pool.up : 0;
     const whole = all ? pool.whole : new Map<string, number>();
     pool.base -= base;
