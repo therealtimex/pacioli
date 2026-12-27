@@ -66,14 +66,14 @@ export function useLookAgain(
   };
   onMounted(() => {
     document.addEventListener('visibilitychange', listener);
-    if (typeof window === 'undefined') return;
+    if (typeof location === 'undefined') return;
     address = location.href;
     window.addEventListener('focus', listener);
     window.addEventListener('popstate', sameLink);
   });
   onUnmounted(() => {
     document.removeEventListener('visibilitychange', listener);
-    if (typeof window === 'undefined') return;
+    if (typeof location === 'undefined') return;
     window.removeEventListener('focus', listener);
     window.removeEventListener('popstate', sameLink);
   });
