@@ -13,7 +13,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
-import { endWords, runBooksCheck } from '../../agent-tools/booksCheck';
+import { runBooksCheck } from '../../agent-tools/booksCheck';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import { acceptEnd } from '../../agent-tools/ledgerEnd';
@@ -518,17 +518,39 @@ test('361 end: the newer file put back', async (t) => {
   t.end();
 });
 
-test('361 end: back, and the note unreadable: what the one adds', (t) => {
-  const seen = '2026-03-10T08:05:00.000Z';
-  const back = {
-    ...{ kind: 'lastMissing' as const, from: seen, until: seen },
-    ...{ seen, back: '2026-03-10T10:15:00.000Z' },
-  };
-  const none = { from: null, until: null, seen };
-  const note = { kind: 'noteUnreadable' as const, ...none };
-  t.match(endWords(back, [back, note]), /only in the older one.*again before/);
-  t.match(endWords(note, [back, note]), /also can't read.*other entries may/);
-  t.match(endWords(note, [note]), /Whether something is missing isn't known/);
+test('361 end: a note that can’t be read, then the newer file back', async (t) => {
+  await stop();
+  for (const f of notes) fs.writeFileSync(f, '');
+  await start();
+  const seen = (await page()).end.findings[0].seen;
+  t.match(
+    (await agent()).booksChanged.say,
+    /Pacioli can't read.*Whether something is missing isn't known/,
+    'alone'
+  );
+  await stop();
+  const older = copy();
+  await start();
+  await post();
+  await stop();
+  const newer = copy();
+  older();
+  await start();
+  let p = await check();
+  t.deepEqual(kinds(p), ['noteUnreadable', 'lastMissing'], 'as found');
+  await stop();
+  newer();
+  await start();
+  p = await check();
+  t.deepEqual(kinds(p), ['lastMissing', 'noteUnreadable'], 'what it adds last');
+  t.ok(p.end.findings[0].back);
+  t.equal(p.foundAt, seen, 'since the first of them all the same');
+  const { say } = (await agent()).booksChanged;
+  t.match(
+    say,
+    /^On 20.*only in the older one.*again before.* Pacioli also can't read.*other entries may/
+  );
+  await accepted(t, 'both');
   t.end();
 });
 

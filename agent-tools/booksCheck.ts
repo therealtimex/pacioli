@@ -341,7 +341,7 @@ export async function booksState(fyo: Fyo): Promise<{
     documents: [],
     months: open?.months ?? [],
     other: open?.other ?? [],
-    end: { since: end?.since ?? null, findings: ends },
+    end: { since: end?.since ?? null, findings: inOrder(ends) },
     ...(open?.account ? { account: open.account } : {}),
     interrupted: !!open?.interrupted,
     seen: seenOf(open, ends),
@@ -948,6 +948,16 @@ export const notProven = (withDocuments: boolean): string[] => [
 
 const at = (iso: string | null) =>
   iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : 'a time not known';
+/**
+ * As they are told, earliest first. Only a note that can't be read comes last
+ * where the newer file is there again: it says what else may be missing.
+ */
+function inOrder(ends: EndFinding[]): EndFinding[] {
+  const isNote = (e: EndFinding) => e.kind === 'noteUnreadable';
+  return ends.some((e) => e.back)
+    ? [...ends.filter((e) => !isNote(e)), ...ends.filter(isNote)]
+    : ends;
+}
 /**
  * What the note of the record's end found, in one or two sentences; `all` that
  * it found, as one may add to another.
