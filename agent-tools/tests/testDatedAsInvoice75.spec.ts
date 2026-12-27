@@ -105,7 +105,7 @@ const askFor = async (name: string) =>
 
 test('no date: the agent is told, and the approval says so', async (t) => {
   const name = await invoice('2026-03-05');
-  const input = { invoice: name, location: LOCATION, idempotencyKey: 'same-1' };
+  const input = { invoice: name, location: LOCATION, idempotencyKey: 'dated-as-same-call' };
   const drafted = await write('draft_shipment_from_invoice', input);
   t.equal(drafted.date, '2026-03-05');
   t.equal(
@@ -170,7 +170,7 @@ test('a receipt from a bill: the agent is told', async (t) => {
   const bill = await write('create_draft_purchase_invoice', {
     party: 'Nhà cung cấp 75',
     date: '2026-03-10',
-    items: [{ item: 'Ghế', quantity: 1, rate: '600000', tax: null }],
+    items: [{ item: 'Ghế', quantity: 1, rate: '600000', tax: 'VAT-10-IN' }],
   });
   await post('PurchaseInvoice', bill.name);
   const receipt = await write('draft_receipt_from_invoice', {
