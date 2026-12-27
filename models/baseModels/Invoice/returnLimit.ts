@@ -117,8 +117,8 @@ export async function returnOverLimit(
 }
 
 /**
- * The sale's returns as they posted, where a posted one asks: those that stood
- * before it, and itself. It can still be loading. So whatever is worked out
+ * The sale's returns as they posted, where a posted one asks while it loads:
+ * those that stood before it, and itself. So whatever is worked out
  * from these loads no return: that one would ask the same again, or one after
  * it would, and so on without an end.
  */

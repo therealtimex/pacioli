@@ -226,6 +226,7 @@ for (const file of FILES) {
     loads.clear();
     const fyo = await openFile(dbPath);
     const most = Math.max(0, ...loads.values());
+    // Twice: once by the repair of old postings, once by what reads it next.
     t.ok(most <= 2, `opened; no document was loaded more than twice: ${most}`);
     const now = totalsIn(dbPath);
     t.deepEqual(

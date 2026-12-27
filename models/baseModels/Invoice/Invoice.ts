@@ -669,8 +669,17 @@ export abstract class Invoice extends Transactional {
   /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
   async load() {
     await super.load();
-    if (this.keepsStoredAmounts) await this.loadPostedDiscounting();
+    if (!this.keepsStoredAmounts) return;
+    this._whileLoading = true;
+    try {
+      await this.loadPostedDiscounting();
+    } finally {
+      this._whileLoading = false;
+    }
   }
+
+  /** It isn't in the cache yet: who asks for it by name loads it again. */
+  _whileLoading = false;
 
   async getPosting() {
     await this.loadPostedDiscounting();
@@ -2657,9 +2666,9 @@ export abstract class Invoice extends Transactional {
    *   before it: a return cancelled after it still stood when it posted
    *   (verifier v2, G). So a stored return reads as it posted, whatever
    *   came later.
-   * - A stored one that posted nothing (all of it a discount) has no time to
-   *   go by. It comes after those that have one, and with others like it by
-   *   name. Each after the other, they would load each other without an end.
+   * - A stored one without ledger rows has no time to go by. While it loads,
+   *   it comes after those that have one, and with others like it by name.
+   *   Each after the other, they would load each other without an end.
    */
   async returnsBefore(original: Invoice): Promise<Invoice[]> {
     if (this._asPosted) return this._asPosted;
@@ -2692,7 +2701,7 @@ export abstract class Invoice extends Transactional {
       if (mine === undefined)
         return (
           !r.cancelled &&
-          (!this.keepsStoredAmounts ||
+          (!this._whileLoading ||
             posted.has(r.name) ||
             r.name.localeCompare(this.name!, undefined, { numeric: true }) < 0)
         );
@@ -3999,8 +4008,9 @@ export abstract class Invoice extends Transactional {
     }
 
     const earlier = before ?? (await original.getSubmittedReturns(this));
+    // Once it is loaded, the sale's returns as they stand now, as ever.
     const asPosted: AsPosted =
-      before && this.keepsStoredAmounts ? [...before, this] : undefined;
+      before && this._whileLoading ? [...before, this] : undefined;
     // An invoice submitted before minor-unit rounding (Spike 02), or a return
     // of it, can hold amounts a new document cannot. What is left is taken to
     // its last fraction then too, so that nothing stays open (issue 133).
