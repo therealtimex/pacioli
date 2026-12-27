@@ -104,6 +104,7 @@ const RULES = [
 for (const entry of [
   'agent-tools/controls/duplicates.ts',
   'agent-tools/controls/journal.ts',
+  'agent-tools/controls/morningWords.ts',
   'agent-tools/controls/prices.ts',
   'agent-tools/tools/controls.ts',
 ]) {
