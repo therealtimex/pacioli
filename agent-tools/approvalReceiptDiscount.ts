@@ -346,10 +346,7 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
       kind: 'return',
       ...(vat ? { vat: true as const } : {}),
       ...(carried.isZero() ? {} : { carried: moneyToString(carried.abs()) }),
-      // Issue 379: VAT adds to the cost and a discount takes off it, else.
-      ...(!carried.isZero() && carried.isNegative() === vat
-        ? { carriedByNote: true as const }
-        : {}),
+      ...(carried.isNegative() ? { carriedOff: true as const } : {}),
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       rows,
     },

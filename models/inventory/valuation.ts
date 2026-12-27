@@ -37,6 +37,7 @@ import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { fiscalYearStartOn } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -2811,13 +2812,40 @@ export async function documentLineValues(
         });
     }
     const noted = lines.findIndex((_, i) => out[i].lots?.some((l) => l.noted));
-    await assertWorthKept(doc, others, date, v.decimals, changes, async () =>
+    await assertWorthKept(doc, others, date, v.decimals, changes, async (its) =>
       noted < 0 || !out[noted].lot
-        ? null
+        ? laterWay(its, changes)
         : await notedWayOut(fyo, out[noted].lot!, date)
     );
   }
   return out;
+
+  /**
+   * Issue 404: goods left at the average cost after this return's day, which it
+   * would change. Dated on the last day they moved, or later, it changes only
+   * what is there then. Null when too few are left by then.
+   */
+  async function laterWay(
+    outflows: StoredEntry[],
+    changes: WorthChange[]
+  ): Promise<string | null> {
+    if (doc.schemaName !== ModelNameEnum.PurchaseReceipt || !doc.isReturn)
+      return null;
+    if (v.method === ValuationMethod.FIFO || !outflows.length) return null;
+    const its = (e: { item: string; batch: string }) =>
+      outflows.some((x) => x.item === e.item && x.batch === e.batch);
+    const all = [...others, ...changes].filter(its);
+    const left = new Map<string, number>();
+    for (const e of all)
+      left.set(e.location, (left.get(e.location) ?? 0) + e.quantity);
+    if ([...left.values()].some((n) => n < -SHORT)) return null;
+    const last = others
+      .filter(its)
+      .reduce((a, e) => (e.date > a ? e.date : a), date);
+    return last > date
+      ? await dateAgain(fyo, date, last, outflows[0].item)
+      : null;
+  }
 
   /** Issue 404: why the return can't post, and the way on. */
   async function noRestError(
@@ -2836,7 +2864,7 @@ export async function documentLineValues(
       rest.why === 'elsewhere'
         ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
         : rest.why === 'later'
-        ? `${item} moved again after that day. Date this return ${rest.date} or later.`
+        ? await dateAgain(fyo, date, rest.date, item)
         : rest.why === 'before'
         ? `No ${item} was left at ${location} when the goods that are there now came in, on ${rest.date}, so none of them came with that receipt. Return them against the receipt that they came with, or from the warehouse where that receipt's goods are.`
         : `The goods that are gone went to ${
@@ -3176,6 +3204,18 @@ async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
     out.set(k, (out.get(k) ?? 0) - Number(r.quantity));
   }
   return out;
+}
+
+/** A goods return can't be on its day: the way on. */
+async function dateAgain(fyo: Fyo, from: string, date: string, item: string) {
+  const isNextYear =
+    (await fiscalYearStartOn(fyo, from)) !==
+    (await fiscalYearStartOn(fyo, date));
+  return `${item} moved again after that day. Date this return ${date} or later: a draft keeps its date, so discard it and draft the return again.${
+    isNextYear
+      ? ' That is in another financial year, and the goods left before it: ask your accountant first.'
+      : ''
+  }`;
 }
 
 /**

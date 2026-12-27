@@ -356,10 +356,11 @@ for (const { kind, line } of KINDS)
       ['note', 4],
       ['customer', 1],
     ];
-    for (const [cameIn, moves, back, carried, byNote] of [
-      [12, usual, 3, '22500.00', undefined],
+    // VAT goes onto the cost, a discount comes off it; `other` turns it round.
+    for (const [cameIn, moves, back, carried, isTurned] of [
+      [12, usual, 3, '22500.00', false],
       [8, other, 1, '10000.00', true],
-    ] as [number, Move[], number, string, true | undefined][]) {
+    ] as [number, Move[], number, string, boolean][]) {
       const { go, draftBack } = await story(g, cameIn, line);
       for (const move of moves) await go(move);
       const doc = await draftBack(back);
@@ -367,9 +368,10 @@ for (const { kind, line } of KINDS)
         const target = { schemaName: 'PurchaseReceipt', name: doc.name };
         const shown = await withReceiptDiscount(g.fyo, target);
         const { posted, ...rest } = shown.receiptDiscount as Any;
-        return [posted, rest.vat, rest.carried, rest.carriedByNote];
+        return [posted, rest.vat, rest.carried, rest.carriedOff];
       };
-      const says = [vat.vat, carried, byNote];
+      const isOff = isTurned === (kind === 'household');
+      const says = [vat.vat, carried, isOff || undefined];
       t.deepEqual(await read(), [false, ...says], 'before it posts');
       await doc.submit();
       t.deepEqual(await read(), [true, ...says], 'and after');

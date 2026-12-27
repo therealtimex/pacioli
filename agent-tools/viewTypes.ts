@@ -115,11 +115,8 @@ export interface ReceiptDiscount {
    * amount. It is for units that no return took back.
    */
   carried?: string;
-  /**
-   * Issue 379: `carried` goes the other way, VAT off the cost or discount onto
-   * it: a debit note had counted it on the units that go back.
-   */
-  carriedByNote?: true;
+  /** Issue 379: `carried` comes off that cost; without it, it goes onto it. */
+  carriedOff?: true;
   /**
    * Issue 337: a debit note for another line of the bill than the one whose
    * goods Pacioli sent back, or a goods return after such a note: what the
