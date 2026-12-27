@@ -72,6 +72,13 @@ export function documentTotal(
     return rows.reduce((s, r) => s + (units(r.debit) ?? ZERO), ZERO);
   }
   if (schemaName === 'StockMovement') return units(content.amount);
+  // Issue 403: the VAT of a declaration, or what a later slip paid of it.
+  if (isCustoms(schemaName)) {
+    const rows = rowsOf(content.goods ?? (content.slip && [content.slip]));
+    return rows.length
+      ? rows.reduce((sum, r) => sum + (units(r.vat) ?? ZERO), ZERO)
+      : null;
+  }
   const back = sentBack(schemaName, content, received);
   return back ? -(back.credit ?? back.debits) : units(content.grandTotal);
 }
@@ -152,9 +159,13 @@ export function partiesOf(content: Record<string, unknown>): string[] {
     .filter((p): p is string => p !== null);
 }
 
+const isCustoms = (schemaName: string) =>
+  ['CustomsDeclaration', 'CustomsBooking', 'CustomsSlip'].includes(schemaName);
+
 function singleKind(schemaName: string, action: string): OverviewKind {
   if (action === 'cancel') return 'cancel';
   if (schemaName === 'Budget') return 'budget';
+  if (isCustoms(schemaName)) return 'customs';
   if (action === 'confirm') return 'orderConfirm';
   if (schemaName === 'SalesInvoice') return 'invoice';
   if (schemaName === 'PurchaseInvoice') return 'bill';

@@ -1143,7 +1143,10 @@ export async function vietnam(
         notAsked(p, refund - back);
         const amount = filedAmount(x) + back;
         const net = lineOr0(x.last, '40') - v43 + back;
-        if (own.amount !== null) notAsBooks += net - own.amount - freed;
+        // Slips that it has of an earlier period: in the books, and not in what
+        // this return would be here.
+        const later = customs?.later(x.period) ?? ZERO;
+        if (own.amount !== null) notAsBooks += net - own.amount - freed + later;
         prevNet = v43 > ZERO ? -v43 : net;
         const differs = differsIssue(x);
         if (amount === ZERO && !differs.length) return;

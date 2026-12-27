@@ -112,6 +112,7 @@ import_purchase_invoices compare_old_trial_balance
 write_question withdraw_question take_question_message
 report_question_message record_question_reply link_question_draft
 take_new_findings confirm_owner_told set_party_sales_tax_exemption
+draft_customs_declaration draft_customs_booking draft_customs_slip
 `
   .trim()
   .split(/\s+/);

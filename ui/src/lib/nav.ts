@@ -414,6 +414,8 @@ const SALES: Link[] = [
 const PURCHASES: Link[] = [
   { to: '/orders?side=purchase', key: 'nav.orders', side: 'purchase' },
   { to: '/new/purchase-invoice', key: 'draft.purchase.title' },
+  // issue 403: customs declarations, their entries, slips and returns.
+  { to: '/customs', key: 'nav.customs', vietnam: true },
 ];
 const LISTS: Link[] = [
   {
@@ -1103,6 +1105,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
   'purchase-vat': 'purchaseVat.title',
+  customs: 'customs.title',
+  'customs-declaration': 'customs.title',
   'gst-f5-return': 'gstF5.title',
   // issue 120 (task inf0, lic): the owner confirms older invoices' UEN.
   'invoicenow-confirm': 'invoiceNowConfirm.title',
@@ -1323,6 +1327,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'member-business': '48',
   'vat-return': '48',
   'purchase-vat': '72',
+  customs: '72',
+  'customs-declaration': '72',
   'contractor-return': '48',
   'cit-quarters': '48',
   'cit-return': '48',

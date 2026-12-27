@@ -14,7 +14,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
 import { isNamedApprover, session, t, tn } from '../lib/session';
-import { documentTypeName } from '../lib/docTypes';
+import { documentTypeName, isCustomsPaper } from '../lib/docTypes';
 import { amt, today, zone } from '../lib/format';
 import {
   alreadyDecidedOf,
@@ -122,6 +122,8 @@ const props = defineProps<{
    * accounts change), in place of the type and name.
    */
   approveSentence?: string | null;
+  /** Issue 403: on the button, what approving does, where two decide. */
+  approveLabel?: string | null;
   /**
    * Task fa3 (issue 246; lead's amendment A, Product/UX fa3 S2): read the
    * page's live warnings again before every Approve press (the one that
@@ -222,12 +224,18 @@ watch(
     wasRefused.value = false;
   }
 );
+/** Issue 403: by a person too, in words of their own. */
+const customsPapers = computed(
+  () =>
+    props.confirm.kind === 'single' && isCustomsPaper(props.confirm.schemaName)
+);
 /** Approving tries the posting, or the cancel, first; a sign-off has none. */
 const triesPosting = computed(
   () =>
     choice.value === 'approve' &&
     (props.confirm.kind === 'batch' ||
-      !['PurchaseOrder', 'Budget'].includes(props.confirm.schemaName))
+      (!['PurchaseOrder', 'Budget'].includes(props.confirm.schemaName) &&
+        !isCustomsPaper(props.confirm.schemaName)))
 );
 /**
  * Back from the confirmation. After posting's refusal the reason for a
@@ -839,7 +847,9 @@ async function send() {
         data-test="approve-person-only"
         >{{
           t(
-            personOnly
+            personOnly && customsPapers
+              ? 'customsApproval.personOnly'
+              : personOnly
               ? 'budgetApproval.personOnly'
               : rejectedByPerson
               ? cancel
@@ -863,7 +873,10 @@ async function send() {
           :disabled="!canApprove || sending || rechecking"
           @click="ask('approve')"
         >
-          {{ t(cancel ? 'decide.approveCancel' : 'decide.approve') }}
+          {{
+            (!cancel && approveLabel) ||
+            t(cancel ? 'decide.approveCancel' : 'decide.approve')
+          }}
         </Button>
         <Button
           :variant="cancel ? 'outline' : 'destructive'"

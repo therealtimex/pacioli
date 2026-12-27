@@ -45,6 +45,8 @@ const RECORD_TITLES: Record<string, (p: Record<string, string>) => string> = {
   // Task ga6 (issue 163, Product/UX ga6 Q1): a price list by its name, and
   // a customer's loyalty points by the customer, as their headers say.
   'price-list': (p) => p.name,
+  // Issue 403: the entry, bill or approval opened from it goes back to it.
+  'customs-declaration': (p) => t('customs.back', { name: p.name }),
   'customer-loyalty': (p) => t('loyalty.customerTitle', { party: p.party }),
   // Task ga5 (G3 area 4, issue 160): a till session is a place to go back
   // to, named as its page is ("Till session TILL-0001"), so an invoice

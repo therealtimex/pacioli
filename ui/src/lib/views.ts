@@ -7,7 +7,10 @@
  * from the API. The checks below only compare what the API says with itself
  * (a running balance that does not add up is shown as a warning).
  */
-import type { AnswersBeside } from '../../../agent-tools/viewTypes';
+import type {
+  AnswersBeside,
+  ListedImports,
+} from '../../../agent-tools/viewTypes';
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
 import type { FixedAssetAccount } from './lineAccount';
@@ -662,6 +665,8 @@ export interface VatListView {
   leftoverDiscounts?: { note: string; invoices: string[] };
   /** Issue 133: a rate on their lines and no VAT in the books, by name. */
   noVatPosted?: { note: string; invoices: string[] };
+  /** Issue 403: declared imports, which no invoice on the list has. */
+  imports?: ListedImports;
 }
 
 export interface AgentAction {

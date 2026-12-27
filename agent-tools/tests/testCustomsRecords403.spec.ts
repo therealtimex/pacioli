@@ -5,8 +5,13 @@
  * never above the declaration's VAT, and entries that are about it. They post
  * nothing. Synthetic (shared rule 9).
  */
+import {
+  CUSTOMS_BOOKING,
+  CUSTOMS_SLIP,
+} from 'models/regionalModels/vn/customs';
 import test from 'tape';
 import { withReturnReason } from 'tests/helpers';
+import { dateFromISO } from '../money';
 import { company } from './carCompany381';
 import { book, declare, numbered, slip } from './customsPapers403';
 import { Any, closeAll } from './vatCompany287';
@@ -192,10 +197,28 @@ test('403: its booking and its slips', async (t) => {
     await e.load();
   }
   await e.cancel();
-  await refused(t, /an approved one that stands/, () => book(c, e, entry));
+  // Refused when it is asked, and by the record itself.
+  const direct = async (schema: string, values: Any) => {
+    const doc = c.fyo.doc.getNewDoc(schema, values) as Any;
+    await doc.sync();
+    await doc.submit();
+  };
+  await refused(t, /isn't approved, or was cancelled/, () => book(c, e, entry));
+  await refused(t, /an approved one that stands/, () =>
+    direct(CUSTOMS_BOOKING, { declaration: e.name, entry: entry.name })
+  );
   await paid.cancel();
-  await refused(t, /a posted journal entry that stands/, () =>
+  await refused(t, /isn't posted, or was cancelled/, () =>
     slip(c, f, 'B2', '2026-08-12', 0, paid)
+  );
+  await refused(t, /a posted journal entry that stands/, () =>
+    direct(CUSTOMS_SLIP, {
+      slipNo: 'B3',
+      date: dateFromISO('2026-08-12'),
+      declaration: f.name,
+      vat: '0',
+      paidBy: paid.name,
+    })
   );
   t.ok(numbered(3).length === 12);
   await closeAll();

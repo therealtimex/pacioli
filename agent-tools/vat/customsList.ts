@@ -5,32 +5,9 @@
  */
 import type { Fyo } from 'fyo';
 import { formatUnits, parseUnits, ZERO } from '../decimal';
+import type { ListedImports } from '../viewTypes';
 import { billedOf, customsToday } from './customs';
 import type { FiledReturn } from './filedReturns';
-
-export interface ImportRow {
-  declaration: string;
-  declaredOn: string;
-  party: string;
-  /** Null: no VAT at import, so there is no slip. */
-  slip: string | null;
-  /** The day from which it can be deducted. */
-  day: string;
-  /** The return it is on. */
-  period: string | null;
-  net: string;
-  vat: string;
-}
-export interface ListedImports {
-  rows: ImportRow[];
-  net: string;
-  vat: string;
-  /** In the net of the bills on this list, and in `net` or on another return. */
-  onBills: string;
-  /** The list with them: [23] and [24], for a whole filing period. */
-  total: { net: string; vat: string };
-  note: string;
-}
 
 export const LISTED_IMPORTS_NOTE =
   'Imports with a customs declaration count by the VAT slip, on the return in `period`, with the value from the declaration. `onBills` is what the bills in this list have for the same goods, also when their slip is on another return: it is taken off in `total`, so nothing counts twice. Ask for whole filing periods: a slip is listed when the first day of its return is in the dates asked for.';

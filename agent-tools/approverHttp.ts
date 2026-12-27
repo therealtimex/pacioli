@@ -3018,6 +3018,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'vat-return',
   // Issue 287: posted purchases whose VAT is in the wrong place.
   'purchase-vat',
+  // Issue 403: customs declarations, their slips and returns.
+  'customs',
   'pit-return',
   'cit-quarters',
   'cit-return',

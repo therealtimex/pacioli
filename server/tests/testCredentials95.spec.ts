@@ -382,6 +382,8 @@ const VIEWER_ALLOWED = new Set([
     'vat-return',
     // Issue 287: the accountant's list of purchase VAT, read only.
     'purchase-vat',
+    // Issue 403: customs declarations, read only.
+    'customs',
     'pit-return',
     'cit-quarters',
     'cit-return',

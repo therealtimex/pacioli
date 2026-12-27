@@ -802,6 +802,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :overruled="r.overruled"
                     :wont-post="r.wontPost"
                     :budget="r.overview.kind === 'budget'"
+                    :customs="r.overview.kind === 'customs'"
                   />
                   <span
                     v-if="decidedBy(r)"

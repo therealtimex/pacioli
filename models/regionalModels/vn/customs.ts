@@ -21,6 +21,7 @@ import {
   isUnderCode,
 } from 'models/baseModels/Tax/taxSide';
 import { ModelNameEnum } from 'models/types';
+import { PapersOf, PapersRead, papersRead } from './customsPapers';
 
 export const CUSTOMS_DECLARATION = 'CustomsDeclaration';
 export const CUSTOMS_DECLARATION_LINE = 'CustomsDeclarationLine';
@@ -73,12 +74,13 @@ async function standing(
   return rows.filter((r) => r.name !== but);
 }
 
-async function theDeclaration(fyo: Fyo, name: unknown) {
+async function theDeclaration(fyo: Fyo, name: unknown, along: Doc[]) {
   const [d] = (await fyo.db.getAllRaw(CUSTOMS_DECLARATION, {
     fields: ['name', 'declarationNo', 'submitted', 'cancelled'],
     filters: { name: text(name) },
   })) as Record<string, unknown>[];
-  if (!d?.submitted || d.cancelled)
+  const goesAlong = isAmong(along, CUSTOMS_DECLARATION, name);
+  if (!d || d.cancelled || !(d.submitted || goesAlong))
     throw refuse('declaration', 'it has to be an approved one that stands.');
   const rows = (await fyo.db.getAllRaw(CUSTOMS_DECLARATION_LINE, {
     fields: ['vat'],
@@ -113,7 +115,41 @@ async function theEntry(fyo: Fyo, field: string, name: unknown) {
   return on;
 }
 
-export class CustomsDeclaration extends Doc {
+const isAmong = (along: Doc[], schemaName: string, name: unknown) =>
+  along.some((x) => x.schemaName === schemaName && x.name === name);
+
+/**
+ * Each has what is approved with it, read with the record itself. Its rules
+ * for standing, and for being cancelled, change nothing: so they can be asked
+ * before a person decides, with the papers that go before it `along`.
+ */
+export class CustomsPaper extends Doc {
+  papers: PapersRead | null = null;
+  async load() {
+    await super.load();
+    this.papers = await papersRead(
+      this.fyo,
+      this.schemaName as PapersOf,
+      this.getValidDict(false, true)
+    );
+  }
+  async assertCanStand(_along: Doc[] = []): Promise<void> {
+    // Each paper has its own rule, or none.
+  }
+  async assertCanCancel(_along: Doc[] = []): Promise<void> {
+    // The same.
+  }
+  async beforeSubmit() {
+    await super.beforeSubmit();
+    await this.assertCanStand();
+  }
+  async beforeCancel() {
+    await super.beforeCancel();
+    await this.assertCanCancel();
+  }
+}
+
+export class CustomsDeclaration extends CustomsPaper {
   async validate() {
     await super.validate();
     const number = text(this.declarationNo);
@@ -156,8 +192,7 @@ export class CustomsDeclaration extends Doc {
     }
   }
 
-  async beforeSubmit() {
-    await super.beforeSubmit();
+  async assertCanStand() {
     const { fyo } = this;
     const number = text(this.declarationNo);
     const [other] = await standing(
@@ -191,18 +226,14 @@ export class CustomsDeclaration extends Doc {
     }
   }
 
-  async beforeCancel() {
-    await super.beforeCancel();
+  async assertCanCancel(along: Doc[] = []) {
     for (const [schema, what] of [
       [CUSTOMS_SLIP, 'payment slip'],
       [CUSTOMS_BOOKING, 'booking'],
     ]) {
-      const its = await standing(
-        this.fyo,
-        schema,
-        { declaration: text(this.name) },
-        null
-      );
+      const its = (
+        await standing(this.fyo, schema, { declaration: text(this.name) }, null)
+      ).filter((x) => !isAmong(along, schema, x.name));
       if (its.length)
         throw refuse(
           'declaration',
@@ -255,11 +286,10 @@ async function sharesOf(fyo: Fyo, line: string, but: unknown) {
   return sum;
 }
 
-export class CustomsBooking extends Doc {
-  async beforeSubmit() {
-    await super.beforeSubmit();
+export class CustomsBooking extends CustomsPaper {
+  async assertCanStand(along: Doc[] = []) {
     const { fyo } = this;
-    const d = await theDeclaration(fyo, this.declaration);
+    const d = await theDeclaration(fyo, this.declaration, along);
     const [other] = await standing(
       fyo,
       CUSTOMS_BOOKING,
@@ -279,7 +309,7 @@ export class CustomsBooking extends Doc {
   }
 }
 
-export class CustomsSlip extends Doc {
+export class CustomsSlip extends CustomsPaper {
   async validate() {
     await super.validate();
     if (!text(this.slipNo)) throw refuse('slipNo', 'is missing.');
@@ -290,17 +320,21 @@ export class CustomsSlip extends Doc {
     });
   }
 
-  async beforeSubmit() {
-    await super.beforeSubmit();
+  async assertCanStand(along: Doc[] = []) {
     const { fyo } = this;
-    const d = await theDeclaration(fyo, this.declaration);
-    const others = await standing(
-      fyo,
-      CUSTOMS_SLIP,
-      { declaration: text(this.declaration) },
-      this.name,
-      ['slipNo', 'vat']
-    );
+    const d = await theDeclaration(fyo, this.declaration, along);
+    const others: Record<string, unknown>[] = [
+      ...(await standing(
+        fyo,
+        CUSTOMS_SLIP,
+        { declaration: text(this.declaration) },
+        this.name,
+        ['slipNo', 'vat']
+      )),
+      ...along
+        .filter((x) => x.schemaName === CUSTOMS_SLIP)
+        .map((x) => ({ slipNo: x.slipNo, vat: x.vat })),
+    ];
     const number = text(this.slipNo);
     if (others.some((x) => text(x.slipNo) === number))
       throw refuse('slipNo', `${number} is entered for ${d.number} already.`);

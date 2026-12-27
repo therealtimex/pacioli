@@ -23,6 +23,7 @@ import { ModelNameEnum } from 'models/types';
 import { above, least } from '../contractorTaxPaid';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { ledgerDateToISO } from '../money';
+import type { CountedPapers, PaperCheck } from './customsApproved';
 
 const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
 const sum = <T>(xs: T[], of: (x: T) => Units) =>
@@ -100,6 +101,19 @@ export interface FiledImports {
   apart?: Units;
   /** Its return is being made again: only what its first [22] had counts. */
   again?: true;
+  /**
+   * What the owner says its [24a] has of a slip, by the slip's name; 0 is none
+   * of it. It goes before what the figures tell. With every slip of the period
+   * answered, what is left of [24a] is of no slip. An import without a
+   * declaration has only what is left of [24a] after these.
+   */
+  answers?: Map<string, Units>;
+  /**
+   * `answers` are all the slips that it had, by its record. Papers that came
+   * later weren't on it, unless they are just what the ones that are gone since
+   * had: then they were entered again.
+   */
+  known?: true;
 }
 
 /** Less than this between two amounts is rounding: 1,000 đồng. */
@@ -126,7 +140,13 @@ export interface Placed {
    * Of one that is on no return of its own: what others have of it, in [24a]
    * or [38], or by their [22] from the books.
    */
-  had: { in: string; vat: Units; by22?: true }[];
+  had: {
+    in: string;
+    vat: Units;
+    by22?: true;
+    /** The owner said so. */
+    said?: true;
+  }[];
 }
 
 /**
@@ -145,6 +165,10 @@ export function placeSlips(
   let left: { name: string; vat: Units; had: Placed['had'] }[] = [];
   const hadOf = (x: { had: Placed['had'] }) => sum(x.had, (h) => h.vat);
   let beyond = ZERO;
+  /** What of it is missing for imports without a declaration: below zero. */
+  let owed = ZERO;
+  /** What an [24a] has that is of no slip: a [37] takes this back first. */
+  let spare = ZERO;
   const explained = () => beyond <= sum(left, (x) => x.vat);
   /** Asked only because a return has more than is known. */
   let more: { of: Placed; on: string }[] = [];
@@ -198,22 +222,77 @@ export function placeSlips(
       );
     }
     if (f.again) continue;
-    const its = slips.filter(
+    const theirOwn = slips.filter(
       (s) => s.period === f.period && !inBooks.has(s.name)
     );
+    /** Of a slip that no other return has whole, and no more than is left. */
+    const answered = new Map<string, Units>();
+    for (const s of slips) {
+      const said = f.answers?.get(s.name);
+      const of = left.find((x) => x.name === s.name);
+      if (said === undefined || !(of || theirOwn.includes(s))) continue;
+      const vat = least(above(said), s.vat - (of ? hadOf(of) : ZERO));
+      answered.set(s.name, vat);
+      if (of && vat > ZERO) of.had.push({ in: f.period, vat, said: true });
+    }
+    if (f.known) {
+      const later = theirOwn.filter((s) => !answered.has(s.name));
+      const gone = (f.claimed ?? ZERO) - sum([...answered.values()], (x) => x);
+      const again = gone === sum(later, (s) => s.vat);
+      for (const s of later) answered.set(s.name, again ? s.vat : ZERO);
+    }
+    const its = theirOwn.filter((s) => !answered.has(s.name));
     const all = sum(its, (s) => s.vat);
-    const own = (f.claimed ?? ZERO) - f.others;
-    beyond -= f.back ?? ZERO;
+    const said = sum([...answered.values()], (x) => x);
+    const leftOf24a = (f.claimed ?? ZERO) - said;
+    // Just these slips: then the imports without a declaration have nothing.
+    const just = all > ZERO && leftOf24a === all;
+    const rest = leftOf24a - f.others;
+    const own = just
+      ? -f.others
+      : answered.size && !its.length
+      ? least(rest, ZERO)
+      : rest;
+    const ofNone = least(f.back ?? ZERO, spare);
+    spare += (just ? ZERO : rest - own) - ofNone;
+    beyond -= (f.back ?? ZERO) - ofNone;
     settle();
     // More than the ones left out so far explains: it can be of these too.
     const unclear = !explained();
-    const none = !unclear && f.claimed === ZERO;
-    beyond += own + (f.more ?? ZERO);
-    if (!none) beyond -= least(above(own), all);
+    /**
+     * Nothing of its [24a] is left for another slip: answered, or just the VAT
+     * of the imports without a declaration.
+     */
+    const nil =
+      f.claimed !== null && !just && (f.claimed === said || rest === ZERO);
+    const none = !unclear && nil;
+    const free = above(own) - (none ? ZERO : least(above(own), all));
+    const more38 = f.more ?? ZERO;
+    owed = above(owed + above(-own) - above(more38) - free);
+    beyond += least(own, ZERO) + free + more38;
+    for (const s of theirOwn) {
+      const vat = answered.get(s.name);
+      if (vat === undefined) continue;
+      const isAll = vat === s.vat;
+      const had: Placed['had'] =
+        isAll || vat === ZERO ? [] : [{ in: f.period, vat, said: true }];
+      places.set(s.name, {
+        place: isAll ? { on: f.period } : { none: 'left' },
+        had,
+      });
+      if (!isAll) left.push({ ...s, had });
+    }
+    // Those have it, so it is not looked for in any other.
+    beyond += sum(left, (x) =>
+      sum(
+        x.had.filter((h) => h.said && h.in === f.period),
+        (h) => h.vat
+      )
+    );
     const place: Place =
       f.claimed === null
         ? { unsaid: f.period }
-        : !unclear && own === all
+        : !unclear && (just || own === all)
         ? { on: f.period }
         : none
         ? { none: 'left' }
@@ -221,35 +300,39 @@ export function placeSlips(
     for (const s of its) {
       const placed: Placed = { place, had: [] };
       places.set(s.name, placed);
-      if ('asks' in place && own >= all)
+      if ('asks' in place && (just || own >= all))
         more.push({ of: placed, on: f.period });
       if ('none' in place) left.push({ ...s, had: placed.had });
-      if ('asks' in place && f.claimed === ZERO)
-        without.push({ ...s, had: placed.had });
+      if ('asks' in place && nil) without.push({ ...s, had: placed.had });
     }
     settle();
+    // What the owner says that a later return has isn't looked for here.
+    const later = (x: { name: string }) =>
+      sum(filed.slice(filed.indexOf(f) + 1), (g) =>
+        above(g.answers?.get(x.name) ?? ZERO)
+      );
+    const roomOf = (x: { name: string; vat: Units; had: Placed['had'] }) =>
+      above(x.vat - hadOf(x) - later(x));
     let change =
       least(
         above(beyond),
-        sum(left, (x) => x.vat)
+        sum(left, (x) => hadOf(x) + roomOf(x))
       ) - sum(left, hadOf);
     // Just what one of them has, or lacks: that one.
     const one = left.find(
-      (x) => change === (change > ZERO ? x.vat - hadOf(x) : -hadOf(x))
+      (x) => change === (change > ZERO ? roomOf(x) : -hadOf(x))
     );
     const next = change > ZERO ? left : [...left].reverse();
     for (const x of one ? [one] : next) {
       const vat =
-        change > ZERO
-          ? least(change, x.vat - hadOf(x))
-          : -least(-change, hadOf(x));
+        change > ZERO ? least(change, roomOf(x)) : -least(-change, hadOf(x));
       if (vat !== ZERO) x.had.push({ in: f.period, vat });
       change -= vat;
     }
   }
   // A later [37] took back more than is gone since: so much of what still
   // stands, the last one first, is on no return any more.
-  let short = beyond < ZERO ? -beyond : ZERO;
+  let short = above(-beyond - owed);
   for (const s of [...slips].reverse()) {
     const { place } = places.get(s.name) ?? {};
     if (short === ZERO || !place || !('on' in place)) continue;
@@ -272,27 +355,89 @@ export function placeSlips(
 /** The records that stand: approved, and not cancelled. */
 async function standing(fyo: Fyo, schemaName: string, fields: string[]) {
   return (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', ...fields],
+    fields: ['name', 'created', ...fields],
     filters: { submitted: true, cancelled: false },
   })) as Record<string, unknown>[];
 }
 
+type Rows = Record<string, unknown>[];
+/** Pure. What was approved as it is; of all else, whose it is. */
+function countedOf(
+  counted: CountedPapers,
+  read: { stand: Rows; lines: Rows; bookings: Rows; slips: Rows }
+) {
+  const numbers = new Map(
+    read.stand.map((d) => [String(d.name), String(d.declarationNo)])
+  );
+  const unapproved = new Set<string>();
+  const unchecked = new Set<string>();
+  /** Whether it counts; of what can't be checked, or doesn't, whose it is. */
+  const counts = (check: PaperCheck, declaration: unknown) => {
+    const no = numbers.get(String(declaration));
+    if (check !== 'checked' && no !== undefined)
+      (check ? unchecked : unapproved).add(no);
+    return !!check;
+  };
+  const all = read.stand.filter((d) =>
+    counts(
+      counted.check(CUSTOMS_DECLARATION, d, {
+        goods: read.lines.filter((l) => l.parent === d.name),
+      }),
+      d.name
+    )
+  );
+  const of = new Map(all.map((d) => [String(d.name), d]));
+  const its =
+    (schemaName: typeof CUSTOMS_BOOKING | typeof CUSTOMS_SLIP) =>
+    (r: Record<string, unknown>) => {
+      const declaration = of.get(String(r.declaration));
+      return (
+        !!declaration &&
+        counts(counted.check(schemaName, r, { declaration }), r.declaration)
+      );
+    };
+  return {
+    all,
+    bookings: read.bookings.filter(its(CUSTOMS_BOOKING)),
+    slips: read.slips.filter(its(CUSTOMS_SLIP)),
+    unapproved: [...unapproved].sort(),
+    unchecked: [...unchecked].sort(),
+  };
+}
+
+export interface CustomsRecords {
+  /** By day. */
+  declarations: Declaration[];
+  /**
+   * The numbers of declarations that stand, but that no person approved as
+   * they are, or whose booking or slip nobody did: that isn't counted.
+   */
+  unapproved: string[];
+  /** Counted, but approved with a key replaced since: it can't be checked. */
+  unchecked: string[];
+}
+
+export const customsDeclarations = async (fyo: Fyo): Promise<Declaration[]> =>
+  (await customsRecords(fyo)).declarations;
+
 /**
- * All declarations that stand, by day, with their booking and their slips: of
- * these only what an entry that stands has paid.
+ * All declarations that stand and count, with their booking and their slips:
+ * of these only what an entry that stands has paid.
  */
-export async function customsDeclarations(fyo: Fyo): Promise<Declaration[]> {
-  if (!fyo.schemaMap[CUSTOMS_DECLARATION]) return [];
-  const all = await standing(fyo, CUSTOMS_DECLARATION, [
+export async function customsRecords(fyo: Fyo): Promise<CustomsRecords> {
+  const none = { declarations: [], unapproved: [], unchecked: [] };
+  if (!fyo.schemaMap[CUSTOMS_DECLARATION]) return none;
+  const stand = await standing(fyo, CUSTOMS_DECLARATION, [
     'declarationNo',
     'date',
     'party',
   ]);
-  if (!all.length) return [];
-  const [lines, bookings, slips] = await Promise.all([
+  if (!stand.length) return none;
+  const [lines, allBookings, allSlips] = await Promise.all([
     fyo.db.getAllRaw(CUSTOMS_DECLARATION_LINE, {
       fields: [
         'parent',
+        'goods',
         'customsValue',
         'duty',
         'otherTaxes',
@@ -311,9 +456,17 @@ export async function customsDeclarations(fyo: Fyo): Promise<Declaration[]> {
       'date',
       'declaration',
       'vat',
+      'duty',
+      'otherTaxes',
       'paidBy',
     ]),
   ]);
+  // Loaded here: the approvals reach the tools, which import this.
+  const { approvedPapers } = await import('./customsApproved');
+  const { all, bookings, slips, unapproved, unchecked } = countedOf(
+    await approvedPapers(fyo),
+    { stand, lines, bookings: allBookings, slips: allSlips }
+  );
   const paid = new Set(
     slips.length
       ? (
@@ -358,7 +511,7 @@ export async function customsDeclarations(fyo: Fyo): Promise<Declaration[]> {
     slips.filter((s) => paid.has(String(s.paidBy))),
     'declaration'
   );
-  return all
+  const declarations = all
     .map((d): Declaration => {
       const name = String(d.name);
       const date = ledgerDateToISO(d.date) ?? '';
@@ -398,6 +551,7 @@ export async function customsDeclarations(fyo: Fyo): Promise<Declaration[]> {
     .sort(
       (a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number)
     );
+  return { declarations, unapproved, unchecked };
 }
 
 /** An entry's part that is VAT on imports, and its day. */

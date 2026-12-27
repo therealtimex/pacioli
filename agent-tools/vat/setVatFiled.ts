@@ -55,6 +55,8 @@ import {
   pacioliNet,
   SET_VAT_FILED,
   signedPart,
+  SlipAnswer,
+  slipsKnown,
 } from './filedReturns';
 import { returnLines, ReturnRead } from './filedLater';
 import { customsToday } from './customs';
@@ -87,6 +89,21 @@ export const vatFiledInput = s.object({
       })
     )
   ),
+  /**
+   * Of the filed [24a], what each customs slip has: whole đồng, 0 for none,
+   * null for not answered. Left out, a corrected record keeps its answers.
+   */
+  slips: s.optional(
+    s.nullable(
+      s.array(
+        s.object({
+          slip: s.string({ min: 3, max: 200 }),
+          vat: s.nullable(s.string({ min: 1, max: 20 })),
+        }),
+        { max: 500 }
+      )
+    )
+  ),
   /** Pacioli's own [40] and [43], as the page showed them beside. */
   shown: s.optional(s.nullable(s.object({ '40': figure(), '43': figure() }))),
   /** The last day had moved, such as for a public holiday. */
@@ -102,6 +119,7 @@ export interface VatFiledInput {
   record?: number | null;
   filedOn?: string | null;
   figures?: Partial<Record<FiledLine, string | null>> | null;
+  slips?: { slip: string; vat: string | null }[] | null;
   shown?: { '40'?: string | null; '43'?: string | null } | null;
   dueDayMoved?: boolean;
   carriedForwardIn?: string | null;
@@ -271,6 +289,14 @@ async function snapshotOf(
       s.place.none === 'left' &&
       s.rest > ZERO
   );
+  const asked = (customs?.slips ?? [])
+    .filter((s) => s.day <= g.to && 'asks' in s.place && s.period !== g.period)
+    .reduce((n, s) => n + s.rest, ZERO);
+  const its = customs?.slips.filter(
+    ({ place, period }) =>
+      ('on' in place && place.on === g.period) ||
+      ('none' in place && place.none === 'due' && period === g.period)
+  );
   const declared = held
     ? held.declared
     : customs?.declarations
@@ -306,6 +332,10 @@ async function snapshotOf(
       ? {
           importsLeft: left.map((s) => ({ slip: s.paper, vat: money(s.rest) })),
         }
+      : {}),
+    ...(asked > ZERO ? { slipsAsked: money(asked) } : {}),
+    ...(its?.length
+      ? { slips: its.map((s) => ({ slip: s.paper, vat: money(s.vat) })) }
       : {}),
   };
 }
@@ -354,6 +384,79 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
   };
 };
 
+/** A slip that the owner can say of whether this return has it. */
+export interface AskedSlip {
+  slip: string;
+  declaration: string;
+  slipNo: string;
+  day: string;
+  vat: string;
+  /** Of it, what other filed returns have. */
+  elsewhere: string;
+  /** No more than this can be on this return. */
+  atMost: string;
+  /** The owner's answer; null: not answered. */
+  answer: string | null;
+}
+
+/**
+ * The slips up to the period's end, with what other filed returns have of each:
+ * the ones to ask about and the ones answered, or `all`.
+ */
+async function slipsOf(
+  fyo: Fyo,
+  g: Ground,
+  all: boolean
+): Promise<AskedSlip[]> {
+  const { period, to } = g;
+  const others = g.filed.all.filter((f) => f.period !== period);
+  const [now, without] = await Promise.all([
+    customsToday(fyo, g.filed.all),
+    customsToday(fyo, others),
+  ]);
+  const answers = new Map(
+    (g.record?.last.slips ?? []).map((x) => [x.slip, x.vat])
+  );
+  const asks = new Set(
+    (now?.slips ?? [])
+      .filter(
+        ({ place }) => 'asks' in place && place.asks === period && !place.in22
+      )
+      .map((x) => x.paper)
+  );
+  // What a later return has only by its figures gives way to an answer here:
+  // then it is asked about there.
+  const stays = (slip: string, of: string) =>
+    others.some(
+      (f) =>
+        f.period === of &&
+        (f.to < g.from || f.last.slips?.some((x) => x.slip === slip))
+    );
+  return (without?.slips ?? [])
+    .filter((x) => x.day <= to)
+    .map((x) => {
+      const elsewhere =
+        'on' in x.place
+          ? stays(x.paper, x.place.on)
+            ? x.vat
+            : ZERO
+          : x.had
+              .filter((h) => stays(x.paper, h.in))
+              .reduce((n, h) => n + h.vat, ZERO);
+      return {
+        slip: x.paper,
+        declaration: x.declaration.number,
+        slipNo: x.slipNo,
+        day: x.day,
+        vat: money(x.vat),
+        elsewhere: money(elsewhere),
+        atMost: money(above(x.vat - elsewhere)),
+        answer: answers.get(x.paper) ?? null,
+      };
+    })
+    .filter((x) => all || asks.has(x.slip) || x.answer !== null);
+}
+
 /** What the page shows of one period's filing (GET view `vat-filed`). */
 export async function vatFiledPage(
   fyo: Fyo,
@@ -388,6 +491,8 @@ export async function vatFiledPage(
       ? { net: money(d.net), imports: money(d.imports), rest: money(d.rest) }
       : null,
   };
+  const slips = g.record ? await slipsOf(fyo, g, false) : [];
+  if (slips.length) Object.assign(recorded, { slips });
   if (!ended || g.only43 || g.overlaps || g.notAPeriod)
     return { ...page, now: null, ...recorded };
   let snapshot: FiledSnapshot;
@@ -439,6 +544,68 @@ function checkedFigures(
       `figures.${credit}`,
       `[${toPay}] and [${credit}] can't both be above 0: a return has either tax to pay or a credit.`
     );
+  return out;
+}
+
+/** The owner's answers on slips: each within what is left of it, and [24a]. */
+async function checkedSlips(
+  fyo: Fyo,
+  g: Ground,
+  input: VatFiledInput,
+  figures: FiledFigures,
+  follows: FiledRow | null
+): Promise<SlipAnswer[]> {
+  const given = input.slips
+    ? input.slips.map((x) => ({ slip: x.slip, vat: x.vat?.trim() ?? '' }))
+    : // The same return in what they say: nobody answers twice.
+    input.kind === 'corrected' || figures['24a'] === follows?.figures['24a']
+    ? follows?.slips ?? []
+    : [];
+  const answers = given.filter((x) => x.vat);
+  if (!answers.length) return [];
+  const known = new Map(
+    (await slipsOf(fyo, g, true)).map((x) => [x.slip, x] as const)
+  );
+  let all = ZERO;
+  const out: SlipAnswer[] = [];
+  for (const { slip, vat } of answers) {
+    const field = `slips.${slip}`;
+    const its = known.get(slip);
+    // Cancelled since: an answer that is kept says nothing any more.
+    if (!its && !input.slips) continue;
+    if (!its || out.some((x) => x.slip === slip))
+      throw refuse(
+        field,
+        its
+          ? `Slip ${slip} is given twice.`
+          : `Slip ${slip} isn't one that the return for ${g.period} can have.`
+      );
+    if (!/^\d{1,15}$/.test(vat))
+      throw refuse(field, `"${vat}": give it in whole đồng, digits only.`);
+    const x = parseUnits(vat) ?? ZERO;
+    if (x > u(its.atMost))
+      throw refuse(
+        field,
+        `Slip ${its.slipNo} of declaration ${its.declaration} has ${its.atMost} that can be on this return, not ${vat}.`,
+        'VALIDATION_ERROR',
+        { reason: 'SLIP_AT_MOST', atMost: its.atMost }
+      );
+    all += x;
+    out.push({ slip, vat: String(BigInt(vat)) });
+  }
+  const claimed = figures['24a'];
+  if (all > (parseUnits(claimed ?? '0') ?? ZERO)) {
+    // Kept from the record before, whose [24a] was another: asked again.
+    if (!input.slips) return [];
+    throw refuse(
+      'slips',
+      `The slips have ${money(all)} together, and the filed [24a] has ${
+        claimed === undefined ? 'no figure here' : claimed
+      }.`,
+      'VALIDATION_ERROR',
+      { reason: 'SLIPS_ABOVE_24A' }
+    );
+  }
   return out;
 }
 
@@ -559,6 +726,7 @@ export async function setVatFiled(
     let figures: FiledFigures | null = null;
     let snapshot: FiledSnapshot | null = null;
     let kept = '';
+    let slips: SlipAnswer[] = [];
     if (kind === 'undone') await checkFree(fyo, period);
     else {
       if (g.overlaps)
@@ -582,10 +750,15 @@ export async function setVatFiled(
             : {}),
           ...(input.takenOver ? { takenOver: input.takenOver } : {}),
         });
+      // The same [24a] as before has the same slips, whatever came since.
+      const known = follows && slipsKnown(follows);
+      if (snapshot && known && figures['24a'] === follows?.figures['24a'])
+        snapshot = { ...snapshot, slips: known.slips };
       kept =
         kind === 'corrected'
           ? follows?.kept ?? ''
           : JSON.stringify(snapshot ?? (await keptNow(fyo)));
+      slips = await checkedSlips(fyo, g, input, figures, follows);
       if (snapshot) {
         checkAsked(await askedLines(fyo, g, snapshot), figures);
         checkShown(input, { figures, snapshot });
@@ -610,6 +783,7 @@ export async function setVatFiled(
         ...who,
         detail: {
           filed: signedPart({ ...row, digest }),
+          ...(slips.length ? { slips } : {}),
           ...(input.shown ? { shown: input.shown } : {}),
           ...(input.dueDayMoved ? { dueDayMoved: true } : {}),
         },

@@ -61,6 +61,14 @@ export interface FiledSnapshot {
   importsBackAsked?: string;
   /** Slips of declared imports that it named as left out, for [38]; by paper. */
   importsLeft?: { slip: string; vat: string }[];
+  /** The same, of slips that Pacioli couldn't tell the return of. */
+  slipsAsked?: string;
+  /**
+   * The slips of its period, by paper: they were on it, or waited for this
+   * record. Filed with their VAT in [24a], it had them; with just that, no
+   * others, also when more papers for the period come later.
+   */
+  slips?: SlipAnswer[];
   /** The numbers of the declarations that [22] from the books left out. */
   declared?: string[];
   /** And what the filed returns had of it that is taken back, for [37]. */
@@ -92,6 +100,15 @@ export interface FiledRow {
   root: number;
   by: string;
   actionId: string;
+  /**
+   * What the owner says its [24a] has of customs slips, by paper; signed with
+   * the act that saved it. One that isn't here wasn't answered.
+   */
+  slips?: SlipAnswer[];
+}
+export interface SlipAnswer {
+  slip: string;
+  vat: string;
 }
 
 export interface FiledReturn {
@@ -199,6 +216,20 @@ function readRow(r: Raw): FiledRow | null {
 }
 
 /**
+ * The slips that a record knows as on its return: filed with their VAT at
+ * least. What is more is of imports without papers, added by hand.
+ */
+export function slipsKnown({
+  snapshot,
+  figures,
+}: Pick<FiledRow, 'snapshot' | 'figures'>) {
+  const slips = snapshot?.slips ?? [];
+  const all = slips.reduce((n, x) => n + (parseUnits(x.vat) ?? ZERO), ZERO);
+  const claimed = parseUnits(figures['24a'] ?? 0) ?? ZERO;
+  return all > ZERO && claimed >= all ? { slips, just: claimed === all } : null;
+}
+
+/**
  * Which records of one period count, from all of its rows in the order in
  * which they were saved:
  * - a return sent again by the due day replaces the one before;
@@ -295,6 +326,12 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
       return {};
     }
   };
+  const slipsOf = (action: Raw): { slips?: SlipAnswer[] } => {
+    const { slips } = JSON.parse(str(action.detail)) as {
+      slips?: SlipAnswer[];
+    };
+    return slips?.length ? { slips } : {};
+  };
   /** By period, the last act that has its row. */
   const lastAct = new Map<string, number>();
   const checked = rows.map((r): Checked & { act: number } => {
@@ -323,6 +360,7 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
       return null;
     })();
     const row = readRow(r);
+    if (row && action && !why) Object.assign(row, slipsOf(action));
     return { period, row, why: row ? why : 'mismatch', act };
   });
   // An act of the owner that no row has: it stood before the next one's.
@@ -452,10 +490,15 @@ export interface FiledDifference {
 
 /** A filed return beside Pacioli's own of that day; null: they agree. */
 export function filedDifference(row: FiledRow): FiledDifference | null {
+  const x = filedBeside(row);
+  return x && x.net !== ZERO ? x : null;
+}
+
+/** The same, also where [24a] and all else differ by as much, against. */
+export function filedBeside(row: FiledRow): FiledDifference | null {
   const own = pacioliNet(row);
   if (own === null) return null;
   const net = filedNet(row) - own;
-  if (net === ZERO) return null;
   // Pacioli's own has the declared ones, once their slips are on it.
   const own24a = parseUnits(row.snapshot?.lines['24a'] ?? 0) ?? ZERO;
   const imports = own24a - lineOr0(row, '24a');

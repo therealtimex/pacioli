@@ -118,9 +118,7 @@ async function inOrder(
     if (e === 'one') await save(0);
     else if (e === 'two') await save(1);
     else if (e === 'import') {
-      // Another import of the first period, paid and entered late. With papers
-      // Pacioli asks first which of the two the filed return had.
-      if (kind === 'declared') continue;
+      // Another import of the first period, paid and entered late.
       await importOf(c, kind, (imports += 1), days[0]);
       credit += 10;
       inBooks += 10;

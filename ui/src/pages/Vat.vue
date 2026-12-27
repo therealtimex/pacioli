@@ -47,6 +47,7 @@ import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 import VatCutInvoices from '../components/VatCutInvoices.vue';
+import VatListImports from '../components/VatListImports.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -93,7 +94,7 @@ const countWords = computed(() =>
 const block = computed(() =>
   reportState(
     { data: vat.data.value, error: vat.error.value },
-    !!vat.data.value && !vat.data.value.rows.length
+    !!vat.data.value && !vat.data.value.rows.length && !vat.data.value.imports
   )
 );
 /** A number is a percentage; "none" (no VAT template) in words (task vp1). */
@@ -353,6 +354,10 @@ watch([kind, period], () => void vat.load());
             ><span data-test="vat-count">{{ countWords }}</span></template
           >
         </Pager>
+        <VatListImports
+          v-if="vat.data.value.imports"
+          :imports="vat.data.value.imports"
+        />
       </div>
     </StateBlock>
   </main>

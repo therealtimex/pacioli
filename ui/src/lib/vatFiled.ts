@@ -43,6 +43,20 @@ export interface FiledRecord {
   first?: { record: number; filedOn: string; figures: FiledFigures };
 }
 
+/** A payment slip of a customs declaration, for the owner's answer. */
+export interface FiledSlip {
+  slip: string;
+  declaration: string;
+  slipNo: string;
+  day: string;
+  vat: string;
+  /** Of it, what other filed returns have. */
+  elsewhere: string;
+  atMost: string;
+  /** What this return's [24a] had of it; null: not answered. */
+  answer: string | null;
+}
+
 /** GET /api/view/vat-filed. */
 export interface VatFiledPage {
   period: string;
@@ -65,6 +79,8 @@ export interface VatFiledPage {
   /** As it was when the record was saved. */
   then: FiledBeside | null;
   difference: { net: string; imports: string; rest: string } | null;
+  /** Those that the figures don't tell, and those answered. */
+  slips?: FiledSlip[];
 }
 
 /** The body of POST /api/approvals/settings `vatFiled`. */
@@ -75,6 +91,7 @@ export interface VatFiledBody {
   filedOn?: string;
   figures?: FiledFigures;
   shown?: { '40': string; '43': string };
+  slips?: { slip: string; vat: string | null }[];
   dueDayMoved?: boolean;
 }
 

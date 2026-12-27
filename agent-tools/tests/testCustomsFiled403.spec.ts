@@ -7,7 +7,8 @@
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { company, MONTHLY } from './carCompany381';
-import { again, book, declare, slip } from './customsPapers403';
+import { again, book, declare, numbered, slip } from './customsPapers403';
+import { paperOf } from '../vat/customsRecords';
 import { Any, closeAll } from './vatCompany287';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { Company, customs, file } from './vatFiled403';
@@ -23,7 +24,10 @@ const read = async (c: Company, period: string) => {
     says: ret.issues
       .filter(
         (i: Any) =>
-          String(i.code).startsWith('IMPORT_') || i.code === 'LEDGER_DIFFERS'
+          (String(i.code).startsWith('IMPORT_') &&
+            // Said on every return that has such VAT.
+            i.code !== 'IMPORT_DEDUCTED_IN_FULL') ||
+          i.code === 'LEDGER_DIFFERS'
       )
       .map((i: Any) => [i.code, i.period, Number(i.amount) / 1e6]) as Any[],
   };
@@ -289,10 +293,8 @@ test('403: taken back in [37], then entered again', async (t) => {
     for (const one of [paid, entry]) await one.cancel();
     t.deepEqual(
       (await read(c, '2026-09')).says[0],
-      other
-        ? ['IMPORT_VAT_WHICH_RETURN', '2026-08', 20]
-        : ['IMPORT_VAT_IN_22', undefined, 0],
-      'before'
+      ['IMPORT_VAT_IN_22', undefined, 0],
+      'too much, and of which import is known'
     );
     const carried = Math.max(had - 50, 0);
     saved(
@@ -500,6 +502,201 @@ test('403: both kinds of import in one [24a]', async (t) => {
   await imported(c, 1, '2026-08-05', 33);
   saved(t, await file(c, '2026-08', { '40': 7, '43': 0, '24a': 43 }));
   t.deepEqual((await read(c, '2026-09')).says, [], 'both were on it');
+  await closeAll();
+  t.end();
+});
+
+test('403: filed as shown, with one import that has no papers', async (t) => {
+  const c = await company(MONTHLY);
+  await c.sell(50, '2026-07-20');
+  await imported(c, 1, '2026-07-05', 23);
+  const [entry, paid] = [
+    await c.entry('2026-07-15', [
+      ['1331', 20],
+      ['33312', -20],
+    ]),
+    await c.entry('2026-07-15', [
+      ['33312', 20],
+      ['1121', -20],
+    ]),
+  ];
+  saved(t, await file(c, '2026-07', { '40': 27, '43': 0, '24a': 23 }));
+  const says = async (period: string) =>
+    ((await c.read(period)).ret.issues as Any[])
+      .filter((x) => String(x.code).startsWith('IMPORT_'))
+      .map((x) => [x.code, Number(x.amount) / 1e6]);
+  const left = await says('2026-08');
+  t.deepEqual(left, [['IMPORT_VAT_IN_22', 20]], 'the other one, no question');
+  // Its papers come after August's [38] had it.
+  await c.sell(50, '2026-08-20');
+  saved(t, await file(c, '2026-08', { '38': 20, '40': 30, '43': 0, '24a': 0 }));
+  t.deepEqual(await says('2026-09'), [], 'nothing is left');
+  const d = await declare(c, 2, '2026-07-15', [{ value: 200, vat: 20 }]);
+  await book(c, d, entry);
+  await slip(c, d, 'S2', '2026-07-15', 20, paid);
+  t.deepEqual(await says('2026-09'), [], 'nor asked, nor back in [37]');
+  await closeAll();
+  t.end();
+});
+
+test('403: more than its slips was filed: that is of imports without papers', async (t) => {
+  // 23 with papers; 20 and 7 without. The accountant adds some by hand.
+  for (const [by, left] of [
+    [27, 0],
+    [20, 7],
+    [7, 20],
+  ]) {
+    const c = await company(MONTHLY);
+    await c.sell(90, '2026-07-20');
+    await imported(c, 1, '2026-07-05', 23);
+    await customs(c, '2026-07-16', 7);
+    const entry = await c.entry('2026-07-15', [
+      ['1331', 20],
+      ['33312', -20],
+    ]);
+    const paid = await c.entry('2026-07-15', [
+      ['33312', 20],
+      ['1121', -20],
+    ]);
+    const figures = { '40': 67 - by, '43': 0, '24a': 23 + by };
+    saved(t, await file(c, '2026-07', figures));
+    const says = async () =>
+      ((await c.read('2026-08')).ret.issues as Any[])
+        .filter((x) => String(x.code).startsWith('IMPORT_'))
+        .map((x) => Number(x.amount) / 1e6);
+    t.deepEqual(await says(), left ? [left] : [], `${by} by hand`);
+    const d = await declare(c, 2, '2026-07-15', [{ value: 200, vat: 20 }]);
+    await book(c, d, entry);
+    await slip(c, d, 'S2', '2026-07-15', 20, paid);
+    t.deepEqual(await says(), left ? [left] : [], 'the same with its papers');
+    await closeAll();
+  }
+  t.end();
+});
+
+test('403: a return filed again with the same [24a] has the same slips', async (t) => {
+  for (const kind of ['supplementary', 'resent']) {
+    pinClock('2026-08-20T03:00:00Z');
+    const c = await company(MONTHLY);
+    await c.sell(50, '2026-07-20');
+    await imported(c, 1, '2026-07-05', 10);
+    saved(t, await file(c, '2026-07', { '40': 40, '43': 0, '24a': 10 }));
+    if (kind === 'supplementary') pinClock(CLOCK);
+    await imported(c, 2, '2026-07-06', 5);
+    await c.buy([[20, 1, '6422']], '2026-07-21');
+    const again = { '40': 38, '43': 0, '24a': 10 };
+    const filedOn = kind === 'resent' ? '2026-08-20' : '2026-09-25';
+    saved(t, await file(c, '2026-07', again, { kind, record: 1, filedOn }));
+    t.deepEqual(
+      (await read(c, '2026-08')).says,
+      [['IMPORT_VAT_LEFT_OUT', '2026-07', 5]],
+      `${kind}: the one that came since is named, and nothing is asked`
+    );
+    await closeAll();
+  }
+  pinClock(CLOCK);
+  t.end();
+});
+
+/** What the return of a period names for [37] or [38], in all. */
+const namedIn = async (c: Company, period: string) => {
+  const { ret } = await c.read(period);
+  return ret.issues
+    .filter((i: Any) => /^(IMPORT_VAT_LEFT_OUT|FILED_LATER)$/.test(i.code))
+    .flatMap((i: Any) =>
+      i.periods
+        ? i.periods.map((x: Any) => [
+            x.period,
+            Number(x.favour) / 1e6,
+            Number(x.against) / 1e6,
+          ])
+        : [[i.code, Number(i.amount) / 1e6]]
+    );
+};
+
+test('403: a [38] filed while Pacioli asked is of the slip it asked about', async (t) => {
+  // [24a] of July fits neither slip nor both: which one it had is asked.
+  // August has the other one in [38], and is made again; then the owner says.
+  for (const again of [false, true]) {
+    pinClock('2026-10-25T03:00:00Z');
+    const c = await company(MONTHLY);
+    await c.sell(50, '2026-07-20');
+    await c.sell(50, '2026-08-20');
+    await imported(c, 1, '2026-07-05', 6);
+    await imported(c, 2, '2026-07-06', 6);
+    const july = { '40': 44, '43': 0, '24a': 6 };
+    saved(t, await file(c, '2026-07', july));
+    t.deepEqual(
+      (await read(c, '2026-08')).says.map((x) => x[0]),
+      ['IMPORT_VAT_WHICH_RETURN'],
+      'it is asked'
+    );
+    const august = { '40': 44, '43': 0, '24a': 0, '38': 6 };
+    saved(t, await file(c, '2026-08', august));
+    if (again) {
+      await c.buy([[70, 1, '6422']], '2026-08-21');
+      const more = { kind: 'supplementary', record: 2, filedOn: '2026-10-25' };
+      saved(t, await file(c, '2026-08', { ...august, '40': 37 }, more));
+    }
+    const slips = [1, 2].map((n) => ({
+      slip: paperOf(numbered(n), `S${n}`),
+      vat: n === 1 ? '6000000' : '0',
+    }));
+    const answer = { kind: 'corrected', record: 1, slips };
+    saved(t, await file(c, '2026-07', july, answer));
+    t.deepEqual(
+      await namedIn(c, '2026-09'),
+      [],
+      `August has the other one${again ? ', also made again' : ''}`
+    );
+    await closeAll();
+  }
+  pinClock(CLOCK);
+  t.end();
+});
+
+test('403: [43] just as Pacioli has it, with an [24a] that is not', async (t) => {
+  // [24a] was typed as 0, and [43] is as if it had the import: 33 too much
+  // credit, the same on the second return. Only its late bill is new.
+  pinClock('2026-08-12T03:00:00Z');
+  const c = await company(MONTHLY);
+  await c.buy([[1000, 1, '6422']], '2026-07-02');
+  await imported(c, 1, '2026-07-10', 33);
+  const first = { '40': 0, '43': 133, '24a': 0 };
+  saved(t, await file(c, '2026-07', first, { filedOn: '2026-08-12' }));
+  pinClock('2026-09-12T03:00:00Z');
+  await c.buy([[70, 1, '6422']], '2026-07-20');
+  const again = { '40': 0, '43': 140, '24a': 0 };
+  const more = { kind: 'supplementary', record: 1, filedOn: '2026-09-12' };
+  saved(t, await file(c, '2026-07', again, more));
+  t.deepEqual(await namedIn(c, '2026-08'), [
+    ['IMPORT_VAT_LEFT_OUT', 33],
+    ['2026-07', 7, 0],
+  ]);
+  await closeAll();
+  pinClock(CLOCK);
+  t.end();
+});
+
+test('403: the return asks whether all of the VAT can be deducted', async (t) => {
+  const c = await company(MONTHLY);
+  await c.sell(50, '2026-10-20');
+  await imported(c, 1, '2026-10-05', 33);
+  await customs(c, '2026-10-06', 10);
+  const full = async (period: string) =>
+    ((await c.read(period)).ret.issues as Any[])
+      .filter((x) => x.code === 'IMPORT_DEDUCTED_IN_FULL')
+      .map((x) => x.message);
+  pinClock('2026-11-10T03:00:00Z');
+  const [message, ...more] = await full('2026-10');
+  t.match(message, /^All 33000000\.00 of VAT paid at customs counts as deduct/);
+  t.match(message, /passenger car over 1\.6 billion.*take it off \[25\]/);
+  t.equal(more.length, 0, 'once, and not of the import without papers');
+  t.deepEqual(await full('2026-11'), [], 'not where there is none');
+  pinClock('2026-11-20T03:00:00Z');
+  saved(t, await file(c, '2026-10', { '40': 17, '43': 0, '24a': 33 }));
+  t.deepEqual(await full('2026-10'), [], 'nor once it is filed');
+  pinClock(CLOCK);
   await closeAll();
   t.end();
 });

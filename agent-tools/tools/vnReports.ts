@@ -31,7 +31,8 @@ import { NO_VAT_POSTED_NOTE, noVatPosted } from '../noVatPosted';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
-import { listedImports, ListedImports } from '../vat/customsList';
+import { listedImports } from '../vat/customsList';
+import type { ListedImports } from '../viewTypes';
 import { filedReturns } from '../vat/filedReturns';
 import { vatMethodNotSaved } from '../vatMethod';
 

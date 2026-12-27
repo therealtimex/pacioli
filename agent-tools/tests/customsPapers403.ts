@@ -8,18 +8,41 @@ import {
   CUSTOMS_DECLARATION,
   CUSTOMS_SLIP,
 } from 'models/regionalModels/vn/customs';
+import type { PapersOf } from 'models/regionalModels/vn/customsPapers';
+import { decideApproval, requestApproval } from '../approvals';
 import { dateFromISO, dateToISO } from '../money';
-import { Any } from './vatCompany287';
+import { Any, TOKEN } from './vatCompany287';
 import type { Company } from './vatFiled403';
 
 const dong = (v: number) => String(Math.round(v * 1e6));
 /** A declaration's number: 12 digits. */
 export const numbered = (n: number) => String(107_000_000_000 + n);
 
-const submit = async (c: Company, schema: string, values: Any) => {
+const KEY = 'customs-403';
+/** Entered, and approved by a person: so they stand. */
+const submit = async (c: Company, schema: PapersOf, values: Any) => {
   const doc = c.fyo.doc.getNewDoc(schema, values) as Any;
   await doc.sync();
-  await doc.submit();
+  const { record } = await requestApproval(c.fyo, {
+    schemaName: schema,
+    name: doc.name,
+    action: 'confirm',
+    agentId: 'agent',
+    reason: 'test',
+    key: `${KEY}-${schema}-${String(doc.name)}`,
+  });
+  await decideApproval(
+    c.fyo,
+    record.id,
+    {
+      decision: 'approve',
+      approverId: 'Chủ',
+      approverKind: 'human',
+      reason: 'test',
+    },
+    TOKEN
+  );
+  await doc.load();
   return doc;
 };
 

@@ -12,6 +12,8 @@ import {
   FILED_NONE,
   FILED_ONLY_43,
   FILED_OVERLAPS,
+  FILED_SLIPS,
+  FILED_SLIPS_SAID,
   FILED_TWICE,
   FILED_UNREAD,
   FILED_WRONG,
@@ -362,6 +364,92 @@ test('issue 403 ui: where nothing can be recorded', async (t) => {
     const { root } = await show(FILED_TWICE, { lang });
     await click(root, 'vat-filed-view');
     t.notOk(/vatFiled\.|\{\w+\}/.test(flat(root)), `${lang}: every word there`);
+  }
+  t.end();
+});
+
+test('issue 403 ui: which customs slips the filed [24a] had', async (t) => {
+  const { root, reloads } = await show(FILED_SLIPS);
+  const answers = (r: TestNode) =>
+    all(r, 'vat-filed-slip-answer').map((n) => flat(n));
+  const amount = (k: number, value: string) =>
+    fire(all(root, 'vat-filed-slip-amount')[k], 'onInput', {
+      target: { value },
+    });
+  const save = () => submit(root, 'vat-filed-slips');
+  const errors = () =>
+    all(root, 'vat-filed-slip').map((n) =>
+      all(n, 'vat-filed-slip-amount')[0]?.props['aria-invalid'] === 'true'
+        ? 'wrong'
+        : ''
+    );
+  t.deepEqual(answers(root), ['Needs an answer', 'Needs an answer']);
+  t.match(flat(root), /Slip VND0001301 · Declaration 107000000002/);
+  t.equal(all(root, 'vat-filed-slip-elsewhere').length, 1);
+
+  await click(root, 'vat-filed-slips-open');
+  t.deepEqual(
+    all(root, 'vat-filed-slip-amount').map((n) => n.props.value ?? ''),
+    ['', ''],
+    'no amount is filled in'
+  );
+  t.equal(all(root, 'vat-filed-slip-link').length, 0, 'nothing leads away');
+  await save();
+  t.deepEqual([sent.length, ...errors()], [0, '', ''], 'nothing to save');
+  t.match(flat(root), /nothing to save yet.*leave empty what you don’t know/);
+  await amount(1, '33.000.001');
+  await save();
+  t.deepEqual([sent.length, ...errors()], [0, '', 'wrong'], 'above its rest');
+  t.match(flat(root), /No more than 33[.,]000[.,]000.* of this slip/);
+  t.match(
+    flat(all(root, 'vat-filed-slips-sums')[0]),
+    /so far ?Correct the amount first.*these slips ?Correct the amount first/,
+    'no sum with a wrong amount'
+  );
+  await amount(0, '17.000.000');
+  await amount(1, '16.000.001');
+  await save();
+  t.deepEqual([sent.length, ...errors()], [0, '', 'wrong'], 'above [24a]');
+  await amount(1, '');
+  t.match(
+    flat(all(root, 'vat-filed-slips-sums')[0]),
+    /33[.,]000[.,]000.*17[.,]000[.,]000.*16[.,]000[.,]000.*without an answer ?1/
+  );
+  await save();
+  t.deepEqual(sent[0].vatFiled, {
+    period: '2026-08',
+    kind: 'corrected',
+    record: 1,
+    filedOn: '2026-09-18',
+    figures: FILED.record!.figures,
+    shown: { '40': '50000000', '43': '0' },
+    slips: [
+      { slip: '107000000001/VND0001234', vat: '17000000' },
+      { slip: '107000000002/VND0001301', vat: null },
+    ],
+  });
+  t.equal(reloads(), 1);
+  t.match(flat(all(root, 'vat-filed-status')[0]), /Saved/);
+
+  const said = (await show(FILED_SLIPS_SAID)).root;
+  t.match(answers(said)[0], /17[.,]000[.,]000.* of it was in \[24a\]/);
+  t.equal(answers(said)[1], 'It was not in [24a].');
+  t.equal(all(said, 'vat-filed-slips-ask').length, 0, 'nothing is open');
+  t.match(flat(all(said, 'vat-filed-slips-open')[0]), /Change the answers/);
+  const reader = (await show(FILED_SLIPS, { owner: false })).root;
+  t.deepEqual(
+    [answers(reader).length, all(reader, 'vat-filed-slips-open').length],
+    [2, 0],
+    'only the owner answers'
+  );
+  t.equal(all((await show(FILED)).root, 'vat-filed-slips').length, 0);
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const other = (await show(FILED_SLIPS, { lang })).root;
+    await click(other, 'vat-filed-slips-open');
+    t.notOk(
+      /vatFiled\.|\{\w+\}/.test(flat(other)),
+      `${lang}: every word there`
+    );
   }
   t.end();
 });

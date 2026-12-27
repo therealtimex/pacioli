@@ -10550,8 +10550,16 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
   );
   t.deepEqual(
     [...NAMED_TYPES],
-    [...postable, quote, ...orders, 'Budget'],
-    'every one of them, the quote and the orders have a name; and a budget (issue 233 round 2: its approvals)'
+    [
+      ...postable,
+      quote,
+      ...orders,
+      'Budget',
+      'CustomsDeclaration',
+      'CustomsBooking',
+      'CustomsSlip',
+    ],
+    'every one of them, the quote and the orders have a name; and a budget (issue 233 round 2: its approvals), and customs papers (issue 403)'
   );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).flatMap((lang) =>
@@ -16277,7 +16285,9 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
               now: 'Cr $125.00',
             })
           ) &&
-          !plain(differs).includes(translate(lang, 'signedPosting.sameContent')),
+          !plain(differs).includes(
+            translate(lang, 'signedPosting.sameContent')
+          ),
         `${lang}: posts differently: the account, approved and now, stale, ask again`
       );
       const old = await renderSigned(approval({ posting: null }));

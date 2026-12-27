@@ -136,3 +136,20 @@ test('403: the calendar has declared imports as the return does', async (t) => {
   }
   t.end();
 });
+
+test('403: it ties after a later return had a slip that was left out', async (t) => {
+  const c = await company(MONTHLY);
+  for (const m of ['08', '09', '10']) await c.sell(50, `2026-${m}-20`);
+  await imported(c, 1, '2026-08-05', 10);
+  const none = { '43': 0, '24a': 0 };
+  t.equal((await file(c, '2026-08', { ...none, '40': 50 })).status, 200);
+  let r = await read(c, '2026-10-05');
+  t.deepEqual([r.ties, r.left], [true, 10], 'left out: on 1331 only');
+  const with38 = { ...none, '38': 10, '40': 40 };
+  t.equal((await file(c, '2026-09', with38)).status, 200);
+  r = await read(c, '2026-11-05');
+  t.deepEqual(r.of, { '2026-08': 50, '2026-09': 40, '2026-10': 50 });
+  t.deepEqual([r.ties, r.left], [true, 0], 'in [38] of September');
+  await closeAll();
+  t.end();
+});
