@@ -11,11 +11,16 @@ import { fiscalYearOf } from 'models/fiscalYear';
 import { returnsOfMixedSales } from 'models/inventory/customerReturns';
 import type { GonePart } from 'models/inventory/goneGoods';
 import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
+import {
+  asRightLine,
+  namedThoughRight,
+} from 'models/inventory/entriesThoughRight';
 import { valuationMethodOf } from 'models/inventory/valuation';
 import { ValuationMethod } from 'models/inventory/types';
 import { keptVat } from 'models/inventory/keptVat';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { leftByDocuments } from 'models/inventory/openAfterBills';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { asLine } from 'models/inventory/openAfterReturns';
 import { raisedByReturn } from 'models/inventory/raisedByReturn';
 import {
@@ -32,8 +37,11 @@ import {
 import type {
   Corrected,
   Correction,
+  Entry,
   Offer,
 } from 'models/inventory/wrongAmountsCorrected';
+import { entriesFor, sharesOf } from 'models/inventory/wrongAmountsShares';
+import type { Shares } from 'models/inventory/wrongAmountsShares';
 import { ModelNameEnum } from 'models/types';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 import type { Money } from 'pesa';
@@ -832,22 +840,81 @@ export interface WrongAmountOptions {
   named?: string[];
 }
 
+/** Whether it names one of `found`, another document too, and has no shares. */
+const isForMore = (e: Entry, found: WrongAmounts[], shares: Shares) =>
+  new Set(e.documents).size > 1 &&
+  !shares.has(e.name) &&
+  found.some(
+    (f) =>
+      f.open.length > 0 &&
+      [...f.receipts, ...f.documents].some((d) => e.documents.includes(d))
+  );
+
 /** What is wrong in the financial year of `toDate`, up to that day, or null. */
 export async function wrongAmountList(
   fyo: Fyo,
   toDate: string,
   options: WrongAmountOptions = {}
 ): Promise<WrongAmountList | null> {
+  if (!isVietnamCompany(fyo)) return null;
   let found = await wrongAmounts(fyo, toDate, options.gone);
-  if (!found.length) return null;
-  const yearStart = await costYearStart(fyo, toDate);
+  let entries = await entriesOnOpenGoods(fyo, '9999-12-31');
+  if (!found.length && !entries.length) return null;
   // Issue 369: one entry of its own puts these right, 3389 included. Month end
   // names it; a return only says that it couldn't check them.
   const raised =
     options.named ?? (await raisedByReturn(fyo, toDate)).map((x) => x.receipt);
+  // Issue 366: an entry can name a receipt that is right without it.
+  const though = await namedThoughRight(
+    fyo,
+    toDate,
+    entries,
+    new Set([
+      ...raised,
+      ...found
+        .filter((f) => f.cant || f.open.length || f.byDocuments.length)
+        .flatMap((f) => f.receipts),
+    ])
+  );
+  const forRight = new Map<WrongAmounts, string[]>();
+  const added = new Set<WrongAmounts>();
+  for (const x of though) {
+    const names = x.entries.map((e) => e.name);
+    const its = found.filter((f) =>
+      x.receipts.some((r) => f.receipts.includes(r))
+    );
+    if (!its.length) {
+      const line = asRightLine(x);
+      added.add(line);
+      forRight.set(line, names);
+      continue;
+    }
+    // Its cost or stock is wrong, and 3389 only by the entry.
+    const [f] = its;
+    if (its.length > 1 || !x.receipts.every((r) => f.receipts.includes(r)))
+      continue;
+    f.byDocuments = [...f.byDocuments, ...x.receipts];
+    forRight.set(f, [...(forRight.get(f) ?? []), ...names]);
+  }
+  found.push(...added);
+  if (!found.length) return null;
+  const yearStart = await costYearStart(fyo, toDate);
   const year = yearWords(yearStart);
-  let entries = await entriesOnOpenGoods(fyo, '9999-12-31');
-  let withAll = correctedAll(fyo, found, entries);
+  let today: WrongAmounts[] | null = null;
+  const readToday = async () =>
+    (today ??= await wrongAmounts(fyo, undefined, options.gone));
+  const shares = sharesOf(fyo, found, entries);
+  // One of an entry's receipts can have come after this period.
+  if (entries.some((e) => isForMore(e, found, shares)))
+    for (const [name, its] of sharesOf(fyo, await readToday(), entries))
+      if (!shares.has(name)) shares.set(name, its);
+  const countedFor = (line: WrongAmounts, of: Entry[]) => {
+    const names = forRight.get(line);
+    return entriesFor(line, of, shares).filter(
+      (e) => !names || !e.documents.length || names.includes(e.name)
+    );
+  };
+  let withAll = correctedAll(fyo, found, entries, countedFor);
   // The others of these are in Month end's list of goods returns.
   found = found.filter((f) => {
     const { possible, again, kin } = withAll.get(f)!;
@@ -874,12 +941,16 @@ export async function wrongAmountList(
     const receipts = split.flatMap((f) => f.receipts);
     const also = split.flatMap((f) => withAll.get(f)!.elsewhere);
     entries = await withCostEntries(fyo, entries, receipts, also);
-    withAll = correctedAll(fyo, found, entries);
+    withAll = correctedAll(fyo, found, entries, countedFor);
   }
   const withThese = correctedAll(
     fyo,
     found,
-    entries.filter((e) => e.date <= toDate)
+    entries.filter((e) => e.date <= toDate),
+    countedFor
+  );
+  found = found.filter(
+    (f) => !added.has(f) || (withThese.get(f)!.off && withAll.get(f)!.off)
   );
   const open = found.some((f) => f.cant === 'price')
     ? (await receivedNotBilled(fyo, toDate)).receipts
@@ -894,7 +965,6 @@ export async function wrongAmountList(
   let isOpen = false;
   let isCostUnknown = false;
   // Stock that is wrong here can be right by now: it isn't corrected twice.
-  let today: WrongAmounts[] | null = null;
   /** Goods can have come in since, and then go out and in themselves. */
   const unitsNow = (s: WrongAmounts['stock'][number]) =>
     today
@@ -904,8 +974,8 @@ export async function wrongAmountList(
           x.item === s.item && x.location === s.location && x.batch === s.batch
       )?.units ?? s.units;
   const itsToday = async (f: WrongAmounts) => {
-    today ??= await wrongAmounts(fyo, undefined, options.gone);
-    return today.filter((x) => x.receipts.some((r) => f.receipts.includes(r)));
+    const all = await readToday();
+    return all.filter((x) => x.receipts.some((r) => f.receipts.includes(r)));
   };
   const isRightToday = async (f: WrongAmounts) =>
     !(await itsToday(f)).some((x) => x.cant || x.stock.length);
@@ -924,7 +994,11 @@ export async function wrongAmountList(
         .filter((x) => !all.some((l) => l.receipts.includes(x.receipt)))
         .flatMap((x) => (x.withGoods ? [asLine(x)] : []));
       documentsToday = more;
-      leftToday = correctedAll(fyo, [...all, ...more], entries);
+      const its = [...all, ...more];
+      const then = sharesOf(fyo, its, entries);
+      leftToday = correctedAll(fyo, its, entries, (line, of) =>
+        entriesFor(line, of, then)
+      );
     }
     const more = documentsToday.filter((x) =>
       x.receipts.some((r) => f.receipts.includes(r))
@@ -1286,17 +1360,15 @@ export async function wrongAmountList(
       before.length > 0 &&
       (isSplit ||
         before.some((c) => cost.some((x) => x.account === c.account)));
+    const ofBefore = isTogether ? inTime.total : costNow(fyo, before, []);
     const earlier =
       state !== 'open' ||
-      !before.length ||
+      !ofBefore.length ||
       !(isAsked || f.stock.length || isSplit)
         ? []
         : [
             fillReturnWords(isTogether ? TOGETHER : EARLIER_COST, {
-              accounts: accountsOff(
-                fyo,
-                isTogether ? inTime.total : costNow(fyo, before, [])
-              ),
+              accounts: accountsOff(fyo, ofBefore),
             }),
           ];
     const accounts = [

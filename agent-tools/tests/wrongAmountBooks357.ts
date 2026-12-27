@@ -9,20 +9,20 @@ export const [Y26, Y27] = ['2026-12-31', '2027-12-31'];
 /**
  * 10 at 100,000 and VAT in the cost, billed on 14 December; `back` sent back.
  * `sold` on 632, `used` on 6422, before the bill. `inside`: another's company.
+ * `isCheaper`: at 1,000,000 less 10% on the bill, so 3389 is off the other way.
  */
 export async function books(
   method: Any,
   sold = 0,
   used = 0,
   inside?: Any,
-  back = 4
+  back = 4,
+  isCheaper = false
 ) {
+  const rate = isCheaper ? 1000000 : 100000;
   const g = inside ?? ((await goods(method, 'household')) as Any);
   const a = (await g.item()) as string;
-  const r = await g.receive(
-    [{ item: a, quantity: 10, rate: 100000 }],
-    '2026-12-01'
-  );
+  const r = await g.receive([{ item: a, quantity: 10, rate }], '2026-12-01');
   // At average cost the debit note that is to come puts all right, so Month end
   // says nothing yet (issue 364). It can't follow goods that were moved.
   if (method === 'MovingAverage')
@@ -33,9 +33,10 @@ export async function books(
       await g.post(
         'StockMovement',
         { movementType: 'MaterialTransfer', date: day('2026-12-02') },
-        [{ item: a, fromLocation, toLocation, quantity: 1, rate: 100000 }]
+        [{ item: a, fromLocation, toLocation, quantity: 1, rate }]
       );
-  await g.billOf(r, '2026-12-14', { [a]: {} });
+  const terms = isCheaper ? { itemDiscountPercent: 10 } : {};
+  await g.billOf(r, '2026-12-14', { [a]: terms });
   if (sold) await g.ship(a, '2026-12-05', sold);
   if (used) await g.issue(a, '2026-12-05', used);
   if (back) await g.sendBack(r, a, '2026-12-06', back);
