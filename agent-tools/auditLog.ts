@@ -35,6 +35,8 @@ export type ConfigAuditKind =
   | 'BudgetDiscarded'
   | 'PartyGstChanged'
   | 'Party1099Changed'
+  // Issue 407: a US customer's sales tax exemption.
+  | 'PartySalesTaxExemptionChanged'
   // #111 P4: a Vietnamese party's foreign contractor tax defaults.
   | 'PartyFctChanged'
   // #111 (task vn11): the owner's mark of a related party.

@@ -9,6 +9,7 @@ import test from 'tape';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { changedRows } from '../src/lib/rejectedBefore';
+import { exemptionChange } from '../src/lib/reports';
 import { session } from '../src/lib/session';
 import {
   documentView,
@@ -24,6 +25,11 @@ const NONE = {
   en: 'no certificate recorded',
   vi: 'chưa ghi giấy chứng nhận',
   pl: 'brak zapisanego zaświadczenia',
+} as Record<Lang, string>;
+const YES = {
+  en: 'Yes, no certificate recorded',
+  vi: 'Có, chưa ghi giấy chứng nhận',
+  pl: 'Tak, brak zapisanego zaświadczenia',
 } as Record<Lang, string>;
 const sale = (extra: Record<string, unknown>) =>
   ({
@@ -116,6 +122,22 @@ test('a request it moved away from: its own, and the one now', (t) => {
   t.end();
 });
 
+test('the customer’s history: what the mark was and is', (t) => {
+  const change = (before: object | null, after: object | null) =>
+    exemptionChange({ before, after } as never);
+  const no = { exempt: false, certificate: null };
+  t.deepEqual(change(no, { exempt: true, certificate: PAPER }), {
+    was: null,
+    now: { certificate: PAPER },
+  });
+  t.deepEqual(change({ exempt: true, certificate: null }, no), {
+    was: { certificate: null },
+    now: null,
+  });
+  t.equal(change({ email: null }, { email: 'a@example.com' }), null, 'another');
+  t.end();
+});
+
 test('the note says what it was and is, in en, vi and pl', async (t) => {
   const was = session.lang;
   const EX1 = { certificate: 'EX-1' };
@@ -157,6 +179,25 @@ test('the note says what it was and is, in en, vi and pl', async (t) => {
         ['EX-1'],
       ],
       `${lang}: since a rejection`
+    );
+    t.equal(
+      changedRows(
+        { exemption: { was: null, now: BARE } } as never,
+        words as never
+      )[0].now[0],
+      YES[lang],
+      `${lang}: exempt without a certificate, beside a no, says yes`
+    );
+    const asked = await html('DocumentContent.vue', {
+      snapshot: sale({ customerTaxExempt: true }),
+      currency: 'USD',
+      askedExemption: { signed: BARE, now: null },
+    });
+    t.ok(
+      asked.includes(
+        `${translate(lang, 'field.taxExemptAsked')}: ${YES[lang]}`
+      ),
+      `${lang}: and in an outdated request`
     );
   }
   session.lang = was;

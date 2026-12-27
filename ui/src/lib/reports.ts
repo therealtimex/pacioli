@@ -6,6 +6,7 @@
  */
 import { isOneColumn, plColumns } from './statements';
 import type { ComparedFirstYear, NoComparison } from './statements';
+import type { Exemption } from './view';
 import type {
   LedgerQuery,
   Period,
@@ -967,7 +968,8 @@ export interface Contact {
 
 export interface ContactsView {
   company: Contact & { companyName: string };
-  party?: Contact & { party: string; role: string };
+  /** Issue 407: `taxExemption` of a US company's customer; null: not exempt. */
+  party?: Contact & { party: string; role: string; taxExemption?: Exemption };
 }
 
 export interface Lead {
@@ -1050,6 +1052,19 @@ export function contactChange(
     if (b !== a) out.push({ field, before: b, after: a });
   }
   return out;
+}
+
+/** Issue 407: a change of a US customer's sales tax exemption, else null. */
+export function exemptionChange(
+  c: AuditChange
+): { was: Exemption; now: Exemption } | null {
+  const of = (side: AuditChange['before']): Exemption =>
+    side?.exempt
+      ? { certificate: side.certificate ? String(side.certificate) : null }
+      : null;
+  return c.after && 'exempt' in c.after
+    ? { was: of(c.before), now: of(c.after) }
+    : null;
 }
 
 export interface TieProblem {

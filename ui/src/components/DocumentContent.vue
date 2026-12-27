@@ -193,7 +193,11 @@ function fieldValue(key: string, value: string) {
   }
   // #52: an export's type in words; its shipping bill, or none yet.
   if (key.startsWith('field.taxExempt'))
-    return exemptionWords(JSON.parse(value) as Exemption, t);
+    return exemptionWords(
+      JSON.parse(value) as Exemption,
+      t,
+      key !== 'field.taxExempt'
+    );
   if (key === 'field.gstExport') {
     const k = gstExportKey(value);
     return k ? t(k) : value;
@@ -304,10 +308,13 @@ const isFigure = (key: string) =>
           'sm:col-span-2':
             key === 'field.remark' ||
             key === 'field.returnReason' ||
-            key === 'field.foreignRest',
+            key === 'field.foreignRest' ||
+            key.startsWith('field.taxExempt'),
           'flex-wrap': isFigure(key) || isInvoiceDate(key),
           // A sentence: under its label on a phone (Product/UX, issue 295).
-          'flex-col sm:flex-row': key === 'field.foreignRest',
+          // So is what a certificate says, below a long label (issue 407).
+          'flex-col sm:flex-row':
+            key === 'field.foreignRest' || key.startsWith('field.taxExempt'),
         }"
         data-test="doc-field"
         :data-field="key"

@@ -19,11 +19,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   contactChange,
+  exemptionChange,
   LEAD_STATUSES,
   type AuditChange,
   type ContactsView,
   type Lead,
 } from '../lib/reports';
+import { exemptionWords } from '../lib/view';
 import { t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -270,6 +272,28 @@ const leadsState = computed(() => {
                     <template v-else>—</template>
                   </dd>
                 </div>
+                <!-- Issue 407: a US customer, as the agent marked it. -->
+                <div
+                  v-if="
+                    c!.key === 'party' &&
+                    contacts.data.value.contacts.party?.taxExemption !==
+                      undefined
+                  "
+                  class="flex flex-col sm:flex-row sm:gap-2"
+                  data-test="contact-tax-exempt"
+                >
+                  <dt class="text-text-muted flex-shrink-0">
+                    {{ t('field.taxExempt') }}:
+                  </dt>
+                  <dd class="min-w-0 break-words">
+                    {{
+                      exemptionWords(
+                        contacts.data.value.contacts.party.taxExemption,
+                        t
+                      )
+                    }}
+                  </dd>
+                </div>
               </dl>
               <!-- r20 (#16): a customer's loyalty points. -->
               <router-link
@@ -319,6 +343,14 @@ const leadsState = computed(() => {
                       <span class="font-semibold"
                         >{{ t(`contacts.${ch.field}`) }}:</span
                       >{{ ' ' }}{{ ch.before || '—' }} → {{ ch.after || '—' }}
+                    </li>
+                    <!-- Issue 407. -->
+                    <li v-if="exemptionChange(h)" data-test="exemption-change">
+                      <span class="font-semibold"
+                        >{{ t('field.taxExempt') }}:</span
+                      >{{ ' '
+                      }}{{ exemptionWords(exemptionChange(h)!.was, t, true) }} →
+                      {{ exemptionWords(exemptionChange(h)!.now, t, true) }}
                     </li>
                   </ul>
                   <span v-if="h.note" class="block text-text-muted">{{

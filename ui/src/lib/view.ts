@@ -619,9 +619,19 @@ export interface StaleExemption {
   now: Exemption;
 }
 type T = (key: string, params?: Record<string, string>) => string;
-/** What the certificate says, "no certificate recorded", or "No". */
-export const exemptionWords = (e: Exemption | undefined, t: T) =>
-  e ? e.certificate || t('taxExempt.noCertificate') : t('taxExempt.no');
+/**
+ * What the certificate says, "no certificate recorded", or "No"; beside what
+ * it was, "Yes, no certificate recorded".
+ */
+export const exemptionWords = (
+  e: Exemption | undefined,
+  t: T,
+  isBeside = false
+) => {
+  if (!e) return t('taxExempt.no');
+  if (e.certificate) return e.certificate;
+  return t(isBeside ? 'taxExempt.yesBare' : 'taxExempt.noCertificate');
+};
 
 const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   ASKED_BEFORE_NUMBERS: 'staleCause.askedBeforeNumbers',

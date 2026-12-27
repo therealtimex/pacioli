@@ -47,7 +47,14 @@ export const SALES_TAX_CSV_COLUMNS: Record<Table, string[]> = {
     'By jurisdiction',
     'Ties',
   ],
-  exempt: ['State', 'Amount', 'Invoices', 'Certificates'],
+  exempt: [
+    'State',
+    'Amount',
+    'Invoices',
+    'Certificates',
+    'Amount without certificate',
+    'Invoices without certificate',
+  ],
   notTaxed: ['State', 'Amount', 'Invoices'],
 };
 
@@ -125,7 +132,13 @@ function csvOf(r: SalesTaxLiabilityResult, table: Table): string {
           u.state,
           u.amount,
           u.invoices,
-          ...(table === 'exempt' ? [(u.certificates ?? []).join('; ')] : []),
+          ...(table === 'exempt'
+            ? [
+                (u.certificates ?? []).join('; '),
+                u.withoutCertificate?.amount ?? '0.00',
+                u.withoutCertificate?.invoices ?? 0,
+              ]
+            : []),
         ])
       );
     }
@@ -137,7 +150,7 @@ export const getSalesTaxLiabilityTool: ReadTool = {
   name: 'get_sales_tax_liability',
   kind: 'read',
   description:
-    "United States (#30, preview): sales tax for fromDate..toDate (both inclusive, by posting date), from the posted sales invoices and credit notes and the live ledger. `jurisdictions`: per jurisdiction (each tax template row names one: create_tax_template details[].jurisdiction), liability account and rate, the taxable sales and the tax, credit notes apart (taxableReturns, returnsTax, negative) and net (taxable, tax); a combined template (state + county + city) counts a line in each of its jurisdictions; a row with no jurisdiction is reported with jurisdiction null. `accounts`: per sales tax liability account, opening balance, the tax the period's invoices and notes put on it (invoiceTax), other movement (payments to the state, journal entries; listed in `other`), closing (the tax owed), and `ties` (the jurisdictions' tax on it = invoiceTax; `ties` overall). The tax is the ledger's: an account's tax on an invoice is split over its jurisdictions by the template rows, the rounding cent to the largest. `exempt`: untaxed lines on invoices made for a customer holding an exemption (the invoice keeps it as made: a later change of the customer's flag moves no past period), by the state the invoice was posted with, with the certificates; `notTaxed`: other untaxed lines, by state. `issues`: JURISDICTION_MISSING, TAX_NOT_FROM_TEMPLATE, STATE_UNKNOWN, EXEMPT_CUSTOMER_TAXED (an exempt customer charged tax anyway). Pacioli does not look up rates or file returns. US companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" with `table` (default jurisdictions) gives that table in `csv`.",
+    "United States (#30, preview): sales tax for fromDate..toDate (both inclusive, by posting date), from the posted sales invoices and credit notes and the live ledger. `jurisdictions`: per jurisdiction (each tax template row names one: create_tax_template details[].jurisdiction), liability account and rate, the taxable sales and the tax, credit notes apart (taxableReturns, returnsTax, negative) and net (taxable, tax); a combined template (state + county + city) counts a line in each of its jurisdictions; a row with no jurisdiction is reported with jurisdiction null. `accounts`: per sales tax liability account, opening balance, the tax the period's invoices and notes put on it (invoiceTax), other movement (payments to the state, journal entries; listed in `other`), closing (the tax owed), and `ties` (the jurisdictions' tax on it = invoiceTax; `ties` overall). The tax is the ledger's: an account's tax on an invoice is split over its jurisdictions by the template rows, the rounding cent to the largest. `exempt`: untaxed lines on invoices made for a customer holding an exemption (the invoice keeps it as made: a later change of the customer's flag moves no past period), by the state the invoice was posted with, with the certificates and, apart, the sales `withoutCertificate`; `exemptNote` with them says what Pacioli doesn't check: tell the Human. `notTaxed`: other untaxed lines, by state. `notTaxedExemptNow` (only when there are any): of those, the sales to customers who are marked as exempt now, made before the mark (set_party_sales_tax_exemption), with `message`: tell the Human before they file. `issues`: JURISDICTION_MISSING, TAX_NOT_FROM_TEMPLATE, STATE_UNKNOWN, EXEMPT_CUSTOMER_TAXED (an exempt customer charged tax anyway). Pacioli does not look up rates or file returns. US companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" with `table` (default jurisdictions) gives that table in `csv`.",
   input,
   async run(ctx, args: InferShape<typeof input.shape>) {
     await requireUs(ctx.fyo);
@@ -167,6 +180,10 @@ export const getSalesTaxLiabilityTool: ReadTool = {
       rowCount: r[table].length,
       ties: r.ties,
       issues: r.issues,
+      ...(r.notTaxedExemptNow
+        ? { notTaxedExemptNow: r.notTaxedExemptNow }
+        : {}),
+      ...(r.exemptNote ? { exemptNote: r.exemptNote } : {}),
       csv: csvOf(r, table),
     };
   },

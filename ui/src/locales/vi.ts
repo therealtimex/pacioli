@@ -26,6 +26,7 @@ export default language({
     'field.taxExemptNow': 'Khách hàng được miễn thuế bán hàng hiện nay',
     'taxExempt.no': 'Không',
     'taxExempt.noCertificate': 'chưa ghi giấy chứng nhận',
+    'taxExempt.yesBare': 'Có, chưa ghi giấy chứng nhận',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',

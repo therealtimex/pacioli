@@ -27,6 +27,7 @@ export default language({
     'field.taxExemptNow': 'Tax-exempt customer now',
     'taxExempt.no': 'No',
     'taxExempt.noCertificate': 'no certificate recorded',
+    'taxExempt.yesBare': 'Yes, no certificate recorded',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',

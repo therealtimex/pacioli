@@ -118,6 +118,7 @@ import {
   assertTransferWithinInvoice,
 } from '../stockLinkView';
 import { recordSubmitRefusal } from '../lapse';
+import { customerExemption } from '../taxExemption';
 import { assertNotTillDocument } from '../till/tillWall';
 import {
   fixedAssetLinesField,
@@ -1992,6 +1993,12 @@ const updateInput = s.object({
   // Issue 245 (task dw1): sales invoices only (DISCOUNT_SALES_ONLY).
   ...discountInput,
   ...deliveredOnInput,
+  // Issue 407 (United States).
+  takeExemption: s.optional(
+    s.boolean(
+      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. A changed copy makes an approval of the draft out of date."
+    )
+  ),
 });
 
 /** The price rule on each item of a draft. */
@@ -2038,6 +2045,12 @@ export const updateDraftInvoice: WriteTool = {
         'BUSINESS_RULE_VIOLATION'
       );
     }
+
+    if (input.takeExemption && !doc.fieldMap.customerTaxExempt)
+      throw fieldError(
+        'takeExemption',
+        `${schemaName} ${input.name} has no sales tax exemption: that is on a US company's sales invoices. Leave takeExemption out.`
+      );
 
     if (input.propertyUnit !== undefined && !doc.fieldMap.propertyUnit) {
       throw fieldError(
@@ -2242,6 +2255,11 @@ export const updateDraftInvoice: WriteTool = {
     }
 
     await applyContent(fyo, doc, content);
+    if (input.takeExemption) {
+      const its = await customerExemption(fyo, content.party);
+      await doc.set('customerTaxExempt', !!its);
+      await doc.set('exemptionCertificate', its?.certificate ?? null);
+    }
     if (fromOrder)
       for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
         await row.set('orderItem', matched[i]);

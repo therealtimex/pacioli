@@ -34,6 +34,7 @@ export default language({
     'field.taxExemptNow': 'Klient zwolniony z podatku od sprzedaży teraz',
     'taxExempt.no': 'Nie',
     'taxExempt.noCertificate': 'brak zapisanego zaświadczenia',
+    'taxExempt.yesBare': 'Tak, brak zapisanego zaświadczenia',
     'field.documentUuid': 'UUID dokumentu',
     'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
     'invoiceNow.identityMissing': 'Nie zapisano',

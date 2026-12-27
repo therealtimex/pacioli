@@ -29,6 +29,7 @@ import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { refundedAmong } from './refunds';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
+import { taxExemptionField } from './taxExemption';
 import { vatCutField } from './vatCut';
 import { billedAgainField } from './billedAgainNote';
 import { billedTwiceField } from './billedTwice';
@@ -407,6 +408,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     grandTotal: moneyToString(doc.grandTotal),
     // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
     ...(await vatCutField(doc)),
+    // Issue 407: a US sale to a customer exempt from sales tax.
+    ...(await taxExemptionField(doc)),
     // Issue 287: VAT a company can't deduct is in the bill's cost.
     ...(await vatInCostField(doc)),
     // Issue 340: one VAT invoice, a bill for each delivery.
