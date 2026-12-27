@@ -20,6 +20,12 @@ const ask: Note = {
   drafted: '400000.00',
   less: '270000.00',
 };
+const unticked: Note = {
+  ...of,
+  kind: 'unticked',
+  bill: 'PINV-1003',
+  drafted: '400000.00',
+};
 const notice = (
   notes: Note[],
   lang: 'en' | 'vi' = 'en',
@@ -35,7 +41,7 @@ export default defineEntry({
   group: 'Document',
   source: 'FctGoodsNotice.vue',
   about:
-    'On the approval of a drafted payment to a foreign contractor, and in a batch (issue 382): it withholds another tax than one drafted now would, as after the owner’s answer about goods and services; or nobody has answered, and the tax would be lower with a yes. Display only: the person can still approve.',
+    'On the approval of a drafted payment to a foreign contractor, and in a batch (issue 382): it withholds another tax than one drafted now would, as after the owner’s answer about goods and services; nobody has answered, and the tax would be lower with a yes; or the answer is yes, and no line of the bill is ticked as imported goods. Display only: the person can still approve.',
   states: [
     {
       id: 'default',
@@ -61,6 +67,12 @@ export default defineEntry({
         }),
     },
     {
+      id: 'unticked',
+      kind: 'other',
+      label: 'A yes, and nothing ticked on the bill',
+      render: () => notice([unticked]),
+    },
+    {
       id: 'batch',
       kind: 'other',
       label: 'A batch: two payments, each by its entry',
@@ -74,7 +86,7 @@ export default defineEntry({
       id: 'vi',
       kind: 'other',
       label: 'In Vietnamese',
-      render: () => notice([changed, ask], 'vi'),
+      render: () => notice([changed, ask, unticked], 'vi'),
     },
   ],
   notApplicable: {
