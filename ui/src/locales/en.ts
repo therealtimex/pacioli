@@ -12218,6 +12218,8 @@ export default language({
     'noteTotals.takeBackOf': 'Take back the answer: {note}',
     'noteTotals.reason': 'Reason (kept with the answer)',
     'noteTotals.needReason': 'Say why.',
+    'noteTotals.changed':
+      'This has changed in the meantime, so nothing was saved. Here is the list as it is now.',
     'noteTotals.save': 'Save',
     'noteTotals.settingsValue':
       'Notes with a wrong total, and what you answered',

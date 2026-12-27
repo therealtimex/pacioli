@@ -12758,6 +12758,8 @@ export default language({
     'noteTotals.takeBackOf': 'Cofnij odpowiedź: {note}',
     'noteTotals.reason': 'Powód (zapisany z odpowiedzią)',
     'noteTotals.needReason': 'Podaj powód.',
+    'noteTotals.changed':
+      'W międzyczasie coś się tu zmieniło, więc nic nie zapisano. Oto aktualna lista.',
     'noteTotals.save': 'Zapisz',
     'noteTotals.settingsValue': 'Korekty ze złą sumą i Twoje odpowiedzi',
     'noteTotals.answer.seen.SalesInvoice': 'Obejrzane',

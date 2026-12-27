@@ -70,7 +70,13 @@ const tooMuch = (n: number, more: Partial<NoteOnList> = {}) =>
 async function open(
   file: string,
   list: NoteOnList[],
-  { lang = 'en' as Lang, props = {}, credential = 'owner' } = {}
+  {
+    lang = 'en' as Lang,
+    props = {},
+    credential = 'owner',
+    /** The server refuses the answer, and gives this list from then on. */
+    refusedWith = undefined as NoteOnList[] | undefined,
+  } = {}
 ) {
   ses.signIn('synthetic-key', 'Sample Owner', 'approver', null, credential);
   Object.assign(ses.session, {
@@ -85,9 +91,16 @@ async function open(
         token: () => 'synthetic-key',
         handleError: (e: Any) => String(e.message),
         api: {
-          noteTotals: () => Promise.resolve({ notes: list }),
+          noteTotals: () =>
+            Promise.resolve({
+              notes: refusedWith && sent.length ? refusedWith : list,
+            }),
           answerNoteTotals: (_: string, body: Any) => {
             sent.push(body);
+            if (refusedWith)
+              return Promise.reject(
+                new Error('VALIDATION_ERROR: program words')
+              );
             return Promise.resolve({ notes: [] });
           },
         },
@@ -185,6 +198,39 @@ test('413 page: an answer can be taken back', async (t) => {
   await s.type('note-totals-reason', 'wrong one');
   await s.click('note-totals-send');
   t.equal(s.sent[0].answer, 'open', 'it goes back on the list');
+  t.end();
+});
+
+test('413 page: a note settled in another window meanwhile', async (t) => {
+  const answer = { answer: 'kept', by: 'x', reason: 'agreed', on: '' };
+  const send = async (list: NoteOnList[], refusedWith: NoteOnList[]) => {
+    const s = await open(PAGE, list, { refusedWith });
+    await s.click('note-total-corrected');
+    await s.type('note-totals-reason', 'done');
+    await s.click('note-totals-send');
+    return s;
+  };
+  for (const [what, now] of [
+    ['answered', [tooMuch(1, { answer }), note(2)]],
+    ['gone from the list', [note(2)]],
+    ['of another state', [note(1), note(2)]],
+    ['the last one, gone', []],
+  ] as [string, NoteOnList[]][]) {
+    const s = await send([tooMuch(1), note(2)], now);
+    t.ok(
+      s.page.text('note-totals-changed').includes('nothing was saved'),
+      `${what}: said in the page's own words`
+    );
+    t.notOk(s.whole().includes('VALIDATION'), 'not in the program’s');
+    t.equal(
+      s.page.byTest('note-total').length,
+      now.filter((n) => !n.answer).length,
+      'with the list as it is now'
+    );
+  }
+  const s = await send([tooMuch(1)], [tooMuch(1)]);
+  t.notOk(s.page.byTest('note-totals-changed').length, 'nothing has changed');
+  t.ok(s.page.text('note-totals-error').includes('VALIDATION'), 'the error');
   t.end();
 });
 
