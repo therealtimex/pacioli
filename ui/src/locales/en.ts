@@ -5272,7 +5272,10 @@ export default language({
       'This type keeps the chart of accounts, {chart}, underneath: no account is replaced, and posted entries stay where they are.',
     'settings.orgType.whatToday':
       'The change takes effect today.',
-    'settings.orgType.companyOfItsOwn': "A company is a taxpayer of its own, with its own tax code. Begin its books in a new Pacioli company on the day of its registration certificate, with what it takes over as opening balances. If you change the type here on a day inside a month or quarter, Pacioli gives no VAT return for that period.",
+    'settings.orgType.ownBooks.title': "The company needs books of its own",
+    'settings.orgType.ownBooks.what': "From the day on its registration certificate, the company is another taxpayer, with its own tax code. Saving the type here doesn’t create its books and doesn’t split these. Make a new company in Pacioli that begins on that day, with what it takes over as opening balances.",
+    'settings.orgType.ownBooks.vat': "If you change the type here on a day inside a month or quarter, Pacioli gives no VAT return for that period.",
+    'settings.orgType.ownBooks.open': "Open Companies to make it",
     'settings.orgType.householdToday': 'This takes effect today: from today Circular 133’s books and forms stop for this company, and it keeps Circular 152’s household books instead.',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',

@@ -1599,19 +1599,18 @@ test('Settings: a household or a landlord that becomes a company is told to begi
         await openRow(page, 'org-type');
         t.notOk(page.one('org-type-own-books'), 'not before another is chosen');
         await choose(page.root, 'org-type-new', next);
-        const line = page.one('org-type-own-books');
-        t.equal(
-          line ? flat(line) : '',
-          said ? words(lang)['settings.orgType.companyOfItsOwn'] : '',
+        const notice = page.one('org-type-own-books');
+        const m = words(lang);
+        t.deepEqual(
+          ['title', 'what', 'vat', 'open'].map(
+            (k) =>
+              !!notice &&
+              flat(notice).includes(m[`settings.orgType.ownBooks.${k}`])
+          ),
+          [said, said, said, said],
           `${lang}: ${now} to ${next}`
         );
-        t.equal(
-          String(page.one('org-type-new')?.props['aria-describedby'])
-            .split(' ')
-            .includes('org-type-own-books'),
-          said,
-          'the list is described by it'
-        );
+        t.equal(!!page.one('org-type-own-books-open'), said, 'the way there');
       } finally {
         page.unmount();
       }

@@ -5580,7 +5580,10 @@ export default language({
       'Ten rodzaj zachowuje plan kont {chart} pod spodem: żadne konto nie jest zastępowane, a zaksięgowane zapisy zostają bez zmian.',
     'settings.orgType.whatToday':
       'Zmiana obowiązuje od dziś.',
-    'settings.orgType.companyOfItsOwn': "Spółka jest osobnym podatnikiem z własnym numerem podatkowym. Zacznij jej księgi w nowej firmie w Pacioli w dniu zaświadczenia o rejestracji, a to, co przejmuje, wpisz jako salda początkowe. Jeśli zmienisz typ tutaj w dniu wewnątrz miesiąca lub kwartału, Pacioli nie poda deklaracji VAT za ten okres.",
+    'settings.orgType.ownBooks.title': "Spółka potrzebuje własnych ksiąg",
+    'settings.orgType.ownBooks.what': "Od dnia podanego w zaświadczeniu o rejestracji spółka jest innym podatnikiem, z własnym numerem podatkowym. Zapisanie typu tutaj nie tworzy jej ksiąg ani nie dzieli obecnych. Utwórz w Pacioli nową firmę, która zaczyna się tego dnia, a to, co spółka przejmuje, wpisz jako salda początkowe.",
+    'settings.orgType.ownBooks.vat': "Jeśli zmienisz typ tutaj w dniu wewnątrz miesiąca lub kwartału, Pacioli nie poda deklaracji VAT za ten okres.",
+    'settings.orgType.ownBooks.open': "Otwórz Firmy, aby ją utworzyć",
     'settings.orgType.householdToday': 'Zmiana obowiązuje od dziś: księgi i formularze okólnika 133 przestają dotyczyć tej firmy, a zamiast nich prowadzi ona księgi działalności gospodarstwa domowego okólnika 152.',
     'settings.orgType.none': 'nie ustawiono',
     'settings.orgType.new': 'Rodzaj',

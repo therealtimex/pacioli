@@ -5151,7 +5151,10 @@ export default language({
       'Loại hình này giữ hệ thống tài khoản {chart} bên dưới: không tài khoản nào bị thay, các bút toán đã ghi sổ giữ nguyên.',
     'settings.orgType.whatToday':
       'Thay đổi có hiệu lực từ hôm nay.',
-    'settings.orgType.companyOfItsOwn': "Doanh nghiệp là người nộp thuế riêng, có mã số thuế riêng. Hãy mở sổ của doanh nghiệp trong một công ty mới trên Pacioli từ ngày cấp giấy chứng nhận đăng ký doanh nghiệp, và nhập những gì doanh nghiệp nhận lại làm số dư đầu kỳ. Nếu đổi loại hình tại đây vào một ngày giữa tháng hoặc quý, Pacioli không lập tờ khai thuế GTGT cho kỳ đó.",
+    'settings.orgType.ownBooks.title': "Doanh nghiệp cần có sổ riêng",
+    'settings.orgType.ownBooks.what': "Từ ngày ghi trên giấy chứng nhận đăng ký doanh nghiệp, doanh nghiệp là một người nộp thuế khác, có mã số thuế riêng. Việc lưu loại hình tại đây không tạo sổ cho doanh nghiệp và không tách sổ này. Hãy tạo một công ty mới trên Pacioli bắt đầu từ ngày đó, và nhập những gì doanh nghiệp nhận lại làm số dư đầu kỳ.",
+    'settings.orgType.ownBooks.vat': "Nếu đổi loại hình tại đây vào một ngày giữa tháng hoặc quý, Pacioli không lập tờ khai thuế GTGT cho kỳ đó.",
+    'settings.orgType.ownBooks.open': "Mở trang Công ty để tạo",
     'settings.orgType.householdToday': 'Thay đổi này có hiệu lực từ hôm nay: sổ sách và biểu mẫu theo Thông tư 133 không còn áp dụng cho công ty này, thay vào đó công ty ghi sổ hộ kinh doanh theo Thông tư 152.',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',

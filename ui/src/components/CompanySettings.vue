@@ -1359,7 +1359,6 @@ const otDescribedBy = computed(
   () =>
     [
       otChart.value ? 'org-type-chart' : '',
-      otOwnBooks.value ? 'org-type-own-books' : '',
       otBrings.value ? 'org-type-brings' : '',
       otTakesBack.value && otHeld.value ? 'org-type-take-back' : '',
       otSElection.value ? 'org-type-what' : '',
@@ -2038,12 +2037,6 @@ function zoneChange(a: ApproverAction): string {
                 >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
               >
               <HelpText
-                v-if="otOwnBooks"
-                id="org-type-own-books"
-                data-test="org-type-own-books"
-                >{{ t('settings.orgType.companyOfItsOwn') }}</HelpText
-              >
-              <HelpText
                 v-if="otBrings"
                 id="org-type-brings"
                 data-test="org-type-brings"
@@ -2074,6 +2067,23 @@ function zoneChange(a: ApproverAction): string {
             <p v-else-if="otBrings" data-test="org-type-brings">
               <WholeText :text="otBrings" />
             </p>
+            <Notice
+              v-if="otOwnBooks"
+              level="attention"
+              :title="t('settings.orgType.ownBooks.title')"
+              data-test="org-type-own-books"
+            >
+              <p>{{ t('settings.orgType.ownBooks.what') }}</p>
+              <p class="mt-1">{{ t('settings.orgType.ownBooks.vat') }}</p>
+              <template #action>
+                <router-link
+                  :to="{ name: 'companies' }"
+                  class="link"
+                  data-test="org-type-own-books-open"
+                  >{{ t('settings.orgType.ownBooks.open') }}</router-link
+                >
+              </template>
+            </Notice>
             <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
            this fiscal year's start or the next's; the late-election line
            under this year's only. -->
