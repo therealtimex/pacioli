@@ -7334,6 +7334,8 @@ export default language({
       '4 số cuối',
     'asking.form.name':
       'Tên của họ',
+    'asking.form.nameHelp':
+      'Chỉ ghi tên, không ghi “anh”, “chị” ở trước: tin nhắn đã có sẵn lời chào.',
     'asking.form.channel':
       'Kênh',
     'asking.form.language':
