@@ -346,6 +346,25 @@ export const GST_F5_ISSUES: GstF5Return = {
   ],
 };
 
+/** Issue 133: 54 sales from Frappe Books, their base read anew, a discount each. */
+export const GST_F5_MANY: GstF5Return = {
+  ...GST_F5_CLAIMABLE,
+  issues: ['TAXABLE_AMOUNT_READ', 'INVOICE_DISCOUNT_GST'].flatMap((code) =>
+    Array.from({ length: 54 }, (_, k) => ({
+      code,
+      message: `${code} (sample)`,
+      schemaName: 'SalesInvoice',
+      name: `SINV-2026-${String(101 + k).padStart(4, '0')}`,
+      date: `2026-04-${String(1 + (k % 28)).padStart(2, '0')}`,
+      party: k % 2 ? 'Tan Bakery (sample)' : 'Harbour Supplies (sample)',
+      ...(code === 'INVOICE_DISCOUNT_GST'
+        ? { discount: `${10 + k}.00`, afterTax: false }
+        : {}),
+      boxes: [1, 4, 6, 8],
+    }))
+  ),
+};
+
 /**
  * Issue 120 SG9a part 2: a quarter with an ME purchase (Box 9), SRLVG sales
  * (Box 17 yes, its value), and the two customer-accounting issues: one

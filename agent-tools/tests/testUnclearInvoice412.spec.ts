@@ -303,7 +303,7 @@ for (const [country, tool, input] of LISTS)
       [sale.name, back1.name, full.name].sort(),
       'by name, and no other'
     );
-    t.match(String(named[0]?.message), /Earlier versions showed it lower/);
+    t.match(String(named[0]?.message), /showed it lower from v0\.4\.19 on/);
     await c.fyo.close();
     t.end();
   });
@@ -388,6 +388,17 @@ test('issue 412: a return at a lower price, on purpose', async (t) => {
     // 3 x 33.33 and 2 x 10.07 with their tax: not what was kept back, too.
     t.equal(await back(c, again), 141.75, `${what}: the rest`);
   }
+  // One posted here says why the goods came back: the next takes the rest.
+  const sale = await post(c, 'nothing', 'TWO');
+  const mine = await c.postReturn(sale, [1, 0]);
+  const rate = c.fyo.pesa(32);
+  const { name } = mine.items![0];
+  await c.fyo.db.update('SalesInvoiceItem', { name: name!, rate });
+  c.fyo.doc.removeFromCache('SalesInvoice', mine.name!);
+  t.ok(
+    await (await c.draftReturn(sale, null)).completionContext(),
+    'as before'
+  );
   await c.fyo.close();
   t.end();
 });

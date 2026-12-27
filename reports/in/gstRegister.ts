@@ -184,7 +184,7 @@ export interface GstIssue {
     | 'AFTER_TAX_REDUCTION'
     | 'HSN_MISSING'
     | 'SHIPPING_BILL_MISSING'
-    | typeof TAXABLE_AMOUNT_READ;
+    | 'TAXABLE_AMOUNT_READ';
   message: string;
   /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
    * so a page can name them in its own words. */

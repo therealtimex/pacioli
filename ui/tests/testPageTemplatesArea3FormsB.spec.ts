@@ -498,15 +498,22 @@ test('task ga4 B (Product/UX ask 4 S2-1): the GST register’s issues: one item 
     );
     const links = (n: TestNode) =>
       allNodes(n)
-        .filter((x) => x.props['data-test'] === 'gst-issue-invoice')
+        .filter((x) =>
+          ['gst-issue-invoice', 'invoice-name'].includes(
+            String(x.props['data-test'])
+          )
+        )
         .map((x) => flat(x));
     t.deepEqual(links(items[0]), [], 'the company’s problem: no link');
     t.ok(!flat(items[0]).startsWith('–'), 'no dash in front');
     t.deepEqual(
       links(items[1]),
-      ['SINV-1001', ...Array.from({ length: 9 }, (_, i) => `SINV-10${10 + i}`)],
-      'ten invoices, each once, in order'
+      ['SINV-1001', 'SINV-1010', 'SINV-1011', 'SINV-1012', 'SINV-1013'],
+      'the first five of ten invoices, each once, in order'
     );
+    (m.one('invoice-names-toggle')!.props.onClick as () => void)();
+    await settle(2);
+    t.equal(m.byTest('invoice-names-row').length, 10, 'then all ten');
     t.equal(
       flat(items[1]).split(en('gst.issue.PLACE_OF_SUPPLY_UNKNOWN')).length - 1,
       1,

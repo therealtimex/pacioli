@@ -156,6 +156,7 @@ import {
   assertPaidLinesBack,
   wentByMovedLines,
 } from './returnOfMoved';
+import { postedHere } from './unclearInvoice';
 import {
   assertReturnWithinSale,
   overpaidBy,
@@ -2202,18 +2203,19 @@ export abstract class Invoice extends Transactional {
     return 'spread';
   }
 
-  async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
-    if (!this.readsAsStored) return await this.wayItsRowsTell();
+  async storedTaxBaseWay(exactly = false): Promise<TaxBaseState['way']> {
+    if (!this.readsAsStored) return await this.wayItsRowsTell(exactly);
     // With the figures it's read from, should they be changed in memory.
     const key = [
       this.storedStateKey(),
       this.netTotal?.store,
       this.grandTotal?.store,
       ...(this.taxes ?? []).map((t) => t.amount?.store),
+      exactly,
     ].join('|');
     let way = postedWayCache.get(key);
     if (!way) {
-      way = await this.wayItsRowsTell();
+      way = await this.wayItsRowsTell(exactly);
       if (postedWayCache.size >= 5000) postedWayCache.clear();
       postedWayCache.set(key, way);
     }
@@ -2232,7 +2234,7 @@ export abstract class Invoice extends Transactional {
     try {
       return (
         (await this.storedTaxBaseWay()) === 'old' &&
-        (await this.wayItsRowsTell(true)) !== 'old'
+        (await this.storedTaxBaseWay(true)) !== 'old'
       );
     } finally {
       this._taxBase = loaded;
@@ -2297,7 +2299,7 @@ export abstract class Invoice extends Transactional {
     // it does, as it reads every return before it.
     const original = await this.returnedInvoice();
     const its = exactly
-      ? await original?.wayItsRowsTell(true)
+      ? await original?.storedTaxBaseWay(true)
       : await original?.taxBaseWay();
     if (spreadMatch !== oldMatch) {
       const way = spreadMatch ? 'spread' : 'old';
@@ -4013,12 +4015,14 @@ export abstract class Invoice extends Transactional {
           );
         }
       });
-      // What one at a lower price kept back on purpose isn't left to give:
-      // this one gives its own goods' price. A posted one reads as before.
+      // What one from Frappe Books kept back on purpose, at a lower price,
+      // isn't left to give: this one gives its own goods' price. A posted one
+      // reads as before.
       if (
         !this.keepsStoredAmounts &&
         !wentByMoved.size &&
-        ret.tookLowerPrice(original, allocation.takes)
+        ret.tookLowerPrice(original, allocation.takes) &&
+        !(await postedHere(ret))
       )
         return null;
       const changed = await ret.returnTermsDifferences(
@@ -4575,7 +4579,8 @@ export abstract class Invoice extends Transactional {
       item.itemDiscountAmount = by;
       item.itemDiscountPercent = 0;
     }
-    // The field holds whole minor units only: a fraction goes to a line.
+    // The field holds whole minor units only: a fraction goes to a line. Not
+    // twice: `amount` is read-only, so it is worked out again before each pass.
     const whole = this.roundToMinorUnit(rest);
     const fraction = whole.sub(rest);
     if (!fraction.isZero()) {

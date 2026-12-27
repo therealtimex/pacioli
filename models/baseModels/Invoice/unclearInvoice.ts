@@ -93,7 +93,7 @@ async function besideLeftover(
  * none, so a return's reason tells too, though only where it was drafted.
  * Frappe Books has none of these. A wrong yes lets a return by as before.
  */
-async function postedHere(doc: Invoice): Promise<boolean> {
+export async function postedHere(doc: Invoice): Promise<boolean> {
   // A till's document has no approval of its own: its session has.
   if (doc.tillSession || (doc.isReturn && returnReasonOf(doc))) return true;
   const of = { referenceType: doc.schemaName, referenceName: doc.name! };
