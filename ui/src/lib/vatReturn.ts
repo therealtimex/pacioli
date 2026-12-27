@@ -246,7 +246,7 @@ export interface SalesAcrossPeriods {
   message: string;
 }
 
-/** Issue 411: a household's or a landlord's invoices: the first, and how many. */
+/** Issue 411: a household's or a landlord's invoices, all of them. */
 export interface TheirInvoices {
   invoices: string[];
   count: number;

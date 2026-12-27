@@ -50,7 +50,7 @@ export async function taxpayerDays(
 
 /** Invoices of a household or a landlord, and later returns of them. */
 export interface TheirInvoices {
-  /** The first ones; `count` is how many there are. */
+  /** All of them. */
   invoices: string[];
   count: number;
   /** As the list has them; below zero for returns. */
@@ -65,8 +65,6 @@ export interface WithoutTheirs {
   /** Sales with VAT: still in `list`, as the ledger has it on 33311. */
   kept: TheirInvoices | null;
 }
-
-const NAMED = 20;
 
 /**
  * A list of invoices without what a household or a landlord bought or sold,
@@ -116,7 +114,7 @@ export async function withoutTheirs(
     const of = list.rows.filter((r) => names.has(r.invoice));
     return names.size
       ? {
-          invoices: [...names].slice(0, NAMED),
+          invoices: [...names],
           count: names.size,
           net: like(list.total.net, add(of, 'net')),
           vat: like(list.total.vat, add(of, 'vat')),

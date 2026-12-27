@@ -534,6 +534,7 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
   const ret = Object.values(sample).find(
     (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
   ) as Any;
+  const forty = Array.from({ length: 40 }, (_, i) => `SINV-${1001 + i}`);
   for (const lang of LANGS) {
     signedIn({ lang, type: 'household' });
     const { page } = await open('VatReturn.vue', '/vat-return?period=2026-08', {
@@ -555,7 +556,7 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
               vat: '100000',
             },
             sales: {
-              invoices: [1, 2, 3, 4, 5, 6, 7].map((n) => `SINV-100${n}`),
+              invoices: forty,
               count: 40,
               net: '7000000',
               vat: '0',
@@ -590,6 +591,29 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
       'its VAT, not its value'
     );
     t.notOk(said.includes('SINV-1006'), 'five are named, and how many more');
+    const show = (key: string) => wordsOf(lang)[key].replace('{count}', '40');
+    const linksIn = (n: Any) =>
+      allNodes(n).flatMap((x) => (x.props.href ? [String(x.props.href)] : []));
+    const list = () => page.one('vat-return-ownSales-list');
+    const toggle = () => page.one('vat-return-ownSales-toggle')!;
+    t.notOk(list(), 'the list is folded');
+    t.equal(squash(textOf(toggle())), show('vatReturn.acrossShow'));
+    t.equal(String(toggle().props['aria-expanded']), 'false');
+    await page.click('vat-return-ownSales-toggle');
+    t.equal(String(toggle().props['aria-expanded']), 'true');
+    t.equal(squash(textOf(toggle())), show('vatReturn.acrossHide'));
+    t.deepEqual(
+      linksIn(list()!),
+      forty.map((name) => `/doc/SalesInvoice/${name}`),
+      'every one of them is a link'
+    );
+    t.ok(
+      linksIn(page.one('vat-return-percent-days')!).includes(
+        '/doc/PurchaseInvoice/PINV-1004'
+      ),
+      'a bill named in the sentence too'
+    );
+    t.notOk(page.one('vat-return-ownPurchases-toggle'), 'one bill: no list');
     t.notOk(/[{}]/.test(said), 'every value is filled in');
     page.unmount();
   }

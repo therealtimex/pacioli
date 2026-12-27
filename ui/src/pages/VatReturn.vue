@@ -56,6 +56,7 @@ import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import WholeText from '../components/WholeText.vue';
+import LinkedText from '../components/LinkedText.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
@@ -268,12 +269,19 @@ const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
 const directDays = computed(() => ret.value?.directMethodDays ?? []);
 /** Days, and purchases, that a household or a landlord declares itself. */
 const ownDays = computed(() => ret.value?.ownDeclaration?.days ?? []);
+const ownNamed = 5;
+const ownOpen = ref<Record<string, boolean>>({});
 const ownInvoices = computed(() => {
   const o = ret.value?.ownDeclaration;
-  const line = (key: string, of: TheirInvoices | undefined, amount?: string) => {
+  const line = (
+    key: string,
+    schemaName: string,
+    of: TheirInvoices | undefined,
+    amount?: string
+  ) => {
     if (!of) return [];
-    const names = of.invoices.slice(0, 5).join(', ');
-    const more = of.count - Math.min(5, of.invoices.length);
+    const names = of.invoices.slice(0, ownNamed).join(', ');
+    const more = Math.max(0, of.invoices.length - ownNamed);
     return [
       {
         key,
@@ -283,13 +291,19 @@ const ownInvoices = computed(() => {
             : names,
           amount: amt(amount ?? of.net),
         }),
+        documents: of.invoices.map((name) => ({ schemaName, name })),
       },
     ];
   };
   return [
-    ...line('ownPurchases', o?.purchases),
-    ...line('ownSales', o?.sales),
-    ...line('ownSalesWithVat', o?.salesWithVat, o?.salesWithVat?.vat),
+    ...line('ownPurchases', 'PurchaseInvoice', o?.purchases),
+    ...line('ownSales', 'SalesInvoice', o?.sales),
+    ...line(
+      'ownSalesWithVat',
+      'SalesInvoice',
+      o?.salesWithVat,
+      o?.salesWithVat?.vat
+    ),
   ];
 });
 const notByDeduction = computed(() => isNotByDeduction(refused.value));
@@ -445,9 +459,45 @@ watch(period, () => {
           "
         />
       </p>
-      <p v-for="x in ownInvoices" :key="x.key" class="mt-1" data-test="vat-return-own-invoices">
-        <WholeText :text="x.words" />
-      </p>
+      <div
+        v-for="x in ownInvoices"
+        :key="x.key"
+        class="mt-1"
+        data-test="vat-return-own-invoices"
+      >
+        <p :id="`vat-return-${x.key}`">
+          <LinkedText
+            :text="x.words"
+            :documents="x.documents.slice(0, ownNamed)"
+          />
+        </p>
+        <template v-if="x.documents.length > ownNamed">
+          <button
+            type="button"
+            class="link mt-1 block"
+            :aria-expanded="!!ownOpen[x.key]"
+            :aria-describedby="`vat-return-${x.key}`"
+            :data-test="`vat-return-${x.key}-toggle`"
+            @click="ownOpen[x.key] = !ownOpen[x.key]"
+          >
+            {{
+              t(
+                ownOpen[x.key] ? 'vatReturn.acrossHide' : 'vatReturn.acrossShow',
+                { count: String(x.documents.length) }
+              )
+            }}
+          </button>
+          <ul
+            v-if="ownOpen[x.key]"
+            class="mt-1 list-disc space-y-1 pl-5"
+            :data-test="`vat-return-${x.key}-list`"
+          >
+            <li v-for="d in x.documents" :key="d.name">
+              <LinkedText :text="d.name" :documents="[d]" />
+            </li>
+          </ul>
+        </template>
+      </div>
       <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
     </Notice>
     <Notice

@@ -258,8 +258,14 @@ test('a company that becomes a household: its sales from then on are the househo
   const { sales, message } = r.ownDeclaration;
   t.deepEqual(
     [sales.count, sales.invoices.length, Number(sales.net)],
-    [22, 20, 22000000],
-    'the first twenty are named'
+    [22, 22, 22000000],
+    'all of them, for the page'
+  );
+  t.deepEqual([...sales.invoices].sort(), [...theirs].sort());
+  t.equal(
+    theirs.filter((name) => message.includes(name)).length,
+    20,
+    'the message names twenty'
   );
   t.ok(message.includes(' and 2 more ('), message);
 });

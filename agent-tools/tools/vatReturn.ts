@@ -829,16 +829,21 @@ function twoTaxpayers(
 }
 
 /** What isn't the company's: a household or a landlord declares it. */
+/** Named in the message; `invoices` has them all. */
+const NAMED = 20;
+
 function ownDeclaration(
   days: { fromDate: string; toDate: string; organizationType: OwnTaxpayer }[],
   invoices: Record<'purchases' | 'sales' | 'salesWithVat', TheirInvoices | null>
 ) {
   const { purchases, sales, salesWithVat } = invoices;
   if (!days.length && !purchases && !sales && !salesWithVat) return {};
-  const names = (of: TheirInvoices) =>
-    of.count > of.invoices.length
-      ? `${of.invoices.join(', ')} and ${of.count - of.invoices.length} more`
-      : of.invoices.join(', ');
+  const names = ({ invoices }: TheirInvoices) =>
+    invoices.length > NAMED
+      ? `${invoices.slice(0, NAMED).join(', ')} and ${
+          invoices.length - NAMED
+        } more`
+      : invoices.join(', ');
   const said = [
     ...days.map(
       (d) =>
