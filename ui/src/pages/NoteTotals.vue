@@ -82,11 +82,33 @@ const reason = ref('');
 const missing = ref(false);
 const sending = ref(false);
 const error = ref('');
+/** Whether the list has changed under the answer that was just sent. */
+const changed = ref(false);
 function ask(about: NoteOnList[], answer: string) {
   asked.value = { notes: about, answer };
   reason.value = '';
   missing.value = false;
   error.value = '';
+  changed.value = false;
+}
+/**
+ * Another window, or the agent's entry, can have settled a note since the list
+ * was read; the server then saves nothing. The list as it is now, if so.
+ */
+async function listIfChanged(about: NoteOnList[]) {
+  try {
+    const now = (await api.noteTotals(token())).notes;
+    const same = (n: NoteOnList) =>
+      now.some(
+        (its) =>
+          cardId(its) === cardId(n) &&
+          its.state === n.state &&
+          !its.answer === !n.answer
+      );
+    return about.every(same) ? null : now;
+  } catch {
+    return null;
+  }
 }
 async function send() {
   if (!asked.value) return;
@@ -108,6 +130,13 @@ async function send() {
     asked.value = null;
     await focusAfter('#note-totals-counts');
   } catch (err) {
+    const now = asked.value && (await listIfChanged(asked.value.notes));
+    if (now) {
+      list.data.value = now;
+      asked.value = null;
+      changed.value = true;
+      return void (await focusAfter('#note-totals-changed'));
+    }
     error.value = handleError(err);
     await focusAfter('#note-totals-error');
   } finally {
@@ -124,6 +153,14 @@ const books = computed(() => session.company?.currency ?? '');
 <template>
   <main class="space-y-4 p-3 sm:p-6" data-test="note-totals">
     <PageHeader :title="t('noteTotals.title')" :intro="t('noteTotals.intro')" />
+    <Alert
+      v-if="changed"
+      id="note-totals-changed"
+      tone="warn"
+      tabindex="-1"
+      data-test="note-totals-changed"
+      >{{ t('noteTotals.changed') }}</Alert
+    >
     <StateBlock
       :state="
         list.error.value

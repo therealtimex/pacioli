@@ -11862,6 +11862,8 @@ export default language({
     'noteTotals.takeBackOf': 'Rút lại câu trả lời: {note}',
     'noteTotals.reason': 'Lý do (lưu cùng câu trả lời)',
     'noteTotals.needReason': 'Hãy nêu lý do.',
+    'noteTotals.changed':
+      'Nội dung này vừa thay đổi nên chưa lưu gì. Đây là danh sách hiện tại.',
     'noteTotals.save': 'Lưu',
     'noteTotals.settingsValue': 'Chứng từ sai tổng tiền và câu trả lời của bạn',
     'noteTotals.answer.seen.SalesInvoice': 'Đã xem',
