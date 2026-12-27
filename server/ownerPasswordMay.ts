@@ -12,6 +12,7 @@
  */
 import type { Fyo } from 'fyo';
 import type http from 'http';
+import { isCashierShaped } from '../agent-tools/cashierCredential';
 import { currentCompany } from '../agent-tools/companyContext';
 import { AgentToolError, httpStatusFor } from '../agent-tools/errors';
 import {
@@ -19,12 +20,14 @@ import {
   KEY_ITSELF_WORDS,
   OWNER_SIGN_IN_ENDED_WORDS,
 } from '../agent-tools/ownerPassword';
+import { personShapeOf } from '../agent-tools/personCredential';
 import { samePrincipal } from '../agent-tools/selfApproval';
 import { noteSeen } from '../agent-tools/signInsBeside';
 import {
   isOwnerBrowserShaped,
   OwnerBrowser,
   ownerBrowserOf,
+  personBrowserOf,
 } from '../agent-tools/signInUsers';
 import { HttpError, RouteContext } from './http';
 import { ownerName } from './lastRead';
@@ -48,6 +51,8 @@ const AGENT_KEY =
 /** As main's key: main's password opens every company's, another only its own. */
 const ANY_AGENT_KEY = `${AGENT_KEY} Main’s opens every company’s.`;
 const OWN = 'The owner’s own sign-in.';
+const PEOPLE =
+  'Somebody who reads or sells, never decides. It stays after the sign-in.';
 
 export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/approvals/:id/decide': may(DECIDES),
@@ -123,6 +128,11 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
 
   'POST /api/approvals/credentials/:id/revoke': may(LESS),
   'POST /api/till/cashiers/:id/revoke': may(LESS),
+  'POST /api/users': recent(PEOPLE),
+  'POST /api/users/:id/passphrase': recent(PEOPLE),
+  'POST /api/users/:id/confirm': may('It lets nobody in.'),
+  'POST /api/users/:id/end-old-key': may(LESS),
+  'POST /api/users/:id/remove': may(LESS),
 
   'POST /api/agent-token': recent(AGENT_KEY),
   'POST /api/companies/:id/agent-token': recent(ANY_AGENT_KEY),
@@ -163,6 +173,7 @@ export const OWNER_PASSWORD_READS: ReadonlySet<string> = new Set([
   '/api/note-totals',
   '/api/owner-account',
   '/api/till/cashiers',
+  '/api/users',
 ]);
 const VIEWS = /^\/api\/(view|till|device|ui)\//;
 
@@ -190,7 +201,7 @@ export function notePasswordGiven(browser: string, now = Date.now()): void {
 const isRecent = (b: OwnerBrowser, now: number) =>
   now - Math.max(b.signedInAt, confirmed.get(b.id) ?? 0) < PASSWORD_LASTS;
 
-const bearerOf = (req: http.IncomingMessage) =>
+export const bearerIn = (req: http.IncomingMessage) =>
   /^Bearer\s+(.+)$/i.exec(req.headers.authorization?.trim() ?? '')?.[1].trim();
 
 /**
@@ -202,11 +213,19 @@ export async function admitOwnersPassword(
   { method, pattern }: { method: string; pattern: string },
   ctx: RouteContext
 ): Promise<void> {
-  const bearer = bearerOf(ctx.req);
-  if (!isOwnerBrowserShaped(bearer)) return;
+  const bearer = bearerIn(ctx.req);
   const company = currentCompany();
   const fyo = company?.fyo() ?? null;
   const now = Date.now();
+  if (!isOwnerBrowserShaped(bearer)) {
+    // A viewer or a cashier: each route asks who it is, as for their long key.
+    if (isCashierShaped(bearer) || personShapeOf(bearer)) {
+      const key = company?.approverToken()?.trim();
+      const theirs = personBrowserOf(fyo, bearer, key, now);
+      if (theirs) noteSeen(theirs.id, now);
+    }
+    return;
+  }
   const browser = ownerBrowserOf(
     fyo,
     bearer,

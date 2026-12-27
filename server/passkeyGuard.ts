@@ -217,6 +217,29 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
     why: 'A sign-in that ends only refuses more, and never waits for a device.',
   },
 
+  /* Viewers and cashiers with a password. */
+  'POST /api/users': {
+    why: 'A cashier never decides. A viewer waits, as with a long key.',
+    when: (ctx) => Promise.resolve(bodyOf(ctx).kind === 'cashier'),
+  },
+  'POST /api/users/:id/passphrase': {
+    why: 'A cashier never decides. A viewer waits, as with a long key.',
+    when: (ctx) => Promise.resolve(/^CSH-/.test(ctx.params.id)),
+  },
+  'POST /api/users/:id/confirm': { why: 'It lets nobody in.' },
+  'POST /api/users/:id/end-old-key': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+  'POST /api/users/:id/remove': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+  'POST /api/my-sign-in/change-password': {
+    why: 'It asks for the present password, and the new one opens the same.',
+  },
+  'POST /api/my-sign-in/sign-out': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+
   /* The till. */
   'POST /api/till/cashiers': { why: 'A cashier never decides.' },
   'POST /api/till/cashiers/:id/revoke': { why: 'A cashier never decides.' },

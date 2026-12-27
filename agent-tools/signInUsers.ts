@@ -106,9 +106,12 @@ export const nameCode = (key: string, name: string): string =>
 export const ENDING_ACTS = [
   'owner_account_set',
   'user_password_set',
+  'user_passphrase',
   'user_end',
   'browser_end',
 ];
+
+const KEEPS_APPROVED = new Set(['user_password_set', 'user_passphrase']);
 
 /** What the acts say ended, and of it what the owner ended (`lapsing`). */
 async function recordedEnds(
@@ -133,8 +136,9 @@ async function recordedEnds(
       if (!Array.isArray(its.ended)) continue;
       for (const id of its.ended) {
         ended.add(String(id));
-        // Neither the person's own sign-out nor their own new password.
-        if (action !== 'user_password_set' && its.isOwnSignOut !== true)
+        // Neither the person's own sign-out nor their own new password; nor a
+        // forgotten one, for which the owner gave a new passphrase.
+        if (!KEEPS_APPROVED.has(action) && its.isOwnSignOut !== true)
           lapsing.add(String(id));
       }
     } catch {
@@ -261,14 +265,25 @@ const userStands = (l: Loaded, key: string, row: UserRow): boolean =>
   !isKeptAsEnded(sha256(String(row.secretHash ?? '')));
 
 /** The owner's account that counts in this company, or null. */
-export function ownerAccount(
+export const ownerAccount = (
   fyo: Fyo,
   key: string | null | undefined
+): UserRow | null => accountOf(fyo, key, OWNER_SIGN_IN);
+
+/**
+ * The account of this sign-in (`owner`, APC-…, CSH-…) that counts, its password
+ * temporary or their own. Whether the person's own row counts is asked by
+ * whoever asks this (personCredential.ts, cashierCredential.ts).
+ */
+export function accountOf(
+  fyo: Fyo,
+  key: string | null | undefined,
+  signIn: string
 ): UserRow | null {
   const l = loaded.get(fyo);
   if (!l || !key || l.isCopy) return null;
   const all = [...l.users.values()].filter(
-    (r) => r.signIn === OWNER_SIGN_IN && userStands(l, key, r)
+    (r) => r.signIn === signIn && userStands(l, key, r)
   );
   // Two can't be made. If a file has two all the same, neither counts.
   return all.length === 1 ? all[0] : null;
@@ -321,6 +336,19 @@ export function isBrowserIn(
   return !!l && !!row && !l.isCopy && browserStands(l, key, row, now);
 }
 
+/** Every account that counts here, the owner's too. */
+export function accountsOf(
+  fyo: Fyo,
+  key: string | null | undefined
+): UserRow[] {
+  const l = loaded.get(fyo);
+  if (!l) return [];
+  const signIns = new Set([...l.users.values()].map((r) => String(r.signIn)));
+  return [...signIns]
+    .map((signIn) => accountOf(fyo, key, signIn))
+    .filter((r): r is UserRow => r !== null);
+}
+
 export interface OwnerBrowser {
   /** SIB-…: what a decision names. */
   id: string;
@@ -340,8 +368,53 @@ export function ownerBrowserOf(
   key: string | null | undefined,
   now = Date.now()
 ): OwnerBrowser | null {
+  if (!isOwnerBrowserShaped(bearer)) return null;
+  const found = browserWith(fyo, bearer, key, now);
+  return found?.signIn === OWNER_SIGN_IN ? found : null;
+}
+
+/** The same of anybody: whose sign-in it is, too. */
+export interface UserBrowser extends OwnerBrowser {
+  signIn: string;
+}
+
+/**
+ * The browser of a viewer or a cashier that holds this key. Its shape and the
+ * person's own row are asked by whoever asks this. A temporary passphrase lets
+ * no browser in.
+ */
+export function personBrowserOf(
+  fyo: Fyo | null | undefined,
+  bearer: string | null | undefined,
+  key: string | null | undefined,
+  now = Date.now()
+): UserBrowser | null {
+  const found = bearer ? browserWith(fyo, bearer, key, now) : null;
+  return found && found.signIn !== OWNER_SIGN_IN ? found : null;
+}
+
+/**
+ * Whether a browser of this file held this key once, whatever became of it:
+ * its person signs in again, where a long key would have to be made new.
+ */
+export function wasBrowserKey(
+  fyo: Fyo | null | undefined,
+  bearer: string | null | undefined
+): boolean {
   const l = fyo && loaded.get(fyo);
-  if (!l || !key || !isOwnerBrowserShaped(bearer)) return null;
+  if (!l || !bearer) return false;
+  const digest = sha256(bearer);
+  return [...l.browsers.values()].some((r) => r.tokenDigest === digest);
+}
+
+function browserWith(
+  fyo: Fyo | null | undefined,
+  bearer: string,
+  key: string | null | undefined,
+  now: number
+): UserBrowser | null {
+  const l = fyo && loaded.get(fyo);
+  if (!l || !key) return null;
   const digest = createHash('sha256').update(bearer).digest();
   let found: BrowserRow | null = null;
   for (const row of l.browsers.values()) {
@@ -351,15 +424,15 @@ export function ownerBrowserOf(
     // shuts nobody out.
     if (browserStands(l, key, row, now)) found = row;
   }
-  const account = ownerAccount(fyo, key);
-  return found &&
-    account &&
-    found.signIn === OWNER_SIGN_IN &&
-    found.user === account.name
-    ? {
-        id: String(found.name),
-        user: String(account.name),
-        signedInAt: madeTime(found),
-      }
-    : null;
+  if (!found) return null;
+  const signIn = String(found.signIn);
+  const account = accountOf(fyo, key, signIn);
+  if (!account || account.isTemporary || found.user !== account.name)
+    return null;
+  return {
+    id: String(found.name),
+    user: String(account.name),
+    signIn,
+    signedInAt: madeTime(found),
+  };
 }

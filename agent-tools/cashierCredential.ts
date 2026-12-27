@@ -16,11 +16,23 @@
  *
  * Issue 398: a revoke that the owner's acts record counts, whatever the row
  * says. A change to the file is seen when the file is opened again.
+ *
+ * Issue 414: a cashier's browser, signed in with a name and a password, holds a
+ * key of the same shape. For it the cashier's row has to be signed by today's
+ * key, as the list here has it. An old sign-in without a signature still opens
+ * the till with its own key. Lookups run as a request of the company.
  */
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
-import { cashierRows, recordedCashierRevokes } from './cashierRow';
+import {
+  StoredCashier,
+  cashierRows,
+  cashierSigning,
+  recordedCashierRevokes,
+} from './cashierRow';
 import { withTheQueue } from './lastRead';
+import { isKeptAsEnded } from './signInsBeside';
+import { personBrowserOf } from './signInUsers';
 
 export const CASHIER_TOKEN_PREFIX = 'pacioli-cashier-';
 
@@ -41,20 +53,18 @@ export interface CashierIdentity {
 interface Entry extends CashierIdentity {
   digest: Buffer;
   revoked: boolean;
+  /** As it was read or written: what the key has to have signed. */
+  row: StoredCashier;
 }
 
 const loaded = new WeakMap<Fyo, Entry[]>();
 
-const entryOf = (row: {
-  name: unknown;
-  fullName: unknown;
-  tokenDigest: unknown;
-  revokedAt: unknown;
-}): Entry => ({
+const entryOf = (row: StoredCashier, isRevoked = false): Entry => ({
   id: String(row.name),
   fullName: String(row.fullName ?? ''),
   digest: Buffer.from(String(row.tokenDigest ?? ''), 'hex'),
-  revoked: !!row.revokedAt,
+  revoked: isRevoked || !!row.revokedAt,
+  row,
 });
 
 /**
@@ -74,32 +84,45 @@ async function readCashiers(fyo: Fyo): Promise<void> {
   const rows = await cashierRows(fyo);
   loaded.set(
     fyo,
-    rows.map((r) =>
-      entryOf({
-        ...r,
-        revokedAt: r.revokedAt || revokes.has(String(r.name)),
-      })
-    )
+    rows.map((r) => entryOf(r, revokes.has(String(r.name))))
   );
 }
 
-/** A cashier made or revoked: the file's list in memory follows. */
-export function noteCashier(
-  fyo: Fyo,
-  row: { id: string; fullName: string; tokenDigest: string; revoked: boolean }
-): void {
+/** A cashier made or changed, as the row is stored: the list follows. */
+export function noteCashier(fyo: Fyo, row: StoredCashier): void {
   const list = loaded.get(fyo);
   if (!list) return; // read from the file at its first use
-  const entry = entryOf({
-    name: row.id,
-    fullName: row.fullName,
-    tokenDigest: row.tokenDigest,
-    revokedAt: row.revoked ? 'yes' : null,
-  });
-  const at = list.findIndex((e) => e.id === row.id);
+  const entry = entryOf(row);
+  const at = list.findIndex((e) => e.id === entry.id);
   if (at >= 0) list[at] = entry;
   else list.push(entry);
 }
+
+/** A cashier being revoked; or not, when the write failed. */
+export function noteCashierRevoked(
+  fyo: Fyo,
+  id: string,
+  revoked: boolean
+): void {
+  const entry = loaded.get(fyo)?.find((e) => e.id === id);
+  if (entry) entry.revoked = revoked;
+}
+
+/** The live cashiers, each with whether today's key signed their row. */
+export function liveCashiers(
+  fyo: Fyo,
+  key: string | null | undefined
+): (CashierIdentity & { isSigned: boolean })[] {
+  return (loaded.get(fyo) ?? [])
+    .filter((e) => !e.revoked)
+    .map((e) => ({
+      id: e.id,
+      fullName: e.fullName,
+      isSigned: isSignedRow(e.row, key),
+    }));
+}
+const isSignedRow = (row: StoredCashier, key: string | null | undefined) =>
+  !!key && cashierSigning({ token: key, id: '' }, row) === 'signed';
 
 /**
  * #65 (lead r77): whether this company file has a live cashier, from the
@@ -117,8 +140,10 @@ export function companyHasLiveCashiers(fyo: Fyo): boolean {
  */
 export function liveCashierOf(
   fyo: Fyo | null | undefined,
-  bearer: string | null | undefined
-): CashierIdentity | null {
+  bearer: string | null | undefined,
+  /** The company's own approver key: a browser counts only with it. */
+  key?: string | null
+): (CashierIdentity & { browser?: string }) | null {
   if (!fyo || !bearer || !isCashierShaped(bearer)) return null;
   const list = loaded.get(fyo);
   if (!list) return null;
@@ -129,5 +154,19 @@ export function liveCashierOf(
       e.digest.length === digest.length && timingSafeEqual(e.digest, digest);
     if (same && !e.revoked && !found) found = e;
   }
-  return found ? { id: found.id, fullName: found.fullName } : null;
+  // The owner ended this key; an older company file doesn't bring it back.
+  if (found && isKeptAsEnded(digest.toString('hex'))) found = null;
+  const browser = found ? null : personBrowserOf(fyo, bearer, key);
+  if (browser)
+    found =
+      list.find(
+        (e) => e.id === browser.signIn && !e.revoked && isSignedRow(e.row, key)
+      ) ?? null;
+  return found
+    ? {
+        id: found.id,
+        fullName: found.fullName,
+        ...(browser ? { browser: browser.id } : {}),
+      }
+    : null;
 }

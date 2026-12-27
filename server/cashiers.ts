@@ -22,9 +22,13 @@ import {
   companyHasLiveCashiers,
   loadCashiers,
   noteCashier,
+  noteCashierRevoked,
 } from '../agent-tools/cashierCredential';
 import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
-import { recordedCashierRevokes } from '../agent-tools/cashierRow';
+import {
+  cashierRows,
+  recordedCashierRevokes,
+} from '../agent-tools/cashierRow';
 import { CashierState, cashierStates } from '../agent-tools/cashierSignIns';
 import {
   recordApproverAction,
@@ -33,6 +37,7 @@ import {
 import { isCashierSigned, signCashier } from '../agent-tools/signInSignature';
 import { companies } from './companies';
 import { HttpError } from './http';
+import { assertNotAUsersName, endUserOf } from './people';
 
 export interface ApproverAct {
   approverId: string;
@@ -109,7 +114,9 @@ export async function makeCashier(
   fullName: string,
   who: ApproverAct,
   /** Issue 398: this person's sign-in that ends with it, in one go. */
-  replaces?: unknown
+  replaces?: unknown,
+  /** Issue 414: as in makeCredential: the user with a password beside it. */
+  withUser?: (id: string) => Promise<void>
 ): Promise<{
   cashier: CashierRow;
   token: string;
@@ -132,6 +139,7 @@ export async function makeCashier(
   const madeAt = new Date();
   const old =
     replaces === undefined ? null : await toReplace(fyo, replaces, fullName);
+  await assertNotAUsersName(fyo, fullName, old?.id);
   const write = async () => {
     if (old) await writeRevoke(fyo, old.id, who, madeAt);
     await fyo.doc
@@ -151,12 +159,14 @@ export async function makeCashier(
       reason: who.reason,
       detail: { cashier: id, fullName, ...(old ? { replaces: old.id } : {}) },
     });
+    await withUser?.(id);
   };
   // For a moment both are refused: the new one is known only once it is
   // written.
-  if (old) await refusedWhile(fyo, old, () => withDbTransaction(fyo, write));
+  if (old)
+    await refusedWhile(fyo, old.id, () => withDbTransaction(fyo, write));
   else await withDbTransaction(fyo, write);
-  noteCashier(fyo, { id, fullName, tokenDigest, revoked: false });
+  noteCashier(fyo, (await cashierRows(fyo, id))[0]);
   return {
     cashier: {
       id,
@@ -195,22 +205,11 @@ export async function revokeCashier(
       'cashier_revoked',
       `Cashier ${id} was revoked already; a revocation is never undone`
     );
-  const entry = {
-    id,
-    fullName: String(doc.fullName ?? ''),
-    tokenDigest: String(doc.tokenDigest ?? ''),
-  };
-  await refusedWhile(fyo, entry, () =>
+  await refusedWhile(fyo, id, () =>
     withDbTransaction(fyo, () => writeRevoke(fyo, id, who, new Date()))
   );
   const [row] = (await listCashiers(fyo)).filter((c) => c.id === id);
   return row;
-}
-
-interface LiveCashier {
-  id: string;
-  fullName: string;
-  tokenDigest: string;
 }
 
 /**
@@ -219,14 +218,14 @@ interface LiveCashier {
  */
 async function refusedWhile(
   fyo: Fyo,
-  cashier: LiveCashier,
+  id: string,
   write: () => Promise<void>
 ): Promise<void> {
-  noteCashier(fyo, { ...cashier, revoked: true });
+  noteCashierRevoked(fyo, id, true);
   try {
     await write();
   } catch (e) {
-    noteCashier(fyo, { ...cashier, revoked: false });
+    noteCashierRevoked(fyo, id, false);
     throw e;
   }
 }
@@ -259,6 +258,7 @@ async function writeRevoke(
     reason: who.reason,
     detail: { cashier: id, fullName: doc.fullName },
   });
+  await endUserOf(fyo, id, who);
 }
 
 /** The live sign-in that a new one replaces: the same person's. */
@@ -266,18 +266,10 @@ async function toReplace(
   fyo: Fyo,
   id: unknown,
   fullName: string
-): Promise<LiveCashier> {
+): Promise<CashierState> {
   const old = (await cashierStates(fyo)).find((c) => c.id === id);
-  if (old && !old.revokedAt && samePrincipal(old.fullName, fullName)) {
-    const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, old.id, {
-      skipDocumentCache: true,
-    });
-    return {
-      id: old.id,
-      fullName: old.fullName,
-      tokenDigest: String(doc.tokenDigest ?? ''),
-    };
-  }
+  if (old && !old.revokedAt && samePrincipal(old.fullName, fullName))
+    return old;
   throw new HttpError(
     400,
     'cashier_replaces',

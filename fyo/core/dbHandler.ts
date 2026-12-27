@@ -39,6 +39,12 @@ import { Money } from 'pesa';
 
 type FieldMap = Record<string, Record<string, Field>>;
 
+/** What `updateIfStill` may set, and nothing else. */
+const IF_STILL: Record<string, string[]> = {
+  SignInUser: ['isTemporary', 'secretHash'],
+  TillCashier: ['tokenDigest'],
+};
+
 export class DatabaseHandler extends DatabaseBase {
   /** Pacioli (#401): whether this code may touch the file (server/oneQueue.ts). */
   static touching: ((fyo: Fyo, what: string) => void) | null = null;
@@ -355,6 +361,34 @@ export class DatabaseHandler extends DatabaseBase {
     );
     if (rows !== 1) return false;
     this.observer.trigger(`update:${schemaName}`, { name, ...values });
+    return true;
+  }
+
+  /**
+   * Issue 414: changes a row only if it still is as it was read: of two at
+   * once, one. For the users' own tables alone, whose rows are signed again in
+   * the same transaction. Past the model's guard, so it names what it sets.
+   * False: the row is another by now, and nothing was written.
+   */
+  async updateIfStill(
+    schemaName: string,
+    where: { name: string } & Record<string, string | number>,
+    values: Record<string, string | number>
+  ): Promise<boolean> {
+    const may = IF_STILL[schemaName] ?? [];
+    const other = Object.keys(values).filter((f) => !may.includes(f));
+    if (other.length || Object.keys(where).length < 2)
+      throw new ValueError(
+        `${schemaName}.${other.join(', ')}: isn't set this way`
+      );
+    const rows = await this.#counted(schemaName, () =>
+      this.#askBespoke('updateIfStill', schemaName, where, values)
+    );
+    if (rows !== 1) return false;
+    this.observer.trigger(`update:${schemaName}`, {
+      name: where.name,
+      ...values,
+    });
     return true;
   }
 

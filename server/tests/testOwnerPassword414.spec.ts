@@ -129,11 +129,14 @@ test('414: every route is decided on', (t) => {
       'POST /api/company-copy/change',
       'POST /api/company-copy/keep',
       'POST /api/company-copy/new-keys',
+      // A viewer's or a cashier's own: the owner has theirs above.
+      'POST /api/my-sign-in/change-password',
+      'POST /api/my-sign-in/sign-out',
       'POST /api/owner-account',
       'POST /api/owner-account/prepare',
       'POST /api/till/cashiers',
     ],
-    'only the approver key itself does these'
+    'the password opens none of these'
   );
   const known = new Set(all.map((r) => r.join(' ')));
   t.deepEqual(

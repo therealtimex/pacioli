@@ -132,6 +132,13 @@ export function waitFor(name: string, now = Date.now()): number {
   return left > 0 && left <= LONGEST_WAIT ? left : 0;
 }
 
+function untilAfter(count: number, now: number): number {
+  const over = count - FREE_TRIES;
+  return over < 0
+    ? 0
+    : now + Math.min(LONGEST_WAIT, 2000 * 2 ** Math.min(over, 9));
+}
+
 /**
  * One try more, written down before the password is checked: whoever cuts the
  * check short has tried all the same. Throws when it can't be written.
@@ -142,13 +149,26 @@ export function countTry(name: string, isKnown: boolean, now = Date.now()) {
   for (const [key, t] of tries)
     if (now - t.last > FORGOTTEN_AFTER) tries.delete(key);
   const count = (tries.get(name)?.count ?? 0) + 1;
-  const over = count - FREE_TRIES;
-  const until =
-    over < 0 ? 0 : now + Math.min(LONGEST_WAIT, 2000 * 2 ** Math.min(over, 9));
-  tries.set(name, { count, last: now, until, isKnown });
+  tries.set(name, {
+    ...{ count, last: now, isKnown },
+    until: untilAfter(count, now),
+  });
   const unknown = [...tries].filter(([, t]) => !t.isKnown);
   unknown.sort(([, a], [, b]) => a.last - b.last);
   for (const [key] of unknown.slice(0, -UNKNOWN_NAMES)) tries.delete(key);
+  write(kept);
+}
+
+/** It couldn't be checked: then it isn't a wrong one either. */
+export function takeTryBack(name: string): void {
+  const kept = beside();
+  const its = kept.tries.get(name);
+  if (!its) return;
+  its.count -= 1;
+  // The wait of those that are left: never none, or whoever keeps the checks
+  // busy could guess on without one.
+  its.until = Math.min(its.until, untilAfter(its.count, its.last));
+  if (its.count < 1) kept.tries.delete(name);
   write(kept);
 }
 
@@ -192,6 +212,8 @@ export function noteSeen(browser: string, now = Date.now()): void {
 /** This password doesn't count any more, whatever a company file says later. */
 export const keepEndedPassword = (digest: string): void =>
   keepEnded([digest], 0);
+/** Nor does this long key: the person signs in with a password. */
+export const keepEndedKey = (digest: string): void => keepEnded([digest], 0);
 /** Nor do these browsers' keys. */
 export const keepEndedBrowsers = (digests: string[], now = Date.now()): void =>
   keepEnded(digests, now + 2 * BROWSER_LIVES, now);

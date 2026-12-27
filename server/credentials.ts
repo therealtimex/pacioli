@@ -61,6 +61,7 @@ import { signInRows } from '../agent-tools/signInRow';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
+import { assertNotAUsersName, endUserOf } from './people';
 
 export interface CredentialRow {
   id: string;
@@ -225,7 +226,12 @@ export async function makeCredential(
     /** Issue 365: this person's sign-in that ends with it, in one go. */
     replaces?: unknown;
   },
-  who: ApproverAct
+  who: ApproverAct,
+  /**
+   * Issue 414: for a user with a password: written with the row, in the same
+   * transaction. The token is dropped then, so no long key opens anything.
+   */
+  withUser?: (id: string) => Promise<void>
 ): Promise<{
   credential: CredentialRow;
   token: string;
@@ -275,6 +281,7 @@ export async function makeCredential(
     companies().length === 1 &&
     // Issue 363: with the owner's setting on, it was needed already.
     !(await agentKeyAlways(fyo)).always;
+  await assertNotAUsersName(fyo, fullName, old?.id);
   const prefix =
     input.kind === 'approver' ? APPROVER_TOKEN_PREFIX : VIEWER_TOKEN_PREFIX;
   const token = `${prefix}${randomBytes(32).toString('hex')}`;
@@ -307,6 +314,7 @@ export async function makeCredential(
         ...(old ? { replaces: old.id } : {}),
       },
     });
+    await withUser?.(id);
     return id;
   };
   const putBack = old ? refuseFromNow(fyo, old) : () => undefined;
@@ -432,6 +440,7 @@ async function writeRevoke(
       callKey: null,
     });
   await signSignIn(fyo, id);
+  await endUserOf(fyo, id, who);
   if (isRecorded) return open;
   await recordRevoke(fyo, {
     approverId: who.approverId,

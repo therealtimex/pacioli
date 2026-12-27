@@ -3328,7 +3328,12 @@ export function authorizeTill(
 ): TillCredential {
   const bearer = bearerOf(headers);
   if (isCashierShaped(bearer)) {
-    const cashier = liveCashierOf(currentCompany()?.fyo(), bearer);
+    const company = currentCompany();
+    const cashier = liveCashierOf(
+      company?.fyo(),
+      bearer,
+      company?.approverToken()?.trim()
+    );
     if (!cashier) {
       throw new AgentToolError(
         'CASHIER_TOKEN_INVALID',

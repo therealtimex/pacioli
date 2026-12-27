@@ -12,238 +12,74 @@
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
-import { ModelNameEnum } from 'models/types';
 import { keyIdFor } from '../agent-tools/approvals';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
-import { recordApprovalEvent } from '../agent-tools/approvalEvents';
 import { AgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
 import {
-  LapsedApproval,
-  openApprovalsByBrowser,
-} from '../agent-tools/openApprovals';
-import {
   hashPassword,
-  PASSWORD_MAX,
-  PASSWORD_MIN,
+  passphraseOf,
   passwordFault,
   passwordFits,
-  PasswordsBusy,
 } from '../agent-tools/passwords';
 import {
   ownerApproverName,
   recordApproverAction,
-  samePrincipal,
   setOwnerApproverName,
 } from '../agent-tools/selfApproval';
-import { APPROVER_BROWSER_ENDED } from '../agent-tools/signInEnd';
 import {
   clearTries,
   countTry,
   keepEndedBrowsers,
   keepEndedPassword,
   keepLapsing,
+  takeTryBack,
   triesFor,
   waitFor,
 } from '../agent-tools/signInsBeside';
 import {
-  BrowserRow,
+  accountOf,
   browserRows,
-  browserSignature,
-  isCopyOfCompany,
   loadUsers,
   nameCode,
   noteBrowser,
-  noteEnded,
   noteLapsing,
-  notEndedYet,
   noteUser,
-  ownerAccount,
-  OWNER_BROWSER_PREFIX,
   OWNER_SIGN_IN,
   sha256,
   UserRow,
   userRows,
-  userSignature,
 } from '../agent-tools/signInUsers';
 import type { ApproverAct } from './cashiers';
 import { companyCard, ownerName } from './lastRead';
-
-const USER = ModelNameEnum.SignInUser;
-const BROWSER = ModelNameEnum.SignInBrowser;
-const newId = (prefix: string) =>
-  `${prefix}-${randomBytes(8).toString('hex').toUpperCase()}`;
-
-const refusedField = (field: string, message: string, reason?: string) =>
-  new AgentToolError('VALIDATION_ERROR', `${field}: ${message}`, {
-    field,
-    ...(reason ? { reason } : {}),
-    issues: [{ field, message }],
-  });
-
-const textOf = (value: unknown, field: string): string => {
-  if (typeof value !== 'string' || !value)
-    throw refusedField(field, 'required');
-  return value;
-};
-
-const FAULTS = {
-  short: `at least ${PASSWORD_MIN} characters`,
-  long: `at most ${PASSWORD_MAX} characters`,
-  guessable:
-    'easy to guess: it is mostly a common word, a name or a row of keys',
-};
-
-/** Too many at once is told as what it is: come again in a moment. */
-async function busyTold<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    if (error instanceof PasswordsBusy)
-      throw new AgentToolError('SIGN_IN_WAIT', error.message, {
-        waitSeconds: 5,
-      });
-    throw error;
-  }
-}
-
-const refuseInCopy = (fyo: Fyo) => {
-  if (isCopyOfCompany(fyo))
-    throw new AgentToolError(
-      'CONFLICT',
-      "This is a copy of a company. Nobody signs in to a copy with a password: use the copy's own approver key.",
-      { reason: 'company_copy' }
-    );
-};
-
-/* ------------------------------------------------------------------ */
-/* Signed rows                                                          */
-/* ------------------------------------------------------------------ */
-
-type Values = Record<string, string | number | boolean | Date | null>;
-
-async function writeRow(fyo: Fyo, table: string, id: string, values: Values) {
-  const doc = await fyo.doc.getDoc(table, id, { skipDocumentCache: true });
-  await doc.setMultiple(values);
-  await doc.sync();
-}
-
-/** As it is stored, then signed over just that, in this transaction. */
-async function signUser(fyo: Fyo, key: string, id: string): Promise<UserRow> {
-  await writeRow(fyo, USER, id, { keyId: keyIdFor(key) });
-  const [row] = await userRows(fyo, id);
-  await writeRow(fyo, USER, id, { signature: userSignature(key, row) });
-  return (await userRows(fyo, id))[0];
-}
-async function signBrowser(
-  fyo: Fyo,
-  key: string,
-  id: string
-): Promise<BrowserRow> {
-  await writeRow(fyo, BROWSER, id, { keyId: keyIdFor(key) });
-  const [row] = await browserRows(fyo, id);
-  await writeRow(fyo, BROWSER, id, { signature: browserSignature(key, row) });
-  return (await browserRows(fyo, id))[0];
-}
-
-/** Refused from now on, also while it is written; again as before if not. */
-async function ending<T>(
-  fyo: Fyo,
-  ids: string[],
-  write: () => Promise<T>
-): Promise<T> {
-  const fresh = notEndedYet(fyo, ids);
-  noteEnded(fyo, fresh);
-  try {
-    return await withDbTransaction(fyo, write);
-  } catch (error) {
-    noteEnded(fyo, fresh, false);
-    throw error;
-  }
-}
-
-/** The act is in the file: a full disk here undoes nothing, and is said. */
-function keepBeside(write: () => void): void {
-  try {
-    write();
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error(
-      '[pacioli] what ended is recorded in the company file, but not beside it (sign-ins.json): an older company file put back could bring it back:',
-      (error as Error).message
-    );
-  }
-}
-
-const isOpen = (row: { endedAt: unknown }) => !row.endedAt;
-
-async function endRows(
-  fyo: Fyo,
-  key: string,
-  rows: { users?: UserRow[]; browsers: BrowserRow[] },
-  by: string,
-  endReason: string
-) {
-  const values = { endedAt: new Date(), endedBy: by, endReason };
-  for (const { name } of rows.users ?? []) {
-    await writeRow(fyo, USER, String(name), values);
-    await signUser(fyo, key, String(name));
-  }
-  for (const { name } of rows.browsers) {
-    await writeRow(fyo, BROWSER, String(name), values);
-    await signBrowser(fyo, key, String(name));
-  }
-}
-/**
- * What was approved in these browsers and hasn't posted lapses, each written
- * down in the same transaction. Where the owner ends them, or makes the account
- * anew: never for the person's own sign-out or new password.
- */
-async function lapseWhatTheyApproved(
-  fyo: Fyo,
-  browsers: BrowserRow[],
-  who: ApproverAct
-): Promise<string[]> {
-  const lapsed: LapsedApproval[] = [];
-  const byBrowser = await openApprovalsByBrowser(fyo);
-  for (const row of browsers) {
-    const id = String(row.name);
-    for (const open of byBrowser.get(id) ?? []) {
-      await recordApprovalEvent(fyo, {
-        approval: open.id,
-        kind: 'lapsed',
-        schemaName: open.schemaName,
-        name: open.name,
-        code: APPROVER_BROWSER_ENDED,
-        message: isOpen(row)
-          ? `approved in the signed-in browser ${id}, ended by ${who.approverId} before it posted: ${who.reason}`
-          : `approved in the browser ${id}, which had signed out; ${who.approverId} made the account anew before it posted: ${who.reason}`,
-        agentId: `human:${who.approverId}`,
-        callKey: null,
-      });
-      lapsed.push(open);
-    }
-  }
-  return lapsed.map((l) => l.id);
-}
-
-/**
- * Beforehand: what would lapse, by the browser it was approved in; also one
- * that has signed out since, for when the account is made anew.
- */
-export async function wouldLapse(fyo: Fyo): Promise<Map<string, string[]>> {
-  const byBrowser = await openApprovalsByBrowser(fyo);
-  return new Map(
-    (await browserRows(fyo))
-      .filter((b) => b.signIn === OWNER_SIGN_IN)
-      .map((b) => String(b.name))
-      .filter((id) => byBrowser.has(id))
-      .map((id) => [id, byBrowser.get(id)!.map((o) => o.id)])
-  );
-}
-const idsOf = (rows: { name: unknown }[]) => rows.map((r) => String(r.name));
-const digestsOf = (rows: BrowserRow[]) =>
-  rows.map((r) => String(r.tokenDigest));
+import {
+  BROWSER_PREFIX,
+  loadPeople,
+  User,
+  UserKind,
+  userNamed,
+  usersOf,
+} from './userNames';
+import {
+  BROWSER,
+  busyTold,
+  digestsOf,
+  ending,
+  endRows,
+  FAULTS,
+  idsOf,
+  isOpen,
+  keepBeside,
+  lapseWhatTheyApproved,
+  newId,
+  refusedField,
+  refuseInCopy,
+  signBrowser,
+  signUser,
+  textOf,
+  USER,
+  writeRow,
+} from './userRows';
 
 /* ------------------------------------------------------------------ */
 /* A password made ready                                                */
@@ -344,11 +180,7 @@ export async function setOwnerAccount(
       if (!name)
         throw refusedField('fullName', "the owner's name, to sign in with");
       await endRows(fyo, key, { users: before, browsers }, name, 'made anew');
-      const open = await openApprovalsByBrowser(fyo);
-      const signedOut = idsOf(all.filter((b) => !isOpen(b))).filter((id) =>
-        open.has(id)
-      );
-      const lapsed = await lapseWhatTheyApproved(fyo, all, who);
+      const { lapsed, signedOut } = await lapseWhatTheyApproved(fyo, all, who);
       const at = new Date();
       await fyo.doc
         .getNewDoc(USER, {
@@ -406,7 +238,7 @@ interface Candidate {
   fyo: Fyo;
   key: string;
   /** The user of that name here, or null. */
-  row: UserRow | null;
+  user: User | null;
   code: string;
 }
 
@@ -422,8 +254,8 @@ export async function takesPasswords(
     const key = company.approverToken()?.trim();
     if (!fyo || !key) continue;
     const made = await runInCompany(company, async () => {
-      await loadUsers(fyo);
-      return ownerAccount(fyo, key) !== null;
+      await loadPeople(fyo);
+      return (await usersOf(fyo, key)).length > 0;
     });
     if (made) return true;
   }
@@ -438,10 +270,9 @@ async function candidateIn(
   const fyo = company.fyo();
   const key = company.approverToken()?.trim();
   if (!fyo || !key) return null;
-  await loadUsers(fyo);
-  const owner = await ownerName(fyo);
-  const row = samePrincipal(owner, name) ? ownerAccount(fyo, key) : null;
-  return { company, fyo, key, row, code: nameCode(key, name) };
+  await loadPeople(fyo);
+  const user = await userNamed(fyo, key, name);
+  return { company, fyo, key, user, code: nameCode(key, name) };
 }
 
 /** So many are always checked, or the time would say who is where. */
@@ -449,12 +280,22 @@ const ALWAYS_CHECKED = 4;
 
 export interface SignedIn {
   company: string;
-  kind: 'owner';
+  kind: UserKind;
+  /** `owner`, APC-… or CSH-…. */
+  signIn: string;
   name: string;
   browser: string;
   token: string;
   /** Wrong ones for this name before it: only now does somebody know. */
   wrongTries: number;
+}
+
+/** The passphrase fits: now the person chooses their own password. */
+export interface ChoosePassword {
+  choosePassword: true;
+  company: string;
+  companyName: string | null;
+  name: string;
 }
 
 export interface WhichCompany {
@@ -469,11 +310,21 @@ export interface WhichCompany {
  */
 export async function signInWithPassword(
   companies: CompanyContext[],
-  input: { name: unknown; password: unknown; company?: unknown },
+  input: {
+    name: unknown;
+    password: unknown;
+    company?: unknown;
+    /** With a temporary passphrase in `password`: the person's own. */
+    newPassword?: unknown;
+  },
   now = Date.now()
-): Promise<SignedIn | WhichCompany> {
+): Promise<SignedIn | WhichCompany | ChoosePassword> {
   const name = textOf(input.name, 'name').slice(0, 200);
   const password = textOf(input.password, 'password');
+  const newPassword =
+    input.newPassword === undefined
+      ? null
+      : textOf(input.newPassword, 'newPassword');
   const found = await Promise.all(
     companies.map((c) => runInCompany(c, () => candidateIn(c, name)))
   );
@@ -485,16 +336,17 @@ export async function signInWithPassword(
     )
   );
   for (const c of all)
-    runInCompany(c.company, () => countTry(c.code, c.row !== null, now));
+    runInCompany(c.company, () => countTry(c.code, c.user !== null, now));
 
-  const known = all.filter((c) => c.row);
+  const known = all.filter((c) => c.user && !isLate(c.user.account, now));
   const checks = known.map(async (c) => ({
     c,
     fits: await passwordFits(
       c.key,
-      String(c.row!.name),
-      c.row!.secretHash,
-      password
+      String(c.user!.account.name),
+      c.user!.account.secretHash,
+      // As it is said by phone: capitals, spaces and dashes aside.
+      c.user!.account.isTemporary ? passphraseOf(password) : password
     ),
   }));
   const more = Math.min(Math.max(all.length, 1), ALWAYS_CHECKED) - known.length;
@@ -503,7 +355,12 @@ export async function signInWithPassword(
   );
   const [answers] = await busyTold(
     Promise.all([Promise.all(checks), Promise.all(idle)])
-  );
+  ).catch((error) => {
+    // Nothing was checked: that isn't a wrong try.
+    if (error instanceof AgentToolError && error.code === 'SIGN_IN_WAIT')
+      for (const c of all) runInCompany(c.company, () => takeTryBack(c.code));
+    throw error;
+  });
   const fit = answers.filter((a) => a.fits).map((a) => a.c);
   if (!fit.length) throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
   // Without this one, which was counted before it was checked.
@@ -530,55 +387,128 @@ export async function signInWithPassword(
         }))
       ),
     };
-  const signedIn = await runInCompany(chosen.company, () =>
-    serialized(() => openBrowser(chosen, now))
-  );
-  return { ...signedIn, wrongTries };
+  const { company, fyo, key } = chosen;
+  const user = chosen.user!;
+  const signedIn = await runInCompany(company, async () => {
+    if (!user.account.isTemporary) {
+      if (newPassword !== null)
+        throw refusedField(
+          'newPassword',
+          'only with a temporary passphrase; change your password once you are signed in',
+          'not_temporary'
+        );
+      return await serialized(() => openBrowser(chosen, now));
+    }
+    const companyName = (await companyCard(fyo)).name;
+    if (newPassword === null)
+      return {
+        choosePassword: true as const,
+        company: company.id,
+        companyName,
+        name: user.name,
+      };
+    const fault = passwordFault(newPassword, [user.name, companyName]);
+    if (fault) throw refusedField('newPassword', FAULTS[fault], fault);
+    if (passphraseOf(newPassword) === passphraseOf(password))
+      throw refusedField('newPassword', 'another than the passphrase', 'same');
+    const own = await busyTold(
+      hashPassword(key, String(user.account.name), newPassword)
+    );
+    return await serialized(() => openBrowser(chosen, now, own));
+  });
+  return 'choosePassword' in signedIn ? signedIn : { ...signedIn, wrongTries };
 }
 
-/** A key for this browser, if the user still stands as they were checked. */
+/** A temporary passphrase that nobody used in its 24 hours. */
+const isLate = (account: UserRow, now: number): boolean =>
+  !!account.isTemporary &&
+  !(new Date(String(account.expiresAt)).getTime() > now);
+
+/**
+ * A key for this browser, if the user still stands as they were checked. With
+ * `own`, the hash of the password they chose: it takes the passphrase's place
+ * in the same transaction, once, so of two with one passphrase one gets in.
+ */
 async function openBrowser(
-  { company, fyo, key, row }: Candidate,
-  now: number
+  { company, fyo, key, user, code }: Candidate,
+  now: number,
+  own?: string
 ): Promise<Omit<SignedIn, 'wrongTries'>> {
+  const { signIn, kind, name, account } = user!;
   const id = newId('SIB');
-  const token = `${OWNER_BROWSER_PREFIX}${randomBytes(32).toString('hex')}`;
-  const stored = await withDbTransaction(fyo, async () => {
-    const account = ownerAccount(fyo, key);
-    const [inFile] = await userRows(fyo, String(row!.name));
-    // The password was changed, or the account ended, while it was checked.
+  const userId = String(account.name);
+  const token = `${BROWSER_PREFIX[kind]}${randomBytes(32).toString('hex')}`;
+  const refused = () => {
+    // Whoever comes second with a passphrase has tried once more.
+    if (own) countTry(code, true, now);
+    return new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
+  };
+  const { browser, row } = await withDbTransaction(fyo, async () => {
+    // The password was changed, or the person removed, while it was checked.
+    const still = (await usersOf(fyo, key)).find((u) => u.signIn === signIn);
+    const [inFile] = await userRows(fyo, userId);
     if (
-      account?.signature !== row!.signature ||
-      inFile?.signature !== row!.signature
+      still?.account.signature !== account.signature ||
+      inFile?.signature !== account.signature ||
+      isLate(account, now)
     )
-      throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
+      throw refused();
+    let row: UserRow | null = null;
+    if (own) {
+      const isFirst = await fyo.db.updateIfStill(
+        USER,
+        { name: userId, signature: String(account.signature), isTemporary: 1 },
+        { isTemporary: 0, secretHash: own }
+      );
+      if (!isFirst) throw refused();
+      await writeRow(fyo, USER, userId, {
+        setAt: new Date(now),
+        expiresAt: null,
+      });
+      row = await signUser(fyo, key, userId);
+      await recordApproverAction(fyo, {
+        action: 'user_password_set',
+        approverId: name,
+        approverKind: 'human',
+        reason: 'The first sign-in',
+        detail: { user: userId, signIn, browser: id, isFirst: true, ended: [] },
+      });
+    }
     await fyo.doc
       .getNewDoc(BROWSER, {
         name: id,
-        user: String(row!.name),
-        signIn: OWNER_SIGN_IN,
+        user: userId,
+        signIn,
         tokenDigest: sha256(token),
         madeAt: new Date(now),
       })
       .sync();
-    return await signBrowser(fyo, key, id);
+    return { browser: await signBrowser(fyo, key, id), row };
   });
-  noteBrowser(fyo, stored);
-  return {
-    company: company.id,
-    kind: 'owner',
-    name: (await ownerApproverName(fyo)) ?? '',
-    browser: id,
-    token,
-  };
+  if (row) {
+    noteUser(fyo, row);
+    keepBeside(() => keepEndedPassword(sha256(String(account.secretHash))));
+  }
+  noteBrowser(fyo, browser);
+  return { company: company.id, kind, signIn, name, browser: id, token };
 }
 
 /* ------------------------------------------------------------------ */
 /* What a user does with their own sign-in                              */
 /* ------------------------------------------------------------------ */
 
+/** Whose sign-in it is: the owner's, a viewer's or a cashier's. */
+export interface Self {
+  signIn: string;
+  name: string | null;
+}
+const theOwner = async (fyo: Fyo): Promise<Self> => ({
+  signIn: OWNER_SIGN_IN,
+  name: await ownerName(fyo),
+});
+
 /**
- * The owner types their password again. Wrong ones are counted as at the
+ * Somebody types their own password again. Wrong ones are counted as at the
  * sign-in: a browser's key alone must not let anybody guess on.
  */
 export async function assertOwnPassword(
@@ -586,11 +516,12 @@ export async function assertOwnPassword(
   key: string,
   password: unknown,
   field = 'password',
-  now = Date.now()
+  now = Date.now(),
+  self?: Self
 ): Promise<UserRow> {
   const typed = textOf(password, field);
-  const account = ownerAccount(fyo, key);
-  const name = await ownerName(fyo);
+  const { signIn, name } = self ?? (await theOwner(fyo));
+  const account = accountOf(fyo, key, signIn);
   const code = nameCode(key, name ?? '');
   refuseWhileWaiting(waitFor(code, now));
   countTry(code, true, now);
@@ -608,7 +539,7 @@ export async function assertOwnPassword(
   return account;
 }
 
-/** The owner's own new password; every other browser of theirs ends. */
+/** Somebody's own new password; every other browser of theirs ends. */
 export async function changeOwnPassword(
   fyo: Fyo,
   key: string,
@@ -618,23 +549,32 @@ export async function changeOwnPassword(
     names: (string | null | undefined)[];
     /** The browser it is done in, which goes on. */
     browser: string;
-  }
+  },
+  self?: Self
 ): Promise<{ endedBrowsers: number }> {
   const password = textOf(input.password, 'password');
   const fault = passwordFault(password, input.names);
   if (fault) throw refusedField('password', FAULTS[fault], fault);
-  const account = await assertOwnPassword(fyo, key, input.present, 'present');
+  const { signIn, name } = self ?? (await theOwner(fyo));
+  const account = await assertOwnPassword(
+    fyo,
+    key,
+    input.present,
+    'present',
+    Date.now(),
+    { signIn, name }
+  );
   const user = String(account.name);
   const secretHash = await busyTold(hashPassword(key, user, password));
   return await serialized(async () => {
-    if (ownerAccount(fyo, key)?.signature !== account.signature)
+    if (accountOf(fyo, key, signIn)?.signature !== account.signature)
       throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
     const browsers = (await browserRows(fyo)).filter(
       (b) => b.user === user && b.name !== input.browser && isOpen(b)
     );
     const ended = idsOf(browsers);
     const row = await ending(fyo, ended, async () => {
-      const by = (await ownerApproverName(fyo)) ?? OWNER_SIGN_IN;
+      const by = name ?? signIn;
       await endRows(fyo, key, { browsers }, by, 'new password');
       await writeRow(fyo, USER, user, { secretHash, setAt: new Date() });
       const row = await signUser(fyo, key, user);
@@ -656,7 +596,10 @@ export async function changeOwnPassword(
   });
 }
 
-/** Ends these browsers from the next request on; ended ones stay as they are. */
+/**
+ * Ends these browsers from the next request on. One that has signed out before
+ * stays as it is, and what was approved there and hasn't posted lapses too.
+ */
 export async function endBrowsers(
   fyo: Fyo,
   key: string,
@@ -666,28 +609,37 @@ export async function endBrowsers(
   { isOwnSignOut = false } = {}
 ): Promise<{ ended: string[]; lapsed: string[] }> {
   await loadUsers(fyo);
-  const browsers = (await browserRows(fyo)).filter(
-    (b) => ids.includes(String(b.name)) && isOpen(b)
+  const all = (await browserRows(fyo)).filter((b) =>
+    ids.includes(String(b.name))
   );
+  const browsers = all.filter(isOpen);
   const ended = idsOf(browsers);
-  if (!ended.length) return { ended, lapsed: [] };
-  const lapsed = await ending(fyo, ended, async () => {
+  if (!ended.length && (isOwnSignOut || !all.length))
+    return { ended, lapsed: [] };
+  const { lapsed, signedOut } = await ending(fyo, ended, async () => {
     await endRows(fyo, key, { browsers }, who.approverId, who.reason);
-    const lapsed = isOwnSignOut
-      ? []
-      : await lapseWhatTheyApproved(fyo, browsers, who);
-    await recordApproverAction(fyo, {
-      action: 'browser_end',
-      approverId: who.approverId,
-      approverKind: who.approverKind,
-      reason: who.reason,
-      detail: { ended, lapsed, ...(isOwnSignOut ? { isOwnSignOut } : {}) },
-    });
-    return lapsed;
+    const its = isOwnSignOut
+      ? { lapsed: [], signedOut: [] }
+      : await lapseWhatTheyApproved(fyo, all, who);
+    if (ended.length || its.lapsed.length)
+      await recordApproverAction(fyo, {
+        action: 'browser_end',
+        approverId: who.approverId,
+        approverKind: who.approverKind,
+        reason: who.reason,
+        detail: {
+          ended,
+          lapsed: its.lapsed,
+          ...(its.signedOut.length ? { signedOut: its.signedOut } : {}),
+          ...(isOwnSignOut ? { isOwnSignOut } : {}),
+        },
+      });
+    return its;
   });
-  if (!isOwnSignOut) noteLapsing(fyo, ended);
+  const lapsing = [...ended, ...signedOut];
+  if (!isOwnSignOut) noteLapsing(fyo, lapsing);
   keepBeside(() => {
-    if (!isOwnSignOut) keepLapsing(ended);
+    if (!isOwnSignOut) keepLapsing(lapsing);
     keepEndedBrowsers(digestsOf(browsers));
   });
   return { ended, lapsed };

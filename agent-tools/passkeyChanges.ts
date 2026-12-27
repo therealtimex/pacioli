@@ -79,6 +79,9 @@ class Undo extends Error {}
 const UNTRIED = new Set([
   // Gives the new sign-in's token out, and lets it in at once.
   'POST /api/approvals/credentials',
+  // Issue 414: the same with a passphrase, for a new viewer or one who is here.
+  'POST /api/users',
+  'POST /api/users/:id/passphrase',
   // Issue 414: what ended with it is kept beside the company file as well.
   'POST /api/owner-account',
   // Kept beside the company file as well.
@@ -88,7 +91,11 @@ const UNTRIED = new Set([
   'POST /api/company-copy/books',
 ]);
 const isTried = ({ method, path }: AsAsked) =>
-  !UNTRIED.has(`${method} ${path.replace(/\/+$/, '')}`);
+  !UNTRIED.has(
+    `${method} ${path
+      .replace(/\/+$/, '')
+      .replace(/^(\/api\/users\/)[^/]+/, '$1:id')}`
+  );
 
 async function tryIt(
   fyo: Fyo,

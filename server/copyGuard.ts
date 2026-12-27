@@ -71,6 +71,13 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/owner-account/change-password': refused(LETS_IN),
   'POST /api/owner-account/browsers/end': works(TAKES_AWAY),
   'POST /api/owner-account/sign-out': works(TAKES_AWAY),
+  'POST /api/users': refused(LETS_IN),
+  'POST /api/users/:id/passphrase': refused(LETS_IN),
+  'POST /api/users/:id/confirm': refused(LETS_IN),
+  'POST /api/users/:id/end-old-key': works(TAKES_AWAY),
+  'POST /api/users/:id/remove': works(TAKES_AWAY),
+  'POST /api/my-sign-in/change-password': refused(LETS_IN),
+  'POST /api/my-sign-in/sign-out': works(TAKES_AWAY),
   'POST /api/till/cashiers': refused(LETS_IN),
   'POST /api/till/cashiers/:id/revoke': works(TAKES_AWAY),
 
