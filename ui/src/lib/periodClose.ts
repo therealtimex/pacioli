@@ -8,7 +8,10 @@
  * `reopen: true` and a reason of 10 characters or more. The page says what
  * a change will do before it is sent.
  */
-import type { DistributionStale } from '../../../agent-tools/viewTypes';
+import type {
+  DistributionStale,
+  GoodsAcrossYearEnd,
+} from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { AllocationsView } from './assets';
 import type { LateBill, ReturnedMonths, WrongAmountList } from './view';
@@ -173,6 +176,8 @@ export interface PeriodCloseCheck {
   returnedMonths?: ReturnedMonths[];
   /** Issue 301: bills with a part in another year's costs; a reminder. */
   lateBills?: { count: number; bills: LateBill[] };
+  /** Issues 405, 409: at a year's end; a reminder. */
+  goodsAcrossYearEnd?: GoodsAcrossYearEnd;
   /** Receipts with a bill's part in the wrong place; a reminder. */
   wrongAmounts?: WrongAmountList;
   /** Issue 358: an amount left after goods went back; a reminder. */

@@ -269,6 +269,14 @@ test('invoiced on 30 December: not shipped, then shipped in January', async (t) 
   t.deepEqual((await rowOf('shippedLater', i)).others, [
     { name: s, date: '2026-01-05' },
   ]);
+  const part = await sell('2025-12-28', [goods('Ghế 10', 10)]);
+  const some = await ship('2025-12-29', 6);
+  await fyo.db.update('Shipment', { name: some, backReference: part });
+  t.deepEqual(
+    await named(part, some),
+    { notShipped: { [part]: [null, 4000] } },
+    'the rest hasn’t left'
+  );
   const only = await sell('2025-12-30', [goods('Tư vấn', 3)]);
   t.deepEqual(await named(only), {}, 'a service has no shipment');
   const undone = await sell('2025-12-29', [goods('Ghế 10', 5)]);
@@ -292,6 +300,11 @@ test('orders: only the part on two sides', async (t) => {
     invoicedLater: { [c]: [1800, 3000] },
     notInvoiced: { [c]: [600, null] },
   });
+
+  const f = await order('2025-12-10', 10);
+  const [g, h] = [await f.ship('2025-12-20', 4), await f.ship('2026-01-03', 6)];
+  const n = await f.bill('2025-12-28', 4);
+  t.deepEqual(await named(g, h, n), {}, 'what left first is billed first');
 
   const q = await order('2025-06-10', 4);
   const d = await q.ship('2025-06-12', 4);
