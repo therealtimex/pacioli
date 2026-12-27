@@ -591,9 +591,19 @@ test('403: only what a person approved counts, as it was approved', async (t) =>
     ["approverKind = 'delegate'", 'by a Delegate'],
     ['consumedAt = NULL, consumedByKey = NULL', 'never used'],
     ["snapshot = '{}'", 'its content is gone'],
+    // Of a replaced key it would count: here only the rule itself says no.
+    [
+      "keyId = 'earlier-key', signature = 'x', approverKind = 'delegate'",
+      'by a Delegate, and nobody can check it',
+    ],
+    [
+      "keyId = 'earlier-key', signature = 'x', consumedByKey = 'other'",
+      'used by something else, and nobody can check it',
+    ],
   ]) {
     const [was] = (await c.fyo.db.getAllRaw('AgentApproval', {
       fields: [
+        'keyId',
         'signature',
         'approverKind',
         'consumedAt',

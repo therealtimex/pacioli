@@ -286,7 +286,10 @@ async function months(seed: number, imports: boolean) {
   return { says, errors };
 }
 
-// More of them, or one by its number: LATE=<from>-<to>.
+// More of them, or one by its number: LATE=<from>-<to>. In 3 of 1000 to 1799
+// (1155, 1665, 1727) a return is made again with the [38] it had, after more was
+// named for it: that [38] then counts for the bills first. The sum named is
+// right, but an import is named in place of a bill.
 const [from, to] = (process.env.LATE ?? '0-6').split('-').map(Number);
 for (let seed = from; seed < to; seed++)
   test(`403: late entries beside imports, company ${seed}`, async (t) => {

@@ -6349,7 +6349,7 @@ export default language({
     'citReturn.refused.revenueTaxLink': 'Mở Thuế trên doanh thu',
     'citReturn.refused.nextYearLink': 'Xem năm {year}',
     'vat.title': 'Bảng kê hóa đơn VAT',
-    'vat.imports.title': 'Hàng nhập khẩu có hồ sơ hải quan',
+    'vat.imports.title': 'Hàng nhập khẩu có chứng từ hải quan',
     'vat.imports.declaration': 'Tờ khai hải quan',
     'vat.imports.day': 'Tính từ ngày',
     'vat.imports.value': 'Giá trị',
@@ -6999,7 +6999,7 @@ export default language({
     'rules.limits.folder':
       'Nếu bạn khôi phục cả thư mục công ty từ bản sao lưu riêng, quy tắc cũ có thể trở lại, cùng với các mã đăng nhập đã thu hồi sau đó. Pacioli không nhận ra được. Hãy xem lại trang này và phần Mã đăng nhập sau khi khôi phục.',
     'rules.limits.customs':
-      'Không quy tắc nào áp dụng cho hồ sơ hải quan của hàng nhập khẩu: bất kỳ ai có quyền duyệt đều duyệt được, dù số tiền bao nhiêu. Các bút toán ghi nhận và nộp thuế GTGT thì vẫn theo quy tắc.',
+      'Không quy tắc nào áp dụng cho chứng từ hải quan của hàng nhập khẩu: bất kỳ ai có quyền duyệt đều duyệt được, dù số tiền bao nhiêu. Các bút toán ghi nhận và nộp thuế GTGT thì vẫn theo quy tắc.',
     'rules.history.title':
       'Các phiên bản trước',
     'rules.history.version':
@@ -13252,12 +13252,12 @@ export default language({
     'customs.noSlip': 'Chưa nhập giấy nộp tiền.',
     'customs.unpaid': 'Chưa có giấy nộp tiền: {amount} thuế GTGT.',
     'nav.customs': 'Hàng nhập khẩu',
-    'customsApproval.button': 'Xác nhận hồ sơ hải quan',
+    'customsApproval.button': 'Xác nhận chứng từ hải quan',
     'customsOfEntry.title': 'Bút toán này thuộc một lô hàng nhập khẩu',
     'customsOfEntry.entry': 'Ghi thuế GTGT hàng nhập khẩu',
     'customsOfEntry.payment': 'Nộp thuế theo giấy nộp tiền',
     'customsOfEntry.after':
-      'Duyệt bút toán này không xác nhận hồ sơ hải quan: hồ sơ được duyệt riêng, sau khi bút toán đã ghi sổ.',
+      'Duyệt bút toán này không xác nhận chứng từ hải quan: chứng từ được duyệt riêng, sau khi bút toán đã ghi sổ.',
     'customsOfEntry.button': 'Duyệt bút toán',
     'customsApproval.badge': 'XÁC NHẬN CHỨNG TỪ HẢI QUAN',
     'customsApproval.approving': 'Duyệt là xác nhận các chứng từ hải quan này đúng như hiển thị. Không ghi sổ gì.',
