@@ -4774,6 +4774,8 @@ export interface GoodsDocument {
   others?: { name: string; date: string }[];
   /** Some of the goods came back on this day, after the year. */
   cameBack?: string;
+  /** The invoice of the year was credited on this day, after the year. */
+  credited?: string;
   /** A draft of the missing side. */
   draft?: string;
 }

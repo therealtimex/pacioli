@@ -11,7 +11,9 @@ type Said =
   | 'notInvoicedOver'
   | 'notInvoicedYet'
   | 'shippedLater'
-  | 'notShipped';
+  | 'notShipped'
+  | 'notShippedOver'
+  | 'notShippedYet';
 
 export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
   invoicedLater: {
@@ -40,8 +42,18 @@ export const YEAR_END_WORDS: Record<Said, HouseholdWords> = {
     pl: 'Zafakturowane do {date}, a wydane później: {count}. Przychód, {revenue} bez podatku, jest w tym roku, a koszt, {cost}, w następnym. Dlatego zysk tego roku i podatek dochodowy od niego są za wysokie. Jeśli towar naprawdę wyszedł najpóźniej {date}, wydanie ma złą datę. Jeśli nie, zostaw daty bez zmian. Zapytaj księgowego, zanim zamkniesz rok.',
   },
   notShipped: {
-    en: 'Invoiced by {date}, and Pacioli finds no shipment for some or all of it: {count}. Their revenue, {revenue} before tax, is in this year, without a cost. If there is a shipment that isn’t linked to the invoice, look at its day. If the goods left by {date}, enter the shipment with the day they really left. If they haven’t left yet, for example because you invoiced in advance, leave the dates as they are and ask your accountant before you close the year.',
-    vi: 'Đã lập hóa đơn đến ngày {date} nhưng Pacioli không tìm thấy phiếu xuất kho cho một phần hoặc toàn bộ số hàng: {count}. Doanh thu {revenue} chưa thuế nằm trong năm nay mà chưa có giá vốn. Nếu có phiếu xuất kho chưa liên kết với hóa đơn, hãy xem ngày của phiếu. Nếu hàng đã rời kho chậm nhất ngày {date}, hãy lập phiếu xuất kho với đúng ngày hàng rời kho. Nếu hàng chưa giao, ví dụ vì lập hóa đơn trước, hãy giữ nguyên các ngày và hỏi kế toán trước khi khóa sổ năm.',
-    pl: 'Zafakturowane do {date}, a Pacioli nie znajduje wydania na część lub całość: {count}. Przychód, {revenue} bez podatku, jest w tym roku, bez kosztu. Jeśli jest wydanie niepowiązane z fakturą, sprawdź jego dzień. Jeśli towar wyszedł najpóźniej {date}, wprowadź wydanie z dniem, w którym naprawdę wyszedł. Jeśli jeszcze nie wyszedł, na przykład dlatego, że faktura jest z góry, zostaw daty bez zmian i zapytaj księgowego, zanim zamkniesz rok.',
+    en: 'Invoiced by {date}, and Pacioli finds no shipment for some or all of it: {count}. Their revenue, {revenue} before tax, is in this year, without a cost.',
+    vi: 'Đã lập hóa đơn đến ngày {date} nhưng Pacioli không tìm thấy phiếu xuất kho cho một phần hoặc toàn bộ số hàng: {count}. Doanh thu {revenue} chưa thuế nằm trong năm nay mà chưa có giá vốn.',
+    pl: 'Zafakturowane do {date}, a Pacioli nie znajduje wydania na część lub całość: {count}. Przychód, {revenue} bez podatku, jest w tym roku, bez kosztu.',
+  },
+  notShippedOver: {
+    en: 'If there is a shipment that isn’t linked to the invoice, look at its day. If the goods left by {date}, enter the shipment with the day they really left. If they haven’t left yet, for example because you invoiced in advance, leave the dates as they are and ask your accountant before you close the year.',
+    vi: 'Nếu có phiếu xuất kho chưa liên kết với hóa đơn, hãy xem ngày của phiếu. Nếu hàng đã rời kho chậm nhất ngày {date}, hãy lập phiếu xuất kho với đúng ngày hàng rời kho. Nếu hàng chưa giao, ví dụ vì lập hóa đơn trước, hãy giữ nguyên các ngày và hỏi kế toán trước khi khóa sổ năm.',
+    pl: 'Jeśli jest wydanie niepowiązane z fakturą, sprawdź jego dzień. Jeśli towar wyszedł najpóźniej {date}, wprowadź wydanie z dniem, w którym naprawdę wyszedł. Jeśli jeszcze nie wyszedł, na przykład dlatego, że faktura jest z góry, zostaw daty bez zmian i zapytaj księgowego, zanim zamkniesz rok.',
+  },
+  notShippedYet: {
+    en: 'Goods that leave by {date} have their cost in this year too: enter the shipment with the day they really leave. If they will leave later, leave the dates as they are and ask your accountant before you close the year.',
+    vi: 'Hàng rời kho chậm nhất ngày {date} thì giá vốn cũng nằm trong năm nay: hãy lập phiếu xuất kho với đúng ngày hàng rời kho. Nếu hàng sẽ giao sau đó, hãy giữ nguyên các ngày và hỏi kế toán trước khi khóa sổ năm.',
+    pl: 'Towar, który wyjdzie najpóźniej {date}, ma koszt też w tym roku: wprowadź wydanie z dniem, w którym naprawdę wychodzi. Jeśli wyjdzie później, zostaw daty bez zmian i zapytaj księgowego, zanim zamkniesz rok.',
   },
 };

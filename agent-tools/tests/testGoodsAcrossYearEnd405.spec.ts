@@ -65,8 +65,15 @@ async function ship(date: string, quantity: number, item = 'Ghế 10') {
 const draftOf = async (shipment: string, date: string) =>
   (await write('draft_invoice_from_shipment', { shipment, date }))
     .name as string;
-const bill = async (shipment: string, date: string) =>
-  post('SalesInvoice', await draftOf(shipment, date));
+async function bill(shipment: string, date: string, quantity?: number) {
+  const draft = await draftOf(shipment, date);
+  if (quantity) {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', draft)) as Any;
+    await doc.items[0].set('quantity', quantity);
+    await doc.sync();
+  }
+  return post('SalesInvoice', draft);
+}
 async function order(date: string, quantity: number) {
   const so = await write('create_draft_sales_order', {
     party: CUSTOMER,
@@ -338,13 +345,74 @@ test('goods that came back', async (t) => {
   t.end();
 });
 
+test('credit notes: what is left brought its own price', async (t) => {
+  const s = await ship('2025-12-11', 10);
+  await back(s, '2025-12-15', 5);
+  const i = await bill(s, '2026-01-06', 10);
+  await credit(i, '2026-01-07', 5);
+  t.deepEqual(
+    await named(s, i),
+    { invoicedLater: { [s]: [3000, 5000] } },
+    'five are left, at 1,000,000 each'
+  );
+  const j = await sell('2025-12-12', [
+    goods('Ghế 10', 10),
+    { ...goods('Tủ 10', 2), rate: '3000000' },
+  ]);
+  await credit(j, '2025-12-20', 4);
+  t.deepEqual(await named(j), { notShipped: { [j]: [null, 12000] } });
+  await credit(j, '2026-01-07');
+  t.deepEqual(
+    await named(j),
+    { notShipped: { [j]: [null, 12000] } },
+    'credited in the next year: this one keeps the revenue'
+  );
+  t.equal((await rowOf('notShipped', j)).credited, '2026-01-07');
+
+  // Goods whose own income account is for income in advance.
+  const chair = () => fyo.doc.getDoc('Item', 'Ghế 10') as Promise<Any>;
+  const usual = (await chair()).incomeAccount;
+  const incomeOn = async (incomeAccount: string) =>
+    (await chair()).setAndSync({ incomeAccount });
+  await incomeOn(accountName('3387'));
+  const advance = await sell('2025-12-30', [
+    goods('Ghế 10', 10),
+    goods('Tủ 10', 1),
+  ]);
+  const alone = await sell('2025-12-30', [
+    goods('Ghế 10', 10),
+    goods('Tư vấn', 1),
+  ]);
+  await incomeOn(usual);
+  t.deepEqual(await named(alone), {}, 'nor beside a service');
+  t.deepEqual(
+    await named(advance),
+    { notShipped: { [advance]: [null, 1000] } },
+    'income in advance is no revenue of the year'
+  );
+
+  const fewer = await order('2025-12-10', 10);
+  const less = await fewer.bill('2025-12-14', 10);
+  await credit(less, '2025-12-15', 4);
+  const six = await fewer.ship('2025-12-16', 6);
+  t.deepEqual(await named(less, six), {}, 'four credited, six shipped');
+
+  const o = await order('2025-12-10', 10);
+  const k = await o.bill('2025-12-14', 10);
+  const a = await o.ship('2025-12-14', 6);
+  await back(a, '2025-12-16', 2);
+  await o.ship('2026-01-09', 4);
+  t.deepEqual(
+    await named(k, a),
+    { shippedLater: { [k]: [2400, 4000] } },
+    'two came back without a note'
+  );
+  t.end();
+});
+
 test('part of a shipment, discounts, and a year that isn’t over', async (t) => {
   const s = await ship('2025-12-23', 10);
-  const draft = await draftOf(s, '2025-12-23');
-  const doc = (await fyo.doc.getDoc('SalesInvoice', draft)) as Any;
-  await doc.items[0].set('quantity', 6);
-  await doc.sync();
-  await post('SalesInvoice', draft);
+  const draft = await bill(s, '2025-12-23', 6);
   t.deepEqual(await named(s, draft), {}, 'made from it: it counts as invoiced');
 
   await fyo.singles.AccountingSettings!.setAndSync({ enableDiscounting: true });
@@ -378,8 +446,19 @@ test('part of a shipment, discounts, and a year that isn’t over', async (t) =>
   t.ok(words.en.includes('invoice it by 31/12/2025'), words.en);
   t.notOk(words.en.includes('today’s date'), 'not yet');
   t.ok(over.notInvoiced!.words.en.includes('today’s date'));
+  t.ok(yet.notShipped!.words.en.includes('Goods that leave by 31/12/2025'));
+  t.ok(over.notShipped!.words.en.includes('for example because you invoiced'));
   t.equal(over.notShipped!.documents.length, 1, 'a cut list');
   t.ok(over.notShipped!.count > 0, 'with how many there are');
+  t.end();
+});
+
+test('a company that keeps no stock isn’t asked for shipments', async (t) => {
+  await sell('2024-12-30', [goods('Ghế 10', 1)]);
+  const of2024 = () => goodsAcrossYearEnd(fyo, '2024-12-31');
+  t.equal(await of2024(), null, 'stock is off and nothing was ever shipped');
+  await fyo.singles.AccountingSettings!.setAndSync({ enableInventory: true });
+  t.equal((await of2024())?.notShipped?.count, 1);
   t.end();
 });
 

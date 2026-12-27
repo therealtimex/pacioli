@@ -48,7 +48,7 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
       count: 1,
       cost: '30000000.00',
       revenue: '50000000.00',
-      words: words('Shipped, invoiced later.'),
+      words: words('Its words, one.'),
       documents: [
         {
           name: 'SHPM-1',
@@ -64,7 +64,7 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
     notShipped: {
       count: 1,
       revenue: '10000000.00',
-      words: words('Invoiced, not shipped.'),
+      words: words('Its words, two.'),
       documents: [
         {
           name: 'SINV-9',
@@ -84,10 +84,12 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
     'Shipment/SHPM-4',
   ]);
   for (const part of [
-    'Shipped, invoiced later.',
+    'Shipped, invoiced later',
+    'Its words, one.',
     'invoiced: SINV-7',
     'goods came back on',
-    'Invoiced, not shipped.',
+    'Invoiced, no shipment',
+    'Its words, two.',
     'a draft is waiting: SHPM-4',
   ])
     t.ok(text.includes(part), part);

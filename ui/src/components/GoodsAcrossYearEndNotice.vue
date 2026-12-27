@@ -33,6 +33,7 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
         names: d.others.map(at).join(', '),
       }),
     d.cameBack && t('close.goodsBack', { date: day(d.cameBack) }),
+    d.credited && t('close.goodsCredited', { date: day(d.credited) }),
     d.draft && t('close.goodsDraft', { name: d.draft }),
   ];
   return {
@@ -50,17 +51,18 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
 const groups = computed(() =>
   (
     [
-      ['invoicedLater', 'Shipment', 'SalesInvoice'],
-      ['notInvoiced', 'Shipment', 'SalesInvoice'],
-      ['shippedLater', 'SalesInvoice', 'Shipment'],
-      ['notShipped', 'SalesInvoice', 'Shipment'],
+      ['invoicedLater', 'close.goodsInvoicedLater', 'Shipment', 'SalesInvoice'],
+      ['notInvoiced', 'close.goodsNotInvoiced', 'Shipment', 'SalesInvoice'],
+      ['shippedLater', 'close.goodsShippedLater', 'SalesInvoice', 'Shipment'],
+      ['notShipped', 'close.goodsNotShipped', 'SalesInvoice', 'Shipment'],
     ] as const
-  ).flatMap(([key, own, other]) => {
+  ).flatMap(([key, heading, own, other]) => {
     const its = props.goods[key];
     if (!its) return [];
     return [
       {
         key,
+        heading,
         words: its.words,
         count: its.count,
         isFolded: its.count > SHOWN,
@@ -81,6 +83,7 @@ const open = ref<Record<string, boolean>>({});
   >
     <div class="space-y-3">
       <div v-for="g in groups" :key="g.key" :data-test="`goods-${g.key}`">
+        <h3 class="font-semibold">{{ t(g.heading) }}</h3>
         <p>{{ wordsIn(g.words, session.lang) }}</p>
         <button
           v-if="g.isFolded"
