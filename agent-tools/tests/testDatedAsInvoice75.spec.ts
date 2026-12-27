@@ -114,7 +114,7 @@ test('no date: the agent is told, and the approval says so', async (t) => {
   t.equal(drafted.date, '2026-03-05');
   t.equal(
     drafted.dateNote,
-    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.'
+    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with its customer, all its lines as they are and the new day, before request_approval.'
   );
   t.ok(drafted.next.startsWith('ask the Human the day (dateNote)'), 'next');
   t.equal(
@@ -141,8 +141,14 @@ test('a date that was given, also the invoice’s own: nothing is said', async (
 test('another date later: the note goes', async (t) => {
   const drafted = await ship(await invoice('2026-03-05'));
   const doc = await fyo.doc.getDoc(SHIPMENT, drafted.name);
-  await doc.set('date', new Date('2026-03-09T00:00:00'));
-  await doc.sync();
+  // As the agent is told to: its customer, its lines and the new day.
+  await write('update_draft_stock_document', {
+    schemaName: SHIPMENT,
+    name: drafted.name,
+    party: doc.party,
+    date: '2026-03-09',
+    items: [{ item: 'Ghế', quantity: 1, rate: '1000000', location: LOCATION }],
+  });
   t.notOk((await page(await askFor(drafted.name))).datedAsInvoice);
 });
 
@@ -171,6 +177,43 @@ test('a batch says it once, of those that it is so of', async (t) => {
   );
 });
 
+test('a record that can’t be read: its own note goes, the page opens', async (t) => {
+  const one = await ship(await invoice('2026-03-05'));
+  const two = await ship(await invoice('2026-03-06'));
+  const { batch } = await write('request_batch_approval', {
+    documents: [one, two].map((d) => ({ schemaName: SHIPMENT, name: d.name })),
+  });
+  const [call] = await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['name'],
+    filters: { tool: 'draft_shipment_from_invoice', referenceName: one.name },
+  });
+  for (const response of ['{"date":"2026-03-05","dateNo', 'null', '[]', '5']) {
+    await fyo.db.update('AgentToolCall', {
+      name: call.name as string,
+      response,
+    });
+    const shown = await page(batch.id);
+    t.deepEqual(
+      shown.datedAsInvoices.map((d: Any) => d.name),
+      [two.name],
+      response
+    );
+  }
+});
+
+test('a cancellation takes the goods back: nothing is said', async (t) => {
+  const { name } = await ship(await invoice('2026-03-05'));
+  await post(SHIPMENT, name);
+  const { approval } = await write('request_approval', {
+    schemaName: SHIPMENT,
+    name,
+    action: 'cancel',
+  });
+  const shown = await page(approval.id);
+  t.equal(shown.id, approval.id, 'the page opens');
+  t.notOk(shown.datedAsInvoice);
+});
+
 test('a receipt from a bill: the agent is told', async (t) => {
   await write('create_party', { name: 'Nhà cung cấp 75', role: 'Supplier' });
   const bill = await write('create_draft_purchase_invoice', {
@@ -185,7 +228,7 @@ test('a receipt from a bill: the agent is told', async (t) => {
   });
   t.equal(
     receipt.dateNote,
-    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.'
+    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with its supplier, all its lines as they are and the new day, before request_approval.'
   );
 });
 
