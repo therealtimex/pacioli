@@ -175,7 +175,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
     } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
       receipt ? 'received' : 'shipped'
     } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). Without \`date\` it takes the invoice's, and \`dateNote\` says so: do as it says before request_approval${
-      receipt ? '' : ", and the approval shows it too (\`datedAsInvoice\`)"
+      receipt ? '' : ", and the approval shows it too (`datedAsInvoice`)"
     }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
       receipt
         ? ''
