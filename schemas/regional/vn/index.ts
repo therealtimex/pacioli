@@ -6,6 +6,10 @@ import CooperativeAgreement from './CooperativeAgreement.json';
 import CooperativeMark from './CooperativeMark.json';
 import CooperativeRevenueChoice from './CooperativeRevenueChoice.json';
 import CooperativeYearStatement from './CooperativeYearStatement.json';
+import CustomsBooking from './CustomsBooking.json';
+import CustomsDeclaration from './CustomsDeclaration.json';
+import CustomsDeclarationLine from './CustomsDeclarationLine.json';
+import CustomsSlip from './CustomsSlip.json';
 import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
@@ -56,7 +60,9 @@ import TaxFilingChoice from './TaxFilingChoice.json';
  * owner, a named approver or a Delegate answered (PurchasePaymentAnswer,
  * append-only; the latest per bill, or per bill and payment, counts).
  * #403 (task ot1): each VAT return as the owner filed it (VatReturnFiling,
- * append-only; which row counts: agent-tools/vat/filedReturns.ts).
+ * append-only; which row counts: agent-tools/vat/filedReturns.ts). An import's
+ * customs declaration, the entry that booked its VAT and the slips that paid it
+ * (CustomsDeclaration, CustomsBooking, CustomsSlip). They post nothing.
  */
 export default [
   Invoice,
@@ -82,4 +88,8 @@ export default [
   VndStatementRate,
   TaxFilingChoice,
   VatReturnFiling,
+  CustomsDeclaration,
+  CustomsDeclarationLine,
+  CustomsBooking,
+  CustomsSlip,
 ] as SchemaStub[];

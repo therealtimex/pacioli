@@ -14,11 +14,15 @@
  * - Money back from customs reopens the part that was paid last, and an entry
  *   that takes VAT back takes what isn't paid yet first, the newest first.
  *
+ * Of an import with a customs declaration nothing is read here: its papers say
+ * which entry booked it and which one paid it (customsRecords.ts).
+ *
  * 33312 below the VAT that goes into a cost, and that of a bill whose template
  * cancels it out, stands in the same line to be paid, and is counted nowhere.
  */
 import type { Fyo } from 'fyo';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { importVatEffectOf } from 'models/baseModels/Tax/importVat';
 import {
   accountSideOf,
@@ -29,6 +33,12 @@ import { ModelNameEnum } from 'models/types';
 import { above, least } from '../contractorTaxPaid';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { dateToISO, ledgerDateToISO } from '../money';
+import {
+  bookedOf,
+  customsDeclarations,
+  declaredIn,
+  EntryVat,
+} from './customsRecords';
 
 const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
 
@@ -248,6 +258,15 @@ export async function importVatOf(
       sides.set(account, (await accountSideOf(fyo, account)) === 'purchase');
     return sides.get(account) as boolean;
   };
+  const declarations = await customsDeclarations(fyo);
+  const declared = declaredIn(
+    declarations,
+    bookedOf(declarations, await entryVatOf(fyo, declarations, imports))
+  );
+  const inDong = isInDong(fyo);
+  // What can't be compared is theirs as a whole.
+  const less = (of: Map<string, Units>, entry: string, v: Units) =>
+    !inDong && of.has(entry) ? ZERO : above(v - (of.get(entry) ?? ZERO));
   for (const e of entries) {
     const lines = [];
     for (const l of e.lines)
@@ -260,9 +279,9 @@ export async function importVatOf(
     const x = importVatLines(
       e.opening ? lines.map((l) => ({ ...l, onInput: false })) : lines
     );
-    put('booked', e.name, e.date, x.booked);
+    put('booked', e.name, e.date, less(declared.booked, e.name, x.booked));
     put('back', e.name, e.date, -x.booked);
-    put('paid', e.name, e.date, x.paid);
+    put('paid', e.name, e.date, less(declared.paid, e.name, x.paid));
     // Money that comes in with it is customs paying back.
     put(e.moneyIn ? 'refund' : 'owed', e.name, e.date, x.owed);
   }
@@ -320,6 +339,42 @@ export async function importVatOf(
   return { booked, ...by(false), careful: by(true), alone, notRepaid };
 }
 
+const isInDong = (fyo: Fyo) => companyCurrency(fyo) === 'VND';
+
+/**
+ * What the entries that declarations name put on 133 for imports: against
+ * 33312, or all of it where one goes straight to the bank or a forwarder.
+ */
+export async function entryVatOf(
+  fyo: Fyo,
+  declarations: { entry: string | null }[],
+  imports: Set<string>
+): Promise<Map<string, EntryVat>> {
+  const found = new Map<string, EntryVat>();
+  const names = new Set(
+    declarations.flatMap((d) => (d.entry ? [d.entry] : []))
+  );
+  for (const e of await entriesNamed(fyo, [...names])) {
+    if (e.opening) continue;
+    const lines = [];
+    for (const l of e.lines) {
+      const onImports = imports.has(l.account);
+      const onInput =
+        !onImports && (await accountSideOf(fyo, l.account)) === 'purchase';
+      lines.push({ ...l, onImports, onInput });
+    }
+    const input = lines.some((l) => l.onImports)
+      ? importVatLines(lines).booked
+      : lines.reduce((n, l) => (l.onInput ? n + l.debit - l.credit : n), ZERO);
+    if (input > ZERO)
+      found.set(e.name, {
+        date: e.date,
+        input: isInDong(fyo) ? input : null,
+      });
+  }
+  return found;
+}
+
 /** Whether a line of the bill has a tax that puts it on the supplier. */
 async function onSupplier(fyo: Fyo, bill: string): Promise<boolean> {
   for (const { tax } of (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
@@ -342,6 +397,11 @@ async function entriesOn(fyo: Fyo, accounts: string[]) {
       ).map((r) => r.parent)
     ),
   ];
+  return entriesNamed(fyo, names);
+}
+
+/** Those of them that are posted and stand, with all their lines. */
+async function entriesNamed(fyo: Fyo, names: string[]) {
   if (!names.length) return [];
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
     fields: ['name', 'date', 'entryType'],

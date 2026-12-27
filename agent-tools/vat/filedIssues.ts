@@ -167,6 +167,21 @@ const W: Record<string, Words> = {
     vi: 'Chỉ tiêu [24a] đã nộp có {imports} thuế GTGT khâu nhập khẩu. Khoản này không giải thích hết chênh lệch.',
     pl: 'Złożone pole [24a] ma {imports} VAT zapłaconego przy imporcie. To nie wyjaśnia wszystkiego.',
   },
+  importsDiffer: {
+    en: 'Of VAT paid at customs, the filed [24a] has {filed}, and Pacioli’s own return had {own}.',
+    vi: 'Về thuế GTGT khâu nhập khẩu, chỉ tiêu [24a] đã nộp là {filed}, còn tờ khai của Pacioli có {own}.',
+    pl: 'VAT zapłacony przy imporcie: złożone pole [24a] ma {filed}, a deklaracja z Pacioli miała {own}.',
+  },
+  thatIsAll: {
+    en: 'That is the whole difference.',
+    vi: 'Đó là toàn bộ chênh lệch.',
+    pl: 'To cała różnica.',
+  },
+  notAll: {
+    en: 'That doesn’t explain all of it.',
+    vi: 'Khoản này không giải thích hết chênh lệch.',
+    pl: 'To nie wyjaśnia wszystkiego.',
+  },
   lessBeyond: {
     en: 'Apart from that, {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
     vi: 'Ngoài khoản đó, số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
@@ -416,7 +431,22 @@ export function differsIssue(record: FiledReturn): FiledIssue[] {
   const { period, last } = record;
   const d = filedDifference(last);
   if (!d) return [];
-  const { rest, imports } = d;
+  const { rest, imports, own24a } = d;
+  const byImports =
+    imports === ZERO
+      ? []
+      : own24a === ZERO
+      ? [
+          said(
+            rest === ZERO ? W.byImports : W.partImports,
+            {},
+            { imports: -imports }
+          ),
+        ]
+      : [
+          said(W.importsDiffer, {}, { filed: own24a - imports, own: own24a }),
+          said(rest === ZERO ? W.thatIsAll : W.notAll, {}, {}),
+        ];
   return [
     issue(
       'FILED_DIFFERS',
@@ -431,12 +461,10 @@ export function differsIssue(record: FiledReturn): FiledIssue[] {
             own43: d.v43,
           }
         ),
+        ...byImports,
         ...(rest === ZERO
-          ? [said(W.byImports, {}, { imports: -imports })]
+          ? []
           : [
-              ...(imports !== ZERO
-                ? [said(W.partImports, {}, { imports: -imports })]
-                : []),
               said(
                 rest < ZERO
                   ? imports === ZERO

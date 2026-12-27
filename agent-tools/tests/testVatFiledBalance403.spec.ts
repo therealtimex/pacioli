@@ -15,6 +15,7 @@ import { dateFromISO } from '../money';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { company, MONTHLY } from './carCompany381';
 import { Any, closeAll } from './vatCompany287';
+import { again as slipAgain, imported } from './customsPapers403';
 import { Company, customs, file, save } from './vatFiled403';
 
 const M = 1e6;
@@ -23,7 +24,8 @@ const MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
 /** More of them: SEEDS=7,8,9 KINDS=gaps. */
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5').split(',').map(Number);
 const KINDS = (
-  process.env.KINDS ?? 'all,gaps,only43,customs,gapcus,contractors'
+  process.env.KINDS ??
+  'all,gaps,only43,customs,gapcus,contractors,declared,reenter,papers'
 ).split(',') as Kind[];
 const STEPS = 22;
 
@@ -67,11 +69,25 @@ interface Filed {
  *   record had of it isn't known, so it is asked, and never said as a fact.
  *   Its entries aren't cancelled, and no return claims one twice: after a [22]
  *   from the books Pacioli can't follow that (docs/known-limits.md);
+ * - `declared`: as `customs`, but each import has its customs papers, and its
+ *   slip is of the same month, a later one, or not there;
+ * - `reenter`: as `declared`, and slips are cancelled and entered again, some
+ *   with another number, or only the entry that paid them is cancelled;
+ * - `papers`: both kinds of import side by side;
  * - `contractors`: as `all`, with payments to a foreign contractor, whose VAT
  *   withheld is in [24], though it is on no bill; and bills of theirs, whose
  *   own VAT is on no return.
  */
-type Kind = 'all' | 'gaps' | 'only43' | 'customs' | 'gapcus' | 'contractors';
+type Kind =
+  | 'all'
+  | 'gaps'
+  | 'only43'
+  | 'customs'
+  | 'gapcus'
+  | 'contractors'
+  | 'declared'
+  | 'reenter'
+  | 'papers';
 
 /** A contractor on the owner's list; services, the price with their taxes. */
 async function withContractor(c: Company) {
@@ -111,6 +127,9 @@ async function payContractor(c: Company, date: string, vat: number) {
   return doc;
 }
 
+/** How often a slip was entered again, so that the spec shows that it was. */
+const entered = { same: 0, number: 0, unpaid: 0 };
+
 /** How often the two were compared, the same each time. */
 async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
   const { below, one } = dice(seed * 7919);
@@ -120,6 +139,18 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
   const log: string[] = [];
   const papers: Paper[] = [];
   const filed = new Map<string, Filed>();
+  /** Declared imports, by the month of the entry and of the slip. */
+  const declared: {
+    month: string;
+    slip: string | null;
+    vat: number;
+    doc?: Any;
+  }[] = [];
+  const isDeclared = kind === 'declared' || kind === 'reenter';
+  const slips = (test: (month: string) => boolean) =>
+    declared
+      .filter((x) => x.slip && test(x.slip))
+      .reduce((n, x) => n + x.vat, 0);
   let number = 0;
   let printed = 0;
   /** June and before, as far as June's [43] doesn't have it. */
@@ -139,6 +170,34 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     papers.push({ month, vat, doc, more });
     log.push(`${vat} on ${day} ${Object.keys(more).join()}`);
   };
+  const withPapers = async (month: string, vat: number) => {
+    const at = MONTHS.concat('2026-12');
+    const slip = one([month, month, at[at.indexOf(month) + 1], null]);
+    const day = (m: string) => `${m}-${String(1 + below(28)).padStart(2, '0')}`;
+    const [booked, paid] = [day(month), slip && day(slip)];
+    const its: typeof declared[number] = { month, slip, vat };
+    declared.push(its);
+    its.doc = await imported(
+      c,
+      declared.length,
+      booked,
+      vat,
+      slip === month && paid && paid < booked ? booked : paid
+    );
+    log.push(`import ${vat} on ${booked}, its slip ${String(slip)}`);
+  };
+  const correct = async (past: string[]) => {
+    const live = declared.filter((x) => x.slip);
+    if (live.length < 2) return withPapers(one(past), one([4, 6, 10]));
+    const x = one(live);
+    type More = { slipNo?: string } | null;
+    const other = { slipNo: `B${(printed += 1)}` };
+    const more = one<More>([{}, {}, other, other, null]);
+    await slipAgain(c, x.doc, more);
+    if (!more) x.slip = null;
+    entered[more ? (more.slipNo ? 'number' : 'same') : 'unpaid'] += 1;
+    log.push(`slip of ${x.vat} again: ${JSON.stringify(more)}`);
+  };
   const net = (page: Any, f: Record<string, number>) =>
     Math.round(n(page.net) * M + ((f['37'] ?? 0) - (f['38'] ?? 0)) * M) / M;
   /** All, a part or nothing of what is asked for. */
@@ -157,11 +216,20 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     if (of.asks['24a']) {
       let own = papers
         .filter((x) => x.more.customs && x.month === month)
-        .reduce((x, p) => x - p.vat, 0);
+        .reduce(
+          (x, p) => x - p.vat,
+          slips((m) => m === month)
+        );
       if (kind === 'gapcus' && [...filed.keys()].some((x) => x > month))
         own = 0;
-      more['24a'] = one([own, own, Math.floor(own / 2), 0]);
-      v -= more['24a'];
+      // Of two kinds in one figure nobody can tell a part, nor of a slip that
+      // a later return can have in its [38].
+      const mixed =
+        kind === 'papers' ||
+        (isDeclared && [...filed.keys()].some((x) => x > month));
+      const part = mixed ? own : Math.floor(own / 2);
+      more['24a'] = one([own, own, part, 0]);
+      v -= more['24a'] - n(of.own24a);
     }
     return { ...more, '40': Math.max(v, 0), '43': Math.max(-v, 0) };
   };
@@ -264,6 +332,13 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       );
     else if ((kind === 'customs' || kind === 'gapcus') && roll > 17)
       await enter(one(past), -one([4, 6, 10]), { customs: true });
+    else if (kind === 'reenter' && below(2)) await correct(past);
+    else if (isDeclared && roll > 17)
+      await withPapers(one(past), one([4, 6, 10]));
+    else if (kind === 'papers' && roll > 17)
+      await (below(2)
+        ? withPapers(one(past), one([4, 6, 10]))
+        : enter(one(past), -one([4, 6, 10]), { customs: true }));
     else if (kind === 'contractors' && roll > 17)
       await (below(2)
         ? enter(one(past), -one([4, 6, 10]), { contractor: true })
@@ -311,6 +386,33 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       (x, p) => x + n(p.favour) - n(p.against),
       n(imports?.in38) - n(imports?.over)
     );
+    // Declared imports: each slip on one return, or named as on none.
+    const issues = (code: string, test = (_: Any) => true) =>
+      r.issues
+        .filter((i: Any) => i.code === code && test(i))
+        .reduce((x: number, i: Any) => x + n(i.amount), 0) as number;
+    const which =
+      issues('IMPORT_VAT_WHICH_RETURN') + issues('IMPORT_VAT_NOT_SAID');
+    const ofPapers = ['IMPORT_RETURN_NOT_RECORDED', 'IMPORT_VAT_LEFT_OUT']
+      .map((code) => issues(code, (i) => i.period !== next))
+      .reduce((x, y) => x + y, 0);
+    const here =
+      n(r.indicators.find((i: Any) => i.id === '24a')?.value) +
+      issues('IMPORT_RETURN_NOT_RECORDED', (i) => i.period === next);
+    const noSlip = declared
+      .filter((x) => !x.slip && x.month <= String(next))
+      .reduce((x, d) => x + d.vat, 0);
+    if (
+      here !== slips((m) => m === next) ||
+      issues('IMPORT_WAITS_FOR_SLIP') !== noSlip
+    ) {
+      t.fail(
+        `${kind} ${seed}, step ${step}: ${here} here, ${issues(
+          'IMPORT_WAITS_FOR_SLIP'
+        )} without a slip\n${log.join('\n')}`
+      );
+      return ok;
+    }
     const without = papers.some((x) =>
       MONTHS.some(
         (m) =>
@@ -326,19 +428,19 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     const paid = [...filed.values()].reduce((x, f) => x + f.last40, 0);
     const taxed = papers
       .filter((x) => x.month < String(next))
-      .reduce((x, p) => x + p.vat, start);
+      .reduce((x, p) => x + p.vat, start - slips((m) => m < String(next)));
     const v43 = now ? (filed.get(now) as Filed).first43 : -start;
     // And a document explains every change.
     const want = [v43, Math.round((paid - taxed - v43) * M) / M, 0];
     const got = [
       n(r.indicators.find((i: Any) => i.id === '22').value),
-      Math.round(named * M) / M,
+      Math.round((named + ofPapers) * M) / M,
       later.reduce((x, p) => x + Math.abs(n(p.other)), 0),
     ];
     // Asked: it can be all of that, a part of it or nothing.
     const asked = want[1] - got[1];
     const most = [-n(imports?.overAtMost), n(imports?.in38AtMost)];
-    if (asked >= most[0] && asked <= most[1]) got[1] = want[1];
+    if (asked >= most[0] && asked <= most[1] + which) got[1] = want[1];
     if (JSON.stringify(got) === JSON.stringify(want)) ok += 1;
     else {
       t.deepEqual(
@@ -362,5 +464,10 @@ for (const kind of KINDS)
       await closeAll();
     }
     t.ok(same > SEEDS.length * 5, `${same} times the same`);
+    if (kind === 'reenter')
+      t.ok(
+        Object.values(entered).every((x) => x > 0),
+        `entered again: ${JSON.stringify(entered)}`
+      );
     t.end();
   });

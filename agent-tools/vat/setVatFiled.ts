@@ -57,6 +57,7 @@ import {
   signedPart,
 } from './filedReturns';
 import { returnLines, ReturnRead } from './filedLater';
+import { customsToday } from './customs';
 import { importVatOf } from './importVat';
 
 const KEY = 'vatFiled';
@@ -257,6 +258,25 @@ async function snapshotOf(
   const back = u(issue('IMPORT_VAT_NOT_ON_RETURN')?.amount);
   const before = issue('IMPORT_VAT_IN_22');
   const at = await keptNow(fyo);
+  // Issue 403: what IMPORT_VAT_LEFT_OUT names, slip by slip.
+  const customs = await customsToday(
+    fyo,
+    g.filed.all.filter((x) => x.period !== g.period),
+    g.record
+  );
+  const left = customs?.slips.filter(
+    (s) =>
+      s.day <= g.to &&
+      'none' in s.place &&
+      s.place.none === 'left' &&
+      s.rest > ZERO
+  );
+  const declared = held
+    ? held.declared
+    : customs?.declarations
+        // Without its entry its VAT was read as of an undeclared import.
+        .filter((d) => !customs.waitForEntry.includes(d))
+        .map((d) => d.number);
   const from22 = held
     ? held.from22
     : String(ret.indicators.find((x) => x.id === '22')?.source ?? '');
@@ -281,6 +301,12 @@ async function snapshotOf(
       ? { importsBackAsked: String(before.overAtMost) }
       : {}),
     importsBack: money(u(before?.over) + above(-back)),
+    ...(booksAt && declared ? { declared } : {}),
+    ...(left?.length
+      ? {
+          importsLeft: left.map((s) => ({ slip: s.paper, vat: money(s.rest) })),
+        }
+      : {}),
   };
 }
 
@@ -298,10 +324,18 @@ async function askedLines(
 ): Promise<AskedLines> {
   const sum = (key: 'favour' | 'against') =>
     snapshot.named.reduce((n, x) => n + u(x[key]), ZERO);
-  const in38 = sum('favour') + u(snapshot.imports);
+  const in38 =
+    sum('favour') +
+    u(snapshot.imports) +
+    (snapshot.importsLeft ?? []).reduce((n, x) => n + u(x.vat), ZERO);
   const in37 = sum('against') + u(snapshot.importsBack) + u(snapshot.car37);
   return {
-    '24a': !!(await importVatOf(fyo, g.to))?.booked.length,
+    // Of declared ones too: Pacioli's own return can have them, or not yet.
+    '24a':
+      !!(await importVatOf(fyo, g.to))?.booked.length ||
+      !!(await customsToday(fyo, g.filed.all))?.slips.some(
+        (s) => s.day <= g.to
+      ),
     '37': in37 > ZERO ? money(in37) : null,
     '38': in38 > ZERO ? money(in38) : null,
   };
@@ -312,6 +346,8 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
   const line = (id: string) => u(snapshot.lines[id]);
   return {
     net: money(line('36') - line('22') - line('39a')),
+    /** Of it, VAT paid at customs that Pacioli's own [24a] has. */
+    ...(line('24a') !== ZERO ? { own24a: money(line('24a')) } : {}),
     asks: await askedLines(fyo, g, snapshot),
   };
 };

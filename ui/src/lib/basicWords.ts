@@ -43,7 +43,7 @@ export const columnWords = (table: string, column: string): string | null =>
 
 /** Kept as 0 and 1. */
 const YES_NO = new Set(
-  'isGroup disabled contribution isIndividual salesTaxExempt is1099Payee relatedParty foreignContractor fctPriceIncludesTax trackItem isEnabled withdrawn removed residential deductible enableDiscounting indivisible unconditional'.split(
+  'isGroup disabled contribution isIndividual salesTaxExempt is1099Payee relatedParty foreignContractor fctPriceIncludesTax trackItem isEnabled withdrawn removed residential deductible enableDiscounting indivisible unconditional submitted cancelled'.split(
     ' '
   )
 );
@@ -57,6 +57,14 @@ const CHOSEN = new Set(
   fctCitLine fctSecuritiesKind fctPriceIncludesTax reportingPack
   organizationType fromType toType`.split(/\s+/)
 );
+/** Whole đồng, kept as text. */
+const DONG = new Set([
+  'customsValue',
+  'duty',
+  'otherTaxes',
+  'vat',
+  'billShare',
+]);
 const DAY = /^(\d{4}-\d\d-\d\d)(T00:00:00(\.000)?Z?)?$/;
 const DECIMAL = /^-?\d+\.\d+$/;
 
@@ -74,6 +82,12 @@ function valueWords(table: string, column: string, v: Value): string | null {
     } catch {
       return null;
     }
+  if (
+    DONG.has(column) &&
+    table.startsWith('Customs') &&
+    /^\d+$/.test(String(v))
+  )
+    return num(v);
   // As it is: a year, a number of days or a code has no thousands.
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : num(v);
   const date = DAY.exec(v)?.[1];

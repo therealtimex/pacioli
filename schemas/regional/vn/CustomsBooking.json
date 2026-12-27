@@ -1,0 +1,26 @@
+{
+  "name": "CustomsBooking",
+  "label": "Customs VAT Booking",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": true,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "declaration",
+      "label": "Declaration",
+      "fieldtype": "Link",
+      "target": "CustomsDeclaration",
+      "required": true
+    },
+    {
+      "fieldname": "entry",
+      "label": "Journal Entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "required": true,
+      "description": "The entry that put its VAT on 1331 or 1332 against 33312."
+    }
+  ]
+}

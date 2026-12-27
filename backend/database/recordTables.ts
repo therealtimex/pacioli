@@ -80,6 +80,10 @@ export const BOOK_TABLES = [
   'CooperativeMark',
   'CooperativeRevenueChoice',
   'CooperativeYearStatement',
+  'CustomsBooking',
+  'CustomsDeclaration',
+  'CustomsDeclarationLine',
+  'CustomsSlip',
   'ExportLut',
   'FctReturnChoice',
   'HouseholdOwnerAnswer',
@@ -239,7 +243,13 @@ export const WITH_VALUE: ReadonlySet<string> = new Set(
   CooperativeMark.purpose StatementClassification.line Form1120HCount.line
   VndStatementRate.key ContributionBenefit.value VndStatementRate.value
   TaxFilingChoice.value SingleValue.value VatReturnFiling.figures
-  VatReturnFiling.refersTo`.split(/\s+/)
+  VatReturnFiling.refersTo submitted cancelled
+  CustomsDeclaration.declarationNo CustomsDeclarationLine.customsValue
+  CustomsDeclarationLine.duty CustomsDeclarationLine.otherTaxes
+  CustomsDeclarationLine.bill CustomsDeclarationLine.billLine
+  CustomsDeclarationLine.billShare CustomsBooking.declaration
+  CustomsSlip.declaration CustomsSlip.duty
+  CustomsSlip.otherTaxes CustomsSlip.paidBy`.split(/\s+/)
 );
 /** `setting`: of a row of `SingleValue`, whose value it is. */
 export const isWithValue = (

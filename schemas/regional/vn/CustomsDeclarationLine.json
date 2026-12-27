@@ -1,0 +1,58 @@
+{
+  "name": "CustomsDeclarationLine",
+  "label": "Customs Declaration Line",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "goods",
+      "label": "Goods",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "customsValue",
+      "label": "Customs Value",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Whole đồng, digits only. Empty: not given, which isn't 0."
+    },
+    {
+      "fieldname": "duty",
+      "label": "Import Duty",
+      "fieldtype": "Data",
+      "description": "Whole đồng, digits only. Empty: not given, which isn't 0."
+    },
+    {
+      "fieldname": "otherTaxes",
+      "label": "Other Import Taxes",
+      "fieldtype": "Data",
+      "description": "Special consumption, environmental or additional tax. Whole đồng, digits only. Empty: not given, which isn't 0."
+    },
+    {
+      "fieldname": "vat",
+      "label": "VAT",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Whole đồng, digits only; 0 where the goods are free of it."
+    },
+    {
+      "fieldname": "bill",
+      "label": "Supplier's Bill",
+      "fieldtype": "Link",
+      "target": "PurchaseInvoice",
+      "description": "Empty: the bill comes later."
+    },
+    {
+      "fieldname": "billLine",
+      "label": "Line of the Bill",
+      "fieldtype": "Data",
+      "description": "The bill's own row, by its name."
+    },
+    {
+      "fieldname": "billShare",
+      "label": "Share of That Line",
+      "fieldtype": "Data",
+      "description": "Of quantity by rate, before a discount and tax, in the bill's own currency. A line can be on several declarations."
+    }
+  ]
+}

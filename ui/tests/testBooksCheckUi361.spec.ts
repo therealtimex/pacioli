@@ -605,7 +605,7 @@ test('361 page: a document and its ledger rows that may differ', async (t) => {
  * any short word. A new column is named, or put here.
  */
 const NO_WORDS = new Set(
-  `actionId agentId approverId approverKind callKey credential toolCall
+  `billLine actionId agentId approverId approverKind callKey credential toolCall
   modified modifiedBy setBy setAt recordedBy recordedAt enteredBy decidedBy
   producedBy withdrawnBy withdrawActionId by at
   parent parentSchemaName parentFieldname lft rgt key rowName sourceRow run

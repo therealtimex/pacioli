@@ -59,6 +59,10 @@ export interface FiledSnapshot {
    */
   importsAsked?: string;
   importsBackAsked?: string;
+  /** Slips of declared imports that it named as left out, for [38]; by paper. */
+  importsLeft?: { slip: string; vat: string }[];
+  /** The numbers of the declarations that [22] from the books left out. */
+  declared?: string[];
   /** And what the filed returns had of it that is taken back, for [37]. */
   importsBack: string;
   /** What the owner's answers on cars put in its [37] (issue 381). */
@@ -426,6 +430,8 @@ export interface FiledDifference {
   net: Units;
   /** Of it, what VAT at customs in the filed [24a] explains. */
   imports: Units;
+  /** Pacioli's own [24a]: declared imports with their slip. */
+  own24a: Units;
   /** What is left: a typing mistake, or something Pacioli doesn't know. */
   rest: Units;
 }
@@ -436,13 +442,16 @@ export function filedDifference(row: FiledRow): FiledDifference | null {
   if (own === null) return null;
   const net = filedNet(row) - own;
   if (net === ZERO) return null;
-  const imports = -lineOr0(row, '24a');
+  // Pacioli's own has the declared ones, once their slips are on it.
+  const own24a = parseUnits(row.snapshot?.lines['24a'] ?? 0) ?? ZERO;
+  const imports = own24a - lineOr0(row, '24a');
   // Beyond [24a] nothing of the difference is VAT at customs.
   return {
     v40: above(own) - lineOr0(row, '40b'),
     v43: above(-own) - lineOr0(row, '42'),
     net,
     imports,
+    own24a,
     rest: net - imports,
   };
 }

@@ -1,0 +1,39 @@
+{
+  "name": "CustomsDeclaration",
+  "label": "Customs Declaration",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": true,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "declarationNo",
+      "label": "Declaration Number",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "The number customs gave it: 12 digits, one in the whole country."
+    },
+    {
+      "fieldname": "date",
+      "label": "Registered On",
+      "fieldtype": "Date",
+      "required": true,
+      "description": "The day on which customs registered it. Its VAT is owed from then on."
+    },
+    {
+      "fieldname": "party",
+      "label": "Supplier",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true
+    },
+    {
+      "fieldname": "rows",
+      "label": "Goods",
+      "fieldtype": "Table",
+      "target": "CustomsDeclarationLine",
+      "required": true
+    }
+  ]
+}

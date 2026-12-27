@@ -111,6 +111,8 @@ export interface VatBooks {
   billVatLeftOut: string[];
   /** The first day of the filing period that has a day. */
   periodStart: (day: string) => string;
+  /** Of the VAT on imports in a filed return, what is of declared ones. */
+  declaredIn?: (period: string) => Units;
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
 }
@@ -482,8 +484,9 @@ interface Taken {
 
 /**
  * [37] and [38] as filed count as far as they go: first a car's part by the
- * owner's own answer, then what was named by period, the oldest first, and
- * last VAT on imports.
+ * owner's own answer, then what was named by period, the oldest first, then
+ * declared imports, and last other VAT on imports. But where declared ones were
+ * named, a [38] that is exactly the sum of one of the three is of that one.
  */
 function told(filed: FiledReturn) {
   const { snapshot } = filed.last;
@@ -495,18 +498,33 @@ function told(filed: FiledReturn) {
       way === 'favour'
         ? lineOr0(filed.last, '38')
         : above(lineOr0(filed.last, '37') - u(snapshot?.car37));
-    const take = (all: Units) => {
-      const had = least(room, all);
+    const total = (xs: Units[]) => xs.reduce((n, x) => n + x, ZERO);
+    const sums = {
+      periods: total(named.map((x) => u(x[way]))),
+      declared:
+        way === 'favour'
+          ? total((snapshot?.importsLeft ?? []).map((x) => u(x.vat)))
+          : ZERO,
+      imports:
+        way === 'favour'
+          ? u(snapshot?.imports) + u(snapshot?.importsAsked)
+          : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
+    };
+    const kinds = ['periods', 'declared', 'imports'] as const;
+    const exact =
+      sums.declared > ZERO ? kinds.filter((k) => sums[k] === room) : [];
+    const take = (kind: typeof kinds[number], all: Units) => {
+      const skip = exact.length === 1 && exact[0] !== kind;
+      const had = skip ? ZERO : least(room, all);
       room -= had;
       return { all, had };
     };
     return {
-      periods: new Map(named.map((x) => [x.period, take(u(x[way]))])),
-      imports: take(
-        way === 'favour'
-          ? u(snapshot?.imports) + u(snapshot?.importsAsked)
-          : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked)
+      periods: new Map(
+        named.map((x) => [x.period, take('periods', u(x[way]))])
       ),
+      declared: take('declared', sums.declared),
+      imports: take('imports', sums.imports),
     };
   };
   return { favour: of('favour'), against: of('against') };
@@ -517,8 +535,16 @@ function told(filed: FiledReturn) {
  * what it was told, less what it took back in [37].
  */
 export function importsFiled(filed: FiledReturn): Units {
+  const { more, back } = importsMoved(filed);
+  return lineOr0(filed.last, '24a') + more - back;
+}
+/** The part in [38], and the part in [37]. */
+export function importsMoved(filed: FiledReturn) {
   const { favour, against } = told(filed);
-  return lineOr0(filed.last, '24a') + favour.imports.had - against.imports.had;
+  return {
+    more: favour.declared.had + favour.imports.had,
+    back: against.imports.had,
+  };
 }
 
 /** The last return before a day that filed only a part of what it was told. */
@@ -638,7 +664,9 @@ async function importsSince(
   after: number,
   books: VatBooks
 ): Promise<Units> {
-  const has = above(importsFiled(one));
+  const has = above(
+    importsFiled(one) - (books.declaredIn?.(one.period) ?? ZERO)
+  );
   if (has === ZERO) return ZERO;
   const booked = new Set(
     (await importVatOf(fyo, one.to))?.booked.map((x) => x.entry)

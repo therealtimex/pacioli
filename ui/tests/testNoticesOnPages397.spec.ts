@@ -181,6 +181,7 @@ const VAT_LISTS: Record<string, Said> = {
   selfPaid: 'for the return: its issue BILLS_OWE_VAT',
   selfOwed: 'left out of the answer; for the return',
   importVat: 'left out of the answer; for the return',
+  imports: 'issue 403: nothing makes a declaration yet; the page comes with it',
   rows: PLAIN,
   byRate: PLAIN,
   total: PLAIN,

@@ -23,6 +23,7 @@
  * a document that does; otherwise the company's own (lead, item 10).
  */
 import type { Fyo } from 'fyo';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
@@ -87,6 +88,7 @@ import {
   takenBackIn as importsTakenBack,
 } from '../../vat/importVatBefore';
 import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
+import { customsOf } from '../../vat/customs';
 import { differsIssue, leftOutIssues } from '../../vat/filedIssues';
 import { importsFiled } from '../../vat/filedLater';
 import {
@@ -826,6 +828,18 @@ export async function vietnam(
         currency !== 'VND'
       );
       ans.issues.push(...cars.issues);
+      const records = await filedIn(ctx);
+      // Issue 403: declared imports count by their slips, as on the return,
+      // not by the day of the entry. In đồng, so not in other books.
+      const customs = foreign
+        ? null
+        : await customsOf(fyo, {
+            periodStart: filingPeriodStart(vatStretches, 'month'),
+            filed: records.all,
+            today: companyTodaySync(fyo),
+          });
+      const undeclaredFiled = (x: FiledReturn) =>
+        importsFiled(x) - (customs?.inFiled(x.period) ?? ZERO);
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
@@ -834,7 +848,8 @@ export async function vietnam(
         theirVat.before(day) -
         (onlyInBooks - takenBefore(day)) -
         aheadBefore(day) +
-        unbookedBefore(day) -
+        unbookedBefore(day) +
+        (customs?.carried(day) ?? ZERO) -
         // Issue 381, in full, paid or not: from here on all VAT that is due is
         // added and all that is paid taken off, a car's part with it. Before
         // the first period it is owed like any VAT that is unpaid by then.
@@ -1049,7 +1064,6 @@ export async function vietnam(
       const carried: { item: Obligation; credit: Units; to: string }[] = [];
       // Issue 403: from a return on that the owner recorded as filed, [22] is
       // [43] of the return before, no more the books' credit.
-      const records = await filedIn(ctx);
       const filed = filedBy(records, asOf);
       ans.issues.push(...leftOutIssues(records.leftOut));
       /** [22] of the next return by the returns; null: by the books. */
@@ -1119,7 +1133,7 @@ export async function vietnam(
         const facts = importsOf(p);
         const freed = facts
           ? months.addFiled(
-              { ...facts, amount: filedAmount(x), claimed: importsFiled(x) },
+              { ...facts, amount: filedAmount(x), claimed: undeclaredFiled(x) },
               { ...own, shown: own.amount }
             )
           : ZERO;
@@ -1233,10 +1247,21 @@ export async function vietnam(
           );
           const refund =
             refunded - (chain === null ? ZERO : outOf22(p, refunded, chain));
+          // Declared ones: off by the entry, on by the slips so far.
+          const declared = customs
+            ? sum([...customs.onBooks(p.from, to).values()]) -
+              sum(
+                customs
+                  .on(p.from, p.to)
+                  .slips.filter((s) => s.day <= to)
+                  .map((s) => s.vat)
+              )
+            : ZERO;
           const amount =
             u(tie.outputVat.ledger) -
             u(tie.inputVat.ledger) +
             atCustoms +
+            declared +
             refund +
             apart +
             heldNet +
@@ -1764,6 +1789,10 @@ export async function vietnam(
             sum(inCredit.map((x) => x.amount))
           )} of VAT withheld for foreign contractors that nobody has booked on 1331. That is right only if the returns of those months were filed with it in [24]: ask the owner. If not, there is more VAT to pay than shown here.`,
         });
+      // On 1331, and in no figure here: also declared ones without their slip.
+      const importsLeft = foreign
+        ? ZERO
+        : months.inNoFigure() - (customs?.carried(end, asOf) ?? ZERO);
       const lastNet = periods.length ? prevNet ?? ZERO : -above(ownCredit);
       ans.ties.push({
         queue: 'vn-vat',
@@ -1785,9 +1814,7 @@ export async function vietnam(
         ...(!foreign && cars.notInBooks !== ZERO
           ? { carLimit: cars.notInBooks }
           : {}),
-        ...(!foreign && months.inNoFigure() !== ZERO
-          ? { importVat: months.inNoFigure() }
-          : {}),
+        ...(importsLeft !== ZERO ? { importVat: importsLeft } : {}),
         ...(!foreign && notAsBooks !== ZERO ? { filed: notAsBooks } : {}),
         ...(items.some((o) => o.currency !== currency)
           ? { notCompared: NOT_COMPARED }

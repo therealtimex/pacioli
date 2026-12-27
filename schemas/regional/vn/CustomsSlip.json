@@ -1,0 +1,58 @@
+{
+  "name": "CustomsSlip",
+  "label": "Customs Payment Slip",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": true,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "slipNo",
+      "label": "Slip Number",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "date",
+      "label": "Paid On",
+      "fieldtype": "Date",
+      "required": true,
+      "description": "The slip's own day decides on which return its VAT is, not its entry's day."
+    },
+    {
+      "fieldname": "declaration",
+      "label": "Declaration",
+      "fieldtype": "Link",
+      "target": "CustomsDeclaration",
+      "required": true
+    },
+    {
+      "fieldname": "vat",
+      "label": "VAT",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Whole đồng, digits only."
+    },
+    {
+      "fieldname": "duty",
+      "label": "Import Duty",
+      "fieldtype": "Data",
+      "description": "Whole đồng, digits only. Empty: not given, which isn't 0."
+    },
+    {
+      "fieldname": "otherTaxes",
+      "label": "Other Import Taxes",
+      "fieldtype": "Data",
+      "description": "Whole đồng, digits only. Empty: not given, which isn't 0."
+    },
+    {
+      "fieldname": "paidBy",
+      "label": "Paid By",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "required": true,
+      "description": "The entry that took it off 33312."
+    }
+  ]
+}

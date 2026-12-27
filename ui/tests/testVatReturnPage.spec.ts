@@ -750,9 +750,15 @@ test('ui r141 8: Product/UX on r141: the order, [41] in words, what to look at, 
     tool.indexOf('const indicators = ['),
     tool.indexOf('];', tool.indexOf('const indicators = ['))
   );
+  const ids = [...list.matchAll(/line\(\s*'(\w+)'/g)].map((m) => m[1]);
+  // Issue 403: only with customs declarations, each right after its line.
+  t.deepEqual(
+    ['23a', '24a'].map((id) => ids[ids.indexOf(id) - 1]),
+    ['23', '24']
+  );
   t.deepEqual(
     VAT_RETURN_ORDER,
-    [...list.matchAll(/line\(\s*'(\w+)'/g)].map((m) => m[1]),
+    ids.filter((id) => !['23a', '24a'].includes(id)),
     'S3: the samples (and the gallery) in the form’s order: [32a] after [33], [39a]–[40b] before [40]'
   );
   t.deepEqual(
@@ -859,7 +865,9 @@ test('ui r141 7: the words, in en, vi and pl', async (t) => {
   }
   for (const lang of ['en', 'pl'] as const)
     t.deepEqual(
-      VAT_RETURN_ORDER.filter((id) => !words(lang)[`vatReturn.line.${id}`]),
+      [...VAT_RETURN_ORDER, '23a', '24a'].filter(
+        (id) => !words(lang)[`vatReturn.line.${id}`]
+      ),
       [],
       `${lang}: words for every printed label`
     );
