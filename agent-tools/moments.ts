@@ -55,6 +55,23 @@ export function moment(): Promise<void> | undefined {
   return next;
 }
 
+/**
+ * One after another, in their order. Started all at once, they would wait for
+ * one moment and then all go on together.
+ */
+export async function oneByOne<I, O>(
+  items: readonly I[],
+  run: (item: I) => Promise<O>
+): Promise<O[]> {
+  const out: O[] = [];
+  for (const item of items) {
+    const wait = moment();
+    if (wait) await wait;
+    out.push(await run(item));
+  }
+  return out;
+}
+
 /** All its steps in one go. */
 export function atOnce<T>(steps: Generator<void, T>): T {
   for (;;) {

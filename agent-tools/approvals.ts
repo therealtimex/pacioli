@@ -2504,21 +2504,21 @@ export async function describeApproval(
 /**
  * Issue 317: a refund's part of an approval or a batch's document: what a
  * journal entry takes of a note (`settles`, as a payment's), and what to
- * check before deciding. Empty for every other document. `batch`: the
- * documents that wait with it.
+ * check before deciding. Empty for every other document. `together`: the
+ * refundKeys of what waits in its batch.
  */
 export async function refundParts(
   fyo: Fyo,
   schemaName: string,
   name: string,
   snapshot: Record<string, unknown>,
-  batch: { schemaName: string; name: string }[] = []
+  together?: ReadonlySet<string>
 ): Promise<Pick<ApprovalView, 'settles' | 'refundChecks'>> {
   const settles =
     schemaName === 'JournalEntry'
       ? await entryRefunds(fyo, documentContentOf(snapshot) ?? {}, name)
       : [];
-  const checks = await refundChecks(fyo, { schemaName, name }, batch);
+  const checks = await refundChecks(fyo, { schemaName, name }, together);
   return {
     ...(settles.length ? { settles } : {}),
     ...(checks.length ? { refundChecks: checks } : {}),

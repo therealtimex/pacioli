@@ -24,7 +24,7 @@
 import { openedWithOf } from './cashierSignIns';
 import { inOneRequest } from 'models/requestReads';
 import { memberAgreementOf } from './linePurpose';
-import { atOnce, withMoments } from './moments';
+import { atOnce, oneByOne, withMoments } from './moments';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
@@ -234,6 +234,7 @@ import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withForeignLines } from './foreignLines';
 import { rateChecker } from './rateCheck';
+import { refundKey } from './refunds';
 import { withTaxChosen } from './taxChosen';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
 import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
@@ -2749,6 +2750,8 @@ export async function describeBatch(
   const { wontPost, ...rejected } = events.lapsed
     ? { wontPost: undefined }
     : await batchRejectionsView(fyo, batch, items);
+  // Issue 317: the refunds among them that wait together.
+  const together = new Set(items.filter((i) => !i.consumedAt).map(refundKey));
   return {
     ...byRules,
     ...rejected,
@@ -2885,88 +2888,82 @@ export async function describeBatch(
       : {}),
     ...(options.items
       ? {
-          items: await Promise.all(
-            items.map(async (i) => ({
-              id: i.id,
-              position: i.position,
+          // Issue 303: thousands of them.
+          items: await oneByOne(items, async (i) => ({
+            id: i.id,
+            position: i.position,
+            schemaName: i.schemaName,
+            name: i.name,
+            // #70 B (lead r128, S2-2): date, party, total and currency from
+            // the signed snapshot; a payment's invoices with what each owes
+            // now (read live).
+            ...documentFacts(
+              i.schemaName,
+              documentContentOf(i.snapshot ?? {}) ?? {},
+              companyCurrencyOf(fyo),
+              receivedNotBilledAccount(fyo)
+            ),
+            ...(i.schemaName === 'Payment'
+              ? {
+                  settles: await paymentSettles(fyo, i.snapshot ?? {}, i.name),
+                }
+              : {}),
+            // Issue 317: a refund, with the others that wait beside it.
+            ...(i.consumedAt
+              ? {}
+              : await refundParts(
+                  fyo,
+                  i.schemaName,
+                  i.name,
+                  i.snapshot ?? {},
+                  together
+                )),
+            contentHash: i.contentHash,
+            ...(wontPost?.has(i.id) ? { wontPost: true as const } : {}),
+            ...(elsewhere.has(draftKey(i))
+              ? { postedElsewhere: elsewhere.get(draftKey(i))! }
+              : {}),
+            posted: i.consumedAt
+              ? {
+                  at: i.consumedAt,
+                  by: i.consumedBy,
+                  idempotencyKey: i.consumedByKey,
+                }
+              : null,
+            ...(options.snapshots ? { snapshot: i.snapshot } : {}),
+            // A draft's as it was costed above; a posted one's by itself.
+            ...(options.costsNothing
+              ? nothing.has(i.id)
+                ? saidCostsNothing(nothing.get(i.id)!, false)
+                : i.consumedAt
+                ? await withCostsNothing(fyo, i)
+                : {}
+              : {}),
+            // Issue 221 (Product/UX S2-1): a purchase discount's split,
+            // costed after the batch's earlier drafts as its rows are.
+            ...(discounts.get(i.id) ?? {}),
+            // Issue 237: its open control findings, when it has any.
+            ...(findings.get(i.id) ?? {}),
+            // Issue 318: its lines in another currency, from the snapshot.
+            ...withForeignLines(fyo, i),
+            // Issue 378: its rate beside the books'; display only.
+            ...(await rateCheck({
               schemaName: i.schemaName,
               name: i.name,
-              // #70 B (lead r128, S2-2): date, party, total and currency from
-              // the signed snapshot; a payment's invoices with what each owes
-              // now (read live).
-              ...documentFacts(
-                i.schemaName,
-                documentContentOf(i.snapshot ?? {}) ?? {},
-                companyCurrencyOf(fyo),
-                receivedNotBilledAccount(fyo)
-              ),
-              ...(i.schemaName === 'Payment'
-                ? {
-                    settles: await paymentSettles(
-                      fyo,
-                      i.snapshot ?? {},
-                      i.name
-                    ),
-                  }
-                : {}),
-              // Issue 317: a refund, with the others that wait beside it.
-              ...(i.consumedAt
-                ? {}
-                : await refundParts(
-                    fyo,
-                    i.schemaName,
-                    i.name,
-                    i.snapshot ?? {},
-                    items.filter((x) => x.id !== i.id && !x.consumedAt)
-                  )),
-              contentHash: i.contentHash,
-              ...(wontPost?.has(i.id) ? { wontPost: true as const } : {}),
-              ...(elsewhere.has(draftKey(i))
-                ? { postedElsewhere: elsewhere.get(draftKey(i))! }
-                : {}),
-              posted: i.consumedAt
-                ? {
-                    at: i.consumedAt,
-                    by: i.consumedBy,
-                    idempotencyKey: i.consumedByKey,
-                  }
-                : null,
-              ...(options.snapshots ? { snapshot: i.snapshot } : {}),
-              // A draft's as it was costed above; a posted one's by itself.
-              ...(options.costsNothing
-                ? nothing.has(i.id)
-                  ? saidCostsNothing(nothing.get(i.id)!, false)
-                  : i.consumedAt
-                  ? await withCostsNothing(fyo, i)
-                  : {}
-                : {}),
-              // Issue 221 (Product/UX S2-1): a purchase discount's split,
-              // costed after the batch's earlier drafts as its rows are.
-              ...(discounts.get(i.id) ?? {}),
-              // Issue 237: its open control findings, when it has any.
-              ...(findings.get(i.id) ?? {}),
-              // Issue 318: its lines in another currency, from the snapshot.
-              ...withForeignLines(fyo, i),
-              // Issue 378: its rate beside the books'; display only.
-              ...(await rateCheck({
-                schemaName: i.schemaName,
-                name: i.name,
-                action: batch.action,
-                snapshot: i.snapshot,
-                open:
-                  !i.consumedAt &&
-                  ['pending', 'approved'].includes(batch.status),
-              })),
-              // Issue 256: a tax Pacioli chose, from the recorded call.
-              ...(await withTaxChosen(fyo, {
-                schemaName: i.schemaName,
-                name: i.name,
-                action: batch.action,
-              })),
-              // Task fa3 (#246): depreciation booked twice, when it may.
-              ...(assetWarnings?.byItem.get(i.id) ?? {}),
-            }))
-          ),
+              action: batch.action,
+              snapshot: i.snapshot,
+              open:
+                !i.consumedAt && ['pending', 'approved'].includes(batch.status),
+            })),
+            // Issue 256: a tax Pacioli chose, from the recorded call.
+            ...(await withTaxChosen(fyo, {
+              schemaName: i.schemaName,
+              name: i.name,
+              action: batch.action,
+            })),
+            // Task fa3 (#246): depreciation booked twice, when it may.
+            ...(assetWarnings?.byItem.get(i.id) ?? {}),
+          })),
         }
       : {}),
   };
