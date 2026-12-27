@@ -25,10 +25,29 @@ export function templateLine(
   const many = o.open.length > 1 ? 'Many' : 'One';
   return t(`recurringOpen.${KIND[o.documentType]}${many}`, {
     n: num(o.open.length),
-    party: o.party ?? '',
+    party: o.parties.join(', '),
     template: o.template,
     day: day(o.open[0].period),
   });
+}
+
+/**
+ * The template got another customer or supplier since: a draft from it now
+ * would go to that one, so whose the period is comes before what to do.
+ */
+function wasWords(
+  o: RecurringOpenTemplate,
+  p: RecurringOpenPeriod,
+  t: Say
+): string {
+  const hasDraft = p.document && p.why !== 'discarded';
+  if (!p.party || !o.party || p.party === o.party || hasDraft) return '';
+  return t(
+    o.documentType === 'SalesInvoice'
+      ? 'recurringOpen.wasSale'
+      : 'recurringOpen.wasPurchase',
+    { was: p.party, now: o.party }
+  );
 }
 
 /** Why a period is open, and what to do. */
@@ -68,7 +87,9 @@ export interface WhyGroup {
 export function byWhy(o: RecurringOpenTemplate, t: Say, day: Day): WhyGroup[] {
   const groups = new Map<string, WhyGroup>();
   for (const p of o.open) {
-    const words = whyWords(o, p, t, day);
+    const words = [wasWords(o, p, t), whyWords(o, p, t, day)]
+      .filter(Boolean)
+      .join(' ');
     const g = groups.get(words) ?? { key: p.period, words, periods: [] };
     g.periods.push(p);
     groups.set(words, g);

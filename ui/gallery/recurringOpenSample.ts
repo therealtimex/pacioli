@@ -8,7 +8,8 @@ const period = (
   day: string,
   more: Partial<RecurringOpenPeriod> = {}
 ): RecurringOpenPeriod => ({
-  ...{ period: day, why: 'notRun', cause: null, document: null, maybe: [] },
+  ...{ period: day, party: 'Example Buyer', why: 'notRun', cause: null },
+  ...{ document: null, maybe: [] },
   ...more,
 });
 const closed = {
@@ -20,6 +21,7 @@ export const SALE: RecurringOpenTemplate = {
   template: 'Office cleaning',
   documentType: 'SalesInvoice',
   party: 'Example Buyer',
+  parties: ['Example Buyer'],
   each: { amount: '1200.00', currency: 'USD' },
   isOwed: false,
   open: [
@@ -36,21 +38,37 @@ export const SALE: RecurringOpenTemplate = {
 export const BILL: RecurringOpenTemplate = {
   ...SALE,
   ...{ template: 'Shop rent', documentType: 'PurchaseInvoice' },
-  ...{ party: 'Example Landlord' },
-  open: [period('2026-12-01', { why: 'notAsked', document: 'PINV-1043' })],
+  ...{ party: 'Example Landlord', parties: ['Example Landlord'] },
+  open: [
+    period('2026-12-01', {
+      ...{ party: 'Example Landlord', why: 'notAsked', document: 'PINV-1043' },
+    }),
+  ],
 };
 export const WAGES: RecurringOpenTemplate = {
   ...{ ...SALE, template: 'Wages', documentType: 'JournalEntry' },
-  ...{ party: null, isOwed: true },
+  ...{ party: null, parties: [], isOwed: true },
   open: [
     period('2026-11-30', {
+      party: null,
       why: 'skipped',
       cause: { is: 'account', about: 'Wages payable' },
     }),
   ],
 };
+/** Its customer was changed in November. */
+export const MOVED: RecurringOpenTemplate = {
+  ...{ ...SALE, template: 'Lift service', party: 'Second Buyer' },
+  parties: ['Example Buyer', 'Second Buyer'],
+  open: [
+    period('2026-10-01'),
+    period('2026-11-01'),
+    period('2026-12-01', { party: 'Second Buyer' }),
+  ],
+};
 export const ENDED: RecurringOpenTemplate = {
   ...{ ...SALE, template: 'Website care', party: 'Second Buyer', open: [] },
+  parties: [],
   stopped: {
     ...{ how: 'switchedOff', day: '2026-12-03', agent: 'bookkeeper' },
     ...{ reason: 'the customer left', auditRecord: 'AUD-1', lastDate: null },

@@ -147,6 +147,17 @@ test('said for a line of an exempt sale: drafted, approved by a person, posted',
     await c.post(name);
     t.deepEqual(await c.stored(name), [618, [null, 'FL 6%'], true], 'posted');
     if (item === 'Bolts') {
+      // Neither its cancel nor its credit note leaves a tax out.
+      const cancel = await c.ask(name, SI, { action: 'cancel' });
+      t.notOk('taxLeftOut' in (await c.view(cancel)), 'a cancel');
+      await c.decide(cancel, 'owner', 'reject');
+      const { name: note } = await c.tool('create_draft_credit_note', {
+        ...{ invoiceType: SI, invoice: name, date: DAY },
+        ...{ returnReason: 'sent back', lines: [{ item, quantity: 1 }] },
+      });
+      const back = await c.ask(note);
+      t.notOk('taxLeftOut' in (await c.view(back)), 'a credit note');
+      await c.byDelegate(back);
       await c.tool('update_item', { name: item, tax: null });
       t.equal((await c.view(id)).taxLeftOut?.lines[0].tax, tax, 'as it was');
       await c.tool('update_item', { name: item, tax });
@@ -308,10 +319,18 @@ test('a default set while the request waits: the page names that line too', asyn
       [bolts, { line: 2, item: 'Bare', tax: 'FL 6%', since: true }],
       `${what}: and what came since`
     );
+    const again = isBatch ? await c.batch(name) : await c.ask(name);
+    t.equal(again, id, `${what}: asked again, the same request`);
+    t.ok((await lines())?.[1]?.since, 'still what came after it was made');
     await (isBatch ? c.decided(id, 'human') : c.decide(id));
     t.deepEqual(await lines(), [bolts], `${what}: decided, as it was kept`);
-    await c.post(name);
+    const { usualTaxSince } = await c.post(name);
     t.deepEqual(await c.stored(name), [600, [null, null], true], 'posted');
+    t.deepEqual(
+      usualTaxSince?.lines.map((l: Any) => l.item),
+      ['Bare'],
+      `${what}: the answer names only what came after the request`
+    );
   }
   await c.fyo.close();
 });
@@ -401,6 +420,18 @@ test('the mark goes from a draft with a coupon: the tax and the price are told a
     [true, '604.20', null],
     [false, '636.00', /coupon TEN no .* before tax .* 570\.00 to 600\.00\./],
   ];
+  // Every line has its tax already: only the mark goes, no price is judged again.
+  await c.mark(true, 'EX-1');
+  const { name: taxed } = await c.tool('create_draft_sales_invoice', {
+    ...{ ...c.input(['Shelf', 'FL 6%']), coupons: ['TEN'] },
+  });
+  await c.mark(false);
+  await c.tool('update_coupon_code', { code: 'TEN', enabled: false });
+  const { totalChanged } = await c.tool('update_draft_invoice', {
+    ...{ schemaName: SI, name: taxed, takeExemption: true },
+  });
+  t.notOk(totalChanged, 'nothing else changes');
+  t.deepEqual(await c.stored(taxed), [286.2, ['FL 6%'], false]);
   for (const [enabled, to, words] of cases) {
     await c.mark(true, 'EX-1');
     const { name } = await c.tool('create_draft_sales_invoice', {
@@ -663,6 +694,12 @@ test('from a quote, an order and a shipment: lineTaxes; an import says nothing',
   for (const [tool, source] of sources) {
     await c.mark(false);
     const from = await source();
+    await c.mark(true, 'EX-1');
+    const beyond = await refusal(() =>
+      c.tool(tool, { ...from, lineTaxes: [{ line: 9, tax: null }] })
+    );
+    t.equal(beyond.code, 'VALIDATION_ERROR', `${tool}: no such line`);
+    await c.mark(false);
     const no = await refusal(() => c.tool(tool, { ...from, lineTaxes }));
     t.equal(no.code, 'VALIDATION_ERROR', `${tool}: no mark, ${no.message}`);
     await c.mark(true, 'EX-1');

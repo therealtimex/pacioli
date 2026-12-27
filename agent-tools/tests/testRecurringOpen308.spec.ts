@@ -15,6 +15,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { addDays } from '../salesAcrossPeriods';
+import { setOwnerApproverName } from '../selfApproval';
 import { AGENT_TOOLS } from '../registry';
 import { handleViewRequest } from '../viewHttp';
 import { knexOf } from './dbFailures';
@@ -87,6 +88,15 @@ const say = (body: Record<string, unknown>) =>
 const sql = async (table: string, where: Any, set: Any) =>
   (await knexOf(fyo))(table).where(where).update(set);
 const at = (day: string) => `${day}T12:00:00.000Z`;
+
+/** The latest change of a template was made then. */
+const changedThen = async (name: string, day: string) => {
+  const [last] = await (await knexOf(fyo))('AuditRecord')
+    .where({ targetName: name })
+    .orderBy('created', 'desc')
+    .limit(1);
+  await sql('AuditRecord', { name: last.name }, { created: at(day) });
+};
 
 let made = 0;
 /** A weekly template from `from` days ago, made then. */
@@ -249,6 +259,10 @@ test('ended earlier: asked until its end is back, or a person says yes', async (
     await set(some, { count });
     t.equal(await asks(some), ends, `${count} times`);
   }
+  // Cut twice and nobody said yes to either: back to the first cut isn't enough.
+  const two = await template(2, { count: 12 });
+  for (const count of [6, 3, 8]) await set(two, { count });
+  t.equal(await asks(two), day(8), 'eight of twelve, by way of six and three');
   const endless = await template(2);
   await set(endless, { endDate: ago(-10) });
   const { stopped } = await seen(endless);
@@ -329,6 +343,8 @@ test('a draft that waits: nobody asked, asked, no, yes, posted', async (t) => {
   t.deepEqual(await open(name), [[ago(8), 'notPosted']], 'yes, not posted');
   await write('submit_document', of);
   t.deepEqual(await open(name), [], 'posted');
+  await sql('SalesInvoice', { name: of.name }, { cancelled: 1 });
+  t.deepEqual(await open(name), [], 'and cancelled: a person approved that');
 });
 
 test('a person says that nothing is missing, and takes it back', async (t) => {
@@ -477,6 +493,111 @@ test('a person says that nothing is missing, and takes it back', async (t) => {
   await say({ template: name, answer: 'undone', periods: [a] });
   await write('redraft_recurring_period', redraft);
   t.deepEqual(await open(name), [], 'taken back: drafted again');
+});
+
+test('while it is off nothing falls due', async (t) => {
+  const name = await template(30);
+  await write('set_recurring_template_disabled', { name, disabled: true });
+  await changedThen(name, ago(20));
+  await write('update_recurring_template', { name, count: 50 });
+  await changedThen(name, ago(5));
+  const days = (await open(name)).map(([d]: string[]) => d);
+  t.deepEqual(days, [ago(30), ago(23)], 'up to the day it was switched off');
+});
+
+test('the owner’s own name, once it is set', async (t) => {
+  const name = await template(8);
+  const by = { approverId: 'human-1', approverKind: 'human' as const };
+  const set = (value: string | null) =>
+    setOwnerApproverName(fyo, { ...by, value, reason: 'synthetic' });
+  const body = {
+    ...{ template: name, periods: [ago(8)], answer: 'dismissed' },
+    ...{ how: 'notNeeded', note: 'The customer was closed' },
+  };
+  await set('Sample Owner');
+  const no = await say(body);
+  t.equal(no.payload.code, 'APPROVER_NAME_MISMATCH', 'another name');
+  t.deepEqual(await open(name), [[ago(8), 'notRun']], 'nothing recorded');
+  t.equal((await say({ ...body, approverId: 'Sample Owner' })).status, 200);
+  await set(null);
+});
+
+test('answered ones take no place among those that are drafted', async (t) => {
+  const name = await template(100);
+  const periods = (await open(name)).slice(0, 12).map(([d]: string[]) => d);
+  const yes = await say({
+    ...{ template: name, periods, answer: 'dismissed' },
+    ...{ how: 'notNeeded', note: 'Billed before Pacioli was used' },
+  });
+  t.equal(yes.status, 200, JSON.stringify(yes.payload));
+  const { drafted } = await draftDue(name);
+  t.deepEqual(
+    drafted.map((d: Any) => d.period),
+    [ago(16), ago(9), ago(2)],
+    'the twelve of one call are the others'
+  );
+});
+
+test('it got another customer: the periods from before are the first one’s', async (t) => {
+  for (const party of ['First', 'Second'])
+    await write('create_party', { name: party, role: 'Customer' });
+  const items = [{ item: 'Retainer', quantity: 1, rate: '100.00', tax: null }];
+  const name = await template(16, {}, { party: 'First' });
+  const whose = async () => {
+    const o = await seen(name);
+    return [o.party, o.parties, o.open.map((p: Any) => [p.period, p.party])];
+  };
+  t.deepEqual(await whose(), [
+    'First',
+    ['First'],
+    [
+      [ago(16), 'First'],
+      [ago(9), 'First'],
+    ],
+  ]);
+  const hand = await write('create_draft_sales_invoice', {
+    ...{ party: 'First', date: ago(15), items },
+  });
+  await write('update_recurring_template', {
+    ...{ name, body: { party: 'Second', items } },
+  });
+  await changedThen(name, ago(12));
+  const both = [
+    'Second',
+    ['First', 'Second'],
+    [
+      [ago(16), 'First'],
+      [ago(9), 'Second'],
+    ],
+  ];
+  t.deepEqual(await whose(), both);
+  const [first, second] = (await seen(name)).open;
+  t.deepEqual(
+    [first.maybe.map((m: Any) => m.name), second.maybe],
+    [[hand.name], []],
+    'a sale by hand to the first one is found, and only there'
+  );
+
+  // On the day itself it is the new one's; a draft is its own customer's.
+  await changedThen(name, ago(16));
+  t.deepEqual((await whose())[1], ['Second'], 'changed on that day');
+  await changedThen(name, ago(12));
+  await draftDue(name, ago(16));
+  await draftedThen(name, ago(4));
+  const [drafted] = (await seen(name)).open;
+  t.deepEqual([drafted.why, drafted.party], ['notAsked', 'Second']);
+
+  // Another name of the same customer: nobody is billed under the old one.
+  const other = await template(8, {}, { party: 'Old name' }).catch(() => null);
+  t.equal(other, null, 'it has to be in the books');
+  await write('create_party', { name: 'Old name', role: 'Customer' });
+  const renamed = await template(8, {}, { party: 'Old name' });
+  await sql('Party', { name: 'Old name' }, { name: 'New name' });
+  await write('update_recurring_template', {
+    ...{ name: renamed, body: { party: 'New name', items } },
+  });
+  const o = await seen(renamed);
+  t.deepEqual([o.parties, o.open[0].party], [['New name'], 'New name']);
 });
 
 test('"that’s right" on a switched off one: once for each change', async (t) => {

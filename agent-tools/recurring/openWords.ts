@@ -132,6 +132,11 @@ const FIRST: Words = {
   en: 'This is the first report that names these. Some periods are older; the oldest is {day}.',
   vi: 'Đây là báo cáo đầu tiên nêu các mục này. Có những kỳ đã cũ; kỳ cũ nhất là {day}.',
 };
+/** They answer "draft them all": they have to know to whom. */
+const ANOTHER: Words = {
+  en: 'The template was for {was} then. What I draft from it now goes to {now}, so tell me whose these periods are.',
+  vi: 'Khi đó mẫu này dành cho {was}. Chứng từ tôi lập từ mẫu bây giờ sẽ là cho {now}, vậy hãy cho tôi biết các kỳ này là của ai.',
+};
 /** They answer "draft them all" and never open the page (finance-architect). */
 const OWED: Words = {
   en: 'It books wages, tax or insurance, so the tax calendar doesn’t show what is due for it.',
@@ -228,6 +233,17 @@ function reasonOf(p: RecurringOpenPeriod, lang: TellLanguage): string {
   });
 }
 
+/** Whom its undrafted periods were for, where a draft now goes to another. */
+const drawnToAnother = (o: RecurringOpenTemplate) => [
+  ...new Set(
+    o.open.flatMap((p) =>
+      p.party && p.party !== o.party && isUndrafted(p) ? p.party : []
+    )
+  ),
+];
+const isUndrafted = (p: RecurringOpenPeriod) =>
+  !p.document || p.why === 'discarded';
+
 function lineOf(
   { value, open, ended }: ReturnType<typeof newRecurring>[number],
   lang: TellLanguage
@@ -240,11 +256,19 @@ function lineOf(
       LINE[value.documentType][n === 1 ? 'one' : 'many'][lang],
       {
         n: String(n),
-        party: typed(value.party),
+        party: value.parties.map((p) => typed(p)).join(', '),
         day: dateWords(oldest.period, lang),
       }
     );
     out.push(`${line}: ${reasonOf(oldest, lang)}.`);
+    const was = drawnToAnother(value);
+    if (was.length)
+      out.push(
+        fill(ANOTHER[lang], {
+          was: was.map((p) => typed(p)).join(', '),
+          now: typed(value.party),
+        })
+      );
     if (value.isOwed) out.push(OWED[lang]);
   }
   if (ended)

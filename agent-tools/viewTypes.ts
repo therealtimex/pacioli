@@ -5438,6 +5438,8 @@ export type RecurringOpenWhy =
 
 export interface RecurringOpenPeriod {
   period: string;
+  /** Whom it is for: its draft's, else the template's on that day. */
+  party: string | null;
   why: RecurringOpenWhy;
   /** Of a skipped one: why, as the books are today. */
   cause: RecurringCause | null;
@@ -5460,7 +5462,10 @@ export interface RecurringStopped {
 export interface RecurringOpenTemplate {
   template: string;
   documentType: 'SalesInvoice' | 'PurchaseInvoice' | 'JournalEntry';
+  /** Whom it is for now: a period drafted from now on goes to them. */
   party: string | null;
+  /** Whom the open periods are for, each once. */
+  parties: string[];
   /** One period's amount before tax, when the body gives it. */
   each: { amount: string; currency: string } | null;
   /** An entry with wages, tax or insurance that is owed. */

@@ -11936,6 +11936,10 @@ export default language({
       'Pacioli không lập được chứng từ: "{reason}". Hãy bảo agent của bạn xử lý và lập lại chứng từ của kỳ này.',
     'recurringOpen.again':
       'Khi đến hạn, sổ đang khóa; nay sổ đã mở lại. Hãy bảo agent của bạn lập lại chứng từ của kỳ này.',
+    'recurringOpen.wasSale':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là khoản bán cho {was} không? Nếu phải, đừng cho lập từ mẫu: hãy yêu cầu agent lập riêng một hóa đơn cho {was}, rồi chọn “Đã lập bằng cách khác” tại đây. Nếu là cho {now}:',
+    'recurringOpen.wasPurchase':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là hóa đơn của {was} không? Nếu phải, đừng cho lập từ mẫu: hãy yêu cầu agent nhập riêng hóa đơn đó, rồi chọn “Đã lập bằng cách khác” tại đây. Nếu là của {now}:',
     'recurringOpen.notRun':
       'Chứng từ này đã đến hạn nhưng agent của bạn chưa lập. Hãy bảo agent lập.',
     'recurringOpen.discarded':

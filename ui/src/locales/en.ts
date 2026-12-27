@@ -12148,6 +12148,10 @@ export default language({
       'Pacioli couldn’t draft it: "{reason}". Ask your agent to put that right and draft the period again.',
     'recurringOpen.again':
       'The books were closed when it was due, and are open again now. Ask your agent to draft it again.',
+    'recurringOpen.wasSale':
+      'When this was due, the template was for {was}; now it is for {now}. Is it a sale to {was}? Then don’t have it drafted from the template: ask your agent for an invoice to {was} of its own, and choose “Entered another way” here. If it is for {now}:',
+    'recurringOpen.wasPurchase':
+      'When this was due, the template was for {was}; now it is for {now}. Is it a bill from {was}? Then don’t have it drafted from the template: ask your agent to enter that bill by itself, and choose “Entered another way” here. If it is from {now}:',
     'recurringOpen.notRun':
       'It was due, and your agent hasn’t drafted it. Ask it to.',
     'recurringOpen.discarded':

@@ -14,6 +14,7 @@ import {
   ANSWERED,
   BILL,
   ENDED,
+  MOVED,
   SALE,
   WAGES,
 } from '../gallery/recurringOpenSample';
@@ -60,6 +61,31 @@ test('every reason and line has its words, in three languages', (t) => {
         t.ok(isWhole(templateLine(x, say, day, num)), `${lang}: its line`);
     }
     t.ok(isWhole(templateLine(ENDED, say, day, num)), `${lang}: ended`);
+  }
+  t.end();
+});
+
+test('another customer since: whose the period is comes first', (t) => {
+  for (const lang of LANGS) {
+    const say = (k: string, v?: Record<string, string>) =>
+      translate(lang, k, v);
+    const [was, now, ...none] = byWhy(MOVED, say, day);
+    t.deepEqual([was.periods.length, now.periods.length, none], [2, 1, []]);
+    t.ok(was.words.endsWith(` ${now.words}`), `${lang}: ${was.words}`);
+    for (const x of [
+      ...['Example Buyer', 'Second Buyer'],
+      say('recurringOpen.elsewhere'),
+    ])
+      t.ok(was.words.includes(x), `${lang}: ${x}`);
+    t.notOk(/[{}]/.test(was.words), lang);
+    const line = templateLine(MOVED, say, day, num);
+    t.ok(line.includes('Example Buyer, Second Buyer'), line);
+    const bill = { ...MOVED, documentType: 'PurchaseInvoice' as const };
+    t.notEqual(byWhy(bill, say, day)[0].words, was.words, 'a bill');
+    const [oldest] = MOVED.open;
+    const drafted = { ...oldest, why: 'notAsked' as const, document: 'X-1' };
+    const [its] = byWhy({ ...MOVED, open: [drafted] }, say, day);
+    t.equal(its.words, say('recurringOpen.notAsked'), 'it has its draft');
   }
   t.end();
 });

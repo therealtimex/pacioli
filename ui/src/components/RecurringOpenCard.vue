@@ -94,7 +94,7 @@ function start(as: 'elsewhere' | 'notNeeded') {
 function stop() {
   const was = how.value;
   how.value = null;
-  void focusAfter(`#${props.id}-${was}`);
+  void focusAfter(`#${props.id}-${was ?? ''}`);
 }
 
 type Body = Omit<

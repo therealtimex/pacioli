@@ -248,12 +248,13 @@ test('every reason in both languages; typed text stays text; many', (t) => {
   const one = (n: number, p: Partial<RecurringOpenPeriod>) =>
     ({
       ...{ template: `T${n} {day} www.evil.example`, party: 'Shop {n}' },
+      parties: ['Shop {n}'],
       ...{ documentType: 'JournalEntry', each: null, isOwed: false },
       ...{ stopped: null, answered: [] },
       open: [
         {
           ...{ period: '2026-12-10', why: 'skipped', cause: null },
-          ...{ document: null, maybe: [], ...p },
+          ...{ party: 'Shop {n}', document: null, maybe: [], ...p },
         },
       ],
     } as RecurringOpenTemplate);
@@ -273,6 +274,16 @@ test('every reason in both languages; typed text stays text; many', (t) => {
     t.match(lines[0], /\{day\}/, 'a name with braces is a name');
     t.equal(said(all, lang).split('\n').length, 1 + 5 + 1 + 1, 'five named');
   }
+  const [due] = all.slice(-1);
+  const moved = {
+    ...{ ...due, documentType: 'SalesInvoice' as const, parties: ['First'] },
+    open: [{ ...due.open[0], party: 'First' }],
+  };
+  t.match(said([moved], 'en'), /not billed to First, 10 Dec 2026/);
+  t.match(said([moved], 'en'), /was for First then\. .* goes to Shop/);
+  t.match(said([moved], 'vi'), /dành cho First\. .* sẽ là cho Shop/);
+  const draft = { ...moved.open[0], why: 'notAsked' as const, document: 'X-1' };
+  t.notOk(/then\./.test(said([{ ...moved, open: [draft] }], 'en')), 'drafted');
   const wages = { ...all[8], isOwed: true };
   t.match(said([wages], 'en'), /so the tax calendar doesn’t show what is due/);
   t.match(said([wages], 'vi'), /lịch thuế không hiển thị/);
