@@ -343,7 +343,9 @@ test('a draft that waits: nobody asked, asked, no, yes, posted', async (t) => {
   t.deepEqual(await open(name), [[ago(8), 'notPosted']], 'yes, not posted');
   await write('submit_document', of);
   t.deepEqual(await open(name), [], 'posted');
-  await sql('SalesInvoice', { name: of.name }, { cancelled: 1 });
+  const undo = await write('request_approval', { ...of, action: 'cancel' });
+  await decide(undo.approval.id, 'approve');
+  await write('cancel_document', of);
   t.deepEqual(await open(name), [], 'and cancelled: a person approved that');
 });
 
