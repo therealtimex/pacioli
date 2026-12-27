@@ -10,10 +10,12 @@
  * bill at another price leaves its difference there for another reason.
  */
 import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { receivedNotBilledAccount } from './receiptDiscount';
+import type { StockTransfer } from './StockTransfer';
 import { decimalsOf } from './valuation';
 import { correctedAll, entriesOnOpenGoods } from './wrongAmountsCorrected';
 import { settleOpen } from './wrongAmountsParts';
@@ -136,7 +138,9 @@ export function asLine(x: LeftOpen): WrongAmounts {
  */
 export async function leftAfterReturns(
   fyo: Fyo,
-  toDate: string
+  toDate: string,
+  /** Issue 380: a goods return's draft, as if posted: its receipt alone. */
+  draft?: Doc
 ): Promise<LeftOpen[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account) return [];
@@ -166,7 +170,15 @@ export async function leftAfterReturns(
   // Few receipts have goods that went back: all else starts from those.
   const back = (
     await live(PurchaseReceipt, { returnAgainst: ['!=', ''] })
-  ).filter((r) => r.returnAgainst);
+  ).filter(
+    (r) =>
+      r.returnAgainst && (!draft || r.returnAgainst === draft.returnAgainst)
+  );
+  if (draft)
+    back.push({
+      name: String(draft.name),
+      returnAgainst: String(draft.returnAgainst),
+    });
   if (!back.length) return [];
   const receipts = await live(PurchaseReceipt, {
     name: ['in', [...new Set(back.map((r) => String(r.returnAgainst)))]],
@@ -192,7 +204,18 @@ export async function leftAfterReturns(
         returnAgainst: ['in', bills.map((r) => String(r.name))],
       })
     : [];
-  const sent = await linesOf(ModelNameEnum.PurchaseReceiptItem, back);
+  const sent = (await linesOf(ModelNameEnum.PurchaseReceiptItem, back)).filter(
+    (l) => l.parent !== draft?.name
+  );
+  for (const l of (draft?.items ?? []) as Doc[])
+    sent.push({
+      parent: String(draft!.name),
+      item: String(l.item),
+      batch: (l.batch as string | null) ?? null,
+      quantity: Number(l.quantity ?? 0),
+      rate: (l.rate as Money | null)?.float ?? 0,
+    });
+  const own = draft ? await postsOn(draft, account) : 0;
   const invoiced = await linesOf(
     ModelNameEnum.PurchaseInvoiceItem,
     [...bills, ...notes],
@@ -311,7 +334,7 @@ export async function leftAfterReturns(
         name: String(x.name),
       })),
     ];
-    const amount = isTold ? await leftOn(fyo, account, papers) : null;
+    const amount = isTold ? await leftOn(fyo, account, papers, own) : null;
     out.push({
       receipt: String(r.name),
       date: day(r),
@@ -418,7 +441,9 @@ export async function countGoods(
 export async function leftOn(
   fyo: Fyo,
   account: string,
-  papers: OpenAfterReturn['documents']
+  papers: OpenAfterReturn['documents'],
+  /** What a draft among them would post there. */
+  own = 0
 ): Promise<Money> {
   const rows = (
     (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -436,11 +461,19 @@ export async function leftOn(
   );
   const open = rows.reduce(
     (a, x) => a + Number(x.debit ?? 0) - Number(x.credit ?? 0),
-    0
+    own
   );
   const decimals = decimalsOf(fyo);
   if (Math.abs(open) <= 10 ** -decimals * (rows.length + 1)) return fyo.pesa(0);
   return fyo.pesa(open.toFixed(decimals));
+}
+
+/** What a goods return's draft would post on `account`. */
+async function postsOn(draft: Doc, account: string): Promise<number> {
+  const posting = await (draft as StockTransfer).getPosting();
+  return (posting?.entries ?? [])
+    .filter((e) => e.account === account)
+    .reduce((a, e) => a + (e.debit?.float ?? 0) - (e.credit?.float ?? 0), 0);
 }
 
 /** The goods that a receipt has at more than one price. */
