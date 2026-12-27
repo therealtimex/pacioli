@@ -93,6 +93,7 @@ const at = (day: string) => `${day}T12:00:00.000Z`;
 const changedThen = async (name: string, day: string) => {
   const [last] = await (await knexOf(fyo))('AuditRecord')
     .where({ targetName: name })
+    .whereNot({ source: 'create_recurring_template' })
     .orderBy('created', 'desc')
     .limit(1);
   await sql('AuditRecord', { name: last.name }, { created: at(day) });
