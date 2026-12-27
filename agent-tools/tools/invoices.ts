@@ -39,6 +39,7 @@ import { severalPrices } from 'models/inventory/billInParts';
 import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
+import { DEFAULT_USER } from 'fyo/utils/consts';
 import { Money } from 'pesa';
 import {
   POSTABLE_SCHEMAS,
@@ -2005,7 +2006,7 @@ const updateInput = s.object({
   // Issue 407 (United States).
   takeExemption: s.optional(
     s.boolean(
-      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. Given alone, with schemaName and name, it changes nothing else in the draft, and the answer shows the whole draft. Given with anything else, the call replaces the whole draft as always. A changed copy makes an approval of the draft out of date."
+      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. Given alone, with schemaName and name, it changes nothing else in the draft, and the answer shows the whole draft; `changed` is false when the draft had it already. Given with anything else, the call replaces the whole draft as always. A changed copy makes an approval of the draft out of date."
     )
   ),
 });
@@ -2063,7 +2064,7 @@ const onlyTheMark = (input: object) =>
 /**
  * Issue 407: a draft takes its customer's sales tax exemption as it is now,
  * and nothing else in it changes. Only its two fields are written: a save of
- * the draft would judge the price rules, coupons and defaults again.
+ * the draft would judge its coupons and free goods again.
  */
 async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
   const { schemaName } = doc;
@@ -2079,13 +2080,12 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
   )
     await withDbTransaction(fyo, async () => {
       await call.attach(schemaName, name);
-      doc._updateModifiedMetaValues();
       await fyo.db.update(schemaName, {
         name,
         customerTaxExempt,
         exemptionCertificate,
-        modified: doc.modified,
-        modifiedBy: doc.modifiedBy,
+        modified: new Date(),
+        modifiedBy: fyo.auth.session.user || DEFAULT_USER,
       });
     });
   const saved = await loadDoc(fyo, schemaName, name, 'name');
@@ -2148,7 +2148,9 @@ export const updateDraftInvoice: WriteTool = {
           .filter(([, value]) => !value)
           .map(([field]) => ({
             field,
-            message: 'is required',
+            message: input.takeExemption
+              ? 'is required with anything else than takeExemption; to change the exemption alone, give only schemaName, name and takeExemption'
+              : 'is required',
             rule: 'required' as const,
           }))
       );

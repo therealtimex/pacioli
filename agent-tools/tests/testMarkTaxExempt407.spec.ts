@@ -323,11 +323,23 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
     enableDiscounting: true,
     discountAccount: await c.leaf({ rootType: 'Income' }),
   });
-  await c.fyo.singles.AccountingSettings!.setAndSync('enablePricingRule', true);
+  await c.fyo.singles.AccountingSettings!.setAndSync({
+    enablePricingRule: true,
+    enableCouponCode: true,
+  });
   const { name: rule } = await c.tool('create_pricing_rule', {
     title: 'Regular',
     items: [{ item: 'Visit' }],
     discount: { kind: 'percentage', value: '10' },
+    couponOnly: true,
+  });
+  await c.tool('create_coupon_code', {
+    code: 'TEN',
+    name: 'Ten',
+    pricingRule: rule,
+    validFrom: '2026-01-01',
+    validTo: '2099-12-31',
+    maximumUse: 5,
   });
   // The two can't be on one draft: a discount would count at once.
   const drafts = [];
@@ -335,6 +347,7 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
     { items: [{ ...LINE, account: later }] },
     {
       discountPercent: '5',
+      coupons: ['TEN'],
       items: [{ item: 'Visit', quantity: 2, rate: '100.00', tax: null }, LINE],
     },
   ])
@@ -350,7 +363,7 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
   t.deepEqual(
     [drafts[0].items[0].account, drafts[1].discount.percent],
     [later, '5'],
-    'a line with an account of its own; a discount and a price rule'
+    'a line with an account of its own; a discount and a coupon'
   );
   const asked = [];
   for (const { name } of drafts) {
@@ -375,15 +388,17 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
       head,
       items: await of('SalesInvoiceItem', { parent: name }),
       rules: await of('PricingRuleDetail', { parent: name }),
+      coupons: await of('AppliedCouponCodes', { parent: name }),
     };
   };
-  t.ok((await stored(drafts[1].name)).rules.length, 'it has the price rule');
+  const { rules, coupons } = await stored(drafts[1].name);
+  t.deepEqual([rules.length, coupons.length], [1, 1], 'it has the coupon');
   for (const [i, { name }] of drafts.entries()) {
     const before = await stored(name);
-    // A save would judge the rule again, and take it off.
-    await c.tool('update_pricing_rule', { name: rule, enabled: false });
+    // A save would judge the coupon again, and take it off with its price.
+    await c.tool('update_coupon_code', { code: 'TEN', enabled: false });
     const r = await c.takeOnly(name);
-    await c.tool('update_pricing_rule', { name: rule, enabled: true });
+    await c.tool('update_coupon_code', { code: 'TEN', enabled: true });
     t.deepEqual(await stored(name), before, 'every stored value is as it was');
     t.deepEqual(await c.copy(name), [true, PAPER], 'and it has the mark');
     t.deepEqual([r.changed, r.approvalsInvalidated], [true, [asked[i]]]);
@@ -407,7 +422,9 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
       party: again.party,
       date: again.date,
       dueDate: again.dueDate,
-      ...(again.discount ? { discountPercent: again.discount.percent } : {}),
+      ...(again.discount
+        ? { discountPercent: again.discount.percent, coupons: again.coupons }
+        : {}),
       items: again.items.map((l: Any) => ({
         item: l.item,
         quantity: l.quantity,
@@ -442,6 +459,11 @@ test('the mark alone: nothing else in the draft changes', async (t) => {
       [no.code, no.details.issues?.map((i: Any) => i.field)],
       ['VALIDATION_ERROR', fields],
       no.message
+    );
+    t.equal(
+      /to change the exemption alone, give only/.test(no.message),
+      !!more.takeExemption,
+      'it names the short way to who wanted the mark'
     );
   }
   t.deepEqual(await c.copy(other), [true, PAPER], 'and nothing is written');
