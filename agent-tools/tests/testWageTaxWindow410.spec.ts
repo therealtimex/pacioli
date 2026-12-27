@@ -77,6 +77,63 @@ test('410: wage tax paid by the quarter, seen on the last day of every month', a
   t.end();
 });
 
+test('410: before and after each payment over the turn of the year', async (t) => {
+  const c = await company(MONTHLY);
+  for (let i = 0; i < 25; i++)
+    await c.entry(`${monthOf(i)}-25`, [
+      ['6421', 100],
+      ['3341', -85],
+      ['3335', -5],
+      ['3383', -10],
+    ]);
+  const pay = (account: string, amount: number, day: string) =>
+    c.entry(day, [
+      [account, amount],
+      ['1121', -amount],
+    ]);
+  for (const day of [
+    '2025-04-28',
+    '2025-07-28',
+    '2025-10-28',
+    '2026-01-28',
+    '2026-04-28',
+    '2026-07-28',
+    '2026-11-02',
+  ])
+    await pay('3335', 15, day);
+  for (let i = 0; i < 22; i++) await pay('3383', 10, lastDay(monthOf(i + 1)));
+  const see = async (day: string) => [
+    (await queue(c, 'vn-pit', day)).open,
+    (await queue(c, 'vn-insurance', day)).open,
+  ];
+  const q = (x: string, amount: number) => [`2026-${x}`, amount];
+  const jan = ['2027-Q1', 5];
+  t.deepEqual(await see('2026-11-01'), [
+    [q('Q3', 15), q('Q4', 5)],
+    [q('10', 10)],
+  ]);
+  t.deepEqual(await see('2026-11-02'), [[q('Q4', 5)], [q('10', 10)]]);
+  t.deepEqual(await see('2026-11-30'), [[q('Q4', 10)], [q('11', 10)]]);
+  t.deepEqual(await see('2026-12-31'), [
+    [q('Q4', 15)],
+    [q('11', 10), q('12', 10)],
+  ]);
+  await pay('3383', 10, '2026-12-31');
+  t.deepEqual(await see('2026-12-31'), [[q('Q4', 15)], [q('12', 10)]]);
+  await pay('3383', 10, '2027-01-31');
+  for (const day of ['2027-02-01', '2027-02-02'])
+    t.deepEqual(
+      await see(day),
+      [[q('Q4', 15), jan], [['2027-01', 10]]],
+      `${day}, not paid yet`
+    );
+  await pay('3335', 15, '2027-02-01');
+  for (const day of ['2027-02-01', '2027-02-02'])
+    t.deepEqual(await see(day), [[jan], [['2027-01', 10]]], `${day}, paid`);
+  await closeAll();
+  t.end();
+});
+
 test('410: insurance of a month booked late, over the first day of the list', async (t) => {
   const c = await company(MONTHLY);
   // By the payroll tool, whose call says the month it is for.
