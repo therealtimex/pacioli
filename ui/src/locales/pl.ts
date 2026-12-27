@@ -6947,6 +6947,7 @@ export default language({
     'own.request': 'Wniosek',
     'own.postNow': 'Zaksięguj',
     'own.openApproval': 'Otwórz zatwierdzenie',
+    'own.readFirstTitle': 'Przeczytaj uwagi do {name}, zanim zdecydujesz',
     'own.readFirst':
       'Jeszcze nie zatwierdzono: Pacioli ma uwagi do tego szkicu. {id} czeka na zatwierdzenie: przeczytaj je na stronie wniosku i tam zdecyduj.',
     'own.asked':

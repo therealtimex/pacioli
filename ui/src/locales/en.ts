@@ -6616,6 +6616,7 @@ export default language({
     'own.request': 'Request',
     'own.postNow': 'Post it',
     'own.openApproval': 'Open the approval',
+    'own.readFirstTitle': 'Read the notes on {name} before you decide',
     'own.readFirst':
       'Not approved yet: Pacioli has something to say about this draft. {id} waits for approval: read it on its page, then decide there.',
     'own.asked':

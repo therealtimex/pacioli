@@ -19,6 +19,7 @@
  *   FORBIDDEN, APPROVAL_*) are said in words in the step that met them.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
 import { signedSources, sizeParts, typeName } from '../lib/sources';
@@ -55,6 +56,7 @@ const emit = defineEmits<{
   (e: 'asked', approval: Approval): void;
 }>();
 
+const router = useRouter();
 const secondRequired = ref<boolean | null>(null);
 const approval = ref<Approval | null>(null);
 const busy = ref<'' | 'request' | 'ask' | 'confirm'>('');
@@ -188,6 +190,16 @@ async function confirm() {
   }
 }
 
+/** Its page, at the first note (Product/UX, task small75). */
+function openNotes() {
+  if (!approval.value) return;
+  void router.push({
+    name: 'detail',
+    params: { id: approval.value.id },
+    query: { at: 'notes' },
+  });
+}
+
 function cancel() {
   confirming.value = false;
   // The request stays, pending (or approved): its page lists it.
@@ -272,7 +284,13 @@ async function focusAsked() {
     >
       <template #title>
         <!-- Product/UX 231 p3 S4-2: the draft's number stays whole at 390. -->
-        <WholeText :text="t('draft.confirm.title', { name })" />
+        <WholeText
+          :text="
+            t(readFirst ? 'own.readFirstTitle' : 'draft.confirm.title', {
+              name,
+            })
+          "
+        />
       </template>
       <template #description>
         <p class="font-semibold" data-test="own-confirm-own">
@@ -339,11 +357,6 @@ async function focusAsked() {
           data-test="own-read-first"
         >
           {{ t('own.readFirst', { id: approval.id }) }}
-          <router-link
-            :to="{ name: 'detail', params: { id: approval.id } }"
-            class="link ml-1"
-            >{{ t('own.openApproval') }}</router-link
-          >
         </Alert>
         <div v-if="!readFirst" class="space-y-2">
           <Label for="own-confirm-reason">{{
@@ -376,8 +389,11 @@ async function focusAsked() {
         >
           {{ t('draft.confirm.cancel') }}
         </Button>
+        <Button v-if="readFirst" data-test="own-open-notes" @click="openNotes">
+          {{ t('own.openApproval') }}
+        </Button>
         <Button
-          v-if="!readFirst"
+          v-else
           :loading="busy === 'confirm'"
           :disabled="!reason.trim() || blockers.length > 0"
           data-test="own-confirm-send"

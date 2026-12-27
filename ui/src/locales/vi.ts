@@ -6484,6 +6484,7 @@ export default language({
     'own.request': 'Yêu cầu',
     'own.postNow': 'Ghi sổ',
     'own.openApproval': 'Mở yêu cầu duyệt',
+    'own.readFirstTitle': 'Hãy đọc các lưu ý về {name} trước khi quyết định',
     'own.readFirst':
       'Chưa duyệt: Pacioli có điều cần lưu ý về bản nháp này. {id} đang chờ duyệt: hãy đọc trên trang của yêu cầu rồi quyết định tại đó.',
     'own.asked':

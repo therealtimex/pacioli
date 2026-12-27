@@ -58,6 +58,18 @@ const titles = (): string[] => [
   ),
 ];
 
+/** The first notice itself, not the line above the decision that names it. */
+export async function focusFirstNote(): Promise<void> {
+  await nextTick();
+  const title = [
+    ...document.querySelectorAll<HTMLElement>('main .ui-notice-title'),
+  ].find((e) => !e.closest('[data-test="notice-above"]'));
+  if (!title) return;
+  title.closest('.ui-notice')?.scrollIntoView({ block: 'center' });
+  if (!title.hasAttribute('tabindex')) title.setAttribute('tabindex', '-1');
+  title.focus({ preventScroll: true });
+}
+
 /** `shown`: what the page shows. Take before it reads again, say after. */
 export function useNotesChanged(shown: () => Marked) {
   const changed = ref<NotesChanged | null>(null);

@@ -6,7 +6,7 @@ import { focusAfter } from '../lib/focusHeading';
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDraftedFor } from '../lib/draftedFor';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import {
   approvalWontPost,
   approvalApproveBlockers,
@@ -81,7 +81,7 @@ import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { changedWords, useLookAgain } from '../lib/lookAgain';
-import { useNotesChanged } from '../lib/notesShown';
+import { focusFirstNote, useNotesChanged } from '../lib/notesShown';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
@@ -758,9 +758,12 @@ const quickReasons = computed(() =>
   })
 );
 
+const route = useRoute();
 onMounted(async () => {
   await load();
   watchPosting();
+  // Task small75: sent here to read what stands beside it.
+  if (route.query.at === 'notes') await focusFirstNote();
 });
 /** Opened in a tab before: decided or lapsed since. */
 const nowIs = ref('');
