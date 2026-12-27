@@ -41,6 +41,7 @@ import path from 'path';
 import type BetterSqlite3 from 'better-sqlite3';
 import { LEDGER_LINK } from 'backend/database/ledgerRecord';
 import { ROW_KEY } from 'backend/database/rowKeys';
+import { writeAnew } from 'backend/database/tableAnew';
 import { ASKING_TABLES } from 'models/askingTables';
 import { PASSKEY_SETTINGS, PASSKEY_TABLES } from 'models/passkeySettings';
 import { ACTION_OF } from '../passkeyChain';
@@ -249,10 +250,13 @@ function scrub(db: Db, now: string): Scrubbed {
   db.pragma('secure_delete = ON');
   for (const table of ASKING_TABLES)
     if (tables.has(table)) db.prepare(`DELETE FROM "${table}"`).run();
-  if (tables.has('SourceFileLink'))
+  if (tables.has('SourceFileLink')) {
     db.prepare(
       `DELETE FROM "SourceFileLink" WHERE "parentSchemaName" = 'AskReply'`
     ).run();
+    // Row by row, a page can keep the name of one that was moved.
+    writeAnew(db, 'SourceFileLink');
+  }
   db.pragma('secure_delete = OFF');
   db.prepare(
     `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${PASSKEY_SETTINGS.map(

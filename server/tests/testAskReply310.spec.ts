@@ -6,6 +6,7 @@
  * Synthetic company, made-up people. Nothing is ever sent or received.
  */
 import { withAnswersBeside } from '../../agent-tools/asking/besideView';
+import Database from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -1319,18 +1320,50 @@ test('310 answers: a what-if copy has none, nor what a file was called', async (
   const mine = { parentSchemaName: 'AskReply' };
   const files = (await rows('SourceFileLink', mine)).map((r) => r.fileName);
   t.ok(files.length);
-  const { file: made } = await buildCopyFile({
-    ...{ booksPath: dbPath, folder: dir, now: new Date() },
-    marker: {
-      ...{ copyId: 'c', companyId: 'main', name: 'Thử', path: dir },
-      ...{ asOf: '', createdAt: '', lastUsedAt: '', createdBy: 'x' },
-      ...{ reason: 'synthetic', callKey: 'k' },
-    },
-  });
-  const bytes = fs.readFileSync(made);
+  const copied = async (booksPath: string) => {
+    const { file: made } = await buildCopyFile({
+      ...{ booksPath, folder: dir, now: new Date() },
+      marker: {
+        ...{ copyId: 'c', companyId: 'main', name: 'Thử', path: dir },
+        ...{ asOf: '', createdAt: '', lastUsedAt: '', createdBy: 'x' },
+        ...{ reason: 'synthetic', callKey: 'k' },
+      },
+    });
+    const bytes = fs.readFileSync(made);
+    fs.rmSync(made);
+    return bytes;
+  };
+  const bytes = await copied(dbPath);
   for (const words of [...files, SAYS])
     t.notOk(bytes.includes(words), `not in its bytes: ${words}`);
-  fs.rmSync(made);
+
+  // With more of them: rows move when others beside them go.
+  const [link] = await rows('SourceFileLink', mine);
+  for (const n of [24, 76, 160, 272, 412]) {
+    const many = path.join(dir, `many-${n}.db`);
+    const own = new Database(dbPath, { readonly: true });
+    own.prepare('VACUUM INTO ?').run(many);
+    own.close();
+    const db = new Database(many);
+    const put = db.prepare(
+      `insert into SourceFileLink (${Object.keys(
+        link
+      ).join()}) values (${Object.keys(link).map((k) => `@${k}`)})`
+    );
+    const names = Array.from({ length: n }, (_, i) => `mau-${n}-${i}-ten.png`);
+    db.transaction(() => {
+      for (const [i, fileName] of names.entries())
+        put.run({ ...link, name: `${(i * 7919) % n}-${i}`, fileName });
+    })();
+    db.close();
+    const left = await copied(many);
+    t.deepEqual(
+      names.filter((x) => left.includes(x)),
+      [],
+      `none of ${n}`
+    );
+    fs.rmSync(many);
+  }
   t.end();
 });
 
