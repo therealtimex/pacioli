@@ -19,7 +19,7 @@ const less = (a: Books, b: Books): Books => ({
   cost: a.cost - b.cost,
 });
 
-/** "in 3", "note 2", "sell 1", "back 1"; the first note is cancelled at "cancel". */
+/** "note 2", "sell 1", "back 1", "buy 2 90000"; "cancel" cancels the first note. */
 async function start(
   method: typeof METHODS[number],
   company: 'household' | 'tt133',
@@ -37,13 +37,18 @@ async function start(
   });
   const notes: Any[] = [];
   const enter = async (step: string, on: string) => {
-    const [what, n] = step.split(' ');
+    const [what, n, price] = step.split(' ');
     if (what === 'note')
       notes.push(await g.noteOf(bill, on, { [item]: Number(n) }));
     else if (what === 'sell') await g.ship(item, on, Number(n));
     else if (what === 'back')
       await g.sendBack(receipt, item, on, Number(n), 100000);
-    else
+    else if (what === 'buy') {
+      const its = { item, quantity: Number(n), rate: Number(price) };
+      await g.billOf(await g.receive([its], on), on, {
+        [item]: { quantity: Number(n) },
+      });
+    } else
       await (
         await g.fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, notes[0].name)
       ).cancel();
@@ -86,7 +91,8 @@ async function start(
 }
 
 // Units in, the steps, and at how many of them the amounts are off.
-const ORDERS: [string, number, string[], number][] = [
+type Off = number | Record<'household' | 'tt133', number>;
+const ORDERS: [string, number, string[], Off][] = [
   ['the issue', 3, ['note 2', 'sell 1', 'note 1', 'cancel', 'back 1'], 1],
   [
     'sold after',
@@ -108,6 +114,26 @@ const ORDERS: [string, number, string[], number][] = [
     2,
   ],
   ['none left', 3, ['note 2', 'sell 2', 'note 1', 'cancel', 'back 1'], 1],
+  // At two prices the goods return's difference is a price's in part. First in,
+  // first out has none, so it is off for one step.
+  [
+    'two prices, cheaper',
+    7,
+    ['buy 3 90000', 'note 5', 'sell 4', 'note 2', 'cancel', 'back 2'],
+    { household: 2, tt133: 1 },
+  ],
+  [
+    'two prices, dearer and later',
+    3,
+    ['note 1', 'buy 2 120000', 'sell 1', 'note 2', 'cancel', 'back 2'],
+    { household: 2, tt133: 2 },
+  ],
+  [
+    'two prices, one left',
+    6,
+    ['note 3', 'buy 1 120000', 'sell 5', 'note 1', 'cancel', 'back 1'],
+    { household: 2, tt133: 2 },
+  ],
 ];
 
 for (const method of METHODS)
@@ -116,6 +142,7 @@ for (const method of METHODS)
       for (const [label, units, steps, off] of ORDERS) {
         const mine = await start(method, company, units);
         const twin = await start(method, company, units);
+        const hasTwo = steps.some((s) => /buy/.test(s));
         let wrong = 0;
         let isCancelled = false;
         for (const [i, step] of steps.entries()) {
@@ -131,11 +158,19 @@ for (const method of METHODS)
           const said = await mine.named('2026');
           const at = `${label}, after ${step} (${i + 1})`;
           const diff = less(its, right);
-          if (Object.values(diff).some((x) => x)) wrong++;
+          // Two average costs can differ by a rounding.
+          if (Object.values(diff).some((x) => Math.abs(x) > 3)) wrong++;
           else t.equal(said.lines, 0, `${at}: right, so nothing is named`);
-          if (!said.cant) t.deepEqual(said.off, diff, `${at}: by the same sum`);
+          if (said.cant) continue;
+          const [is, want] = [Object.values(said.off), Object.values(diff)];
+          t.ok(
+            is.every((x, i) => Math.abs(x - want[i]) <= (hasTwo ? 3 : 0)),
+            `${at}: by the same sum (${is.join(', ')}; ${want.join(', ')})`
+          );
         }
-        t.equal(wrong, off, `${label}: off for so many steps`);
+        const want =
+          typeof off === 'number' ? off : method === 'FIFO' ? 1 : off[company];
+        t.equal(wrong, want, `${label}: off for so many steps`);
       }
       t.end();
     });
