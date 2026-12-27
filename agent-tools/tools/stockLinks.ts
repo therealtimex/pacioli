@@ -53,6 +53,7 @@ import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
 import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
 import { microGroupOnDeducts } from '../micro';
 import { dateToISO } from '../money';
+import { staysNote } from '../goodsBackNote';
 import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
@@ -561,7 +562,7 @@ export const draftStockReturnForNote: WriteTool = {
   name: 'draft_stock_return_for_note',
   kind: 'write',
   description:
-    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, units the supplier billed again since, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). A call resumed after an interruption (resumed: true) gives its drafts, latest first, with notReturned and warnings null: not repeated, so check the note against get_stock_ledger and other returns of its sources before approving. It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
+    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, units the supplier billed again since, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving; AMOUNT_STAYS, issue 380: what stays off after a return entered once others of the goods were sold). A call resumed after an interruption (resumed: true) gives its drafts, latest first, with notReturned and warnings null: not repeated, so check the note against get_stock_ledger and other returns of its sources before approving. It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
   input: noteReturnInput,
   async run(ctx, raw: InferShape<typeof noteReturnInput.shape>, call) {
     const { fyo } = ctx;
@@ -629,12 +630,17 @@ export const draftStockReturnForNote: WriteTool = {
         }),
       'note'
     );
+    const stays = [];
+    for (const d of out.drafts)
+      stays.push(
+        ...(await worthStays(await loadDoc(fyo, transferType, d.name, 'note')))
+      );
     return {
       result: {
         note: raw.note,
         drafts: await noteReturnsOf(fyo, transferType, out.drafts),
         notReturned: out.notReturned,
-        warnings: out.warnings,
+        warnings: [...out.warnings, ...stays],
         next: NOTE_RETURN_NEXT,
       },
       ...(out.drafts[0]
@@ -800,7 +806,11 @@ export const draftStockReturnTool: WriteTool = {
       result: {
         ...(await serializeStockDocument(fyo, saved)),
         left: drafted.left,
-        warnings: [...drafted.notes, ...(await noteWaits(saved))],
+        warnings: [
+          ...drafted.notes,
+          ...(await noteWaits(saved)),
+          ...(await worthStays(saved)),
+        ],
         ...(await undoesNote(fyo, saved)),
         next: STOCK_RETURN_NEXT,
       },
@@ -808,6 +818,23 @@ export const draftStockReturnTool: WriteTool = {
     };
   },
 };
+
+/** Issue 380: what stays off after a goods return entered late. */
+async function worthStays(saved: Doc) {
+  const { stays } = await staysNote(saved);
+  return stays.map(({ words, ...its }) => ({
+    code: 'AMOUNT_STAYS' as const,
+    name: String(saved.name),
+    ...its,
+    message: `Tell the Human: ${
+      words.en
+    } If the goods did go back, this return can be approved. Its approval page says the same.${
+      its.kind === 'untilSold'
+        ? ''
+        : " What puts it right is for the accountant to enter: don't draft it yourself unless the Human asks you to, and then each through its own approval."
+    }`,
+  }));
+}
 
 /** Issue 379: a debit note for goods at another price waits for its goods. */
 async function noteWaits(saved: Doc) {

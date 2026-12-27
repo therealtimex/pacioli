@@ -341,7 +341,7 @@ export interface BilledTwice {
 }
 /** Issue 364: agent-tools/viewTypes.ts GoodsBackView. */
 export interface GoodsBack {
-  kind: 'return' | 'bill' | 'note';
+  kind: 'return' | 'bill' | 'note' | 'cancel';
   source: { schemaName: string; name: string };
   goods: {
     item: string;
@@ -367,6 +367,14 @@ export interface GoodsBack {
   /** Finding AR: a posted return, and the day its goods really left. */
   isPosted?: boolean;
   wentBackOn?: string;
+  /** Issue 380: what stays off after a goods return (StaysView). */
+  stays?: {
+    kind: 'stock' | 'account' | 'untilSold';
+    amount: string;
+    item?: string;
+    location?: string;
+    words: { en: string; vi: string; pl: string };
+  }[];
   /** Issue 379: a debit note for goods at another price waits. */
   waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
   /** In a batch: the document it is about. */

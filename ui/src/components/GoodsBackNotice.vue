@@ -6,6 +6,8 @@
  * goods all the same; the server words that (agent-tools/goodsBackNote.ts).
  * Issue 379: when a debit note is for goods at another price, it asks whether
  * they are the same goods, on the one of the two that comes second.
+ * Issue 380: what stays off after a goods return entered late, and on the
+ * cancel of one whether it is right.
  * Display only: the person can still approve.
  */
 import { computed } from 'vue';
@@ -42,7 +44,7 @@ const documents = (n: GoodsBack) => [
   })),
 ];
 const isAttention = computed(() =>
-  props.notes.some((n) => n.above || n.waiting || n.kind === 'note')
+  props.notes.some((n) => n.above || n.waiting || n.stays || n.kind === 'note')
 );
 /** None of what it is about has gone back in the books yet. */
 const isToCome = (n: GoodsBack) =>
@@ -116,6 +118,14 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
           :text="n.waiting.words[session.lang] ?? n.waiting.words.en"
           :documents="documents(n)"
         />
+      </p>
+      <p
+        v-for="(s, k) in n.stays ?? []"
+        :key="`stays-${k}`"
+        class="mt-1 break-words"
+        data-test="goods-back-stays"
+      >
+        {{ s.words[session.lang] ?? s.words.en }}
       </p>
     </div>
   </Notice>

@@ -12,6 +12,7 @@
  * Receipt: 10 units at 100,000. The invoice: 10 % off its line before tax.
  * All names and figures are made up (shared rule 9).
  */
+import { before380 } from 'agent-tools/tests/before380';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -814,7 +815,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       [1, 0, 3],
     ];
     t.deepEqual(await read(), want, 'read as it posted');
-    const late = await sendBack(r.name!, x, '2026-08-04', 1);
+    const late = await before380(() => sendBack(r.name!, x, '2026-08-04', 1));
     t.equal(
       (await gl(late.name!))['3389'],
       90000,

@@ -119,6 +119,70 @@ const returnAsks: GoodsBack = {
     },
   },
 };
+/** Issue 380: as agent-tools/worthAlone.ts words it. */
+const staysAlone: GoodsBack = {
+  ...goes,
+  goods: [{ ...goes.goods[0], goes: 2, notReturned: 0 }],
+  stays: [
+    {
+      kind: 'stock',
+      item: 'Hàng 1',
+      location: 'Kho 1',
+      amount: '10000.00',
+      words: {
+        en: "After this return, no Hàng 1 is left in Kho 1, but 10,000 ₫ of its value stays on account 1561 - Giá mua hàng hóa. Pacioli found no way around it. Show it to your accountant before more Hàng 1 comes in and before your fiscal year ends. A journal entry alone doesn't put it right. What does: a material receipt of 1 Hàng 1 and then a material issue of it, on the same day, at the same price, both against account 632 - Giá vốn hàng bán.",
+        vi: 'Sau phiếu trả hàng này, Kho 1 không còn Hàng 1, nhưng tài khoản 1561 - Giá mua hàng hóa vẫn còn giá trị 10.000 ₫. Pacioli không tìm được cách nào tránh được việc này. Hãy cho kế toán của bạn xem trước khi nhập thêm Hàng 1 và trước khi kết thúc năm tài chính. Chỉ một bút toán thì không sửa được. Cách sửa: nhập kho 1 Hàng 1 rồi xuất kho chính đơn vị đó, cùng ngày, cùng giá, cả hai đối ứng với tài khoản 632 - Giá vốn hàng bán.',
+        pl: 'Po tym zwrocie w magazynie Kho 1 nie ma już towaru Hàng 1, ale na koncie 1561 - Giá mua hàng hóa zostaje jego wartość 10 000 ₫. Pacioli nie znalazło sposobu, żeby tego uniknąć. Pokaż to księgowemu, zanim przyjdzie więcej tego towaru i zanim skończy się rok obrotowy. Samo księgowanie w dzienniku tego nie naprawi. Naprawia to przyjęcie 1 sztuki Hàng 1, a potem jej wydanie: tego samego dnia, po tej samej cenie, oba na konto 632 - Giá vốn hàng bán.',
+      },
+    },
+  ],
+};
+/** Issue 380: as agent-tools/enteredAgain.ts words them. */
+const enteredLate: GoodsBack = {
+  ...goes,
+  goods: [{ ...goes.goods[0], goes: 4, notReturned: 1 }],
+  stays: [
+    {
+      kind: 'account',
+      amount: '-71129.00',
+      words: {
+        en: "After this return, 71,129 đồng is left on account 3389 - Phải trả, phải nộp khác, and the cost is too high by the same amount. Have your accountant book it on 13 Dec 2026: debit 3389 - Phải trả, phải nộp khác, credit 632 - Giá vốn hàng bán. Put the number of the goods receipt, PREC-1001, in the entry's description: Month end then knows it is done, and names the amount until then.",
+        vi: 'Sau phiếu trả hàng này, tài khoản 3389 - Phải trả, phải nộp khác còn 71.129 đồng, và chi phí cao hơn đúng số đó. Hãy nhờ kế toán ghi vào ngày 13/12/2026: Nợ 3389 - Phải trả, phải nộp khác, Có 632 - Giá vốn hàng bán. Hãy ghi số phiếu nhập kho PREC-1001 vào diễn giải của bút toán, để trang Khóa sổ cuối kỳ biết là đã xử lý; trang đó sẽ nhắc cho đến khi đã ghi.',
+        pl: 'Po tym zwrocie na koncie 3389 - Phải trả, phải nộp khác zostaje 71 129 đồng, a koszt jest o tyle samo za wysoki. Poproś księgowego o zaksięgowanie z datą 13.12.2026: Wn 3389 - Phải trả, phải nộp khác, Ma 632 - Giá vốn hàng bán. Wpisz w opisie księgowania numer przyjęcia towaru PREC-1001: strona „Zamknięcie miesiąca” pozna po nim, że to załatwione, a do tego czasu przypomina o tej kwocie.',
+      },
+    },
+    {
+      kind: 'untilSold',
+      item: 'Hàng 1',
+      amount: '30000.00',
+      words: {
+        en: 'Until the rest of Hàng 1 is sold, its value in stock can be too high or too low by up to 30,000 đồng, and the cost of goods sold the other way round. If your fiscal year ends before that, show this to your accountant.',
+        vi: 'Cho đến khi bán hết số Hàng 1 còn lại, giá trị tồn kho có thể cao hơn hoặc thấp hơn tối đa 30.000 đồng, và giá vốn lệch ngược lại. Nếu năm tài chính kết thúc trước đó, hãy cho kế toán của bạn xem.',
+        pl: 'Dopóki reszta towaru Hàng 1 nie zostanie sprzedana, jego wartość w magazynie może być za wysoka lub za niska o najwyżej 30 000 đồng, a koszt sprzedanych towarów odwrotnie. Jeśli rok obrotowy skończy się wcześniej, pokaż to księgowemu.',
+      },
+    },
+  ],
+};
+const cancelAsks: GoodsBack = {
+  kind: 'cancel',
+  source: RECEIPT,
+  goods: [],
+  returns: [{ name: 'PREC-1002', date: '2026-12-06' }],
+  since: [
+    { schemaName: 'Shipment', name: 'SHPM-1001' },
+    { schemaName: 'Shipment', name: 'SHPM-1002' },
+  ],
+  words: {
+    en: "Did the goods go back, and are the goods and the price on this return right? Then don't cancel it.\nThe same goods left the stock after it: SHPM-1001, SHPM-1002 (2 in all). If you cancel this return and enter it again, up to 40,000 đồng can end in the wrong place.\nAs the books are now, it can be entered again with the date 11 Dec 2026. Do that before more of these goods leave the stock. The approval of the new return says what stays.",
+    vi: 'Hàng đã được trả lại, và hàng hóa cùng đơn giá trên phiếu này đều đúng? Vậy thì đừng hủy phiếu này.\nSau phiếu này, cùng loại hàng đã xuất kho: SHPM-1001, SHPM-1002 (tổng cộng 2). Nếu bạn hủy phiếu này rồi nhập lại, tối đa 40.000 đồng có thể nằm sai chỗ.\nTheo sổ hiện nay, có thể nhập lại phiếu này với ngày 11/12/2026. Hãy nhập lại trước khi xuất thêm loại hàng này. Trang duyệt của phiếu mới sẽ cho biết số còn lại.',
+    pl: 'Czy towar wrócił do dostawcy, a towar i cena na tym zwrocie są właściwe? Wtedy go nie anuluj.\nPo nim ten sam towar wychodził z magazynu: SHPM-1001, SHPM-1002 (razem 2). Jeśli anulujesz ten zwrot i wprowadzisz go ponownie, w złym miejscu może zostać najwyżej 40 000 đồng.\nWedług obecnych ksiąg można go wprowadzić ponownie z datą 11.12.2026. Zrób to, zanim wyjdzie więcej tego towaru. Strona zatwierdzenia nowego zwrotu powie, co zostaje.',
+  },
+  above: {
+    en: 'If these goods did go back and the return is right, don’t cancel it: entering it again can leave up to 40,000 đồng in the wrong place.',
+    vi: 'Nếu số hàng này đã được trả lại và phiếu đúng, đừng hủy: nhập lại có thể để tối đa 40.000 đồng nằm sai chỗ.',
+    pl: 'Jeśli ten towar wrócił do dostawcy i zwrot jest właściwy, nie anuluj go: po ponownym wprowadzeniu najwyżej 40 000 đồng może zostać w złym miejscu.',
+  },
+};
 const note = (notes: GoodsBack[], lang: 'en' | 'vi' | 'pl' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(GoodsBackNotice, { notes }));
 
@@ -166,6 +230,36 @@ export default defineEntry({
       kind: 'other',
       label: 'A debit note: others went back, at another price',
       render: () => note([noteAsks]),
+    },
+    {
+      id: 'entered-late',
+      kind: 'other',
+      label: 'A return entered after a sale: what stays',
+      render: () => note([enteredLate]),
+    },
+    {
+      id: 'cancel-asks',
+      kind: 'other',
+      label: 'The cancel of a return',
+      render: () => note([cancelAsks]),
+    },
+    {
+      id: 'cancel-asks-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => note([cancelAsks], 'vi'),
+    },
+    {
+      id: 'value-alone',
+      kind: 'other',
+      label: 'A return: a value stays with none of the goods',
+      render: () => note([staysAlone]),
+    },
+    {
+      id: 'value-alone-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => note([staysAlone], 'vi'),
     },
     {
       id: 'draft-asks',

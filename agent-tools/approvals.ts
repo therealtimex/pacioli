@@ -167,6 +167,7 @@ import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { maybeTwiceNote } from './maybeTwice';
 import { fctGoodsNote } from './fct/fctDraftNote';
+import { cancelBackNote } from './enteredAgain';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
@@ -2072,6 +2073,14 @@ export async function describeApproval(
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') maybeTwice = await maybeTwiceNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
+    // Issue 380: whether the goods return is right, before it is cancelled.
+    if (
+      current &&
+      !a.consumedAt &&
+      a.action === 'cancel' &&
+      (a.status === 'pending' || a.status === 'approved')
+    )
+      goodsBack = await cancelBackNote(doc);
     if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);

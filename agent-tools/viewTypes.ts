@@ -1893,12 +1893,26 @@ export type FctGoodsNoteView = {
 );
 
 /** Issue 364: agent-tools/goodsBackNote.ts. Display only. */
+/**
+ * Issue 380: after a goods return entered once others of the goods were sold.
+ * `stock`: a value where none of them are; `account`: on goods received, not
+ * yet invoiced, above 0 on its debit side; `untilSold`: at most, in the stock.
+ */
+export interface StaysView {
+  kind: 'stock' | 'account' | 'untilSold';
+  amount: string;
+  item?: string;
+  location?: string;
+  words: { en: string; vi: string; pl: string };
+}
+
 export interface GoodsBackView {
   /**
    * A goods return, a bill for goods of which some went back, or a debit note
-   * when goods at another price did, that no bill was for (issue 379).
+   * when goods at another price did, that no bill was for (issue 379); or a
+   * posted goods return whose cancel is asked for (issue 380).
    */
-  kind: 'return' | 'bill' | 'note';
+  kind: 'return' | 'bill' | 'note' | 'cancel';
   source: { schemaName: string; name: string };
   goods: {
     item: string;
@@ -1935,6 +1949,8 @@ export interface GoodsBackView {
   isPosted?: boolean;
   /** `return`: the day the goods really left, before its date. */
   wentBackOn?: string;
+  /** Issue 380: `return`: what stays off after it, each in words. */
+  stays?: StaysView[];
   /** Issue 379: `return`: a debit note for goods at another price waits. */
   waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
 }

@@ -17,7 +17,7 @@ import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
 import stockDatesByDay from './stockDatesByDay';
-import otherGoodsAsked from './otherGoodsAsked';
+import otherGoodsAsked, { worthAloneSaid } from './otherGoodsAsked';
 
 export default [
   {
@@ -133,5 +133,13 @@ export default [
     name: 'otherGoodsAsked379',
     version: '0.37.0',
     patch: otherGoodsAsked,
+  },
+  {
+    // Pacioli (issue 380): the time from which a goods return says what value
+    // it leaves where no goods are. The name is read in
+    // agent-tools/draftedBefore.ts. Kept up like the above.
+    name: 'worthAloneSaid380',
+    version: '0.37.0',
+    patch: worthAloneSaid,
   },
 ] as Patch[];

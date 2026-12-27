@@ -11,9 +11,12 @@ import type { Doc } from 'fyo/model/doc';
 import { NOTE_WAITS_NEED } from 'models/needVersion';
 import { ModelNameEnum } from 'models/types';
 import { otherGoodsBack } from './otherGoodsBack';
+import { aloneBefore } from './worthAlone';
 
 /** The patch whose run is the update's time (backend/patches/index.ts). */
 export const OTHER_GOODS_ASKED = 'otherGoodsAsked379';
+/** Issue 380: the same, for a value that stays where no goods are. */
+export const WORTH_ALONE_SAID = 'worthAloneSaid380';
 export const DRAFTED_BEFORE = 'DRAFTED_BEFORE_IT_ASKED';
 
 const timeOf = async (fyo: Fyo, schemaName: string, name: string) => {
@@ -32,12 +35,17 @@ export async function draftedBefore(doc: Doc): Promise<string | null> {
     schemaName === ModelNameEnum.PurchaseReceipt;
   if (!isIts || !doc.returnAgainst || doc.submitted || doc.cancelled)
     return null;
+  if (schemaName === ModelNameEnum.PurchaseReceipt) {
+    const said = await timeOf(fyo, ModelNameEnum.PatchRun, WORTH_ALONE_SAID);
+    const why = await aloneBefore(doc, said);
+    if (why) return why;
+  }
   const updated = await timeOf(fyo, ModelNameEnum.PatchRun, OTHER_GOODS_ASKED);
+  const made = await timeOf(fyo, schemaName, String(doc.name));
   // A file without that record, whose patches didn't run, refuses nothing: a
   // choice, as every file opened by this version has it. A draft that isn't
   // stored yet isn't old either. Both times are this computer's clock.
-  if (!((await timeOf(fyo, schemaName, String(doc.name))) < updated))
-    return null;
+  if (!(made < updated)) return null;
   const other = await otherGoodsBack(doc);
   if (!other) return null;
   const isNote = schemaName === ModelNameEnum.PurchaseInvoice;
