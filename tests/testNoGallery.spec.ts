@@ -8,6 +8,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { PARTS } from '../ui/tests/galleryPass';
 import { OUTSIDE, SKIP } from '../ui/tests/prebuilt';
 
 const ROOT = path.resolve(__dirname, '..');
@@ -27,8 +28,11 @@ test('no gallery: the files it is drawn from', (t) => {
       .readdirSync(path.join(ROOT, 'ui', 'tests'))
       .filter((f) => own.DRAWS.test(`ui/tests/${f}`))
       .sort(),
-    [1, 2, 3, 4].map((n) => `testGalleryPages${n}.spec.ts`),
-    'the four that draw it, and not testGallery.spec.ts'
+    Array.from(
+      { length: PARTS },
+      (_, i) => `testGalleryPages${i + 1}.spec.ts`
+    ).sort(),
+    'those that draw it, and not testGallery.spec.ts'
   );
   t.end();
 });

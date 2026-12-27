@@ -6,7 +6,7 @@
  * - the headless pass: every page and scenario in Chromium, at 1920, 1280,
  *   1024, 560 and 390, light and dark: no sideways scroll, no console
  *   error, focus where the scenario says. In an ordinary run
- *   testGalleryPages1 to 4.spec.ts do this, a quarter of the pages each
+ *   testGalleryPages1 to 12.spec.ts do this, a twelfth of the views each
  *   (galleryPass.ts);
  * - the review bar: the address keeps the page, scenario, theme and width,
  *   and the iframe is that wide.
@@ -974,6 +974,14 @@ async function headlessPass(t: test.Test) {
       manifest.map((e) => e.id).sort(),
       `the ${PARTS} parts draw each of the ${manifest.length} pages once`
     );
+    // The longest part sets how long a suite in parts takes at least.
+    const draws = Array.from({ length: PARTS }, (_, i) =>
+      partOf(manifest, i + 1).reduce((sum, e) => sum + e.states.length + 1, 0)
+    );
+    t.ok(
+      Math.max(...draws) <= Math.min(...draws) * 1.1,
+      `no part has much more to draw than another: ${draws.join(', ')}`
+    );
     // The app's `@container content` rules apply in the frame (lead r114,
     // Product/UX G1 S3-3): a table on the ledger's rule (styles.css,
     // cards under 52 rem of content) is cards at "1024 (sidebar open)",
@@ -1133,7 +1141,7 @@ test('gallery #77: each part of the pages has its spec file', (t) => {
   const files = fs
     .readdirSync(__dirname)
     .filter((f) => /^testGalleryPages.*\.spec\.ts$/.test(f))
-    .sort();
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   t.deepEqual(
     files.map((f) => [
       f,

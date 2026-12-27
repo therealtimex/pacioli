@@ -294,16 +294,34 @@ export const manifestOf = (page: Page) =>
   ) as Promise<ManifestEntry[]>;
 
 /**
- * Drawing every page takes about 14 minutes on the test farm, so an ordinary
+ * Drawing every page takes about 24 minutes on the test farm, so an ordinary
  * run does it in PARTS spec files (testGalleryPages1.spec.ts and on), side by
- * side. Before a publish testGallery.spec.ts draws them all itself: it is the
- * only spec the Pages workflow runs.
+ * side. A suite in parts can't be faster than its longest file: with 12, none
+ * takes much over 3 minutes. Before a publish testGallery.spec.ts draws them
+ * all itself: it is the only spec the Pages workflow runs.
  */
-export const PARTS = 4;
+export const PARTS = 12;
 
-/** Part `n` (1 to PARTS): every PARTS-th page, so a new page joins by itself. */
-export const partOf = (manifest: ManifestEntry[], n: number) =>
-  manifest.filter((_, i) => i % PARTS === n - 1);
+/**
+ * Part `n` (1 to PARTS), in the manifest's order. A page takes as long as it
+ * has states to draw (and all of them together), so the page with the most
+ * goes first, each to the part with the least so far. A new page joins one by
+ * itself.
+ */
+export function partOf(manifest: ManifestEntry[], n: number): ManifestEntry[] {
+  const draws = (e: ManifestEntry) => e.states.length + 1;
+  const parts = Array.from({ length: PARTS }, () => ({
+    pages: new Set<ManifestEntry>(),
+    draws: 0,
+  }));
+  // The sort is stable: pages with as many states stay in their order.
+  for (const e of [...manifest].sort((a, b) => draws(b) - draws(a))) {
+    const least = parts.reduce((a, b) => (b.draws < a.draws ? b : a));
+    least.pages.add(e);
+    least.draws += draws(e);
+  }
+  return manifest.filter((e) => parts[n - 1].pages.has(e));
+}
 
 /** One part, in a spec file of its own. */
 export async function drawPart(t: test.Test, n: number) {
