@@ -487,8 +487,8 @@ const HOW =
   'A program sends the `notesShown` of the read it decided from: GET /api/approvals/:id (a batch with ?snapshots=1), get_approval, or get_batch_approval with checkCurrent.';
 
 const OPENED_BEFORE: Record<string, string> = {
-  vn: 'Trang này được mở trước khi Pacioli được cập nhật. Hãy tải lại trang và đọc lại trước khi duyệt. Chưa có gì được duyệt.',
-  pl: 'Tę stronę otwarto przed aktualizacją Pacioli. Wczytaj ją ponownie i przeczytaj, zanim zatwierdzisz. Niczego nie zatwierdzono.',
+  vn: 'Trang này được mở trước khi Pacioli được cập nhật. Hãy tải lại trang trong trình duyệt và đọc lại trước khi duyệt. Chưa có gì được duyệt.',
+  pl: 'Tę stronę otwarto przed aktualizacją Pacioli. Odśwież ją w przeglądarce i przeczytaj ponownie, zanim zatwierdzisz. Niczego nie zatwierdzono.',
 };
 /**
  * To a person: a page from before the update shows these words as they are, in
@@ -497,7 +497,7 @@ const OPENED_BEFORE: Record<string, string> = {
 function openedBefore(fyo: Fyo): string {
   const own = OPENED_BEFORE[fyo.singles.SystemSettings?.countryCode ?? ''];
   const en =
-    'This page was opened before Pacioli was updated. Load it again and read it before you approve. Nothing was approved.';
+    'This page was opened before Pacioli was updated. Reload it in your browser and read it again before you approve. Nothing was approved.';
   return own ? `${en} ${own}` : en;
 }
 
