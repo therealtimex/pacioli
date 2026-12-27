@@ -219,6 +219,7 @@ test('310 cancel: approved, then the answer', async (t) => {
   ]);
   t.match(stop.json.error, /Nothing was cancelled: the document stays posted/);
   t.match(stop.json.error, /new idempotencyKey/);
+  t.match(stop.json.error, /not whoever answered/, 'it says yes itself');
   t.notOk(/post as approved/.test(stop.json.error), 'nothing about posting');
   t.notOk(JSON.stringify(stop.json).includes(YES), 'not its words');
   t.end();
@@ -373,6 +374,12 @@ test('310 cancel: broken off, and then an answer', async (t) => {
       Boolean((await rows('AgentApproval', { name: id }))[0].consumedAt);
     t.deepEqual([await isCancelled(d), await used()], [true, false]);
     const n = comes ? await answer(d) : 0;
+    const other = await cancel(d);
+    t.equal(other.json.code, 'CONFLICT', 'another key changes nothing');
+    t.equal(await used(), false);
+    const named = other.json.details.answersToTell;
+    t.deepEqual(named?.answers, comes ? [n] : undefined);
+    if (comes) t.match(named.message, /with its own idempotencyKey/);
     const r = await cancel(d, undefined, key);
     t.equal(r.status, 200, JSON.stringify(r.json).slice(0, 300));
     t.equal(await used(), true, 'finished');
@@ -381,6 +388,8 @@ test('310 cancel: broken off, and then an answer', async (t) => {
     if (comes) t.match(answersToTell.message, /was cancelled already/);
     const replay = await cancel(d, undefined, key);
     t.deepEqual(replay.json.result, r.json.result, 'the same key: the same');
+    const after = (await cancel(d)).json.details;
+    t.deepEqual(after, { field: 'name', status: 'Cancelled' }, 'finished');
   }
   db.update = real;
   t.end();
